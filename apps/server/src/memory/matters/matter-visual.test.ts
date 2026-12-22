@@ -3,6 +3,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import type { Deletions } from "../corrections/deletions";
+import { NO_DELETIONS } from "../corrections/deletions";
 import { sanitizeMatterVisual } from "./matter-visual-backfill";
 import {
   allowedMatterRefsOf,
@@ -12,12 +14,27 @@ import {
   matterVisualInputOf,
   readCachedMatterVisual,
   readCachedMatterVisualEntry,
+  resolveVisibleMatterSourcesOf,
   writeCachedMatterVisual,
 } from "./matter-visual-cache";
 import type {
   MatterVisualStored,
   MatterVisualView,
 } from "./matter-visual-cache";
+
+const deletionsOf = (
+  refs: readonly string[] = [],
+  cuts: ReadonlyMap<
+    string,
+    { at: string; digest: string; end: number; start: number }[]
+  > = new Map()
+): Deletions => ({
+  cuts,
+  deletedAt: new Map(),
+  hidden: new Map(),
+  oldHashes: new Set(),
+  refs: new Set(refs),
+});
 
 const sampleView: MatterVisualView = {
   goal: { by: "life", text: "Close Phase 1 with Bloom" },
@@ -31,7 +48,7 @@ const sampleView: MatterVisualView = {
     waitsOn: "TJ",
   },
   openSteps: [],
-  people: {},
+  owedTo: ["person:alex"],
   project: "bloom",
   status: "moving",
   steps: [
@@ -52,6 +69,8 @@ const sampleView: MatterVisualView = {
       text: "32 of 64 groups still unlinked",
     },
   ],
+  waitingOn: ["tj"],
+  with: ["unknown:stranger"],
 };
 
 const sampleStored: MatterVisualStored = {
@@ -83,15 +102,36 @@ const sampleStored: MatterVisualStored = {
   },
 };
 
-describe("Matter.visual cache, privacy & freshness (Phase 4)", () => {
-  test("keys cache by canonical visible input, respects bodySuppressed & closed lifecycle, and invalidates on deletion after caching", () => {
+describe("Matter.visual cache, privacy, deep links & evidence audio", () => {
+  test("keys cache by canonical visible input, exposes canonical person refs, and invalidates on deletion/hiding", () => {
     const dir = mkdtempSync(join(tmpdir(), "life-matter-vis-"));
     try {
-      const gone = new Set<string>();
-      const hash = matterVisualInputHashOf(sampleStored, sampleView, gone);
+      const hash = matterVisualInputHashOf(
+        sampleStored,
+        sampleView,
+        NO_DELETIONS
+      );
       expect(
-        readCachedMatterVisualEntry(sampleStored, sampleView, gone, dir)
+        readCachedMatterVisualEntry(sampleStored, sampleView, NO_DELETIONS, dir)
       ).toBeUndefined();
+
+      // Canonical `person:` refs from `owedTo`/`waitingOn`/`with` (excluding `unknown:`) are allowed and deleted ones excluded.
+      const allowed = allowedMatterRefsOf(
+        sampleStored,
+        sampleView,
+        NO_DELETIONS
+      );
+      expect(allowed).toContain("person:alex");
+      expect(allowed).toContain("person:tj");
+      expect(allowed).not.toContain("unknown:stranger");
+      expect(allowed).not.toContain("person:unknown:stranger");
+      expect(
+        allowedMatterRefsOf(
+          sampleStored,
+          sampleView,
+          deletionsOf(["person:tj"])
+        )
+      ).not.toContain("person:tj");
 
       writeCachedMatterVisual(
         sampleView.id,
@@ -99,31 +139,35 @@ describe("Matter.visual cache, privacy & freshness (Phase 4)", () => {
         {
           fallback: "0 errors, 32/64 unlinked",
           html: '<div class="card">0 errors</div>',
-          refs: ["life:msg:whatsapp|ok"],
+          refs: ["life:msg:whatsapp|ok", "life:person:tj"],
         },
         new Date("2026-12-22T12:00:00.000Z"),
         dir
       );
       expect(
-        readCachedMatterVisual(sampleStored, sampleView, gone, dir)?.html
+        readCachedMatterVisual(sampleStored, sampleView, NO_DELETIONS, dir)
+          ?.html
       ).toBe('<div class="card">0 errors</div>');
 
       // Privacy: deleting a cited source after caching immediately invalidates the cached visual.
-      const afterDelete = new Set(["msg:whatsapp|ok"]);
+      const afterDelete = deletionsOf(["msg:whatsapp|ok"]);
       expect(
         readCachedMatterVisual(sampleStored, sampleView, afterDelete, dir)
       ).toBeNull();
 
       // Privacy: hiding a source's channel excludes its quote from input, allowed refs, and invalidates cached visual.
       expect(
-        matterVisualInputOf(sampleStored, sampleView, gone, ["whatsapp"])
-          .sources
+        matterVisualInputOf(sampleStored, sampleView, NO_DELETIONS, [
+          "whatsapp",
+        ]).sources
       ).toEqual([]);
       expect(
-        allowedMatterRefsOf(sampleStored, sampleView, gone, ["whatsapp"])
+        allowedMatterRefsOf(sampleStored, sampleView, NO_DELETIONS, [
+          "whatsapp",
+        ])
       ).not.toContain("msg:whatsapp|ok");
       expect(
-        readCachedMatterVisual(sampleStored, sampleView, gone, dir, [
+        readCachedMatterVisual(sampleStored, sampleView, NO_DELETIONS, dir, [
           "whatsapp",
         ])
       ).toBeNull();
@@ -140,7 +184,7 @@ describe("Matter.visual cache, privacy & freshness (Phase 4)", () => {
           sampleView,
           hash,
           generatedVisual,
-          gone,
+          NO_DELETIONS,
           []
         )
       ).toBe(true);
@@ -160,14 +204,12 @@ describe("Matter.visual cache, privacy & freshness (Phase 4)", () => {
           sampleView,
           hash,
           generatedVisual,
-          gone,
+          NO_DELETIONS,
           ["whatsapp"]
         )
       ).toBe(false);
 
-      // Privacy: bodySuppressed suppresses visual immediately.
-      // Also verify that deleting a `revised` event's source (changing projected `nextStep`/`name` without setting
-      // `bodySuppressed`) blocks publication and invalidates any cached visual.
+      // Privacy: deleting a `revised` event's source changes projected `nextStep`/`name` and blocks publishing.
       const viewAfterRevisedSourceDeleted: MatterVisualView = {
         ...sampleView,
         name: "Bloom Phase 1",
@@ -179,7 +221,7 @@ describe("Matter.visual cache, privacy & freshness (Phase 4)", () => {
           viewAfterRevisedSourceDeleted,
           hash,
           generatedVisual,
-          gone,
+          NO_DELETIONS,
           []
         )
       ).toBe(false);
@@ -187,35 +229,35 @@ describe("Matter.visual cache, privacy & freshness (Phase 4)", () => {
         readCachedMatterVisual(
           sampleStored,
           viewAfterRevisedSourceDeleted,
-          gone,
+          NO_DELETIONS,
           dir
         )
       ).toBeNull();
+
+      // Privacy: bodySuppressed and closed lifecycle suppress visual immediately.
       expect(
         readCachedMatterVisual(
           { ...sampleStored, bodySuppressed: true },
           sampleView,
-          gone,
+          NO_DELETIONS,
           dir
         )
       ).toBeNull();
-
-      // Closed matter suppresses visual immediately.
       expect(
         readCachedMatterVisual(
           { ...sampleStored, lifecycle: "closed" },
           sampleView,
-          gone,
+          NO_DELETIONS,
           dir
         )
       ).toBeNull();
 
-      // Freshness: changing nextStep, control, or deadline invalidates cache.
+      // Freshness: changing control or deadline invalidates cache.
       expect(
         readCachedMatterVisual(
           { ...sampleStored, control: "owner" },
           sampleView,
-          gone,
+          NO_DELETIONS,
           dir
         )
       ).toBeNull();
@@ -223,7 +265,7 @@ describe("Matter.visual cache, privacy & freshness (Phase 4)", () => {
         readCachedMatterVisual(
           { ...sampleStored, deadline: "2027-01-05T00:00:00Z" },
           sampleView,
-          gone,
+          NO_DELETIONS,
           dir
         )
       ).toBeNull();
@@ -237,21 +279,193 @@ describe("Matter.visual cache, privacy & freshness (Phase 4)", () => {
         dir
       );
       expect(
-        readCachedMatterVisualEntry(sampleStored, sampleView, gone, dir)
+        readCachedMatterVisualEntry(sampleStored, sampleView, NO_DELETIONS, dir)
       ).toEqual({ visual: null });
     } finally {
       rmSync(dir, { force: true, recursive: true });
     }
   });
 
+  test("voice-turn privacy: alternate turn spellings, cuts, channel-less hidden voice, conversation deletion, and unavailable voice service", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "life-matter-voice-vis-"));
+    try {
+      const jobId = "11111111-1111-4111-8111-111111111111";
+      const turnRefWithAt = `${jobId}:3@2026-12-21T10:00:00Z`;
+      const storedWithChannelLessVoice: MatterVisualStored = {
+        ...sampleStored,
+        primary: {
+          at: "2026-12-21T10:00:00Z",
+          // Intentionally omit `channel` to verify channel-less voice-turn hiding.
+          quote: "Let's ship the pendant audio play button",
+          ref: turnRefWithAt,
+        },
+        sources: [
+          {
+            at: "2026-12-21T10:00:00Z",
+            quote: "Let's ship the pendant audio play button",
+            ref: turnRefWithAt,
+          },
+        ],
+      };
+
+      // 1. Happy path: undeleted, uncut voice turn attaches audio span on `resolveVisibleMatterSourcesOf`.
+      const clipAudio = { end: 18.4, jobId, start: 12.2 };
+      let fetchCount = 0;
+      const resolved = await resolveVisibleMatterSourcesOf(
+        storedWithChannelLessVoice,
+        {
+          d: NO_DELETIONS,
+          hidden: [],
+          resolveTurnClip: async () => {
+            fetchCount += 1;
+            return {
+              at: "2026-12-21T10:00:00Z",
+              audio: clipAudio,
+              conversationId: "conv_1",
+              jobId,
+              turnIndex: 3,
+            };
+          },
+        }
+      );
+      expect(fetchCount).toBe(1);
+      expect(resolved).toHaveLength(1);
+      expect(resolved[0]?.audio).toEqual(clipAudio);
+
+      // 2. Alternate ref spelling deletion (`jobId:3` deletes `turn:jobId:3@...`) drops BOTH quote and audio.
+      const altDeleted = deletionsOf([`${jobId}:3`]);
+      expect(
+        matterVisualInputOf(storedWithChannelLessVoice, sampleView, altDeleted)
+          .sources
+      ).toEqual([]);
+      expect(
+        await resolveVisibleMatterSourcesOf(storedWithChannelLessVoice, {
+          d: altDeleted,
+          hidden: [],
+          resolveTurnClip: async () => {
+            throw new Error("should not fetch deleted turn");
+          },
+        })
+      ).toEqual([]);
+
+      // 3. Cut voice turn (`isCut`) drops BOTH quote and audio.
+      const cutDeleted = deletionsOf(
+        [],
+        new Map([
+          [
+            `${jobId}:3`,
+            [{ at: "2026-12-21T10:05:00Z", digest: "abc", end: 10, start: 0 }],
+          ],
+        ])
+      );
+      expect(
+        matterVisualInputOf(storedWithChannelLessVoice, sampleView, cutDeleted)
+          .sources
+      ).toEqual([]);
+      expect(
+        await resolveVisibleMatterSourcesOf(storedWithChannelLessVoice, {
+          d: cutDeleted,
+          hidden: [],
+          resolveTurnClip: async () => {
+            throw new Error("should not fetch cut turn");
+          },
+        })
+      ).toEqual([]);
+
+      // 4. Channel-less voice turn when `voice` is hidden: excluded from visual input, cache invalidated,
+      // and `resolveVisibleMatterSourcesOf` drops quote & audio WITHOUT fetching any clip.
+      const hashVisible = matterVisualInputHashOf(
+        storedWithChannelLessVoice,
+        sampleView,
+        NO_DELETIONS,
+        []
+      );
+      writeCachedMatterVisual(
+        sampleView.id,
+        hashVisible,
+        {
+          fallback: "pendant quote",
+          html: '<div class="card">pendant</div>',
+          refs: [`life:${turnRefWithAt}`],
+        },
+        new Date("2026-12-22T12:00:00.000Z"),
+        dir
+      );
+      expect(
+        readCachedMatterVisual(
+          storedWithChannelLessVoice,
+          sampleView,
+          NO_DELETIONS,
+          dir,
+          ["voice"]
+        )
+      ).toBeNull();
+      expect(
+        matterVisualInputOf(
+          storedWithChannelLessVoice,
+          sampleView,
+          NO_DELETIONS,
+          ["voice"]
+        ).sources
+      ).toEqual([]);
+      expect(
+        await resolveVisibleMatterSourcesOf(storedWithChannelLessVoice, {
+          d: NO_DELETIONS,
+          hidden: ["voice"],
+          resolveTurnClip: async () => {
+            throw new Error("must reject hidden voice turn before clip fetch");
+          },
+        })
+      ).toEqual([]);
+
+      // 5. Voice deletion scope (`unit_` present) + unavailable voice service -> FAILS CLOSED (drops quote & audio).
+      const scopedDeletion = deletionsOf([
+        "unit_voice_deleted_conv_2026-12-21",
+      ]);
+      expect(
+        matterVisualInputOf(
+          storedWithChannelLessVoice,
+          sampleView,
+          scopedDeletion
+        ).sources
+      ).toEqual([]);
+      expect(
+        await resolveVisibleMatterSourcesOf(storedWithChannelLessVoice, {
+          d: scopedDeletion,
+          hidden: [],
+          resolveTurnClip: async () => {
+            throw new Error("voice server offline");
+          },
+        })
+      ).toEqual([]);
+
+      // 6. No voice deletion scope + unavailable voice service -> keeps quote gracefully without audio.
+      const offlineNoDeletions = await resolveVisibleMatterSourcesOf(
+        storedWithChannelLessVoice,
+        {
+          d: NO_DELETIONS,
+          hidden: [],
+          resolveTurnClip: async () => {
+            throw new Error("voice server offline");
+          },
+        }
+      );
+      expect(offlineNoDeletions).toHaveLength(1);
+      expect(offlineNoDeletions[0]?.audio).toBeUndefined();
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
   test("eligibility rejects closed, suppressed, dormant, and trivial matters; restricts refs to allowed openable refs", async () => {
-    const gone = new Set<string>();
-    expect(isMatterVisualEligible(sampleStored, sampleView, gone)).toBe(true);
+    expect(isMatterVisualEligible(sampleStored, sampleView, NO_DELETIONS)).toBe(
+      true
+    );
     expect(
       isMatterVisualEligible(
         { ...sampleStored, lifecycle: "closed" },
         sampleView,
-        gone
+        NO_DELETIONS
       )
     ).toBe(false);
     expect(
@@ -264,14 +478,15 @@ describe("Matter.visual cache, privacy & freshness (Phase 4)", () => {
           watch: undefined,
         },
         { ...sampleView, steps: sampleView.steps.slice(0, 1) },
-        gone
+        NO_DELETIONS
       )
     ).toBe(false);
 
-    const allowed = allowedMatterRefsOf(sampleStored, sampleView, gone);
+    const allowed = allowedMatterRefsOf(sampleStored, sampleView, NO_DELETIONS);
     expect(allowed).toContain("msg:whatsapp|ok");
     expect(allowed).toContain("ep_111111111111");
     expect(allowed).toContain("project:bloom");
+    expect(allowed).toContain("person:alex");
 
     const sanitized = await sanitizeMatterVisual(
       {

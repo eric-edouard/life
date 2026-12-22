@@ -563,11 +563,7 @@ export async function oneMatter<A, S = undefined>(
     })(),
     spending: spendingOf?.(v.id),
     steps: stepsWithUndoOf(v, people),
-    visual: readCachedMatterVisual(
-      readMatterById(v.id),
-      v,
-      deletionsNow().refs
-    ),
+    visual: readCachedMatterVisual(readMatterById(v.id), v, deletionsNow()),
   };
 }
 

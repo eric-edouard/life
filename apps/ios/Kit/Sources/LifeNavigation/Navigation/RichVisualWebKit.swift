@@ -195,6 +195,34 @@
             .meta { color: var(--faint); font-size: calc(var(--text-meta) * var(--scale)); }
             .pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: var(--tint); font-size: calc(var(--text-heading) * var(--scale)); font-weight: 600; }
             .quote { border-left: 2px solid var(--line); padding-left: 12px; color: var(--muted); }
+            .ref {
+              display: inline-flex;
+              align-items: center;
+              gap: 4px;
+              padding: 3px 9px;
+              border-radius: 999px;
+              background: var(--tint);
+              color: var(--fg);
+              font-weight: 500;
+              line-height: 1.3;
+              vertical-align: baseline;
+            }
+            .ref::after { content: "↗"; color: var(--muted); font-size: 0.85em; }
+            .ref:active { opacity: 0.65; }
+            .ref-row {
+              display: flex;
+              align-items: center;
+              justify-content: space-between;
+              gap: 10px;
+              min-height: 44px;
+              padding: 10px 12px;
+              border-radius: var(--control-radius);
+              background: var(--tile);
+              color: var(--fg);
+              font-weight: 500;
+            }
+            .ref-row::after { content: "↗"; color: var(--muted); font-size: 0.9em; flex-shrink: 0; }
+            .ref-row:active { opacity: 0.72; }
             .flag { color: var(--flag); }
             .ai { color: var(--ai); }
             .ok { color: var(--ok); }
@@ -397,6 +425,145 @@
         public mutating func handleTimeout(for generation: Int) {
             if !hasPainted, generation == reloadGeneration {
                 failed = true
+            }
+        }
+    }
+
+    /// Persisted bounded LRU store of measured visual heights keyed by `(digest, widthBucket, dynamicType)`.
+    /// Stores only truncated SHA-256 hashes and numeric heights in `Caches/` (never HTML or PII), enabling
+    /// deterministic frame-1 heights across scroll recycling, app relaunches, and iPhone Duo posture changes.
+    @MainActor
+    public final class RichVisualHeightStore {
+        public struct Entry: Codable, Equatable, Sendable {
+            public let key: String
+            public let digest: String
+            public let height: Double
+
+            public init(key: String, digest: String, height: Double) {
+                (self.key, self.digest, self.height) = (key, digest, height)
+            }
+        }
+
+        public static let shared = RichVisualHeightStore()
+        public static let defaultCapacity = 300
+
+        private let fileURL: URL?
+        private let capacity: Int
+        private var entries: [Entry] = []
+        private var indexByKey: [String: Int] = [:]
+        private var saveTask: Task<Void, Never>?
+        public private(set) var lastKnownWidth: CGFloat = 350
+
+        public init(fileURL: URL? = RichVisualHeightStore.defaultFileURL(), capacity: Int = defaultCapacity) {
+            self.fileURL = fileURL
+            self.capacity = max(capacity, 1)
+            loadFromDisk()
+        }
+
+        public static func defaultFileURL() -> URL? {
+            FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+                .appendingPathComponent("rich-visual-heights.json")
+        }
+
+        public static func widthBucket(for width: CGFloat) -> Int {
+            Int((max(width, 1) / 16).rounded()) * 16
+        }
+
+        public static func key(digest: String, width: CGFloat, dynamicTypeName: String) -> String {
+            "\(digest):\(widthBucket(for: width)):\(dynamicTypeName)"
+        }
+
+        public func recordWidth(_ width: CGFloat) {
+            guard width.isFinite, width > 0 else { return }
+            lastKnownWidth = width
+        }
+
+        /// Exact height for `(digest, widthBucket, dynamicType)` only; returns `nil` for a different posture/type.
+        public func exactHeight(for key: String) -> CGFloat? {
+            guard let idx = indexByKey[key], entries.indices.contains(idx) else { return nil }
+            return CGFloat(entries[idx].height)
+        }
+
+        /// Exact-key height first, falling back to the most recent bounded-LRU height for `digest` if none exists yet.
+        public func height(for key: String, digest: String) -> CGFloat? {
+            if let exact = exactHeight(for: key) {
+                return exact
+            }
+            return entries.last(where: { $0.digest == digest }).map { CGFloat($0.height) }
+        }
+
+        public var count: Int { entries.count }
+
+        public func store(_ height: CGFloat, for key: String, digest: String) {
+            guard height.isFinite, height > 0 else { return }
+            let clamped = Double(min(max(height, RichVisualWebKit.minHeight), RichVisualWebKit.maxHeight))
+            if let existing = indexByKey[key], entries.indices.contains(existing) {
+                entries.remove(at: existing)
+            }
+            entries.append(Entry(key: key, digest: digest, height: clamped))
+            if entries.count > capacity {
+                entries.removeFirst(entries.count - capacity)
+            }
+            rebuildIndex()
+            scheduleSave()
+        }
+
+        /// Immediately flushes pending entries to disk atomically (used by tests and lifecycle hooks).
+        public func flush() {
+            saveTask?.cancel()
+            saveTask = nil
+            writeSnapshotToDisk(entries)
+        }
+
+        private func rebuildIndex() {
+            indexByKey.removeAll(keepingCapacity: true)
+            for (idx, entry) in entries.enumerated() {
+                indexByKey[entry.key] = idx
+            }
+        }
+
+        private func loadFromDisk() {
+            guard let fileURL else { return }
+            do {
+                let data = try Data(contentsOf: fileURL)
+                let decoded = try JSONDecoder().decode([Entry].self, from: data)
+                let valid = decoded.filter {
+                    !$0.key.isEmpty && !$0.digest.isEmpty && $0.height.isFinite && $0.height > 0
+                }
+                entries = Array(valid.suffix(capacity))
+                rebuildIndex()
+            } catch {
+                entries = []
+                indexByKey = [:]
+            }
+        }
+
+        private func scheduleSave() {
+            guard fileURL != nil else { return }
+            saveTask?.cancel()
+            let snapshot = entries
+            saveTask = Task { [weak self] in
+                do {
+                    try await Task.sleep(for: .milliseconds(500))
+                } catch {
+                    return
+                }
+                guard !Task.isCancelled else { return }
+                self?.writeSnapshotToDisk(snapshot)
+            }
+        }
+
+        private func writeSnapshotToDisk(_ snapshot: [Entry]) {
+            guard let fileURL else { return }
+            do {
+                let data = try JSONEncoder().encode(snapshot)
+                try FileManager.default.createDirectory(
+                    at: fileURL.deletingLastPathComponent(),
+                    withIntermediateDirectories: true
+                )
+                try data.write(to: fileURL, options: [.atomic])
+            } catch {
+                // Persistence is an optimization; failures leave the in-memory cache intact.
             }
         }
     }

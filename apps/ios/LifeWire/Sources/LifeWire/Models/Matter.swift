@@ -228,12 +228,19 @@ public struct Matter: Decodable, Sendable, Equatable {
     /// One piece of cited evidence anchored to a source (`RawRef`, `records/matter-event.ts`).
     public struct EvidenceSource: Decodable, Sendable, Equatable {
         public let at: Date
+        public let audio: RequestForOwner.Clip.Audio?
         public let channel: String?
         public let quote: String?
         public let ref: String
 
-        public init(at: Date, channel: String? = nil, quote: String? = nil, ref: String) {
-            (self.at, self.channel, self.quote, self.ref) = (at, channel, quote, ref)
+        public init(
+            at: Date,
+            audio: RequestForOwner.Clip.Audio? = nil,
+            channel: String? = nil,
+            quote: String? = nil,
+            ref: String
+        ) {
+            (self.at, self.audio, self.channel, self.quote, self.ref) = (at, audio, channel, quote, ref)
         }
     }
 

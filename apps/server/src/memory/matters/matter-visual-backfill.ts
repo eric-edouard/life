@@ -86,13 +86,13 @@ export async function backfillOpenMatterVisuals({
   try {
     const people = await readPeople();
     const visible = visibleMatterBookOf(await readMatterBook(people, dayNow()));
-    const gone = deletionsNow().refs;
+    const d = deletionsNow();
     const candidates = visible
       .map((view) => ({ stored: readMatterById(view.id), view }))
       .filter(
         ({ stored, view }) =>
-          isMatterVisualEligible(stored, view, gone) &&
-          readCachedMatterVisualEntry(stored, view, gone, dir) === undefined
+          isMatterVisualEligible(stored, view, d) &&
+          readCachedMatterVisualEntry(stored, view, d, dir) === undefined
       );
     const todo = candidates.slice(0, MAX_PER_PASS);
     if (todo.length === 0) {
@@ -125,7 +125,7 @@ export async function backfillOpenMatterVisuals({
         const matterId = item.view.id;
         // Refresh deletions, hidden sources, stored matter, and projected view immediately before each inference
         // so a deletion while earlier items ran (including a `revised` event's source) can never send stale prose.
-        const goneBefore = deletionsNow().refs;
+        const goneBefore = deletionsNow();
         const hiddenBefore = hiddenSourcesNow();
         const storedBefore = readMatterById(matterId);
         const viewBefore = await freshVisibleViewOf(matterId, hiddenBefore);
@@ -186,7 +186,7 @@ export async function backfillOpenMatterVisuals({
                   canOpenRef
                 );
           // Recheck fresh state, projected view, deletions, and hidden sources immediately before writing.
-          const goneAfter = deletionsNow().refs;
+          const goneAfter = deletionsNow();
           const hiddenAfter = hiddenSourcesNow();
           const storedAfter = readMatterById(matterId);
           const viewAfter = await freshVisibleViewOf(matterId, hiddenAfter);

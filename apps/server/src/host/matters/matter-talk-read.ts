@@ -7,8 +7,8 @@ import { matterWorkOf } from "../../agent-service-reads/move-read";
 import { toldOnMatterOf } from "../../agent-service-reads/thread-reads";
 import { renderMatterDocument } from "../../memory/matters/matter-document";
 import { readMatterById } from "../../memory/matters/matter-index-reads";
+import { visibleRawSourcesSyncOf } from "../../memory/matters/matter-visual-cache";
 import type { MatterNow } from "../../records/matter-event";
-import { sourcesOfMatter } from "../../records/matter-event";
 
 // What a matter's conversation adds to `read_matter` (plan step 6, "The matter and its seat"): his words told to its
 // workers, read from the agent service by the matter's id, never a scan of the ledger; and the matter as `MatterNow` reads it
@@ -59,7 +59,7 @@ export function readMatterTalk(id: string) {
     (db) => workOf(matterWorkOf(db, id)),
     IDLE
   );
-  const sources = now ? sourcesOfMatter(now) : [];
+  const sources = now ? visibleRawSourcesSyncOf(now) : [];
   return {
     ...(now && matterWireOf(now, work.state === "ok" ? work.value : IDLE)),
     ...(now === null || now === undefined ? {} : matterDocumentFieldsOf(now)),

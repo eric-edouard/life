@@ -159,9 +159,34 @@ struct MatterFullScreenView: View {
         }
 
         // 3b. Generative visual briefing (replaces static Goal + Overview + Open questions while keeping
-        // ownership controls, drafts, waiting strip, conversation, and raw Details native).
+        // ownership controls, drafts, waiting strip, verbatim proof/pendant audio, conversation, and Details native).
+        let featuredSources: [Matter.EvidenceSource] =
+            matter.activeVisual == nil
+            ? []
+            : Array(
+                matter.sources
+                    .filter { $0.quote?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false }
+                    .sorted { $0.at > $1.at }
+                    .prefix(2)
+            )
+        let featuredRefs = Set(featuredSources.map(\.ref))
+        let remainingSources =
+            matter.activeVisual == nil
+            ? matter.sources
+            : matter.sources.filter { !featuredRefs.contains($0.ref) }
+
         if let visual = matter.activeVisual {
             RichVisualView(visual: visual)
+            if !featuredSources.isEmpty {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                    MatterSectionHeading("Sources")
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                        ForEach(featuredSources.indices, id: \.self) { i in
+                            MatterEvidenceRow(source: featuredSources[i], formatTime: formatted)
+                        }
+                    }
+                }
+            }
         }
 
         // 4. What it waits for (always native so authoritative who/when Life looks again stays visible)
@@ -210,9 +235,10 @@ struct MatterFullScreenView: View {
             }
         }
 
-        // 9–11. Steps, Cited Evidence & Open questions: collapsed under native Details when a visual briefing is active.
+        // 9–11. Steps, Cited Evidence & Open questions: collapsed under native Details when a visual briefing is active
+        // (omitting empty disclosures when featured sources already surfaced everything).
         if matter.activeVisual != nil {
-            if !matter.steps.isEmpty || !matter.sources.isEmpty {
+            if !matter.steps.isEmpty || !remainingSources.isEmpty {
                 DisclosureGroup("Details") {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                         if !matter.steps.isEmpty {
@@ -223,11 +249,11 @@ struct MatterFullScreenView: View {
                                 }
                             }
                         }
-                        if !matter.sources.isEmpty {
+                        if !remainingSources.isEmpty {
                             VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
                                 MatterSectionHeading("Evidence")
-                                ForEach(matter.sources.indices, id: \.self) { i in
-                                    MatterEvidenceRow(source: matter.sources[i], formatTime: formatted)
+                                ForEach(remainingSources.indices, id: \.self) { i in
+                                    MatterEvidenceRow(source: remainingSources[i], formatTime: formatted)
                                 }
                             }
                         }

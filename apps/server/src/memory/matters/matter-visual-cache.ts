@@ -4,21 +4,32 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { VISUALS_STATE_DIR } from "../../core/paths";
-import type { MatterNow } from "../../records/matter-event";
+import type { MatterNow, RawRef } from "../../records/matter-event";
 import { sourcesOfMatter } from "../../records/matter-event";
+import { readTurnClip } from "../../sources/voice-server/voice-server-speakers";
+import { parseTurnRef } from "../../sources/voice-server/voice-turns";
 import type { VisualBody } from "../../wire/answer-blocks";
 import { BLOCKS } from "../../wire/answer-blocks";
 import { deletionsNow } from "../corrections/corrections";
+import type { Deletions } from "../corrections/deletions";
+import { isCut, isGone } from "../corrections/deletions";
 import { hiddenSourcesNow } from "../corrections/hidden-sources";
 import { hiddenIdsIn } from "../index/hidden-source-reads";
+import {
+  hasVoiceDeletionScope,
+  isVoiceTurnDeleted,
+  voiceDeletionScopeOf,
+} from "../index/voice-deletion-scope";
 import { inputsOf } from "../runs/run";
 import { readIndex } from "../store/read-index";
 import { isEligibleForMatterReview } from "./matter-events";
 import { isStepHiddenOf } from "./matter-hidden-sources";
+import { matterPeopleOf } from "./matter-steps";
 import type { MatterView } from "./matters";
 
 // Host-local rebuildable cache of Matter visual briefings (`LIFE_STATE_DIR/visuals/matters/<matterId>.json`).
-// Never exported (`KEPT_OUT`), never mutates append-only `memory/`, and invalidates immediately on any source deletion or state change.
+// Never exported (`KEPT_OUT`), never mutates append-only `memory/`, and invalidates immediately on any source deletion,
+// cut, hidden source, or state change.
 
 export const MATTER_VISUALS_DIR = join(VISUALS_STATE_DIR, "matters");
 export const MATTER_VISUAL_PROMPT = "matter-visual.v1";
@@ -39,10 +50,12 @@ export type MatterVisualView = Pick<
   | "name"
   | "nextStep"
   | "openSteps"
-  | "people"
+  | "owedTo"
   | "project"
   | "status"
   | "steps"
+  | "waitingOn"
+  | "with"
 >;
 
 export type MatterVisualStored = Pick<
@@ -60,31 +73,102 @@ export type MatterVisualStored = Pick<
   | "watch"
 >;
 
-/** Predicate matching any Matter source or step that belongs to a hidden source. */
+export interface MatterEvidenceAudio {
+  end: number;
+  jobId: string;
+  start: number;
+}
+
+export interface MatterEvidenceSource extends RawRef {
+  audio?: MatterEvidenceAudio;
+}
+
+export type TurnClipResolver = (
+  jobId: string,
+  turnIndex: number
+) => Promise<{
+  at: string | null;
+  audio: MatterEvidenceAudio | null;
+  conversationId?: string;
+  jobId?: string;
+  turnIndex?: number;
+} | null>;
+
+/** Predicate matching any Matter source or step that belongs to a hidden source (including channel-less voice turns). */
 function hiddenFilterOf(hidden: readonly string[]) {
   if (hidden.length === 0) {
     return () => false;
   }
+  const voiceHidden = hidden.includes("voice");
   const ids = readIndex((db) => hiddenIdsIn(db, hidden)) ?? {
     episodes: new Set<string>(),
     observations: new Set<string>(),
     units: new Set<string>(),
   };
-  return isStepHiddenOf(hidden, ids);
+  const stepHidden = isStepHiddenOf(hidden, ids);
+  return (s: { channel?: string; ref: string }): boolean => {
+    if (voiceHidden && parseTurnRef(s.ref) !== null) {
+      return true;
+    }
+    return stepHidden(s);
+  };
 }
 
-/** Visible undeleted, unhidden sources of a stored Matter. */
-function visibleSourcesOf(
+/** Canonical `person:<id>` refs involved in a Matter (via `matterPeopleOf`), excluding deleted person refs. */
+function visiblePeopleRefsOf(view: MatterVisualView, d: Deletions): string[] {
+  return matterPeopleOf(view)
+    .filter((id) => Boolean(id) && !id.startsWith("unknown:"))
+    .map((id) => (id.startsWith("person:") ? id : `person:${id}`))
+    .filter((ref) => !isGone(ref, d));
+}
+
+/**
+ * Synchronous privacy filter for Matter sources: enforces `isGone`, `isCut`, hidden-source filtering (including
+ * channel-less voice turns when `voice` is hidden), and fails closed on voice-turn refs whenever `d` holds a
+ * unit/episode deletion scope whose conversation match cannot be verified synchronously.
+ */
+export function visibleRawSourcesSyncOf(
   stored: MatterVisualStored | undefined,
-  gone: ReadonlySet<string>,
+  d: Deletions = deletionsNow(),
   hidden: readonly string[] = hiddenSourcesNow()
-) {
+): RawRef[] {
   if (!stored) {
     return [];
   }
   const isHidden = hiddenFilterOf(hidden);
-  return sourcesOfMatter(stored)
-    .filter((s) => !gone.has(s.ref) && !isHidden(s))
+  const hasScope = hasVoiceDeletionScope(d);
+  const scope = hasScope ? voiceDeletionScopeOf(d) : undefined;
+  return sourcesOfMatter(stored).filter((s) => {
+    if (isGone(s.ref, d) || isCut(s.ref, d) || isHidden(s)) {
+      return false;
+    }
+    const turn = parseTurnRef(s.ref);
+    if (turn) {
+      if (
+        isVoiceTurnDeleted(
+          { at: s.at, jobId: turn.jobId, turnIndex: turn.turnIndex },
+          d,
+          scope
+        )
+      ) {
+        return false;
+      }
+      // Fail closed when unit/episode deletions exist and conversationId cannot be established synchronously.
+      if (hasScope) {
+        return false;
+      }
+    }
+    return true;
+  });
+}
+
+/** Visible undeleted, unhidden, uncut sources formatted for Matter visual generation and cache hashing. */
+function visibleSourcesOf(
+  stored: MatterVisualStored | undefined,
+  d: Deletions,
+  hidden: readonly string[] = hiddenSourcesNow()
+) {
+  return visibleRawSourcesSyncOf(stored, d, hidden)
     .slice(-12)
     .map((s) => ({
       at: s.at,
@@ -94,15 +178,118 @@ function visibleSourcesOf(
     }));
 }
 
+/**
+ * Shared async privacy filter + voice audio enrichment for `read_matter` (`Matter.sources`).
+ * Rejects hidden/deleted/cut sources (including channel-less voice turns when `voice` is hidden) before any clip
+ * fetch, verifies scoped voice deletions via `isVoiceTurnDeleted` (failing closed if scope cannot be established),
+ * and attaches optional `audio` for up to `maxAudioClips` newest visible voice-turn sources.
+ */
+export async function resolveVisibleMatterSourcesOf(
+  stored: MatterVisualStored | undefined,
+  {
+    d = deletionsNow(),
+    hidden = hiddenSourcesNow(),
+    maxAudioClips = 5,
+    resolveTurnClip = readTurnClip,
+  }: {
+    d?: Deletions;
+    hidden?: readonly string[];
+    maxAudioClips?: number;
+    resolveTurnClip?: TurnClipResolver;
+  } = {}
+): Promise<MatterEvidenceSource[]> {
+  if (!stored) {
+    return [];
+  }
+  const isHidden = hiddenFilterOf(hidden);
+  const hasScope = hasVoiceDeletionScope(d);
+  const scope = hasScope ? voiceDeletionScopeOf(d) : undefined;
+
+  const base = sourcesOfMatter(stored).filter(
+    (s) => !isGone(s.ref, d) && !isCut(s.ref, d) && !isHidden(s)
+  );
+
+  // Pick the newest `maxAudioClips` voice-turn sources for audio enrichment; if a voice deletion scope exists,
+  // verify EVERY voice-turn source so deleted conversation quotes never leak even for older sources.
+  const voiceIndices = base
+    .map((s, index) => ({ at: s.at, index, turn: parseTurnRef(s.ref) }))
+    .filter((item) => item.turn !== null)
+    .sort((a, b) => b.at.localeCompare(a.at));
+  const audioEligible = new Set(
+    voiceIndices.slice(0, maxAudioClips).map((item) => item.index)
+  );
+
+  const out: MatterEvidenceSource[] = [];
+  for (let i = 0; i < base.length; i += 1) {
+    const s = base[i];
+    if (!s) {
+      continue;
+    }
+    const turn = parseTurnRef(s.ref);
+    if (!turn) {
+      out.push(s);
+      continue;
+    }
+    if (
+      isVoiceTurnDeleted(
+        { at: s.at, jobId: turn.jobId, turnIndex: turn.turnIndex },
+        d,
+        scope
+      )
+    ) {
+      continue;
+    }
+    const wantsClip = hasScope || audioEligible.has(i);
+    if (!wantsClip) {
+      out.push(s);
+      continue;
+    }
+    let clip: Awaited<ReturnType<TurnClipResolver>> | undefined;
+    try {
+      clip = await resolveTurnClip(turn.jobId, turn.turnIndex);
+    } catch {
+      clip = undefined;
+    }
+    if (!clip) {
+      // Fail closed when a voice deletion scope exists and conversation/clip scope cannot be established.
+      if (hasScope) {
+        continue;
+      }
+      out.push(s);
+      continue;
+    }
+    if (
+      isVoiceTurnDeleted(
+        {
+          at: clip.at ?? s.at,
+          conversationId: clip.conversationId,
+          jobId: clip.jobId ?? turn.jobId,
+          turnIndex: clip.turnIndex ?? turn.turnIndex,
+        },
+        d,
+        scope
+      )
+    ) {
+      continue;
+    }
+    if (audioEligible.has(i) && clip.audio) {
+      out.push({ ...s, audio: clip.audio });
+    } else {
+      out.push(s);
+    }
+  }
+  return out;
+}
+
 /** Visible undeleted, unhidden steps of a MatterView. */
 function visibleStepsOf(
   view: MatterVisualView,
-  gone: ReadonlySet<string>,
+  d: Deletions,
   hidden: readonly string[] = hiddenSourcesNow()
 ) {
   const isHidden = hiddenFilterOf(hidden);
   return view.steps
-    .filter((s) => !gone.has(s.ref) && !isHidden(s))
+    .filter((s) => !isGone(s.ref, d) && !isCut(s.ref, d) && !isHidden(s))
     .slice(-15)
     .map((s) => ({
       day: s.day,
@@ -118,17 +305,20 @@ function visibleStepsOf(
 export function allowedMatterRefsOf(
   stored: MatterVisualStored | undefined,
   view: MatterVisualView,
-  gone: ReadonlySet<string> = deletionsNow().refs,
+  d: Deletions = deletionsNow(),
   hidden: readonly string[] = hiddenSourcesNow()
 ): string[] {
   const refs = new Set<string>();
-  for (const s of visibleSourcesOf(stored, gone, hidden)) {
+  for (const s of visibleSourcesOf(stored, d, hidden)) {
     refs.add(s.ref);
   }
-  for (const s of visibleStepsOf(view, gone, hidden)) {
+  for (const s of visibleStepsOf(view, d, hidden)) {
     refs.add(s.ref);
   }
-  if (view.project && !gone.has(`project:${view.project}`)) {
+  for (const personRef of visiblePeopleRefsOf(view, d)) {
+    refs.add(personRef);
+  }
+  if (view.project && !isGone(`project:${view.project}`, d)) {
     refs.add(`project:${view.project}`);
   }
   return [...refs];
@@ -136,12 +326,13 @@ export function allowedMatterRefsOf(
 
 /**
  * One canonical visible input for a Matter's visual briefing.
- * Excludes `told` (conversation stays native) and filters hidden/deleted sources so deleted or hidden prose can never enter the prompt or survive in cache.
+ * Excludes `told` (conversation stays native) and filters hidden/deleted/cut sources so deleted or hidden prose
+ * can never enter the prompt or survive in cache.
  */
 export function matterVisualInputOf(
   stored: MatterVisualStored | undefined,
   view: MatterVisualView,
-  gone: ReadonlySet<string> = deletionsNow().refs,
+  d: Deletions = deletionsNow(),
   hidden: readonly string[] = hiddenSourcesNow()
 ) {
   const body = stored?.body && !stored.bodySuppressed ? stored.body : null;
@@ -161,9 +352,10 @@ export function matterVisualInputOf(
           waitsOn: view.nextStep.waitsOn ?? null,
         }
       : null,
-    sources: visibleSourcesOf(stored, gone, hidden),
+    people: visiblePeopleRefsOf(view, d),
+    sources: visibleSourcesOf(stored, d, hidden),
     status: view.status,
-    steps: visibleStepsOf(view, gone, hidden),
+    steps: visibleStepsOf(view, d, hidden),
     unknowns: stored?.unknowns ?? [],
     watch: stored?.watch
       ? {
@@ -179,19 +371,16 @@ export function matterVisualInputOf(
 export const matterVisualInputHashOf = (
   stored: MatterVisualStored | undefined,
   view: MatterVisualView,
-  gone: ReadonlySet<string> = deletionsNow().refs,
+  d: Deletions = deletionsNow(),
   hidden: readonly string[] = hiddenSourcesNow()
 ) =>
-  inputsOf(
-    MATTER_VISUAL_PROMPT,
-    matterVisualInputOf(stored, view, gone, hidden)
-  );
+  inputsOf(MATTER_VISUAL_PROMPT, matterVisualInputOf(stored, view, d, hidden));
 
 /** Whether a Matter is eligible for visual generation (open, not suppressed, non-trivial). */
 export function isMatterVisualEligible(
   stored: MatterVisualStored | undefined,
   view: MatterVisualView,
-  gone: ReadonlySet<string> = deletionsNow().refs,
+  d: Deletions = deletionsNow(),
   hidden: readonly string[] = hiddenSourcesNow()
 ): boolean {
   if (!stored || !isEligibleForMatterReview(stored) || stored.bodySuppressed) {
@@ -200,11 +389,11 @@ export function isMatterVisualEligible(
   if (view.status === "done" || view.status === "dormant") {
     return false;
   }
-  const visibleSteps = visibleStepsOf(view, gone, hidden);
+  const visibleSteps = visibleStepsOf(view, d, hidden);
   if (view.steps.length > 0 && visibleSteps.length === 0) {
     return false;
   }
-  const visibleSources = visibleSourcesOf(stored, gone, hidden);
+  const visibleSources = visibleSourcesOf(stored, d, hidden);
   return (
     Boolean(stored.body?.trim()) ||
     stored.watch !== undefined ||
@@ -220,20 +409,20 @@ export function canPublishMatterVisual(
   view: MatterVisualView,
   inputHash: string,
   visual: VisualBody | null,
-  gone: ReadonlySet<string> = deletionsNow().refs,
+  d: Deletions = deletionsNow(),
   hidden: readonly string[] = hiddenSourcesNow()
 ): boolean {
-  if (!isMatterVisualEligible(stored, view, gone, hidden)) {
+  if (!isMatterVisualEligible(stored, view, d, hidden)) {
     return false;
   }
-  if (matterVisualInputHashOf(stored, view, gone, hidden) !== inputHash) {
+  if (matterVisualInputHashOf(stored, view, d, hidden) !== inputHash) {
     return false;
   }
   if (visual?.refs && visual.refs.length > 0) {
-    const allowed = new Set(allowedMatterRefsOf(stored, view, gone, hidden));
+    const allowed = new Set(allowedMatterRefsOf(stored, view, d, hidden));
     for (const raw of visual.refs) {
       const bare = raw.startsWith("life:") ? raw.slice(5) : raw;
-      if (gone.has(bare) || !allowed.has(bare)) {
+      if (isGone(bare, d) || isCut(bare, d) || !allowed.has(bare)) {
         return false;
       }
     }
@@ -245,11 +434,11 @@ export function canPublishMatterVisual(
 export function readCachedMatterVisualEntry(
   stored: MatterVisualStored | undefined,
   view: MatterVisualView,
-  gone: ReadonlySet<string> = deletionsNow().refs,
+  d: Deletions = deletionsNow(),
   dir = MATTER_VISUALS_DIR,
   hidden: readonly string[] = hiddenSourcesNow()
 ): { visual: VisualBody | null } | undefined {
-  if (!isMatterVisualEligible(stored, view, gone, hidden)) {
+  if (!isMatterVisualEligible(stored, view, d, hidden)) {
     return undefined;
   }
   try {
@@ -266,7 +455,7 @@ export function readCachedMatterVisualEntry(
         view,
         parsed.data.inputHash,
         parsed.data.visual,
-        gone,
+        d,
         hidden
       )
     ) {
@@ -282,11 +471,11 @@ export function readCachedMatterVisualEntry(
 export const readCachedMatterVisual = (
   stored: MatterVisualStored | undefined,
   view: MatterVisualView,
-  gone: ReadonlySet<string> = deletionsNow().refs,
+  d: Deletions = deletionsNow(),
   dir = MATTER_VISUALS_DIR,
   hidden: readonly string[] = hiddenSourcesNow()
 ): VisualBody | null =>
-  readCachedMatterVisualEntry(stored, view, gone, dir, hidden)?.visual ?? null;
+  readCachedMatterVisualEntry(stored, view, d, dir, hidden)?.visual ?? null;
 
 /** Atomically writes a cached Matter visual (`visual` or explicit `null` when plain text won). */
 export function writeCachedMatterVisual(

@@ -1,7 +1,4 @@
-import { MIN } from "../../core/clock";
 import { LIFE_ASKER } from "../../core/life-names";
-import type { Episode } from "../../records/episode";
-import type { Unit } from "../../records/unit";
 import type {
   ClipBefore,
   NamingQueueItem,
@@ -9,9 +6,13 @@ import type {
 import { namingQueueGuessesOf } from "../../sources/voice-server/voice-server-speakers";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
-import { isCut, isGone, refKeyOf } from "../corrections/deletions";
+import { isCut, isGone } from "../corrections/deletions";
 import { OWNER } from "../identity/read-truth";
-import { readEpisodesByIds, readRawUnitsByIds } from "../index/memory-reads";
+import type { VoiceDeletionScope } from "../index/voice-deletion-scope";
+import {
+  isVoiceTurnDeleted,
+  voiceDeletionScopeOf,
+} from "../index/voice-deletion-scope";
 import { plain } from "../pages/doubts";
 import type { People } from "../people/read-people";
 import type { GuessedQueueItem } from "../people/voice-guesses";
@@ -20,202 +21,17 @@ import {
   voiceSuggestionOf,
 } from "../people/voice-guesses";
 import { voicePersonOf } from "../people/who";
-import { localDate } from "../time/zone-store";
-import { episodeSpanOf } from "../units/episode-span";
-import { sourceOf } from "../units/sources";
-import { voiceUnitId } from "../units/unit-ids";
 import type { Quote } from "./owner-request-quotes";
 import type { RequestForOwner } from "./requests-for-owner";
 import { LIFE_OWNER_REQUESTS } from "./requests-for-owner";
 
+export type { VoiceDeletionScope } from "../index/voice-deletion-scope";
+export {
+  isVoiceTurnDeleted,
+  voiceDeletionScopeOf,
+} from "../index/voice-deletion-scope";
+
 // The voice checks: each voice the voice server asks him to name, as one of the checks (`requestsForOwnerOf`).
-
-interface LoadedVoiceDeletionScope {
-  deletedEpisodes: Episode[];
-  deletedUnits: Unit[];
-  units: Unit[];
-  unitsById: ReadonlyMap<string, Unit>;
-}
-
-/** Lazy deletion scope over deleted units and deleted episodes resolved by id: never touches disk until queried, needs no turn timestamps, and never scans every file. */
-export type VoiceDeletionScope = () => LoadedVoiceDeletionScope;
-
-const EMPTY_LOADED_SCOPE: LoadedVoiceDeletionScope = {
-  deletedEpisodes: [],
-  deletedUnits: [],
-  units: [],
-  unitsById: new Map(),
-};
-
-const EMPTY_SCOPE: VoiceDeletionScope = () => EMPTY_LOADED_SCOPE;
-
-/**
- * Builds a lazy deletion scope resolved strictly by the deleted `unit_` and `ep_` ids in `d.refs`,
- * loading deleted episodes via `readEpisodesByIds(ids, [])` and only the referenced units via `readRawUnitsByIds`.
- * Works with or without turn timestamps (so timeless `at: null` clips and evidence stay hidden) and never scans every file.
- */
-export function voiceDeletionScopeOf(d: Deletions): VoiceDeletionScope {
-  const deletedUnitIds: string[] = [];
-  const deletedEpisodeIds: string[] = [];
-  for (const ref of d.refs) {
-    if (ref.startsWith("unit_")) {
-      deletedUnitIds.push(ref);
-    } else if (ref.startsWith("ep_")) {
-      deletedEpisodeIds.push(ref);
-    }
-  }
-  if (deletedUnitIds.length === 0 && deletedEpisodeIds.length === 0) {
-    return EMPTY_SCOPE;
-  }
-  const deletedUnitSet = new Set(deletedUnitIds);
-  let loaded: LoadedVoiceDeletionScope | undefined;
-  return () => {
-    if (loaded !== undefined) {
-      return loaded;
-    }
-    const deletedEpisodes =
-      deletedEpisodeIds.length > 0
-        ? readEpisodesByIds(deletedEpisodeIds, [])
-        : [];
-    const unitIds = [
-      ...new Set([
-        ...deletedUnitIds,
-        ...deletedEpisodes.flatMap((ep) => ep.units),
-      ]),
-    ];
-    const units = unitIds.length > 0 ? readRawUnitsByIds(unitIds) : [];
-    const deletedUnits = units.filter((u) => deletedUnitSet.has(u.id));
-    const unitsById = new Map(units.map((u) => [u.id, u]));
-    loaded = { deletedEpisodes, deletedUnits, units, unitsById };
-    return loaded;
-  };
-}
-
-const unitMatchesTurn = (
-  u: Unit,
-  conversationId: string | undefined,
-  at: string | null | undefined,
-  turnRef: string | undefined
-): boolean => {
-  if (turnRef !== undefined && u.refs.some((r) => refKeyOf(r) === turnRef)) {
-    return true;
-  }
-  if (
-    sourceOf(u.source).kind === "voice" &&
-    conversationId !== undefined &&
-    u.key === conversationId
-  ) {
-    return at === undefined || at === null || at === ""
-      ? true
-      : u.start <= at && at <= u.end;
-  }
-  return false;
-};
-
-interface VoiceTurnTarget {
-  at?: string | null;
-  conversationId?: string;
-  jobId?: string;
-  turnIndex?: number;
-}
-
-const directVoiceDeletionOf = (target: VoiceTurnTarget, d: Deletions) => {
-  const turnRef =
-    target.jobId !== undefined && target.turnIndex !== undefined
-      ? `${target.jobId}:${target.turnIndex}`
-      : undefined;
-  const dayUnit =
-    target.conversationId !== undefined &&
-    target.conversationId !== "" &&
-    target.at !== undefined &&
-    target.at !== null &&
-    target.at !== ""
-      ? voiceUnitId(target.conversationId, localDate(target.at))
-      : undefined;
-  const isDeleted =
-    (turnRef !== undefined && (isGone(turnRef, d) || isCut(turnRef, d))) ||
-    (dayUnit !== undefined && isGone(dayUnit, d));
-  return { dayUnit, isDeleted, turnRef };
-};
-
-const turnUnitIdsOf = (
-  dayUnit: string | undefined,
-  units: ReturnType<VoiceDeletionScope>["units"],
-  target: VoiceTurnTarget,
-  turnRef: string | undefined
-): Set<string> => {
-  const turnUnits = new Set<string>();
-  if (dayUnit !== undefined) {
-    turnUnits.add(dayUnit);
-  }
-  for (const u of units) {
-    if (unitMatchesTurn(u, target.conversationId, target.at, turnRef)) {
-      turnUnits.add(u.id);
-    }
-  }
-  return turnUnits;
-};
-
-const episodeCoversTurnAt = (
-  ep: ReturnType<VoiceDeletionScope>["deletedEpisodes"][number],
-  turnUnits: ReadonlySet<string>,
-  atMs: number,
-  unitsById: ReturnType<VoiceDeletionScope>["unitsById"]
-): boolean => {
-  if (!ep.units.some((uId) => turnUnits.has(uId))) {
-    return false;
-  }
-  if (
-    ep.start?.includes(" ") &&
-    ep.end?.includes(" ") &&
-    Number.isFinite(atMs)
-  ) {
-    const { from, to } = episodeSpanOf(ep, unitsById);
-    if (from !== undefined && from !== "" && to !== undefined && to !== "") {
-      const startMs = Date.parse(from);
-      const endMs = Date.parse(to);
-      return startMs <= atMs && atMs < endMs + MIN;
-    }
-  }
-  return true;
-};
-
-/**
- * Whether a voice turn (a clip or its `before` turn) is hidden by any deletion in `d`:
- * direct turn deletion/cut (`jobId:turnIndex`), conversation-day unit deletion, frozen chapter unit deletion, or episode deletion.
- */
-export function isVoiceTurnDeleted(
-  target: VoiceTurnTarget,
-  d: Deletions = deletionsNow(),
-  scope?: VoiceDeletionScope
-): boolean {
-  const { dayUnit, isDeleted, turnRef } = directVoiceDeletionOf(target, d);
-  if (isDeleted) {
-    return true;
-  }
-  const resolved = (scope ?? voiceDeletionScopeOf(d))();
-  if (
-    resolved.deletedUnits.some((u) =>
-      unitMatchesTurn(u, target.conversationId, target.at, turnRef)
-    )
-  ) {
-    return true;
-  }
-  if (resolved.deletedEpisodes.length === 0) {
-    return false;
-  }
-  const turnUnits = turnUnitIdsOf(dayUnit, resolved.units, target, turnRef);
-  if (turnUnits.size === 0) {
-    return false;
-  }
-  const atMs =
-    target.at !== undefined && target.at !== null && target.at !== ""
-      ? Date.parse(target.at)
-      : Number.NaN;
-  return resolved.deletedEpisodes.some((ep) =>
-    episodeCoversTurnAt(ep, turnUnits, atMs, resolved.unitsById)
-  );
-}
 
 /**
  * Sanitizes a clip's immediately preceding turn for `RequestForOwner.clips[].before`:

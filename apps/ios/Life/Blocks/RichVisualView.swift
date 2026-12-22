@@ -19,33 +19,11 @@ private enum RichVisualRuleCache {
     }
 }
 
-/// In-memory height cache keyed by both `(contentHash, widthBucket, dynamicTypeSize)` and `contentHash` alone
-/// so frame 1 of a `LazyVStack` remount always gets the exact last-known height before geometry measures.
+/// Digest helper for `RichVisualHeightStore` keys (16-char SHA-256 hex, zero HTML persisted).
 @MainActor
-private enum RichVisualHeightCache {
-    private static var heights: [String: CGFloat] = [:]
-    private static var fallbackByDigest: [String: CGFloat] = [:]
-
-    static func digest(of html: String) -> String {
+private enum RichVisualDigest {
+    static func of(_ html: String) -> String {
         SHA256.hash(data: Data(html.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
-    }
-
-    static func key(digest: String, width: CGFloat, dynamicType: DynamicTypeSize) -> String {
-        let bucket = Int((width / 16).rounded()) * 16
-        return "\(digest):\(bucket):\(dynamicType)"
-    }
-
-    static func height(for key: String, digest: String) -> CGFloat? {
-        heights[key] ?? fallbackByDigest[digest]
-    }
-
-    static func store(_ height: CGFloat, for key: String, digest: String) {
-        if heights.count > 200 {
-            heights.removeAll(keepingCapacity: true)
-            fallbackByDigest.removeAll(keepingCapacity: true)
-        }
-        heights[key] = height
-        fallbackByDigest[digest] = height
     }
 }
 
@@ -189,21 +167,30 @@ struct RichVisualView: View {
     @State private var lifecycle = RichVisualLifecycle()
     @State private var initializedDigest: String?
     @State private var measuredHeight: CGFloat?
-    @State private var containerWidth: CGFloat = 350
+    @State private var containerWidth: CGFloat = RichVisualHeightStore.shared.lastKnownWidth
 
     private var visual: LifeBlock.Visual? { state.visual }
 
     private var digest: String {
-        visual.map { RichVisualHeightCache.digest(of: $0.html) } ?? ""
+        visual.map { RichVisualDigest.of($0.html) } ?? ""
+    }
+
+    private var widthBucket: Int {
+        RichVisualHeightStore.widthBucket(for: containerWidth)
     }
 
     private var cacheKey: String {
-        RichVisualHeightCache.key(digest: digest, width: containerWidth, dynamicType: dynamicTypeSize)
+        RichVisualHeightStore.key(
+            digest: digest,
+            width: containerWidth,
+            dynamicTypeName: String(describing: dynamicTypeSize)
+        )
     }
 
     private var effectiveHeight: CGFloat {
         guard visual != nil else { return VisualLoadingCanvas.defaultHeight }
-        return measuredHeight ?? RichVisualHeightCache.height(for: cacheKey, digest: digest)
+        return measuredHeight
+            ?? RichVisualHeightStore.shared.height(for: cacheKey, digest: digest)
             ?? VisualLoadingCanvas.defaultHeight
     }
 
@@ -268,7 +255,7 @@ struct RichVisualView: View {
                             reloadGeneration: lifecycle.reloadGeneration,
                             allowsScroll: effectiveHeight >= RichVisualWebKit.maxHeight,
                             onHeight: { height in
-                                RichVisualHeightCache.store(height, for: cacheKey, digest: digest)
+                                RichVisualHeightStore.shared.store(height, for: cacheKey, digest: digest)
                                 let shouldAnimate = cachedSnapshot == nil && !reduceMotion && !lifecycle.hasPainted
                                 if shouldAnimate {
                                     withAnimation(.easeInOut(duration: 0.35)) {
@@ -320,15 +307,26 @@ struct RichVisualView: View {
         .onGeometryChange(for: CGFloat.self) {
             $0.size.width
         } action: { width in
-            if width > 0 { containerWidth = width }
+            if width > 0 {
+                let previousBucket = widthBucket
+                containerWidth = width
+                RichVisualHeightStore.shared.recordWidth(width)
+                if RichVisualHeightStore.widthBucket(for: width) != previousBucket {
+                    // Reconcile measuredHeight to the new posture's exact bucket (never pin the old posture's height).
+                    measuredHeight = RichVisualHeightStore.shared.exactHeight(for: cacheKey)
+                }
+            }
+        }
+        .onChange(of: dynamicTypeSize) {
+            measuredHeight = RichVisualHeightStore.shared.exactHeight(for: cacheKey)
         }
         .task(id: visual?.html ?? "__loading__") {
             guard visual != nil else { return }
             if initializedDigest != digest {
                 initializedDigest = digest
-                let cached = RichVisualHeightCache.height(for: cacheKey, digest: digest)
-                lifecycle.resetForNewHTML(hasCachedHeight: cached != nil)
-                measuredHeight = cached
+                let exact = RichVisualHeightStore.shared.exactHeight(for: cacheKey)
+                lifecycle.resetForNewHTML(hasCachedHeight: exact != nil)
+                measuredHeight = exact
             }
             if ruleList == nil {
                 guard let compiled = await RichVisualRuleCache.resolve() else {

@@ -128,6 +128,73 @@ import Testing
     }
 
     @MainActor
+    @Test internal func richVisualHeightStorePersistsPerWidthBucketEvictsLRUAndSurvivesCorruptDisk() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "life-height-store-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let fileURL = dir.appendingPathComponent("heights.json")
+
+        let foldedKey = RichVisualHeightStore.key(digest: "aaaa1111", width: 350, dynamicTypeName: "large")
+        let unfoldedKey = RichVisualHeightStore.key(digest: "aaaa1111", width: 700, dynamicTypeName: "large")
+
+        let writer = RichVisualHeightStore(fileURL: fileURL, capacity: 3)
+        writer.store(310, for: foldedKey, digest: "aaaa1111")
+        writer.store(215, for: unfoldedKey, digest: "aaaa1111")
+        writer.flush()
+
+        // Cold-launch reload restores both folded and unfolded buckets deterministically.
+        let reloaded = RichVisualHeightStore(fileURL: fileURL, capacity: 3)
+        #expect(reloaded.exactHeight(for: foldedKey) == 310)
+        #expect(reloaded.exactHeight(for: unfoldedKey) == 215)
+        // A never-seen Dynamic Type has nil exactHeight (forcing fresh measurement) but falls back via bounded LRU.
+        let xlKey = RichVisualHeightStore.key(digest: "aaaa1111", width: 700, dynamicTypeName: "xxLarge")
+        #expect(reloaded.exactHeight(for: xlKey) == nil)
+        #expect(reloaded.height(for: xlKey, digest: "aaaa1111") == 215)
+
+        // LRU eviction bounds both exact and fallback lookups to `capacity`.
+        reloaded.store(180, for: "bbbb:352:large", digest: "bbbb")
+        reloaded.store(190, for: "cccc:352:large", digest: "cccc")
+        reloaded.store(200, for: "dddd:352:large", digest: "dddd")
+        #expect(reloaded.count == 3)
+        #expect(reloaded.exactHeight(for: foldedKey) == nil)
+        #expect(reloaded.height(for: foldedKey, digest: "aaaa1111") == nil)
+
+        // Corrupt JSON on disk fails soft to an empty store without crashing.
+        try Data("not valid json".utf8).write(to: fileURL)
+        let corrupt = RichVisualHeightStore(fileURL: fileURL, capacity: 3)
+        #expect(corrupt.count == 0)
+    }
+
+    @Test internal func matterEvidenceSourceDecodesOptionalVoiceClipAudio() throws {
+        let withAudioJSON = """
+            {
+              "at": "2026-12-21T10:00:00Z",
+              "channel": "voice",
+              "quote": "Let's ship the play button",
+              "ref": "11111111-1111-4111-8111-111111111111:3@2026-12-21T10:00:00Z",
+              "audio": { "jobId": "11111111-1111-4111-8111-111111111111", "start": 12.2, "end": 18.4 }
+            }
+            """
+        let withoutAudioJSON = """
+            {
+              "at": "2026-12-21T10:00:00Z",
+              "channel": "whatsapp",
+              "quote": "Sounds good",
+              "ref": "msg:whatsapp|1"
+            }
+            """
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let voice = try decoder.decode(Matter.EvidenceSource.self, from: Data(withAudioJSON.utf8))
+        #expect(voice.audio?.jobId == "11111111-1111-4111-8111-111111111111")
+        #expect(voice.audio?.start == 12.2)
+        #expect(voice.audio?.end == 18.4)
+        let chat = try decoder.decode(Matter.EvidenceSource.self, from: Data(withoutAudioJSON.utf8))
+        #expect(chat.audio == nil)
+    }
+
+    @MainActor
     private final class VisualIsolationDelegate: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
         var heights: [CGFloat] = []
         var links: [String] = []
