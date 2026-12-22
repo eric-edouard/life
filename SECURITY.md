@@ -603,7 +603,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   and owner link stay in the voice database and its backups. Skip setup or disable speaker recognition to prevent enrollment.
 - The computer's setup can teach the owner's voice from the pendant's ordinary recordings instead. Nothing extra
   is recorded or sent for it, but the sentence is transcribed like all pendant speech, by the cloud when that is his
-  choice. Only the local speech service makes the saved voice, which no provider gets. Setup gets one offered clip at a time, never the recording around it, and only the
+  choice. Only the local speech service makes the saved voice, which no provider gets. The ordinary backup
+  still applies, to the recording and to the saved voice. Setup gets one offered clip at a time, never the recording around it, and only the
   owner's own "That's me" saves a reference (`life voice owner-confirm`, one of `OWNER_WRITES`: an agent is refused).
 - Optional “Hey Life” training is a separate save (`POST /owner-voice/wake-seeds`, device token and explicit
   local retention consent). The paired Mac or Windows PC keeps this clip as a WAV under

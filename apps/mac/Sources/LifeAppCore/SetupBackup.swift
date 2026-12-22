@@ -53,8 +53,13 @@ extension Setup {
             backupKey = key
         }
         // Also a key read while another step showed: it is never left behind the closing screen.
-        if step == .voice { afterKey = .voice }
-        if closingState != nil || step == .voice { jump(to: .backup) }
+        if closingState != nil || step == .voice { openKey() }
+    }
+
+    /// The key comes before what he has open; a voice step he was on comes back once he saved it.
+    private func openKey() {
+        if step == .voice, closingState == nil { afterKey = .voice }
+        jump(to: .backup)
     }
 
     /// "Back up here": the helper mints the key and prints it; that key is the page's whole body until he saved it.
@@ -85,7 +90,7 @@ extension Setup {
                 self.saidKeySaved = false
                 self.backupKey = made.out.trimmed
                 if wasCancelled && (self.step != .backup || self.closingState != nil) {
-                    self.jump(to: .backup)
+                    self.openKey()
                 }
                 await self.readSettings(refreshVoice: false)
                 await self.refreshVoiceConfiguration()

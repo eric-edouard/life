@@ -14,7 +14,7 @@ internal struct SetupVoiceRenderedUITests {
     @MainActor
     private final class VoiceAnswers {
         var turns: [String: Any] = [
-            "state": "needed", "candidates": [[String: Any]](), "isKeptHere": true, "notice": NSNull(),
+            "state": "needed", "candidates": [[String: Any]](), "notice": NSNull(),
         ]
         var confirm: (code: Int32, out: [String: Any]) = (0, ["state": "added", "reason": NSNull()])
 
@@ -53,8 +53,8 @@ internal struct SetupVoiceRenderedUITests {
         for line in [words.listen.title, words.listen.lead, words.listen.hint, words.sentence] {
             #expect(page.says(line), "\(line)")
         }
-        await page.settle { page.setup.voice.isKeptHere }
-        #expect(page.says("It can take a minute to reach this Mac. Your voice stays on it."))
+        // The cloud may transcribe it, and a backup holds its audio.
+        #expect(page.says("It can take a minute to reach this Mac.") && !page.says("stays on"))
         #expect(page.button("Skip for now") != nil && page.button("Back") != nil)
         try await page.capture("mac-voice-1-listen")
 
@@ -86,21 +86,6 @@ internal struct SetupVoiceRenderedUITests {
         _ = page.button(words.known.answer)?.accessibilityPerformPress?()
         await page.settle { page.says("You’re connected") }
         #expect(page.setup.closingState == .connected)
-    }
-
-    @Test(
-        "teach-voice-stays-here: with audio sent to the cloud, or the choice unread, it never says his voice stays here",
-        arguments: [false, nil] as [Bool?])
-    internal func sentToTheCloud(isKeptHere: Bool?) async throws {
-        let answers: VoiceAnswers = .init()
-        answers.turns["isKeptHere"] = isKeptHere
-        let (page, words): (Page, TeachVoiceWords) = try await open(answers)
-        defer { page.close() }
-        await page.settle { page.says("It can take a minute to reach this Mac.") }
-        try await Task.sleep(for: .milliseconds(200))
-        #expect(page.says("It can take a minute to reach this Mac.") && !page.says(words.listen.privacy))
-        #expect(!page.setup.voice.isKeptHere)
-        try await page.capture("mac-voice-1-listen-cloud")
     }
 
     @Test(

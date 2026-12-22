@@ -250,6 +250,31 @@ import Testing
         #expect(pairing.asked.isEmpty)
     }
 
+    @Test("teach-voice-late-backup-key: a backup that lands while he teaches his voice shows its key, then comes back")
+    func lateBackupKey() async throws {
+        let helper = try VoiceHelper()
+        defer { helper.close() }
+        let setup: Setup = helper.setup
+        await helper.replay.supervisor.refresh()
+        let (gate, open) = AsyncStream.makeStream(of: Void.self)
+        helper.replay.holdRun = { args in
+            if args.starts(with: ["backup", "start"]) { for await _ in gate { break } }
+        }
+        helper.replay.replies["backup start /made-up"] = (0, "MADE-UP-KEY\n", "")
+        setup.jump(to: .backup)
+        setup.folder = try JSONDecoder().decode(
+            CloudFolder.self, from: Data(#"{"name":"Made-up Drive","path":"/made-up"}"#.utf8))
+        let backup = Task { await setup.startBackup() }
+        try await helper.until { setup.startingBackup }
+        setup.cancelBackup()
+        setup.jump(to: .voice)
+        open.yield()
+        await backup.value
+        #expect(setup.step == .backup && setup.backupKey == "MADE-UP-KEY")
+        await setup.savedKey()
+        #expect(setup.step == .voice && setup.backupKey == nil && setup.closingState == nil)
+    }
+
     @Test("teach-voice-clip-plays: Life.app's own player plays the voice server's WAV to its end")
     func clipPlays() throws {
         #expect(!ClipPlayer().play(Data("not audio".utf8)))

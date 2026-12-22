@@ -1,5 +1,4 @@
 import { MIN, realTime } from "../../core/clock";
-import type { Settings } from "../../core/settings";
 import { settings } from "../../core/settings";
 import {
   findOwnerVoiceTurns,
@@ -79,14 +78,6 @@ export function ownerVoiceNoticeOf({
     : null;
 }
 
-/**
- * Whether every recording is transcribed on this computer: neither his transcription choice nor his "Hey Life" one sends
- * any part of one to the cloud. Pure.
- */
-export const isVoiceKeptHere = ({ voice }: Pick<Settings, "voice">) =>
-  (voice?.transcriber ?? "local") === "local" &&
-  voice?.heyLifeTranscriber !== "mai";
-
 /** What was heard since the page opened (`since`), and what the step says when there is nothing to play. */
 export async function readOwnerVoiceStep(since: number) {
   const [found, recognition] = await Promise.all([
@@ -97,7 +88,6 @@ export async function readOwnerVoiceStep(since: number) {
   const now = realTime();
   return {
     ...found,
-    isKeptHere: isVoiceKeptHere(settings()),
     notice: ownerVoiceNoticeOf({
       checkingMs: now - (found.checkingSince ?? now),
       found,
