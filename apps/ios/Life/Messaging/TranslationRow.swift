@@ -48,8 +48,8 @@ struct TranslationRow: View {
                         Text("Write in \(from) → \(to)").font(.metaStrong).foregroundStyle(.secondary)
                             .accessibleLineLimit().minimumScaleFactor(0.8)
                     }
-                    // Cream marks an on switch, as every switch of the app (`RowSwitch`); never the system's green.
-                    .tint(Palette.fg)
+                    // Warm slate marks an on switch, as every switch of the app (`RowSwitch`), so the white thumb stays legible.
+                    .tint(Palette.switchOn)
                     if isOn {
                         QuietChip("Better wording", isMuted: true, isBusy: isBetterWordingBusy, action: betterWording)
                             .fixedSize()

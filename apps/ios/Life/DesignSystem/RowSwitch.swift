@@ -10,6 +10,6 @@ struct RowSwitch: View {
     let set: (Bool) -> Void
 
     var body: some View {
-        Toggle(title, isOn: Binding(get: { isOn }, set: { set($0) })).labelsHidden().tint(Palette.fg)
+        Toggle(title, isOn: Binding(get: { isOn }, set: { set($0) })).labelsHidden().tint(Palette.switchOn)
     }
 }

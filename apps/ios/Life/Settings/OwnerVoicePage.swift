@@ -667,6 +667,7 @@ private struct OwnerVoiceSetup: View {
                 isOn: $confirmed
             )
             .font(.line)
+            .tint(Palette.switchOn)
             let enableOnSave = mode == .voice && hasKnownPendant && !feedbackEnabled
             if enableOnSave {
                 Text("Saving also turns on instant “Hey Life” feedback for your pendant.")
