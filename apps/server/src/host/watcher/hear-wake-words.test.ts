@@ -5,8 +5,6 @@ import { SECOND } from "../../core/clock";
 import { wakePartsOf, wakes } from "../../core/wake-words";
 import { readTasks } from "../../memory/ledger/read-ledger";
 import { LEDGER } from "../../memory/store/memory-paths";
-import { apply } from "../../sources/voice-server/voice-server-feed";
-import { whose } from "../../sources/voice-server/voice-turns";
 import {
   conversation,
   turnFixture as fed,
@@ -14,6 +12,9 @@ import {
   voiceServer,
   voiceStore,
 } from "../../test-data/store-fixtures";
+import { voiceDbOf } from "../../test-data/voice-store-test-db";
+import { apply } from "../../voice-server/voice-server-feed";
+import { whose } from "../../voice-server/voice-turns";
 import type { Turn } from "./hear-wake-words";
 import { hear, spansIn, speechIn, wakeOf } from "./hear-wake-words";
 
@@ -206,9 +207,9 @@ test("speech is complete once its last turn is someone else's, ends a recording 
     closed = false,
     capture?: { captureEnd: string; captureStart: string }
   ) => {
-    store.db.run("delete from turns");
-    store.db.run("delete from transcription_jobs");
-    store.db.run("delete from conversations");
+    voiceDbOf(store).run("delete from turns");
+    voiceDbOf(store).run("delete from transcription_jobs");
+    voiceDbOf(store).run("delete from conversations");
     apply(
       store,
       pageFixture({

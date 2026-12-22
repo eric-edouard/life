@@ -5,13 +5,14 @@ import { linesOf } from "../../core/file-lines";
 import { readSettings, setSettings } from "../../core/settings";
 import { Published } from "../../records/publication";
 import type { Unit } from "../../records/unit";
-import { apply, poll } from "../../sources/voice-server/voice-server-feed";
-import { openStore, WATCH } from "../../sources/voice-server/voice-store";
 import {
   conversation as feedConversation,
   pageFixture,
   voiceServer,
 } from "../../test-data/store-fixtures";
+import { voiceDbOf } from "../../test-data/voice-store-test-db";
+import { apply, poll } from "../../voice-server/voice-server-feed";
+import { openStore, WATCH } from "../../voice-server/voice-store";
 import { heldDaysOf } from "../episodes/episodes";
 import { loadTruth } from "../identity/read-truth";
 import { PUBLICATIONS, UNITS } from "../store/memory-paths";
@@ -172,7 +173,7 @@ test("a gather with the voice source on counts it under its name, and its public
   const store = openStore();
   apply(store, pageFixture({ conversations: [feedConversation("conv-1")] }));
   await poll(store, 0);
-  store.db.close();
+  store.close();
   try {
     setSettings({ sources: ["voice"] });
     const e = await gather(
@@ -283,15 +284,15 @@ test("voice-refold-night-keeps-units: nights refuse a partial feed until a caugh
     await refusesNight();
     // A restart still sees an incomplete projection.
     const reopened = openStore();
-    expect(reopened.db.query("select refolding from feed_state").get()).toEqual(
-      { refolding: 1 }
-    );
-    reopened.db.close();
+    expect(
+      voiceDbOf(reopened).query("select refolding from feed_state").get()
+    ).toEqual({ refolding: 1 });
+    reopened.close();
     more = false;
     await poll(store, 0);
     expect((await night()).failed).toEqual([]);
   } finally {
-    store.db.close();
+    store.close();
     server.close();
     setSettings({ sources: before });
     rmSync(UNITS, { force: true, recursive: true });

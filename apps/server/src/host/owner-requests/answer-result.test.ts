@@ -28,8 +28,8 @@ import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { voiceConfirmationRefOf } from "../../memory/people/voice-guesses";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
-import type { NamingQueueItem } from "../../sources/voice-server/voice-server-speakers";
 import { expectWire } from "../../test-data/connector/wire-fixture";
+import type { NamingQueueItem } from "../../voice-server/voice-server-speakers";
 import type { ProgressStep } from "../connector/tool-call";
 import { answerWithResult } from "./answer-result";
 
@@ -406,11 +406,11 @@ it("each kind says what changed: an ending, a person (two parallel calls write o
     asInbox({ group: "voice", ref: voiceRef }),
   ];
   const queue = spyOn(
-    await import("../../sources/voice-server/voice-server-speakers"),
+    await import("../../voice-server/voice-server-speakers"),
     "readNamingQueueNow"
   ).mockResolvedValue([item]);
   const send = spyOn(
-    await import("../../sources/voice-server/voice-server-speakers"),
+    await import("../../voice-server/voice-server-speakers"),
     "answerNamingQueue"
   ).mockResolvedValue({ personId: "p1" });
   try {
@@ -636,11 +636,11 @@ it("a voice card's tap: refused with no write once its group grew, accepted when
     ],
   };
   const queue = spyOn(
-    await import("../../sources/voice-server/voice-server-speakers"),
+    await import("../../voice-server/voice-server-speakers"),
     "readNamingQueueNow"
   ).mockResolvedValue([grown]);
   const send = spyOn(
-    await import("../../sources/voice-server/voice-server-speakers"),
+    await import("../../voice-server/voice-server-speakers"),
     "answerNamingQueue"
   ).mockResolvedValue({ personId: "p1" });
   try {

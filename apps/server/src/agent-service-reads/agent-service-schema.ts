@@ -193,13 +193,14 @@ create table if not exists thread_entry_file (
 );
 create index if not exists thread_entry_file_by_file on thread_entry_file (file_id);
 create table if not exists handed_work (
+  ask text not null primary key,
   entry_id integer not null,
   assignment_id text not null,
   kind text not null,
   handed_at text not null,
-  ended_at text,
-  primary key (entry_id, assignment_id)
+  ended_at text
 );
+create index if not exists handed_work_by_entry on handed_work (entry_id);
 create index if not exists handed_work_by_kind on handed_work (kind, handed_at);
 create index if not exists handed_work_by_assignment on handed_work (assignment_id, handed_at);
 create table if not exists quiet_line (

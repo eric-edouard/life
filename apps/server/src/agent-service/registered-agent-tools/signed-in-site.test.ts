@@ -167,6 +167,7 @@ const askedSignIn = async (
         { id: "skip", label: "Use the mail" },
       ],
       question: "Sign in to get the bill?",
+      push: "none",
       recommended: "sign-in",
       subject: `obs_site_${kit}`,
       title: "The bill",

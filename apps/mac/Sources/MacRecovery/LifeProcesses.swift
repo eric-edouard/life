@@ -1,0 +1,143 @@
+import Darwin
+import Foundation
+import LifeAppWire
+
+/// What runs from the installed Life.app: its launchd jobs, its processes, and the installer replacing it.
+public enum LifeProcesses {
+    private static let jobPrefix = "com.ericedouard.life."
+    private static let agents = FileManager.default.homeDirectoryForCurrentUser
+        .appending(path: "Library/LaunchAgents", directoryHint: .isDirectory)
+
+    /// The label of one of Life's jobs that runs something inside `app` (voice's). Its program comes after
+    /// `/usr/bin/env`, so every argument counts. The bridges run from a copy elsewhere and stay.
+    static func jobLabel(_ plist: [String: Any], app: URL = Files.app) -> String? {
+        guard let label = plist["Label"] as? String, label.hasPrefix(jobPrefix),
+            let arguments = plist["ProgramArguments"] as? [String],
+            arguments.contains(where: { $0.contains(app.path + "/") })
+        else { return nil }
+        return label
+    }
+
+    /// Sparkle's `Autoupdate` is told the app's identifier, its progress app the app's path. Another app's don't count.
+    static func isInstaller(executable: String, arguments: [String], app: URL = Files.app) -> Bool {
+        guard arguments.count > 1 else { return false }
+        switch URL(filePath: executable).lastPathComponent {
+        case "Autoupdate": return arguments[1] == "app.life.mac"
+        case "Updater": return URL(filePath: arguments[1]).path == app.path
+        default: return false
+        }
+    }
+
+    /// Runs from the app and could write its data. Sparkle's own programs never do.
+    static func isFromApp(executable: String, app: URL = Files.app) -> Bool {
+        executable.hasPrefix(app.path + "/") && !executable.contains("/Sparkle.framework/")
+    }
+
+    /// The Node that Life lends to agents' tools. What an agent left running on it is no command of Life's.
+    static func isLentTool(executable: String, app: URL = Files.app) -> Bool {
+        executable == app.path + "/Contents/Resources/t3/bin/node"
+    }
+
+    public static func path(_ pid: Int32) -> String? {
+        var bytes = [UInt8](repeating: 0, count: 4096)
+        let n = proc_pidpath(pid, &bytes, UInt32(bytes.count))
+        return n > 0 ? String(decoding: bytes.prefix(Int(n)), as: UTF8.self) : nil
+    }
+
+    static func arguments(_ pid: Int32) -> [String] {
+        var name = [CTL_KERN, KERN_PROCARGS2, pid]
+        var size = 0
+        guard sysctl(&name, 3, nil, &size, nil, 0) == 0, size > 4 else { return [] }
+        var bytes = [UInt8](repeating: 0, count: size)
+        guard sysctl(&name, 3, &bytes, &size, nil, 0) == 0, size > 4 else { return [] }
+        let count = Int(bytes.withUnsafeBytes { $0.loadUnaligned(as: Int32.self) })
+        // The executable's path, padding, then each argument.
+        var rest = bytes[4..<size].drop { $0 != 0 }.drop { $0 == 0 }
+        var found: [String] = []
+        while found.count < count, !rest.isEmpty {
+            found.append(String(decoding: rest.prefix { $0 != 0 }, as: UTF8.self))
+            rest = rest.drop { $0 != 0 }.dropFirst()
+        }
+        return found
+    }
+
+    /// Every readable process. A dead or unreadable one isn't Life's: Life runs as this user, from a file that exists.
+    private static func readable() -> [(pid: Int32, executable: String)] {
+        var ids = [Int32](repeating: 0, count: 65536)
+        let count = proc_listallpids(&ids, Int32(ids.count * 4))
+        return ids.prefix(Int(max(0, count))).compactMap { pid in
+            guard pid > 0, let executable = path(pid) else { return nil }
+            return (pid, executable)
+        }
+    }
+
+    public static var isInstalling: Bool {
+        readable().contains { process in
+            ["Autoupdate", "Updater"].contains(URL(filePath: process.executable).lastPathComponent)
+                && isInstaller(executable: process.executable, arguments: arguments(process.pid))
+        }
+    }
+
+    /// What runs from Life.app beside the caller.
+    public static func running() -> [Int32] {
+        readable().filter { $0.pid != getpid() && isFromApp(executable: $0.executable) }.map(\.pid)
+    }
+
+    static func launchctl(_ arguments: String...) -> Int32 {
+        let process = Process()
+        process.executableURL = URL(filePath: "/bin/launchctl")
+        process.arguments = arguments
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        do { try process.run() } catch {
+            HelperRead.log(error)
+            return -1
+        }
+        process.waitUntilExit()
+        return process.terminationStatus
+    }
+
+    static func launchAgents(prefix: String) -> [URL] {
+        do {
+            return try FileManager.default.contentsOfDirectory(at: agents, includingPropertiesForKeys: nil)
+                .filter { $0.lastPathComponent.hasPrefix(prefix) && $0.pathExtension == "plist" }
+        } catch {
+            HelperRead.log(error)
+            return []
+        }
+    }
+
+    /// Unloads Life's jobs that run from Life.app and keeps their plists: the next `voice start --refresh` loads them.
+    /// Call it once Life's own helpers have stopped, or one could load a job again. True once every job is gone.
+    public static func stopJobs() -> Bool {
+        let labels = launchAgents(prefix: jobPrefix).compactMap { file -> String? in
+            do {
+                let plist = try PropertyListSerialization.propertyList(from: Data(contentsOf: file), format: nil)
+                return (plist as? [String: Any]).flatMap { jobLabel($0) }
+            } catch {
+                HelperRead.log(error)
+                return nil
+            }
+        }
+        let domain = "gui/\(getuid())/"
+        for label in labels { _ = launchctl("bootout", domain + label) }
+        for _ in 0..<100 {
+            if labels.allSatisfy({ launchctl("print", domain + $0) != 0 }) { return true }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        return false
+    }
+
+    /// Life's helpers have stopped: unloads its jobs, then waits for the rest. False when something of the old version
+    /// keeps running, which could still write in its own format once the new one has converted the data. Only an agent's
+    /// leftover tool is asked to end: a browser helper runs until the next restart, and would fail every update.
+    public static func clear() -> Bool {
+        guard stopJobs() else { return false }
+        for process in readable() where isLentTool(executable: process.executable) { kill(process.pid, SIGTERM) }
+        for _ in 0..<100 {
+            if running().isEmpty { return true }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        return false
+    }
+}

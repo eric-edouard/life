@@ -21,7 +21,7 @@ import {
 } from "../../../memory/search/chat-search-index";
 import { decode, encode } from "../../../memory/store/page-cursor";
 import { idPartsOfSource } from "../../../memory/units/sources";
-import { readChatVoiceNoteWords } from "../../../sources/voice-server/voice-notes";
+import { readChatVoiceNoteWords } from "../../../voice-server/voice-notes";
 import { voiceNoteOf } from "../../../wire/chat-message";
 import {
   PhoneNetworkReconnect,

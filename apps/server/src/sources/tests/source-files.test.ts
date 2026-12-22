@@ -20,6 +20,7 @@ const SOURCE_PREFIXES = [
   "phone",
   "photos",
   "screen",
+  "voice",
   "whatsapp",
 ];
 const SHARED_SOURCE_FILES: Record<string, string> = {
@@ -33,6 +34,8 @@ const SHARED_SOURCE_FILES: Record<string, string> = {
   "chat-takes":
     "What a chat takes and the one window and mention rules, shared by send paths and asks.",
   contract: "The Descriptor contract and the types every source shares.",
+  "file-wait":
+    "How long a file of a size is waited for, shared by every send path.",
   networks: "Static messaging network metadata shared by host and memory.",
   normalize:
     "Canonical parsers every adapter composes (Apple time, phone digits, mail ids, MIME, accounts).",
@@ -92,8 +95,7 @@ test("capture-source-files-named: every source file names its source or is share
         (f) =>
           f.endsWith(".ts") &&
           !f.endsWith(".test.ts") &&
-          !f.startsWith("formats/") &&
-          !f.startsWith("voice-server/")
+          !f.startsWith("formats/")
       )
       .map((f) => [basename(f), readFileSync(join(dir, f), "utf8")])
   );

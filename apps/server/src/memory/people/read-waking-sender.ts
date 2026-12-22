@@ -1,10 +1,10 @@
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import type { TurnsOfJob } from "../../sources/voice-server/voice-turns";
+import type { TurnsOfJob } from "../../voice-server/voice-turns";
 import {
   parseTurnRef,
   withVoiceTurnLookup,
-} from "../../sources/voice-server/voice-turns";
+} from "../../voice-server/voice-turns";
 import { deletionsNow } from "../corrections/corrections";
 import { isGone } from "../corrections/deletions";
 import { OWNER } from "../identity/read-truth";

@@ -1,12 +1,12 @@
 import { CONVERSATION_ENDS_AFTER } from "../../core/quiet";
 import { isModelProviderReachable } from "../../models/llm";
 import { VOICE_NAMING_READ } from "../../records/model-analysis-result";
-import type { NamingQueueItem } from "../../sources/voice-server/voice-server-speakers";
+import type { NamingQueueItem } from "../../voice-server/voice-server-speakers";
 import {
   readNamingQueue,
   voiceKey,
-} from "../../sources/voice-server/voice-server-speakers";
-import { turnRef } from "../../sources/voice-server/voice-turns";
+} from "../../voice-server/voice-server-speakers";
+import { turnRef } from "../../voice-server/voice-turns";
 import { wordsOf } from "../pages/page-format";
 import { exchangesOf } from "../people/exchanges";
 import type { People } from "../people/read-people";
@@ -181,7 +181,7 @@ export async function nameVoicesOnArrival(
     where
   );
   if (work.asked.length === 0) {
-    // Nothing to ask for these conversations as they stand (e.g., already sure): mark examined so open ones don't re-poll every tick.
+    // Nothing to ask for these conversations as they stand (e.g., already read): mark examined so open ones don't re-poll every tick.
     return finish(0, dueRefs);
   }
   if (isLocked()) {

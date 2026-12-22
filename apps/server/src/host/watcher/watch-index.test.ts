@@ -100,7 +100,7 @@ it("units-in-the-log: what memory wrote is logged by source as ids alone, and a 
     try {
       expect(await syncVoiceIndex(store, null)).toBeNull();
     } finally {
-      store.db.close();
+      store.close();
     }
     expect(lines()).toHaveLength(2);
   } finally {

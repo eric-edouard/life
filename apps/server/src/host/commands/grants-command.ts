@@ -1,6 +1,6 @@
 import { Command } from "commander";
 
-import { clearVoiceLiveActivityTokens } from "../../sources/voice-server/voice-server-push";
+import { clearVoiceLiveActivityTokens } from "../../phone-push/voice-server-push";
 import {
   changeRegisteredAgent,
   RegisteredAgentChange,

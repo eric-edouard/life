@@ -231,7 +231,7 @@ describe("Phase 5 continuous migration proof & verification matrix", () => {
     // Pre-migration backups were saved before writing.
     const stateEntries = readdirSync(after.stateDir);
     expect(
-      stateEntries.some((f) => f.startsWith("settings.json.before-flash-"))
+      stateEntries.some((f) => f.startsWith("settings.json.before-conversion-"))
     ).toBe(true);
     expect(existsSync(join(after.stateDir, "instructions-v1-backup"))).toBe(
       true
@@ -369,7 +369,7 @@ describe("Phase 5 continuous migration proof & verification matrix", () => {
     );
 
     const backupsBeforeSecondRun = readdirSync(seeded.stateDir).filter((f) =>
-      f.startsWith("settings.json.before-flash-")
+      f.startsWith("settings.json.before-conversion-")
     );
     const second = await runStartupAdmission({
       dataDir: seeded.dataDir,
@@ -384,7 +384,7 @@ describe("Phase 5 continuous migration proof & verification matrix", () => {
     });
     expect(
       readdirSync(seeded.stateDir).filter((f) =>
-        f.startsWith("settings.json.before-flash-")
+        f.startsWith("settings.json.before-conversion-")
       )
     ).toEqual(backupsBeforeSecondRun);
     expect(

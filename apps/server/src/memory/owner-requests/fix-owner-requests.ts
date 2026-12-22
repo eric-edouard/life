@@ -10,12 +10,12 @@ import {
 } from "../../core/imessage-automation";
 import { writePrivate } from "../../core/secret";
 import { settings } from "../../core/settings";
+import type { PhonePushFailing } from "../../phone-push/voice-server-push";
+import { readPhonePushFailing } from "../../phone-push/voice-server-push";
 import type { MatrixLogin as Login } from "../../sources/matrix/matrix-service";
 import { matrixService } from "../../sources/matrix/matrix-service";
 import type { Network } from "../../sources/shared/networks";
 import { NETWORKS } from "../../sources/shared/networks";
-import type { PhonePushFailing } from "../../sources/voice-server/voice-server-push";
-import { readPhonePushFailing } from "../../sources/voice-server/voice-server-push";
 import { readAccessStatuses } from "../asks/access";
 import type { RequestNeed } from "../asks/needs";
 import { localDate } from "../time/zone-store";

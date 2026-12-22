@@ -48,6 +48,7 @@ import { openComputerHandoffAction } from "../setup/open-computer-handoff";
 import type { SetupReporter, SupervisorStage } from "../setup/setup-reporting";
 import { createSetupReporter } from "../setup/setup-reporting";
 import { appAnswer } from "../status/app-answer";
+import { clearParkedUpdate } from "../updates/parked-update";
 import { runStartupAdmission } from "../updates/startup-admission";
 import { enableWhatsapp } from "./connect-whatsapp";
 import { removeRunKey, writeRunKey } from "./launch-at-login";
@@ -68,10 +69,10 @@ import trayIcon from "./tray.ico" with { type: "file" };
 import trayScript from "./tray.ps1" with { type: "file" };
 import { updateLoopOf } from "./update";
 import {
-  clearParkedUpdate,
   outcome,
   reportHelpers,
   resumeRecovery,
+  windowsVersion,
 } from "./windows-recovery";
 
 // The Windows supervisor: `life.exe` with no command. It keeps the helper commands `life app` names running as its own
@@ -700,7 +701,7 @@ export async function superviseCommand(): Promise<number> {
   updateTimer = setInterval(() => {
     try {
       if (supervisor.isAdmitted()) {
-        clearParkedUpdate();
+        clearParkedUpdate(windowsVersion);
       }
     } catch (error) {
       log("run.error", { ...errorOf(error), step: "windows-update.clear" });

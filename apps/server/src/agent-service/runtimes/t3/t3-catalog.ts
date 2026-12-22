@@ -1,7 +1,10 @@
 import { z } from "zod";
 
 import type { AgentChoices } from "../../../agent-service-reads/agent-choices";
-import { AccountPlanUsage } from "../../../agent-service-reads/agent-choices";
+import {
+  AccountPlanUsage,
+  builtInProgramNameOf,
+} from "../../../agent-service-reads/agent-choices";
 import { clock, MIN, realTime } from "../../../core/clock";
 import { writeJson } from "../../../core/files";
 import { isOtherOpenRouterModel } from "../../../core/model-selection";
@@ -168,16 +171,7 @@ const programNameOf = (
   if (p?.displayName !== undefined && p.displayName !== "") {
     return p.displayName;
   }
-  if (instanceId === "codex") {
-    return "Codex";
-  }
-  if (instanceId === "claudeAgent") {
-    return "Claude";
-  }
-  if (instanceId === "pi") {
-    return "Pi";
-  }
-  return instanceId;
+  return builtInProgramNameOf(instanceId) ?? instanceId;
 };
 
 /** Classified refusal for instance `instanceId` against T3's config, keeping raw detail separate from owner copy. */

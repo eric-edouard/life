@@ -5,6 +5,7 @@ import { TEST } from "../../core/paths";
 import { isMac, isOwnLife } from "../../core/platform";
 import { setSettings, settings } from "../../core/settings";
 import { recordSignIns } from "../../memory/owner-requests/fix-owner-requests";
+import { sweepSendFiles } from "../../memory/owner-requests/send-files";
 import { writePersonPictures } from "../../memory/people/person-pictures";
 import { readSearchedTexts } from "../../memory/search/index-writer";
 import { embedderNow, embedNew } from "../../memory/search/vectors";
@@ -12,7 +13,7 @@ import { processingSince } from "../../memory/store/memory-lock";
 import { readySources, SOURCES } from "../../memory/units/sources";
 import { isModelProviderReachable } from "../../models/llm";
 import { matrixService } from "../../sources/matrix/matrix-service";
-import { voiceServerMissing } from "../../sources/voice-server/voice-server-call";
+import { voiceServerMissing } from "../../voice-server/voice-server-call";
 import { afterLinked } from "../bridges/bridges";
 import { hasPairedPhone } from "../connector/oauth-store";
 import type { JobName } from "../health/job-status";
@@ -43,7 +44,11 @@ import { rotateProcessLogs } from "../processes/process-logs";
 import { hasVoiceJobs, voiceStart } from "../processes/voice";
 import { isSetUp } from "../setup/init";
 import { announceHostUpdate } from "../updates/host-update-push";
-import { reportHostUpdate } from "../updates/host-update-report";
+import {
+  reportHostUpdate,
+  reportUnreadableUpdate,
+} from "../updates/host-update-report";
+import { clearParkedUpdate } from "../updates/parked-update";
 import { chatFilterReader } from "./chat-filter-reader";
 import { describePhotos } from "./describe-photos";
 import { sampleResources } from "./resource-sample";
@@ -370,12 +375,18 @@ const WATCH_JOB_DEFINITIONS: {
     run: async () => {
       if (isOwnLife() && !TEST) {
         reportHostUpdate();
+        reportUnreadableUpdate("transaction.json.unreadable");
+        // Watching means this version was admitted. On Windows the supervisor clears it, and knows as soon.
+        if (isMac) {
+          clearParkedUpdate(process.env.LIFE_VERSION ?? "");
+        }
         await announceHostUpdate();
       }
     },
   },
   appointments,
   { every: HOUR, name: "watch.draft-files", run: sweepDraftFiles },
+  { every: HOUR, name: "watch.send-files", run: sweepSendFiles },
   {
     every: HOUR,
     name: "watch.paused-imports",

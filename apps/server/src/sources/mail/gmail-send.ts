@@ -1,6 +1,7 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { constants } from "node:fs";
+import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 import { z } from "zod";
 
@@ -194,7 +195,7 @@ export function gmailSend({
       if (!(d.from && d.to && d.subject)) {
         return "a mail needs `from`, `to` and `subject`";
       }
-      if ((d.files ?? []).reduce((n, f) => n + f.bytes.length, 0) > FILE_MAX) {
+      if ((d.files ?? []).reduce((n, f) => n + f.size, 0) > FILE_MAX) {
         return `a mail's files are at most ${FILE_MAX / 1e6} MB together`;
       }
       if (!(await addresses()).includes(d.from.toLowerCase())) {
@@ -223,7 +224,8 @@ export function gmailSend({
             String(i),
             basename(file.name).replaceAll(",", "_")
           );
-          await Bun.write(path, file.bytes);
+          await mkdir(dirname(path));
+          await copyFile(file.path, path, constants.COPYFILE_FICLONE);
           attach.push(`--attach=${path}`);
         }
         const r = await gog(

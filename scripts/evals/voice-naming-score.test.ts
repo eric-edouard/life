@@ -10,7 +10,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { Guessed } from "./voice-naming-score";
-import { prepareTrial, reportOf, scoreOf } from "./voice-naming-score";
+import {
+  isOnDays,
+  prepareTrial,
+  reportOf,
+  scoreOf,
+} from "./voice-naming-score";
 
 // Made-up voices: each line is one guess on one voice with what the voice server says of it now.
 const g = (voice: string, o: Partial<Guessed> = {}): Guessed => ({
@@ -190,4 +195,35 @@ test("media and stranger classifications are excluded from person false positive
   expect(report).toContain(
     'stranger classification: 2/2 precision (sure: 1/1), 2/2 recall vs "A stranger"'
   );
+});
+
+test("sure is also given without the person most often right, and his own voices apart: named someone else at sure is a miss of its own", () => {
+  const s = scoreOf([
+    g("a"),
+    g("b"),
+    g("c", { answer: "person:bob", part: 2, person: "person:bob" }),
+    g("d", { answer: "person:cleo", part: 3, person: "person:bob" }),
+    g("e", { answer: "me", person: "me" }),
+    g("f", { answer: "me", person: "person:bob" }),
+  ]);
+  expect(s.beyondMost).toEqual({
+    n: 3,
+    parts: 3,
+    people: 3,
+    per100: 66.7,
+    wrong: 2,
+  });
+  // Someone else's voice taken for that person at sure is a miss it keeps.
+  expect(
+    scoreOf([g("a"), g("b"), g("c", { answer: "person:bob" })]).beyondMost
+  ).toMatchObject({ n: 1, wrong: 1 });
+  expect(s.own).toEqual({ asOther: 1, asOtherSure: 1, right: 1, voices: 2 });
+  expect(s.meGuesses).toBe(0);
+});
+
+test("a trial is read by halves: a line is on an odd or an even day by its first turn", () => {
+  const key = "job:0@2026-10-09T10:00:00.000Z person:me";
+  expect(isOnDays(key, "odd")).toBe(true);
+  expect(isOnDays(key, "even")).toBe(false);
+  expect(isOnDays(key)).toBe(true);
 });

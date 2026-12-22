@@ -3,7 +3,11 @@ import { notDone } from "../../core/refused";
 import type { AgentService } from "../store/agent-service-writes";
 import { runAgentServiceTransaction } from "../store/agent-service-writes";
 import type { TakenResult } from "../store/handed-results";
-import { deliverHandedWork, takeHandedResults } from "../store/handed-results";
+import {
+  deliverHandedWork,
+  owedNow,
+  takeHandedResults,
+} from "../store/handed-results";
 import { checkedTextOf } from "./main-session-lines";
 import { blankDeletedThreadEntries } from "./thread-deletions";
 
@@ -11,23 +15,36 @@ import { blankDeletedThreadEntries } from "./thread-deletions";
 // assignment responsible for the whole (`agent-service/store/handed-results.ts` keeps it across a restart).
 
 /**
- * `report_work_result`: `text` as the result of every ask handed to assignment `s` that still owes one, its blocks
- * checked. `admit` is asked again right before the write, so words of his that came meanwhile are read first.
+ * `report_work_result`: `text` as the result of every ask handed to assignment `s` that still owes one, or of `asks`
+ * alone, its blocks checked; what it still owes after. `admit` is asked again right before the write, so words of his that came meanwhile are read first.
  */
 export async function reportWorkResult(
   { db }: AgentService,
   s: Pick<AssignmentRow, "id">,
-  text: string,
+  { asks, text }: { asks?: readonly string[] | undefined; text: string },
   admit: () => unknown
-): Promise<{ delivered: string }> {
+): Promise<{ delivered: string; stillOwed?: string[] }> {
   const checked = await checkedTextOf(db, text);
   if (!checked.text) {
     throw notDone("nothing of that result could be shown. Say it in words.");
   }
-  const to = runAgentServiceTransaction(db, () => {
+  const owedAsks = () => owedNow(db, s.id).map((r) => r.record.ask);
+  const { stillOwed, to } = runAgentServiceTransaction(db, () => {
     admit();
     blankDeletedThreadEntries(db);
-    return deliverHandedWork(db, s.id, { ...checked, isFailure: false });
+    const owed = owedAsks();
+    const unknown = asks?.find((a) => !owed.includes(a));
+    if (unknown !== undefined && owed.length > 0) {
+      throw notDone(
+        `${unknown} waits for no result from you. Still waiting: ${owed.join(", ")}.`
+      );
+    }
+    const given = deliverHandedWork(db, s.id, {
+      ...checked,
+      asks,
+      isFailure: false,
+    });
+    return { stillOwed: owedAsks(), to: given };
   });
   if (to === undefined) {
     throw notDone(
@@ -41,6 +58,7 @@ export async function reportWorkResult(
         ? []
         : ["in the conversation it was asked in"]),
     ].join(", and "),
+    ...(stillOwed.length > 0 && { stillOwed }),
   };
 }
 

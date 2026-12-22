@@ -4,14 +4,16 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { ASK_JOIN_GAP_MS } from "../../core/quiet";
 import type { MarkedWakeEnd } from "../../records/ledger-entry";
-import type { Store } from "../../sources/voice-server/voice-store";
+import type { MarkedJob } from "../../voice-server/voice-server-speech";
+import { readMarkedJobs } from "../../voice-server/voice-server-speech";
+import type { Store } from "../../voice-server/voice-store";
 import {
+  hasMark,
+  readTurnsOfJob,
   turnRef,
   turnsBetween,
-  type VoiceTurnRow,
-  voiceTurnOf,
   whose,
-} from "../../sources/voice-server/voice-turns";
+} from "../../voice-server/voice-turns";
 import { ask, readAskForRef } from "../acts/asks";
 import { NAMING_MS, type Pending } from "./hearing-queue";
 
@@ -28,27 +30,9 @@ const WAKE_TOLERANCE_MS = 500;
 /** Margin past the hearing's own longest waits (a bare greeting's minute after its end, a voice's naming). */
 const MARGIN_MS = 10 * SECOND;
 
-interface MarkedJob {
-  id: string;
-  state: string | null;
-  wake_end_at: string;
-  wake_start_at: string;
-}
-
 const refOf = (job: string) => `wake:${job}`;
 
-/** A recording's turns as stored, with their conversation. */
-const turnsOf = (store: Store, job: string) =>
-  store.db
-    .query<VoiceTurnRow, [string]>(
-      "select * from turns where job_id = ? order by start_at, turn_index"
-    )
-    .all(job)
-    .map((row) => ({
-      ...voiceTurnOf(row, new Map()),
-      conversation: row.conversation_id,
-    }));
-type JobTurn = ReturnType<typeof turnsOf>[number];
+type JobTurn = ReturnType<typeof readTurnsOfJob>[number];
 
 /** Whether an ask or a mark of the hearing already covers this recording's speech. */
 const isCovered = (
@@ -56,13 +40,7 @@ const isCovered = (
   job: MarkedJob,
   turns: readonly { at: string; conversation: string }[]
 ): boolean => {
-  if (
-    store.db
-      .query<{ one: number }, [string, string]>(
-        "select 1 as one from marks where job_id = ?1 or refs like ?2 limit 1"
-      )
-      .get(job.id, `%"${job.id}:%`)
-  ) {
+  if (hasMark(store, job.id)) {
     return true;
   }
   const near = new Set(turns.map((t) => t.conversation));
@@ -146,18 +124,13 @@ export const endSilentMarkedWakes = (
 ): void => {
   try {
     const since = new Date(now - LOOKBACK_MS).toISOString();
-    const jobs = store.db
-      .query<MarkedJob, [string]>(
-        `select id, state, wake_start_at, wake_end_at from transcription_jobs
-        where wake_start_at is not null and wake_end_at is not null and julianday(wake_start_at) >= julianday(?)`
-      )
-      .all(since);
+    const jobs = readMarkedJobs(store, since);
     for (const job of jobs) {
       const ref = refOf(job.id);
       if (readAskForRef(ref)) {
         continue;
       }
-      const turns = turnsOf(store, job.id);
+      const turns = readTurnsOfJob(store, job.id);
       const ended = endOf(store, job, turns, pending, now);
       if (ended === undefined) {
         continue;

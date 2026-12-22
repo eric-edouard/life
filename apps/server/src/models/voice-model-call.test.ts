@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { exec } from "../core/proc";
-import { takeCodexUse, whileCodexIsIdle } from "./providers/codex-use";
+import { takeCodexUse, whileCodexIsIdle } from "./providers/codex/codex-use";
 import type { VoiceModelCall } from "./voice-model-call";
 import {
   claudeForVoice,

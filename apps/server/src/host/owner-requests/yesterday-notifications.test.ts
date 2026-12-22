@@ -1,9 +1,12 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setSystemTime, test } from "bun:test";
+import { rmSync } from "node:fs";
 
 import type { Delivered } from "../../memory/owner-requests/submitted-request-events";
 import { expectWire } from "../../test-data/connector/wire-fixture";
+import { OWNER_CHANGES, recordOwnerChange } from "../health/owner-changes";
+import type { AtLevel, AtLevels } from "./yesterday-at-levels";
 import type { YesterdayNotifications } from "./yesterday-notifications";
-import { notificationOf } from "./yesterday-notifications";
+import { notificationOf, withLevels } from "./yesterday-notifications";
 
 // Made-up cards on a made-up day, from their `delivered` lines alone.
 const card = {
@@ -86,6 +89,20 @@ describe("yesterday's notifications", () => {
       rules: ["interrupt"],
       verdict: "deliver",
     });
+    const everywhere = (result: AtLevel["result"]): AtLevels => ({
+      high: { result },
+      low: { result },
+      medium: { result },
+    });
+    const atLevels = [
+      everywhere("pushed"),
+      {
+        high: { result: "silent" },
+        low: { isAbout: true, result: "pushed" },
+        medium: { result: "silent" },
+      } satisfies AtLevels,
+      undefined,
+    ];
     const yesterday: YesterdayNotifications = {
       day: "2026-12-21",
       notifications: [
@@ -97,7 +114,9 @@ describe("yesterday's notifications", () => {
           DAY
         ),
         rowOf([hold("2026-12-22T07:00:00.000Z")]),
-      ].filter((n) => n !== undefined),
+      ].flatMap((n, k) =>
+        n ? [{ ...n, ...(atLevels[k] && { atLevels: atLevels[k] }) }] : []
+      ),
     };
     expect(yesterday.notifications.map((n) => n.result)).toEqual([
       "pushed",
@@ -175,6 +194,11 @@ describe("yesterday's notifications", () => {
       notificationOf({ ...card, withdrawn: { at } }, [held], [], DAY);
     expect(settledAt("2026-12-20T09:00:00.000Z")).toBeUndefined();
     expect(settledAt("2026-12-21T09:00:00.000Z")?.result).toBe("silent");
+    // The payment watcher saw it paid: over too, though he never answered.
+    const doneSeen = { at: "2026-12-21T12:00:00.000Z", state: "seen" };
+    expect(notificationOf({ ...card, doneSeen }, [held], [], DAY)?.result).toBe(
+      "silent"
+    );
   });
 
   test("a card sent back, his typed card and his own edit are not notifications", () => {
@@ -190,5 +214,36 @@ describe("yesterday's notifications", () => {
         line(at, { rules: ["hand edit"], silent: true, verdict: "deliver" }),
       ])
     ).toBeUndefined();
+  });
+
+  // Case yesterday-levels-under-another-margin.
+  test("a card asked before his deadline margin changed claims no level; one asked after does", () => {
+    const levelsOf = (askedAt: string) => {
+      const at = "2026-12-21T10:00:00.000Z";
+      const own = [line(at, { rules: ["urgent"], verdict: "deliver" })];
+      const row = notificationOf(card, own, [Date.parse(at)], DAY);
+      if (!row) {
+        throw new Error("no row");
+      }
+      const asked = { ...card, at: askedAt, push: "now" } as never;
+      return withLevels([{ card: asked, own, row }], DAY)[0]?.atLevels;
+    };
+    const before = "2026-12-21T07:00:00.000Z";
+    try {
+      expect(levelsOf(before)).toBeDefined();
+      setSystemTime(new Date("2026-12-21T08:00:00.000Z"));
+      recordOwnerChange({
+        act: "setting",
+        allowedBy: "tap",
+        from: "tap",
+        ref: "preferences.cardDeadlineMarginHours",
+        what: "preferences.cardDeadlineMarginHours set to 3 (was 1)",
+      });
+      expect(levelsOf(before)).toBeUndefined();
+      expect(levelsOf("2026-12-21T09:00:00.000Z")).toBeDefined();
+    } finally {
+      setSystemTime();
+      rmSync(OWNER_CHANGES, { force: true });
+    }
   });
 });

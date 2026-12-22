@@ -120,21 +120,6 @@ export interface TurnRules {
   whileInactive?: true;
 }
 
-/** No turn rule: the main session's turn check alone. */
-export const ANY_TURN: TurnRules = {};
-/** Parks the turn (`set_assignment_wake_conditions`). */
-export const PARKS_TURN: TurnRules = { waitsForQuestion: true };
-/** Ends the work, an act on his words (`finish_assignment`). */
-export const ENDS_WORK: TurnRules = {
-  isActOf: () => true,
-  waitsForNews: true,
-  waitsForQuestion: true,
-};
-/** Gives the result of his ask, an act on his words (`report_work_result`): a correction of his is read first. */
-export const REPORTS_RESULT: TurnRules = {
-  isActOf: () => true,
-  waitsForQuestion: true,
-};
 /** Asks a card, an act on his words unless it withdraws or keeps one (`submit_request_for_owner`). */
 export const SUBMITS_OWNER_REQUEST: TurnRules = {
   isActOf: (args) => !(args.withdraw || args.keep),
@@ -142,10 +127,6 @@ export const SUBMITS_OWNER_REQUEST: TurnRules = {
 /** Asks a Face ID card, an act on his words unless resuming an existing `ref` (`request_owner_face_id`, `ask_owner_to_unlock_host`). */
 export const REQUESTS_FACE_ID: TurnRules = {
   isActOf: (args) => args.ref === undefined,
-};
-/** The agent's packet: read even while inactive (`read_agent_turn_context`). */
-export const READS_PACKET: TurnRules = {
-  whileInactive: true,
 };
 
 /** What one surface shows of a shared write's `input`: without the fields in `omit`, with `fields` as that surface declares them. */

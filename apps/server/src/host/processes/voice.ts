@@ -32,7 +32,7 @@ import {
   readVoiceSecrets,
   secretOf,
   VOICE_URL,
-} from "../../sources/voice-server/voice-server-call";
+} from "../../voice-server/voice-server-call";
 import type { MacLinkAddress } from "../connector/connector-http";
 import { connectorOrigin, LOCAL_PORT } from "../connector/connector-http";
 import { supervisedJob } from "../health/job-status";
