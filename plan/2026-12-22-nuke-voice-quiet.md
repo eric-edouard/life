@@ -25,7 +25,7 @@ Two PRs, in order. An independent review on 22 Dec blocked the first draft; its 
 - One small function in `apps/server/src/models` runs a structured call: system, prompt, JSON schema, engine, model, effort. It is built from the parts that exist (`codexVoiceArgsOf`, `resolveManagedCodex`, `verifyCodexBinary`, `duringCodexUse`, `withCodexCatalog`) and the Claude flags the helper uses now. It does not use `askOnce`, `llmFor` or `readEngine`.
 - It returns the raw output, and the voice server's `macAnswer` keeps reading it. So signed out and limit reached still mean wait. A Codex update in progress (`CodexBusyError`) and a missing Claude or Codex program also mean wait, under the `auth` reason so the wire stays unchanged.
 - It runs in its own temporary folder, removed at the end, so no transcript text stays on disk.
-- `.fallowrc.json` lets `voice-mac` import this one entry of `models`. The voice rules name the exception.
+- `.fallowrc.json` lets the server's entry file import this one entry of `models`. The voice rules name the exception.
 - Engine: always voice's own switch (`switches().engine`: claude or codex), never Life's engine. An OpenRouter Life never sends voices to a paid API.
 - Codex sign-in: the same home as today (`voiceCodexHome`: the linked one, else the existing `voice-quiet/codex`). No login moves.
 - Claude: Life's own login (`readClaudeLoginDir`, else the default login). `claudeToken`, its command and its status go. Find the program where the helper looked (`~/.local/bin`, Homebrew), because launchd's PATH has neither.

@@ -15,6 +15,7 @@ import { hostPlatform } from "../platform/host-platform";
 import {
   hasVoiceJobs,
   passedWith,
+  removeRetiredVoiceJob,
   VOICE_CHILDREN,
   voiceRun,
   voiceStart,
@@ -50,6 +51,8 @@ export const shouldStartVoiceOnRefreshOf = (
       "local");
 
 async function startCommand(refresh: boolean): Promise<number> {
+  // Before the early return: a Mac may hold only the retired job.
+  await removeRetiredVoiceJob();
   if (
     refresh &&
     !shouldStartVoiceOnRefreshOf(

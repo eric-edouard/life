@@ -9,13 +9,8 @@ import type { AudioTiering, HealthWatch, Restic } from "./backup/index";
 import { audioTiering, healthWatch, resticFor } from "./backup/index";
 import type { Rolling } from "./intelligence/index";
 import { rollingVoices } from "./intelligence/index";
-import type {
-  MacModel,
-  MacSocket,
-  ModelCalls,
-  RunModelCall,
-} from "./mac/index";
-import { macProvider, macSocket, modelCalls } from "./mac/index";
+import type { MacModel, ModelCalls, RunModelCall } from "./mac/index";
+import { macProvider, modelCalls } from "./mac/index";
 import type { ExcerptSampler, QueueCache } from "./naming/index";
 import { excerptSampler, queueCache } from "./naming/index";
 import type { Notice, Nudge, HeyLifeActivities } from "./push/index";
@@ -59,10 +54,9 @@ export function services(
     apns = pusherFor(config),
     // Every job's audio: the audio store, which index.ts passes; in memory for tests.
     audio = memoryAudioStore(),
-    mac = macSocket(db),
     // The one sender of jobs to the local speech service or MAI, from the audio store; it first
     // closes the phone's speech fragments into blocks (cutter.ts).
-    worker = jobWorker(db, config, audio, mac),
+    worker = jobWorker(db, config, audio),
     // What runs a model call, which index.ts passes; none for tests, so none runs a program.
     runModelCall = null,
     // The model calls, on the owner's subscription; never on a paid API.
@@ -92,8 +86,7 @@ export function services(
     excerpts = excerptSampler(
       db,
       config.IDENTITY_RECOGNITION === "off" ? {} : config,
-      audio,
-      () => mac.vouchedThrough()
+      audio
     ),
     // The archive's invariants, hourly, with an email to the owner when one breaks.
     health = healthWatch(db, config),
@@ -106,7 +99,6 @@ export function services(
     // A thin phone's raw pages, labeled and cut into speech fragments here.
     pages = pageProcessor(db, audio, worker, {
       vad,
-      vouched: () => mac.vouchedThrough().getTime(),
     }),
   }: {
     apns?: Pusher;
@@ -116,7 +108,6 @@ export function services(
     health?: HealthWatch;
     heyLife?: HeyLifeActivities;
     intelligence?: MacModel | null;
-    mac?: MacSocket;
     vad?: VadWorker;
     notice?: Notice;
     nudge?: Nudge;
@@ -136,7 +127,6 @@ export function services(
   const states: ConversationStates = conversationStates(db, {
     creditsOut: () => false,
     macAble: () => calls.able(),
-    macStuckSince: () => mac.stuckSince(),
   });
   const log = (what: string) => (error: unknown) =>
     reportError(db, what, error);
@@ -144,7 +134,7 @@ export function services(
   // conversation's voices are read, its clean turns are cut and recognized, the phone hears of it,
   // and its state moves. The 5-minute sweeps catch what a crash cut off.
   worker.onCompleted(async (job, isWake) => {
-    settlePendingPresses(db, mac.vouchedThrough());
+    settlePendingPresses(db);
     rolling.drain().catch(log("rolling"));
     excerpts.job(job.id, isWake).catch(log("excerpts"));
     await nudge("transcript", { job: job.id });
@@ -162,13 +152,6 @@ export function services(
     rolling.drain().catch(log("rolling"));
     states.refresh();
   });
-  // The Mac's word can move its watermark: blocks and jobs held for it go now (cutter.ts, jobs.ts
-  // `claim`).
-  mac.onState(() => {
-    worker.poke();
-    // A thin phone's audio waits to be labeled until the Mac vouches for it (page-labels.ts).
-    pages.poke();
-  });
   const wakeDrift = createWakeDriftCache(db, config);
   const wakeFlywheel = createWakeFlywheel({ audio, config, db });
   return {
@@ -180,7 +163,6 @@ export function services(
     health,
     heyLife,
     intelligence,
-    mac,
     notice,
     nudge,
     pages,
@@ -248,9 +230,6 @@ const Env = z.object({
   // The address the server listens on; every interface without it. The Mac host sets 127.0.0.1,
   // so only Tailscale Serve reaches it.
   LISTEN_HOST: z.string().min(1).optional(),
-  // The Mac helper's token (apps/voice-quiet), minted by `bun run mint-token mac`. It opens only
-  // the Mac's socket (mac-socket.ts); without it the socket refuses everyone.
-  MAC_TOKEN_HASH: Hex64.optional(),
   // The voice map, its clips and naming answers only.
   MAP_TOKEN_HASH: Hex64.optional(),
   // Optional when local speech handles all languages; required for explicit `hybrid` or `mai` cloud transcription.

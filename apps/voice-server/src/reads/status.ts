@@ -6,13 +6,11 @@
 import { z } from "@hono/zod-openapi";
 import { clock, DAY } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
-import type { macWatch } from "@voice/db/schema";
 
 import type { Restic } from "../backup/index";
 import { archiveHealth, backupStatus } from "../backup/index";
 import type { Rolling } from "../intelligence/index";
-import type { MacSocket, ModelCalls } from "../mac/index";
-import { macView } from "../mac/index";
+import type { ModelCalls } from "../mac/index";
 import type { ExcerptSampler } from "../naming/index";
 import { Heartbeat, HeartbeatUpload, Instant } from "../shared/index";
 import {
@@ -22,7 +20,6 @@ import {
   latestHeartbeat,
   latestHeartbeatPerPhone,
   latestValidSummary,
-  macRow,
   pendantRecording,
   runningSummaries,
   switches,
@@ -34,7 +31,6 @@ import { latency } from "./latency";
 interface Parts {
   calls: ModelCalls;
   excerpts: ExcerptSampler;
-  mac: MacSocket;
   restic: Restic | null;
   rolling: Rolling;
   wakeDrift?: WakeDriftCache;
@@ -46,13 +42,14 @@ interface Parts {
 // backups and the switches.
 export function liveStatus(
   db: Db,
-  { calls, excerpts, mac, restic, rolling }: Parts
+  { calls, excerpts, restic, rolling }: Parts
 ) {
   const beat = latestHeartbeat(db);
   return {
     backup: { ...backupStatus(db), restic: restic?.status() ?? null },
     identity: excerpts.identity(),
-    mac: macStatus(mac, calls, macRow(db)),
+    // Whether model calls run now, and why not (auth, limit).
+    mac: { llm: calls.state() },
     pendant: beat && pendantOf(beat),
     phoneHeartbeat: beat,
     // Each iPhone's own newest report: the one above is whichever phone spoke last.
@@ -223,32 +220,3 @@ const pendantOf = (
   knownAt: beat.observedAt,
   ...pendantRecording(beat),
 });
-
-// The Mac helper: what its open socket says, else what it last left; null if never heard.
-function macStatus(
-  mac: MacSocket,
-  calls: ModelCalls,
-  stored: typeof macWatch.$inferSelect | undefined
-) {
-  const live = mac.live();
-  const view = live ?? (stored ? macView(stored) : null);
-  if (!view) {
-    return null;
-  }
-  const dictatingSince = mac.dictatingSince();
-  let state = live ? "watching" : "disconnected";
-  if (view.asleep) {
-    state = "asleep";
-  }
-  if (dictatingSince) {
-    state = "dictating";
-  }
-  return {
-    ...view,
-    connected: live !== null,
-    dictatingSince,
-    // Whether model calls run now, and why not (auth, limit).
-    llm: calls.state(),
-    state,
-  };
-}

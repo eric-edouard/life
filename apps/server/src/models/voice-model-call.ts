@@ -47,6 +47,8 @@ export type VoiceModelOutput =
   | { canRetryLater: boolean; unrun: string };
 
 const FOLDER = "life-voice-call-";
+// The calls running now: each program leads its own process group, so a stopping server has to end it.
+const running = new Set<AbortController>();
 const waits = (unrun: string): VoiceModelOutput => ({
   canRetryLater: true,
   unrun,
@@ -71,14 +73,21 @@ async function run(
   cwd: string,
   { prompt, timeoutMs }: VoiceModelCall
 ) {
-  const { code, stderr, stdout, timedOut } = await exec(args, {
-    cwd,
-    env,
-    group: true,
-    stdin: prompt,
-    timeout: timeoutMs,
-  });
-  return { status: code, stderr, stdout, timedOut };
+  const stop = new AbortController();
+  running.add(stop);
+  try {
+    const { code, stderr, stdout, timedOut } = await exec(args, {
+      cwd,
+      env,
+      group: true,
+      signal: stop.signal,
+      stdin: prompt,
+      timeout: timeoutMs,
+    });
+    return { status: code, stderr, stdout, timedOut };
+  } finally {
+    running.delete(stop);
+  }
 }
 
 async function runClaude(
@@ -208,6 +217,13 @@ export async function runVoiceModelCall(
     if (folder !== undefined) {
       await rm(folder, { force: true, recursive: true });
     }
+  }
+}
+
+/** Ends every call running now, before the server exits: its run is asked again at the next start. */
+export function stopVoiceModelCalls() {
+  for (const call of running) {
+    call.abort();
   }
 }
 

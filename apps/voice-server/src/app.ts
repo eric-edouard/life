@@ -14,7 +14,6 @@ import {
   dictationRoutes,
   healthRoutes,
   latestTurnRoutes,
-  MAC_SOCKET_PATH,
   ownerVoiceRoutes,
   pageRoutes,
   placeRoutes,
@@ -218,7 +217,7 @@ export function createApp(s: Services) {
   app.use(
     "*",
     except(
-      [...PUBLIC_PATHS, MAC_SOCKET_PATH],
+      PUBLIC_PATHS,
       bearerAuth({
         verifyToken: (token, c) => {
           const hash = Buffer.from(sha256Hex(token), "hex");
@@ -240,16 +239,6 @@ export function createApp(s: Services) {
       })
     )
   );
-  // The Mac's token opens its socket and nothing else; the device token doesn't open it.
-  const macHash = config.MAC_TOKEN_HASH
-    ? Buffer.from(config.MAC_TOKEN_HASH, "hex")
-    : null;
-  const macAuth = bearerAuth({
-    verifyToken: (token) =>
-      macHash !== null &&
-      sameSecret(Buffer.from(sha256Hex(token), "hex"), macHash),
-  });
-  app.use(MAC_SOCKET_PATH, macAuth);
   // Whatever a write changed (a transcript, the time map, a speaker, a person's name),
   // the search index catches up in the background. A sweep reads only what is stale.
   app.use("*", async (c, next) => {

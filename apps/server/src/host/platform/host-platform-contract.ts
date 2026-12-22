@@ -24,6 +24,8 @@ export interface HostPower {
   /** Removes the admin rule after lifting (setting off or uninstall). */
   revoke: () => Promise<void>;
   sleepNow: () => Promise<void>;
+  /** Keeps the Mac from sleeping by itself while its lid is open, without the admin rule; nothing on Windows, which needs none. */
+  stayAwake: (isOn: boolean) => void;
 }
 
 /** Host operations whose implementation belongs to the operating system. */

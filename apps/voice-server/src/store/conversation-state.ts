@@ -29,7 +29,6 @@ export const CONVERSATION_FACTS_PAGE = 200;
 export function readConversationFacts<T extends object>(
   db: Db,
   stalledBefore: number,
-  stuck: Date | null,
   ids: string[]
 ) {
   if (ids.length > CONVERSATION_FACTS_PAGE) {
@@ -37,7 +36,5 @@ export function readConversationFacts<T extends object>(
       `readConversationFacts reads at most ${CONVERSATION_FACTS_PAGE} conversations`
     );
   }
-  return db.all<T>(
-    conversationFactsSql(stalledBefore, stuck, ids, runDue(db, ids))
-  );
+  return db.all<T>(conversationFactsSql(stalledBefore, ids, runDue(db, ids)));
 }

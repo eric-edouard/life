@@ -1,10 +1,7 @@
-// What the Mac's socket, its model calls and its dictation rules share: types and the one error, imported by each and
+// What the model calls share: types and the one error, imported by each and
 // importing none of them.
 
 import type { MacEngine } from "@voice/db/schema";
-import type { ServerWebSocket } from "bun";
-
-import type { ConnectionState } from "./mac-connection";
 
 // The engine can't answer now (signed out, not installed, at its limit): the run
 // waits for it rather than failing.
@@ -60,8 +57,3 @@ export interface MacRunner {
   able: (engine: MacEngine) => boolean;
   llm: (call: MacCall) => Promise<ModelReply>;
 }
-
-export interface Session {
-  connection: ConnectionState;
-}
-export type Socket = ServerWebSocket<Session>;

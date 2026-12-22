@@ -42,18 +42,9 @@ export class PageLabelState {
     this.workerChanged(life);
     return this.pending.get(sourceId)?.open?.piece;
   }
-  snapshot(sourceId: string) {
-    return this.pending.get(sourceId)?.open;
-  }
   holdOpen(sourceId: string, open: OpenPiece) {
     this.workerChanged(open.life);
     this.source(sourceId).open = open;
-  }
-  restoreOpen(sourceId: string, open: OpenPiece, life: number) {
-    this.workerChanged(life);
-    if (open.life === life) {
-      this.source(sourceId).open = open;
-    }
   }
   releaseOpen(sourceId: string) {
     const state = this.pending.get(sourceId);

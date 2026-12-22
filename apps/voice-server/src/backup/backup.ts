@@ -1,5 +1,5 @@
 // The raw side of the archive (docs/sync.md, "Who owns what"): everything the Pendant heard, kept in the audio store so
-// the archive survives losing the phone. Raw packs hold dictation to the Mac too, so they are
+// the archive survives losing the phone. Raw packs hold skipped audio too, so they are
 // stored and never processed: they sit under `raw/`, the store verifies the digest without returning the bytes, and
 // nothing else in the server knows these keys (backup.test.ts checks). Only speech blocks with
 // quiet ranges removed (`blocks/`) go to MAI via OpenRouter, `apps/identity` or a model. The

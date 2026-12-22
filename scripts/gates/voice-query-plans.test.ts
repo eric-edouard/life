@@ -62,8 +62,7 @@ test("architecture-query-plan-ratchet: voice search, queued jobs and conversatio
   const worker = jobWorker(
     db,
     testConfig("http://localhost:1"),
-    memoryAudioStore(),
-    { vouchedThrough: () => new Date("2026-12-01T00:00:00Z") }
+    memoryAudioStore()
   );
   try {
     const search = searchFor(db, {
@@ -99,8 +98,7 @@ test("architecture-query-plan-ratchet: voice search, queued jobs and conversatio
           excerptSampler(
             db,
             testConfig("http://localhost:1"),
-            memoryAudioStore(),
-            () => new Date("2026-12-01T00:00:00Z")
+            memoryAudioStore()
           ).pending(),
         "excerpts.pending"
       )),
@@ -224,7 +222,7 @@ function indexedVoiceQueries(db: ReturnType<typeof connect>) {
       completedJobTimes(db, new Date(1));
     }, "completed"),
     ...explainedOf(() => {
-      claimDueJobs(db, new Date(1), new Date(2), 4);
+      claimDueJobs(db, new Date(1), 4);
     }, "claim"),
     ...explainedOf(() => {
       submittedJobs(db, 50);
@@ -378,7 +376,7 @@ describe("voice-conversation-states-keyset-sweep", () => {
     migrateDb(db);
     try {
       const page = explainedOf(() => {
-        readConversationFacts(db, 0, new Date(0), ["fixture-a", "fixture-b"]);
+        readConversationFacts(db, 0, ["fixture-a", "fixture-b"]);
       }, "conversationStates.page");
       expect(seeksById(page)).toStrictEqual([true, true]);
       expect(conversationScansOf(page)).toStrictEqual([]);

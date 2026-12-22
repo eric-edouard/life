@@ -465,7 +465,6 @@ test("waiting reasons follow what blocks the conversation", async () => {
   const deps = {
     creditsOut: () => creditsOut,
     macAble: () => true,
-    macStuckSince: () => null,
   };
   refreshWaiting(env.db, deps);
   expect(reason()).toBe("creditsOut");
@@ -478,24 +477,6 @@ test("waiting reasons follow what blocks the conversation", async () => {
   refreshWaiting(env.db, deps);
   expect(reason()).toBeNull();
   expect(live()[0]?.waitingSince).toBeNull();
-});
-
-test("a stuck Mac watermark shows macAway on the conversations it holds", async () => {
-  await timeline(100, [span(0, [0, 300], [[0, 60]])]);
-  const [conversation] = live();
-  const end = conversation?.captureEndedAt.getTime() ?? 0;
-  const deps = (stuck: Date | null) => ({
-    creditsOut: () => false,
-    macAble: () => true,
-    macStuckSince: () => stuck,
-  });
-  const reason = () => live()[0]?.waitingReason;
-  refreshWaiting(env.db, deps(new Date(end + 1000)));
-  expect(reason()).toBeNull();
-  refreshWaiting(env.db, deps(new Date(end - 1000)));
-  expect(reason()).toBe("macAway");
-  refreshWaiting(env.db, deps(null));
-  expect(reason()).toBeNull();
 });
 
 test("forward-only: a change regroups up to the first closed conversation after it, never past", async () => {
@@ -617,7 +598,6 @@ test("phoneQuiet only while the conversation's own audio is behind", async () =>
   const deps = {
     creditsOut: () => false,
     macAble: () => true,
-    macStuckSince: () => null,
   };
   env.db
     .insert(heartbeats)

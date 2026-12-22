@@ -82,6 +82,22 @@ const read = (cmd: string[]) =>
 const isOk = (cmd: string[]) =>
   exec(cmd, { timeout: 20_000 }).then((r) => r.code === 0);
 
+let awake: Bun.Subprocess | undefined;
+/** `caffeinate -i` against idle sleep, tied to this process (`-w`), so it never outlives the watcher; started again if it died. */
+function stayAwake(isOn: boolean) {
+  const isRunning = awake !== undefined && awake.exitCode === null;
+  if (isOn && !isRunning) {
+    awake = Bun.spawn(
+      ["/usr/bin/caffeinate", "-i", "-w", String(process.pid)],
+      { stdio: ["ignore", "ignore", "ignore"], windowsHide: true }
+    );
+    awake.unref();
+  } else if (!isOn) {
+    awake?.kill();
+    awake = undefined;
+  }
+}
+
 export const MAC_POWER: HostPower = {
   grant: async () => {
     const script = grantScriptOf(sudoersRuleOf(userInfo().username));
@@ -131,4 +147,5 @@ export const MAC_POWER: HostPower = {
       throw notDone("macOS refused to sleep now.");
     }
   },
+  stayAwake,
 };

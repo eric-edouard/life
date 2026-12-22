@@ -20,6 +20,7 @@ import {
   claudeForVoice,
   clearVoiceModelCalls,
   runVoiceModelCall,
+  stopVoiceModelCalls,
 } from "./voice-model-call";
 
 let home: string;
@@ -113,6 +114,22 @@ test("time running out ends the program and what it started, and leaves no folde
     await Bun.sleep(50);
   }
   expect(await isListed()).toBe(false);
+  expect(left()).toEqual([]);
+});
+
+test("a stopping server ends the calls it started, and what they started", async () => {
+  const pid = join(home, "pid");
+  const claude = program("claude", `sleep 30 & echo $! > ${pid}; wait`);
+  const answer = runVoiceModelCall(call(), { claude });
+  while (!(existsSync(pid) && readFileSync(pid, "utf8").trim())) {
+    await Bun.sleep(10);
+  }
+  stopVoiceModelCalls();
+  expect(await answer).toMatchObject({ timedOut: false });
+  const child = readFileSync(pid, "utf8").trim();
+  expect((await exec(["ps", "-o", "stat=", "-p", child])).stdout).not.toMatch(
+    /^[^Z]/
+  );
   expect(left()).toEqual([]);
 });
 

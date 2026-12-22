@@ -5,7 +5,6 @@
 import { clock, DAY } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 
-import type { MacSocket } from "../mac/index";
 import { oggOpusSeconds } from "../shared/index";
 import type {
   IdentityModel,
@@ -220,7 +219,6 @@ type PrepareVerdict = "ready" | "transient" | "unavailable";
 
 async function prepareCandidate(
   deps: Pick<OwnerVoiceRecoveryDeps, "config" | "db">,
-  vouched: () => Date,
   model: IdentityModel,
   audioCache: CandidateAudioCache,
   item: ValidatedTurn,
@@ -254,7 +252,6 @@ async function prepareCandidate(
   const embedded = await embedCleanRange(
     deps.config,
     deps.db,
-    vouched,
     model,
     item.job,
     loaded.bytes,
@@ -293,7 +290,6 @@ export interface OwnerVoiceRecoveryDeps {
   config: OwnerVoiceIdentityConfig;
   db: Db;
   embedBudgetMs?: number;
-  mac: Pick<MacSocket, "vouchedThrough">;
 }
 
 async function resolveCandidates(
@@ -302,7 +298,6 @@ async function resolveCandidates(
     config,
     db,
     embedBudgetMs = CANDIDATES_EMBED_BUDGET_MS,
-    mac,
   }: OwnerVoiceRecoveryDeps,
   inputTurns: OwnerVoiceTurnRef[],
   signal: AbortSignal,
@@ -312,7 +307,6 @@ async function resolveCandidates(
   if (!model) {
     return { candidates: [], unavailable: [] };
   }
-  const vouched = () => mac.vouchedThrough();
   const union = deduplicateTurns(
     inputTurns,
     exact ? [] : maybeYouTurns(db, model, clock()),
@@ -321,13 +315,7 @@ async function resolveCandidates(
   const unavailable: OwnerVoiceTurnRef[] = [];
   const validated: ValidatedTurn[] = [];
   for (const ref of union) {
-    const check = validateTurnDb(
-      db,
-      vouched,
-      model,
-      ref,
-      MIN_OFFERED_CLIP_SAMPLES
-    );
+    const check = validateTurnDb(db, model, ref, MIN_OFFERED_CLIP_SAMPLES);
     if (check.ok) {
       validated.push(check.value);
     } else if (exact && check.transient !== true) {
@@ -369,7 +357,6 @@ async function resolveCandidates(
     }
     const verdict = await prepareCandidate(
       { config, db },
-      vouched,
       model,
       audioCache,
       item,
@@ -404,7 +391,6 @@ export function exactOwnerVoiceCandidates(
 
 function commitConfirmedTurn(
   db: Db,
-  vouched: () => Date,
   model: IdentityModel,
   ref: OwnerVoiceTurnRef,
   validated: ValidatedTurn,
@@ -415,7 +401,6 @@ function commitConfirmedTurn(
     return inTransaction(db, (tx): OwnerVoiceConfirmResult => {
       const allowed = checkTxEligibility(
         tx,
-        vouched,
         ref.jobId,
         ref.turnIndex,
         validated.speakerLabel,
@@ -473,7 +458,6 @@ export async function confirmOwnerVoiceTurn(
     audio,
     config,
     db,
-    mac,
     queue,
     speakerUpkeep,
   }: OwnerVoiceRecoveryDeps & {
@@ -487,8 +471,7 @@ export async function confirmOwnerVoiceTurn(
   if (!model) {
     return { reason: "model_unavailable", state: "refused" };
   }
-  const vouched = () => mac.vouchedThrough();
-  const check = validateTurnDb(db, vouched, model, ref, MIN_EVIDENCE_SAMPLES);
+  const check = validateTurnDb(db, model, ref, MIN_EVIDENCE_SAMPLES);
   if (!check.ok) {
     return { reason: check.reason, state: "refused" };
   }
@@ -522,7 +505,6 @@ export async function confirmOwnerVoiceTurn(
     const embedded = await embedCleanRange(
       config,
       db,
-      vouched,
       model,
       validated.job,
       ogg,
@@ -537,7 +519,6 @@ export async function confirmOwnerVoiceTurn(
 
   const outcome = commitConfirmedTurn(
     db,
-    vouched,
     model,
     ref,
     validated,
