@@ -863,10 +863,10 @@
     "ruling": "Clean v8 replacement (2026-12-15): retired worker-count agentCoverageOf and its REASONS table in favor of obligationsMissingNextStepOf."
   },
   {
-    "after": ["sha256:a048bee93db745ca"],
+    "after": ["sha256:565bc21bed537b1f"],
     "before": ["sha256:733d26b1dbb9681b"],
     "key": "tool:apply_owner_instruction",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): send on his ask, with his `send-on-ask` / `ask-before-send` instruction pair (\"Send when I ask\" / \"Always ask before sending\") enforced in code."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): send on his ask, with his `send-on-ask` / `ask-before-send` instruction pair (\"Send when I ask\" / \"Always ask before sending\") enforced in code. Owner's \"make plan for all, neon review, full send\" of 22 Dec 2026, as recorded in plan/2026-12-22-asked-messages-and-standing-asks.md (section B): the help says `direct` is also \"get on it whenever they ask\"."
   },
   {
     "after": ["sha256:31f345ce44056f02"],
@@ -1447,10 +1447,10 @@
     "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
   },
   {
-    "after": ["\"memory-matter-observer.v16\""],
+    "after": ["\"memory-matter-observer.v17\""],
     "before": ["\"memory-matter-observer.v12\""],
     "key": "const:MATTER_OBSERVER_PROMPT",
-    "ruling": "Owner approved 17 Dec 2026 (plan/2026-12-16-unhobbled-replies-and-preferences.md): observer prompt v15 (groups, strangers, mute context, standing instructions). Owner approved 19 Dec 2026 in chat (relayed in #3612): bump v15 to v16, the observer marks his payment step (nextStep.pays) instead of an English verb regex; re-observing open matters was not approved."
+    "ruling": "Owner approved 17 Dec 2026 (plan/2026-12-16-unhobbled-replies-and-preferences.md): observer prompt v15 (groups, strangers, mute context, standing instructions). Owner approved 19 Dec 2026 in chat (relayed in #3612): bump v15 to v16, the observer marks his payment step (nextStep.pays) instead of an English verb regex; re-observing open matters was not approved. Owner's \"make plan for all, neon review, full send\" of 22 Dec 2026, as recorded in plan/2026-12-22-asked-messages-and-standing-asks.md (section B): v17, a request to him is also work on the open matter it serves; prospective only."
   },
   {
     "after": null,
@@ -1594,10 +1594,10 @@
     "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
   },
   {
-    "after": ["sha256:541ef5fc20e2e4ce"],
+    "after": ["sha256:f3609841a0be8a1d"],
     "before": ["sha256:a9d2940c4aec06c0"],
-    "key": "prompt:prompts/agent-service-brief.v18.md",
-    "ruling": "Owner approved capability acquisition within existing authority and both playbook versions on 17 Dec 2026. Native agent baseline and prompt simplification approved 17 Dec 2026. Owner approved optional sign-in recovery within existing permissions and honoring refusals (17 Dec 2026), retaining the 15 Dec removal of hardcoded project plumbing. Owner approved prompt bumps for the embedded T3 cutover, dropping the frozen-copy reads part and the retired plugin manual-session tools clause (18 Dec 2026). Owner approved v10: a reset or code without the mailbox gets nothing, ask for the sign-in on a card (19 Dec 2026) Then the owner's nuke of Apify (19 Dec 2026): \"apify nuke, this is opiniontated, agents should anturally suggest if need\"; v11 drops its Apify part. Then the owner's decision of 19 Dec 2026 after the limits inventory (\"All as recommended\"): limits agents added without his ruling dropped, agent-made numbers become his preferences. Then the owner's decision of 19 Dec 2026 in chat: \"Drop the forced closing card\": agents mark the steps their work completed done (`end_matter_steps`). Then the owner's decision of 19 Dec 2026 on the unhobble inventory (\"All as recommended\"): slim the agents' scripted prompts, measured first; repeated rules, guard-enforced limits and tool detail cut or moved to `ask/` pages, no behaviour change. Then the owner approved v15 (19 Dec 2026): the line that delegating to helpers within a turn is fine, cut by the slimming, comes back. Owner approved v16 on 20 Dec 2026 to expose transcript waits and their limits to workers. Owner approved v17 on 20 Dec 2026 to clarify host capabilities and forwarded quotes. Owner approved v18 on 21 Dec 2026 for a short worker subject without another model call."
+    "key": "prompt:prompts/agent-service-brief.v19.md",
+    "ruling": "Owner approved capability acquisition within existing authority and both playbook versions on 17 Dec 2026. Native agent baseline and prompt simplification approved 17 Dec 2026. Owner approved optional sign-in recovery within existing permissions and honoring refusals (17 Dec 2026), retaining the 15 Dec removal of hardcoded project plumbing. Owner approved prompt bumps for the embedded T3 cutover, dropping the frozen-copy reads part and the retired plugin manual-session tools clause (18 Dec 2026). Owner approved v10: a reset or code without the mailbox gets nothing, ask for the sign-in on a card (19 Dec 2026) Then the owner's nuke of Apify (19 Dec 2026): \"apify nuke, this is opiniontated, agents should anturally suggest if need\"; v11 drops its Apify part. Then the owner's decision of 19 Dec 2026 after the limits inventory (\"All as recommended\"): limits agents added without his ruling dropped, agent-made numbers become his preferences. Then the owner's decision of 19 Dec 2026 in chat: \"Drop the forced closing card\": agents mark the steps their work completed done (`end_matter_steps`). Then the owner's decision of 19 Dec 2026 on the unhobble inventory (\"All as recommended\"): slim the agents' scripted prompts, measured first; repeated rules, guard-enforced limits and tool detail cut or moved to `ask/` pages, no behaviour change. Then the owner approved v15 (19 Dec 2026): the line that delegating to helpers within a turn is fine, cut by the slimming, comes back. Owner approved v16 on 20 Dec 2026 to expose transcript waits and their limits to workers. Owner approved v17 on 20 Dec 2026 to clarify host capabilities and forwarded quotes. Owner approved v18 on 21 Dec 2026 for a short worker subject without another model call. Owner's \"make plan for all, neon review, full send\" of 22 Dec 2026, as recorded in plan/2026-12-22-asked-messages-and-standing-asks.md (section B): v19, what only he can do is prepared for him on one card."
   },
   {
     "after": null,

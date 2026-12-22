@@ -450,7 +450,7 @@ async function tryRemind(
       const isReads = isReadsSession(db, t.agent_id, decision.session);
       const power = isReads
         ? "reads"
-        : await readAssignmentPower(assignmentOf(db, t.assignment_id));
+        : await readAssignmentPower(db, assignmentOf(db, t.assignment_id));
       if (power === "reads" && !isReads) {
         trackActiveTurn(db, t.id, { isReminding: false });
         return { fallback: true, usageRecorded: true };

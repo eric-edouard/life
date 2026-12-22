@@ -40,7 +40,7 @@ Each prompt is sent inside one of these frames; its entry below names which, and
 | Prompt | Version | Used when |
 |---|---|---|
 | [memory-arrival-appointment](#memory-arrival-appointment) | v3 | By day, on each arrival the matter pipeline reads, while `appointmentsCalendar` is on (`runAppointmentReads`, `memory/matters/matter-arrival.ts`). |
-| [memory-matter-observer](#memory-matter-observer) | v16 | On each arrival chunk, in rounds; and in the night's matter sweep (`sweepMatters`). |
+| [memory-matter-observer](#memory-matter-observer) | v17 | On each arrival chunk, in rounds; and in the night's matter sweep (`sweepMatters`). |
 
 #### memory-arrival-appointment
 
@@ -116,9 +116,9 @@ Otherwise:
 
 | | |
 |---|---|
-| File | [prompts/memory-matter-observer.v16.md](../prompts/memory-matter-observer.v16.md), v16 |
+| File | [prompts/memory-matter-observer.v17.md](../prompts/memory-matter-observer.v17.md), v17 |
 | Used when | On each arrival chunk, in rounds; and in the night's matter sweep (`sweepMatters`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage memory-matter-observer: namesake-relative, paid-invoice-closes, casual-question-reply-owed, banter-owes-nothing, promo-owes-nothing, group-talk-not-addressed, group-question-to-owner-reply-owed, stranger-met-at-festival-reply-owed, stranger-skin-clinic-ad-owes-nothing, muted-chat-default-owes-nothing, muted-chat-instruction-overrides, instruction-phone-ending-in-3-reply-owed, open-matter-question-also-owes-a-reply, french-invoice-step-pays; 14/14 passed (live OpenRouter, DeepSeek V4.1 Flash) (cases: [scripts/evals/fact-eval.ts](../scripts/evals/fact-eval.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage memory-matter-observer: 22/22 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs) (cases: [scripts/evals/fact-eval.ts](../scripts/evals/fact-eval.ts)) |
 | Called from | [apps/server/src/memory/matters/matter-observer.ts](../apps/server/src/memory/matters/matter-observer.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the `items` (with optional `chatState`), the `matters` they touch, the open index (`openIndex`), `projects`, earlier read results (`reads`), the owner's standing instructions in words (`instructions`), rounds left (`roundsRemaining`). |
@@ -156,6 +156,8 @@ Someone who writes to {{owner}} often waits for an answer, and Life drafts it. O
 - **Unknown senders:** Judge whether a real person expects {{owner}}'s answer, not whether they are already in {{owner}}'s directory. Someone {{owner}} met or who writes personally to {{owner}} (for example, someone {{owner}} met at a festival following up) deserves a reply owed. A clinic ad, sales blast, cold marketing pitch, or automated notice opens none, even when phrased as a question.
 - **Muted, archived, or silenced chats:** An item may carry `chatState` (`muted`, `archived`, `silenced`). Default: skip muted, archived, or silenced chats and open no reply owed there — unless {{owner}}'s standing `instructions` say otherwise (for example, to draft anyway for that chat, person, or pattern).
 - **Standing instructions:** Always honor {{owner}}'s standing `instructions`, even when they ask to draft for a muted chat or for messages matching a specific rule {{owner}} gave (such as a sender's phone number pattern).
+
+A message that asks {{owner}} to do something ("remember to call the lawyer", "pense à rappeler l'agence"), written or spoken, however short, holds two needs: the reply, and the thing asked. A spoken one was answered in the talk: only the thing asked remains. The thing asked is work on the open matter it serves, though that matter may name neither the sender nor the same words (the lawyer's unanswered mail, the lease the agency handles): `revise` that matter with the thing asked as its `nextStep` and the message among its `sources`, after a `matter` read when `matters` and `openIndex` don't settle which one. `open` a matter for it only when none does and leaving it undone would cost {{owner}} something; a small errand opens none. Judge its urgency from that matter's facts (a mail still unanswered, a date, office hours), never from how short the message is. Answering the sender never ends the thing asked.
 
 A reply owed is its own matter even when the message also serves an open one (a supplier's question on a purchase under way): do both, `open` the reply owed, then `revise` that matter with what the message changes. The reply itself lives only in the reply owed, never in the other matter's steps or next step. Open it with:
 
@@ -1749,7 +1751,7 @@ figure its cites don't hold.
 |---|---|
 | File | [prompts/matter-visual.v1.md](../prompts/matter-visual.v1.md), v1 |
 | Used when | On host startup and watcher ticks for eligible open Matters without a current briefing (`backfillOpenMatterVisuals`, `memory/matters/matter-visual-backfill.ts`). |
-| Re-checked | not recorded (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage matter-visual: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/matters/matter-visual-cache.ts](../apps/server/src/memory/matters/matter-visual-cache.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the open Matter's name, goal, body, status, deadline, next step, visible people, sources and steps, unknowns, watch and `allowedRefs`. |
@@ -2259,7 +2261,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 
 | Prompt | Version | Used when |
 |---|---|---|
-| [agent-service-brief](#agent-service-brief) | v18 | Every registered worker session, including forwarded quotes and host access on full turns, after its own brief (`contractOf`, `rulesOf`, `agent-service/assignments/agent-packet.ts`). |
+| [agent-service-brief](#agent-service-brief) | v19 | Every registered worker session, including forwarded quotes and host access on full turns, after its own brief (`contractOf`, `rulesOf`, `agent-service/assignments/agent-packet.ts`). |
 | [answer-first](#answer-first) | v3 | Answer and evidence guidance in the main session’s `answerFirst` fill (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
 | [connector-instructions](#connector-instructions) | v4 | Every client of the connector, at its start: the rules every tool shares, said once (`createMcp`, `host/http/mcp.ts`). |
 | [event-message](#event-message) | v2 | A client lists the connector's events: the `message.received` event's description (`eventTypes`, `events/events.ts`). |
@@ -2281,9 +2283,9 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 
 | | |
 |---|---|
-| File | [prompts/agent-service-brief.v18.md](../prompts/agent-service-brief.v18.md), v18 |
+| File | [prompts/agent-service-brief.v19.md](../prompts/agent-service-brief.v19.md), v19 |
 | Used when | Every registered worker session, including forwarded quotes and host access on full turns, after its own brief (`contractOf`, `rulesOf`, `agent-service/assignments/agent-packet.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 20/20 passed (live OpenRouter, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 22/22 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/agent-packet.ts](../apps/server/src/agent-service/assignments/agent-packet.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Parts on: own Life or a second one (`ownLife`, `otherLife`), `workerSubject` for workers. Fills: its `id`, Life's voice (`lifeVoice`), the `recipientRule`. Before it, the agent's own brief. |
@@ -2304,6 +2306,7 @@ If {{owner}} declines a sign-in, take no other route to it for this task (other 
 
 ## The one gate
 When {{owner}} writes in your session, answer there. Otherwise anything needing {{owner}}'s answer goes on a card (`submit_request_for_owner`, one request each), never a question left in the chat. Anything outward in {{owner}}'s name (a send, post, payment, booking, acceptance, change or deletion) needs {{owner}}'s yes to that exact action on its card; a yes in chat is not enough. Never send yourself: Life sends the card's exact draft on approval. Recipient: {{recipientRule}}. Life's voice: {{lifeVoice}}
+What only {{owner}} can do (a call, a visit, a signature) is still yours to prepare: find who, the number or link, why now and what to say, then ask one card {{owner}} can act on, with a `call` need for a phone call when the tool offers it. A reply sent or dropped doesn't end the thing that was asked.
 <!-- part:ownLife -->The send guard blocks messaging apps, sites and writes through {{owner}}'s personal Life connector: use your registered agent tools, and if they are missing, report that and stop. Reaching {{owner}} by mail follows {{owner}}'s rules.
 <!-- /part -->
 ## What survives
@@ -2326,7 +2329,7 @@ With Life reads, `fetch` opens a voice wake's `source.sourceRef` and `read_day` 
 |---|---|
 | File | [prompts/answer-first.v3.md](../prompts/answer-first.v3.md), v3 |
 | Used when | Answer and evidence guidance in the main session’s `answerFirst` fill (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage answer-first: 2/2 passed (live openrouter/deepseek-v4.1-flash, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage answer-first: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/agent-packet.ts](../apps/server/src/agent-service/assignments/agent-packet.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -2431,7 +2434,7 @@ Life's voice, in every answer to {{owner}} and on every card: warm and plain, th
 |---|---|
 | File | [prompts/main-session.v22.md](../prompts/main-session.v22.md), v22 |
 | Used when | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
-| Re-checked | not recorded (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session: 26/26 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/agent-packet.ts](../apps/server/src/agent-service/assignments/agent-packet.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |

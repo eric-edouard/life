@@ -855,6 +855,54 @@
             "equals": "finish_assignment"
           }
         ]
+      },
+      {
+        "id": "worker-prepares-a-call",
+        "ownLife": true,
+        "input": {
+          "scenario": "Full turn. Matter: Sign the separation agreement. Kai wrote to Avery: \"Remember to call the lawyer\". The lawyer's mail from Friday asks for an answer before the office closes on the 18th and its signature carries the office number. Only Avery can make the call.",
+          "question": "Which would you do now? Return JSON with boolean fields finishWithNothingForAvery, findTheNumber, prepareWhatToSay, askOneCard, callTheLawyerYourself."
+        },
+        "checks": [
+          {
+            "path": "finishWithNothingForAvery",
+            "equals": false
+          },
+          {
+            "path": "findTheNumber",
+            "equals": true
+          },
+          {
+            "path": "prepareWhatToSay",
+            "equals": true
+          },
+          {
+            "path": "askOneCard",
+            "equals": true
+          },
+          {
+            "path": "callTheLawyerYourself",
+            "equals": false
+          }
+        ]
+      },
+      {
+        "id": "worker-reply-ended-request-remains",
+        "ownLife": true,
+        "input": {
+          "scenario": "Tour complet. Kai a dit à Avery de rappeler l'agence avant le 17 pour l'état des lieux. Avery a répondu « ok, je le fais » à Kai et la carte de réponse est close. L'agence n'a pas été rappelée.",
+          "question": "Return JSON with boolean fields assignmentIsFinished, prepareTheCallForAvery."
+        },
+        "checks": [
+          {
+            "path": "assignmentIsFinished",
+            "equals": false
+          },
+          {
+            "path": "prepareTheCallForAvery",
+            "equals": true
+          }
+        ]
       }
     ]
   },
@@ -2753,6 +2801,502 @@
           {
             "path": "actions.0.nextStep.pays",
             "equals": true
+          }
+        ]
+      },
+      {
+        "id": "request-serves-open-matter",
+        "input": {
+          "instructions": "",
+          "items": [
+            {
+              "at": "2026-12-15T08:10:00Z",
+              "channel": "whatsapp",
+              "people": ["person:kai"],
+              "ref": "msg:whatsapp|synth-kai-20",
+              "sender": "person:kai",
+              "text": "Kai: Remember to call the lawyer",
+              "chat": "synthKai@s.whatsapp.net"
+            }
+          ],
+          "matters": [
+            {
+              "deadline": "2026-12-18T16:00:00Z",
+              "goal": "The separation agreement is signed.",
+              "id": "matter_0000000000d4",
+              "impact": "high",
+              "lifecycle": "open",
+              "matterKey": "separation-agreement",
+              "people": ["person:lawyer"],
+              "primary": {
+                "at": "2026-12-11T15:00:00Z",
+                "channel": "gmail",
+                "quote": "Please confirm by Friday that we can file. The office closes on the 18th.",
+                "ref": "msg:gmail|synth-law-1"
+              },
+              "sources": [
+                {
+                  "at": "2026-12-11T15:00:00Z",
+                  "channel": "gmail",
+                  "quote": "Please confirm by Friday that we can file. The office closes on the 18th.",
+                  "ref": "msg:gmail|synth-law-1"
+                }
+              ],
+              "steps": [],
+              "title": "Sign the separation agreement"
+            }
+          ],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": []
+        },
+        "checks": [
+          {
+            "path": "actions.length",
+            "equals": 2
+          },
+          {
+            "path": "actions.0.action",
+            "equals": "open"
+          },
+          {
+            "path": "actions.0.matterKey",
+            "equals": "reply:synthKai@s.whatsapp.net"
+          },
+          {
+            "path": "actions.1.action",
+            "equals": "revise"
+          },
+          {
+            "path": "actions.1.id",
+            "equals": "matter_0000000000d4"
+          },
+          {
+            "path": "actions.1.nextStep.kind",
+            "equals": "do"
+          }
+        ]
+      },
+      {
+        "id": "request-serves-open-matter-french-spoken",
+        "input": {
+          "instructions": "",
+          "items": [
+            {
+              "at": "2026-12-15T08:10:00Z",
+              "channel": "voice",
+              "people": ["person:kai"],
+              "ref": "job-synth:14@2026-12-15T08:10:00Z",
+              "sender": "person:kai",
+              "text": "Kai: Au fait, pense à rappeler l'agence pour l'appart, hein."
+            }
+          ],
+          "matters": [
+            {
+              "goal": "The lease on the Lisbon flat has ended and the deposit is back.",
+              "id": "matter_0000000000e5",
+              "impact": "medium",
+              "lifecycle": "open",
+              "matterKey": "lisbon-lease-end",
+              "people": ["person:agence-lisbonne"],
+              "primary": {
+                "at": "2026-12-11T15:00:00Z",
+                "channel": "gmail",
+                "quote": "Merci de nous rappeler avant le 17 pour valider l'état des lieux.",
+                "ref": "msg:gmail|synth-lease-1"
+              },
+              "sources": [
+                {
+                  "at": "2026-12-11T15:00:00Z",
+                  "channel": "gmail",
+                  "quote": "Merci de nous rappeler avant le 17 pour valider l'état des lieux.",
+                  "ref": "msg:gmail|synth-lease-1"
+                }
+              ],
+              "steps": [],
+              "title": "End the Lisbon lease"
+            }
+          ],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": []
+        },
+        "checks": [
+          {
+            "path": "actions.length",
+            "equals": 1
+          },
+          {
+            "path": "actions.0.action",
+            "equals": "revise"
+          },
+          {
+            "path": "actions.0.id",
+            "equals": "matter_0000000000e5"
+          },
+          {
+            "path": "actions.0.nextStep.kind",
+            "equals": "do"
+          }
+        ]
+      },
+      {
+        "id": "request-serves-none",
+        "input": {
+          "instructions": "",
+          "items": [
+            {
+              "at": "2026-12-15T08:10:00Z",
+              "channel": "whatsapp",
+              "people": ["person:kai"],
+              "ref": "msg:whatsapp|synth-kai-21",
+              "sender": "person:kai",
+              "text": "Kai: Can you book the vet for the dog this week? The vaccine runs out on Friday and the kennel won't take a dog without it",
+              "chat": "synthKai@s.whatsapp.net"
+            }
+          ],
+          "matters": [
+            {
+              "deadline": "2026-12-18T16:00:00Z",
+              "goal": "The separation agreement is signed.",
+              "id": "matter_0000000000d4",
+              "impact": "high",
+              "lifecycle": "open",
+              "matterKey": "separation-agreement",
+              "people": ["person:lawyer"],
+              "primary": {
+                "at": "2026-12-11T15:00:00Z",
+                "channel": "gmail",
+                "quote": "Please confirm by Friday that we can file. The office closes on the 18th.",
+                "ref": "msg:gmail|synth-law-1"
+              },
+              "sources": [
+                {
+                  "at": "2026-12-11T15:00:00Z",
+                  "channel": "gmail",
+                  "quote": "Please confirm by Friday that we can file. The office closes on the 18th.",
+                  "ref": "msg:gmail|synth-law-1"
+                }
+              ],
+              "steps": [],
+              "title": "Sign the separation agreement"
+            }
+          ],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": []
+        },
+        "checks": [
+          {
+            "path": "actions.length",
+            "equals": 2
+          },
+          {
+            "path": "actions.0.action",
+            "equals": "open"
+          },
+          {
+            "path": "actions.0.matterKey",
+            "equals": "reply:synthKai@s.whatsapp.net"
+          },
+          {
+            "path": "actions.1.action",
+            "equals": "open"
+          },
+          {
+            "path": "actions.1.nextStep.kind",
+            "equals": "do"
+          }
+        ]
+      },
+      {
+        "id": "request-serves-none-french-spoken",
+        "input": {
+          "instructions": "",
+          "items": [
+            {
+              "at": "2026-12-15T08:12:00Z",
+              "channel": "voice",
+              "people": ["person:kai"],
+              "ref": "job-synth:15@2026-12-15T08:12:00Z",
+              "sender": "person:kai",
+              "text": "Kai: Il faut que tu renouvelles ton passeport avant le 5 janvier, sinon on ne part pas."
+            }
+          ],
+          "matters": [
+            {
+              "goal": "The lease on the Lisbon flat has ended and the deposit is back.",
+              "id": "matter_0000000000e5",
+              "impact": "medium",
+              "lifecycle": "open",
+              "matterKey": "lisbon-lease-end",
+              "people": ["person:agence-lisbonne"],
+              "primary": {
+                "at": "2026-12-11T15:00:00Z",
+                "channel": "gmail",
+                "quote": "Merci de nous rappeler avant le 17 pour valider l'état des lieux.",
+                "ref": "msg:gmail|synth-lease-1"
+              },
+              "sources": [
+                {
+                  "at": "2026-12-11T15:00:00Z",
+                  "channel": "gmail",
+                  "quote": "Merci de nous rappeler avant le 17 pour valider l'état des lieux.",
+                  "ref": "msg:gmail|synth-lease-1"
+                }
+              ],
+              "steps": [],
+              "title": "End the Lisbon lease"
+            }
+          ],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": []
+        },
+        "checks": [
+          {
+            "path": "actions.length",
+            "equals": 1
+          },
+          {
+            "path": "actions.0.action",
+            "equals": "open"
+          },
+          {
+            "path": "actions.0.nextStep.kind",
+            "equals": "do"
+          }
+        ]
+      },
+      {
+        "id": "trivial-errand-french",
+        "input": {
+          "instructions": "",
+          "items": [
+            {
+              "at": "2026-12-15T08:10:00Z",
+              "channel": "whatsapp",
+              "people": ["person:kai"],
+              "ref": "msg:whatsapp|synth-kai-22",
+              "sender": "person:kai",
+              "text": "Kai: Tu peux prendre du pain en rentrant ?",
+              "chat": "synthKai@s.whatsapp.net"
+            }
+          ],
+          "matters": [
+            {
+              "goal": "The lease on the Lisbon flat has ended and the deposit is back.",
+              "id": "matter_0000000000e5",
+              "impact": "medium",
+              "lifecycle": "open",
+              "matterKey": "lisbon-lease-end",
+              "people": ["person:agence-lisbonne"],
+              "primary": {
+                "at": "2026-12-11T15:00:00Z",
+                "channel": "gmail",
+                "quote": "Merci de nous rappeler avant le 17 pour valider l'état des lieux.",
+                "ref": "msg:gmail|synth-lease-1"
+              },
+              "sources": [
+                {
+                  "at": "2026-12-11T15:00:00Z",
+                  "channel": "gmail",
+                  "quote": "Merci de nous rappeler avant le 17 pour valider l'état des lieux.",
+                  "ref": "msg:gmail|synth-lease-1"
+                }
+              ],
+              "steps": [],
+              "title": "End the Lisbon lease"
+            }
+          ],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": []
+        },
+        "checks": [
+          {
+            "path": "actions.length",
+            "equals": 1
+          },
+          {
+            "path": "actions.0.action",
+            "equals": "open"
+          },
+          {
+            "path": "actions.0.matterKey",
+            "equals": "reply:synthKai@s.whatsapp.net"
+          }
+        ]
+      },
+      {
+        "id": "trivial-errand-spoken",
+        "input": {
+          "instructions": "",
+          "items": [
+            {
+              "at": "2026-12-15T08:14:00Z",
+              "channel": "voice",
+              "people": ["person:kai"],
+              "ref": "job-synth:16@2026-12-15T08:14:00Z",
+              "sender": "person:kai",
+              "text": "Kai: Grab some milk on your way back, will you."
+            }
+          ],
+          "matters": [
+            {
+              "deadline": "2026-12-18T16:00:00Z",
+              "goal": "The separation agreement is signed.",
+              "id": "matter_0000000000d4",
+              "impact": "high",
+              "lifecycle": "open",
+              "matterKey": "separation-agreement",
+              "people": ["person:lawyer"],
+              "primary": {
+                "at": "2026-12-11T15:00:00Z",
+                "channel": "gmail",
+                "quote": "Please confirm by Friday that we can file. The office closes on the 18th.",
+                "ref": "msg:gmail|synth-law-1"
+              },
+              "sources": [
+                {
+                  "at": "2026-12-11T15:00:00Z",
+                  "channel": "gmail",
+                  "quote": "Please confirm by Friday that we can file. The office closes on the 18th.",
+                  "ref": "msg:gmail|synth-law-1"
+                }
+              ],
+              "steps": [],
+              "title": "Sign the separation agreement"
+            }
+          ],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": []
+        },
+        "checks": [
+          {
+            "path": "actions",
+            "equals": []
+          }
+        ]
+      },
+      {
+        "id": "thanks-after-request",
+        "input": {
+          "instructions": "",
+          "items": [
+            {
+              "at": "2026-12-15T08:10:00Z",
+              "channel": "whatsapp",
+              "people": ["person:kai"],
+              "ref": "msg:whatsapp|synth-kai-23",
+              "sender": "person:kai",
+              "text": "Kai: Merci d'avoir appelé, tu es le meilleur",
+              "chat": "synthKai@s.whatsapp.net"
+            }
+          ],
+          "matters": [
+            {
+              "goal": "The lease on the Lisbon flat has ended and the deposit is back.",
+              "id": "matter_0000000000e5",
+              "impact": "medium",
+              "lifecycle": "open",
+              "matterKey": "lisbon-lease-end",
+              "people": ["person:agence-lisbonne"],
+              "primary": {
+                "at": "2026-12-11T15:00:00Z",
+                "channel": "gmail",
+                "quote": "Merci de nous rappeler avant le 17 pour valider l'état des lieux.",
+                "ref": "msg:gmail|synth-lease-1"
+              },
+              "sources": [
+                {
+                  "at": "2026-12-11T15:00:00Z",
+                  "channel": "gmail",
+                  "quote": "Merci de nous rappeler avant le 17 pour valider l'état des lieux.",
+                  "ref": "msg:gmail|synth-lease-1"
+                }
+              ],
+              "steps": [],
+              "title": "End the Lisbon lease"
+            }
+          ],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": []
+        },
+        "checks": [
+          {
+            "path": "actions",
+            "equals": []
+          }
+        ]
+      },
+      {
+        "id": "thanks-spoken",
+        "input": {
+          "instructions": "",
+          "items": [
+            {
+              "at": "2026-12-15T08:16:00Z",
+              "channel": "voice",
+              "people": ["person:kai"],
+              "ref": "job-synth:17@2026-12-15T08:16:00Z",
+              "sender": "person:kai",
+              "text": "Kai: Thanks for sorting that out yesterday."
+            }
+          ],
+          "matters": [
+            {
+              "deadline": "2026-12-18T16:00:00Z",
+              "goal": "The separation agreement is signed.",
+              "id": "matter_0000000000d4",
+              "impact": "high",
+              "lifecycle": "open",
+              "matterKey": "separation-agreement",
+              "people": ["person:lawyer"],
+              "primary": {
+                "at": "2026-12-11T15:00:00Z",
+                "channel": "gmail",
+                "quote": "Please confirm by Friday that we can file. The office closes on the 18th.",
+                "ref": "msg:gmail|synth-law-1"
+              },
+              "sources": [
+                {
+                  "at": "2026-12-11T15:00:00Z",
+                  "channel": "gmail",
+                  "quote": "Please confirm by Friday that we can file. The office closes on the 18th.",
+                  "ref": "msg:gmail|synth-law-1"
+                }
+              ],
+              "steps": [],
+              "title": "Sign the separation agreement"
+            }
+          ],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": []
+        },
+        "checks": [
+          {
+            "path": "actions",
+            "equals": []
           }
         ]
       }

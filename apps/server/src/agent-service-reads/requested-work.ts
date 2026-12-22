@@ -18,6 +18,8 @@ import {
   REPLY_REACTED,
   WORK_REPORTED,
 } from "../events/events";
+import type { StandingAskWake } from "../memory/matters/matter-direct";
+import { isStandingAskOf } from "../memory/matters/matter-direct";
 import { isEligibleForMatterReview } from "../memory/matters/matter-events";
 import { readIsOwnerHolding } from "../memory/matters/matter-folds";
 import {
@@ -266,6 +268,39 @@ const isStandingReplyAskOf = (s: AssignmentRow): boolean =>
   isAgentRepliesOn() &&
   isReplyMatterKeyOf(readMatterById(s.matter_id)?.matterKey);
 
+/**
+ * Whether queued event `e` is his standing ask on `s`'s matter (`isStandingAskOf`), read against his instructions as they
+ * stand now. One queued before its sender was stamped is none.
+ */
+export const isStandingAskEvent = (
+  s: Pick<AssignmentRow, "matter_id">,
+  e: Pick<EventRow, "name" | "payload">
+): boolean => {
+  if (e.name !== MATTER_WOKE_EVENT || s.matter_id === null) {
+    return false;
+  }
+  const w: StandingAskWake & { matter: string } = JSON.parse(e.payload);
+  if (w.source?.sender === undefined) {
+    return false;
+  }
+  const matterNow = readMergedInto();
+  const id = matterNow(s.matter_id);
+  const matter = matterNow(w.matter) === id ? readMatterById(id) : undefined;
+  return Boolean(matter && isStandingAskOf(matter, w));
+};
+
+/** Whether his standing ask, still in force, brought `s` a message of its matter: what later turns of that work go by. */
+export const hasStandingAsk = (
+  db: Database,
+  s: Pick<AssignmentRow, "id" | "matter_id">
+): boolean =>
+  db
+    .query<Pick<EventRow, "name" | "payload">, [string, string]>(
+      "select name, payload from event where assignment_id = ? and name = ? order by rowid desc"
+    )
+    .all(s.id, MATTER_WOKE_EVENT)
+    .some((e) => isStandingAskEvent(s, e));
+
 /** Admission for both the first selection and the recheck at claim, and for in-turn steering. */
 export const requestedWakeOf = (
   db: Database,
@@ -317,7 +352,8 @@ export const requestedWakeOf = (
         (wait !== undefined && Date.parse(e.receivedAt) >= Date.parse(wait)) ||
         (isFirst &&
           e.name === MATTER_WOKE_EVENT &&
-          Date.parse(e.receivedAt) >= cutoff)
+          Date.parse(e.receivedAt) >= cutoff) ||
+        isStandingAskEvent(s, e)
       );
     }),
   };

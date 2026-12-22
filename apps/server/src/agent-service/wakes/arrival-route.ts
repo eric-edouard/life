@@ -30,7 +30,11 @@ import {
   readGateMatters,
   recordMatterDelivered,
 } from "../../memory/matters/matter-delivery";
-import { readIsDirect } from "../../memory/matters/matter-direct";
+import {
+  isStandingAskOf,
+  readFirstDirectAt,
+  readIsDirect,
+} from "../../memory/matters/matter-direct";
 import { isOpenMatter } from "../../memory/matters/matter-events";
 import { readIsOwnerHolding } from "../../memory/matters/matter-folds";
 import {
@@ -44,15 +48,21 @@ import {
 } from "../../memory/matters/matter-subject";
 import { wroteSince } from "../../memory/owner-requests/draft-send";
 import type { People } from "../../memory/people/read-people";
+import type { WakingSender } from "../../memory/people/read-waking-sender";
+import { readWakingSender } from "../../memory/people/read-waking-sender";
 import { isReplyMatterKeyOf } from "../../memory/replies/reply-matter";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import { localDate } from "../../memory/time/zone-store";
 import { readUnitDays } from "../../memory/units/read-units";
 import type { MatterNow } from "../../records/matter-event";
-import { activeWaitsOfMatter } from "../../records/matter-event";
+import {
+  activeWaitsOfMatter,
+  sourcesOfMatter,
+} from "../../records/matter-event";
 import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
 import type { Descriptor } from "../../sources/shared/contract";
+import { parseTurnRef } from "../../sources/voice-server/voice-turns";
 import {
   isAskedReplyOf,
   isUnaskedReplyAssignmentOf,
@@ -120,10 +130,11 @@ const rawWatchEventIdOf = (w: MatterWake) => {
 const isListeningFor = (
   db: AgentService["db"],
   s: AssignmentRow,
-  w: MatterWake
+  w: MatterWake,
+  matter: MatterNow | null | undefined
 ): boolean => {
   const since = requestedWorkSince();
-  if (since === undefined) {
+  if (since === undefined || (matter && isStandingAskOf(matter, w))) {
     return true;
   }
   const start = requestedWaitSince(db, s, since);
@@ -146,6 +157,10 @@ const isAuthorizedForClaim = (
     // Unknown senders are judged by the observer and run read-only (`readAssignmentPower`, set on the turn as it is claimed).
     return isAskedReplyOf(matter) && (cutoff === undefined || wakeAt >= cutoff);
   }
+  // His `direct` on who wrote is his ask, whoever else the matter names.
+  if (isStandingAskOf(matter, w)) {
+    return true;
+  }
   const isAllowed = people
     ? isMatterAuthorizedForUnattendedWork(matter, people)
     : matter.origin !== "inferred";
@@ -167,7 +182,7 @@ const isAuthorizedForClaim = (
 /**
  * Subject-based claim for an unleased eligible Matter wake: verifies the Matter is open, not owner-held, not parked,
  * passes the trust boundary (SECURITY.md, "Agents": `isMatterAuthorizedForUnattendedWork`; a reply matter he asked for by
- * Draft my replies instead, read-only for an unknown sender), and honors `requestedWorkSince`
+ * Draft my replies instead, read-only for an unknown sender; or his standing ask, `isStandingAskOf`), and honors `requestedWorkSince`
  * before claiming a standing worker profile (`selectWorkerOf`). Never spawns ad-hoc agents.
  */
 const claimUnassignedMatter = (
@@ -291,7 +306,15 @@ export function routeMatterWakes(
       }
       const rawId = rawWatchEventIdOf(w);
       if (
-        !(isFreshlyClaimed || isListeningFor(agentService.db, s, w)) ||
+        !(
+          isFreshlyClaimed ||
+          isListeningFor(
+            agentService.db,
+            s,
+            w,
+            readMatterById(canonical, deletionsNow(), opts.matterFile)
+          )
+        ) ||
         isUnaskedReplyAssignmentOf(s) ||
         // A fresh claim always takes its wake: heard elsewhere, it would leave an empty first turn.
         (!isFreshlyClaimed &&
@@ -393,9 +416,117 @@ function loadArrivalNews(
   return items;
 }
 
+/** One matter's fresh news: where its newest source came from and, under his `direct`, who sent it. */
+interface ArrivalNews {
+  facts: ArrivalFacts;
+  matter: MatterNow;
+  sent?: WakingSender | undefined;
+}
+
+/** Whether news `f` is a recorded turn (`<job>:<turn>@<at>`); a message's id opens with its source's name. */
+const isTurnNews = (f: ArrivalFacts): boolean =>
+  parseTurnRef(f.id) !== null && !f.id.startsWith(`${f.source}:`);
+
+/** News `x` as its matter's facts-only wake, its known sender stamped for the synchronous gates (`isStandingAskOf`). */
+const newsWakeOf = ({
+  facts: f,
+  matter: m,
+  sent,
+}: ArrivalNews): MatterWake => ({
+  at: f.at,
+  eventId: `${m.id}:news:${f.id}`,
+  matter: m.id,
+  source: {
+    at: f.at,
+    channel: f.source,
+    // A recorded turn keeps its instant, or `fetch` can't open it.
+    sourceRef: isTurnNews(f) ? f.id : sourceRefOf(f.source, f.id),
+    ...sent,
+  },
+  why: "news",
+});
+
+/** The sender of news `f`'s message or turn, read from its store. */
+const readSenderOfNews = (
+  f: ArrivalFacts,
+  people: Parameters<typeof readWakingSender>[1]
+) =>
+  readWakingSender(isTurnNews(f) ? f.id : sourceRefOf(f.source, f.id), people);
+
+/**
+ * Matter `m`'s newest source that is his standing ask and that no assignment heard yet, or none. Not only its newest
+ * source: his own "ok", or anyone's line, screened with the ask must not hide it. Opens no message older than `since`.
+ */
+function readStandingNews(
+  db: AgentService["db"],
+  m: MatterNow,
+  since: number,
+  people: Parameters<typeof readWakingSender>[1]
+): ArrivalNews | undefined {
+  if (isReplyMatterKeyOf(m.matterKey)) {
+    return undefined;
+  }
+  const recent = sourcesOfMatter(m)
+    .filter((s) => Date.parse(s.at) >= since)
+    .toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  for (const source of recent) {
+    const facts = matterArrivalFactsOf(
+      { ...m, primary: source, sources: [source] },
+      [],
+      people.refOf
+    );
+    const sent = facts && readSenderOfNews(facts, people);
+    if (!(facts && sent)) {
+      continue;
+    }
+    const news = { facts, matter: m, sent };
+    const wake = newsWakeOf(news);
+    if (
+      isStandingAskOf(m, wake) &&
+      seenEventIdsOf(db, [wake.eventId]).size === 0
+    ) {
+      return news;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * The news he let through. Requests-only: his standing asks alone, reply matters (`isAskedReplyOf`) and what a message
+ * under his `direct` serves (`isStandingAskOf`). Else all of it, each with its sender when his `direct` could hold.
+ */
+function admittedNewsOf(
+  db: AgentService["db"],
+  news: readonly ArrivalNews[],
+  people: Parameters<typeof readWakingSender>[1]
+): ArrivalNews[] {
+  const requested = requestedWorkSince();
+  const directAt = readFirstDirectAt();
+  if (requested === undefined) {
+    return news.map((x) =>
+      directAt === undefined || Date.parse(x.facts.at) < directAt
+        ? x
+        : { ...x, sent: readSenderOfNews(x.facts, people) }
+    );
+  }
+  return news.flatMap((x) => {
+    if (isAskedReplyOf(x.matter)) {
+      return [x];
+    }
+    return directAt === undefined
+      ? []
+      : (readStandingNews(
+          db,
+          x.matter,
+          Math.max(directAt, Date.parse(requested)),
+          people
+        ) ?? []);
+  });
+}
+
 /** Builds facts-only `matter.woke` news wakes for eligible fresh observer news without dropping quiet work or assuming an owner reply settles every question. */
 function classifyArrivalNews(
-  fresh: readonly { facts: ArrivalFacts; matter: MatterNow }[],
+  fresh: readonly ArrivalNews[],
   wrote: Pick<SourceEvent, "at" | "fromMe" | "id">[][],
   opts: {
     isOwnerHolding: (id: string | null | undefined) => boolean;
@@ -405,7 +536,8 @@ function classifyArrivalNews(
   const newsWakes: MatterWake[] = [];
   const { ownPromiseWaitHours } = readPreferences();
 
-  for (const [i, { facts: f, matter: m }] of fresh.entries()) {
+  for (const [i, news] of fresh.entries()) {
+    const { facts: f, matter: m } = news;
     const events = wrote[i] ?? [];
     if (
       isOwnPromiseWaitingOf(events, f, opts.now, ownPromiseWaitHours) ||
@@ -413,17 +545,7 @@ function classifyArrivalNews(
     ) {
       continue;
     }
-    newsWakes.push({
-      at: f.at,
-      eventId: `${m.id}:news:${f.id}`,
-      matter: m.id,
-      source: {
-        at: f.at,
-        channel: f.source,
-        sourceRef: sourceRefOf(f.source, f.id),
-      },
-      why: "news",
-    });
+    newsWakes.push(newsWakeOf(news));
   }
   return newsWakes;
 }
@@ -466,17 +588,20 @@ export async function pollMatterWakes(
     });
   }
 
-  // His requests-only mode lets through only the news of his standing ask, reply matters (`isAskedReplyOf`).
-  const isRequestsOnly = requestedWorkSince() !== undefined;
-  if (isRequestsOnly && !isAgentRepliesOn()) {
+  if (
+    requestedWorkSince() !== undefined &&
+    !isAgentRepliesOn() &&
+    readFirstDirectAt() === undefined
+  ) {
     return;
   }
   const since = new Date(now.getTime() - LOOK_BACK).toISOString();
   const people = await readPeopleNow();
-  const news = loadArrivalNews(o, since, now, people.refOf);
-  const items = isRequestsOnly
-    ? news.filter((x) => isAskedReplyOf(x.matter))
-    : news;
+  const items = admittedNewsOf(
+    agentService.db,
+    loadArrivalNews(o, since, now, people.refOf),
+    people
+  );
   const shown: MatterNow[] = [];
   if (items.length > 0) {
     shown.push(
@@ -494,7 +619,7 @@ export async function pollMatterWakes(
 /** Routes fresh arrival news through `routeMatterWakes`; marks only already-seen or actually-queued matters delivered so unclaimed evidence is retained. */
 function routeArrivalNews(
   agentService: AgentService,
-  items: readonly { facts: ArrivalFacts; matter: MatterNow }[],
+  items: readonly ArrivalNews[],
   sources: Descriptor[] | undefined,
   now: Date,
   route: {

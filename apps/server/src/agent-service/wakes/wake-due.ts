@@ -23,6 +23,7 @@ import { isSessionClearOfDeletions } from "../../agent-service-reads/deleted-con
 import {
   assignmentForTurn,
   canResumeWork,
+  isStandingAskEvent,
   readIsHeld,
 } from "../../agent-service-reads/requested-work";
 import { clock, MIN } from "../../core/clock";
@@ -40,12 +41,11 @@ import {
   readMatterById,
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
-import { isMatterAuthorizedForUnattendedWork } from "../../memory/matters/matter-subject";
-import { readPeople } from "../../memory/people/read-people";
 import { isReplyMatterKeyOf } from "../../memory/replies/reply-matter";
 import { isWokenOnlyByHisWords } from "../../records/registered-agent";
 import { runAgentTurn } from "../agent-turns/run-agent-turn";
 import { readAgentTurnContext } from "../assignments/agent-packet";
+import { readAssignmentPower } from "../assignments/assignment-power";
 import { forwardedWordsOf } from "../assignments/forwarded-ask";
 import { resumedRecordOf } from "../assignments/packet-records";
 import { isUnaskedReplyOf } from "../assignments/reply-assignment";
@@ -125,9 +125,11 @@ function dueOf(
  *   the turn's power is `readAssignmentPower`'s, set on its credential as it is claimed (`runAgentTurn`) and read by
  *   `dispatchWake` below.
  * - Other inferred matters still check the trust boundary (`isMatterAuthorizedForUnattendedWork`) unless opened by the
- *   owner, woken by an explicit owner ask/answer, or matched by an explicitly authorized wait filter.
+ *   owner, woken by an explicit owner ask/answer, matched by an explicitly authorized wait filter, or brought by his
+ *   standing ask (`isStandingAskOf`), which `readAssignmentPower` weighs with it.
  */
 async function isRefusedOnItsMatter(
+  db: AgentService["db"],
   found: NonNullable<ReturnType<typeof dueOf>>
 ): Promise<boolean> {
   if (!found.s.matter_id || found.s.opened_by === "owner" || found.rank === 0) {
@@ -152,7 +154,9 @@ async function isRefusedOnItsMatter(
     !(
       isReplyMatterKeyOf(matter.matterKey) ||
       isExplicitWaitMatch ||
-      isMatterAuthorizedForUnattendedWork(matter, await readPeople())
+      // His standing ask has its turn even beside a stranger's event: the turn is then read-only.
+      found.selectedEvents.some((e) => isStandingAskEvent(found.s, e)) ||
+      (await readAssignmentPower(db, found.s, found.selectedEvents)) === "full"
     )
   ) {
     why = "stranger_inferred_matter";
@@ -191,7 +195,7 @@ async function wake(agentService: AgentService, a: AgentRow, s: AssignmentRow) {
   if (!found || found.at > clock().getTime()) {
     return false;
   }
-  if (await isRefusedOnItsMatter(found)) {
+  if (await isRefusedOnItsMatter(db, found)) {
     return false;
   }
   // Only an automatic sweep has no explicit deadline, pending event or continuation.

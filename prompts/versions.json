@@ -1,8 +1,8 @@
 {
-  "agent-service-brief.v18.md": {
+  "agent-service-brief.v19.md": {
     "receipt": "prompts/rechecks/agent-service-brief.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 20/20 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
-    "sha256": "541ef5fc20e2e4cea082427208fd1514e8177e4c051122568ac1476628556304"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 22/22 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)",
+    "sha256": "f3609841a0be8a1df7a8fed44cf3f37a2333a3384e2e627dd0ed93f0c4456595"
   },
   "answer-first.v3.md": {
     "receipt": "prompts/rechecks/answer-first.json",
@@ -151,10 +151,10 @@
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",
     "sha256": "61eb467b9f493977ab5052cb64f543751a21f5eeb0fe5ea027551d09195d3f8f"
   },
-  "memory-matter-observer.v16.md": {
+  "memory-matter-observer.v17.md": {
     "receipt": "prompts/rechecks/memory-matter-observer.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-matter-observer: namesake-relative, paid-invoice-closes, casual-question-reply-owed, banter-owes-nothing, promo-owes-nothing, group-talk-not-addressed, group-question-to-owner-reply-owed, stranger-met-at-festival-reply-owed, stranger-skin-clinic-ad-owes-nothing, muted-chat-default-owes-nothing, muted-chat-instruction-overrides, instruction-phone-ending-in-3-reply-owed, open-matter-question-also-owes-a-reply, french-invoice-step-pays; 14/14 passed (live OpenRouter, DeepSeek V4.1 Flash)",
-    "sha256": "c27da5fe1bf46dbc7ea1259f9d4957ce1a7370552e800a6e0c87f8f987d3b9a9"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-matter-observer: 22/22 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)",
+    "sha256": "919767cf19934c71ada8a762118921545be1551a488144639784dd2f4491d3ce"
   },
   "memory-mentions.v2.md": {
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",

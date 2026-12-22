@@ -1,7 +1,13 @@
+import type { Database } from "bun:sqlite";
+
 import type {
   AssignmentRow,
   SelectedEvent,
 } from "../../agent-service-reads/agent-service-read";
+import {
+  hasStandingAsk,
+  isStandingAskEvent,
+} from "../../agent-service-reads/requested-work";
 import type { MessagePayload } from "../../events/events";
 import { MESSAGE_RECEIVED } from "../../events/events";
 import type { MatterWake } from "../../host/matters/matter-waits";
@@ -21,7 +27,8 @@ import { messageSenderOf } from "../../memory/units/message-by-id";
 import type { AgentPower } from "../runtimes/contract";
 
 // An agent's power matches who started its work (SECURITY.md, "Agents"; the owner's yes of 17 Dec 2026): work he opened,
-// or a matter involving someone he knows or holding a step of his own, runs as one of his sessions in full; work an
+// a matter involving someone he knows or holding a step of his own, or one a message under his `direct` brought
+// (`isStandingAskOf`: its sender is the known person), runs as one of his sessions in full; work an
 // unknown sender's words alone started runs read-only (`reads`) on every runtime, as does a reply matter any unknown
 // sender wrote in. Read per turn, never stored.
 
@@ -76,9 +83,11 @@ export const powerOf = (
 /**
  * `powerOf` assignment `s`, its matter and the people read now; `reads` for no assignment or a read that fails. On an
  * inferred reply matter, `events` handed to it count too: a stranger's message is `reads` before the observer reads it.
+ * On any other matter that only his standing ask vouches for, one event from anyone he doesn't know is `reads` again.
  */
 export const readAssignmentPower = async (
-  s: Pick<AssignmentRow, "matter_id" | "opened_by"> | null | undefined,
+  db: Database,
+  s: Pick<AssignmentRow, "id" | "matter_id" | "opened_by"> | null | undefined,
   events: readonly Pick<SelectedEvent, "name" | "payload">[] = []
 ): Promise<AgentPower> => {
   if (s === null || s === undefined) {
@@ -92,10 +101,17 @@ export const readAssignmentPower = async (
     const people = await readPeople();
     const matter =
       id === null ? undefined : readMatterById(readMergedInto()(id));
-    return matter?.origin === "inferred" &&
+    const isKnown = (e: (typeof events)[number]) =>
+      isStandingAskEvent(s, e) || isFromKnownWriter(e, people);
+    if (
+      matter?.origin === "inferred" &&
       isReplyMatterKeyOf(matter.matterKey) &&
-      events.some((e) => !isFromKnownWriter(e, people))
-      ? "reads"
+      !events.every(isKnown)
+    ) {
+      return "reads";
+    }
+    return hasStandingAsk(db, s) && events.every(isKnown)
+      ? "full"
       : powerOf(s, matter, people);
   } catch {
     return "reads";

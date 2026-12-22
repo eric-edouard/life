@@ -27,6 +27,7 @@ interface SiteReadArgs {
 
 /** Why turn `turn` on assignment `s` may not use a signed-in site, or undefined. */
 const turnProblemOf = async (
+  db: AgentService["db"],
   s: Pick<
     AssignmentRow,
     "agent_id" | "closed_at" | "id" | "matter_id" | "opened_by"
@@ -44,7 +45,7 @@ const turnProblemOf = async (
   if (s.closed_at !== null) {
     return "this assignment is closed.";
   }
-  return (await readAssignmentPower(s)) === "full"
+  return (await readAssignmentPower(db, s)) === "full"
     ? undefined
     : "this work is read-only: a stranger's words started it.";
 };
@@ -62,7 +63,7 @@ const readSignedInSiteInTurn = async (
   if (open !== undefined && save !== undefined) {
     throw notDone("open or save, not both.");
   }
-  const problem = await turnProblemOf(s, turn);
+  const problem = await turnProblemOf(db, s, turn);
   if (problem !== undefined) {
     throw notDone(problem);
   }

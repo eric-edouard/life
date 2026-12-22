@@ -461,7 +461,7 @@ export async function runAgentTurn(
       turn,
       held?.opened_by === "owner"
         ? "full"
-        : await readAssignmentPower(held, handedEventsOf(context))
+        : await readAssignmentPower(db, held, handedEventsOf(context))
     );
     if (controller.signal.aborted) {
       rollbackUnstartedTurn(db, turn);
