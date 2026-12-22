@@ -456,11 +456,12 @@ async function rehearse() {
       (await phoneAsks(phone, { action: "update", offerId }))?.status === 202,
       "the tap was refused"
     );
-    const end = realTime() + 90_000;
+    // Longer than the two minutes Life waits to be idle.
+    const end = realTime() + 200_000;
     while (
       readJournal() === undefined &&
       realTime() < end &&
-      !(realTime() > end - 60_000 && (await phoneReads(phone))?.offerId)
+      !(realTime() > end - 170_000 && (await phoneReads(phone))?.offerId)
     ) {
       await Bun.sleep(1000);
     }
