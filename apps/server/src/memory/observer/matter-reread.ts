@@ -5,7 +5,7 @@ import type { Episode } from "../../records/episode";
 import { EpisodeId, UnitId } from "../../records/fields";
 import type { RawRef } from "../../records/matter-event";
 import { ObservationId } from "../../records/observation";
-import { parseTurnRef } from "../../sources/voice-server/voice-turns";
+import { parseTurnRef } from "../../voice-server/voice-turns";
 import { readCorrections } from "../corrections/corrections";
 import { sourceRefOf } from "../corrections/deletions";
 import { episodesNow, hiding, outdatedBy } from "../corrections/status-folds";

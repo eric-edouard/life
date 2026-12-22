@@ -13,7 +13,7 @@ import type { MemoryLabel } from "../../records/memory-label";
 import type { Unit } from "../../records/unit";
 import { KEEP_AT } from "../../records/unit";
 import type { Verdict } from "../../records/verdict";
-import { voiceServerMissing } from "../../sources/voice-server/voice-server-call";
+import { voiceServerMissing } from "../../voice-server/voice-server-call";
 import {
   deletionsNow,
   isRereadSince,

@@ -340,7 +340,7 @@ jobs:
           fi
           git rev-parse HEAD "HEAD^{tree}"
           bun --version
-          EXTRA_ARGS=(--github-output "$GITHUB_OUTPUT")
+          EXTRA_ARGS=()
           if [[ -n "$TEST_FILTER" ]]; then
             EXTRA_ARGS+=(--filter "$TEST_FILTER")
           elif [[ -n "$SCOPE_BASE" ]]; then
@@ -355,15 +355,17 @@ jobs:
           if [[ -n "$COMPARE_BASE" ]]; then
             echo "checked $GROUP $(git rev-parse HEAD)"
           fi
-          if ! bun scripts/gates/hosted-check.ts "$GROUP" "${EXTRA_ARGS[@]}"; then
+          if ! bun scripts/gates/hosted-check.ts "$GROUP" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}; then
             if [[ "$GROUP" = apple ]]; then
               swift build --build-tests --package-path apps/ios/Kit --scratch-path .build/kit --cache-path "$HOME/Library/Caches/life-spm" || true
             fi
             exit 1
           fi
+      # Main may be red: what it compiled is saved even when a test fails, since the next build recompiles what is stale.
+      # Editing `path` starts an empty cache for every branch until main saves one.
       - id: prepare-swift-cache
         name: Prepare Swift build cache
-        if: "!cancelled() && github.job == 'check' && matrix.group == 'apple' && inputs.filter == '' && github.ref == 'refs/heads/main' && steps.swift-build-cache.outputs.cache-hit != 'true' && steps.run-checks.outputs.builds_ok == 'true'"
+        if: "!cancelled() && github.job == 'check' && matrix.group == 'apple' && inputs.filter == '' && github.ref == 'refs/heads/main' && steps.swift-build-cache.outputs.cache-hit != 'true' && steps.run-checks.outcome != 'skipped'"
         env:
           SWIFT_BUILD_CACHE_KEY: swift-build-v2-xcode-27.2-${{ hashFiles('apps/ios/Kit/Package.resolved', 'apps/ios/Life.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'apps/ios/project.yml', 'apps/mac/Package.swift') }}-${{ github.sha }}
         run: |
@@ -372,7 +374,7 @@ jobs:
           echo "cache_key=$SWIFT_BUILD_CACHE_KEY" >> "$GITHUB_OUTPUT"
       - id: save-swift-cache
         name: Save Swift build cache
-        if: "!cancelled() && github.job == 'check' && matrix.group == 'apple' && inputs.filter == '' && github.ref == 'refs/heads/main' && steps.swift-build-cache.outputs.cache-hit != 'true' && steps.run-checks.outputs.builds_ok == 'true' && steps.prepare-swift-cache.outcome == 'success'"
+        if: "!cancelled() && github.job == 'check' && matrix.group == 'apple' && inputs.filter == '' && github.ref == 'refs/heads/main' && steps.swift-build-cache.outputs.cache-hit != 'true' && steps.run-checks.outcome != 'skipped' && steps.prepare-swift-cache.outcome == 'success'"
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |

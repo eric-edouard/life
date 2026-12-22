@@ -288,7 +288,7 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
             }
             // Everything is already visible on the main Life thread; suppress banner/list/sound/badge while on it.
             if isOnMainThread { return [] }
-        case .requestForOwner(let pushId, _, _, _):
+        case .requestForOwner(let pushId, _, _, _, _):
             if cardsFelt.insert(pushId).inserted { Haptics.play(.light) }
             cardArrived?()
         default: await MainActor.run { cardArrived?() }
@@ -305,7 +305,7 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         let userInfo = request.content.userInfo
         switch response.actionIdentifier {
         case UNNotificationDefaultActionIdentifier, DraftReadyNotification.edit:
-            NotificationRoute(userInfo: userInfo).map { open?($0) }
+            NotificationRoute(userInfo: userInfo, title: request.content.title).map { open?($0) }
         case UNNotificationDismissActionIdentifier: break
         case CalendarNotification.remove, CalendarNotification.openInCalendar:
             await calendar(response, userInfo: userInfo)
@@ -365,7 +365,7 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         let request = response.notification.request
         // Never the kept card as it is: it may be another pairing's (`OwnerRequestNotification.card`).
         let found: (requestForOwner: RequestForOwner, life: PairedLife)? =
-            if case .requestForOwner(let pushId, let kept, let life, let client)? = NotificationRoute(
+            if case .requestForOwner(let pushId, let kept, let life, let client, _)? = NotificationRoute(
                 userInfo: userInfo)
             {
                 await card?(pushId, kept, life, client)

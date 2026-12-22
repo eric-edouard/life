@@ -107,13 +107,13 @@ struct CardFullScreenView: View {
     }
 
     /// Active ask ref: falls back to `cachedAsk` on frame 0 before `onAppear` runs so already-loaded asks render
-    /// immediately with zero skeleton flash.
+    /// immediately, with no spinner.
     private var activeRef: String? {
         guard isOriginAllowed, resolution.phase != .notFound else { return nil }
         return resolution.ref ?? cachedAsk?.ref
     }
 
-    /// The ask a link or notification names when it is already cached. Read while drawing: it writes nothing.
+    /// The ask a link, a notification or the people row names when it is already cached. Read while drawing: it writes nothing.
     private var cachedAsk: RequestThreadItem? {
         switch presentation.kind {
         case .ref(let ref, _, _):
@@ -121,6 +121,8 @@ struct CardFullScreenView: View {
         case .notification(let pushId, let kept, let origin, let client):
             life.cards.askNamed(
                 pushId: pushId, kept: kept, origin: origin, client: client, pairedWith: life.pairedTarget)
+        case .people(let refs):
+            CardWalk(refs, isOpen: isOpen).flatMap { life.cards.askOnAMatter($0.ref) }
         default:
             nil
         }
@@ -231,50 +233,55 @@ struct CardFullScreenView: View {
                 .buttonStyle(.pill(.quiet))
         }
         .padding(.top, Metrics.Spacing.xl)
+        .arrivesAfterLoading(1)
     }
 
-    @ViewBuilder private var askShell: some View {
-        if isOriginAllowed, let ask {
-            let moreItems = overflowMenuItems(for: ask, card: ask.requestForOwner ?? ask.asked ?? keptRequest)
-            PageShell(
-                trailingLabel: topRightMeta,
-                hasTrailing: !moreItems.isEmpty,
-                trailing: { CardMoreMenu(items: moreItems) },
-                content: { askContextPane(ask) },
-                actions: { askActionsPane(ask) }
-            )
-        } else {
-            PageShell(
-                trailingLabel: topRightMeta
-            ) {
-                if !isOriginAllowed {
-                    settledNotice
-                } else if let fetched = LifeLinkRead.shownValue(
-                    fetchedLink.value,
-                    isFailed: {
-                        if case .failed = fetchedLink.phase { return true }; return false
-                    }(),
-                    ref: linkRef
-                ) {
-                    FetchedLinkBody(read: fetched, ref: linkRef, paragraph: .threadBody, allowsVisual: true)
-                        .padding(.top, Metrics.Spacing.s)
-                } else if fetchedLink.phase == .unreachable || resolution.phase == .unreachable {
-                    PageLoadNotice.unreachable(isDisabled: resolution.isResolving) { resolveCard() }
-                } else if case .failed(let message) = fetchedLink.phase {
-                    PageLoadNotice.failed(message, isDisabled: resolution.isResolving) { resolveCard() }
-                } else if case .failed(let message) = resolution.phase {
-                    PageLoadNotice.failed(message, isDisabled: resolution.isResolving) { resolveCard() }
-                } else if isSettled {
-                    settledNotice
-                } else {
-                    PageLoadingSkeleton(
-                        kind: isEvidencePresentation ? .evidence : .ask,
-                        status: life.isOutOfReach
-                            ? UICopy.waitingForComputer
-                            : (isEvidencePresentation ? "Loading from your memory…" : "Loading request…")
-                    )
-                }
-            }
+    /// What the page draws before it has an ask, or in place of one.
+    private enum Face {
+        case settled, link(LifeLinkRead), unreachable, failed(String), loading
+    }
+
+    private var faceWithoutAsk: Face {
+        if !isOriginAllowed { return .settled }
+        let isFailed = if case .failed = fetchedLink.phase { true } else { false }
+        if let link = LifeLinkRead.shownValue(fetchedLink.value, isFailed: isFailed, ref: linkRef) {
+            return .link(link)
+        }
+        if fetchedLink.phase == .unreachable || resolution.phase == .unreachable { return .unreachable }
+        if case .failed(let message) = fetchedLink.phase { return .failed(message) }
+        if case .failed(let message) = resolution.phase { return .failed(message) }
+        if isSettled { return .settled }
+        return life.isOutOfReach ? .unreachable : .loading
+    }
+
+    /// One shell while it loads and once it has its ask, so what comes rises in where the spinner left.
+    private var askShell: some View {
+        let ask = isOriginAllowed ? ask : nil
+        let isLoading = if ask == nil, case .loading = faceWithoutAsk { true } else { false }
+        let moreItems =
+            ask.map { overflowMenuItems(for: $0, card: $0.requestForOwner ?? $0.asked ?? keptRequest) } ?? []
+        return PageShell(
+            trailingLabel: topRightMeta,
+            isLoading: isLoading,
+            hasActions: ask != nil,
+            hasTrailing: !moreItems.isEmpty,
+            trailing: { CardMoreMenu(items: moreItems) },
+            content: { if let ask { askContextPane(ask) } else { paneWithoutAsk } },
+            actions: { if let ask { askActionsPane(ask).arrivesAfterLoading(3) } }
+        )
+    }
+
+    @ViewBuilder private var paneWithoutAsk: some View {
+        switch faceWithoutAsk {
+        case .settled: settledNotice
+        case .link(let read):
+            FetchedLinkBody(read: read, ref: linkRef, paragraph: .threadBody, allowsVisual: true)
+                .padding(.top, Metrics.Spacing.s)
+                .arrivesAfterLoading(1)
+        case .unreachable: PageLoadNotice.unreachable(isDisabled: resolution.isResolving) { resolveCard() }
+        case .failed(let message):
+            PageLoadNotice.failed(message, isDisabled: resolution.isResolving) { resolveCard() }
+        case .loading: EmptyView()
         }
     }
 
@@ -420,112 +427,118 @@ struct CardFullScreenView: View {
             AskHeader(
                 requestForOwner: card, keptRequest: keptRequest, look: look, title: title, state: state,
                 line: stateBadgeLine(of: ask, look: look, outcome: outcome),
-                ended: endedBlock(of: ask, outcome: outcome))
+                ended: endedBlock(of: ask, outcome: outcome)
+            )
+            .arrivesAfterLoading(1)
 
-            // What and why first: a draft's reason sits under its title, then its supporting context. On iPhone Duo
-            // open landscape (`isDuoSplitPane`), the recipient identity and incoming messages join the left pane with
-            // the question while the outgoing draft and answers stay together on the right (SHARED-RULES §9).
-            if let card, card.draft != nil {
-                if let visual = card.activeVisual {
-                    if !card.question.isEmpty, card.question != title {
-                        Text(card.question)
-                            .font(.threadBody)
-                            .foregroundStyle(Palette.fg)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .textSelection(.enabled)
-                    }
-                    RichVisualView(visual: visual)
-                    if let target = card.chatPage {
-                        Button {
-                            door?.open(.chatPage(ChatPagePresentation(target: target, name: card.head?.name)))
-                        } label: {
-                            HStack(spacing: Metrics.Spacing.xs) {
-                                Text(DraftView.Recipient.of(card).name)
-                                    .font(.line)
-                                    .foregroundStyle(Palette.muted)
-                                Spacer()
-                                HStack(spacing: Metrics.Spacing.xs) {
-                                    Text(PhoneCopy.seeFullChat).font(.line)
-                                    Glyph(.open, size: Metrics.Chat.badge)
-                                }
-                                .foregroundStyle(Palette.ai)
-                            }
-                            .contentShape(Rectangle())
+            VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                // What and why first: a draft's reason sits under its title, then its supporting context. On iPhone Duo
+                // open landscape (`isDuoSplitPane`), the recipient identity and incoming messages join the left pane with
+                // the question while the outgoing draft and answers stay together on the right (SHARED-RULES §9).
+                if let card, card.draft != nil {
+                    if let visual = card.activeVisual {
+                        if !card.question.isEmpty, card.question != title {
+                            Text(card.question)
+                                .font(.threadBody)
+                                .foregroundStyle(Palette.fg)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .textSelection(.enabled)
                         }
-                        .buttonStyle(.plain)
+                        RichVisualView(visual: visual)
+                        if let target = card.chatPage {
+                            Button {
+                                door?.open(.chatPage(ChatPagePresentation(target: target, name: card.head?.name)))
+                            } label: {
+                                HStack(spacing: Metrics.Spacing.xs) {
+                                    Text(DraftView.Recipient.of(card).name)
+                                        .font(.line)
+                                        .foregroundStyle(Palette.muted)
+                                    Spacer()
+                                    HStack(spacing: Metrics.Spacing.xs) {
+                                        Text(PhoneCopy.seeFullChat).font(.line)
+                                        Glyph(.open, size: Metrics.Chat.badge)
+                                    }
+                                    .foregroundStyle(Palette.ai)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        if card.hasMatterEndingOption, let why = card.leadContext(beside: title) {
+                            MarkdownView(text: why, paragraph: .threadBody, tone: Palette.fg)
+                        }
+                    } else {
+                        if let why = card.leadContext(beside: title) {
+                            MarkdownView(text: why, paragraph: .threadBody, tone: Palette.fg)
+                        }
+                        DuoDraftContext(requestForOwner: card)
                     }
-                    if card.hasMatterEndingOption, let why = card.leadContext(beside: title) {
-                        MarkdownView(text: why, paragraph: .threadBody, tone: Palette.fg)
+                    if let earlierDraft, ask.isAnswerable {
+                        EarlierDraftRow(words: earlierDraft, face: look?.face, icon: .bubble)
                     }
+                    if let look, ask.isAnswerable || isAnswered || isQueued {
+                        askCardBody(requestForOwner: card, look: look)
+                            .disabled(!isInteractive)
+                    }
+                } else if let ownerRequest, ask.isAnswerable || isAnswered || isQueued {
+                    if let visual = ownerRequest.activeVisual {
+                        if let lead = ownerRequest.leadQuestion(beside: title, drawsPeople: true) {
+                            Text(lead)
+                                .font(.threadBody)
+                                .foregroundStyle(Palette.fg)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .textSelection(.enabled)
+                        }
+                        RichVisualView(visual: visual)
+                        if ownerRequest.hasMatterEndingOption, let contextText = ownerRequest.leadContext(beside: title)
+                        {
+                            MarkdownView(text: contextText, paragraph: .threadBody, tone: Palette.fg)
+                        }
+                    } else {
+                        nonDraftLead(requestForOwner: ownerRequest, title: title)
+                    }
+                    if let look {
+                        askCardBody(requestForOwner: ownerRequest, look: look)
+                            .disabled(!isInteractive)
+                    }
+                    if let handoff = activeHandoff(for: ask, card: ownerRequest), handoff.state == .shown,
+                        let surface = ownerRequest.desktopSurface, surface != .unknown
+                    {
+                        ComputerSurfacePreview(title: handoff.title, surface: surface)
+                            .appears(Motion.fade)
+                    }
+                } else if let card {
+                    // Answered: what it was and what raised it, as the card showed it, its answers off.
+                    if let visual = card.activeVisual {
+                        if let lead = card.leadQuestion(beside: title, drawsPeople: true) {
+                            Text(lead)
+                                .font(.threadBody)
+                                .foregroundStyle(Palette.fg)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .textSelection(.enabled)
+                        }
+                        RichVisualView(visual: visual)
+                        if card.hasMatterEndingOption, let contextText = card.leadContext(beside: title) {
+                            MarkdownView(text: contextText, paragraph: .threadBody, tone: Palette.fg)
+                        }
+                    } else {
+                        nonDraftLead(requestForOwner: card, title: title)
+                    }
+                    AskLook(requestForOwner: card).body { _ in }.disabled(true)
                 } else {
-                    if let why = card.leadContext(beside: title) {
-                        MarkdownView(text: why, paragraph: .threadBody, tone: Palette.fg)
-                    }
-                    DuoDraftContext(requestForOwner: card)
-                }
-                if let earlierDraft, ask.isAnswerable {
-                    EarlierDraftRow(words: earlierDraft, face: look?.face, icon: .bubble)
-                }
-                if let look, ask.isAnswerable || isAnswered || isQueued {
-                    askCardBody(requestForOwner: card, look: look)
-                        .disabled(!isInteractive)
-                }
-            } else if let ownerRequest, ask.isAnswerable || isAnswered || isQueued {
-                if let visual = ownerRequest.activeVisual {
-                    if let lead = ownerRequest.leadQuestion(beside: title, drawsPeople: true) {
-                        Text(lead)
+                    if !ask.question.isEmpty, ask.question != title {
+                        Text(ask.question)
                             .font(.threadBody)
                             .foregroundStyle(Palette.fg)
-                            .fixedSize(horizontal: false, vertical: true)
                             .textSelection(.enabled)
                     }
-                    RichVisualView(visual: visual)
-                    if ownerRequest.hasMatterEndingOption, let contextText = ownerRequest.leadContext(beside: title) {
-                        MarkdownView(text: contextText, paragraph: .threadBody, tone: Palette.fg)
+                    // A closed card read fresh: what raised it, as he saw it when he tapped.
+                    if let context = RequestForOwner.context(ask.closed?.context, beyond: [title, ask.question]) {
+                        MarkdownView(text: context, paragraph: .threadBody, tone: Palette.fg)
                     }
-                } else {
-                    nonDraftLead(requestForOwner: ownerRequest, title: title)
-                }
-                if let look {
-                    askCardBody(requestForOwner: ownerRequest, look: look)
-                        .disabled(!isInteractive)
-                }
-                if let handoff = activeHandoff(for: ask, card: ownerRequest), handoff.state == .shown,
-                    let surface = ownerRequest.desktopSurface, surface != .unknown
-                {
-                    ComputerSurfacePreview(title: handoff.title, surface: surface)
-                        .appears(Motion.fade)
-                }
-            } else if let card {
-                // Answered: what it was and what raised it, as the card showed it, its answers off.
-                if let visual = card.activeVisual {
-                    if let lead = card.leadQuestion(beside: title, drawsPeople: true) {
-                        Text(lead)
-                            .font(.threadBody)
-                            .foregroundStyle(Palette.fg)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .textSelection(.enabled)
-                    }
-                    RichVisualView(visual: visual)
-                    if card.hasMatterEndingOption, let contextText = card.leadContext(beside: title) {
-                        MarkdownView(text: contextText, paragraph: .threadBody, tone: Palette.fg)
-                    }
-                } else {
-                    nonDraftLead(requestForOwner: card, title: title)
-                }
-                AskLook(requestForOwner: card).body { _ in }.disabled(true)
-            } else {
-                if !ask.question.isEmpty, ask.question != title {
-                    Text(ask.question)
-                        .font(.threadBody)
-                        .foregroundStyle(Palette.fg)
-                        .textSelection(.enabled)
-                }
-                // A closed card read fresh: what raised it, as he saw it when he tapped.
-                if let context = RequestForOwner.context(ask.closed?.context, beyond: [title, ask.question]) {
-                    MarkdownView(text: context, paragraph: .threadBody, tone: Palette.fg)
                 }
             }
+            .arrivesAfterLoading(2)
         }
         .accessibilityValue(isQueued ? UICopy.queued : "")
         .motion(Motion.standard, value: ask.state)

@@ -303,7 +303,7 @@
       "sources": [
         "apps/server/src/memory/units/message-files.ts:44",
         "apps/server/src/memory/units/message-files.ts:124",
-        "apps/server/src/sources/voice-server/voice-notes.ts:72",
+        "apps/server/src/voice-server/voice-notes.ts:72",
         "apps/server/src/host/watcher/describe-photos.ts:22"
       ],
       "tests": [

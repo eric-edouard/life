@@ -83,6 +83,16 @@ public enum DraftReadyNotification {
 
     public static func title(to name: String) -> String { "Draft for \(name) is ready" }
 
+    /// Who the draft is for, read back from a title shown (`title(to:)`): the name is kept nowhere else. Nil for any
+    /// other title.
+    public static func name(inTitle title: String) -> String? {
+        let ends = Self.title(to: "\n").components(separatedBy: "\n")
+        guard title.hasPrefix(ends[0]), title.hasSuffix(ends[1]), title.count > ends[0].count + ends[1].count else {
+            return nil
+        }
+        return String(title.dropFirst(ends[0].count).dropLast(ends[1].count))
+    }
+
     /// Every bubble whole, one per line, in order: what he sends is what he read, never clipped.
     public static func body(_ bubbles: [String]) -> String { bubbles.joined(separator: "\n") }
 

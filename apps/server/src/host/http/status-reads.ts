@@ -9,7 +9,7 @@ import { isoDate } from "../../records/fields";
 import {
   readVoiceSecrets,
   secretOf,
-} from "../../sources/voice-server/voice-server-call";
+} from "../../voice-server/voice-server-call";
 import { readActiveAgentOf } from "../agents/registered-agents";
 import { NetworkSignIn, signInToNetwork } from "../bridges/network-sign-in";
 import { HEADERS, LOCAL_PORT, text } from "../connector/connector-http";

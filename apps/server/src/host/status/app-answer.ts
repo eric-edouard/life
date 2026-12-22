@@ -11,7 +11,7 @@ import { hasPairedPhone } from "../connector/oauth-store";
 import { isUpdateChecksAllowed } from "../health/update-checks-policy";
 import { setupLanguageNamesOf } from "../platform/computer";
 import { speechModeOf } from "../platform/computer-facts";
-import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
+import { hostPlatform } from "../platform/host-platform";
 import { readFullDiskAccessBootstrap } from "../platform/mac-access";
 import {
   GATEWAY_COMMAND,
@@ -49,7 +49,7 @@ export const readSupervisedVoice = () => {
             recognizes: hostPlatform.canRecognizeHere(),
             speakers: voice?.speakers !== false,
             transcriber: voice?.transcriber,
-            windows: hostPlatform.windows,
+            hearsDictation: hostPlatform.hearsDictation,
           })
         : undefined,
     };
@@ -85,7 +85,7 @@ export function appAnswer() {
   const agentService = isOn("agentService");
   return {
     aiOverview: readAIAccountsOverview({
-      words: hostPlatformFor(hostPlatform.windows).words,
+      words: hostPlatform.words,
     }),
     // Whether, never the key: setup alone fetches it (`backup unsaved-key`).
     backupKeyUnsaved: isBackupKeyUnsaved(),
