@@ -18,23 +18,27 @@ import Testing
     var played: [Data?] = []
     var isVisible = true
     let replay: Replay
-    private(set) lazy var setup: Setup = replay.setup(
-        streamHandler: { args, line in
-            guard args.first == "voice" else { return 0 }
-            self.asked.append(Array(args.dropFirst()))
-            // A real command takes a moment; the replay's 3 s between polls takes none.
-            try? await Task.sleep(for: .milliseconds(5))
-            let (code, out) = self.answers[args[1]] ?? (1, "")
-            for each in out.split(separator: "\n") { line(String(each)) }
-            return code
-        }, isWindowVisible: { self.isVisible },
-        playClip: {
-            self.played.append($0)
-            return true
-        })
+    private(set) lazy var setup: Setup = makeSetup()
 
     init(started: Bool = true, paired: Bool = true) throws {
         replay = try Replay(started: started, paired: paired)
+    }
+
+    private func makeSetup() -> Setup {
+        replay.setup(
+            streamHandler: { args, line in
+                guard args.first == "voice" else { return 0 }
+                self.asked.append(Array(args.dropFirst()))
+                // A real command takes a moment; the replay's 3 s between polls takes none.
+                try? await Task.sleep(for: .milliseconds(5))
+                let (code, out) = self.answers[args[1]] ?? (1, "")
+                for each in out.split(separator: "\n") { line(String(each)) }
+                return code
+            }, isWindowVisible: { self.isVisible },
+            playClip: {
+                self.played.append($0)
+                return true
+            })
     }
 
     static func heard(_ turns: [Int], state: String = "needed", notice: String = "null") -> String {
