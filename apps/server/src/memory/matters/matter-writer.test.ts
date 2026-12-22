@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, it, spyOn } from "bun:test";
-import { rmSync } from "node:fs";
+import { appendFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -204,6 +204,8 @@ describe("matter index locks", () => {
 
   it("matter-index-typed-lock-timeout & matter-index-busy-reads-snapshot: a lock timeout answers from the last snapshot by its type, never its message", async () => {
     const { file, id, index } = readOnce();
+    // Behind its log by a line being written: a read that needs the lock.
+    appendFileSync(file, "{");
     const locks = await import("../../core/lock");
     const lock = spyOn(locks, "withSyncLock").mockImplementation(() => {
       throw new locks.SyncLockTimeout("unrelated timeout wording");

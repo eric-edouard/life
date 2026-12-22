@@ -94,6 +94,7 @@ extension OutsideThread: TabbedPage {
     var tab: AppTab? {
         switch self {
         case .archivedChats, .chatPage: .messaging
+        case .draftLanding(let landing): landing.name == nil ? nil : .messaging
         default: nil
         }
     }
@@ -122,7 +123,15 @@ extension OutsideThread: TabbedPage {
 
     /// A chat page: its composer at the bottom, the tabs hide (in regular width the page hides the system's itself,
     /// `ChatPage`'s `.toolbar(.hidden, for: .tabBar)`).
-    var hidesTabs: Bool { if case .chatPage = self { true } else { false } }
+    var hidesTabs: Bool {
+        switch self {
+        case .chatPage: true
+        case .draftLanding(let landing): landing.name != nil
+        default: false
+        }
+    }
+
+    var isLanding: Bool { if case .draftLanding = self { true } else { false } }
 }
 
 /// What is open over each tab, kept by `TabbedPages` (Kit, where it is tested); the door adds only SwiftUI's animation.

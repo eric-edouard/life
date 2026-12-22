@@ -6,7 +6,7 @@ import Testing
 
 /// A made-up page: an ask, another field page, a file, a chat page (always Messaging's), or a modal.
 enum FakePage: TabbedPage {
-    case ask(UUID), matter, file, chat, settings, forward
+    case ask(UUID), matter, file, chat, landing, settings, forward
 
     var modalNavigation: ModalNavigation? {
         switch self {
@@ -15,7 +15,13 @@ enum FakePage: TabbedPage {
         default: nil
         }
     }
-    var tab: AppTab? { if case .chat = self { .messaging } else { nil } }
+    var tab: AppTab? {
+        switch self {
+        case .chat, .landing: .messaging
+        default: nil
+        }
+    }
+    var isLanding: Bool { if case .landing = self { true } else { false } }
     var isPushed: Bool { if case .settings = self { false } else if case .forward = self { false } else { true } }
     var isFieldPage: Bool { if case .file = self { false } else { true } }
     var askID: UUID? { if case .ask(let id) = self { id } else { nil } }
@@ -252,6 +258,29 @@ enum FakePage: TabbedPage {
     pages.replace(with: .chat)
     #expect(pages.settingsPath.isEmpty)
     #expect(pages.selectedTab == .messaging)
+}
+
+/// Regression case `draft-landing-never-strays`: a draft-ready tap still reading on Messaging closes when he goes
+/// elsewhere (another notification, a link to the thread), so it never lands under him later; the pages he opened on
+/// Messaging himself stay.
+@MainActor @Test func aPageStillLandingClosesWhicheverTabHoldsIt() {
+    let dropped = Dropped()
+    let pages = dropped.pages
+    pages.replace(with: .landing)
+    let landing = pages.shown[0].id
+    #expect(pages.selectedTab == .messaging)
+    pages.replace(with: .ask(UUID()))
+    #expect(pages.selectedTab == .life)
+    #expect(pages.messagingPath.isEmpty)
+    #expect(dropped.ids == [landing])
+
+    pages.replace(with: .landing)
+    pages.closeAll(in: .life)
+    #expect(pages.shown.isEmpty)
+
+    pages.replace(with: .chat)
+    pages.closeAll(in: .life)
+    #expect(pages.messagingPath.count == 1)
 }
 
 /// Regression case `duo-turn-keeps-tabs`: turning the iPhone Duo posts a keyboard show notice of no height, ending

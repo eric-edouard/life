@@ -34,7 +34,6 @@ interface HostedPlanInput {
   filter?: string;
   proofKeys?: Partial<Record<HostedGroup, string>>;
   ref?: string;
-  runId?: string;
   skipGroups?: readonly string[];
   title?: string;
 }
@@ -46,13 +45,6 @@ const PROTECTED_BRANCH_REFS = new Set([
   "refs/heads/main",
   "refs/heads/production",
 ]);
-const MAC_BRANCH_SLOT_GROUPS = [
-  "mac-slot-branch-0",
-  "mac-slot-branch-1",
-  "mac-slot-branch-2",
-  "mac-slot-branch-3",
-  "mac-slot-branch-4",
-] as const;
 const MAC_MAIN_SLOT_GROUP = "mac-slot-main";
 const MAC_RELEASE_SLOT_GROUP = "mac-slot-release";
 const MAC_PROMOTE_SLOT_GROUP = "mac-slot-promote";
@@ -60,22 +52,12 @@ const MAC_PROMOTE_SLOT_GROUP = "mac-slot-promote";
 const isMacRunner = (runner: string): boolean =>
   runner.startsWith("xcode-") || runner.startsWith("macos-");
 
-const branchSlotBucketOf = (runId?: string): number => {
-  const trimmed = runId?.trim() ?? "";
-  if (!/^\d+$/u.test(trimmed)) {
-    return 0;
-  }
-  return Number(BigInt(trimmed) % BigInt(MAC_BRANCH_SLOT_GROUPS.length));
-};
-
-/** Bounded repository-wide macOS runner concurrency group (empty for non-macOS runners). */
+/** The one-at-a-time group of a promotion or main Mac job. Empty for a branch: GitHub gives it the next free Mac. */
 const macConcurrencyGroupOf = ({
   ref,
-  runId,
   runner,
 }: {
   ref?: string;
-  runId?: string;
   runner: string;
 }): string => {
   if (!isMacRunner(runner)) {
@@ -91,10 +73,7 @@ const macConcurrencyGroupOf = ({
   if (PROTECTED_BRANCH_REFS.has(normalizedRef)) {
     return MAC_MAIN_SLOT_GROUP;
   }
-  return (
-    MAC_BRANCH_SLOT_GROUPS[branchSlotBucketOf(runId)] ??
-    MAC_BRANCH_SLOT_GROUPS[0]
-  );
+  return "";
 };
 
 /** Promotion dispatches (titled or on promote/* refs) always verify in full. */
@@ -206,18 +185,15 @@ const withMatrixFields = (
   {
     proofKeys,
     ref,
-    runId,
   }: {
     proofKeys?: Partial<Record<HostedGroup, string>>;
     ref?: string;
-    runId?: string;
   }
 ): HostedMatrixEntry[] =>
   entries.map((entry: HostedMatrixEntry): HostedMatrixEntry => {
     const proofKey = proofKeys?.[entry.group];
     const concurrencyGroup = macConcurrencyGroupOf({
       ref,
-      runId,
       runner: entry.runner,
     });
     return {
@@ -344,11 +320,10 @@ const planHostedMatrix = ({
   eventName,
   filter,
   ref,
-  runId,
   skipGroups = [],
   title,
 }: HostedPlanInput): HostedMatrixEntry[] => {
-  const fieldOptions = { proofKeys, ref, runId };
+  const fieldOptions = { proofKeys, ref };
   if (eventName === "workflow_dispatch") {
     const requested = dispatchGroupOf(dispatchGroup);
     if (requested === "windows" || requested === "mac-e2e") {
@@ -519,12 +494,11 @@ const CLI_OPTIONS = {
     head: { type: "string" },
     mode: { type: "string" },
     ref: { type: "string" },
-    "run-id": { type: "string" },
     "skip-groups": { type: "string" },
     title: { type: "string" },
   },
   usage:
-    "Usage: bun scripts/gates/hosted-plan.ts --event <name> [--mode digests|matrix] [--group <group>] [--ref <ref>] [--title <title>] [--filter <path>] [--base <sha>] [--head <sha>] [--run-id <id>] [--skip-groups <csv>] [--github-output <path>]",
+    "Usage: bun scripts/gates/hosted-plan.ts --event <name> [--mode digests|matrix] [--group <group>] [--ref <ref>] [--title <title>] [--filter <path>] [--base <sha>] [--head <sha>] [--skip-groups <csv>] [--github-output <path>]",
 } as const;
 
 const reusedGroupsOf = (
@@ -582,7 +556,6 @@ const writePlanOutput = async (
   const macPackaged = isMacPackagedPlanned(planInput);
   const macPackagedConcurrency = macConcurrencyGroupOf({
     ref: planInput.ref,
-    runId: planInput.runId,
     runner: "macos-15",
   });
   await appendFile(
@@ -639,7 +612,6 @@ const runCli = async (): Promise<void> => {
     filter: values.filter,
     proofKeys: keyPlan.save,
     ref: values.ref,
-    runId: values["run-id"],
     skipGroups,
     title: values.title,
   };
@@ -672,7 +644,6 @@ export {
   isPromotionDispatch,
   isScopedBranchDispatch,
   isWindowsCheckPlanned,
-  MAC_BRANCH_SLOT_GROUPS,
   MAC_MAIN_SLOT_GROUP,
   MAC_PROMOTE_SLOT_GROUP,
   MAC_RELEASE_SLOT_GROUP,

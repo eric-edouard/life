@@ -389,6 +389,8 @@ const V0_14_0_HOST_CONTRACT: Record<
  */
 /** iPhone LifeAPI tools v0.14.0 never had, each with why an older host is acceptable. */
 const KNOWN_V0_14_0_TOOL_GAPS: Record<string, string> = {
+  change_ai_account:
+    "added with the AI usage page's saved reset (#4659); an older host answers an unknown tool and the phone says to update Life on the computer.",
   sleep_host:
     "added in #4277 (Settings' Sleep now); an older host answers an unknown tool and the phone shows the failure.",
   read_agent_work:

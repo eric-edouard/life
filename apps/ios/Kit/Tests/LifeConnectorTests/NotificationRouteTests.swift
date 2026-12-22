@@ -188,3 +188,14 @@ import Wire
         ]) == .hostUpdate)
     #expect(NotificationRoute.hostUpdate.pushId == nil)
 }
+
+/// A chat draft's tap knows who it is for from the title he tapped; any other card's names no one.
+@Test func aDraftReadyTapSaysWhoItIsFor() {
+    let push: [AnyHashable: Any] = ["kind": "requestForOwner.new", "pushId": "9f2c41d07ab35e68"]
+    #expect(
+        NotificationRoute(userInfo: push, title: "Draft for Mai is ready")
+            == .requestForOwner("9f2c41d07ab35e68", requestForOwner: nil, life: nil, draftFor: "Mai"))
+    #expect(
+        NotificationRoute(userInfo: push, title: "Confirm the Friday table?")
+            == .requestForOwner("9f2c41d07ab35e68", requestForOwner: nil, life: nil))
+}

@@ -160,6 +160,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_request_for_own
         "reconnect_messaging_network",
         "revoke_paired_app",
         "sleep_host",
+        "change_ai_account",
       ].includes(name),
       openWorldHint: false,
       readOnlyHint: false,

@@ -31,11 +31,11 @@ import { readFetch } from "../lookups/words";
 import { IMPORTED } from "../store/memory-paths";
 import {
   dryImportFolder,
-  dryRun,
   exportSourceOf,
   importFolder,
   keepExport,
   parseJudged,
+  readImportCounts,
 } from "./imports";
 
 beforeEach(() =>
@@ -76,16 +76,18 @@ const folderWith = (json: unknown) => {
   return dir;
 };
 
-test("the dry run counts an export's conversations and days", () => {
-  const s = dryRun(folderWith(exportOf("My sister Ada moves to Lyon in May.")));
-  expect([
-    s.source,
-    s.conversations,
-    s.messages,
-    s.days,
-    s.from,
-    s.calls,
-  ]).toEqual(["claude", { all: 2, kept: 1 }, 1, 1, "2026-03-02", 1]);
+test("an export is counted before anything of it is kept: new, known, and what judging reads", () => {
+  const folder = folderWith(exportOf("My sister Ada moves to Lyon in May."));
+  // The code-only conversation holds nothing Life reads: it counts nowhere.
+  expect(readImportCounts(folder)).toEqual({
+    calls: 1,
+    days: { from: "2026-03-02", to: "2026-03-02" },
+    due: 1,
+    gistChars: 35,
+    known: 0,
+    new: 1,
+  });
+  expect(existsSync(exportsDir("claude"))).toBe(false);
 });
 
 test("importFolder routes each export to its source's door", () => {
@@ -485,9 +487,13 @@ test("a newer export lands beside the older and only what changed is asked, read
     await importFolder(folderWith(older));
     expect(asked()).toEqual(["g1", "g2", "g5"]);
     const newerFolder = folderWith(newer);
-    const dry = dryRun(newerFolder);
-    expect(dry.new).toEqual({ changed: 2, conversations: 1, messages: 3 });
-    expect(dry.calls).toBe(1);
+    // g1 grew and g5 changed, g3 is new; g2, missing from the newer export, is Life's already.
+    expect(readImportCounts(newerFolder)).toMatchObject({
+      calls: 1,
+      due: 2,
+      known: 1,
+      new: 3,
+    });
     const result = await importFolder(newerFolder);
     // g1 grew past its gist: not asked again. g5's words changed and g3 is new.
     expect(asked().slice(3)).toEqual(["g5", "g3"]);
@@ -557,9 +563,9 @@ test("a judgment line from before hashes stands for the first version: a newer c
     join(exportsDir("claude"), "conversations.json"),
     JSON.stringify(older)
   );
-  expect(dryRun(folderWith(older)).conversations.kept).toBe(0);
+  expect(readImportCounts(folderWith(older)).due).toBe(0);
   // Only the edited one is due: its gist changed; the other is the same words in a later copy.
-  expect(dryRun(folderWith(newer)).conversations.kept).toBe(1);
+  expect(readImportCounts(folderWith(newer)).due).toBe(1);
 });
 
 test("import-batches-recheck-spend: reserve reached after a batch preserves its results and refuses the next call", async () => {

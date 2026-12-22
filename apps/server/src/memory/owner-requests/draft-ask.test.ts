@@ -15,11 +15,8 @@ import { digest } from "../../core/hash";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { ME } from "../../records/people-file";
 import type { SourceEvent } from "../../records/source";
-import type {
-  Descriptor,
-  Outgoing,
-  SendPath,
-} from "../../sources/shared/contract";
+import type { Outgoing, SendPath } from "../../sources/shared/chat-contract";
+import type { Descriptor } from "../../sources/shared/contract";
 import {
   ana,
   draftSourceLine,

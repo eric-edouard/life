@@ -61,7 +61,7 @@ const CAPS: Record<string, number> = {
   "apps/server/src/host/windows/supervise.test.ts": 2,
   "apps/server/src/memory/owner-requests/submitted-requests.test.ts": 1,
   "apps/server/src/memory/needs-owner/answer-owner-request.test.ts": 3,
-  "apps/server/src/memory/owner-requests/fix-owner-requests.test.ts": 1,
+  "apps/server/src/host/health/networks-to-sign-in.test.ts": 1,
   "apps/server/src/memory/historical-collection-search.test.ts": 7,
   "apps/server/src/memory/matters/matter-index.test.ts": 2,
   "apps/server/src/memory/people/conversation-summaries.test.ts": 3,
