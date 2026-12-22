@@ -15,6 +15,7 @@ import whatsappMark from "../../../../../assets/marks/networks/whatsapp.png" wit
 import claudeMark from "../../../../../assets/marks/providers/claude.svg" with { type: "file" };
 import deepseekMark from "../../../../../assets/marks/providers/deepseek.svg" with { type: "file" };
 import openaiMark from "../../../../../assets/marks/providers/openai.svg" with { type: "file" };
+import { MIN, SECOND } from "../../core/clock";
 import { isObject, settings } from "../../core/settings";
 import {
   connectorOrigin,
@@ -177,6 +178,8 @@ const WHOLE_COMMANDS = new Set([
   "agent-service providers",
   "backup check",
   "backup folders",
+  "backup key-saved",
+  "backup unsaved-key",
   "pair --link",
   "sign-in codex",
   "sign-in codex install",
@@ -357,11 +360,37 @@ const READ_ONLY_COMMANDS = new Set([
   "agent-service providers",
   "backup check",
   "backup folders",
+  "backup unsaved-key",
   "computer",
   "pair --link",
   "sign-in codex models",
   "voice status",
 ]);
+
+/** Commands that wait on him in a browser: Cancel, or leaving the page, stops them. Every other one that changes something
+ * runs to its end once begun, so a tab closed or reloaded half-way never leaves half a setup, or a key nobody saw. */
+const STOPS_WITH_PAGE = new Set(["agent-service", "connect-google", "sign-in"]);
+/** How long a save may run: just past the page's own wait for it, so a hung one never holds up his next try. A backup
+ * being made has none: its key must reach him, however late. */
+const LIMITS_MS = new Map([
+  ["settings", MIN + 5 * SECOND],
+  ["setup-languages", 2 * MIN + 5 * SECOND],
+]);
+
+const isReadOnlyCommand = (args: readonly string[]): boolean =>
+  READ_ONLY_COMMANDS.has(args.join(" ")) ||
+  (args[0] === "web-address" && (args[1] === "status" || args[1] === "check"));
+
+/** The last run of each command that finishes without the page, by its first word: a second one waits for it, so a
+ * reloaded page never runs two at once. */
+const createTurns = () => {
+  const last = new Map<string, Promise<unknown>>();
+  return async <T>(command: string, run: () => Promise<T>): Promise<T> => {
+    const turn = (last.get(command) ?? Promise.resolve()).then(run, run);
+    last.set(command, turn);
+    return await turn;
+  };
+};
 
 const forwardCommandLine = (
   line: string,
@@ -385,10 +414,7 @@ async function runStreamedCommand(opts: {
   signal: AbortSignal;
 }): Promise<void> {
   const reported = opts.reporter.command(opts.args);
-  const isReadOnly =
-    READ_ONLY_COMMANDS.has(opts.args.join(" ")) ||
-    (opts.args[0] === "web-address" &&
-      (opts.args[1] === "status" || opts.args[1] === "check"));
+  const isReadOnly = isReadOnlyCommand(opts.args);
   let ended: Awaited<ReturnType<SetupRunner>> = { code: -1 };
   try {
     ended = await opts.run(
@@ -425,7 +451,13 @@ const createCommandStream = (opts: {
   reporter: SetupReporter;
   reqSignal: AbortSignal;
   run: SetupRunner;
+  turns: ReturnType<typeof createTurns>;
 }): ReadableStream<Uint8Array> => {
+  const [command = ""] = opts.args;
+  const limit = LIMITS_MS.get(command);
+  const isKept = !(
+    STOPS_WITH_PAGE.has(command) || isReadOnlyCommand(opts.args)
+  );
   const encoder = new TextEncoder();
   const abort = new AbortController();
   const onReqAbort = (): void => abort.abort();
@@ -443,7 +475,17 @@ const createCommandStream = (opts: {
         }
       };
       try {
-        await runStreamedCommand({ ...opts, send, signal: abort.signal });
+        await (isKept
+          ? opts.turns(command, () =>
+              runStreamedCommand({
+                ...opts,
+                send,
+                signal: limit
+                  ? AbortSignal.timeout(limit)
+                  : new AbortController().signal,
+              })
+            )
+          : runStreamedCommand({ ...opts, send, signal: abort.signal }));
       } finally {
         opts.reqSignal.removeEventListener("abort", onReqAbort);
         if (!isClosed) {
@@ -462,6 +504,7 @@ async function runSetupCommand(
   port: number,
   speech: ReturnType<typeof speechInstallation>,
   reporter: SetupReporter,
+  turns: ReturnType<typeof createTurns>,
   onMutate?: () => void
 ): Promise<Response> {
   if (!isOwnOrigin(req.headers.get("origin"), port)) {
@@ -496,6 +539,7 @@ async function runSetupCommand(
     reporter,
     reqSignal: req.signal,
     run,
+    turns,
   });
   return new Response(stream, {
     headers: {
@@ -522,6 +566,7 @@ export function serveSetup(
 ): SetupServer {
   const key = keyRefusal();
   const speech = speechInstallation(run, reporter, onMutate);
+  const turns = createTurns();
   // The port the system chose, known once the listener has it: every request comes after that.
   let port = 0;
   const app = new Hono()
@@ -601,7 +646,7 @@ export function serveSetup(
       );
     })
     .post("/run", (c) =>
-      runSetupCommand(c.req.raw, run, port, speech, reporter, onMutate)
+      runSetupCommand(c.req.raw, run, port, speech, reporter, turns, onMutate)
     )
     // The page reached a step: reported while setup is unfinished and `reporting.setup` is on (`setup-reporting.ts`).
     .post("/event", async (c) => {

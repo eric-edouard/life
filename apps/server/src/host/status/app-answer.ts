@@ -2,8 +2,9 @@ import { digest } from "../../core/hash";
 import { isOn } from "../../core/outputs";
 import { readOpenRouterKey } from "../../core/secret";
 import { settings } from "../../core/settings";
-import { readOwner } from "../../memory/identity/read-truth";
+import { readOwner, readOwnerEntry } from "../../memory/identity/read-truth";
 import { SETUP_CATALOG } from "../../wire/settings/mac-step-catalog";
+import { isBackupKeyUnsaved } from "../backups/backup";
 import { connectorOrigin, LOCAL_PORT } from "../connector/connector-http";
 import { localKey } from "../connector/local-key";
 import { hasPairedPhone } from "../connector/oauth-store";
@@ -18,6 +19,7 @@ import {
 import { canRunVoiceServerOf, voicePathsHere } from "../processes/voice";
 import { readAIAccountsOverview } from "../settings/ai-accounts-overview";
 import { connectorAddressOf } from "../settings/settings-gate";
+import { setupLanguageNamesOf } from "../setup/computer";
 import { isSetUp } from "../setup/init";
 import { readFullDiskAccessBootstrap } from "../setup/mac-access";
 import { transcriptionStepStatus } from "../setup/mac-steps";
@@ -42,10 +44,15 @@ const canRunVoiceServer = () => {
   }
 };
 
-/** The owner's stored name, email and phone from truth/people.yaml; null when unset or unreadable. */
+/** The owner's stored name, email, phone and languages (as setup names them) from truth/people.yaml; null when unset or
+ * unreadable. */
 const ownerInfo = () => {
   try {
-    return readOwner() ?? null;
+    const owner = readOwner();
+    const languages = setupLanguageNamesOf(readOwnerEntry()?.languages ?? []);
+    return owner
+      ? { ...owner, ...(languages.length > 0 && { languages }) }
+      : null;
   } catch {
     return null;
   }
@@ -66,6 +73,8 @@ export function appAnswer() {
     aiOverview: readAIAccountsOverview({
       words: hostPlatformFor(hostPlatform.windows).words,
     }),
+    // Whether, never the key: setup alone fetches it (`backup unsaved-key`).
+    backupKeyUnsaved: isBackupKeyUnsaved(),
     connectorAddress:
       connectorAddressOf(connectorOrigin()).connectorAddress ?? null,
     fullDiskAccess: readFullDiskAccessBootstrap(),

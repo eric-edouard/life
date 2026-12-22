@@ -14,6 +14,7 @@ import {
 } from "./setup-state.js";
 import {
   aiCardStatusOf,
+  CANCELLED,
   createClaudeLines,
   pageNow,
   runFlowSteps,
@@ -34,9 +35,10 @@ import {
  * @typedef {{
  *   ai: string | null,
  *   aiInterrupted: string,
- *   app: { started?: boolean } | null,
+ *   app: { backupKeyUnsaved?: boolean, started?: boolean } | null,
  *   backupKey: string | null,
  *   backupWhy: string,
+ *   checkedBackup: boolean,
  *   busy: { abort: AbortController | null, label: string, since: number } | null,
  *   checkedFolders: boolean,
  *   checkedName: string,
@@ -53,7 +55,7 @@ import {
  *   email: string,
  *   explicitStep: string,
  *   extraGoogle: string,
- *   flows: Record<string, { at: number, cancellable?: boolean, done: boolean, lines: unknown[], running: boolean, why: string } | undefined>,
+ *   flows: Record<string, { at: number, cancellable?: boolean, cancelled?: boolean, done: boolean, lines: unknown[], running: boolean, why: string } | undefined>,
  *   folder: SetupFolder | null,
  *   folders: SetupFolder[],
  *   hasBackup: boolean,
@@ -93,9 +95,33 @@ import {
  *   isFinished: (app: unknown) => boolean,
  *   json: (text: string) => unknown,
  *   readAgents?: (isPoll?: boolean) => Promise<void>,
+ *   readApp: () => Promise<void>,
  *   readState: (quick?: boolean) => Promise<void>
  * }} SetupActionsCtx
  */
+
+/** How long the page waits on a backup being made and on an address: past it he can go on, and try again. */
+const WAIT_LIMIT_MS = 120_000;
+
+/** The helper's words for a Google sign-in that failed, in the sentences the Mac shows (`googleSignInWhy`,
+ * `SetupSources.swift`).
+ * @param {string} said */
+export function googleSignInWhy(said) {
+  if (
+    /Your Google Workspace admin blocked Life|admin_policy_enforced|org_internal|not authorized to access Google Workspace/i.test(
+      said
+    )
+  ) {
+    return "Your Google Workspace admin blocked Life. Ask your admin to allow it, or connect a personal Google account.";
+  }
+  if (said.includes("didn't grant everything")) {
+    return "Google needs all the requested permissions. Try again or skip for now.";
+  }
+  if (said.includes("Could not check Google permissions")) {
+    return "Life couldn’t verify Google access. Try again or skip for now.";
+  }
+  return "Sign-in wasn’t finished. If you use Google Workspace, your admin may have blocked Life. Try again or skip for now.";
+}
 
 /** @param {string} name */
 const isValidWebName = (name) =>
@@ -118,6 +144,7 @@ export function createSetupActions(rawCtx) {
     isFinished,
     json,
     readAgents,
+    readApp,
     readState,
   } = ctx;
 
@@ -201,11 +228,12 @@ export function createSetupActions(rawCtx) {
     }
     const checking = action === "check";
     const op = checking ? "check" : hasAddress ? "change" : "pick";
-    const result = await command([
-      "web-address",
-      op,
-      ...(random ? [] : [name]),
-    ]);
+    const result = await command(
+      ["web-address", op, ...(random ? [] : [name])],
+      undefined,
+      undefined,
+      AbortSignal.timeout(WAIT_LIMIT_MS)
+    );
     const lastLine = result.out.trim().split("\n").at(-1) ?? "";
     const parsed = json(lastLine);
     const reply =
@@ -263,9 +291,8 @@ export function createSetupActions(rawCtx) {
     for (const x of on) {
       if (x.id === "google") {
         const email = S.email.trim();
-        if (email === "") {
-          S.rowWhy.google =
-            "Life needs your email address to sign in to Google.";
+        if (!email.includes("@")) {
+          S.rowWhy.google = "Enter your Google email address to sign in.";
           continue;
         }
         S.rowWhy.google = undefined;
@@ -276,18 +303,11 @@ export function createSetupActions(rawCtx) {
           undefined,
           signal
         );
-        if (signal?.reason === "left") {
-          return;
-        }
         if (signal?.aborted === true) {
           continue;
         }
         if (signedIn.code !== 0) {
-          const err = signedIn.error ?? "";
-          S.rowWhy.google =
-            err !== ""
-              ? err
-              : "Google sign-in didn’t finish. You can try again later.";
+          S.rowWhy.google = googleSignInWhy(signedIn.error ?? "");
           continue;
         }
         S.picked.google = false;
@@ -336,8 +356,7 @@ export function createSetupActions(rawCtx) {
       return;
     }
     if (signedIn.code !== 0) {
-      const err = signedIn.error ?? "";
-      S.rowWhy.google = err !== "" ? err : "Google sign-in didn't finish.";
+      S.rowWhy.google = googleSignInWhy(signedIn.error ?? "");
       draw();
       return;
     }
@@ -346,6 +365,20 @@ export function createSetupActions(rawCtx) {
     void readState()
       .then(draw)
       .catch(() => undefined);
+  }
+
+  /** Unticks a source he turned on that never finished, so a permission he skipped or an empty app never holds the step.
+   * @param {string} id */
+  async function disableSource(id) {
+    const name = id.slice("source:".length);
+    const kept = (S.settings.sources ?? []).filter((x) => x !== name);
+    if (!(await writeSetting("sources", kept))) {
+      // Said on its own row.
+      S.saveWhy = "";
+      S.rowWhy[id] = "Life couldn’t save that choice.";
+      return;
+    }
+    await readState();
   }
 
   /** "How far back" answered: the day he picked goes into the settings, which the night reads from there on. */
@@ -397,24 +430,74 @@ export function createSetupActions(rawCtx) {
       parsed !== null &&
       "ready" in parsed &&
       parsed.ready === true;
+    S.checkedBackup = parsed !== null;
   }
 
-  /** "Back up here": the helper mints the key and prints it once; that key is the page's whole body until he saved it. */
+  /** The key he hasn't said he saved (`/app` says there is one): fetched again after a reload or a restart, or when a
+   * backup he stopped waiting for lands. */
+  async function readUnsavedKey() {
+    if (
+      S.app?.backupKeyUnsaved !== true ||
+      S.backupKey !== null ||
+      stepNow() !== "backup"
+    ) {
+      return;
+    }
+    const out = await command(["backup", "unsaved-key"]);
+    if (out.code === 0 && S.app.backupKeyUnsaved) {
+      S.saveWhy = "";
+      S.backupKey = out.out.trim();
+    }
+  }
+
+  /** "I saved it": Life never shows the key again. The key stays on the page until that is written. */
+  async function savedKey() {
+    const saved = await command(
+      ["backup", "key-saved"],
+      undefined,
+      undefined,
+      AbortSignal.timeout(WAIT_LIMIT_MS)
+    );
+    if (saved.code !== 0) {
+      S.saveWhy = "Life couldn't save that. Try again.";
+      return;
+    }
+    S.saveWhy = "";
+    if (S.app !== null) {
+      S.app.backupKeyUnsaved = false;
+    }
+    S.backupKey = null;
+    go(1);
+  }
+
+  /** "Back up here": the helper mints the key; that key is the page's whole body until he saved it. */
   async function startBackup() {
     if (S.folder === null) {
       return;
     }
-    const made = await command(["backup", "start", S.folder.path]);
-    if (made.code !== 0) {
-      const err = made.error ?? "";
-      S.saveWhy = err !== "" ? err : "Life couldn't make its copy there.";
-      draw();
-      return;
+    const limit = AbortSignal.timeout(WAIT_LIMIT_MS);
+    const made = await command(
+      ["backup", "start", S.folder.path],
+      undefined,
+      undefined,
+      limit
+    );
+    if (made.code === 0) {
+      S.saveWhy = "";
+      S.backupKey = made.out.trim();
+    } else {
+      S.saveWhy = limit.aborted
+        ? "Stopped waiting. Backup setup continues in the background, and Life will show your recovery key if it finishes."
+        : "Life couldn’t make a backup here. Check folder access or choose another drive.";
+      // It may have been made all the same (an answer lost on the way): then its key shows, not a failure.
+      await readApp();
+      await readUnsavedKey();
     }
-    S.saveWhy = "";
-    S.backupKey = made.out.trim();
-    await readBackupCheck();
     draw();
+    // Never waited on: it opens the copy itself, which a slow drive can hold for long.
+    void readBackupCheck()
+      .then(draw)
+      .catch(() => undefined);
   }
 
   /** Opens `page` in his browser: a flow's sign-in or payment, where his passwords and 1Password are.
@@ -477,19 +560,31 @@ export function createSetupActions(rawCtx) {
       before:
         id === "ai" && S.needsAI
           ? async () => {
-              const args = /** @type {string[] | null} */ (
-                /** @type {unknown} */ (aiCommand())
-              );
-              const begun =
-                args !== null
-                  ? await command(args)
-                  : { code: -1, error: "", out: "" };
+              const readArgs = () =>
+                /** @type {string[] | null} */ (
+                  /** @type {unknown} */ (aiCommand())
+                );
+              let args = readArgs();
+              if (args === null) {
+                return "Life couldn’t read your setup choices. Choose a provider again.";
+              }
+              let begun = await command(args);
+              if (begun.code !== 0 && args[0] === "init") {
+                // A page reloaded during `init` asks for it twice: once the first one set Life up, the pick is all that is left.
+                await readState();
+                const now = readArgs();
+                if (now !== null && now[0] === "ai") {
+                  args = now;
+                  begun = await command(args);
+                }
+              }
               if (begun.code !== 0) {
-                const err = begun.error ?? "";
-                return err !== "" ? err : "Life couldn't start on this PC.";
+                return args[0] === "init"
+                  ? "Life couldn’t set up its local folder. Check that you have space and permission to save files."
+                  : "Life couldn’t save your provider choice.";
               }
               S.needsAI = false;
-              if (args?.[0] === "init") {
+              if (args[0] === "init") {
                 sessionStorage.removeItem("keepsAwake");
                 S.confirmedDraft = null;
                 S.youReviewNotice = "";
@@ -533,7 +628,6 @@ export function createSetupActions(rawCtx) {
         fix: "Try again",
         run: async () => {
           const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort("timeout"), 180_000);
           authLine.controller = controller;
           draw();
           try {
@@ -546,10 +640,7 @@ export function createSetupActions(rawCtx) {
             if (controller.signal.aborted) {
               return {
                 ok: false,
-                why:
-                  controller.signal.reason === "timeout"
-                    ? "OpenRouter took too long. Try again or choose another account above."
-                    : "Cancelled. Try again or choose another account above.",
+                why: CANCELLED,
               };
             }
             return out.code === 0
@@ -562,7 +653,6 @@ export function createSetupActions(rawCtx) {
                       : authLine.why,
                 };
           } finally {
-            clearTimeout(timer);
             if (authLine.controller === controller) {
               authLine.controller = undefined;
             }
@@ -587,7 +677,7 @@ export function createSetupActions(rawCtx) {
               controller.signal
             );
             if (controller.signal.aborted) {
-              return { ok: false, why: "Cancelled." };
+              return { ok: false, why: CANCELLED };
             }
             return ok;
           } finally {
@@ -620,7 +710,7 @@ export function createSetupActions(rawCtx) {
               controller.signal
             );
             if (controller.signal.aborted) {
-              return { ok: false, why: "Cancelled." };
+              return { ok: false, why: CANCELLED };
             }
             return ok;
           } finally {
@@ -658,7 +748,8 @@ export function createSetupActions(rawCtx) {
     S.needsAI = true;
     S.flows.ai = {
       at: 0,
-      cancellable: choice === "codex" || choice === "openrouter",
+      cancellable: true,
+      cancelled: false,
       done: false,
       lines: aiLines(choice),
       running: false,
@@ -929,8 +1020,7 @@ export function createSetupActions(rawCtx) {
     S.loadingCode = false;
     const link = out.out.trim();
     if (out.code !== 0 || link === "") {
-      const err = out.error ?? "";
-      S.saveWhy = err !== "" ? err : "Life couldn't make a code.";
+      S.saveWhy = "Could not create a pairing code.";
       draw();
       return;
     }
@@ -990,6 +1080,7 @@ export function createSetupActions(rawCtx) {
     confirmAi,
     connectAll,
     connectAnotherGoogle,
+    disableSource,
     hideCode,
     leaveAddress,
     maybeAutoShowCode,
@@ -997,10 +1088,12 @@ export function createSetupActions(rawCtx) {
     readBackupCheck,
     readFolders,
     readFrom,
+    readUnsavedKey,
     readVoiceKey,
     readWebStatus,
     retryComputer,
     runFlow,
+    savedKey,
     saveOrigin,
     showCode,
     showQr,

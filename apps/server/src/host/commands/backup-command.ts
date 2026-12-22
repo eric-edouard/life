@@ -4,6 +4,8 @@ import {
   backup,
   cloudFoldersOf,
   isBackupReady,
+  readUnsavedKey,
+  saidKeySaved,
   startBackup,
 } from "../backups/backup";
 import type { ExitSlot } from "./cli-output";
@@ -32,6 +34,17 @@ export const buildBackupCommand = (slot: ExitSlot): Command => {
       return 0;
     })
   );
+  // Setup's window on this computer alone: refused to agents (`OWNER_WRITES`), and no connector tool reaches them.
+  addSub(cmd, "unsaved-key", slot, () =>
+    refusingCommand(() => {
+      console.log(readUnsavedKey());
+      return 0;
+    })
+  );
+  addSub(cmd, "key-saved", slot, () => {
+    saidKeySaved();
+    return 0;
+  });
   addSub(cmd, "folders", slot, () => {
     console.log(JSON.stringify(cloudFoldersOf()));
     return 0;

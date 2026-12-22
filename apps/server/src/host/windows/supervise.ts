@@ -23,6 +23,7 @@ import {
   readComputerHandoff,
   readComputerHandoffs,
 } from "../../memory/asks/computer-handoff";
+import { isBackupKeyUnsaved } from "../backups/backup";
 import { hasPairedPhone } from "../connector/oauth-store";
 import { integrationsNow } from "../integrations/integrations";
 import { liftNeverSleep } from "../platform/never-sleep";
@@ -46,6 +47,7 @@ import {
   runHelper,
   startChild,
   stopChild,
+  setupPageUrlOf,
 } from "./children";
 import { supervisorJob } from "./job-object";
 import { removeRunKey, writeRunKey } from "./launch-at-login";
@@ -175,6 +177,8 @@ export function quitOf(steps: QuitSteps) {
 
 /** Minimal local startup state that decides whether setup's browser tab should open right away. */
 export interface StartupSetupState {
+  /** His backup's key was made and he hasn't said he saved it. */
+  isBackupKeyUnsaved: boolean;
   needsSpeechRecheck: boolean;
   phonePaired: boolean;
   started: boolean;
@@ -184,6 +188,9 @@ export interface StartupSetupState {
 export function startupPageOf(
   state: StartupSetupState
 ): { open: false } | { open: true; step: string | undefined } {
+  if (state.started && state.isBackupKeyUnsaved) {
+    return { open: true, step: "backup" };
+  }
   if (state.started && state.needsSpeechRecheck) {
     return { open: true, step: "langs" };
   }
@@ -201,7 +208,12 @@ export function readStartupSetupState(): StartupSetupState {
     started &&
     settings().voice?.transcriber === "local" &&
     speechToRecheck() !== undefined;
-  return { needsSpeechRecheck, phonePaired, started };
+  return {
+    isBackupKeyUnsaved: isBackupKeyUnsaved(),
+    needsSpeechRecheck,
+    phonePaired,
+    started,
+  };
 }
 
 export type InitialSetupOutcome =
@@ -273,6 +285,7 @@ export function startupSetupOpenerOf(deps: {
       }
     },
     onReconcile: async (answer: {
+      backupKeyUnsaved?: boolean;
       phonePaired: boolean;
       started: boolean;
     }): Promise<InitialSetupOutcome> => {
@@ -291,6 +304,7 @@ export function startupSetupOpenerOf(deps: {
         }
       }
       return await apply({
+        isBackupKeyUnsaved: answer.backupKeyUnsaved === true,
         needsSpeechRecheck,
         phonePaired: answer.phonePaired,
         started: answer.started,
@@ -330,7 +344,8 @@ export async function activateExistingSupervisor({
     return "takeover";
   }
   try {
-    return (await open(rawUrl)) ? "activated" : "activation_failed";
+    return (await open(setupPageUrlOf(rawUrl, trayStepOf("set-up-life"))))
+      ? "activated" : "activation_failed";
   } catch {
     return "activation_failed";
   }
@@ -352,13 +367,22 @@ function writeTrayFiles() {
   }
 }
 
-/** Pairing and agent accounts have their own pages, even before setup finishes; Set up Life resumes setup. */
-export function trayStepOf(click: Exclude<TrayClick, "quit">) {
-  return {
-    "agent-accounts": "agents",
-    "pair-an-app": "pair",
-    "set-up-life": undefined,
-  }[click];
+/** Pairing and agent accounts have their own pages, even before setup finishes; Set up Life resumes setup where a start
+ * would open it (`startupPageOf`), and shows the closing screen once nothing is left. */
+export function trayStepOf(
+  click: Exclude<TrayClick, "quit">,
+  readState: () => StartupSetupState = readStartupSetupState
+): string | undefined {
+  if (click === "set-up-life") {
+    try {
+      const page = startupPageOf(readState());
+      return page.open ? page.step : undefined;
+    } catch {
+      // Unreadable settings: setup still opens, on its own first page.
+      return undefined;
+    }
+  }
+  return { "agent-accounts": "agents", "pair-an-app": "pair" }[click];
 }
 
 /** How often the Windows supervisor checks `computer-handoffs.json` for newly queued steps so ack latency stays under ~2s. */

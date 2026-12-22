@@ -1,10 +1,12 @@
 import { randomBytes } from "node:crypto";
 import {
   existsSync,
+  mkdirSync,
   readFileSync,
   rmSync,
   statfsSync,
   statSync,
+  writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
@@ -42,6 +44,9 @@ import { stage } from "./export";
 const BACKUP_STAGING = join(MACHINE_DIR, "backup-staging");
 const BACKUP_LOCK = join(MACHINE_DIR, "backup.lock");
 const STATUS = join(LIFE_STATE_DIR, "backup.json");
+/** There from the moment a key is minted until he says he saved it (`saidKeySaved`). On this computer only: no export or
+ * restore carries it, and a backup made before it, or a key he typed back in, never asks. */
+const KEY_UNSAVED = join(MACHINE_DIR, "backup-key-unsaved");
 const inBackupTurn = oneAtATimeAcross(BACKUP_LOCK);
 
 /** The last good snapshot (when, its size, its id) and what went wrong in the last run. */
@@ -127,8 +132,8 @@ const passwordOf = (target: { password?: string }) =>
     : { RESTIC_PASSWORD_FILE: SECRETS.backupKey };
 
 /**
- * `bun life backup start <folder>` (setup's Backups step): a new backup in `folder`, its password minted here and printed
- * once, and voice's daily snapshot into it too (automatic).
+ * `bun life backup start <folder>` (setup's Backups step): a new backup in `folder`, its password minted here and printed,
+ * and voice's daily snapshot into it too (automatic). Setup shows the key until he says he saved it (`KEY_UNSAVED`).
  */
 function startBackup(folder: string): string {
   const dir = resolve(folder);
@@ -143,6 +148,8 @@ function startBackup(folder: string): string {
     throw new Error("backup: a backup is already set");
   }
   const key = randomBytes(32).toString("base64url");
+  mkdirSync(MACHINE_DIR, { recursive: true });
+  writeFileSync(KEY_UNSAVED, "");
   writeSecret("backupKey", key);
   setSettings({ backup: backupSettingsOf(dir) });
   recordOwnerChange({
@@ -154,6 +161,23 @@ function startBackup(folder: string): string {
   });
   return key;
 }
+
+/** Whether his backup's key was minted here and he hasn't said he saved it: the one time setup shows it again. */
+const isBackupKeyUnsaved = (): boolean =>
+  existsSync(KEY_UNSAVED) &&
+  settings().backup !== undefined &&
+  existsSync(SECRETS.backupKey);
+
+/** The key he hasn't saved yet, for setup's window on this computer alone; refused once he said he saved it. */
+function readUnsavedKey(): string {
+  if (!isBackupKeyUnsaved()) {
+    throw new Error("backup: no key is waiting to be saved");
+  }
+  return readFileSync(SECRETS.backupKey, "utf-8").trim();
+}
+
+/** "I saved it": Life never shows the key again. */
+const saidKeySaved = (): void => rmSync(KEY_UNSAVED, { force: true });
 
 /**
  * Life's `backup` setting as voice needs it, its password read the way restic reads it: from Life's key file for a
@@ -525,10 +549,13 @@ export {
   backupSettingsOf,
   backupSize,
   cloudFoldersOf,
+  isBackupKeyUnsaved,
   isBackupReady,
   isLocalRepository,
   passwordOf,
   readBackup,
   readBackupTarget,
+  readUnsavedKey,
+  saidKeySaved,
   startBackup,
 };
