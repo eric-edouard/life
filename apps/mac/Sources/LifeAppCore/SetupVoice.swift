@@ -37,7 +37,7 @@ public final class SetupVoice {
 
     /// Whether setup should ask for his voice: Life answered, and doesn't know it.
     func isNeeded() async -> Bool {
-        await ask(["owner-state"], limit: Self.commandLimit, as: OwnerVoiceKnown.self)?.isKnown == false
+        await readAnswer(["voice", "owner-state"], limit: Self.commandLimit, as: OwnerVoiceKnown.self)?.isKnown == false
     }
 
     func enter() {
@@ -71,7 +71,8 @@ public final class SetupVoice {
         defer { isSaving = false }
         let json: String
         do { json = try HelperRead.json(Answer(turn)) } catch { saveFailed = true; return }
-        let saved = await ask(["owner-confirm", json], limit: Self.commandLimit, as: OwnerVoiceConfirmed.self)
+        let saved = await readAnswer(
+            ["voice", "owner-confirm", json], limit: Self.commandLimit, as: OwnerVoiceConfirmed.self)
         guard self.turn == turn, screen == .confirm else { return }
         guard let saved else { saveFailed = true; return }
         if saved.state == "added" {
@@ -115,7 +116,7 @@ public final class SetupVoice {
 
     private func read() async {
         let from = since.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
-        let heard = await ask(["owner-turns", from], limit: Self.turnsLimit, as: OwnerVoiceHeard.self)
+        let heard = await readAnswer(["voice", "owner-turns", from], limit: Self.turnsLimit, as: OwnerVoiceHeard.self)
         guard !Task.isCancelled else { return }
         guard let heard else {
             notify(.init(id: "down"))
@@ -129,8 +130,9 @@ public final class SetupVoice {
             notify(heard.notice ?? refusal)
             return
         }
-        let clip = await ask(
-            ["owner-clip", next.jobId, String(next.turnIndex)], limit: Self.commandLimit, as: OwnerVoiceClip.self)
+        let clip = await readAnswer(
+            ["voice", "owner-clip", next.jobId, String(next.turnIndex)], limit: Self.commandLimit,
+            as: OwnerVoiceClip.self)
         guard !Task.isCancelled else { return }
         guard let clip else {
             notify(.init(id: "no_audio"))
@@ -140,17 +142,22 @@ public final class SetupVoice {
     }
 
     /// One `life voice` command's answer, or nil when it failed or took longer than `limit`: then its process is ended.
-    private func ask<T: Decodable>(_ args: [String], limit: Duration, as type: T.Type) async -> T? {
+    private func readAnswer<T: Decodable>(_ args: [String], limit: Duration, as type: T.Type) async -> T? {
         var lines: [String] = []
-        let command = Task { await host.stream(["voice"] + args) { lines.append($0) } }
+        let command = Task { await host.stream(args) { lines.append($0) } }
         let deadline = Task {
             do { try await host.sleep(limit) } catch { return }
             command.cancel()
         }
         defer { deadline.cancel() }
-        let code = await withTaskCancellationHandler { await command.value } onCancel: { command.cancel() }
-        guard !command.isCancelled, case .success(let answer) =
-            HelperRead.parse(type, code: code, out: lines.joined(separator: "\n"))
+        let code = await withTaskCancellationHandler {
+            await command.value
+        } onCancel: {
+            command.cancel()
+        }
+        guard !command.isCancelled,
+            case .success(let answer) =
+                HelperRead.parse(type, code: code, out: lines.joined(separator: "\n"))
         else { return nil }
         return answer
     }
