@@ -21,13 +21,19 @@ How Life works:
 
 - [Glossary](glossary.md): every name Life uses for a concept, with what it means.
 - [Data architecture](data-architecture.md) follows a message through capture, memory and action.
-- [Architecture](architecture.md): the pipeline, the stack, voice and Life, why memory stays local.
+- [Architecture](architecture.md): the pipeline, the stack, voice and Life, why memory stays local, and
+  [what is locked](architecture.md#the-locks).
+- The code's folders, one page each: [the server](../apps/server/src/README.md), which links to its parts,
+  [the voice server](../apps/voice-server/src/README.md) and [the iPhone app](../apps/ios/Life/README.md).
 - [What the app shows, and when](product.md).
 - [Sources](sources.md): what each source reads and how.
 - [Schema](SCHEMA.md): every file in the memory.
 - [The agent, the connector and actions](tasks.md), and the connector's [status reads](status-reads.md).
 - [Operations](operations.md): schedule, services, backups, measuring, the read commands.
 - [Helpers](helpers.md): the existing helper for each job in the server, before you add one.
+
+Plans: a new one goes in [`plan/`](../plan), named by its day. [`docs/plans/`](plans) holds older plans and the studies
+behind some of them. A dated plan stays as it was written, so trust the pages above over it.
 
 Develop: start with [how code moves](workflow.md), from a worktree to his devices and production. The commands and rules are in [AGENTS.md](../AGENTS.md#commands); also [writing docs](STYLE.md),
 [building the Mac app](../apps/mac/README.md), [releasing](releasing.md) and the README's pictures
