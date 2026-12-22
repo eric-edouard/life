@@ -801,4 +801,12 @@ private func opens(_ url: URL) -> ScreenLink? {
     #expect(talking.thread.sendHeyLifeWords(screen: MainSessionScreen()) != nil)
     #expect(talking.thread.heyLife.shown?.isContinuation == true)
     #expect(talking.settled() == 1)
+    // A second ask cancelled while the first, sent, still waits for its entry: forgotten too.
+    let later = t0.addingTimeInterval(60)
+    first.thread.noteSpokenWake(start: later, end: later.addingTimeInterval(1))
+    let second = try #require(first.thread.heyLife.shown?.id)
+    #expect(second != ask)
+    let settled = first.settled()
+    first.thread.cancelHeyLife(ask: second)
+    #expect(first.settled() == settled + 1)
 }

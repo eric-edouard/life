@@ -178,7 +178,7 @@ public final class LifeThread {
             {
                 invalidateTimeline()
             }
-            if was != nil, isNow == nil { onSpokenWakeSettled?() }
+            if let was, was.id != isNow?.id { onSpokenWakeSettled?() }
             if oldValue.shown != heyLife.shown { onHeyLifeChange?(heyLife.shown) }
             if hasNewSpokenAnswer(since: oldValue.shown) { answersBegun += 1 }
             scheduleHeyLifeChange()
