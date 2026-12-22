@@ -220,9 +220,13 @@ struct AskField: View {
                     door.open(
                         .camera { image in
                             Task {
-                                add(
-                                    [try? await AskAttachment.photo(image)].compactMap(\.self), pairing: startPairing,
-                                    owner: startOwner, target: target)
+                                do {
+                                    add(
+                                        [try await AskAttachment.photo(image)], pairing: startPairing,
+                                        owner: startOwner, target: target)
+                                } catch {
+                                    say(error.isOutOfSpace ? PhoneCopy.phoneIsFull : "Couldn’t add that photo")
+                                }
                             }
                         })
                 } label: {
