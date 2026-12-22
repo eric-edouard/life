@@ -62,7 +62,7 @@ import {
   seeding,
   setup,
 } from "../test-support/test-agent-service";
-import { askLife, cancelMainSessionWake } from "./main-session";
+import { askLife, cancelMainSessionWake, isAsking } from "./main-session";
 import { COULD_NOT_START } from "./main-turn-end";
 import {
   AMBIGUOUS_TIMING,
@@ -2628,6 +2628,121 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
       code: "wake_already_asked",
     });
     expect(live().map((e) => e.words)).toEqual(["Hey Life check my calendar"]);
+  });
+
+  // His × on what is still listening after a send (22 Dec 2026): only the rest goes, from the end of what he sent.
+  test("dropping the rest leaves the request the recording already took running, and its words unasked", async () => {
+    pushesOff();
+    const c = followUpCase();
+    const { db } = c.d.s.agentService;
+    // The recording lands and is asked while his phone still listens; his tap is told so.
+    await landRecording(c, 4, { second: "" });
+    const [asked] = c.live();
+    const refused = await c.send("tap", "Hey Life check my calendar", 0, 5);
+    expect(refused).toMatchObject({
+      code: "wake_already_asked",
+      entry: asked?.id,
+    });
+    await cancelMainSessionWake(c.d.s.agentService, c.at(0), c.at(12), c.at(5));
+    const running = await c.d.toldMain(1);
+    // The next recording holds words from before his ×: they are not asked.
+    n += 1;
+    ask(
+      { at: c.at(8), quote: "uh never mind", ref: `job-rest${n}:0@x` },
+      {
+        agent: AGENT_SERVICE_ID,
+        confidence: "high",
+        conversation: `conv_rest${n}`,
+        rootWakeStart: c.at(0),
+        trigger: "continuation",
+        turns: [0],
+      },
+      "watch",
+      "continued its wake",
+      Date.now(),
+      { arrived: c.at(13), ended: c.at(10) }
+    );
+    await c.d.receive();
+    await settle();
+    expect(c.live().map((e) => e.id)).toEqual([asked?.id ?? 0]);
+    // His request still gets its answer.
+    c.d.s.fake.hear(running, { kind: "words", text: "Your calendar is free." });
+    c.d.s.fake.exit(running, true);
+    await settle();
+    expect(
+      db
+        .query<{ answer: string | null }, [number]>(
+          "select answer from thread_entry where id = ?"
+        )
+        .get(asked?.id ?? 0)?.answer
+    ).toBe("Your calendar is free.");
+  });
+
+  test("dropping the rest after a send refuses its late follow-up and its recording, not a later one", async () => {
+    pushesOff();
+    const c = followUpCase();
+    const { db } = c.d.s.agentService;
+    const tombstones = () =>
+      db
+        .query<{ c: number }, []>(
+          "select count(*) as c from thread_entry where deleted_at is not null"
+        )
+        .get()?.c;
+    void c.send("root", "Hey Life check my calendar", 0, 3);
+    await settle();
+    // Sent again after a lost reply, as his phone does on reconnect: one mark.
+    for (let i = 0; i < 2; i += 1) {
+      await cancelMainSessionWake(
+        c.d.s.agentService,
+        c.at(0),
+        c.at(12),
+        c.at(3)
+      );
+    }
+    expect(tombstones()).toBe(1);
+    for (const from of [3, 8]) {
+      expect(
+        await c.send(`late-${from}`, "and text Marc yes", from, 11)
+      ).toMatchObject({ code: "wake_already_asked" });
+    }
+    await landRecording(c, 10);
+    expect(c.live().map((e) => e.words)).toEqual([
+      "Hey Life check my calendar",
+    ]);
+    void c.send("next", "and call the bakery", 14, 16);
+    await settle();
+    expect(c.live()).toHaveLength(2);
+  });
+
+  test("the rest dropped offline reaches Life before the send it followed, which still runs", async () => {
+    pushesOff();
+    const c = followUpCase();
+    // He sent within the wake's own second: the mark must still never read as the wake cancelled.
+    await cancelMainSessionWake(
+      c.d.s.agentService,
+      c.at(0),
+      c.at(12),
+      c.at(0.8)
+    );
+    void c.send("root", "Hey Life check my calendar", 0, 0.8);
+    await settle();
+    await landRecording(c, 10);
+    expect(c.live().map((e) => e.words)).toEqual([
+      "Hey Life check my calendar",
+    ]);
+  });
+
+  test("dropping the rest never stops a follow-up he already sent", async () => {
+    pushesOff();
+    const c = followUpCase();
+    void c.send("root", "Hey Life check my calendar", 0, 3);
+    await settle();
+    void c.send("follow", "and move the dentist", 8, 10);
+    await settle();
+    await cancelMainSessionWake(c.d.s.agentService, c.at(0), c.at(14), c.at(8));
+    await settle();
+    expect(c.live()).toHaveLength(2);
+    expect(isAsking(c.d.s.agentService, "follow")).toBe(true);
   });
 
   test("a deleted follow-up stays a follow-up: it never reads as the wake cancelled", async () => {
