@@ -44,6 +44,8 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
 - So a message a closed request asks to send waits on its card for his Send, or for a new "Hey Life, send it". One that
   ended on quiet sends at once, and anything that isn't a message to someone goes at once either way. Code decides, from
   the mark on that ask (`isRequestClosed`): his phone's (`ask_life` `closed`), or the recording's.
+- A recording keeps one close for all its "Hey Life", so any close in it holds every ask heard only from it: one tap each.
+  An ask his phone sent goes by its own mark and its own wake.
 - When it can't tell, the message waits: the ask can't be found, Life's voice store can't be read, or `said` quotes words
   that two different asks share and either closed. The same request said again counts by the newest.
 - A mark that lands once the send has started changes nothing. His tap on Send in a closed request's bubble leaves the

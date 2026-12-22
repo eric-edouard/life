@@ -15,13 +15,13 @@ import { apply } from "../../voice-server/voice-server-feed";
 import { openStore } from "../../voice-server/voice-store";
 import { setup } from "../test-support/test-agent-service";
 import { sendHoldOf, turnsIn } from "./main-session-turn-state";
-import { openEntry } from "./thread-entries";
+import { isRequestClosed, openEntry } from "./thread-entries";
 
 const at = (second: number) =>
   new Date(Date.UTC(2026, 10, 18, 8, 0, second)).toISOString();
 
-// One block of two "Hey Life" in turns of their own keeps only the first one's start (`transcribe/jobs.ts`, `completed`).
-test("the second Hey Life of one recording is held by that recording's close, and one said after the close is free", async () => {
+// One block of several "Hey Life" keeps only the first one's start and the first close (`transcribe/jobs.ts`, `completed`).
+test("a close in a recording holds every Hey Life heard only from it, and none his phone sent", async () => {
   const { agentService } = setup();
   const said = [
     { from: 0, text: "Hey Life, add test oat milk", to: 3 },
@@ -90,8 +90,26 @@ test("the second Hey Life of one recording is held by that recording's close, an
       }),
     });
     const holdOf = (words: string) => sendHoldOf(agentService, turn, words)();
-    expect(holdOf("tell Kit yes, send it")).toContain("turned to something");
-    expect(holdOf("tell Marc no, send it")).toBeUndefined();
+    // The second request closed, then both did: the close kept is the first one's, before the second was said.
+    for (const firstClose of [at(10), at(3)]) {
+      voiceDbOf(store).run(
+        "update transcription_jobs set wake_speech_end_at = ? where id = 'job-two-wakes'",
+        [firstClose]
+      );
+      for (const words of ["tell Kit yes, send it", "tell Marc no, send it"]) {
+        expect(holdOf(words)).toContain("turned to something");
+      }
+    }
+    const sentByPhone = openEntry(agentService.db, {
+      key: "phone-sent",
+      wakeStart: at(6),
+      words: "tell Kit yes, send it",
+    });
+    expect(isRequestClosed(agentService.db, sentByPhone)).toBe(false);
+    voiceDbOf(store).run(
+      "update transcription_jobs set wake_closed = null where id = 'job-two-wakes'"
+    );
+    expect(holdOf("tell Kit yes, send it")).toBeUndefined();
   } finally {
     voiceDbOf(store).run("delete from turns where job_id = 'job-two-wakes'");
     voiceDbOf(store).run(

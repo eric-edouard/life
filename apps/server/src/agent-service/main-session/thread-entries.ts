@@ -4,7 +4,7 @@ import { WAKE_TOLERANCE_MS } from "../../core/quiet";
 import { REPLY_REACTED } from "../../events/events";
 import { spokenAsksOf } from "../../host/life-thread/life-thread";
 import {
-  hasClosedInRecordingFrom,
+  hasClosedInRecording,
   hasClosedWakeAt,
 } from "../../voice-server/voice-server-speech";
 import type { MainSessionAsk } from "../../wire/main-session-wire";
@@ -239,8 +239,7 @@ export function isRequestClosed(db: AgentService["db"], id: number): boolean {
   const wakeStart = entry.wakeStart ?? said?.rootWakeStart;
   return (
     (wakeStart !== undefined && hasClosedWakeAt(wakeStart)) ||
-    (said?.jobId !== undefined &&
-      hasClosedInRecordingFrom(said.jobId, said.saidAt))
+    (said?.jobId !== undefined && hasClosedInRecording(said.jobId))
   );
 }
 

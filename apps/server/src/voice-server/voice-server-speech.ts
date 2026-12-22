@@ -88,25 +88,17 @@ export function hasRequestClosedBetween(from: string, to: string): boolean {
  * good. Throws when the store can't be read: a send never takes that for "not closed".
  */
 export const hasClosedWakeAt = (wakeStart: string) =>
-  hasClosedRequest(
-    "wake_start_at between ? and ? and wake_speech_end_at >= ?",
-    [
-      iso(Date.parse(wakeStart) - WAKE_TOLERANCE_MS),
-      iso(Date.parse(wakeStart) + WAKE_TOLERANCE_MS),
-      iso(Date.parse(wakeStart)),
-    ]
-  );
+  hasClosedRequest("wake_start_at between ? and ?", [
+    iso(Date.parse(wakeStart) - WAKE_TOLERANCE_MS),
+    iso(Date.parse(wakeStart) + WAKE_TOLERANCE_MS),
+  ]);
 
 /**
- * Whether a request ended for good in recording `jobId` at or after `saidAt` (ISO), where an ask of it starts. A
- * recording of two "Hey Life" keeps only the first one's start, so the second ask matches no wake. Throws as
- * `hasClosedWakeAt`.
+ * Whether any request ended for good in recording `jobId`. A recording of several "Hey Life" keeps one start and one
+ * close, so which of its asks closed can't be told: all count as closed. Throws as `hasClosedWakeAt`.
  */
-export const hasClosedInRecordingFrom = (jobId: string, saidAt: string) =>
-  hasClosedRequest("id = ? and wake_speech_end_at >= ?", [
-    jobId,
-    iso(Date.parse(saidAt)),
-  ]);
+export const hasClosedInRecording = (jobId: string) =>
+  hasClosedRequest("id = ?", [jobId]);
 
 /** A recording whose wake his phone marked ("On it"). */
 export interface MarkedJob {
