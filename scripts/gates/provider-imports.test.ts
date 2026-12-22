@@ -26,7 +26,7 @@ test("nothing outside models/ imports a provider or the routers", () => {
   expect(leaks).toEqual(PROVIDER_IMPORT_EXCEPTIONS);
   for (const source of [
     "import { x } from '../models/providers/claude'",
-    'await import("../models/providers/codex.ts")',
+    'await import("../models/providers/codex/codex.ts")',
     "require('../models/providers/api-routes')",
   ]) {
     expect(PROVIDER_IMPORT.test(source)).toBe(true);

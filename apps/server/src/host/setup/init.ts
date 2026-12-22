@@ -72,7 +72,7 @@ export function engineChangesOf(
 }
 
 /**
- * What `life init` changes once: the engine's, the zero-setup sources, the memory language, an explicit always-on
+ * What `life init` changes once: the engine's, Draft my replies where no agent choice was ever made, the zero-setup sources, the memory language, an explicit always-on
  * choice when given, and on a capable Mac (`capableLocalVoice`) local-only voice (`voice.transcriber = "local"` and
  * `"voice"` in `sources`, never writing inferred languages to `truth/people.yaml`).
  */
@@ -93,6 +93,10 @@ export function initialChangesOf(
   ];
   return [
     ...engineChangesOf(choice, before),
+    // With agents just turned on, a fresh install stands at the automation level "Asks first".
+    ...(before.agentService === undefined
+      ? [{ key: "messaging.agentReplies", value: true }]
+      : []),
     ...(language ? [{ key: "memoryLanguage", value: language }] : []),
     ...(neverSleep === undefined
       ? []

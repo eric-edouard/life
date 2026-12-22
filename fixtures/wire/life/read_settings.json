@@ -11,9 +11,49 @@
     },
     "at": "2026-11-18T10:00:00.000Z",
     "memory": {
+      "engine": "claude",
       "provider": "Claude",
       "status": "Remaining allowance unknown"
     }
+  },
+  "automation": {
+    "level": "custom",
+    "levels": [
+      {
+        "id": "wait",
+        "label": "Only when asked",
+        "needsConfirm": false,
+        "parts": {
+          "agentService": true,
+          "agentService.requestedWorkSince": true,
+          "autoAdd": false,
+          "messaging.agentReplies": false
+        }
+      },
+      {
+        "id": "ask",
+        "label": "Asks first",
+        "needsConfirm": true,
+        "parts": {
+          "agentService": true,
+          "agentService.requestedWorkSince": false,
+          "autoAdd": false,
+          "messaging.agentReplies": true
+        }
+      },
+      {
+        "id": "small",
+        "label": "Does small tasks",
+        "needsConfirm": true,
+        "parts": {
+          "agentService": true,
+          "agentService.requestedWorkSince": false,
+          "autoAdd": true,
+          "messaging.agentReplies": true
+        }
+      }
+    ],
+    "needsTodoApp": false
   },
   "macSteps": [
     {

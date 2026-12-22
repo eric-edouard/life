@@ -1684,6 +1684,7 @@
         "include": [
           "apps/server/src/models/*.test.ts",
           "apps/server/src/models/providers/*.ts",
+          "apps/server/src/models/providers/codex/*.ts",
           "apps/server/src/models/llm.ts",
           "scripts/gates/prompt-source-contracts.test.ts",
           "scripts/gates/model-runtime-boundaries.test.ts",

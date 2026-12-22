@@ -178,7 +178,7 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
 - `change_registered_agent`: his word, as an ask of the agent service
 - `change_todo_item`; `correct_memory` with `matter`, his token only: `correctMatter` ticks its to-do items, removes
   them on Drop, unticks them on `matter-reopened`
-- `remove_or_restore_life_appointment` (his token: Remove, Undo); `change_setting` (any setting on `SETTING_DEFINITIONS`, through
+- `remove_or_restore_life_appointment` (his token: Remove, Undo); `change_setting` (any setting on `SETTING_DEFINITIONS`, or `automationLevel` for its four at once, through
   the gate's one writer, `changeSetting` (`host/settings/settings-gate.ts`), which refuses a key off the list, a `typed` one on
   spoken words or through an agent and a `confirm` or `leaves`-widening one without his "Are you sure?"; his token, the
   main session, or a registered worker quoting the words he gave its assignment, never a paired agent app or an agent's shell, recorded in `owner-changes.jsonl` and undoable; his phone's own
