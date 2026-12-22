@@ -55,7 +55,7 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
         "An agent only, after receiving a `recentOwnerMail` warning on a mail draft: pass `true` once you checked those sent messages and confirmed this draft is still needed."
       ),
     revises: OwnerRequestSubmission.shape.revises.describe(
-      "The id of your own card this one takes the place of: an agent, one he asked to change (`changed` with it); the main session, any open one of its own, and only this repeats a draft it already asked in this turn."
+      "The id of your own card this one takes the place of; it withdraws that card whole and merges nothing: an agent, one he asked to change (`changed` with it); the main session, any open one of its own, and only this repeats a draft it already asked in this turn."
     ),
     said: z
       .string()

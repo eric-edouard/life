@@ -10,22 +10,26 @@ import { dirname, join } from "node:path";
 
 import { z } from "zod";
 
-import { readJson, writeJson } from "../../../core/files";
+import { writeJson } from "../../../core/files";
 import { sha256Hex } from "../../../core/hash";
 import { log } from "../../../core/log";
 import { errorOf } from "../../../core/log-line";
 import { LIFE_CODE_DIR } from "../../../core/paths";
 import { HOME, isOwnLife, MACHINE_DIR, WINDOWS } from "../../../core/platform";
 
-// One-time seeding and untouched fast-forward of Life's default bundled `web-automation` skill into the shared native
-// skill directory (`~/.agents/skills/web-automation`) with a link in `~/.claude/skills/web-automation` so every T3
+// One-time seeding and untouched fast-forward of Life's default bundled skills (`DEFAULT_SKILLS`) into the shared native
+// skill directory (`~/.agents/skills/<name>`) with a link in `~/.claude/skills/<name>` so every T3
 // provider (including provider switches and quota fallbacks) shares one single source of truth. Tracked in
 // `MACHINE_DIR/default-skills.json` with per-file SHA-256 digests so untouched bundled files upgrade cleanly while
-// checkouts and restarts never overwrite user edits (to either `SKILL.md` or `LICENSE`), ambiguous user-owned copies,
+// checkouts and restarts never overwrite user edits (to `SKILL.md` or its license), ambiguous user-owned copies,
 // or resurrect deleted skills. Never blocks T3 startup.
 
-const SKILL_NAME = "web-automation";
-const SKILL_FILES = ["SKILL.md", "LICENSE"] as const;
+/** Each bundled skill (`assets/default-skills/<name>`) and its files. `frontend-design` is Anthropic's, unchanged. */
+const DEFAULT_SKILLS = {
+  "frontend-design": ["SKILL.md", "LICENSE.txt"],
+  "web-automation": ["SKILL.md", "LICENSE"],
+} as const;
+export type DefaultSkill = keyof typeof DEFAULT_SKILLS;
 
 /** Exact SHA-256 digests of previously shipped untouched files (pre-hash installs from PR #4369). */
 const SHIPPED_HASHES: Record<
@@ -47,7 +51,7 @@ const SeedState = z.object({
   seeded: z.array(z.string()).default([]),
 });
 
-export interface SeedDefaultSkillsOptions {
+export interface SeedDefaultSkillOptions {
   bundledDir?: string;
   home?: string;
   isOwn?: boolean;
@@ -57,7 +61,7 @@ export interface SeedDefaultSkillsOptions {
   windows?: boolean;
 }
 
-export interface SeedDefaultSkillsResult {
+export interface SeedDefaultSkillResult {
   changed: boolean;
   error?: string;
   skipped?: "already-seeded" | "missing-bundle" | "not-own-life";
@@ -87,6 +91,7 @@ const isUntouchedShipped = (
 };
 
 function tryLink(
+  name: DefaultSkill,
   source: string,
   dest: string,
   windows: boolean,
@@ -98,7 +103,7 @@ function tryLink(
   } catch (error) {
     log("agent-service.runtime", {
       dest,
-      skill: SKILL_NAME,
+      skill: name,
       source,
       what: "default_skill.link_failed",
       ...errorOf(error),
@@ -108,6 +113,7 @@ function tryLink(
 
 /** Fast-forwards only untouched bundled files inside Life's seeded skill directory; never touches edits or deletions. */
 function fastForwardUntouched(
+  name: DefaultSkill,
   agentsDir: string,
   bundledDir: string,
   recorded: Record<string, string> | undefined,
@@ -124,7 +130,7 @@ function fastForwardUntouched(
     return { changed: false, nextHashes };
   }
   let changed = false;
-  for (const file of SKILL_FILES) {
+  for (const file of DEFAULT_SKILLS[name]) {
     const src = join(bundledDir, file);
     const dst = join(agentsDir, file);
     if (!(existsSync(src) && existsSync(dst))) {
@@ -148,13 +154,14 @@ function fastForwardUntouched(
 }
 
 /**
- * Seeds Life's default `web-automation` skill once on the owner's own Life (`isOwnLife`) and safely fast-forwards
+ * Seeds Life's default skill `name` once on the owner's own Life (`isOwnLife`) and safely fast-forwards
  * untouched bundled files when Life updates. Writes no provider-specific config and never overwrites user edits or
  * resurrects deleted skills. Never throws.
  */
-export function seedDefaultSkills(
-  options: SeedDefaultSkillsOptions = {}
-): SeedDefaultSkillsResult {
+export function seedDefaultSkill(
+  name: DefaultSkill,
+  options: SeedDefaultSkillOptions = {}
+): SeedDefaultSkillResult {
   if (!(options.isOwn ?? isOwnLife())) {
     return { changed: false, skipped: "not-own-life" };
   }
@@ -163,8 +170,7 @@ export function seedDefaultSkills(
   const stateFile =
     options.stateFile ?? join(MACHINE_DIR, "default-skills.json");
   const bundledDir =
-    options.bundledDir ??
-    join(LIFE_CODE_DIR, "assets", "default-skills", SKILL_NAME);
+    options.bundledDir ?? join(LIFE_CODE_DIR, "assets", "default-skills", name);
   const linkDir =
     options.linkDir ??
     ((target: string, dest: string, type: "dir" | "junction") => {
@@ -172,22 +178,24 @@ export function seedDefaultSkills(
     });
 
   try {
-    const parsed = SeedState.safeParse(readJson(stateFile));
-    const seeded = parsed.success ? parsed.data.seeded : [];
-    const hashes = parsed.success ? parsed.data.hashes : {};
-    const agentsDir = join(home, ".agents", "skills", SKILL_NAME);
-    const claudeDir = join(home, ".claude", "skills", SKILL_NAME);
+    // A file that is there but can't be read throws: taken as empty, it would bring deleted skills back.
+    const { hashes, seeded } = existsSync(stateFile)
+      ? SeedState.parse(JSON.parse(readFileSync(stateFile, "utf8")))
+      : { hashes: {}, seeded: [] };
+    const agentsDir = join(home, ".agents", "skills", name);
+    const claudeDir = join(home, ".claude", "skills", name);
 
-    if (seeded.includes(SKILL_NAME)) {
+    if (seeded.includes(name)) {
       const { changed, nextHashes } = fastForwardUntouched(
+        name,
         agentsDir,
         bundledDir,
-        hashes[SKILL_NAME],
-        options.shippedHashes ?? SHIPPED_HASHES[SKILL_NAME]
+        hashes[name],
+        options.shippedHashes ?? SHIPPED_HASHES[name]
       );
       if (changed) {
         writeJson(stateFile, {
-          hashes: { ...hashes, [SKILL_NAME]: nextHashes },
+          hashes: { ...hashes, [name]: nextHashes },
           seeded,
         });
         return { changed: true };
@@ -200,38 +208,44 @@ export function seedDefaultSkills(
     const nextHashes: Record<string, Record<string, string>> = { ...hashes };
 
     if (hasAgents && !hasClaude) {
-      tryLink(agentsDir, claudeDir, windows, linkDir);
+      tryLink(name, agentsDir, claudeDir, windows, linkDir);
     } else if (hasClaude && !hasAgents) {
-      tryLink(claudeDir, agentsDir, windows, linkDir);
+      tryLink(name, claudeDir, agentsDir, windows, linkDir);
     } else if (!(hasAgents || hasClaude)) {
       if (!existsSync(join(bundledDir, "SKILL.md"))) {
         return { changed: false, skipped: "missing-bundle" };
       }
       mkdirSync(agentsDir, { recursive: true });
       const fileHashes: Record<string, string> = {};
-      for (const file of SKILL_FILES) {
+      for (const file of DEFAULT_SKILLS[name]) {
         const src = join(bundledDir, file);
         if (existsSync(src)) {
           copyFileSync(src, join(agentsDir, file));
           fileHashes[file] = sha256File(src);
         }
       }
-      nextHashes[SKILL_NAME] = fileHashes;
-      tryLink(agentsDir, claudeDir, windows, linkDir);
+      nextHashes[name] = fileHashes;
+      tryLink(name, agentsDir, claudeDir, windows, linkDir);
     }
 
     writeJson(stateFile, {
       hashes: nextHashes,
-      seeded: [...seeded, SKILL_NAME],
+      seeded: [...seeded, name],
     });
     return { changed: true };
   } catch (error) {
     const info = errorOf(error);
     log("agent-service.runtime", {
-      skill: SKILL_NAME,
+      skill: name,
       what: "default_skill.seed_failed",
       ...info,
     });
     return { changed: false, error: info.error };
   }
+}
+
+/** Seeds every default skill, each on its own: one that fails holds back no other. */
+export function seedDefaultSkills(): void {
+  seedDefaultSkill("web-automation");
+  seedDefaultSkill("frontend-design");
 }

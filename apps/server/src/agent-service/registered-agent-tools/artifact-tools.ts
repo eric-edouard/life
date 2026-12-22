@@ -29,9 +29,12 @@ import { turnsIn } from "../main-session/main-session-turn-state";
 import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import type { RegisteredAgentTool } from "./registered-agent-tool";
-import { registeredAgentTool } from "./registered-agent-tool";
+import {
+  agentToolCapabilitiesOf,
+  registeredAgentTool,
+} from "./registered-agent-tool";
 
-// Agent tools for artifacts: draft one, publish it at the owner's own web address, take it down, read and change the
+// Agent tools for web pages (stored as artifacts): draft one, publish it at the owner's own web address, take it down, read and change the
 // defaults. Agents supply content without starting servers, browsers or installers. Publishing needs the owner's own
 // request (`requireOwnerRequest`), so nothing a stranger wrote can put a page online.
 
@@ -99,7 +102,9 @@ function requireOwnerRequest(
   turn: { id: number } | null | undefined,
   { ask, said }: { ask?: string; said?: string }
 ): void {
-  if (agentOf(agentService.db, s.agent_id)?.role === "main") {
+  if (
+    agentToolCapabilitiesOf(agentOf(agentService.db, s.agent_id)).requiresSaid
+  ) {
     const active = requireFullMainTurn(agentService, turn);
     if (!hasCurrentTurnQuote(active.words, said)) {
       throw notDone(
@@ -162,7 +167,7 @@ async function runPublishArtifact({
   }
   const shown = publishArtifact(artifactId, revisionId);
   if (!shown) {
-    throw notDone("No such artifact draft or revision.");
+    throw notDone("No such page draft or revision.");
   }
   const url = `${origin}${publicPagePathOf(shown.token)}`;
   return {
@@ -179,7 +184,7 @@ function runUpdateArtifactPreferences(
 ) {
   const active = requireFullMainTurn(agentService, turn);
   if (Object.values<unknown>(patch).every((value) => value === undefined)) {
-    throw notDone("Provide at least one artifact preference change to save.");
+    throw notDone("Provide at least one page preference change to save.");
   }
   if (!hasCurrentTurnQuote(active.words, said)) {
     throw notDone(
@@ -189,7 +194,7 @@ function runUpdateArtifactPreferences(
   return { preferences: updateArtifactPreferences(patch) };
 }
 
-/** Narrow artifact tools exposed on the agent tool server (never on the external connector). */
+/** Narrow web page tools exposed on the agent tool server (never on the external connector). */
 export function artifactToolsOf(
   agentService: AgentService
 ): RegisteredAgentTool<z.ZodObject>[] {
@@ -199,10 +204,10 @@ export function artifactToolsOf(
       allowedAgentRoles: ["main", "worker"],
       input: z.strictObject({}),
       isData: true,
-      name: "read_artifact_context",
+      name: "read_web_pages",
       run: () => ({ ...readArtifactCapabilities() }),
       says: [
-        "Read the owner's artifact defaults, recent drafts and what is public now, before `create_artifact_draft`.",
+        "Read the owner's web page defaults, recent drafts and what is public now, before `create_web_page_draft`.",
         "Returns `preferences` (`useLifeTheme`, `footer`, `themeSwitch`), `recentDrafts`, and `published`: every public page with its `url` and the revision it shows (`url` null: the address or the connector is off). `transport.webAddress` with `connectorOn` is where pages are published.",
       ],
     }),
@@ -210,7 +215,7 @@ export function artifactToolsOf(
       access: "write",
       allowedAgentRoles: ["main", "worker"],
       input: ArtifactDraftInput,
-      name: "create_artifact_draft",
+      name: "create_web_page_draft",
       run: (args, _, turn) => {
         requireFullTurn(agentService, turn);
         try {
@@ -238,11 +243,11 @@ export function artifactToolsOf(
         }
       },
       says: [
-        "Store a private `markdown`/`html` draft (`life:artifact:<id>/<rev>`), then `publish_artifact` when the owner asked for a page. Make it look great: any design skill you have can help, and the owner's own instructions on artifacts win.",
+        "Store a private draft of a web page (`markdown` or `html`; `life:artifact:<id>/<rev>`), then `publish_web_page` when the owner asked for a page. Making a page takes minutes: the main session hands it to a worker, which publishes it too, and does only a quick fix itself. Before writing `html`, load the `frontend-design` skill, unless the owner asked for another skill or look.",
         [
-          "Looks: the page should feel designed for this very subject, not a template. Choose its type, colour, spacing and motion on purpose, start from a phone's width, make it work in light and dark, by touch and by keyboard, and leave no unstyled control or empty state. Life's base style sits under yours (body padding, headings, links, tables), and the footer follows the page: override what the design does not want, like the padding on a full-bleed page or a game that must fit the screen.",
+          "Looks: the owner's own words and standing instructions win over the skill and over this (no skill tool: read `~/.agents/skills/frontend-design/SKILL.md`). Design for this very subject, from a phone's width up, in light and dark, by touch and by keyboard. Life's own look is the ground to start from (its colours, type and spacing as CSS variables, body padding, headings, links, tables): keep its calm where the subject asks for nothing else, and override what the design does not want, like the padding on a full-bleed page or a game that must fit the screen. Life adds the footer after the page, its mark included: never draw another, and leave it room.",
           "Use the project's own brand when the page is for one of the owner's projects, with `useLifeTheme` off in `style`. `style` changes this page only, never the owner's defaults.",
-          "`html` runs your own inline scripts, canvas and Web Audio: games, calculators and charts all work. It is one self-contained page: nothing loads from the network (scripts, fonts, images, fetch), and it can't save anything between visits (no storage, cookies, forms or alert dialogs). Put scripts and styles inline and pass images in `assets`, used by their `path` in `<img src>`. `warnings` names each thing that will not load: fix it and draft again with the same `artifactId`.",
+          "`html` runs its own inline scripts, canvas and Web Audio: games, calculators and charts all work. It is one self-contained page: nothing loads from the network (scripts, fonts, images, fetch), and it can't save anything between visits (no storage, cookies, forms or alert dialogs). Put scripts and styles inline and pass images in `assets`, used by their `path` in `<img src>`. `warnings` names each thing that will not load: fix it and draft again with the same `artifactId`.",
           "`markdown` is for reports: links work, scripts do not run.",
           "`previewLink` opens it privately on the owner's phone.",
         ].join(" "),
@@ -256,13 +261,13 @@ export function artifactToolsOf(
         revisionId: ArtifactRevisionId.optional(),
         ...OwnerRequestInput,
       }),
-      name: "publish_artifact",
+      name: "publish_web_page",
       run: async ({ artifactId, revisionId, ...request }, s, turn) => {
         requireOwnerRequest(agentService, s, turn, request);
         return await runPublishArtifact({ artifactId, revisionId });
       },
       says: [
-        "Put an artifact online at the owner's own web address and get its public link. The owner asking for a page, game or report is the OK. Private details in it: show the preview and ask first.",
+        "Put a web page online at the owner's own web address and get its public link. The owner asking for a page, game or report is the OK. Private details in it: show the preview and ask first.",
         [
           "Anyone with the link can open the page. The owner's request is needed: the main session quotes it from this turn in `said`; a worker names the ask handed to it in `ask`. Work no one asked for stays a private draft.",
           "Judge the content before publishing: details of the owner's life or of anyone else (health, money, messages, addresses, names) that the owner did not clearly mean to make public. Then return the private `previewLink` and ask, instead of publishing.",
@@ -275,31 +280,31 @@ export function artifactToolsOf(
       access: "write",
       allowedAgentRoles: ["main", "worker"],
       input: z.strictObject({ artifactId: ArtifactId, ...OwnerRequestInput }),
-      name: "take_down_artifact",
+      name: "take_down_web_page",
       run: ({ artifactId, ...request }, s, turn) => {
         requireOwnerRequest(agentService, s, turn, request);
         if (!takeDownArtifact(artifactId)) {
           throw notDone(
-            "This artifact is not public. `read_artifact_context` lists what is."
+            "This page is not public. `read_web_pages` lists what is."
           );
         }
         return { isPublic: false };
       },
       says: [
-        "Take a published artifact offline: its link stops working at once. The draft stays.",
-        "The owner's request is needed, as for `publish_artifact` (`said` or `ask`). `read_artifact_context` lists the public pages. Publishing it again later makes a new link.",
+        "Take a public web page offline: its link stops working at once. The draft stays.",
+        "The owner's request is needed, as for `publish_web_page` (`said` or `ask`). `read_web_pages` lists the public pages. Publishing it again later makes a new link.",
       ],
     }),
     registeredAgentTool({
       access: "write",
       allowedAgentRoles: ["main"],
       input: UpdatePreferencesInput,
-      name: "update_artifact_preferences",
+      name: "update_web_page_preferences",
       run: (input, _, turn) =>
         runUpdateArtifactPreferences(agentService, input, turn),
       says: [
-        "Change the owner's defaults for every artifact (`useLifeTheme`, `footer`, `themeSwitch`), `said` quoting the owner's words of this turn.",
-        "For one page, pass `style` to `create_artifact_draft` instead. Any other standing wish about artifacts (a skill to use, a look, a tone) is a standing instruction: `apply_owner_instruction`.",
+        "Change the owner's defaults for every web page (`useLifeTheme`, `footer`, `themeSwitch`), `said` quoting the owner's words of this turn.",
+        "For one page, pass `style` to `create_web_page_draft` instead. Any other standing wish about web pages (a skill to use, a look, a tone) is a standing instruction: `apply_owner_instruction`.",
       ],
     }),
   ];

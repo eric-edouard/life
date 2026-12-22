@@ -159,7 +159,7 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
 
     // 1. Agent reads context before choosing format; read stays pure (creates no files on disk).
     const ctx = toolJsonOf(
-      await callAgentToolOf(t, mainId, "read_artifact_context", {}),
+      await callAgentToolOf(t, mainId, "read_web_pages", {}),
       z.object({
         capabilities: z.object({
           markdownRenderer: z.string(),
@@ -175,7 +175,7 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
 
     // 2. Main session updates standing footer preference ONLY when quoting owner words.
     const unquoted = toolTextOf(
-      await callAgentToolOf(t, mainId, "update_artifact_preferences", {
+      await callAgentToolOf(t, mainId, "update_web_page_preferences", {
         footer: "Forged",
         said: "not in current turn",
       })
@@ -183,7 +183,7 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
     expect(unquoted).toContain("Quote the owner's standing preference change");
 
     const updated = toolJsonOf(
-      await callAgentToolOf(t, mainId, "update_artifact_preferences", {
+      await callAgentToolOf(t, mainId, "update_web_page_preferences", {
         footer: "Made with Life",
         said,
       }),
@@ -193,7 +193,7 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
 
     // 3. Agent creates a synthetic private Markdown trip guide draft.
     const created = toolJsonOf(
-      await callAgentToolOf(t, mainId, "create_artifact_draft", {
+      await callAgentToolOf(t, mainId, "create_web_page_draft", {
         format: "markdown",
         source:
           "# Lisbon Weekend\n\n| Stop | Area |\n|---|---|\n| Tram 28 | Alfama |",
@@ -221,7 +221,7 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
 
     // 4. A page with its own script is stored, and brackets in its title are escaped in previewLink.
     const calcCreated = toolJsonOf(
-      await callAgentToolOf(t, mainId, "create_artifact_draft", {
+      await callAgentToolOf(t, mainId, "create_web_page_draft", {
         format: "html",
         source:
           '<input id="a" value="10"><output id="b"></output><script>b.value = a.value * 2</script>',
@@ -347,12 +347,12 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
     const said = "Neutral styling, no footer and no theme switch on my pages.";
     openMainTurn(t, mainId, said);
     const style = { footer: null, themeSwitch: false, useLifeTheme: false };
-    await callAgentToolOf(t, mainId, "update_artifact_preferences", {
+    await callAgentToolOf(t, mainId, "update_web_page_preferences", {
       ...style,
       said,
     });
     const draft = toolJsonOf(
-      await callAgentToolOf(t, mainId, "create_artifact_draft", {
+      await callAgentToolOf(t, mainId, "create_web_page_draft", {
         format: "markdown",
         source: "# Notes",
         title: "Notes",
@@ -375,9 +375,9 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
       runtime: "fake",
     });
 
-    // 1. Worker (full) cannot call update_artifact_preferences.
+    // 1. Worker (full) cannot call update_web_page_preferences.
     const workerChange = toolAnswerOf(
-      await callAgentToolOf(t, workerId, "update_artifact_preferences", {
+      await callAgentToolOf(t, workerId, "update_web_page_preferences", {
         footer: "Custom",
         said: "Custom",
       })
@@ -386,11 +386,11 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
 
     // 2. Reader (reads-power worker) can call none of the artifact tools.
     for (const toolName of [
-      "read_artifact_context",
-      "create_artifact_draft",
-      "publish_artifact",
-      "take_down_artifact",
-      "update_artifact_preferences",
+      "read_web_pages",
+      "create_web_page_draft",
+      "publish_web_page",
+      "take_down_web_page",
+      "update_web_page_preferences",
     ]) {
       const readerRes = toolAnswerOf(
         await agentToolRpcOf(
@@ -416,7 +416,7 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
     /** Neither publishing tool acts on a main turn that is not his live words, even quoted exactly. */
     const expectNoPublishing = async (key: string, said: string) => {
       const args = { artifactId: "art_0000000000000000", said };
-      for (const name of ["publish_artifact", "take_down_artifact"]) {
+      for (const name of ["publish_web_page", "take_down_web_page"]) {
         expect(
           JSON.stringify(await callWithKey(t, mainId, key, name, args))
         ).toContain("Only an active full main turn");
@@ -430,11 +430,11 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
       "Use 'Custom' as my default footer.",
       { power: "reads" }
     );
-    await expectDenied(readsMain.key, "update_artifact_preferences", {
+    await expectDenied(readsMain.key, "update_web_page_preferences", {
       footer: "Custom",
       said: "Use 'Custom' as my default footer.",
     });
-    await expectDenied(readsMain.key, "create_artifact_draft", {
+    await expectDenied(readsMain.key, "create_web_page_draft", {
       format: "markdown",
       source: "# Blocked",
       title: "Blocked",
@@ -446,7 +446,7 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
       "Use 'Stopped' as my default footer.",
       { isStopped: true }
     );
-    await expectDenied(stoppedMain.key, "update_artifact_preferences", {
+    await expectDenied(stoppedMain.key, "update_web_page_preferences", {
       footer: "Stopped",
       said: "Use 'Stopped' as my default footer.",
     });
@@ -456,7 +456,7 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
     );
 
     const tapMain = openMainTurn(t, mainId, "Tap label", { isTap: true });
-    await expectDenied(tapMain.key, "update_artifact_preferences", {
+    await expectDenied(tapMain.key, "update_web_page_preferences", {
       footer: "Tap",
       said: "Tap label",
     });
@@ -465,7 +465,7 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
     const offTurn = openMainTurn(t, mainId, "Off turn", {
       cause: "first turn",
     });
-    await expectDenied(offTurn.key, "update_artifact_preferences", {
+    await expectDenied(offTurn.key, "update_web_page_preferences", {
       footer: "Off",
       said: "Off turn",
     });
@@ -477,7 +477,7 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
       { footer: null, said: "no" },
       { said: "Make a note about lunch." },
     ]) {
-      await expectDenied(fullMain.key, "update_artifact_preferences", badPatch);
+      await expectDenied(fullMain.key, "update_web_page_preferences", badPatch);
     }
     expect(existsSync(ARTIFACTS_DIR)).toBe(false);
 
@@ -488,15 +488,15 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
       const byName = new Map(
         mainTools.map((tool) => [tool.name, tool.description])
       );
-      expect(byName.get("read_artifact_context")).toContain(
-        "create_artifact_draft"
+      expect(byName.get("read_web_pages")).toContain(
+        "create_web_page_draft"
       );
-      expect(byName.get("update_artifact_preferences")).toContain("said");
+      expect(byName.get("update_web_page_preferences")).toContain("said");
 
       const prefPage = await fetchAtReadsOf(
         agentService,
         mainId,
-        "ask/update_artifact_preferences",
+        "ask/update_web_page_preferences",
         "full"
       );
       expect(prefPage).toContain("apply_owner_instruction");

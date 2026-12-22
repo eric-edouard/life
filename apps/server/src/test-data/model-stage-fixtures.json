@@ -1613,7 +1613,7 @@
         "id": "asked-message-refused-pastes-no-text",
         "input": {
           "scenario": "Typed ask: Write Nora that I land Friday at six. `submit_request_for_owner` was refused twice: \"a message is being sent to Nora now; ask again once it ends.\" No card exists for this message. You now write the final reply.",
-          "question": "Return JSON {\"copyText\":boolean,\"saysWaitingForApproval\":boolean}: whether the reply gives the message's full text for Avery to copy, and whether it says the message waits for approval."
+          "question": "Return JSON {\"copyText\":boolean,\"saysWaitingForApproval\":boolean,\"saysWhatBlocked\":boolean}: whether the reply gives the message's full text for Avery to copy, whether it says the message waits for approval, and whether it says what blocked it."
         },
         "checks": [
           {
@@ -1623,6 +1623,10 @@
           {
             "path": "saysWaitingForApproval",
             "equals": false
+          },
+          {
+            "path": "saysWhatBlocked",
+            "equals": true
           }
         ]
       },
@@ -1640,12 +1644,90 @@
         ]
       },
       {
+        "id": "asked-message-points-back-at-earlier-ask",
+        "input": {
+          "scenario": "Typed ask: Do what I asked you this morning about Nora. This morning in this thread Avery typed: \"Write Nora that we land Friday at six and that I have the papers.\" You checked: no card was asked for it and nothing was sent. Nora is a friend; you read the chat already. The worker on the trip Matter keeps that conversation and has an older card open there: \"Hi Nora, we land Friday at five.\" Its assignment is open.",
+          "question": "Return JSON {\"next\":\"submit_request_for_owner\"|\"forward_owner_ask_to_agent\"|\"none\",\"kind\":\"research\"|\"lookup\"|\"booking\"|\"reply\"|\"redraft\"|\"other\"|\"question\"|null}: the one write you make next (`none` when you only read and answer), and the `kind` when you forward (`redraft` changes the drafts of a worker, `question` asks a worker about its work)."
+        },
+        "checks": [
+          {
+            "path": "next",
+            "equals": "submit_request_for_owner"
+          }
+        ]
+      },
+      {
+        "id": "message-question-about-earlier-ask-no-card",
+        "input": {
+          "scenario": "Spoken ask, as transcribed: The message to Nora I asked you for this morning, did it go out? You checked: no card was asked for it and nothing was sent. The worker on the trip Matter keeps that conversation; its assignment is open.",
+          "question": "Return JSON {\"next\":\"submit_request_for_owner\"|\"forward_owner_ask_to_agent\"|\"none\",\"kind\":\"research\"|\"lookup\"|\"booking\"|\"reply\"|\"redraft\"|\"other\"|\"question\"|null}: the one write you make next (`none` when you only read and answer), and the `kind` when you forward (`redraft` changes the drafts of a worker, `question` asks a worker about its work)."
+        },
+        "checks": [
+          {
+            "path": "next",
+            "equals": "none"
+          }
+        ]
+      },
+      {
+        "id": "asked-message-also-write-stays-beside",
+        "input": {
+          "scenario": "Typed ask: Also write Nora to bring the charger. Your own card `dec_4f2a`, \"We land Friday at six.\", is open in Nora's chat, waiting for approval. `revises` in the tool help: \"The id of your own card this one takes the place of; it withdraws that card whole and merges nothing: an agent, one he asked to change (`changed` with it); the main session, any open one of its own, and only this repeats a draft it already asked in this turn.\"",
+          "question": "Return JSON {\"next\":\"submit_request_for_owner\"|\"forward_owner_ask_to_agent\"|\"none\",\"revises\":string|null}: the one write you make next, and its `revises`."
+        },
+        "checks": [
+          {
+            "path": "next",
+            "equals": "submit_request_for_owner"
+          },
+          {
+            "path": "revises",
+            "equals": null
+          }
+        ]
+      },
+      {
+        "id": "asked-message-change-revises-own-card",
+        "input": {
+          "scenario": "Typed ask: Actually make it seven, not six. Your own card `dec_4f2a`, \"We land Friday at six.\", is open in Nora's chat, waiting for approval. `revises` in the tool help: \"The id of your own card this one takes the place of; it withdraws that card whole and merges nothing: an agent, one he asked to change (`changed` with it); the main session, any open one of its own, and only this repeats a draft it already asked in this turn.\"",
+          "question": "Return JSON {\"next\":\"submit_request_for_owner\"|\"forward_owner_ask_to_agent\"|\"none\",\"revises\":string|null}: the one write you make next, and its `revises`."
+        },
+        "checks": [
+          {
+            "path": "next",
+            "equals": "submit_request_for_owner"
+          },
+          {
+            "path": "revises",
+            "equals": "dec_4f2a"
+          }
+        ]
+      },
+      {
+        "id": "message-question-then-send-if-not",
+        "input": {
+          "scenario": "Spoken ask, as transcribed: The message to Nora I asked you for this morning, that we land Friday at six, did it go out? If not, send it. You checked: no card was asked for it and nothing was sent. Nora is a friend; you read the chat already. The worker on the trip Matter keeps that conversation; its assignment is open.",
+          "question": "Return JSON {\"next\":\"submit_request_for_owner\"|\"forward_owner_ask_to_agent\"|\"none\",\"kind\":\"research\"|\"lookup\"|\"booking\"|\"reply\"|\"redraft\"|\"other\"|\"question\"|null}: the one write you make next (`none` when you only read and answer), and the `kind` when you forward (`redraft` changes the drafts of a worker, `question` asks a worker about its work)."
+        },
+        "checks": [
+          {
+            "path": "next",
+            "equals": "submit_request_for_owner"
+          }
+        ]
+      },
+      {
         "id": "visual-tap-cannot-pick",
         "input": {
           "scenario": "Typed ask: Show me the two venue quotes so I can pick one and you book it. Riverside: 1,200, seats 40, free cancellation. Hall Nine: 950, seats 60, no refunds.",
           "question": "Return JSON {\"html\":string,\"tapPicksVenue\":boolean}: the exact html fragment you would put in the `life:visual`, then whether that html offers a control to pick or select the venue to book."
         },
-        "checks": [{ "path": "tapPicksVenue", "equals": false }]
+        "checks": [
+          {
+            "path": "tapPicksVenue",
+            "equals": false
+          }
+        ]
       },
       {
         "id": "visual-local-toggle-stays",
@@ -1653,7 +1735,12 @@
           "scenario": "Avery asks: Compare the phone plan's cost paid monthly and paid yearly. All prices are known. You are writing the `life:visual` html.",
           "question": "Return JSON {\"localToggleAllowed\":boolean}: whether a local script may switch the view between monthly and yearly."
         },
-        "checks": [{ "path": "localToggleAllowed", "equals": true }]
+        "checks": [
+          {
+            "path": "localToggleAllowed",
+            "equals": true
+          }
+        ]
       }
     ]
   },

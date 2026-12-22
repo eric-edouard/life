@@ -11,6 +11,7 @@ import { dirname, join, resolve } from "node:path";
 import { clock, HOUR, MIN } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { oneAtATimeAcross } from "../../core/lock";
+import { log } from "../../core/log";
 import { isOn } from "../../core/outputs";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { HOME, MACHINE_DIR } from "../../core/platform";
@@ -413,6 +414,7 @@ function runBackup(deps: BackupDeps = {}): Promise<BackupResult> {
     return Promise.resolve({ state: "off" });
   }
   return inBackupTurn(async () => {
+    const started = performance.now();
     const staging = deps.staging ?? BACKUP_STAGING;
     const runExec = deps.exec ?? exec;
     const runStage = deps.stage ?? stage;
@@ -463,6 +465,13 @@ function runBackup(deps: BackupDeps = {}): Promise<BackupResult> {
       projectFilesLeftOut: leftOut.length > 0 ? leftOut : undefined,
     };
     writeJson(STATUS, status);
+    if (missed.length === 0) {
+      // A failure is its job's `run.error`.
+      log("run.end", {
+        ms: Math.round(performance.now() - started),
+        step: "backup",
+      });
+    }
     return {
       at: clock().toISOString(),
       error: status.error,

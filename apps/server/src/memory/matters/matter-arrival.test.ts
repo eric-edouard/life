@@ -4,12 +4,14 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import * as logs from "../../core/log";
 import type { MatterSeed } from "../../test-data/test-matters";
 import {
   matterNowFixture,
   seedMatterEvents,
 } from "../../test-data/test-matters";
 import { NO_DELETIONS } from "../corrections/deletions";
+import * as runs from "../runs/run";
 import type { Built } from "../units/units";
 import {
   MAX_CHUNKS_PER_TICK,
@@ -613,6 +615,115 @@ describe("matter-arrival-busy-not-stamped-seen", () => {
     }
     expect(await screenAsk(file)).toMatchObject({ applied: 1, isSeen: true });
     expect(readOpenMatters(NO_DELETIONS, file)).toHaveLength(1);
+  });
+});
+
+// activity-chain: from the log alone, a unit leads to the matters it is cited in, and to no other of its chunk.
+describe("activity-chain", () => {
+  const [askUnit, otherUnit] = ["unit_0000000000a1", "unit_0000000000a2"];
+  const chunk: MatterBatchItem[] = [
+    { ...askItem, unitId: askUnit },
+    ...Array.from({ length: 39 }, (_, n) => ({
+      ...askItem,
+      ref: `msg:whatsapp|+33199000${100 + n}`,
+      text: "Good morning",
+      unitId: otherUnit,
+    })),
+  ];
+  const written = (log: { mock: { calls: unknown[][] } }) =>
+    log.mock.calls.filter(([kind]) => kind === "matter.written");
+  const screen = (file: string) =>
+    screenChunk(chunk, file, (r) => r, {
+      now: NOW,
+      observerAsk: contractAsk,
+      readers: stubReaders,
+    });
+
+  it("a matter names the unit it cites, never the 39 items only read, nor their refs", async () => {
+    const file = join(tempDir(), "matter-log.jsonl");
+    const log = spyOn(logs, "log");
+    try {
+      await screen(file);
+      const [matter] = readOpenMatters(NO_DELETIONS, file);
+      expect(written(log)).toStrictEqual([
+        ["matter.written", { matter: matter?.id, units: [askUnit] }],
+      ]);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  const [turn, turnAt] = [
+    "pendant-1:3",
+    "pendant-1:3@2026-12-02T09:00:00.000Z",
+  ];
+  it.each([
+    [turnAt, turn],
+    [turnAt, turnAt],
+  ])(
+    "a voice turn shown as %s and cited as %s names its unit",
+    async (shown, cited) => {
+      const log = spyOn(logs, "log");
+      const voice = { ...askItem, channel: "voice", unitId: askUnit };
+      const answer = JSON.stringify(await contractAsk())
+        .replaceAll(askItem.ref, cited)
+        .replaceAll('"whatsapp"', '"voice"');
+      try {
+        await screenChunk(
+          [
+            { ...voice, ref: shown },
+            { ...voice, ref: "pendant-1:4", unitId: otherUnit },
+          ],
+          join(tempDir(), "matter-log.jsonl"),
+          (r) => r,
+          {
+            now: NOW,
+            observerAsk: () => Promise.resolve(JSON.parse(answer)),
+            readers: stubReaders,
+          }
+        );
+        expect(written(log)).toMatchObject([
+          ["matter.written", { units: [askUnit] }],
+        ]);
+      } finally {
+        log.mockRestore();
+      }
+    }
+  );
+
+  it("a write refused as busy names nothing", async () => {
+    const locks = await import("../../core/lock");
+    const lock = spyOn(locks, "withSyncLock").mockImplementation(() => {
+      throw new locks.SyncLockTimeout("held");
+    });
+    const log = spyOn(logs, "log");
+    try {
+      await screen(join(tempDir(), "matter-log.jsonl"));
+      expect(written(log)).toStrictEqual([]);
+    } finally {
+      lock.mockRestore();
+      log.mockRestore();
+    }
+  });
+
+  it("the observer's run says which units it was shown, each once", async () => {
+    const begin = spyOn(runs, "begin").mockRejectedValue(
+      new Error("no model here")
+    );
+    try {
+      await expect(
+        screenChunk(chunk, join(tempDir(), "matter-log.jsonl"), (r) => r, {
+          now: NOW,
+          readers: stubReaders,
+        })
+      ).rejects.toThrow("no model here");
+      expect(begin.mock.calls[0]?.[2]).toMatchObject({
+        items: 40,
+        units: [askUnit, otherUnit],
+      });
+    } finally {
+      begin.mockRestore();
+    }
   });
 });
 
