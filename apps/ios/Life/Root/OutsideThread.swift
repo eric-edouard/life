@@ -25,6 +25,9 @@ enum OutsideThread {
     case settingInfo(Setting.Info)
     /// Over Settings: one setting, or a few read as one, changed in place.
     case settingDetail(SettingDetail)
+    /// Over Computer: putting it to sleep, `slept` once it went; its backup; its updates.
+    case computerSleepNow(slept: () -> Void)
+    case computerBackup, computerUpdates
     /// An exception or an instruction in his own words, read, changed or added.
     case ownWords(OwnWords)
     /// "Ask for any change", zoomed out of its pill.
@@ -116,7 +119,9 @@ extension OutsideThread: TabbedPage {
     /// draft edit untouched below it.
     var isFieldPage: Bool {
         switch self {
-        case .file, .artifact, .pendant, .settings, .settingsPage, .settingDetail, .ownWords, .settingsAsk: false
+        case .file, .artifact, .pendant, .settings, .settingsPage, .settingDetail, .ownWords, .settingsAsk,
+            .computerSleepNow, .computerBackup, .computerUpdates:
+            false
         default: true
         }
     }
@@ -364,6 +369,9 @@ private struct ModalLevel: ViewModifier {
                 .sheetStack()
         case .settingInfo(let info): SettingInfoSheet(info: info)
         case .settingDetail(let detail): SettingDetailSheet(detail: detail) { door.closeModal(from: level) }
+        case .computerSleepNow(let slept): ComputerSleepSheet(slept: slept) { door.closeModal(from: level) }
+        case .computerBackup: BackupSheet { door.closeModal(from: level) }
+        case .computerUpdates: UpdatesSheet { door.closeModal(from: level) }
         case .ownWords(let own): OwnWordsSheet(own: own) { door.closeModal(from: level) }
         case .settingsAsk(let ask):
             SettingsAskScreen(ask: ask) { door.closeModal(from: level) }.sheetStack()

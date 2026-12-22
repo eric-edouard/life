@@ -28,7 +28,9 @@ extension OutsideThreadDoor {
 
     /// One setting where it is changed: a sheet when its control is one tap, else its own page.
     func openSetting(_ setting: Setting) {
-        if setting.changesInOneTap {
+        if let sheet = ComputerPage.sheet(of: setting.key) {
+            open(sheet)
+        } else if setting.changesInOneTap {
             open(.settingDetail(SettingDetail(title: setting.label, keys: [setting.key])))
         } else {
             openSettings(.value(setting.key))
@@ -45,6 +47,7 @@ extension OutsideThreadDoor {
             // A setting drawn per network or per source is changed on that page alone.
             if ChatSignal.allCases.contains(where: { $0.settingKey == key }) || key == HiddenSources.key
                 || key == SettingsMap.interruptionLevel
+                || [.computerSleep, .phone(.connection)].contains(place.path.last)
             {
                 place.path.forEach { openSettings($0) }
             } else {

@@ -91,6 +91,7 @@ struct SettingsPageView: View {
         switch page {
         case .area(.interruptions): InterruptionsPage()
         case .area(.automation): AutomationPage()
+        case .area(.computer): ComputerPage()
         case .area(let area): UndrawnAreaPage(area: area)
         case .more(let area): SettingsMorePage(area: area)
         case .defaults(let area): SettingsDefaultsPage(area: area)
@@ -98,6 +99,8 @@ struct SettingsPageView: View {
         case .developer: DeveloperPage()
         case .section(let id): SettingsSectionPage(id: id, path: door.settingsPushes)
         case .value(let key): SettingValuePage(key: key)
+        case .phone(.connection): ComputerConnectionPage()
+        case .phone(.diagnostics): DiagnosticsPage()
         case .phone(let phonePage): phonePage.view { door.openSettings(.phone($0)) }
         case .history: InstructionsHistoryPage()
         case .vault: VaultPage()
@@ -108,6 +111,12 @@ struct SettingsPageView: View {
         case .agent(let id): AgentPage(id: id)
         case .reconnectNetwork(let source, let label): NetworkReconnectPage(source: source, label: label)
         case .chatFilter(let id): ChatFilterPage(id: id)
+        case .computerSleep: ComputerSleepPage()
+        case .computerSetup: ComputerSetupPage()
+        case .messagingNetworks: MessagingNetworksPage()
+        case .messagingNetwork(let source): MessagingNetworkPage(source: source)
+        case .chatFilters: ChatFiltersPage()
+        case .agents: AgentsPage()
         #if DEBUG
             case .captureDump: CaptureDump()
         #endif

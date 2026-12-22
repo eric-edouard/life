@@ -64,11 +64,31 @@ private func view(_ settings: [(key: String, section: String, value: String)]) t
     #expect(SettingsMap.place(of: "newer", in: view)?.path == [.section("somethingNew")])
 }
 
+@Test func aComputerSettingOpensWhereItIsDrawn() throws {
+    let view = try view([
+        ("host.neverSleep", "host", "true"), ("backup", "host", "true"), ("openAtLogin", "host", "true"),
+        ("connector.origin", "devicesAndPairing", "null"), ("brandNew", "host", "true"),
+    ])
+    #expect(
+        SettingsMap.place(of: "host.neverSleep", in: view)
+            == SettingsMap.Place(path: [.area(.computer), .computerSleep]))
+    #expect(
+        SettingsMap.place(of: "connector.origin", in: view)
+            == SettingsMap.Place(path: [.area(.computer), .more(.computer), .phone(.connection)]))
+    #expect(
+        SettingsMap.place(of: "backup", in: view) == SettingsMap.Place(path: [.area(.computer)], setting: "backup"))
+    let rows = SettingsMap.groups(of: .computer, in: view.settings).flatMap(\.entries).flatMap(\.keys)
+    #expect(rows == ["openAtLogin", "brandNew"])
+}
+
 @Test func aLinkToASectionOrAnAreaStillOpensItsPage() throws {
     let view = try view([])
     #expect(SettingsMap.place(of: "notifications", in: view)?.path == [.area(.interruptions)])
     #expect(SettingsMap.place(of: "payments", in: view)?.path == [.area(.automation), .more(.automation)])
-    #expect(SettingsMap.place(of: "host", in: view)?.path == [.section("host")])
+    #expect(SettingsMap.place(of: "host", in: view)?.path == [.area(.computer)])
+    #expect(
+        SettingsMap.place(of: "devicesAndPairing", in: view)?.path
+            == [.area(.computer), .more(.computer), .phone(.connection)])
     #expect(SettingsMap.place(of: "pendant", in: view)?.path == [.section("pendant")])
     #expect(SettingsMap.place(of: "ai-usage", in: view)?.path == [.area(.aiUsage)])
     #expect(SettingsMap.place(of: "nothing", in: view) == nil)
