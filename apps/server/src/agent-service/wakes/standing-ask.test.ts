@@ -15,6 +15,7 @@ import { activeAssignmentOfMatter } from "../../agent-service-reads/matter-wake-
 import { requestedWakeOf } from "../../agent-service-reads/requested-work";
 import { endedAsksBefore } from "../../agent-service-reads/thread-reads";
 import { clock, HOUR, MIN } from "../../core/clock";
+import { writeJson } from "../../core/files";
 import {
   readSettings,
   SETTINGS,
@@ -28,6 +29,7 @@ import {
   lookForMatterWaits,
   openWatchesOf,
 } from "../../host/matters/matter-waits";
+import { CHAT_MARKS } from "../../host/messaging/chat-marks";
 import { recordCorrection } from "../../memory/corrections/record-corrections";
 import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/ledger/instructions";
@@ -47,6 +49,7 @@ import {
 } from "../../memory/store/memory-paths";
 import type { SourceEvent } from "../../records/source";
 import { openStore, storeFiles } from "../../sources/voice-server/voice-store";
+import { fakeMessaging } from "../../test-data/messaging-fake";
 import type { MatterSeed } from "../../test-data/test-matters";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import { RUN_FAILURE } from "../../wire/main-session-wire";
@@ -224,6 +227,20 @@ const cite = (source: Ref, id = CALL) => {
 /** One look for fresh observer news, as the agent service's tick takes it: his matters and their marks from their files. */
 const poll = (s: Service) =>
   pollMatterWakes(s.agentService, readPeopleOnce(), { units: [], wakes: [] });
+
+/** He deletes message `n`. */
+const deleteMessage = (n: number) =>
+  recordCorrection({
+    at: clock().toISOString(),
+    cuts: [],
+    kind: "deleted",
+    oldHashes: [],
+    refs: [refOf(n)],
+    said: "0123456789abcdef",
+    schemaVersion: 1,
+    shown: [],
+    withSources: false,
+  });
 
 const workerOf = (s: Service, id = CALL) =>
   activeAssignmentOfMatter(s.agentService.db, id);
@@ -655,17 +672,7 @@ describe("what no standing ask covers stays asleep", () => {
     cite(write(2));
     await poll(s);
     expect(admittedOf(s)).toEqual([idOf(2)]);
-    await recordCorrection({
-      at: clock().toISOString(),
-      cuts: [],
-      kind: "deleted",
-      oldHashes: [],
-      refs: [refOf(2)],
-      said: "0123456789abcdef",
-      schemaVersion: 1,
-      shown: [],
-      withSources: false,
-    });
+    await deleteMessage(2);
     expect(admittedOf(s)).toEqual([]);
     expect(await nextPowerOf(s)).toBeUndefined();
   });
@@ -1092,11 +1099,11 @@ const failNext = async (
 };
 
 /** Ana's message under his `direct`, its worker claimed, and no turn begun but by `failNext`. */
-const claimed = async () => {
+const claimed = async (over: Partial<MatterSeed> = {}) => {
   const s = await requestsOnly();
   s.fake.holdBegun();
   const line = direct();
-  seed(write(1));
+  seed(write(1), over);
   await poll(s);
   return { line, s };
 };
@@ -1116,7 +1123,7 @@ const told = (why: string, isPushed = true) => [
   {
     answer: `${LEAD} ${why}`,
     isPushed,
-    refs: JSON.stringify([refOf(1)]),
+    refs: JSON.stringify([refOf(1), CALL]),
   },
 ];
 
@@ -1251,4 +1258,182 @@ describe("a standing ask that ends without a result ends with something he sees"
       "Book the table",
     ]);
   });
+
+  for (const scope of [PARENT, `matter:${CALL}`, "project:made-up-shop"]) {
+    it(`standing-ask-failed-sensitive: nothing on ${scope}, handled with care, reaches his Lock Screen`, async () => {
+      const { s } = await claimed({ projects: ["made-up-shop"] });
+      appendOwnerInstruction({
+        effect: "sensitive",
+        said: "careful with this",
+        scope,
+        text: "Handle with care.",
+      });
+      await failNext(s, MIN, DENIED);
+      expect(noticesOf(s)).toEqual(told(RUN_FAILURE.permission_error, false));
+    });
+  }
+
+  for (const mark of [
+    { notify: "off" },
+    { notify: "quiet" },
+    { mutedUntil: "always" },
+  ]) {
+    it(`standing-ask-failed-muted: a chat marked ${JSON.stringify(mark)} pushes nothing`, async () => {
+      const { s } = await claimed();
+      spyOn(sources, "enabledSources").mockReturnValue([
+        { ...chatStore, messaging: fakeMessaging([]).reads },
+      ]);
+      onTestFinished(() => rmSync(CHAT_MARKS, { force: true }));
+      writeJson(CHAT_MARKS, {
+        changed: [],
+        chats: { [`chat:line|${ANA.chat}`]: mark },
+        people: {},
+        seq: 1,
+        sources: {},
+      });
+      await failNext(s, MIN, DENIED);
+      expect(noticesOf(s)).toEqual(told(RUN_FAILURE.permission_error, false));
+    });
+  }
+
+  it(
+    "standing-ask-failed-flood: her messages while the provider refuses give one notice, and the next once it is back runs",
+    async () => {
+      const { s } = await claimed();
+      await failNext(s, MIN, DENIED);
+      for (const n of [2, 3, 4]) {
+        cite(write(n));
+        await poll(s);
+        await failNext(s, MIN, DENIED);
+      }
+      expect(noticesOf(s)).toEqual(told(RUN_FAILURE.permission_error));
+      cite(write(5));
+      await poll(s);
+      expect(await nextPowerOf(s)).toBe("full");
+      s.fake.begin(s.fake.said.at(-1)?.ref ?? "");
+      await flush();
+      await endTurns(s);
+      expect(noticesOf(s)).toHaveLength(1);
+      cite(write(6));
+      await poll(s);
+      await failNext(s, HOUR, DENIED);
+      expect(noticesOf(s).map((n) => n.isPushed)).toEqual([true, true]);
+    },
+    SLOW
+  );
+
+  it("standing-ask-failed-deleted: a notice hidden with its deleted message silences no later one", async () => {
+    const s = await requestsOnly();
+    s.fake.holdBegun();
+    seed(write(1, "Test Lawyer", "Please call me"));
+    advance(MIN);
+    direct();
+    cite(write(2));
+    await poll(s);
+    await failNext(s, MIN, DENIED);
+    await deleteMessage(2);
+    cite(write(3));
+    await poll(s);
+    await failNext(s, MIN, DENIED);
+    expect(noticesOf(s).map((n) => n.refs)).toEqual([
+      JSON.stringify([refOf(2), CALL]),
+      JSON.stringify([refOf(3), CALL]),
+    ]);
+  });
+
+  /** Ana asks something on the second matter too, and the provider refuses it. */
+  const failOther = async (s: Service, n: number) => {
+    seed(write(n), { id: DIVORCE, matterKey: "divorce", title: "Sign it" });
+    await poll(s);
+    await failNext(s, MIN, DENIED);
+  };
+
+  it("standing-ask-failed-outage: one provider failure pushes once, every matter it hits on his thread", async () => {
+    const { s } = await claimed();
+    await failNext(s, MIN, DENIED);
+    await failOther(s, 2);
+    expect(noticesOf(s).map((n) => n.isPushed)).toEqual([true, false]);
+  });
+
+  it("standing-ask-failed-outage-quiet: a first notice that pushed nothing never stands for the push", async () => {
+    const { s } = await claimed();
+    appendOwnerInstruction({
+      effect: "sensitive",
+      said: "careful with this",
+      scope: `matter:${CALL}`,
+      text: "Handle with care.",
+    });
+    await failNext(s, MIN, DENIED);
+    await failOther(s, 2);
+    expect(noticesOf(s).map((n) => n.isPushed)).toEqual([false, true]);
+  });
+
+  /** Her first ask's turn ran and waits on the chat, then `sender` writes and the worker's own wait hears it. */
+  const heardAfter = async (sender: string) => {
+    const { s } = await claimed();
+    await nextPowerOf(s);
+    s.fake.begin(s.fake.said.at(-1)?.ref ?? "");
+    await flush();
+    await waitFor(s, 6 * HOUR);
+    hear(s, 2, sender);
+    for (const gap of [HOUR / 2, ...GAPS.slice(1)]) {
+      await failNext(s, gap, DENIED, true);
+    }
+    expect(workerOf(s)).toBeFalsy();
+    return noticesOf(s).map((n) => n.refs);
+  };
+
+  it(
+    "standing-ask-failed-stranger: a stranger's later message failing is never told as hers",
+    async () => {
+      expect(await heardAfter("Leo")).toEqual([]);
+    },
+    SLOW
+  );
+
+  it(
+    "standing-ask-failed-heard: her own later message failing is told, that message cited",
+    async () => {
+      expect(await heardAfter("Test Ana")).toEqual([
+        JSON.stringify([refOf(2), CALL]),
+      ]);
+    },
+    SLOW
+  );
+
+  for (const isLater of [false, true]) {
+    it(
+      `standing-ask-failed-scope: ${isLater ? "a later" : "the first"} turn his agent choices refuse is told once, in plain words`,
+      async () => {
+        const { s } = await claimed({ projects: ["made-up-shop"] });
+        if (isLater) {
+          await nextPowerOf(s);
+          s.fake.begin(s.fake.said.at(-1)?.ref ?? "");
+          await flush();
+          await waitFor(s, 6 * HOUR);
+          advance(MIN);
+          cite(write(2));
+          await poll(s);
+        }
+        setSettings({
+          agentService: {
+            ...readSettings().agentService,
+            scopes: {
+              "project:made-up-shop": { allowed: ["made-up-claude"] },
+            },
+          },
+        });
+        expect(await nextPowerOf(s, HOUR)).toBeUndefined();
+        expect(workerOf(s)).toBeFalsy();
+        expect(noticesOf(s)).toEqual([
+          {
+            answer: `${LEAD} Your agent choices for this work don’t allow the agent that was on it. Change them in Settings › Agents.`,
+            isPushed: true,
+            refs: JSON.stringify([refOf(isLater ? 2 : 1), CALL]),
+          },
+        ]);
+      },
+      SLOW
+    );
+  }
 });

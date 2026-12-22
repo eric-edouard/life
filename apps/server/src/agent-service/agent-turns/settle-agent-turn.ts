@@ -58,7 +58,6 @@ import {
   trackActiveTurn,
   unwatchTurn,
 } from "./active-turns";
-import type { TellFailedAsk } from "./failed-standing-ask";
 import { readFailedStandingAsk } from "./failed-standing-ask";
 import { turnRuleOf } from "./turn-modes";
 
@@ -214,6 +213,8 @@ function applyUsage(
 }
 
 export interface SettleOptions {
+  /** Why Life refused the turn before its prompt, in words he reads. */
+  ownerLine?: string;
   /** Runs inside the winning terminal transaction after `turn.ended_at` and events are updated (e.g. atomic `thread_entry` write). */
   settleInTx?: (
     db: AgentService["db"],
@@ -323,7 +324,7 @@ const reportNoResult = (
   db: AgentService["db"],
   assignment: string,
   text: string,
-  tellAsk?: TellFailedAsk
+  tellAsk?: (why: string) => void
 ): void => {
   const told = deliverHandedWork(db, assignment, {
     isFailure: true,
@@ -367,7 +368,7 @@ function afterFailure(
   { db }: AgentService,
   a: AgentRow,
   s: AssignmentRow,
-  tellAsk?: TellFailedAsk,
+  tellAsk?: (why: string) => void,
   providerLine?: string
 ) {
   const turns = lastTurns(db, s.id);
@@ -549,7 +550,9 @@ export async function settleAgentTurn(
     ? undefined
     : await readFailedStandingAsk(
         db,
-        assignmentOf(db, turnOf(db, turn)?.assignment_id ?? "")
+        turn,
+        options?.ownerLine === undefined &&
+          (end.failure !== undefined || turnOf(db, turn)?.begun_at === null)
       ).catch((error: unknown) => {
         // The turn settles whatever could not be read.
         log("agent-service.turn", { ...errorOf(error), ok: false, turn });
@@ -568,7 +571,7 @@ export async function settleAgentTurn(
   let isNotStarted = false;
   let ended: [TurnOutcome, Usage | undefined] = ["failed", usage];
   if (!end.ok) {
-    const providerLine = workerFailureLineOf(end);
+    const providerLine = options?.ownerLine ?? workerFailureLineOf(end);
     closed = db.transaction(() => {
       const ok = closeTurnInTx(db, t, "failed", { options, usage });
       isNotStarted =

@@ -313,23 +313,6 @@ export const isStandingAskEvent = (
   return Boolean(matter && isStandingAskOf(matter, w));
 };
 
-/** Every `matter.woke` assignment `s` was queued, newest first. */
-const readWokenRowsOf = (db: Database, s: Pick<AssignmentRow, "id">) =>
-  db
-    .query<Pick<EventRow, "name" | "payload">, [string, string]>(
-      "select name, payload from event where assignment_id = ? and name = ? order by rowid desc"
-    )
-    .all(s.id, MATTER_WOKE_EVENT);
-
-/** The message of the newest standing ask still in force that brought assignment `s` its work. */
-export const readStandingAskSourceOf = (
-  db: Database,
-  s: Pick<AssignmentRow, "id" | "matter_id">
-) => {
-  const e = readWokenRowsOf(db, s).find((row) => isStandingAskEvent(s, row));
-  return e && parseJsonWith(e.payload, WokenFor, e.name).source;
-};
-
 /**
  * How his standing asks bear on assignment `s`: `inForce`, one that still holds brought it a message of its matter; `ended`,
  * the ones that brought it any in this requests-only period have since been withdrawn or deleted; none, no such ask.
@@ -341,7 +324,12 @@ export const readStandingAskOf = (
   const requested = requestedWorkSince();
   const matterNow = readMergedInto();
   let isEnded = false;
-  for (const e of readWokenRowsOf(db, s)) {
+  const rows = db
+    .query<Pick<EventRow, "name" | "payload">, [string, string]>(
+      "select name, payload from event where assignment_id = ? and name = ? order by rowid desc"
+    )
+    .all(s.id, MATTER_WOKE_EVENT);
+  for (const e of rows) {
     if (isStandingAskEvent(s, e)) {
       return "inForce";
     }

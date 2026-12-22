@@ -124,8 +124,11 @@ The dated rulings below say what each step may and may not do.
 - A standing ask that ends without a result is told (`agent-turns/failed-standing-ask.ts`), as handed work is but with no
   words of his to follow: one notice on his thread (who asked, for what, a safe why), written with the close, and one push.
   A first turn refused for a passing reason (usage limit, provider or T3 unreachable) is retried on the usual gaps first;
-  spent retries close the work even when no turn began. His `quiet` drops the push; nothing is told once his `direct` no
-  longer holds or he stopped the agent, nor when a turn simply ends with neither a wait nor a finish.
+  spent retries close the work even when no turn began. Only the ask among the newest messages that work took in is told.
+  One notice a matter until a turn on it runs to its end, and one push an outage of a runtime across matters, both read from
+  stored turns and notices. The push follows a card's rules (`sensitive`, `quiet`, the chat's own notify and mute). Nothing
+  is told once his `direct` no longer holds or he stopped the agent, nor when a turn simply ends with neither a wait nor a
+  finish.
 - His reaction on an agent's late reply (`reply.reacted`, `agent-service/main-session/thread-entries.ts`) wakes the agent whose agent service turn wrote
   it, at once; the main session still wakes only on his words and hears his reactions at his next ask.
 - An ended call (`call.ended`) is queued when its recorded window has ended and overlapping Voice turns have settled. The agent service checks ends in the past seven days. Sources with hangup readers (`readEnded` on `Descriptor`: Phone/FaceTime, WhatsApp, LINE, Instagram, Messenger) are queried by hangup; chat readers that only query starts look back eight days. Conflicting or unverified WhatsApp timing supplies no window; a WhatsApp call picked up on another device ends with its recorded conversation (`pickedUpCallEndOf`). The wake carries turn refs; once the voice store is past a call with none, it goes out unrecorded (`endedCallEventIdOf`) so no wait hangs on it.

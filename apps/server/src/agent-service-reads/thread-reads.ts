@@ -241,6 +241,14 @@ export const exchangesBefore = (
     )
     .all(entry, limit);
 
+/** Life's own notices on his thread (`insertNoticeEntry`), not deleted: what each says, of which message on which matter. */
+export const noticesOf = (db: Database) =>
+  db
+    .query<{ answer: string; at: string; matter: string; message: string }, []>(
+      "select answer, asked_at as at, refs ->> 0 as message, refs ->> 1 as matter from thread_entry where words is null and follows is null and answer is not null and deleted_at is null and refs ->> 1 is not null"
+    )
+    .all();
+
 /** An ask and how it ended, when it ended without an answer. */
 export interface EndedAsk {
   askKey: string | null;

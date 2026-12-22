@@ -362,7 +362,9 @@ export async function cardNotifyNow(now: Date) {
   const marks = readChatMarks(now);
   const people = await readPeople();
   const messagingOf = readOnceEach(messagingNow);
-  return (draft: StoredDraft | null | undefined): ChatNotify => {
+  return (
+    draft: Partial<Pick<StoredDraft, "channel" | "chat">> | null | undefined
+  ): ChatNotify => {
     const source = draft?.channel;
     const m = source ? messagingOf(source) : undefined;
     if (!(source && m && draft?.chat)) {
