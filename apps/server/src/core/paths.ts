@@ -134,8 +134,7 @@ export const IMESSAGE_CLI_DIR = join(LIFE_STATE_DIR, "imessage-cli");
 export const SIGN_IN_FILES = join(LIFE_STATE_DIR, "sign-in-files");
 /** Private artifact drafts, preferences and local publication state (`host/outputs/artifact-store.ts`), outside memory and imports. */
 export const ARTIFACTS_DIR = join(LIFE_STATE_DIR, "artifacts");
-// ponytail: each run leaves its ~24 KB copy for the OS to clear (an exit hook doesn't fire under bun test); delete
-// old ones here if the temp folder ever matters.
+// Removed with the run's temp folder (`scripts/shared/test-temp.ts`).
 function copied(from: string) {
   const to = mkdtempSync(join(tmpdir(), "life-test-"));
   cpSync(from, to, { recursive: true });
