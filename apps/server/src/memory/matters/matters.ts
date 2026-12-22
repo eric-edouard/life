@@ -206,6 +206,14 @@ const readBookFor = async (
   return { book: liveMatterBook(records, today, stored), records };
 };
 
+/** These stored matters as the book shows them, their steps' records alone read (`matter-titles.ts`). */
+export const readMatterViews = async (
+  stored: readonly MatterNow[],
+  people: People,
+  today: string
+): Promise<MatterView[]> =>
+  (await readBookFor(stored, people, today))?.book ?? [];
+
 /** Only the stored lines that can hold this thread, projected by the same rules as the whole book. */
 export const readThreadBook = async (
   id: string,

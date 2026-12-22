@@ -204,6 +204,7 @@ it("a moved matter stays with its new agent: the fold leaves it, and its new hol
       ],
       plan: [{ by: "agent", text: "Call the plumber" }],
       question: "Start with this plan?",
+      push: "none",
       recommended: "start",
       title: "a test",
     });

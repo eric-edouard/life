@@ -44,8 +44,8 @@ const backgroundWrites: typeof import("../../memory/needs-owner/checked-backgrou
   await import("../../memory/needs-owner/checked-background-writes");
 const memoryLock: typeof import("../../memory/store/memory-lock") =
   await import("../../memory/store/memory-lock");
-const voiceServerPush: typeof import("../../sources/voice-server/voice-server-push") =
-  await import("../../sources/voice-server/voice-server-push");
+const voiceServerPush: typeof import("../../phone-push/voice-server-push") =
+  await import("../../phone-push/voice-server-push");
 
 // The gate's tick on a real store: a hold delays a card's push alone. The card is in his inbox and thread from the first
 // look (#3072, D06, once for urgent cards only), its push survives a sleeping computer, and his words and level act on

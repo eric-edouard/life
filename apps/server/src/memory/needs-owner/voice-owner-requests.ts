@@ -2,8 +2,8 @@ import { LIFE_ASKER } from "../../core/life-names";
 import type {
   ClipBefore,
   NamingQueueItem,
-} from "../../sources/voice-server/voice-server-speakers";
-import { namingQueueGuessesOf } from "../../sources/voice-server/voice-server-speakers";
+} from "../../voice-server/voice-server-speakers";
+import { namingQueueGuessesOf } from "../../voice-server/voice-server-speakers";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { OWNER } from "../identity/read-truth";

@@ -7,11 +7,12 @@ import { digest } from "../../core/hash";
 import { appendJsonl } from "../../core/jsonl";
 import { Correction } from "../../records/correction";
 import type { SourceEvent } from "../../records/source";
+import type { SendPath } from "../../sources/shared/chat-contract";
 import {
   NO_MESSAGE_ACTS,
   takesProblemOf,
 } from "../../sources/shared/chat-takes";
-import type { Descriptor, SendPath } from "../../sources/shared/contract";
+import type { Descriptor } from "../../sources/shared/contract";
 import { submitOwnerRequest } from "../needs-owner/submit-owner-request";
 import { resolveDraft } from "../owner-requests/draft-ask";
 import { OWNER_REQUESTS } from "../owner-requests/submitted-request-events";

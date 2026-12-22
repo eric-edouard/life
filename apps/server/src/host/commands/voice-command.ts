@@ -14,10 +14,10 @@ import { ensureManagedCodex } from "../../models/runtime-auth";
 import {
   confirmOwnerVoice,
   readOwnerVoiceClip,
-} from "../../sources/voice-server/teach-owner-voice";
+} from "../../voice-server/teach-owner-voice";
 import { readBackupTarget } from "../platform/backup-target";
 import { effectiveVoiceTranscriberOf } from "../platform/computer";
-import { hostPlatform } from "../platform/host-platform";
+import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import {
   hasVoiceJobs,
   passedWith,
@@ -57,7 +57,7 @@ export const shouldStartVoiceOnRefreshOf = (
   hasJobs: boolean
 ): boolean =>
   hasJobs ||
-  (!windows &&
+  (hostPlatformFor(windows).keepsVoice === "launchd" &&
     capable &&
     SOURCES.some(
       (d) => d.kind === "voice" && current.sources.includes(d.name)

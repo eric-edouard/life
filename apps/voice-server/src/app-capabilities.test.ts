@@ -6,7 +6,7 @@ import { sha256Hex } from "@life/server/src/core/hash";
 import {
   VOICE_SERVER_READS,
   voiceRoutePattern,
-} from "@life/server/src/sources/voice-server/voice-server-call";
+} from "@life/server/src/voice-server/voice-server-call";
 
 import { createApp, DEVICE } from "./app";
 import { services } from "./services";

@@ -267,7 +267,12 @@ struct RootView: View {
             if life.hasPath, scenePhase == .active { reconnected() }
             if life.hasPath, scenePhase == .active, life.isOutOfReach { refreshItems() }
         }
-        .onChange(of: life.isOutOfReach) { if !life.isOutOfReach { reconnected() } }
+        .onChange(of: life.isOutOfReach) {
+            guard !life.isOutOfReach else { return }
+            reconnected()
+            // The thread's first read failed meanwhile and nothing else repeats it.
+            if life.cards.read.value == nil { refreshItems() }
+        }
         .onChange(of: life.isOutOfReach, initial: true) { life.noteReach() }
         // `life://pair?...` opens Pair inside Settings when already paired, else first-run onboarding;
         // `life://open?ref=...` or `life://open?screen=...` replaces any open modal/overlay directly with zero flash.
@@ -966,9 +971,9 @@ struct RootView: View {
     private func handleNotificationRoute(_ route: NotificationRoute) {
         dismissKeyboard()
         switch route {
-        case let .requestForOwner(pushId, card, origin, client):
+        case let .requestForOwner(pushId, card, origin, client, name):
             if card == nil {
-                door.replace(with: .draftLanding(.init(pushId: pushId, life: origin, client: client)))
+                door.replace(with: .draftLanding(.init(pushId: pushId, name: name, life: origin, client: client)))
             } else {
                 door.replace(with: .ask(.notification(pushId: pushId, kept: card, origin: origin, client: client)))
             }

@@ -103,6 +103,7 @@ test("the app's answer and the settings come back as JSON, with the key", async 
     "fullDiskAccess",
     "gatewayCommand",
     "gatewayFingerprint",
+    "importRunning",
     "nightlyCommand",
     "nightlyEveryMinutes",
     "openAtLogin",

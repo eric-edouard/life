@@ -1,5 +1,5 @@
 import { parseSourcedRef } from "../../core/source-name";
-import { parseTurnRef } from "../../sources/voice-server/voice-turns";
+import { parseTurnRef } from "../../voice-server/voice-turns";
 import { hiddenSourcesNow } from "../corrections/hidden-sources";
 import type { HiddenIds } from "../index/hidden-source-reads";
 import { hiddenIdsIn } from "../index/hidden-source-reads";
@@ -32,6 +32,21 @@ export const isStepHiddenOf =
     );
   };
 
+/** `isStepHiddenOf` as the index holds `hidden`'s records now; no read while nothing is hidden. */
+export const readHiddenSteps = (
+  hidden: readonly string[]
+): ReturnType<typeof isStepHiddenOf> =>
+  isStepHiddenOf(
+    hidden,
+    (hidden.length === 0
+      ? null
+      : readIndex((db) => hiddenIdsIn(db, hidden))) ?? {
+      episodes: new Set<string>(),
+      observations: new Set<string>(),
+      units: new Set<string>(),
+    }
+  );
+
 /** `v` without its hidden steps (`isHidden`); undefined when it had steps and none is left. Pure. */
 export function visibleMatterOf<
   V extends Pick<MatterView, "newestOpenStep" | "openSteps" | "steps">,
@@ -62,11 +77,6 @@ export function visibleMatterBookOf<
   if (hidden.length === 0) {
     return [...book];
   }
-  const ids = readIndex((db) => hiddenIdsIn(db, hidden)) ?? {
-    episodes: new Set<string>(),
-    observations: new Set<string>(),
-    units: new Set<string>(),
-  };
-  const isHidden = isStepHiddenOf(hidden, ids);
+  const isHidden = readHiddenSteps(hidden);
   return book.flatMap((v) => visibleMatterOf(v, isHidden) ?? []);
 }

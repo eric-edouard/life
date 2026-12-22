@@ -8,7 +8,7 @@ import { LIFE_STATE_DIR } from "../../core/paths";
 import type { Spend } from "../../memory/runs/spends";
 import { dayNow } from "../../memory/time/zone-store";
 import { expectWire } from "../../test-data/connector/wire-fixture";
-import { readModelSpending } from "./spending-read";
+import { readModelSpending, readPaidThisMonth } from "./spending-read";
 
 // `read_model_spending` on made-up day files of a month long past, today and the month's agents and matters mocked: the
 // phone's fixture (`read_model_spending`).
@@ -146,6 +146,16 @@ it("read_model_spending: a past month's days as held, billed and equivalent apar
       ["voice", 0.1],
     ]);
     expect(answer.today.amount).toBe(0.05);
+    // Life's window, on the month's last day: real charges by kind, speech an estimate apart and
+    // still settling. The 27 days with no file are read live, 0.05 each.
+    const paid = await readPaidThisMonth("2020-02-29");
+    expect(paid.memoryUsd).toBeCloseTo(0.25 + 27 * 0.05);
+    expect(paid.webSearchUsd).toBeCloseTo(0.003);
+    expect(paid.speechUsd).toBeCloseTo(0.1);
+    expect(paid.agentsUsd).toBe(0);
+    expect(paid.paidTodayUsd).toBeCloseTo(0.05);
+    expect(paid.paidUsd).toBeCloseTo(0.253 + 27 * 0.05);
+    expect(paid.isSpeechFloor).toBe(true);
     expect(answer.topMatters).toEqual([
       {
         estimatedListPriceCost: {
