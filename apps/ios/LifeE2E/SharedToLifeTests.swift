@@ -26,7 +26,7 @@ import XCTest
         leaveAndComeBack()
         appears(words, "the draft he is still editing")
         XCTAssertFalse(picture.exists)
-        tapAtRest(app.buttons["Cancel"].firstMatch)
+        tapAtRest(app.buttons["Cancel edit"])
         vanishes(words, "the edit, cancelled")
         leaveAndComeBack()
         appears(picture, "the main chat, with the shared picture")
