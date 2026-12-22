@@ -17,17 +17,11 @@ struct PageLoading: View {
         Spinner()
             .foregroundStyle(Palette.fg)
             .opacity(isShown ? 1 : 0)
-            .accessibilityHidden(!isShown)
             .accessibilityIdentifier(AID.pageLoading)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .task {
+            .onAppear {
                 let left = Self.wait - (since.map { Date.now.timeIntervalSince($0) } ?? 0)
-                if left > 0 {
-                    guard (try? await Task.sleep(for: .seconds(left))) != nil else { return }
-                    withAnimation(Motion.standard) { isShown = true }
-                } else {
-                    isShown = true
-                }
+                withAnimation(left > 0 ? Motion.standard.delay(left) : nil) { isShown = true }
             }
             .transition(Motion.replaces)
     }
