@@ -29,6 +29,8 @@ import { admittedPort, SCOPE } from "../http/auth";
 import type { Verify } from "../http/auth";
 import { hostUpdateRoutes } from "../http/host-update-routes";
 import { createIssuer } from "../http/oauth";
+import type { FeedAsset } from "../windows/feed-asset";
+import { updateLoopOf } from "../windows/update";
 import { readMigrationProgress } from "./recovery-handshake";
 import { runStartupAdmission } from "./startup-admission";
 import {
@@ -170,7 +172,7 @@ describe("Phase 5 continuous migration proof & verification matrix", () => {
       readFileSync(join(before.dataDir, "memory", "instructions.jsonl"), "utf8")
     ).toBe(before.v1Instruction);
 
-    // Case B: watcher emits durable write-boundary.ack, settings+instructions migrate, then agent-service fails mid-step.
+    // Case B: watcher emits durable write-boundary.ack, then the host crashes immediately after ack (before/during first durable step).
     const rootAfter = mk();
     const attemptAfter = crypto.randomUUID();
     const after = seedLegacyInstall(rootAfter, attemptAfter);
@@ -186,11 +188,11 @@ describe("Phase 5 continuous migration proof & verification matrix", () => {
         ackTimeoutMs: 500,
         dataDir: after.dataDir,
         runAgentServiceMigrate: () =>
-          Promise.reject(new Error("simulated disk full during store step")),
+          Promise.reject(new Error("simulated immediate crash after ack")),
         stateDir: after.stateDir,
         version: "0.15.0",
       })
-    ).rejects.toThrow("simulated disk full during store step");
+    ).rejects.toThrow("simulated immediate crash after ack");
 
     const afterProgress = readMigrationProgress(after.stateDir).progress;
     expect(afterProgress?.stage).toBe("failed");
@@ -203,6 +205,66 @@ describe("Phase 5 continuous migration proof & verification matrix", () => {
     expect(existsSync(join(after.stateDir, "instructions-v1-backup"))).toBe(
       true
     );
+
+    // Case C: simultaneous desktop accept + phone decision on one offer yields a single install handoff (never double-applies).
+    const fullAsset: FeedAsset = {
+      FileName: "LifeApp-1.2.3-full.nupkg",
+      PackageId: "LifeApp",
+      RollbackShape: "a".repeat(64),
+      SHA256: "b".repeat(64),
+      Size: 128,
+      Type: "Full",
+      Version: "1.2.3",
+    };
+    const published: { offerId?: string; phase?: string }[] = [];
+    const decisions = new Map<string, "later" | "retry" | "skip" | "update">();
+    let downloads = 0;
+    let handoffs = 0;
+    const loop = updateLoopOf(
+      {
+        isIdle: () => true,
+        quit: (handoff) => {
+          handoffs += 1;
+          void handoff();
+        },
+      },
+      {
+        check: () => Promise.resolve(fullAsset),
+        download: async () => {
+          downloads += 1;
+          await Bun.sleep(15);
+          return "C:\\packages\\LifeApp-1.2.3-full.nupkg";
+        },
+        handoffOf: () => () => Promise.resolve(),
+        phone: {
+          arm: () => Promise.resolve(() => true),
+          eligible: () => true,
+          enabled: () => true,
+          publish: (fields) => {
+            published.push(fields);
+          },
+          refused: () => undefined,
+          result: () => undefined,
+          take: (id) => {
+            const d = decisions.get(id);
+            decisions.delete(id);
+            return d;
+          },
+        },
+      }
+    );
+    await loop.look();
+    loop.heartbeat();
+    const issuedOfferId = published.at(-1)?.offerId;
+    expect(typeof issuedOfferId).toBe("string");
+    // Phone submits "update" for the exact offer while desktop simultaneously clicks Accept.
+    decisions.set(String(issuedOfferId), "update");
+    const desktopPromise = loop.accept("1.2.3");
+    loop.heartbeat();
+    await desktopPromise;
+    await Bun.sleep(25);
+    expect(downloads).toBe(1);
+    expect(handoffs).toBe(1);
   });
 
   test("2. slow migration advances live heartbeat through migrating -> verifying, and a second admission run is a strict idempotent no-op", async () => {
@@ -292,13 +354,15 @@ describe("Phase 5 continuous migration proof & verification matrix", () => {
     }
   });
 
-  test("3. diagnostic gateway preserves external-origin phone auth, live progress overlay, single-winner competing taps, and promotes seamlessly on repair", async () => {
+  test("3. diagnostic gateway preserves external-origin phone auth, live progress overlay, single-winner competing taps, and promotes only when corrupt settings.json is repaired", async () => {
     const root = mk();
     const stateDir = join(root, "state");
+    const dataDir = join(root, "data");
     const hostUpdateDir = join(stateDir, "host-update");
     const attemptId = crypto.randomUUID();
     const offerId = crypto.randomUUID();
     mkdirSync(join(hostUpdateDir, attemptId), { recursive: true });
+    mkdirSync(dataDir, { recursive: true });
 
     const externalOrigin = "https://life.example.test";
     writeConnectorOriginPolicy(
@@ -345,16 +409,19 @@ describe("Phase 5 continuous migration proof & verification matrix", () => {
     );
 
     const token = await signPairedPhoneToken(externalOrigin);
-    let canPromote = false;
+    // Wired directly to real runStartupAdmission: corrupt settings.json genuinely blocks promotion!
     const booted = await bootGateway(
       () => undefined,
       {
-        buildFullRoutes: () => {
-          if (!canPromote) {
-            throw new Error("settings.json corrupt");
-          }
-          return new Hono().get("/full-health", (c) => c.text("promoted-ok"));
+        beforePromote: async () => {
+          await runStartupAdmission({
+            dataDir,
+            stateDir,
+            version: "0.15.0",
+          });
         },
+        buildFullRoutes: () =>
+          new Hono().get("/full-health", (c) => c.text("promoted-ok")),
         localPort: 0,
         minimalOptions: {
           hostUpdateDir,
@@ -374,9 +441,11 @@ describe("Phase 5 continuous migration proof & verification matrix", () => {
 
     try {
       expect(await booted.promoted).toBe(false);
+      // Retrying while settings.json is still corrupt MUST stay in diagnostic mode.
+      expect(await booted.retryPromotion()).toBe(false);
       const baseUrl = `http://127.0.0.1:${booted.publicPort}`;
 
-      // External-origin phone JWT authenticates in diagnostic mode and receives live migration.json overlay!
+      // External-origin phone JWT authenticates in diagnostic mode and sees real failed admission projected as stage: "recovering"!
       const diagRes = await fetch(`${baseUrl}/host-update`, {
         headers: { authorization: `Bearer ${token}` },
       });
@@ -384,9 +453,9 @@ describe("Phase 5 continuous migration proof & verification matrix", () => {
       expect(await diagRes.json()).toMatchObject({
         attemptId,
         phase: "checking",
-        progress: { completed: 2, total: 3, unit: "steps" },
-        stage: "migrating",
+        stage: "recovering",
       });
+      expect(readMigrationProgress(stateDir).progress?.stage).toBe("failed");
 
       // Publish an offer and fire competing phone decisions -> exactly one 202 winner and one 409 loser!
       writeFileSync(
@@ -437,12 +506,11 @@ describe("Phase 5 continuous migration proof & verification matrix", () => {
       });
       expect(stale.status).toBe(409);
 
-      // Repair settings and retry promotion -> SAME port promotes seamlessly without restart!
+      // Repair settings.json on disk and retry promotion -> real admission passes and SAME port promotes seamlessly!
       writeFileSync(
         join(stateDir, "settings.json"),
         JSON.stringify({ connector: { origin: externalOrigin } })
       );
-      canPromote = true;
       expect(await booted.retryPromotion()).toBe(true);
       const promoted = await fetch(`${baseUrl}/full-health`);
       expect(promoted.status).toBe(200);
