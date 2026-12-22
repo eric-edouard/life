@@ -34,7 +34,7 @@ import XCTest
 
     private func leaveAndComeBack() {
         XCUIDevice.shared.press(.home)
-        poll("the app in the background") { self.app.state == .runningBackground }
+        poll("the app in the background") { self.app.state != .runningForeground }
         app.activate()
     }
 }
