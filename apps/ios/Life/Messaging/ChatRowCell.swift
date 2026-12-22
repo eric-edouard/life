@@ -1,4 +1,5 @@
 import LifeMessaging
+import LifeReadState
 import LifeWire
 import LifeUI
 import SwiftUI
@@ -13,6 +14,7 @@ struct ChatRowCell: View {
     let row: ChatRow
     @Environment(\.isEveryAppInstalled) private var isEveryAppInstalled
     @Environment(LifeStore.self) private var life
+    @Environment(PartyBook.self) private var parties
     @Environment(MessagingStore.self) private var messaging
     @Environment(OutsideThreadDoor.self) private var door
 
@@ -80,7 +82,7 @@ struct ChatRowCell: View {
             failure: failure, more: more
         )
         // A group's own picture is the chat's, held in memory only; everyone else's face is a person's.
-        .environment(\.facePictures, (isOwnPicture ? messaging.chatPictures : life.parties.pictures).images)
+        .environment(\.facePictures, (isOwnPicture ? messaging.chatPictures : parties.pictures).images)
     }
 
     private static func isRead(_ act: ChatRowActs.Act) -> Bool { act == .tap(.read) || act == .tap(.unread) }
