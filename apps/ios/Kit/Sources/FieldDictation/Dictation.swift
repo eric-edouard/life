@@ -279,7 +279,7 @@ public final class Dictation {
             (problem, phase) = (nil, .writing)
             writing = Task {
                 let payload: Data = preparedRecoveryAudio() ?? audio
-                await write(payload, current)
+                await write(payload, current, isRetry: true)
             }
         case .notWritten: start()
         case .refused: openSettings()
@@ -287,7 +287,7 @@ public final class Dictation {
         }
     }
 
-    private func write(_ audio: Data, _ current: Int) async {
+    private func write(_ audio: Data, _ current: Int, isRetry: Bool = false) async {
         guard run == current, !Task.isCancelled else { return }
         let words = words
         let localRun: Bool = isLocal
@@ -305,18 +305,18 @@ public final class Dictation {
                 return try await words(audio)
             }
             guard run == current, !Task.isCancelled else { return }
-            land(text, audio: audio, isLocal: localRun)
+            land(text, audio: audio, isLocal: localRun, isRetry: isRetry)
         } catch {
             guard run == current, !Task.isCancelled else { return }
             fail(Problem.forFailure(error, audio: audio, isLocal: localRun))
         }
     }
 
-    func land(_ words: String, audio: Data, isLocal: Bool = false) {
+    func land(_ words: String, audio: Data, isLocal: Bool = false, isRetry: Bool = false) {
         let isComposer: Bool = target == .composer || target == .composerRemote
         guard !isComposer || !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             let minBytes: Int = isLocal ? 16_000 : 2_000
-            if audio.count < minBytes {
+            if !isRetry, audio.count < minBytes, preview.isEmpty {
                 // Accidental quick stop with nothing heard: quietly return to rest instead of alarming.
                 if let recoveryID = activeRecoveryID {
                     recoveryStore?.delete(id: recoveryID)

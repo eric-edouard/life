@@ -5,6 +5,9 @@ import LifeWire
 import Testing
 
 private let kSampleLevel: Float = 0.2
+private let kSubstantiveComposerAudioBytes: Int = 2_000
+private let kQuickStopFillByte: UInt8 = 9
+private let kLocalQuickStopFillByte: UInt8 = 7
 
 @Test func remoteModeConsentIsPairingScopedAndRevokedWhenNarrowedToHostOrApple() throws {
     let suite: String = "PhoneDictationModeRemote.\(UUID().uuidString)"
@@ -58,10 +61,11 @@ private let kSampleLevel: Float = 0.2
     let pcm = Data([10, 20, 30, 40])
     try pcm.write(to: started.pcmURL)
 
-    // Failure keeps audio on disk and offers Try again.
+    // Failure on substantive audio keeps it on disk and offers Try again.
+    let failedAudio = Data(repeating: kQuickStopFillByte, count: kSubstantiveComposerAudioBytes)
     let run = Dictation(
         begin: { _ in
-            DictationRun(level: { kSampleLevel }, recoveryID: entry.id, finish: { Data([9, 9]) })
+            DictationRun(level: { kSampleLevel }, recoveryID: entry.id, finish: { failedAudio })
         },
         words: { _ in "" },
         refused: { false })
@@ -71,7 +75,7 @@ private let kSampleLevel: Float = 0.2
     try await until { run.phase == .listening }
     run.pause()
     try await until { run.phase == .rest }
-    #expect(run.problem == .notWrittenRetry(Data([9, 9])))
+    #expect(run.problem == .notWrittenRetry(failedAudio))
     #expect(store.latestPending(forTarget: "composer")?.id == entry.id)
 
     // Suspend (navigation / routing change) never deletes the recovery file.
@@ -191,4 +195,70 @@ private let kSampleLevel: Float = 0.2
     field.recoveryStore = store
     field.confirmLanded(fieldStarted.recording.id)
     #expect(store.pending(forTarget: "field").isEmpty)
+}
+
+@MainActor @Test func accidentalQuickStopClearsRecoveryEntryWhileExplicitRetryKeepsShortSavedAudio() async throws {
+    let fileManager = FileManager()
+    let dir: URL = fileManager.temporaryDirectory.appending(path: "dictation-quickstop-\(UUID().uuidString)")
+    defer { do { try fileManager.removeItem(at: dir) } catch { /* ignore cleanup error */  } }
+    let store = DictationRecoveryStore(directory: dir)
+    let created = Date.now
+    let pcm = Data([10, 20, 30, 40])
+
+    // Non-local quick stop (< 2_000 bytes) with no preview and empty words returns to rest and deletes recovery.
+    let remoteStarted: (recording: DictationRecoveryStore.PendingRecording, pcmURL: URL) = try store.begin(
+        mode: .pairedHost, target: "composer", pairingScope: "scope", createdAt: created)
+    try pcm.write(to: remoteStarted.pcmURL)
+    let quickRemote = Dictation(
+        begin: { _ in
+            DictationRun(level: { kSampleLevel }, recoveryID: remoteStarted.recording.id, finish: { Data([9, 9]) })
+        },
+        words: { _ in "" },
+        refused: { false })
+    quickRemote.target = .composer
+    quickRemote.recoveryStore = store
+    quickRemote.start()
+    try await until { quickRemote.phase == .listening }
+    quickRemote.pause()
+    try await until { quickRemote.phase == .rest }
+    #expect(quickRemote.problem == nil && quickRemote.landed == nil)
+    #expect(store.latestPending(forTarget: "composer") == nil)
+
+    // Local quick stop (< 16_000 bytes) with empty words returns to rest and deletes recovery.
+    let localStarted: (recording: DictationRecoveryStore.PendingRecording, pcmURL: URL) = try store.begin(
+        mode: .appleOnDevice, target: "composer", pairingScope: nil, createdAt: created)
+    try pcm.write(to: localStarted.pcmURL)
+    let shortLocalAudio = Data(repeating: kLocalQuickStopFillByte, count: kSubstantiveComposerAudioBytes)
+    let quickLocal = Dictation(
+        begin: { _ in
+            DictationRun(level: { kSampleLevel }, recoveryID: localStarted.recording.id, finish: { shortLocalAudio })
+        },
+        words: { _ in "" },
+        refused: { false })
+    quickLocal.target = .composer
+    quickLocal.isLocal = true
+    quickLocal.recoveryStore = store
+    quickLocal.start()
+    try await until { quickLocal.phase == .listening }
+    quickLocal.pause()
+    try await until { quickLocal.phase == .rest }
+    #expect(quickLocal.problem == nil && quickLocal.landed == nil)
+    #expect(store.latestPending(forTarget: "composer") == nil)
+
+    // Explicit retry of short saved audio with empty words preserves audio instead of silently discarding it.
+    let retryStarted: (recording: DictationRecoveryStore.PendingRecording, pcmURL: URL) = try store.begin(
+        mode: .pairedHost, target: "composer", pairingScope: "scope", createdAt: created)
+    try pcm.write(to: retryStarted.pcmURL)
+    let shortAudio = Data([5, 6])
+    let retried = Dictation(
+        begin: { _ in throw Dictation.StartFailure.notStarted },
+        words: { _ in " " },
+        refused: { false })
+    retried.target = .composer
+    retried.recoveryStore = store
+    retried.restorePendingRecovery(id: retryStarted.recording.id, pcm: shortAudio)
+    retried.fix { /* no-op */  }
+    try await until { retried.phase == .rest }
+    #expect(retried.problem == .notWrittenRetry(shortAudio))
+    #expect(store.latestPending(forTarget: "composer")?.id == retryStarted.recording.id)
 }
