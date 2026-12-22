@@ -41,7 +41,7 @@ import {
 import { claimStandingWorkerForMatter } from "../store/agent-session-writes";
 
 /** The request events, each with its row in the wake policy: one without a row fails as this file loads, never at a poll. */
-const REQUEST_WAKES = OWNER_REQUEST_EVENTS.map((name): WakeEventName => {
+const REQUEST_WAKES = OWNER_REQUEST_EVENTS.map((name) => {
   if (!isWakeEventName(name)) {
     throw new Error(`${name} has no row in the wake policy`);
   }
@@ -129,10 +129,19 @@ const canClaimForCard = (
 export function pollAnswers(agentService: AgentService) {
   const { db } = agentService;
   const all = agentQuestionsNow();
-  const reads = REQUEST_WAKES.map((name) => ({
-    name,
-    read: pollOwnerRequests(name, readCursor(db, name), AGENT_SERVICE_ID, all),
-  }));
+  const reads = REQUEST_WAKES.map(
+    (
+      name: WakeEventName
+    ): { name: WakeEventName; read: ReturnType<typeof pollOwnerRequests> } => ({
+      name,
+      read: pollOwnerRequests(
+        name,
+        readCursor(db, name),
+        AGENT_SERVICE_ID,
+        all
+      ),
+    })
+  );
   // Read after the polls, so every request they return is known.
   // Every answer poll uses the same snapshot, including this ownership lookup.
   const cards = new Map(all.map((d) => [d.id, d]));
