@@ -402,7 +402,6 @@ extension Setup {
             if started.code == 0 {
                 needsAICommand = false
                 if command.first == "init" {
-                    confirmedIdentity = nil
                     host.defaults.removeObject(forKey: Self.keptNeverSleep)
                 }
             }
@@ -430,6 +429,9 @@ extension Setup {
             }
             await supervisor.restart()
             await refresh()
+            if supervisor.info?.started == true {
+                confirmedIdentity = nil
+            }
         }
         while flow.at < flow.lines.count {
             if Task.isCancelled {

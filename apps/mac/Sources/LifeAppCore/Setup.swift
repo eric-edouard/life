@@ -546,7 +546,7 @@ public final class Setup {
     public var step: SetupStep {
         let candidate = SetupStep.shown(
             reached: current, firstRun: catalog.map(SetupStep.firstRun) ?? [], explicit: explicit, live: live)
-        if supervisor.info?.started != true, candidate == .ai, !hasMatchingIdentityConfirmation {
+        if supervisor.info?.started != true, candidate == .ai, !isAIRunning, !hasMatchingIdentityConfirmation {
             return .you
         }
         return candidate

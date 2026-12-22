@@ -1155,6 +1155,7 @@ internal func wp1IdentityConfirmationAndSuggestedEmail() async throws {
     let setup: Setup = replay.setup()
     defer { replay.supervisor.stop(); setup.pause() }
     await setup.start()
+    setup.pause()
     // Discovered iCloud address stays in suggestedEmail; never silently populates hidden email field.
     #expect(setup.suggestedEmail == "hidden-icloud@example.test")
     #expect(setup.email.isEmpty)
@@ -1179,6 +1180,32 @@ internal func wp1IdentityConfirmationAndSuggestedEmail() async throws {
     let cmdWithEmail: [String] = try #require(setup.aiCommand)
     #expect(cmdWithEmail.contains("--email") && cmdWithEmail.contains("hidden-icloud@example.test"))
     #expect(cmdWithEmail.contains("--never-sleep") && cmdWithEmail.contains("false"))
+
+    // Holding the post-init power grant open must keep `.ai` visible (never flash back to `.you`).
+    let grantReplay: Replay = try Replay(started: false, paired: false, fullDiskAccess: true)
+    let startedInfo: Info = try answer(started: true, paired: false, wanted: [])
+    let (grantGate, releaseGrant) = AsyncStream<Void>.makeStream()
+    var enteredGrant = false
+    grantReplay.holdRun = { args in
+        if args == ["settings", "never-sleep", "grant"] {
+            enteredGrant = true
+            for await _ in grantGate { break }
+            grantReplay.info = startedInfo
+        }
+    }
+    grantReplay.replies["settings never-sleep grant"] = (0, #"{"granted":true}"#, "")
+    let grantSetup: Setup = grantReplay.setup()
+    defer { releaseGrant.finish(); grantReplay.supervisor.stop(); grantSetup.pause() }
+    await grantSetup.refresh()
+    grantSetup.begin()
+    grantSetup.name = "Sample Person"
+    grantSetup.confirmYou()
+    let pickTask: Task<Void, Never> = Task { await grantSetup.pick(.claude) }
+    try await eventually { enteredGrant }
+    #expect(grantSetup.step == .ai)
+    releaseGrant.finish()
+    await pickTask.value
+    #expect(grantSetup.confirmedIdentity == nil)
 }
 
 @MainActor
