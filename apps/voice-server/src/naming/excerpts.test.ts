@@ -642,6 +642,7 @@ test("short 1.28 s wake turn is sampled via hey_life_wake, but an adjacent 1.28 
   const turns = [turn("speaker_0", 0.3, 1.58), turn("speaker_1", 1.8, 3.08)];
   const wakeJob = job(turns);
   const row = jobRow(wakeJob);
+  if (row.sourceId === null) throw new Error("missing sourceId");
   const segStart = row.map?.segments[0]?.[0] ?? 0;
   env.db
     .insert(heyLifeWake)

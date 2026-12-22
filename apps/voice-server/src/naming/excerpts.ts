@@ -54,11 +54,11 @@ const EXCERPTS = {
   // cut to its first `maxSeconds`.
   maxPerJob: 200,
   maxSeconds: 30,
-  // A short solo wake turn (e.g. "life can you hear me", 1.28 s) may clip below the general 1.5 s floor;
-  // allow 1.0 s strictly for the turn whose capture span overlaps a recorded `hey_life_wake`.
-  wakeMinTurnSeconds: 1.0,
-  wakeOverlapLeadMs: 1500,
 } as const;
+
+// A short solo wake turn (e.g. "life can you hear me", 1.28 s) may clip below the general 1.5 s floor;
+// allow 1 s strictly for the turn whose capture span overlaps a recorded `hey_life_wake`.
+const WAKE_EXCERPT = { minTurnSeconds: 1, overlapLeadMs: 1500 } as const;
 
 const captureMsOf = (map: JobMap, offsetSec: number): number | null => {
   const offsetMs = offsetSec * 1000;
@@ -82,18 +82,18 @@ const captureMsOf = (map: JobMap, offsetSec: number): number | null => {
  */
 export function wakeTurnIndexes(
   db: Db,
-  sourceId: string,
+  sourceId: string | null,
   map: JobMap | null,
   parsed: ParsedTranscript
 ): Set<number> {
   const matched = new Set<number>();
-  if (!map) return matched;
+  if (sourceId === null || map === null) return matched;
   const range = captureRange(map);
   if (!range) return matched;
   const wakes = readWakeStartsInRange(
     db,
     sourceId,
-    range.start - EXCERPTS.wakeOverlapLeadMs,
+    range.start - WAKE_EXCERPT.overlapLeadMs,
     range.end
   );
   if (wakes.length === 0) return matched;
@@ -119,7 +119,7 @@ export function wakeTurnIndexes(
         b.startMs !== null &&
         b.endMs !== null &&
         b.startMs > wakeMs &&
-        b.startMs - wakeMs <= EXCERPTS.wakeOverlapLeadMs
+        b.startMs - wakeMs <= WAKE_EXCERPT.overlapLeadMs
     );
     if (clippedOnset) {
       matched.add(clippedOnset.index);
@@ -134,7 +134,7 @@ function wantedTurns(
   db: Db,
   jobId: string,
   parsed: ParsedTranscript,
-  wakeTurns: Set<number> = new Set()
+  wakeTurns = new Set<number>()
 ) {
   const sampled = sampledTurnIndexes(db, jobId);
   const assignments = readJobAssignments(db, [jobId]);
@@ -142,7 +142,7 @@ function wantedTurns(
     .flatMap((turn, index) => {
       const assignment = speakerOf(assignments, turn.speakerId, index);
       const minSeconds = wakeTurns.has(index)
-        ? EXCERPTS.wakeMinTurnSeconds
+        ? WAKE_EXCERPT.minTurnSeconds
         : RECOGNITION.minTurnSeconds;
       const range = sampleRange(parsed, index, minSeconds);
       return turn.speakerId !== null &&
