@@ -1,5 +1,6 @@
 import Glance
 import LifeNavigation
+import LifeThreadState
 import LifeUI
 import SwiftUI
 
@@ -17,6 +18,7 @@ private struct ConnectionToast: ViewModifier {
     }
 
     @Environment(LifeStore.self) private var life
+    @Environment(ThreadRequests.self) private var cards
     @Environment(Toasts.self) private var toasts
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     /// The pairing the toast said was out of reach, until "Back" was said too. Kept through the moment Life answers
@@ -27,12 +29,12 @@ private struct ConnectionToast: ViewModifier {
         content
             .onChange(of: life.isOutOfReach, initial: true) { _, isOut in
                 guard isOut else { return }
-                outOfReachPairing = life.cards.pairing
+                outOfReachPairing = cards.pairing
                 // A count from an earlier time back never stands for this one.
-                life.cards.caughtUp = nil
+                cards.caughtUp = nil
             }
             // Another Life, or none: nothing said of the last one stays, nor that he put it away.
-            .onChange(of: life.cards.pairing) { _, pairing in
+            .onChange(of: cards.pairing) { _, pairing in
                 outOfReachPairing = life.isOutOfReach ? pairing : nil
                 toasts.withdraw(.connection)
                 say(posted)
@@ -42,7 +44,7 @@ private struct ConnectionToast: ViewModifier {
             .onChange(of: toasts.stack.holds(.connection)) {
                 guard !toasts.stack.holds(.connection), isBackShown else { return }
                 outOfReachPairing = nil
-                life.cards.caughtUp = nil
+                cards.caughtUp = nil
             }
             .onDisappear { toasts.withdraw(.connection) }
     }
@@ -69,12 +71,12 @@ private struct ConnectionToast: ViewModifier {
     /// Back in reach, said once his waiting answers have gone (their count, `caughtUp`, comes after the flush that
     /// follows reach), or at once when none waited.
     private var isBackShown: Bool {
-        !life.isOutOfReach && outOfReachPairing == life.cards.pairing
-            && (life.cards.caughtUp != nil || life.cards.queued.entries.isEmpty)
+        !life.isOutOfReach && outOfReachPairing == cards.pairing
+            && (cards.caughtUp != nil || cards.queued.entries.isEmpty)
     }
 
     private var back: Toast {
-        let caughtUp = life.cards.caughtUp
+        let caughtUp = cards.caughtUp
         let hasSent = caughtUp.map { $0.sent > 0 } ?? true
         return Toast(
             mark: .tick, isDone: true, title: hasSent ? "Back online" : "Back",
@@ -86,7 +88,7 @@ private struct ConnectionToast: ViewModifier {
     /// nothing goes out in his name, how many of his answers wait, and that nothing is lost (SHARED-RULES §5, 18 Dec).
     private func more(_ notice: OutOfReachNotice) -> String {
         if door?.selectedTab == .messaging { return notice.messagingWords }
-        let waiting = life.cards.queued.entries.count
+        let waiting = cards.queued.entries.count
         let answers = waiting == 1 ? "1 answer waits" : "\(waiting) answers wait"
         let lines: [String?] = [
             UICopy.offlineNoSend,
@@ -118,6 +120,7 @@ private struct SpokenListeningToast: ViewModifier {
     }
 
     @Environment(LifeStore.self) private var life
+    @Environment(ThreadRequests.self) private var cards
     @Environment(Toasts.self) private var toasts
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.openURL) private var openURL
@@ -148,7 +151,7 @@ private struct SpokenListeningToast: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onChange(of: life.cards.pairing) { toasts.withdraw(.spokenListening) }
+            .onChange(of: cards.pairing) { toasts.withdraw(.spokenListening) }
             .onChange(of: status, initial: true) { _, next in sync(next) }
             .onDisappear { toasts.withdraw(.spokenListening) }
     }

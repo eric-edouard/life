@@ -1,3 +1,4 @@
+import LifeThreadState
 import LifeWire
 import LifeUI
 import SwiftUI
@@ -16,6 +17,7 @@ struct AskHeader: View {
     var ended: RequestThreadItem.Ended?
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(LifeStore.self) private var life
+    @Environment(ThreadRequests.self) private var cards
     @State private var zoomScope = UUID()
 
     var body: some View {
@@ -31,7 +33,7 @@ struct AskHeader: View {
                                 matterId: matterId, title: matterName,
                                 origin: life.pairedOrigin?.absoluteString,
                                 client: life.pairedClientID,
-                                pairing: life.cards.pairing)),
+                                pairing: cards.pairing)),
                         zoomFrom: zoomID(zoomScope))
                 }
                 .pageZoomSource(zoomID(zoomScope))

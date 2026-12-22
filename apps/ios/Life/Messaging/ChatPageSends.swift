@@ -1,4 +1,5 @@
 import LifeMessaging
+import LifeThreadState
 import LifeWire
 import LifeUI
 import SwiftUI
@@ -14,6 +15,7 @@ struct ChatPageSends: View {
     let target: ChatPageTarget
     let chat: ChatPageChat
     @Environment(LifeStore.self) private var life
+    @Environment(ThreadRequests.self) private var cards
     private var page: ChatPageStore { life.messaging.page(target) }
     private var sends: ChatSends { life.messaging.sends(target) }
 
@@ -49,14 +51,14 @@ struct ChatPageSends: View {
         let shown: [ShownDraft] =
             active.map { ($0.draft, $0) }
             + page.drafts.filter { !sending.contains($0.requestForOwner) }.map { ($0, nil) }
-        let edit = life.cards.draftEdit(in: target)
+        let edit = cards.draftEdit(in: target)
         let editing: String? = edit?.isByHand == true ? edit?.ref : nil
         return shown.filter { $0.draft.requestForOwner != editing }
     }
 
     /// The draft he is saying what to change in the field ("Change something…"): shown, its answers off meanwhile.
     private var changing: String? {
-        guard let edit = life.cards.draftEdit(in: target), !edit.isByHand else { return nil }
+        guard let edit = cards.draftEdit(in: target), !edit.isByHand else { return nil }
         return edit.ref
     }
 

@@ -1,4 +1,5 @@
 import LifeMessaging
+import LifeThreadState
 import LifeWire
 import LifeUI
 import SwiftUI
@@ -23,6 +24,7 @@ struct DraftCard: View {
     var answered: ((String) -> Void)?
 
     @Environment(LifeStore.self) private var life
+    @Environment(ThreadRequests.self) private var cards
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     /// iPhone Duo open landscape: the chat it goes into is the left pane's (`DuoDraftContext`); here only what goes.
     @Environment(\.isDuoSplitPane) private var isDuoSplitPane
@@ -69,7 +71,7 @@ struct DraftCard: View {
     }
     /// His "Change something…" or quick edit and where it stands: on its way (here, or from Ask Life's field), then Life's.
     private var change: RequestForOwner.DraftChange? {
-        let sent: String? = sends?.revising[card.ref] ?? life.cards.sentChange(card.ref)
+        let sent: String? = sends?.revising[card.ref] ?? cards.sentChange(card.ref)
         return card.change(sent: sent)
     }
     private var actionRef: String { card.active?.activeRef ?? card.ref }
@@ -81,7 +83,7 @@ struct DraftCard: View {
         return card.active == nil && (card.isRedrafting || isRedoing || sends?.redrafting.contains(card.ref) == true)
     }
     /// His answer out of reach waits for Life (never a send): the card says so, with Cancel.
-    private var isQueued: Bool { card.active == nil && life.cards.isQueued(card.ref) }
+    private var isQueued: Bool { card.active == nil && cards.isQueued(card.ref) }
     private var barState: DraftBarState {
         if isQueued { return .done }
         if card.active != nil { return DraftDelivery(action) == .sent ? .done : .sending }
@@ -113,10 +115,10 @@ struct DraftCard: View {
                 // Once the flush is sending it, Cancel goes (it could only race the send), as on the card page.
                 QueuedAnswerView(
                     chosenLabel: queuedLabel,
-                    isSending: life.cards.isSendingQueued(card.ref, isAnswerRunning: action.isRunning),
+                    isSending: cards.isSendingQueued(card.ref, isAnswerRunning: action.isRunning),
                     cancelID: AID.askCancelQueued(card.ref),
                     cancel: {
-                        guard !life.cards.isSavingQueued(card.ref) else { return }
+                        guard !cards.isSavingQueued(card.ref) else { return }
                         tapped = nil
                         Motion.animate { life.cancelQueued(card.ref) }
                     }
@@ -160,7 +162,7 @@ struct DraftCard: View {
             pick: { pick($0) }, later: { later() }, change: change, quickEdit: { quickEdit($0) },
             openChat: openChat, openCard: opensCard,
             // Only his edit open here: one left in a chat never dims this card's Send on its card or matter page.
-            isEditing: life.cards.isEditingDraft(card.ref, in: context == .chat ? card.chatTarget : nil))
+            isEditing: cards.isEditingDraft(card.ref, in: context == .chat ? card.chatTarget : nil))
     }
 
     /// The draft he sent from this chat page, standing in for its messages: its provenance stays, each bubble from
@@ -226,7 +228,7 @@ struct DraftCard: View {
 
     /// What waits for Life, in his words: Later, or the option he picked.
     private var queuedLabel: String? {
-        guard let entry = life.cards.queued.entry(for: card.ref) else { return nil }
+        guard let entry = cards.queued.entry(for: card.ref) else { return nil }
         if entry.request.options == [OwnerRequestNotification.later] { return UICopy.later }
         return entry.request.options.first.flatMap { id in card.options.first { $0.id == id }?.label }
     }
@@ -300,7 +302,7 @@ struct DraftCard: View {
     private func beginEdit() {
         guard let words = card.draft?.bubbleWords else { return }
         tapped = nil
-        life.cards.beginDraftEdit(
+        cards.beginDraftEdit(
             .init(
                 ref: card.ref, title: card.title, matter: card.matter, kind: .byHand(original: words),
                 cardVersion: card.cardVersion),
@@ -312,7 +314,7 @@ struct DraftCard: View {
     private func beginChange() {
         tapped = nil
         let isChat: Bool = context == .chat
-        life.cards.beginDraftEdit(
+        cards.beginDraftEdit(
             .init(
                 ref: card.ref, title: card.title, matter: card.matter, kind: .byWords,
                 cardVersion: card.cardVersion),
