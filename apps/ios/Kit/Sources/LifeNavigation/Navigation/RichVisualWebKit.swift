@@ -432,7 +432,7 @@
     /// Persisted bounded LRU store of measured visual heights keyed by `(digest, widthBucket, dynamicType)`.
     /// Stores only truncated SHA-256 hashes and numeric heights in `Caches/` (never HTML or PII), enabling
     /// deterministic frame-1 heights across scroll recycling, app relaunches, and iPhone Duo posture changes.
-    @MainActor
+    @preconcurrency @MainActor
     public final class RichVisualHeightStore {
         public struct Entry: Codable, Equatable, Sendable {
             public let key: String

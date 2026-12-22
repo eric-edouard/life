@@ -624,7 +624,7 @@ public final class LifeThread {
     }
 
     private func entry(of w: ThreadWireEntry) -> ThreadEntry {
-        return ThreadEntry(
+        ThreadEntry(
             id: stableRowID(for: w.id), at: w.at,
             timeZone: w.timeZone, words: w.words ?? "", spoken: w.spoken, files: w.files, key: "",
             phase: w.error != nil ? .failed : w.answer == nil ? .sending : .answered,

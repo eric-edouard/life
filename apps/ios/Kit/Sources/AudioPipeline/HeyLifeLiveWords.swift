@@ -443,6 +443,7 @@ public final class HeyLifeLiveWords: Sendable {
     /// captured audio bounds, or nil (reporting the single winning local skip reason to `onSkip` when provided): not
     /// his, nothing kept, disabled/reset/re-armed while waiting, quiet/dictation active or stripped in the middle/tail,
     /// or no verdict within `within` (dropped even while the mux or request is still busy).
+    @preconcurrency
     public func verifiedWords(
         ask: UUID, within: Duration, onSkip: (@Sendable (String) -> Void)? = nil, verify: @escaping Verify
     ) async -> VerifiedWords? {
