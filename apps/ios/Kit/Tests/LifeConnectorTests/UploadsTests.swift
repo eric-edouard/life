@@ -137,6 +137,24 @@ private func isOnDisk(_ upload: Upload) -> Bool {
         await bench.until { upload.failure != nil }
     }
 
+    /// The others go on in the time iOS gives, until one is cut.
+    @Test func theRestGoOnWhileHeIsAwayUntilOneIsCut() async throws {
+        let all = try (0..<5).map { _ in try bench.upload() }
+        await bench.until { bench.tries.count == 3 }
+        bench.uploads.left()
+        bench.lands(all[0])
+        await bench.until { bench.tries[all[3].id] == 1 }
+        #expect(bench.awake == 1)
+        bench.fails(all[3], .streamDropped)
+        bench.lands(all[1])
+        await bench.until { all[1].sent != nil }
+        #expect(bench.tries[all[4].id] == nil && bench.tries[all[3].id] == 1)
+        bench.uploads.cameBack()
+        await bench.until { bench.tries[all[3].id] == 2 }
+        #expect(bench.awake == 0 && bench.failures.isEmpty)
+        bench.uploads.startOver()
+    }
+
     /// A refusal is the Mac's own answer, whether he left or not.
     @Test func aRefusalWhileHeIsAwayIsSaid() async throws {
         let upload = try bench.upload()

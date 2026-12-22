@@ -63,6 +63,8 @@ import Synchronization
     private var waiting: [Upload] = []
     private var going: [Upload] = []
     private var isAway = false
+    /// One was cut while he is away: the way is gone, so nothing starts until he is back.
+    private var isPaused = false
     /// Ends iOS's background time, while it runs.
     private var endAwake: (() -> Void)?
     private let stayAwake: () -> () -> Void
@@ -121,20 +123,18 @@ import Synchronization
     /// He left the app: what goes has iOS's short time to end.
     public func left() {
         isAway = true
-        guard !going.isEmpty else { return }
         for upload in going { upload.isCutByLeaving = true }
-        if endAwake == nil { endAwake = stayAwake() }
+        goOn()
     }
 
     /// He is back: what leaving cut goes again.
     public func cameBack() {
-        isAway = false
+        (isAway, isPaused) = (false, false)
         goOn()
     }
 
     private func goOn() {
-        // Away, only what already goes: nothing new starts that iOS would cut.
-        while !isAway, going.count < Self.atOnce, !waiting.isEmpty {
+        while !isPaused, going.count < Self.atOnce, !waiting.isEmpty {
             let upload = waiting.removeFirst()
             going.append(upload)
             go(upload)
@@ -142,12 +142,14 @@ import Synchronization
         if going.isEmpty || !isAway {
             endAwake?()
             endAwake = nil
+        } else if endAwake == nil {
+            endAwake = stayAwake()
         }
     }
 
     private func go(_ upload: Upload) {
         guard let file = upload.file, let plan = upload.plan else { return }
-        (upload.share, upload.isCutByLeaving) = (0, false)
+        (upload.share, upload.isCutByLeaving) = (0, isAway)
         upload.tries += 1
         let attempt = upload.tries
         let total = Double(max(upload.byteCount, 1))
@@ -188,6 +190,7 @@ import Synchronization
         case .failure(let error)
         where upload.isCutByLeaving && (error.isTransient || error == .offline || error == .timedOut):
             upload.share = 0
+            isPaused = isAway
             waiting.insert(upload, at: 0)
         case .failure(let error):
             upload.failure = error.reason
