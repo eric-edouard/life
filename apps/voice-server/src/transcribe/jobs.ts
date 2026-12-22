@@ -66,7 +66,7 @@ import {
   effectiveTranscriber,
   maiDisallowed,
   remoteDictationDisallowed,
-  speechServiceSet,
+  isSpeechServiceTranscribing,
   transcribeBlock,
   wakeClipDisallowed,
 } from "./speech-service";
@@ -645,7 +645,7 @@ export function jobWorker(
     }
     return transcriberNow(config) === "mai"
       ? maiDisallowed(config, "mai") === null
-      : speechServiceSet(config);
+      : isSpeechServiceTranscribing(config);
   };
 
   // Release legacy unsent credit-wait jobs only when cloud operation is explicitly authorized.

@@ -108,6 +108,14 @@ export const speechServiceSet = (
   config.IDENTITY_SECRET !== undefined &&
   config.IDENTITY_SECRET !== "";
 
+/** The speech service also hears words. One that only recognizes voices refuses `/transcribe` and `/dictate`. */
+export const isSpeechServiceTranscribing = (
+  config: IdentityConfig
+): config is IdentityConfig & {
+  IDENTITY_SECRET: string;
+  IDENTITY_URL: string;
+} => speechServiceSet(config) && config.IDENTITY_TRANSCRIPTION !== "off";
+
 const isCloudChoice = (mode: string): mode is "hybrid" | "mai" =>
   mode === "hybrid" || mode === "mai";
 
@@ -388,7 +396,7 @@ export async function transcribeBlock(
 }
 
 export const isLocalSpeechService = (config: IdentityConfig): boolean =>
-  speechServiceSet(config) &&
+  isSpeechServiceTranscribing(config) &&
   ["127.0.0.1", "localhost", "[::1]"].includes(
     new URL(config.IDENTITY_URL).hostname
   );

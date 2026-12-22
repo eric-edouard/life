@@ -18,7 +18,7 @@ import type { Heard, MaiUse, Unanswered } from "./speech-service";
 import {
   effectiveTranscriber,
   maiDisallowed,
-  speechServiceSet,
+  isSpeechServiceTranscribing,
   transcribeBlock,
 } from "./speech-service";
 
@@ -59,7 +59,7 @@ export async function hearFirst(
       transcript: null,
     };
   }
-  if (!speechServiceSet(config)) {
+  if (!isSpeechServiceTranscribing(config)) {
     return {
       error: "identity_unavailable",
       message: "Local speech is unavailable",

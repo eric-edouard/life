@@ -19,6 +19,7 @@ export {
   type Embedding,
   embedRanges,
   type Heard,
+  isSpeechServiceTranscribing,
   speechServiceSet,
   transcribeBlock,
   type Unanswered,
