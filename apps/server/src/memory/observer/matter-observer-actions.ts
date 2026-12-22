@@ -682,7 +682,13 @@ export function buildObserverAction(
     watch: watchNow,
   });
   const drafts = buildMutateDrafts(
-    { ...a, nextLook: valid.nextLook },
+    {
+      ...a,
+      nextLook: valid.nextLook,
+      // Only a look at the matter itself (no arrivals) may judge it optional: a new message never lifts its protection.
+      ...(ctx.items.length > 0 &&
+        a.followedFor === "none" && { followedFor: undefined }),
+    },
     existing,
     matterId,
     primary,

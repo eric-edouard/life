@@ -11,6 +11,7 @@ import type { StageFixture } from "./prompt-versions";
 import {
   casePasses,
   bootstrapFabricatedPromptDir,
+  evaluateNamedCases,
   evaluateStage,
   jsonDigest,
   planStageCalls,
@@ -535,6 +536,29 @@ test("the actual case runner's injected replay cannot emit an accepted live rece
   expect(receipt.mode).toBe("replay");
   expect(receipt.realCalls).toBe(0);
   expect(receipt.outcomes.every((outcome) => outcome.passed)).toBe(true);
+});
+
+test("named-cases-run-to-the-end: each asked case is reported, one failing stops no other, an unknown one runs none", async () => {
+  writeFileSync(join(OWNER_DATA_DIR, "fabricated-prompt-cases.json"), "{}");
+  const stage = "memory-matter-observer";
+  const asked: string[] = [];
+  const answer = (_input: unknown, _system: string, id: string) => {
+    asked.push(id);
+    return Promise.resolve({ actions: [] });
+  };
+  const results = await evaluateNamedCases(
+    stage,
+    ["request-serves-open-matter", "promo-owes-nothing"],
+    answer
+  );
+  expect(results[0]?.problem).toContain(
+    "failed case: request-serves-open-matter"
+  );
+  expect(results[1]).toEqual({ id: "promo-owes-nothing" });
+  await expect(
+    evaluateNamedCases(stage, ["promo-owes-nothing", "no-such"], answer)
+  ).rejects.toThrow("no case no-such");
+  expect(asked).toHaveLength(2);
 });
 
 test("receipt writer neutralizes machine paths and validator rejects receipts carrying them", async () => {

@@ -678,6 +678,7 @@ test("every model call is made in a known file, and every memory call goes throu
     "apps/server/src/memory/runs/run.ts",
     "apps/server/src/memory/runs/tally.ts",
     "apps/server/src/models/describer.ts",
+    "scripts/evals/compare-observer-prompts.ts",
     "scripts/evals/prompt-versions.ts",
   ]);
   expect(

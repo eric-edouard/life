@@ -34,7 +34,6 @@ import {
 } from "../../todo-list/backend";
 import { Change, UnconfirmedAdd } from "../../todo-list/contract";
 import {
-  isOpenTodoItem,
   isTickOrRemoval,
   openTodoItemsOf,
   todoItemsOf,
@@ -239,7 +238,8 @@ export async function attempt(
 
 /**
  * The items ledger lines `lines` (just written) left closed, their matters' steps ended in the log by code the same
- * minute (`endStepsOnRecords`): dropped when removed without being ticked. A failure is logged, never thrown: the
+ * minute (`endStepsOnRecords`): dropped when removed without being ticked. An item only `lost` (purged, or moved to a
+ * shared list) ends nothing: that is no act of his. A failure is logged, never thrown: the
  * ledger line stands; fold-close closes the matter once its last actionable step ends.
  */
 export function endStepsOfTodoLines(lines: readonly LedgerEntry[]) {
@@ -248,7 +248,7 @@ export function endStepsOfTodoLines(lines: readonly LedgerEntry[]) {
     endStepsOnRecords(
       lines.flatMap((l) => {
         const it = items.get(l.target);
-        return it && !isOpenTodoItem(it)
+        return it && Boolean(it.fields.completed ?? it.fields.deleted)
           ? [
               {
                 at: it.closedAt ?? l.at,
