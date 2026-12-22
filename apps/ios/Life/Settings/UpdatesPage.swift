@@ -270,7 +270,7 @@ struct UpdatesPage: View {
             if status.reason == "permission" {
                 return status.platform == .windows
                     ? "Open Life from the Windows system tray and approve the update."
-                    : "Open Life in your Mac’s menu bar and approve the update."
+                    : "Open Life from the menu bar on your computer and approve the update."
             }
             switch status.dataState {
             case "restored", "untouched", "verified":
@@ -310,7 +310,7 @@ struct UpdatesPage: View {
             if updates.status?.phase == .desktop {
                 return updates.status?.platform == .windows
                     ? "Open Life from the Windows system tray to install this update."
-                    : "Open Life in your Mac’s menu bar to install this update."
+                    : "Open Life from the menu bar on your computer to install this update."
             }
             return "Life will restart briefly. You can leave this screen."
         case .checking:
@@ -377,7 +377,7 @@ struct UpdatesPage: View {
     private var versionMetadataSection: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             if let version = updates.lastVersion {
-                Text("\(device) version \(version)")
+                Text("\(updates.status?.platform == .windows ? "PC" : "Computer") version \(version)")
                     .font(.line)
                     .foregroundStyle(Palette.muted)
             }
@@ -436,7 +436,9 @@ struct UpdatesPage: View {
                         .disabled(isPhoneOffline)
                 } else if updates.canChoose, let status = updates.status {
                     let buttonTitle =
-                        updates.coordination == .computerOnly ? "Update" : "Update \(device)"
+                        updates.coordination == .computerOnly
+                        ? "Update"
+                        : (updates.status?.platform == .windows ? "Update PC" : "Update your computer")
                     ActionPill(title: buttonTitle) {
                         Task { await updates.choose(.update, status: status, for: paired, exchange: exchange) }
                     }

@@ -128,7 +128,7 @@ public final class HostUpdates {
         }
         return attempt?.lastProgress
     }
-    public var deviceLabel: String { status?.platform == .windows ? "PC" : "Mac" }
+    public var deviceLabel: String { status?.platform == .windows ? "PC" : "computer" }
     public var handoffOpenedAt: Date? { handoff?.openedAt }
     public var handoffExpectedBuild: String? { handoff?.expectedBuild }
 
