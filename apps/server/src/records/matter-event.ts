@@ -242,6 +242,8 @@ const MatterEventKinds = z.discriminatedUnion("kind", [
     .object({
       ...head,
       areas: z.array(slug).optional(),
+      /** The ending, when what happened changed it; absent on lines before 23 Dec 2026, which kept their opening's. */
+      goal: GoalText.optional(),
       kind: z.literal("revised"),
       nextStep: NextStep.optional(),
       refs: z.array(RawRef).max(6).default([]),

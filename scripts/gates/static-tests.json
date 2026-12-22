@@ -35,6 +35,7 @@
   "./scripts/gates/sqlite-assertions.test.ts",
   "./scripts/gates/shared-helpers.test.ts",
   "./scripts/gates/layer-homes.test.ts",
+  "./scripts/gates/folder-pages.test.ts",
   "./scripts/gates/behaviour-baseline.test.ts",
   "./scripts/gates/exemptions.test.ts",
   "./scripts/gates/script-folders.test.ts",

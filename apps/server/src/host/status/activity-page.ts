@@ -2,6 +2,7 @@ import { setImmediate } from "node:timers/promises";
 
 import { z } from "zod";
 
+import { LAYERS } from "../../core/life-processes";
 import { LOG_DIR } from "../../core/log";
 import { shownRecipientOf } from "../../memory/asks/draft";
 import { deletionsNow } from "../../memory/corrections/corrections";
@@ -16,7 +17,7 @@ import type { ActivityPage, ActivityWords } from "../../wire/overview";
 import { isWindowsHost } from "../platform/host-platform-os";
 import type { ActivityNames, CardNames, Line } from "./activity-words";
 import { cardIdOf, sweepWordsOf, wordsOfLine } from "./activity-words";
-import { ActivityQuery, LAYERS, readActivityEvents } from "./host-activity";
+import { ActivityQuery, readActivityEvents } from "./host-activity";
 import { withoutDetails } from "./overview-words";
 
 // Activity in plain words, a page at a time (`GET /status/overview/activity`): the log's lines and what Life did on his

@@ -200,7 +200,7 @@ conversation, people and voice-naming screens are cut and come back as Life's sc
 **A new server field or route.**
 
 1. Add it to the route file for its domain in `apps/voice-server/src/routes/`, with its Zod schema (`.openapi("Name")`),
-   and the logic in the matching `src/<domain>.ts`, tested beside it in `<domain>.test.ts`.
+   and the logic in its folder ([which one](../../apps/voice-server/src/README.md)), tested beside it.
 2. A table change goes in `packages/voice-db/src/schema`; generate the migration with
    `bun run --cwd packages/voice-db db:generate` and commit it.
 3. Run `bun run --cwd apps/voice-server openapi`. The gate fails if `openapi.json` is stale.
