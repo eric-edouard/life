@@ -23,7 +23,8 @@ from his phone on a public release (#4669), then follow main again.
 - **D1 Two lanes, one script.** `tick` stays the computer lane (mac, push relay, web relay, crash watch), with today's
   LaunchAgent, `lock`, `main.seen`, `due.since` and `waiting`, so the installed plist stays valid. `tick phone` is the
   phone lane: a second LaunchAgent, `phone.lock`, `phone.waiting`. It keeps the 15 min spacing and #4709's offline
-  guard, and needs no rest clock. Each lane's `pgrep` guard names only its own kind of build.
+  guard, and needs no rest clock. Each lane's `pgrep` guard names only its own kind of build, and
+  matches the program itself, not an agent's shell that merely mentions the path (it cost a tick on 22 Dec, 22:48).
 - **D2 Life.app builds in their own `heavy.sh` lane, `mac`.** Today `app.ts` and the phone build share the `release`
   lane, which the phone holds for its whole run, so lanes alone would change nothing. `mac` pauses new default jobs as
   `release` does. It can overlap a phone compile that fell back to this Mac: most builds take 10 to 100 s, and each
