@@ -137,12 +137,8 @@ const isFailure = (line: Line) => line.level === "error";
 /** One raw line as an event reads it: its instant and kind, then its own fields. None when it does not parse. */
 const lineOf = (raw: string): Line | undefined => {
   try {
-    const {
-      category: _c,
-      msg: _m,
-      time,
-      ...own
-    } = JSON.parse(raw) as Record<string, unknown>;
+    const parsed: Record<string, unknown> = JSON.parse(raw);
+    const { category: _c, msg: _m, time, ...own } = parsed;
     const at = own.at ?? time;
     return typeof at === "string" && typeof own.kind === "string"
       ? { ...own, at }
