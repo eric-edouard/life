@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 
 import { Command } from "commander";
+import { z } from "zod";
 
 import { SECOND } from "../../core/clock";
 import { checkCodexHome, voiceCodexHome } from "../../core/codex-login";
@@ -10,6 +11,12 @@ import type { Settings } from "../../core/settings";
 import { settings } from "../../core/settings";
 import { SOURCES } from "../../memory/units/sources";
 import { ensureManagedCodex } from "../../models/runtime-auth";
+import {
+  confirmOwnerVoice,
+  findOwnerVoiceTurns,
+  readOwnerVoiceClip,
+  readOwnerVoiceState,
+} from "../../sources/voice-server/teach-owner-voice";
 import { readBackupTarget } from "../backups/backup";
 import { hostPlatform } from "../platform/host-platform";
 import {
@@ -26,9 +33,14 @@ import { exportRecordings } from "../processes/voice-recordings-export";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import { effectiveVoiceTranscriberOf } from "../setup/computer";
 import type { ExitSlot } from "./cli-output";
-import { runCommander, setExit } from "./cli-output";
+import {
+  printJson,
+  refusingCommand,
+  runCommander,
+  setExit,
+} from "./cli-output";
 
-const USAGE = `usage: life voice start [--refresh] | stop | status | backup-password | sign-in-chatgpt | export <folder> | import <folder> | run <${VOICE_CHILDREN.join("|")}>`;
+const USAGE = `usage: life voice start [--refresh] | stop | status | backup-password | sign-in-chatgpt | owner-state | owner-turns <since> | owner-clip <jobId> <turnIndex> | owner-confirm <json> | export <folder> | import <folder> | run <${VOICE_CHILDREN.join("|")}>`;
 
 /**
  * Whether `voice start --refresh` should ensure voice jobs are running: always when jobs already exist, and on a
@@ -178,6 +190,44 @@ const VOICE_ACTIONS: readonly [
   ],
 ];
 
+const OwnerTurn = z.strictObject({
+  end: z.number().min(0),
+  jobId: z.uuid(),
+  start: z.number().min(0),
+  turnIndex: z.int().min(0),
+});
+
+/** Teaching the owner's voice, for both setups: each prints JSON, or why it could not on stderr with exit 2. */
+const OWNER_VOICE_ACTIONS: readonly [
+  string,
+  string,
+  (...args: string[]) => Promise<unknown>,
+][] = [
+  ["owner-state", "Whether Life knows the owner's voice", readOwnerVoiceState],
+  [
+    "owner-turns <since>",
+    "What was heard since an instant that could teach the owner's voice",
+    (since = "") =>
+      findOwnerVoiceTurns(
+        Date.parse(z.iso.datetime({ offset: true }).parse(since))
+      ),
+  ],
+  [
+    "owner-clip <jobId> <turnIndex>",
+    "The clip of one offered turn, a WAV in base64",
+    (jobId = "", turnIndex = "") =>
+      readOwnerVoiceClip(
+        z.uuid().parse(jobId),
+        z.coerce.number().int().min(0).parse(turnIndex)
+      ),
+  ],
+  [
+    "owner-confirm <json>",
+    "Save an offered turn as the owner's voice, on his word",
+    (raw = "") => confirmOwnerVoice(OwnerTurn.parse(JSON.parse(raw))),
+  ],
+];
+
 export function buildVoiceCommand(slot: ExitSlot): Command {
   const cmd = new Command("voice").description(
     "Voice processes, keys and recordings for Life.app"
@@ -201,6 +251,17 @@ export function buildVoiceCommand(slot: ExitSlot): Command {
     );
   for (const [spec, description, action] of VOICE_ACTIONS) {
     add(spec, description, action);
+  }
+
+  for (const [spec, description, action] of OWNER_VOICE_ACTIONS) {
+    cmd
+      .command(spec)
+      .description(description)
+      .action(
+        setExit(slot, (...args: string[]) =>
+          refusingCommand(async () => printJson(await action(...args)))
+        )
+      );
   }
 
   for (const verb of ["export", "import"] as const) {

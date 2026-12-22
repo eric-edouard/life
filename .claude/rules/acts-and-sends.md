@@ -62,6 +62,9 @@ Models return JSON that zod validates; every quote is checked against its source
   connector), his words at Ask Life (the main session's agent tool server, `said`) and `bun life chat-marks '<change>' --said '…'`
   (`host/commands/chat-marks-command.ts`, one of `OWNER_WRITES`: never a registered agent); each mark one action-log line naming the
   app or his words.
+- Whose voice is his: setup's "That's me" on a clip he played (`confirmOwnerVoice`, `life voice owner-confirm`, one of
+  `OWNER_WRITES`: never an agent, which could save another person's voice as his) or his iPhone app. Finding and
+  playing clips save nothing.
 - Unlocking his Mac (his yes of 21 Dec 2026, "remote unlock, yes … they should have full control over the machine"):
   only his phone's app (the `phone` claim, `POST /unlock/key`, `/unlock/challenge`, `/unlock/grant`,
   `host/http/unlock-routes.ts`) while his `host.unlockFromPhone` is on, and only with a signature his phone's Secure

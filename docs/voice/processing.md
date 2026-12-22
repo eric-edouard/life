@@ -255,14 +255,14 @@ setup if multiple owners exist. Saving again when the owner already has evidence
 reference; an identical retried upload adds nothing. No setup job, transcript or audio file is
 created. Wake and recognition thresholds stay the same.
 
-To recover recognition from existing history, `POST /owner-voice/candidates` (device token) unions
+To recover recognition from existing history, `POST /owner-voice/candidates` (device or Life token) unions
 caller-supplied turns (such as refused wakes) with the newest 200 unnamed "Maybe you" samples of the
 last 30 days, cuts overlapping or stretched-word turns down to their longest clean single-speaker
 run of at least 3.05 s at 16 kHz (`cleanClipRange`, leaving safety margin above the 48,000-sample
 minimum in `apps/voice-identity`), runs the full confirm validation (not media, not attributed to
 another person, no quiet range in its block, playable Ogg covering the clip
-range, current model and local speech available, no owner answer yet, and ended at least 2 minutes
-ago), ranks them by recency then length, and pre-embeds any candidate without an exact-bounds cached
+range, current model and local speech available, no owner answer yet), leaves out turns that ended
+less than 2 minutes ago, ranks them by recency then length, and pre-embeds any candidate without an exact-bounds cached
 sample sequentially in memory under a shared 20 s deadline (up to 8, writing nothing to SQLite, and
 dropping any clip whose embedding fails or misses the deadline). It returns at most 2 per
 conversation and 8 overall, each with its clean `[start, end]` seconds in
@@ -271,13 +271,17 @@ highlighting. If the model or identity service is unavailable, unembedded clips 
 (returning an empty list when the model is unavailable). Passing `exact: true` (at most 50 turns)
 skips the "Maybe you" union and the 2-per-conversation / 8-total caps, returning verdicts for only
 the requested turns as `{ candidates, unavailable }`: `unavailable` lists only turns definitively
-ineligible under the same rules, while turns not evaluated because the model/identity service is
-unavailable, transcription is paused, audio storage is unreachable, a turn is too recent, or the 20 s embed budget ran out appear in neither list so the client retries later.
-`POST /owner-voice/confirm` (device token,
+ineligible under the same rules, each with its `reason`, while turns not evaluated because the model/identity service is
+unavailable, transcription is paused, audio storage is unreachable, or the 20 s embed budget ran out appear in neither list so the client retries later.
+A turn asked for exactly, or confirmed, has no minimum age.
+`GET /owner-voice/clip` (Life token) returns one turn the exact lookup would offer, as 16 kHz mono WAV
+in base64: the server works out the range, so the caller never holds the block around it, which may hold
+other people. WAV because Apple plays Ogg Opus only from macOS 15.4 and Life runs on 14.
+`POST /owner-voice/confirm` (device or Life token,
 required `{ jobId, turnIndex, start, end }`) revalidates the same rules (requiring at least 48,000
 samples at 16 kHz), checks the clip range against the server's derivation (within 50 ms, else
 recomputing), and keeps defensive refusal codes (`too_short`, `overlap`, `media`, `someone_else`,
-`quiet`, `no_audio`, `too_recent`, `answered`, `model_unavailable`, `identity_unavailable`) for
+`quiet`, `no_audio`, `answered`, `model_unavailable`, `identity_unavailable`) for
 races instead of silently adding nothing. Cached DB samples are reused only when the turn has no
 overlap and exact 16 kHz sample bounds match; preparatory embeddings are reused from the bounded
 in-memory cache on an exact `(model, turn, speaker, 16 kHz bounds)` hit; otherwise the server embeds
@@ -286,6 +290,13 @@ own exemplar group), then persists the sample, per-turn owner answer and evidenc
 transaction and schedules speaker upkeep. Only explicit owner confirmation writes to SQLite or adds
 evidence; recognized turns never do, words stay between the server and the paired phone, and nothing
 is written on refusal.
+
+The computer's setup teaches the voice through the pendant with these routes, by the same helper commands on
+Mac and Windows: `life voice owner-state`, `owner-turns <since>`, `owner-clip <jobId> <turnIndex>` and
+`owner-confirm <json>` (`sources/voice-server/teach-owner-voice.ts`). Life takes the newest 50 turns of its own
+voice store begun since the page opened. A turn begun up to 5 s before counts only if it ended after the
+opening: a phone clock may run a little behind. Finding and playing save nothing. Only the owner's yes does,
+and an agent is refused `owner-confirm`.
 
 When a block's job completes, the server cuts its clean turns itself (`excerpts.ts`). A clean turn has a
 speaker, at least 1.5 s and no overlap with another speaker. A word stretched over 3 s (the provider sometimes

@@ -1387,9 +1387,23 @@
                 "turnIndex": {
                   "type": "integer",
                   "minimum": 0
+                },
+                "reason": {
+                  "type": "string",
+                  "enum": [
+                    "too_short",
+                    "overlap",
+                    "media",
+                    "someone_else",
+                    "quiet",
+                    "no_audio",
+                    "answered",
+                    "model_unavailable",
+                    "identity_unavailable"
+                  ]
                 }
               },
-              "required": ["jobId", "turnIndex"]
+              "required": ["jobId", "turnIndex", "reason"]
             }
           }
         },
@@ -1440,6 +1454,15 @@
         },
         "required": ["end", "start", "text"]
       },
+      "OwnerVoiceClip": {
+        "type": "object",
+        "properties": {
+          "wav": {
+            "type": "string"
+          }
+        },
+        "required": ["wav"]
+      },
       "OwnerVoiceConfirm": {
         "type": "object",
         "properties": {
@@ -1452,7 +1475,6 @@
               "someone_else",
               "quiet",
               "no_audio",
-              "too_recent",
               "answered",
               "model_unavailable",
               "identity_unavailable",
@@ -4964,7 +4986,7 @@
             }
           }
         },
-        "x-scope": "device"
+        "x-scope": "life"
       },
       "post": {
         "description": "Save an owner reference from a confirmed Ogg Opus recording of 8 to 20 seconds. Adds a sample when the owner already has evidence; an identical retry adds nothing. Audio is processed locally and discarded.",
@@ -5006,7 +5028,7 @@
     },
     "/owner-voice/candidates": {
       "post": {
-        "description": "Validate candidate turns (missed wakes joined with recent uncertain-owner turns of the last 30 days), ranked by recency then length, capped at 2 per conversation and 8 total. With exact: true (up to 50 turns), evaluates only the requested turns with no recent-guess union or caps and also returns definitively ineligible turns in unavailable (leaving transient or budget-exhausted turns unlisted). Playable via GET /transcripts/{jobId}/audio.",
+        "description": "Validate candidate turns (missed wakes joined with recent uncertain-owner turns of the last 30 days), ranked by recency then length, capped at 2 per conversation and 8 total. With exact: true (up to 50 turns), evaluates only the requested turns with no recent-guess union or caps and also returns definitively ineligible turns, each with its reason, in unavailable (leaving transient or budget-exhausted turns unlisted). Playable via GET /transcripts/{jobId}/audio.",
         "requestBody": {
           "required": true,
           "content": {
@@ -5053,7 +5075,55 @@
             }
           }
         },
-        "x-scope": "device"
+        "x-scope": "life"
+      }
+    },
+    "/owner-voice/clip": {
+      "get": {
+        "description": "The clip of one turn that an exact candidate lookup offers, and nothing else of its recording: the server works out the range. 16 kHz mono 16-bit WAV in base64, because macOS 14 plays no Ogg Opus. 404 for a turn it would not offer.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "jobId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": ["integer", "null"],
+              "minimum": 0
+            },
+            "required": false,
+            "name": "turnIndex",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The offered clip",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerVoiceClip"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such job or transcript",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "life"
       }
     },
     "/owner-voice/confirm": {
@@ -5100,7 +5170,7 @@
             }
           }
         },
-        "x-scope": "device"
+        "x-scope": "life"
       }
     },
     "/owner-voice/wake-seeds": {

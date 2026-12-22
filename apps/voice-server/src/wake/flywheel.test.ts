@@ -21,7 +21,7 @@ import { extractWakeClips, mapContinuousAudioOffset } from "./clips";
 import type { WakeDriftAssessment } from "./drift";
 import { createWakeFlywheel, defaultPythonBin } from "./flywheel";
 import { saveWakeSeed, readWakeSeedStatus } from "./seeds";
-import { decodeWakeWav } from "./wake-audio";
+import { decodeOggWav } from "./wake-audio";
 
 /** Prerequisites a computer without the training kit reports missing. */
 const UNPROVISIONED_MISSING = [
@@ -198,18 +198,18 @@ describe("wake clips", () => {
 
   test("clip PCM matches a non-packet-aligned interval and rejects invalid coverage", async () => {
     const source = pendantOgg(5);
-    const full = await decodeWakeWav(source);
-    const clip = await decodeWakeWav(source, 1.137);
+    const full = await decodeOggWav(source);
+    const clip = await decodeOggWav(source, 1.137);
     const start = 44 + 1137 * 32;
     expect(
       clip !== null &&
         full !== null &&
         clip.subarray(44).equals(full.subarray(start, start + 64_000))
     ).toBe(true);
-    expect(await decodeWakeWav(source, 3.001)).toBeNull();
-    expect(await decodeWakeWav(source, -1)).toBeNull();
-    expect(await decodeWakeWav(source.subarray(0, -1), 0)).toBeNull();
-    expect(await decodeWakeWav(Buffer.concat([source, source]), 0)).toBeNull();
+    expect(await decodeOggWav(source, 3.001)).toBeNull();
+    expect(await decodeOggWav(source, -1)).toBeNull();
+    expect(await decodeOggWav(source.subarray(0, -1), 0)).toBeNull();
+    expect(await decodeOggWav(Buffer.concat([source, source]), 0)).toBeNull();
   });
 });
 
