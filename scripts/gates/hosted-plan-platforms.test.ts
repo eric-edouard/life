@@ -35,7 +35,7 @@ describe("Windows install proof planning", () => {
       "apps/server/src/host/health/update-checks-policy.ts",
       "apps/server/src/host/platform/host-platform-windows.ts",
       "apps/server/src/host/updates/startup-admission.ts",
-      "apps/server/src/models/providers/codex-package.ts",
+      "apps/server/src/models/providers/codex/codex-package.ts",
       "apps/whatsapp-link/main.go",
       "scripts/e2e/windows-setup.ts",
       "scripts/e2e/windows-install.ps1",

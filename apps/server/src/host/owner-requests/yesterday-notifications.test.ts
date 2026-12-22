@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { Delivered } from "../../memory/owner-requests/submitted-request-events";
 import { expectWire } from "../../test-data/connector/wire-fixture";
+import type { AtLevel, AtLevels } from "./yesterday-at-levels";
 import type { YesterdayNotifications } from "./yesterday-notifications";
 import { notificationOf } from "./yesterday-notifications";
 
@@ -86,6 +87,20 @@ describe("yesterday's notifications", () => {
       rules: ["interrupt"],
       verdict: "deliver",
     });
+    const everywhere = (result: AtLevel["result"]): AtLevels => ({
+      high: { result },
+      low: { result },
+      medium: { result },
+    });
+    const atLevels = [
+      everywhere("pushed"),
+      {
+        high: { result: "silent" },
+        low: { isAbout: true, result: "pushed" },
+        medium: { result: "silent" },
+      } satisfies AtLevels,
+      undefined,
+    ];
     const yesterday: YesterdayNotifications = {
       day: "2026-12-21",
       notifications: [
@@ -97,7 +112,9 @@ describe("yesterday's notifications", () => {
           DAY
         ),
         rowOf([hold("2026-12-22T07:00:00.000Z")]),
-      ].filter((n) => n !== undefined),
+      ].flatMap((n, k) =>
+        n ? [{ ...n, ...(atLevels[k] && { atLevels: atLevels[k] }) }] : []
+      ),
     };
     expect(yesterday.notifications.map((n) => n.result)).toEqual([
       "pushed",
@@ -175,6 +192,11 @@ describe("yesterday's notifications", () => {
       notificationOf({ ...card, withdrawn: { at } }, [held], [], DAY);
     expect(settledAt("2026-12-20T09:00:00.000Z")).toBeUndefined();
     expect(settledAt("2026-12-21T09:00:00.000Z")?.result).toBe("silent");
+    // The payment watcher saw it paid: over too, though he never answered.
+    const doneSeen = { at: "2026-12-21T12:00:00.000Z", state: "seen" };
+    expect(notificationOf({ ...card, doneSeen }, [held], [], DAY)?.result).toBe(
+      "silent"
+    );
   });
 
   test("a card sent back, his typed card and his own edit are not notifications", () => {

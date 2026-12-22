@@ -17,6 +17,12 @@ import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/matters/instructions";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
+import type { GateFacts } from "../../memory/owner-requests/gate-verdict";
+import {
+  cardHoldsOf,
+  effectsOf,
+  gateVerdictOf,
+} from "../../memory/owner-requests/gate-verdict";
 import { nextTimeOfDayAt } from "../../memory/owner-requests/later-time";
 import {
   deliveryOf,
@@ -28,13 +34,7 @@ import { agentQuestionsNow } from "../../memory/owner-requests/submitted-request
 import { replyHourOf } from "../../memory/people/exchange-counts";
 import * as run from "../../memory/runs/run";
 import { openAgentServiceStore } from "../store/agent-service-writes";
-import type { GateFacts } from "./gate";
-import {
-  cardHoldsOf,
-  checkPendingOwnerRequests,
-  effectsOf,
-  gateVerdictOf,
-} from "./gate";
+import { checkPendingOwnerRequests } from "./gate";
 
 const turnReads: typeof import("../../agent-service-reads/agent-service-turn-reads") =
   await import("../../agent-service-reads/agent-service-turn-reads");

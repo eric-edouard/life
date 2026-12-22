@@ -3,9 +3,12 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { isMac } from "../../core/platform";
+import { readProcessFootprint } from "../../core/process-footprint";
 import { readSystemResourceSamples } from "../../memory/runs/run-log";
 import {
   envTargetsOf,
+  footprintGroupsOf,
   parseEnvs,
   parsePs,
   resourceGroupsOf,
@@ -59,6 +62,25 @@ test("a process counts under its nearest named program, every agent's runtime an
     "voice.identity": [6, 80],
     "voice.server": [2, 20],
   });
+});
+
+test("resource-sample-footprint: each group's real footprint beside its RSS; a process that can't be read adds nothing, a group with none is absent", () => {
+  const MB = 2 ** 20;
+  const bytes = new Map([
+    [101, 900 * MB],
+    [102, 30 * MB],
+    [301, 25 * MB],
+    [400, 5000 * MB],
+  ]);
+  expect(footprintGroupsOf(procs, ENVS, (pid) => bytes.get(pid))).toEqual({
+    "bridge.whatsapp": 25,
+    "life.watch": 930,
+  });
+});
+
+test("a live process's footprint is read on macOS; a pid with no process, or another system, gives undefined", () => {
+  expect((readProcessFootprint(process.pid) ?? 0) > 2 ** 20).toBe(isMac);
+  expect(readProcessFootprint(2 ** 30)).toBeUndefined();
 });
 
 test("resource-sample-env-targets: the environment is read for the bridges alone, never the agents' tree or the whole Mac", () => {

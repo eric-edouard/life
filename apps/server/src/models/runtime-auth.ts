@@ -20,7 +20,7 @@ export {
   readCodexReadiness,
   selectManagedCodexModel,
   signInCodex,
-} from "./providers/codex";
+} from "./providers/codex/codex";
 export {
   CODEX_COMPONENT_ROOT,
   ensureManagedCodex,
@@ -29,8 +29,8 @@ export {
   removeManagedCodex,
   resolveManagedCodex,
   updateManagedCodex,
-} from "./providers/codex-component";
-export type { CodexReadiness } from "./providers/codex-verify";
+} from "./providers/codex/codex-component";
+export type { CodexReadiness } from "./providers/codex/codex-verify";
 export {
   DEFAULT_OPENROUTER_MODEL,
   ensureModelEndpoints,

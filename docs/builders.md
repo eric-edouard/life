@@ -4,7 +4,7 @@ See [Contributing](../CONTRIBUTING.md) for setup, evidence and publication.
 
 ## The Mac
 
-The check manages its own scheduler slot. Use `tools/heavy.sh <command>` for manual builds or large tests on the shared Mac and the sim lane for simulators. See [operations](operations.md#the-check) for diagnostics.
+The check manages its own scheduler slot. Suites run on [hosted CI](../CONTRIBUTING.md#what-you-can-run). Use `tools/heavy.sh <command>` for app builds on the shared Mac and its sim lane for simulators. See [operations](operations.md#the-check) for diagnostics.
 
 ## Review and merge
 

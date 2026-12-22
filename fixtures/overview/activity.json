@@ -1,0 +1,147 @@
+{
+  "cursor": null,
+  "lines": [
+    {
+      "at": "2026-12-22T17:44:10.000Z",
+      "detail": null,
+      "id": "2026-12-22:9000",
+      "isFailure": false,
+      "layer": "memory",
+      "opens": [],
+      "raw": {
+        "at": "2026-12-22T17:44:10.000Z",
+        "kind": "matter.written",
+        "matter": "mat_made_up_1"
+      },
+      "times": 1,
+      "words": "Updated: Plan the lake weekend"
+    },
+    {
+      "at": "2026-12-22T17:43:58.000Z",
+      "detail": null,
+      "id": "2026-12-22:8800",
+      "isFailure": false,
+      "layer": "capture",
+      "opens": ["unit_made_up_1"],
+      "raw": {
+        "at": "2026-12-22T17:43:58.000Z",
+        "kind": "memory.units",
+        "source": "whatsapp",
+        "units": ["unit_made_up_1"]
+      },
+      "times": 1,
+      "words": "Saved a WhatsApp conversation"
+    },
+    {
+      "at": "2026-12-22T17:41:02.000Z",
+      "detail": null,
+      "id": "2026-12-22:8600",
+      "isFailure": false,
+      "layer": "memory",
+      "opens": [],
+      "raw": {
+        "at": "2026-12-22T17:41:02.000Z",
+        "kind": "run.end",
+        "step": "memory.matter-observer"
+      },
+      "times": 3,
+      "words": "Checked for things that need you"
+    },
+    {
+      "at": "2026-12-22T17:38:30.000Z",
+      "detail": "The Mac’s keychain was busy",
+      "id": "2026-12-22:8400",
+      "isFailure": true,
+      "layer": "capture",
+      "opens": [],
+      "raw": {
+        "at": "2026-12-22T17:38:30.000Z",
+        "error": "keyring: locked",
+        "kind": "source.read",
+        "level": "error",
+        "ok": false,
+        "source": "gmail"
+      },
+      "times": 1,
+      "words": "Couldn’t read Gmail"
+    },
+    {
+      "at": "2026-12-22T17:20:11.000Z",
+      "detail": null,
+      "id": "2026-12-22:8200",
+      "isFailure": false,
+      "layer": "capture",
+      "opens": ["unit_made_up_2"],
+      "raw": {
+        "at": "2026-12-22T17:20:11.000Z",
+        "kind": "memory.units",
+        "source": "voice",
+        "units": ["unit_made_up_2"]
+      },
+      "times": 1,
+      "words": "Recorded a conversation"
+    },
+    {
+      "at": "2026-12-22T17:10:44.000Z",
+      "detail": null,
+      "id": "2026-12-22:8000",
+      "isFailure": false,
+      "layer": "agents",
+      "opens": [],
+      "raw": {
+        "at": "2026-12-22T17:10:44.000Z",
+        "kind": "agent-service.turn",
+        "matter": "mat_made_up_2",
+        "phase": "ended"
+      },
+      "times": 1,
+      "words": "Worked on: Compare trains to the lake"
+    },
+    {
+      "at": "2026-12-22T16:12:00.000Z",
+      "detail": null,
+      "id": "2026-12-22:7800",
+      "isFailure": false,
+      "layer": "agents",
+      "opens": [],
+      "raw": {
+        "at": "2026-12-22T16:12:00.000Z",
+        "kind": "requestForOwner.asked"
+      },
+      "times": 1,
+      "words": "Asked you a question: Which day suits the plumber?"
+    },
+    {
+      "at": "2026-12-22T15:02:19.000Z",
+      "detail": null,
+      "id": "2026-12-22:7600",
+      "isFailure": false,
+      "layer": "agents",
+      "opens": [],
+      "raw": {
+        "act": "send",
+        "at": "2026-12-22T15:02:19.000Z",
+        "kind": "act"
+      },
+      "times": 1,
+      "words": "Sent a message you approved to Nadia Example"
+    },
+    {
+      "at": "2026-12-22T14:55:00.000Z",
+      "detail": "It took too long",
+      "id": "2026-12-22:7400",
+      "isFailure": true,
+      "layer": "host",
+      "opens": [],
+      "raw": {
+        "at": "2026-12-22T14:55:00.000Z",
+        "error": "timed out",
+        "kind": "run.error",
+        "level": "error",
+        "step": "watch.poll"
+      },
+      "times": 1,
+      "words": "Couldn’t finish a background job"
+    }
+  ]
+}

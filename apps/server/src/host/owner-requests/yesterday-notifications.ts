@@ -1,8 +1,15 @@
 import { cached } from "../../core/cached";
 import { clock, daysBefore, iso, MIN } from "../../core/clock";
 import { logDays, logEvents, logFileOf } from "../../core/log";
+import { readPreferences } from "../../core/settings";
 import { deletionsNow } from "../../memory/corrections/corrections";
+import { readInstructionsAt } from "../../memory/matters/instructions";
+import {
+  cardHoldsOf,
+  effectsOf,
+} from "../../memory/owner-requests/gate-verdict";
 import { isFaceIdInlineHold } from "../../memory/owner-requests/owner-request-delivery";
+import { requestInstructionsAt } from "../../memory/owner-requests/owner-request-problems";
 import { readDeliveredLinesSince } from "../../memory/owner-requests/owner-request-store";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { Delivered } from "../../memory/owner-requests/submitted-request-events";
@@ -12,11 +19,15 @@ import {
 } from "../../memory/owner-requests/submitted-request-state";
 import { readSubmittedRequestsByIds } from "../../memory/owner-requests/submitted-requests";
 import { dayNow, dayRange } from "../../memory/time/zone-store";
+import type { AtLevels } from "./yesterday-at-levels";
+import { atLevelsOf } from "./yesterday-at-levels";
 
 // What Life asked or told him yesterday, for Settings' Notifications page: the gate's own `delivered` lines read back,
 // nothing guessed again. Only his phone reads it (`setting-tools.ts`): it carries the cards' titles.
 
 export interface YesterdayNotification {
+  /** What it would have done at each interruption level, his real one included; absent when what is stored doesn't explain what the gate did. */
+  atLevels?: AtLevels;
   /** When the gate last decided on it by the day's end: when it let it through, or held its push. */
   at: string;
   /** His instructions that held it, when one did and its line says so (`Delivered.decidedBy`). */
@@ -43,6 +54,13 @@ export interface YesterdayNotifications {
 /** The rules of a card his own act delivered: his typed words and edits are no news to him. */
 const HIS_OWN = new Set(["hand edit", "remainder"]);
 
+/** What ends a card, as its fold keeps it. */
+interface Settled {
+  answer?: { at: string };
+  doneSeen?: { at: string; state: string };
+  withdrawn?: { at: string };
+}
+
 /** A local day, in ms. */
 interface DayRange {
   from: number;
@@ -65,15 +83,18 @@ function lastLineOf(lines: readonly Delivered[], { from, to }: DayRange) {
     : last;
 }
 
+/** When it was over: answered, seen done, or withdrawn; NaN while none. */
+const settledAtOf = ({ answer, doneSeen, withdrawn }: Settled) =>
+  Date.parse(
+    (answer ?? (doneSeen?.state === "seen" ? doneSeen : withdrawn))?.at ?? ""
+  );
+
 /**
  * One card's row for the day from `from` to `to`, from its `delivered` lines in order; none when nothing reached him or
  * was held then. `pushedAt`: each push that went out for it. Pure.
  */
 export function notificationOf(
-  card: Pick<SubmittedRequestForOwner, "deadline" | "id" | "title"> & {
-    answer?: { at: string };
-    withdrawn?: { at: string };
-  },
+  card: Pick<SubmittedRequestForOwner, "deadline" | "id" | "title"> & Settled,
   lines: readonly Delivered[],
   pushedAt: readonly number[],
   day: DayRange
@@ -85,7 +106,7 @@ export function notificationOf(
   const row = { at: last.at, id: card.id, title: card.title };
   if (last.verdict === "hold") {
     // A hold's push may still come, however late the gate looks (`deliveryOf`), until he settles the card or its deadline passes.
-    const settledAt = Date.parse((card.answer ?? card.withdrawn)?.at ?? "");
+    const settledAt = settledAtOf(card);
     const isSettled = settledAt < day.to;
     const overAt = isSettled ? settledAt : Date.parse(card.deadline);
     // An inline Face ID check he settled in place was never in his inbox.
@@ -140,6 +161,28 @@ const readPushes = (from: string) =>
     return pushes;
   });
 
+/** Each row with what its card would have done at each level (`atLevelsOf`). */
+function withLevels(
+  rows: readonly {
+    card: SubmittedRequestForOwner;
+    own: readonly Delivered[];
+    row: YesterdayNotification;
+  }[],
+  day: DayRange
+): YesterdayNotification[] {
+  const holds = cardHoldsOf(readPreferences());
+  const instructionsAt = readInstructionsAt();
+  return rows.map(({ card, own, row }) => {
+    const wordsAt = requestInstructionsAt(card, instructionsAt);
+    const atLevels = atLevelsOf(card, own, row.result, {
+      ...day,
+      effectsAt: (at) => effectsOf(wordsAt(new Date(at)), new Date(card.at)),
+      holds,
+    });
+    return atLevels ? { ...row, atLevels } : row;
+  });
+}
+
 /**
  * His yesterday (his local day): each card the gate delivered or held then, oldest first. A card he deleted is not
  * shown, nor one sent back to its agent, nor his own typed ones.
@@ -163,17 +206,13 @@ export async function readYesterdayNotifications(
   );
   const deleted = deletionsNow().refs;
   const pushes = await readPushes(iso(from));
-  const notifications = readSubmittedRequestsByIds(shown, now)
+  const rows = readSubmittedRequestsByIds(shown, now)
     .filter((d) => !isHiddenByDeletion(deleted, d))
-    .flatMap(
-      (d) =>
-        notificationOf(
-          d,
-          lines.get(d.id) ?? [],
-          pushes.get(d.id) ?? [],
-          during
-        ) ?? []
-    )
-    .toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at));
-  return { day, notifications };
+    .flatMap((card) => {
+      const own = lines.get(card.id) ?? [];
+      const row = notificationOf(card, own, pushes.get(card.id) ?? [], during);
+      return row ? [{ card, own, row }] : [];
+    })
+    .toSorted((a, b) => Date.parse(a.row.at) - Date.parse(b.row.at));
+  return { day, notifications: withLevels(rows, during) };
 }

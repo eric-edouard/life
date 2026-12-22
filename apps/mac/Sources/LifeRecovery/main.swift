@@ -4,43 +4,17 @@ import Foundation
 import LifeAppWire
 import MacRecovery
 
-private func path(_ pid: Int32) -> String? {
-    var bytes = [UInt8](repeating: 0, count: 4096)
-    let n = proc_pidpath(pid, &bytes, UInt32(bytes.count))
-    return n > 0 ? String(decoding: bytes.prefix(Int(n)), as: UTF8.self) : nil
-}
-
-// Any Sparkle install in flight blocks a restore, even one belonging to another app.
-private func quiescent(workers: Bool) -> Bool {
-    var ids = [Int32](repeating: 0, count: 65536)
-    let count = proc_listallpids(&ids, Int32(ids.count * 4))
-    guard count > 0, count < ids.count else { return false }
-    for pid in ids.prefix(Int(count)) where pid > 0 {
-        var info = proc_bsdinfo()
-        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
-        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else {
-            if kill(pid, 0) == 0 { return false }
-            continue
-        }
-        let name = withUnsafeBytes(of: info.pbi_name) { String(decoding: $0.prefix(while: { $0 != 0 }), as: UTF8.self) }
-        if ["Autoupdate", "Updater", "InstallerLauncher", "Installer", "org.sparkle-project.Installer"].contains(name) {
-            return false
-        }
-        if info.pbi_uid == getuid() {
-            guard let executable = path(pid) else { if kill(pid, 0) == 0 { return false }; continue }
-            if executable.contains("Sparkle.framework/") || executable.contains("/Autoupdate/") { return false }
-            if workers && executable.hasPrefix(Files.app.path + "/") { return false }
-        }
-    }
-    return true
-}
-
 private struct Watch {
     var tx: Transaction
-    let team: String
+    var team = ""
     var observation = Observation()
     var quietSince: Int64?
-    var requestedStop = false
+    var stopAskedAt: Int64?
+
+    private var lives: [NSRunningApplication] {
+        NSRunningApplication.runningApplications(withBundleIdentifier: "app.life.mac")
+            .filter { $0.bundleURL?.path == Files.app.path }
+    }
 
     mutating func transition(_ phase: Transaction.Phase, now: Int64 = Files.now) throws {
         tx.phase = phase; tx.since = now; observation = Observation(); quietSince = nil
@@ -48,10 +22,14 @@ private struct Watch {
             tx.writeBoundaryAt = now
             tx.migrationHeartbeatAt = now
         }
-        try Files.save(tx, Transaction.file)
-        if phase == .migrating {
-            try Files.save(tx.id, tx.writeBoundaryAckFile)
-        }
+        try Files.saveDurably(tx, Transaction.file)
+        if phase == .migrating { try acknowledgeBoundary() }
+    }
+
+    /// The new version may convert the data now, so the previous app must never open again.
+    func acknowledgeBoundary() throws {
+        try Files.saveDurably(tx.id, tx.writeBoundaryAckFile)
+        Files.remove(tx.backup)
     }
 
     func identity(_ url: URL, expectedShape: String) throws -> String {
@@ -72,11 +50,42 @@ private struct Watch {
         }
     }
 
+    /// Over, however it ended: Life runs, and no copy of it is left but the one a parked update may need.
+    func finish() {
+        Files.remove(tx.swap)
+        if tx.phase == .updated || tx.hasCrossedWriteBoundary { Files.remove(tx.backup) }
+        for _ in 0..<15 {
+            guard lives.isEmpty, !LifeProcesses.isInstalling,
+                FileManager.default.fileExists(atPath: Files.app.path)
+            else { return }
+            launch()
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 4))
+        }
+    }
+
+    /// Ends what runs from Life.app before it is replaced: asked first, then made to. True once nothing does. Nothing
+    /// has been converted, or both versions store the same shape, so ending a command here loses no data.
+    mutating func stopLife(now: Int64) -> Bool {
+        guard let asked = stopAskedAt else {
+            for life in lives { life.terminate() }
+            stopAskedAt = now
+            return false
+        }
+        let waited = now - asked
+        if !lives.isEmpty, waited < 60000 { return false }
+        let hasStoppedJobs = LifeProcesses.stopJobs()
+        let left = LifeProcesses.running()
+        if waited >= 60000 { for pid in left { kill(pid, waited >= 70000 ? SIGKILL : SIGTERM) } }
+        return hasStoppedJobs && left.isEmpty
+    }
+
     mutating func healthy(_ version: String, after: Int64) -> Bool {
         var health = Files.read(Health.self, tx.folder.appending(path: "health"))
         if let h = health,
-            path(h.pid) != Files.app.appending(path: "Contents/MacOS/Life").path
-                || !h.workers.allSatisfy({ path($0) == Files.app.appending(path: "Contents/Helpers/life").path })
+            LifeProcesses.path(h.pid) != Files.app.appending(path: "Contents/MacOS/Life").path
+                || !h.workers.allSatisfy({
+                    LifeProcesses.path($0) == Files.app.appending(path: "Contents/Helpers/life").path
+                })
         {
             health = nil
         }
@@ -88,7 +97,7 @@ private struct Watch {
     mutating func tick() throws {
         let now = Files.now
         guard now >= tx.since else { throw RecoveryError.unsafe }
-        let elapsed = now - tx.since
+        let elapsed = tx.elapsed(now: now, installingSince: Files.read(Int64.self, tx.installFile))
         let cancelled = Files.read(UUID.self, tx.folder.appending(path: "cancel")) == tx.id
         if tx.phase == .prepared {
             if cancelled || elapsed >= 300000 {
@@ -98,14 +107,11 @@ private struct Watch {
             }
             return
         }
-        if !quiescent(workers: false) { quietSince = nil } else if quietSince == nil { quietSince = now }
+        if LifeProcesses.isInstalling { quietSince = nil } else if quietSince == nil { quietSince = now }
         let quiet = now - (quietSince ?? now) >= 10000
         let exists = FileManager.default.fileExists(atPath: Files.app.path)
         let version = quiet && exists ? try Files.version(Files.app) : nil
-        let running =
-            version == tx.old
-            && NSRunningApplication.runningApplications(withBundleIdentifier: "app.life.mac")
-                .contains(where: { $0.bundleURL?.path == Files.app.path })
+        let running = version == tx.old && !lives.isEmpty
         let migration = Files.read(MigrationProgress.self, tx.migrationFile)
         if let migration, migration.attempt == tx.id, migration.version == tx.target,
             tx.phase == .migrating, migration.at > (tx.migrationHeartbeatAt ?? 0)
@@ -113,7 +119,7 @@ private struct Watch {
             tx.migrationHeartbeatAt = migration.at
             tx.migrationStep = migration.step
             tx.migrationTotal = migration.total
-            try Files.save(tx, Transaction.file)
+            try Files.saveDurably(tx, Transaction.file)
         }
         let stable =
             quiet
@@ -123,6 +129,8 @@ private struct Watch {
         let phase = tx.nextPhase(
             elapsed: elapsed, quiet: quiet, installed: version, cancelled: cancelled, running: running, stable: stable,
             migration: migration, now: now)
+        // Never settled with no app installed, while the previous one can still be put back.
+        if phase.terminal, !exists, !tx.hasCrossedWriteBoundary { return }
         if phase != tx.phase {
             if ![.manual, .repairNeeded].contains(phase), let version {
                 let expected = version == tx.target ? tx.effectiveTargetShape : tx.shape
@@ -137,36 +145,51 @@ private struct Watch {
         guard !tx.hasCrossedWriteBoundary else { try transition(.repairNeeded, now: now); return }
         if exists {
             guard version == tx.target, try targetIdentity(Files.app) == tx.target else { throw RecoveryError.unsafe }
-            if !requestedStop {
-                for app in NSRunningApplication.runningApplications(withBundleIdentifier: "app.life.mac")
-                where app.bundleURL?.path == Files.app.path { app.terminate() }
-                requestedStop = true
-            }
         }
-        guard quiescent(workers: true) else { return }
+        guard stopLife(now: now) else { return }
         guard try sourceIdentity(tx.backup) == tx.old else { throw RecoveryError.unsafe }
-        let swap = tx.folder.appending(path: "Restore.app")
-        if !FileManager.default.fileExists(atPath: swap.path) {
-            try FileManager.default.copyItem(at: tx.backup, to: swap)
-        }
-        guard try sourceIdentity(swap) == tx.old, try !exists || targetIdentity(Files.app) == tx.target,
-            quiescent(workers: true),
-            renamex_np(swap.path, Files.app.path, UInt32(exists ? RENAME_SWAP : RENAME_EXCL)) == 0
+        // A copy cut short by a crash is made again.
+        Files.remove(tx.swap)
+        try FileManager.default.copyItem(at: tx.backup, to: tx.swap)
+        guard try sourceIdentity(tx.swap) == tx.old, try !exists || targetIdentity(Files.app) == tx.target
+        else { throw RecoveryError.unsafe }
+        // The checks take a while: something may have started from the app meanwhile. The next look ends it.
+        guard !LifeProcesses.isInstalling, LifeProcesses.running().isEmpty else { return }
+        guard
+            renamex_np(tx.swap.path, Files.app.path, UInt32(exists ? RENAME_SWAP : RENAME_EXCL)) == 0
         else { throw RecoveryError.unsafe }
         try transition(.restored, now: now); launch()
     }
 }
 
 private func run() throws {
-    guard let tx = Transaction.active, tx.rehearsed, CommandLine.arguments.first == tx.executable.path else { return }
-    try Files.prepare(Files.root); try Files.prepare(tx.folder)
-    let lock = open(tx.folder.appending(path: "watch.lock").path, O_CREAT | O_RDWR | O_NOFOLLOW, 0o600)
-    guard lock >= 0 else { throw RecoveryError.unsafe }
+    guard let found = Transaction.active, found.rehearsed, CommandLine.arguments.first == found.executable.path
+    else { return }
+    try Files.prepare(Files.root); try Files.prepare(found.folder)
+    // Life looks at this lock at its start (`Transaction.heal`), for an instant.
+    var held = Transaction.watchLock(in: found.folder)
+    for _ in 0..<20 where held == nil {
+        Thread.sleep(forTimeInterval: 0.2)
+        held = Transaction.watchLock(in: found.folder)
+    }
+    guard let lock = held else { return }
     defer { close(lock) }
-    guard flock(lock, LOCK_EX | LOCK_NB) == 0 else { return }
-    var watch = Watch(tx: tx, team: try Files.team(tx.executable, app: false))
+    // Read again now that nobody else can settle it.
+    guard let tx = Transaction.active, tx.id == found.id else { return }
+    var watch = Watch(tx: tx)
+    // Settled, but the watcher died before it opened Life again.
+    if tx.phase.terminal {
+        watch.finish()
+        Files.remove(tx.plist)
+        return
+    }
     do {
-        guard try watch.sourceIdentity(tx.backup) == tx.old else { throw RecoveryError.unsafe }
+        watch.team = try Files.team(tx.executable, app: false)
+        if tx.hasCrossedWriteBoundary {
+            try watch.acknowledgeBoundary()
+        } else {
+            guard try watch.sourceIdentity(tx.backup) == tx.old else { throw RecoveryError.unsafe }
+        }
         try Files.save(getpid(), tx.folder.appending(path: "watcher"))
         if tx.phase == .prepared {
             guard try watch.sourceIdentity(Files.app) == tx.old else { throw RecoveryError.unsafe }
@@ -176,10 +199,15 @@ private func run() throws {
             try watch.tick()
             RunLoop.current.run(until: Date(timeIntervalSinceNow: 2))
         }
-    } catch { try watch.transition(watch.tx.hasCrossedWriteBoundary ? .repairNeeded : .manual) }
-    if FileManager.default.fileExists(atPath: tx.plist.path) {
-        do { try FileManager.default.removeItem(at: tx.plist) } catch { HelperRead.log(error) }
+    } catch {
+        HelperRead.log(error)
+        // Exiting with an error, launchd runs this again: with no app installed, restoring is tried until it works.
+        guard watch.tx.hasCrossedWriteBoundary || FileManager.default.fileExists(atPath: Files.app.path)
+        else { throw error }
+        try watch.transition(watch.tx.hasCrossedWriteBoundary ? .repairNeeded : .manual)
     }
+    watch.finish()
+    Files.remove(tx.plist)
 }
 
 do { try run() } catch { exit(1) }

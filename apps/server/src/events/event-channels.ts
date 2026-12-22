@@ -63,7 +63,10 @@ export interface EventChannel {
   /** Why it cannot be read now, or null. */
   block: () => string | null;
   /** The event it queues. */
-  event: string;
+  event:
+    | typeof CONVERSATION_RECORDED
+    | typeof PAYMENT_BOOKED
+    | typeof STAY_ARRIVED;
   /** Whether its events say who was on them (`Matchable.people`): only then may a filter on it take `person`. */
   hasPeople: boolean;
   /** Whether its events hold a point (`Matchable.point`): only then may a filter on it take coordinates. */

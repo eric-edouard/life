@@ -14,13 +14,6 @@ import {
   CONVERSATION_RECORDED,
   EVENT_CHANNELS,
 } from "../../events/event-channels";
-import {
-  ANY_TURN,
-  ENDS_WORK,
-  PARKS_TURN,
-  READS_PACKET,
-  REPORTS_RESULT,
-} from "../../host/http/tools/shared-write";
 import { PersonRef, slug } from "../../records/fields";
 import { GoalText } from "../../records/matter";
 import { QuietLine } from "../../records/registered-agent";
@@ -57,7 +50,12 @@ import { createMatter } from "./create-matter";
 import type { RegisteredAgentTool } from "./registered-agent-tool";
 import {
   agentToolCapabilitiesOf,
+  ANY_TURN,
+  ENDS_WORK,
+  PARKS_TURN,
+  READS_PACKET,
   registeredAgentTool,
+  REPORTS_RESULT,
 } from "./registered-agent-tool";
 import { admitAssignmentCall } from "./turn-refusal";
 
@@ -207,13 +205,16 @@ export function workToolsOf(
     registeredAgentTool({
       access: "write",
       allowedAgentRoles: ["worker"],
-      input: z.object({ text: z.string().trim().min(1).max(20_000) }),
+      input: z.object({
+        asks: z.array(z.string().min(1)).min(1).optional(),
+        text: z.string().trim().min(1).max(20_000),
+      }),
       name: "report_work_result",
-      run: ({ text }, s) =>
-        reportWorkResult(agentService, s, text, () =>
+      run: (result, s) =>
+        reportWorkResult(agentService, s, result, () =>
           admitAssignmentCall(agentService, id, REPORTS_RESULT, s.id)
         ),
-      says: "Deliver the result of work the owner handed over (`ask.told`), once, written as the final answer he will read. It goes where the ask named: his Life thread with one push, the assignment it reports to, or both. Check it first. If it cannot be done, say what blocks it. A decision only he can make goes on a card first (`submit_request_for_owner`).",
+      says: "Deliver the result of work the owner handed over (`ask.told`), once, written as the final answer he will read. It goes where the ask named: his Life thread with one push, the assignment it reports to, or both. Given several asks, one result may answer them all; to answer some first, name them in `asks` (their `ask.told` ids) and report the rest when done. Check it first. If it cannot be done, say what blocks it. A decision only he can make goes on a card first (`submit_request_for_owner`).",
       turnRules: REPORTS_RESULT,
     }),
     registeredAgentTool({
