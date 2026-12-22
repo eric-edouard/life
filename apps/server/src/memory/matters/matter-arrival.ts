@@ -286,6 +286,7 @@ async function runAppointmentReads(
   });
   const step = await begin("arrival-appointments", "fast", {
     reads: asked.length,
+    units: [...new Set(candidates.map((c) => c.unitId))],
   });
   try {
     const written = await makeReplies(asked, step, where);
@@ -357,6 +358,22 @@ function isOutOfTries(chunk: readonly MatterBatchItem[]): boolean {
   return isOut;
 }
 
+/** One line per matter written, with the units of this chunk its new events cite: never the ones the observer only read. */
+function logWritten(
+  events: readonly MatterEvent[],
+  chunk: readonly MatterBatchItem[]
+): void {
+  for (const [matter, own] of Map.groupBy(events, (e) => e.matterId)) {
+    const cited = new Set(own.flatMap(refsOfEvent));
+    log("matter.written", {
+      matter,
+      units: unitsOf(
+        chunk.filter((i) => cited.has(i.ref) || cited.has(i.unitId ?? ""))
+      ),
+    });
+  }
+}
+
 /** Screens one chunk directly through the Attention observer (`observeMatter`) and appends validated events via `appendMatterEvents`. */
 export async function screenChunk(
   chunk: MatterBatchItem[],
@@ -406,6 +423,7 @@ export async function screenChunk(
     expectedRevisions: expected,
     file,
   });
+  logWritten(written.events, chunk);
   const stale = new Set(
     written.refused
       // Busy wrote nothing either: retried, never seen (case matter-arrival-busy-not-stamped-seen).

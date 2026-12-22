@@ -358,7 +358,11 @@ export async function observeMatter(
     : await begin(
         "matter-observer",
         "main",
-        { items: input.items.length, matters: input.matters.length },
+        {
+          items: input.items.length,
+          matters: input.matters.length,
+          units: unitsOf(input.items),
+        },
         opts.engine
       );
   let outcome: Awaited<ReturnType<typeof runObserverRounds>> = {

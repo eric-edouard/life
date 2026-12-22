@@ -106,8 +106,8 @@ const now = () => clock().toISOString();
 export const markTurnBegun = (db: AgentService["db"], turn: number) =>
   db.transaction(() => {
     const t = db
-      .query<Pick<TurnRow, "assignment_id" | "cause">, [number]>(
-        "select assignment_id, cause from turn where id = ? and begun_at is null and ended_at is null"
+      .query<Pick<TurnRow, "assignment_id" | "cause" | "matter_id">, [number]>(
+        "select assignment_id, cause, matter_id from turn where id = ? and begun_at is null and ended_at is null"
       )
       .get(turn);
     if (!t) {
@@ -116,6 +116,7 @@ export const markTurnBegun = (db: AgentService["db"], turn: number) =>
     beginTurn(db, turn, now());
     log("agent-service.turn", {
       assignment: t.assignment_id,
+      matter: t.matter_id ?? undefined,
       phase: "begun",
       turn,
     });
@@ -228,6 +229,7 @@ export const logTurnEnded = (
 ) =>
   log("agent-service.turn", {
     assignment: t.assignment_id,
+    matter: t.matter_id ?? undefined,
     ok: outcome !== "failed",
     outcome,
     phase: "ended",
