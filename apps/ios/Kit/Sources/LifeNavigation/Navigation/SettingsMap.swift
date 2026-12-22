@@ -21,15 +21,13 @@ public enum SettingsArea: String, CaseIterable, Hashable, Sendable {
     /// `read_settings` sections this area still opens as today's pages, until its own page is drawn.
     public var sections: [String] {
         switch self {
-        case .pendant: ["pendant"]
-        case .phone: ["general", "messaging", "appearance"]
         case .aiUsage: ["ai", "agents"]
-        case .computer, .interruptions, .automation, .privacy: []
+        case .pendant, .phone, .computer, .interruptions, .automation, .privacy: []
         }
     }
 
     /// Whether this area has its own page and More; the others list `sections`.
-    public var isDrawn: Bool { sections.isEmpty }
+    public var isDrawn: Bool { sections.isEmpty || self == .phone }
 }
 
 /// Where a setting lives, from its key: the one map from Life's list to the phone's pages. A key the map doesn't name
@@ -76,13 +74,40 @@ public enum SettingsMap {
         "phone.pendantBatteryWarning", "phone.pendantStorageWarning", "openAppAfterMinutes",
     ]
 
+    public static let light = "phone.pendantLight"
+    public static let heyLife = "voice.heyLife"
+    /// Where recordings are transcribed: the one choice of the Speech to text page.
+    public static let transcriber = "voice.transcriber"
+    /// The other settings of that page, in its order.
+    public static let speechToText = ["phone.dictation", "voice.heyLifeTranscriber", "transcription"]
+    public static let speakerNames = ["voice.speakers", "voiceNaming", "voiceGuessesShown"]
+    public static let customWords = "vocabulary"
+    public static let appearance = "phone.appearance"
+    public static let haptics = "phone.haptics"
+    public static let siri = "phone.siri"
+    public static let promptSuggestions = "agentService.promptSuggestions"
+    public static let chatGrouping = "phone.messagingRows"
+    public static let notificationWording = "phone.notificationWording"
+
     private static let more: [SettingsArea: [Group]] = [
+        .pendant: [
+            Group(
+                title: "",
+                entries: [
+                    .several("Speaker names", speakerNames), .one(customWords), .one("phone.androidSyncOn"),
+                    .one("phone.noPendant"),
+                ])
+        ],
+        .phone: [
+            Group(title: "", entries: [.one(siri), .one(promptSuggestions)]),
+            Group(title: "Messaging", entries: [.one(chatGrouping)]),
+        ],
         .interruptions: [
             Group(
                 title: "",
                 entries: [
                     .several("Pendant alerts", pendantAlerts), .one("preferences.cardDeadlineMarginHours"),
-                    .one("mail"), .one("phone.notificationWording"),
+                    .one("mail"), .one(notificationWording),
                 ])
         ],
         .automation: [
@@ -146,8 +171,14 @@ public enum SettingsMap {
     ]
 
     private static let homes: [String: Home] = {
-        var homes: [String: Home] = [interruptionLevel: .page(.interruptions)]
+        var homes: [String: Home] = [
+            interruptionLevel: .page(.interruptions),
+            // His default on card alerts, written as an instruction: about when Life notifies him.
+            "instruction.loudness": .more(.interruptions),
+        ]
         for key in computerPages.keys { homes[key] = .page(.computer) }
+        for key in [light, heyLife, transcriber] + speechToText { homes[key] = .page(.pendant) }
+        for key in [appearance, haptics] { homes[key] = .page(.phone) }
         for (area, groups) in more {
             for key in groups.flatMap(\.entries).flatMap(\.keys) { homes[key] = .more(area) }
         }
@@ -169,6 +200,8 @@ public enum SettingsMap {
         case "todosAndCalendar", "payments": .more(.automation)
         case "sources", "profile": .more(.privacy)
         case "host", "devicesAndPairing": .more(.computer)
+        case "pendant": .more(.pendant)
+        case "general", "appearance", "messaging": .more(.phone)
         case "developer": .developer
         default: .section(section, SettingsArea.allCases.first { $0.sections.contains(section) } ?? .computer)
         }
@@ -216,10 +249,14 @@ public enum SettingsMap {
     public static func place(of raw: String, in view: SettingsView) -> Place? {
         if let setting = view.setting(raw) {
             switch home(of: raw, in: setting.section) {
-            case .page(let area):
+            case .page where raw == transcriber: return Place(path: [.area(.pendant), .speechToText])
+            case .page where speechToText.contains(raw):
+                return Place(path: [.area(.pendant), .speechToText], setting: raw)
+            case .page(.computer):
                 // One that opens as a sheet over its area is opened there; the others are drawn on their page.
-                let path = computerPages[raw] ?? [.area(area)]
-                return Place(path: path, setting: path.count == 1 && raw != interruptionLevel ? raw : nil)
+                let path = computerPages[raw] ?? [.area(.computer)]
+                return Place(path: path, setting: path.count == 1 ? raw : nil)
+            case .page(let area): return Place(path: [.area(area)])
             case .more(let area): return Place(path: [.area(area), .more(area)], setting: raw)
             case .privacy(let part):
                 return Place(path: [.area(.privacy), .privacy(part)], setting: isInPlace(raw) ? nil : raw)
@@ -233,10 +270,11 @@ public enum SettingsMap {
         guard view.sections.contains(where: { $0.id == raw }) else { return nil }
         switch home(ofSection: raw) {
         case .page(let area): return Place(path: [.area(area)])
-        case .more(.interruptions): return Place(path: [.area(.interruptions)])
         case .more(.privacy):
             return Place(path: [.area(.privacy), .privacy(raw == "profile" ? .aboutYou : .sources)])
         case .more(.computer): return Place(path: computerPages[raw == "host" ? "backup" : "connector"] ?? [])
+        case .more(let area) where [.interruptions, .pendant, .phone].contains(area) && raw != "messaging":
+            return Place(path: [.area(area)])
         case .more(let area): return Place(path: [.area(area), .more(area)])
         case .privacy(let part): return Place(path: [.area(.privacy), .privacy(part)])
         case .developer: return Place(path: [.developer])

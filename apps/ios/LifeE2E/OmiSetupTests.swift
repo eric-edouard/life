@@ -111,10 +111,14 @@ import XCTest
     func testVoiceSetupBacklogEscapeAndNotificationPrompt() {
         launch("OV1", open: "life://open?screen=settings", extraArguments: ["-fakePendant", "firstSync"])
         tap(AID.settingsArea("pendant"))
-        let yourVoice = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", "Your voice")).firstMatch
-        appears(yourVoice, "Your voice row in Settings")
-        if !yourVoice.isHittable { app.swipeUp() }
+        tap(AID.settingsMore("pendant"))
+        let yourVoice = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", "Voice recognition"))
+            .firstMatch
+        appears(yourVoice, "Voice recognition row in Settings")
         yourVoice.tap()
+        let record = app.buttons["Record a sample"]
+        appears(record, "Record a sample")
+        record.tap()
         let readiness = element("ownerVoice.pendantReadiness")
         appears(readiness, "live pendant readiness on prompt")
         poll("pending backlog surfaces live sync count on prompt") {
@@ -137,10 +141,17 @@ import XCTest
 
         launch("OV2", open: "life://open?screen=settings", extraArguments: ["-fakePendant", "healthyRecording"])
         tap(AID.settingsArea("pendant"))
-        let yourVoiceReady = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", "Your voice")).firstMatch
-        appears(yourVoiceReady, "Your voice row in Settings (ready)")
-        if !yourVoiceReady.isHittable { app.swipeUp() }
+        tap(AID.settingsMore("pendant"))
+        let yourVoiceReady = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", "Voice recognition"))
+            .firstMatch
+        appears(yourVoiceReady, "Voice recognition row in Settings (ready)")
         yourVoiceReady.tap()
+        let recordMore = app.buttons["Record more"]
+        appears(recordMore, "Record more, his voice being confirmed")
+        recordMore.tap()
+        let cancel = app.buttons["Cancel"]
+        appears(cancel, "the recording's way out")
+        cancel.tap()
         appears(text("Your voice is set up"), "voice ready screen")
         let enableFeedback = app.buttons["Enable instant feedback"]
         appears(enableFeedback, "Enable instant feedback button")

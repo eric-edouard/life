@@ -84,6 +84,15 @@ private func view(_ settings: [(key: String, section: String, value: String)]) t
     #expect(rows == ["openAtLogin", "brandNew"])
 }
 
+@Test func theTranscriptionSettingsOpenOnTheirOwnPage() throws {
+    let view = try view([("voice.transcriber", "developer", "null"), ("phone.dictation", "general", #""apple""#)])
+    let page: [SettingsPath] = [.area(.pendant), .speechToText]
+    #expect(SettingsMap.place(of: "voice.transcriber", in: view) == SettingsMap.Place(path: page, setting: nil))
+    #expect(
+        SettingsMap.place(of: "phone.dictation", in: view)
+            == SettingsMap.Place(path: page, setting: "phone.dictation"))
+}
+
 @Test func aLinkToASectionOrAnAreaStillOpensItsPage() throws {
     let view = try view([])
     #expect(SettingsMap.place(of: "notifications", in: view)?.path == [.area(.interruptions)])
@@ -92,7 +101,9 @@ private func view(_ settings: [(key: String, section: String, value: String)]) t
     #expect(
         SettingsMap.place(of: "devicesAndPairing", in: view)?.path
             == [.area(.computer), .more(.computer), .phone(.connection)])
-    #expect(SettingsMap.place(of: "pendant", in: view)?.path == [.section("pendant")])
+    #expect(SettingsMap.place(of: "pendant", in: view)?.path == [.area(.pendant)])
+    #expect(SettingsMap.place(of: "appearance", in: view)?.path == [.area(.phone)])
+    #expect(SettingsMap.place(of: "messaging", in: view)?.path == [.area(.phone), .more(.phone)])
     #expect(SettingsMap.place(of: "ai-usage", in: view)?.path == [.area(.aiUsage)])
     #expect(SettingsMap.place(of: "sources", in: view)?.path == [.area(.privacy), .privacy(.sources)])
     #expect(SettingsMap.place(of: "profile", in: view)?.path == [.area(.privacy), .privacy(.aboutYou)])

@@ -188,11 +188,11 @@ import XCTest
         appears(autoAdd, "Auto-add's switch")
         autoAdd.tap()
         poll("one change_setting") { self.calls().filter { $0["tool"] as? String == "change_setting" }.count == 1 }
-        // General leads with his defaults on Everything: a pick is one apply_owner_instruction.
+        // His defaults on Everything sit with what they are about: a pick is one apply_owner_instruction.
         app.navigationBars.buttons.element(boundBy: 0).tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        tap(AID.settingsArea("phone"))
-        tap(AID.settingsSection("general"))
+        tap(AID.settingsArea("interruptions"))
+        tap(AID.settingsMore("interruptions"))
         let alerts = element(AID.settingsRow("instruction.loudness")).buttons["Interrupt me"]
         appears(alerts, "Card alerts' Interrupt me")
         alerts.tap()

@@ -18,12 +18,13 @@ struct SettingsFind: Identifiable {
     private static let pages: [SettingsFind] = [
         page("Agents", .automation, .agents, ["Run agents", "AI accounts"]),
         page("Earlier instructions", .automation, .history, ["Preferences", "History"]),
-        page("Text and spacing", .phone, .textAndSpacing, ["Font", "Size"]),
-        page("This phone allows", .phone, .phone(.permissions), ["Permissions"]),
+        page("Text size and spacing", .phone, .textAndSpacing, ["Text and spacing", "Font", "Size"]),
+        page("Permissions", .phone, .phone(.permissions), ["This phone allows"]),
         page("Connection", .computer, .phone(.connection), ["Server", "Offline"]),
         page("Diagnostics", .phone, .phone(.diagnostics), ["Log", "Report a problem"]),
         page("Recordings on this phone", .phone, .phone(.phoneBackup), ["Backup", "Phone backup"]),
-        page("Your voice", .pendant, .ownerVoice, ["Hey Life", "Voice recognition", "Instant feedback"]),
+        page("Voice recognition", .pendant, .voiceRecognition, ["Your voice", "Hey Life"]),
+        page("Practice “Hey Life”", .pendant, .ownerVoice, ["Instant feedback", "Voice setup"]),
         page("Pair with your computer", .computer, .phone(.pair), ["Pairing code"]),
         page("Computer sleep", .computer, .computerSleep, ["Sleep", "Stay awake"]),
         page(
