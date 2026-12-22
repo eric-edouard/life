@@ -101,6 +101,8 @@ import {
 
 /** How long the page waits on a backup being made and on an address: past it he can go on, and try again. */
 const WAIT_LIMIT_MS = 120_000;
+/** How often the page looks for a cloud folder again by itself. */
+const FOLDERS_AGAIN_MS = 5000;
 
 /** The helper's words for a Google sign-in that failed, in the sentences the Mac shows (`googleSignInWhy`,
  * `SetupSources.swift`).
@@ -153,6 +155,7 @@ export function createSetupActions(rawCtx) {
 
   let backupWait = new AbortController();
   let isReadingFolders = false;
+  let foldersReadAt = 0;
 
   const { answerAddress, enterAddress, readWebStatus, typeWebName, webTap } =
     createAddressActions({
@@ -312,6 +315,9 @@ export function createSetupActions(rawCtx) {
   /** Where a cloud copy could go (`backup folders`). He picks one: none is picked for him.
    * @param {boolean} [isQuiet] looked for again by itself: the page keeps what it says until a folder shows. */
   async function readFolders(isQuiet = false) {
+    if (isQuiet && pageNow() - foldersReadAt < FOLDERS_AGAIN_MS) {
+      return;
+    }
     if (!isQuiet) {
       S.checkingFolders = true;
       S.backupWhy = "";
@@ -324,6 +330,7 @@ export function createSetupActions(rawCtx) {
     isReadingFolders = true;
     const out = await command(["backup", "folders"]);
     isReadingFolders = false;
+    foldersReadAt = pageNow();
     S.checkingFolders = false;
     S.checkedFolders = true;
     if (out.code === 0) {
