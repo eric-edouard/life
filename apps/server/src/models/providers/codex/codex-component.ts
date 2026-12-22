@@ -3,12 +3,12 @@ import { dirname, join } from "node:path";
 
 import { z } from "zod";
 
-import { DAY, realTime } from "../../core/clock";
-import { isThere, readJson, writeJson } from "../../core/files";
-import { sha256Of } from "../../core/hash";
-import { oneAtATimeAcross } from "../../core/lock";
-import { isMac, MACHINE_DIR, WINDOWS } from "../../core/platform";
-import { exec } from "../../core/proc";
+import { DAY, realTime } from "../../../core/clock";
+import { isThere, readJson, writeJson } from "../../../core/files";
+import { sha256Of } from "../../../core/hash";
+import { oneAtATimeAcross } from "../../../core/lock";
+import { isMac, MACHINE_DIR, WINDOWS } from "../../../core/platform";
+import { exec } from "../../../core/proc";
 import type { CodexResolveResult, StagedCodexBinary } from "./codex-binary";
 import { codexHostName, hostPlatform } from "./codex-binary";
 import { supportedCodexModels } from "./codex-catalog";

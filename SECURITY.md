@@ -321,7 +321,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   authenticated setup page. Session keys and unconfirmed text buffered for delivery stay in the Windows user's local Life folder outside backups,
   exports and diagnostics. **Import chat** keeps the chosen text file locally without linking. Both options
   enable reading. The same memory, chosen model provider and backup settings apply to the saved messages.
-- Optional Codex downloads go to npm (`registry.npmjs.org`, `models/providers/codex-package.ts`). npm sees the IP address,
+- Optional Codex downloads go to npm (`registry.npmjs.org`, `models/providers/codex/codex-package.ts`). npm sees the IP address,
   package, platform, architecture and version. No Life content, login credentials or device identifiers are sent.
   Life verifies the publisher and digest of both Codex and its code-mode host from the same package before use.
   Choosing Install or Update requests the stable release. Automatic checks run at most daily while installed.

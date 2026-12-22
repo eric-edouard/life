@@ -13,7 +13,7 @@ import { LIFE_CODE_DIR, OWNER_DATA_DIR } from "../core/paths";
 import { describeAt } from "./describer";
 import { askOnce, llmFor, PROVIDERS } from "./llm";
 import type { CallReads } from "./model-call";
-import { askCodexWith } from "./providers/codex";
+import { askCodexWith } from "./providers/codex/codex";
 
 // These replays exercise actual provider adapters, never attest to prompt quality or replace stage-writer tests.
 const root = mkdtempSync(join(tmpdir(), "life-stage-replay-"));

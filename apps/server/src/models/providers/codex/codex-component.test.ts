@@ -12,7 +12,7 @@ import { join } from "node:path";
 
 import { packTar } from "modern-tar";
 
-import { writeJson } from "../../core/files";
+import { writeJson } from "../../../core/files";
 import { codexHostName, targetTripleOf } from "./codex-binary";
 import {
   installCodex,

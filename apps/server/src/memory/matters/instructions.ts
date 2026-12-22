@@ -11,7 +11,7 @@ import { briefText, readOwnerName } from "../../models/prompt-parts";
 import { InstructionId, isoDateTime } from "../../records/fields";
 import { EventFilter } from "../../records/registered-agent";
 import { deletionsNow } from "../corrections/corrections";
-import type { Deletions, HoldsDeleted } from "../corrections/deletions";
+import type { Deletions } from "../corrections/deletions";
 import { isGone } from "../corrections/deletions";
 import { MEMORY } from "../store/memory-paths";
 import { interruptionLevelLine } from "./interruption-level";
@@ -335,16 +335,23 @@ export const readOnMattersNow = (
   d: Deletions
 ): OwnerInstruction => onMattersNow(i, readMergedInto(d));
 
-/** Every instruction in force now, oldest first: one he deleted (a `deleted` correction naming its id) is none. */
-export function instructionsNow(now = clock()): OwnerInstruction[] {
+/** What was in force at any instant, oldest first, the files read once: none he said later, and one he deleted (a `deleted` correction naming its id) is none. */
+export function readInstructionsAt(): (now: Date) => OwnerInstruction[] {
   const all = readInstructions();
-  const replaced = new Set(all.flatMap(predecessorsOf));
   const d = deletionsNow();
   const matterNow = readMergedInto(d);
-  return all
-    .filter((i) => isLiveOf(i, replaced, now) && !isGone(i.id, d))
-    .map((i) => onMattersNow(i, matterNow));
+  return (now) => {
+    const said = all.filter((i) => Date.parse(i.at) <= now.getTime());
+    const replaced = new Set(said.flatMap(predecessorsOf));
+    return said
+      .filter((i) => isLiveOf(i, replaced, now) && !isGone(i.id, d))
+      .map((i) => onMattersNow(i, matterNow));
+  };
 }
+
+/** Every instruction in force now (`readInstructionsAt`). */
+export const instructionsNow = (now = clock()): OwnerInstruction[] =>
+  readInstructionsAt()(now);
 
 /** His exact local alert instructions in force now, oldest first. */
 export const exactAlertsNow = (now = clock()) =>
@@ -354,12 +361,6 @@ export const exactAlertsNow = (now = clock()) =>
     ): i is Instruction & {
       effect: CodeEffect & { kind: "alert"; spec: ExactAlertSpec };
     } => i.effect?.kind === "alert" && i.effect.spec !== undefined
-  );
-
-/** The ids of the instructions in force whose words (`said`, `text`, `scope`) hold what a deletion removes: the door's preview. */
-export const instructionsHolding = (holds: HoldsDeleted, now = clock()) =>
-  instructionsNow(now).flatMap((i) =>
-    holds([i.said, i.text, i.scope], []) ? [i.id] : []
   );
 
 /**

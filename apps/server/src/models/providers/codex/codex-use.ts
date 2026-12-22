@@ -7,7 +7,7 @@ import {
   oneAtATimeAcross,
   releasePath,
   takeOwned,
-} from "../../core/lock";
+} from "../../../core/lock";
 
 // Readers hold independent PID locks. Hold the switch lock only for admission or
 // publication, never during download, login, an agent turn or a model request.

@@ -18,8 +18,15 @@ async function runBuildAndSwap(
   {
     bunStub = "exit 0",
     drain = "echo 0",
+    held,
     isServiceRunning = true,
-  }: { bunStub?: string; drain?: string; isServiceRunning?: boolean } = {}
+  }: {
+    bunStub?: string;
+    drain?: string;
+    /** The release state file holding the Mac: the owner's kill switch or the Mac's own hold. */
+    held?: "hold" | "mac.hold";
+    isServiceRunning?: boolean;
+  } = {}
 ): Promise<{
   exitCode: number;
   sleeps: string[];
@@ -40,6 +47,11 @@ async function runBuildAndSwap(
   );
   stub(bin, "bun", `case "$*" in *--mask*) cat ;; *) ${bunStub} ;; esac`);
   stub(bin, "codesign", "exit 0");
+  const releaseState = join(home, ".local/state/life-release");
+  await mkdir(releaseState, { recursive: true });
+  if (held !== undefined) {
+    await writeFile(join(releaseState, held), "a made-up pause\n");
+  }
   const store = join(
     home,
     "Library/Application Support/Life/state/agent-service"
@@ -92,6 +104,19 @@ describe("build-and-swap", () => {
     expect(busy.stdout).toContain("DRAIN_BUSY");
     expect(busy.exitCode).toBe(1);
     expect((await run("exit 2")).stdout).toContain("DRAIN_UNREADABLE");
+  });
+  // Regression case: release-hold-stops-a-build (22 Dec 2026): a hold placed during a build was read only before it, so
+  // the swap still replaced the app.
+  it("release-hold-stops-a-build: a hold placed during the build stops it at the swap", async () => {
+    for (const held of ["hold", "mac.hold"] as const) {
+      const result = await runBuildAndSwap(
+        "#!/bin/zsh\necho SWAP_OK\nexit 0\n",
+        { held }
+      );
+      expect(result.stdout).toContain("SWAP_HELD");
+      expect(result.stdout).not.toContain("SWAP_OK");
+      expect(result.exitCode).toBe(1);
+    }
   });
   it("never waits on a leftover open turn when no agent service runs", async () => {
     const result = await runBuildAndSwap("#!/bin/zsh\necho SWAP_OK\nexit 0\n", {

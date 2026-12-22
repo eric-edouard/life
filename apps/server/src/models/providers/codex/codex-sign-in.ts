@@ -1,16 +1,16 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
-import { cliEnv } from "../../core/cli-env";
+import { cliEnv } from "../../../core/cli-env";
 import {
   checkCodexHome,
   hasPriorCodexHome,
   linkedCodexHome,
   linkCodexHome,
   memoryCodexHome,
-} from "../../core/codex-login";
-import { isMac, isOwnLife, MACHINE_DIR } from "../../core/platform";
-import { exec } from "../../core/proc";
+} from "../../../core/codex-login";
+import { isMac, isOwnLife, MACHINE_DIR } from "../../../core/platform";
+import { exec } from "../../../core/proc";
 import type { CodexResolveResult } from "./codex-binary";
 import { resolveManagedCodex } from "./codex-component";
 

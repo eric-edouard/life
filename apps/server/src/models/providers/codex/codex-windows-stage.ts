@@ -1,8 +1,8 @@
 import { lstat, rename } from "node:fs/promises";
 import { dirname } from "node:path";
 
-import { WINDOWS } from "../../core/platform";
-import { exec } from "../../core/proc";
+import { WINDOWS } from "../../../core/platform";
+import { exec } from "../../../core/proc";
 
 const WINDOWS_VERIFY_TIMEOUT_MS = 45_000;
 const WINDOWS_DRIVE_ROOT_RE = /^[A-Za-z]:\\/u;
