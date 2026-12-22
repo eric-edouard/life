@@ -235,8 +235,9 @@ private func held() -> (outside: HeyLifeOutside, asking: HeyLifeState, pushed: H
 private let away = HeyLifeOutside.Sight(isWorkRunning: nil, isInFront: false)
 
 @Test func awayFromLifeAnAnswerHisComputerPushedIsHisComputersToEnd() {
-    var (outside, asking) = (held().outside, held().asking)
-    let pushed = held().pushed
+    let start = held()
+    var (outside, asking) = (start.outside, start.asking)
+    let pushed = start.pushed
     asking.phase = .answered(entry: 4, firstLine: "On it.")
     let later = t0.addingTimeInterval(30)
     #expect(outside.follow(asking, sight: away, now: later) == [.update(pushed)])
@@ -276,8 +277,9 @@ private let away = HeyLifeOutside.Sight(isWorkRunning: nil, isInFront: false)
 
 /// A noise in his pocket, dropped once its window closes: the ask is its answer again.
 @Test func aNoiseAfterAnAnswerLeavesTheAnswerShowing() {
-    var (outside, asking) = (held().outside, held().asking)
-    let pushed = held().pushed
+    let start = held()
+    var (outside, asking) = (start.outside, start.asking)
+    let pushed = start.pushed
     asking.isContinuation = true
     asking.phase = .listening
     _ = outside.follow(asking, sight: away, now: t0.addingTimeInterval(5))
