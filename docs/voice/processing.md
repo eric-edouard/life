@@ -42,8 +42,7 @@ when the network returns. A run cut short loses nothing: the next resumes. Captu
    runs with the app in the background); loudness decides only when it can't load or fails. His next words re-arm the ask
    from the last cut. Once per wake the phone logs `hey_life.turn_end` (`HeyLifeTurnRecord`,
    `bun run events hey_life.turn_end`): where and when his speech first ended, by what (the quiet, or no more pages), and
-   whether he spoke again within 15 s; no words. Smart Turn, the end-of-turn model that used to end it sooner, is asked
-   nothing any more and its files go next.
+   whether he spoke again within 15 s; no words.
 
    The server accepts a wake mark only while the owner's `heyLife` switch is on (Life's setting
    `voice.heyLife`, off by default); off, it answers `accepted: false` and nothing changes. A device
