@@ -121,6 +121,13 @@ test("the agent tool server: the preview lists the entries and instructions hold
       scope: "all",
       text: "Never ask about the blue drawings.",
     });
+    // The words only in what Life understood of it.
+    const reading = appendOwnerInstruction({
+      said: "Not about that anymore",
+      scope: "all",
+      text: "Stop asking about that.",
+      understood: "Life never asks you about the blue drawings.",
+    });
     const other = appendOwnerInstruction({
       said: "Keep it short",
       scope: "all",
@@ -148,6 +155,7 @@ test("the agent tool server: the preview lists the entries and instructions hold
         "thread:1",
         "quiet:asg_quoting@r1",
         quoting.id,
+        reading.id,
       ].sort()
     );
     // A new word match changes the preview. Neither wording nor a stale confirmation selects it.
@@ -163,7 +171,13 @@ test("the agent tool server: the preview lists the entries and instructions hold
       throw new Error("expected a fresh preview");
     }
     expect(changed.confirm).not.toBe(preview.confirm);
-    const refs = ["thread:1", "thread:4", "quiet:asg_quoting@r1", quoting.id];
+    const refs = [
+      "thread:1",
+      "thread:4",
+      "quiet:asg_quoting@r1",
+      quoting.id,
+      reading.id,
+    ];
     const chosen = await deleteFromMemoryAndTodoItems(
       {
         ...ask,
