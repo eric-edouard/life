@@ -135,3 +135,9 @@ private func choices() throws -> [Setting.Choice] {
     #expect(limit?.path == [.area(.aiUsage), .more(.aiUsage), .ai(.limits)] && limit?.setting == keys[3])
     #expect(SettingsMap.place(of: "ai", in: view)?.path == [.area(.aiUsage)])
 }
+
+@Test func whatAnAccountKeepsIsSaidOnlyWhereLifeKnows() {
+    #expect(["openrouter", "allmodels"].map { AccountTerms($0).dataKept } == ["None", "None"])
+    #expect(["claude", "codex", "claudeAgent"].allSatisfy { AccountTerms($0).dataKept == "Set by your plan" })
+    #expect([nil, "pi", "other"].allSatisfy { AccountTerms($0).dataKept == "Unknown" })
+}

@@ -4,21 +4,6 @@ import LifeUI
 import LifeWire
 import SwiftUI
 
-/// Pushes a Settings page from a row that brings its own label.
-struct SettingsLink<Label: View>: View {
-    let value: SettingsPath
-    @ViewBuilder let label: () -> Label
-    @Environment(OutsideThreadDoor.self) private var door
-
-    var body: some View {
-        Button {
-            door.openSettings(value)
-        } label: {
-            label()
-        }
-    }
-}
-
 /// Settings: its first screen pushed on a tab's stack, or a sheet with its own stack when a link or a card opens one
 /// place in it (`life://open?screen=settings/<place>`: a page of the phone, an area, a section or a setting's key).
 struct SettingsScreen: View {
@@ -101,19 +86,16 @@ struct SettingsPageView: View {
         case .ai(.spendingLimit): SpendingLimitPage()
         case .ai(.limits): AILimitsPage()
         case .ai(.models): AIModelsPage()
-        case .area(let area): UndrawnAreaPage(area: area)
         case .more(.pendant): PendantMorePage()
         case .more(.phone): PhoneMorePage()
         case .more(let area): SettingsMorePage(area: area)
         case .defaults(let area): SettingsDefaultsPage(area: area)
         case .all: AllSettingsPage()
         case .developer: DeveloperPage()
-        case .section(let id): SettingsSectionPage(id: id, path: door.settingsPushes)
+        case .section(let id): SettingsSectionPage(id: id)
         case .value(SettingsMap.notificationWording): NotificationWordingPage()
         case .value(let key): SettingValuePage(key: key)
-        case .phone(.connection): ComputerConnectionPage()
-        case .phone(.diagnostics): DiagnosticsPage()
-        case .phone(let phonePage): phonePage.view { door.openSettings(.phone($0)) }
+        case .phone(let phonePage): phonePage.view
         case .history: InstructionsHistoryPage()
         case .vault: SavedLoginsPage()
         case .updates: UpdatesPage()

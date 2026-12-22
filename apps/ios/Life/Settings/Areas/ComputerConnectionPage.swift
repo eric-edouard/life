@@ -33,7 +33,11 @@ struct ComputerConnectionPage: View {
                 }
                 if let view {
                     ConnectorAddress(address: view.connectorAddress)
-                    PairedApps(apps: view.pairedApps)
+                    let apps = ConnectedAppsPage.grouped(view.pairedApps).count
+                    SettingsOpenRow(
+                        title: "Connected apps", detail: apps == 0 ? "None" : apps == 1 ? "1 app" : "\(apps) apps",
+                        id: AID.settingsSection("privacy.connectedApps")
+                    ) { door.openSettings(.privacy(.connectedApps)) }
                 }
             }
         }

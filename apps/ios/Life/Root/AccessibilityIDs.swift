@@ -54,6 +54,7 @@ enum AID {
     static let chatFilterOn = "settings.messaging.filter.on"
     static let chatFilterKeep = "settings.messaging.filter.keep"
     static let chatFilterRemove = "settings.messaging.filter.remove"
+    static func connectedApp(_ name: String) -> String { "settings.connectedApp.\(name)" }
     static func pairedAppRevoke(_ client: String) -> String { "settings.pairedApp.revoke.\(client)" }
     internal static let pairingCodeMint: String = "settings.pairingCode.mint"
     internal static let pairingCodeValue: String = "settings.pairingCode.value"

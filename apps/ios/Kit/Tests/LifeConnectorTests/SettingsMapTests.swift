@@ -49,8 +49,7 @@ private func view(_ settings: [(key: String, section: String, value: String)]) t
             let listed = SettingsMap.groups(of: part, in: view.settings).flatMap(\.entries).flatMap(\.keys)
             #expect(listed.contains(setting.key) != SettingsMap.isInPlace(setting.key), "\(setting.key) is on no page")
         case .more, .developer: #expect(rows.contains(setting.key), "\(setting.key) is on no page")
-        case .section(let id, let area):
-            #expect(area.sections.contains(id), "\(setting.key)'s section \(id) is on no area")
+        case .section(let id): Issue.record("\(setting.key)'s section \(id) is on no area")
         }
     }
     // The map names nothing Life no longer has.
@@ -65,6 +64,7 @@ private func view(_ settings: [(key: String, section: String, value: String)]) t
     #expect(SettingsMap.place(of: "brandNew", in: view)?.setting == "brandNew")
     #expect(SettingsMap.groups(of: .interruptions, in: view.settings).last?.entries.first?.keys == ["brandNew"])
     #expect(SettingsMap.place(of: "newer", in: view)?.path == [.section("somethingNew")])
+    #expect(SettingsMap.newSections(in: view).map(\.id) == ["somethingNew"])
 }
 
 @Test func aComputerSettingOpensWhereItIsDrawn() throws {

@@ -3,7 +3,6 @@ import LifeWire
 /// A page of the Privacy area.
 public enum PrivacyPart: Hashable, Sendable {
     case sources, otherSources, aboutYou, connectedApps, receipts, diagnostics
-    case memoryAI, agentAI
     /// What one recipient of his data gets, by its id.
     case sharedWith(String)
 }
@@ -166,28 +165,5 @@ public struct DataRecipient: Identifiable, Equatable, Sendable {
         ids += (agents?.agents ?? []).filter { !$0.isOver && !$0.isStopped }.map(\.runtime)
         var seen: Set<String> = []
         return ids.filter { !$0.isEmpty && seen.insert($0).inserted }
-    }
-}
-
-/// How long an AI keeps what it gets and how it is paid, only as far as Life knows.
-public struct AITerms: Equatable, Sendable {
-    public let kept: String
-    public let price: String
-
-    private static let plan = AITerms(kept: "Set by your plan", price: "Included in your plan")
-
-    /// The memory's AI, by `engine`'s value: Life sends its text only to hosts that keep none, or on his subscription.
-    public static func memory(engine: String?) -> AITerms {
-        switch engine {
-        case "claude", "codex": plan
-        case "openrouter": AITerms(kept: "None", price: "Pay as you go")
-        case "allmodels": AITerms(kept: "None", price: "Unknown")
-        default: AITerms(kept: "Unknown", price: "Unknown")
-        }
-    }
-
-    /// An agent account, by T3's driver.
-    public static func agent(driver: String?) -> AITerms {
-        ["claudeAgent", "codex"].contains(driver) ? plan : AITerms(kept: "Unknown", price: "Unknown")
     }
 }

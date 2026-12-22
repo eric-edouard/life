@@ -267,8 +267,6 @@ public enum Metrics {
         public static let mapLaptop: CGFloat = 190
         public static let mapInflow: CGFloat = 52
         public static let mapOutflow: CGFloat = 90
-        /// The AI a made-up message goes to.
-        public static let exampleDisc: CGFloat = 76
         /// One column of switches.
         public static let switchColumn: CGFloat = 58
         /// Computer's page: the laptop, its round keys, the sleep sheet's laptop and the day in 24 bars.

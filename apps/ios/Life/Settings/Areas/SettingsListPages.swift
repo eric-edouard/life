@@ -32,38 +32,3 @@ struct AllSettingsPage: View {
         .searchable(text: $search, prompt: "Search settings")
     }
 }
-
-/// An area whose own page isn't drawn yet: today's pages for it, so nothing is out of reach meanwhile.
-struct UndrawnAreaPage: View {
-    let area: SettingsArea
-    @AppStorage(DeveloperPage.shownKey) private var isDeveloperShown = false
-    @Environment(LifeStore.self) private var life
-    @Environment(OutsideThreadDoor.self) private var door
-
-    var body: some View {
-        SettingsPageScaffold(title: area.title, ask: .home) {
-            if let view = life.settings.value {
-                ForEach(view.sections.filter { area.sections.contains($0.id) }) { section in
-                    SettingsRowButton(
-                        title: section.title,
-                        detail: view.needsMac(section.id)
-                            ? view.macStepWords?.button : view.summary(of: section.id).nilIfEmpty,
-                        id: AID.settingsSection(section.id)
-                    ) {
-                        door.openSettings(.section(section.id))
-                    }
-                }
-            } else {
-                ReadWait(state: life.settings)
-            }
-            ForEach(SettingsFind.pages(of: area)) { page in
-                SettingsRowButton(title: page.title) { door.openSettings(page, in: life.settings.value) }
-            }
-            if area == .computer, isDeveloperShown {
-                SettingsRowButton(title: "Developer", detail: "For building and testing Life") {
-                    door.openSettings(.developer)
-                }
-            }
-        }
-    }
-}

@@ -186,6 +186,11 @@ struct ComputerMoreRows: View {
         SettingsOpenRow(title: "Computer setup", detail: ComputerSetupPage.summary(of: view.macSteps)) {
             door.openSettings(.computerSetup)
         }
+        ForEach(SettingsMap.newSections(in: view)) { section in
+            SettingsOpenRow(title: section.title, id: AID.settingsSection(section.id)) {
+                door.openSettings(.section(section.id))
+            }
+        }
     }
 }
 
@@ -215,8 +220,8 @@ struct UnlockSetup: View {
     @State private var isSending = false
     @State private var failure: String?
 
-    @MainActor static func state(of unlock: SettingsView.HostUnlock) -> HostUnlockRows.State {
-        HostUnlockRows.stateOf(
+    @MainActor static func state(of unlock: SettingsView.HostUnlock) -> UnlockState {
+        UnlockState.of(
             unlock, myCode: UnlockKey.kept().map { HostUnlock.shortCodeOf(UnlockKey.publicKeyOf($0)) },
             hasEnclave: UnlockKey.isAvailable)
     }
@@ -236,7 +241,7 @@ struct UnlockSetup: View {
         }
     }
 
-    static func words(_ state: HostUnlockRows.State) -> (title: String, detail: String?, isFlagged: Bool)? {
+    static func words(_ state: UnlockState) -> (title: String, detail: String?, isFlagged: Bool)? {
         switch state {
         case .ready: nil
         case .noEnclave: ("Needs an iPhone with Face ID", nil, false)

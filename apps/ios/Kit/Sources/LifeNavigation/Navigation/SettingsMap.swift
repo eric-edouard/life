@@ -17,16 +17,6 @@ public enum SettingsArea: String, CaseIterable, Hashable, Sendable {
         case .privacy: "Privacy"
         }
     }
-
-    /// `read_settings` sections this area still opens as today's pages, until its own page is drawn.
-    public var sections: [String] {
-        switch self {
-        case .aiUsage, .pendant, .phone, .computer, .interruptions, .automation, .privacy: []
-        }
-    }
-
-    /// Whether this area has its own page and More; the others list `sections`.
-    public var isDrawn: Bool { sections.isEmpty || self == .phone }
 }
 
 /// Where a setting lives, from its key: the one map from Life's list to the phone's pages. A key the map doesn't name
@@ -39,14 +29,14 @@ public enum SettingsMap {
         /// On one of Privacy's pages.
         case privacy(PrivacyPart)
         case developer
-        /// On one of today's section pages, until its area is drawn.
-        case section(String, SettingsArea)
+        /// On its own section's page, listed in Computer's More: a section this app doesn't know.
+        case section(String)
 
         public var area: SettingsArea {
             switch self {
-            case .page(let area), .more(let area), .section(_, let area): area
+            case .page(let area), .more(let area): area
             case .privacy: .privacy
-            case .developer: .computer
+            case .developer, .section: .computer
             }
         }
     }
@@ -232,7 +222,7 @@ public enum SettingsMap {
         case "general", "appearance", "messaging": .more(.phone)
         case "ai", "agents": .more(.aiUsage)
         case "developer": .developer
-        default: .section(section, SettingsArea.allCases.first { $0.sections.contains(section) } ?? .computer)
+        default: .section(section)
         }
     }
 
@@ -246,6 +236,11 @@ public enum SettingsMap {
             return !listed.contains($0.key) && home == (area.map(Home.more) ?? .developer)
         }
         return rest.isEmpty ? named : named + [Group(title: "Other", entries: rest.map { .one($0.key) })]
+    }
+
+    /// The sections this app has no area for, each a row of Computer's More.
+    public static func newSections(in view: SettingsView) -> [SettingsView.Section] {
+        view.sections.filter { home(ofSection: $0.id) == .section($0.id) }
     }
 
     /// The settings listed on one of Privacy's pages.
@@ -298,12 +293,10 @@ public enum SettingsMap {
             case .privacy(let part):
                 return Place(path: [.area(.privacy), .privacy(part)], setting: isInPlace(raw) ? nil : raw)
             case .developer: return Place(path: [.developer], setting: raw)
-            case .section(let id, _): return Place(path: [.section(id)])
+            case .section(let id): return Place(path: [.section(id)])
             }
         }
-        if let area = SettingsArea(rawValue: raw), area.isDrawn || !view.sections.contains(where: { $0.id == raw }) {
-            return Place(path: [.area(area)])
-        }
+        if let area = SettingsArea(rawValue: raw) { return Place(path: [.area(area)]) }
         guard view.sections.contains(where: { $0.id == raw }) else { return nil }
         switch home(ofSection: raw) {
         case .page(let area): return Place(path: [.area(area)])
@@ -315,7 +308,7 @@ public enum SettingsMap {
         case .more(let area): return Place(path: [.area(area), .more(area)])
         case .privacy(let part): return Place(path: [.area(.privacy), .privacy(part)])
         case .developer: return Place(path: [.developer])
-        case .section(let id, _): return Place(path: [.section(id)])
+        case .section(let id): return Place(path: [.section(id)])
         }
     }
 }

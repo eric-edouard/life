@@ -21,11 +21,6 @@ extension OutsideThreadDoor {
         }
     }
 
-    /// For the pages that push by appending to a path.
-    var settingsPushes: Binding<[SettingsPath]> {
-        Binding(get: { [] }, set: { [weak self] pages in pages.forEach { self?.openSettings($0) } })
-    }
-
     /// One setting where it is changed: a sheet when its control is one tap, else its own page.
     func openSetting(_ setting: Setting) {
         if openAISetting(setting.key) { return }

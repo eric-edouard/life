@@ -410,11 +410,6 @@ struct CatalogView: View {
                 ChoicePills(
                     choices: ["Everything", "Important", "Urgent only"], selection: .constant("Important"))
             },
-            Sample("SettingValueRow") {
-                SettingValueRow(
-                    title: "Draft notifications", choices: ["On", "Quiet", "Off"], selection: "Quiet",
-                    note: "Delivered quietly, with no sound")
-            },
             Sample("SettingStepper") {
                 SettingStepper(value: .constant(450), range: 200...800, step: 50)
             },

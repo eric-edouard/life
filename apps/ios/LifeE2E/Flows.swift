@@ -229,6 +229,8 @@ import XCTest
         poll("one open_mac_setup_step") {
             self.calls().filter { $0["tool"] as? String == "open_mac_setup_step" }.count == 1
         }
+        tap(AID.settingsSection("privacy.connectedApps"))
+        tap(AID.connectedApp("Claude Code"))
         tap(AID.pairedAppRevoke("client-agent-service"))
         tap("confirm.act")
         poll("one revoke_paired_app") {

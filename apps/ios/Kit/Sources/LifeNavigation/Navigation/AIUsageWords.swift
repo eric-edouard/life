@@ -95,8 +95,9 @@ public struct AccountTerms: Sendable, Equatable {
     public init(_ provider: String?) {
         (dataKept, price) =
             switch provider {
-            case "openrouter": ("None", "Pay as you go")
-            case "allmodels", "pi": ("Unknown", "Pay as you go")
+            // The memory runs only on hosts that keep no prompts (SECURITY.md, "What leaves the Mac").
+            case "openrouter", "allmodels": ("None", "Pay as you go")
+            case "pi": ("Unknown", "Pay as you go")
             case "claude", "codex", "claudeAgent": ("Set by your plan", "Included in your plan")
             default: ("Unknown", "Unknown")
             }

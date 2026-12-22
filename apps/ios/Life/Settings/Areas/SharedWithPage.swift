@@ -48,27 +48,27 @@ struct SharedWithPage: View {
         } else {
             NotShared(what: "Recordings, and the pictures in your photo library")
         }
-        AITermsFacts(terms: terms(recipient, view), showsPrice: false)
+        DataKept(words: terms(recipient, view).dataKept)
         if recipient.buildsMemory {
             SettingsRowButton(title: view.setting("engine")?.label ?? "Memory AI") {
-                door.openSettings(.privacy(.memoryAI))
+                door.openSettings(.ai(.memory))
             }
         }
         if recipient.kind == .someAgents {
             if let scopes = view.setting("agentService.scopes") {
                 SettingsRowButton(title: scopes.label) { door.openSetting(scopes) }
             }
-            SettingsRowButton(title: "Agents") { door.openSettings(.section("agents")) }
+            SettingsRowButton(title: "Agents") { door.openSettings(.agents) }
         } else if recipient.runsAgents {
             SettingsRowButton(title: view.setting("agentService.defaultSelection")?.label ?? "Agent AI") {
-                door.openSettings(.privacy(.agentAI))
+                door.openSettings(.ai(.agents))
             }
         }
     }
 
-    private func terms(_ recipient: DataRecipient, _ view: SettingsView) -> AITerms {
-        guard !recipient.buildsMemory else { return .memory(engine: view.aiOverview?.memory.engine) }
-        return .agent(driver: view.aiOverview?.accounts?.first { $0.instanceId == recipient.id }?.driver)
+    private func terms(_ recipient: DataRecipient, _ view: SettingsView) -> AccountTerms {
+        guard !recipient.buildsMemory else { return AccountTerms(view.aiOverview?.memory.engine) }
+        return AccountTerms(view.aiOverview?.accounts?.first { $0.instanceId == recipient.id }?.driver)
     }
 
     @ViewBuilder private func microsoft(_ view: SettingsView) -> some View {

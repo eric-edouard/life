@@ -1872,7 +1872,7 @@
     "limit": "An assistant’s token does not grant the phone’s private file routes or the right to revoke another app. Sending still requires a reviewed draft.",
     "journeys": ["J009"],
     "sources": [
-      "apps/ios/Life/Settings/PairedApps.swift",
+      "apps/ios/Life/Settings/Areas/ConnectedAppsPage.swift",
       "apps/server/src/host/http/auth.ts",
       "apps/server/src/host/connector/oauth-store.ts",
       "apps/server/src/host/http/tools/pairing-tools.ts"

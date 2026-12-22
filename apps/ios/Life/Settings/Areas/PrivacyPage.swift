@@ -67,8 +67,6 @@ struct PrivacyPartView: View {
         case .connectedApps: ConnectedAppsPage()
         case .receipts: ReadReceiptsPage()
         case .diagnostics: UsageAndDiagnosticsPage()
-        case .memoryAI: MemoryAIPage()
-        case .agentAI: AgentAIPage()
         case .sharedWith(let id): SharedWithPage(id: id)
         }
     }

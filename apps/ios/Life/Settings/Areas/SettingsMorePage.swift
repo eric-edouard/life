@@ -27,7 +27,7 @@ struct SettingsMorePage: View {
                     ForEach(defaults) { row in LiveSettingRow(setting: row.setting, instruction: row.pick) }
                     if area == .interruptions {
                         SettingsRowButton(title: "Messages", detail: "Alerts from each app") {
-                            door.openSettings(.section("messaging"))
+                            door.openSettings(.messagingNetworks)
                         }
                     }
                     if area == .automation {

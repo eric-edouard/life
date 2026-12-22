@@ -37,7 +37,7 @@ public enum SettingsPath: Hashable, Sendable {
     /// Every setting, A to Z.
     case all
     case developer
-    /// One of `read_settings`' sections, for an area not drawn yet.
+    /// One of `read_settings`' sections this app has no area for.
     case section(String)
     /// A setting typed or with parts, on its own page, by its key.
     case value(String)
