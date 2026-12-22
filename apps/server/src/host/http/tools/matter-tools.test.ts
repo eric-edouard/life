@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";
 import { rmSync } from "node:fs";
 
+import { z } from "zod";
+
 import { DAY } from "../../../core/clock";
 import { appendJsonl } from "../../../core/jsonl";
 import { recordCorrection } from "../../../memory/corrections/record-corrections";
@@ -129,8 +131,37 @@ afterAll(() => {
   }
 });
 
+const Party = z.object({ name: z.string(), ref: z.string() });
+const WholeRead = z.looseObject({
+  history: z.array(
+    z.looseObject({ kind: z.string(), ref: z.string().optional() })
+  ),
+  people: z.record(z.string(), z.array(z.looseObject(Party.shape))).optional(),
+  steps: z.array(z.looseObject({ ref: z.string() })),
+});
+type WholeRead = z.infer<typeof WholeRead>;
+
+/** What an agent is spared: a step told in `steps` and the body told in `document` come once, people by name. */
+const asAgentReads = (whole: WholeRead) => {
+  const {
+    body: _body,
+    icon: _icon,
+    newestOpenStep: _newest,
+    situation: _situation,
+    ...rest
+  } = whole;
+  const refs = new Set<string | undefined>(whole.steps.map((s) => s.ref));
+  return {
+    ...rest,
+    history: whole.history.filter((h) => h.kind !== "step" || !refs.has(h.ref)),
+    ...(whole.people && {
+      people: z.record(z.string(), z.array(Party)).parse(whole.people),
+    }),
+  };
+};
+
 /** `read_matter` as it read before: the matter from the whole book, its requests from the whole inbox. */
-const wholeReadOf = async (id: string, isHis: boolean): Promise<unknown> => {
+const wholeReadOf = async (id: string, isHis: boolean): Promise<WholeRead> => {
   const matter = await oneMatter([id], {
     agentsOf: readAgentsOnMatter,
     spendingOf: readMatterSpending,
@@ -139,13 +170,15 @@ const wholeReadOf = async (id: string, isHis: boolean): Promise<unknown> => {
     throw new Error(`No matter ${id} in the whole book`);
   }
   const open = await readOpenRequests();
-  return JSON.parse(
-    JSON.stringify({
-      ...matterRowsNowOf([matter], open)[0],
-      ...readMatterTalk(matter.id),
-      requestsForOwner: matterRequestsForOwnerOf(open, matter.id, isHis),
-      spending: matter.spending,
-    })
+  return WholeRead.parse(
+    JSON.parse(
+      JSON.stringify({
+        ...matterRowsNowOf([matter], open)[0],
+        ...readMatterTalk(matter.id),
+        requestsForOwner: matterRequestsForOwnerOf(open, matter.id, isHis),
+        spending: matter.spending,
+      })
+    )
   );
 };
 
@@ -180,8 +213,9 @@ describe("read_matter", () => {
       for (const isHis of [true, false]) {
         const answer = await read(id, isHis);
         expect(answer.isError, answer.text).toBe(false);
+        const whole = await wholeReadOf(id, isHis);
         expect(JSON.parse(answer.text), `${id} his:${isHis}`).toEqual(
-          await wholeReadOf(id, isHis)
+          isHis ? whole : asAgentReads(whole)
         );
       }
     }

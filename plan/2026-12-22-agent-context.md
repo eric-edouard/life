@@ -3,7 +3,7 @@
 Created: 2026-12-22
 Updated: 2026-12-22
 Branch: t3/audit-agent-context-management
-PRs: none yet
+PRs: this one
 
 ## Goal
 
@@ -16,8 +16,8 @@ worse. The owner approved the five fixes on 22 Dec 2026 ("ALL YES"), then "full 
 - Three of four fresh main sessions came from an edited brief, none from size. Each reopens on a replay of up to 48k
   characters. In one replay 147 of 159 exchanges had no answer beside them; over half the size of the newest 12 was
   the HTML of visuals.
-- No matter list reaches the main session. Twenty running matters take about 3.3k characters at one line each, against
-  27k for `read_matters`.
+- No matter list reaches the main session. Corrected while building: about 170 matters run, not 20 (the audit counted
+  one page of `read_matters`). At one line each they take about 48k characters, so the digest names the top 20.
 - `read_matter` gives a matter's body three times (`situation`, `body`, `document`) and its steps twice (`steps`,
   `history`). 9 of 38 working documents open with the title or goal that Life prints above them.
 - T3 tells every session to show visuals with `html_preview`. Life's send guard refuses it, and Life's brief asks for a
@@ -47,14 +47,18 @@ sends its first one, so reopening the query can't replace the hook.
    filter `read_matter` uses: a cut or deleted voice turn never shows. `name` and `next` are the texts every
    `read_matters` caller and the phone already get; a deletion resets the session that was told them.
    It goes in the ask's message as a data block, never in the instructions: its words can come from other people.
+   It names the 20 most pressing, in `read_matters`' order, and counts all that run (about 6k characters whole).
    Whole on a fresh session, after a compaction and after a helper restart; otherwise only lines that changed and ids
    no longer running; nothing when nothing changed. What the session was told is kept in memory, by session ref, and only
    once the turn has begun (the model answered): a turn that dies before tells nothing. A turn that ran on a backup
    instance forgets it, as a compaction does. Losing it costs one whole digest, about 1k tokens. Nothing new is stored.
    Compaction is heard from T3's `compaction` turn item, a new `Update` kind that clears what was told.
+   A cold read takes 1.3 to 2.5 s live, a warm one 10 to 20 ms. His presence warms it, and an ask waits at most 3 s when
+   the session holds no digest, 250 ms when it does; a late one goes with the next ask.
    A read that throws is left out and never fails the ask. A steer carries none. No prompt file changes.
 3. **Replay:** the newest 12 visible exchanges with their answers, visual blocks replaced by the refs already listed,
-   plus open cards and owed work. `files` is left out when null. The character budget stays as a guard against one huge
+   plus open cards and owed work, and the last 4,000 characters of his own
+   older words: regression case `ask-life-fresh-loses-corrections` guards a correction from about 20 messages back. `files` is left out when null. The character budget stays as a guard against one huge
    paste. The carried prompt already says where the rest is.
 4. **T3's own instructions:** in patch 0016, a thread whose host gives it instructions gets only T3's delegation
    section, with its line on tools that load late. The others (threads, visuals and preview, browser, devices, background wait, `send_to_user`) describe tools
@@ -82,6 +86,9 @@ returns to Codex.
 - After landing: the next brief change keeps the live session; an ask's stored prompt shows the digest, then only
   differences; compare context at start with the 39k (Codex) and 61k (Claude) baseline.
 
+Result, 22 Dec: the live test (real Codex and Claude CLIs, a made-up model endpoint) passes on the patched T3. The
+installed T3 fails it at the changed instruction, which confirms the bug above.
+
 ## Failure and recovery
 
 Patch and server ship together in one app build. If T3 refuses the instructions, the turn already refuses to start.
@@ -95,11 +102,11 @@ Reverting the PR restores the reset on a changed brief; no data has to move.
 ## Milestones
 
 - [x] Plan reviewed · P1
-- [ ] Brief change keeps the session · F1
-- [ ] Running matters digest · F2
-- [ ] Shorter replay · F3
-- [ ] T3's conflicting instructions out · F4
-- [ ] Slimmer matter reads · F5
+- [x] Brief change keeps the session · F1
+- [x] Running matters digest · F2
+- [x] Shorter replay · F3
+- [x] T3's conflicting instructions out · F4
+- [x] Slimmer matter reads · F5
 - [ ] Reviewed, landed, verified live · L1
 
 ## Plan review

@@ -7,6 +7,10 @@
       },
       "id": "matter_aaaaaaaaaaaa",
       "important": true,
+      "lastStep": {
+        "day": "2026-10-12",
+        "text": "Call the shop"
+      },
       "lastStepAt": "2026-10-12T10:00:00.000Z",
       "name": "Mend Gran's watch",
       "newestOpenStep": {
@@ -66,5 +70,5 @@
     ],
     "status": "active"
   },
-  "version": "cc0e731b2aa2eb6e"
+  "version": "31528720716bfbda"
 }

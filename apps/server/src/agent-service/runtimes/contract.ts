@@ -85,6 +85,8 @@ export interface PlanStep {
 /** What a run's model says and does as it goes (`Runtime.talk`): a chunk of its words, that it thinks, a tool call and its state. */
 export type Update =
   | { kind: "thinking" }
+  /** The runtime compacted the conversation, or tried to: the model may no longer hold what it was told before. */
+  | { kind: "compacted" }
   /** The run's task list as its agent last wrote it (T3's `todo_list`: Claude's TodoWrite or task tools, Codex's plan). */
   | { kind: "plan"; steps: PlanStep[] }
   | { kind: "words"; text: string }

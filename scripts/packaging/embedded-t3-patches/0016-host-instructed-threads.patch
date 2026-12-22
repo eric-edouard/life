@@ -1,0 +1,218 @@
+diff --git a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts
+index 23ca8b182..9aed4e016 100644
+--- a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts
++++ b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts
+@@ -728,6 +728,32 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
+     );
+   });
+ 
++  it("gives a thread with host instructions T3's delegation rules alone", () => {
++    const options = (hostInstructions?: string) =>
++      ClaudeAdapter.makeClaudeQueryOptions({
++        modelSelection: CLAUDE_TEST_MODEL_SELECTION,
++        nativeThreadId: "native-host-sections",
++        resume: false,
++        cwd: "/workspace",
++        mcpServers: { "t3-code": { type: "http", url: "http://127.0.0.1:1/mcp" } },
++        browserToolsAvailable: true,
++        deviceToolsAvailable: true,
++        ...(hostInstructions === undefined ? {} : { hostInstructions }),
++      });
++    const appendOf = (o: ReturnType<typeof options>) =>
++      (o.systemPrompt as { readonly append?: string }).append ?? "";
++    const host = options("You are the travel agent.");
++    const plain = options();
++    for (const refused of ["html_preview", "preview_status", "send_to_user", "device_open"]) {
++      assert.notInclude(appendOf(host), refused);
++      assert.include(appendOf(plain), refused);
++    }
++    assert.include(appendOf(host), "delegate_task");
++    assert.include(appendOf(host), "T3 tools may load late");
++    assert.isUndefined(host.hooks?.SubagentStart);
++    assert.isDefined(plain.hooks?.SubagentStart);
++  });
++
+   it("adds host instructions to a prompt only when they differ from what the session last received", async () => {
+     // A fresh session's system prompt carried rev 1.
+     const delivered = new Map([["thread-a", "rev 1"]]);
+diff --git a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts
+index c6e9323a9..fe3ff85ff 100644
+--- a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts
++++ b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts
+@@ -2716,6 +2716,9 @@ const HOST_INSTRUCTIONS_REVISED_HEADER =
+  */
+ export const deliveredHostInstructions = new Map<string, string>();
+ 
++/** Per thread, its current turn's host instructions: a live query outlives the turn that opened it. */
++const currentHostInstructions = new Map<string, string | undefined>();
++
+ /**
+  * Claude Code keeps a session's first system prompt when it resumes, so host instructions go
+  * with a prompt once they differ from what the session last received.
+@@ -3003,7 +3006,9 @@ export function makeClaudeQueryOptions(input: {
+         }) +
+           (input.mcpServers?.[CLAUDE_T3_MCP_SERVER] === undefined
+             ? ""
+-            : t3CodeOrchestrationInstructions({
++            : input.hostInstructions !== undefined
++              ? t3CodeOrchestrationInstructions({ delegationOnly: true })
++              : t3CodeOrchestrationInstructions({
+                 widgetRouting: input.homeWidgetsAvailable === true,
+               }) +
+               CLAUDE_BACKGROUND_WAIT_INSTRUCTIONS +
+@@ -3032,7 +3037,7 @@ export function makeClaudeQueryOptions(input: {
+             ...(input.onUserPromptSubmit === undefined
+               ? {}
+               : { UserPromptSubmit: [{ hooks: [input.onUserPromptSubmit] }] }),
+-            ...(deviceInstructions || browserInstructions
++            ...(input.hostInstructions === undefined && (deviceInstructions || browserInstructions)
+               ? {
+                   SubagentStart: [
+                     {
+@@ -13270,6 +13275,8 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
+             }
+             // A failed or interrupted attempt leaves the retained context in place.
+             adoptedCompactions.delete(context.nativeThreadId);
++            // The summary may drop instructions given with a prompt: the next prompt says them again.
++            deliveredHostInstructions.delete(context.input.threadId);
+             const budget = pdfBudgets.get(context.nativeThreadId);
+             if (budget !== undefined) {
+               // Aggregate persisted usage cannot identify attachments in a
+@@ -15386,10 +15393,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
+           nativeThreadId: string,
+           queryPolicy: Effect.Success<ReturnType<typeof queryPolicyForTurn>>,
+         ) {
+-          const hostInstructionsState = {
+-            threadId: turnInput.threadId,
+-            now: turnInput.hostInstructions?.text,
+-          };
++          currentHostInstructions.set(turnInput.threadId, turnInput.hostInstructions?.text);
+           const mcpSession = yield* mcpSessions.read(turnInput.threadId);
+           // Claude Code defers its goal Stop hook only for its own background tasks, so a goal
+           // re-prompts in a loop while T3 work that will wake this thread is still running.
+@@ -15716,7 +15720,12 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
+             onUserDialog,
+             onElicitation,
+             onStop,
+-            onUserPromptSubmit: hostInstructionsHook(hostInstructionsState),
++            onUserPromptSubmit: hostInstructionsHook({
++              threadId: turnInput.threadId,
++              get now() {
++                return currentHostInstructions.get(turnInput.threadId);
++              },
++            }),
+             ...(sessionToolHooks === undefined || sessionToolHooks.length === 0
+               ? {}
+               : {
+diff --git a/apps/server/src/orchestration-v2/Adapters/CodexAdapter.test.ts b/apps/server/src/orchestration-v2/Adapters/CodexAdapter.test.ts
+index 8b7774e3f..a33f33ab4 100644
+--- a/apps/server/src/orchestration-v2/Adapters/CodexAdapter.test.ts
++++ b/apps/server/src/orchestration-v2/Adapters/CodexAdapter.test.ts
+@@ -423,6 +423,24 @@ describe("CodexAdapter runtime policy", () => {
+           .join(""),
+         text,
+       );
++      // T3 adds its delegation rules alone: the host says the rest.
++      const withT3 = (host: boolean) =>
++        CodexAdapter.buildCodexTurnStartParams({
++          nativeThreadId: "native-host-instructions",
++          codexInput: [{ type: "text", text: "hi" }],
++          runtimePolicy: { runtimeMode: "full-access", interactionMode: "default", cwd: null },
++          modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
++          hasT3Mcp: true,
++          deviceToolsAvailable: true,
++          ...(host ? { hostInstructions: { revision: 2, text } } : {}),
++        }).pipe(Effect.map((p) => JSON.stringify(p.additionalContext)));
++      const hosted = yield* withT3(true);
++      const plain = yield* withT3(false);
++      for (const refused of ["html_preview", "preview_status", "device_open"]) {
++        assert.notInclude(hosted, refused);
++        assert.include(plain, refused);
++      }
++      assert.include(hosted, "delegate_task");
+       // A changed text gets keys of its own, so no entry of the older set is overwritten piecemeal.
+       const changed = yield* CodexAdapter.buildCodexTurnStartParams({
+         nativeThreadId: "native-host-instructions",
+diff --git a/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts b/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts
+index e0a788f14..6bbc53c2c 100644
+--- a/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts
++++ b/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts
+@@ -1056,6 +1056,7 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapter.buildCodexTurnS
+               device: input.deviceToolsAvailable ?? false,
+               nativeSubagents: input.subscriptionSharing !== true,
+               homeWidgets: input.homeWidgetsAvailable === true,
++              delegationOnly: hostText !== "",
+             },
+           )
+         : undefined;
+diff --git a/apps/server/src/provider/CodexDeveloperInstructions.ts b/apps/server/src/provider/CodexDeveloperInstructions.ts
+index 67db96783..5676f9e73 100644
+--- a/apps/server/src/provider/CodexDeveloperInstructions.ts
++++ b/apps/server/src/provider/CodexDeveloperInstructions.ts
+@@ -16,6 +16,8 @@ export interface T3CodeToolAvailability {
+   readonly device: boolean;
+   readonly nativeSubagents?: boolean;
+   readonly homeWidgets?: boolean;
++  /** The thread has host instructions: T3 adds its delegation rules alone. */
++  readonly delegationOnly?: boolean;
+ }
+ 
+ const normalizeAvailability = (
+@@ -45,13 +47,15 @@ export function buildCodexAdditionalContext(
+   toolsAvailable: boolean | T3CodeToolAvailability = true,
+ ): Record<string, V2TurnStartParams__AdditionalContextEntry> {
+   const availability = normalizeAvailability(toolsAvailable);
+-  const tools = toolInstructions(availability);
++  const delegationOnly = availability.delegationOnly === true;
++  const tools = delegationOnly ? "" : toolInstructions(availability);
+   // Split values to fit per-entry caps; number keys because Codex emits them in key order.
+   return {
+     ...Object.fromEntries(
+       t3CodeOrchestrationSections(availability.nativeSubagents, {
+         themeRouting: true,
+         widgetRouting: availability.homeWidgets === true,
++        delegationOnly,
+       }).map((section, index) => [
+         `t3_code_orchestration_${String(index + 1).padStart(2, "0")}`,
+         { kind: "application" as const, value: section },
+diff --git a/packages/provider-core/src/server/orchestrationInstructions.ts b/packages/provider-core/src/server/orchestrationInstructions.ts
+index 2c1b894d7..a06311157 100644
+--- a/packages/provider-core/src/server/orchestrationInstructions.ts
++++ b/packages/provider-core/src/server/orchestrationInstructions.ts
+@@ -14,12 +14,26 @@ const WIDGET_ROUTING = `- A widget for the user's own phone Home Screen: \`t3_wi
+ export interface T3CodeOrchestrationOptions {
+   readonly themeRouting?: boolean;
+   readonly widgetRouting?: boolean;
++  /** A thread whose host gives it instructions: T3's delegation rules alone, the host says the rest. */
++  readonly delegationOnly?: boolean;
+ }
+ 
++const LATE_TOOLS = "- T3 tools may load late. Try the name once before you call it absent.";
++
+ // Codex truncates entries over 4,000 bytes; keep each section self-contained and below that limit.
+ export const t3CodeOrchestrationSections = (
+   nativeSubagents = true,
+-  { themeRouting = false, widgetRouting = false }: T3CodeOrchestrationOptions = {},
++  options: T3CodeOrchestrationOptions = {},
++): ReadonlyArray<string> => {
++  const [delegation = "", ...others] = allOrchestrationSections(nativeSubagents, options);
++  return options.delegationOnly === true
++    ? [`${delegation}\n${LATE_TOOLS}`]
++    : [delegation, ...others];
++};
++
++const allOrchestrationSections = (
++  nativeSubagents: boolean,
++  { themeRouting = false, widgetRouting = false }: T3CodeOrchestrationOptions,
+ ): ReadonlyArray<string> => [
+   `## T3 Code orchestration
+ 
+@@ -47,7 +61,7 @@ ${widgetRouting ? WIDGET_ROUTING : ""}${themeRouting ? THEME_ROUTING : ""}- ${
+       ? `Asked by name to change what T3 Code's own sidebar thread rows show: \`t3_theme_set\` does that too`
+       : `\`t3_theme_set\` also arranges T3 Code's own sidebar thread rows. Asked by name to change what they show: use it`
+   }, never settings.json, and T3's source only when asked to edit it. Any other sidebar is the project's: edit its files.
+-- T3 tools may load late. Try the name once before you call it absent.`,
++${LATE_TOOLS}`,
+   `### Visuals and preview
+ 
+ - Answer data with a trend or comparison with a chart and show any visual asked for here: pass an HTML file or inline HTML to \`html_preview\`, then \`html_render\`. A screenshot file or text reply doesn't show it. Never start a server for it. Local images: absolute paths, unresized. Page tools write only on user request. Never use them to show results. An image to post, send or use elsewhere: a \`.png\` file path, never \`html_render\`.
