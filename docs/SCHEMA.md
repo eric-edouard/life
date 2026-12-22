@@ -567,19 +567,19 @@ line the owner deletes is recorded as `not-important` for its observations on th
 ## situations/<id>.json
 
 The situation (docs/glossary.md) of the owner (`me`), someone with a page or an organization of his directory, written by
-`situations.ts` each night when its inputs changed, one call per subject with an episode: `subject` (`person:<id>`),
+`situations.ts`, by day and at night, when its inputs changed, one call per subject with an episode: `subject` (`person:<id>`),
 `parts` (each `markdown`, written to him as "you", and `cites`: the `ep_` ids of the episodes, the page's ref or the
-story's `<ref>/story` it rests on), `shown` (every ref the call was shown, cited or not: a deletion reaching one hides it), `inputs` (a hash of the prompt's variant name (`madeBy.prompt`) and what was shown:
-the episodes of importance 2 or more with them in the 30 days ending at their newest, a digest of the page and, while the
+story's `<ref>/story` it rests on), `shown` (every ref the call was shown, cited or not, with the units and facts behind its episodes: a deletion reaching one hides it), `inputs` (a hash of the prompt's variant name (`madeBy.prompt`) and what was shown:
+the episodes with them in the 30 days ending at their newest, the last 10 with their facts, a digest of the page and, while the
 `personas` add-on is on, the persona's readings; never the story, another summary, and never the date), `built`,
-`madeBy`, `schemaVersion` (2; a file of 1 reads as absent until its night). Rewritten whole, never from its own last
+`madeBy`, `schemaVersion` (2; a file of 1 reads as absent until it is redone). Rewritten whole, never from its own last
 version; kept however old their newest episode; removed when the person has no page any more or the organization left
 his directory. A reader drops a part whose episode is no longer live, and the whole situation when `madeBy.prompt` is
 not the variant now or a deletion it was shown is newer (`situation:<ref>`). His correction is a line on the page.
 
 ## project-situations/<project>.json
 
-Where a project underway stands now, written by `project-situations.ts` each night when its inputs changed, in the
+Where a project underway stands now, written by `project-situations.ts`, by day and at night, when its inputs changed, in the
 situation's shape: `subject` (its directory id), `parts` (`cites`: the refs of the matter steps it rests on), `inputs` (a
 hash of the prompt's variant name and what was shown: the directory entry's deadlines, name, status and notes, and each
 running matter's name, goal, next step, open steps and newest 12 steps; never the date and never a matter's status,

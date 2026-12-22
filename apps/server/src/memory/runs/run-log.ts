@@ -40,7 +40,11 @@ export async function readCallsToday(prompts: string[]) {
 // --- runs ----------------------------------------------------------------------------------------------------------
 
 /** The processing runs: one launchd start that runs several steps (`memory.backfill`: past runs still in the log). */
-export const PROCESSING_RUNS = new Set(["memory.nightly", "memory.backfill"]);
+export const PROCESSING_RUNS = new Set([
+  "memory.nightly",
+  "memory.day",
+  "memory.backfill",
+]);
 /** The steps a processing run runs, in their order (the night alone maps repos and judges closeness). */
 export const STEPS = [
   "memory.repos",

@@ -1,5 +1,45 @@
 [
   {
+    "after": [
+      "[\"details\",\"requestsForOwner\",\"knows\",\"open\",\"communicationStyle\",\"people\",\"domains\",\"episodes\"]"
+    ],
+    "before": [
+      "[\"details\",\"decisions\",\"knows\",\"situation\",\"open\",\"communicationStyle\",\"people\",\"domains\",\"episodes\"]"
+    ],
+    "key": "const:KEPT_FIRST",
+    "ruling": "Owner ruling 22 Dec 2026 (\"go, no char limit plan + opus 5.6 review + full send\", plan/2026-12-22-living-pages.md): a person's situation is given whole beside the lists, never cut with them. The request name is the naming plan's (D24, 2026-12-13)."
+  },
+  {
+    "after": ["[\"memory.nightly\",\"memory.day\",\"memory.backfill\"]"],
+    "before": ["[\"memory.nightly\",\"memory.backfill\"]"],
+    "key": "const:PROCESSING_RUNS",
+    "ruling": "Owner ruling 22 Dec 2026 (\"go, no char limit plan + opus 5.6 review + full send\", plan/2026-12-22-living-pages.md): pages follow the day, so the day pass is a processing run."
+  },
+  {
+    "after": ["\"memory-situation.v6\""],
+    "before": ["\"memory-situation.v5\""],
+    "key": "const:SITUATION_PROMPT",
+    "ruling": "Owner ruling 22 Dec 2026 (\"go, no char limit plan + opus 5.6 review + full send\", plan/2026-12-22-living-pages.md): situations have no length limit."
+  },
+  {
+    "after": ["\"memory-project-situation.v3\""],
+    "before": ["\"memory-project-situation.v2\""],
+    "key": "const:PROJECT_SITUATION_PROMPT",
+    "ruling": "Owner ruling 22 Dec 2026 (\"go, no char limit plan + opus 5.6 review + full send\", plan/2026-12-22-living-pages.md): project situations have no length limit."
+  },
+  {
+    "after": null,
+    "before": ["sha256:314e69cb38ebca64"],
+    "key": "prompt:prompts/memory-situation.v5.md",
+    "ruling": "Owner ruling 22 Dec 2026 (\"go, no char limit plan + opus 5.6 review + full send\", plan/2026-12-22-living-pages.md): replaced by v6."
+  },
+  {
+    "after": null,
+    "before": ["sha256:38e63dfb295ed7b4"],
+    "key": "prompt:prompts/memory-project-situation.v2.md",
+    "ruling": "Owner ruling 22 Dec 2026 (\"go, no char limit plan + opus 5.6 review + full send\", plan/2026-12-22-living-pages.md): replaced by v3."
+  },
+  {
     "after": ["\"/^[^\\\\s@<>]+@[^\\\\s@<>]+$/\""],
     "before": ["\"/^[^\\\\s@<>,;]+@[^\\\\s@<>,;]+\\\\.[^\\\\s@<>,;]+$/\""],
     "key": "const:ADDRESS",
@@ -1141,16 +1181,6 @@
       "[\"appointment\",\"ask\",\"decision\",\"episode\",\"instruction\",\"observation\",\"person\"]"
     ],
     "key": "const:DERIVED_KINDS",
-    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use request names in push notifications, polling, logs and memory references."
-  },
-  {
-    "after": [
-      "[\"details\",\"requestsForOwner\",\"knows\",\"situation\",\"open\",\"communicationStyle\",\"people\",\"domains\",\"episodes\"]"
-    ],
-    "before": [
-      "[\"details\",\"decisions\",\"knows\",\"situation\",\"open\",\"communicationStyle\",\"people\",\"domains\",\"episodes\"]"
-    ],
-    "key": "const:KEPT_FIRST",
     "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use request names in push notifications, polling, logs and memory references."
   },
   {

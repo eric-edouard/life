@@ -15,11 +15,14 @@ import { KEEP_AT } from "../../records/unit";
 import type { Verdict } from "../../records/verdict";
 import { voiceServerMissing } from "../../sources/voice-server/voice-server-call";
 import {
+  deletionsNow,
   isRereadSince,
   readCorrections,
   readLabels,
+  refuseIfDeletedSince,
   rereadAt,
 } from "../corrections/corrections";
+import { isHiddenUntilRedone, shownKeyOf } from "../corrections/deletions";
 import { episodesNow, hiding, wrongIdsOf } from "../corrections/status-folds";
 import type { Truth } from "../identity/read-truth";
 import { readEpisodeLinesForWindow } from "../index/memory-reads";
@@ -372,6 +375,7 @@ export async function episodes(evidence: Evidence, limit = Infinity) {
       // New: not judged on its current content by this prompt (or reread since); the rest go as stubs.
       const isNew = (b: Built) => !judged(b.unit, verdicts, rereads);
       const got = await step.attempt(async () => {
+        refuseIfDeletedSince(evidence.at);
         // The new conversations with their words: fetched only now, for the day being read; as many as fit, at least one.
         heard ??= await voiceText(units.filter(isNew), resolve, truth);
         const spoken = dayPartOf(heard.filter(isNew), callCharsOf(step.llm));
@@ -435,6 +439,7 @@ export async function episodes(evidence: Evidence, limit = Infinity) {
                 end,
                 hidden,
                 id,
+                madeBy: { run },
                 people,
                 place,
                 start,
@@ -448,8 +453,14 @@ export async function episodes(evidence: Evidence, limit = Infinity) {
                 people,
                 place,
                 start,
-                title,
-                what,
+                // Told from words he deleted since: only its frame goes back to the model.
+                ...(isHiddenUntilRedone(
+                  shownKeyOf.episode(id),
+                  runAt(run),
+                  deletionsNow()
+                )
+                  ? {}
+                  : { title, what }),
                 within,
               })
             ),
@@ -492,6 +503,7 @@ export async function episodes(evidence: Evidence, limit = Infinity) {
             shown.map(({ unit }) => ({ source: unit.source, unit: unit.id }))
           ),
         });
+        refuseIfDeletedSince(evidence.at);
         // His corrections as they stand once the reply is back: lock-free appends may land during the call (#2581).
         const fixed = correctedOf(day, before, lines, readCorrections());
         const reading = parseDay(json, {

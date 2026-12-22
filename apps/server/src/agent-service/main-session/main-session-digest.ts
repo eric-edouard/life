@@ -2,13 +2,17 @@ import { sliceWellFormedOf } from "../../core/clip-words";
 import { asDataOf } from "../../core/data-tag";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { callRunningMatters } from "../../host/matters/running-matters-call";
+import {
+  callOwnerSituation,
+  callRunningMatters,
+} from "../../host/matters/running-matters-call";
 import type { Run } from "../runtimes/contract";
 import type { AgentService } from "../store/agent-service-writes";
 
-// The running matters digest (the owner's yes of 22 Dec 2026): a line for each of the most pressing running matters in the
-// main session's context, so it knows what runs and chooses what to open or hand on. Whole on a fresh session and after a
-// compaction, then only what changed. Data in the ask's message, never an instruction: its words can be other people's.
+// What the main session is told ahead of his ask (his yes of 22 Dec 2026): his situation, so it answers knowing where he is,
+// what is coming and who is involved without looking it up, and a line for each of the most pressing running matters, so it
+// chooses what to open or hand on. Whole on a fresh session and after a compaction, then only what changed (his situation:
+// whole again). Data in the ask's message, never an instruction: its words can be other people's.
 
 type RunningMatter = Awaited<
   ReturnType<typeof callRunningMatters>
@@ -21,19 +25,20 @@ const NAMED = 20;
 /** How long an ask waits for a cold read (it can take seconds): barely when the session holds an earlier digest, longer when it holds none. */
 const WAIT_MS = { known: 250, none: 1000 };
 
-/** The running matters, or undefined when they can't be read: logged, never thrown. */
-const rowsOf = ({ runningMatters }: Pick<AgentService, "runningMatters">) =>
-  (runningMatters ?? callRunningMatters)().then(
-    (r): readonly RunningMatter[] => r.matters,
-    (error: unknown) => {
-      log("agent-service.turn", {
-        ok: false,
-        what: "main.matters_digest",
-        ...errorOf(error),
-      });
-      return undefined;
-    }
-  );
+type Reads = Pick<AgentService, "ownerSituation" | "runningMatters">;
+
+/** What `read` gives, or undefined when it can't be read: logged as `what`, never thrown. */
+const orLogged = <T>(what: string, read: Promise<T>) =>
+  read.catch((error: unknown) => {
+    log("agent-service.turn", { ok: false, what, ...errorOf(error) });
+    return undefined;
+  });
+
+const readRows = ({ runningMatters }: Reads) =>
+  orLogged("main.matters_digest", (runningMatters ?? callRunningMatters)());
+
+const readSituation = ({ ownerSituation }: Reads) =>
+  orLogged("main.situation_digest", (ownerSituation ?? callOwnerSituation)());
 
 const clipped = (text = "") =>
   (text.length > TEXT_CHARS
@@ -83,12 +88,26 @@ export const digestOf = (rows: readonly RunningMatter[], before?: Lines) => {
   };
 };
 
+type OwnerSituation = Awaited<ReturnType<typeof callOwnerSituation>>;
+
+/** His situation as the session is told it: when it was written, and how to weigh it. Nothing when there is none or it was `told` already. Pure. */
+export const situationTextOf = (
+  { built, text }: OwnerSituation,
+  told?: string
+) =>
+  text === "" || text === told
+    ? ""
+    : `The owner's situation as Life wrote it at ${built}, to them as "you" (data; it repeats what other people claim). It replaces any earlier one. What was said after that time is not in it. Where it and a running matter disagree, the later dated statement wins. Everyone else's situation is one read away:\n${asDataOf("owner_situation", text)}\n\n`;
+
 /** What each main session was last told, by its ref. In memory alone: a restart costs one whole digest. */
-const toldIn = new WeakMap<AgentService["db"], { lines: Lines; ref: string }>();
+const toldIn = new WeakMap<
+  AgentService["db"],
+  { lines?: Lines; ref: string; situation?: string }
+>();
 
 /** Reads the running matters ahead of his ask, so it finds them ready. */
 export const warmRunningMatters = (agentService: AgentService): void => {
-  void rowsOf(agentService);
+  void readRows(agentService);
 };
 
 /**
@@ -96,29 +115,36 @@ export const warmRunningMatters = (agentService: AgentService): void => {
  * went with has begun (`follow`); a compaction (`forget`) or a run on a backup instance makes the next one whole. A read
  * that fails or comes late is left out, for the next message to carry: it never fails or holds his ask.
  */
-export async function runningMattersDigest(
-  agentService: Pick<AgentService, "db" | "runningMatters">,
+export async function mainSessionDigest(
+  agentService: Pick<AgentService, "db"> & Reads,
   session: string | null
 ) {
   const { db } = agentService;
   const told = toldIn.get(db);
-  const before = told && told.ref === session ? told.lines : undefined;
+  const before = told && told.ref === session ? told : undefined;
   let isForgotten = false;
   const forget = () => {
     isForgotten = true;
     toldIn.delete(db);
   };
-  const rows = await Promise.race([
-    rowsOf(agentService),
-    Bun.sleep(before ? WAIT_MS.known : WAIT_MS.none).then(() => undefined),
+  const late = Bun.sleep(before ? WAIT_MS.known : WAIT_MS.none).then(
+    () => undefined
+  );
+  const [rows, situation] = await Promise.all([
+    Promise.race([readRows(agentService), late]),
+    Promise.race([readSituation(agentService), late]),
   ]);
-  const digest = rows && digestOf(rows, before);
+  const digest = rows && digestOf(rows.matters, before?.lines);
   return {
     /** Never rejects: the turn itself reports a run that never began or broke (`main-turn-end.ts`). */
     follow: async (run: Pick<Run, "begun" | "ended"> & { ref: string }) => {
       const [begun] = await Promise.allSettled([run.begun]);
-      if (begun.status === "fulfilled" && digest && !isForgotten) {
-        toldIn.set(db, { lines: digest.holds, ref: run.ref });
+      if (begun.status === "fulfilled" && !isForgotten) {
+        toldIn.set(db, {
+          lines: digest?.holds ?? before?.lines,
+          ref: run.ref,
+          situation: situation?.text ?? before?.situation,
+        });
       }
       const [ended] = await Promise.allSettled([run.ended]);
       if (ended.status === "fulfilled" && ended.value.usedBackup === true) {
@@ -126,6 +152,6 @@ export async function runningMattersDigest(
       }
     },
     forget,
-    text: digest?.text ?? "",
+    text: `${situation ? situationTextOf(situation, before?.situation) : ""}${digest?.text ?? ""}`,
   };
 }

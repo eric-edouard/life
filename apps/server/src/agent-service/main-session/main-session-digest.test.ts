@@ -6,9 +6,9 @@ import type { RunningMatter } from "../store/agent-service-writes";
 import type { TestAgentService } from "../test-support/test-agent-service";
 import { advance, flush, setup } from "../test-support/test-agent-service";
 import { askLife } from "./main-session";
-import { digestLineOf, runningMattersDigest } from "./running-matters-digest";
+import { digestLineOf, mainSessionDigest } from "./main-session-digest";
 
-// What the main session is told of the running matters, and when it counts as told. Made-up matters.
+// What the main session is told of his situation and the running matters, and when it counts as told. Made-up matters.
 
 const row = (id: string, over: Partial<RunningMatter> = {}): RunningMatter => ({
   id,
@@ -35,12 +35,15 @@ const told = async (
     end = ENDED,
     hasBegun = true,
     isCompacted = false,
+    page = "",
     ref = session ?? "s1",
   } = {}
 ) => {
-  const digest = await runningMattersDigest(
+  const digest = await mainSessionDigest(
     {
       db: t.agentService.db,
+      ownerSituation: () =>
+        Promise.resolve({ built: "2026-10-12 18:30", text: page }),
       runningMatters: () => Promise.resolve({ matters: rows }),
     },
     session
@@ -88,14 +91,54 @@ it("a turn that never began told nothing, and another session was told nothing",
   expect(await told("s2", [row("a")])).toContain('"id":"a"');
 });
 
+it("tells his situation whole to a fresh session, after a compaction and when its words change, else nothing", async () => {
+  const [page, later] = ["You are in Lyon.", "You are in Nice."];
+  const first = await told(null, [], { page });
+  expect(first).toContain(page);
+  expect(first).toContain("2026-10-12 18:30");
+  expect(await told("s1", [], { page })).toBe("");
+  const changed = await told("s1", [], { page: later });
+  expect(changed).toContain(later);
+  expect(changed).toContain("replaces any earlier one");
+  expect(await told("s1", [], { isCompacted: true, page: later })).toBe("");
+  expect(await told("s1", [], { page: later })).toContain(later);
+});
+
+it("his situation goes with the ask when the matters hang, and the matters when his situation does", async () => {
+  const hangs = () => Promise.withResolvers<never>().promise;
+  const { db } = t.agentService;
+  const page = await mainSessionDigest(
+    {
+      db,
+      ownerSituation: () => Promise.resolve({ built: "", text: "In Lyon." }),
+      runningMatters: hangs,
+    },
+    null
+  );
+  expect(page.text).toContain("In Lyon.");
+  const rows = await mainSessionDigest(
+    {
+      db,
+      ownerSituation: hangs,
+      runningMatters: () => Promise.resolve({ matters: [row("a")] }),
+    },
+    null
+  );
+  expect(rows.text).toContain('"id":"a"');
+});
+
 it("a read that fails or hangs leaves his ask alone, and the next one is still right", async () => {
   await told(null, [row("a")]);
   for (const runningMatters of [
     () => Promise.reject(new Error("no book")),
     () => Promise.withResolvers<never>().promise,
   ]) {
-    const { text } = await runningMattersDigest(
-      { db: t.agentService.db, runningMatters },
+    const { text } = await mainSessionDigest(
+      {
+        db: t.agentService.db,
+        ownerSituation: runningMatters,
+        runningMatters,
+      },
       "s1"
     );
     expect(text).toBe("");

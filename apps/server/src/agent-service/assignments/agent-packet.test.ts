@@ -130,7 +130,7 @@ const writeTestBakerySituation = (): void => {
     madeBy: {
       engine: "claude",
       model: "m",
-      prompt: promptNameOf("memory-project-situation.v2"),
+      prompt: promptNameOf("memory-project-situation.v3"),
       run: "r",
     },
     parts: [

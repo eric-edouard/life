@@ -20,7 +20,7 @@ import { area, topicsOf } from "../../memory/reads/read-area-page";
 import { day } from "../../memory/reads/read-day";
 import { readSourceUse, sourceUseText } from "../../memory/reads/source-use";
 import { runs } from "../../memory/runs/run-log";
-import { locked } from "../../memory/store/memory-lock";
+import { nightLocked } from "../../memory/store/memory-lock";
 import { isDay } from "../../memory/time/zone-time";
 import { DAYS } from "../../memory/units/gather";
 import { deleteFromMemoryAndTodoItems } from "../acts/deletion-door";
@@ -52,7 +52,7 @@ import { rebuildDerived } from "./rebuild-derived";
 async function runLockedStep(
   run: () => Promise<{ failed: number }>
 ): Promise<0 | 1> {
-  const summary = await locked(run);
+  const summary = await nightLocked(run);
   if (!summary) {
     return 1;
   }

@@ -3,9 +3,10 @@ import { z } from "zod";
 import { LOCAL_PORT } from "../connector/connector-http";
 import { localKey } from "../connector/local-key";
 
-// The agent service's one way to the running matters: the gateway's own rows, which his phone keeps read, over the local
-// route `GET /running-matters` behind the local key. Read cold they hold a process for seconds, with every agent's turn
-// and every timer in it, so the agent service never reads them itself.
+// The agent service's one way to what it tells the main session ahead of his ask: the running matters, the gateway's own
+// rows, which his phone keeps read (`GET /running-matters`), and his situation (`GET /owner-situation`), over the local
+// routes behind the local key. Read cold the rows hold a process for seconds, with every agent's turn and every timer in
+// it, so the agent service never reads them, nor memory, itself.
 
 const RunningMatters = z.object({
   matters: z.array(
@@ -21,20 +22,27 @@ const RunningMatters = z.object({
   ),
 });
 
-const MATTERS_URL = `http://127.0.0.1:${LOCAL_PORT}/running-matters`;
-/** A cold read takes seconds; the ask itself waits far less (`running-matters-digest.ts`). */
+const OwnerSituation = z.object({ built: z.string(), text: z.string() });
+
+const urlOf = (path: string) => `http://127.0.0.1:${LOCAL_PORT}${path}`;
+/** A cold read takes seconds; the ask itself waits far less (`main-session-digest.ts`). */
 const READ_MS = 30_000;
 
-/** The running matters, most pressing first, read by the gateway. */
-export const callRunningMatters = async (url = MATTERS_URL) => {
+const call = async (what: string, url: string): Promise<unknown> => {
   const response = await fetch(url, {
     headers: { authorization: `Bearer ${localKey()}` },
     signal: AbortSignal.timeout(READ_MS),
   });
   if (!response.ok) {
-    throw new Error(
-      `the gateway refused the running matters (HTTP ${response.status}).`
-    );
+    throw new Error(`the gateway refused ${what} (HTTP ${response.status}).`);
   }
-  return RunningMatters.parse(await response.json());
+  return await response.json();
 };
+
+/** The running matters, most pressing first, read by the gateway. */
+export const callRunningMatters = async (url = urlOf("/running-matters")) =>
+  RunningMatters.parse(await call("the running matters", url));
+
+/** His situation and when it was written, read by the gateway; `text` is empty when there is none. */
+export const callOwnerSituation = async (url = urlOf("/owner-situation")) =>
+  OwnerSituation.parse(await call("the owner's situation", url));

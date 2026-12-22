@@ -5,7 +5,10 @@ import type { readEngineCheck } from "../../models/llm";
 import { LOCAL_PORT } from "../connector/connector-http";
 import { keyRefusal, localKey } from "../connector/local-key";
 import { integrationsNow } from "../integrations/integrations";
-import { callRunningMatters } from "../matters/running-matters-call";
+import {
+  callOwnerSituation,
+  callRunningMatters,
+} from "../matters/running-matters-call";
 import { publicPortRoutes } from "./server";
 import { createStatusReads } from "./status-reads";
 
@@ -611,19 +614,26 @@ test("the activity routes open to the app on this computer alone, and refuse a b
   expect(bad.map((r) => r.status)).toStrictEqual([400, 400, 400, 404, 400]);
 });
 
-test("agent-service-blocked-by-matter-rows: the agent service gets the running matters from the gateway's local route, by the local key alone", async () => {
+test("agent-service-blocked-by-matter-rows: the agent service gets the running matters and his situation from the gateway's local route, by the local key alone", async () => {
   expect((await req("/running-matters")).status).toBe(401);
+  expect((await req("/owner-situation")).status).toBe(401);
   const gateway = Bun.serve({
     fetch: (r) =>
-      req("/running-matters", {
+      req(new URL(r.url).pathname, {
         headers: { authorization: r.headers.get("authorization") ?? "" },
       }),
     hostname: "127.0.0.1",
     port: 0,
   });
   try {
-    const { matters } = await callRunningMatters(gateway.url.href);
+    const { matters } = await callRunningMatters(
+      new URL("/running-matters", gateway.url).href
+    );
     expect(Array.isArray(matters)).toBe(true);
+    // No situation written yet: nothing to tell.
+    expect(
+      await callOwnerSituation(new URL("/owner-situation", gateway.url).href)
+    ).toEqual({ built: "", text: "" });
   } finally {
     await gateway.stop(true);
   }

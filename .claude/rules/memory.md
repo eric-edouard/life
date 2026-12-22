@@ -236,6 +236,9 @@ named: its send goes only while that answer stands and the stored draft still ha
 - A summary is redone only on new evidence for its subject: its `inputs` digest holds only that evidence, up to its
   newest (the story: to the last closed year), never today's date, page text or other summaries. Also in it: a history
   month's in-person conversations; a situation's page digest and persona.
+- A situation is rebuilt whole by the day pass and the night (`dayPass`), never edited, with no length limit. Its `shown`
+  holds the units and facts behind its episodes; what it reads leaves out anything told from deleted words, and a
+  deletion since the read refuses the write (`refuseIfDeletedSince`), as for episodes.
 - A night reads only what is new: its window since its cursor or digest, and closed periods' summaries.
   Only an explicit backfill reads the whole history. A digest holds refs, never names.
 - `callCharsOf` bounds one call; it is not a budget. A summary growing with the years is built from closed periods'

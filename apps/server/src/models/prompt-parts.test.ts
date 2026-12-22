@@ -113,7 +113,7 @@ it("no prompt names the owner by a pronoun or as the owner: {{owner}} is his nam
 });
 
 /** The readings written for his own screen (.claude/rules/models-and-prompts.md: they address him as "you"); every other stored line keeps his name. */
-const TO_HIM = ["memory-project-situation.v2", "memory-situation.v5"];
+const TO_HIM = ["memory-project-situation.v3", "memory-situation.v6"];
 const SAYS_YOU =
   /saying "you" and "your" for \{\{owner\}\},\s+never\s+\{\{owner\}\}'s name/;
 
@@ -189,7 +189,7 @@ it("a stored name made under any variant of a prompt is its version", () => {
 // situation-says-you: the owner rule told the situations to name him while their own text said "you"; the rule now
 // gives way to a prompt that writes to him.
 it("case situation-says-you: the two situations write to the owner as you, and the owner rule gives way to them", () => {
-  for (const prompt of ["memory-situation.v5", "memory-project-situation.v2"]) {
+  for (const prompt of ["memory-situation.v6", "memory-project-situation.v3"]) {
     const text = promptText(prompt);
     expect(text).toContain('write to Test as "you": then always "you"');
     expect(file(prompt)).toContain('"you"');
@@ -249,8 +249,8 @@ it("his words on what Life may keep switch on one sentence per prompt, and a nam
 });
 
 it("the situation prompt has the mayKeep sentence only when it is given", () => {
-  expect(promptText("memory-situation.v5")).not.toContain("must not keep");
-  expect(promptText("memory-situation.v5", [MAY_KEEP])).toContain(
+  expect(promptText("memory-situation.v6")).not.toContain("must not keep");
+  expect(promptText("memory-situation.v6", [MAY_KEEP])).toContain(
     "must not keep"
   );
 });

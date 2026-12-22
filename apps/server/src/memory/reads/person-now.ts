@@ -215,13 +215,12 @@ export interface NowInputs {
  * `now`'s lists in the order they keep their room: what doesn't fit is cut from each one's end (episodes the oldest
  * months, matters the least pressing), and `more` counts what each lost (`requestsForOwner`: `read_pending_owner_requests`; `open`: `read_matters`
  * with them; `episodes`: the `evidence` part). Reach is not among them: it keeps to its own room (`reachWithin`), the accounts it
- * has no room for given in `details`.
+ * has no room for given in `details`. Nor is the situation: what is true now has no length limit, so it is given whole, on top.
  */
 const KEPT_FIRST = [
   "details",
   "requestsForOwner",
   "knows",
-  "situation",
   "open",
   "communicationStyle",
   "people",
@@ -233,7 +232,7 @@ const KEPT_FIRST = [
  * Someone's `now`, as data: their row, reach, details (a birthday dated; a phone or mail reach already opens is left
  * out; a work or family line with whom it names), the pictures he can pick from, how each writes to the other, what their time together was about, their situation, the parts Life holds
  * (`knows`), an organization's domains and people, his open checks about them on no matter, and their open matters, ranked, those that need him first (a large passive group matter must not crowd out his ask). The whole answer serialized stays
- * within `chars` (`PART_CHARS`, less what wraps it): its lists are cut by `KEPT_FIRST`. Pure.
+ * within `chars` (`PART_CHARS`, less what wraps it), the situation aside: its lists are cut by `KEPT_FIRST`. Pure.
  */
 export function personNowOf(i: NowInputs, chars = PART_CHARS) {
   const keyOf = (h: string) => contactKeyOf(h) ?? h;
@@ -286,6 +285,7 @@ export function personNowOf(i: NowInputs, chars = PART_CHARS) {
     sizeOf({
       ...full,
       ...bare,
+      situation: [],
       more: Object.fromEntries(lists.map((k) => [k, 99_999])),
     });
   const kept: Record<string, unknown[]> = {};

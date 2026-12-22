@@ -1,6 +1,7 @@
 import { newestWithin } from "../../core/lists";
 import { isUnderway } from "../../records/project";
 import type { Situation } from "../../records/situation";
+import { refuseIfDeletedSince } from "../corrections/corrections";
 import { shownKeyOf } from "../corrections/deletions";
 import { readMayKeep } from "../identity/read-truth";
 import type { People } from "../people/read-people";
@@ -230,11 +231,12 @@ export async function projectSituations<V extends SituationMatter>(
             shownRefs.map((s) => ({ source: "memory", unit: s.ref }))
           ),
         });
+        refuseIfDeletedSince(step.now);
         const situation: Situation = {
           built: step.now.toISOString(),
           inputs,
           madeBy: step.madeBy(PROMPT),
-          parts: situationPartsOf(reply, new Set(shown), input, 150),
+          parts: situationPartsOf(reply, new Set(shown), input),
           schemaVersion: 2,
           shown,
           subject: p.id,

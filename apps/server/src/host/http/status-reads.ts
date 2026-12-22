@@ -4,6 +4,7 @@ import { z } from "zod";
 import { isAbortError } from "../../core/proc";
 import { notDone, Refused } from "../../core/refused";
 import { same } from "../../core/secret";
+import { readOwnerSituationNow } from "../../memory/pages/situation-reads";
 import { isoDate } from "../../records/fields";
 import {
   readVoiceSecrets,
@@ -52,6 +53,7 @@ const EmbedderToggleBody = z.object({ enabled: z.boolean() }).strict();
 // - `POST /sign-in/use`: the agent tool server's use of a card's signed-in browser (`readSignedInSite`), which lives here;
 //   the card is checked again before each use.
 // - `GET /running-matters`: the agent service's read of the running matters (`callRunningMatters`), the app's own rows.
+// - `GET /owner-situation`: its read of his situation (`callOwnerSituation`), as his own page shows it now.
 // Every route is admitted by `localAdmission` first: the loopback `Host`, no browser `Origin`, and the local key. Sign-in answers are never echoed in errors or logged.
 
 const ActivityContentQuery = z
@@ -254,6 +256,9 @@ export function createStatusReads(
       Response.json(await readMatterRowsNow({}, readActiveAgentOf()), {
         headers: HEADERS,
       })
+    )
+    .get("/owner-situation", () =>
+      Response.json(readOwnerSituationNow(), { headers: HEADERS })
     )
     .get("/web-address", () =>
       Response.json(webAddressStatus(), { headers: HEADERS })

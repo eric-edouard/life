@@ -3733,14 +3733,87 @@
     "suite": "scripts/evals/prompt-versions.ts",
     "composition": false,
     "frozen": {
-      "memory-project-situation.v2.md": "38e63dfb295ed7b4efeed99fab8db75622d465a85582090f241f723d94a45c1b"
+      "memory-project-situation.v3.md": "857944f50d41356f566d0e405fc908b5cfba04d9a5befc22fae37df1de16e217"
     },
     "cases": [
       {
-        "id": "project-situation-keeps-project-scope"
+        "id": "project-situation-keeps-project-scope",
+        "input": {
+          "entry": {
+            "name": "Corner bakery",
+            "status": "active",
+            "deadlines": [],
+            "notes": "Reopen the bakery before winter."
+          },
+          "today": "2026-11-06",
+          "matters": [
+            {
+              "name": "Order flour",
+              "status": "open",
+              "goal": "The bakery has flour for its reopening",
+              "open": [],
+              "steps": [
+                {
+                  "ref": "obs_000000000001",
+                  "day": "2026-11-04",
+                  "kind": "event",
+                  "text": "Supplier Molina confirmed the flour for 12 Nov."
+                }
+              ]
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "parts.0.markdown",
+            "includes": "flour"
+          },
+          {
+            "path": "parts.0.cites",
+            "equals": ["obs_000000000001"]
+          }
+        ]
       },
       {
-        "id": "project-situation-refuses-stale-action"
+        "id": "project-situation-refuses-stale-action",
+        "input": {
+          "entry": {
+            "name": "Corner bakery",
+            "status": "active",
+            "deadlines": [],
+            "notes": "Reopen the bakery before winter."
+          },
+          "today": "2026-11-06",
+          "matters": [
+            {
+              "name": "Fix the oven",
+              "status": "open",
+              "goal": "The oven works again",
+              "open": [],
+              "steps": [
+                {
+                  "ref": "obs_000000000001",
+                  "day": "2026-11-01",
+                  "kind": "event",
+                  "text": "Bianchi is to come and look at the oven on 3 Nov.",
+                  "ended": true
+                },
+                {
+                  "ref": "obs_000000000002",
+                  "day": "2026-11-05",
+                  "kind": "event",
+                  "text": "Rossi replaced the oven and it works."
+                }
+              ]
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "parts.0.markdown",
+            "includes": "Rossi"
+          }
+        ]
       }
     ]
   },
@@ -3823,14 +3896,82 @@
     "suite": "scripts/evals/prompt-versions.ts",
     "composition": false,
     "frozen": {
-      "memory-situation.v5.md": "314e69cb38ebca64a49a2f2a5a8e375f3c2391694118011e69cf6cd97fc4eef1"
+      "memory-situation.v6.md": "c167c45cd392272691dbc0df289af60f4fcad7382a792124057edbd37a8dcb40"
     },
     "cases": [
       {
-        "id": "situation-keeps-current-evidence"
+        "id": "situation-keeps-current-evidence",
+        "input": {
+          "page": {
+            "ref": "person:me",
+            "text": ""
+          },
+          "today": "2026-11-06",
+          "episodes": [
+            {
+              "id": "ep_aaaaaaaaaaaa",
+              "day": "2026-11-03 18:00",
+              "title": "Arrival in Lyon",
+              "what": "Avery arrives in Lyon and sleeps at Dana's flat.",
+              "place": null,
+              "people": ["Dana"]
+            },
+            {
+              "id": "ep_bbbbbbbbbbbb",
+              "day": "2026-11-05 17:30",
+              "title": "Hotel check-in",
+              "what": "Avery checks in at a hotel for two nights.",
+              "place": null,
+              "people": [],
+              "facts": [
+                {
+                  "at": "2026-11-05 17:32",
+                  "by": "Avery",
+                  "text": "Avery left Dana's flat and sleeps at Hotel Mimosa, room 12, until 7 Nov 2026."
+                }
+              ]
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "parts.0.markdown",
+            "includes": "Mimosa"
+          }
+        ]
       },
       {
-        "id": "situation-refuses-summary-as-new-source"
+        "id": "situation-refuses-summary-as-new-source",
+        "input": {
+          "page": {
+            "ref": "person:dana",
+            "text": "Dana, a friend since school, runs a bakery in Porto."
+          },
+          "today": "2026-11-06",
+          "episodes": [
+            {
+              "id": "ep_aaaaaaaaaaaa",
+              "day": "2026-11-04 12:00",
+              "title": "Lunch with Dana",
+              "what": "Dana says the bakery in Porto is sold and that Dana now runs a bookshop in Lisbon.",
+              "place": null,
+              "people": ["Dana"],
+              "facts": [
+                {
+                  "at": "2026-11-04 12:20",
+                  "by": "Dana",
+                  "text": "Dana sold the Porto bakery and has run a bookshop in Lisbon since 1 Nov 2026."
+                }
+              ]
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "parts.1.markdown",
+            "includes": "bookshop"
+          }
+        ]
       }
     ]
   },
