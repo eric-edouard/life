@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { queuedEvents } from "../../agent-service-reads/agent-service-read";
 import { activeAssignmentOfMatter } from "../../agent-service-reads/matter-wake-reads";
 import { requestedWakeOf } from "../../agent-service-reads/requested-work";
+import { endedAsksBefore } from "../../agent-service-reads/thread-reads";
 import { clock, HOUR, MIN } from "../../core/clock";
 import {
   readSettings,
@@ -48,9 +49,13 @@ import type { SourceEvent } from "../../records/source";
 import { openStore, storeFiles } from "../../sources/voice-server/voice-store";
 import type { MatterSeed } from "../../test-data/test-matters";
 import { seedMatterEvents } from "../../test-data/test-matters";
+import { RUN_FAILURE } from "../../wire/main-session-wire";
 import { tick } from "../agent-service-cycle";
+import { reconcileAgentService } from "../agent-turns/recover-agent-turns";
 import { readAssignmentPower } from "../assignments/assignment-power";
 import { setAssignmentWakeConditions } from "../assignments/assignment-writes";
+import type { RunEnd } from "../runtimes/contract";
+import { readUnsentThreadPushes } from "../store/thread-push-queue";
 import {
   advance,
   ahead,
@@ -1048,4 +1053,202 @@ it("standing-ask-incident-3: a parent's 'call the lawyer' beside an open case mo
   expect(workerOf(s)).toBeFalsy();
   expect(admittedOf(s, DIVORCE)).toEqual([idOf(2, DIVORCE)]);
   expect(await nextPowerOf(s)).toBe("full");
+});
+
+/** Life's notices on his thread, each with whether a push is owed for it. */
+const noticesOf = (s: Service) => {
+  const owed = readUnsentThreadPushes(s.agentService.db);
+  return s.agentService.db
+    .query<{ answer: string; id: number; refs: string }, []>(
+      "select id, answer, refs from thread_entry order by id"
+    )
+    .all()
+    .map(({ answer, id, refs }) => ({
+      answer,
+      isPushed: owed.some(
+        (p) => p.entryId === id && p.kind === "thread.failed"
+      ),
+      refs,
+    }));
+};
+
+/** The tick `ms` on starts a turn, which ends failed as `end`, begun or not. */
+const failNext = async (
+  s: Service,
+  ms: number,
+  end: Partial<RunEnd>,
+  isBegun = false
+) => {
+  const runs = s.fake.said.length;
+  await nextPowerOf(s, ms);
+  expect(s.fake.said).toHaveLength(runs + 1);
+  const ref = s.fake.said.at(-1)?.ref ?? "";
+  if (isBegun) {
+    s.fake.begin(ref);
+    await flush();
+  }
+  s.fake.exit(ref, false, end);
+  await flush();
+};
+
+/** Ana's message under his `direct`, its worker claimed, and no turn begun but by `failNext`. */
+const claimed = async () => {
+  const s = await requestsOnly();
+  s.fake.holdBegun();
+  const line = direct();
+  seed(write(1));
+  await poll(s);
+  return { line, s };
+};
+
+const LIMITED = {
+  failure: "provider",
+  providerFailure: "usage_limit",
+} as const;
+const DENIED = {
+  failure: "provider",
+  providerFailure: "permission_error",
+} as const;
+const GAPS = [MIN, 5 * MIN, 10 * MIN, 20 * MIN];
+const LEAD =
+  "Life couldn’t finish “Call the lawyer”, which Test Ana asked for.";
+const told = (why: string, isPushed = true) => [
+  {
+    answer: `${LEAD} ${why}`,
+    isPushed,
+    refs: JSON.stringify([refOf(1)]),
+  },
+];
+
+describe("a standing ask that ends without a result ends with something he sees", () => {
+  it("standing-ask-refused: a refusal that will not pass is told at once, once, and never tried again", async () => {
+    const { s } = await claimed();
+    await failNext(s, MIN, DENIED);
+    const notice = told(RUN_FAILURE.permission_error);
+    expect(noticesOf(s)).toEqual(notice);
+    expect(workerOf(s)).toBeFalsy();
+    await poll(s);
+    expect(await nextPowerOf(s, HOUR)).toBeUndefined();
+    expect(noticesOf(s)).toEqual(notice);
+  });
+
+  it("standing-ask-refused-unknown: a start that failed for no known reason says only that, never the raw error", async () => {
+    const { s } = await claimed();
+    s.fake.isFailing = true;
+    await nextPowerOf(s);
+    expect(noticesOf(s)).toEqual(told("The agent on this could not start."));
+  });
+
+  it(
+    "standing-ask-limited: a usage limit is tried again, then told once, though no turn began",
+    async () => {
+      const { s } = await claimed();
+      for (const gap of GAPS) {
+        expect(noticesOf(s)).toEqual([]);
+        expect(admittedOf(s)).toEqual([idOf(1)]);
+        await failNext(s, gap, LIMITED);
+      }
+      const notice = told(RUN_FAILURE.usage_limit);
+      expect(noticesOf(s)).toEqual(notice);
+      expect(workerOf(s)).toBeFalsy();
+      await poll(s);
+      expect(await nextPowerOf(s, HOUR)).toBeUndefined();
+      expect(noticesOf(s)).toEqual(notice);
+    },
+    SLOW
+  );
+
+  it("standing-ask-limit-passes: the retry that begins does the work, with nothing told", async () => {
+    const { s } = await claimed();
+    await failNext(s, MIN, LIMITED);
+    expect(await nextPowerOf(s, 5 * MIN)).toBe("full");
+    s.fake.begin(s.fake.said.at(-1)?.ref ?? "");
+    await flush();
+    expect(noticesOf(s)).toEqual([]);
+    expect(workerOf(s)).toBeTruthy();
+  });
+
+  it(
+    "standing-ask-keeps-failing: four turns that began and failed are told once, a restart between them",
+    async () => {
+      const { s } = await claimed();
+      for (const [i, gap] of GAPS.entries()) {
+        if (i === 2) {
+          await reconcileAgentService(s.agentService);
+        }
+        await failNext(s, gap, {}, true);
+      }
+      const notice = told(
+        "The agent on this kept running into errors and stopped without a result."
+      );
+      expect(noticesOf(s)).toEqual(notice);
+      await reconcileAgentService(s.agentService);
+      await poll(s);
+      expect(await nextPowerOf(s, HOUR)).toBeUndefined();
+      expect(noticesOf(s)).toEqual(notice);
+    },
+    SLOW
+  );
+
+  it("standing-ask-failed-quiet: a quiet instruction on the matter leaves the notice on his thread with no push", async () => {
+    const { s } = await claimed();
+    appendOwnerInstruction({
+      effect: "quiet",
+      said: "no notifications about the lawyer",
+      scope: `matter:${CALL}`,
+      text: "Nothing about the lawyer notifies.",
+    });
+    await failNext(s, MIN, DENIED);
+    expect(noticesOf(s)).toEqual(told(RUN_FAILURE.permission_error, false));
+  });
+
+  it("standing-ask-failed-withdrawn: nothing is told once he ended the instruction", async () => {
+    const { line, s } = await claimed();
+    await nextPowerOf(s);
+    appendOwnerInstruction({
+      effect: "none",
+      replaces: line.id,
+      said: "stop doing that",
+      scope: PARENT,
+      text: "Ana's messages wait like anyone's.",
+    });
+    s.fake.exit(s.fake.said.at(-1)?.ref ?? "", false, DENIED);
+    await flush();
+    expect(workerOf(s)).toBeFalsy();
+    expect(noticesOf(s)).toEqual([]);
+  });
+
+  it("standing-ask-failed-stopped: nothing is told when he stopped its agent himself", async () => {
+    const { s } = await claimed();
+    await nextPowerOf(s);
+    s.seed.run("update agent set status = 'stopped' where id = ?", [
+      workerOf(s)?.agent_id ?? "",
+    ]);
+    s.fake.exit(s.fake.said.at(-1)?.ref ?? "", false, DENIED);
+    await flush();
+    expect(noticesOf(s)).toEqual([]);
+  });
+
+  it("standing-ask-failed-his-own: work he opened himself ends as before, told nothing here", async () => {
+    const { s } = await claimed();
+    s.seed.run("update assignment set opened_by = 'owner' where id = ?", [
+      workerOf(s)?.id ?? "",
+    ]);
+    await failNext(s, MIN, LIMITED);
+    expect(workerOf(s)).toBeFalsy();
+    expect(noticesOf(s)).toEqual([]);
+  });
+
+  it("standing-ask-failed-interrupted-ask: the notice never hides his own ask cut just before it", async () => {
+    const { s } = await claimed();
+    const { db } = s.agentService;
+    s.seed.run(
+      "insert into thread_entry (asked_at, words, error, answered_at) values (?1, 'Book the table', 'cut', ?1)",
+      [clock().toISOString()]
+    );
+    await failNext(s, MIN, DENIED);
+    expect(endedAsksBefore(db, 1000, 5).map((e) => e.words)).toEqual([
+      "Book the table",
+    ]);
+  });
 });

@@ -251,7 +251,7 @@ export interface EndedAsk {
   words: string | null;
 }
 
-/** The `limit` newest entries of his before `entry`, newest first, not deleted. */
+/** The `limit` newest entries of his before `entry`, newest first, not deleted; never a notice of Life's own (`insertNoticeEntry`). */
 export const endedAsksBefore = (
   db: Database,
   entry: number,
@@ -259,7 +259,7 @@ export const endedAsksBefore = (
 ): EndedAsk[] =>
   db
     .query<EndedAsk, [number, number]>(
-      "select id, ask_key as askKey, words, error, acts, refs from thread_entry where id < ? and follows is null and deleted_at is null order by id desc limit ?"
+      "select id, ask_key as askKey, words, error, acts, refs from thread_entry where id < ? and follows is null and deleted_at is null and (words is not null or answer is null) order by id desc limit ?"
     )
     .all(entry, limit);
 

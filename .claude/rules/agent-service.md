@@ -75,7 +75,8 @@ Every agent service turn, a worker's or the main session's, goes through one pat
    (or, past `MAX_HANDED`, drops) only the events it was handed; with neither `set_assignment_wake_conditions` nor `finish_assignment`, one reminder,
    then the default wait. Past its retries, a Matter's assignment is released only when one of the failed turns began;
    retries that all failed before they began leave it open on its own wait and watch, and nothing wakes it again before
-   the last retry's gap (`nextWakeOf`). A first turn that never began still closes (step 7).
+   the last retry's gap (`nextWakeOf`). A first turn that never began still closes (step 7). Work his standing ask
+   started differs in both (`failed-standing-ask.ts`, below).
 6. **Recover** (`recover-agent-turns.ts`): a turn this process no longer drives (a restart, a park on `SessionLive`) is
    reconciled or cut (`endLostTurns`, `endTurnsCutByRestart`); a run never begun is stopped (`endUnbegunTurns`). At the
    helper's start `reconcileAgentService` also withdraws, once, the cards a crash left after an assignment ended or an agent
@@ -120,6 +121,11 @@ The dated rulings below say what each step may and may not do.
   a delivery mark or a material change, and its matter's own watch stands in for it only once a turn took that wake in
   (`isSourceToldTo`). A stranger's message on such work makes its turn and the assignment's later ones
   read-only until his words or a new message under his `direct` (`isLastWordStrangers`).
+- A standing ask that ends without a result is told (`agent-turns/failed-standing-ask.ts`), as handed work is but with no
+  words of his to follow: one notice on his thread (who asked, for what, a safe why), written with the close, and one push.
+  A first turn refused for a passing reason (usage limit, provider or T3 unreachable) is retried on the usual gaps first;
+  spent retries close the work even when no turn began. His `quiet` drops the push; nothing is told once his `direct` no
+  longer holds or he stopped the agent, nor when a turn simply ends with neither a wait nor a finish.
 - His reaction on an agent's late reply (`reply.reacted`, `agent-service/main-session/thread-entries.ts`) wakes the agent whose agent service turn wrote
   it, at once; the main session still wakes only on his words and hears his reactions at his next ask.
 - An ended call (`call.ended`) is queued when its recorded window has ended and overlapping Voice turns have settled. The agent service checks ends in the past seven days. Sources with hangup readers (`readEnded` on `Descriptor`: Phone/FaceTime, WhatsApp, LINE, Instagram, Messenger) are queried by hangup; chat readers that only query starts look back eight days. Conflicting or unverified WhatsApp timing supplies no window; a WhatsApp call picked up on another device ends with its recorded conversation (`pickedUpCallEndOf`). The wake carries turn refs; once the voice store is past a call with none, it goes out unrecorded (`endedCallEventIdOf`) so no wait hangs on it.
@@ -254,7 +260,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
 - Each such act requires an active owner turn (`turn-refusal.ts`, `hisWordsIn`) and records owner evidence. Only a current or recent retained owner quote can be saved as his words or handed to an agent. Keep action arguments separate from that quote. `forward_owner_ask_to_agent` goes to one assignment, never routed by meaning; with `matter` (open or closing, checked before anything is opened), to that matter's open assignment, else one opened on it, never another agent's or a stopped agent's, and `create_matter` opens no second matter for it. The send guard still applies.
 - Its answer's blocks are checked as they close (`wire/answer-blocks.ts`): table string labels are relaxed, table numeric cells and `document` lines stay grounded (with a deterministic total fix and a visible source-link fallback on mismatch), and `settings` offers are not permanently suppressed.
 - An agent's state lives in `agent-service.sqlite`, never `memory/`; an assignment's notes are a file in `agentService.agentsRepo`.
-- A first turn that never began closes its assignment (`why_not_started`), never retried; one cut by a restart is due
+- A first turn that never began closes its assignment (`why_not_started`), never retried but for a standing ask's passing failure; one cut by a restart is due
   again (`endTurnsCutByRestart`). An agent ends with its last open assignment.
 - An agent is known by its pairing or its turn's revocable key (`trn_`), never by what it says. Nothing branches on an agent's name.
 
