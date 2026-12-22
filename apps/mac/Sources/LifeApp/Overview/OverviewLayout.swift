@@ -8,6 +8,23 @@ struct OverviewLayout {
     static let column: CGFloat = 236
     static let lifeColumn: CGFloat = 196
     static let hub: CGFloat = 76
+    static let hubMark: CGFloat = 38
+    static let icon: CGFloat = 22
+    static let port: CGFloat = 8
+    /// A name and its short words keep to their row: VoiceOver and the panel say the rest.
+    static let rowLines = 1
+
+    static let panelIcon: CGFloat = 44
+    static let closeButton: CGFloat = 32
+    static let levelBar: CGFloat = 6
+    static let importButton: CGFloat = 44
+    static let dropArea: CGFloat = 210
+
+    static let activityRow: CGFloat = 34
+    static let activityFadeTop: CGFloat = 56
+    static let activityFadeBottom: CGFloat = 32
+    /// Read as the list's end comes into view.
+    static let activityEnd: CGFloat = 1
 
     let size: CGSize
     let left: [String: CGFloat]

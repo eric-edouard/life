@@ -78,7 +78,7 @@ struct OverviewMap: View {
         VStack(spacing: Brand.Spacing.row) {
             Image(nsImage: Brand.lifeL)
                 .renderingMode(.template).resizable().scaledToFit()
-                .frame(width: 38, height: 38)
+                .frame(width: OverviewLayout.hubMark, height: OverviewLayout.hubMark)
                 .foregroundStyle(Brand.on)
                 .frame(width: OverviewLayout.hub, height: OverviewLayout.hub)
                 .background(Brand.fg, in: RoundedRectangle(cornerRadius: Brand.panel, style: .continuous))
@@ -114,7 +114,7 @@ struct OverviewMap: View {
                 if !isSource { port(node) }
                 icon(node)
                 if isSource {
-                    Text(node.name).lineLimit(1)
+                    Text(node.name).lineLimit(OverviewLayout.rowLines)
                     Spacer(minLength: Brand.Spacing.s)
                     Text(node.line).monospacedDigit().contentTransition(.numericText())
                         .font(Brand.sans(Brand.FontSize.small))
@@ -122,10 +122,12 @@ struct OverviewMap: View {
                     port(node)
                 } else {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(node.name).lineLimit(1)
-                        Text(node.line).monospacedDigit().contentTransition(.numericText()).lineLimit(1)
-                            .font(Brand.sans(Brand.FontSize.caption))
-                            .foregroundStyle(node.health == .broken ? Brand.flag : Brand.muted)
+                        Text(node.name).lineLimit(OverviewLayout.rowLines)
+                        Text(node.line).monospacedDigit().contentTransition(.numericText()).lineLimit(
+                            OverviewLayout.rowLines
+                        )
+                        .font(Brand.sans(Brand.FontSize.caption))
+                        .foregroundStyle(node.health == .broken ? Brand.flag : Brand.muted)
                     }
                     Spacer(minLength: 0)
                 }
@@ -152,7 +154,7 @@ struct OverviewMap: View {
 
     private func icon(_ node: OverviewState.Node) -> some View {
         OverviewIcon(name: node.icon, size: Brand.Size.compactIntegrationIcon).font(.system(size: 15, weight: .medium))
-            .frame(width: 22, height: 22)
+            .frame(width: OverviewLayout.icon, height: OverviewLayout.icon)
             .saturation(node.health == .off ? 0 : 1)
             .opacity(node.health == .off ? 0.5 : 1)
     }
@@ -161,7 +163,7 @@ struct OverviewMap: View {
         Circle()
             .fill(node.health == .off ? Color.clear : Self.colour(node.health))
             .overlay { if node.health == .off { Circle().strokeBorder(Brand.faint, lineWidth: 1.2) } }
-            .frame(width: 8, height: 8)
+            .frame(width: OverviewLayout.port, height: OverviewLayout.port)
     }
 
     static func colour(_ health: OverviewState.Health) -> Color {

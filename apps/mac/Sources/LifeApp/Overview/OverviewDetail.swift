@@ -30,11 +30,13 @@ struct OverviewDetail: View {
         VStack(alignment: .leading, spacing: Brand.Spacing.none) {
             HStack(alignment: .top) {
                 OverviewIcon(name: node.icon, size: 44).font(.system(size: 26, weight: .medium))
-                    .frame(width: 44, height: 44, alignment: .leading)
+                    .frame(width: OverviewLayout.panelIcon, height: OverviewLayout.panelIcon, alignment: .leading)
                 Spacer()
                 Button(action: close) {
                     Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Brand.muted)
-                        .frame(width: 32, height: 32).floatingGlass(in: Circle())
+                        .frame(width: OverviewLayout.closeButton, height: OverviewLayout.closeButton).floatingGlass(
+                            in: Circle()
+                        )
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain).keyboardShortcut(.cancelAction).accessibilityLabel("Close")
@@ -135,7 +137,7 @@ private struct AccountBar: View {
                     Capsule().fill(account.isAgents ? Brand.ai : Brand.fg)
                         .frame(width: space.size.width * min(1, max(0, level)))
                 }
-                .frame(height: 6)
+                .frame(height: OverviewLayout.levelBar)
             }
             HStack(alignment: .firstTextBaseline) {
                 Text(account.use)
@@ -166,7 +168,8 @@ struct OverviewImport: View {
                 Spacer()
                 Button(action: close) {
                     Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Brand.muted)
-                        .frame(width: 32, height: 32).floatingGlass(in: Circle())
+                        .frame(width: OverviewLayout.closeButton, height: OverviewLayout.closeButton).floatingGlass(
+                            in: Circle())
                 }
                 .buttonStyle(.plain).keyboardShortcut(.cancelAction).accessibilityLabel("Close")
             }
@@ -202,7 +205,7 @@ struct OverviewImport: View {
                 Spinner()
                 Text("Reading. You can close this.").foregroundStyle(Brand.muted)
             }
-            .font(Brand.sans(Brand.TextSize.body)).frame(height: 44)
+            .font(Brand.sans(Brand.TextSize.body)).frame(height: OverviewLayout.importButton)
         } else if found.new > 0 {
             Button("Import", action: start).buttonStyle(CreamButton())
         } else {
@@ -223,7 +226,7 @@ struct OverviewImport: View {
                     Text("or click to choose it").font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.muted)
                 }
             }
-            .frame(maxWidth: .infinity).frame(height: 210)
+            .frame(maxWidth: .infinity).frame(height: OverviewLayout.dropArea)
             .background(
                 Brand.fg.opacity(isOver ? 0.16 : 0.07),
                 in: RoundedRectangle(cornerRadius: Brand.block, style: .continuous)
@@ -249,7 +252,7 @@ struct OverviewImport: View {
         HStack(alignment: .firstTextBaseline) {
             Text(label).foregroundStyle(Brand.muted)
             Spacer(minLength: Brand.Spacing.m)
-            Text(value).monospacedDigit().lineLimit(1).truncationMode(.middle)
+            Text(value).monospacedDigit().lineLimit(OverviewLayout.rowLines).truncationMode(.middle)
         }
     }
 }

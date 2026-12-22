@@ -30,16 +30,18 @@ struct ActivityView: View {
                 } else if hasFailed {
                     failed("Life couldn’t read this.", again: more).padding(.vertical, Brand.Spacing.l)
                 } else {
-                    Color.clear.frame(height: 1).onAppear(perform: more)
+                    Color.clear.frame(height: OverviewLayout.activityEnd).onAppear(perform: more)
                 }
             }
             .padding(.bottom, Brand.Spacing.xxl)
         }
         .mask {
             VStack(spacing: 0) {
-                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 56)
+                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(
+                    height: OverviewLayout.activityFadeTop)
                 Color.black
-                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 32)
+                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(
+                    height: OverviewLayout.activityFadeBottom)
             }
             .ignoresSafeArea()
         }
@@ -107,11 +109,14 @@ struct ActivityView: View {
                 HStack(alignment: .firstTextBaseline, spacing: Brand.Spacing.l) {
                     Text(line.time).monospacedDigit().foregroundStyle(Brand.faint).frame(width: 62, alignment: .leading)
                     Text(line.words).foregroundStyle(line.isFailure ? Brand.flag : Brand.fg)
-                    if let detail = line.detail { Text(detail).foregroundStyle(Brand.muted).lineLimit(1) }
+                    if let detail = line.detail {
+                        Text(detail).foregroundStyle(Brand.muted).lineLimit(OverviewLayout.rowLines)
+                    }
                     if line.times > 1 { Text("\(line.times) times").foregroundStyle(Brand.faint).monospacedDigit() }
                     Spacer(minLength: 0)
                 }
-                .font(Brand.sans(Brand.TextSize.line)).frame(minHeight: 34).contentShape(Rectangle())
+                .font(Brand.sans(Brand.TextSize.line)).frame(minHeight: OverviewLayout.activityRow).contentShape(
+                    Rectangle())
             }
             .buttonStyle(.plain)
             if isOpen {
@@ -195,28 +200,11 @@ private struct FoldingCard: View {
                         }
                     }
                     if let readOn, isWhole || !isLong {
-                        Chip(words: hasFailed ? "Try again" : "Show more", small: true) {
-                            guard !isReadingOn else { return }
-                            isReadingOn = true
-                            Task {
-                                hasFailed = await !readOn()
-                                // Longer now, and he asked to see it.
-                                if !hasFailed { isWhole = true }
-                                isReadingOn = false
-                            }
-                        }
-                        .disabled(isReadingOn)
+                        Chip(words: hasFailed ? "Try again" : "Show more", small: true) { showMore(readOn) }
+                            .disabled(isReadingOn)
                     }
                     if let copies {
-                        Chip(words: isCopied ? "Copied" : "Copy", small: true) {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(copies, forType: .string)
-                            isCopied = true
-                            Task {
-                                do { try await Task.sleep(for: Brand.Motion.copiedFor) } catch { return }
-                                isCopied = false
-                            }
-                        }
+                        Chip(words: isCopied ? "Copied" : "Copy", small: true) { copy(copies) }
                     }
                 }
             }
@@ -224,6 +212,27 @@ private struct FoldingCard: View {
         .padding(Brand.Spacing.l)
         .frame(maxWidth: 760, alignment: .leading)
         .background(Brand.paper, in: RoundedRectangle(cornerRadius: Brand.block, style: .continuous))
+    }
+
+    private func showMore(_ readOn: @escaping () async -> Bool) {
+        guard !isReadingOn else { return }
+        isReadingOn = true
+        Task {
+            hasFailed = await !readOn()
+            // Longer now, and he asked to see it.
+            if !hasFailed { isWhole = true }
+            isReadingOn = false
+        }
+    }
+
+    private func copy(_ words: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(words, forType: .string)
+        isCopied = true
+        Task {
+            do { try await Task.sleep(for: Brand.Motion.copiedFor) } catch { return }
+            isCopied = false
+        }
     }
 }
 
