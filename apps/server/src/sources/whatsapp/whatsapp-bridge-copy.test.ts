@@ -11,12 +11,14 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { DAY } from "../../core/clock";
 import { whatsappFixture } from "../../test-data/store-fixtures";
 import { openWhatsapp } from "../archive/archive-store";
-import { archiveCheckpointPath, incomingArchived } from "../archive/archived";
+import { archiveCheckpointPath } from "../archive/archived";
 import { mediaOf, OWNER } from "../matrix/matrix-homeserver";
 import { toAppleS } from "../shared/normalize";
 import {
+  incomingWhatsapp,
   readWhatsappCaptureIssue,
   whatsappEventOf,
   whatsappNewChatHandleOf,
@@ -173,9 +175,9 @@ test("a missing owner send cannot hold new traffic, pending originals precede ed
   f.remove("$redact", "$late");
   expect(f.copy()).toBe(1);
   expect(f.rows().at(-1)?.id).toBe("bridge-delete:LATE");
-  const arrivals = incomingArchived("whatsapp", "id", 1, f.dir, 1);
+  const arrivals = incomingWhatsapp(1, f.dir, 1);
   expect(arrivals.rows.map((r) => r.id)).toEqual(["whatsapp:22@lid/ECHO"]);
-  expect(incomingArchived("whatsapp", "id", 4, f.dir)).toMatchObject({
+  expect(incomingWhatsapp(4, f.dir)).toMatchObject({
     end: 8,
     rows: [{ row: 4 }],
   });
@@ -268,9 +270,7 @@ test("adoption proves an outgoing DM, keeps exact stored aliases, quiets catch-u
   ]);
   expect(f.rows()[5]?.id).toStartWith("bridge-redacted:");
   expect(f.state().linkedAt).toBe(NOW - 1000);
-  expect(
-    incomingArchived("whatsapp", "id", 1, f.dir).rows.map((r) => r.row)
-  ).toEqual([6]);
+  expect(incomingWhatsapp(1, f.dir).rows.map((r) => r.row)).toEqual([6]);
 });
 
 test("export-only archives admit a fresh link and already redacted incoming originals have no send target", () => {
@@ -384,7 +384,7 @@ test("a failed slice rolls back and resumes without replaying edits after a comm
   writeFileSync(`${f.path}.next`, next);
   expect(f.copy()).toBe(0);
   expect(f.rows()).toHaveLength(3);
-  expect(incomingArchived("whatsapp", "id", 1, f.dir).rows).toHaveLength(0);
+  expect(incomingWhatsapp(1, f.dir).rows).toHaveLength(0);
 });
 
 test("a redaction waits for its pending original and uses a real mapping that arrived while asleep", () => {
@@ -398,6 +398,65 @@ test("a redaction waits for its pending original and uses a real mapping that ar
   expect(f.copy(NOW + 61_000)).toBe(2);
   expect(f.rows().map((r) => r.id)).toEqual(["B", "A", "bridge-delete:A"]);
   expect(f.state().skipped).toBe(0);
+});
+
+test("slow-own-file: his own file is waited for a day and its upload, however slow the line, holds nothing else back, survives a restart, and keeps a deletion made meanwhile", () => {
+  const f = fixture();
+  const file = (name: string, size?: number) => ({
+    body: name,
+    info: { mimetype: "video/mp4", size },
+    msgtype: "m.video",
+    url: "mxc://life.local/made-up",
+  });
+  f.event("$film", file("film.mp4", 100_000_000), OWNER);
+  f.event("$gone", file("gone.mp4", 100_000_000), OWNER);
+  f.event("$never", file("never.mp4", 100_000_000), OWNER);
+  f.event("$small", file("small.mp4", 1000), OWNER);
+  f.event("$theirs", file("theirs.mp4", 100_000_000));
+  f.event("$unsaid", file("unsaid.mp4"), OWNER);
+  expect(f.copy()).toBe(0);
+  f.event("$text", text("meanwhile"));
+  f.map("$text", "TEXT");
+  f.event("$r", { redacts: "$gone" }, OWNER, "!dm", NOW, "m.room.redaction");
+  expect(f.copy(NOW + 1000)).toBe(1);
+  // The pass reads its pending events back from disk each time, as a restarted process does.
+  expect(f.copy(NOW + 200_000)).toBe(0);
+  expect(f.state().pending).toHaveLength(6);
+  expect(f.state().skipped).toBe(1);
+  f.map("$film", "FILM", true);
+  f.map("$gone", "GONE", true);
+  // 100 MB takes 400 s at 2 Mbit/s: this line is slower.
+  expect(f.copy(NOW + 600_000)).toBe(3);
+  expect(f.rows().map((r) => r.id)).toEqual([
+    "TEXT",
+    "FILM",
+    "GONE",
+    "bridge-delete:GONE",
+  ]);
+  // A file that never went is let go after a day and its 400 s.
+  expect(f.copy(NOW + DAY + 399_000)).toBe(0);
+  expect(f.state().pending).toHaveLength(1);
+  expect(f.copy(NOW + DAY + 400_000)).toBe(0);
+  expect(f.state()).toMatchObject({ pending: [], skipped: 4 });
+});
+
+test("slower-than-slow-line: his 100 MB file recorded after 600 s still reaches the archive", () => {
+  const f = fixture();
+  f.event(
+    "$film",
+    {
+      body: "film.mp4",
+      info: { mimetype: "video/mp4", size: 100_000_000 },
+      msgtype: "m.video",
+      url: "mxc://life.local/made-up",
+    },
+    OWNER
+  );
+  expect(f.copy()).toBe(0);
+  expect(f.copy(NOW + 590_000)).toBe(0);
+  f.map("$film", "FILM", true);
+  expect(f.copy(NOW + 600_000)).toBe(1);
+  expect(f.state()).toMatchObject({ pending: [], skipped: 0 });
 });
 
 test("capture reads one bounded fresh slice per tick", () => {
@@ -466,9 +525,9 @@ test("an explicit Desktop import verifies disjoint history only with both indepe
   expect(f.copy()).toBe(2);
   expect(readWhatsappCaptureIssue(f.dir)).toBeUndefined();
   expect(f.rows().map((r) => r.id)).toEqual(["old", "gap", "recent", "new"]);
-  expect(
-    incomingArchived("whatsapp", "id", 1, f.dir).rows.map((r) => r.id)
-  ).toEqual(["whatsapp:22@lid/new"]);
+  expect(incomingWhatsapp(1, f.dir).rows.map((r) => r.id)).toEqual([
+    "whatsapp:22@lid/new",
+  ]);
   expect(whatsappRoomOf(PN, f.root)).toBe("!dm");
   desktop.wa.close();
 });

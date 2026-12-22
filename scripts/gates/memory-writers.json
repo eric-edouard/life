@@ -82,6 +82,7 @@
     "stored": "instructions.jsonl",
     "writers": [
       "memory/matters/apply-instruction.ts:appendOwnerInstruction",
+      "memory/matters/convert-daily-todo-limit.ts:convertDailyTodoLimit",
       "memory/matters/convert-instructions-v2.ts:convertInstructionsToV2"
     ]
   },
@@ -93,7 +94,8 @@
       "host/acts/change-todo-item.ts:changeTodoItem",
       "host/acts/change-todo-item.ts:setAutoAdd",
       "host/acts/asks.ts:ask",
-      "host/watcher/todo-list-read.ts:readTodoList"
+      "host/watcher/todo-list-read.ts:readTodoList",
+      "memory/matters/convert-daily-todo-limit.ts:convertDailyTodoLimit"
     ]
   },
   {

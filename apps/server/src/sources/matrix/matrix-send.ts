@@ -1,4 +1,4 @@
-import { clock } from "../../core/clock";
+import { clock, MIN } from "../../core/clock";
 import {
   mayHaveGone,
   mayHaveHappened,
@@ -8,8 +8,9 @@ import {
 } from "../../core/refused";
 import type { StoreShape } from "../../core/sqlite";
 import { thrownErrorOf } from "../../core/thrown-error";
+import type { Outgoing, SendPath } from "../shared/chat-contract";
 import { laterPartFailed, windowProblemOf } from "../shared/chat-takes";
-import type { Outgoing, SendPath } from "../shared/contract";
+import { fileWaitMs } from "../shared/file-wait";
 import {
   chatTakesOf,
   contentOf,
@@ -19,6 +20,7 @@ import {
 import {
   BRIDGES,
   CALL_MS,
+  configOf,
   eventAtOf,
   ghostOf,
   HOMESERVER_URL,
@@ -33,6 +35,7 @@ import {
   roomPeopleOf,
   roomTakesOf,
   SYNAPSE,
+  userOn,
   withBridgeDb,
   withHomeserver,
 } from "./matrix-homeserver";
@@ -57,12 +60,23 @@ export const BRIDGE_EDIT_COUNT_SHAPE: StoreShape = {
 export const SYNAPSE_EVENT_ORDER_SHAPE: StoreShape = {
   events: ["event_id", "room_id", "stream_ordering"],
 };
+export const SYNAPSE_BRIDGE_ANSWER_SHAPE: StoreShape = {
+  event_json: ["event_id", "json"],
+  events: ["event_id", "room_id", "type", "sender", "stream_ordering"],
+};
+/** The notice a bridge answers an event it couldn't send with, when that failure asks for one (mautrix's `ToNoticeEvent`, `SendNotice`): whether it is certain, and why. */
+const FAILED_NOTICE =
+  /^\u26A0\uFE0F Your \w+ (?<how>was not|may not have been) bridged: (?<why>.+)$/su;
 const MESSAGE_OF = "select 1 from message where mxid = ?";
-/** A file's upload gets 60 s. */
-const UPLOAD_MS = 60_000;
+/** A file's upload to the homeserver, on this machine: 60 s, then its size at 10 MB/s, a slow disk's. */
+const uploadWaitOf = (size: number) => 60_000 + Math.ceil(size / 10_000);
+/** How often a wait asks the bridge whether it still works, and after how many blocks in a row it ends. */
+const BLOCK_MS = MIN;
+const BLOCKS_TO_END = 3;
 
-/** Where a send reaches, and how long it waits: only a test changes it (a send with a file waits 60 s, else 20 s). */
+/** Where a send reaches, and how long it waits: only a test changes it (a send with a file waits 60 s, then its size's own time, `fileWaitMs`; else 20 s). */
 interface SendAt {
+  blockMs: number;
   bridges: string;
   confirmMs: number;
   homeserver: string;
@@ -83,7 +97,7 @@ async function sendEvent(
   ctx: { target?: string; users: string[] },
   txn: string,
   at: SendAt,
-  onHanded?: (event: string) => void
+  onHanded?: (event: string, isLast: boolean) => void
 ) {
   if (!at.token) {
     throw notSent("the homeserver holds no account of his");
@@ -108,7 +122,7 @@ async function sendEvent(
     });
     const event = await putEvent(bridge, id, part, content, {
       at,
-      onHanded,
+      onHanded: (e) => onHanded?.(e, i === parts.length - 1),
       txn: i === 0 ? txn : `${txn}.f${i}`,
     }).catch((e: unknown) => {
       throw i === 0
@@ -127,6 +141,68 @@ const throwSendFailure = (e: Error): never => {
     ? notSent(`the homeserver refused it: ${e.message}`)
     : mayHaveGone(`the homeserver didn't answer (${e.message}): read the chat`);
 };
+
+/** The Matrix user of the bridge's own bot; none while its config can't be read (never the end of a send that went). */
+function botOf(bridge: string) {
+  try {
+    const name = configOf(bridge).appservice?.bot?.username;
+    return name === undefined ? undefined : userOn(name);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * What the bridge's own bot says in the room of `event` it couldn't send, as the send's error: its `notice`, with whether
+ * that is certain; or only its failed `status`, which many failures come with alone (all of Telegram's, most of LINE's)
+ * and which is written first. Nobody else's words count.
+ */
+function bridgeFailureOf(bridge: string, event: string, synapse: string) {
+  const bot = botOf(bridge);
+  const answers =
+    bot === undefined
+      ? undefined
+      : withHomeserver(
+          synapse,
+          (hs) =>
+            hs
+              .query<
+                { body: string | null; status: string | null },
+                [string, string, string, string]
+              >(
+                `select coalesce(json_extract(j.json, '$.content.body'), json_extract(j.json, '$.content.message')) as body,
+                      json_extract(j.json, '$.content.status') as status
+                 from events sent join events e on e.room_id = sent.room_id and e.stream_ordering > sent.stream_ordering
+                 join event_json j on j.event_id = e.event_id
+                where sent.event_id = ? and e.sender = ?
+                  and ((e.type = 'm.room.message' and json_extract(j.json, '$.content.msgtype') = 'm.notice'
+                        and json_extract(j.json, '$.content."m.relates_to"."m.in_reply_to".event_id') = ?)
+                    or (e.type = 'com.beeper.message_send_status'
+                        and json_extract(j.json, '$.content."m.relates_to".event_id') = ?))`
+              )
+              .all(event, bot, event, event),
+          SYNAPSE_BRIDGE_ANSWER_SHAPE
+        );
+  let status: Error | undefined;
+  for (const answer of answers ?? []) {
+    const { how, why } = FAILED_NOTICE.exec(answer.body ?? "")?.groups ?? {};
+    if (how !== undefined) {
+      const notice =
+        how === "was not"
+          ? notSent(`the ${bridge} bridge couldn't send it: ${why}`)
+          : mayHaveGone(
+              `the ${bridge} bridge isn't sure it went (${why}): read the chat`
+            );
+      return { notice };
+    }
+    if (answer.status?.startsWith("FAIL_") === true) {
+      status = mayHaveGone(
+        `the ${bridge} bridge says it failed (${answer.body ?? "no reason given"}): read the chat`
+      );
+    }
+  }
+  return { status };
+}
 
 async function putEvent(
   bridge: string,
@@ -158,15 +234,46 @@ async function putEvent(
       part.reaction ? BRIDGE_REACTION_SHAPE : BRIDGE_MESSAGE_SHAPE,
       at.bridges
     );
-  if (await confirmedWithin(at.confirmMs, () => Boolean(confirmed()))) {
-    return event;
+  const waitMs = confirmWaitOf(at, part);
+  let hasFailedStatus = false;
+  const isSettled = () => {
+    if ((confirmed() ?? null) !== null) {
+      return true;
+    }
+    const { notice, status } = bridgeFailureOf(bridge, event, at.synapse);
+    // The bridge writes its status first: one more look for the notice that may say why.
+    const failure = notice ?? (hasFailedStatus ? status : undefined);
+    if (failure) {
+      throw failure;
+    }
+    hasFailedStatus = status !== undefined;
+    return false;
+  };
+  const end = performance.now() + waitMs;
+  let blocks = 0;
+  while (performance.now() < end) {
+    const until = Math.min(at.blockMs, end - performance.now());
+    if (await confirmedWithin(until, isSettled)) {
+      return event;
+    }
+    const block = performance.now() < end ? await readBlock(bridge) : undefined;
+    blocks = block === undefined ? 0 : blocks + 1;
+    if (block !== undefined && blocks === BLOCKS_TO_END) {
+      throw mayHaveGone(
+        `the homeserver took it (${event}) but ${block}: read the chat`
+      );
+    }
   }
   throw mayHaveGone(
     `the homeserver took it (${event}) but the ${bridge} bridge didn't confirm it: read the chat`
   );
 }
 
-/** Puts a file in the homeserver's media store: its `mxc://` address. */
+/** How long the bridge is given to confirm `part`: it says so only once the network has the file. */
+const confirmWaitOf = (at: SendAt, part: Outgoing) =>
+  fileWaitMs(at.confirmMs, part.files?.[0]?.size ?? 0);
+
+/** Puts a file in the homeserver's media store, from disk: its `mxc://` address. */
 async function upload(
   file: NonNullable<Outgoing["files"]>[number],
   at: SendAt
@@ -174,13 +281,13 @@ async function upload(
   const res = await fetch(
     `${at.homeserver}/_matrix/media/v3/upload?filename=${encodeURIComponent(file.name)}`,
     {
-      body: new Blob([file.bytes as BlobPart]),
+      body: Bun.file(file.path),
       headers: {
         Authorization: `Bearer ${at.token}`,
         "Content-Type": file.mime,
       },
       method: "POST",
-      signal: AbortSignal.timeout(UPLOAD_MS),
+      signal: AbortSignal.timeout(uploadWaitOf(file.size)),
     }
   ).catch((e: unknown) => {
     throw notSent(`the file didn't upload: ${thrownErrorOf(e).message}`);
@@ -304,7 +411,8 @@ const actCall = (url: string, token: string, init: RequestInit) =>
 
 /** Polls `isDone` every 500 ms for up to `ms`: whether it came true. */
 async function confirmedWithin(ms: number, isDone: () => boolean) {
-  for (let waited = 0; waited < ms; waited += 500) {
+  const end = performance.now() + ms;
+  while (performance.now() < end) {
     if (isDone()) {
       return true;
     }
@@ -316,7 +424,8 @@ async function confirmedWithin(ms: number, isDone: () => boolean) {
 /**
  * A network's send path through its bridge, the one Matrix send (`scripts/gates/imports.test.ts`): text, a file, a reply, a
  * reaction, mentions, as each room's own `com.beeper.room_features` allows (`roomFeaturesOf`).
- * A send ends within about 3 minutes (a chat opened, a join and a put of 10 s, an upload of 60 s, a confirmation of 60 s).
+ * A send of text or a small file ends within about 3 minutes (a chat opened, a join and a put of 10 s, an upload of 60 s,
+ * a confirmation of 60 s); a large file gets longer (`fileWaitMs`), and one the bridge says failed, or whose bridge stays stopped or signed out, ends then.
  */
 export function matrixSend(
   bridge: string,
@@ -333,6 +442,7 @@ export function matrixSend(
 ): SendPath {
   const handle = (chat: string) => encodeURIComponent(handleOf?.(chat) ?? "");
   const where = (d?: Outgoing): SendAt => ({
+    blockMs: BLOCK_MS,
     bridges: BRIDGES,
     confirmMs: d?.files ? 60_000 : 20_000,
     homeserver: HOMESERVER_URL,
@@ -429,8 +539,11 @@ export function matrixSend(
     // Join, each upload, then each part's put and the bridge's confirmation.
     limitMs: (d) =>
       CALL_MS +
-      (d.files?.length ?? 0) * UPLOAD_MS +
-      partsOf(d).length * (CALL_MS + where(d).confirmMs),
+      (d.files ?? []).reduce((ms, f) => ms + uploadWaitOf(f.size), 0) +
+      partsOf(d).reduce(
+        (ms, part) => ms + CALL_MS + confirmWaitOf(where(d), part),
+        0
+      ),
     markRead: async (chat, id) => {
       const { event, path, token } = actAt(chat, id);
       await actCall(
@@ -503,8 +616,8 @@ export function matrixSend(
         d.reaction ? es : es.map((e) => idOf(d.chat, e, w.bridges, w.synapse));
       // Each event names its card on his chat page as soon as the homeserver took it: the room shows it from then on,
       // while the bridge's confirmation can take seconds more.
-      const sent = sendEvent(bridge, room, d, named, txn, w, (e) =>
-        onHanded?.(ids([e]))
+      const sent = sendEvent(bridge, room, d, named, txn, w, (e, isLast) =>
+        onHanded?.(ids([e]), isLast)
       );
       return await sent.then(ids, (e: unknown) => {
         const err = thrownErrorOf(e) as Error & { sentIds?: string[] };

@@ -185,7 +185,7 @@ async function hasClaudeCode() {
   if (!claudeInstalled(program)) {
     return false;
   }
-  if (!hostPlatform.windows) {
+  if (!hostPlatform.claudeSignIn.checksProgram) {
     return true;
   }
   const status = await exec([program, "auth", "status", "--json"], {
@@ -212,12 +212,12 @@ export async function installClaude(
     return { ok: true };
   }
   installing();
-  const installed = await exec(hostPlatform.installClaudeArgs, {
+  const installed = await exec(hostPlatform.claudeSignIn.installArgs, {
     env: cliEnv(),
     timeout: WAIT,
   });
   return installed.code === 0 &&
-    (!hostPlatform.windows || (await hasClaudeCode()))
+    (!hostPlatform.claudeSignIn.checksProgram || (await hasClaudeCode()))
     ? { ok: true }
     : {
         error: "Claude Code's installer failed.",
@@ -252,35 +252,6 @@ const pageCatcherOf = (folder: string) => {
   return { browser, page };
 };
 
-/** Only return known explanations. Raw login output may contain a private link or code. */
-export function claudeLoginProblemOf(line: string) {
-  if (/git.bash/i.test(line)) {
-    return "Claude couldn’t start Git Bash on this PC. Reinstall Life or install Git for Windows, then try again.";
-  }
-  if (
-    /timed? ?out|network|ENOTFOUND|ECONN|certificate|fetch failed/i.test(line)
-  ) {
-    return "Claude couldn’t reach Anthropic. Check your connection and try again.";
-  }
-  if (/permission denied|access is denied|EACCES|EPERM/i.test(line)) {
-    return "Windows blocked Claude’s login. Check that you can run Claude Code on this PC.";
-  }
-  return undefined;
-}
-
-/** Windows Claude Code also prints a single-use fallback URL. No other CLI output goes to setup. */
-export function windowsClaudePageOf(line: string) {
-  const page = line.trim();
-  if (
-    !/^https:\/\/claude\.ai\/oauth\/authorize\?[A-Za-z0-9_-]{32,160}$/u.test(
-      page
-    )
-  ) {
-    return;
-  }
-  return page;
-}
-
 /** Claude Code's sign-in in his browser: its own login runs, the page it opens is handed on (Life opens it, and again
  * on his tap), and its status says when he is in. */
 export async function signInClaude(
@@ -295,13 +266,14 @@ export async function signInClaude(
       error: "Life couldn’t find Claude Code. Reopen Life and try again.",
     };
   }
-  const loginDir = hostPlatform.windows ? readClaudeLoginDir() : undefined;
+  const host = hostPlatform.claudeSignIn;
+  const loginDir = host.isLoginDirNamed ? readClaudeLoginDir() : undefined;
   if ((await readClaudeAuthStatus(program, loginDir)).loggedIn) {
     onReused?.();
     return { ok: true };
   }
   const folder =
-    open && hostPlatform.isClaudePageCaught
+    open && host.isPageCaught
       ? mkdtempSync(join(tmpdir(), "life-claude-sign-in-"))
       : undefined;
   const catcher = folder ? pageCatcherOf(folder) : undefined;
@@ -316,31 +288,24 @@ export async function signInClaude(
       open(page);
     }
   };
-  const args = [program, "auth", "login"];
-  if (hostPlatform.windows) {
-    args.push("--claudeai");
-  }
-  const login = Bun.spawn(args, {
+  const login = Bun.spawn([program, "auth", "login", ...host.loginArgs], {
     env: catcher
       ? { ...cliEnv(), BROWSER: catcher.browser }
       : claudeEnvOf(loginDir),
     stderr: "pipe",
-    stdin: hostPlatform.windows ? "pipe" : "ignore",
+    stdin: host.stdin,
     stdout: "pipe",
     windowsHide: true,
   });
   let problem: string | undefined;
   const consume = async (stream: ReadableStream<Uint8Array>) => {
     for await (const line of linesFrom(stream)) {
-      if (hostPlatform.windows) {
-        problem ??= claudeLoginProblemOf(line);
-      }
-      if (hostPlatform.windows && open && !isHandedOn && !signal.aborted) {
-        const page = windowsClaudePageOf(line);
-        if (page) {
-          isHandedOn = true;
-          open(page);
-        }
+      const said = host.readLine?.(line);
+      problem ??= said?.problem;
+      const page = said?.page;
+      if (page !== undefined && open && !isHandedOn && !signal.aborted) {
+        isHandedOn = true;
+        open(page);
       }
     }
   };

@@ -312,7 +312,7 @@ it("an entry carries its handed work (kind, estimate, whether it runs, its matte
     ]),
   ]);
   db.run(
-    "insert into handed_work (entry_id, assignment_id, kind, handed_at) values (1, 'asg_a', 'research', ?), (1, 'asg_b', 'reply', ?)",
+    "insert into handed_work (ask, entry_id, assignment_id, kind, handed_at) values ('ask_a', 1, 'asg_a', 'research', ?), ('ask_b', 1, 'asg_b', 'reply', ?)",
     [at, at]
   );
   db.run(
@@ -345,7 +345,7 @@ it("handed work runs only during a begun turn, and shows its agent's quiet line:
   entry("Tidy my made-up garden photos", []);
   const at = new Date(Date.now() - 60_000).toISOString();
   db.run(
-    "insert into handed_work (entry_id, assignment_id, kind, handed_at) values (1, 'asg_p', 'project', ?)",
+    "insert into handed_work (ask, entry_id, assignment_id, kind, handed_at) values ('ask_p', 1, 'asg_p', 'project', ?)",
     [at]
   );
   // Its first look ended. An open assignment alone is not running.
@@ -435,7 +435,7 @@ it("handed work runs only during a begun turn, and shows its agent's quiet line:
     [new Date().toISOString()]
   );
   expect(await handed()).toMatchObject({ running: false, activity: "failed" });
-  db.run("insert into cursor (name,value) values ('work:1:asg_p',?)", [
+  db.run("insert into cursor (name,value) values ('work:1:ask_p',?)", [
     JSON.stringify({ deliveredAt: at }),
   ]);
   expect(await handed()).toMatchObject({

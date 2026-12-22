@@ -129,10 +129,32 @@ public struct YesterdayNotifications: Decodable, Sendable, Equatable {
             case unknown
         }
 
+        /// The same card at another interruption level, by the gate's own rule over what Life stored.
+        public struct AtLevel: Decodable, Sendable, Equatable {
+            /// As `Notification.Result`; `earlier`: its push would have gone before that day.
+            public enum Result: String, UnknownTolerant, Sendable {
+                case pushed, silent, held, earlier
+                case unknown
+            }
+
+            public let result: Result
+            /// True for a likely result, not a sure one: what would have followed isn't known. Say "About".
+            public let isAbout: Bool?
+        }
+
+        /// By `preferences.minInterruptImpact`'s values.
+        public struct AtLevels: Decodable, Sendable, Equatable {
+            public let high: AtLevel
+            public let medium: AtLevel
+            public let low: AtLevel
+        }
+
         public let id: String
         public let at: Date
         public let title: String
         public let result: Result
+        /// Nil when what is stored doesn't explain what happened: show no other level's result for it.
+        public let atLevels: AtLevels?
         public let heldUntil: Date?
         /// The instructions that decided (`InstructionsView`'s ids), each nil when none did or Life didn't note it.
         public let heldBy: [String]?

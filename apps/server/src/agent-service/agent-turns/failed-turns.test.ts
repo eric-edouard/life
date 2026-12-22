@@ -212,11 +212,11 @@ test("worker usage_limit failure reports provider limit and local reset without 
     ).lastInsertRowid
   );
   seed.run(
-    "insert into handed_work (entry_id, assignment_id, kind, handed_at) values (?, ?, 'research', ?)",
+    "insert into handed_work (ask, entry_id, assignment_id, kind, handed_at) values ('ask_1', ?, ?, 'research', ?)",
     [entry, asg, clock().toISOString()]
   );
   seed.run("insert into cursor (name, value) values (?, ?)", [
-    `work:${entry}:${asg}`,
+    `work:${entry}:ask_1`,
     JSON.stringify({ ask: "ask_1" }),
   ]);
   queue(id, "ask_1", ASK_TOLD);

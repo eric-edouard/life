@@ -13,6 +13,15 @@ import Testing
     #expect(!DraftReadyNotification.body(bubbles).contains("+2"))
 }
 
+@Test internal func aTitleSaysWhoItsDraftIsFor() {
+    for name in ["Mai", "Mai Tran", "The band is ready", "Draft for Mai"] {
+        #expect(DraftReadyNotification.name(inTitle: DraftReadyNotification.title(to: name)) == name)
+    }
+    for other in ["", "Reply to Mai", "Draft for  is ready".replacing("  ", with: " "), "Draft for Mai is ready soon"] {
+        #expect(DraftReadyNotification.name(inTitle: other) == nil)
+    }
+}
+
 @Test internal func itKeepsOnlyTheDigest() throws {
     let card: DraftReadyNotification.Kept = .init(
         digest: DraftReadyNotification.digest(of: ["Hi Mai"]), isSendable: true)

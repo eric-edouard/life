@@ -6,7 +6,18 @@
       "id": "dec_000000000001",
       "title": "Pick a time for the boat",
       "letThroughBy": ["ins_000000000002"],
-      "result": "pushed"
+      "result": "pushed",
+      "atLevels": {
+        "high": {
+          "result": "pushed"
+        },
+        "low": {
+          "result": "pushed"
+        },
+        "medium": {
+          "result": "pushed"
+        }
+      }
     },
     {
       "at": "2026-12-21T17:00:00.000Z",
@@ -14,7 +25,19 @@
       "title": "Pick a time for the boat",
       "heldBy": ["ins_000000000001"],
       "heldUntil": "2026-12-21T18:00:00.000Z",
-      "result": "silent"
+      "result": "silent",
+      "atLevels": {
+        "high": {
+          "result": "silent"
+        },
+        "low": {
+          "isAbout": true,
+          "result": "pushed"
+        },
+        "medium": {
+          "result": "silent"
+        }
+      }
     },
     {
       "at": "2026-12-21T17:00:00.000Z",

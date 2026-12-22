@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
 import { writeWhole } from "../../core/files";
-import { readPhoneZone } from "../../sources/voice-server/voice-server-status";
 import { voiceServer } from "../../test-data/store-fixtures";
+import { readPhoneZone } from "../../voice-server/voice-server-status";
 import { ZONES } from "../store/memory-paths";
 import { noteZone, noteZones } from "./note-zones";
 import {

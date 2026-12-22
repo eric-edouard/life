@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import {
   ActivityPage,
+  ActivityText,
   ImportPreview,
   Overview,
   OverviewAction,
@@ -13,7 +14,11 @@ import {
 const DIR = join(import.meta.dir, "../../../../fixtures/overview");
 const read = (name: string): unknown =>
   JSON.parse(readFileSync(join(DIR, name), "utf8"));
-const LISTS = new Set(["activity.json", "import-previews.json"]);
+const LISTS = new Set([
+  "activity-text.json",
+  "activity.json",
+  "import-previews.json",
+]);
 const overviews = readdirSync(DIR)
   .filter((n) => n.endsWith(".json") && !LISTS.has(n))
   .map((n) => [n, read(n)] as const);
@@ -49,6 +54,7 @@ test("the made-up activity and import answers have the wire's shape", () => {
   expect(
     ActivityPage.parse(read("activity.json")).lines.length
   ).toBeGreaterThan(5);
+  expect(ActivityText.parse(read("activity-text.json")).more).toBeNull();
   expect(
     ImportPreview.array().parse(read("import-previews.json")).length
   ).toBeGreaterThan(3);

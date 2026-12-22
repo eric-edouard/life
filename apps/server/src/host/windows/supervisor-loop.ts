@@ -1,4 +1,5 @@
 import { MIN, SECOND } from "../../core/clock";
+import { runningImport } from "../integrations/unfinished-imports";
 import type { Child } from "../platform/children";
 import {
   NIGHTLY_EVERY_MINUTES,
@@ -301,6 +302,9 @@ export function supervisorOf(machine: SupervisorMachine) {
 
   /** Whether a nightly still runs: an update waits for it (`update.ts`'s own loop). */
   const isNightlyRunning = () => nightly !== null;
+  /** Whether an update may stop Life now: set up, with no nightly and no import (whoever started it) running. */
+  const isIdle = () =>
+    answer.started && !isNightlyRunning() && runningImport() === null;
 
   return {
     helperPids: () =>
@@ -308,6 +312,7 @@ export function supervisorOf(machine: SupervisorMachine) {
         [...children].map(([name, child]) => [name, child.pid])
       ),
     isAdmitted: () => admitted || !machine.admit,
+    isIdle,
     isNightlyRunning,
     latestAnswer: () => answer,
     menu,

@@ -22,8 +22,8 @@ import {
 } from "../../memory/time/zone-store";
 import type { LedgerEntry, MarkedWakeEnd } from "../../records/ledger-entry";
 import { isSpokenOrForwardedOwnerAsk } from "../../records/ledger-entry";
-import { hasHeardOwner } from "../../sources/voice-server/voice-server-speakers";
-import { parseTurnRef } from "../../sources/voice-server/voice-turns";
+import { hasHeardOwner } from "../../voice-server/voice-server-speakers";
+import { parseTurnRef } from "../../voice-server/voice-turns";
 import type { MainSessionLine } from "../../wire/main-session-wire";
 import {
   isSuperseded,
@@ -84,18 +84,6 @@ function toldPlaceOf(db: AgentService["db"], to: string) {
       : undefined;
   return now?.closed_at === null ? now.id : undefined;
 }
-
-/** The result of told ask `a` is owed by the assignment that takes it, `place`, when the one it was told to closed unread. */
-const moveToldWork = (
-  db: AgentService["db"],
-  a: LedgerEntry,
-  to: string,
-  place: string
-): void => {
-  if (typeof a.after.entry === "number") {
-    moveHandedWork(db, a.after.entry, to, place);
-  }
-};
 
 /** A told ask's `ask.told` facts: where his words are and the assignment they were told to, never the words. */
 const payloadOf = (a: LedgerEntry, to: string, place?: string) => ({
@@ -455,10 +443,11 @@ export async function receiveSpokenAndForwardedOwnerAsks(
     return to ? [{ a, place: toldPlaceOf(db, to), to }] : [];
   });
   db.transaction(() => {
-    for (const { a, place, to } of told) {
+    for (const { a, place } of told) {
       recordToldWork(db, a);
       if (place) {
-        moveToldWork(db, a, to, place);
+        // Told to one that closed unread: its result is owed by the one that takes it.
+        moveHandedWork(db, a.id, place);
       }
     }
     queue(
@@ -515,7 +504,7 @@ export async function receiveSpokenAndForwardedOwnerAsks(
                 separate: true,
               });
             if ("assignment" in target) {
-              moveToldWork(db, a, to, target.assignment);
+              moveHandedWork(db, a.id, target.assignment);
             }
             return "assignment" in target
               ? [

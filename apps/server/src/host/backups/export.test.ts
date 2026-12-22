@@ -42,8 +42,8 @@ import {
 import { isLocked, LOCK } from "../../memory/store/memory-lock";
 import { PASSAGES } from "../../memory/store/memory-paths";
 import { DESCRIPTIONS } from "../../sources/photos/photos-descriptions";
-import { storeFiles } from "../../sources/voice-server/voice-store";
 import { writePassages } from "../../test-data/write-passages";
+import { storeFiles } from "../../voice-server/voice-store";
 import { PORTAL_JOINS } from "../bridges/portal-joins";
 import { CHAT_MARKS, CHAT_READ_THROUGH } from "../messaging/chat-marks";
 import { openChatChanges } from "../messaging/chat-sync";

@@ -1,0 +1,35 @@
+{
+  "codeSha256": "3b06d367a016c79e2711a97c3fb496991413477426faf6379a0628a794f517b9",
+  "engine": "openrouter",
+  "file": "memory-voice-naming.v5.md",
+  "mode": "live",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
+  "outcomes": [
+    {
+      "id": "voice-naming-known-speaker-from-context",
+      "inputSha256": "332b07dd9dc333cb2807386af8a27bfb1bdfd321f586b5e637830aee41731e3d",
+      "outputSha256": "c24de8bda64a0b8347c8164d8f923c72c5bf13263d19d1ae957b14040ad679c8",
+      "passed": true,
+      "systemSha256": "ae834740189dfdf63f56a4f027baef52e6144404937afb7a6bd2492624ed2f72"
+    },
+    {
+      "id": "voice-naming-keeps-uncertain-unassigned",
+      "inputSha256": "b86201716e88437ab4db10fa831cc0afd36a5c164ca56f0b9fefc4ae00bd5cca",
+      "outputSha256": "a6e5bba951799753793fcf7370f09e6ef603bbf671d93ef1ba2a684f2e690188",
+      "passed": true,
+      "systemSha256": "ae834740189dfdf63f56a4f027baef52e6144404937afb7a6bd2492624ed2f72"
+    },
+    {
+      "id": "voice-naming-one-person-split-in-two",
+      "inputSha256": "44ee48d2fbd0158d84916f722280664a94df56f60471b16ca61f897d91e2cb95",
+      "outputSha256": "8cd2bc7e06c40390223cc0e625267ed49e454f1ada3bec217dd8d60de7a1779f",
+      "passed": true,
+      "systemSha256": "ae834740189dfdf63f56a4f027baef52e6144404937afb7a6bd2492624ed2f72"
+    }
+  ],
+  "outputs": "prompts/rechecks/memory-voice-naming.calls.json",
+  "outputsSha256": "63e8876211c7c7cbd6f0ad02d479133dffb969381c5f972b3d00cdf4d82f24bd",
+  "promptSha256": "538a44a199abb834233c539f0de81e1fc0f9c4c85d55be50e967fd7c321c67e8",
+  "realCalls": 3,
+  "routes": ["openrouter:DeepInfra", "openrouter:Morph"]
+}
