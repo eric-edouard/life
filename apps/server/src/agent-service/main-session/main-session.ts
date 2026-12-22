@@ -868,7 +868,8 @@ export function askLife(
       ? wakeEntryOf(
           agentService.db,
           ask.wakeStart,
-          ask.wroteAt ?? clock().toISOString()
+          ask.wroteAt ?? clock().toISOString(),
+          ask.speechStart
         )
       : undefined;
   if (wakeEntry !== undefined) {

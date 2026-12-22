@@ -3,10 +3,11 @@
 // or after his wake on the street, cut out non-owner turns and send his verified owner words immediately (~400 ms)
 // rather than falling back to the slow batch upload. Every kept word must belong to a turn verified as his by
 // `ownerTurnOf`, and any boundary word matched within `BOUNDARY_SLACK` extends that turn's ECAPA sample range so its
-// audio is verified too. After his greeting only a turn that is clearly someone else's is cut: an unsure one refuses
-// the whole request, since his "Don't" could be in it. A bystander alone can never trigger Life.
+// audio is verified too. From the first greeting heard, whoever said it, or `LEAD_IN_S` into the audio, only a turn that
+// is clearly someone else's is cut: an unsure one, or his own words before his greeting, refuses the whole request,
+// since a "Don't" could be in it. A bystander alone can never trigger Life.
 import { LOCAL_SPEECH_LANGUAGES } from "@life/server/src/core/local-speech-languages";
-import { wakes } from "@life/server/src/core/wake-words";
+import { anchoredWakeOf, wakes } from "@life/server/src/core/wake-words";
 import type { Db } from "@voice/db";
 import type { ParsedTranscript } from "@voice/db/schema";
 
@@ -59,12 +60,16 @@ const WAKE_WORD_GAP_S = 1;
  * turn's ECAPA sample range (without crossing another turn) so its audio enters voice verification.
  */
 const BOUNDARY_SLACK = 0.35;
+/**
+ * How far into a first send's audio a word is only a lead-in to the greeting. The phone's audio opens 2 s before the end
+ * of the page its detector fired on (`HeyLifeWakeGate`, `wakePreRollSeconds`): a word after this, before the greeting,
+ * was said to a wake this transcript wrote some other way ("Hi Life, don't call yet. Hey Life, call").
+ */
+const LEAD_IN_S = 1;
 /** How far before `from` a quiet range still holds the audio: the preview's own slack (`SPAN_SLACK_MS`). */
 const QUIET_SLACK_MS = 1000;
 
 const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
-/** A clipped greeting missing its opening "h" ("ey Life"): rejected here so the ordinary path handles it. */
-const CLIPPED_GREETING = /^ey\b/i;
 
 /** Whether all words spanning `[matchStart, matchEnd)` belong to one speaker with no pause over `WAKE_WORD_GAP_S`. */
 function isContiguousWake(
@@ -104,16 +109,8 @@ function isContiguousWake(
   return prevIdx !== undefined;
 }
 
-/**
- * The single anchored wake match in `words` (joined by single spaces), returning the text from that greeting onward
- * and the index in `words` of the wake's first word, or null when the wake is absent, clipped, misheard, bare,
- * duplicated or split across speakers or a pause.
- */
-function anchoredWakeOf(
-  words: readonly { end: number; start: number; text: string }[],
-  owners: readonly number[],
-  turns: readonly { speaker: string }[]
-): { firstWord: number; text: string } | null {
+/** `words` as one text, joined by single spaces, and where each one is in it. */
+function joinedOf(words: readonly { text: string }[]) {
   const spans: { end: number; start: number }[] = [];
   const parts: string[] = [];
   let cursor = 0;
@@ -123,37 +120,47 @@ function anchoredWakeOf(
     parts.push(token);
     cursor += token.length + 1;
   }
-  const text = parts.join(" ");
-  const matches = [...text.matchAll(new RegExp(wakes().wake.source, "gi"))];
-  const wake = matches.length === 1 ? matches[0] : undefined;
-  const name = wake?.[1];
+  return { spans, text: parts.join(" ") };
+}
+
+/**
+ * The index in `words` (all heard, whoever said them) from which each must be judged: the first greeting, misheard ones
+ * included, or the first word past `LEAD_IN_S`, never later than his greeting (`anchor`).
+ */
+function judgedFrom(
+  words: readonly { start: number; text: string }[],
+  anchor: number
+): number {
+  const { spans, text } = joinedOf(words);
+  const greeting = text.search(wakes().wake);
+  const first = words.findIndex(
+    (w, i) =>
+      w.start > LEAD_IN_S ||
+      (greeting !== -1 && (spans[i]?.end ?? 0) > greeting)
+  );
+  return first === -1 ? anchor : Math.min(first, anchor);
+}
+
+/**
+ * The wake that anchors the request in `words` (joined by single spaces; the shared rule, `anchoredWakeOf`), returning
+ * the text from that greeting onward and the index in `words` of the wake's first word, or null when the wake is
+ * absent, misheard, bare or split across speakers or a pause.
+ */
+function anchoredWordsOf(
+  words: readonly { end: number; start: number; text: string }[],
+  owners: readonly number[],
+  turns: readonly { speaker: string }[]
+): { firstWord: number; text: string } | null {
+  const { spans, text } = joinedOf(words);
+  const wake = anchoredWakeOf(text);
   if (
     wake === undefined ||
-    name === undefined ||
-    !wakes().isName(name) ||
-    CLIPPED_GREETING.test(wake[0])
+    !isContiguousWake(words, spans, owners, turns, wake.start, wake.end)
   ) {
     return null;
   }
-  const matchStart = wake.index;
-  if (
-    !isContiguousWake(
-      words,
-      spans,
-      owners,
-      turns,
-      matchStart,
-      matchStart + wake[0].length
-    )
-  ) {
-    return null;
-  }
-  const anchored = text.slice(matchStart).trim();
-  if (!LETTER_OR_DIGIT.test(anchored.slice(wake[0].length))) {
-    return null;
-  }
-  const firstWord = spans.findIndex((s) => s.end > matchStart);
-  return firstWord === -1 ? null : { firstWord, text: anchored };
+  const firstWord = spans.findIndex((s) => s.end > wake.start);
+  return firstWord === -1 ? null : { firstWord, text: text.slice(wake.start) };
 }
 
 export interface CandidateSample {
@@ -319,10 +326,10 @@ export function heyLifeCandidatesOf(
     return { candidates, owners, touching, words };
   }
 
-  const preWake = anchoredWakeOf(keptWords, keptOwners, heard.turns);
+  const preWake = anchoredWordsOf(keptWords, keptOwners, heard.turns);
   if (preWake === null) {
     // Joining a greeting too short to check to his next turn would let anyone's "Hey Life" ride on his voice.
-    const unchecked = anchoredWakeOf(
+    const unchecked = anchoredWordsOf(
       words,
       owners.map((o) => o ?? -1),
       heard.turns
@@ -336,7 +343,7 @@ export function heyLifeCandidatesOf(
     };
   }
   const preWakeOrig = keptOriginalIdx[preWake.firstWord] ?? 0;
-  for (const owner of owners.slice(preWakeOrig)) {
+  for (const owner of owners.slice(judgedFrom(words, preWakeOrig))) {
     if (owner === null) {
       return { why: "words_outside_turns" };
     }
@@ -364,9 +371,10 @@ const isLanguageUnheard = (his: HeardTurn[]): boolean =>
   );
 
 /**
- * Keeps only words belonging to candidate turns that ECAPA verified as his (`ownerTurnOf`) and extracts the single
- * anchored "Hey Life" request from them alone. From the greeting on (a continuation: from its first word), a turn that
- * is clearly someone else's is cut out and an unsure one refuses it all. Pure.
+ * Keeps only words belonging to candidate turns that ECAPA verified as his (`ownerTurnOf`) and extracts the
+ * anchored "Hey Life" request from them alone. From the first greeting anyone said or `LEAD_IN_S` (a continuation: from
+ * its first word), a turn that is clearly someone else's is cut out; an unsure one, or his own words before his greeting,
+ * refuses it all. Pure.
  */
 export function heyLifeOwnerTextOf(
   turns: Pick<Heard, "turns">["turns"],
@@ -428,16 +436,20 @@ export function heyLifeOwnerTextOf(
   // A continuation counts from index 0, so an unchecked leading turn ("Don't ...") never disappears.
   const request = continuation
     ? { firstWord: 0, text: ownerWords.map((w) => w.text.trim()).join(" ") }
-    : anchoredWakeOf(ownerWords, ownerIndices, turns);
+    : anchoredWordsOf(ownerWords, ownerIndices, turns);
   if (request === null) {
     return { why: "no_wake" };
   }
   if (!LETTER_OR_DIGIT.test(request.text)) {
     return { why: "no_speech" };
   }
-  const from = continuation ? 0 : (ownerOriginalIdx[request.firstWord] ?? 0);
+  const anchor = continuation ? 0 : (ownerOriginalIdx[request.firstWord] ?? 0);
+  const from = judgedFrom(sampled.words, anchor);
   const his = new Set<number>();
-  for (const owner of owners.slice(from)) {
+  for (const [i, owner] of owners.entries()) {
+    if (i < from) {
+      continue;
+    }
     if (owner === null) {
       return { why: "words_outside_turns" };
     }
@@ -445,6 +457,10 @@ export function heyLifeOwnerTextOf(
       return { why: "no_clean_sample" };
     }
     if (ownerTurns.has(owner)) {
+      // His own words before his greeting may change the request ("don't call yet").
+      if (i < anchor) {
+        return { why: "no_wake" };
+      }
       his.add(owner);
     } else if (!othersTurns.has(owner)) {
       return { why: "unsure_voice" };

@@ -212,26 +212,51 @@ function ownSpendOfTurn(t: Omit<TurnSpent, "id">): Spend {
   };
 }
 
-/** The recorded route identifies the service, even when an older job settles after the switch. */
+interface CloudBiller {
+  /** Its row in `HOUR_PRICES`. */
+  item: "mai" | "scribe";
+  provider: SpendProvider;
+}
+const SCRIBE: CloudBiller = { item: "scribe", provider: "elevenlabs" };
+const MAI: CloudBiller = { item: "mai", provider: "openrouter" };
+
+/** Who billed a job's cloud seconds, by its transcriber. A new transcriber without its row does not compile. */
+export const JOB_BILLERS: Record<
+  VoiceSpending["jobs"][number]["transcriber"],
+  CloudBiller
+> = {
+  mai: MAI,
+  scribe: SCRIBE,
+  speech: SCRIBE,
+  "speech-mai": MAI,
+};
+
+/** The same by a voice note's stored route, which is free text; none (null) is a note from before routes, Scribe's. */
+const NOTE_BILLERS = new Map<string | null, CloudBiller>([
+  [null, SCRIBE],
+  ["mai", MAI],
+  ["mai-turns", MAI],
+  ["scribe", SCRIBE],
+  ["turns", SCRIBE],
+  ["whole", SCRIBE],
+]);
+
+/** The recorded route identifies the service, even when an older job settles after the switch. One with no known biller has no price. */
 function transcriptionSpend(
   at: string,
   billableSeconds: number | null,
-  route: string | null,
+  biller: CloudBiller | undefined,
   sentAt = at
 ): Spend {
-  const mai =
-    route === "mai" || route === "mai-turns" || route === "speech-mai";
-  const rate = priceOn(
-    HOUR_PRICES,
-    mai ? "mai" : "scribe",
-    sentAt.slice(0, 10)
-  )?.usdPerHour;
+  const rate =
+    biller &&
+    priceOn(HOUR_PRICES, biller.item, sentAt.slice(0, 10))?.usdPerHour;
   return {
     at,
     basis: "meteredUsageCost",
     calls: 1,
     kind: "voice",
-    provider: mai ? "openrouter" : "elevenlabs",
+    provider: biller?.provider ?? "unknown",
     ...(billableSeconds === null || rate === undefined
       ? { hasCompleteCostData: false }
       : { hasCompleteCostData: true, usd: (billableSeconds / 3600) * rate }),
@@ -264,12 +289,21 @@ export function spendsOfVoice(v: VoiceSpending): Spend[] {
       const cloud =
         seconds === 0
           ? []
-          : [transcriptionSpend(j.at, seconds, j.transcriber, j.sentAt)];
+          : [
+              transcriptionSpend(
+                j.at,
+                seconds,
+                JOB_BILLERS[j.transcriber],
+                j.sentAt
+              ),
+            ];
       return [...speech, ...cloud];
     }),
     ...v.voiceNotes
       .filter((n) => n.billableSeconds !== 0)
-      .map((n) => transcriptionSpend(n.at, n.billableSeconds, n.route)),
+      .map((n) =>
+        transcriptionSpend(n.at, n.billableSeconds, NOTE_BILLERS.get(n.route))
+      ),
     ...v.modelRuns.map((r): Spend => {
       const runtime = r.provider === "codex" ? "codex" : "claude";
       // ponytail: Voice keeps no cache split (its input excludes cache reads), so this is an approximation; split cache reads in Voice if it matters.

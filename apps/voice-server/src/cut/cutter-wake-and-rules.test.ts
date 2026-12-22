@@ -60,7 +60,7 @@ test("a wake needs a proven pause after the greeting, even when the phone stops 
     sent: number,
     greeting: { end: number; start: number },
     open = [span(0, 4)]
-  ) => blockFrom(open, 0, sent, sent, 8000, [], greeting);
+  ) => blockFrom(open, 0, sent, sent, 8000, [], [greeting]);
   expect(close(4000, { end: 1500, start: 1000 }).last).toBeNull();
   expect(close(5999, { end: 1500, start: 1000 }).last).toBeNull();
   expect(close(6000, { end: 1500, start: 1000 })).toEqual({
@@ -120,11 +120,21 @@ test("a wake needs a proven pause after the greeting, even when the phone stops 
 test("his speech ending after a wake closes its block at once, with no pause proven", () => {
   // The phone sent nothing past the fragment (sent 4 s): no 2 s pause is proven.
   const close = (speechEnd: number | undefined, open = [span(0, 4)]) =>
-    blockFrom(open, 0, 4000, 4000, 8000, [], {
-      end: 1500,
-      start: 1000,
-      ...(speechEnd !== undefined && { speechEnd }),
-    });
+    blockFrom(
+      open,
+      0,
+      4000,
+      4000,
+      8000,
+      [],
+      [
+        {
+          end: 1500,
+          start: 1000,
+          ...(speechEnd !== undefined && { speechEnd }),
+        },
+      ]
+    );
   expect(close(undefined).last).toBeNull();
   // Not yet: the fragment holds kept speech only to 4 s.
   expect(close(4500).last).toBeNull();
@@ -132,24 +142,71 @@ test("his speech ending after a wake closes its block at once, with no pause pro
   // Pre-wake speech still goes first as its own block, then the wake's, which closes at the fragment reaching it.
   const open = [span(0, 4), span(5, 3), span(8, 3)];
   const marked = { end: 6200, speechEnd: 7500, start: 5500 };
-  expect(blockFrom(open, 0, 8000, 8000, 9000, [], marked).last).toBe(0);
-  expect(blockFrom(open, 1, 8000, 8000, 9000, [], marked).last).toBe(1);
+  expect(blockFrom(open, 0, 8000, 8000, 9000, [], [marked]).last).toBe(0);
+  expect(blockFrom(open, 1, 8000, 8000, 9000, [], [marked]).last).toBe(1);
   // His kept speech ended before the speech end: a later fragment starting past it never closes the wake's block.
   expect(
-    blockFrom([span(0, 3), span(3.5, 2)], 0, 5500, 5500, 9000, [], {
-      end: 1500,
-      speechEnd: 3200,
-      start: 1000,
-    }).last
+    blockFrom(
+      [span(0, 3), span(3.5, 2)],
+      0,
+      5500,
+      5500,
+      9000,
+      [],
+      [
+        {
+          end: 1500,
+          speechEnd: 3200,
+          start: 1000,
+        },
+      ]
+    ).last
   ).toBeNull();
   // Without a greeting in the block, a speech end closes nothing.
   expect(
-    blockFrom([span(0, 4)], 0, 4000, 4000, 8000, [], {
-      end: 9500,
-      speechEnd: 3000,
-      start: 9000,
-    }).last
+    blockFrom(
+      [span(0, 4)],
+      0,
+      4000,
+      4000,
+      8000,
+      [],
+      [
+        {
+          end: 9500,
+          speechEnd: 3000,
+          start: 9000,
+        },
+      ]
+    ).last
   ).toBeNull();
+});
+
+test("a second wake never keeps the first one's block open", () => {
+  const first = { end: 1500, speechEnd: 3200, start: 1000 };
+  const second = { end: 9500, start: 9000 };
+  const open = [span(0, 4), span(8.5, 3)];
+  const close = (from: number, sent: number, greetings = [first, second]) =>
+    blockFrom(open, from, sent, sent, 16_000, [], greetings).last;
+  // The first closes at its own speech end, the second waits for its own pause.
+  expect(close(0, 11_500)).toBe(0);
+  expect(close(1, 11_500)).toBeNull();
+  expect(close(1, 13_500)).toBe(1);
+  // Said twice in one stretch: the first greeting anchors it, so nothing splits between them.
+  expect(
+    blockFrom(
+      [span(0, 4), span(4.5, 3)],
+      0,
+      9500,
+      9500,
+      16_000,
+      [],
+      [
+        { end: 1500, start: 1000 },
+        { end: 5500, start: 5000 },
+      ]
+    ).last
+  ).toBe(1);
 });
 
 test("a speech end is taken only for the wake the server holds", async () => {
@@ -280,20 +337,40 @@ test("he spoke on after his speech end: the block after the wake's closes at his
   const later = [span(6, 3), span(9.5, 2)];
   // No speech end in it: it waits for a pause the phone proves.
   expect(
-    blockFrom(later, 0, 11_500, 11_500, 12_000, [], greeting).last
+    blockFrom(later, 0, 11_500, 11_500, 12_000, [], [greeting]).last
   ).toBeNull();
   expect(
-    blockFrom(later, 0, 11_500, 11_500, 12_000, [], {
-      ...greeting,
-      speechEnd: 8800,
-    })
+    blockFrom(
+      later,
+      0,
+      11_500,
+      11_500,
+      12_000,
+      [],
+      [
+        {
+          ...greeting,
+          speechEnd: 8800,
+        },
+      ]
+    )
   ).toEqual({ last: 0, onSilence: false, wakeAt: null });
   // A speech end in no fragment of it closes nothing.
   expect(
-    blockFrom(later, 0, 11_500, 11_500, 12_000, [], {
-      ...greeting,
-      speechEnd: 9200,
-    }).last
+    blockFrom(
+      later,
+      0,
+      11_500,
+      11_500,
+      12_000,
+      [],
+      [
+        {
+          ...greeting,
+          speechEnd: 9200,
+        },
+      ]
+    ).last
   ).toBeNull();
 });
 

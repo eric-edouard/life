@@ -180,7 +180,7 @@
         "apps/server/src/host/setup/computer.ts:24",
         "apps/voice-server/src/transcribe/route-turns.ts:74",
         "apps/voice-server/src/transcribe/mai.ts:108",
-        "apps/voice-server/src/transcribe/speech-service.ts:79",
+        "apps/voice-server/src/transcribe/config.ts:33",
         "apps/voice-identity/app.py:424",
         "apps/voice-server/src/store/audio-store.ts:47",
         "apps/android/app/src/main/kotlin/com/ericedouard/life/Uploader.kt:30",

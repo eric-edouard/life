@@ -18,7 +18,7 @@ import { isAbsolute, join } from "node:path";
 
 import { clock } from "@life/server/src/core/clock";
 
-import { decodeWakeWav } from "./wake-audio";
+import { decodeOggWav } from "./wake-audio";
 import { wakeStateDirOf } from "./wake-model-files";
 
 export const WAKE_SEED_CONSENT_HEADER = "x-wake-seed-consent";
@@ -125,7 +125,7 @@ export async function saveWakeSeed(
   const retry = (): WakeSeedStatus => ({ ...statusOf(dir), state: "retry" });
   try {
     mkdirSync(dir, { recursive: true });
-    const wav = await decodeWakeWav(oggBytes);
+    const wav = await decodeOggWav(oggBytes);
     if (wav === null) {
       return retry();
     }

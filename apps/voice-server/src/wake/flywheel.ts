@@ -125,8 +125,8 @@ export function defaultScriptPath(platform = process.platform): string | null {
   const candidates = [
     resolve(execDir, "../Resources/retrain-wake-model.py"),
     join(execDir, "retrain-wake-model.py"),
-    resolve(here, "../../../../scripts/voice/retrain-wake-model.py"),
-    resolve(process.cwd(), "scripts/voice/retrain-wake-model.py"),
+    resolve(here, "../../scripts/retrain-wake-model.py"),
+    resolve(process.cwd(), "apps/voice-server/scripts/retrain-wake-model.py"),
   ];
   for (const c of candidates) {
     if (existsSync(c)) {

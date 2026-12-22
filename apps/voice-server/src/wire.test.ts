@@ -43,7 +43,7 @@ import {
   testConfig,
   testDb,
 } from "./test-support/testing";
-import { PARSER_VERSION } from "./transcribe/mai";
+import { PARSER_VERSION } from "./transcribe/provider-transcript";
 
 let env: Awaited<ReturnType<typeof testDb>>;
 let app: ReturnType<typeof createApp>;
