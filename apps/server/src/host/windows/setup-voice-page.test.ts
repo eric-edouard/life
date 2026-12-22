@@ -2,16 +2,28 @@ import { afterAll, expect, test } from "bun:test";
 
 import type { Browser, Page } from "playwright-core";
 import { chromium } from "playwright-core";
+import { z } from "zod";
 
 import { SETUP_CATALOG } from "../../wire/settings/mac-step-catalog";
 import type { OwnerVoiceNoticeId } from "../../wire/settings/teach-voice-words";
+import { OWNER_VOICE_REASONS } from "../../wire/settings/teach-voice-words";
 import { createSetupReporter } from "../setup/setup-reporting";
 import { setupPageUrlOf } from "./children";
 import { serveSetup } from "./setup-server";
 
 // The voice step in headless Chrome over a made-up Life: every state it shows, what it asks for and when it stops.
 
+const Asked = z.object({ args: z.array(z.string()) });
 const WORDS = SETUP_CATALOG.teachVoice;
+const NOTICE_IDS: readonly OwnerVoiceNoticeId[] = [
+  ...OWNER_VOICE_REASONS,
+  "down",
+  "downloading",
+  "failed",
+  "not_set_up",
+  "nothing",
+  "off",
+];
 const JOB = "00000000-0000-4000-8000-000000000001";
 const turnOf = (turnIndex: number, text = WORDS.sentence) => ({
   end: 11,
@@ -105,7 +117,7 @@ async function open(browserNow: Browser, step: string, life = lifeOf()) {
   await page.route("**/settings", (route) => route.fulfill({ json: {} }));
   await page.route("**/integrations", (route) => route.fulfill({ json: [] }));
   await page.route("**/run", async (route) => {
-    const { args } = route.request().postDataJSON() as { args: string[] };
+    const { args } = Asked.parse(route.request().postDataJSON());
     let answer: { code: number; out: object } = { code: 0, out: {} };
     if (args[0] === "voice") {
       asked.push(args.slice(1));
@@ -137,6 +149,7 @@ const inChrome = (name: string, run: (b: Browser) => Promise<void>) =>
   test.skipIf(browser === null)(
     name,
     async () => {
+      expect.hasAssertions();
       if (browser) {
         await run(browser);
       }
@@ -169,12 +182,13 @@ inChrome(
 
     // The clip really plays in Chromium: the page's own Audio reaches its end.
     await page.evaluate(() => {
-      const { play } = HTMLMediaElement.prototype;
-      HTMLMediaElement.prototype.play = function played() {
-        this.addEventListener("ended", () => {
-          document.title = `played ${this.duration}`;
-        });
-        return play.call(this);
+      globalThis.Audio = class extends Audio {
+        constructor(source?: string) {
+          super(source);
+          this.addEventListener("ended", () => {
+            document.title = `played ${this.duration}`;
+          });
+        }
       };
     });
     await page.getByRole("button", { name: WORDS.confirm.play }).click();
@@ -242,11 +256,12 @@ inChrome(
   "every notice shows its words, listening ones the sentence too, and only those voice setup mends have an answer",
   async (b) => {
     const life = lifeOf();
+    expect(new Set<string>(NOTICE_IDS)).toEqual(
+      new Set(Object.keys(WORDS.notices))
+    );
     const { errors, page, press, title } = await open(b, "voice", life);
-    for (const [id, notice] of Object.entries(WORDS.notices) as [
-      OwnerVoiceNoticeId,
-      (typeof WORDS.notices)[OwnerVoiceNoticeId],
-    ][]) {
+    for (const id of NOTICE_IDS) {
+      const notice = WORDS.notices[id];
       const line = "Downloading, 40%.";
       life.turns.notice = { id, line };
       await page

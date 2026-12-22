@@ -5,7 +5,7 @@ import Observation
 /// The voice step: the owner reads one sentence near the pendant, plays what Life heard and says whether it is them. The
 /// helper says what the step shows (`life voice owner-turns`) and nothing is saved before "That's me". It reads only while
 /// the step shows in a window he can see, and every command has a time limit. Windows' twin is `setup-voice.js`.
-@MainActor @Observable
+@preconcurrency @MainActor @Observable
 public final class SetupVoice {
     public enum Screen: Equatable, Sendable { case listen, confirm, known }
 
@@ -117,18 +117,25 @@ public final class SetupVoice {
         let from = since.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
         let heard = await ask(["owner-turns", from], limit: Self.turnsLimit, as: OwnerVoiceHeard.self)
         guard !Task.isCancelled else { return }
-        guard let heard else { return notify(.init(id: "down")) }
+        guard let heard else {
+            notify(.init(id: "down"))
+            return
+        }
         if heard.state == "ready" {
             screen = .known
             return
         }
         guard let next = heard.candidates.first(where: { !refused.contains(key($0)) }) else {
-            return notify(heard.notice ?? refusal)
+            notify(heard.notice ?? refusal)
+            return
         }
         let clip = await ask(
             ["owner-clip", next.jobId, String(next.turnIndex)], limit: Self.commandLimit, as: OwnerVoiceClip.self)
         guard !Task.isCancelled else { return }
-        guard let clip else { return notify(.init(id: "no_audio")) }
+        guard let clip else {
+            notify(.init(id: "no_audio"))
+            return
+        }
         (turn, wav, screen) = (next, clip.wav, .confirm)
     }
 

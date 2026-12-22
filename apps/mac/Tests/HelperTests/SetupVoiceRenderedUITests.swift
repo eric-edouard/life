@@ -33,7 +33,7 @@ internal struct SetupVoiceRenderedUITests {
                 guard args.first == "voice" else { return 0 }
                 let (code, out): (Int32, [String: Any]) = answers.answer(args[1])
                 if let json = try? JSONSerialization.data(withJSONObject: out) {
-                    line(String(decoding: json, as: UTF8.self))
+                    line(String(bytes: json, encoding: .utf8) ?? "")
                 }
                 return code
             })

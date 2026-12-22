@@ -43,11 +43,11 @@
   },
   {
     "after": [
-      "\"/^\\\\{\\\"click\\\":\\\"(agent-accounts|pair-an-app|quit|set-up-life)\\\"\\\\}$/\""
+      "\"/^\\\\{\\\"click\\\":\\\"(agent-accounts|pair-an-app|quit|set-up-life|teach-your-voice)\\\"\\\\}$/\""
     ],
     "before": ["\"/^\\\\{\\\"click\\\":\\\"(pair-an-app|quit)\\\"\\\\}$/\""],
     "key": "const:CLICK",
-    "ruling": "12 Dec 2026 owner instruction to ship the debt backlog (#3106). #2878 adds a separate Set up Life action to the Windows tray. The owner approved on 20 Dec 2026 (\"Yes approve\") #3860 adding Agent accounts…, the Mac menu bar's entry, which opens setup's agents page. Pair an app and Quit remain available."
+    "ruling": "12 Dec 2026 owner instruction to ship the debt backlog (#3106). #2878 adds a separate Set up Life action to the Windows tray. The owner approved on 20 Dec 2026 (\"Yes approve\") #3860 adding Agent accounts…, the Mac menu bar's entry, which opens setup's agents page. Pair an app and Quit remain available. Then the owner's pick of 22 Dec 2026 (setup teaches Life your voice through the pendant, design option A, #4633): the tray opens the voice step."
   },
   {
     "after": null,
@@ -421,11 +421,11 @@
   },
   {
     "after": [
-      "[\"address\",\"ai\",\"agents\",\"langs\",\"sources\",\"backup\",\"pair\"]"
+      "[\"address\",\"ai\",\"agents\",\"langs\",\"sources\",\"backup\",\"pair\",\"voice\"]"
     ],
     "before": ["[\"ai\",\"langs\",\"sources\",\"backup\",\"phone\"]"],
     "key": "const:WINDOWS_PAGES",
-    "ruling": "12 Dec 2026 owner instruction to ship the debt backlog (#3106). #2879 renames the pairing page from phone to pair across Mac and Windows. Previously saved steps are interpreted on read. Then the owner's direction of 19 Dec 2026 (T3 owns provider setup; Life's setup pages pass his taps through): setup's Agents page and its helper verb `agent-service providers`, his write, refused to agents; it changes only T3's own state, so Windows setup need not restart services. Then the owner's yes of 20 Dec 2026 to #3960 (Windows setup: WhatsApp, web addresses, tray pairing): setup gains the address step (pick the web address) before phone pairing."
+    "ruling": "12 Dec 2026 owner instruction to ship the debt backlog (#3106). #2879 renames the pairing page from phone to pair across Mac and Windows. Previously saved steps are interpreted on read. Then the owner's direction of 19 Dec 2026 (T3 owns provider setup; Life's setup pages pass his taps through): setup's Agents page and its helper verb `agent-service providers`, his write, refused to agents; it changes only T3's own state, so Windows setup need not restart services. Then the owner's yes of 20 Dec 2026 to #3960 (Windows setup: WhatsApp, web addresses, tray pairing): setup gains the address step (pick the web address) before phone pairing. Then the owner's pick of 22 Dec 2026 (setup teaches Life your voice through the pendant, design option A, #4633): the voice step, after pairing."
   },
   {
     "after": ["\"/[\\\\p{L}\\\\p{M}\\\\p{N}']+/gu\"", "\"/\\\\s+/\""],

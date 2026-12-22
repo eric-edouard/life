@@ -304,6 +304,7 @@ const stepContext = {
   S,
   sources,
 };
+/** @type {ReturnType<typeof voiceStep>} */
 const voice = voiceStep({
   busy,
   command,
@@ -315,7 +316,7 @@ const voice = voiceStep({
       void actions.readVoiceKey().then(draw);
     }
   },
-  shown: () => shownStep(),
+  shown: () => String(shownStep()),
 });
 const STEPS_UI = { ...createStepsUI(stepContext), voice: voice.page };
 const whatsapp = whatsappSetup(draw, () => shownStep() === "sources");

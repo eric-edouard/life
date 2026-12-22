@@ -628,7 +628,10 @@ public final class Setup {
 
     public func back() {
         guard !savingFar else { return }
-        if step == .voice { return leaveVoiceScreen() }
+        if step == .voice {
+            leaveVoiceScreen()
+            return
+        }
         if inSourceFlow {
             if step == .far {
                 explicit = .messaging

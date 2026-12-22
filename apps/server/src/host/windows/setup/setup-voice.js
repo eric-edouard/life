@@ -173,11 +173,15 @@ export function voiceStep({ busy, command, draw, leave, open, shown }) {
         draw();
       }
       if (isListening()) {
-        timer = setTimeout(() => void poll(), POLL_MS);
+        timer = setTimeout(() => {
+          void poll();
+        }, POLL_MS);
       }
     }
   }
-  document.addEventListener("visibilitychange", () => void poll());
+  document.addEventListener("visibilitychange", () => {
+    void poll();
+  });
 
   /** "Not me", or Back from the clip: nothing is saved, and the next sentence is waited for. */
   function refuse() {
@@ -310,3 +314,5 @@ export function voiceStep({ busy, command, draw, leave, open, shown }) {
 
   return { answers, enter, offerOr, page, stop, tap, view };
 }
+
+export default null;
