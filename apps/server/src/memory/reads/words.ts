@@ -151,18 +151,22 @@ function wholeConversation(id: string, from: number, limit: number) {
   if (line) {
     verdict = line.keep ? "kept" : `not kept: ${line.why}`;
   }
-  // He deletes an imported conversation a day at a time (its unit): both sides of that day go, and a reply goes with
-  // the words it answers when midnight falls between them.
+  // He deletes an imported conversation a day at a time (its unit): everything said that day goes, and a reply goes
+  // with the deleted words it answers when midnight falls between them.
   const deletions = deletionsNow();
   const isDayGone = (at: string) =>
     isGone(unitId(source.name, id, localDate(at)), deletions);
   let isAskGone = false;
   const turns = whole.messages.filter((m) => {
+    // An empty turn of his asks nothing: the reply after it still answers the words before.
+    if (!(m.text || m.tags?.length)) {
+      return false;
+    }
     const isOwnDayGone = isDayGone(m.at);
     if (m.fromMe) {
       isAskGone = isOwnDayGone;
     }
-    return !(isOwnDayGone || isAskGone) && (m.text || m.tags?.length);
+    return !(isOwnDayGone || isAskGone);
   });
   // Its title says what it was about: with every day deleted, nothing of it is left to name.
   if (turns.length === 0) {

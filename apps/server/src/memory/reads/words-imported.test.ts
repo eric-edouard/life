@@ -140,6 +140,8 @@ describe("imported-day-deleted", () => {
     const shown = await shownWithout(
       [
         turn(late, "human", "A made-up secret"),
+        // An empty turn of his (a tool's result) between them asks nothing.
+        turn(new Date(midnight + 5000).toISOString(), "human", ""),
         turn(
           new Date(midnight + 15_000).toISOString(),
           "assistant",
