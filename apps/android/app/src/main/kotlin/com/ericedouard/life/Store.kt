@@ -6,6 +6,8 @@ import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.pairing.PairingStore
 import com.ericedouard.life.pendant.PendantStore
 import com.ericedouard.life.thread.AnswerKeyStore
+import com.ericedouard.life.thread.SystemThreadNotices
+import com.ericedouard.life.thread.ToldStore
 
 /**
  * What the phone keeps besides the outbox, in app-private preferences (the app opts out of backup): one part per
@@ -14,9 +16,11 @@ import com.ericedouard.life.thread.AnswerKeyStore
 class Store(context: Context) {
     private val prefs = context.getSharedPreferences("life", Context.MODE_PRIVATE)
 
-    val pairing = PairingStore(prefs)
+    private val notices = SystemThreadNotices(context)
+    val pairing = PairingStore(prefs, left = notices::clear)
     val answerKeys = AnswerKeyStore(prefs)
     val pendant = PendantStore(prefs)
+    val told = ToldStore(prefs, pairing, notices)
 
     private val client by lazy { MCPClient(pairing) }
 
