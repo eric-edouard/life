@@ -259,7 +259,9 @@ struct RootView: View {
         .onAppear {
             capture.notifier.isChatInFront = { [messaging, door] chat in
                 guard let front = door.chatInFront else { return false }
-                return front == chat || messaging.page(front).merges(chat)
+                let page = messaging.page(front)
+                // Open around an older message, the page doesn't show the draft.
+                return !page.hasLater && (front == chat || page.merges(chat))
             }
         }
         // Suppress thread/Hey Life notification banners & post-send continuations while on the main Life thread.

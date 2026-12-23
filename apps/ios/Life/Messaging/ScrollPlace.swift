@@ -19,7 +19,7 @@ import UIKit
         guard let (held, frame) = frames.filter({ $0.value.maxY > top }).min(by: { $0.value.minY < $1.value.minY })
         else { return }
         let place = frame.minY - scroll.contentOffset.y
-        let ranks = Dictionary(uniqueKeysWithValues: order().enumerated().map { ($1, $0) })
+        let ranks = Dictionary(order().enumerated().map { ($1, $0) }) { first, _ in first }
         guard let rank = ranks[held] else { return }
         let height = scroll.contentSize.height
         frames = [:]

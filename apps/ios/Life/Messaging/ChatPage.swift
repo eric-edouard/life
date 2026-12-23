@@ -219,7 +219,8 @@ struct ChatPage: View {
         .onScrollPhaseChange { _, phase in
             self.phase = phase
             if Self.isHis(phase) { isHeadedToFoot = false }
-            if phase == .interacting { hasScrolled = true }
+            // VoiceOver scrolls with no finger.
+            if phase == .interacting || (phase != .idle && UIAccessibility.isVoiceOverRunning) { hasScrolled = true }
             if phase == .idle { settle() }
             readEarlierIfDue()
         }
@@ -259,6 +260,7 @@ struct ChatPage: View {
         .onChange(of: page.replacements) {
             position = ScrollPosition(idType: MessageRef.self)
             hasScrolled = false
+            place.frames = [:]
         }
         .scrollDisabled(focus != nil)
         .overlay(alignment: .bottom) { newPill }
