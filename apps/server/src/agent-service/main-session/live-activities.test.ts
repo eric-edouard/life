@@ -118,6 +118,11 @@ test("an answer's first line is its words, never Markdown's marks, a link's addr
     ],
     ["## Tomorrow\n\n- Lunch at *noon*", "Tomorrow"],
     ["- Lunch at `noon`\n- Gym", "Lunch at noon"],
+    ["- **Thursday**\n  - Lunch at noon\n  - Gym", "Thursday"],
+    [
+      "![](https://example.com/a.png)\n\nThat is the tower.",
+      "That is the tower.",
+    ],
     ["```\nlet x = 1\n```\n\nThat is the code.", "That is the code."],
     ["| a | b |\n|---|---|\n| 1 | 2 |", undefined],
   ];

@@ -981,7 +981,6 @@ public struct HeyLifeAsks: Equatable, Sendable {
         return .answering(entry: entry.id, step: words(step))
     }
 
-    /// The words, trimmed; nil when there are none.
     /// An answer's first line as he reads it, without Markdown's marks or a link's address, never code or a table: his
     /// computer sends the same (`firstLineOf`, `live-activities.ts`).
     static func firstLine(_ answer: String) -> String? {
@@ -994,7 +993,8 @@ public struct HeyLifeAsks: Equatable, Sendable {
                 if let mark = run.inlinePresentationIntent, !mark.isDisjoint(with: [.softBreak, .lineBreak]) { break }
                 line += String(parsed[run.range].characters)
             }
-            if let said = words(line) { return said }
+            // A picture without a description is only this mark.
+            if let said = words(line.replacing("\u{FFFC}", with: "")) { return said }
         }
         return nil
     }
@@ -1008,6 +1008,7 @@ public struct HeyLifeAsks: Equatable, Sendable {
         }
     }
 
+    /// The words, trimmed; nil when there are none.
     private static func words(_ text: String?) -> String? {
         let words = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return words.isEmpty ? nil : words

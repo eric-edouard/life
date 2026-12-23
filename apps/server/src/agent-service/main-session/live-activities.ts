@@ -119,7 +119,8 @@ export function trackLiveActivity(db: Store, ask: Ask, entry: number) {
 
 /** The first line of an answer as he reads it: its words without Markdown's marks or a link's address, never code or a table. */
 const firstLineOf = (answer: string): string | undefined => {
-  const line = (words: string): string => `${words}\n`;
+  // A line of its own on both sides: a list's item holds its nested list.
+  const line = (words: string): string => `\n${words}\n`;
   return Bun.markdown
     .render(answer, {
       code: () => "\n",
