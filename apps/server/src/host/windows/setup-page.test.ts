@@ -98,7 +98,7 @@ const browser: Browser | null = await chromium
 afterAll(async () => {
   await browser?.close();
   setup.close();
-});
+}, 30_000);
 
 /** Saves the page in light and dark when `LIFE_CAPTURE_SETUP_DIR` names a folder outside the repo. */
 const captureOf = async (page: Page, name: string): Promise<void> => {
