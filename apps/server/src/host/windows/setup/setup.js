@@ -1099,6 +1099,9 @@ async function poll() {
     }
   } else {
     await readState(shownStep() === "pair");
+    if (shownStep() === "done" && S.app?.started === true) {
+      void pollAccounts();
+    }
     if (
       shownStep() === "backup" &&
       S.folders.length === 0 &&

@@ -141,90 +141,45 @@ extension Setup {
         return .checking("Checking \(providerLabel)…")
     }
 
+    /// Ready only on what was read: T3's own row for the account Ask Life runs on, else T3's catalog (`choicesAt`),
+    /// which lists ready accounts alone.
     private func agentReadiness(engine: String) -> AIReadiness.Status {
         let overview = supervisor.info?.aiOverview
-        // Follow the server's effective agent selection first whenever `aiOverview` is available.
-        if let overview {
-            if overview.askLife.source == .unset && overview.askLife.effective == "Off" {
-                return .notReady(
-                    overview.askLife.status ?? overview.agents.status ?? overview.askLife.configured
-                )
-            }
-            if overview.askLife.source == .memoryOnly
-                || (engine == "openrouter" && overview.askLife.hasNoAccount == true)
-            {
-                return .memoryOnly(
-                    "DeepSeek covers memory only. Add an agent account for Ask Life when you’re ready."
-                )
-            }
-            if overview.askLife.source == .custom
-                || overview.askLife.source == .inheritedAgents
-                || overview.askLife.source == .handOver
-            {
-                if overview.askLife.hasNoAccount == true {
-                    return .notReady(
-                        overview.askLife.status ?? overview.agents.status
-                            ?? "No agent account is ready yet. Open AI accounts to sign in."
-                    )
-                }
-                if let status = overview.askLife.status ?? overview.agents.status {
-                    return .notReady(status)
-                }
-                return .ready(overview.askLife.effective)
-            }
+        let askLife = overview?.askLife
+        let status = askLife?.status ?? overview?.agents.status
+        if let askLife, askLife.source == .unset, askLife.effective == "Off" {
+            return .notReady(status ?? askLife.configured)
         }
-        if let rows = agents {
-            return agentReadinessFromRows(rows, engine: engine, overview: overview)
-        }
-        if let why = agentsWhy {
-            return .notReady(why)
-        }
-        if engine == "openrouter" {
+        let followsPick =
+            askLife?.source == .custom || askLife?.source == .inheritedAgents || askLife?.source == .handOver
+        let hasNoAccount = askLife?.hasNoAccount == true || (!followsPick && overview?.agents.hasNoAccount == true)
+        if askLife?.source == .memoryOnly || (engine == "openrouter" && (!followsPick || hasNoAccount)) {
             return .memoryOnly("DeepSeek covers memory only. Add an agent account for Ask Life when you’re ready.")
         }
-        if let overview {
-            if overview.askLife.hasNoAccount == true || overview.agents.hasNoAccount == true {
-                return .notReady(
-                    overview.askLife.status ?? overview.agents.status
-                        ?? "No agent account is ready yet. Open AI accounts to sign in."
-                )
+        let setupId: String? = followsPick ? nil : (engine == "codex" ? "codex" : "claudeAgent")
+        let expectedId = askLife?.instanceId ?? setupId
+        let row = agents?.first { $0.instanceId == expectedId }
+        if let row, !(row.enabled && row.signedIn && row.ready) {
+            if !row.enabled {
+                return .notReady("\(row.label) is turned off for agents. Open AI accounts to turn it on.")
             }
-            if let status = overview.askLife.status ?? overview.agents.status {
-                return .notReady(status)
+            if !row.signedIn {
+                return .notReady("Sign in to \(row.label) in AI accounts so Ask Life can run.")
             }
-            return .ready(overview.askLife.effective)
+            return .notReady(row.note ?? "\(row.label) is not ready for agents yet.")
         }
-        return .checking("Checking agent account…")
-    }
-
-    private func agentReadinessFromRows(
-        _ rows: [AgentAccount],
-        engine: String,
-        overview: AIAccountsOverview?
-    ) -> AIReadiness.Status {
-        if engine == "openrouter" {
-            return .memoryOnly("DeepSeek covers memory only. Add an agent account for Ask Life when you’re ready.")
+        if let status { return .notReady(status) }
+        if let askLife, !hasNoAccount, row != nil || overview?.choicesAt != nil {
+            return .ready(askLife.effective)
         }
-        let expectedId = engine == "codex" ? "codex" : "claudeAgent"
-        let match = rows.first { $0.instanceId == expectedId }
-        if let match, match.enabled && match.signedIn && match.ready {
-            if let status = overview?.askLife.status ?? overview?.agents.status {
-                return .notReady(status)
-            }
-            let effectiveName =
-                overview?.askLife.source != .unset ? overview?.askLife.effective : nil
-            return .ready(effectiveName ?? match.label)
-        }
-        if let match {
-            if !match.enabled {
-                return .notReady("\(match.label) is turned off for agents. Open AI accounts to turn it on.")
-            }
-            if !match.signedIn {
-                return .notReady("Sign in to \(match.label) in AI accounts so Ask Life can run.")
-            }
-            return .notReady(match.note ?? "\(match.label) is not ready for agents yet.")
-        }
-        return .notReady("No ready agent account found yet. Open AI accounts to check status.")
+        if let row { return .ready(row.label) }
+        if agents == nil, let why = agentsWhy { return .notReady(why) }
+        if agents == nil, overview?.choicesAt == nil { return .checking("Checking agent account…") }
+        return .notReady(
+            hasNoAccount
+                ? "No agent account is ready yet. Open AI accounts to sign in."
+                : "No ready agent account found yet. Open AI accounts to check status."
+        )
     }
     /// Whether a managed Codex update, removal or model operation is running.
     public var isCodexBusy: Bool { codexAction != nil }

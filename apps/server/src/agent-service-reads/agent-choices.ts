@@ -184,7 +184,8 @@ export function providerFamilyOf(
       : "AI provider";
 }
 
-/** The words for selection `s` among `choices`: the instance's and model's names, its ids when T3 lists it no more. */
+/** The words for selection `s` among `choices`: the instance's and model's names; when T3 doesn't list it, its program's
+ * name, else its ids. */
 export function selectionLabelOf(
   s: { instanceId: string; model?: string | null },
   choices: AgentChoices | undefined
@@ -193,7 +194,10 @@ export function selectionLabelOf(
     (i) => i.instanceId === s.instanceId
   );
   const model = instance?.models.find((m) => m.id === s.model);
-  return [instance?.label ?? s.instanceId, model?.name ?? s.model]
+  return [
+    instance?.label ?? builtInProgramNameOf(s.instanceId) ?? s.instanceId,
+    model?.name ?? s.model,
+  ]
     .filter(Boolean)
     .join(" · ");
 }

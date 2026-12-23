@@ -701,6 +701,7 @@ test("with no catalog, an instance reads as the same program on his settings and
   ] as const) {
     expect(accountLabelOf(undefined, instanceId)).toBe(label);
     expect(programLabelOf(instanceId)).toBe(label);
+    expect(catalog.selectionLabelOf({ instanceId }, undefined)).toBe(label);
   }
   // Only a stored agent may still carry the id from before T3's instances.
   expect(programLabelOf("claude")).toBe("Claude");

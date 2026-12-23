@@ -745,6 +745,7 @@ for (const [id, name] of [
       let engine = "";
       let state = "waiting_on_user";
       const waiting = "Sample account needs its sign-in.";
+      const needs = `Memory needs ${id === "openrouter" ? "DeepSeek" : name}. Open AI accounts to sign in.`;
       try {
         page.setDefaultTimeout(8000);
         await page.route("**/app", (route) =>
@@ -806,8 +807,19 @@ for (const [id, name] of [
         await page.locator("h2.q", { hasText: "Almost ready" }).waitFor();
         await page
           .locator(".kv", { hasText: "Memory" })
-          .getByText(why)
+          .getByText(needs)
           .waitFor();
+        // A link and a button side by side hold their words on one line.
+        const [show, pair] = await Promise.all(
+          ["Show Life", "Pair now"].map((words) =>
+            page.getByText(words, { exact: true }).evaluate((el) => {
+              const range = document.createRange();
+              range.selectNodeContents(el);
+              return range.getBoundingClientRect().top;
+            })
+          )
+        );
+        expect(Math.abs((show ?? 0) - (pair ?? 99))).toBeLessThan(1);
         await captureOf(page, `windows-f4-${id}-finished`);
         // Paid or signed in since: the same page says so by itself.
         state = "working";
@@ -821,7 +833,7 @@ for (const [id, name] of [
         await page.reload();
         await page
           .locator(".kv", { hasText: "Memory" })
-          .getByText(waiting)
+          .getByText(needs)
           .waitFor();
         expect(await page.locator("#go").isEnabled()).toBe(true);
       } finally {
@@ -2112,6 +2124,7 @@ test.skipIf(!browser)(
               askLife: {
                 configured: "Claude",
                 effective: "Claude",
+                instanceId: "claudeAgent",
                 source: "inherited_agents",
               },
               at: "2026-12-21T22:00:00Z",
