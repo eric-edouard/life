@@ -134,11 +134,15 @@ export const DELETE_FROM_MEMORY = sharedWrite({
   name: "delete_from_memory",
   run: async (request, caller) =>
     // Only a deletion that stands leaves a receipt (a preview, or a `confirm` of another set, deletes nothing), kept
-    // even when his list app then refuses removing its to-do items.
+    // even when his list app then refuses removing its to-do items (`todoError`).
     await deleteFromMemoryAndTodoItems(
       { ...request, said: caller.hisWords(request.said, "consent") },
       deletionThreadReads,
-      () => caller.acted({ kind: "done", what: "Deleted from your memory" })
+      {
+        mayRemoveSavedLine: caller.isHisPhone === true,
+        onDeleted: () =>
+          caller.acted({ kind: "done", what: "Deleted from your memory" }),
+      }
     ),
   says: [
     "Only on his explicit request. Search first if needed. Preview whole refs or cuts inside a message or turn, then repeat the exact request with its confirm. Originals and backups stay. For a person, project or area use change_directory_entry.",

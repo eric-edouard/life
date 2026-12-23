@@ -75,6 +75,7 @@ import { readPeopleStamp } from "../../memory/people/people-stamp";
 import { readPeople } from "../../memory/people/read-people";
 import { isReminderRef, threadEntryRefOf } from "../../memory/refs/refs";
 import { dayNow, readEventZone, zoneAt } from "../../memory/time/zone-store";
+import { locate } from "../../memory/units/quote-check";
 import {
   isVoiceRefusalAsk,
   parseTurnRef,
@@ -1007,5 +1008,22 @@ export const deletionThreadReads: DeletionThreadReads = {
       true
     );
     return read.state === "ok" ? read.value : undefined;
+  },
+  saidAloud: (ref, words) => {
+    const read = readAgentServiceStore(
+      (db) =>
+        undeletedThreadEntriesOf(db).some(
+          (e) =>
+            // Heard by the pendant, or sent from the "Hey Life" bubble, which has only its wake.
+            ((e.askKey !== null && SPOKEN_KEY.test(e.askKey)) ||
+              e.wakeStart !== null) &&
+            receiptOfStored(e.acts)?.rows.some((r) => r.ref === ref) === true &&
+            e.words !== null &&
+            locate(words, [e.words]) !== null
+        ),
+      false,
+      true
+    );
+    return read.state === "ok" && read.value;
   },
 };

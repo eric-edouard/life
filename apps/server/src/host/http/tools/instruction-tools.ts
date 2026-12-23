@@ -6,7 +6,10 @@ import { matterOpsOf } from "../../../memory/matters/matter-controls";
 import { readInstructionsView } from "../../../memory/reads/instructions-view";
 import { recordToldLife } from "../../../memory/units/record-told-life";
 import { enabledSources } from "../../../memory/units/sources";
-import { SaveOwnerWordsToMemoryInput } from "../../../memory/units/told-life";
+import {
+  SaveOwnerWordsToMemoryInput,
+  savedLineRefOf,
+} from "../../../memory/units/told-life";
 import { hostObserverReaders } from "../../matters/observer-readers";
 import { connectorTool } from "../mcp-tool";
 import { sharedWrite, writeAuthorizationOf } from "./shared-write";
@@ -106,6 +109,7 @@ export const SAVE_OWNER_WORDS_TO_MEMORY = sharedWrite({
     const saved = recordToldLife(caller.hisWords(said, "quote"), asked);
     caller.acted({
       kind: "done",
+      ref: savedLineRefOf(saved.at),
       savedWords: saved.said,
       what: "Saved to memory",
     });

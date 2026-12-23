@@ -34,6 +34,7 @@ import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import {
+  deletionThreadReads,
   itemStateOf,
   readLifeConversation,
   STALLED,
@@ -813,4 +814,41 @@ it("other-message-files-open: read_life_conversation mints recent and quoted cha
     .items.find((i) => i.ref === id)?.requestForOwner;
   expect(closed?.draft.recent[0]?.file.token).toStartWith("cf_");
   expect(closed?.draft.quoted.file.token).toStartWith("cf_");
+});
+
+describe("said aloud", () => {
+  const REF = "msg:told-life|told-life:2026-10-14T09:00:00.000Z";
+  const WORDS = "Kit is allergic to nuts";
+  const isSaidAloud = (over: {
+    askKey?: string;
+    ref?: string;
+    wakeStart?: string;
+    words: string;
+  }) => {
+    db.run("delete from thread_entry");
+    entry(over.words, []);
+    db.run("update thread_entry set ask_key = ?, wake_start = ?, acts = ?", [
+      over.askKey ?? null,
+      over.wakeStart ?? null,
+      JSON.stringify([
+        { kind: "done", ref: over.ref ?? REF, savedWords: WORDS },
+      ]),
+    ]);
+    return deletionThreadReads.saidAloud(REF, WORDS);
+  };
+  const askKey = "entry_0123456789ab";
+  const wakeStart = "2026-10-14T09:00:00.000Z";
+  const words = `Remember that ${WORDS}.`;
+
+  it("saved-line-said-aloud: only for an ask he spoke whose own words hold the line", () => {
+    expect(isSaidAloud({ askKey, words })).toBe(true);
+    // Sent from the "Hey Life" bubble: its wake alone says he spoke.
+    expect(isSaidAloud({ askKey: crypto.randomUUID(), wakeStart, words })).toBe(
+      true
+    );
+    expect(isSaidAloud({ askKey: crypto.randomUUID(), words })).toBe(false);
+    // Typed first, then "Hey Life, remember that": the recording does not hold it.
+    expect(isSaidAloud({ askKey, words: "Remember that" })).toBe(false);
+    expect(isSaidAloud({ askKey, ref: "ins_000000000001", words })).toBe(false);
+  });
 });
