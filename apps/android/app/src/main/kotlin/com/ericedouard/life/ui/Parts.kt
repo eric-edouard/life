@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -44,7 +45,12 @@ fun Pill(text: String, primary: Boolean, modifier: Modifier = Modifier, onClick:
             .padding(horizontal = 20.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        BasicText(text, style = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = if (primary) brand.page else brand.ink))
+        BasicText(
+            text,
+            style = TextStyle(
+                fontWeight = FontWeight.SemiBold, fontSize = 16.sp, textAlign = TextAlign.Center, color = if (primary) brand.page else brand.ink,
+            ),
+        )
     }
 }
 
@@ -76,7 +82,7 @@ fun Panel(content: @Composable () -> Unit) {
 
 /** A label, then a status dot paired with its word: side by side, or stacked in large text. */
 @Composable
-fun Line(label: String, tone: Color, value: String) {
+fun Line(label: String, tone: Color, value: String, isCount: Boolean = false) {
     val brand = Brand.current
     val words = @Composable { modifier: Modifier ->
         // A long value wraps beside its dot.
@@ -84,7 +90,7 @@ fun Line(label: String, tone: Color, value: String) {
             Box(Modifier.size(8.dp).background(tone, CircleShape))
             BasicText(
                 value, Modifier.padding(start = 8.dp).weight(1f, fill = false),
-                style = TextStyle(fontFamily = Brand.mono, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = brand.ink),
+                style = TextStyle(fontFamily = if (isCount) Brand.mono else Brand.sans, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = brand.ink),
             )
         }
     }

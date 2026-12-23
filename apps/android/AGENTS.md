@@ -109,8 +109,9 @@ more case of `App.openRef`.
   porting it is a project of its own. Read `docs/voice/research/omi.md` first, as for any Omi work.
 - `Omi.kt` ports the ring commands and notifications of the iPhone's `Omi.swift`; both test suites read
   `fixtures/wire/omi-ring.json`, so a drift fails the Android run. The phone never reads inside a record; the server does.
-- The source id is `android-omi`, never the iPhone's `omi-pendant`. The server hears a source as one recorder in order: speech of two Omis
-  that overlaps, or comes older, may never be transcribed, though every page is stored (a source per Omi needs the server's part). Page indices are the flash life times 2^40 plus the
+- Each Omi is its own source, `android-omi-<its address>` (`Uploader.sourceOf`), whichever phone holds it: never the iPhone's
+  `omi-pendant`, never one per phone. The server hears a source as one recorder in order, and keeps each Omi's speech apart
+  (`isOwnRecorder`, `@voice/db`). A waiting file's name carries its source. What went to `android-omi`, once every Omi's, stays there (`PendantStore.sharedThrough`). Page indices are the flash life times 2^40 plus the
   ring number; a new ring id (custody firmware, 3.0.24) or a write number at or below the newest stored record starts
   a new life (`PendantStore.newLife`).
 - `RingDrain` copies window after window from the ring's oldest record, and frees (the ACK) only up to `DrainedRun.advanceTo`: one
@@ -168,5 +169,5 @@ more case of `App.openRef`.
    phone's Omi app.
 4. Record a minute on the Omi, wait for a copy (up to 5 minutes): the page says "Copied N records", Queue goes to 0
    and Last upload shows the time.
-5. On the Mac, `GET /sources/android-omi/ingest` shows `highestPage`. Transcripts follow once the server processes page
+5. On the Mac, `GET /sources/android-omi-<the Omi's address, lower case, no colons>/ingest` shows `highestPage`. Transcripts follow once the server processes page
    sources (`docs/voice/processing.md`).

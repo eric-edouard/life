@@ -15,7 +15,6 @@ import com.ericedouard.life.connector.readDesignCatalog
 import com.ericedouard.life.evidence.EvidencePage
 import com.ericedouard.life.evidence.EvidenceReads
 import com.ericedouard.life.maclink.AppMacLink
-import com.ericedouard.life.pairing.PairOffer
 import com.ericedouard.life.pairing.PairingModel
 import com.ericedouard.life.pendant.PendantPage
 import com.ericedouard.life.settings.SettingsPage
@@ -25,9 +24,9 @@ import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.ScreenLink
 import com.ericedouard.life.shell.Tab
 import com.ericedouard.life.shell.TabbedPages
+import com.ericedouard.life.shell.WaitingLink
 import com.ericedouard.life.thread.EntryToShow
 import com.ericedouard.life.thread.ThreadModel
-import com.ericedouard.life.toasts.Toast
 import com.ericedouard.life.toasts.Toasts
 import com.ericedouard.life.ui.Design
 import kotlinx.coroutines.Dispatchers
@@ -53,6 +52,9 @@ class App(application: Application) : AndroidViewModel(application) {
     /** The words in the Ask Life field that speaks to `subject` (a card's ref; empty: the thread): kept while he looks elsewhere. */
     fun draft(subject: String): TextFieldState = drafts.getOrPut(subject) { TextFieldState() }
 
+    /** A link opened while the phone cannot read its pairing. */
+    private val waitingLink = WaitingLink()
+
     val evidence = EvidenceReads(store::api)
 
     /** The entry a link asked for: the thread shows it once it holds it. */
@@ -66,11 +68,12 @@ class App(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             store.pairing.status.map { it.isPairedWithLife }.distinctUntilChanged().drop(1).collect { if (!it) forget() }
         }
+        viewModelScope.launch { store.pairing.status.collect { status -> waitingLink.due(status, pairing.isUnderWay)?.let(::openLink) } }
         // A link nobody said yes to goes as Settings closes. One he did goes on, and says how it ended.
         viewModelScope.launch {
             var wasOnSettings = false
             snapshotFlow { pages.isOpen(SettingsPage) to pairing.isUnderWay }.collect { (isOnSettings, isUnderWay) ->
-                if (!isOnSettings && !isUnderWay) closePairing(wasSeen = wasOnSettings)
+                if (!isOnSettings && !isUnderWay) pairing.leave(wasSeen = wasOnSettings)?.let(toasts::post)
                 wasOnSettings = isOnSettings
             }
         }
@@ -82,31 +85,17 @@ class App(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun closePairing(wasSeen: Boolean) {
-        val offer = pairing.offer
-        if (!wasSeen && offer?.phase == PairOffer.Phase.Done) {
-            toasts.post(
-                if (offer.isPaired) Toast("Paired", tone = Toast.Tone.Done)
-                else Toast("Pairing did not finish", detail = "Open the link again, or make a new one on your computer.", tone = Toast.Tone.Problem),
-            )
-        }
-        pairing.dismiss()
-        pairing.problem = null
-    }
-
     /** Paired with Life, perhaps another: every page of the last one closes but Settings, which says how pairing goes.
      * Why his thread did not read, or null. */
     private suspend fun paired(): String? {
-        val isOnSettings = pages.isOpen(SettingsPage)
-        forget()
-        if (isOnSettings) pages.open(SettingsPage)
+        forget(kept = SettingsPage)
         viewModelScope.launch { store.settingsModel.refresh() }
         viewModelScope.launch { readLook() }
         return if (thread.refresh()) null else thread.problem
     }
 
-    private suspend fun forget() {
-        pages.closeAll()
+    private suspend fun forget(kept: Page? = null) {
+        pages.closeAll(kept)
         toasts.clear()
         drafts.values.forEach { it.clearText() }
         evidence.words.clear()
@@ -159,7 +148,7 @@ class App(application: Application) : AndroidViewModel(application) {
             offer(link, pages::replace)
             return
         }
-        val endpoint = store.pairing.load()?.endpoint ?: return
+        val endpoint = store.pairing.load()?.endpoint ?: return waitingLink.keep(link, store.pairing.status.value)
         when (action) {
             is LinkAction.Open ->
                 if (action.isForAnotherPairing(endpoint)) toasts.say("That link is from another pairing.")

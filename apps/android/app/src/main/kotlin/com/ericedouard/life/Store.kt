@@ -37,10 +37,7 @@ class Store(context: Context) {
 
     private val notices = SystemThreadNotices(context)
     private val computerNotice = SystemComputerNotice(context)
-    val pairing = PairingStore(prefs, KeystoreSeal("pairing"), paired = { UploadWorker.start(context, now = true) }) {
-        notices.clear()
-        computerNotice.clear()
-    }
+    val pairing = PairingStore(prefs, KeystoreSeal("pairing"), paired = { UploadWorker.start(context, now = true) }, left = ::left)
     val network = PhoneNetwork(context)
     val pendant = PendantStore(prefs)
     val reach = ReachStore(prefs, pairing, computerNotice, pendant::isSyncOn)
@@ -55,6 +52,13 @@ class Store(context: Context) {
     val settingsModel by lazy { SettingsModel(::api, scope, settings::follow) }
 
     private val client by lazy { MCPClient(pairing, AppMacLink.of(context)::client) }
+
+    /** A pairing with Life ended, the app open or not: its notifications and its kept pages go. */
+    private fun left() {
+        notices.clear()
+        computerNotice.clear()
+        reads.dropOthers()
+    }
 
     /** Life's connector under the pairing held now; null when not paired. */
     fun api(): LifeAPI? = pairing.load()?.let { LifeAPI(client, it.pairingId) }
