@@ -4,34 +4,78 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.RemoteInput
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.core.net.toUri
 import com.ericedouard.life.MainActivity
 import com.ericedouard.life.R
+import com.ericedouard.life.connector.ReminderAnswer
 import com.ericedouard.life.shell.ScreenLink
+import java.time.Instant
 
-/** The thread's notifications in Android's shade. A tap opens the thread; none answers or sends anything. */
-class SystemThreadNotices(private val context: Context) : ThreadNotices {
+/** The thread's notifications in Android's shade. A tap opens the thread. Reply opens it with his words sent; a reminder
+ * takes Done and Later where it stands. All three ask for the unlocked phone. */
+class SystemThreadNotices(private val context: Context, private val pairingId: () -> String?) : ThreadNotices {
     private val manager = context.getSystemService(NotificationManager::class.java)
 
-    override fun post(news: Told.News) {
-        manager.createNotificationChannel(NotificationChannel("thread", "Answers", NotificationManager.IMPORTANCE_DEFAULT))
+    override fun post(news: Told.News, alerts: Boolean) {
+        val pairingId = pairingId() ?: return
+        val reminder = news.reminder
+        val notification = builder(isReminder = reminder != null).setContentTitle(news.title).setContentText(news.text)
+            .setStyle(Notification.BigTextStyle().bigText(news.text))
+        // The one way to post on a channel without its sound.
+        if (!alerts) notification.setGroup(news.tag).setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
+        if (reminder != null) {
+            notification.setCategory(Notification.CATEGORY_REMINDER)
+            // It stops mattering then, seen or not.
+            reminder.until?.let { notification.setTimeoutAfter(maxOf(1, it.toEpochMilli() - Instant.now().toEpochMilli())) }
+            notification.addAction(answer("Done", ReminderTap(pairingId, ReminderAnswer(ReminderAnswer.Word.DONE, reminder))))
+            notification.addAction(answer("Later", ReminderTap(pairingId, ReminderAnswer(ReminderAnswer.Word.LATER, reminder))))
+        }
+        manager.notify(news.tag, 0, notification.addAction(reply(news, pairingId)).build())
+    }
+
+    override fun notAnswered(tag: String) = manager.notify(
+        tag, 0,
+        builder(isReminder = true).setContentTitle("Couldn’t save your answer").setContentText("Open Life to answer it.").setOnlyAlertOnce(true).build(),
+    )
+
+    override fun remove(tag: String) = manager.cancel(tag, 0)
+    override fun clearAnswers() = clear { it.startsWith(Told.TAG) }
+    override fun clear() = clear { it.startsWith(Told.TAG) || it.startsWith(Told.RING) }
+
+    private fun clear(isOne: (String) -> Boolean) = manager.activeNotifications.filter { it.tag?.let(isOne) == true }.forEach { manager.cancel(it.tag, it.id) }
+
+    private fun builder(isReminder: Boolean): Notification.Builder {
+        // A reminder comes at its time: it shows over what he does.
+        val channel = if (isReminder) NotificationChannel("reminders", "Reminders", NotificationManager.IMPORTANCE_HIGH)
+        else NotificationChannel("thread", "Answers", NotificationManager.IMPORTANCE_DEFAULT)
+        manager.createNotificationChannel(channel)
         // The thread's own link: it closes what he left open over it. Whatever stands over the app goes too (the scanner).
         val thread = Intent(Intent.ACTION_VIEW, ScreenLink.THREAD_LINK.toUri(), context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        val open = PendingIntent.getActivity(context, 0, thread, PendingIntent.FLAG_IMMUTABLE)
-        val notification = Notification.Builder(context, "thread")
-            .setSmallIcon(R.drawable.ic_mark)
-            .setContentTitle("Life")
-            .setContentText(news.text)
-            .setStyle(Notification.BigTextStyle().bigText(news.text))
-            .setContentIntent(open)
-            .setAutoCancel(true)
-            .build()
-        manager.notify(news.tag, 0, notification)
+        return Notification.Builder(context, channel.id).setSmallIcon(R.drawable.ic_mark).setAutoCancel(true)
+            .setContentIntent(PendingIntent.getActivity(context, 0, thread, PendingIntent.FLAG_IMMUTABLE))
     }
 
-    override fun clear() = manager.activeNotifications
-        .filter { it.tag?.startsWith(Told.TAG) == true }.forEach { manager.cancel(it.tag, it.id) }
+    private fun answer(words: String, tap: ReminderTap): Notification.Action {
+        val intent = Intent(context, ReminderTapReceiver::class.java).setData(tap.uri)
+        return Notification.Action.Builder(null, words, PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE))
+            .setAuthenticationRequired(true).build()
+    }
+
+    private fun reply(news: Told.News, pairingId: String): Notification.Action {
+        // Its address keeps one notification's apart from another's.
+        val intent = Intent(context, ReplyActivity::class.java).setData(Uri.fromParts("life-reply", "$pairingId/${news.tag}", null))
+            .putExtra(ReplyActivity.PAIRING, pairingId).putExtra(ReplyActivity.TAG, news.tag)
+            .putExtra(ReplyActivity.TAB, news.context.tab).putExtra(ReplyActivity.TITLE, news.context.title)
+        // Android writes his words into the intent, so it alone may change.
+        val sent = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        return Notification.Action.Builder(null, "Reply", sent).setAuthenticationRequired(true)
+            // Words Android would suggest are not his.
+            .setAllowGeneratedReplies(false)
+            .addRemoteInput(RemoteInput.Builder(ReplyActivity.WORDS).setLabel("Reply to Life").build()).build()
+    }
 }
