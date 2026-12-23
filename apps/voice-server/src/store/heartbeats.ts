@@ -10,14 +10,16 @@ import { pruneDeviceReports } from "./diagnostics";
 import { DEFAULT_TIME_ZONE, setOwnerTimeZone } from "./owner-clock";
 
 // This measures queued audio, not time spent stuck. The queue may already be draining.
-const largeQueue = (h: z.infer<typeof HeartbeatUpload> | null) =>
+const largeQueue = (h: z.infer<typeof HeartbeatUpload> | undefined) =>
   (h?.uploads?.unsentSeconds ?? 0) >= (5 * MIN) / SECOND;
 
 export function storeHeartbeat(db: Db, h: z.infer<typeof HeartbeatUpload>) {
   const at = Date.parse(h.observedAt);
   const age = clock().getTime() - at;
   const check = largeQueue(h) && age >= 0 && age < 5 * MIN;
-  const previous = check ? latestHeartbeat(db) : null;
+  const previous = check
+    ? latestHeartbeats(db).find((b) => b.build.device === h.build.device)
+    : undefined;
   const stored = db
     .insert(heartbeats)
     .values({
@@ -76,21 +78,60 @@ export const pendantRecording = (beat: z.infer<typeof Heartbeat>) => ({
   recording: beat.recording.lastKnown ?? beat.recording.state,
   recordingKnownAt: beat.recording.lastKnownAt ?? beat.observedAt,
 });
-export const pendantRecords = (beat: z.infer<typeof Heartbeat> | null) =>
-  beat !== null && pendantRecording(beat).recording === "recording";
-export function latestHeartbeat(db: Db): z.infer<typeof Heartbeat> | null {
-  const row = db
-    .select()
+/** What a phone saw of the Pendant itself: a request or a failure on the phone's side says nothing of it. */
+const SEEN = new Set(["recording", "not_recording", "listening", "paused"]);
+/** The heartbeat that speaks for the Pendant: of the phone that saw last whether it records, a phone without it having
+ * seen nothing; when none has, the newest. */
+export const pendantHeartbeat = (beats: z.infer<typeof Heartbeat>[]) => {
+  const knownAt = (b: z.infer<typeof Heartbeat>) =>
+    Date.parse(pendantRecording(b).recordingKnownAt);
+  const [first, ...others] = beats.filter((b) =>
+    SEEN.has(pendantRecording(b).recording)
+  );
+  return first === undefined
+    ? (beats[0] ?? null)
+    : others.reduce((a, b) => (knownAt(b) > knownAt(a) ? b : a), first);
+};
+export const pendantRecords = (beats: z.infer<typeof Heartbeat>[]) => {
+  const beat = pendantHeartbeat(beats);
+  return beat !== null && pendantRecording(beat).recording === "recording";
+};
+
+/** A phone is its model identifier: the only thing a heartbeat names about its hardware, so two phones of the same
+ * model read as one. */
+const phoneModel = sql<string | null>`${heartbeats.body} ->> '$.build.device'`;
+
+/** Each phone's newest heartbeat of the last day, newest first, so one phone never hides another's. None in a day: the
+ * last one there is, whichever phone sent it. */
+export function latestHeartbeats(
+  db: Db,
+  now = clock()
+): z.infer<typeof Heartbeat>[] {
+  const said = { body: heartbeats.body, receivedAt: heartbeats.receivedAt };
+  const lastDay = db
+    .select({
+      // SQLite reads the other columns from the row that holds this maximum.
+      at: sql<number>`max(${heartbeats.observedAt})`,
+      ...said,
+    })
     .from(heartbeats)
-    .orderBy(desc(heartbeats.observedAt))
-    .limit(1)
-    .get();
-  return row
-    ? {
-        ...(row.body as z.infer<typeof HeartbeatUpload>),
-        receivedAt: row.receivedAt.toISOString(),
-      }
-    : null;
+    .where(gte(heartbeats.observedAt, new Date(now.getTime() - DAY)))
+    .groupBy(phoneModel)
+    .all()
+    .toSorted((a, b) => b.at - a.at);
+  const rows =
+    lastDay.length > 0
+      ? lastDay
+      : db
+          .select(said)
+          .from(heartbeats)
+          .orderBy(desc(heartbeats.observedAt))
+          .limit(1)
+          .all();
+  return rows.map((row) => ({
+    ...(row.body as z.infer<typeof HeartbeatUpload>),
+    receivedAt: row.receivedAt.toISOString(),
+  }));
 }
 
 /** Heartbeats are kept this long (`pruneDeviceReports`), so the phone list reads no further back. */
@@ -99,7 +140,7 @@ const HEARTBEAT_KEPT_DAYS = 90;
 /** A phone silent this long is left off the list: replaced, wiped or a one-off. */
 const PHONE_GONE_DAYS = 30;
 
-/** One iPhone as its newest heartbeat names it: its model identifier ("iPhone18,3"), the build it runs, when it
+/** One phone as its newest heartbeat names it: its model identifier ("iPhone18,3"), the build it runs, when it
  * last reported, and since when it runs that build (its first heartbeat after one on another build). */
 export interface PhoneSeen {
   build: string;
@@ -109,15 +150,14 @@ export interface PhoneSeen {
 }
 
 /**
- * Every iPhone heard from in the last 30 days, newest first. A phone is its model identifier: the only thing a
- * heartbeat names about its hardware, so two phones of the same model read as one.
+ * Every phone heard from in the last 30 days, newest first (`phoneModel`).
  */
 export function latestHeartbeatPerPhone(db: Db, now = clock()): PhoneSeen[] {
   const rows = db
     .select({
       at: heartbeats.observedAt,
       build: sql<string | null>`${heartbeats.body} ->> '$.build.appBuild'`,
-      model: sql<string | null>`${heartbeats.body} ->> '$.build.device'`,
+      model: phoneModel,
     })
     .from(heartbeats)
     .where(

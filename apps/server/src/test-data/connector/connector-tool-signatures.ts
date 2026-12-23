@@ -5,7 +5,7 @@ export const CONNECTOR_TOOL_SIGNATURES =
 adapt_message_to_chat_language(chat,into,text)
 answer_request_for_owner(approvedEdit,cardVersion,edit,name,note,options,ownerVerified,person,rate,ref,revise,stopRevise,undo,until)
 apply_owner_instruction(about,alert,alsoReplaces,effect,home,replaces,restore,said,scope,text,times,understood,until,via)
-ask_life(catalog,closed,continues,files,matter,opened,phoneChanges,react,reminder,ringing,screen,siri,speechStart,stop,tap,wakeStart,words,wroteAt)
+ask_life(catalog,closed,continues,files,fromNotification,matter,opened,phoneChanges,react,reminder,ringing,screen,siri,speechStart,stop,tap,wakeStart,words,wroteAt)
 ask_owner_to_unlock_host(ref,why)
 change_ai_account(act,confirmed,creditId,instanceId,savedCount)
 change_design(change,said)

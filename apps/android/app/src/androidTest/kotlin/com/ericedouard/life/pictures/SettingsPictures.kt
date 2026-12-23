@@ -32,7 +32,45 @@ class SettingsPictures : Pictures() {
         see("Search settings")
     }
 
-    @Test fun choice() = at("settings-choice", "Settings, Interruptions", "One of a few choices, then its other settings.", "interruptions") { see("More") }
+    @Test fun choice() = at("settings-choice", "Settings, Interruptions", "One of a few choices, what it would have made of yesterday, then what waits quietly.", "interruptions", Light, Dark, LargeText, Wide, life = ::withYesterday) { see("Pick a time") }
+
+    @Test fun exceptions() = at("settings-exceptions", "Settings, Interruptions, exceptions", "His exceptions in his words, a way to add one, and what the choice leaves out.", "interruptions", Light, LargeText, life = ::withYesterday) {
+        scrollTo("Add exception")
+    }
+
+    @Test fun addException() = at("settings-add-exception", "Add exception", "What he can say, before he types.", "interruptions") {
+        scrollTo("Add exception")
+        tap("Add exception")
+        see("Quiet at dinner")
+    }
+
+    @Test fun ownWords() = at("settings-own-words", "One exception", "In his words, how Life understands it, then Save and Remove.", "interruptions", Light, LargeText) {
+        scrollTo("“Always”")
+        tap("“Always”")
+        see("How Life understands it")
+    }
+
+    @Test fun automation() = at("settings-automation", "Settings, Automation", "The one choice, his parts in a sentence, then who does what of three example tasks.", "automation", Light, Dark, LargeText, Wide) { see("Part by part") }
+
+    @Test fun automationQuestion() = at("settings-automation-question", "Settings, Automation, before a change", "What the choice would set, before it is sent.", "automation") {
+        tap("Does small tasks")
+        see("This sets")
+    }
+
+    @Test fun addInstruction() = at("settings-add-instruction", "Add instruction", "A field for his own words.", "automation") {
+        scrollTo("Add instruction")
+        tap("Add instruction")
+        see("In your words")
+    }
+
+    @Test fun earlier() = at("settings-earlier", "Earlier instructions", "What he replaced, with its way back and the question before it.", "automation", Light, Dark) {
+        scrollTo("More")
+        tap("More")
+        scrollTo("Earlier instructions")
+        tap("Earlier instructions")
+        tap("Restore")
+        see("This replaces")
+    }
 
     @Test fun question() = at("settings-question", "Settings, a question before a change", "What turning App connections off does, before it is sent.", "connector", Light, Dark) {
         tap("App connections")
@@ -48,6 +86,31 @@ class SettingsPictures : Pictures() {
         tap("Large")
         see("High")
     }
+
+    @Test fun workingAgents() = at("settings-agents", "Settings, Agents", "Who works for him, what each is on and where it runs.", "automation", Light, LargeText) {
+        scrollTo("More")
+        tap("More")
+        tap("Agents")
+        see("Active")
+    }
+
+    @Test fun workingAgent() = at("settings-agent-page", "Settings, one agent", "Whether it works, its AI account, model and effort.", "automation", Light, Dark, life = ::onStudio) {
+        scrollTo("More")
+        tap("More")
+        tap("Agents")
+        tap("Get Gran's watch mended")
+        see("Effort")
+    }
+
+    private fun withYesterday() = MadeUpLife(
+        mapOf(
+            "read_life_conversation" to MadeUpDay.thread,
+            "read_settings" to JsonObject(
+                Json.parseToJsonElement(MadeUpLife.fixture("read_settings")!!).jsonObject +
+                    ("yesterday" to Json.parseToJsonElement(MadeUpLife.fixture("read_settings_yesterday")!!)),
+            ).toString(),
+        ),
+    )
 
     private fun withAgents() = MadeUpLife(
         mapOf(
@@ -73,4 +136,12 @@ class SettingsPictures : Pictures() {
         putJsonObject("agent") { put("account", account); put("instanceId", id); put("modelId", model); put("model", name); put("effort", effort) }
         putJsonObject("value") { put("instanceId", id); put("model", model); putJsonArray("options") { add(effort) } }
     }
+
+    /** The shared fixture's agents, on the account it offers. */
+    private fun onStudio() = MadeUpLife(
+        mapOf(
+            "read_life_conversation" to MadeUpDay.thread,
+            "read_registered_agents" to MadeUpLife.fixture("read_registered_agents")!!.replace("\"runtime\": \"claude\"", "\"runtime\": \"studio\""),
+        ),
+    )
 }

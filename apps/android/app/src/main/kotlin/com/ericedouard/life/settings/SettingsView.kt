@@ -42,8 +42,13 @@ data class SettingsView(
     @Serializable data class HostUnlock(val isLocked: Boolean? = null)
 
     /** How much Life does without being asked: four settings under one name. */
-    @Serializable data class Automation(val level: String, val levels: List<Level> = emptyList()) {
-        @Serializable data class Level(val id: String, val label: String)
+    @Serializable data class Automation(
+        val level: String, val levels: List<Level> = emptyList(),
+        /** No to-do app: adding to-dos counts for no level until he adds one. */
+        val needsTodoApp: Boolean = false,
+    ) {
+        /** `needsConfirm`: choosing it now asks "Are you sure?" first. `parts`: what it sets, by setting key. */
+        @Serializable data class Level(val id: String, val label: String, val needsConfirm: Boolean = true, val parts: Map<String, Boolean> = emptyMap())
 
         /** Null for a level this app can't name. */
         val title: String? get() = if (level == "custom") "Custom" else levels.firstOrNull { it.id == level }?.label

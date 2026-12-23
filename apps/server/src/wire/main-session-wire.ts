@@ -99,6 +99,9 @@ const PhoneChanges = z
 /** What his tap on a "Hey Life" bubble's Send hears when that wake is already an entry (an earlier tap, or the spoken ask). */
 export const WAKE_ALREADY_ASKED = "Life already has this request.";
 
+/** What his tap in a notification hears when that question no longer waits for it. */
+export const QUESTION_CLOSED = "That question is closed.";
+
 /** What he sees when an ask's turn ended before its answer because its runtime failed. */
 export const COULD_NOT_FINISH =
   "Life was interrupted. Continue to check what finished.";
@@ -702,6 +705,8 @@ export const MainSessionAskFields = z
     closed: z.literal(true).optional(),
     continues: z.number().int().min(1).optional(),
     files: z.array(AskFile).min(1).optional(),
+    /** His tap on an answer to Life's question in a notification, under that question's key: nobody watches the chat, so its ending always owes his phone a push, and a question that no longer waits refuses it. */
+    fromNotification: z.literal(true).optional(),
     key: z.string().min(1).max(200).optional(),
     matter: MatterId.optional(),
     opened: z.literal(true).optional(),
@@ -788,6 +793,12 @@ export const MainSessionAsk = MainSessionAskFields.refine(
       a.closed === undefined ||
       (a.wakeStart !== undefined && a.words !== undefined),
     { message: "`closed` goes only with `wakeStart` and `words`" }
+  )
+  .refine(
+    (a) =>
+      a.fromNotification === undefined ||
+      (a.key !== undefined && a.words !== undefined),
+    { message: "`fromNotification` goes only with `words` and a key" }
   );
 export type MainSessionAsk = z.infer<typeof MainSessionAsk>;
 
@@ -926,6 +937,7 @@ export type MainSessionAnswer =
         | "agent_service_unreachable"
         | "interrupted"
         | "blocked"
+        | "question_closed"
         | "wake_already_asked";
       entry?: number;
       kind: "error";

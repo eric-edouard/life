@@ -80,7 +80,7 @@ Every agent service turn, a worker's or the main session's, goes through one pat
    started differs in both (`failed-standing-ask.ts`, below).
 6. **Recover** (`recover-agent-turns.ts`): a turn this process no longer drives (a restart, a park on `SessionLive`) is
    reconciled or cut (`endLostTurns`, `endTurnsCutByRestart`); a run never begun is stopped (`endUnbegunTurns`). At the
-   helper's start `reconcileAgentService` also withdraws, once, the cards a crash left after an assignment ended or an agent
+   helper's start `reconcileAgentService` also ends his asks from a notification that no turn had taken, and withdraws, once, the cards a crash left after an assignment ended or an agent
    stopped, derived from the store, never queued; it sweeps no matter's watch (the observer's and a stopped agent's stay).
 7. **End** (`endAssignment`, `assignment-writes.ts`): the one close of an assignment, its row in one transaction, then
    what follows it (`clearEndedAssignmentWork`). A first turn that never began closes with nothing after: it set no wait
@@ -140,7 +140,7 @@ The dated rulings below say what each step may and may not do.
 
 ## Every incoming message is screened, and news for a matter always reaches someone who can act
 
-what the arrival gate holds, the night screens (`screenHeldArrivals`; what changed instructions made due again, the ticks after it); a stopped agent holds no news: its
+what the arrival gate holds, the night screens (`screenHeldArrivals`), each once: changed instructions reopen none; a stopped agent holds no news: its
 matter is marked offered for automatic assignment (`pollMatterWakes`).
 
 ## Life starts and wakes his registered agents, and nothing else of Life does

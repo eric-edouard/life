@@ -1,0 +1,282 @@
+package com.ericedouard.life.messaging
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.ericedouard.life.App
+import com.ericedouard.life.R
+import com.ericedouard.life.cards.hisClock
+import com.ericedouard.life.connector.ChatMessage
+import com.ericedouard.life.connector.ChatRow
+import com.ericedouard.life.connector.ChatTarget
+import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.connector.MessageVersion
+import com.ericedouard.life.connector.readMessageVersions
+import com.ericedouard.life.shell.READING_WIDTH
+import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.DesignBasic
+import com.ericedouard.life.ui.LocalDesign
+import com.ericedouard.life.ui.Pill
+import com.ericedouard.life.ui.QuietNote
+import com.ericedouard.life.ui.body
+import com.ericedouard.life.ui.heading
+import com.ericedouard.life.ui.small
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import java.time.Instant
+
+/** A chat from its foot up. At the newest it follows what comes; above, only his finger or a jump moves it, and older
+ * messages go in over what he reads with nothing moving (the list counts from the foot). */
+@Composable
+internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, hasOpened: Boolean, row: ChatRow?, padding: PaddingValues) {
+    val clock = hisClock()
+    val scope = rememberCoroutineScope()
+    val state = rememberLazyListState()
+    val now by produceState(Instant.now()) {
+        while (true) {
+            delay(60_000)
+            value = Instant.now()
+        }
+    }
+    val gutter = LocalDesign.current[DesignBasic.Gutter].dp
+    val chat = model.chat
+    if (chat == null || model.messages.isEmpty()) {
+        val refresh: () -> Unit = { scope.launch { model.refresh() } }
+        return NothingRead(app, model, row, refresh, Modifier.padding(padding).padding(horizontal = gutter))
+    }
+
+    // Newest first, as the list counts.
+    val rows = remember(model.messages, model.firstUnread, clock.zone) { messageRows(model.messages, model.firstUnread, clock.zone).asReversed() }
+    // At the foot of the chat, not of a page in its middle.
+    val typing = if (model.hasLater) emptyList() else app.chats.typingIn(chat.chats)
+    var isAtNewest by rememberSaveable { mutableStateOf(true) }
+    /** The newest message as he scrolled up from it. */
+    var leftAt by rememberSaveable { mutableStateOf<String?>(null) }
+    var hasLanded by rememberSaveable { mutableStateOf(around == null) }
+    var jumpTo by remember { mutableStateOf(around.takeUnless { hasLanded }) }
+    var flashed by remember { mutableStateOf<String?>(null) }
+    var edited by remember { mutableStateOf<ChatMessage?>(null) }
+    val shown by rememberUpdatedState(rows)
+    val hasAsked by rememberUpdatedState(hasOpened)
+    /** What stands under the newest message. */
+    val underRows by rememberUpdatedState(if (typing.isEmpty() && !model.isLaterMissing) 0 else 1)
+
+    LaunchedEffect(state) {
+        snapshotFlow { state.isScrollInProgress }.collect { isMoving ->
+            if (isMoving || state.layoutInfo.totalItemsCount == 0) return@collect
+            val isThere = state.isAtFoot && !model.hasLater
+            if (isAtNewest && !isThere) leftAt = shown.firstOrNull()?.message?.id
+            isAtNewest = isThere
+        }
+    }
+    // The pages between an older message and the newest are not news.
+    LaunchedEffect(model) { snapshotFlow { model.hasLater }.drop(1).collect { if (!it && !isAtNewest) leftAt = shown.firstOrNull()?.message?.id } }
+    // What comes at the foot pushes nothing by itself: the list holds the row it had.
+    LaunchedEffect(rows.first().message.id, typing.isEmpty()) { if (isAtNewest && jumpTo == null) state.scrollToItem(0) }
+    LaunchedEffect(state) {
+        snapshotFlow { (state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) to state.layoutInfo.totalItemsCount }
+            .collect { (last, count) -> if (count > 0 && last >= count - ROWS_AHEAD) scope.launch { model.readEarlier() } }
+    }
+    LaunchedEffect(state) {
+        snapshotFlow { state.firstVisibleItemIndex to state.layoutInfo.totalItemsCount }
+            .collect { (first) -> if (first <= ROWS_AHEAD && model.hasLater) scope.launch { model.readLater() } }
+    }
+    LaunchedEffect(jumpTo) {
+        val message = jumpTo ?: return@LaunchedEffect
+        val index = snapshotFlow { shown.indexOfFirst { it.message.id == message } to (hasAsked && !model.isLookingFor) }
+            .first { (index, isOver) -> index >= 0 || isOver }.first
+        hasLanded = true
+        if (index < 0) {
+            app.toasts.say("Couldn’t find that message.")
+            jumpTo = null
+            return@LaunchedEffect
+        }
+        if (isAtNewest) leftAt = shown.first().message.id
+        isAtNewest = false
+        // Near the middle.
+        state.scrollToItem(index + underRows, -state.layoutInfo.viewportSize.height / 2)
+        flashed = message
+        jumpTo = null
+    }
+    LaunchedEffect(flashed) {
+        if (flashed == null) return@LaunchedEffect
+        delay(FLASH_MILLIS)
+        flashed = null
+    }
+    val senders = remember(rows, chat.isGroup) { if (chat.isGroup) rows.mapNotNull { it.message.sender?.picture?.id }.distinct() else emptyList() }
+    LaunchedEffect(senders) { if (senders.isNotEmpty()) app.chats.pictures.want(senders) }
+
+    fun jump(message: ChatMessage, to: String) {
+        // Life reads around a message in one chat only: from a person's page it is that chat's own.
+        val there = ChatTarget(chat = message.chat)
+        if (model.holds(to)) jumpTo = to
+        else if (there != model.target) app.pages.open(ChatPage(there, chat.name, around = to))
+        else scope.launch {
+            if (model.find(to)) jumpTo = to else app.toasts.say("Couldn’t open that message.")
+        }
+    }
+
+    Column(Modifier.padding(top = padding.calculateTopPadding())) {
+        app.chats.list.newest?.networks?.filter { it.source in chat.networks }?.forEach { network ->
+            network.notice?.let { (title, detail) -> Box(Modifier.padding(horizontal = gutter, vertical = 6.dp)) { Notice(title, detail) } }
+        }
+        model.problem?.takeIf { app.thread.outOfReachSince == null }?.let { why ->
+            Box(Modifier.padding(horizontal = gutter, vertical = 6.dp)) { Notice("This chat may be old", why) }
+        }
+        Box(Modifier.weight(1f)) {
+            LazyColumn(
+                Modifier.fillMaxSize(), state, PaddingValues(bottom = padding.calculateBottomPadding() + 8.dp), reverseLayout = true,
+                verticalArrangement = Arrangement.Bottom, horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                val line = Modifier.widthIn(max = READING_WIDTH).fillMaxWidth().padding(horizontal = gutter)
+                if (typing.isNotEmpty()) item("typing") { TypingBubble(typing, line.padding(top = 10.dp)) }
+                if (model.isLaterMissing) item("later missing") { MissingPage("Newer messages couldn’t be read.", line) { scope.launch { model.readLater(isAsked = true) } } }
+                itemsIndexed(rows, key = { _, row -> row.message.id }, contentType = { _, _ -> "message" }) { _, row ->
+                    Column(line) {
+                        row.newDay?.let { ChatLine(dayLine(it, now.atZone(clock.zone).toLocalDate())) }
+                        if (row.isFirstUnread) ChatLine("New messages")
+                        MessageView(
+                            row, chat.isGroup, model.delivery(row.message), clock.time(row.message.at), isFlashed = flashed == row.message.id,
+                            app.chats.pictures, jump = { jump(row.message, it) }, openVersions = { edited = row.message },
+                        )
+                    }
+                }
+                item("top") {
+                    if (model.isEarlierMissing) MissingPage("Older messages couldn’t be read.", line) { scope.launch { model.readEarlier(isAsked = true) } }
+                    else if (model.hasEarlier) Box(Modifier.padding(16.dp).size(24.dp)) { if (model.isReadingEarlier) CircularProgressIndicator(color = Brand.current.muted) }
+                    else if (model.isStart) ChatLine(chat.startLine(rows.last().message.at, clock), line.padding(vertical = 12.dp))
+                }
+            }
+            val new = if (isAtNewest || model.hasLater) 0 else rows.indexOfFirst { it.message.id == leftAt }.coerceAtLeast(0)
+            if (new > 0) {
+                ExtendedFloatingActionButton(
+                    { isAtNewest = true; scope.launch { state.animateScrollToItem(0) } },
+                    Modifier.align(Alignment.BottomCenter).padding(bottom = padding.calculateBottomPadding() + 12.dp),
+                    containerColor = Brand.current.ink, contentColor = Brand.current.page,
+                ) {
+                    Icon(painterResource(R.drawable.ic_arrow_down), contentDescription = null, Modifier.size(18.dp))
+                    Text("$new new", Modifier.padding(start = 8.dp))
+                }
+            }
+        }
+    }
+    edited?.let { message -> Versions(app, message) { edited = null } }
+}
+
+@Composable
+private fun MissingPage(words: String, modifier: Modifier, tryAgain: () -> Unit) = Column(modifier.padding(vertical = 12.dp), Arrangement.spacedBy(12.dp)) {
+    QuietNote(words)
+    Pill("Try again", primary = false, onClick = tryAgain)
+}
+
+private val LazyListState.isAtFoot get() = firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset < 48
+
+private const val ROWS_AHEAD = 10
+private const val FLASH_MILLIS = 1_500L
+
+/** Before the chat was read: the one message known of it, and why it does not open. */
+@Composable
+private fun NothingRead(app: App, model: ChatPageModel, row: ChatRow?, refresh: () -> Unit, modifier: Modifier) {
+    val problem = model.problem
+    Column(modifier.fillMaxSize().padding(bottom = 12.dp), Arrangement.spacedBy(12.dp, Alignment.Bottom)) {
+        when {
+            app.thread.outOfReachSince != null -> {
+                if (row != null) {
+                    val message = ChatMessage("", row.ref ?: "chat:${row.source}|", row.last.at, row.last.fromMe, text = row.last.preview)
+                    MessageView(
+                        MessageRow(message, newDay = null, opensRun = true, closesRun = true, newNetwork = null, isFirstUnread = false),
+                        isGroup = false, delivery = null, hisClock().time(row.last.at), isFlashed = false, app.chats.pictures, jump = {}, openVersions = {},
+                    )
+                }
+                BasicText("This chat opens when your computer answers", Modifier.fillMaxWidth(), style = small(Brand.current.muted).copy(textAlign = TextAlign.Center))
+            }
+            problem != null -> {
+                QuietNote(problem)
+                Pill("Try again", primary = false, onClick = refresh)
+            }
+            model.chat != null -> QuietNote("No messages here yet")
+            else -> QuietNote("Reading this chat…")
+        }
+    }
+}
+
+/** Every text a message had, oldest first. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Versions(app: App, message: ChatMessage, close: () -> Unit) {
+    val brand = Brand.current
+    val clock = hisClock()
+    var tries by remember { mutableIntStateOf(0) }
+    val read by produceState<Result<List<MessageVersion>>?>(null, message.id, tries) {
+        value = null
+        value = try {
+            Result.success((app.store.api() ?: throw LifeError.NotPaired).readMessageVersions(message.id))
+        } catch (e: LifeError) {
+            Result.failure(e)
+        }
+    }
+    ModalBottomSheet(close, containerColor = brand.page) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+            Arrangement.spacedBy(16.dp),
+        ) {
+            BasicText("Edited", style = heading(brand.ink))
+            val versions = read?.getOrNull()
+            when {
+                read == null -> QuietNote("Reading…")
+                versions == null -> {
+                    QuietNote((read?.exceptionOrNull() as? LifeError)?.reason.orEmpty())
+                    Pill("Try again", primary = false) { tries++ }
+                }
+                else -> versions.forEachIndexed { index, version ->
+                    val isNow = index == versions.lastIndex
+                    Column(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(2.dp)) {
+                        BasicText(if (isNow) "Now" else "Version ${index + 1}", style = small(if (isNow) brand.ink else brand.muted))
+                        SelectionContainer { BasicText(version.text, style = body(if (isNow) brand.ink else brand.muted)) }
+                        BasicText(clock.moment(version.at), style = small(brand.muted))
+                    }
+                }
+            }
+        }
+    }
+}

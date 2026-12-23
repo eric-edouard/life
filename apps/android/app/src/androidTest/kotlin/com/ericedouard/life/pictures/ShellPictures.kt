@@ -1,9 +1,13 @@
 package com.ericedouard.life.pictures
 
+import android.content.Intent
+import android.content.pm.ShortcutManager
+import androidx.test.platform.app.InstrumentationRegistry
 import com.ericedouard.life.pictures.Look.Dark
 import com.ericedouard.life.pictures.Look.LargeText
 import com.ericedouard.life.pictures.Look.Light
 import com.ericedouard.life.pictures.Look.Wide
+import com.ericedouard.life.shell.Shortcuts
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Test
@@ -19,6 +23,18 @@ class ShellPictures : Pictures() {
     @Test fun thread() = picture(
         "thread", "Life", "His thread: two asks answered, two cards, and his newest ask still being worked on.", Light, Dark, LargeText, Wide,
     ) { see(MadeUpDay.WORKING) }
+
+    /** The launcher is another app's: the shortcuts are read back, and Ask Life opened as it opens it. */
+    @Test fun ask() = picture("ask-from-the-icon", "Life", "Ask Life, from the app's icon held: his thread, the keyboard up.") {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        tap("Messaging")
+        waitFor("the app's shortcuts") {
+            context.getSystemService(ShortcutManager::class.java).dynamicShortcuts.map { "${it.shortLabel}" }.toSet() ==
+                setOf("Ask Life", "Sync now", "Pendant status")
+        }
+        context.startActivity(Shortcuts.ask(context).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        seeKeyboard()
+    }
 
     @Test fun card() = picture("card", "A card", "A message Life drafted, whole, with its answers.", Light, Dark, LargeText) {
         tap(MadeUpDay.DRAFT_TITLE)

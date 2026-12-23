@@ -1,5 +1,6 @@
 package com.ericedouard.life.connector
 
+import com.ericedouard.life.settings.AutomationChange
 import com.ericedouard.life.settings.Integration
 import com.ericedouard.life.settings.SettingsModel
 import com.ericedouard.life.settings.SettingsView
@@ -7,6 +8,7 @@ import com.ericedouard.life.settings.isOn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -33,17 +35,25 @@ suspend fun LifeAPI.openComputerSetup(step: String) {
 
 /** His tap on one of his settings, kept by Life (`change_setting`, no words: a tap); `JsonNull` resets it. `confirmed`
  * once he said yes to "Are you sure?". */
-suspend fun LifeAPI.changeSetting(key: String, value: JsonElement, confirmed: Boolean) = changeSettings(mapOf(key to value), confirmed)
+suspend fun LifeAPI.changeSetting(key: String, value: JsonElement, confirmed: Boolean) {
+    changeSettings(mapOf(key to value), confirmed)
+}
 
-/** Several in one change. */
-private suspend fun LifeAPI.changeSettings(values: Map<String, JsonElement>, confirmed: Boolean) {
+/** Sets how much Life does unasked: `value` is a level, or `{undo}` of an earlier change of it. */
+suspend fun LifeAPI.changeAutomation(value: JsonElement, confirmed: Boolean): AutomationChange {
+    val text = changeSettings(mapOf(AutomationChange.KEY to value), confirmed)
+    return AutomationChange.of(runCatching { LifeAPI.json.parseToJsonElement(text) }.getOrDefault(JsonNull))
+}
+
+/** Several in one change: Life's answer to it. */
+private suspend fun LifeAPI.changeSettings(values: Map<String, JsonElement>, confirmed: Boolean): String {
     val arguments = buildJsonObject {
         putJsonArray("changes") {
             values.forEach { (key, value) -> add(JsonObject(mapOf("key" to JsonPrimitive(key), "value" to value))) }
         }
         if (confirmed) put("confirmed", true)
     }
-    call("change_setting", arguments, isChange = true)
+    return call("change_setting", arguments, isChange = true)
 }
 
 /** Ends one pairing (`revoke_paired_app`), after his yes: its next call is refused. */

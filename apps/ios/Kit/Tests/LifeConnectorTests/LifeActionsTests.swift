@@ -305,6 +305,10 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func readOnePasswordStatus() -> VaultOnePassword.Status { Self.noOnePassword }
     func connectOnePassword(_: VaultOnePassword.Connect) -> VaultOnePassword.Status { Self.noOnePassword }
     func disconnectOnePassword() -> VaultOnePassword.Status { Self.noOnePassword }
+    func readHostBackup() -> HostBackup { HostBackup(folders: []) }
+    func startHostBackup(_: String) -> String { "made-up" }
+    func saidBackupKeyKept() { /* nothing to answer */  }
+    func sendTestNotification() -> Bool { true }
     func reportToDeveloper(_: PhoneReport) {}
     func setLiveActivityToken(_: String, askId _: UUID?) {
         // Test double: live activity registration is verified separately.

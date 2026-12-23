@@ -126,6 +126,41 @@ struct ScannerFixture {
     }
 }
 
+/// SQLite once read every span ever recorded to find the newest few seconds' (23 Dec 2026).
+@Test(arguments: [false, true])
+func spansAreSearchedFromTheRangeNotTheFirstRecording(continuing: Bool) async throws {
+    let fixture = try ScannerFixture()
+    try await fixture.store(0..<3)
+    let db = try SQLite(path: fixture.directory.appending(path: "timeline.sqlite").path)
+    let after: [SQLValue] = continuing ? [.int(0), .int(0)] : []
+    let plan = try db.query(
+        "EXPLAIN QUERY PLAN " + TimelineStore.overlappingSpans(continuing: continuing),
+        [.text("limitless-pendant"), .int(0), .int(1), .int(9)] + after
+    ) { $0.text(3) }
+    #expect(plan.contains { $0.contains("spans_start (device_id=? AND ") && $0.contains(">") }, "\(plan)")
+}
+
+/// A long recording started first and still going on is found beside a short one inside it.
+@Test func spansOverlappingARangeIncludeEveryOneStillGoingOn() throws {
+    let directory = FileManager.default.temporaryDirectory.appending(path: "spans-\(UUID().uuidString)")
+    let store = try TimelineStore(
+        file: directory.appending(path: "timeline.sqlite"),
+        derived: DerivedAudioDirectory(url: directory.appending(path: "derived")), deviceID: "omi-pendant",
+        flushes: false)
+    let spans = [(0, 1), (2, 20), (4, 6), (12, 14), (30, 31)].enumerated().map { index, seconds in
+        CaptureSpan(
+            interval: at(Double(seconds.0))..<at(Double(seconds.1)), pages: UInt64(index)...UInt64(index), breaks: [])
+    }
+    try store.replaceSpans(from: 0, with: spans, clock: [:], state: ScanState(), deviceID: "omi-pendant")
+    func read(_ from: Double, _ to: Double, after: CaptureSpan? = nil) throws -> [CaptureSpan] {
+        try store.spans(deviceID: "omi-pendant", overlapping: at(from)..<at(to), after: after)
+    }
+    #expect(try read(10, 13) == [spans[1], spans[3]])
+    #expect(try read(5, 40) == Array(spans[1...]))
+    #expect(try read(5, 40, after: spans[2]) == Array(spans[3...]))
+    #expect(try read(40, 50).isEmpty)
+}
+
 @Test func uploadReusesLabelsWithoutIncludingSpeechPastTheWholePage() async throws {
     let fixture = try ScannerFixture()
     try await fixture.store(0..<15)

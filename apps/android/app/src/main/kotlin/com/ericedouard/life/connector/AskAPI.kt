@@ -20,6 +20,8 @@ import kotlinx.serialization.json.jsonObject
 @Serializable
 data class AskRequest(
     val words: String? = null,
+    /** With his words or alone; their `size` stays here. */
+    val files: List<ThreadFile>? = null,
     /** When he wrote them: words written out of reach go later, and Life hears both times. */
     val wroteAt: WireInstant? = null,
     val screen: AskedFrom? = null,

@@ -20,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -42,14 +43,16 @@ import com.ericedouard.life.toasts.ToastRoom
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.DesignBasic
 import com.ericedouard.life.ui.LocalDesign
+import com.ericedouard.life.ui.heading
+import com.ericedouard.life.ui.small
 
 /**
  * Every page of the app: its title with the way back (a tab's root: Pendant and Settings), its content, and the field
- * it keeps at the bottom. The content is given the room left inside the bars, the cutouts and the keyboard.
+ * it keeps at the bottom. `under`: a line under the title. The content is given the room left inside the bars, the cutouts and the keyboard.
  */
 @Composable
 fun PageFrame(
-    app: App, title: String, isRoot: Boolean = false, field: (@Composable () -> Unit)? = null,
+    app: App, title: String, isRoot: Boolean = false, under: String? = null, field: (@Composable () -> Unit)? = null,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val brand = Brand.current
@@ -57,7 +60,12 @@ fun PageFrame(
         topBar = {
             Column {
                 TopAppBar(
-                    title = { Text(title, Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    title = {
+                        Column {
+                            Text(title, Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = if (under == null) LocalTextStyle.current else heading(brand.ink))
+                            if (under != null) Text(under, maxLines = 1, overflow = TextOverflow.Ellipsis, style = small(brand.muted))
+                        }
+                    },
                     navigationIcon = {
                         if (!isRoot) {
                             IconButton(app.pages::back) { Icon(painterResource(R.drawable.ic_back), contentDescription = "Back") }

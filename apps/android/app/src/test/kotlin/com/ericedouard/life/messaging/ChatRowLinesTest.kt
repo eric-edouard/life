@@ -68,6 +68,24 @@ class ChatRowLinesTest {
         assertTrue(drafted.spoken("12:40", isMuted = false).startsWith("Ben, 12:40, Draft: Perfect, see you there"))
     }
 
+    @Test fun whoTypesIsNamedInAGroupAlone() {
+        val (ben, group) = read("read_chat_list_merged").chats
+        assertNull(group.typingLine(emptyList()))
+        assertEquals("typing…", ben.typingLine(listOf("Ben")))
+        assertEquals("Cleo is typing", group.typingLine(listOf("Cleo")))
+        assertEquals("Ana, Ben and Cleo are typing", group.typingLine(listOf("Ana", "Ben", "Cleo")))
+        assertEquals("Ben, 10:20, typing…, 1 unread, Telegram and WhatsApp", ben.spoken("10:20", isMuted = false, typing = "typing…"))
+    }
+
+    @Test fun aFilterTakesAPersonByAnyOfTheirNetworks() {
+        val (ben, group) = read("read_chat_list_merged").chats
+        val onlyTelegram = ChatListShape(isByPerson = true, sources = listOf("telegram"))
+        assertTrue(onlyTelegram.takes(ben))
+        assertFalse(onlyTelegram.takes(group))
+        assertTrue(onlyTelegram.copy(sources = listOf("whatsapp")).takes(ben))
+        assertTrue(ChatListShape().takes(group))
+    }
+
     @Test fun aNetworkSaysOnlyWhatIsWrong() {
         fun notice(state: String, reads: Boolean = false, source: String = "telegram", why: String? = null) =
             ListedNetwork(source, networkName(source), state, why, reads).notice

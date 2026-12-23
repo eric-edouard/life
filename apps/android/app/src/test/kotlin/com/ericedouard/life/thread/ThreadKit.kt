@@ -48,10 +48,11 @@ internal class ThreadKit : AutoCloseable {
 
     class Sent(val arguments: JsonObject, val key: String?) {
         val words get() = arguments["words"]?.jsonPrimitive?.contentOrNull
+        val isAsk get() = words != null || "files" in arguments
     }
-    /** Every `ask_life`, and among them those with his words. */
+    /** Every `ask_life`, and among them those with his words or files. */
     val calls: MutableList<Sent> = Collections.synchronizedList(mutableListOf())
-    val asks: List<Sent> get() = synchronized(calls) { calls.filter { it.words != null } }
+    val asks: List<Sent> get() = synchronized(calls) { calls.filter { it.isAsk } }
     /** What Life answers to a call without words: his presence, that he opened the app, Stop. */
     var quiet: (JsonObject) -> String = { "{}" }
 
@@ -93,7 +94,7 @@ internal class ThreadKit : AutoCloseable {
                 val sent = Sent(arguments, meta["life/answerKey"]?.jsonPrimitive?.content)
                 val ask = Ask(exchange, meta["progressToken"]!!.jsonPrimitive.content)
                 calls += sent
-                if (sent.words == null) ask.end(quiet(arguments))
+                if (!sent.isAsk) ask.end(quiet(arguments))
                 else (if (script.size > 1) script.poll() else script.peek())!!.invoke(ask)
             } else {
                 val text = Json.encodeToString(page(arguments))

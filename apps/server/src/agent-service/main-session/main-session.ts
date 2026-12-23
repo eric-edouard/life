@@ -8,7 +8,10 @@ import {
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
 import { MOVE_REASONS, moveOn } from "../../agent-service-reads/move-read";
-import { isQuestionAskKey } from "../../agent-service-reads/open-questions";
+import {
+  isQuestionAskKey,
+  isQuestionClosedTo,
+} from "../../agent-service-reads/open-questions";
 import { isEntryOpen } from "../../agent-service-reads/thread-reads";
 import { clock } from "../../core/clock";
 import { reportToDeveloper } from "../../core/developer-reporting";
@@ -32,6 +35,7 @@ import {
   errorAnswerOf,
   hisOwnWordsOf,
   presentPrePromptRefusal,
+  QUESTION_CLOSED,
   WAKE_ALREADY_ASKED,
 } from "../../wire/main-session-wire";
 import { runAgentTurn } from "../agent-turns/run-agent-turn";
@@ -57,6 +61,7 @@ import { oweThreadPush } from "../store/thread-push-queue";
 import {
   latestRootThreadEntryOf,
   linkThreadEntryTurn,
+  markFromNotification,
   markRequestClosed,
   recordThreadEntryProgress,
   unlinkThreadEntryTurn,
@@ -525,7 +530,10 @@ async function answerNow(
     askKey: ask.key,
     entry,
     followUps: new Map(),
-    isInApp: ask.inApp === true && ask.spoken === undefined,
+    isInApp:
+      ask.inApp === true &&
+      ask.spoken === undefined &&
+      ask.fromNotification !== true,
     isTap: ask.tap === true,
     say,
     words: [wordsOf(ask, entry)],
@@ -862,8 +870,27 @@ export function askLife(
   const known = key === undefined ? undefined : byKey.get(key);
   const stored =
     key === undefined ? undefined : storedAnswerOf(agentService.db, key, ask);
-  if (stored?.kind === "error" && stored.entry === undefined) {
+  // Its key asked other words, or that ask was deleted.
+  const isKeyTaken = stored?.kind === "error" && stored.entry === undefined;
+  if (isKeyTaken && ask.fromNotification !== true) {
     return Promise.resolve(stored);
+  }
+  if (ask.fromNotification === true) {
+    if (
+      isKeyTaken ||
+      ((known === undefined || known.phase === "settled") &&
+        isQuestionClosedTo(agentService.db, key))
+    ) {
+      // Its own code: his phone then drops the tap, never on another error.
+      return Promise.resolve({
+        code: "question_closed",
+        kind: "error",
+        what: QUESTION_CLOSED,
+      });
+    }
+    if (stored?.entry !== undefined) {
+      markFromNotification(agentService.db, stored.entry);
+    }
   }
   if (known) {
     return known.entry === stored?.entry
