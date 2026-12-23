@@ -5,13 +5,13 @@ import { rm, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 
 import { clock, DAY } from "../../core/clock";
-import * as eventLoop from "../../core/event-loop";
 import { writeJson } from "../../core/files";
 import { appendJsonl } from "../../core/jsonl";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { Correction } from "../../records/correction";
 import * as voices from "../../voice-server/voice-server-speakers";
+import * as eventLoop from "../event-loop";
 import * as iconPicks from "../ledger/icon-picks";
 import { editDraftByHand } from "../needs-owner/hand-edit";
 import {

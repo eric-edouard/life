@@ -1,5 +1,4 @@
 import { BoundedCache } from "../../core/cached";
-import { letWaitingRequestsRun } from "../../core/event-loop";
 import { readChangeStamp } from "../../core/file-stamp";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -12,6 +11,7 @@ import { storeFiles } from "../../voice-server/voice-store";
 import { ACCESS_STATUSES } from "../asks/access";
 import { COMPUTER_HANDOFFS } from "../asks/computer-handoff";
 import { deletionsNow } from "../corrections/corrections";
+import { letWaitingRequestsRun } from "../event-loop";
 import { ICON_PICKS } from "../ledger/icon-picks";
 import { INSTRUCTIONS } from "../matters/instructions";
 import { readGateMatters } from "../matters/matter-delivery";

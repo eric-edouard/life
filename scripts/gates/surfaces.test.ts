@@ -88,11 +88,6 @@ const CORE_REASONS: Record<string, { layer: string; reason: string }> = {
     reason:
       "The one reader of capture secrets from the environment: capture sources may not read process.env themselves (capture-no-capture-env), so it stays in core with only the voice server's call left.",
   },
-  "apps/server/src/core/event-loop": {
-    layer: "memory",
-    reason:
-      "The one pause that lets the process's waiting requests run between a long read's steps: about the event loop, not memory, so host readers can use it too.",
-  },
   "apps/server/src/core/html-text": {
     layer: "sources",
     reason: "Pure HTML-to-text helper in core used by mail-mime.",
