@@ -1,14 +1,22 @@
 import { join } from "node:path";
 
 import { clock, DAY, MIN } from "../../core/clock";
-import { readJson } from "../../core/files";
+import { filesIn, readJson } from "../../core/files";
 import { digest } from "../../core/hash";
 import type { CommunicationStyleLine } from "../../records/communication-style";
 import { CommunicationStyle } from "../../records/communication-style";
 import { storedRecordOf } from "../../records/fields";
+import type { Unit } from "../../records/unit";
+import { deletionsNow } from "../corrections/corrections";
+import { isHiddenUntilRedone, shownKeyOf } from "../corrections/deletions";
+import { OWNER } from "../identity/read-truth";
+import { chatRefOf } from "../refs/refs";
 import { COMMUNICATION_STYLES } from "../store/memory-paths";
+import { kindOf } from "../units/sources";
+import { PERSON } from "../units/units";
 import { REBUILD_AFTER } from "./style-samples";
 import type { StyleRef } from "./style-targets";
+import { readCanonicalChatRef } from "./style-targets";
 import { readStyleWants } from "./style-wants";
 
 /** A style's file: a person's by their id, a chat's (`chat:…`) and an address's (`mail:…`) by the digest of their ref. */
@@ -20,9 +28,58 @@ export const communicationStylePath = (ref: StyleRef) =>
         `${ref.startsWith("chat:") ? "chat" : "mail"}-${digest("sha256", ref, 8)}.json`
       );
 
-/** A stored style, or undefined when there is none (or it is in the 6 Nov shape); an unknown shape throws. */
-export const readStyleOf = (ref: StyleRef) =>
-  storedRecordOf(CommunicationStyle, readJson(communicationStylePath(ref)));
+/**
+ * A stored style, or undefined when there is none (or it is in the 6 Nov shape), or when he deleted words it could have
+ * been read from since: its lines quote messages, so it shows again only once made again. An unknown shape throws.
+ */
+export const readStyleOf = (ref: StyleRef) => {
+  const style = storedRecordOf(
+    CommunicationStyle,
+    readJson(communicationStylePath(ref))
+  );
+  return style &&
+    isHiddenUntilRedone(
+      shownKeyOf.communicationStyle(style.page),
+      style.built,
+      deletionsNow()
+    )
+    ? undefined
+    : style;
+};
+
+/**
+ * Whether the style of `page` could have been read from `unit` (its people as they are now, `unitNow`). A mail, or a
+ * chat-day naming no one he knows (his own messages alone don't say to whom), could be any person's: one hidden too
+ * many costs a call, one too few shows words he deleted.
+ */
+export function couldStyleHoldUnit(page: StyleRef, unit: Unit) {
+  const kind = kindOf(unit.source);
+  if (kind === "mail") {
+    return !page.startsWith("chat:");
+  }
+  if (kind !== "chat") {
+    return false;
+  }
+  return page.startsWith("chat:")
+    ? page === readCanonicalChatRef(chatRefOf(unit.source, unit.key))
+    : PERSON.test(page) &&
+        (unit.people.includes(page) ||
+          !unit.people.some((p) => PERSON.test(p) && p !== OWNER));
+}
+
+/** The stored styles' keys (`shownKeyOf`) that `units` could have been read into. */
+export const readStylesHolding = async (units: readonly Unit[]) =>
+  units.length === 0
+    ? []
+    : (await filesIn(COMMUNICATION_STYLES, ".json")).flatMap((f) => {
+        const style = storedRecordOf(
+          CommunicationStyle,
+          readJson(join(COMMUNICATION_STYLES, f))
+        );
+        return style && units.some((u) => couldStyleHoldUnit(style.page, u))
+          ? [shownKeyOf.communicationStyle(style.page)]
+          : [];
+      });
 
 /** A style's digest: what an agent's draft names (`styleDigest`), changed whenever its lines change. */
 export const styleDigestOf = (lines: readonly CommunicationStyleLine[]) =>

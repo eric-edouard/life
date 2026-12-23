@@ -2,7 +2,7 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
-import { clock } from "../core/clock";
+import { clock, daysBefore } from "../core/clock";
 import { filesIn } from "../core/files";
 import { digest } from "../core/hash";
 import { oneAtATimeAcross } from "../core/lock";
@@ -14,6 +14,7 @@ import { sourcesOfMatter } from "../records/matter-event";
 import type { Unit } from "../records/unit";
 import { backendPrefix } from "../todo-list/backend";
 import { openTodoItemsOf } from "../todo-list/todo-items-from-ledger";
+import { readStylesHolding } from "./communication-styles/communication-style-read";
 import { readCorrections } from "./corrections/corrections";
 import type { DeletionLayers, HoldsDeleted } from "./corrections/deletions";
 import {
@@ -47,11 +48,14 @@ import { lifeRefsOf } from "./refs/refs";
 import { reindex } from "./search/index-writer";
 import { locked } from "./store/memory-lock";
 import { SITUATIONS } from "./store/memory-paths";
+import { localDate } from "./time/zone-store";
 import { contiguousDayWindows } from "./time/zone-time";
 import { gather, readVoiceHashes } from "./units/gather";
 import { locate } from "./units/quote-check";
 import { readUnitDays } from "./units/read-units";
+import { kindOf } from "./units/sources";
 import { readTwinsOfDeleted } from "./units/twin-deletions";
+import { unitNow } from "./units/unit-now";
 import { publishUnits } from "./units/unit-writer";
 import { isFrozen } from "./units/units";
 
@@ -209,7 +213,7 @@ export async function collectShownDerived(
 
 /**
  * The derived reads the words of `units` could have been shown: each person's situation plus whatever personal add-on
- * derived reads (`addOnShownDerivedOf`) exist on disk, even if that add-on is currently off. A page or a story can hold
+ * derived reads (`addOnShownDerivedOf`) exist on disk, even if that add-on is currently off, and each communication style. A page or a story can hold
  * words of units no situation lists (`readShownSituations`), so this is who a unit could have reached: hiding one too many costs a redo, hiding one
  * too few shows words he deleted.
  */
@@ -217,16 +221,28 @@ async function readShownDerived(
   units: readonly Unit[],
   addOnShownDerivedOf: ShownDerivedReader
 ) {
-  const [situations, addOnShown] = await Promise.all([
+  const [situations, addOnShown, styles] = await Promise.all([
     collectShownDerived(units, [
       { dir: SITUATIONS, keyOf: (ref) => shownKeyOf.situation(ref) },
     ]),
     addOnShownDerivedOf(units),
+    readStylesHolding(units),
   ]);
-  return [...situations, ...addOnShown].sort((a, b) =>
-    a.id.localeCompare(b.id)
+  return [...[...situations, ...addOnShown].map((s) => s.id), ...styles].sort(
+    (a, b) => a.localeCompare(b)
   );
 }
+
+/** How many later days' records are shown a day's own (`dayRecords`, `earlier`), so may repeat its words. */
+const RECORDS_AFTER = 3;
+
+/** The records of `days`, and of the days after each that were shown it. */
+const dayRecordKeysOf = (days: readonly string[]) =>
+  days.flatMap((day) =>
+    Array.from({ length: RECORDS_AFTER + 1 }, (_, n) =>
+      shownKeyOf.dayRecord(daysBefore(day, -n))
+    )
+  );
 
 /** The hash each of these voice units would have once its day is read again after this deletion (`readVoiceHashes`); none for one no longer built. */
 async function readHashesAfter(
@@ -313,7 +329,7 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
     [...asked].filter(
       (r) =>
         !r.startsWith("unit_") ||
-        units.some((u) => u.id === r && u.source === "voice")
+        units.some((u) => u.id === r && kindOf(u.source) === "voice")
     )
   );
   const twinRefs = twins.map((t) => t.ref);
@@ -341,7 +357,7 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
   // The voice units holding a turn he named or its copy, not those he named whole.
   const holding = units.filter(
     (u) =>
-      u.source === "voice" &&
+      kindOf(u.source) === "voice" &&
       !asked.has(u.id) &&
       (twinUnits.has(u.id) || isNamedIn(u))
   );
@@ -366,7 +382,8 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
     sourceRefs: [...asked, ...twinRefs],
     unitIds: units.map((u) => u.id),
   });
-  const matters = readUnmergedMatters().map((m) => {
+  const unmerged = readUnmergedMatters();
+  const matters = unmerged.map((m) => {
     const sources = sourcesOfMatter(m);
     const refs = [
       ...m.steps.flatMap((s) => (s.refs[0] ? [s.refs[0].ref] : [s.id])),
@@ -421,21 +438,35 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
       reaches.facts.includes(o.id) ? [o.unit] : []
     ),
   ]);
-  const shown = await readShownDerived(
-    units.filter((u) => told.has(u.id)),
-    host.addOnShownDerivedOf
-  );
+  // A stored unit names its people as its source does: who they are is read now, or no one's page would match.
+  const { refOf } = await readPeople();
+  const toldUnits = units
+    .filter((u) => told.has(u.id))
+    .map((u) => unitNow(u, refOf));
+  const shown = await readShownDerived(toldUnits, host.addOnShownDerivedOf);
+  const episodes = readEpisodeLinesForUnits({ unitIds: [...told] });
+  const reachedMatters = new Set([...reaches.matters, ...asked]);
+  const recordDays = [
+    ...days,
+    ...episodes.map((m) => m.day),
+    ...unmerged.flatMap((m) =>
+      reachedMatters.has(m.id)
+        ? [...sourcesOfMatter(m), ...m.steps.flatMap((s) => s.refs)].map(
+            (ref) => localDate(ref.at)
+          )
+        : []
+    ),
+  ];
   const reachedRefs = new Set(
     reached.map(refKeyOf).concat(reaches.units, reaches.facts)
   );
   reaches.shown = [
     ...new Set([
-      ...shown.map((s) => s.id),
+      ...shown,
+      ...dayRecordKeysOf([...new Set(recordDays)]),
       // His own page is shown everything; an episode's words are told from all its units at once.
       ...(told.size > 0 ? [shownKeyOf.situation(OWNER)] : []),
-      ...readEpisodeLinesForUnits({ unitIds: [...told] }).map((m) =>
-        shownKeyOf.episode(m.id)
-      ),
+      ...episodes.map((m) => shownKeyOf.episode(m.id)),
       ...reaches.shown,
     ]),
   ];
