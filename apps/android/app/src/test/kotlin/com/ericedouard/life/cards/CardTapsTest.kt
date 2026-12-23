@@ -34,10 +34,12 @@ class CardTapsTest {
     private val open = ask("dec_1", options = options)
 
     private var isLocked = false
+    /** What happens while the phone is waited for. */
+    private var onPause: () -> Unit = {}
 
     private fun CoroutineScope.taps(call: ScriptedCall = this@CardTapsTest.call, read: suspend () -> ThreadPage) = CardTaps(
         Answers(call, MemoryRecords(), { pairing }, this, { OwnerCheck.Outcome.NotPassed("Not asked here") }, { HostUnlock.Outcome.Cancelled }, now = { t0 }, pause = {}),
-        { pairing }, read, shade, { clock24 }, { isLocked },
+        { pairing }, read, shade, { clock24 }, { isLocked }, { onPause() },
     )
 
     /** A drafted message, its card at `version`. */
@@ -96,6 +98,15 @@ class CardTapsTest {
         assertTrue(call.requests.isEmpty())
         said(open, tap("later"))
         assertEquals(listOf(AnswerRequest.later("dec_1")), call.requests)
+    }
+
+    @Test fun `a tap on the lock screen goes once his PIN opens the phone, once, and nothing is read before`() {
+        isLocked = true
+        var waits = 0
+        onPause = { if (++waits == 5) isLocked = false }
+        runBlocking { taps { assertEquals(false, isLocked); page(open) }.answer(tap("option:yes")) }
+        assertEquals("Done", shade.said.last().word)
+        assertEquals(listOf(AnswerRequest("dec_1", listOf("yes"), "v1")), call.requests)
     }
 
     @Test fun `his words stand in the shade while they are on their way`() {

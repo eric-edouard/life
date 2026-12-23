@@ -73,12 +73,13 @@ class SystemCardNotices(private val context: Context, private val pairing: () ->
         if (version == null || !shown.tag.startsWith(CARD)) null else shown.tag.removePrefix(CARD) to version
     }.toMap()
 
-    override fun remove(ref: String) {
-        val shown = active()
-        val stack = shown.firstOrNull { it.tag == CARD + ref }?.notification?.group
-        manager.cancel(CARD + ref, 0)
-        manager.cancel(ALERT + ref, 0)
-        if (stack != null && shown.none { it.tag.startsWith(CARD) && it.tag != CARD + ref && it.notification.group == stack }) manager.cancel(stack, 0)
+    override fun remove(refs: Set<String>) {
+        val (gone, left) = active().filter { it.tag.startsWith(CARD) }.partition { it.tag.removePrefix(CARD) in refs }
+        for (ref in refs) {
+            manager.cancel(CARD + ref, 0)
+            manager.cancel(ALERT + ref, 0)
+        }
+        (gone.map { it.notification.group }.toSet() - left.map { it.notification.group }.toSet()).forEach { manager.cancel(it, 0) }
     }
 
     override fun clear() = active().forEach { manager.cancel(it.tag, 0) }

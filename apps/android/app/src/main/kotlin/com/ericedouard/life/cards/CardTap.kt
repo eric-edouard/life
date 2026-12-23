@@ -9,10 +9,23 @@ import com.ericedouard.life.answers.notificationOutcome
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.ThreadPage
 import com.ericedouard.life.pendant.attempt
+import kotlinx.coroutines.delay
 
 /** A button tapped on a card's notification: under which pairing it was made, and the version of the card it showed. */
 data class CardTap(val pairingId: String, val ref: String, val version: String, val action: String) {
     companion object
+}
+
+/**
+ * Whether the phone is unlocked, or is so within three seconds: a button tapped on the lock screen reaches the app as his PIN
+ * is taken, before Android's lock is gone.
+ */
+internal suspend fun isUnlockedSoon(isLocked: () -> Boolean, pause: suspend (Long) -> Unit = { delay(it) }): Boolean {
+    repeat(30) {
+        if (!isLocked()) return true
+        pause(100)
+    }
+    return !isLocked()
 }
 
 /**
@@ -26,6 +39,7 @@ class CardTaps(
     private val notices: CardNotices,
     private val clock: () -> HisClock,
     private val isLocked: () -> Boolean,
+    private val pause: suspend (Long) -> Unit = { delay(it) },
 ) {
     /** Cards whose tap is under way: a second one does nothing. */
     private val busy = mutableSetOf<String>()
@@ -49,7 +63,7 @@ class CardTaps(
     private suspend fun outcome(tap: CardTap, typed: String?, notDone: String, his: String): SaidOutcome {
         fun not(why: String) = SaidOutcome(notDone, why + his)
         // Android's own shade asks for the unlocked phone; an app he lets read his notifications can press their buttons without it.
-        if (tap.action != CardNotification.LATER && isLocked()) return not("Unlock your phone, then open Life to answer it.")
+        if (tap.action != CardNotification.LATER && !isUnlockedSoon(isLocked, pause)) return not("Unlock your phone, then open Life to answer it.")
         val page = attempt { read() }.getOrElse {
             return not("${(it as? LifeError)?.reason ?: "Your computer isn’t answering."} Open Life to try again.")
         }
