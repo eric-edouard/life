@@ -127,6 +127,22 @@ struct PersonNowTests {
         #expect(empty.showing(first) == nil)
     }
 
+    @Test func theTopHoldsTheFirstWordsOfHisNoteAndTheRestStandsBelow() {
+        func party(_ line: String?) -> Party {
+            Party(ref: "person:test-ana", name: "Test Ana", kind: .person, line: line, picture: nil)
+        }
+        for note in [
+            "aunt; lives in Porto; does not speak to Ben", "aunt, lives in Porto", "aunt (mother's side)",
+            "aunt — confirm", "aunt—confirm", "aunt - divorced", "aunt – divorced", "aunt. Was ill in 2024",
+            "aunt: owes you money", "aunt [private]", "aunt/godmother", "aunt\nowes you money",
+        ] {
+            #expect(party(note).shortLine == "aunt" && party(note).lineBelow == note)
+        }
+        #expect(party("co-founder").shortLine == "co-founder")
+        #expect(party("teak supplier").shortLine == "teak supplier" && party("teak supplier").lineBelow == nil)
+        #expect(party(nil).shortLine == nil && party(nil).lineBelow == nil)
+    }
+
     @Test func theFactsLineSaysWhatIsKnownAndTheDetailsDontRepeatIt() throws {
         let ana = try now(
             #","details":[{"from":"truth","kind":"birthday","text":"1992-03-14","next":{"age":35,"day":"2027-03-14","left":81}},{"from":"contacts","kind":"home","text":"7 rue Basse, France"},{"from":"contacts","kind":"home","text":"12 rue Neuve, 44000 Nantes, France (Home)","city":"Nantes"},{"from":"contacts","kind":"work","text":"Baker"}],"exchangeCounts":{"firstAt":"2019-04-02T08:00:00.000Z","daysByYear":[]}"#

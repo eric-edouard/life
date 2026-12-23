@@ -232,7 +232,14 @@ public struct VoiceNoteWords: Decodable, Sendable, Equatable {
     public let words: [[Int64]]
 }
 
-/// `adapt_message_to_chat_language`'s answer: his words in the chat's language, as he writes there.
+/// `adapt_message_to_chat_language`'s answer: his words in the chat's language, as he writes there, what
+/// they say back in his, and what a reader would take otherwise.
 public struct TranslatedText: Decodable, Sendable, Equatable {
     public let text: String
+    public let back: String
+    public let differs: String?
+
+    public init(text: String, back: String, differs: String? = nil) {
+        (self.text, self.back, self.differs) = (text, back, differs)
+    }
 }

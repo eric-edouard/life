@@ -3,15 +3,17 @@ import LifeThreadState
 import LifeWire
 import LifeUI
 import SwiftUI
-import Translation
 
 /// A chat page's field (§10.5): his words for this chat, kept in its `ComposerStore` slot (they survive tabs, chats,
-/// sheets and the page being popped), in one row: a merged page's network, the words, the microphone, and the sparkle
-/// that gives its place to Send once he writes. Over it only the translation of what goes. Its Send asks a typed card
-/// through `MessagingStore.answerSend` and nothing else: never Life's thread. His typing shows in the chat only while his
+/// sheets and the page being popped), in one row: the +, the words, the microphone, and the sparkle
+/// that gives its place to Send once he writes (on a merged page Send wears the app it goes through). In a chat in a language he doesn't write, Send first opens `review`, his
+/// words and their translation over the page. Its Send asks a typed card through `MessagingStore.answerSend` and nothing
+/// else: never Life's thread. His typing shows in the chat only while his
 /// switch for the network and the chat both take it.
 struct ChatComposer: View {
     let target: ChatPageTarget
+    /// The translation of what he is about to send, over the page (`ChatPage`).
+    @Binding var review: TranslationReview?
     @Environment(LifeStore.self) private var life
     @Environment(ThreadRequests.self) private var cards
     @Environment(MessagingStore.self) private var messaging
@@ -27,15 +29,8 @@ struct ChatComposer: View {
     @State private var begunIn: ChatRef?
     /// The chat his last Send went to: words given back to an empty field go there again.
     @State private var sentInto: ChatRef?
-    @State private var translationFailure: String?
-    /// The languages a failed translation lacks, for its Download; the system's own prompt asks him.
-    @State private var missing: (from: Locale.Language, to: Locale.Language)?
-    @State private var download: TranslationSession.Configuration?
-    /// He turned "Write in … → …" off (or picked Send as typed): his words go as he typed them.
+    /// He turned the translation off: his words go as he typed them.
     @State private var sendsAsTyped = false
-    /// The phone couldn't translate his words: Send takes them as typed meanwhile.
-    @State private var isTranslationLacking = false
-    private var isBetterWording: Bool { composers.rewording.contains(target) }
 
     private var page: ChatPageStore { messaging.page(target) }
     private var sends: ChatSends { messaging.sends(target) }
@@ -46,7 +41,7 @@ struct ChatComposer: View {
     /// The draft whose message he rewrites here; nil while he only says what to change.
     private var handEdit: DraftEdit? { draftEdit.flatMap { $0.isByHand ? $0 : nil } }
 
-    /// The chat a new send goes into: the page's own, or on a merged page the network shown in the field.
+    /// The chat a new send goes into: the page's own, or on a merged page the network shown on Send.
     private var into: ChatRef? {
         if let handEdit {
             let channel = page.draftCard(handEdit.ref)?.draft?.channel
@@ -67,9 +62,6 @@ struct ChatComposer: View {
 
     private var isTranslated: Bool { ChatLanguage.isTranslated(language, owner: owner?.languages) }
 
-    /// Whether what goes is translated now: a translated chat, his switch on, and not an edit he hasn't changed yet.
-    private var translates: Bool { isTranslated && !sendsAsTyped && !isEditUnchanged }
-
     /// Editing one of his messages, its words as they were: nothing to translate until he changes them.
     private var isEditUnchanged: Bool {
         guard handEdit == nil, case .editMessage(let id, _)? = slot.target else { return false }
@@ -79,89 +71,80 @@ struct ChatComposer: View {
     /// Every message whose words he may have changed: the draft's he edits, else his own.
     private var bubbles: [ComposerBubble] { handEdit == nil ? slot.bubbles : cards.draftEditBubbles(in: target) }
 
-    /// Where the ones that show over the field are in `bubbles`: the message he edits, else each with words.
-    private var translatedOver: [Int] {
-        bubbles.indices.filter { (handEdit == nil || $0 == handEdit?.bubble) && !bubbles[$0].words.isEmpty }
+    /// The messages whose words go translated: a translated chat, its switch on, and words not already in its language.
+    private var translated: [Int] {
+        guard isTranslated, !sendsAsTyped, !isEditUnchanged, let language else { return [] }
+        return bubbles.indices.filter { i in
+            let bubble = bubbles[i]
+            if bubble.translatedFrom == bubble.words { return bubble.translated != bubble.words }
+            return !ChatLanguage.isWritten(bubble.words, in: language)
+        }
     }
-
-    /// The words are already in the chat's language: nothing to translate, so no row and they go as he wrote them.
-    /// The one check both use, so they never disagree.
-    private func isInChatLanguage(_ bubble: ComposerBubble) -> Bool {
-        guard let language else { return false }
-        if bubble.translatedFrom == bubble.words { return bubble.translated == bubble.words && !bubble.isReworded }
-        return ChatLanguage.detect(bubble.words).map { ChatLanguage.isSame($0, language) } == true
-    }
-    private var isAllInChatLanguage: Bool {
-        let written = bubbles.filter { !$0.words.isEmpty }
-        return !written.isEmpty && written.allSatisfy(isInChatLanguage)
-    }
-    /// What goes now is a translation of his words.
-    private var goesTranslated: Bool { translates && !isTranslationLacking && !isAllInChatLanguage }
+    /// What goes now is a translation of his words: he reads it over first.
+    private var goesTranslated: Bool { !translated.isEmpty }
 
     private var canSend: Bool { into.map { messaging.canSend(in: target, through: $0.source) } ?? false }
     private var draftRevision: String {
         page.drafts.map { "\($0.requestForOwner):\($0.cardVersion)" }.joined(separator: ",")
     }
-    private var isDraftEditReady: Bool {
+    /// Whether what he changed in the draft can be saved, as it is or, for his Done, once he read its translation.
+    private func isDraftEditReady(reviewed: Bool) -> Bool {
         guard let submission = cards.captureDraftEditSubmission(in: target) else { return false }
         // Nothing to save: Done only closes it.
         if submission.edit.isByHand, submission.changed.isEmpty { return true }
-        return !life.isOutOfReach && submission.isComplete && !sends.answeringDrafts.contains(submission.edit.ref)
+        let isComplete =
+            reviewed ? submission.isComplete : submission.words.allSatisfy { $0.contains { !$0.isWhitespace } }
+        return !life.isOutOfReach && isComplete && !sends.answeringDrafts.contains(submission.edit.ref)
     }
 
     var body: some View {
-        VStack(spacing: Metrics.Spacing.s) {
-            if showsTranslation {
-                translation.appears(AnyTransition(GlassTravel(edge: .bottom)))
+        field
+            .padding(.horizontal, Metrics.Spacing.l)
+            .padding(.vertical, Metrics.Spacing.s)
+            .onChange(of: [handEdit?.ref ?? "", goesTranslated ? "translated" : ""], initial: true) {
+                cards.setDraftEditTranslated(goesTranslated, in: target)
             }
-            field
-        }
-        .padding(.horizontal, Metrics.Spacing.l)
-        .padding(.vertical, Metrics.Spacing.s)
-        .motion(Motion.standard, value: showsTranslation)
-        .task(id: translationKey) { await translate() }
-        .onChange(of: [handEdit?.ref ?? "", goesTranslated ? "translated" : ""], initial: true) {
-            cards.setDraftEditTranslated(goesTranslated, in: target)
-        }
-        .downloadsTranslation(download) {
-            // Asked; the words translate again, downloaded or not.
-            download = nil
-            await translate()
-        }
-        .onAppear {
-            sends.giveBack = { [composers, target, via = $via, sentInto = $sentInto] back in
-                if composers[target].isEmpty, let sent = sentInto.wrappedValue { via.wrappedValue = sent }
-                composers[target].giveBack(back, file: AskAttachment.init(returned:))
+            // Each translation shows as it lands.
+            .onChange(of: bubbles) { _, bubbles in
+                guard let shown = review?.indices else { return }
+                if shown.allSatisfy(bubbles.indices.contains) { review?.bubbles = shown.map { bubbles[$0] } }
             }
-            if typing == nil {
-                let typing = ComposerTyping { reportTyping($0) }
-                typing.isAllowed = isTypingShown
-                self.typing = typing
+            .onAppear {
+                sends.giveBack = { [composers, target, via = $via, sentInto = $sentInto] back in
+                    if composers[target].isEmpty, let sent = sentInto.wrappedValue { via.wrappedValue = sent }
+                    composers[target].giveBack(back, file: AskAttachment.init(returned:))
+                }
+                if typing == nil {
+                    let typing = ComposerTyping { reportTyping($0) }
+                    typing.isAllowed = isTypingShown
+                    self.typing = typing
+                }
             }
-        }
-        .onChange(of: isTypingShown, initial: true) { _, isShown in typing?.isAllowed = isShown }
-        // Nothing waits on reach: held Sends go back to the field, never asked later on their own.
-        .onChange(of: canSend) { _, can in if !can { sends.stopHolding() } }
-        .onChange(of: scenePhase) { _, phase in if phase == .background { typing?.stop() } }
-        .onChange(of: slot.isEmpty, initial: true) { _, isEmpty in begunIn = isEmpty ? nil : into }
-        .onChange(of: draftEdit) { old, edit in
-            sends.clearRefusal()
-            if edit != nil {
-                isFocused = true
-                // One Life did not take opens again: on the draft as it is now.
+            .onChange(of: isTypingShown, initial: true) { _, isShown in typing?.isAllowed = isShown }
+            // Nothing waits on reach: held Sends go back to the field, never asked later on their own.
+            .onChange(of: canSend) { _, can in if !can { sends.stopHolding() } }
+            .onChange(of: scenePhase) { _, phase in if phase == .background { typing?.stop() } }
+            .onChange(of: slot.isEmpty, initial: true) { _, isEmpty in begunIn = isEmpty ? nil : into }
+            // He picked Reply or Edit: the keyboard comes with it.
+            .onChange(of: slot.target) { _, target in if target != nil { isFocused = true } }
+            .onChange(of: draftEdit) { old, edit in
+                sends.clearRefusal()
+                if edit != nil {
+                    isFocused = true
+                    // One Life did not take opens again: on the draft as it is now.
+                    followDraft()
+                } else if old != nil {
+                    isFocused = false
+                }
+            }
+            .onChange(of: draftRevision) {
+                sends.redrafted(page.drafts)
                 followDraft()
-            } else if old != nil {
-                isFocused = false
             }
-        }
-        .onChange(of: draftRevision) {
-            sends.redrafted(page.drafts)
-            followDraft()
-        }
-        .onDisappear {
-            typing?.stop()
-            sends.stopHolding()
-        }
+            .onDisappear {
+                typing?.stop()
+                sends.stopHolding()
+            }
     }
 
     /// His edit stands while its card is on the page in the words he opened: on a new version of them (his last Done) it
@@ -259,54 +242,20 @@ struct ChatComposer: View {
 
     private var reply: DraftReply { DraftReply(life: life, target: target) }
 
-    /// Send's place while he has nothing here: a draft from Life. With one open, its own row has the sparkle.
+    /// Send's place while he has nothing here: a draft from Life. With one open, its own row has the sparkle. Once he has
+    /// something Send stands there, ready or not, so he can always pick another app on it.
     private var sparkle: ComposerSparkle {
         let hasDraft = !reply.openDrafts.isEmpty
         let canDraft = reply.chat != nil && !reply.isDrafting && !hasDraft && !life.isOutOfReach
         return ComposerSparkle(
             label: DraftReplyAsk.words, isShown: draftEdit == nil && slot.isEmpty && !hasDraft,
-            holdsSlot: !hasDraft || draftEdit != nil, act: canDraft ? { reply.start() } : nil)
+            holdsSlot: !hasDraft || draftEdit != nil || !slot.isEmpty, act: canDraft ? { reply.start() } : nil)
     }
 
     /// "Shorter", "Warmer": the change he would have written, sent at once.
     private func quickEdit(_ label: String) {
         guard let open = cards.captureDraftEditSubmission(in: target), !open.edit.isByHand else { return }
         changeDraft(DraftEditSubmission(session: open.session, edit: open.edit, words: [label]), isQuick: true)
-    }
-
-    private var showsTranslation: Bool {
-        isTranslated && (draftEdit == nil || handEdit != nil) && !isEditUnchanged
-            && translatedOver.contains { !isInChatLanguage(bubbles[$0]) }
-    }
-
-    /// In the composer's glass, tinted with the page so what scrolls under it never shows through as a blob.
-    private var translation: some View {
-        TranslationRow(
-            from: languageName(hisLanguage), to: languageName(language),
-            isOn: Binding(get: { !sendsAsTyped }, set: { sendsAsTyped = !$0 }),
-            going: Binding(
-                get: { translatedOver.compactMap { bubbles[$0].translated } },
-                set: { edited in rewordBubbles(edited) }),
-            backTranslations: translatedOver.map { bubbles[$0].isReworded ? bubbles[$0].backTranslation : nil },
-            isTranslating: translatedOver.contains { bubbles[$0].translatedFrom != bubbles[$0].words },
-            isUnavailable: isTranslationLacking,
-            failure: translationFailure,
-            fixes: isTranslationLacking ? translationFixes : [], look: .of(into?.source),
-            canBetterWord: !life.isOutOfReach, isBetterWordingBusy: isBetterWording, betterWording: betterWording
-        )
-        .glassEffect(.bar, in: .rect(cornerRadius: Metrics.Radius.sheet))
-        .glassEffectTransition(.materialize)
-    }
-
-    /// A failed translation is never a dead end: Send takes his words as typed, and the language can download.
-    private var translationFixes: [(String, () -> Void)] {
-        guard let missing else { return [] }
-        return [
-            (
-                "Download \(languageName(missing.to.languageCode?.identifier))",
-                { download = .init(source: missing.from, target: missing.to) }
-            )
-        ]
     }
 
     /// The network his next message goes on, only where he has a choice; a reply or an edit goes where its message is.
@@ -343,9 +292,9 @@ struct ChatComposer: View {
             cancelDraftEdit: cancelDraftEdit,
             messageTarget: messageTarget, cancelMessageTarget: cancelMessageTarget,
             isSendReady: draftEdit != nil
-                ? isDraftEditReady
-                : (canSend && card.map { $0.editedMessage != nil || $0.seenUpTo != nil } == true),
-            network: network, sparkle: sparkle,
+                ? isDraftEditReady(reviewed: false)
+                : (canSend && card(isTranslated: false).map { $0.editedMessage != nil || $0.seenUpTo != nil } == true),
+            network: network, sparkle: sparkle, translation: translation, reviewsFirst: goesTranslated,
             pickQuickEdit: quickEdit
         )
         .accessibilityIdentifier(AID.chatComposer)
@@ -363,7 +312,7 @@ struct ChatComposer: View {
         guard let left = cards.captureDraftEditSubmission(in: target), let first = left.changed.first else {
             return
         }
-        if isDraftEditReady {
+        if isDraftEditReady(reviewed: true) {
             life.saveDraftEdit(left, in: target)
         } else {
             Motion.animate(Motion.standard) { cards.editDraftBubble(first, in: target) }
@@ -421,12 +370,12 @@ struct ChatComposer: View {
             })
     }
 
-    /// What Send would ask now; nil while it may not go (nothing, a file still uploading, a bubble translating).
-    private var card: OwnerComposedMessage? {
+    /// What Send would ask now; nil while it may not go (nothing, a file still uploading, a message not translated yet).
+    private func card(isTranslated: Bool) -> OwnerComposedMessage? {
         let files = slot.attachments.compactMap(\.sent)
         guard let into, files.count == slot.attachments.count else { return nil }
         return slot.ownerComposedMessage(
-            into: into, isTranslated: goesTranslated, files: files,
+            into: into, isTranslated: isTranslated, files: files,
             newest: page.newest(in: into))
     }
 
@@ -434,11 +383,18 @@ struct ChatComposer: View {
 
     private func send() {
         typing?.stop()
+        goesTranslated ? openReview() : go()
+    }
+
+    /// What he wrote goes, or is saved to his draft: as he typed it, or as its review showed it.
+    private func go(isTranslated: Bool = false) {
         if let submission = cards.captureDraftEditSubmission(in: target) {
             submission.edit.isByHand ? life.saveDraftEdit(submission, in: target) : changeDraft(submission)
             return
         }
-        guard let card, card.editedMessage != nil || card.seenUpTo != nil else { return }
+        guard let card = card(isTranslated: isTranslated), card.editedMessage != nil || card.seenUpTo != nil else {
+            return
+        }
         sentInto = into
         composers[target].clear()
         Task { await sends.send(card) }
@@ -474,10 +430,11 @@ struct ChatComposer: View {
 
     // MARK: Translation
 
-    /// What the translation follows: each bubble's words, and each reworded one awaiting what it says back.
-    private var translationKey: [String] {
-        guard translates else { return [] }
-        return [language ?? ""] + bubbles.map { "\($0.words)|\($0.isReworded && $0.backTranslation == nil)" }
+    /// The switch in the field, wherever he writes in a chat whose language he doesn't.
+    private var translation: ComposerTranslation? {
+        guard isTranslated, draftEdit == nil || handEdit != nil else { return nil }
+        return ComposerTranslation(
+            language: languageName(language), isOn: Binding(get: { !sendsAsTyped }, set: { sendsAsTyped = !$0 }))
     }
 
     /// Where the words to translate are, when they are a draft's.
@@ -488,51 +445,61 @@ struct ChatComposer: View {
             write: { [cards, target] in cards.setDraftEditBubble($0, $1, in: target) })
     }
 
-    /// Each bubble whose words changed, into the chat's language on the phone; each reworded one, back into his.
-    /// Words he already wrote in the chat's language go as typed, never asked of Translation.
-    private func translate() async {
-        guard translates, let language else { return }
-        (translationFailure, missing, isTranslationLacking) = (nil, nil, false)
-        let issue = await composers.translate(
-            in: target, of: editedWords, into: language, his: hisLanguage ?? "en"
-        ) {
-            text, from, to in
-            try await OnDeviceTranslation.translate(
-                text, from: Locale.Language(identifier: from), to: Locale.Language(identifier: to))
+    /// Over the page: his words, what goes, and what it says back; it goes on his yes there.
+    private func openReview() {
+        let indices = translated
+        isFocused = false
+        Motion.animate(Motion.standard) {
+            review = TranslationReview(
+                his: languageName(hisLanguage), theirs: languageName(language), look: .of(into?.source),
+                isDraft: handEdit != nil, indices: indices, bubbles: indices.map { bubbles[$0] },
+                count: bubbles.count,
+                confirm: { confirmReview() },
+                retry: { translate() },
+                edit: {
+                    closeReview()
+                    isFocused = true
+                })
         }
-        guard !Task.isCancelled else { return }
-        if case .missing(let from, let to) = issue {
-            missing = (Locale.Language(identifier: from), Locale.Language(identifier: to))
-            translationFailure = "\(languageName(to)) isn’t downloaded on this iPhone. Send goes as you typed it."
-            isTranslationLacking = true
-        } else {
-            missing = nil
-        }
+        translate()
     }
 
-    /// He changed what goes: kept exactly, and said back in his language before it may go.
-    private func rewordBubbles(_ edited: [String]) {
-        for (i, words) in zip(translatedOver.filter { bubbles[$0].translated != nil }, edited)
-        where bubbles[i].translated != words {
-            var bubble = bubbles[i]
-            (bubble.translated, bubble.isReworded, bubble.backTranslation) = (words, true, nil)
-            if handEdit != nil {
-                cards.setDraftEditBubble(i, bubble, in: target)
-            } else {
-                composers[target].bubbles[i] = bubble
-            }
-        }
+    /// Only what the review shows goes. Something moved behind it (a Send given back, the draft gone): he is back at the
+    /// field, and nothing went.
+    private func confirmReview() {
+        guard let shown = review else { return }
+        let isAsShown =
+            !sendsAsTyped && shown.isDraft == (handEdit != nil) && shown.stands(over: bubbles)
+        closeReview()
+        if isAsShown { go(isTranslated: true) }
     }
 
-    /// "Better wording": each bubble from his provider, as he writes in this chat.
-    private func betterWording() {
+    private func closeReview() { Motion.animate(Motion.standard) { review = nil } }
+
+    /// Life's model writes each message as he writes in this chat. When it can't, the phone's own translation stands in
+    /// and says so; with neither, the review says why.
+    private func translate() {
         guard let into, let language else { return }
-        if !isTranslationLacking { translationFailure = nil }
+        review?.failure = nil
+        let his = hisLanguage ?? "en"
         Task {
-            let error = await composers.betterWording(in: target, of: editedWords, only: handEdit?.bubble) { words in
-                await messaging.betterWording(words, into: language, in: into)
+            let error = await composers.translate(in: target, of: editedWords, into: language) { words in
+                let answer = await messaging.translate(words, into: language, in: into)
+                guard case .failure = answer else { return answer }
+                let from = Locale.Language(identifier: ChatLanguage.detect(words) ?? his)
+                let theirs = Locale.Language(identifier: language)
+                do {
+                    let text = try await OnDeviceTranslation.translate(words, from: from, to: theirs)
+                    let back = try await OnDeviceTranslation.translate(
+                        text, from: theirs, to: Locale.Language(identifier: his))
+                    return .success(
+                        TranslatedText(
+                            text: text, back: back, differs: "Your iPhone translated this one, so check it."))
+                } catch {
+                    return answer
+                }
             }
-            if let error { translationFailure = "No better wording: \(error.reason)" }
+            if let error { review?.failure = error.reason }
         }
     }
 

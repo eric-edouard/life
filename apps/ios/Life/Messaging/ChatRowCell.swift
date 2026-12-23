@@ -157,7 +157,8 @@ struct ChatRowCell: View {
     }
 
     private var previewMark: Glyph.Mark? {
-        switch row.last.kind {
+        guard row.reaction == nil else { return nil }
+        return switch row.last.kind {
         case .photo, .gif: .photo
         case .video: .camera
         case .voice: .wave

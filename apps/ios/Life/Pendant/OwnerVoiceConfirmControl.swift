@@ -94,7 +94,7 @@ struct OwnerVoiceConfirmControl: View {
                     showsSpeed: false,
                     transcriptFont: .clipTranscript,
                     wordRowSpacing: 6,
-                    unlitStyle: AnyShapeStyle(colorScheme == .dark ? Palette.fg.opacity(0.66) : Palette.muted)
+                    unlitStyle: colorScheme == .dark ? Palette.fg.opacity(0.66) : Palette.muted
                 )
                 .id(candidate.id)
                 .task(id: candidate.id) {

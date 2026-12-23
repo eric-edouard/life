@@ -1,0 +1,28 @@
+{
+  "name": "A chat where long messages arrive: on a cold start, while the chat is closed, and under his eyes",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/opening/chat-quote.json",
+        "fetch": "wire/life/read_people_and_organizations_now.json",
+        "read_chat_list": "e2e/chat_short_list.json",
+        "read_messaging_chat_page": "e2e/chat_short_page.json"
+      }
+    },
+    {
+      "reads": {
+        "read_chat_list": "e2e/chat_long_list.json",
+        "read_messaging_chat_page": "e2e/chat_long_page.json"
+      },
+      "poll": "wire/life/events_poll_chat_changed_reread.json"
+    }
+  ],
+  "answers": [],
+  "items": [],
+  "slow": {
+    "read_messaging_chat_page": 3
+  }
+}

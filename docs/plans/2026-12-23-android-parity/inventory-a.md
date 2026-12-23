@@ -129,7 +129,7 @@ In the same change, stop reading `pending`, "may have gone" and a stopped run as
 | A083 | A cited recording plays above its words | `L/Playback/RecordingPlayer`, `L/Playback/ConversationPlayer`, `L/Playback/ClipAudio` | GET /turns/clip, /conversations/{id}, /transcripts/{id}/audio | missing | Media3 ExoPlayer | Needs more of the voice API than Android generates today |
 | A084 | A web link shows as a card with its site's name, else opens the browser | `L/Items/LinkCard`, `W/Models/LinkHost` | – | missing | Custom Tabs | – |
 | A085 | Block, list of cards and matters | `L/Thread/BlockView`, `L/Items/CardList` | ask_life; *ask_blocks* | missing: shows the fence as text | Column | – |
-| A086 | Block, faces; a tap opens the profile | `L/Items/PicturesBlock` | ask_life; *ask_blocks* | missing | FlowRow | – |
+| A086 | Block, faces; a tap opens the profile. Also a made picture (`life:file:file_…`) as a large photo, tap for full screen | `L/Items/PicturesBlock` | ask_life; *ask_blocks* | missing | FlowRow | – |
 | A089 | Block, phrase: said aloud in its language, or shown full screen to someone with the controls hidden | `L/Blocks/PhraseBlock` | –; *ask_blocks* | missing | TextToSpeech; full-screen dialog | – |
 | A090 | Block, place: opens in the maps apps on the phone | `L/Blocks/PlaceBlock`, `L/Thread/PlaceAnswer` | –; *ask_blocks* | missing | `geo:` intent; the system asks which app | Block names Apple and Google Maps on the phone side only |
 | A091 | Block, question: tap an answer; only the latest answer's stay live | `L/Blocks/QuestionBlock` | ask_life (`tap`); *ask_blocks* | missing | Buttons | – |

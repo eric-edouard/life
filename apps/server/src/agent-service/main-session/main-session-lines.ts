@@ -1,3 +1,8 @@
+import {
+  isAskFileId,
+  keptPictureTypeOf,
+  readKeptPictureSize,
+} from "../../agent-service-reads/ask-files";
 import { reminderById } from "../../agent-service-reads/reminder-reads";
 import { readThreadVisual } from "../../agent-service-reads/thread-reads";
 import { log } from "../../core/log";
@@ -18,11 +23,13 @@ import {
   blockSplitter,
   parseBlock,
   questionWordsOf,
+  unsizedRefOf,
   visualOf,
 } from "../../wire/answer-blocks";
 import type { MainSessionLine } from "../../wire/main-session-wire";
 import type { Update } from "../runtimes/contract";
 import type { AgentService } from "../store/agent-service-writes";
+import { holdThreadEntryRefs } from "../store/thread-writes";
 
 // What a main session's turn shows his phone beside its words (`main-session.ts`): a step for each tool call, written by
 // code from the tool and its arguments, and each block once it passed its checks.
@@ -107,6 +114,17 @@ const visualWithoutRefsOf = (
   return { ...body, refs: kept };
 };
 
+/**
+ * A `pictures` ref as his phone gets it: a made picture's with its true size after it (`#1536x1024`), whatever was
+ * written there, so its room in the thread is final before its bytes come.
+ */
+async function readSizedRef(written: string) {
+  const ref = unsizedRefOf(written);
+  const id = ref.slice("life:file:".length);
+  const size = isAskFileId(id) ? await readKeptPictureSize(id) : undefined;
+  return size ? `${ref}#${size.width}x${size.height}` : ref;
+}
+
 async function readBlockCheck(
   db: AgentService["db"],
   f: FencedBlock,
@@ -142,6 +160,15 @@ async function readBlockCheck(
       return false;
     }
     const ref = parseRef(r);
+    // A made picture is a kept file, not a record of the memory: it opens while its image is kept.
+    if (
+      b.kind === "pictures" &&
+      !("error" in ref) &&
+      ref.kind === "file" &&
+      isAskFileId(ref.file)
+    ) {
+      return keptPictureTypeOf(ref.file) === undefined;
+    }
     const wrongKind =
       b.kind === "items"
         ? isOther(r)
@@ -161,7 +188,12 @@ async function readBlockCheck(
   const visual = visualOf(b);
   let block: AnswerBlock = b;
   if (isList) {
-    block = { ...b, body: (b.body as string[]).filter((_, i) => !bad[i]) };
+    const kept = (b.body as string[]).filter((_, i) => !bad[i]);
+    const isPictures = b.kind === "pictures";
+    block = {
+      ...b,
+      body: isPictures ? await Promise.all(kept.map(readSizedRef)) : kept,
+    };
   } else if (visual) {
     block = { ...b, body: visualWithoutRefsOf(visual, dropped) };
   }
@@ -170,6 +202,7 @@ async function readBlockCheck(
 
 /** Only categories cross this boundary. Even a name, path or query may contain private text. */
 const ACTIVITIES = new Map<string, [string, string]>([
+  ["keep_picture", ["Preparing", "your picture"]],
   ["remove_or_restore_life_appointment", ["Updating", "your calendar"]],
   ["answer_follow_up", ["Answering", "your other question"]],
   ["change_registered_agent", ["Arranging", "the work"]],
@@ -441,6 +474,9 @@ export function hearAnswer(
         const b = c.block;
         parts.push(`\`\`\`life:${b.kind}\n${JSON.stringify(b.body)}\n\`\`\`\n`);
         refs.push(...blockRefsOf(b));
+        if (b.kind === "pictures") {
+          holdThreadEntryRefs(agentService.db, entry, blockRefsOf(b));
+        }
         say({ block: b.body, kind: "block", type: b.kind });
       }),
     opening: (kind) =>

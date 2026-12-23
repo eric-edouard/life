@@ -13,10 +13,16 @@ public enum Metrics {
     public static let tapTarget: CGFloat = 44
     /// A quiet chip's capsule (`QuietChip`), inside its `tapTarget`.
     public static let chip: CGFloat = 32
+    /// A round glass filter over the chat list.
+    public static let filter: CGFloat = 40
+    /// An app's mark in it.
+    public static let filterMark: CGFloat = 22
     /// A row of a list (a grouped inset card): the asks, the matters, the people.
     public static let listRow: CGFloat = 60
     /// A round icon disc leading a thread row; a reaction's corner mark; a still pie (small, and in a line); a colour swatch.
     public static let disc: CGFloat = 40
+    /// A toast on one line.
+    public static let toast: CGFloat = 34
     /// A profile's face.
     public static let profileFace: CGFloat = 96
     /// A way to reach someone on their page: its column, wide enough for an app's name.
@@ -54,6 +60,8 @@ public enum Metrics {
         public static let faded = 0.4
         public static let dim = 0.5
         public static let earlier = 0.35
+        /// The page colour over a chat whose message he lifted: its other messages just show through.
+        public static let pageDim = 0.55
         /// The composers' placeholder in light: darker than `pending`, still lighter than typed words (owner,
         /// 17 Dec 2026: "75 OK").
         public static let promptLight = 0.75
@@ -113,14 +121,16 @@ public enum Metrics {
     public enum Chat {
         public static let rowFace: CGFloat = 52
         public static let badge: CGFloat = 16
+        /// How much of the next network's badge each one covers.
+        public static let badgeOverlap: CGFloat = 5
         public static let stackedFace: CGFloat = 20
         public static let headFace: CGFloat = 28
         /// A lifted message's menu.
         public static let focusMenu: CGFloat = 250
         public static let sticker: CGFloat = 120
         public static let thumb: CGFloat = 260
-        /// A video thumb's play disc.
-        public static let playDisc: CGFloat = 56
+        /// A video tile's play mark.
+        public static let playDisc: CGFloat = 32
         /// How many faces a group shows before "+N".
         public static let facesShown = 3
     }
@@ -385,10 +395,6 @@ public enum Metrics {
         public static let gap: CGFloat = 16
         /// From the pill to the screen's edge.
         public static let edge: CGFloat = 26
-        /// How far above their room the blur behind them starts, so it has no edge of its own: the field's middle.
-        public static let veilRise: CGFloat = 36
-        /// The page's colour over that blur.
-        public static let veil = 0.85
     }
 
     /// Onboarding-only sizes from the pairing flow mockups.
@@ -417,16 +423,6 @@ public enum Metrics {
     public enum VoiceNote {
         /// The play disc diameter.
         public static let playDisc: CGFloat = 36
-        /// One waveform bar width.
-        public static let waveformBar: CGFloat = 3
-        /// Waveform bar amplitude cap.
-        public static let waveformAmplitude: CGFloat = 18
-        /// Bars drawn per second of audio.
-        public static let barsPerSecond: Int = 2
-        /// Minimum bar count in the bubble.
-        public static let minBars: Int = 12
-        /// Maximum bar count in the bubble.
-        public static let maxBars: Int = 28
     }
 
     /// The dictation level bars in the microphone disc.

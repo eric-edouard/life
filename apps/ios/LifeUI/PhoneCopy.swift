@@ -82,7 +82,7 @@ nonisolated public enum PhoneCopy {
     /// Message action: reply.
     public static let reply: String = "Reply"
     /// Message action: forward.
-    public static let forward: String = "Forward…"
+    public static let forward: String = "Forward"
     /// Unsend confirmation title.
     public static let unsendForEveryone: String = "Unsend for everyone?"
     /// Message action: unhide.

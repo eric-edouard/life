@@ -118,6 +118,29 @@ export function llmFor(
   );
 }
 
+/** The T3 instances whose provider Life can also call by itself, and the engine that does. */
+const ENGINE_OF_INSTANCE = new Map<string, Engine>([
+  ["claudeAgent", "claude"],
+  ["codex", "codex"],
+]);
+
+/**
+ * The main session's own model for a single call outside it, so what he reads at once (a chat's translation) is as good as
+ * Ask Life without being a turn of it (his ask of 23 Dec 2026). A main session on a provider Life can't call by itself
+ * leaves his engine's judge, its strongest one.
+ */
+export function mainSessionLlm(service = settings().agentService): Llm {
+  const picked = service?.roleSelections?.main ?? service?.defaultSelection;
+  const engine = ENGINE_OF_INSTANCE.get(picked?.instanceId ?? "");
+  const model =
+    picked?.model ??
+    service?.instanceDefaults?.[picked?.instanceId ?? ""]?.model;
+  const judge = llmFor("judge", engine);
+  return engine && model !== undefined && !llmOverride()
+    ? { ...judge, model }
+    : judge;
+}
+
 /** Recorded on everything a model made; the engine stays out of the cache key, so switching engines re-runs nothing. */
 export const stamp = (
   llm: Llm,

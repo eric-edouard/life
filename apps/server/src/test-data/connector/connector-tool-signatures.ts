@@ -9,7 +9,7 @@ ask_life(catalog,closed,continues,files,matter,opened,phoneChanges,react,reminde
 ask_owner_to_unlock_host(ref,why)
 change_ai_account(act,confirmed,creditId,instanceId,savedCount)
 change_design(change,said)
-change_directory_entry(action,aliases,area,called,domains,goal,handles,id,kind,languages,name,number,order,people,pictureFrom,projects,relation,repos,said,status,text)
+change_directory_entry(action,aliases,area,called,domains,goal,goalsShown,handles,id,kind,languages,name,number,order,people,pictureFrom,projects,relation,repos,said,status,text)
 change_local_chat_state(archived,chats,filter,hide,markedUnread,mutedUntil,notify,person,pinned,source,unhide)
 change_registered_agent(action,agent,context,folder,model,name,options,runtime,said,step)
 change_setting(changes,confirmed,said)

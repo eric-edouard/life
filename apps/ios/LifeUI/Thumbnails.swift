@@ -4,6 +4,8 @@ import UIKit
 /// bounded: the system empties it under memory pressure, and `dropAll()` empties it on another pairing or a hidden
 /// message, so a row scrolled back into view draws its picture at once, never its placeholder again.
 @preconcurrency @MainActor public enum Thumbnails {
+    /// The long edge a chat's picture is decoded at: Life's thumbs are 780 px.
+    public static let maxPixels = 780
     private static let cache: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()
         cache.totalCostLimit = 48 * 1024 * 1024
@@ -17,6 +19,9 @@ import UIKit
         let pixels = image.size.width * image.scale * image.size.height * image.scale
         cache.setObject(image, forKey: key as NSString, cost: Int(pixels) * 4)
     }
+
+    /// A deleted file's picture.
+    public static func drop(_ key: String) { cache.removeObject(forKey: key as NSString) }
 
     /// Another pairing's, or a photo he hid: nothing is kept decoded.
     public static func dropAll() { cache.removeAllObjects() }

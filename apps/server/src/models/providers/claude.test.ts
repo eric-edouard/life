@@ -22,7 +22,7 @@ test("claude-quota-reserve-stops-heavy-work: usage reads the fullest subscriptio
       reply(
         [
           "Current session: 24% used · resets Dec 10 at 1:30pm (UTC)",
-          "Current week (all models): 81% used · resets Dec 16 at 12pm (UTC)",
+          "Current week (all models): 81% used · day 1 of 7 · resets Dec 16 at 12pm (UTC)",
           "Current week (Fable): 99% used · resets Dec 16 at 12pm (UTC)",
         ].join("\n")
       ),

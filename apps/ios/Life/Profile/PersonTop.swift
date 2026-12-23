@@ -55,30 +55,20 @@ struct RecentDays: View {
         let isCovered = day.isPrivate && !uncovered.contains(day)
         if isCovered {
             Button {
-                uncovered.insert(day)
+                _ = withAnimation(Motion.standard) { uncovered.insert(day) }
             } label: {
-                coverable(day, isCovered: true)
+                // One line, its tap reaching into the room between the rows.
+                Text(PersonNow.Top.RecentDay.cover).font(.line).foregroundStyle(Palette.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(.rect.inset(by: -Metrics.Spacing.content))
             }
             .buttonStyle(.plain)
             .accessibilityLabel(day.spoken(isCovered: true))
         } else {
-            coverable(day, isCovered: false)
+            RowWords(title: day.title, text: day.text)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(day.spoken(isCovered: false))
         }
-    }
-
-    /// A private day takes the same room covered or not, so nothing moves when he taps.
-    private func coverable(_ day: PersonNow.Top.RecentDay, isCovered: Bool) -> some View {
-        ZStack(alignment: .leadingFirstTextBaseline) {
-            RowWords(title: day.title, text: day.text).opacity(isCovered ? 0 : 1)
-            if day.isPrivate {
-                Text(PersonNow.Top.RecentDay.cover).font(.line).foregroundStyle(Palette.muted)
-                    .opacity(isCovered ? 1 : 0)
-            }
-        }
-        .frame(minHeight: day.isPrivate ? Metrics.tapTarget : nil, alignment: .topLeading)
-        .contentShape(.rect)
     }
 }
 
