@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
 import { asData } from "../../memory/units/unit-lines";
-import { cleanText, readActivityText } from "./activity-text";
+import { cleanText, readActivityText } from "./saved-conversation-text";
 
 // A saved conversation for reading, from the page a model is given. Made-up people.
 

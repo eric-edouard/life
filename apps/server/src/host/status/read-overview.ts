@@ -56,8 +56,7 @@ import {
   ASSISTANTS,
   assistantImportNow,
 } from "../integrations/unfinished-imports";
-import { hostPlatformFor } from "../platform/host-platform";
-import { isWindowsHost } from "../platform/host-platform-os";
+import { hostPlatform } from "../platform/host-platform";
 import { readAIAccountsOverview } from "../settings/ai-accounts-overview";
 import { factWithin } from "./fact-within";
 import { readItemsIn } from "./host-activity";
@@ -73,6 +72,7 @@ import {
 } from "./life-nodes";
 import { headlineOf } from "./overview-headline";
 import { durationWordsOf, nodeOnThisComputer } from "./overview-words";
+import type { OverviewHost } from "./source-nodes";
 import { sourceNodesOf } from "./source-nodes";
 import { readPaidThisMonth } from "./spending-read";
 
@@ -449,11 +449,11 @@ export function createOverview(
   readWebAddress: ReadWebAddress,
   own: Partial<OverviewReads> = {},
   {
-    isWindows = isWindowsHost,
+    host = hostPlatform,
     sources: registered = SOURCES,
     waitMs,
   }: {
-    isWindows?: boolean;
+    host?: OverviewHost;
     sources?: readonly Descriptor[];
     waitMs?: number;
   } = {}
@@ -554,7 +554,7 @@ export function createOverview(
         }),
         ...(imports && { imports }),
         ...(integrations && { integrations }),
-        isWindows,
+        host,
         now,
         ...(today?.screen && {
           screen: { devices: today.screen.groups, ms: today.screen.ms },
@@ -572,7 +572,7 @@ export function createOverview(
               s.integration !== undefined &&
               s.retired !== true &&
               appHere(s) &&
-              (s.bridge === undefined || hostPlatformFor(isWindows).bridges)
+              (s.bridge === undefined || host.bridges)
           )
           .map((s) => s.name as string)
       )
@@ -628,8 +628,8 @@ export function createOverview(
       backupNodeOf({ ...(backup && { backup }), now }),
     ];
     const nodes = {
-      life: life.map((n) => nodeOnThisComputer(n, isWindows)),
-      sources: sources.map((n) => nodeOnThisComputer(n, isWindows)),
+      life: life.map((n) => nodeOnThisComputer(n, host.computerWord)),
+      sources: sources.map((n) => nodeOnThisComputer(n, host.computerWord)),
     };
     const sumOf = (ids: (id: string, group: number) => boolean) => {
       const mine = nodes.sources.filter((n) => ids(n.id, n.group));

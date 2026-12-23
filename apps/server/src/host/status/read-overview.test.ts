@@ -94,7 +94,7 @@ const read = async (own: Partial<OverviewReads> = {}, isWindows = false) =>
     await createOverview(
       ADDRESS,
       { ...well, ...own },
-      { isWindows, waitMs: 40 }
+      { host: hostPlatformFor(isWindows), waitMs: 40 }
     )()
   );
 const healthOf = (o: Overview, id: string) =>
@@ -381,7 +381,7 @@ async function windowsOverview({
         holdings: () => Promise.resolve({ held: holdings, uncounted: [] }),
         integrations: () => Promise.resolve(rows),
       },
-      { isWindows: true, sources, waitMs: 40 }
+      { host: hostPlatformFor(true), sources, waitMs: 40 }
     )();
     return { nodes: Overview.parse(overview).sources, rows };
   } finally {
@@ -502,7 +502,7 @@ test("on Windows, integrations that can't be read list WhatsApp unchecked and no
   const overview = await createOverview(
     ADDRESS,
     { ...well, integrations: () => undefined },
-    { isWindows: true, sources: registeredSourcesOf(true), waitMs: 40 }
+    { host: hostPlatformFor(true), sources: registeredSourcesOf(true), waitMs: 40 }
   )();
   const chats = overview.sources.filter((n) => n.group === 0);
   expect(chats.map((n) => [n.id, n.health])).toContainEqual([

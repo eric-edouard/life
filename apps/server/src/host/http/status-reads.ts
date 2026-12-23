@@ -28,7 +28,6 @@ import { openComputerHandoffAction } from "../setup/open-computer-handoff";
 import { readSignedInSite } from "../site-sign-in/sign-in-by-his-word";
 import { SiteUse } from "../site-sign-in/signed-in-site-call";
 import { ActivityWordsQuery, readActivityWords } from "../status/activity-page";
-import { readActivityText } from "../status/activity-text";
 import {
   ActivityQuery,
   readActivityContent,
@@ -36,6 +35,7 @@ import {
   readActivitySummary,
 } from "../status/host-activity";
 import { createOverview } from "../status/read-overview";
+import { readActivityText } from "../status/saved-conversation-text";
 import {
   isBeforeWriteBoundary,
   readMigrationProgress,

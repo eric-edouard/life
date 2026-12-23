@@ -56,6 +56,8 @@ struct SetupReplayGateway: WebAddressGateway {
     var afterWrite: (() -> Void)?
     /// Holds a helper run until it returns, as a sign-in waiting on his browser does.
     var holdRun: (@MainActor ([String]) async -> Void)?
+    /// A long wait that passes at once: a helper read's limit.
+    var passedLimit: Duration?
     /// Optional hook invoked on each supervisor `readInfo` (including `restart()`), plus total read count.
     var onReadInfo: (@MainActor () async -> Void)?
     var readInfoCount = 0
@@ -124,7 +126,7 @@ struct SetupReplayGateway: WebAddressGateway {
                 defaults: defaults,
                 sleep: { wait in
                     // The 3 s after a pairing passes at once; the code's 5 minutes don't pass in a test.
-                    if wait > .seconds(10) { try await Task.sleep(for: wait) }
+                    if wait > .seconds(10), wait != self.passedLimit { try await Task.sleep(for: wait) }
                 }, isWindowVisible: isWindowVisible, playClip: playClip),
             gateway: { gateway },
             pageID: pageID)
@@ -209,6 +211,27 @@ struct SetupReplayGateway: WebAddressGateway {
         await setup.refresh()
         #expect(setup.closingState == nil && setup.step == .backup)
         #expect(setup.backupKey == "MADE-UP-KEY" && !setup.isKeyUnread && !setup.isKeyReadFailed)
+    }
+
+    @Test("setup-backup-key-hung: a key read that hangs is ended at its limit, said, and asked for again")
+    func hungKeyReadEnds() async throws {
+        let replay = try Replay()
+        defer { replay.supervisor.stop() }
+        replay.info = try answer(paired: true, wanted: [], backupKeyUnsaved: true)
+        replay.replies["backup unsaved-key"] = (0, "MADE-UP-KEY\n", "")
+        replay.passedLimit = .seconds(15)
+        var ended = 0
+        replay.holdRun = { args in
+            guard args == ["backup", "unsaved-key"] else { return }
+            do { try await Task.sleep(for: .seconds(30)) } catch { ended += 1 }
+        }
+        let setup = replay.setup(pageID: "backup")
+        await setup.refresh()
+        #expect(ended == 1 && setup.backupKey == nil && setup.isKeyUnread && setup.isKeyReadFailed)
+        replay.holdRun = nil
+        replay.passedLimit = nil
+        await setup.refresh()
+        #expect(setup.backupKey == "MADE-UP-KEY" && !setup.isKeyReadFailed)
     }
 
     @Test("setup-menu-opens: Set up Life opens the unsaved key, then Pair, then the closing screen")
