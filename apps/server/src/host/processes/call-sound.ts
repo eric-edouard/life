@@ -208,6 +208,7 @@ export function callSound({
           }
         },
         state: (next) => {
+          helperTrouble = undefined;
           state = next;
         },
       });

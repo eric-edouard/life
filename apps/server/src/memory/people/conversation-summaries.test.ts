@@ -455,6 +455,74 @@ test("deleting or cutting a spoken turn immediately hides its summary and downst
   }
 });
 
+test("a summary read from the other recording's copy of a deleted turn hides, and one made after the deletion shows", async () => {
+  const s = sceneOf([{ day: 0, turns: 20 }]);
+  try {
+    // The scene's recording is the computer's; the Pendant heard its fourth minute too.
+    const start = Date.parse("2026-10-10T10:00:00.000Z");
+    const at = (ms: number) => new Date(start + ms).toISOString();
+    const job = (id: string, sourceId: string) => ({
+      captureEnd: at(20 * MIN),
+      captureStart: at(0),
+      endedOnSilence: true,
+      firstPage: 0,
+      id,
+      lastPage: 1,
+      sourceId,
+      state: "completed" as const,
+    });
+    const store = s.open();
+    apply(
+      store,
+      pageFixture({
+        conversations: [
+          conversation("pendant", { endAt: at(20 * MIN), startAt: at(0) }),
+        ],
+        jobs: [job(`job-${n}-0`, "computer:desk"), job("jp", "pendant-1")],
+        turns: [
+          {
+            ...turnFixture(0, at(4 * MIN + 500), null, null, "pendant", true),
+            endAt: at(4 * MIN + 900),
+            jobId: "jp",
+          },
+        ],
+      }),
+      SEEN
+    );
+    voiceDbOf(store).run("update feed_state set refolding = 0 where id = 1");
+    // One conversation is read here, the computer's: the Pendant's words are the same.
+    voiceDbOf(store).run("update turns set is_owner = 0 where job_id = 'jp'");
+    voiceDbOf(store).run(
+      "update turns set end_at = strftime('%Y-%m-%dT%H:%M:%fZ', start_at, '+2 seconds') where job_id <> 'jp'"
+    );
+    store.close();
+    await run(s, () => SAID);
+    expect(await currentSummaries(s.open, s.where)).toHaveLength(1);
+    const deleteAt = (when: string) => {
+      rmSync(CORRECTIONS, { force: true });
+      appendJsonl(CORRECTIONS, Correction, [
+        {
+          at: when,
+          cuts: [],
+          kind: "deleted",
+          oldHashes: [],
+          refs: ["jp:0"],
+          said: "0123456789abcdef",
+          schemaVersion: 1,
+          shown: [],
+          withSources: false,
+        },
+      ]);
+    };
+    deleteAt(new Date(Date.now() + 60_000).toISOString());
+    expect(await currentSummaries(s.open, s.where)).toEqual([]);
+    deleteAt("2026-10-11T00:00:00.000Z");
+    expect(await currentSummaries(s.open, s.where)).toHaveLength(1);
+  } finally {
+    rmSync(CORRECTIONS, { force: true });
+  }
+});
+
 test("voice-refold-summaries-readable / voice-refold-summary-work-rejected: partial turns pause judgment but keep stored text", async () => {
   const s = sceneOf([{ day: 0, turns: 20 }]);
   await run(s, () => SAID);

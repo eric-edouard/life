@@ -1,10 +1,12 @@
 import { afterEach, expect, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
 
 import { SECOND } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { settings, setSettings } from "../../core/settings";
 import { Correction } from "../../records/correction";
+import { Observation } from "../../records/observation";
 import { unit } from "../../test-data/record-fixtures";
 import {
   conversation,
@@ -15,13 +17,20 @@ import {
 import { voiceDbOf } from "../../test-data/voice-store-test-db";
 import { apply } from "../../voice-server/voice-server-feed";
 import { openStore, WATCH } from "../../voice-server/voice-store";
-import { deletionsNow } from "../corrections/corrections";
-import { cutOf } from "../corrections/deletions";
+import { deletionsNow, readCorrections } from "../corrections/corrections";
+import { cutOf, deletionsOf, isDeleted } from "../corrections/deletions";
+import { deleteFromMemory } from "../delete-from-memory";
 import { loadTruth } from "../identity/read-truth";
+import { isVoiceTurnDeleted } from "../index/voice-deletion-scope";
+import { shownClipsOf } from "../needs-owner/voice-owner-requests";
 import { shownVoiceHitsOf } from "../search/search";
-import { CORRECTIONS } from "../store/memory-paths";
+import { CORRECTIONS, OBSERVATIONS, UNITS } from "../store/memory-paths";
+import { voiceUnits } from "./gather";
+import { readUnitDays } from "./read-units";
+import { turnsWithDeletedTwin } from "./twin-deletions";
 import { voiceUnitId } from "./unit-ids";
 import { readRequiredTranscript, spokenLines } from "./unit-words";
+import { writeUnits } from "./unit-writer";
 
 // A call the computer and the Pendant both heard (made up): what he deleted of one copy never comes back with the other.
 
@@ -86,7 +95,9 @@ const computerHeard = () => {
 afterEach(() => {
   setSettings({ sources: before });
   rmSync(CORRECTIONS, { force: true });
-  rmSync(WATCH, { force: true, recursive: true });
+  for (const dir of [WATCH, UNITS, OBSERVATIONS]) {
+    rmSync(dir, { force: true, recursive: true });
+  }
 });
 
 const timed = (text: string) => ({
@@ -135,7 +146,7 @@ for (const [name, what] of [
       });
       const truth = await loadTruth();
       // What the unit's text and extraction are made of.
-      const lines = await spokenLines([call], () => undefined, truth);
+      const lines = await spokenLines([call], () => null, truth);
       expect(lines.get(call.id)?.map((l) => l.text)).toEqual([
         expect.stringContaining("See you on Friday."),
       ]);
@@ -169,3 +180,176 @@ test("he deletes the computer's copy: the Pendant's goes with it; nothing delete
     voice.close();
   }
 });
+
+test("a voice card neither shows nor plays the computer's copy of what he deleted, though its voice is unknown", () => {
+  const clip = (turnIndex: number) => ({
+    at: iso(turnIndex === 0 ? 10 : 40),
+    audio: { end: 15, jobId: "jm", start: 10 },
+    conversationId: "mac",
+    jobId: "jm",
+    text: SECRET,
+    turnIndex,
+    until: null,
+    words: [],
+  });
+  const card: Parameters<typeof shownClipsOf>[0] = {
+    clips: [clip(0), { ...clip(0), audio: null }],
+    evidence: [{ at: iso(10), conversationId: "mac", text: SECRET }],
+    voices: [{ conversationId: "mac", jobId: "jm", speakerLabel: "A" }],
+  };
+  pendantHeard();
+  computerHeard();
+  const shown = () => {
+    const { clips, evidence } = shownClipsOf(card);
+    return [clips.length, evidence.length];
+  };
+  expect(shown()).toEqual([2, 1]);
+  deleted({ refs: ["jp:0"] });
+  expect(shown()).toEqual([0, 0]);
+  // A clip asked about alone, and one whose recording came after the last answer.
+  const d = deletionsNow();
+  const isGoneNow = (jobId: string) =>
+    isVoiceTurnDeleted({ jobId, turnIndex: 0 }, d);
+  expect([isGoneNow("jm"), isGoneNow("late")]).toEqual([true, false]);
+  heard("computer:laptop", "late", "late", [[12, 14]], false);
+  expect(isGoneNow("late")).toBe(true);
+});
+
+test("a turn only near the deleted one goes when nothing of its recording overlaps it, stays when something does", () => {
+  heard("pendant-1", "jp", "pendant", [[11, 16]], true);
+  heard("computer:desk", "jm", "mac", [[17, 20]], false);
+  deleted({ refs: ["jp:0"] });
+  const gone = () => [...turnsWithDeletedTwin(["jm"], deletionsNow()).keys()];
+  expect(gone()).toEqual(["jm:0"]);
+  heard(
+    "computer:desk",
+    "jm",
+    "mac",
+    [
+      [17, 20],
+      [12, 16],
+    ],
+    false
+  );
+  expect(gone()).toEqual(["jm:1"]);
+});
+
+for (const [name, refs] of [
+  ["a turn", [`jp:0@${iso(11)}`]],
+  ["a whole conversation", [voiceUnitId("pendant", DAY)]],
+] as const) {
+  test(`he deletes ${name}: what was read from the other copy goes too, counted in the preview, its day read again`, async () => {
+    const voice = server();
+    setSettings({ sources: ["voice"] });
+    try {
+      pendantHeard();
+      computerHeard();
+      const mac = voiceUnitId("mac", DAY);
+      const truth = await loadTruth();
+      const builtHash = async () => {
+        const store = openStore();
+        try {
+          const { built } = await voiceUnits(store, new Date(0), truth);
+          return built.find((b) => b.unit.id === mac)?.unit.hash;
+        } finally {
+          store.close();
+        }
+      };
+      const hashBefore = await builtHash();
+      const at = {
+        date: DAY,
+        end: iso(60),
+        source: "voice" as const,
+        start: iso(0),
+      };
+      await writeUnits(
+        [DAY],
+        [
+          unit({
+            ...at,
+            hash: "aaaaaaaaaaaaaaaa",
+            id: voiceUnitId("pendant", DAY),
+            key: "pendant",
+            refs: [`jp:0@${iso(11)}`],
+          }),
+          unit({
+            ...at,
+            hash: hashBefore ?? "",
+            id: mac,
+            key: "mac",
+            refs: [`jm:0@${iso(10)}`, `jm:1@${iso(40)}`],
+          }),
+        ]
+      );
+      const fact = (id: string, ref: string) =>
+        Observation.parse({
+          area: null,
+          at: iso(10),
+          confidence: 1,
+          date: DAY,
+          id,
+          importance: 2,
+          madeBy: {
+            engine: "claude",
+            model: "m",
+            prompt: "p",
+            run: "r",
+            // Read before the unit's last hash: only its own id can hide it.
+            unitHash: "cccccccccccccccc",
+          },
+          quote: "blue heron",
+          schemaVersion: 1,
+          source: { channel: "voice", ref },
+          speaker: "person:me",
+          subjects: [],
+          text: "The door's code is blue heron.",
+          type: "to_do",
+          tz: "Europe/Berlin",
+          unit: mac,
+          validFrom: null,
+          validTo: null,
+          when: null,
+        });
+      const facts = [
+        fact("obs_00000000000a", `jm:0@${iso(10)}`),
+        fact("obs_00000000000b", `jm:1@${iso(40)}`),
+      ];
+      mkdirSync(OBSERVATIONS, { recursive: true });
+      appendJsonl(join(OBSERVATIONS, "2026-10.jsonl"), Observation, facts);
+      const host = { addOnShownDerivedOf: () => Promise.resolve([]) };
+      const ask = { refs: [...refs], said: "that goes" };
+      const preview = await deleteFromMemory(ask, host);
+      if (!("askAgain" in preview)) {
+        throw new Error("expected a preview");
+      }
+      expect(preview.reaches.facts).toContain("obs_00000000000a");
+      expect(preview.reaches.units).toContain(mac);
+      await deleteFromMemory({ ...ask, confirm: preview.confirm }, host);
+      const line = readCorrections().find((c) => c.kind === "deleted");
+      // The copy's turn is never named: its times would reach a third recording's.
+      expect(line).toMatchObject({ refs: [...refs, "obs_00000000000a"] });
+      const d = deletionsOf(readCorrections());
+      expect(
+        facts.map((o) =>
+          isDeleted(
+            {
+              channel: "voice",
+              id: o.id,
+              ref: o.source.ref,
+              unit: o.unit,
+              unitHash: o.madeBy.unitHash,
+            },
+            d
+          )
+        )
+      ).toEqual([true, false]);
+      // Read again under a hash of its own, so what is read from the rest of the call shows.
+      expect(d.oldHashes.has(hashBefore ?? "")).toBe(true);
+      const now = readUnitDays([DAY]).find((u) => u.id === mac)?.hash ?? "";
+      expect(now).toBe((await builtHash()) ?? "none");
+      expect(d.oldHashes.has(now)).toBe(false);
+    } finally {
+      voice.close();
+    }
+  });
+}

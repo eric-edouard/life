@@ -38,7 +38,7 @@ import {
 } from "../../packages/voice-db/src/schema";
 
 const BASELINE: Record<string, number> = {
-  "excerpts.pending: CORRELATED SCALAR SUBQUERY 1": 1,
+  "excerpts.pending: CORRELATED SCALAR SUBQUERY 3": 1,
   "holdingConversations: SCAN conversation_jobs": 1,
   "runs.dueConversations: CORRELATED SCALAR SUBQUERY 1": 1,
   "runs.dueConversations: CORRELATED SCALAR SUBQUERY 2": 1,

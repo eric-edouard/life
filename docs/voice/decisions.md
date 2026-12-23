@@ -333,6 +333,6 @@ reverse it, change its entry here in the same commit.
   the Watch and the extensions never link it.
 - **A computer is its own kind of source (22 Dec 2026).** The calls Life hears on the Mac are one mono track of a
   `computer:<uuid>` source: one voice source is one timeline, and speaker recognition separates the voices. A page is
-  placed by the time it says, a quiet range binds its own source alone, and a Pendant's job never covers a computer's
-  audio while the reverse holds, since only the computer hears both sides. The two are never merged: hiding the
+  placed by the time it says, a quiet range binds its own source alone, and a Pendant's job and a computer's
+  never cover each other, since either may hold words the other missed. The two are never merged: hiding the
   Pendant's words of the same call is each reader's.

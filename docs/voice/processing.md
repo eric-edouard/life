@@ -495,9 +495,8 @@ call in one track. They go through the next section's steps as a thin phone's do
   page without `startMs`, or under another kind of source, is refused (400).
 - **Its own conversations.** A turn joins a conversation of the same computer only, never the Pendant's of the same
   minutes. Both raw recordings stay.
-- **Bought once, one way.** A Pendant's fragment is not sent when one computer's transcribed audio holds all of it but 2 s; with
-  more said beside the call it is bought whole, the call's words paid twice. A Pendant's job never covers a computer's: the Pendant heard one side of the call. When the Pendant's was bought
-  first, both are, and Life shows the computer's.
+- **Each transcribes its own.** A computer's audio and a Pendant's never cover each other: the Pendant hears one side of
+  the call, and the computer may miss his (a muted headset, another microphone). Life hides the words heard twice.
 - **Quiet ranges are the source's own.** A range the phone or the Pendant opened cuts the Pendant's audio, never the call.
 
 ## Phones send pages, the server decides

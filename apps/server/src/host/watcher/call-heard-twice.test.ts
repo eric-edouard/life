@@ -261,3 +261,44 @@ test("the owner's words stay while the computer has only the other person's near
     store.close();
   }
 });
+
+test("an unknown voice the Pendant heard stays unless a computer's turn overlaps it", () => {
+  const call = callOn("2026-10-23", 5);
+  const store = voiceStore();
+  const unknown = (i: number, from: number, to: number) => ({
+    ...turnFixture(i, call.iso(from), null, null, "pendant-5"),
+    endAt: call.iso(to),
+    jobId: "jp-5",
+  });
+  try {
+    // The computer has the caller alone, at 1-5 s and 20-25 s: his own words at 6-12 s are the Pendant's only copy.
+    apply(
+      store,
+      pageFixture({
+        ...call.computer.page,
+        turns: [
+          [1, 5],
+          [20, 25],
+        ].map(([from = 0, to = 0], i) => ({
+          ...turnFixture(i, call.iso(from), "p-ana", "Ana", "mac-5"),
+          endAt: call.iso(to),
+          jobId: "jm-5",
+        })),
+      }),
+      call.iso(62)
+    );
+    apply(
+      store,
+      pageFixture({
+        ...call.pendant.page,
+        turns: [unknown(0, 6, 12), unknown(1, 21, 26)],
+      }),
+      call.iso(63)
+    );
+    expect(turnsBetween(store, "pendant-5").map((t) => t.turnIndex)).toEqual([
+      0,
+    ]);
+  } finally {
+    store.close();
+  }
+});

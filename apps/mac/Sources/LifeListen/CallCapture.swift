@@ -90,7 +90,7 @@ import ScreenCaptureKit
         microphoneID = nil
         guard let device = AVCaptureDevice.default(for: .audio) else { throw Failure.noMicrophone }
         let session = AVCaptureSession()
-        let input = try AVCaptureDeviceInput(device: device)
+        guard let input = try? AVCaptureDeviceInput(device: device) else { throw Failure.noMicrophone }
         let output = AVCaptureAudioDataOutput()
         output.audioSettings = [
             AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: CallMixer.sampleRate, AVNumberOfChannelsKey: 1,

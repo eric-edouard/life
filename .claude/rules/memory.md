@@ -122,6 +122,9 @@ and `histories/` never remove a file.
   from deleted words is gone, never replaced (`isDeleted`).
 - A call the computer and the Pendant both recorded is deleted once: a turn's words are blank when its copy in the other
   recording, or that copy's unit, is deleted or cut (`turnsWithDeletedTwin`), by time alone, never by `heard_turns`.
+  The door reaches the copy's unit as the named one's (`readTwinsOfDeleted`) and records the ids of facts citing the
+  copy, never the copy's turns, whose times would spread to a third recording. Any new reader of a turn's words, clip or
+  facts asks `isVoiceTurnDeleted` or `turnsWithDeletedTwin`.
 - A send path reads the source raw, as he approved it (`draft-send.ts`).
 - A deletion's matter layers read the SQLite matter index; `matterEventsReachedOf` matches the log's individual
   events by bare or channel-qualified evidence refs, rejected closures, quoted and written words, and `said`.

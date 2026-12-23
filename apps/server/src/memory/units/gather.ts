@@ -31,6 +31,7 @@ import {
   SOURCES,
   safely,
 } from "./sources";
+import { readTwinDeletions } from "./twin-deletions";
 import { frozenBuilt, frozenUnits } from "./unit-chapters";
 import { applyRules, sourceUnitsOf } from "./unit-rules";
 import type { Built, Resolve } from "./units";
@@ -227,11 +228,17 @@ export async function voiceUnits(store: Store, since: Date, truth: Truth) {
       (read.has(u.key) || u.end >= since.toISOString())
   );
   const chapters = frozenUnits(store, have);
+  const deletions = deletionsNow();
   return {
     built: voiceUnitsOf(
       conversations,
       new Set(chapters.map((u) => u.key)),
-      deletionsNow()
+      deletions,
+      readTwinDeletions(
+        store,
+        conversations.flatMap((c) => c.turns.map((t) => t.jobId)),
+        deletions
+      )
     ),
     chapters,
     conversations,

@@ -14,7 +14,8 @@ export function buildCallSoundCommand(slot: ExitSlot): Command {
     slot,
     async () => {
       await hold("call-sound");
-      return await runCallSound();
+      await runCallSound();
+      return 0;
     },
     { cmd: { hidden: true, isDefault: true } }
   );

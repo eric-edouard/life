@@ -246,31 +246,17 @@ test("the Pendant hearing it too: each turn stays in its own source's conversati
   expect(archiveHealth(env.db)).toMatchObject({ overlaps: 0, strayTurns: 0 });
 });
 
-test("a computer's transcript covers the Pendant's fragment, never the other way round", async () => {
+test("a computer's audio and the Pendant's never cover each other, whichever is transcribed first", async () => {
   const world = setup(T + 40 * SECOND);
-  // The Pendant bought first: the computer's fragment is still bought.
   pendantHeard(T, T + 60 * SECOND, ["I will send Nora the plan."]);
   expect(bought(env.db, mapOf(T, T + 40 * SECOND), MAC)).toBe(false);
-  // The computer's audio is in but not transcribed: the Pendant's fragment is bought, no word is at risk.
   env.reset();
   await upload(world, 0, 60);
-  await world.pages.run();
   world.at.now = T + 2 * MINUTE;
-  await cut(env.db, world.audio, world.at.now, priceAdmission);
-  expect(jobsOf(MAC)).toHaveLength(1);
-  expect(bought(env.db, mapOf(T, T + 40 * SECOND), PENDANT)).toBe(false);
   await transcribe(world);
-  expect(bought(env.db, mapOf(T, T + 40 * SECOND), PENDANT)).toBe(true);
-  // Any of it said beside the call is still bought: before it, after it, or a second the call never reached.
-  for (const [from, to] of [
-    [-30, 40],
-    [-3, 40],
-    [-1.5, 0.2],
-  ] as const) {
-    expect(
-      bought(env.db, mapOf(T + from * SECOND, T + to * SECOND), PENDANT)
-    ).toBe(false);
-  }
+  expect(jobsOf(MAC)).toHaveLength(1);
+  // The computer may have heard the caller alone: his own words are still transcribed.
+  expect(bought(env.db, mapOf(T, T + 40 * SECOND), PENDANT)).toBe(false);
 });
 
 test("the phone's quiet range takes nothing out of a call", async () => {

@@ -20,16 +20,16 @@ export const storeFiles = (dir = WATCH) => ({
 /** A computer's recordings (`computer:<id>`, the contract's `SourceId`); a range, so an index can answer it. */
 export const IS_COMPUTER = (source: string) =>
   `${source} >= 'computer:' and ${source} < 'computer;'`;
-/** How near a computer's turn must be for a Pendant's to be the same speech: their clocks and cuts differ by seconds. */
+/** How near a computer's turn must be for a named person's to be the same speech: their clocks and cuts differ by seconds. */
 const SAME_SPEECH_S = 5;
 
 /**
  * The one read door for what was said, `heard_turns`: the turns, without a Pendant's that a computer recorded too. A
  * call on the computer is read from the computer, which has both sides; what the Pendant heard of it stays stored,
  * hidden here only. A turn is hidden when a computer's recording covers at least half of it and someone spoke in that
- * recording within `SAME_SPEECH_S` of it, whichever came first. The owner's own turn is hidden only by one the computer
- * has as the owner's: hearing the other person alone (a microphone that failed, a voice not recognized yet) proves
- * nothing about his words, and showing them twice for a while beats losing them. Hearing a press or a marked wake reads `turns`, the
+ * recording within `SAME_SPEECH_S` of it, whichever came first. The computer may have heard the other person alone (a
+ * microphone that failed), so the owner's own turn is hidden only by one the computer has as the owner's, and a turn
+ * whose voice is unknown, maybe his, only by one that overlaps it: showing words twice beats losing them. Hearing a press or a marked wake reads `turns`, the
  * Pendant's own (`scripts/gates/heard-turns.test.ts` lists who may).
  * A view of the connection, never of the file: a read-only reader has it too, and nothing stored changes.
  */
@@ -44,8 +44,11 @@ const openHeardTurns = (db: Database) =>
           >= julianday(coalesce(t.end_at, t.start_at)) - julianday(t.start_at)
         and exists (select 1 from main.turns s where s.job_id = c.id
           and (coalesce(t.is_owner, 0) = 0 or s.is_owner = 1)
-          and julianday(s.start_at) <= julianday(coalesce(t.end_at, t.start_at)) + ${SAME_SPEECH_S} / 86400.0
-          and julianday(coalesce(s.end_at, s.start_at)) >= julianday(t.start_at) - ${SAME_SPEECH_S} / 86400.0))`);
+          and case when t.is_owner = 1 or t.person_id is not null or t.person_name is not null
+            then julianday(s.start_at) <= julianday(coalesce(t.end_at, t.start_at)) + ${SAME_SPEECH_S} / 86400.0
+              and julianday(coalesce(s.end_at, s.start_at)) >= julianday(t.start_at) - ${SAME_SPEECH_S} / 86400.0
+            else julianday(s.start_at) < julianday(coalesce(t.end_at, t.start_at))
+              and julianday(coalesce(s.end_at, s.start_at)) > julianday(t.start_at) end))`);
 
 // Increment when the projection changes: replay the feed instead of keeping incomplete old rows.
 const STORE_VERSION = 3;

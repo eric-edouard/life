@@ -203,28 +203,6 @@ export interface AdmissionRequest extends BlockIdentity {
 }
 export const QUIET_RANGES_FROM = Date.parse("2026-10-10T07:14:59.703Z");
 export const BOUGHT_OVERLAP_MS = 2000;
-// A computer's transcript covers a Pendant's fragment once its words are in and one computer heard all of it but
-// `BOUGHT_OVERLAP_MS`: a covered fragment's audio is dropped, so what he said beside the call is never lost with it. The
-// call paid for twice is the lesser harm; Life hides the Pendant's copy (`heard_turns`).
-function isCoveredByComputer(
-  db: Pick<Db, "all">,
-  map: JobMap,
-  range: { end: number; start: number }
-) {
-  const kept = map.segments.reduce((sum, [from, to]) => sum + to - from, 0);
-  const [heard] = db.all<{ ms: number | null }>(sql`
-    select sum(min(b.value ->> 1, s.value ->> 1) - max(b.value ->> 0, s.value ->> 0)) as ms
-    from transcription_jobs j, json_each(j.map, '$.segments') s,
-      json_each(${JSON.stringify(map.segments)}) b
-    where j.state = 'completed' and j.source_id >= 'computer:' and j.source_id < 'computer;'
-      and j.capture_start < ${range.end} and j.capture_end > ${range.start}
-      and b.value ->> 0 < s.value ->> 1 and s.value ->> 0 < b.value ->> 1
-      and exists (select 1 from turns t where t.job_id = j.id)
-    group by j.source_id order by ms desc limit 1`);
-  const ms = heard?.ms ?? 0;
-  // The half: of a fragment shorter than what may be left over, some must have been heard too.
-  return ms * 2 >= kept && ms > 0 && kept - ms <= BOUGHT_OVERLAP_MS;
-}
 export function alreadyBought(
   db: Pick<Db, "all">,
   map: JobMap,
@@ -234,12 +212,10 @@ export function alreadyBought(
   if (!range) {
     return false;
   }
-  // A computer hears both sides of a call and a Pendant only the room: no Pendant's job covers it.
+  // A computer's audio and a Pendant's never cover each other: either may hold what the other missed. Life hides the
+  // words heard twice (`heard_turns`).
   if (isComputer(sourceId)) {
     return false;
-  }
-  if (isCoveredByComputer(db, map, range)) {
-    return true;
   }
   const [hit] = db.all(sql`
     select 1 from transcription_jobs j, json_each(j.map, '$.segments') s,

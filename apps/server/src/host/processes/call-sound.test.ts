@@ -222,6 +222,41 @@ test("no permission shows as the job's failure, and a frame Life can't read ends
   await expect(read).rejects.toThrow("can't read");
 });
 
+test("a helper started again and waiting for a call clears the failure of the one before", async () => {
+  const dir = tmp("life-call-sound-");
+  let starts = 0;
+  let clock = 0;
+  const sound = callSound({
+    command: () => {
+      starts += 1;
+      return helperOf(
+        [
+          starts === 1
+            ? frame(9, Buffer.from("unreadable"))
+            : frame(2, Buffer.from("waiting")),
+        ],
+        dir
+      )();
+    },
+    dir: join(dir, "spool"),
+    isOn: () => true,
+    now: () => (clock += 60_000),
+  });
+  const seen: boolean[] = [];
+  for (
+    let i = 0;
+    i < 300 && !(seen.includes(false) && seen.at(-1) === true);
+    i += 1
+  ) {
+    seen.push((await sound.tick())?.ok ?? true);
+    await Bun.sleep(20);
+  }
+  await sound.stop();
+  expect(seen).toContain(false);
+  expect(seen.at(-1)).toBe(true);
+  expect(starts).toBe(2);
+});
+
 /** A made-up helper that writes a page every 50 ms and will not leave when its input ends; `pid` is its process. */
 const stubbornHelper = (dir: string) => {
   const file = join(dir, "stubborn.js");

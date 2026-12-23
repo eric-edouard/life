@@ -562,10 +562,19 @@ export const twinTurnRefs = (store: Store, jobId: string, turnIndex: number) =>
     .all(jobId, turnIndex)
     .map((o) => turnRef(o.job_id, o.turn_index, o.start_at));
 
+/** The turns another recording has while turn `a` of a recording by `source` is said, `a`'s own instants strictly inside. */
+const REALLY_OVERLAPPED = (a: "o" | "t", source: string) =>
+  `exists (select 1 from turns x join transcription_jobs y on y.id = x.job_id and y.source_id = ${source}
+    where x.start_at >= strftime('%Y-%m-%dT%H:%M:%fZ', ${a}.start_at, '-1 hour') and x.start_at <= coalesce(${a}.end_at, ${a}.start_at)
+      and julianday(x.start_at) < julianday(coalesce(${a}.end_at, ${a}.start_at))
+      and julianday(coalesce(x.end_at, x.start_at)) > julianday(${a}.start_at))`;
+
 /**
  * The twins between a computer and another source of every turn of these recordings, each with its conversation, whoever
- * is said to speak and whichever of the two is hidden. While the feed replays, a computer's recording, or one the store
- * lacks, can't be told apart from one with no twin: it throws.
+ * is said to speak and whichever of the two is hidden. `isNear`: the two only come within `SAME_ASK_S` of each other;
+ * then `hasOther` and `hasOtherTwin` say whether the turn, or its twin, really overlaps some turn of the other source,
+ * its better match. While the feed replays, a computer's recording, or one the store lacks, can't be told apart from one
+ * with no twin: it throws.
  */
 export const computerTwinsOf = (store: Store, jobIds: string[]) =>
   store.transaction(() => {
@@ -584,6 +593,11 @@ export const computerTwinsOf = (store: Store, jobIds: string[]) =>
     return db
       .query<
         {
+          at: string;
+          conversation: string;
+          hasOther: number;
+          hasOtherTwin: number;
+          isNear: number;
           job: string;
           turn: number;
           twinAt: string;
@@ -593,15 +607,33 @@ export const computerTwinsOf = (store: Store, jobIds: string[]) =>
         },
         [string]
       >(
-        `select t.job_id as job, t.turn_index as turn, o.job_id as twinJob, o.turn_index as twinTurn,
-          o.start_at as twinAt, o.conversation_id as twinConversation from ${TWINS}
-          where t.job_id in (select value from json_each(?))
-            and (${IS_COMPUTER("j.source_id")} or (${IS_COMPUTER("k.source_id")}
-              and exists (select 1 from transcription_jobs c where ${IS_COMPUTER("c.source_id")}
-                and c.capture_start <= j.capture_end and c.capture_end >= j.capture_start)))`
+        `select w.*, w.isNear and ${REALLY_OVERLAPPED("t", "w.twinSource")} as hasOther,
+            w.isNear and ${REALLY_OVERLAPPED("o", "w.source")} as hasOtherTwin
+          from (select t.job_id as job, t.turn_index as turn, t.start_at as at, t.conversation_id as conversation,
+              j.source_id as source, o.job_id as twinJob, o.turn_index as twinTurn, o.start_at as twinAt,
+              o.conversation_id as twinConversation, k.source_id as twinSource,
+              not (julianday(o.start_at) < julianday(coalesce(t.end_at, t.start_at))
+                and julianday(coalesce(o.end_at, o.start_at)) > julianday(t.start_at)) as isNear
+            from ${TWINS}
+            where t.job_id in (select value from json_each(?))
+              and (${IS_COMPUTER("j.source_id")} or exists (select 1 from transcription_jobs c
+                where ${IS_COMPUTER("c.source_id")} and c.capture_start <= j.capture_end and c.capture_end >= j.capture_start))
+              and (${IS_COMPUTER("j.source_id")} or ${IS_COMPUTER("k.source_id")})) w
+          join turns t on t.job_id = w.job and t.turn_index = w.turn
+          join turns o on o.job_id = w.twinJob and o.turn_index = w.twinTurn`
       )
       .all(jobs);
   });
+
+/** Every recording with a turn in this conversation, hidden ones too. */
+export const readRecordingIds = (store: Store, conversation: string) =>
+  dbOf(store)
+    .query<{ id: string }, [string]>(
+      "select distinct job_id as id from turns where conversation_id = ?"
+    )
+    .all(conversation)
+    .map((r) => r.id);
+
 /** The people the voice server names in the store's turns: its person id and the name it gave. */
 export function speakers(store: Store) {
   return dbOf(store)
