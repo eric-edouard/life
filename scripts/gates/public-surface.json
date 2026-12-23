@@ -69,6 +69,7 @@
     "episodes/episodes.ts",
     "historical-collection.ts",
     "identity/languages.ts",
+    "identity/message-readability.ts",
     "identity/party.ts",
     "identity/read-truth.ts",
     "identity/ties.ts",

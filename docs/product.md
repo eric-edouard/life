@@ -347,7 +347,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   translation inside its bubble, in its own inset, made on his computer as the message arrives; one still being made holds
   its room ("Translating…"). A voice message is its words, lit as they are heard; a tap on one
   plays from it. A photo or video with no words is the picture alone, never its file's name; what Life can't show says
-  what it is and opens the chat's own app. Its bar opens each of its networks' own app; in a merged chat a small mark shows where the network
+  what it is and opens the chat's own app. Its bar opens each of its networks' own app, by its mark alone, and the name takes all the room up to them; in a merged chat a small mark shows where the network
   changes. Its head opens the chat's info sheet (faces, name and network, the network's trouble,
   and under "Only in Life" its draft notifications for this chat and, on a 1:1, for that person (Default, On, Quiet,
   Off), then Pin, Mute, Archive, Unread and "Show hidden messages"). The Messaging tab's badge counts his
@@ -365,7 +365,9 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   - Sparkle, only where Life can change the draft: the field is empty and asks "What should Life change?". "Life changes the draft"
     and its quick edits as chips stand over it, on one line as high as the pencil's, so going from one to the other moves
     nothing; its key is the sparkle. It answers the draft's own card, never Ask Life. What he had written himself is
-    saved first, so Life changes that.
+    saved first, so Life changes that. While Life rewrites it the words stay where they are, muted, a light running
+    through them, and "Rewriting your draft…", then what the agent is doing, stands beside Stop in the row already
+    there; the new words sweep in and nothing else moves.
   - Either opens straight from the other. Words he wrote and did not save are never dropped: leaving for another draft
     or page keeps them for when he writes in that draft again, and a save Life refuses gives them back with why. Only ✕
     and the trash let them go, once its Undo is over.

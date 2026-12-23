@@ -599,9 +599,13 @@ test("a draft in a language he reads keeps no translation, whatever its agent ga
         ? { translations: words.bubbles.map(() => "in English") }
         : { translation: "in English" }),
     };
-    const recent = [
-      { at: NOW.toISOString(), sender: "Test Ana", text: said },
-    ] as StoredDraft["recent"];
+    const recent: StoredDraft["recent"] = [
+      {
+        at: NOW.toISOString(),
+        sender: { kind: "person", name: "Test Ana", ref: "person:test-ana" },
+        text: said,
+      },
+    ];
     const left = await withoutNeedlessTranslation(draft, recent, ["en", "fr"]);
     return Boolean(left.translation || left.translations);
   };
