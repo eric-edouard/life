@@ -297,4 +297,26 @@ class SettingsModelTest {
         assertTrue(changes.isEmpty())
         assertFalse(model.isBusy("look"))
     }
+
+    // Regression case: android-setting-standing-hides-lifes-value.
+    @Test fun whatThisPhoneStoodForNeverHidesWhatLifeHoldsLater() = runBlocking<Unit> {
+        val model = model()
+        model.refresh()
+        // Turned off on this phone: Life has it, but neither its answer nor its read arrives.
+        isAnswerLost = true
+        isDown = true
+        assertEquals(SettingSave.Unknown(SettingsModel.UNKNOWN), model.save("share", JsonPrimitive(false)))
+        assertEquals("it stands on this phone", JsonPrimitive(false), model.shown(model.setting("share")))
+        isAnswerLost = false
+        isDown = false
+        model.refresh()
+        // On again from elsewhere: it shows on, and his tap on off is sent.
+        held["share"] = JsonPrimitive(true)
+        model.refresh()
+        assertEquals(JsonPrimitive(true), model.shown(model.setting("share")))
+        changes.clear()
+        model.change(model.setting("share"), JsonPrimitive(false))
+        settled()
+        assertEquals(listOf("share" to JsonPrimitive(false)), changes.map { it.first to it.second })
+    }
 }

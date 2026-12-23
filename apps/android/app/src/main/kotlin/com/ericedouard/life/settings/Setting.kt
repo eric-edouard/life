@@ -155,29 +155,30 @@ import kotlinx.serialization.json.JsonPrimitive
     /** What leaving it empty means, in words. */
     val unsetWords: String get() = SettingNames.unset[key] ?: NOT_SET
 
-    /** Its value named as a person reads it, for a line under its name. */
-    val now: String
-        get() {
-            if (isUnavailable) return "Unknown"
-            AISelection.of(value)?.let { return it.words(choices.orEmpty()) }
-            // A map's keys and parts say nothing to him: how many it holds does.
-            if (control.editor?.kind == SettingEditor.Kind.Map && value.parts.isNotEmpty()) return "${value.parts.size} set"
-            return named ?: words(value) ?: unsetWords
-        }
+    /** `shown` (`SettingsModel.shown`) named as a person reads it, for a line under its name; null is not known. */
+    fun now(shown: JsonElement?): String {
+        if (shown == null || !isKnown(shown)) return UNKNOWN
+        AISelection.of(shown)?.let { return it.words(choices.orEmpty()) }
+        // A map's keys and parts say nothing to him: how many it holds does.
+        if (control.editor?.kind == SettingEditor.Kind.Map && shown.parts.isNotEmpty()) return "${shown.parts.size} set"
+        return nameOf(shown) ?: words(shown) ?: unsetWords
+    }
+
+    /** False for the value Life gives a setting it couldn't read: only what he picked since is known. */
+    fun isKnown(shown: JsonElement): Boolean = !isUnavailable || shown != value
 
     /** A calendar, a to-do app or the payment apps by name: their stored parts would say nothing to him. */
-    private val named: String?
-        get() = when (val held = value) {
-            is JsonObject -> when {
-                key == "mail" -> held["to"]?.text?.let { "To $it" }
-                else -> held["calendar"]?.text ?: held["backend"]?.text?.replaceFirstChar(Char::uppercase)
-            }
-            is JsonArray -> held.mapNotNull { item ->
-                val currency = item.parts["currency"]?.text
-                item.parts["app"]?.parts?.get("name")?.text?.takeIf { currency != null }?.let { "$it for $currency" }
-            }.joinToString(", ").ifEmpty { null }
-            else -> null
+    private fun nameOf(held: JsonElement): String? = when (held) {
+        is JsonObject -> when {
+            key == "mail" -> held["to"]?.text?.let { "To $it" }
+            else -> held["calendar"]?.text ?: held["backend"]?.text?.replaceFirstChar(Char::uppercase)
         }
+        is JsonArray -> held.mapNotNull { item ->
+            val currency = item.parts["currency"]?.text
+            item.parts["app"]?.parts?.get("name")?.text?.takeIf { currency != null }?.let { "$it for $currency" }
+        }.joinToString(", ").ifEmpty { null }
+        else -> null
+    }
 
     /** A value in words: a choice's label, a number with its unit, on or off, a list's items. Null when not set. */
     fun words(value: JsonElement): String? {
@@ -273,6 +274,7 @@ import kotlinx.serialization.json.JsonPrimitive
 
     companion object {
         const val NOT_SET = "Not set"
+        const val UNKNOWN = "Unknown"
 
         private val RESET_ASKS = setOf(
             SettingControl.Kind.Page, SettingControl.Kind.List, SettingControl.Kind.Multi, SettingControl.Kind.Text,

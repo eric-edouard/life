@@ -1,6 +1,7 @@
 package com.ericedouard.life.settings
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -69,28 +70,32 @@ data class SettingsProblem(val kind: Kind, val title: String, val why: String, v
     }
 }
 
-/** The home's line under an area Life's settings alone can say; null when unknown. */
-fun SettingsView.homeLine(area: SettingsArea): String? = when (area) {
-    SettingsArea.Interruptions ->
-        setting(SettingsMap.INTERRUPTION_LEVEL)?.let { level -> level.choices?.firstOrNull { it.value == level.value }?.label }
-    SettingsArea.Automation -> automation?.title
-    else -> null
+/** The home's line under an area: how it is set where Life's settings alone can say (`shown` is a row's value), else what
+ * is in it. */
+fun SettingsView.homeLine(area: SettingsArea, shown: (Setting) -> JsonElement?): String = when (area) {
+    SettingsArea.Pendant -> "Light, Hey Life, speech to text"
+    SettingsArea.Phone -> "Appearance, haptics, text size"
+    SettingsArea.Computer -> "Sleep, backup, updates, connection"
+    SettingsArea.Interruptions -> setting(SettingsMap.INTERRUPTION_LEVEL)?.let { it.now(shown(it)) } ?: Setting.UNKNOWN
+    SettingsArea.Automation -> automation?.title ?: Setting.UNKNOWN
+    SettingsArea.Privacy -> "Data sources, about you, receipts"
+    SettingsArea.AiUsage -> "Memory AI, agents, spending limit"
 }
 
-/** A row's line for a setting, or for several read as one: what is set of them, never each with its name. */
-fun lineOf(settings: List<Setting>): String {
-    if (settings.any { it.key in SettingsMap.pendantAlerts }) return pendantAlertsLine(settings)
-    settings.singleOrNull()?.let { return it.now }
-    if (settings.all { it.isUnavailable }) return "Unknown"
-    return settings.filter { !it.isUnavailable && it.value != JsonNull && it.value != JsonPrimitive(false) }
-        .map { if (it.control.kind == SettingControl.Kind.Switch) it.label else it.now }
+/** A row's line for a setting, or for several read as one: what is set of them, never each with its name. Each comes with
+ * what its row shows (`SettingsModel.shown`). */
+fun lineOf(settings: Map<Setting, JsonElement?>): String {
+    settings.entries.singleOrNull()?.let { (setting, shown) -> if (setting.key !in SettingsMap.pendantAlerts) return setting.now(shown) }
+    val known = settings.mapNotNull { (setting, shown) -> shown?.takeIf(setting::isKnown)?.let { setting to it } }
+    if (settings.keys.any { it.key in SettingsMap.pendantAlerts }) {
+        if (known.size < settings.size) return Setting.UNKNOWN
+        val names = listOf("low battery", "full storage", "upload")
+        return known.filter { (_, shown) -> (shown.amount ?: 0.0) > 0 }
+            .joinToString(", ") { (setting) -> names[SettingsMap.pendantAlerts.indexOf(setting.key)] }
+            .replaceFirstChar(Char::uppercase).ifEmpty { "Off" }
+    }
+    if (known.isEmpty()) return Setting.UNKNOWN
+    return known.filter { (_, shown) -> shown != JsonNull && shown != JsonPrimitive(false) }
+        .map { (setting, shown) -> if (setting.control.kind == SettingControl.Kind.Switch) setting.label else setting.now(shown) }
         .filter { it != Setting.NOT_SET }.joinToString(", ").ifEmpty { Setting.NOT_SET }
-}
-
-/** The pendant alerts that are on, by name. */
-private fun pendantAlertsLine(settings: List<Setting>): String {
-    if (settings.any { it.isUnavailable }) return "Unknown"
-    val names = listOf("low battery", "full storage", "upload")
-    return settings.filter { (it.value.amount ?: 0.0) > 0 }.map { names[SettingsMap.pendantAlerts.indexOf(it.key)] }
-        .joinToString(", ").replaceFirstChar(Char::uppercase).ifEmpty { "Off" }
 }

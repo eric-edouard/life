@@ -28,9 +28,9 @@ import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.small
 
 /** Ask Life, the one field under the thread, Inbox and a card: his words, sent with the button or not at all. On a card
- * it says what it speaks about. Its words are kept while he looks elsewhere, and until Life is free to take them. */
+ * it says what it speaks about; `sent` runs as his words leave. Its words are kept while he looks elsewhere, and until Life is free to take them. */
 @Composable
-fun AskField(app: App, from: AskedFrom) {
+fun AskField(app: App, from: AskedFrom, prompt: String = "Ask Life", sent: () -> Unit = {}) {
     val brand = Brand.current
     val haptics = LocalHapticFeedback.current
     val subject = from.open.orEmpty()
@@ -44,9 +44,9 @@ fun AskField(app: App, from: AskedFrom) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.weight(1f).padding(vertical = 14.dp)) {
-                if (words.isEmpty()) BasicText("Ask Life", style = body(brand.muted))
+                if (words.isEmpty()) BasicText(prompt, style = body(brand.muted))
                 BasicTextField(
-                    draft, Modifier.fillMaxWidth().semantics { contentDescription = "Ask Life" },
+                    draft, Modifier.fillMaxWidth().semantics { contentDescription = prompt },
                     textStyle = body(brand.ink), lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6), cursorBrush = SolidColor(brand.ink),
                 )
             }
@@ -55,6 +55,7 @@ fun AskField(app: App, from: AskedFrom) {
                     haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                     app.thread.ask(words.trim().toString(), from)
                     draft.clearText()
+                    sent()
                 }
             }
         }

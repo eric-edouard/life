@@ -41,7 +41,8 @@ class SyncSwitch(
         val lifeOn = (view.setting(ANDROID_SYNC_ON)?.value as? JsonPrimitive)?.booleanOrNull
         val owed = pendant.syncOwed ?: true.takeIf { !pendant.isSyncOnKept && pendant.isSyncOn }
         if (owed != null) {
-            if (owed == lifeOn) pendant.syncKept(owed) else tellLife(owed)
+            // Not in this screen's scope: he may leave it before Life has answered.
+            if (owed == lifeOn) pendant.syncKept(owed) else scope.launch { tellLife(owed) }
             return
         }
         if (lifeOn == null) return

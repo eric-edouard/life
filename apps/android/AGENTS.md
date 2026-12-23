@@ -1,7 +1,7 @@
 # apps/android
 
 The Android app: Life's phone, chat first. Three tabs once paired: Life (his thread: read, ask, open a card), Inbox (the
-cards waiting on him) and Messaging (not built yet, and it says so), with the pendant and Settings (pairing) one tap
+cards waiting on him) and Messaging (not built yet, and it says so), with the pendant and Settings one tap
 from each. Under it, it drains an Omi over Bluetooth, keeps each record on disk and
 sends it raw to the voice server, which decides what is speech and what gets transcribed (`docs/voice/sync.md`, "Raw pages
 from a thin phone"). Kotlin, Jetpack Compose, Android 13 (API 33) and later.
@@ -82,7 +82,7 @@ more case of `App.openRef`.
 - `connector/` is Life's connector client, ported from the iPhone's `LifeConnector`: `LifeOAuth` (discovery,
   registration, PKCE, the pairing code as the approval, refresh), `MCPClient` (JSON-RPC tool calls over POST, JSON
   or SSE, one retry after a 401, refreshes one at a time), `LifeAPI` with its `…API.kt` files (the one place tool names appear: `read_life_conversation`,
-  `ask_life`, `answer_request_for_owner`, `read_settings`, `change_setting`, `read_integrations`). `LifeWireTest` decodes Life's real answers in `fixtures/wire/life/`;
+  `ask_life`, `answer_request_for_owner`, `read_settings`, `change_setting`, `read_integrations`, `open_mac_setup_step`). `LifeWireTest` decodes Life's real answers in `fixtures/wire/life/`;
   `ConnectorTest` runs the sign-in and calls against a made-up Life on the loopback.
 - `answers/` ports the iPhone's `LifeActions`, `ActionRuns`, `AnswerRoute`, `AnswerTaps`, `QueuedAnswers` and the rules of
   `RequestForOwner` and `Need`; its tests are the iPhone's cases, on the same fixtures. Change both or say why not.
@@ -130,6 +130,10 @@ more case of `App.openRef`.
   ADVANCE, when the outbox is the only copy. Custody firmware's ring id makes the clash rare: only a reinstall. A
   re-band takes a fresh band (`Bands`); it moves the active life only when the clash is in it, so an older ring's
   pages never detach the active ring from its id.
+- Settings' pages are `SettingsPathPage(path)` and, for one setting or a few read as one, `SettingDetailPage`; a tap or a link opens
+  them through `App.openSettings`. A new page is a case of `SettingsPathContent` and leaves `isBuilt`'s list: until then no row and
+  no search leads to it. Every row shows `SettingsModel.shown`, never `setting.value`; not known, it says "Unknown".
+  "Are you sure?" (`SettingsQuestion`) shows over a `SettingsPlace` alone, and leaving Settings is a no. Pairing is its own `PairPage`.
 - `settings/` is the iPhone's Settings logic, one file per job: `SettingsModel` is the one path that reads and changes a
   setting (asks first, shows the pick at once, puts it back with why), `SettingsMap` says where each is found,
   `SettingsStore` keeps the `phone.*` values this phone uses out of reach. A setting that needs a permission or an

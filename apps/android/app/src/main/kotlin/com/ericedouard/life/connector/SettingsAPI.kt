@@ -34,6 +34,11 @@ suspend fun LifeAPI.changeSetting(key: String, value: JsonElement, confirmed: Bo
     call("change_setting", arguments, isChange = true)
 }
 
+/** Opens a setup step on his computer (`open_mac_setup_step`); only he finishes it there. */
+suspend fun LifeAPI.openMacSetupStep(step: String) {
+    call("open_mac_setup_step", buildJsonObject { put("step", step) })
+}
+
 /** What he connected to Life (`read_integrations`). */
 suspend fun LifeAPI.readIntegrations(): List<Integration> {
     val text = call("read_integrations")

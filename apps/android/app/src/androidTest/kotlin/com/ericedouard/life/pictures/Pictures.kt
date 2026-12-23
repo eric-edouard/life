@@ -69,6 +69,10 @@ abstract class Pictures {
         missed.firstOrNull()?.let { throw it }
     }
 
+    /** At `place` in Settings, as a link to it opens it; empty is Settings' home. */
+    fun at(name: String, screen: String, shows: String, place: String, vararg looks: Look = arrayOf(Look.Light), life: () -> MadeUpLife? = { MadeUpLife() }, walk: Walk.() -> Unit) =
+        picture(name, screen, shows, *looks, life = life, link = "life://open?screen=settings" + if (place.isEmpty()) "" else "/$place", walk = walk)
+
     private fun keep(name: String, screen: String, shows: String, look: Look) {
         val shot = instrumentation.uiAutomation.takeScreenshot()
         File(folder, "$name.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -121,6 +125,15 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
 
     /** An icon, by its spoken name. */
     fun tapIcon(name: String) = click(By.desc(name), name)
+
+    /** Down the page, already on screen, until these words show. */
+    fun scrollTo(words: String) {
+        repeat(8) {
+            if (device.wait(Until.hasObject(By.textContains(words)), 1_000)) return
+            device.swipe(device.displayWidth * 3 / 4, device.displayHeight * 6 / 10, device.displayWidth * 3 / 4, device.displayHeight * 3 / 10, 40)
+        }
+        see(words)
+    }
 
     fun loseTheComputer() = life!!.close()
 

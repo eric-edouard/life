@@ -129,6 +129,8 @@ class SettingsModel(
             view = read
             problem = null
             picked.keys.removeAll { !saves.isBusy(it) }
+            // Life has it, however that was learned: from here on Life's own value shows.
+            standing.keys.removeAll { read.setting(it)?.value == standing[it] }
             for ((key, sent) in unknowns) {
                 val row = read.setting(key)
                 if (saves.isBusy(key) || row == null) continue

@@ -55,9 +55,9 @@ data class SettingsView(
             return settings.filter { it.key !in NOT_LISTED && (it.needs != "pendant" || hasPendant) }
         }
 
-    /** The step at the computer that a switch he turned on still waits for: until then it does nothing. */
-    fun missingStep(setting: Setting): MacStep? =
-        SettingsMap.setupStep(setting.key)?.takeIf { setting.value.isOn }?.let(::macStep)
+    /** The step at the computer that a switch `shown` on still waits for: until then it does nothing. */
+    fun missingStep(setting: Setting, shown: JsonElement?): MacStep? =
+        SettingsMap.setupStep(setting.key)?.takeIf { shown?.isOn == true }?.let(::macStep)
             ?.takeIf { it.needsHim || it.status == MacStep.Status.Waiting }
 
     companion object {

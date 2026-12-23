@@ -72,14 +72,22 @@ object SettingsMap {
     private val reports = listOf("reporting.diagnostics", "reporting.analytics", "reporting.setup")
 
     /** The AI usage page a setting is changed on. */
-    private fun aiPage(key: String): AiPage? = when (key) {
-        MEMORY_AI, MEMORY_EFFORT -> AiPage.Memory
-        AGENT_AI, ASK_LIFE_AI -> AiPage.Agents
-        SPENDING_LIMIT -> AiPage.SpendingLimit
-        ACCOUNT_DEFAULTS -> AiPage.Models
-        in limits -> AiPage.Limits
-        else -> null
+    private fun aiPage(key: String): AiPage? = AiPage.entries.firstOrNull { key in keysOn(it) }
+
+    /** The two settings of Computer sleep. */
+    val sleep = listOf("host.neverSleep", "agentService.keepAwake")
+
+    /** The settings changed right on an AI usage page, in its order. */
+    fun keysOn(page: AiPage): List<String> = when (page) {
+        AiPage.Memory -> listOf(MEMORY_AI, MEMORY_EFFORT)
+        AiPage.Agents -> listOf(AGENT_AI, ASK_LIFE_AI)
+        AiPage.SpendingLimit -> listOf(SPENDING_LIMIT)
+        AiPage.Limits -> limits
+        AiPage.Models -> listOf(ACCOUNT_DEFAULTS)
     }
+
+    /** The settings changed right on one of Privacy's pages, never listed among its rows. */
+    fun keysOn(page: PrivacyPage): List<String> = privacyInPlace.filterValues { it == page }.keys.toList()
 
     private fun one(vararg keys: String) = keys.map { Entry(listOf(it)) }
     private fun several(title: String, vararg keys: String) = Entry(keys.asList(), title)
