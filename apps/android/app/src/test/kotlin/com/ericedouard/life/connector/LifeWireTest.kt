@@ -151,6 +151,12 @@ class LifeWireTest {
         // Not even this phone's own "sent" stands in for Life's record.
         val sentHere = succeeded(LifeAPI.json.decodeFromString(fixture("answer_request_for_owner_sent.json")))
         for (state in listOf(refused, sentHere)) assertEquals("Not confirmed as sent. Check the chat." to true, line(unsure, state))
+        // It stopped partway: exactly what went, and where the rest is, until Life's record says it all went.
+        val stopped = failed(CallError.Refused("Not sent")).let {
+            it.copy(failure = it.failure.copy(stopped = AnswerResult.Stopped(sent = 1, of = 3, why = "Kit wrote since", remainder = "dec_2")))
+        }
+        assertEquals("1 of 3 sent. The rest did not go: Kit wrote since. It waits on a card of its own." to true, line(unsure, stopped))
+        assertEquals("Sent" to false, line(closed(send, """{"at":"$at"}"""), stopped))
         // Life saw it go: an earlier failure on this phone never covers that.
         assertEquals("Sent" to false, line(closed(send, """{"at":"$at"}"""), refused))
         // Closed elsewhere while he tapped Send here: he is told his tap did nothing.
@@ -247,6 +253,9 @@ class LifeWireTest {
             """"text":"Hi","bubbles":["Hello","there"]""",
             """"text":"Hi","cc":"ana@example.com"""",
             """"text":"Yes","onMessage":"m1"""",
+            // An edit without the words it replaces, and a mention with more than Life's name check covers.
+            """"text":"Yes","replacesMessage":"m1"""",
+            """"text":"@Kit hi","mentions":[{"name":"Kit","sender":"kit","role":"admin"}]""",
             """"text":"Hi","sendBlocked":"WhatsApp isn't on this Mac"""",
             """"text":"Hi","somethingNew":"x"""",
         )) {

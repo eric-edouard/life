@@ -141,6 +141,8 @@ more case of `App.openRef`.
   (`AnswerTaps`), so a retry, even after a restart, is the same tap, which Life answers once. A connection that broke
   repeats it; a silence once it left (`LifeError.TimedOut`) never does. A send that may have gone is never offered or sent
   again (`mayHaveGone`), and never shown as sent: Life's own record beats this phone's last try.
+- A run of messages that stopped partway offers nothing more from its card (`isSentInPart`): the rest goes by the Send of the card Life
+  asks for it, which shows exactly that. The iPhone's Try again (`retried`) answers that card from the first one instead.
 - Out of reach, only his word about himself waits (`AnswerQueue`); a send, a sign-in, a check of him or a draft's change is off
   (`SendTap`).
 - `ownerVerified` goes only as an `OwnerProof`, which only a check that passed makes: a pass itself (`SaysItIsHim`) can't be made elsewhere without opting in. `OwnerPrompt` is that check: Android's own prompt over
@@ -148,7 +150,8 @@ more case of `App.openRef`.
   card as it stands (`cardNow`) before it sends. Unlocking his computer has no key yet, so no option that `unlocksHost` is offered.
 - A send is offered only when the screen draws every field that goes out, verbatim (`DRAWN_DRAFT_FIELDS`, beside
   `DraftBlock`): a draft holding any other (files, a field added later) says "Review and send
-  on iPhone or Mac". Add a field there only with its drawing.
+  on iPhone or Mac". Add a field there only with its drawing. Whom an `@name` notifies is not drawn apart: Life refuses a name that is
+  not theirs as the card is asked (`mentionProblemOf`).
 - Both pairings live in app-private preferences, sealed by a Keystore key (`PairingStore`, `Kept`, no backup). Life's has a pairing id new on
   each pairing: every call, refresh and clear is bound to the pairing it started under (`TokenStore.swap`), and
   pairing again drops the thread and what was under way.

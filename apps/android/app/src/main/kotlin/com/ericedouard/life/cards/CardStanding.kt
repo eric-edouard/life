@@ -17,6 +17,7 @@ import com.ericedouard.life.answers.canSend
 import com.ericedouard.life.answers.createsOrganizationBySheet
 import com.ericedouard.life.answers.heldAnswerWords
 import com.ericedouard.life.answers.isSend
+import com.ericedouard.life.answers.isSentInPart
 import com.ericedouard.life.answers.mayHaveGone
 import com.ericedouard.life.answers.optionsInOrder
 import com.ericedouard.life.answers.picked
@@ -43,10 +44,10 @@ val RequestForOwner.primaryOption: Option?
     get() = (recommended ?: optionsInOrder.firstOrNull()?.id).let { pick -> oneTapOptions.firstOrNull { it.id == pick } }
 
 /** The one-tap answers he may give now, his last one standing as `state`: no outward act while Life is out of reach, and
- * none that may have gone already. */
+ * none that may have gone already, or once it went in part. */
 fun RequestForOwner.offered(
     state: ActionState?, given: AnswerRequest?, unsureSends: Map<String, UnsureSend>, isOutOfReach: Boolean,
-): List<Option> = oneTapOptions.filter { option ->
+): List<Option> = if (isSentInPart(state, given)) emptyList() else oneTapOptions.filter { option ->
     !(isOutOfReach && SendTap.isOutwardAction(option, this)) &&
         answer(option)?.let { mayHaveGone(it, state, given, unsureSends) } != true
 }
@@ -77,13 +78,23 @@ fun liveLine(state: ActionState?, given: AnswerRequest?, card: RequestForOwner?,
         DraftDelivery.Sent -> CardLine(said.line)
         // Its reason already says that nothing went.
         DraftDelivery.NotSent, is DraftDelivery.Handed -> CardLine(said.line, isProblem = true)
-        DraftDelivery.MayHaveGone, is DraftDelivery.PartlySent -> CardLine("${said.word} ${said.line}", isProblem = true)
+        DraftDelivery.MayHaveGone -> CardLine("${said.word} ${said.line}", isProblem = true)
+        is DraftDelivery.PartlySent -> partLine(state)
     }
 }
 
+/** What a send that stopped partway says, open or closed; null for any other. */
+private fun partLine(state: ActionState?): CardLine? {
+    val part = state?.let { DraftDelivery.of(it) } as? DraftDelivery.PartlySent ?: return null
+    val why = (state as? ActionState.Failed)?.failure?.stopped?.why?.let { ": $it" }.orEmpty()
+    return CardLine("${part.word} The rest did not go$why. It waits on a card of its own.", isProblem = true)
+}
+
 /** What a card he can no longer answer says. Life's own record of the send comes first: he may have sent it since from
- * another device. Then why this phone's tap did not do what he asked, then what Life saw come of it. */
+ * another device. Only Life's answer to his tap tells how far a send that stopped partway went. Then why this phone's
+ * tap did not do what he asked, then what Life saw come of it. */
 fun closedLine(ask: RequestThreadItem, state: ActionState?, given: AnswerRequest?, clock: HisClock): CardLine {
+    if (ask.closed?.sent == null) partLine(state)?.let { return it }
     if (ask.isSendUnconfirmed) return CardLine("Not confirmed as sent. Check the chat.", isProblem = true)
     if (ask.closed?.sent != null) return CardLine("Sent")
     val live = liveLine(state, given, ask.card ?: ask.asked, clock)

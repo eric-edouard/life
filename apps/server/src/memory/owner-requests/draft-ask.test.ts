@@ -12,7 +12,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { digest } from "../../core/hash";
+import { appendJsonl } from "../../core/jsonl";
 import { OWNER_DATA_DIR } from "../../core/paths";
+import { InferredPerson } from "../../records/inferred-person";
 import { ME } from "../../records/people-file";
 import type { SourceEvent } from "../../records/source";
 import type { Outgoing, SendPath } from "../../sources/shared/chat-contract";
@@ -30,6 +32,7 @@ import {
 import { TAKES_ALL } from "../../test-data/messaging-fake";
 import { StoredDraft } from "../asks/draft";
 import { readPeople } from "../people/read-people";
+import { INFERRED } from "../store/memory-paths";
 import {
   chatTakesLinesOf,
   resolveDraft,
@@ -301,27 +304,79 @@ test("his card shows the chat's last 3 messages within 90 days before it was ask
   expect(StoredDraft.parse(old)).toEqual(old);
 });
 
-test("a mention names a sender who wrote in the chat, never him", async () => {
-  const net = source("sendnet", [
-    ana(),
-    ana({ fromMe: true, id: "m2", sender: "me" }),
+// Regression case (23 Dec 2026 review): `@Kit` over Nora's `sender` notified Nora while his card showed Kit.
+test("a mention is the name of the one it notifies: someone Life knows who wrote in the chat, by a name no other writer there has", async () => {
+  const file = join(OWNER_DATA_DIR, "truth", "people.yaml");
+  const was = readFileSync(file, "utf-8");
+  const [kit, nora, otherKit, guessed] = [
+    "+15550000077",
+    "+15550000078",
+    "+15550000079",
+    "+15550000080",
+  ] as const;
+  const person = (id: string, name: string, phone: string, more = "") =>
+    `  - id: ${id}\n    name: ${name}\n    handles: { phone: ["${phone}"] }\n${more}`;
+  writeFileSync(
+    file,
+    was +
+      person("test-kit", "Kit Moreau", kit, "    aliases: [Skipper]\n") +
+      person("test-nora", "Nora Lind", nora) +
+      person("test-kit-two", "Kit Varga", otherKit)
+  );
+  appendJsonl(INFERRED, InferredPerson, [
+    {
+      area: null,
+      at: "2026-11-10T12:00:00.000Z",
+      confidence: 0.95,
+      evidence: [{ quote: "it's me", unit: "unit_test" }],
+      id: "inf_idris",
+      madeBy: { engine: "claude", model: "test", prompt: "test", run: "test" },
+      name: "Idris Keller",
+      namesAndHandles: [guessed],
+      person: null,
+      project: null,
+      relation: "friend",
+      schemaVersion: 1,
+    },
   ]);
-  const base = { channel: "sendnet", text: "Hi @Ana", to: "Test Ana" };
-  const ok = await resolveDraft(
-    { ...base, mentions: [{ name: "Ana", sender: "ana-handle" }] },
-    NOW,
-    [net]
-  );
-  expect(ok.mentions).toEqual([{ name: "Ana", sender: "ana-handle" }]);
-  await Promise.all(
-    ["someone-else", "me"].map((sender) =>
-      expect(
-        resolveDraft({ ...base, mentions: [{ name: "Ana", sender }] }, NOW, [
-          net,
-        ])
-      ).rejects.toThrow("never wrote in Test Ana")
-    )
-  );
+  const crew = (...senders: string[]) =>
+    source("sendnet", [
+      ...senders.map((sender) =>
+        ana({ chat: "!crew:life.local", id: `m-${sender}`, sender })
+      ),
+      ana({ chat: "!crew:life.local", fromMe: true, id: "m-me", sender: "me" }),
+    ]);
+  const all = crew(kit, nora, guessed, "stranger-handle");
+  const ask = (name: string, sender: string, net = all) =>
+    resolveDraft(
+      {
+        channel: "sendnet",
+        mentions: [{ name, sender }],
+        text: `Hi @${name}`,
+        to: "!crew:life.local",
+      },
+      NOW,
+      [net]
+    );
+  try {
+    for (const name of ["Kit", "kit moreau", "Skipper"]) {
+      expect((await ask(name, kit)).mentions).toEqual([{ name, sender: kit }]);
+    }
+    const refuses = (why: string, name: string, sender: string, net = all) =>
+      expect(ask(name, sender, net)).rejects.toThrow(why);
+    await refuses("isn't a name of Nora Lind", "Kit", nora);
+    await refuses("isn't a name of Kit Moreau", "Ki", kit);
+    await refuses("for sure who", "Idris", guessed);
+    await refuses("for sure who", "Sam", "stranger-handle");
+    await refuses("never wrote in", "Kit", "someone-else");
+    await refuses("never wrote in", "Kit", "me");
+    const twoKits = crew(kit, otherKit);
+    await refuses("goes by Kit too", "Kit", kit, twoKits);
+    expect((await ask("Kit Moreau", kit, twoKits)).mentions).toHaveLength(1);
+  } finally {
+    writeFileSync(file, was);
+    rmSync(INFERRED, { force: true });
+  }
 });
 
 // Regression case (5 Dec 2026 review): a link named link.txt was stamped "link.txt" while its target's bytes went:

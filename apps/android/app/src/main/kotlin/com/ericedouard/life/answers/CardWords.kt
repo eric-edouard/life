@@ -1,6 +1,5 @@
 package com.ericedouard.life.answers
 
-
 /** What a card's body reads by its group, one rule for the app and the notification. */
 sealed interface CardWord {
     /** One sentence of Life's, `**bold**` honoured. */

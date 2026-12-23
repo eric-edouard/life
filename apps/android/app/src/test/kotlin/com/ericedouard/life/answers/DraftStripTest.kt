@@ -50,6 +50,11 @@ class DraftStripTest {
         assertEquals("half of a pair is no letter", listOf("@Ann" to true, "\uD842\uDFB7, then @Ann" to false), runs("@Ann\uD842\uDFB7, then @Ann", "Ann"))
         assertEquals(listOf("@Cafe\u0301, then " to false, "@Caf\u00E9" to true), runs("@Cafe\u0301, then @Caf\u00E9", "Caf\u00E9"))
         assertEquals("one the send would not find ends the search", listOf("@Anna only, @Bo" to false), runs("@Anna only, @Bo", "Ann", "Bo"))
+        assertEquals("a name twice is two mentions", listOf("@Kit" to true, " and " to false, "@Kit" to true), runs("@Kit and @Kit", "Kit", "Kit"))
+        assertEquals("named once, its first alone", listOf("@Kit" to true, " and @Kit" to false), runs("@Kit and @Kit", "Kit"))
+        val (rami, hello) = "\u0631\u0627\u0645\u064A" to "\u0645\u0631\u062D\u0628\u0627"
+        assertEquals("right to left, in the order it is written", listOf("$hello " to false, "@$rami" to true, " $hello" to false), runs("$hello @$rami $hello", rami))
+        assertEquals("a longer name written so", listOf("@$rami$hello" to false), runs("@$rami$hello", rami))
         assertEquals(emptyList<TextRun>(), Draft("Kit", reaction = "\uD83D\uDC4D").textRuns)
     }
 

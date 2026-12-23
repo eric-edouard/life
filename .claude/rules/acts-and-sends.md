@@ -126,7 +126,7 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
 - Through Life's own bridges (a new 1:1 WhatsApp chat by its number), Messages.app for iMessage (reply, reaction, edit and
   unsend only through iMessage automation after its live test; never mention), or `gog gmail send` for mail (`sources/mail/gmail-send.ts`; never reply-all, a quote, a signature or tracking).
   GitHub left: no card's draft goes there.
-- A draft is text, files (any number and size its network takes, sent in order; life#2215; a chat's limit is said before his phone uploads one, `readChatRefusal`) or a reaction, with its reply target and mentions (`memory/asks/draft.ts`). The chat is resolved
+- A draft is text, files (any number and size its network takes, sent in order; life#2215; a chat's limit is said before his phone uploads one, `readChatRefusal`) or a reaction, with its reply target and mentions (`memory/asks/draft.ts`): an `@name` is all he sees of who it notifies, so it is refused unless it is the name of its `sender`, known by more than a guess, and of no other writer there (`mentionProblemOf`). The chat is resolved
   when the card is asked (refused unless exactly one) and what he sees is stamped; the send reads only that stored
   line, and each file is copied to the send's own folder (`memory/owner-requests/send-files.ts`); that copy must hash to
   its digest or nothing goes, and it is what goes.

@@ -56,14 +56,6 @@ enum class RatingMark(override val wire: String) : WireWord {
     /** Of the words he sees now, so never kept to land on others later. */
     val changesDraft: Boolean get() = edit != null || revises
 
-    /** This answer tapped again after `state`: on a run of messages that stopped with its remainder, the card holding the
-     * unsent ones, never the card whose first messages went; any other answer as it is. */
-    fun retried(after: ActionState?): AnswerRequest {
-        val stopped = (after as? ActionState.Failed)?.failure?.stopped
-        return if (stopped?.remainder == null || leavesOpen) this
-        else copy(ref = stopped.remainder, cardVersion = stopped.remainderCardVersion)
-    }
-
     companion object {
         const val LATER = "later"
 
