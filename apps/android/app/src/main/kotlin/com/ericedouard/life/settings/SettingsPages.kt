@@ -12,8 +12,7 @@ import com.ericedouard.life.App
 val SettingsPath.isBuilt: Boolean
     get() = when (this) {
         is SettingsPath.Phone -> page != PhonePage.Diagnostics && page != PhonePage.PhoneBackup
-        SettingsPath.ChatFilters, SettingsPath.OwnerVoice,
-        SettingsPath.Updates, SettingsPath.Vault -> false
+        SettingsPath.OwnerVoice, SettingsPath.Updates, SettingsPath.Vault -> false
         else -> true
     }
 
@@ -58,6 +57,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.Agents -> AgentsContent(app)
     is SettingsPath.ReconnectNetwork -> NetworkSignInContent(app, path.network, path.name)
     SettingsPath.MessagingNetworks -> MessagingNetworksContent(app)
+    SettingsPath.ChatFilters -> ChatFiltersContent(app)
     SettingsPath.All -> SettingsFrame(app, "All settings", "A to Z") { AllRows(app, it) }
     SettingsPath.Developer -> SettingsFrame(app, "Developer", "For building and testing Life") { DeveloperRows(app, it) }
     else -> SettingsFrame(app, "Settings") { Said("This page isn’t on Android yet.", isLarge = true) }
@@ -128,6 +128,7 @@ private fun MoreRows(app: App, view: SettingsView, area: SettingsArea) {
         SettingsRow(app, SettingsPath.TextAndSpacing, TEXT_AND_SPACING, TextPart.summary(app.look.shown(app.design)))
         SettingsRow(app, SettingsPath.Phone(PhonePage.Permissions), "Permissions", permissionsSummary())
         MessagingNetworksRow(app)
+        ChatFiltersRow(app)
     }
     if (area == SettingsArea.Computer) {
         SettingsRow(app, SettingsPath.Phone(PhonePage.Connection), "Connection", app.connectionWord, isFlagged = app.isLifeReached == false)

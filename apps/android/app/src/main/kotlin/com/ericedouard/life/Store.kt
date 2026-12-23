@@ -25,6 +25,7 @@ import com.ericedouard.life.pendant.PendantWidget
 import com.ericedouard.life.pendant.SystemPendantNotices
 import com.ericedouard.life.pendant.UploadWorker
 import com.ericedouard.life.settings.PairedApps
+import com.ericedouard.life.settings.ChatFiltersModel
 import com.ericedouard.life.settings.AutomationModel
 import com.ericedouard.life.settings.InstructionsModel
 import com.ericedouard.life.settings.AgentsModel
@@ -83,6 +84,7 @@ class Store(context: Context) {
     val instructions by lazy { InstructionsModel(::api, scope) }
     val automation by lazy { AutomationModel(settingsModel, scope) }
     val networks by lazy { NetworksModel(::api, scope) }
+    val chatFilters by lazy { ChatFiltersModel(::api, scope) }
     val agents by lazy { AgentsModel(::api, scope) }
     val spending by lazy { SpendingModel(::api) }
     val agentSwitch by lazy { SettingSwitch(settingsModel, scope, SettingsMap.AGENT_AI) }
