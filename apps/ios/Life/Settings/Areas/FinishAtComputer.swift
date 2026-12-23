@@ -62,20 +62,11 @@ struct FinishAtComputer: View {
         Task {
             // Back on the network since: only a read says so.
             if life.isOutOfReach { await life.refreshSettings() }
-            failure = await askTheComputer()
+            failure = await life.openMacSetupStep(step.rawValue)
             hasOpened = failure == nil
             opened += 1
             isOpening = false
         }
-    }
-
-    /// Nil when the window opened there, or nothing was left to do.
-    private func askTheComputer() async -> String? {
-        if step == .screen, let setting = settings.value?.setting(SettingsMap.screenOnPhone), !setting.value.isOn {
-            if let why = await life.changeSetting(setting, to: .bool(true), confirmed: false).refusal { return why }
-            if settings.value?.macStep(step.rawValue)?.status == .done { return nil }
-        }
-        return await life.openMacSetupStep(step.rawValue)
     }
 }
 
@@ -150,7 +141,6 @@ struct SetupStage<Picture: View>: View {
     let button: String?
     var isMain = true
     var isBusy = false
-    var isDisabled = false
     let id: String
     let act: () -> Void
     @ViewBuilder let picture: Picture
@@ -174,7 +164,7 @@ struct SetupStage<Picture: View>: View {
             if let button {
                 Button(button, action: act)
                     .buttonStyle(.pill(isMain ? .filled : .quiet, isBusy: isBusy))
-                    .disabled(isDisabled || isBusy)
+                    .disabled(isBusy)
                     .accessibilityIdentifier(id)
             }
         }
@@ -195,7 +185,7 @@ private struct FinishLineRow: View {
                 Text(line.words).font(line.mark == .now ? .rowTitle : .titleLight)
                     .foregroundStyle(line.mark == .now ? Palette.fg : Palette.muted)
                 if let note = line.note {
-                    Text(note).font(.line).foregroundStyle(line.mark == .failed ? Palette.flag : Palette.muted)
+                    Text(note).font(.line).foregroundStyle(Palette.muted)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -211,8 +201,6 @@ private struct FinishLineRow: View {
         case .done: Glyph(.tick, size: mark * 0.8).foregroundStyle(Palette.ok)
         case .now: Circle().fill(Palette.fg)
         case .next: Circle().fill(Palette.tint)
-        case .failed:
-            Circle().fill(Palette.flag).overlay { Glyph(.close, size: mark * 0.6).foregroundStyle(Palette.on) }
         }
     }
 
@@ -221,7 +209,6 @@ private struct FinishLineRow: View {
         case .done: "Done"
         case .now: "Now"
         case .next: "Next"
-        case .failed: "Didn’t finish"
         }
     }
 }

@@ -18,7 +18,7 @@ public enum FinishStep: String, Hashable, Sendable, CaseIterable {
 
 /// One line of a setup's steps: what happens, and how far it is.
 public struct FinishLine: Hashable, Sendable {
-    public enum Mark: Hashable, Sendable { case done, now, next, failed }
+    public enum Mark: Hashable, Sendable { case done, now, next }
 
     public let words: String
     public let mark: Mark
@@ -78,8 +78,9 @@ public struct FinishStage: Hashable, Sendable {
         let state: State =
             if isDone {
                 .done
-            } else if step == .neverSleep, isOn == false {
-                // Its window asks whether to stay awake at all, and "Sleep as usual" is an answer.
+            } else if isOn == false, step == .neverSleep || step == .screen && status == .done {
+                // Its window asks whether to stay awake at all, and "Sleep as usual" is an answer. Life may see the
+                // screen for his calls or his screen's words alone, with the phone's switch left off.
                 .leftOff
             } else if isOutOfReach {
                 .noAnswer
@@ -105,7 +106,7 @@ public struct FinishStage: Hashable, Sendable {
             case .backup: "Backup is on"
             case .screen: "Your screen is here"
             }
-        case .leftOff: "It can sleep as usual"
+        case .leftOff: step == .screen ? "Your computer said yes" : "It can sleep as usual"
         case .unknown, .ask:
             switch step {
             case .neverSleep: "Finish Never sleep"
@@ -131,7 +132,8 @@ public struct FinishStage: Hashable, Sendable {
             case .backup: "An encrypted copy is made every night. Save the recovery key your computer shows."
             case .screen: "Tap the picture to click and type from your phone."
             }
-        case .leftOff: "Life pauses while it sleeps."
+        case .leftOff:
+            step == .screen ? "Life is allowed to see its screen." : "Life pauses while it sleeps."
         case .ask:
             switch step {
             case .neverSleep: "Your computer needs its password once. Until then it can still sleep."
@@ -159,7 +161,7 @@ public struct FinishStage: Hashable, Sendable {
         }
         let press = state == .open ? "This page updates by itself" : state == .locked ? "After you unlock it" : nil
         let lines = [
-            FinishLine(first(isDone: isFirstDone), mark(0)),
+            FinishLine(isFirstDone ? "This iPhone asked your computer" : "This iPhone asks your computer", mark(0)),
             FinishLine(isRepair ? "Check the folder it names" : pressed, mark(1), note: press),
         ]
         return isRepair ? lines : lines + [FinishLine(atTheEnd, mark(2))]
@@ -171,18 +173,7 @@ public struct FinishStage: Hashable, Sendable {
         case .unknown: nil
         case .done, .leftOff: "Done"
         case .open, .locked, .noAnswer: isOpening ? "Opening it there" : "Open the window again"
-        case .ask:
-            switch step {
-            case .screen: isOpening ? "Opening it there" : "Turn on"
-            case .neverSleep, .backup: isOpening ? "Opening it there" : "Open it on my computer"
-            }
-        }
-    }
-
-    private func first(isDone: Bool) -> String {
-        switch step {
-        case .neverSleep, .backup: isDone ? "This iPhone asked your computer" : "This iPhone asks your computer"
-        case .screen: isDone ? "Turned on from this iPhone" : "This iPhone turns it on"
+        case .ask: isOpening ? "Opening it there" : "Open it on my computer"
         }
     }
 

@@ -42,7 +42,11 @@ func aStepStandsWhereTheComputerSays(step: FinishStep) throws {
 }
 
 @Test func aStepDoneBehindASwitchThatIsOffNeverSaysItIsOn() throws {
-    #expect(stage(.screen, try read(.screen, "done", isOn: false)).state == .ask)
+    #expect(stage(.backup, try read(.backup, "done", isOn: false)).state == .ask)
+    // Allowed for his calls alone: nothing is left to do there, and nothing says his screen is on the phone.
+    let calls = stage(.screen, try read(.screen, "done", isOn: false))
+    #expect(calls.state == .leftOff && !calls.lead.contains("phone"))
+    #expect(stage(.screen, try read(.screen, "needed", isOn: false)).state == .ask)
 }
 
 @Test(arguments: ["needed", "waiting", "done"]) func neverSleepLeftOffIsSettled(status: String) throws {
