@@ -4,6 +4,8 @@ import type { Browser, Page } from "playwright-core";
 import { chromium } from "playwright-core";
 import { z } from "zod";
 
+import { NO_SIGN_IN_BROWSER } from "../../core/chrome";
+import { networkNamed } from "../../sources/shared/networks";
 import { SETUP_CATALOG } from "../../wire/settings/mac-step-catalog";
 import { NetworkSignIn } from "../bridges/network-sign-in";
 import { localKey } from "../connector/local-key";
@@ -111,7 +113,6 @@ const gateway = Bun.serve({
 let windowOf: (signal: AbortSignal) => Promise<Map<string, string>> = () =>
   Promise.resolve(new Map());
 let windowStep: unknown;
-let hasBrowser = true;
 let reconciled = 0;
 const setup = serveSetup(
   () => Promise.resolve({ code: 0 }),
@@ -133,7 +134,6 @@ const setup = serveSetup(
       return windowOf(signal);
     },
     gateway: `http://127.0.0.1:${gateway.port}`,
-    hasBrowser: () => hasBrowser,
   }
 );
 const browser: Browser | null = await chromium
@@ -197,7 +197,6 @@ async function open(
   queue = [...answers];
   asked = [];
   refusals = [];
-  hasBrowser = true;
   reconciled = 0;
   const page = await browserNow.newPage({
     viewport: { height: 900, width: 980 },
@@ -420,16 +419,18 @@ inChrome(
         { id: "network.api_id", name: "api_id", type: "number" },
         { id: "network.api_hash", name: "api_hash", type: "password" },
       ],
-      instructions: "Telegram needs your own keys.",
+      instructions: `Telegram needs your own keys from https://my.telegram.org. ${networkNamed("telegram").appKeys?.hint}`,
       opens: "https://my.telegram.org",
       type: "app_keys",
     });
-    const { connect, page, press, see } = await open(b, {
+    const { connect, page, press } = await open(b, {
       answers: [QR, { hold: never, lines: [] }, keys, DONE],
     });
     await connect("telegram");
     await press(SIGN_IN.byPhone);
-    await see("Telegram needs your own keys.");
+    await page
+      .getByText("open API development tools and create an app")
+      .waitFor();
     const link = page.getByRole("link", { name: "Open my.telegram.org" });
     expect(await link.getAttribute("href")).toBe("https://my.telegram.org/");
     await captureOf(page, "08-app-keys");
@@ -515,20 +516,23 @@ inChrome(
   "messaging-window-stops: a closed window and a missing browser say so with a next step; leaving closes the window",
   async (b) => {
     const { connect, page, press, see, seeRows } = await open(b, {
-      answers: [COOKIES, COOKIES, COOKIES],
+      answers: [COOKIES, COOKIES, COOKIES, COOKIES],
       apps: [appOf("instagram", "Instagram", "off")],
     });
-    windowOf = () =>
-      Promise.reject(
-        new Error("Chrome was closed before the sign-in finished")
-      );
+    const fails = (why: string) => () => Promise.reject(new Error(why));
+    windowOf = fails(
+      "The sign-in window was closed before the sign-in finished"
+    );
     await connect("instagram");
-    await see("Chrome was closed before the sign-in finished.");
-    hasBrowser = false;
+    await see("The sign-in window was closed before the sign-in finished.");
+    windowOf = fails("Edge failed publisher verification");
     await press(SIGN_IN.tryAgain);
-    await page.getByText("Install Chrome, then try again.").waitFor();
+    await page.getByText("Reinstall Edge, then try again.").waitFor();
+    await captureOf(page, "12-unproven-browser");
+    windowOf = fails(NO_SIGN_IN_BROWSER);
+    await press(SIGN_IN.tryAgain);
+    await see(`${NO_SIGN_IN_BROWSER.replace(/\.$/u, "")}.`);
     await captureOf(page, "11-no-browser");
-    hasBrowser = true;
     let openFor: AbortSignal | undefined;
     windowOf = (signal) => {
       openFor = signal;
@@ -542,7 +546,7 @@ inChrome(
     await seeRows();
     await expect.poll(() => openFor?.aborted).toBe(true);
     // Nothing was sent on for the window he left.
-    expect(asked.length).toBe(3);
+    expect(asked.length).toBe(4);
     await page.close();
   }
 );
@@ -606,22 +610,38 @@ inChrome(
 );
 
 inChrome(
-  "messaging-retry: Retry restarts the bridges once and says why when it can't",
+  "messaging-retry: a restart that fails is tried again by itself, then says what to do; Life's own refusal shows at once",
   async (b) => {
     const { life, page, ran, row, see, seeRows } = await open(b);
     await seeRows();
-    life.restart = "error: Not done: the bridge is still starting.\nexit: 1";
+    const tries = () => ran.filter(([command]) => command === "bridge").length;
+    life.restart = "error: the homeserver didn't answer\nexit: 1";
     const retry = row("messenger").getByRole("button");
     await retry.click();
-    await see("The bridge is still starting.");
-    await captureOf(page, "12-retry-failed");
+    await see(wordsOf(WORDS.restartAgain, "Messenger"));
+    expect(await retry.innerText()).toBe(WORDS.states.restarting);
+    expect(await retry.isDisabled()).toBe(true);
+    await captureOf(page, "13-retrying");
+    // The second try starts it.
+    life.restart = "exit: 0";
+    await row("messenger")
+      .getByText(WORDS.states.restart, { exact: true })
+      .waitFor();
+    expect(tries()).toBe(2);
+    expect(await page.locator("#body").innerText()).not.toContain(
+      wordsOf(WORDS.restartAgain, "Messenger")
+    );
+    life.restart = "error: Not done: Life is updating.\nexit: 1";
+    await retry.click();
+    await see("Life is updating.");
+    expect(tries()).toBe(3);
     life.restart = "exit: 1";
     await retry.click();
-    await see(wordsOf(WORDS.restartFailed, "Messenger"));
-    expect(ran.filter(([command]) => command === "bridge")).toEqual([
-      ["bridge", "restart"],
-      ["bridge", "restart"],
-    ]);
+    await page
+      .getByText(wordsOf(WORDS.restartFailed, "Messenger"))
+      .waitFor({ timeout: 20_000 });
+    await captureOf(page, "14-retry-failed");
+    expect(tries()).toBe(6);
     await page.close();
   }
 );

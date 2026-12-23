@@ -17,6 +17,9 @@ export const MESSAGING_WORDS = {
     whatsapp:
       "Scan a QR code with WhatsApp on your phone, or link with your phone number.",
   } satisfies Record<string, string>,
+  /** Windows: a restart that failed is tried again by itself, a few times. */
+  restartAgain:
+    "{app} hasn’t started yet. Life keeps trying, so you can leave this page open.",
   restartFailed: "Life couldn’t restart {app}. Try again.",
   signIn: {
     anotherWay: "Try another way",

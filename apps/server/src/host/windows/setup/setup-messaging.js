@@ -32,6 +32,9 @@ const METHODS = WORDS.methods;
 const SCAN = SIGN_IN.scan;
 /** Past the server's own limit for a restart (`LIMITS_MS`). */
 const RESTART_LIMIT_MS = 130_000;
+/** A failed restart is tried again by itself, this often and this far apart. */
+const RESTART_TRIES = 3;
+const RESTART_AGAIN_MS = 5000;
 /** "… connected." stays this long before the rows come back. */
 const CONNECTED_MS = 1000;
 
@@ -86,6 +89,8 @@ export function messagingStep({
   let running = new AbortController();
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let closing;
+  /** Each stay on the page: a restart begun on an earlier one is not tried again. */
+  let stay = 0;
 
   /** @param {Partial<typeof view>} next */
   function show(next) {
@@ -229,18 +234,39 @@ export function messagingStep({
     if (view.restarting !== "") {
       return;
     }
+    const here = stay;
+    let why = "";
     show({ restarting: app.id, restartWhy: "" });
-    const { code, error = "" } = await command(
-      ["bridge", "restart"],
-      undefined,
-      undefined,
-      AbortSignal.timeout(RESTART_LIMIT_MS)
-    );
-    Object.assign(view, {
-      restarting: "",
-      restartWhy:
-        code === 0 ? "" : reasonOf(error) || say(WORDS.restartFailed, app.name),
-    });
+    for (let tries = 1; tries <= RESTART_TRIES; tries += 1) {
+      const { code, error = "" } = await command(
+        ["bridge", "restart"],
+        undefined,
+        undefined,
+        AbortSignal.timeout(RESTART_LIMIT_MS)
+      );
+      // Life's own refusal says why; any other failure is a start that may yet come.
+      const isRefused = error.startsWith("Not done: ");
+      why = isRefused ? reasonOf(error) : say(WORDS.restartFailed, app.name);
+      if (code === 0) {
+        why = "";
+      }
+      if (here !== stay || code === 0 || isRefused) {
+        break;
+      }
+      if (tries < RESTART_TRIES) {
+        show({ restartWhy: say(WORDS.restartAgain, app.name) });
+        await new Promise((resolve) => {
+          setTimeout(resolve, RESTART_AGAIN_MS);
+        });
+      }
+      if (here !== stay) {
+        break;
+      }
+    }
+    if (here !== stay) {
+      return;
+    }
+    Object.assign(view, { restarting: "", restartWhy: why });
     await refresh();
     draw();
   }
@@ -458,7 +484,13 @@ export function messagingStep({
   /** The step left, or entered again: its sign-in stops and the rows show. */
   function stop() {
     halt();
-    Object.assign(view, { app: null, restartWhy: "", step: null });
+    stay += 1;
+    Object.assign(view, {
+      app: null,
+      restarting: "",
+      restartWhy: "",
+      step: null,
+    });
   }
 
   return { answers, page, stop, tap, view };

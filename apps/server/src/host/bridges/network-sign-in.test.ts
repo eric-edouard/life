@@ -266,7 +266,7 @@ test("Telegram pending app_keys are returned before reading logins, then saved a
         { id: "network.api_hash", name: "api_hash", type: "password" },
       ],
       instructions:
-        "Telegram needs your own keys from https://my.telegram.org. Log in with your phone number, then open API development tools.",
+        "Telegram needs your own keys from https://my.telegram.org. Log in there with your phone number, open API development tools and create an app. Then copy its api_id and api_hash here.",
       loginId: "app_keys",
       opens: "https://my.telegram.org",
       stepId: "app_keys",

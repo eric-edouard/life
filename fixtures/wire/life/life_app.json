@@ -140,6 +140,7 @@
         "telegram": "Uses your Telegram API keys and a QR code (or phone number).",
         "whatsapp": "Scan a QR code with WhatsApp on your phone, or link with your phone number."
       },
+      "restartAgain": "{app} hasn’t started yet. Life keeps trying, so you can leave this page open.",
       "restartFailed": "Life couldn’t restart {app}. Try again.",
       "signIn": {
         "anotherWay": "Try another way",
