@@ -97,7 +97,8 @@
     "Pendant",
     "Playback",
     "Root",
-    "Sync"
+    "Sync",
+    "Thread"
   ],
   "Siri": ["Connector"],
   "Sync": ["Connection", "Health", "Pendant", "Root"],

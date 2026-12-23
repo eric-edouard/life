@@ -36,6 +36,12 @@ private func whatsappIs(_ state: String) throws -> String {
         try JSONSerialization.jsonObject(with: Data(wireText("life/read_chat_list.json").utf8)) as? [String: Any])
     var reach = try #require(list["networkReach"] as? [[String: Any]])
     (reach[0]["state"], reach[0]["why"]) = (state, "WhatsApp is signed out")
+    if let telegramReceipts {
+        reach.append(
+            reach[0].merging([
+                "source": "telegram", "signals": ["readReceipts": telegramReceipts, "typing": false],
+            ]) { $1 })
+    }
     list["networkReach"] = reach
     return String(decoding: try JSONSerialization.data(withJSONObject: list), as: UTF8.self)
 }
@@ -345,12 +351,20 @@ private func noRows(archived: Bool) throws -> String {
 // MARK: Notify and signals beyond one chat (§8.3)
 
 /// The list fixture with WhatsApp's notify and signals as Life reads them.
-private func whatsappReads(notify: String?, readReceipts: Bool = false, typing: Bool = false) throws -> String {
+private func whatsappReads(
+    notify: String?, readReceipts: Bool = false, typing: Bool = false, telegramReceipts: Bool? = nil
+) throws -> String {
     var list = try #require(
         try JSONSerialization.jsonObject(with: Data(wireText("life/read_chat_list.json").utf8)) as? [String: Any])
     var reach = try #require(list["networkReach"] as? [[String: Any]])
     reach[0]["notify"] = notify ?? NSNull()
     reach[0]["signals"] = ["readReceipts": readReceipts, "typing": typing]
+    if let telegramReceipts {
+        reach.append(
+            reach[0].merging([
+                "source": "telegram", "signals": ["readReceipts": telegramReceipts, "typing": false],
+            ]) { $1 })
+    }
     list["networkReach"] = reach
     return String(decoding: try JSONSerialization.data(withJSONObject: list), as: UTF8.self)
 }
@@ -452,15 +466,9 @@ private func whatsappReads(notify: String?, readReceipts: Bool = false, typing: 
     let life = FakeLife()
     let kept = Mutex<[String: Bool]>(["whatsapp": false, "telegram": false])
     life.listed = { _ in
-        let text = try whatsappReads(notify: nil, readReceipts: kept.withLock { $0["whatsapp"] == true })
-        var list = try #require(try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
-        var reach = try #require(list["networkReach"] as? [[String: Any]])
-        var telegram = reach[0]
-        telegram["source"] = "telegram"
-        telegram["signals"] = ["readReceipts": kept.withLock { $0["telegram"] == true }, "typing": false]
-        reach.append(telegram)
-        list["networkReach"] = reach
-        return String(decoding: try JSONSerialization.data(withJSONObject: list), as: UTF8.self)
+        let held = kept.withLock { $0 }
+        return try whatsappReads(
+            notify: nil, readReceipts: held["whatsapp"] == true, telegramReceipts: held["telegram"] == true)
     }
     let first = Held<Void>()
     let usual = life.signalChanged

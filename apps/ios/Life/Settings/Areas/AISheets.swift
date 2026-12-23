@@ -619,7 +619,7 @@ struct AIModelSheet: View {
         case .askLife: write(AISelection.forAskLife(draft), setting)
         // Every account's start is in one value: only this one's changes.
         case .account(let id, _):
-            let change = { AccountDefaults($0).setting(id, to: draft) }
+            let change = { (held: SettingValue) in AccountDefaults(held).setting(id, to: draft) }
             write(change(setting.value), setting) { await life.changeSetting(setting, confirmed: $0, by: change) }
         }
     }
