@@ -361,8 +361,8 @@ const isBySound = (v: VoiceRow) =>
   v.basis !== "owner" && v.personId !== null && !v.mixed;
 
 /**
- * Hides everyone the sound named but him (`owners`), and all the sound says of them, so a guess rests on the talk and the
- * day alone: what it names is checked against a second, independent witness, for many more people than he answered.
+ * Hides everyone the sound named but him (`owners`) on the voices asked about, with all the sound says of those voices:
+ * the guess is checked against it, for many more people than he answered. Briefs still count turns the sound named.
  */
 export const hideBySound =
   (owners: ReadonlySet<string>): Hiding =>
@@ -533,7 +533,7 @@ const SOUND_MOST = 15;
 
 /**
  * The calls of a trial checked by the sound (`hideBySound`), at most `most` for each person. `isUnlisted`: whoever is
- * hidden is not offered either, as someone Life doesn't know would be, so any person named there is wrong.
+ * hidden is not offered either, so any person named there is wrong. Messages, calls and briefs still name them.
  */
 async function readSoundTrial(
   read: (hiding: Hiding) => ReturnType<typeof readVoiceNamingWork>,

@@ -87,22 +87,28 @@ wrong. What the trial can't copy: an answered voice has left the naming queue, s
 **Checked against the sound (23 Dec 2026).** His answers cover too few people for 2 and 4. The sound has recognised over 20
 other people, and gave none of the voices he answered to a wrong other person. So `--by-sound` hides who it named, with
 its likeness, asks the naming from the talk and the day alone, and reads 1 and 2 against it. With `--unlisted` the hidden
-people are not offered either: those stand in for strangers in 4. Condition 3 still rests on his own answers. The
+people are not offered either: a rough stand-in for strangers in 4. Condition 3 still rests on his own answers. The
 numbers stay as set. What it can't show: voices the sound recognises may be easier to name than those it doesn't.
 
-**Result against the sound (24 Dec 2026, v5, since 1 Nov).** By voice:
+**Result against the sound (24 Dec 2026, v5, since 1 Nov).** By voice, wrong `sure` out of all `sure`:
 
-| Trial | `sure` wrong | `sure` without the most frequent person | `likely` wrong |
+| Trial | even days | odd days | all |
 | --- | --- | --- | --- |
-| everyone offered (77 calls) | 3 of 213 | 2 of 152 (15 people) | 14 of 336 |
-| true person not offered (37 calls) | 3 of 441 voices got any person at `sure` | | 12 |
+| everyone offered (77 calls) | 1 of 96 | 2 of 117 | 3 of 213 |
+| without the most frequent person | 0 of 56 (10 people) | 2 of 90 (12) | 2 of 152 (15) |
+| hidden person not offered: any person at `sure` (37 calls, fewer parts a person) | 1 of 236 voices | 2 of 205 | 3 of 441 |
 
-Conditions 1 and 2 hold. Every `sure` miss was read: one is the right person saved twice (a duplicate entry, both
-trials), so it was not a naming error; the others can't be settled from the words and stay counted. Condition 3 holds
-(his own answers). Condition 4 does not hold as written: with the true person removed, 2 or 3 voices were still a person
-at `sure` (one a few words long, one a close relative of the person removed). This stand-in is harsher than the
-condition's strangers: on voices he answered "a stranger" or "not relevant", 0 of 29 were a person at `sure`.
-Whether that passes is the owner's call; C waits for it.
+The gate is read on even days: 1 and 2 hold there. Both halves were seen before (odd days tuned the wording, even days
+were read once for v5), so neither is fresh; the sound's labels on them are. Read by hand, one `sure` miss is the right
+person saved twice; the others can't be settled from the words and stay counted. 3 holds (his own answers).
+
+4 does not hold as written, and its stand-in is weak: the person taken off the list still shows in the messages, calls
+and other people's briefs, which a real stranger would not. Those clues push the model to say "stranger", so the 3 is
+likely an undercount. On voices he answered "a stranger" or "not relevant", 0 of 29 were a person at `sure`, too few for
+the 50 asked. Whether to take C up anyway is the owner's call; C waits for it.
+
+What else the trial leaks: briefs count days heard and "often recorded the same days" from turns the sound named, the
+hidden ones included, as the live naming does.
 
 ## What the test runs showed (22 Dec 2026)
 
