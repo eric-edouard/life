@@ -9,6 +9,7 @@ import SwiftUI
 struct MenuBar: View {
     let supervisor: Supervisor
     let updates: MacUpdates?
+    let openLife, quit: () -> Void
     @State private var checked = false
     @State private var didDiagnosticsFail = false
 
@@ -231,25 +232,14 @@ struct MenuBar: View {
 
     private var actions: some View {
         VStack(alignment: .leading, spacing: Brand.Spacing.none) {
-            HStack(spacing: Brand.Spacing.none) {
-                Menu("Imports") {
-                    if Setup.canImportWhatsApp(supervisor.integrations) {
-                        Button("Older WhatsApp chats…") {
-                            SetupWindow.show(supervisor: supervisor, step: SetupStep.messaging.rawValue)
-                        }
-                    }
-                    Button("Voice recordings…") { Task { await archive("import") } }
-                }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
-                Spacer()
-                Menu("Voice") {
-                    Button("Export recordings…") { Task { await archive("export") } }
-                }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
-                Spacer(minLength: Brand.Size.none)
+            Button("Open Life", action: openLife)
+                .buttonStyle(.plain)
+                .menuRow()
+            Menu("Voice") {
+                Button("Export recordings…") { Task { await exportRecordings() } }
             }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
             .menuRow()
             setupButton("AI accounts…", step: .agents)
             setupButton("Set up Life…", step: Setup.startPage(supervisor.info))
@@ -265,18 +255,9 @@ struct MenuBar: View {
                     .foregroundStyle(Brand.flag)
                     .menuRow()
             }
-            Button("Quit Life") {
-                // Never sleep's guard (the watcher) stops with Life, so Life's own hold goes too: a closed Mac in a bag
-                // never stays awake unwatched. Lifted after the watcher stops, so no tick holds it again; an update's
-                // restart holds it again at once.
-                supervisor.stop()
-                Task {
-                    _ = await Helper.run(["settings", "never-sleep", "lift"])
-                    NSApp.terminate(nil)
-                }
-            }
-            .buttonStyle(.plain)
-            .menuRow()
+            Button("Quit Life", action: quit)
+                .buttonStyle(.plain)
+                .menuRow()
         }
         .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
     }
@@ -305,25 +286,13 @@ struct MenuBar: View {
             .menuRow()
     }
 
-    /// The owner chooses a voice recordings folder in the Mac's own panel.
-    private func archive(_ verb: String) async {
-        let url: URL?
-        if verb == "export" {
-            let panel = NSSavePanel()
-            panel.nameFieldStringValue = "Voice export \(Date().formatted(.iso8601.year().month().day()))"
-            panel.canCreateDirectories = true
-            url = panel.runModal() == .OK ? panel.url : nil
-        } else {
-            let panel = NSOpenPanel()
-            panel.canChooseDirectories = true
-            panel.canChooseFiles = false
-            panel.message = "Choose a folder made by Export recordings…"
-            url = panel.runModal() == .OK ? panel.url : nil
-        }
-        guard let url else { return }
-        await supervisor.perform(verb == "export" ? .voiceExport : .voiceImport) {
-            await Helper.run(["voice", verb, url.path]).code
-        }
+    /// The owner chooses where his recordings go, in the Mac's own panel.
+    private func exportRecordings() async {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "Voice export \(Date().formatted(.iso8601.year().month().day()))"
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let folder = panel.url else { return }
+        await supervisor.perform(.voiceExport) { await Helper.run(["voice", "export", folder.path]).code }
         await supervisor.refreshIntegrations()
     }
 

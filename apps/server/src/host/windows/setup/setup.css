@@ -1058,6 +1058,11 @@ h2.q {
   border-radius: 18px;
 }
 
+a.chip {
+  color: inherit;
+  text-decoration: none;
+}
+
 .chip.sm {
   min-height: 32px;
   padding: 5px 12px;

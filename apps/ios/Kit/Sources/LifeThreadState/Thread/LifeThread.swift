@@ -1276,6 +1276,31 @@ public final class LifeThread {
         _ = try? await api.askLife(.present, answerKey: nil) { _ in }
     }
 
+    /// The app was launched or came back from the background, and `opened` hasn't used it yet. Inactive and back
+    /// (Control Center, a system prompt, the app switcher) is no opening.
+    @ObservationIgnored private var isOpening = true
+    public func wentToBackground() { isOpening = true }
+
+    /// He opened the app on the thread: Life may have one thing to say first (`docs/glossary.md`, first message). Told
+    /// once an opening, and only while he does nothing here: `field` at rest, no ask running, the thread resting at its
+    /// bottom. A last ask pinned at the top is not that: a turn under it takes its room away and would move it
+    /// (`ThreadScrollState`). Otherwise nothing is sent, and Life keeps the day's message. The thread is read again only
+    /// when Life spoke. A failure is silent: the thread opens as usual.
+    public func opened(field: ComposerRest) async {
+        struct Answer: Decodable { let spoke: Bool? }
+        guard !Task.isCancelled, isOpening else { return }
+        isOpening = false
+        let pairing = currentPairing
+        guard canReconnect, isOnMainThread, !isWorking, field.isAtRest,
+            isAtBottom, keepsBottomOnGrowth, !hasPendingExchangeReveal, scroll.jump == nil,
+            let answer = try? await api.askLife(
+                .opened, answerKey: nil, onProgress: { _ in /* No turn starts, so nothing streams. */ }),
+            pairing == currentPairing,
+            (try? JSONDecoder().decode(Answer.self, from: Data(answer.utf8)))?.spoke == true
+        else { return }
+        await refreshConversation?()
+    }
+
     private func isCurrentAttempt(_ id: UUID, marker: LiveAnswer, attempt: Int, in pairing: (Int, Int)) -> Bool {
         canReconnect && pairing == currentPairing && live[id] === marker && marker.attempt == attempt
     }

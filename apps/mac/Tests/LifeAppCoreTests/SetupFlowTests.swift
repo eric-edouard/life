@@ -182,6 +182,10 @@ struct SetupReplayGateway: WebAddressGateway {
         #expect(setup.provider == "your cloud")
         await setup.savedKey()
         #expect(replay.ran.contains(["backup", "key-saved"]))
+        // Life asks again what is left, so nothing opens setup for a key already saved.
+        replay.info = try answer(paired: true, wanted: [])
+        try await eventually { replay.supervisor.info.map { !Setup.needsSetup($0) } == true }
+        replay.info = try answer(paired: true, wanted: [], backupKeyUnsaved: true)
         // The helper's older answer still says unsaved: it brings nothing back.
         await setup.refresh()
         #expect(setup.backupKey == nil && setup.closingState == .connected)
@@ -194,7 +198,7 @@ struct SetupReplayGateway: WebAddressGateway {
         #expect(other.backupKey == nil && !done.ran.contains(["backup", "unsaved-key"]))
     }
 
-    @Test("setup-backup-key-unread: a key that can't be read is asked for again, also once he left it for later")
+    @Test("setup-backup-key-unread: a key that can't be read is asked for again, and setup can't end before it")
     func unreadKeyIsAskedAgain() async throws {
         let replay = try Replay()
         defer { replay.supervisor.stop() }
@@ -204,9 +208,9 @@ struct SetupReplayGateway: WebAddressGateway {
         await setup.refresh()
         #expect(setup.step == .backup && setup.isKeyUnread && setup.isKeyReadFailed)
         setup.advance()
-        #expect(setup.closingState == .connected)
+        #expect(setup.closingState == nil && setup.step == .backup)
         await setup.refresh()
-        #expect(setup.closingState == .connected && setup.backupKey == nil)
+        #expect(setup.closingState == nil && setup.backupKey == nil)
         replay.replies["backup unsaved-key"] = (0, "MADE-UP-KEY\n", "")
         await setup.refresh()
         #expect(setup.closingState == nil && setup.step == .backup)
@@ -234,7 +238,7 @@ struct SetupReplayGateway: WebAddressGateway {
         #expect(setup.backupKey == "MADE-UP-KEY" && !setup.isKeyReadFailed)
     }
 
-    @Test("setup-menu-opens: Set up Life opens the unsaved key, then Pair, then the closing screen")
+    @Test("setup-menu-opens: Set up Life opens the unsaved key, then Pair, then the first page again")
     func menuOpens() async throws {
         #expect(Setup.startPage(nil) == nil)
         #expect(Setup.startPage(try answer(started: false, paired: false)) == nil)
@@ -245,18 +249,19 @@ struct SetupReplayGateway: WebAddressGateway {
         defer { replay.supervisor.stop() }
         await replay.supervisor.refresh()
         let setup = replay.setup()
+        // Where he left off in a page of its own is not where a finished setup starts again.
+        setup.jump(to: .langs)
         setup.openPage(nil)
-        #expect(setup.closingState == .connected)
+        #expect(setup.step == .computer && setup.closingState == nil)
     }
 
-    @Test("setup-review: Review setup walks the first-run pages again from the first, then ends on the closing screen")
+    @Test("setup-review: a finished setup walks the first-run pages again from the first, then ends")
     func reviewSetup() async throws {
         let replay = try Replay(paired: true)
         defer { replay.supervisor.stop() }
         await replay.supervisor.refresh()
         let setup = replay.setup()
         setup.openPage(nil)
-        setup.openFromClosing(.computer)
         #expect(setup.step == .computer && setup.closingState == nil && !setup.canGoBack)
         #expect(setup.progressSteps == setup.live)
         while setup.closingState == nil, setup.step != .pair { setup.advance() }
@@ -265,7 +270,7 @@ struct SetupReplayGateway: WebAddressGateway {
         #expect(setup.closingState == .connected)
     }
 
-    @Test("setup-power-unlock-alone: saved on their own page, both end on the closing screen, never on Welcome")
+    @Test("setup-power-unlock-alone: saved on their own page, both end setup, never on Welcome")
     func alonePagesClose() async throws {
         for paired in [true, false] {
             let replay = try Replay(paired: paired)
@@ -363,9 +368,6 @@ struct SetupReplayGateway: WebAddressGateway {
             #expect(replay.defaults.stringArray(forKey: Setup.keptTicked) == nil)
             // Uncertified address must never claim remote-ready.
             #expect(setup.address.readyAddress == nil)
-            // Explicit Done closes the window.
-            setup.finish()
-            #expect(replay.closed == 1)
         }
     }
 
@@ -380,8 +382,7 @@ struct SetupReplayGateway: WebAddressGateway {
         setup.pairLater()
         #expect(!setup.paired && setup.closingState == .pairLater && setup.qr == nil)
         #expect(replay.defaults.string(forKey: Setup.keptStep) == "pair")
-        setup.closeForNow()
-        #expect(replay.closed == 1 && replay.defaults.string(forKey: Setup.keptStep) == "pair")
+        #expect(replay.closed == 0)
         // Reopening resumes at .pair.
         let reopened = replay.setup()
         await reopened.refresh()
@@ -648,7 +649,7 @@ func farKeepsCapturedNextStep() async throws {
     await flow.read(from: "2026-01-01")
     #expect(flow.closingState == .connected)
 
-    // Returning user via Imports -> Older WhatsApp chats… opens Messaging with WhatsAppHistoryTile and skips Far (already picked).
+    // Returning through the map's "Import older chats" opens Messaging with WhatsAppHistoryTile and skips Far (already picked).
     flow.openPage("messaging")
     #expect(flow.step == .messaging && flow.showsWhatsAppHistoryInMessaging && !flow.canGoBack)
     flow.advance()
@@ -656,15 +657,10 @@ func farKeepsCapturedNextStep() async throws {
 }
 
 @MainActor
-@Test(
-    "d6-next-useful-action-voice-trigger: server transcriptionStatus drives Set up voice transcription even when voice is in sources"
-)
-func closingStateSurfacesLangsWhenVoiceAbsent() async throws {
+@Test("setup-voice-asked-by-status: what the server says of transcription decides, even when voice is in sources")
+func transcriptionStatusDecides() async throws {
     let replay = try Replay(started: true, paired: true)
     defer { replay.supervisor.stop() }
-    replay.integrations = [
-        try fixtureIntegration("source:notes", ["id": "source:notes", "state": "working"])
-    ]
     let raw = try Data(
         contentsOf: URL(filePath: #filePath).deletingLastPathComponent()
             .appending(path: "../../../../fixtures/wire/life/life_app.json").standardized)
@@ -675,18 +671,14 @@ func closingStateSurfacesLangsWhenVoiceAbsent() async throws {
     replay.info = try JSONDecoder().decode(Info.self, from: JSONSerialization.data(withJSONObject: obj))
     await replay.supervisor.refresh()
     let setup = replay.setup()
-    // Even with "voice" in sources, server transcriptionStatus == "needed" -> surfaces `.langs`.
     replay.replies["settings"] = (0, "{\"sources\":[\"notes\",\"voice\"]}", "")
-    replay.replies["backup check"] = (0, "{\"ready\":false}", "")
     await setup.readSettings(refreshVoice: false)
-    #expect(setup.nextUsefulAction?.step == .langs)
-    #expect(setup.nextUsefulAction?.title == "Set up voice transcription")
+    #expect(setup.needsTranscriptionSetup)
 
-    // Once server reports transcriptionStatus == "done", closing state skips `.langs` and moves to `.backup`.
     obj["transcriptionStatus"] = "done"
     replay.info = try JSONDecoder().decode(Info.self, from: JSONSerialization.data(withJSONObject: obj))
     await setup.refresh()
-    #expect(setup.nextUsefulAction?.step == .backup)
+    #expect(!setup.needsTranscriptionSetup)
 }
 
 @MainActor
@@ -784,9 +776,8 @@ func replayEverySetupPage() async throws {
     await setup.refresh()
     #expect(setup.closingState == .connected && replay.closed == 0)
     #expect(replay.defaults.string(forKey: Setup.keptStep) == nil)
-    // Next useful action opens deferred steps cleanly from the closing screen.
-    #expect(setup.nextUsefulAction?.step == .sources)
-    setup.openFromClosing(.sources)
+    // A page opens cleanly after the end.
+    setup.jump(to: .sources)
     #expect(setup.step == .sources && setup.closingState == nil)
     // Settings-only AddressStep remains reachable explicitly.
     setup.jump(to: .address)

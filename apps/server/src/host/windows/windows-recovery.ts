@@ -13,6 +13,10 @@ import { join } from "node:path";
 import { realTime, SECOND } from "../../core/clock";
 import { readJson, writeWhole } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import {
+  powershellCommandOf,
+  WINDOWS_POWERSHELL,
+} from "../../core/windows-powershell";
 import { reportUnreadableUpdate } from "../updates/host-update-report";
 import { writeJsonRetried } from "../updates/parked-update";
 import type { FeedAsset } from "./feed-asset";
@@ -350,32 +354,20 @@ const recoveryScript = join(dir, "recover-update.ps1");
 
 /** Starts the recovery script on its own, outliving this supervisor, and returns its process id. */
 function launchWatcher(watcherArgs: string): number {
-  const powershell = join(
-    process.env.SystemRoot ?? "C:\\Windows",
-    "System32",
-    "WindowsPowerShell",
-    "v1.0",
-    "powershell.exe"
-  );
   // Bun.spawn({ detached: true }) passes DETACHED_PROCESS (no console -> powershell.exe 5.1 exits 0 immediately),
   // while non-detached Bun.spawn terminates the watcher when the supervisor exits for Update.exe.
   // Start-Process -WindowStyle Hidden detaches with a hidden console so the watcher survives supervisor exit.
   const launch = Bun.spawnSync(
-    [
-      powershell,
-      "-NoProfile",
-      "-NonInteractive",
-      "-WindowStyle",
-      "Hidden",
-      "-Command",
+    powershellCommandOf(
       "$p = Start-Process -FilePath $env:LIFE_PS -ArgumentList $env:LIFE_ARGS -WorkingDirectory $env:LIFE_CWD -WindowStyle Hidden -PassThru; [Console]::Out.Write($p.Id)",
-    ],
+      ["-WindowStyle", "Hidden"]
+    ),
     {
       env: {
         ...process.env,
         LIFE_ARGS: watcherArgs,
         LIFE_CWD: dir,
-        LIFE_PS: powershell,
+        LIFE_PS: WINDOWS_POWERSHELL,
       },
       stderr: "pipe",
       stdin: "ignore",

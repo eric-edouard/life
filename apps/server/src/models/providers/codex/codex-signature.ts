@@ -138,13 +138,11 @@ const windowsProofOf = (stdout: string): SignatureVerifyResult => {
 
 const verifyWindowsSignature = async (
   stagedPath: string,
-  env: Record<string, string | undefined>,
   runExec: SignatureExec
 ): Promise<SignatureVerifyResult> => {
   const r = await runWindowsCheck(
     WINDOWS_AUTHENTICODE_SCRIPT,
     stagedPath,
-    env,
     runExec
   );
   const stage =
@@ -173,7 +171,6 @@ export const verifyOsPublisherSignature = async (
   stagedPath: string,
   platform: NodeJS.Platform = hostPlatform(),
   opts: {
-    env?: Record<string, string | undefined>;
     runExec?: SignatureExec;
   } = {}
 ): Promise<SignatureVerifyResult> => {
@@ -182,11 +179,7 @@ export const verifyOsPublisherSignature = async (
     return await verifyDarwinSignature(stagedPath, runExec);
   }
   if (platform === "win32") {
-    return await verifyWindowsSignature(
-      stagedPath,
-      opts.env ?? Bun.env,
-      runExec
-    );
+    return await verifyWindowsSignature(stagedPath, runExec);
   }
   return { detail: `unsupported platform ${platform}`, ok: false };
 };

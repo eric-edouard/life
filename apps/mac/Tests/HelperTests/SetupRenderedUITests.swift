@@ -122,8 +122,8 @@ internal struct SetupRenderedUITests {
         #expect(setup.folders.first?.name == "iCloud Drive" && setup.folder == nil)
     }
 
-    @Test("rendered-window-dock-policy-and-fda-relaunch-persistence")
-    internal func setupWindowTogglesDockPolicyAndPersistsFdaResumeStep() async throws {
+    @Test("rendered-window-focus-and-fda-relaunch-persistence")
+    internal func setupWindowFocusesWhileOpenAndPersistsFdaResumeStep() async throws {
         _ = RenderedSetupHarness.launchAppOnce
         SetupWindow.resetForTesting()
         defer { SetupWindow.resetForTesting() }
@@ -132,18 +132,8 @@ internal struct SetupRenderedUITests {
         let defaults: UserDefaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
-        var appliedPolicies: [NSApplication.ActivationPolicy] = []
-        var currentPolicy: NSApplication.ActivationPolicy = .accessory
         var activationCount: Int = 0
-        SetupWindow.policy = .init(
-            current: { currentPolicy },
-            set: { next in
-                currentPolicy = next
-                appliedPolicies.append(next)
-            },
-            activate: {
-                activationCount += 1
-            })
+        SetupWindow.activate = { activationCount += 1 }
 
         let info: Info = try RenderedSetupHarness.makeInfo(started: true, paired: false)
         let supervisor: Supervisor = RenderedSetupHarness.makeSupervisor(info: info, integrations: [])
@@ -152,11 +142,11 @@ internal struct SetupRenderedUITests {
 
         SetupWindow.show(
             supervisor: supervisor, step: "sources", host: host, gateway: { RenderedAddressGateway { true } })
-        #expect(appliedPolicies == [.regular])
         #expect(activationCount == 1)
+        #expect(SetupWindow.focus() && activationCount == 2)
         SetupWindow.close()
-        try? await Task.sleep(for: .milliseconds(50))
-        #expect(appliedPolicies == [.regular, .accessory])
+        // Closed, a Dock click or a browser coming back finds nothing to restore.
+        #expect(!SetupWindow.focus() && SetupWindow.open == nil && activationCount == 2)
 
         let firstSetup: Setup = .init(
             supervisor: supervisor, host: host, gateway: { RenderedAddressGateway { true } }, pageID: "sources")
@@ -492,7 +482,8 @@ internal struct SetupRenderedUITests {
         defer { supervisor.stop() }
         await supervisor.refresh()
 
-        let hosting: NSHostingView<MenuBar> = .init(rootView: MenuBar(supervisor: supervisor, updates: nil))
+        var opened: Int = 0
+        let hosting: NSHostingView<MenuBar> = .init(rootView: MenuBar.made(supervisor) { opened += 1 })
         let window: NSWindow = .init(
             contentRect: NSRect(x: 0, y: 0, width: Brand.Size.menuWidth, height: 420),
             styleMask: [.titled, .closable], backing: .buffered, defer: false)
@@ -505,8 +496,12 @@ internal struct SetupRenderedUITests {
 
         let visible: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
         #expect(visible.contains("Downloading semantic search"))
-        // Voice imports stay available even on a Mac with no WhatsApp link.
-        #expect(visible.contains("Imports"))
+        // Pendant and WhatsApp offer their imports on the map; exporting stays here.
+        #expect(!visible.contains("Imports"))
+        #expect(visible.contains("Voice"))
+        let openLife: AnyObject = try #require(RenderedSetupHarness.findButton(named: "Open Life", in: hosting))
+        #expect(openLife.accessibilityPerformPress?() == true)
+        #expect(opened == 1)
         #expect(RenderedSetupHarness.findButton(named: "Open Full Disk Access", in: hosting) != nil)
         #expect(RenderedSetupHarness.findButton(named: "Show Life in Finder", in: hosting) != nil)
 
@@ -935,44 +930,18 @@ internal struct SetupRenderedUITests {
                 of: hosting, to: URL(filePath: captureDir).appending(path: "mac-pair-waiting.png"))
         }
 
-        // 2. Pair later -> Almost ready (never claims You're connected; respects deferral with Close for now primary + Pair now secondary).
+        // 2. Pair later ends setup (the last page is the overview's, `overview-setup-end`), and coming back pairs.
         let pairLaterButton: AnyObject = try #require(
             RenderedSetupHarness.findButton(named: "Pair later", in: hosting))
         #expect(pairLaterButton.accessibilityPerformPress?() == true)
-        await RenderedSetupHarness.pump(hosting)
-        let almostText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
-        #expect(almostText.contains("Almost ready"))
-        #expect(!almostText.contains("You’re connected"))
-        #expect(RenderedSetupHarness.findButton(named: "Close for now", in: hosting) != nil)
-        #expect(RenderedSetupHarness.findButton(named: "Pair now", in: hosting) != nil)
-        if let captureDir = ProcessInfo.processInfo.environment["LIFE_CAPTURE_D5_DIR"] {
-            try? await Task.sleep(for: .milliseconds(700))
-            await RenderedSetupHarness.pump(hosting)
-            try RenderedSetupHarness.savePNG(
-                of: hosting, to: URL(filePath: captureDir).appending(path: "mac-almost-ready.png"))
-        }
-
-        // 3. Return to Pair, confirm pairing -> You're connected with honest web address status + deterministic next action.
-        let resumePair: AnyObject = try #require(
-            RenderedSetupHarness.findButton(named: "Pair now", in: hosting))
-        #expect(resumePair.accessibilityPerformPress?() == true)
+        #expect(setup.closingState == .pairLater)
+        setup.openPage("pair")
         await RenderedSetupHarness.pump(hosting)
         isPaired.withLock { $0 = true }
         await setup.refresh()
+        // Voice is set up here: whether to offer its step is asked first.
         await RenderedSetupHarness.pump(hosting)
-        let connectedText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
-        #expect(connectedText.contains("You’re connected"))
-        #expect(connectedText.contains("Not set up"))
-        #expect(connectedText.contains("Connect your sources"))
-        #expect(!connectedText.contains("—"))
-        #expect(RenderedSetupHarness.findButton(named: "Done", in: hosting) != nil)
-        #expect(RenderedSetupHarness.findButton(named: "Set up", in: hosting) != nil)
-        if let captureDir = ProcessInfo.processInfo.environment["LIFE_CAPTURE_D5_DIR"] {
-            try? await Task.sleep(for: .milliseconds(700))
-            await RenderedSetupHarness.pump(hosting)
-            try RenderedSetupHarness.savePNG(
-                of: hosting, to: URL(filePath: captureDir).appending(path: "mac-connected.png"))
-        }
+        #expect(setup.closingState == .connected)
     }
 
     @Test("rendered-d6-progressive-setup-and-whatsapp-routes")
@@ -1093,18 +1062,8 @@ internal struct SetupRenderedUITests {
             }
         }
 
-        // 1. ConnectedStep with "Set up voice transcription" featured (suppresses duplicate quiet "Voice & languages" chip,
-        // while keeping More settings disclosure reachable).
-        await RenderedSetupHarness.pump(hosting)
-        let connectedText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
-        #expect(connectedText.contains("Set up voice transcription"))
-        #expect(connectedText.contains("More settings"))
-        #expect(RenderedSetupHarness.findButton(named: "Set up voice", in: hosting) != nil)
-        #expect(RenderedSetupHarness.findButton(named: "Voice & languages", in: hosting) == nil)
-        try await capture("mac-connected-d6.png")
-
-        // 2. Deferred SourcesStep with Google ticked -> shows consistent Google unverified & Workspace disclosure.
-        setup.openFromClosing(.sources)
+        // 1. Deferred SourcesStep with Google ticked -> shows consistent Google unverified & Workspace disclosure.
+        setup.jump(to: .sources)
         setup.toggle(google)
         await RenderedSetupHarness.pump(hosting)
         let sourcesText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
@@ -1113,7 +1072,7 @@ internal struct SetupRenderedUITests {
         #expect(sourcesText.contains("Google Workspace"))
         try await capture("mac-sources-google.png")
 
-        // 3. Standalone MessagingStep (Imports -> Older WhatsApp chats…): one-link WhatsApp + WhatsAppHistoryTile, no stale Back/dots.
+        // 2. Standalone MessagingStep (the map's "Import older chats"): one-link WhatsApp + WhatsAppHistoryTile, no stale Back/dots.
         setup.openPage("messaging")
         await RenderedSetupHarness.pump(hosting)
         let messagingText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
@@ -1124,8 +1083,8 @@ internal struct SetupRenderedUITests {
         #expect(setup.progressSteps.isEmpty)
         try await capture("mac-messaging-whatsapp.png")
 
-        // 4. Inline FarStep reached via deferred source flow (`sources -> messaging -> far`) with 3-step progress dots.
-        setup.openFromClosing(.sources)
+        // 3. Inline FarStep reached via deferred source flow (`sources -> messaging -> far`) with 3-step progress dots.
+        setup.jump(to: .sources)
         #expect(setup.progressSteps == [.sources, .messaging, .far])
         setup.advance()
         #expect(setup.step == .messaging && setup.canGoBack && setup.progressSteps == [.sources, .messaging, .far])
@@ -1137,16 +1096,16 @@ internal struct SetupRenderedUITests {
         #expect(setup.canGoBack && setup.progressSteps == [.sources, .messaging, .far])
         try await capture("mac-far-whatsapp.png")
 
-        // 5. Deferred LangsStep.
-        setup.openFromClosing(.langs)
+        // 4. Deferred LangsStep.
+        setup.jump(to: .langs)
         await setup.readLanguageMode()
         await RenderedSetupHarness.pump(hosting)
         let langsText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
         #expect(langsText.contains("Which languages are spoken around you?"))
         try await capture("mac-langs.png")
 
-        // 6. Deferred BackupStep.
-        setup.openFromClosing(.backup)
+        // 5. Deferred BackupStep.
+        setup.jump(to: .backup)
         await setup.discoverFolders()
         await RenderedSetupHarness.pump(hosting)
         let backupText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
@@ -1155,7 +1114,7 @@ internal struct SetupRenderedUITests {
         try await capture("mac-backup.png")
     }
 
-    @Test("rendered-stuck-state-recovery: all 8 Mac recovery paths stay actionable")
+    @Test("rendered-stuck-state-recovery: all 7 Mac recovery paths stay actionable")
     @MainActor func renderedStuckStateRecoveryPathsStayActionable() async throws {
         RenderedSetupHarness.launchAppOnce
         let suite: String = "test.setup.rendered.stuck.\(UUID().uuidString)"
@@ -1251,17 +1210,8 @@ internal struct SetupRenderedUITests {
         #expect(RenderedSetupHarness.findButton(named: "Set up Claude later", in: hosting) != nil)
         #expect(RenderedSetupHarness.findButton(named: "Change account", in: hosting) != nil)
 
-        // 4. ConnectedStep ("Almost ready") keeps More settings disclosure and Close for now / Pair now accessible.
-        setup.jump(to: .pair)
-        setup.advance()
-        await RenderedSetupHarness.pump(hosting)
-        let almostReadyText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
-        #expect(almostReadyText.contains("More settings"))
-        #expect(RenderedSetupHarness.findButton(named: "Close for now", in: hosting) != nil)
-        #expect(RenderedSetupHarness.findButton(named: "Pair now", in: hosting) != nil)
-
-        // 5. MessagingStep shows Retry for broken bridges without needsSignIn and invokes `bridge restart`.
-        setup.openFromClosing(.messaging)
+        // 4. MessagingStep shows Retry for broken bridges without needsSignIn and invokes `bridge restart`.
+        setup.jump(to: .messaging)
         await RenderedSetupHarness.pump(hosting)
         let retryButton: AnyObject = try #require(RenderedSetupHarness.findButton(named: "Retry", in: hosting))
         #expect(retryButton.accessibilityPerformPress?() == true)
@@ -1269,14 +1219,14 @@ internal struct SetupRenderedUITests {
         await RenderedSetupHarness.pump(hosting)
         #expect(bridgeRestarts == 1)
 
-        // 6. FarStep offers Skip to start from today + Check again while howFarBack is nil.
+        // 5. FarStep offers Skip to start from today + Check again while howFarBack is nil.
         setup.jump(to: .far)
         await RenderedSetupHarness.pump(hosting)
         #expect(RenderedSetupHarness.findButton(named: "Skip to start from today", in: hosting) != nil)
         #expect(RenderedSetupHarness.findButton(named: "Check again", in: hosting) != nil)
 
-        // 7. LangsStep makes Try again primary and keeps Set up later + Skip visible on capability read failure.
-        setup.openFromClosing(.langs)
+        // 6. LangsStep makes Try again primary and keeps Set up later + Skip visible on capability read failure.
+        setup.jump(to: .langs)
         await setup.readLanguageMode()
         await RenderedSetupHarness.pump(hosting)
         #expect(setup.languageReadFailure != nil)
@@ -1284,8 +1234,8 @@ internal struct SetupRenderedUITests {
         #expect(RenderedSetupHarness.findButton(named: "Set up later", in: hosting) != nil)
         #expect(RenderedSetupHarness.findButton(named: "Skip for now", in: hosting) != nil)
 
-        // 8. BackupStep offers Stop waiting while startingBackup is in flight, View progress afterward, blocks overlapping retries, and preserves a late recovery key.
-        setup.openFromClosing(.backup)
+        // 7. BackupStep offers Stop waiting while startingBackup is in flight, View progress afterward, blocks overlapping retries, and preserves a late recovery key.
+        setup.jump(to: .backup)
         await setup.readFolders()
         setup.select(folder: try #require(setup.folders.first))
         let startTask: Task<Void, Never> = Task { await setup.startBackup() }
@@ -1302,7 +1252,7 @@ internal struct SetupRenderedUITests {
         let retryTask: Task<Void, Never> = Task { await setup.startBackup() }
         try? await Task.sleep(for: .milliseconds(30))
         #expect(backupStartCalls == 1)
-        // Stop waiting -> Skip for now (lands on closing screen) -> late success MUST clear closingState and show recovery key.
+        // Stop waiting -> Skip for now (setup ends) -> late success MUST clear closingState and show recovery key.
         setup.cancelBackup()
         await RenderedSetupHarness.pump(hosting)
         let skipBackup: AnyObject = try #require(RenderedSetupHarness.findButton(named: "Skip for now", in: hosting))

@@ -163,6 +163,39 @@ test("a stopped helper is a failure until it starts again, and Try again starts 
   expect(started).toHaveLength(4);
 });
 
+test("Try again on a running part starts it again, and only one Life keeps", async () => {
+  const { machine, started, stopped } = fakeMachine(
+    answerOf({ supervised: [["archive"]] })
+  );
+  const supervisor = supervisorOf(machine);
+  await supervisor.reconcile();
+  expect(await supervisor.retry("archive")).toBe(true);
+  expect(stopped).toHaveLength(1);
+  expect(started).toEqual([["archive"], ["archive"]]);
+  expect(await supervisor.retry("chat-sync")).toBe(false);
+  expect(started).toHaveLength(2);
+});
+
+test("Try again during a delay clears the failure at once, before anything is read again", async () => {
+  const { children, machine, told } = waitingMachine(
+    answerOf({ supervised: [["gateway"]] })
+  );
+  const supervisor = supervisorOf(machine);
+  await supervisor.reconcile();
+  children[0]?.ended(1);
+  await later();
+  expect(supervisor.failures()).toHaveLength(1);
+  const before = told();
+  const read = Promise.withResolvers<SupervisorAnswer>();
+  const { app } = machine;
+  machine.app = () => read.promise;
+  const trying = supervisor.retry("gateway");
+  expect(supervisor.failures()).toEqual([]);
+  expect(told()).toBe(before + 1);
+  read.resolve(await app());
+  expect(await trying).toBe(true);
+});
+
 test("a helper that keeps stopping says so until a run of 30 s", async () => {
   const {
     children,
@@ -276,6 +309,16 @@ async function importUnderWay() {
   expect(fake.started).toHaveLength(1);
   return { ...fake, answer, done, job, outcome, supervisor };
 }
+
+test("Try again on the voice server does nothing while an import keeps it stopped", async () => {
+  const { done, outcome, started, supervisor } = await importUnderWay();
+  expect(await supervisor.retry("voice run server")).toBe(false);
+  expect(started).toHaveLength(1);
+  outcome.resolve({ code: 0 });
+  await done;
+  await later();
+  expect(started).toHaveLength(2);
+});
 
 test.each([
   ["failed", { code: 1, error: "made up" }],
@@ -1285,11 +1328,11 @@ describe("D2 instant Windows startup setup open and recovery", () => {
             probed.push(url);
             return Promise.resolve();
           },
-          stepOf: () => "pair",
+          urlOf: (url) => `${url}&step=pair`,
         })
       ).toBe("activated");
       expect(probed).toEqual(["http://127.0.0.1:41234/"]);
-      // It opens where Set up Life would.
+      // It opens where Open Life would.
       expect(opened).toEqual([
         "http://127.0.0.1:41234/#secret-fragment&step=pair",
       ]);

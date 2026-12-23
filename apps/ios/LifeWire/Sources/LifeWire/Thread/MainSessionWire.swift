@@ -43,7 +43,7 @@ public struct PhoneChange: Codable, Sendable, Equatable {
 }
 
 /// One call to `ask_life`: his words, or his Stop, or his reaction to one of Life's entries, or (none of them)
-/// his presence on the screen.
+/// his presence on the screen; or that he opened the app on the thread.
 public struct MainSessionRequest: Encodable, Sendable, Equatable {
     public struct Reaction: Encodable, Sendable, Equatable {
         public let entry: Int
@@ -59,6 +59,8 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
     public var files: [File]?
     /// The matter his words are in the conversation of: told by code to its worker, no main session turn.
     public var matter: String?
+    /// He opened the app on the thread, alone: Life may put its first message there.
+    public var opened: Bool?
     /// What changed on his phone since his last ask: only with his words.
     public var phoneChanges: [PhoneChange]?
     public var react: Reaction?
@@ -112,6 +114,7 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
     }
     public static func react(entry: Int, with: String) -> Self { Self(react: Reaction(entry: entry, with: with)) }
     public static let present = Self()
+    public static let opened = Self(opened: true)
 }
 
 /// What the main session did on a turn, as its door recorded it (`MainSessionAct`, `records/main-session-wire.ts`).

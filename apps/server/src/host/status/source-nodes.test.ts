@@ -28,6 +28,8 @@ const integration = (
   own: Partial<Integration> = {}
 ): Integration => ({
   group: MESSAGING.has(source) ? "messaging" : "sources",
+  // This computer can link each network, unless a case says otherwise.
+  ...(MESSAGING.has(source) ? { bridgeLinked: false } : {}),
   icon: source,
   id: `source:${source}`,
   name: source,
@@ -391,20 +393,15 @@ test("integrations that can't be read leave every source of this computer unchec
 test("on Windows: a PC, and no button it can't do", () => {
   const own = { host: hostPlatformFor(true) };
   const nodes = [
-    nodeFor(integration("whatsapp", "working"), own),
     nodeFor(integration("notes", "waiting_on_user", FDA), {
       ...own,
       holdings: held("notes"),
-    }),
-    nodeFor(integration("line", "broken"), {
-      ...own,
-      bridges: { checking: [], down: ["line"] },
     }),
     nodeFor(
       integration("photos", "waiting_on_user", { storeAbsent: true }),
       own
     ),
   ].map((n) => nodeOnThisComputer(n, "PC"));
-  expect(nodes.map((n) => n.action)).toEqual([null, null, null, null]);
+  expect(nodes.map((n) => n.action)).toEqual([null, null]);
   expect(JSON.stringify(nodes)).not.toMatch(/\bMac\b/);
 });

@@ -327,6 +327,11 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   authenticated setup page. Session keys and unconfirmed text buffered for delivery stay in the Windows user's local Life folder outside backups,
   exports and diagnostics. **Import chat** keeps the chosen text file locally without linking. Both options
   enable reading. The same memory, chosen model provider and backup settings apply to the saved messages.
+- Life's window on Windows (`host/windows/overview/`) sends nothing anywhere: a page on 127.0.0.1 behind the local key, its
+  `Host` and origin checked, as setup's. It can run setup's commands while it shows what other people wrote, so every word
+  goes in as text and its policy allows no script, style, picture or call but this server's own, inline ones included. An
+  export dropped on it is copied to `LIFE_STATE_DIR/export-uploads` under a name of Life's own (8 GB at most, this account
+  only, out of backups), and removed once it is refused, broken off, imported, replaced, or 30 minutes old.
 - Optional Codex downloads go to npm (`registry.npmjs.org`, `models/providers/codex/codex-package.ts`). npm sees the IP address,
   package, platform, architecture and version. No Life content, login credentials or device identifiers are sent.
   Life verifies the publisher and digest of both Codex and its code-mode host from the same package before use.
@@ -390,7 +395,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   of the people its day involves (his directory and Contacts cards), so a legal name can be tied to a nickname (his yes
   of 20 Nov 2026). A voice note's words, as text, like the rest.
   The voice naming also sees, of each possible speaker, what Life holds of who they are (their tie to him, languages, home,
-  family, work, how often they were heard) and his plan with them that day; and, for a part of a spoken conversation, the events of his calendar (`appointmentsCalendar`'s,
+  family, work, how often and when last they were heard, and the two people most often recorded the same days) and his plan with them that day; and, for a part of a spoken conversation, the events of his calendar (`appointmentsCalendar`'s,
   read only, Life's own left out) that overlap it: each guest it offers as a possible speaker (a name, or an address no
   one is known by), with the event's title and time in their brief (his yes of 22 Nov 2026: that provider already gets his
   messages).

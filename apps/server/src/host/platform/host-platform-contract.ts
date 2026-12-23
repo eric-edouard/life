@@ -75,8 +75,8 @@ export interface HostPlatform {
   /** Whether local transcription waits for the languages he speaks to be written down. */
   localSpeechNeedsLanguages: boolean;
   localVoiceLaunch: <T>(make: () => T) => T | undefined;
-  /** Whether Life's window here has the pages that import recordings and older chats. */
-  opensImports: boolean;
+  /** Whether Life's window here can import recordings: Windows' is a web page, which gives no folder, so its tray's Imports asks for it. */
+  importsRecordings: boolean;
   openSetup: (step: MacStep, access?: AccessStatuses) => Promise<void>;
   /** Never sleep and Sleep now (`never-sleep.ts`). */
   power: HostPower;

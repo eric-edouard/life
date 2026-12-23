@@ -77,6 +77,11 @@
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",
     "sha256": "9b121d65697cc42f7733b7d03aa13ddb366d2a106936049806fad9d0b5951a3f"
   },
+  "life-first-message.v1.md": {
+    "receipt": "prompts/rechecks/life-first-message.json",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage life-first-message: 5/5 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs, 23 Dec 2026)",
+    "sha256": "7e5f7d26999b3fb0fd35e8aa6b07807f96f345a8f35f9ecc28d28794e337277f"
+  },
   "life-voice.v1.md": {
     "rechecked": "none: life-voice.md renamed, text unchanged (10 Dec 2026)",
     "sha256": "6a957852897ebefdef2f57d0ddce1bf75efd806cb520ac29c9e6c574d9194b4f"

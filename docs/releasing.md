@@ -165,7 +165,8 @@ failure on that exact SHA vetoes it, while missing nightly results never delay a
 
 The Mac swap verifies the installed bundle version, archive, watch and agent service helpers and the first 90 seconds of crashes;
 a failure restores and checks the previous app. Each relay captures its running image and that image commit’s
-`fly.toml` before deployment, restores both on a deploy or health failure, then probes recovery. The phone feed
+`fly.toml` before deployment, restores both on a deploy or health failure, then probes recovery. The push relay sleeps between
+pushes, so its probe is repeated until the machine wakes, 8 times at most. The phone feed
 stages its IPA, manifest and build metadata together, keeps the prior set, and restores and verifies that download on
 failure. This never downgrades the app already installed on a phone. Two consecutive verified rollbacks produce one
 alert in that cycle; a healthy release resets the streak. Logs and failure messages pass through credential masking.

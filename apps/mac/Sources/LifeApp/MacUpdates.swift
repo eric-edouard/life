@@ -68,7 +68,7 @@ import SwiftUI
         hasUpdate = true
     }
 
-    // Sparkle still owns the prompt. A scheduled alert can sit behind other windows for a menu bar app.
+    // Sparkle still owns the prompt. A scheduled alert can sit behind other windows while Life has none open.
     nonisolated var supportsGentleScheduledUpdateReminders: Bool { true }
 
     nonisolated func standardUserDriverWillHandleShowingUpdate(
