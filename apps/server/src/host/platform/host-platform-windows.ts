@@ -109,6 +109,8 @@ export const WINDOWS_HOST: HostPlatform = {
   readClipboard: () => Promise.resolve(""),
   readComputer: readComputerOnWindows,
   readIsLocked: readIsLockedOnWindows,
+  // The seam for Windows: its `life-screen` has no `words` yet. True once it does.
+  readsScreenWords: false,
   resources: (helpers) => join(helpers, "resources"),
   resticPlatform: "win32",
   runChild: (binary, args, env) =>

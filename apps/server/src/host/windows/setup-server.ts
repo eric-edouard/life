@@ -18,6 +18,8 @@ import deepseekMark from "../../../../../assets/marks/providers/deepseek.svg" wi
 import openaiMark from "../../../../../assets/marks/providers/openai.svg" with { type: "file" };
 import { MIN, SECOND } from "../../core/clock";
 import { ENGINE_CHOICES } from "../../core/engine";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { isObject, settings } from "../../core/settings";
 import {
   connectorOrigin,
@@ -166,8 +168,8 @@ const runSetupBody = z.object({
 interface SetupServer {
   /** Closes the server: the supervisor quitting. */
   close: () => void;
-  /** The supervisor looked again: voice recognition is installed when his choice needs it (`speech-installation.ts`). */
-  keepRecognition: () => void;
+  /** The supervisor looked again: speech is installed or checked when his choice needs it (`speech-installation.ts`). */
+  keepSpeech: () => void;
   /** Setup's page, its key in the fragment, and at `step` when the page should start on one. */
   open: (step?: string) => Promise<boolean>;
   /** The page's own address, with the key: what a second start of the supervisor opens. */
@@ -608,7 +610,11 @@ export function serveSetup(
   overviewHost?: OverviewPageHost
 ): SetupServer {
   const key = keyRefusal();
-  const speech = speechInstallation(run, reporter, onMutate);
+  const speech = speechInstallation(run, reporter, onMutate, () => {
+    openAt("langs").catch((error: unknown) => {
+      log("run.error", { ...errorOf(error), step: "open_page" });
+    });
+  });
   const turns = createTurns();
   // The port the system chose, known once the listener has it: every request comes after that.
   let port = 0;
@@ -732,14 +738,15 @@ export function serveSetup(
   });
   port = server.port ?? 0;
   const url = `http://127.0.0.1:${port}/#${localKey()}`;
+  const openAt = (step?: string) => openInBrowser(setupPageUrlOf(url, step));
   return {
     close: () => {
       speech.cancel();
       overview.close();
       return server.stop(true);
     },
-    keepRecognition: () => speech.keepRecognition(),
-    open: (step) => openInBrowser(setupPageUrlOf(url, step)),
+    keepSpeech: () => speech.keepSpeech(),
+    open: openAt,
     url,
   };
 }

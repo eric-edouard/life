@@ -46,6 +46,7 @@ const stubReaders = (over: Partial<ObserverReaders> = {}): ObserverReaders => ({
   projects: () => Promise.resolve([]),
   search: (req) => Promise.resolve(unavailable(req)),
   source: () => Promise.resolve(undefined),
+  turnsNear: () => Promise.resolve([]),
   unit: (req) => Promise.resolve(unavailable(req)),
   ...over,
 });

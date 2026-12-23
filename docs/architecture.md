@@ -70,7 +70,7 @@ The stages below describe how the host builds memory over time.
   - **A person's** (`situations.ts`, `memory-situation.v6`): him, everyone with a page and each organization of his
     directory, one call for each with an episode, reading the page, the story and the persona (while the `histories` and
     `personas` add-ons are on; the story, another summary, outside the digest) and the 30 days' episodes ending at their
-    newest, the last 10 with the facts read from them, so someone not seen for months keeps a page that says when they last met. Its practical text is for anyone;
+    newest, the last 10 with the facts read from them, and the facts of the last 30 days that sit in no episode (one in five, often a mail) under the page's text, cited as the page, so someone not seen for months keeps a page that says when they last met. Its practical text is for anyone;
     how they get along and his own mood, love life and health are its `relationships` and `aboutMe` parts. No length limit; his own is complete, one bullet a thing, since the main session is told it
     with his asks. Rebuilt whole when its inputs change (episodes and facts, page digest, persona text while on, the prompt's variant name), never from its own
     last version. A reader shows a part only while its episodes are live; a search also shows, from the situations it

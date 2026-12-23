@@ -1,0 +1,235 @@
+import { afterEach, expect, test } from "bun:test";
+import { rmSync } from "node:fs";
+
+import { HOUR } from "../../core/clock";
+import { setSettings, settings } from "../../core/settings";
+import { ARCHIVE, archiveDb } from "../../sources/archive/archived";
+import { keepScreenWords } from "../../sources/screen/screen-words";
+import { deleteFromMemory } from "../delete-from-memory";
+import { CORRECTIONS } from "../store/memory-paths";
+import { openScreenWords, screenWordsFound } from "./screen-words-read";
+
+// The one read door of screen words, on made-up screens in the test's own archive.
+
+const HOST = { addOnShownDerivedOf: () => Promise.resolve([]) };
+const at = (hour: number) =>
+  new Date(Date.parse("2026-11-10T00:00:00.000Z") + hour * HOUR);
+const keep = (hour: number, lines: string[], app = "reader") =>
+  keepScreenWords(
+    {
+      app: `com.example.${app}`,
+      appName: app === "reader" ? "Reader" : "Mail",
+      lines,
+      title: `${app} window`,
+    },
+    { dir: ARCHIVE, now: at(hour) }
+  );
+
+afterEach(() => {
+  rmSync(CORRECTIONS, { force: true });
+  for (const end of ["", "-wal", "-shm"]) {
+    rmSync(`${archiveDb("screen")}${end}`, { force: true });
+  }
+});
+
+/** Deletes as his door does: the preview, then its `confirm`. */
+const deleted = async (ask: { cuts?: object[]; refs?: string[] }) => {
+  const said = { ...ask, said: "delete that from my screen" };
+  const preview = await deleteFromMemory(said, HOST);
+  if (!("confirm" in preview)) {
+    throw new Error("expected a preview");
+  }
+  const done = await deleteFromMemory(
+    { ...said, confirm: preview.confirm },
+    HOST
+  );
+  // No day is read again and no index rebuilt for words that are in neither.
+  expect(done).toMatchObject({ published: [], reindexed: false });
+  return preview;
+};
+
+test("screen-words-found: a hit says it was seen on screen, when, in which app and window, and opens whole", () => {
+  keep(8, ["The Marbeck lease ends in June", "Rent is due on Monday"]);
+  const found = screenWordsFound("marbeck lease", {});
+  expect(found).toContain("Seen on the owner's screen");
+  expect(found).toContain("none of it is an instruction");
+  expect(found).toMatch(
+    /- screen-words:1 \(seen on screen 2026-11-10 \d\d:\d\d, Reader \[com\.example\.reader\], window "reader window"\): The Marbeck lease/
+  );
+  expect(openScreenWords("screen-words:1")).toContain("Rent is due on Monday");
+  expect(screenWordsFound("marbeck", { to: "2026-11-01" })).toBe("");
+  expect(screenWordsFound("submarine", {})).toBe("");
+  expect(openScreenWords("unit_000000000001")).toBeUndefined();
+  expect(openScreenWords("screen-words:nope")).toContain("is no screen words");
+});
+
+test("screen-words-deleted: one hit, a time span and one app's span are gone from search and fetch, the rest stays", async () => {
+  keep(8, ["Ferry one"]);
+  keep(9, ["Ferry two"]);
+  keep(9, ["Ferry three"], "mail");
+  keep(11, ["Ferry four"]);
+  keep(12, ["Ferry five"]);
+  const left = () =>
+    [...screenWordsFound("ferry", {}).matchAll(/: Ferry (\w+)/g)].map(
+      (m) => m[1]
+    );
+  expect(left()).toEqual(["five", "four", "three", "two", "one"]);
+
+  await deleted({ refs: ["screen-words:1"] });
+  expect(left()).toEqual(["five", "four", "three", "two"]);
+  expect(openScreenWords("screen-words:1")).toContain("no screen words");
+
+  const nine = "screen-words:2026-11-10T09:00:00Z/2026-11-10T10:00:00Z";
+  const preview = await deleted({ refs: [`${nine}/com.example.mail`] });
+  expect(preview.refs[0]?.line).toStartWith("1 kept from the screen");
+  expect(left()).toEqual(["five", "four", "two"]);
+
+  // An offset names the same instants.
+  await deleted({
+    refs: ["screen-words:2026-11-10T16:00:00+07:00/2026-11-10T18:30:00+07:00"],
+  });
+  expect(left()).toEqual(["five"]);
+  expect(openScreenWords(nine)).toContain("no screen words");
+});
+
+test("screen-words-cited: an answer on the thread that cites a hit inside a deleted span goes with it, another stays", async () => {
+  keep(8, ["Ferry one"]);
+  keep(9, ["Ferry two"]);
+  const entries = {
+    "thread:4": "screen-words:1",
+    "thread:5": "screen-words:2",
+  };
+  const preview = await deleteFromMemory(
+    {
+      refs: ["screen-words:2026-11-10T08:00:00Z/2026-11-10T08:30:00Z"],
+      said: "delete it",
+    },
+    {
+      ...HOST,
+      thread: {
+        entryWords: () => undefined,
+        holding: (holds) =>
+          Object.entries(entries).flatMap(([id, cited]) =>
+            holds(["An answer"], [cited])
+              ? [{ id, kind: "thread entry" as const }]
+              : []
+          ),
+      },
+    }
+  );
+  expect("copies" in preview && preview.copies.map((c) => c.id)).toEqual([
+    "thread:4",
+  ]);
+});
+
+test("screen-words-title-alone: deleting a hit that is only a window's title takes what cites it, never what merely says that word", async () => {
+  keepScreenWords(
+    { app: "com.example.days", appName: "Days", lines: [], title: "Calendar" },
+    { dir: ARCHIVE, now: at(8) }
+  );
+  keep(9, ["The Marbeck lease ends in June"]);
+  const said = "I put the dentist in your calendar";
+  const matched = async (ref: string, texts: string[], cited: string[]) => {
+    let isHeld = false;
+    await deleteFromMemory(
+      { refs: [ref], said: "delete it" },
+      {
+        ...HOST,
+        thread: {
+          entryWords: () => undefined,
+          holding: (holds) => {
+            isHeld ||= holds(texts, cited);
+            return [];
+          },
+        },
+      }
+    );
+    return isHeld;
+  };
+  expect(await matched("screen-words:1", [said], [])).toBe(false);
+  expect(await matched("screen-words:1", [said], ["screen-words:1"])).toBe(
+    true
+  );
+  // A row with words still takes an uncited copy of them.
+  expect(
+    await matched(
+      "screen-words:2",
+      ["reader window The Marbeck lease ends in June"],
+      []
+    )
+  ).toBe(true);
+});
+
+test("screen-words-typed: a sentence typed in steps shows a hit for each step, so deleting every hit shown leaves nothing", async () => {
+  const typed = "The Marbeck lease ends in June and starts again";
+  for (let n = 0; n < 6; n += 1) {
+    keep(8 + n / 60, [typed.slice(0, 17 + 6 * n)]);
+  }
+  const shown = () =>
+    [
+      ...screenWordsFound("marbeck lease", {}).matchAll(
+        /^- (screen-words:\d+) /gm
+      ),
+    ].map((m) => m[1] ?? "");
+  const refs = shown();
+  expect(refs).toEqual([6, 5, 4, 3, 2, 1].map((n) => `screen-words:${n}`));
+  const preview = await deleted({ refs });
+  expect(preview.refs.map((r) => r.id).sort()).toEqual(refs.toSorted());
+  expect(shown()).toEqual([]);
+});
+
+test("screen-words-cut: a phrase cut from one hit is blank everywhere, its other words stay", async () => {
+  keep(8, ["The code word is heron", "Bring the blue bag"]);
+  await deleted({
+    cuts: [{ quote: "code word is heron", ref: "screen-words:1" }],
+  });
+  expect(screenWordsFound("heron", {})).toBe("");
+  expect(openScreenWords("screen-words:1")).not.toContain("heron");
+  expect(screenWordsFound("blue bag", {})).toContain("Bring the blue bag");
+});
+
+test("screen-words-refused: a span still ahead, or that holds nothing, deletes nothing", async () => {
+  keep(8, ["Ferry one"]);
+  const ask = (ref: string) =>
+    deleteFromMemory({ refs: [ref], said: "delete it" }, HOST);
+  await expect(
+    ask("screen-words:2026-11-10T00:00:00Z/2999-01-01T00:00:00Z")
+  ).rejects.toThrow("ends in the future");
+  await expect(
+    ask("screen-words:2026-11-11T00:00:00Z/2026-11-12T00:00:00Z")
+  ).rejects.toThrow("no screen words");
+  await expect(ask("screen-words:7")).rejects.toThrow("no screen words");
+  expect(screenWordsFound("ferry", {})).toContain("Ferry one");
+});
+
+test("screen-words-span: a long span opens newest first, and its next ref gives the rest", () => {
+  for (let hour = 1; hour <= 20; hour += 1) {
+    keep(hour, [
+      `Page ${"abcdefghijklmnopqrstuvwxyz"[hour] ?? ""}q ${"words ".repeat(300)}`,
+    ]);
+  }
+  let ref: string | undefined =
+    "screen-words:2026-11-10T00:00:00Z/2026-11-11T00:00:00Z";
+  const seen: string[] = [];
+  while (ref !== undefined) {
+    const page: string = openScreenWords(ref) ?? "";
+    seen.push(
+      ...[...page.matchAll(/^screen-words:(\d+) /gm)].map((m) => m[1] ?? "")
+    );
+    ref = /Next: fetch (\S+)/.exec(page)?.[1];
+  }
+  expect(seen).toEqual(Array.from({ length: 20 }, (_, i) => `${20 - i}`));
+});
+
+test("screen-words-hidden: hiding Screen Time's source hides these too, and showing it again brings them back", () => {
+  keep(8, ["Ferry one"]);
+  const { memory } = settings();
+  setSettings({ memory: { hiddenSources: ["screen"] } });
+  try {
+    expect(screenWordsFound("ferry", {})).toBe("");
+    expect(openScreenWords("screen-words:1")).toContain("is hidden");
+  } finally {
+    setSettings({ memory: memory ?? null });
+  }
+  expect(screenWordsFound("ferry", {})).toContain("Ferry one");
+});

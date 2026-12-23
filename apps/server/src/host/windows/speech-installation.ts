@@ -8,6 +8,7 @@ import { recordInstalling, retryAfter } from "../platform/speech-install";
 import {
   isRecognitionInstalled,
   speechPaths,
+  speechToRecheck,
 } from "../platform/speech-windows";
 import type { SetupReporter } from "../setup/setup-reporting";
 import { readSupervisedVoice } from "../status/app-answer";
@@ -24,21 +25,30 @@ const RECOGNITION = "recognition";
 const INSTALL_WITHIN = 90 * MIN;
 
 // One helper in the supervisor's Windows job. Its lifetime and progress survive every setup request. He installs local
-// speech himself; recognition alone follows his choice of cloud transcription, so the supervisor starts it.
+// speech himself. The supervisor starts two others: recognition, which follows his choice of cloud transcription, and
+// the check of the local model he already has, when an update asks for it again.
 export function speechInstallation(
   run: SetupRunner,
   reporter: SetupReporter,
   reconcile?: () => void,
+  /** That check failed: only he can go on, from setup's Languages. */
+  openLanguages?: () => void,
   local = () => usesLocalSpeech(settings().voice?.transcriber),
   recognition = {
     isInstalled: () => isRecognitionInstalled(),
     isWanted: () => readSupervisedVoice().speechMode === RECOGNITION,
   },
-  now = realTime
+  now = realTime,
+  toRecheck = () => speechToRecheck()
 ) {
   let latest: Installation | undefined;
   let active:
-    | { controller: AbortController; ended: Promise<void>; job: Installation }
+    | {
+        controller: AbortController;
+        ended: Promise<void>;
+        isRecheck: boolean;
+        job: Installation;
+      }
     | undefined;
   let failures = 0;
   let retryAt = 0;
@@ -49,7 +59,8 @@ export function speechInstallation(
   async function install(
     job: Installation,
     controller: AbortController,
-    before: Promise<void> | undefined
+    before: Promise<void> | undefined,
+    isRecheck: boolean
   ) {
     if (before) {
       await before;
@@ -94,6 +105,9 @@ export function speechInstallation(
       isCancelled: controller.signal.aborted && !isTooLong,
       isTooLong,
     });
+    if (isRecheck && job.state === "failed") {
+      openLanguages?.();
+    }
   }
 
   function settle(
@@ -130,7 +144,7 @@ export function speechInstallation(
   }
 
   /** Starts `model`, once the one still stopping has ended. */
-  function start(model: string) {
+  function start(model: string, isRecheck = false) {
     const controller = new AbortController();
     const job: Installation = {
       id: crypto.randomUUID(),
@@ -146,9 +160,14 @@ export function speechInstallation(
     latest = job;
     // Before the helper writes its own first line: what reads the record in between would find no install at all.
     recordInstalling(speechPaths().home, job.line);
-    const current = { controller, ended: Promise.resolve(), job };
+    const current = {
+      controller,
+      ended: Promise.resolve(),
+      isRecheck,
+      job,
+    };
     active = current;
-    current.ended = install(job, controller, before);
+    current.ended = install(job, controller, before, isRecheck);
   }
 
   const forget = () => {
@@ -168,8 +187,8 @@ export function speechInstallation(
       }
       forget();
     },
-    /** Recognition kept as his choice needs it, each time the supervisor looks. Never throws: the rest of Life goes on. */
-    keepRecognition() {
+    /** Speech kept as his choice needs it, each time the supervisor looks. Never throws: the rest of Life goes on. */
+    keepSpeech() {
       try {
         const isWanted = recognition.isWanted();
         if (active) {
@@ -180,6 +199,11 @@ export function speechInstallation(
         }
         if (!isWanted) {
           forget();
+          // Once per run, and never after a job of his own: one that failed or that he stopped waits for him.
+          const model = !latest && local() ? toRecheck() : undefined;
+          if (model !== undefined) {
+            start(model, true);
+          }
           return;
         }
         const isHeld =
@@ -190,7 +214,7 @@ export function speechInstallation(
           start(RECOGNITION);
         }
       } catch (error) {
-        log("run.error", { ...errorOf(error), step: "voice.recognition" });
+        log("run.error", { ...errorOf(error), step: "voice.speech" });
       }
     },
     status: () => (latest && isChosen(latest) ? latest : undefined),
@@ -213,8 +237,12 @@ export function speechInstallation(
         return "Speech setup has changed.";
       }
       const model = again?.model ?? value;
-      if (active?.job.model === RECOGNITION && model !== RECOGNITION) {
-        // He chose local speech while recognition was downloading: it stops, and his choice starts after it.
+      if (
+        active &&
+        (active.isRecheck || active.job.model === RECOGNITION) &&
+        active.job.model !== model
+      ) {
+        // He chose another model while Life was at work on its own: it stops, and his choice starts after it.
         cancel();
       } else if (active) {
         return active.job.model === model && !active.controller.signal.aborted

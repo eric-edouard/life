@@ -1,49 +1,73 @@
-name: Rehearse a failed Mac update
-# Run by hand before unlocking updates from the phone on the Mac (docs/releasing.md). Published apps, no secrets.
+name: Rehearse a Mac update from the phone
+# Run by hand before unlocking updates from the phone on the Mac (docs/releasing.md). Builds from this commit, no secrets.
 on:
   workflow_dispatch: {}
 
 permissions:
   contents: read
 
+env:
+  DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+
 jobs:
-  rehearse:
-    name: The two latest releases, failing into ${{ matrix.mode }}
-    strategy:
-      fail-fast: false
-      matrix:
-        mode: [rollback, repair]
+  build:
+    name: Build the versions to update between
+    # One Mac at a time, for rehearsals alone: five jobs must not hold main's Mac or a release's.
     concurrency:
-      group: mac-slot-main
+      group: mac-slot-recovery
       queue: max
-    runs-on: macos-26
-    timeout-minutes: 40
+    runs-on: macos-15
+    timeout-minutes: 90
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      GOTOOLCHAIN: local
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       - run: bun install --frozen-lockfile --ignore-scripts
-      # The one lock this lifts, in this checkout alone: the recovery switch. An unsigned build can't name its
-      # signing team either, so it takes the previous app's, which every check of the apps still holds them to.
-      - name: Build the watcher with recovery on
-        run: |
-          perl -0pi -e 's/recoveryProven = false/recoveryProven = true/ or die "switch moved"' apps/mac/Sources/MacRecovery/Transaction.swift
-          perl -0pi -e 's/Files\.team\(tx\.executable, app: false\)/Files.team(tx.backup, app: true)/ or die "team check moved"' apps/mac/Sources/LifeRecovery/main.swift
-          bun scripts/packaging/app.ts --sparkle
-          swift build -c release --product LifeRecovery --package-path apps/mac
-          echo "LIFE_RECOVERY=$(swift build -c release --package-path apps/mac --show-bin-path)/LifeRecovery" >> "$GITHUB_ENV"
-      - name: Download the two latest published apps
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          fetch() {
-            tag=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 2 --json tagName --jq ".[$1].tagName")
-            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern 'Life-*.zip' --output "$RUNNER_TEMP/$2.zip"
-          }
-          fetch 0 new
-          fetch 1 old
-      - name: Fail the update and watch what recovery does
-        run: scripts/packaging/check-mac-recovery.sh ${{ matrix.mode }} "$RUNNER_TEMP/old.zip" "$RUNNER_TEMP/new.zip"
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version: "1.27.4"
+          cache: false
+      - run: HOMEBREW_NO_AUTO_UPDATE=1 brew install librsvg
+      # Unsigned pieces of an earlier production build: app.ts rebuilds any whose pin or inputs differ.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/Library/Caches/app.life.build
+          key: release-mac-build-${{ github.sha }}
+          restore-keys: |
+            release-mac-build-
+      - run: bun scripts/packaging/rehearse-mac-update.ts feed "$RUNNER_TEMP"
+      - run: scripts/packaging/mac-rehearsal-builds.sh "$RUNNER_TEMP/builds"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac-rehearsal-builds
+          path: ${{ runner.temp }}/builds
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
+
+  rehearse:
+    name: The phone updates a Mac (${{ matrix.mode }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [update, before, never, after]
+    concurrency:
+      group: mac-slot-recovery
+      queue: max
+    runs-on: macos-15
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mac-rehearsal-builds
+          path: ${{ runner.temp }}/builds
+      - run: bun scripts/packaging/rehearse-mac-update.ts ${{ matrix.mode }} "$RUNNER_TEMP/builds"

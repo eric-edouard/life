@@ -91,17 +91,7 @@ import ScreenRules
     /// The display holding most of the front app's front window, else the main one.
     private static func frontDisplay(_ displays: [SCDisplay]) -> SCDisplay? {
         let main = displays.first { $0.displayID == CGMainDisplayID() } ?? displays.first
-        guard let app = NSWorkspace.shared.frontmostApplication,
-            let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
-                as? [[String: Any]],
-            let window = windows.first(where: {
-                $0[kCGWindowOwnerPID as String] as? pid_t == app.processIdentifier
-                    && $0[kCGWindowLayer as String] as? Int == 0
-            }),
-            let bounds = (window[kCGWindowBounds as String] as? NSDictionary).flatMap({
-                CGRect(dictionaryRepresentation: $0)
-            })
-        else { return main }
+        guard let bounds = FrontWindow.read()?.bounds else { return main }
         func shared(_ display: SCDisplay) -> CGFloat {
             let part = CGDisplayBounds(display.displayID).intersection(bounds)
             return part.isNull ? 0 : part.width * part.height

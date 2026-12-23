@@ -142,6 +142,10 @@ and `histories/` never remove a file.
   (bound to the preview digest; `readLifeConversation`, blanked by `agent-service/main-session/thread-deletions.ts`; an answer never writes back onto one), and an agent's quiet line quoting them (`quiet:<assignment>@<rev>`: that line only, found with the agent service off too;
   hidden by `quietLineOf` and the thread, deleted by the agent service's tick).
 - For cuts, word-only matches remain visible unless selected by ID. Only matching quiet lines and matter events are selectable this way.
+- Text a model wrote from his words and kept (a situation, a persona, a history, a communication style, a day's record)
+  has a key in `shownKeyOf`; the door records it and its one reader hides it until it is made again (`isHiddenUntilRedone`).
+  A new kind of stored text joins both, with a case in `personal/deletion-hides-derived.test.ts`. A stored unit's people are
+  unresolved: map them with `unitNow` before matching a page.
 - The words stay in their sources, backups and git history; no code purges them (`SECURITY.md`).
 
 ## Hidden sources: read doors only
@@ -230,7 +234,7 @@ named: its send goes only while that answer stands and the stored draft still ha
 
 - Facts are read by episode (`episodes.ts`, then `extract.ts` over its unread units); a grown chat for its new lines
   (`Extracted.lines`), earlier facts a reading to correct, never evidence.
-- A matter's quote is someone's own words (a message, a voice turn, a unit's lines). Life's summaries (an episode's, an
+- A matter's quote is someone's own words (a message, a voice turn, a unit's lines). A quote its cited turn does not hold is stored under the turns beside it that do, each with its own words (`citeTurnsNear`). Life's summaries (an episode's, an
   observation's text) may prove a source was read now, never stand as a quote: a quote found only there is dropped and
   the source rests on its record by id (`withoutLifeQuotes`, `matter-reread.ts`). Life's readings (an episode, an
   appointment, a fact's text, a page) never stand alone: every matter write rests on at least one raw source, someone's

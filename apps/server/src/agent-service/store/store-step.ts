@@ -6,10 +6,10 @@ import {
   STORE_VERSION,
   storeVersionOf,
 } from "../../agent-service-reads/agent-service-shape";
-import { RETIRED_RUNTIME_INSTANCES } from "../../agent-service-reads/retired-runtimes";
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import { RETIRED_RUNTIME_INSTANCES } from "../../core/model-selection";
 import { AGENT_SERVICE_STORE, LIFE_STATE_DIR } from "../../core/paths";
 import { isAppState, isPathInAppState } from "../../core/platform";
 import { backUpDb, openReadOnly, openWritable } from "../../core/sqlite";
@@ -228,7 +228,7 @@ export const STORE_STEPS: readonly StoreStep[] = [
     // Each stored runtime name becomes its T3 instance id; an effort becomes that instance's option; an agent the
     // fallback moved to pi goes back to its own runtime, model and effort (its pi session ended; one with an open turn
     // stays, his to move) and the fallback's table goes; the roles' last-seen settings are forgotten, so their next look
-    // only records. Delete once run on his installations, with `retired-runtimes.ts`.
+    // only records.
     change: (db) => {
       if (hasTable(db, "runtime_fallback")) {
         const home = `select agent_id from runtime_fallback f join agent a on a.id = f.agent_id

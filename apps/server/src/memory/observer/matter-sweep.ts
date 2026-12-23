@@ -195,6 +195,8 @@ interface SweepRunnerContext {
   pool: Map<string, GateMatter>;
   prefs: AskPreferences;
   readers: ObserverReaders;
+  /** Why a look's answer was not written, by matter: an answer lost with no trace is never found. */
+  rejected: string[];
 }
 
 async function lookAtOneMatter(
@@ -230,6 +232,7 @@ async function lookAtOneMatter(
     );
     // Words deleted meanwhile may be in this answer: it is not written.
     refuseIfDeletedSince(startedAt);
+    ctx.rejected.push(...res.rejected.map((r) => `${m.id} ${r.reason}`));
     if (!res.rejected.some((r) => r.kind === "parse")) {
       ctx.inspected.add(m.id);
     }
@@ -376,6 +379,7 @@ export async function sweepMatters(opts: {
     pool,
     prefs,
     readers: opts.readers ?? defaultObserverReaders(now),
+    rejected: [],
   };
   for (const queued of due) {
     const m = pool.get(queued.id) ?? queued;
@@ -401,6 +405,7 @@ export async function sweepMatters(opts: {
     due: due.length,
     failed: failed.length,
     lookedAt: inspected.size,
+    ...(ctx.rejected.length > 0 && { rejected: ctx.rejected }),
   });
   return {
     applied,

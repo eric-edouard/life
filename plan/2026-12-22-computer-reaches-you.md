@@ -93,7 +93,7 @@ One small native helper per platform, `life-screen`, does what only native code 
 
 ### Screen words
 
-- One table in the existing `screen.sqlite`: when, app, window title, address and words read by the system's own text
+- One table in the existing `screen.sqlite` (his yes, 23 Dec 2026): when, app, window title and words (no address column: a browser shows it, so the words hold it) read by the system's own text
   recognition. The picture is dropped at once.
 - **Searchable, never a unit.** They stay out of `Descriptor.read`, units and episodes (Screen Time itself is read by the
   episodes model). One search and fetch door applies his deletions and hidden sources. No model reads them in the background, so there is no cost, no new
