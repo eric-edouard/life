@@ -59,10 +59,13 @@ struct TalkToLifeIntent: AppIntent {
     static var allowedExecutionTargets: IntentExecutionTargets { .main }
     // periphery:ignore - read by the system (AppIntent)
     static var supportedModes: IntentModes { .foreground }
+    /// His tap on the button is opening the app: the link alone, which any web page can open, never starts listening.
+    @MainActor static var isOpening = false
 
     @MainActor
     func perform() async throws -> some IntentResult {
         #if !WIDGET_EXTENSION
+            Self.isOpening = true
             if let url = URL(string: "life://open?screen=talk") { await UIApplication.shared.open(url) }
         #endif
         return .result()

@@ -818,31 +818,41 @@ struct RootView: View {
             thread.scroll.go(.bottom)
         case .share: showShare()
         case .talk:
+            let isHisTap = isInApp || TalkToLifeIntent.isOpening
+            TalkToLifeIntent.isOpening = false
             // Onboarding has no field; a draft being edited or a name being typed keeps its own.
             guard !showsDedicatedOnboarding, cards.draftEdit() == nil, cards.naming == nil else { return }
             toThread(animated: false)
             thread.scroll.go(.bottom)
-            startsTalking = true
+            startsTalking = isHisTap
         case .pendant:
             show(.pendant)
         case .pendantPair:
+            guard !showsDedicatedOnboarding else { return }
             show(.pendant)
-            door.open(.pendantPair)
+            // Pairing starts as it opens: a link from another app or a web page stops one tap before.
+            if isInApp { door.open(.pendantPair) }
         case .pendantLight:
+            guard !showsDedicatedOnboarding else { return }
             show(.pendant)
             door.open(.pendantLightGuide)
         case .voices:
             show(.ask(.voices()))
         case .agentWork:
+            guard !showsDedicatedOnboarding else { return }
             show(.agentWork)
         case .computerScreen:
-            show(.computerScreen)
+            guard !showsDedicatedOnboarding else { return }
+            // His hands are on the computer as it opens: a link from outside stops at the page with its button.
+            show(isInApp ? .computerScreen : .settings(.setting(SettingsArea.computer.rawValue)))
         case .messaging:
             // Onboarding draws no tab bar and keeps Life the tab (spec §10.1): the link opens nothing under it.
             guard !showsDedicatedOnboarding else { return }
             door.closeAll(in: .messaging, animated: false)
-        case .settings(let key):
-            door.replace(with: .settings(key.map(SettingsPlace.init)))
+        case .settings(nil):
+            show(.settings(nil))
+        case .settings(let key?):
+            door.replace(with: .settings(SettingsPlace(key)))
         case .entry(let id):
             // A "Hey Life" ask's answer or end, as a tapped thread notification opens it.
             toThread(animated: false)
