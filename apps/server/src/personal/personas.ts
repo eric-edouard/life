@@ -5,7 +5,10 @@ import { z } from "zod";
 import { hasAddOn } from "../core/add-ons";
 import { DAY, daysBefore } from "../core/clock";
 import { readJson } from "../core/files";
-import { deletionsNow } from "../memory/corrections/corrections";
+import {
+  deletionsNow,
+  refuseIfDeletedSince,
+} from "../memory/corrections/corrections";
 import { isHiddenUntilRedone } from "../memory/corrections/deletions";
 import { OWNER } from "../memory/identity/read-truth";
 import { readVoiceUnitsForPeople } from "../memory/index/memory-reads";
@@ -443,6 +446,7 @@ export async function personas(
           page: t.ref,
           schemaVersion: 2,
         };
+        refuseIfDeletedSince(step.now);
         await writer.write(personaPath(t.ref), persona);
       },
       { page: t.ref }

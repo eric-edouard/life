@@ -104,6 +104,11 @@
       "file": "0016-host-instructed-threads.patch",
       "purpose": "A thread with host instructions (patch 0003) hears its current ones on a live Claude query too, where the hook held the text the query opened with, and again with the first prompt after a compaction, which may drop text given with a prompt. T3 adds only its delegation rules to such a thread on Claude and Codex: the host says the rest, and Life refuses the other tools they describe. Remove with 0003.",
       "sha256": "5f1f51d6858bdaa1e0fae21d2519f7150173342cba8ba308ad0fd0c0656c57ff"
+    },
+    {
+      "file": "0017-longer-idle-by-thread.patch",
+      "purpose": "A host can keep the idle provider session of some threads loaded longer than T3's 2 minutes, by thread id prefix (settings idleTimeoutMsOnThreads): Life's main session answers his next words without starting the provider again, and no other thread changes. Remove when upstream T3 has a setting for its idle time that can name threads.",
+      "sha256": "dcf7bf26e2cd1b91a59133ad1c4c0a3bb4a483f35422c6b7bad3e2148e7008a1"
     }
   ],
   "production": {

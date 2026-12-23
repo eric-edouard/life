@@ -1,5 +1,6 @@
 import type { AddOn } from "../core/add-ons";
 import { ADD_ON_SECTIONS, hasAddOn } from "../core/add-ons";
+import { daysBefore } from "../core/clock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { collectShownDerived } from "../memory/delete-from-memory";
@@ -103,15 +104,21 @@ export const PERSONAL_ADD_ONS = {
     parts: ["story", "year", "month"],
     shownDerived: {
       dir: HISTORIES,
-      keyOf: (ref: string, u: Unit) =>
-        historyShownKeyOf(ref, u.date.slice(0, 7)),
+      // An exchange is its first message's month's: one past midnight on the 1st may be the month before's.
+      keysOf: (ref: string, u: Unit) =>
+        [
+          ...new Set([u.date, daysBefore(u.date, 1)].map((d) => d.slice(0, 7))),
+        ].map((month) => historyShownKeyOf(ref, month)),
     },
     step: "histories",
   },
   personas: {
     kind: "step",
     parts: ["persona"],
-    shownDerived: { dir: PERSONAS, keyOf: personaShownKeyOf },
+    shownDerived: {
+      dir: PERSONAS,
+      keysOf: (ref: string) => [personaShownKeyOf(ref)],
+    },
     step: "personas",
   },
   relationships: {
@@ -127,7 +134,7 @@ export const PERSONAL_ADD_ONS = {
       parts: readonly string[];
       shownDerived: {
         dir: string;
-        keyOf: (ref: string, u: Unit) => string;
+        keysOf: (ref: string, u: Unit) => readonly string[];
       };
       /** Its step's name in `ADD_ON_STEPS` (a name, so a read of the inventory never reaches a writer). */
       step: (typeof ADD_ON_STEPS)[number]["name"];

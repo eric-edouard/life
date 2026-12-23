@@ -571,8 +571,8 @@ line the owner deletes is recorded as `not-important` for its observations on th
 The situation (docs/glossary.md) of the owner (`me`), someone with a page or an organization of his directory, written by
 `situations.ts`, by day and at night, when its inputs changed, one call per subject with an episode: `subject` (`person:<id>`),
 `parts` (each `markdown`, written to him as "you", and `cites`: the `ep_` ids of the episodes, the page's ref or the
-story's `<ref>/story` it rests on), `shown` (every ref the call was shown, cited or not, with the units and facts behind its episodes: a deletion reaching one hides it), `inputs` (a hash of the prompt's variant name (`madeBy.prompt`) and what was shown:
-the episodes with them in the 30 days ending at their newest, the last 10 with their facts, a digest of the page and, while the
+story's `<ref>/story` it rests on), `shown` (every ref the call was shown, cited or not, with the units and facts behind its episodes and the facts in none: a deletion reaching one hides it), `inputs` (a hash of the prompt's variant name (`madeBy.prompt`) and what was shown:
+the episodes with them in the 30 days ending at their newest, the last 10 with their facts, a digest of the page with the facts that sit in no episode and, while the
 `personas` add-on is on, the persona's readings; never the story, another summary, and never the date), `built`,
 `madeBy`, `schemaVersion` (2; a file of 1 reads as absent until it is redone). Rewritten whole, never from its own last
 version; kept however old their newest episode; removed when the person has no page any more or the organization left

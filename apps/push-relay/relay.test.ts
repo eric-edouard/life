@@ -127,7 +127,7 @@ test("push-relay-unstamped-caller: a request Fly did not stamp with a caller's a
  * line goes only when no install runs that version. On 23 Dec 2026 it stopped taking `heyLife.activity`.
  */
 const PUBLIC_PUSHES = {
-  "0.12.0": [
+  "0.9.0": [
     ...[
       "requestForOwner.new",
       "calendar.added",
@@ -156,12 +156,17 @@ const PUBLIC_PUSHES = {
     { answered: { entry: 12, firstLine: "Lunch is at noon." } },
     { entryEnded: { canContinue: true, entry: 12, line: "It was stopped." } },
   ].flatMap((phase) =>
-    ["start", "update", "end"].map((event) => ({
-      event,
+    // The words are missing until Life has them, and the stale date once nothing may still change.
+    [
+      { event: "start", staleAt: 1_798_000_000 },
+      { event: "update", staleAt: 1_798_000_000 },
+      { event: "update" },
+      { event: "end" },
+    ].map((push) => ({
+      ...push,
       kind: "heyLife.activity",
-      ...(event === "end" ? {} : { staleAt: 1_798_000_000 }),
       state: {
-        asked: "When is lunch",
+        ...(push.event === "start" ? {} : { asked: "When is lunch" }),
         id: "0b8f6a52-5d0e-4c1a-9e1f-1c3a2b4d5e6f",
         joinsUntil: 819_000_015.5,
         phase,

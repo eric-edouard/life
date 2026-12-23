@@ -262,7 +262,10 @@ test("an agent is told what a card's push does at his level now, on its instruct
         ...before,
         preferences: { minInterruptImpact },
       });
-      for (const text of [readInForce("agent"), readAskPage("ask/push")]) {
+      for (const text of [
+        readInForce("agent"),
+        readAskPage("ask/push") ?? "",
+      ]) {
         expect(text).toContain("interruption level");
         expect(text.includes("answersAsk")).toBe(isSaid);
         // The screen's name for `medium` reads to an agent as its own choice.

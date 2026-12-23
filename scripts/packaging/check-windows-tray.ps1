@@ -118,7 +118,7 @@ $tray = [System.Diagnostics.Process]::Start($psi)
 $clicks = $tray.StandardOutput.ReadToEndAsync()
 try {
   WaitFor 'the tray to start' 30 { (TrayStates) -contains 'started' } | Out-Null
-  $menuLine = '{"broken":false,"diagnostics":{"events":[{"at":"2026-01-01T00:00:00.000Z","operation":"minute","outcome":"failed","step":"supervisor"}],"summary":{"platform":"windows","schemaVersion":1}},"rows":[{"dot":"broken","failure":{"canRetry":true,"id":"nightly"},"text":"Example failure"},{"dot":"ok","text":"Example source"}]}'
+  $menuLine = '{"broken":false,"diagnostics":{"events":[{"at":"2026-01-01T00:00:00.000Z","operation":"minute","outcome":"failed","step":"supervisor"}],"summary":{"platform":"windows","schemaVersion":1}},"rows":[{"dot":"broken","failure":{"canRetry":true,"id":"nightly"},"text":"Example failure"},{"dot":"broken","opensLife":true,"text":"Example broken source"},{"dot":"ok","text":"Example source"}]}'
   function SendMenu { $tray.StandardInput.WriteLine($menuLine); $tray.StandardInput.Flush() }
   SendMenu
   WaitFor 'menu in tray.log' 10 { (TrayStates) -contains 'menu' } | Out-Null
@@ -201,6 +201,13 @@ try {
   Shot 'menu-live'
   ClickItem $agents
   ClickItem (OpenMenu "Pair an app$ellipsis")
+
+  # A row that needs him asks for Life's window; one that works asks for nothing (the clicks are read at the end).
+  SendMenu
+  Start-Sleep -Seconds 1
+  $bullet = [char]0x25CF
+  ClickItem (OpenMenu "$bullet Example broken source")
+  ClickItem (OpenMenu "$bullet Example source")
 
   # The folder window one of the submenus opens, in front of everything.
   function OpenFolderWindow([string]$submenu, [string]$item) {
@@ -319,6 +326,10 @@ if ($clicks.Result -notmatch '\{"click":"agent-accounts"\}') { throw 'AI account
 if ($clicks.Result -notmatch '\{"click":"pair-an-app"\}') { throw 'Pair an app wrote no click to the supervisor' }
 if ($clicks.Result -notmatch '\{"click":"failure-retry:nightly"\}') { throw 'Try again wrote no click to the supervisor' }
 if ($clicks.Result -notmatch '\{"click":"set-up-life"\}') { throw 'The menu did not answer beside an open folder window' }
+# Every click in its order, and no other: the healthy row's wrote none.
+$said = @($clicks.Result -split "`r?`n" | Where-Object { $_ -like '{"click":*' } | ForEach-Object { ($_ | ConvertFrom-Json).click })
+if (($said -join ' ') -cne 'agent-accounts pair-an-app open-life set-up-life failure-retry:nightly') { throw "The tray's clicks were: $($said -join ', ')" }
+Write-Host 'Rows: the broken one asked for Life''s window, the healthy one for nothing'
 # The two picks and nothing else: both cancelled windows said nothing, nor did the one picked while frozen.
 $picks = @($clicks.Result -split "`r?`n" | Where-Object { $_ -like '{"recordings":*' } | ForEach-Object { ($_ | ConvertFrom-Json).recordings } | ForEach-Object { "$($_.action) $($_.path)" })
 if (($picks -join "`n") -cne "export $exported`nimport $folder") { throw "The folder windows sent something else: $($picks -join ', ')" }

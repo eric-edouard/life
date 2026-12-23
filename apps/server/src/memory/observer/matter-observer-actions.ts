@@ -40,6 +40,8 @@ import {
 import type { ObserverReaders } from "./matter-observer-readers";
 import type { ObserverReadResult } from "./matter-reread";
 import {
+  citeTurnsNear,
+  MOST_QUOTE,
   citeUnitRefs,
   rereadCitedRefs,
   withoutLifeQuotesOn,
@@ -54,7 +56,6 @@ const MINIMUM_LOOK_MS: number = MINIMUM_LOOK_MINUTES * MIN;
 const str = (max: number) => z.string().trim().min(1).max(max);
 const goalStr = str(400).transform((s) => s.slice(0, 200));
 
-const MOST_QUOTE = 300;
 const MOST_LINE = 200;
 const cut = (v: unknown, most: number): unknown =>
   typeof v === "string" ? v.trim().slice(0, most) : v;
@@ -154,7 +155,8 @@ const sharedFields = {
   watch: MatterWatch.nullable().optional(),
 };
 
-const refsField = z.array(RawRef).min(1).max(6);
+const MOST_REFS = 6;
+const refsField = z.array(RawRef).min(1).max(MOST_REFS);
 export const ObserverAction = z.preprocess(
   withFormFixed,
   z.discriminatedUnion("action", [
@@ -706,7 +708,7 @@ export function buildObserverAction(
   return { drafts, matterId };
 }
 
-/** Resolves unit citations, re-reads unverified cited sources, and strips Life-only summary quotes. */
+/** Resolves unit citations, re-reads unverified cited sources, points a quote at the turns that hold it, and strips Life-only summary quotes. */
 export async function rewriteActionRefs(
   actions: readonly ObserverAction[],
   byId: ReadonlyMap<string, MatterNow>,
@@ -756,8 +758,29 @@ export async function rewriteActionRefs(
     }
   }
   await rereadCitedRefs(toReread, storedRefs, readInRun, readers.source);
-  return cited.map((a) => {
-    const clean = withoutLifeQuotesOn(refsOfAction(a), readInRun);
-    return "sources" in a ? { ...a, sources: clean } : { ...a, refs: clean };
-  });
+  return await Promise.all(
+    cited.map(async (a) => {
+      const given = refsOfAction(a);
+      const held = await citeTurnsNear(
+        given,
+        storedRefs,
+        readInRun,
+        readers.turnsNear,
+        MOST_REFS
+      );
+      const clean = withoutLifeQuotesOn(held.flat(), readInRun);
+      if (!("sources" in a)) {
+        return { ...a, refs: clean };
+      }
+      const primary =
+        a.action === "open"
+          ? held[given.findIndex((s) => s.ref === a.primary)]?.[0]?.ref
+          : undefined;
+      return {
+        ...a,
+        sources: clean,
+        ...(primary === undefined ? {} : { primary }),
+      };
+    })
+  );
 }
