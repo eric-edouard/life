@@ -100,6 +100,75 @@ Three levels. A thing moves up only by his word or by consequence.
 ### PR 5 · The Inbox goes
 Detailed after PR 4 has run for a week. Needs a home first for: held and your-move cards, "Looks done" checks, Undo and Rate on settled cards, computer updates, sign-ins, unfinished onboarding, voice names, both badges, and links that open the tab. Follows #4708.
 
+## What reaches him, and when (23 Dec, proposed)
+
+The owner, 23 Dec: broken setup is a priority and must surface as soon as it happens; sort out urgency; say how things surface at the right time once the Inbox is gone.
+
+### What the code and one night of real use show
+
+- **The day's one message can be spent at night.** `speakFirstOnOpen` counts from midnight. The first real one was said just after 3 in the morning, so the morning had none left.
+- **Broken setup never notifies.** `pushNew` pushes agents' cards only. A network signed out, notifications not arriving, the month's amount and iMessage automation are cards in the Inbox (`fixesOf`). The rest that can break (AI access, sources, voice, backup, a crash loop) reaches him in a mail from the nightly tick or in Settings. Only the computer being unreachable notifies, from the phone.
+- **The first message is blind to both.** It is not shown what is broken, nor the drafts and decisions his agents have ready (16 open that night). It can't report a dead AI either: the same AI writes it.
+- **Between two openings nothing of his own can reach him.** Of 252 open checks, 231 were his own steps, and none of those ever notifies, whatever its date. 16 were agents' cards.
+- **Dates don't give urgency.** 6 of 91 matters shown had a deadline; 27 were marked important.
+
+### One judgment, three outcomes
+
+The half-hourly pass that prepares the first message decides for everything it is shown: **tell now** (a notification), **say at the next opening**, or **nothing**. It answers four questions, never a score:
+
+1. What does he lose if he misses it, and can it be undone?
+2. When does the chance close? Often in no date field: a shop closing, a person leaving, a trip.
+3. Can he do something about it now, where he is and with who he is with?
+4. Does he know already, or is Life carrying it?
+
+"Tell now" only when he would lose something, the chance closes before he is likely to open Life, and he can act. Code holds the limits: his interruption level, his quiet times, once per thing unless it changed.
+
+### Broken setup is decided by code
+
+| What | Reaches him |
+|---|---|
+| Life can't hear, read or think: AI access, a network or mail signed out, a permission lost, voice stopped, computer unreachable | One notification once Life's own repair failed, and one line at the top of the chat until it is fixed. A tap opens the fix |
+| His data at risk: backup failing | The line. A notification if it lasts |
+| Works, with less: iMessage reactions, spending pace, a network never connected | Settings, and when he asks for what it blocks |
+| Heals by itself | Nothing |
+
+The line reuses the phone's existing notice for an unreachable computer. Several problems are one line. A problem never uses up the first message.
+
+### When Life may speak
+
+- His day starts when he comes back after a long rest, not at midnight.
+- Later the same day only for something new that matters. Never the same thing twice unless it changed.
+- Good moments: he is about to see the person, is near the place, has free time, what he waited for arrived, or the chance is closing.
+
+### Where each Inbox thing goes
+
+| Inbox today | Without it |
+|---|---|
+| Broken setup | The line and the notification above |
+| Drafts and decisions from agents | Their notification, Life's message, and the chat or matter they belong to |
+| His own steps (231) | No card. Life brings up the few that matter; the rest when he asks "what's open?" |
+| "Looks done" | Life judges it. It asks only about money, legal, health and promises, one at a time, in the chat |
+| Whose voice, who is this | On the person's page and the voices page; asked only when the answer changes something |
+| New matter offers | None. Life follows it or doesn't |
+| Undo and Rate | On the matter, and by asking |
+| Updates, unfinished setup | Settings, and their notification |
+| Badge | Decisions waiting on him plus broken setup. Never his own steps |
+
+**The risk:** something waits and he never hears of it. So "what's waiting on me?" always gives the whole list, and the nightly look checks what was never brought up.
+
+### Order
+
+1. The day starts after his rest, not at midnight.
+2. Broken setup: the line and the notification.
+3. The first message sees agents' open cards.
+4. "Tell now" (needs his yes: it lifts "no push").
+5. A week of real use, then the Inbox goes.
+
+### His call
+
+- May Life notify him about his own matters, only when all three conditions of "tell now" hold? Recommended: yes.
+- Is a list on request enough for what waits, with no permanent list on screen? Recommended: yes.
+
 ## Tuning
 
 One lever at a time. The interruption level stays at its default ("Life decides", #4734). After a week, read from stored records: opened by reason, told, acted on (an answer, tap or ask on its refs), ignored, and what the nightly net caught. Change the prompt from those cases. No scores or thresholds that decide for the model.
