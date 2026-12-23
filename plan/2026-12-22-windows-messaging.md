@@ -12,7 +12,7 @@ Someone with a Windows PC connects Instagram, Messenger, LinkedIn, LINE and Tele
 
 Done when, on an installed Windows build, a real account of each network signs in, a message arrives in the Messaging tab, an approved draft goes out, a deleted message stays in the archive, and all of it survives an update and a reboot.
 
-**Build after** #4682 (Synapse's wheel ships in the app) and the next Windows release. #4706 has landed; paths here are today's. Independent review of 22 Dec 2026: right direction, six blockers, all taken below. Two owner decisions are open (end of the plan): the first shapes W3, the second W6 and W7. W1 and W2 wait on neither.
+**Build after** #4682 (Synapse's wheel ships in the app) and the next Windows release. #4706 has landed; paths here are today's. Independent review of 22 Dec 2026: right direction, six blockers, all taken below. The two decisions that shape W3, W6 and W7 are settled (end of the plan).
 
 ## What is known
 
@@ -151,9 +151,9 @@ Each lands alone. "Runner" is GitHub's Windows with made-up data.
 
 **Next step:** W1, which is useful even if the rest waits.
 
-## The owner's decisions
+## Decided
 
-Asked on 22 Dec 2026, no answer yet.
+Decided for the owner on 23 Dec 2026, under the mandate given to the coordinator that night ("Feel free to make recommended decisions on my behalf"). They are not the owner's own pick: any of them can still be changed, at no cost before W3.
 
-1. **Bridges stop when Life quits?** Recommended: yes. The main loss is a message both sent and deleted while Life is quit.
-2. **WhatsApp moves to the bridge, with one new QR for people already linked?** Recommended: yes, after the other networks work. They keep their chats and gain sending, files and edits.
+1. **Bridges stop when Life quits.** The main loss is a message both sent and deleted while Life is quit. The quit words on Windows must say that messages stop arriving until Life is open again.
+2. **WhatsApp moves to the bridge, with one new QR for people already linked,** after the other networks work. They keep their chats and gain sending, files and edits.
