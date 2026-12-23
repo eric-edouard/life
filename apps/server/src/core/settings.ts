@@ -651,7 +651,7 @@ function convertEverything(raw: unknown) {
   return true;
 }
 
-/** One-time: dictation on the phone was stored as `apple`; an Android phone has its own recognizer (his yes of 23 Dec 2026). */
+/** One-time: dictation on the phone was stored as `apple`; an Android phone has its own recognizer. */
 function convertPhoneDictation(raw: unknown) {
   if (
     !(isObject(raw) && isObject(raw.phone)) ||
