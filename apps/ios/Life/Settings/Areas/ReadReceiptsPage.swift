@@ -18,6 +18,7 @@ struct ReadReceiptsPage: View {
                 PicturePage(title: receiptsTitle, subtitle: receiptsQuestion) {
                     ReadWait(state: list.read)
                 } choices: {
+                    EmptyView()
                 }
             }
         }
@@ -49,7 +50,7 @@ private struct ReceiptsContent: View {
                 Text("Connect a messaging app first.").font(.titleLight).foregroundStyle(Palette.muted)
             }
         } choices: {
-            if let network { ReceiptsChoices(network: network) }
+            if let network { ReceiptsChoices(networks: networks, network: network) }
         }
     }
 }
@@ -187,8 +188,10 @@ private struct ReceiptsApps: View {
     }
 }
 
-/// The choices side: the picked app's two switches; one it can't take says so in its place.
+/// The choices side: the picked app's two switches, one it can't take now saying so in its place, then any
+/// other app's switch Life refused.
 private struct ReceiptsChoices: View {
+    let networks: [ListedReach]
     let network: ListedReach
     @Environment(LifeStore.self) private var life
     @Environment(MessagingStore.self) private var messaging
@@ -199,15 +202,23 @@ private struct ReceiptsChoices: View {
             ForEach(ChatSignal.allCases, id: \.self) { signal in
                 let title = signal == .readReceipts ? "They see when you’ve read" : "They see when you type"
                 if network.takes[signal] {
-                    SettingsSwitchLine(
-                        title: title, isOn: list.isOn(signal, in: network),
-                        failure: list.refusal(.signal(network.source, signal))
-                    ) { isOn in Task { await list.changeSignal(signal, on: isOn, source: network.source) } }
+                    SettingsFactRow(title: title) {
+                        // The switch alone, as VoiceOver reads it, names its app.
+                        RowSwitch(title: "\(network.label). \(title)", isOn: list.isOn(signal, in: network)) { isOn in
+                            Task { await list.changeSignal(signal, on: isOn, source: network.source) }
+                        }
+                    }
+                    SettingsFailure(text: list.refusal(.signal(network.source, signal)))
                 } else {
-                    SettingsFactRow(title: title, detail: "Not available in \(network.label)")
+                    SettingsFactRow(title: title, detail: "Not available right now")
                 }
             }
             .disabled(life.isOutOfReach)
+            ForEach(
+                MissedRefusals.lines(in: networks, shown: network.source) { list.refusal(.signal($0, $1)) }, id: \.self
+            ) {
+                SettingsFailure(text: $0).padding(.vertical, Metrics.Spacing.xs)
+            }
             if network.takes[.readReceipts] {
                 SettingsAside(text: "Off, opening a chat in Life tells nobody.")
             }

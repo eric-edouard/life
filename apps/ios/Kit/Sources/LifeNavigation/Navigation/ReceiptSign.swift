@@ -36,3 +36,19 @@ public struct SeenSignals: Equatable, Sendable {
             + "\(typing ? "see" : "don’t see") that you type."
     }
 }
+
+/// His switches Life refused that have no row in front of him: another app's, or one the app shown can't take now.
+public enum MissedRefusals {
+    public static func lines(
+        in networks: [ListedReach], shown: String, refusal: (String, ChatSignal) -> String?
+    ) -> [String] {
+        networks.flatMap { network in
+            ChatSignal.allCases.compactMap { signal in
+                guard network.source != shown || !network.takes[signal],
+                    let refusal = refusal(network.source, signal)
+                else { return nil }
+                return "\(network.label) \(signal == .readReceipts ? "read receipts" : "typing"). \(refusal)"
+            }
+        }
+    }
+}

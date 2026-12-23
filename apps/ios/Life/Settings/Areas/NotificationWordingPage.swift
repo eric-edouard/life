@@ -28,6 +28,7 @@ private struct WordingEdit: Equatable {
 private struct NotificationWordingContent: View {
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(Toasts.self) private var toasts
     @State private var edit: WordingEdit?
     @State private var failure: String?
     @State private var isSaving = false
@@ -53,6 +54,7 @@ private struct NotificationWordingContent: View {
                         .padding(.top, Metrics.Spacing.l)
                 }
             } choices: {
+                EmptyView()
             }
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: edit?.kind.id) { show(in: page) }
@@ -62,6 +64,7 @@ private struct NotificationWordingContent: View {
                 show(in: page)
             }
         }
+        .onDisappear(perform: keepOnLeaving)
         .onAppear {
             if let opens, let kind = WordingKind.all(in: setting).first(where: { $0.id == opens }) { start(kind) }
         }
@@ -129,11 +132,31 @@ private struct NotificationWordingContent: View {
         save(title: edit.title, text: edit.text, of: edit.kind, then: next)
     }
 
+    /// Leaving the page keeps the open one's words, as a tap on another one does; the page gone, a toast says why not.
+    private func keepOnLeaving() {
+        guard let edit, let setting, !isSaving else { return }
+        let own = edit.kind.value(title: edit.title, text: edit.text)
+        guard setting.value.with(part: edit.kind.id, own) != setting.value else { return }
+        let isTooLong = WordingKind.isTooLong(edit.title) || WordingKind.isTooLong(edit.text)
+        Task {
+            let why =
+                isTooLong
+                ? Self.tooLong
+                : await life.changeSetting(setting, confirmed: true) { $0.with(part: edit.kind.id, own) }.refusal
+            guard let why else { return }
+            toasts.post(
+                Toast(mark: .alert, title: "\(edit.kind.name) not saved", detail: why),
+                about: .notice("notificationWording"), stay: .seconds(5))
+        }
+    }
+
+    private static let tooLong = "\(WordingKind.longest) letters is the most."
+
     /// Life keeps every kind's words as one value: only this kind's change here.
     private func save(title: String, text: String, of kind: WordingKind, then next: @escaping () -> Void) {
         guard let setting, !isSaving else { return }
         guard !WordingKind.isTooLong(title), !WordingKind.isTooLong(text) else {
-            failure = "\(WordingKind.longest) letters is the most."
+            failure = Self.tooLong
             return
         }
         let own = kind.value(title: title, text: text)
@@ -175,24 +198,27 @@ private struct WordingNotice: View {
     let kind: WordingKind
     let value: SettingValue?
     let open: () -> Void
-    @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
         let title = kind.shown(.title, in: value)
         let text = kind.shown(.text, in: value)
-        let head =
-            size.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Metrics.Spacing.zero))
-            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Metrics.Spacing.row))
+        let name = Text(kind.name).font(.line).foregroundStyle(Palette.muted)
+        let head = Text(title ?? "Usual title").font(.bodyStrong).foregroundStyle(Palette.fg)
+            .frame(maxWidth: .infinity, alignment: .leading)
         Button(action: open) {
             HStack(alignment: .top, spacing: Metrics.Spacing.row) {
                 NoticeMark()
                 VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-                    head {
-                        Text(title ?? "Usual title").font(.bodyStrong).foregroundStyle(Palette.fg)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        Text(kind.name).font(.line).foregroundStyle(Palette.muted)
-                            .multilineTextAlignment(size.isAccessibilitySize ? .leading : .trailing)
+                    // Beside the title while both fit on one line, else over it.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.row) {
+                            head
+                            name
+                        }
+                        VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                            name
+                            head
+                        }
                     }
                     if kind.hasText { Text(text ?? "Usual text").font(.body15).foregroundStyle(Palette.fg) }
                 }

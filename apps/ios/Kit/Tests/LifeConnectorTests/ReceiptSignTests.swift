@@ -4,12 +4,14 @@ import LifeWire
 import Testing
 import Wire
 
-private func network(takesRead: Bool, takesTyping: Bool) throws -> ListedReach {
+private func network(
+    _ source: String = "imessage", label: String = "iMessage", takesRead: Bool, takesTyping: Bool
+) throws -> ListedReach {
     try JSONDecoder.wire.decode(
         ListedReach.self,
         from: Data(
             """
-            {"source":"imessage","label":"iMessage","unread":0,"state":"ready",
+            {"source":"\(source)","label":"\(label)","unread":0,"state":"ready",
             "signals":{"readReceipts":true,"typing":true},
             "takes":{"readReceipts":\(takesRead),"typing":\(takesTyping)}}
             """.utf8))
@@ -32,4 +34,24 @@ private func network(takesRead: Bool, takesTyping: Bool) throws -> ListedReach {
     #expect(one.spoken(in: "iMessage") == "In iMessage, people don’t see that you read, and see that you type.")
     let off = SeenSignals(in: try network(takesRead: true, takesTyping: true)) { _ in false }
     #expect(!off.read && !off.typing)
+}
+
+// Regression case: refused-receipts-switch-of-another-app
+/// WhatsApp's switch refused after he moved on to another app is still said, with its name; the shown app's own row says its own.
+@Test internal func aRefusedSwitchIsSaidWhateverAppIsShown() throws {
+    let networks = [
+        try network("whatsapp", label: "WhatsApp", takesRead: true, takesTyping: true),
+        try network(takesRead: true, takesTyping: false),
+    ]
+    func lines(shown: String) -> [String] {
+        MissedRefusals.lines(in: networks, shown: shown) { source, signal in
+            (source == "whatsapp") == (signal == .readReceipts) ? "Not saved: Life did not answer." : nil
+        }
+    }
+    #expect(
+        lines(shown: "imessage") == [
+            "WhatsApp read receipts. Not saved: Life did not answer.",
+            "iMessage typing. Not saved: Life did not answer.",
+        ])
+    #expect(lines(shown: "whatsapp") == ["iMessage typing. Not saved: Life did not answer."])
 }

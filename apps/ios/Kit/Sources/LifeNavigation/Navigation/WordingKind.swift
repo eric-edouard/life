@@ -1,7 +1,7 @@
 import Foundation
 import LifeWire
 
-/// One kind of notification he can reword: its name and its usual words, with made-up content where Life fills it in.
+/// One kind of notification he can reword: its name and its usual words.
 public struct WordingKind: Identifiable, Equatable, Sendable {
     /// One part of a notification he can write, by its name in the setting.
     public enum Part: String, Sendable {
@@ -14,16 +14,24 @@ public struct WordingKind: Identifiable, Equatable, Sendable {
     /// What Life takes of one part, in the UTF-16 units it counts.
     public static let longest: Int = 240
 
+    /// Who the draft shown is for: made up, as the answer and the dentist are.
+    private static let recipient: String = "Camille"
+
+    /// The words really sent, made up only where Life fills them in. The relay's are held to it by
+    /// `scripts/gates/notification-wording.test.ts`, the phone's own by `WordingKindTests`.
     private static let usual: [String: (name: String, title: String, text: String?)] = [
         "answer": ("Answer ready", "Life", "Your train leaves at 14:10"),
-        "calendar": ("Appointment", "Soon", "Dentist at 15:00"),
-        "exactAlert": ("Reminder at a set time", "Reminder", "Take the bread out"),
-        "failure": ("Something failed", "Life", "That didn’t work. Open Life to try again"),
-        "heard": ("“Hey Life” heard you", "Life", "Working on it"),
-        "requestPreviewUnavailable": ("Request without a preview", "Life", "Something needs your answer"),
-        "voiceWaiting": ("Recordings waiting", "Pendant", "Open Life to upload your recordings"),
-        "draftReady": ("Draft ready", "A reply is ready", nil),
+        "calendar": ("Appointment", CalendarNotification.added, "Dentist, Fri 15:00"),
+        "exactAlert": ("Reminder at a set time", "Life alert", "Open Life to see what matched."),
+        "failure": ("Something failed", "Life couldn’t do what you asked", "Tap to see why."),
+        "heard": ("“Hey Life” heard you", "Life heard you", "On it."),
+        "requestPreviewUnavailable": (
+            "Request without a preview", "Life needs your answer", "Tap to see what it asks."
+        ),
+        "voiceWaiting": ("Recordings waiting", "Open Life", "Your Pendant has audio waiting to sync."),
+        draftReady: ("Draft ready", DraftReadyNotification.title(to: recipient), nil),
     ]
+    private static let draftReady: String = "draftReady"
 
     public let id: String
     public let name: String
@@ -61,21 +69,25 @@ public struct WordingKind: Identifiable, Equatable, Sendable {
         !own(.title, in: value).isEmpty || !own(.text, in: value).isEmpty
     }
 
-    /// One part as the notification shows it: the usual words where he wrote none, or where he asked for them.
+    /// One part as the notification shows it: the usual words where he wrote none, or where he asked for them; a draft's
+    /// title says who it is for whatever he wrote.
     public func shown(_ part: Part, in value: SettingValue?) -> String? {
         if part == .text, !hasText { return nil }
         let said = Self.trimmed(own(part, in: value))
-        return said.isEmpty ? usual(part) : said.replacingOccurrences(of: Self.original, with: usual(part) ?? "")
+        guard !said.isEmpty else { return usual(part) }
+        let words = said.replacingOccurrences(of: Self.original, with: usual(part) ?? "")
+        guard id == Self.draftReady, let usualTitle else { return words }
+        return DraftReadyNotification.title(words, over: usualTitle, to: Self.recipient)
     }
 
-    /// What Life keeps for this kind: only the parts he wrote, nil when both are the usual ones. The usual words typed
-    /// out are the usual ones too: kept as his, every appointment would say the example's dentist.
+    /// What Life keeps for this kind: only the parts he wrote, nil when both are the usual ones. Every
+    /// word he typed is kept, the example's too.
     public func value(title: String, text: String) -> SettingValue? {
         let written: [(Part, String)] = hasText ? [(.title, title), (.text, text)] : [(.title, title)]
         var parts: [String: SettingValue] = [:]
         for (part, words) in written {
             let said = Self.trimmed(words)
-            if !said.isEmpty, said != usual(part), said != Self.original { parts[part.rawValue] = .string(said) }
+            if !said.isEmpty, said != Self.original { parts[part.rawValue] = .string(said) }
         }
         return parts.isEmpty ? nil : .record(parts)
     }
