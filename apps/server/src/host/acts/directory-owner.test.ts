@@ -1,5 +1,5 @@
 import { describe, expect, it, onTestFinished, spyOn, test } from "bun:test";
-import { writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { parse, stringify } from "yaml";
@@ -93,6 +93,132 @@ test("goals are removed and reordered whole, refused unless every goal is named 
   expect((await loadTruth()).people.find((p) => p.id === "me")?.called).toBe(
     "Tee"
   );
+});
+
+/** One change as a client sends it. */
+const send = (change: Record<string, unknown>): Promise<string> =>
+  changeDirectoryEntry(DirectoryEntryChange.parse({ ...change, said }));
+
+const THREE_GOALS =
+  "# Me\n\n## Goals\n1. Grow the shop. (`shop`, `farm`)\n2. Open `farm` this year.\n3. Learn Thai.\n";
+const goalsFile = (...goals: string[]): string =>
+  `# Me\n\n## Goals\n${goals.map((g, i) => `${i + 1}. ${g}\n`).join("")}`;
+
+// life#5096 (23 Dec 2026): his app shows a goal without its project ids, so rewording one dropped its projects.
+test("rewording a goal keeps the projects it names, unless the change names them", async (): Promise<void> => {
+  const before = file("me.md");
+  const projects = ["farm", "shop"].map((id) =>
+    join(TRUTH, "projects", `${id}.md`)
+  );
+  onTestFinished(() => {
+    writeFileSync(join(TRUTH, "me.md"), before);
+    for (const p of projects) {
+      rmSync(p, { force: true });
+    }
+  });
+  await send({ action: "add", kind: "area", name: "Trade" });
+  await send({ action: "add", area: "trade", kind: "project", name: "Shop" });
+  await send({ action: "add", area: "trade", kind: "project", name: "Farm" });
+  writeFileSync(join(TRUTH, "me.md"), THREE_GOALS);
+  // What his app sends today: the number and the words, no ids.
+  await send({
+    action: "edit",
+    kind: "goal",
+    number: 1,
+    text: "Grow the shop well.",
+  });
+  await send({
+    action: "edit",
+    kind: "goal",
+    number: 2,
+    text: "Open farm next year.",
+  });
+  await send({
+    action: "edit",
+    kind: "goal",
+    number: 3,
+    text: "Learn Thai well.",
+  });
+  expect(file("me.md")).toBe(
+    goalsFile(
+      "Grow the shop well. (`shop`, `farm`)",
+      "Open farm next year. (`farm`)",
+      "Learn Thai well."
+    )
+  );
+  await send({
+    action: "edit",
+    kind: "goal",
+    number: 1,
+    text: "Grow the shop. (`shop`)",
+  });
+  await send({
+    action: "edit",
+    kind: "goal",
+    number: 2,
+    projects: [],
+    text: "Rest.",
+  });
+  await send({
+    action: "edit",
+    kind: "goal",
+    number: 3,
+    projects: ["farm"],
+    text: "Learn Thai.",
+  });
+  expect(file("me.md")).toBe(
+    goalsFile("Grow the shop. (`shop`)", "Rest.", "Learn Thai. (`farm`)")
+  );
+});
+
+// life#5096: a list read before his goals changed elsewhere named another goal by the same number.
+test("a goal that moved or changed since he saw it is refused, never the one now at its number", async (): Promise<void> => {
+  const before = file("me.md");
+  onTestFinished(() => {
+    writeFileSync(join(TRUTH, "me.md"), before);
+  });
+  const now = goalsFile("Learn Thai.", "Be well.", "Read more.");
+  writeFileSync(join(TRUTH, "me.md"), now);
+  const stale = [
+    { action: "edit", goalsShown: ["Be well."], number: 1, text: "Be fit." },
+    { action: "remove", goalsShown: ["Be well."], number: 1 },
+    { action: "remove", goalsShown: ["Be well."], number: 4 },
+    { action: "remove", goalsShown: [], number: 1 },
+    {
+      action: "reorder",
+      goalsShown: ["Be well.", "Learn Thai.", "Read more."],
+      order: [2, 1, 3],
+    },
+  ];
+  // Each is refused before anything is written, one at a time (`inTurn`).
+  await Promise.all(
+    stale.map((change) =>
+      expect(send({ ...change, kind: "goal" })).rejects.toThrow(
+        "his goals changed since they were read"
+      )
+    )
+  );
+  expect(file("me.md")).toBe(now);
+  await send({
+    action: "reorder",
+    goalsShown: ["Learn Thai.", "Be well.", "Read more."],
+    kind: "goal",
+    order: [2, 1, 3],
+  });
+  await send({
+    action: "edit",
+    goalsShown: ["Be well."],
+    kind: "goal",
+    number: 1,
+    text: "Be fit.",
+  });
+  await send({
+    action: "remove",
+    goalsShown: ["Read more."],
+    kind: "goal",
+    number: 3,
+  });
+  expect(file("me.md")).toBe(goalsFile("Be fit.", "Learn Thai."));
 });
 
 test("an empty Goals section stays itself beside a later numbered list, and who he is is made when me.md has none", async (): Promise<void> => {
