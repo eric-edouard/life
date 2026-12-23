@@ -421,11 +421,10 @@ export function messagingToolsOf(
       access: "write",
       input: PhoneNetworkReconnect,
       isHisOnly: true,
-      isOffered,
       name: "reconnect_messaging_network",
       run: (a, caller) =>
         reconnect(a, { isHisPhone: caller.isHisPhone === true }, caller.report),
-      says: "Reconnects a bridge on his phone.",
+      says: "Connects a messaging app from his phone.",
       surfaces: ["connector"],
     }),
   ];
