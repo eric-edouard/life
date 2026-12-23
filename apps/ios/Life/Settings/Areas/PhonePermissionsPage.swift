@@ -87,12 +87,17 @@ private struct PhonePermissionsView: View {
     @Environment(\.scenePhase) private var scenePhase
     /// The app's own, so setup hears of his Allow here.
     private var permissions: PermissionsStore { onboarding.permissions }
+    /// Focus is no kind of the store's: its row asks iOS itself.
+    @State private var focus = RowState.known
 
     var body: some View {
+        // Read here, so iOS's answer redraws the lines too.
+        let focus = focus
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             PhonePermissionsLook(
                 all: permissions.lines(hasNoPendant: onboarding.record.hasNoPendant),
-                asks: { PermissionsStore.kind($0).flatMap { permissions.asks[$0] } ?? .known }, ask: ask
+                asks: { $0 == .focus ? focus : PermissionsStore.kind($0).flatMap { permissions.asks[$0] } ?? .known },
+                ask: ask
             ) {
                 if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
             }
@@ -105,10 +110,21 @@ private struct PhonePermissionsView: View {
     }
 
     private func ask(_ permission: PhonePermission) {
+        if permission == .focus { return askFocus() }
         guard let kind = PermissionsStore.kind(permission) else { return }
         Task {
             await permissions.ask(kind)
             if kind == .appleHealth { await appleHealth.sync(sync.client) }
+        }
+    }
+
+    private func askFocus() {
+        focus = .saving
+        Task {
+            let status = await INFocusStatusCenter.default.requestAuthorization()
+            focus =
+                status == .notDetermined
+                ? .refused("iOS didn’t ask. Try again, or allow it in iOS Settings.") : .known
         }
     }
 }

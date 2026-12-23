@@ -66,6 +66,7 @@ private struct PhoneMoreContent: View {
     var body: some View {
         NamedPlacePage(area: .phone) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                LastKnownLine()
                 PlaceTileGrid { phoneTiles }
                 PlaceTileGrid(title: "Messaging") { messagingTiles }
             }

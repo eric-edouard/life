@@ -236,9 +236,16 @@ extension TextSizeContent {
 
     private func undo() {
         write {
-            for _ in 0..<(steps.popLast() ?? 1) {
-                if let refused = await life.changeDesign(.undo) { return refused }
+            // The step stays, with what is left of it, until every one of its changes is taken back.
+            var left = steps.last ?? 1
+            while left > 0 {
+                if let refused = await life.changeDesign(.undo) {
+                    if !steps.isEmpty { steps[steps.count - 1] = left }
+                    return refused
+                }
+                left -= 1
             }
+            _ = steps.popLast()
             return nil
         }
     }
