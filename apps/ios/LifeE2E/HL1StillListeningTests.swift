@@ -53,8 +53,20 @@ import XCTest
         step(3)
         appears(text("and keep Friday free"), "his new words")
         vanishes(line, "Still listening, in the composer now")
+        settles(app.buttons["Cancel Hey Life"], "the composer, grown to his words")
         XCTAssertEqual(request.frame, place)
         keep("3b his new words")
+    }
+
+    /// Waits until `element` holds one frame over five reads, a tenth of a second apart: what it grows in has stopped.
+    private func settles(_ element: XCUIElement, _ what: String) {
+        appears(element, what)
+        var (last, held) = (CGRect.null, 0)
+        poll("\(what), at rest") {
+            let now = element.frame
+            (last, held) = (now, now == last ? held + 1 : 0)
+            return held >= 4
+        }
     }
 
     private func keep(_ name: String) {
