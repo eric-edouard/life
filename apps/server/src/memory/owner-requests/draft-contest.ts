@@ -265,7 +265,8 @@ export function heldChatOf(
   asker: Asker,
   merging: string[],
   isSending: (d: SubmittedRequestForOwner) => boolean,
-  now: Date
+  now: Date,
+  isRedraft = false
 ) {
   const byId = new Map(list.map((d) => [d.id, d]));
   const same = list.filter(
@@ -279,12 +280,12 @@ export function heldChatOf(
       isSameChat(d, { draft }) &&
       // Its asker's own card past its deadline: the new one takes its place once it reaches him (`withSupersededOf`).
       !isOwnPastDeadlineOf(d, asker, now) &&
-      // Nor does a card he asked for hold an agent's past its deadline.
+      // Nor does a card he asked for hold an agent's past its deadline, or one redrafted on his change: both are his.
       !(
         d.state === "open" &&
         d.asker === OWNER_ASKER &&
         !isOwnerComposedMessage(d) &&
-        Date.parse(d.deadline) <= now.getTime()
+        (isRedraft || Date.parse(d.deadline) <= now.getTime())
       )
   );
   const blocking =
@@ -445,7 +446,15 @@ export function contestOfAskIn(
     // A revision keeps its card's place: "someone wrote since" still counts from the card he asked to change.
     at: revised?.at ?? now.toISOString(),
     claims: merged?.held.id ?? revised?.id,
-    contests: heldChatOf(all, draft, by, merging, isSending, now),
+    contests: heldChatOf(
+      all,
+      draft,
+      by,
+      merging,
+      isSending,
+      now,
+      isRedraftOf(ask.changed)
+    ),
     merged,
     replacing: revised && [revised],
     revised,
@@ -570,22 +579,23 @@ const firstWordsOf = (d: StoredDraft) =>
     8
   );
 
+/** What tells whether a card holds a message of his. */
+type Shaped = Pick<
+  SubmittedRequestForOwner,
+  "asker" | "changed" | "handEditedAt" | "origin" | "revision"
+>;
+
+/** Whether card `d` is a message of his: one he asked for, or an agent's draft he shaped (`isShapedByHim`). */
+const isHisMessage = (d: Shaped) => d.asker === OWNER_ASKER || isShapedByHim(d);
+
 /**
  * Whether the Send of `sent` takes the place of `other`, a card into the same chat: every one, but the other of two
- * cards he asked for (each its own message, unless one is his typed card) and, for a card he asked for, a draft he
- * shaped (`isShapedByHim`).
+ * messages of his (`isHisMessage`), each its own, unless one is his typed card.
  */
-export const isReplacedBySendOf = (
-  sent: Pick<SubmittedRequestForOwner, "asker" | "origin">,
-  other: Pick<
-    SubmittedRequestForOwner,
-    "asker" | "changed" | "handEditedAt" | "origin" | "revision"
-  >
-) =>
-  sent.asker !== OWNER_ASKER ||
+export const isReplacedBySendOf = (sent: Shaped, other: Shaped) =>
   isOwnerComposedMessage(sent) ||
   isOwnerComposedMessage(other) ||
-  (other.asker !== OWNER_ASKER && !isShapedByHim(other));
+  !(isHisMessage(sent) && isHisMessage(other));
 
 /**
  * His card shown at once in the place of the card it revises (`revised`), when that one is in the open requests at `now`, its

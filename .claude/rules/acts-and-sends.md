@@ -177,7 +177,8 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
   waits on none, and withdraws every other asker's card into its chat in the same append, but one he edited or had
   changed (`isShapedByHim`, `contestOfMainSessionAsk`). Its own cards stay open side by side; `revises` replaces one. The same draft again in one
   turn is the first card and its outcome, never a second send (`askCardInTurn`). An agent's card never overtakes one he
-  asked for before its deadline (`hisOpenCardsOf`), and a Send withdraws only what it replaces (`isReplacedBySendOf`).
+  asked for before its deadline (`hisOpenCardsOf`), unless he shaped it, and a Send withdraws only what it replaces: of two
+  messages of his, asked for or shaped, neither (`isReplacedBySendOf`).
 - Agents hold no send tool, and the send guard refuses their own sends (`agent-service/runtimes/send-guard.ts`); the main
   session's `sendNow` (above) is Life's own answer of its card, not a send tool. A session in his own app
   sends only this way too: it asks the card as `owner` and answers it once he approved the exact text in that chat,

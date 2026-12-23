@@ -346,13 +346,21 @@ test("a worker's draft he asked to change stays, while it is redone and once it 
     changed: ["edit:words"],
     revises: first.id,
   });
+  expect(redone).not.toHaveProperty("waits");
+  expect(cardNow(redone.id).replaces).toBeUndefined();
   await hisSend(mine.id);
   expect(stateNow(redone.id)).toBe("open");
-  await his("Bring the ropes");
+  const ropes = await his("Bring the ropes");
   expect(stateNow(redone.id)).toBe("open");
   advance(MIN);
   await hisSend(redone.id);
-  expect(sent).toEqual(["We land at six", "Landing soon, can't wait"]);
+  expect(stateNow(ropes.id)).toBe("open");
+  await hisSend(ropes.id);
+  expect(sent).toEqual([
+    "We land at six",
+    "Landing soon, can't wait",
+    "Bring the ropes",
+  ]);
 });
 
 test("a card that changed while his was being asked refuses it: read again", async () => {
