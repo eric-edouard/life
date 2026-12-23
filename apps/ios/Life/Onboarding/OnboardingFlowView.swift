@@ -79,7 +79,7 @@ struct OnboardingFlowView: View {
                 }
                 Spacer(minLength: 0)
                 if case .page(let page) = flow.stage, canLeave(page, walk) {
-                    QuietChip(title: "Later") { leave(page, .later) }
+                    QuietChip(title: GlanceCopy.later) { leave(page, .later) }
                         .accessibilityIdentifier(AID.dayLater)
                         .transition(Motion.fade)
                 }
