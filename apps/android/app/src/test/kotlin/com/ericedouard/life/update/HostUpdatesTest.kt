@@ -15,7 +15,10 @@ import com.ericedouard.life.update.HostUpdates.Next
 import com.ericedouard.life.update.HostUpdates.Silence
 import com.ericedouard.life.update.HostUpdates.Step
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
@@ -126,6 +129,105 @@ class HostUpdatesTest {
         assertTrue(updates.hasFailed)
         assertNull(updates.status!!.offer)
         assertEquals("Life is back on the previous version", updates.says().headline)
+    }
+
+    private val again = "bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+
+    private fun failure(recoveryOffer: String = offerId) =
+        status("rolledBack", more = """"capabilities":["check","retry","skip"],"recoveryOfferId":"$recoveryOffer"""")
+
+    @Test fun tryAgainIsUnderWayUntilAnotherFailureComes() = runBlocking {
+        for (receipt in listOf(HostUpdateReply.Received, null)) {
+            clock = 0
+            sent.clear()
+            val updates = started()
+            val failed = failure()
+            updates.hear(failed)
+            reply = { receipt }
+            updates.choose(Action.Retry, failed)
+            // The computer has not read his answer yet, and says the same failure again; a restart of the app changes nothing.
+            for (follower in listOf(updates, started())) {
+                clock += 5_000
+                follower.hear(failed)
+                assertTrue("$receipt", follower.isUnderWay)
+                assertFalse("$receipt", follower.hasFailed || follower.allows(Action.Retry, failed))
+                assertEquals("Waiting for confirmation…", follower.says().detail)
+            }
+            updates.choose(Action.Retry, failed)
+            assertEquals(1, sent.size)
+            updates.hear(status("downloading"))
+            updates.hear(failure(again))
+            assertTrue("$receipt", updates.hasFailed && updates.allows(Action.Retry, failure(again)))
+        }
+    }
+
+    @Test fun aFailureHeSkippedIsNotOfferedAgain() = runBlocking {
+        val failed = failure()
+        updates.hear(failed)
+        updates.choose(Action.Skip, failed)
+        updates.hear(failed)
+        assertFalse(updates.hasFailed || updates.allows(Action.Skip, failed) || updates.allows(Action.Retry, failed))
+        assertEquals("Your choice is saved", updates.says().headline)
+        // The computer never took it: it is offered again.
+        clock = 30_000
+        updates.hear(failed)
+        assertTrue(updates.hasFailed && updates.allows(Action.Skip, failed))
+    }
+
+    @Test fun anAnswerThatNeverLeftThePhoneStartsNothing() = runBlocking {
+        val offer = status("available")
+        for (error in listOf(LifeError.KeyUnusable, LifeError.UnknownPhone, LifeError.NotPaired, LifeError.Failed("Not sent.", hasGone = false))) {
+            updates.hear(offer)
+            reply = { throw error }
+            updates.choose(Action.Update, offer)
+            assertTrue("$error", updates.canAccept)
+            assertFalse("$error", started().also { it.hear(offer) }.isUnderWay)
+        }
+    }
+
+    @Test fun aClockMovedBackHidesNoUpdate() = runBlocking {
+        clock = 1_000_000
+        val offer = status("available")
+        updates.hear(offer)
+        updates.choose(Action.Update, offer)
+        clock = 0
+        updates.hear(offer)
+        assertTrue(updates.canAccept)
+    }
+
+    @Test fun leavingThePageSaysNothingOfTheComputer() = runBlocking {
+        updates.hear(status("available"))
+        read = {
+            try { CompletableDeferred<Unit>().await() } catch (_: CancellationException) {}
+            null
+        }
+        val look = launch { updates.refresh() }
+        yield()
+        look.cancelAndJoin()
+        assertNull(updates.silentFor)
+        assertTrue(updates.canAccept)
+    }
+
+    @Test fun theComputerIsAskedOftenOnlyWhileSomethingMoves() = runBlocking {
+        /** When it was asked in the two minutes after the page opened, in seconds. */
+        suspend fun asked(says: suspend (Long) -> HostUpdateReply?): List<Long> = coroutineScope {
+            clock = 0
+            val times = mutableListOf<Long>()
+            val updates = HostUpdates(FakePreferences(), { pairing }, { null }, { clock }, pause = {
+                clock += it
+                if (clock > 120_000) throw CancellationException()
+            }) { _, _ ->
+                times += clock / 1_000
+                says(clock) ?: throw LifeError.Unreachable
+            }
+            launch { updates.follow() }.join()
+            times
+        }
+        assertEquals(listOf(0L, 60L, 120L), asked { HostUpdateReply.Status(status("current")) })
+        assertEquals((0L..120L step 15).toList(), asked { HostUpdateReply.Status(status("desktop")) })
+        assertEquals((0L..120L step 5).toList(), asked { HostUpdateReply.Status(status("downloading")) })
+        assertEquals((0L..120L step 5).toList(), asked { null })
+        assertEquals(listOf(0L, 5L, 65L), asked { if (it == 0L) null else HostUpdateReply.Status(status("available")) })
     }
 
     @Test fun anOldOfferOrAnOldPairingNeverActs() = runBlocking {

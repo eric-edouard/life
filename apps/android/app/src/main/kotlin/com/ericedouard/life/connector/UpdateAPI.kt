@@ -135,6 +135,8 @@ sealed interface HostUpdateReply {
     data object Received : HostUpdateReply
     /** What he answered is no longer offered. */
     data object Stale : HostUpdateReply
+    /** His answer never left this phone. */
+    data object NotSent : HostUpdateReply
 }
 
 /** Reads the update, or gives his answer to it (`HostUpdate.answer`), sent once and never again by itself. */

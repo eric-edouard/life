@@ -45,7 +45,6 @@ import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.title
 import com.ericedouard.life.update.HostUpdates.Next
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** The computer's update and the phone's: where each is, and the one thing to do about it. It follows the computer while
@@ -55,18 +54,13 @@ internal fun UpdatesPage(app: App) {
     val updates = app.hostUpdates
     val model = app.store.settingsModel
     WhileInFront { model.refresh() }
-    WhileInFront {
-        while (true) {
-            updates.refresh()
-            delay(FOLLOW_MILLIS)
-        }
-    }
+    WhileInFront { updates.follow() }
     PageFrame(app, "Updates", field = { AskForChange(app, SettingsAsk.of(SettingsArea.Computer)) }) { padding ->
         SettingsColumn(padding) {
             Where(app)
             Steps(updates)
             Choices(app)
-            updates.status?.takeIf { !updates.isUnderWay && !updates.hasFailed && it.target != null }?.let { Notes(it) }
+            updates.status?.takeIf { !updates.isUnderWay && !it.hasFailed && it.target != null }?.let { Notes(it) }
             Versions(updates)
             val switches = SettingsMap.updates.mapNotNull { model.view?.setting(it) }
             if (switches.isNotEmpty()) SettingsHeading("By itself")
@@ -176,5 +170,4 @@ private fun Versions(updates: HostUpdates) {
     }
 }
 
-private const val FOLLOW_MILLIS = 5_000L
 private const val SHORT_NOTES = 160
