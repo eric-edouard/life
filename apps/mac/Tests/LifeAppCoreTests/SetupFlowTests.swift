@@ -1384,6 +1384,16 @@ internal func codexUpdateRemoveAndModels() async throws {
     #expect(setup.codexStatus?.contains("kept") == true)
 }
 
+/// The made-up fixture's integration `id`, as setup reads it, with `changes` applied over it.
+@MainActor func fixtureIntegration(_ id: String, _ changes: [String: Any] = [:]) throws -> Integration {
+    let file: URL = .init(filePath: #filePath).deletingLastPathComponent()
+        .appending(path: "../../../../fixtures/wire/life/read_integrations.json").standardized
+    let rows: [[String: Any]] = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [[String: Any]] ?? []
+    var row: [String: Any] = try #require(rows.first { $0["id"] as? String == id })
+    row.merge(changes) { _, new in new }
+    return try JSONDecoder.life().decode([Integration].self, from: JSONSerialization.data(withJSONObject: [row]))[0]
+}
+
 @MainActor
 @Test("setup-google-sign-in: one sign-in at a time, a waiting line while it runs, plain words when it isn't finished")
 internal func googleSignInOneAtATime() async throws {
