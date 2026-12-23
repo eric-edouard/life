@@ -40,7 +40,10 @@ export async function styleTargetOfChat(
   const ref = readCanonicalChatRef(chatRef, messagingOf);
   const { chat: key, source } = chatOfRef(ref);
   const [summary] =
-    messagingOf(source)?.chatList(now, undefined, { chats: [key] }) ?? [];
+    messagingOf(source)?.chatList(now, undefined, {
+      chats: [key],
+      only: true,
+    }) ?? [];
   const [handle] = summary?.members ?? [];
   if (
     !(summary && !summary.isGroup && summary.members.length === 1 && handle)

@@ -148,7 +148,7 @@ export function findChat(
   const m = source?.messaging;
   const chat = m?.readChatKeyOf()(ref.chat) ?? ref.chat;
   const summary = m
-    ?.chatList(clock(), undefined, { chats: [chat] })
+    ?.chatList(clock(), undefined, { chats: [chat], only: true })
     .find((c) => c.chat === chat);
   return source && table && summary
     ? hit({
