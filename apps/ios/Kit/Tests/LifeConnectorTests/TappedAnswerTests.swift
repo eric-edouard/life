@@ -3,6 +3,7 @@
 @testable import LifeTransport
 @testable import LifeWire
 import Foundation
+import Synchronization
 import Testing
 import UserNotifications
 
