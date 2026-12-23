@@ -84,6 +84,21 @@ private func view(_ settings: [(key: String, section: String, value: String)]) t
     #expect(rows == ["openAtLogin", "brandNew"])
 }
 
+@Test func whatTheComputersScreenGivesHasItsPlaces() throws {
+    let view = try view([
+        ("host.screenOnPhone", "host", "false"), ("screen.remembersWords", "host", "false"),
+        ("screen.excludedApps", "host", "null"),
+    ])
+    #expect(
+        SettingsMap.place(of: "host.screenOnPhone", in: view) == SettingsMap.Place(path: [.area(.computer)]))
+    for key in ["screen.remembersWords", "screen.excludedApps"] {
+        #expect(
+            SettingsMap.place(of: key, in: view)
+                == SettingsMap.Place(path: [.area(.privacy), .privacy(.sources)], setting: key))
+    }
+    #expect(SettingsMap.groups(of: .computer, in: view.settings).isEmpty, "nothing falls under Other")
+}
+
 @Test func theTranscriptionSettingsOpenOnTheirOwnPage() throws {
     let view = try view([("voice.transcriber", "developer", "null"), ("phone.dictation", "general", #""apple""#)])
     let page: [SettingsPath] = [.area(.pendant), .speechToText]

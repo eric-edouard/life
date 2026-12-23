@@ -78,7 +78,7 @@ struct ComputerScreenNotice: View {
         Task {
             if settings.value == nil { await life.refreshSettings() }
             if let setting = settings.value?.setting("host.screenOnPhone") {
-                failure = await life.changeSetting(setting, to: .bool(true), confirmed: false)
+                failure = await life.changeSetting(setting, to: .bool(true), confirmed: false).refusal
                 if failure == nil { open() }
             } else {
                 failure = "Your computer didn’t answer. Try again."

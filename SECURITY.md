@@ -818,7 +818,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   (`host.screenOnPhone`, `voice.listensToCalls`, `screen.remembersWords`); Not now leaves all three off. Only setup and
   his own hands run `life computer-screen ask` (`OWNER_WRITES`), never an agent. On Windows it reads the microphone's
   privacy switches and opens their page; it never flips one.
-- The words of this Mac's screen, only while his `screen.remembersWords` is on (Settings → Host → Remembers your screen;
+- The words of this Mac's screen, only while his `screen.remembersWords` is on (Settings → Privacy → Data sources → Remembers your screen;
   off until he turns it on, and until then no helper runs). `life-screen words`, a child of Life.app under its Screen
   Recording, takes a picture of the front window in memory when it changed and settled, reads its words with macOS' own
   text recognition on this Mac, and drops the picture: never on disk, sent or logged. It never asks for the permission: without it

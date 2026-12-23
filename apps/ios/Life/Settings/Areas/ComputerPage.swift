@@ -65,6 +65,7 @@ struct ComputerPage: View {
                 title: "See my computer", detail: "Its screen, to tap and type from here", id: AID.computerScreenRow
             ) { door.open(.computerScreen) }
             .disabled(life.isOutOfReach)
+            AreaSettingLine(key: SettingsMap.screenOnPhone)
             let sleep = ComputerSleep(view)
             SettingsRowButton(
                 title: "Computer sleep",

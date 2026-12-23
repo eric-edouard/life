@@ -25,7 +25,7 @@ when you close it, leave the app, lock your computer or open it on another phone
 When something on your computer needs you, like a check that you are human, Life's card on your iPhone can offer **See my
 computer**. It opens the same screen; the card is still there when you come back.
 
-To turn it off, open **Settings → Your Mac → Screen on your phone**.
+To turn it off, open **Settings → Computer → Screen on your phone**.
 
 Life keeps nothing of what you see or type, only that you looked and for how long. The picture goes straight from your
 computer to your iPhone, encrypted between the two.

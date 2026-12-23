@@ -63,6 +63,8 @@ public enum SettingsMap {
         "phone.pendantBatteryWarning", "phone.pendantStorageWarning", "openAppAfterMinutes",
     ]
 
+    /// Whether See my computer may open: the switch under its row.
+    public static let screenOnPhone = "host.screenOnPhone"
     public static let light = "phone.pendantLight"
     public static let heyLife = "voice.heyLife"
     /// Where recordings are transcribed: the one choice of the Speech to text page.
@@ -147,13 +149,17 @@ public enum SettingsMap {
         "agentService.keepAwake": [.area(.computer), .computerSleep],
         "connector": [.area(.computer), .more(.computer), .phone(.connection)],
         "connector.origin": [.area(.computer), .more(.computer), .phone(.connection)],
+        screenOnPhone: [.area(.computer)],
         "backup": [.area(.computer)],
         "updateChecks": [.area(.computer)],
         "agentService.autoUpdateProviders": [.area(.computer)],
     ]
 
     private static let privacy: [PrivacyPart: [Group]] = [
-        .sources: [Group(title: "", entries: ["backfillFrom", "describePhotos.from", "deviceNames"].map(Entry.one))],
+        .sources: [
+            Group(title: "", entries: ["backfillFrom", "describePhotos.from", "deviceNames"].map(Entry.one)),
+            Group(title: "Computer screen", entries: ["screen.remembersWords", "screen.excludedApps"].map(Entry.one)),
+        ],
         .aboutYou: [
             Group(
                 title: "Written by Life",
@@ -264,7 +270,9 @@ public enum SettingsMap {
     }
 
     /// Whether a setting is changed on its page alone, never in a sheet of its own.
-    public static func isInPlace(_ key: String) -> Bool { key == interruptionLevel || privacyInPlace[key] != nil }
+    public static func isInPlace(_ key: String) -> Bool {
+        [interruptionLevel, screenOnPhone].contains(key) || privacyInPlace[key] != nil
+    }
 
     /// Where a link or a search result opens: the pages under the first screen, and the setting to open over them.
     public struct Place: Equatable, Sendable {
@@ -282,7 +290,7 @@ public enum SettingsMap {
             case .page(.computer):
                 // One that opens as a sheet over its area is opened there; the others are drawn on their page.
                 let path = computerPages[raw] ?? [.area(.computer)]
-                return Place(path: path, setting: path.count == 1 ? raw : nil)
+                return Place(path: path, setting: path.count == 1 && !isInPlace(raw) ? raw : nil)
             case .page(.aiUsage):
                 let page = aiPage(of: raw)
                 // Opened over its page when the page only leads to it.
