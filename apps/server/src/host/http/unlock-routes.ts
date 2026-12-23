@@ -2,11 +2,11 @@ import type { Context } from "hono";
 import { Hono } from "hono";
 import { z } from "zod";
 
-import { settings } from "../../core/settings";
 import { HEADERS, text } from "../connector/connector-http";
 import { recordOwnerChange } from "../health/owner-changes";
 import {
   keepPendingKey,
+  UNLOCK_PAUSED,
   unlockChallenge,
   unlockWithGrant,
 } from "../platform/unlock-mac";
@@ -29,17 +29,13 @@ const CONFLICT = 409;
 const KeyBody = z.object({ publicKey: z.string().max(130) }).strict();
 const GrantBody = z.object({ signature: z.string().max(256) }).strict();
 
-const isOn = () => settings().host?.unlockFromPhone === true;
-
-/** `POST /unlock/key`, `/unlock/challenge` and `/unlock/grant`, his phone's app only, while his switch is on. */
+/** `POST /unlock/key`, `/unlock/challenge` and `/unlock/grant`, his phone's app only: all refused while unlock is paused. */
 export const unlockRoutes = (): Hono<Admitted> => {
   const limit = signInBodyLimit();
-  const refusalOf = (c: Context<Admitted>) =>
-    !isHisPhone(c)
-      ? text("his phone's app only", FORBIDDEN)
-      : isOn()
-        ? undefined
-        : text("Unlock from iPhone is off", CONFLICT);
+  const refusalOf = (c: Context<Admitted>): Response | undefined =>
+    isHisPhone(c)
+      ? text(UNLOCK_PAUSED, CONFLICT)
+      : text("his phone's app only", FORBIDDEN);
   return new Hono<Admitted>()
     .post("/unlock/key", limit, async (c: Context<Admitted>) => {
       const refused = refusalOf(c);

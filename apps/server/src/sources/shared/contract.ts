@@ -63,6 +63,8 @@ export interface AppStore {
   /** Copies what is new into the archive (a chat's `messages` mark `MESSAGES_ARRIVED`, its `chatRows` `CHATS_CHANGED`), none for a store Life no longer copies. A copy over the network is async: the archive never waits on it to copy the other stores. */
   copy?: () => Copied | Promise<Copied>;
   deleted?: { media?: string };
+  /** Whether the first copy of all it holds is done, or there is nothing to copy; none: once its archive is there. */
+  hasFirstCopy?: () => boolean;
   /** Single implementer (WhatsApp): reads status or queues an explicit older-store history import (`host/commands/archive-command.ts`). */
   historyImport?: (action: "start" | "status") => {
     added: number;

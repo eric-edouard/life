@@ -156,9 +156,165 @@
       "name": "Registered agent settings",
       "description": "Shows an agent's status and model and lets the owner stop, resume, move or change it."
     },
-    "apps/ios/Life/Settings/AIAccountsOverviewRows.swift": {
-      "name": "AI accounts summary rows",
-      "description": "Shows which AI account serves memory, Ask Life, agents and backup."
+    "apps/ios/Life/Settings/Areas/AboutYouPage.swift": {
+      "name": "About you page",
+      "description": "Shows who the owner said they are and what Life writes about them and their people."
+    },
+    "apps/ios/Life/Settings/Areas/AgentAIPage.swift": {
+      "name": "Agent AI page",
+      "description": "Lets the owner choose which AI account answers them and runs their agents."
+    },
+    "apps/ios/Life/Settings/Areas/AgentsPage.swift": {
+      "name": "Agents settings page",
+      "description": "Lists the registered agents and what each one is doing now."
+    },
+    "apps/ios/Life/Settings/Areas/AIMorePages.swift": {
+      "name": "Extra AI usage pages",
+      "description": "Draws the rows and pages for AI accounts, backup, spending limits and models."
+    },
+    "apps/ios/Life/Settings/Areas/AISheets.swift": {
+      "name": "AI usage sheets",
+      "description": "Shows one AI account's limits, saved resets and model choices in sheets."
+    },
+    "apps/ios/Life/Settings/Areas/AISwitch.swift": {
+      "name": "AI account switch",
+      "description": "Moves memory or agents to another AI account and offers one Undo."
+    },
+    "apps/ios/Life/Settings/Areas/AIUsagePage.swift": {
+      "name": "AI usage page",
+      "description": "Shows what is left on each AI account and what Life used month by month."
+    },
+    "apps/ios/Life/Settings/Areas/AreaLines.swift": {
+      "name": "Settings area lines",
+      "description": "Draws each setting of an area as a switch or a row that opens it."
+    },
+    "apps/ios/Life/Settings/Areas/AskForChangePill.swift": {
+      "name": "Ask for change pill",
+      "description": "Floats a button on Settings pages for asking any change in words, with examples."
+    },
+    "apps/ios/Life/Settings/Areas/AutomationPage.swift": {
+      "name": "Automation page",
+      "description": "Lets the owner choose how much Life does without asking, with example splits and instructions."
+    },
+    "apps/ios/Life/Settings/Areas/BackupSheet.swift": {
+      "name": "Backup sheet",
+      "description": "Shows the state of computer and phone backups and offers to turn on or run one."
+    },
+    "apps/ios/Life/Settings/Areas/ChatFiltersPage.swift": {
+      "name": "Chat filters page",
+      "description": "Lists and edits the filters, written in words, that keep chats out of the list."
+    },
+    "apps/ios/Life/Settings/Areas/ComputerConnectionPage.swift": {
+      "name": "Computer connection page",
+      "description": "Shows whether the phone reaches the computer, the checks of each connection and its settings."
+    },
+    "apps/ios/Life/Settings/Areas/ComputerPage.swift": {
+      "name": "Computer page",
+      "description": "Shows the computer's state and controls to wake, sleep and unlock it."
+    },
+    "apps/ios/Life/Settings/Areas/ComputerSetupPage.swift": {
+      "name": "Computer setup steps page",
+      "description": "Lists each setup step that finishes on the computer and opens it there."
+    },
+    "apps/ios/Life/Settings/Areas/ComputerSleepPage.swift": {
+      "name": "Computer sleep page",
+      "description": "Lets the owner choose when the computer may sleep and shows what holds now."
+    },
+    "apps/ios/Life/Settings/Areas/ComputerStill.swift": {
+      "name": "Computer screen preview",
+      "description": "Draws the computer's current screen inside a laptop picture; a tap opens the live view."
+    },
+    "apps/ios/Life/Settings/Areas/ConnectedAppsPage.swift": {
+      "name": "Connected apps page",
+      "description": "Lists paired apps with their access, revokes a pairing and gives a code to add one."
+    },
+    "apps/ios/Life/Settings/Areas/DataSharingMap.swift": {
+      "name": "Data sharing map",
+      "description": "Draws what Life reads coming into the computer and what goes out to each recipient."
+    },
+    "apps/ios/Life/Settings/Areas/DataSourcesPage.swift": {
+      "name": "Data sources page",
+      "description": "Shows the sources Life reads and could read, each opening its own sheet."
+    },
+    "apps/ios/Life/Settings/Areas/DiagnosticsPage.swift": {
+      "name": "Diagnostics page",
+      "description": "Shows what works on the phone and its connection, with buttons to check again and copy."
+    },
+    "apps/ios/Life/Settings/Areas/InterruptionsPage.swift": {
+      "name": "Interruptions page",
+      "description": "Lets the owner choose when Life may notify them, previews yesterday and lists exceptions."
+    },
+    "apps/ios/Life/Settings/Areas/MemoryAIPage.swift": {
+      "name": "Memory AI page",
+      "description": "Lets the owner choose which AI builds the memory, showing what each keeps and costs."
+    },
+    "apps/ios/Life/Settings/Areas/MessagingNetworksPage.swift": {
+      "name": "Messaging networks page",
+      "description": "Lists messaging networks with their sign-in, notification and read receipt choices."
+    },
+    "apps/ios/Life/Settings/Areas/NotificationWordingPage.swift": {
+      "name": "Notification wording page",
+      "description": "Lets the owner rewrite the title and text of each kind of notification."
+    },
+    "apps/ios/Life/Settings/Areas/OwnWords.swift": {
+      "name": "Owner instruction sheet",
+      "description": "Adds, edits and removes an instruction or notification exception in the owner's own words."
+    },
+    "apps/ios/Life/Settings/Areas/PendantMorePage.swift": {
+      "name": "Extra pendant settings page",
+      "description": "Draws the less used pendant settings on a second page."
+    },
+    "apps/ios/Life/Settings/Areas/PendantPage.swift": {
+      "name": "Pendant settings page",
+      "description": "Sets the pendant light's brightness and how Life hears recordings."
+    },
+    "apps/ios/Life/Settings/Areas/PhoneAreaPage.swift": {
+      "name": "Phone settings page",
+      "description": "Sets the app's look and haptics, previewed on a phone picture."
+    },
+    "apps/ios/Life/Settings/Areas/PhoneMorePage.swift": {
+      "name": "Extra phone settings page",
+      "description": "Draws the less used phone settings, including permissions and messaging sign-ins."
+    },
+    "apps/ios/Life/Settings/Areas/PrivacyPage.swift": {
+      "name": "Privacy page",
+      "description": "Shows where the owner's data comes from, where it is kept and who receives some."
+    },
+    "apps/ios/Life/Settings/Areas/PrivacySheets.swift": {
+      "name": "Privacy sheets",
+      "description": "Shows the sheets over Privacy pages for a source, a connected app or other services."
+    },
+    "apps/ios/Life/Settings/Areas/ReadReceiptsPage.swift": {
+      "name": "Read receipts page",
+      "description": "Shows per messaging app whether people see that the owner read or is typing."
+    },
+    "apps/ios/Life/Settings/Areas/SavedLoginsPage.swift": {
+      "name": "Saved logins page",
+      "description": "Lists logins kept on the phone after Face ID and connects one 1Password vault."
+    },
+    "apps/ios/Life/Settings/Areas/SettingDetailSheet.swift": {
+      "name": "Setting detail sheet",
+      "description": "Changes one setting, or a few shown together, in a sheet over the list."
+    },
+    "apps/ios/Life/Settings/Areas/SettingsAskScreen.swift": {
+      "name": "Settings ask screen",
+      "description": "Sends a settings change in words to Life, and finds settings by name while typing."
+    },
+    "apps/ios/Life/Settings/Areas/SettingsFactRow.swift": {
+      "name": "Settings fact rows",
+      "description": "Draws settings rows and switches with their current value and why an action failed."
+    },
+    "apps/ios/Life/Settings/Areas/SettingsFind.swift": {
+      "name": "Settings search index",
+      "description": "Lists every setting and settings page so they can be browsed or searched."
+    },
+    "apps/ios/Life/Settings/Areas/SettingsHome.swift": {
+      "name": "Settings home",
+      "description": "Draws the first Settings screen with Life's state, pendant, phone, computer and four other areas."
+    },
+    "apps/ios/Life/Settings/Areas/SettingsListPages.swift": {
+      "name": "All settings page",
+      "description": "Lists every setting A to Z with search."
     }
   }
 }

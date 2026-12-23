@@ -302,6 +302,28 @@ test("Gmail: permissions or accounts that can't be read are unknown, never signe
   ]);
 });
 
+test("Gmail offline: an account that couldn't be tried is unknown; one Google refused still asks for his sign-in", () => {
+  const untried = {
+    address: "sam3@example.com",
+    isUnchecked: true,
+    valid: false,
+  } as const;
+  expect(looks(gmail({ accounts: [untried], short: [] }))).toEqual([
+    "unknown",
+    "Not checked",
+    null,
+  ]);
+  const mixed = gmail({
+    accounts: [...accounts(true, false), untried],
+    short: [],
+  });
+  expect([mixed.health, mixed.line, mixed.action?.does]).toEqual([
+    "broken",
+    "1 of 3 accounts",
+    { account: "sam2@example.com", kind: "sign_in", with: "google" },
+  ]);
+});
+
 test("today's amount, the hour and what is saved; a count that failed is Unknown, never none", () => {
   const today = {
     bySource: new Map([

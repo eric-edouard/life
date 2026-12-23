@@ -11,6 +11,8 @@ import { clock } from "../../core/clock";
 import * as outputs from "../../core/outputs";
 import * as platform from "../../core/platform";
 import { setSettings, settings } from "../../core/settings";
+import { voiceChannelOf } from "../../events/event-channels";
+import { saysOf } from "../../host/http/mcp-tool";
 import { canSignInNow } from "../../memory/asks/sign-in-ready";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { register } from "../assignments/assignment-writes";
@@ -26,6 +28,7 @@ import {
   on,
   seeding,
 } from "../test-support/test-agent-service";
+import { mainSessionToolsOf } from "./main-session-tools";
 
 const dir = mkdtempSync(join(tmpdir(), "agent-tools-roles-"));
 const service: AgentService = {
@@ -333,6 +336,25 @@ test("each role's agent tool server lists its own tools alone, within its descri
     expect(Math.max(...sizes)).toBeLessThanOrEqual(longest);
     expect(sizes.reduce((n, size) => n + size, 0)).toBeLessThanOrEqual(total);
   }
+});
+
+test("main-told-every-wait: the main session's hand-over page names what an agent can wait for, speech only while Voice is on", () => {
+  const voice = voiceChannelOf(dir);
+  const pageWith = (block: () => string | null) => {
+    const forward = mainSessionToolsOf({
+      ...service,
+      channels: [{ ...voice, block }],
+    }).find((t) => t.name === "forward_owner_ask_to_agent");
+    return saysOf(forward?.says ?? "")[1] ?? "";
+  };
+  expect(pageWith(() => null)).toContain(
+    "said out loud in a recorded conversation"
+  );
+  expect(pageWith(() => null)).toContain("the end of a call (`call.ended`");
+  const off = pageWith(() => "Voice is off");
+  expect(off).toContain("wait for a message or mail, an arrival");
+  expect(off).not.toContain("said out loud");
+  expect(off).not.toContain("call.ended");
 });
 
 test("thread-visual-his-alone: a drawn Ask Life answer opens for his app and his main session, never for a paired agent or a worker", async () => {

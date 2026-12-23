@@ -224,10 +224,32 @@ export async function dayPass(
 }
 
 /**
+ * A tick's turn on memory: the day pass, then the night when it is due. The pages first: a night takes an hour or more, and a
+ * restart of Life begins it again, so they never wait for its end (23 Dec 2026: five nights cut short, no page for hours).
+ * `force` skips the day's schedule and the day pass, never the lock: two nights must not write memory/ at once.
+ */
+export async function memoryTurn(
+  days: number,
+  tick: ReturnType<typeof scheduleAt>,
+  force: boolean,
+  emit?: (event: NightEvent) => void
+) {
+  const isNight = force || decide(tick, readState(tick)) === "run";
+  if (!force) {
+    await dayPass(days, tick);
+  }
+  const failed = isNight
+    ? ((await nightLocked(() => runNight(days, tick, force, emit)))?.failed ??
+      Number(force))
+    : 0;
+  return { failed, isNight };
+}
+
+/**
  * Repo map, episodes (who the unknown people are too), extract, pages, index, then one commit "Memory: <date>" and one report email. A failed
  * step stops the run with nothing committed; the next run resumes (every step caches). launchd starts it every 30
  * minutes; unless `force`, a start does nothing before 05:00, once the day is ok, or after 3 failures (schedule.ts), and
- * a failure email goes once no try is left (`isOutOfTries`). A tick with no night due runs the day pass (`dayPass`),
+ * a failure email goes once no try is left (`isOutOfTries`). Every tick runs the day pass first (`memoryTurn`),
  * so today has its episodes, facts and situations within the half hour (his words of 22 Dec 2026). Then the daily backup, when it is due
  * (`afterNightDue`: the night is done, on this tick or before).
  */
@@ -262,17 +284,8 @@ async function runNightly(
   const here = await readZoneHere();
   await locked(() => noteZone(here, now));
   const tick = scheduleAt(now);
-  // `force` skips the day's schedule, never the lock: two nights must not write memory/ at once. A hand run never backs up.
-  const isNight = force || decide(tick, readState(tick)) === "run";
-  let code = 0;
-  if (isNight) {
-    code =
-      (await nightLocked(() => runNight(days, tick, force, emit)))?.failed ??
-      Number(force);
-  }
-  if (!isNight) {
-    await dayPass(days, tick);
-  }
+  const { failed, isNight } = await memoryTurn(days, tick, force, emit);
+  let code = failed;
   // The Past calendar follows the episodes each tick, those ending in the last 3 days, and the whole of it after the
   // night (past-calendar.ts); a failure only logs, the next tick tries again.
   await syncPast(

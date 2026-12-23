@@ -13,6 +13,14 @@ public struct Integration: Decodable, Sendable, Equatable, Identifiable {
         case unknown
     }
 
+    /// What setting a messaging app up asks next, worked out on the computer: the phone combines no flags of its own.
+    public enum Setup: String, UnknownTolerant, Sendable {
+        case connected, finish, off, offered
+        case needsKeys = "needs_keys"
+        case signInAgain = "sign_in_again"
+        case unknown
+    }
+
     public struct Requirement: Decodable, Sendable, Equatable {
         /// Permission, sign-in, key, credits, install or device.
         public let kind: String
@@ -55,6 +63,8 @@ public struct Integration: Decodable, Sendable, Equatable, Identifiable {
     public let id, name, icon, privacy: String
     public let group: Group
     public let state: State
+    /// Nil for anything but a messaging app, and for one this computer can't offer.
+    public let setup: Setup?
     public let requirements: [Requirement]
 
     /// The network it is, for a messaging one (`network:<name>`); nil for anything else.

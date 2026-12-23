@@ -3,6 +3,7 @@ import XCTest
 @MainActor final class ComposerMotionTests: FlowTest {
     deinit { /* FlowTest tears down the app. */  }
 
+    /// Between the edge and the keys, both still, the words grow upward from a bottom line that stays.
     func testPreviewsStayPutThroughWrappingAndCorrection() {
         let short = "Please bring"
         let wrapped = "Please bring the blue notebook from the kitchen and leave it on my desk"
@@ -11,24 +12,29 @@ import XCTest
         app.launchEnvironment["E2E_COMPOSER_WORDS"] = [short, wrapped, corrected, final].joined(separator: "\n")
         launch("Steer")
         appears(field, "composer")
-        tapAtRest(app.buttons["Dictate"])
+        tapAtRest(dictate)
         let stop = app.buttons["Stop dictating"]
         appears(stop, "stop key")
         comesToRest(stop)
         let key = stop.frame
         var first: CGRect?
+        var committed: CGRect = .null
         for (index, words) in [short, wrapped].enumerated() {
             step(index)
             let preview = app.staticTexts[words].firstMatch
             appears(preview, "preview: \(words)")
+            comesToRest(preview)
             let frame = preview.frame
             print("Preview \(words) \(frame) Stop \(stop.frame)")
             if let first {
                 XCTAssertEqual(frame.minX, first.minX, accuracy: 1)
-                XCTAssertEqual(frame.minY, first.minY, accuracy: 1)
+                // One line alone stands in the middle of the row's least height, a few points over its bottom.
+                XCTAssertEqual(frame.maxY, first.maxY, accuracy: 5)
+                XCTAssertLessThan(frame.minY, first.minY - first.height / 2)
             } else {
                 first = frame
             }
+            committed = frame
             XCTAssertLessThanOrEqual(frame.maxY, key.minY)
             XCTAssertEqual(stop.frame.midY, key.midY, accuracy: 1)
         }
@@ -37,12 +43,14 @@ import XCTest
         Thread.sleep(forTimeInterval: 0.6)
         let kept = app.staticTexts[wrapped].firstMatch
         XCTAssertTrue(kept.exists, "committed preview stays put through correction")
-        XCTAssertEqual(kept.frame.minY, first!.minY, accuracy: 1)
+        XCTAssertEqual(kept.frame.minX, committed.minX, accuracy: 1)
+        XCTAssertEqual(kept.frame.minY, committed.minY, accuracy: 1)
+        XCTAssertEqual(kept.frame.maxY, committed.maxY, accuracy: 1)
         stop.tap()
         step(0)
         poll("completed draft") { field.value as? String == final }
         XCTAssertFalse(calls().contains { $0["tool"] as? String == "ask_life" })
-        tapAtRest(app.buttons["Dictate"])
+        tapAtRest(dictate)
         appears(app.staticTexts[final + "\n" + short].firstMatch, "second run includes the existing draft")
         app.buttons["Cancel dictation"].tap()
         poll("cancel preserves the draft") { field.value as? String == final }
@@ -62,7 +70,7 @@ import XCTest
         app.launchEnvironment["E2E_COMPOSER_WORDS"] = [start, extended, long, long].joined(separator: "\n")
         launch("Steer")
         appears(field, "composer")
-        tapAtRest(app.buttons["Dictate"])
+        tapAtRest(dictate)
         let stop: XCUIElement = app.buttons["Stop dictating"]
         appears(stop, "stop key")
         comesToRest(stop)
@@ -88,31 +96,31 @@ import XCTest
 
     internal func testNoPreviewModeFoldsToOneRowWhenEmptyAndKeepsExistingDraft() {
         let final = "Apple on-device final text."
-        app.launchEnvironment["E2E_COMPOSER_MODE"] = "apple"
-        app.launchEnvironment["E2E_COMPOSER_WORDS"] = ["ignored preview", final].joined(separator: "\n")
-        launch("Steer")
-        appears(field, "composer")
-        let dictate = app.buttons["Dictate"]
+        launchWithoutPreview(final: final)
         appears(dictate, "dictate key")
-        // Rest is one row; focusing expands to two rows (words above the keys).
+        // Rest is one row. The thread stands on the composer, so its last answer tells the composer's height even
+        // while the empty field is hidden.
         XCTAssertEqual(field.frame.midY, dictate.frame.midY, accuracy: 2)
-        field.tap()
-        poll("focused stacks to two rows") { self.field.frame.midY < dictate.frame.minY }
-        // Starting dictation in Apple mode drops focus and folds back to one row (no preview, field non-interactive).
+        let answer = app.buttons["Copy the answer"].firstMatch
+        appears(answer, "the last answer")
+        comesToRest(answer)
+        let oneRow = dictate.frame.midY - answer.frame.maxY
+        // Dictation started outside the field stays folded: no preview, no words, only the sound meter.
         tapAtRest(dictate)
         let stop = app.buttons["Stop dictating"]
         appears(stop, "stop key")
         comesToRest(stop)
-        poll("empty no-preview dictation folds to one row") {
-            !self.field.exists || abs(self.field.frame.midY - stop.frame.midY) <= 2
+        poll("empty no-preview dictation stays on one row") {
+            abs(stop.frame.midY - answer.frame.maxY - oneRow) <= 2
+                && (!self.field.exists || abs(self.field.frame.midY - stop.frame.midY) <= 2)
         }
         XCTAssertFalse(app.staticTexts["Listening…"].exists)
         XCTAssertFalse(app.staticTexts["ignored preview"].exists)
         stop.tap()
         poll("final text lands in draft") { self.field.value as? String == final }
-        poll("landed draft stacks to two rows") { self.field.frame.midY < self.app.buttons["Dictate"].frame.minY }
+        poll("landed draft stacks to two rows") { self.field.frame.midY < self.dictate.frame.minY }
         // With an existing draft, dictating without preview keeps the draft visible above the foot row.
-        tapAtRest(app.buttons["Dictate"])
+        tapAtRest(dictate)
         appears(stop, "second stop key")
         XCTAssertTrue(field.exists)
         XCTAssertEqual(field.value as? String, final)
@@ -122,21 +130,48 @@ import XCTest
         poll("cancel preserves draft") { self.field.value as? String == final }
     }
 
+    /// Dictation started in the field keeps the keyboard and the words' own row, still with no preview.
+    internal func testNoPreviewDictationStartedInTheFieldKeepsFocusAndTwoRows() {
+        let final = "Apple on-device final text."
+        launchWithoutPreview(final: final)
+        field.tap()
+        keyboardComesUp("the software keyboard")
+        tapAtRest(dictate)
+        let stop = app.buttons["Stop dictating"]
+        appears(stop, "stop key")
+        comesToRest(stop)
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+        XCTAssertLessThanOrEqual(stop.frame.maxY, app.keyboards.firstMatch.frame.minY)
+        XCTAssertLessThan(field.frame.midY, stop.frame.minY)
+        XCTAssertFalse(app.staticTexts["Listening…"].exists)
+        XCTAssertFalse(app.staticTexts["ignored preview"].exists)
+        stop.tap()
+        poll("final text lands in draft") { self.field.value as? String == final }
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+    }
+
+    private func launchWithoutPreview(final: String) {
+        app.launchEnvironment["E2E_COMPOSER_MODE"] = "apple"
+        app.launchEnvironment["E2E_COMPOSER_WORDS"] = ["ignored preview", final].joined(separator: "\n")
+        launch("Steer")
+        appears(field, "composer")
+    }
+
     /// Acceptance #10: when Send is hidden, Mic sits in the bottom-right slot; typing slides Send in from the right
     /// and pushes Mic left; clearing reverses it cleanly.
     func testSendSlidesInFromRightAndPushesMicLeft() {
         launch("Steer")
         appears(field, "composer")
-        let dictate = app.buttons["Dictate"]
         appears(dictate, "dictate key")
         comesToRest(dictate)
         let restingMicX = dictate.frame.midX
-        XCTAssertFalse(app.buttons["Send"].exists)
+        // XCTest lists what VoiceOver skips too, so it is what a finger finds that tells.
+        let send = app.buttons["Send"]
+        XCTAssertFalse(send.isHittable)
 
         field.tap()
         field.typeText("Hello")
-        let send = app.buttons["Send"]
-        appears(send, "send key")
+        poll("send key") { send.isHittable }
         comesToRest(send)
         comesToRest(dictate)
         // Send occupies the trailing slot and pushes Mic left on the same row.
@@ -146,7 +181,7 @@ import XCTest
 
         // Clearing text hides Send and slides Mic back to the trailing slot.
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 5))
-        poll("send disappears when cleared") { !send.exists }
+        poll("send disappears when cleared") { !send.isHittable }
         comesToRest(dictate)
         XCTAssertEqual(dictate.frame.midX, restingMicX, accuracy: 2)
     }

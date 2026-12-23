@@ -13,6 +13,25 @@ extension FlowTest {
         }
     }
 
+    /// The composer's microphone: iOS's own key under the keyboard carries the same label.
+    internal var dictate: XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label == 'Dictate' AND identifier != 'dictation'")).firstMatch
+    }
+
+    /// The keyboard put away by a finger drawn down the right margin past its top, where no row takes the touch.
+    internal func dragTheKeyboardAway() {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.3)).press(
+            forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.97)))
+    }
+
+    /// The software keyboard, up on the screen: with a hardware keyboard it exists too, under the screen's edge.
+    internal func keyboardComesUp(_ what: String) {
+        let keyboard: XCUIElement = app.keyboards.firstMatch
+        appears(keyboard, what)
+        poll("\(what), on the screen") { keyboard.frame.maxY <= app.frame.maxY + 1 }
+        comesToRest(keyboard)
+    }
+
     internal func tapAtRest(_ element: XCUIElement) {
         comesToRest(element)
         element.tap()

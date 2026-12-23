@@ -44,12 +44,12 @@ class AnswerQueue(private val records: AnswerRecords, private val now: () -> Ins
 
     fun saidCaughtUp() { catchup.value = null }
 
-    /** Another Life, or none: nothing of the last one's stays. */
-    fun startOver() {
+    /** Another Life, or none: only what waits for `pairingId` stays. */
+    fun startOver(pairingId: String?) {
         turn += 1
         saving.value = emptySet()
         catchup.value = null
-        keep(emptyList())
+        keep(held.value.filter { it.pairingId == pairingId })
     }
 
     /** Life is back at pairing `pairingId`: each answer goes in order through `send`. One past his own time or of another

@@ -4,7 +4,7 @@ import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,7 +45,7 @@ fun RequestCard(ask: RequestThreadItem, answers: Answers) {
     val unsure by answers.unsureSends.collectAsStateWithLifecycle()
     val state = states[ask.ref]
     val given = answers.answerGiven(ask.ref)
-    val clock = HisClock(ZoneId.systemDefault(), DateFormat.is24HourFormat(LocalContext.current))
+    val clock = hisClock()
     Column(
         Modifier.fillMaxWidth().background(brand.card, RoundedCornerShape(Brand.block)).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -81,13 +81,16 @@ fun RequestCard(ask: RequestThreadItem, answers: Answers) {
             Unit
         }
         recommended?.let { Pill(it.label, primary = true, Modifier.fillMaxWidth()) { tap(it) } }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             options.filter { it != recommended }.forEach {
                 Pill(it.label, primary = false, modifier = Modifier.weight(1f)) { tap(it) }
             }
         }
     }
 }
+
+@Composable
+internal fun hisClock() = HisClock(ZoneId.systemDefault(), DateFormat.is24HourFormat(LocalContext.current))
 
 @Composable
 private fun Line(line: CardLine) {
