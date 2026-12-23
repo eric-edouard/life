@@ -4,10 +4,10 @@ import SwiftUI
 
 /// What he can do with a draft, one row under its bubble on his side, the same on every page: a trash discards it, the
 /// pencil lets him write in it, the sparkle asks Life to change it, and Send, the one word, is filled in its network's
-/// colour. Where the draft stands picks the row (`DraftBarState.controls`): Stop while Life writes, Try again once it did not go, the network's app once it may have. Under it, quieter and never in the
-/// chat, Later (Life's own return time beside it), and on the card what else its asker offers. Which answer is which is
-/// the option's role, never its words (`DraftAnswers`). Value inputs and closures only: the store and the send are
-/// `DraftCard`'s.
+/// colour. Where the draft stands picks the row (`DraftBarState.controls`): Stop while Life writes, Try again once it did
+/// not go, the network's app once it may have. Under it, quieter and never in the chat, Later (Life's own return time
+/// beside it), and on the card what else its asker offers. Which answer is which is the option's role, never its words
+/// (`DraftAnswers`). Value inputs and closures only: the store and the send are `DraftCard`'s.
 struct DraftAnswerBar: View {
     let ref: String
     let context: DraftView.Context
@@ -49,7 +49,7 @@ struct DraftAnswerBar: View {
             if !state.controls.isEmpty {
                 // One container, no closer than they stand: neighbours never melt into each other.
                 GlassEffectContainer(spacing: Metrics.Spacing.zero) {
-                    RightFlow(spacing: Metrics.Spacing.s, lineSpacing: Metrics.Spacing.zero) {
+                    RightFlow(spacing: Metrics.Spacing.zero, lineSpacing: Metrics.Spacing.zero) {
                         ForEach(state.controls, id: \.self) { control(for: $0).appears(Motion.fade) }
                     }
                 }
@@ -213,6 +213,8 @@ private struct DraftPill: ButtonStyle {
             .glassEffect(glass.interactive(isEnabled), in: .capsule)
             .glassEffectTransition(.materialize)
             .motion(Motion.standard, value: isEnabled)
+            // The room a round mark's target keeps around it, so every gap in the row is the same.
+            .padding(.leading, isRound ? Metrics.Spacing.zero : Self.margin)
             .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget).contentShape(.rect)
     }
 
