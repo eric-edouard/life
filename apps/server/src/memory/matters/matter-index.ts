@@ -6,7 +6,7 @@ import { DAY } from "../../core/clock";
 import { readFileStamp } from "../../core/file-stamp";
 import { digest } from "../../core/hash";
 import { SyncLockTimeout, withSyncLock } from "../../core/lock";
-import { WINDOWS } from "../../core/platform";
+import { isOpenFileDeletable } from "../../core/platform";
 import { openReadOnly, readOnlyKept } from "../../core/sqlite";
 import type { MatterNow } from "../../records/matter-event";
 import { MatterEvent, sourcesOfMatter } from "../../records/matter-event";
@@ -368,7 +368,9 @@ const readCovered = <T>(
 ): { rows: T | null } | null => {
   let db: Database | undefined;
   try {
-    const opened = WINDOWS ? openReadOnly(index) : readOnlyKept(index);
+    const opened = isOpenFileDeletable
+      ? readOnlyKept(index)
+      : openReadOnly(index);
     db = opened;
     if (!opened) {
       return null;
@@ -387,7 +389,7 @@ const readCovered = <T>(
     // Whatever it is, the locked read meets it again and handles or throws it.
     return null;
   } finally {
-    if (WINDOWS) {
+    if (!isOpenFileDeletable) {
       db?.close();
     }
   }
