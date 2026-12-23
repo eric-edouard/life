@@ -1,4 +1,4 @@
-# Phone setup as a day with Life, and the whole Hey Life setup [DRAFTING]
+# Phone setup as a day with Life, and the whole Hey Life setup [IMPLEMENTING]
 
 Created: 2026-12-23
 Updated: 2026-12-23
@@ -60,12 +60,14 @@ each `network:*` row:
 | --- | --- | --- |
 | `connected` | Linked, on | Lit, never offered |
 | `finish` | Added at the computer, not linked, its keys in place | Already ticked, first: "Finish Telegram" |
+| `sign_in_again` | It was linked and the app signed it out | Already ticked, first: "Sign in again" |
+| `unknown` | Its check failed | Shown quiet, not asked |
 | `needs_keys` | Added, its own keys missing | "Finish at your computer". Once Life's registration ships this state is gone |
 | `off` | It was linked, and the person turned it off | Unticked, never pushed |
 | `offered` | Never touched, and Life can add it here | Offered, unticked |
 | absent | Never touched and it can't work: Telegram without keys or Life's registration, bridges on Windows | Not shown |
 
-On Windows only WhatsApp exists, as a linked device: its page opens Sources at the computer (`openMacSetupStep`), and turns
+On Windows only WhatsApp exists, as a linked device: its page opens Sources at the computer by a step of its own (`whatsapp`, not `google`, which would mark Google as waiting), and turns
 to done when `connected` arrives.
 
 **What Life reads.** The first pass grants Full Disk Access but turns no source on: `init` seeds only told-life, Life's own
@@ -75,8 +77,13 @@ picture, then how far back. One tap turns the ticked ones on (`change_setting` `
 range. Nothing is on before that tap. Sources already chosen at the computer show lit. iMessage in Chats is lit from its
 real state, never by assumption. If the range is already picked but no source is on, the page stays, with the first half.
 
-"How far back" is done when picked. A memory older than a week also counts, for people who began before the question existed;
-one from today does not, or a first recorded unit would hide the question.
+The button is the "Are you sure?": its page names the AI that will read them, and the call carries `confirmed` and rereads
+the setting first, so a source just added at the computer is kept. "Available" is the row's own permission granted and not
+`isHiddenInSetup`; "none on" means no `source:*` row on, since told-life and the agent's own always are.
+
+"How far back" is done only when picked. People from before the question get one offer they can skip, in Settings; any rule
+on the age of the memory would take the offer away from someone who said Later. Prices wait: a source just turned on, with its
+permission and its store but no first copy yet, counts as still counting, or a range would be approved at $0.
 
 **The computer lets go.** On pairing, the Mac and Windows windows jump to their own voice page today (`watchPhone`), while the
 phone starts its walk. Both stop doing that and end on "Go on with your iPhone"; the voice page still opens when asked for.
@@ -89,7 +96,9 @@ entry state. Order: pair, awake and unlock, backup, past, answers, health, notif
 chats, plate, day. It keeps no copy of the computer's state.
 
 **What the phone keeps** is today's `Onboarding` record. New optional fields: `later` (step ids), `at` (the last step) and
-`computer` (the paired origin). `skippedAccesses` of someone in the middle reads as Later, `hasNoPendant` as no pendant.
+`computer`: the computer's public key from its pairing link (`LifeEndpoint.macLink.mac`), its origin only when there is none.
+An origin alone changes when the web address is set up, and two new computers share the loopback one. A finished phone
+fills it in at launch while still paired. `skippedAccesses` of someone in the middle reads as Later, `hasNoPendant` as no pendant.
 
 | Phone | What happens |
 | --- | --- |
@@ -163,8 +172,8 @@ one-tap renewal stays.
 
 Each is one PR that lands alone.
 
-- [ ] The facts · D00: on the computer, `setup` per messaging app, the two voice steps always listed, the how-far-back rule, the
-  number in the sign-in field; in Kit, `setupSteps` decoded, `SetupWalk` and the record, all tested. Changes no screen.
+- [ ] The facts · D00: on the computer, `setup` per messaging app, the two voice steps always listed, the how-far-back rule and
+  its prices; in Kit, `setupSteps` decoded, `SetupWalk` and the record, all tested. Changes no screen.
 - [ ] The walk · D01: `SetupStage`, the arc, motion, and the pages that need no new power: pair, awake and unlock
   through `FinishAtComputer`, past, health, notifications, Google and answers through `FinishAtComputer`, place, pendant,
   plate, day. Backup through `FinishAtComputer`. Chats: what is started and can finish on the phone. `FinishStep` gains Google and agents, each with its own rule
@@ -188,9 +197,10 @@ halves can be written beside.
 | Someone in the middle of today's flow updates | Stored record begun, not completed: resumes at the first missing page |
 | A messaging app in the wrong state | One server test per `setup` row, for WhatsApp (own archive) and for Telegram, each without and with Life's registration; Windows |
 | Both setups done and Life reads nothing | On a made-up fresh install: after the Past page the ticked sources are on, and none before the tap |
-| A first unit hides How far back | A new memory with only today's units is `needed` |
+| Units hide How far back | A memory with units of any age and no pick is `needed` |
 | The walk ends on an unread list | Walk tests: unread, unreadable, absent and empty lists; only the last two may end |
-| Re-pairing replays setup | One test per row of the phone table |
+| Re-pairing replays setup | One test per row of the phone table; same key with a new origin: no walk; same origin with a new key: the walk |
+| A range priced at nothing | iMessage just on, no first copy yet: no prices, "counting". One without its permission doesn't hold it up |
 | Voice asked twice, or never | No pendant with a known voice, no pendant without speech, and both windows after pairing |
 | A read lands late and swaps the page in front | Flow machine test: a new list during a page changes only what is ahead |
 | "Later" becomes "I don't need this" | Test: Later leaves the computer's step `needed`; skipping writes `setupSkipped`, Undo removes it |
@@ -209,3 +219,8 @@ the update if a unit still needs it. Windows and a real account sign-in are name
 
 An Android twin (its thread reads this plan), an iPad or iPhone Duo layout of its own (the same column, wider), and any
 change to what the pendant captures.
+
+## Reviews
+
+Independent plan review on `552406cb26`: 11 blockers, folded in. Recheck on `9334db7716`: 8 resolved, 3 small ones left (the
+computer's identity, the week rule, prices at zero), folded in with the reviewer's own fixes.
