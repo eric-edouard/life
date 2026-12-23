@@ -122,6 +122,7 @@ export const overviewNodeOf = (
   accounts: [],
   action: null,
   arrived: 0,
+  controls: [],
   facts: [],
   privacy: null,
   recent: [],

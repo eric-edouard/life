@@ -41,6 +41,7 @@ import {
   changeRulesOf,
   settingDefinitionOf,
   settingsWithOf,
+  settingValueOf,
 } from "../../wire/settings/setting-definitions";
 import { setAutoAdd } from "../acts/change-todo-item";
 import { recordOwnerChange } from "../health/owner-changes";
@@ -217,6 +218,10 @@ async function syncVoiceAfterSettings(
   if (keys.has("engine")) {
     await reconcileVoiceSwitches(saved, { tries: 1 });
   }
+  // The voice server makes its own copy into the same backup, from what it was started with.
+  if (keys.has("backup") && from !== "setup" && hasVoiceJobs()) {
+    await voiceStart();
+  }
   if (keys.has("search.semanticModel")) {
     if (saved.search?.semanticModel === false) {
       cancelEmbedderModelDownload();
@@ -389,6 +394,21 @@ export async function changeSettingOf(
   return await changeAutomationLevel(level.value, allowedBy, from, confirmed);
 }
 
+/** What a change that adds to or takes from a setting makes of the value stored now: never of the one a screen showed. */
+type ValueFrom = (now: unknown) => unknown;
+const isValueFrom = (value: unknown): value is ValueFrom =>
+  typeof value === "function";
+/** `change` with its value worked out from what `now` holds. */
+function valueIn(
+  { key, value }: SettingChange,
+  now: Record<string, unknown>
+): SettingChange {
+  const def = settingDefinitionOf(key);
+  return def && isValueFrom(value)
+    ? { key, value: value(settingValueOf(def, now)) }
+    : { key, value };
+}
+
 /** `restored`: `agentService` as an automation level's Undo puts it back, in place of its switches' own setters. */
 async function changePartsOf(
   changes: readonly SettingChange[],
@@ -402,7 +422,14 @@ async function changePartsOf(
     throw new Error("Not done: name a setting to change.");
   }
   const current = settings();
-  const checked = withPhotosStartOf(changes, current).map(checkedOf);
+  // Worked out first, so every check below sees the value itself; again under the writer's lock (`nextOf`).
+  const checked = withPhotosStartOf(
+    changes.map((c) => valueIn(c, current)),
+    current
+  ).map(checkedOf);
+  const again = new Map(
+    changes.filter((c) => isValueFrom(c.value)).map((c) => [c.key, c])
+  );
   const before = await readValuesNow(
     checked.map(({ def }) => def),
     current
@@ -461,10 +488,14 @@ async function changePartsOf(
       restored !== undefined && key.split(".")[0] === "agentService";
     const next = inFile
       .filter(({ def }) => !isRestored(def.key))
-      .reduce<Record<string, unknown>>(
-        (all, { def, value }) => settingsWithOf(all, def, value),
-        now
-      );
+      .reduce<Record<string, unknown>>((all, { def, value }) => {
+        const from = again.get(def.key);
+        return settingsWithOf(
+          all,
+          def,
+          from ? checkedOf(valueIn(from, now)).value : value
+        );
+      }, now);
     return restored === undefined
       ? next
       : {

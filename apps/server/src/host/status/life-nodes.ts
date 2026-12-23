@@ -614,6 +614,8 @@ export interface BackupRead {
     verifiedSnapshot?: string;
     verifyError?: string;
   };
+  /** He switched it off and kept its disk: never "choose a disk". */
+  isPaused?: boolean;
   now: Date;
 }
 
@@ -647,6 +649,14 @@ export function backupNodeOf(r: BackupRead): OverviewNode {
     id: "backup",
     name: "Backup",
   };
+  if (r.isPaused === true) {
+    return overviewNodeOf({
+      ...base,
+      health: "off",
+      line: "Paused",
+      status: "Paused. What’s new is only on this Mac.",
+    });
+  }
   if (b === undefined) {
     return overviewNodeOf({
       ...base,

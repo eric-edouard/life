@@ -81,13 +81,15 @@ export function factWithin<T>(
       return stale;
     }
     let timer: ReturnType<typeof setTimeout> | undefined;
-    await Promise.race([
-      done,
-      new Promise<void>((late) => {
-        timer = setTimeout(late, waitMs);
+    const isRead = await Promise.race([
+      done.then(() => true),
+      new Promise<boolean>((late) => {
+        timer = setTimeout(() => {
+          late(false);
+        }, waitMs);
       }),
     ]);
     clearTimeout(timer);
-    return valueWithin(staleMs);
+    return isRead ? value : valueWithin(staleMs);
   };
 }
