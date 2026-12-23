@@ -11,9 +11,9 @@ import {
 } from "../../memory/owner-requests/owner-request-delivery";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { readSubmittedRequestsByIds } from "../../memory/owner-requests/submitted-requests";
-import { readForwardedOwnerAsk } from "../assignments/forwarded-ask";
 import type { AgentService } from "../store/agent-service-writes";
 import { runAgentServiceTransaction } from "../store/agent-service-writes";
+import { readForwardedOwnerAsk } from "../store/forwarded-ask-reads";
 import {
   deliverHandedWork,
   markToldByCard,

@@ -26,7 +26,6 @@ import {
 import {
   HIS_WORDS,
   isHisCardAnswer,
-  isHisOwn,
   MATTER_WOKE_EVENT,
   wakePolicyOf,
 } from "../../agent-service-reads/wake-policy";
@@ -229,29 +228,6 @@ export const failuresOf = (turns: TurnRow[]) => {
     }
   }
   return n;
-};
-
-/**
- * Whether the spent run of failures that begins `turns` is news to him: not when the one right before it was spent too
- * (he was told then) and nothing of his own came since that one's last turn started.
- */
-export const isFailureNews = (
-  db: AgentService["db"],
-  assignment: string,
-  turns: TurnRow[]
-): boolean => {
-  const before = turns.slice(failuresOf(turns));
-  const [last] = before;
-  return (
-    last === undefined ||
-    failuresOf(before) < MAX_HANDED ||
-    db
-      .query<Pick<EventRow, "name">, [string, string]>(
-        "select name from event where assignment_id = ? and received_at > ?"
-      )
-      .all(assignment, last.started_at)
-      .some(isHisOwn)
-  );
 };
 
 /** How long a launched run may take to begin (its model's first answer) before the agent service stops it: a hung agent tool server or CLI. */

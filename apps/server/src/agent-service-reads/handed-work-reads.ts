@@ -6,7 +6,8 @@ import { parseJsonWith } from "../core/json";
 import { requestedWorkSince } from "../core/settings";
 import { ASK_TOLD } from "../events/events";
 import type { SelectedEvent } from "./agent-service-read";
-import { handedCountOf, readCursor } from "./agent-service-read";
+import { handedCountOf, lastSweptEnd, readCursor } from "./agent-service-read";
+import { isHisOwn } from "./wake-policy";
 
 // What Life owes on work handed on from his thread (`handed_work`): where its result goes, the result and its delivery,
 // one stored record per handed ask (a cursor). Written by `agent-service/store/handed-results.ts` alone.
@@ -23,7 +24,8 @@ export interface HandedResult {
 /**
  * One handed ask: its told ask's id, the assignment its result goes to (none: his conversation), its delivery and its
  * result. `card`: the card its ended work left to tell him instead, with the words his conversation gets if that card
- * never notifies him (`isFailure`: they say it ended without a result).
+ * never notifies him (`isFailure`: they say it ended without a result). `failureToldAt`: when he was last told that the
+ * work on it, still open, keeps failing (`tellStillFailing`); the result is still owed.
  */
 export interface HandedRecord {
   ask: string;
@@ -34,6 +36,7 @@ export interface HandedRecord {
     text: string;
   };
   deliveredAt?: string;
+  failureToldAt?: string;
   reportsTo?: string;
   result?: HandedResult;
 }
@@ -74,9 +77,12 @@ const handedRowsOf = (
     .all(assignment, after, requestedWorkSince() ?? "", ASK_TOLD)
     .map((r) => ({ ...r, record: JSON.parse(r.record) }));
 
-/** The handed asks of `assignment`, their result still owed or not, whatever it works on since. */
-export const handedAsksOf = (db: Database, assignment: string): HandedRow[] =>
-  handedRowsOf(db, assignment, { after: 0, isRead: false });
+/** The handed asks of `assignment`, given to a turn or not, their result still owed or not; past `after` when given. */
+export const handedAsksOf = (
+  db: Database,
+  assignment: string,
+  after = 0
+): HandedRow[] => handedRowsOf(db, assignment, { after, isRead: false });
 
 /** The handed asks a turn of `assignment` was given whose result is still owed. One never given to a turn goes to another worker instead. */
 export const owedWorkOf = (
@@ -87,6 +93,24 @@ export const owedWorkOf = (
   handedRowsOf(db, assignment, { after, isRead: true }).filter(
     (r) => r.record.deliveredAt === undefined
   );
+
+/**
+ * Whether the failure he was told of at `told` is over for `assignment`: a turn of it ran to its end since, or he acted on
+ * it. A new ask of his counts for itself (its own `failureToldAt`), never for the older ones.
+ */
+export const hasMovedSince = (
+  db: Database,
+  assignment: string,
+  told: string
+): boolean =>
+  Date.parse(lastSweptEnd(db, assignment) ?? "") > Date.parse(told) ||
+  db
+    .query<{ name: string }, [string, string, string]>(
+      `select name from event where assignment_id = ?1 and julianday(received_at) > julianday(?2)
+        and not (name = ?3 and event_id in (select ask from handed_work where assignment_id = ?1))`
+    )
+    .all(assignment, told, ASK_TOLD)
+    .some(isHisOwn);
 
 /** Every handed ask of this period whose result is still owed, on work still open: its entry, the assignment it went to, and where its result goes when not to his conversation. */
 export const undeliveredWork = (

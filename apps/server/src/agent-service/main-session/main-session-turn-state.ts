@@ -13,8 +13,8 @@ import type {
   MainSessionLine,
 } from "../../wire/main-session-wire";
 import { hisOwnWordsOf } from "../../wire/main-session-wire";
-import { screenOf } from "../assignments/forwarded-ask";
 import type { AgentService } from "../store/agent-service-writes";
+import { screenOf } from "../store/forwarded-ask-reads";
 import { keepThreadEntryAct } from "../store/thread-writes";
 import { askEntryOf, isRequestClosed, react } from "./thread-entries";
 

@@ -13,7 +13,9 @@ import {
   awaitedResultsName,
   CARD_RESULTS_CURSOR,
   cardResultsOf,
+  handedAsksOf,
   handedRecordName,
+  hasMovedSince,
   hasUnreadResult,
   owedWorkOf,
   readAwaitedResults,
@@ -23,7 +25,7 @@ import { currentSubjectOf } from "../../agent-service-reads/requested-work";
 import { clock } from "../../core/clock";
 import { WORK_REPORTED } from "../../events/events";
 import { isPending } from "../../memory/owner-requests/draft-contest";
-import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
+import { readOpenSubmittedRequestsWithClosure } from "../../memory/owner-requests/submitted-requests";
 import { queue, runWrite, saveCursor } from "./agent-service-writes";
 import { oweThreadPush } from "./thread-push-queue";
 import { insertLateReplyEntry } from "./thread-writes";
@@ -69,7 +71,7 @@ const cardOfResult = (
   { at, record }: HandedRow,
   isFailure: boolean
 ): string | undefined => {
-  const own = agentQuestionsNow().filter(
+  const own = readOpenSubmittedRequestsWithClosure().all.filter(
     (d) =>
       isPending(d) &&
       d.assignment === assignment &&
@@ -215,9 +217,11 @@ export function deliverHandedWork(
 }
 
 /**
- * Tells him `text` once in his thread, with its push: `assignment` keeps failing and stays open. News, not its result:
- * every ask of his stays owed, so its cards and its later result still reach him. An ask that reports to an assignment
- * ends there with `stopped` instead: a result is given there once, and that one goes on from it.
+ * Tells him `text` in his thread, with its push: `assignment` keeps failing and stays open. News, not its result: every
+ * ask of his stays owed, so its cards and its later result still reach him. Each ask keeps when he was told
+ * (`failureToldAt`), so one unbroken failure is told once: again only for an ask of his not told of it yet (even one no
+ * turn was given), or once the work moved since (`hasMovedSince`). An ask that reports to an assignment ends there with
+ * `stopped` instead, once a turn was given it: a result is given there once, and that one goes on from it.
  */
 export function tellStillFailing(
   db: Database,
@@ -225,7 +229,11 @@ export function tellStillFailing(
   { stopped, text }: { stopped: string; text: string }
 ): void {
   const { reported = [], his = [] } = Object.groupBy(
-    owedNow(db, assignment),
+    handedAsksOf(
+      db,
+      assignment,
+      currentSubjectOf(db, assignment)?.handed
+    ).filter((r) => r.record.deliveredAt === undefined),
     ({ record: { reportsTo } }) =>
       reportsTo !== undefined && isTaking(db, reportsTo) ? "reported" : "his"
   );
@@ -238,18 +246,26 @@ export function tellStillFailing(
       text: stopped,
     });
   }
-  const [first] = his;
+  const at = clock().toISOString();
+  const news = his.find(
+    ({ record: { failureToldAt } }) =>
+      failureToldAt === undefined ||
+      hasMovedSince(db, assignment, failureToldAt)
+  );
   const reply =
-    first === undefined
+    news === undefined
       ? null
       : insertLateReplyEntry(db, {
           answer: text,
           assignmentId: assignment,
-          at: clock().toISOString(),
-          follows: first.entry,
+          at,
+          follows: news.entry,
           refs: [],
         });
   if (reply !== null) {
+    for (const { entry, record } of his) {
+      saveRecord(db, { entry, record: { ...record, failureToldAt: at } });
+    }
     oweThreadPush(db, "thread.failed", reply, clock());
   }
 }

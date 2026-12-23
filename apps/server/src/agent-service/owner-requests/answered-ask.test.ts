@@ -1,16 +1,18 @@
-import { afterEach, expect, spyOn, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import {
   agentOf,
   assignmentOf,
+  lastTurns,
   openTurn,
 } from "../../agent-service-reads/agent-service-read";
 import {
   cardResultsOf,
   handedRecordName,
   owedWorkOf,
+  reportingWorkOf,
 } from "../../agent-service-reads/handed-work-reads";
 import { threadEntriesAskedIn } from "../../agent-service-reads/thread-reads";
 import { clock, HOUR, MIN } from "../../core/clock";
@@ -140,9 +142,8 @@ const handed = async (isOnMatter = false, isRequestsOnly = false) => {
     });
     advance(MIN);
   }
-  const work = [];
-  for (const words of [PLUMBER, PAINTER]) {
-    const agent = before.get(words) ?? registered(words);
+  /** He asks `words` in his Life thread, and the main session hands them to `agent`; what it was given, before any tick. */
+  const hand = async (agent: string, words: string, more: object = {}) => {
     const end = askLife(agentService, { key: words, words }, () => undefined);
     await flush();
     const main =
@@ -153,19 +154,26 @@ const handed = async (isOnMatter = false, isRequestsOnly = false) => {
     await callAgentToolOf(t, main, "forward_owner_ask_to_agent", {
       agent,
       said: words,
+      ...more,
     });
     t.fake.hear(ref, { kind: "words", text: "On it." });
     t.fake.exit(ref);
     await end;
-    await tick();
     const row = db
       .query<{ ask: string; assignment: string; entry: number }, [string]>(
-        "select h.ask, h.assignment_id as assignment, h.entry_id as entry from handed_work h join assignment s on s.id = h.assignment_id where s.agent_id = ?"
+        "select h.ask, h.assignment_id as assignment, h.entry_id as entry from handed_work h join assignment s on s.id = h.assignment_id where s.agent_id = ? order by h.rowid desc"
       )
       .get(agent);
     if (!row) {
       throw new Error(`${words} was not handed over`);
     }
+    return row;
+  };
+  const work = [];
+  for (const words of [PLUMBER, PAINTER]) {
+    const agent = before.get(words) ?? registered(words);
+    const row = await hand(agent, words);
+    await tick();
     await callAgentToolOf(t, agent, "set_assignment_wake_conditions", {
       events: [],
       reason: "waiting for their reply",
@@ -211,16 +219,16 @@ const handed = async (isOnMatter = false, isRequestsOnly = false) => {
     return s;
   };
   let asked = 0;
-  /** The kind of each push owed on the plumber's result in his thread. */
-  const threadPushes = () => {
+  /** The kind of each push owed on what his thread says of the plumber's work, following `entry`. */
+  const threadPushes = (entry = plumber.entry) => {
     const replies = new Set(
       threadEntriesAskedIn(db, "", "9999")
-        .filter((e) => e.follows === plumber.entry)
+        .filter((e) => e.follows === entry)
         .map((e) => e.id)
     );
     keepOwedPushes();
     return [...owedPushes]
-      .filter(([entry]) => replies.has(entry))
+      .filter(([reply]) => replies.has(reply))
       .map(([, kind]) => kind);
   };
   return {
@@ -255,6 +263,7 @@ const handed = async (isOnMatter = false, isRequestsOnly = false) => {
         thread: threadPushes().length,
       };
     },
+    hand,
     painter,
     plumber,
     /** The plumber's work as stored now. */
@@ -270,7 +279,7 @@ const handed = async (isOnMatter = false, isRequestsOnly = false) => {
   };
 };
 
-const QUIET = ["hold", false, ["only what he asks"], false];
+const QUIET = ["hold" as const, false, ["only what he asks"], false];
 
 test("only-what-i-ask: news he asked for pushes, the same card without his ask waits, whatever the level had been", async () => {
   const c = await handed();
@@ -336,7 +345,9 @@ test("only-what-i-ask: an ask he deleted, or whose work ended, no longer lets a 
     ],
     [
       (c: Awaited<ReturnType<typeof handed>>) =>
-        closeOpenAssignment(c.agentService.db, c.plumber.assignment, "done"),
+        closeOpenAssignment(c.agentService.db, c.plumber.assignment, {
+          outcome: "done",
+        }),
       "has ended",
     ],
   ] as const) {
@@ -590,7 +601,9 @@ const ENDINGS: Ending[] = [
     name: "its matter goes to another agent, the card still waiting",
     run: async (c) => {
       const id = await tagged(c);
-      closeOpenAssignment(c.agentService.db, c.plumber.assignment, "done");
+      closeOpenAssignment(c.agentService.db, c.plumber.assignment, {
+        outcome: "done",
+      });
       openAssignment(c.agentService, c.painter.agent, {
         matter: VISIT,
         openedBy: "owner",
@@ -827,6 +840,132 @@ test.each(
   }
 );
 
+/** The plumber's running turn is over and waits, and from now on a turn begins only when the test says. */
+const holdsBegin = async (c: Handed) => {
+  await c.works("set_assignment_wake_conditions", {
+    events: [],
+    reason: "waiting for their reply",
+    until: ahead(90 * 24 * HOUR),
+  });
+  c.t.fake.exit(agentOf(c.agentService.db, c.plumber.agent)?.session ?? "");
+  await flush();
+  c.t.fake.holdBegun();
+};
+
+/** The plumber's next turn, due within `due`, and its three retries all fail, each begun (its ask read) or never started. */
+const outageOf = async (
+  c: Handed,
+  turns: "begun" | "never started",
+  due = HOUR
+) => {
+  const { db } = c.agentService;
+  const { agent, assignment } = c.plumber;
+  for (const wait of [due, 5 * MIN, 10 * MIN, 20 * MIN]) {
+    advance(wait);
+    await c.tick();
+    const ref = c.t.fake.said.findLast((x) => x.ref.startsWith(agent))?.ref;
+    expect(openTurn(db, agent)).not.toBeNull();
+    if (turns === "begun") {
+      c.t.fake.begin(ref ?? "");
+      await flush();
+    }
+    c.t.fake.exit(ref ?? "", false, { why: "a made-up error" });
+    await flush();
+    expect(openTurn(db, agent)).toBeNull();
+    const [last] = lastTurns(db, assignment);
+    expect([last?.outcome, last?.begun_at !== null]).toEqual([
+      "failed",
+      turns === "begun",
+    ]);
+  }
+};
+
+const SECOND_ASK = "Ask the plumber for his price too";
+
+/** His second ask on the plumber's work, the first one's result already told (`isFirstOwed`: still owed). */
+const asksAgain = async (c: Handed, isFirstOwed = false, more: object = {}) => {
+  if (!isFirstOwed) {
+    await c.works("report_work_result", { text: "He comes Friday." });
+  }
+  await holdsBegin(c);
+  return await c.hand(c.plumber.agent, SECOND_ASK, {
+    to: c.plumber.assignment,
+    ...more,
+  });
+};
+
+describe.each([false, true])(
+  "still-failing-is-news: turns that never start, requests only %p",
+  (isRequestsOnly) => {
+    test.each([1, 2])(
+      "%p outages before any turn starts, then one that reads the ask: told once, at the first",
+      async (unstarted) => {
+        const c = await handed(false, isRequestsOnly);
+        const { entry, assignment } = await asksAgain(c);
+        expect(assignment).toBe(c.plumber.assignment);
+        for (let i = 0; i < unstarted; i += 1) {
+          await outageOf(c, "never started");
+          expect(owedWorkOf(c.agentService.db, assignment)).toEqual([]);
+          expect(c.threadPushes(entry)).toEqual(["thread.failed"]);
+        }
+        await outageOf(c, "begun");
+        expect(owedWorkOf(c.agentService.db, assignment)).toHaveLength(1);
+        expect(c.threadPushes(entry)).toEqual(["thread.failed"]);
+        expect(c.threadPushes()).toEqual(["thread.answered"]);
+      }
+    );
+
+    test("an older ask was told, a new one comes and the outage goes on: the new one is told once, the older never again", async () => {
+      const c = await handed(false, isRequestsOnly);
+      await outage(c);
+      await cutOff(c);
+      expect(c.threadPushes()).toEqual(["thread.failed"]);
+      c.t.fake.holdBegun();
+      const { entry } = await c.hand(c.plumber.agent, SECOND_ASK, {
+        to: c.plumber.assignment,
+      });
+      for (const [turns, due] of [
+        ["never started", HOUR],
+        ["never started", HOUR],
+        ["begun", HOUR],
+        // The default wait wakes nothing once agents work only on what he asks.
+        ...(isRequestsOnly ? [] : [["begun", 25 * HOUR] as const]),
+      ] as const) {
+        await outageOf(c, turns, due);
+        expect(c.threadPushes(entry)).toEqual(["thread.failed"]);
+        expect(c.threadPushes()).toEqual(["thread.failed"]);
+      }
+      expect(owedWorkOf(c.agentService.db, c.plumber.assignment)).toHaveLength(
+        2
+      );
+    });
+
+    test("an ask that reports to other work: that work hears once a turn read it, he never does", async () => {
+      const c = await handed(false, isRequestsOnly);
+      const { db } = c.agentService;
+      const { assignment } = c.plumber;
+      const { ask, entry } = await asksAgain(c, true, {
+        reports_to: c.painter.assignment,
+      });
+      const results = () =>
+        reportingWorkOf(db, assignment, c.painter.assignment).flatMap(
+          ({ record }) => (record.result ? [record] : [])
+        );
+      await outageOf(c, "never started");
+      expect(results()).toEqual([]);
+      // His own older ask is told; the one that reports stays with its agent, unread.
+      expect(c.threadPushes()).toEqual(["thread.failed"]);
+      await outageOf(c, "begun");
+      if (!isRequestsOnly) {
+        await outageOf(c, "never started", 25 * HOUR);
+      }
+      expect(results()).toMatchObject([{ ask, result: { isFailure: true } }]);
+      expect(c.threadPushes()).toEqual(["thread.failed"]);
+      expect(c.threadPushes(entry)).toEqual([]);
+    });
+  }
+);
+
 test("still-failing-is-news: an ask that reports to other work ends there, once, and he hears nothing of it", async () => {
   const c = await handed();
   const { db } = c.agentService;
@@ -881,14 +1020,15 @@ test("only-what-i-ask: a card that will wait quietly says so to its agent, and w
   setLevel("high");
   expect(await said()).not.toHaveProperty("quiet");
   setLevel("asked");
-  const { quiet } = await said();
-  expect(quiet).toContain("Waits quietly in Life");
-  expect(quiet).toContain(c.plumber.ask);
-  expect(quiet).not.toContain(c.painter.ask);
+  const waits = JSON.stringify(await said());
+  expect(waits).toContain('"quiet":"Waits quietly in Life');
+  expect(waits).toContain(c.plumber.ask);
+  expect(waits).not.toContain(c.painter.ask);
   expect(await said({ answersAsk: c.plumber.ask })).not.toHaveProperty("quiet");
   expect(await said({ push: "none" })).not.toHaveProperty("quiet");
   await c.works("report_work_result", { text: "He comes Friday." });
-  expect((await said()).quiet).toBe(
+  expect(await said()).toHaveProperty(
+    "quiet",
     "Waits quietly in Life: only what the owner asked for notifies now."
   );
 });

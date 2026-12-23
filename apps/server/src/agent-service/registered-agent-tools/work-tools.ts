@@ -24,7 +24,6 @@ import {
   replaceMatterWorkNotes,
   setAssignmentWakeConditions,
 } from "../assignments/assignment-writes";
-import { readForwardedOwnerAsk } from "../assignments/forwarded-ask";
 import {
   readWorkResults,
   reportWorkResult,
@@ -41,6 +40,7 @@ import {
   inQuietLineOrder,
   writeQuietLine,
 } from "../store/agent-service-writes";
+import { readForwardedOwnerAsk } from "../store/forwarded-ask-reads";
 import { deliverHandedWork, openCardsAtEndOf } from "../store/handed-results";
 import { AgentWaitAsk, DEFAULT_SETTLE_MS } from "../wakes/wake-rule";
 import { createMatter } from "./create-matter";

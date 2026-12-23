@@ -50,12 +50,7 @@ import {
   recordTurnUsage,
   setTurnReminded,
 } from "../store/turn-writes";
-import {
-  defaultWaitOf,
-  failuresOf,
-  isFailureNews,
-  MAX_HANDED,
-} from "../wakes/wake-rule";
+import { defaultWaitOf, failuresOf, MAX_HANDED } from "../wakes/wake-rule";
 import {
   activeTurnOf,
   drivenTurnOf,
@@ -382,7 +377,7 @@ function afterFailure(
   tellAsk?: (why: string) => void,
   providerLine?: string
 ) {
-  const turns = lastTurns(db, s.id, 2 * MAX_HANDED);
+  const turns = lastTurns(db, s.id);
   const failures = failuresOf(turns);
   if (isWaiting(a, s) && failures >= MAX_HANDED) {
     if (
@@ -405,12 +400,10 @@ function afterFailure(
       });
       return;
     }
-    if (isFailureNews(db, s.id, turns)) {
-      tellStillFailing(db, s.id, {
-        stopped: providerLine ?? KEPT_FAILING,
-        text: providerLine ?? STILL_FAILING,
-      });
-    }
+    tellStillFailing(db, s.id, {
+      stopped: providerLine ?? KEPT_FAILING,
+      text: providerLine ?? STILL_FAILING,
+    });
     writeWait(db, s.id, defaultWaitOf(s, clock().getTime()), true);
   }
 }
