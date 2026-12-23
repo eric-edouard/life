@@ -50,7 +50,7 @@ fun PendantSheet(
         reading.line.words { moment(context, it) }, Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite },
         style = title(brand.ink),
     )
-    status.catchUp?.let { CatchUpLine(it, now) }
+    status.catchUp?.let { CatchUpLine(it, now, status.recordMillis) }
     for (problem in reading.problems) {
         Panel {
             BasicText(problem.means, style = body(brand.muted))
@@ -88,7 +88,7 @@ fun PendantSheet(
         val lastRecordAt = store.lastRecordAt
         // A first copy that stopped halfway brought some all the same: what waits says it.
         if (lastRecordAt > 0 || status.queued == 0L) Line("Last recording", brand.muted, if (lastRecordAt > 0) moment(context, lastRecordAt) else "None yet")
-        Line("Waiting to upload", if (status.queued > 0) brand.ai else brand.ok, if (status.queued > 0) audioWords(status.queued) else "Nothing", isCount = status.queued > 0)
+        Line("Waiting to upload", if (status.queued > 0) brand.ai else brand.ok, if (status.queued > 0) audioWords(status.queued, status.recordMillis) else "Nothing", isCount = status.queued > 0)
         Line(
             "Last upload",
             if (status.uploadError != null) brand.flag else if (status.lastUpload != null) brand.ok else brand.muted,
@@ -105,10 +105,10 @@ fun PendantSheet(
 }
 
 @Composable
-private fun CatchUpLine(catchUp: CatchUp, now: Long) {
+private fun CatchUpLine(catchUp: CatchUp, now: Long, recordMillis: Long) {
     val brand = Brand.current
     LinearProgressIndicator({ catchUp.done }, Modifier.fillMaxWidth(), color = brand.ink, trackColor = brand.tint)
-    BasicText(catchUpWords(catchUp, now), style = small(brand.muted))
+    BasicText(catchUpWords(catchUp, now, recordMillis), style = small(brand.muted))
 }
 
 @Composable
@@ -162,9 +162,9 @@ internal fun PendantReading.Line.words(clock: (Long) -> String): String = when (
 /** "9:41 AM" never leaves its AM alone on a line. */
 private fun String.keptTogether() = if (' ' in this) substringBeforeLast(' ') + '\u00A0' + substringAfterLast(' ') else this
 
-internal fun catchUpWords(catchUp: CatchUp, now: Long): String {
-    if (catchUp.left * OmiRecord.MILLIS < 60_000) return "Almost caught up."
-    val left = "${audioWords(catchUp.left)} of audio left on your pendant"
+internal fun catchUpWords(catchUp: CatchUp, now: Long, recordMillis: Long = OmiRecord.MILLIS): String {
+    if (catchUp.left * recordMillis < 60_000) return "Almost caught up."
+    val left = "${audioWords(catchUp.left, recordMillis)} of audio left on your pendant"
     return catchUp.millisLeft(now)?.let { "$left, about ${roughWords(it)} to catch up." } ?: "$left."
 }
 
@@ -182,8 +182,8 @@ internal fun batteryWords(omi: OmiFacts, millisLeft: Long?, now: Long, clock: (L
 internal const val BATTERY_FRESH_MILLIS = 15 * 60_000L
 
 /** How much audio `records` hold: "40 sec", "12 min", "1 hr 5 min". */
-internal fun audioWords(records: Long): String {
-    val seconds = records * OmiRecord.MILLIS / 1_000
+internal fun audioWords(records: Long, recordMillis: Long = OmiRecord.MILLIS): String {
+    val seconds = records * recordMillis / 1_000
     val minutes = seconds / 60
     return when {
         seconds < 60 -> "${maxOf(seconds, 1)} sec"

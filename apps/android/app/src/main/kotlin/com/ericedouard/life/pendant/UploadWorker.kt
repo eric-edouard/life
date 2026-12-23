@@ -30,6 +30,7 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
             attempt {
                 Uploader(
                     pairing, store.outbox, applicationContext.cacheDir, AppMacLink.of(applicationContext).client(pairing.macLink),
+                LimitlessClock(store.pendant),
                     store.pendant::rebandFrom,
                 ).upload()
             }

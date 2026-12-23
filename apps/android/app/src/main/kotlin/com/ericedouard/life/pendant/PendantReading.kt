@@ -133,6 +133,7 @@ sealed class PendantProblem(val means: String, val todo: String, val fix: Pendan
     data class Copy(val failure: CopyFailure) : PendantProblem(
         when (failure) {
             CopyFailure.NotAnswering -> "Your pendant connected but didn’t answer in time."
+            CopyFailure.NotBonded -> "This phone is no longer paired with your pendant."
             CopyFailure.StorageNotReady -> "Your Omi’s storage didn’t answer, so it may not be recording."
             CopyFailure.PhoneFull -> "This phone is full, so Life can’t save your recordings."
             CopyFailure.CantSave -> "Life couldn’t save a recording on this phone."
@@ -141,6 +142,7 @@ sealed class PendantProblem(val means: String, val todo: String, val fix: Pendan
         },
         when (failure) {
             CopyFailure.NotAnswering -> "Keep it close and try again."
+            CopyFailure.NotBonded -> "Pair it again."
             CopyFailure.StorageNotReady -> "Turn the Omi off and on."
             CopyFailure.PhoneFull, CopyFailure.CantSave -> "Free some space on this phone."
             is CopyFailure.TooOld -> "Update it with Life on an iPhone, then try again."
@@ -148,6 +150,7 @@ sealed class PendantProblem(val means: String, val todo: String, val fix: Pendan
         },
         when (failure) {
             CopyFailure.PhoneFull, CopyFailure.CantSave -> PendantFix.FreeSpace
+            CopyFailure.NotBonded -> null
             else -> PendantFix.SyncNow
         },
     )
