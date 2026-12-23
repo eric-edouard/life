@@ -51,12 +51,15 @@ import ServerAPI
         discard()
         (trace, playbackID) = (SoundTrace(), UUID().uuidString)
         go(.opening)
+        // The recording holds these: weak, so a page that went away isn't kept by its microphone.
+        let atLimit: @MainActor @Sendable () -> Void = { [weak self] in self?.stop() }
+        let ended: @MainActor @Sendable () -> Void = { [weak self] in self?.interrupted() }
         work = Task {
             do {
                 let run = try await DictationCapture.begin(
                     library: sync.library, sync: sync, encoding: .oggOpus,
                     capMillis: Int64(VoiceSampleLength.most * 1000), preflight: nil,
-                    atLimit: { [weak self] in self?.stop() }, ended: { [weak self] in self?.interrupted() })
+                    atLimit: atLimit, ended: ended)
                 guard !Task.isCancelled else {
                     await Self.drop(run)
                     return

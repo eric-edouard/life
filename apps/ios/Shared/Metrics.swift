@@ -403,7 +403,7 @@ public enum Metrics {
 
     /// Voice recognition's picture: one ray for each sample, around its round key.
     public enum VoiceRays {
-        public static let picture: CGFloat = 270
+        nonisolated public static let picture: CGFloat = 270
         /// How much larger the picture gets where the page gives it room.
         public static let most: CGFloat = 1.5
         public static let key: CGFloat = 84

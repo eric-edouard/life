@@ -34,6 +34,7 @@ struct VoiceRecognitionPage: View {
     @Environment(SyncStore.self) private var sync
     @Environment(PlaybackStore.self) private var playback
     @Environment(OnboardingStore.self) private var onboarding
+    @Environment(Toasts.self) private var toasts
     @Environment(\.scenePhase) private var scene
     @State private var status: OwnerVoiceStatus?
     @State private var clips = VoiceClips()
@@ -147,7 +148,7 @@ struct VoiceRecognitionPage: View {
     /// The ray comes only with his computer's own new count.
     private func added(_ now: OwnerVoiceStatus?) {
         if let now { status = now }
-        life.toasts.post(
+        toasts.post(
             Toast(mark: .tick, isDone: true, title: "Added to your voice"), about: .notice("voice"), stay: .seconds(3))
     }
 }

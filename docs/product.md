@@ -499,6 +499,8 @@ Settings opens on how Life is ("All good", else the one problem that needs him a
 
 An automation level sets four settings at once and says what moved, with Undo; Life refuses an Undo when his settings changed since, and says so. His own mix of the four reads Custom.
 
+Settings → Pendant → More → Voice recognition draws his voice: one ray for each sample his computer holds, around a round key. A clip that may be him plays from the key, the rays moving and its words lit as they are said; "That's me" adds a ray once his computer counts it, "Not me" only puts the clip away. Recording happens on the same page: the rays follow the microphone, he stops after 10 seconds or more (it stops by itself at 20), hears it back, and only "That's me" sends it to his computer. With no sample it says "Read a few lines, and Life knows you" and shows the lines. What his computer hasn't said reads Unknown, never zero. Under it: Hey Life, Speech to text, recording with the pendant and practising "Hey Life". Still under Reduce Motion.
+
 A line in his own words opens as he said it, with how Life understands it. Save changes it, Remove deletes it. An edit of a line Life acts on by code (a quiet time, an alert) goes to Ask Life, which reads the new words. Automation → More → Earlier instructions shows earlier wording and asks before replacing the current version. An expired one restored without an end date stays active.
 
 Ask Life can amend a preference, combine related wording or end it. An exception can live in the same paragraph as the general preference. Independent requests stay separate. An edit that races another change leaves the draft visible and asks for a refresh.
