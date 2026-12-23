@@ -113,7 +113,7 @@ class AnswerQueueTest {
     @Test fun startingOverForgetsEveryAskAndAnswer() {
         val queue = queue()
         queue.add("a")
-        queue.startOver()
+        queue.startOver("b")
         assertTrue(queue.entries.value.isEmpty() && queue.caughtUp.value == null && queue().entries.value.isEmpty())
     }
 
@@ -123,7 +123,7 @@ class AnswerQueueTest {
         val sent = mutableListOf<String>()
         queue.flush("a") {
             sent += it.request.ref
-            queue.startOver()
+            queue.startOver("b")
             queue.add("new", pairing = "b")
             recorded
         }

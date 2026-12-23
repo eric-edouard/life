@@ -107,7 +107,8 @@ class AnswerTaps(private val records: AnswerRecords, private val make: () -> Str
         held = held.filterNot { it.ref == request.ref }
     }
 
-    fun startOver() { held = emptyList() }
+    /** Another Life, or none: only the taps of `pairingId` stay. */
+    fun startOver(pairingId: String?) { held = held.filter { it.pairingId == pairingId } }
 
     private fun digest(request: AnswerRequest): String = sha256(request.arguments.toString())
 

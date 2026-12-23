@@ -1,82 +1,74 @@
 package com.ericedouard.life
 
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.Modifier
+import androidx.activity.viewModels
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import com.ericedouard.life.pairing.PairingModel
-import com.ericedouard.life.pairing.PairingRoute
-import com.ericedouard.life.pendant.PendantRoute
+import androidx.lifecycle.repeatOnLifecycle
+import com.ericedouard.life.pendant.LocalSyncSwitch
 import com.ericedouard.life.pendant.SyncSwitch
-import com.ericedouard.life.thread.ThreadModel
-import com.ericedouard.life.thread.ThreadRoute
-import com.ericedouard.life.ui.Brand
-import com.ericedouard.life.ui.OutsideThread
+import com.ericedouard.life.shell.Shell
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-/** Life's phone app: his thread with Life, and outside it two sheets, the recorder and pairing. */
+/** Life's phone app. What it holds is `App`'s, what it shows `Shell`'s; here only what needs the activity itself. */
 class MainActivity : ComponentActivity() {
-    private val sheet = mutableStateOf<Sheet?>(null)
-    private val store by lazy { Store.of(this) }
-    private val thread by lazy {
-        ThreadModel(store::api, store.answers, lifecycleScope) { pairingId, page ->
-            // An ask may end after he left the app, or behind a sheet: only the thread in front tells him.
-            if (sheet.value == null && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) store.told.shown(pairingId, page)
-        }
-    }
-    private val pairing by lazy { PairingModel(store.pairing, lifecycleScope, paired = thread::refresh) }
+    private val app by viewModels<App>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val sync = SyncSwitch(this, store)
-        offer(intent)
-        setContent {
-            val pendantStatus by store.pendant.status.collectAsStateWithLifecycle()
-            val pairingStatus by store.pairing.status.collectAsStateWithLifecycle()
-            Box(Modifier.fillMaxSize().background(Brand.current.page)) {
-                Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-                    TopBar(pendantStatus, pairingStatus, open = { sheet.value = it })
-                    ThreadRoute(
-                        thread, pairingStatus.life, cameForward = sync::follow,
-                        openPairing = { sheet.value = Sheet.Pairing }, Modifier.weight(1f),
-                    )
-                }
-                sheet.value?.let { open ->
-                    BackHandler { sheet.value = null }
-                    OutsideThread(close = { sheet.value = null }) {
-                        when (open) {
-                            Sheet.Recorder -> PendantRoute(store, sync)
-                            Sheet.Pairing -> PairingRoute(store.pairing, pairing)
-                        }
-                    }
+        val sync = SyncSwitch.of(this, app.store)
+        // The opening screen fades into the app; with animations off it just goes.
+        splashScreen.setOnExitAnimationListener { it.animate().alpha(0f).withEndAction(it::remove) }
+        // Made again (another text size, a restart) or reopened from Recents, its link was already followed.
+        val isReopened = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (!isReopened) intent.dataString?.let(app::openLink)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                // Android's Keystore may fail for a while: he is paired as soon as it answers.
+                while (app.store.pairing.status.value.unread.isNotEmpty()) {
+                    delay(UNREAD_MILLIS)
+                    withContext(Dispatchers.IO) { app.store.pairing.look() }
                 }
             }
         }
+        setContent {
+            CompositionLocalProvider(LocalSyncSwitch provides sync) { Shell(app, cameForward = sync::follow) }
+        }
+    }
+
+    /** Dark mode turned on or off with the app open: the system bars follow, as the activity is not made again. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        enableEdgeToEdge()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        offer(intent)
+        intent.dataString?.let(app::openLink)
     }
 
-    private fun offer(intent: Intent) {
-        intent.dataString?.let {
-            pairing.offer(it)
-            sheet.value = Sheet.Pairing
-        }
+    override fun onStart() {
+        super.onStart()
+        app.pages.cameBack(SystemClock.elapsedRealtime())
+    }
+
+    override fun onStop() {
+        super.onStop()
+        app.pages.wentAway(SystemClock.elapsedRealtime())
+    }
+
+    private companion object {
+        const val UNREAD_MILLIS = 2_000L
     }
 }

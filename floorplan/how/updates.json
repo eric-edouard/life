@@ -1,0 +1,314 @@
+{
+  "id": "updates",
+  "label": "Updates without losing data",
+  "summary": "Installs a new version, copies each store before converting it, and never puts an old app back on converted data.",
+  "details": "A new version can store data in a new form. The risk is not the download but the moment of conversion: an old app cannot read converted data. Life therefore records an exact boundary. Before it, the previous version can come back. After it, only the new version or a newer one may continue.\n\nThe computer keeps a small gateway open during the start, so the paired phone can show progress or a problem. Every conversion begins with a copy of the store it changes.\n\nOn Windows, all of this is in use, including approval from the phone and automatic return to the previous version. On the Mac, the conversions, the copies and the small gateway are in use. Approval from the phone and automatic return are built but switched off in the code, until they have been tested on installed apps. On a Mac, the owner accepts the update at the computer.",
+  "product": [
+    "system.updates"
+  ],
+  "technical": [
+    "host.operations.updates",
+    "desktop.recovery",
+    "desktop.windows-app"
+  ],
+  "steps": [
+    {
+      "id": "check",
+      "label": "New version found",
+      "runs": "computer",
+      "summary": "Reads the public list of releases: every 6 hours on Windows, every hour on the Mac.",
+      "details": "Windows also reads the list when Life starts. The Mac uses Sparkle, a common update program for Mac apps. Neither one downloads an update by itself.\n\nThe checks are on by default and can be turned off. When they are off, the phone gets no offers either.",
+      "code": [
+        "apps/server/src/host/windows/update.ts",
+        "apps/mac/Sources/LifeApp/MacUpdates.swift",
+        "apps/server/src/host/health/update-checks-policy.ts"
+      ],
+      "see": "releases"
+    },
+    {
+      "id": "offer",
+      "label": "Offer on computer and phone",
+      "runs": "phone",
+      "summary": "Shows the new version on the computer and in the iPhone app, with one notification per version.",
+      "details": "The computer reports the version to the paired phone with an offer identifier that can be used once.\n\nOn Windows, the phone can accept the offer. On the Mac, the phone shows the offer and the progress, and asks the owner to continue at the computer.",
+      "code": [
+        "apps/ios/Life/Settings/UpdatesPage.swift",
+        "apps/server/src/host/updates/host-update-status.ts",
+        "apps/server/src/host/updates/host-update-push.ts",
+        "apps/ios/Kit/Sources/LifeReadState/HostUpdates.swift"
+      ]
+    },
+    {
+      "id": "accept",
+      "label": "Owner's choice",
+      "runs": "owner",
+      "summary": "Chooses Update, Later or Skip. Nothing is downloaded before Update.",
+      "details": "The phone sends only the choice and the offer identifier, never a version or a web address. The computer decides what the offer means. The choice is valid for 60 seconds, and only a paired phone may make it.\n\nIf the connection drops after the choice, the phone waits and reads the state again. It does not send the choice twice.",
+      "code": [
+        "apps/server/src/host/http/host-update-routes.ts",
+        "apps/ios/Kit/Sources/LifeTransport/HostUpdate.swift"
+      ]
+    },
+    {
+      "id": "download",
+      "label": "Download check",
+      "runs": "computer",
+      "summary": "Checks the downloaded file, then waits for a moment when nothing important is running.",
+      "details": "Windows compares the size and the SHA-256 digest with the list of releases. On the Mac, Sparkle checks the download before it installs it. A file that does not match is not installed.\n\nThe installation waits until setup is finished and no nightly run or import is active.",
+      "code": [
+        "apps/server/src/host/windows/update.ts",
+        "apps/server/src/host/windows/feed-asset.ts",
+        "apps/mac/Sources/LifeApp/MacUpdates.swift"
+      ],
+      "see": "releases"
+    },
+    {
+      "id": "keep",
+      "label": "Copy of the old version",
+      "runs": "stored",
+      "summary": "Keeps a complete, checked copy of the installed app and a record of the update. Active on Windows only.",
+      "details": "A separate recovery script copies the app and compares a fingerprint of all its files. It needs free space for three times the installed app, plus the download. It runs outside the app folder, so replacing the app does not stop it.\n\nEach phase is written to a record on disk. The script also starts at login, so a power cut in the middle does not leave the update forgotten.\n\nIf the conditions are not met, for example too little free space, the phone cannot start the update. It can still be installed at the computer, but without automatic return. On the Mac, this protection is built but switched off.",
+      "code": [
+        "apps/server/src/host/windows/recover-update.ps1",
+        "apps/server/src/host/windows/windows-recovery.ts",
+        "apps/mac/Sources/MacRecovery/Transaction.swift"
+      ]
+    },
+    {
+      "id": "gateway",
+      "label": "Small gateway during the start",
+      "runs": "computer",
+      "summary": "Opens first, and gives the paired phone only the update status and sign-in renewal.",
+      "details": "The gateway is the part of Life that the phone and connected apps reach. The small version cannot read the memory or change anything in it, because the stores may not be converted yet.\n\nAfter the startup check, the complete gateway takes its place without closing the connection port. If the check fails, the small gateway stays open and shows the problem.",
+      "code": [
+        "apps/server/src/host/http/minimal-gateway.ts",
+        "apps/server/src/host/http/server.ts",
+        "apps/server/src/host/gateway.ts"
+      ],
+      "see": "private-connection"
+    },
+    {
+      "id": "admission",
+      "label": "Startup check of the stores",
+      "runs": "computer",
+      "summary": "Finds which stores still have an old form. No other helper starts before this ends.",
+      "details": "The check runs at each start, not only after an update. A computer that skipped several versions gets the same treatment. A lock prevents two starts from converting at the same time.\n\nIt looks at the settings, the standing instructions, the chat marks and the agent service's database. If nothing needs a change, the start continues. A development copy of the code is refused access to the installed app's data.",
+      "code": [
+        "apps/server/src/host/updates/startup-admission.ts",
+        "apps/server/src/core/settings.ts",
+        "apps/server/src/agent-service-reads/agent-service-shape.ts"
+      ]
+    },
+    {
+      "id": "boundary",
+      "label": "Recorded write boundary",
+      "runs": "stored",
+      "summary": "Records on disk that converted data may now exist. The old app must not return after this point.",
+      "details": "Before its first change, the new version asks the recovery script for permission. The script first writes the new phase to its record, then confirms. The new version waits up to 90 seconds, and changes nothing without the confirmation.\n\nThe boundary is also crossed if the release changes a store that is converted later, such as the voice server's database. A sign of activity is written every 15 seconds. After 120 seconds without one, the update is marked as needing repair.\n\nThis exchange is used only when the recovery script follows the update. In other cases, including on the Mac, the conversion starts directly after the copies.",
+      "code": [
+        "apps/server/src/host/updates/recovery-handshake.ts",
+        "apps/server/src/host/updates/startup-admission.ts",
+        "apps/server/src/host/windows/recover-update.ps1"
+      ]
+    },
+    {
+      "id": "copies",
+      "label": "Copy of each store",
+      "runs": "stored",
+      "summary": "Copies each store just before its own conversion, on the same computer.",
+      "details": "The settings and the chat marks are copied beside the original, the standing instructions to their own folder. The agent service's database is copied as one consistent file.\n\nThese copies contain only the store being converted. They do not replace the daily backup, and the backup leaves them out.",
+      "code": [
+        "apps/server/src/core/sqlite.ts",
+        "apps/server/src/host/updates/convert-chat-marks.ts",
+        "apps/server/src/memory/matters/convert-instructions-v2.ts",
+        "apps/server/src/core/settings.ts"
+      ],
+      "see": "backups"
+    },
+    {
+      "id": "convert",
+      "label": "Stores converted in order",
+      "runs": "computer",
+      "summary": "Converts settings, standing instructions, chat marks, then the agent service's database.",
+      "details": "Each store is converted by the part of Life that owns it, under that store's lock. An old daily to-do limit is first saved as a standing instruction, because the new settings no longer contain it.\n\nThe agent service's database is checked for damage after the conversion. If one conversion fails, the next ones do not start. At the next start, the finished ones are recognized and only the rest is done.\n\nThe voice server converts its own database when it starts afterwards. Search indexes are not converted: they are built again from the original data.",
+      "code": [
+        "apps/server/src/host/updates/startup-admission.ts",
+        "apps/server/src/agent-service/store/store-step.ts",
+        "apps/server/src/memory/matters/convert-daily-todo-limit.ts",
+        "apps/server/src/host/updates/convert-chat-marks.ts",
+        "packages/voice-db/src/index.ts"
+      ]
+    },
+    {
+      "id": "health",
+      "label": "Check after the start",
+      "runs": "computer",
+      "summary": "Requires Life's helper programs to work for 90 seconds in a row, within 10 minutes.",
+      "details": "On Windows, the recovery script watches the new version after its start. The gateway and the other helpers must stay healthy without a break for 90 seconds. Only then is the update recorded as finished.\n\nA new version that opens and then crashes therefore does not count as a success.",
+      "code": [
+        "apps/server/src/host/windows/recover-update.ps1",
+        "apps/server/src/host/windows/supervisor-loop.ts"
+      ]
+    },
+    {
+      "id": "goback",
+      "label": "Previous version restored",
+      "runs": "computer",
+      "summary": "Puts the old app back if the new one fails before any data could have changed. Windows only.",
+      "details": "The recovery script checks the saved copy again, replaces the failed app and starts the old one. The old version must also pass the health check. The data was not converted, so nothing needs to be restored there.\n\nThe app reports that the previous version is back. The failed version is not offered again as new.",
+      "code": [
+        "apps/server/src/host/windows/recover-update.ps1",
+        "apps/server/src/host/windows/windows-recovery.ts",
+        "apps/server/src/host/updates/host-update-status.ts"
+      ]
+    },
+    {
+      "id": "repair",
+      "label": "Repair with the new version",
+      "runs": "computer",
+      "summary": "Keeps the new version if it fails after the boundary, and tries the conversion again at the next start.",
+      "details": "The old app is not put back, because it could misread or damage converted data. The same rule applies when the new release stores data in another form and fails its health check.\n\nThe small gateway stays available and the phone shows that a repair is needed. A newer release can solve the problem and is accepted at the computer. The copies made before the conversion remain on disk.",
+      "code": [
+        "apps/server/src/host/updates/parked-update.ts",
+        "apps/server/src/host/windows/recover-update.ps1",
+        "apps/server/src/host/gateway.ts"
+      ]
+    },
+    {
+      "id": "iphone",
+      "label": "iPhone app update",
+      "runs": "phone",
+      "summary": "Compares the phone and computer versions, and says which one to update first. TestFlight installs the app.",
+      "details": "Each side tells the other which versions of their connection it supports. If they do not overlap, the app says to update the computer or this iPhone, and shows “Step 1 of 2” when both need it.\n\nThe iPhone app cannot install itself. The button opens TestFlight, Apple's app for test versions. With automatic updates turned on there, no action is needed.",
+      "code": [
+        "apps/ios/Kit/Sources/LifeTransport/PhoneVersionFit.swift",
+        "apps/ios/Life/Settings/UpdatesPage.swift",
+        "apps/ios/Kit/Sources/LifeReadState/HostUpdates.swift"
+      ],
+      "see": "releases"
+    }
+  ],
+  "lines": [
+    {
+      "from": "check",
+      "to": "offer",
+      "label": "a newer version"
+    },
+    {
+      "from": "offer",
+      "to": "accept",
+      "label": "Update, Later or Skip"
+    },
+    {
+      "from": "offer",
+      "to": "iphone",
+      "label": "phone version too old"
+    },
+    {
+      "from": "accept",
+      "to": "download",
+      "label": "Update"
+    },
+    {
+      "from": "download",
+      "to": "keep",
+      "label": "file is correct"
+    },
+    {
+      "from": "keep",
+      "to": "gateway",
+      "label": "new version starts"
+    },
+    {
+      "from": "gateway",
+      "to": "admission",
+      "label": "phone can see progress"
+    },
+    {
+      "from": "admission",
+      "to": "boundary",
+      "label": "old form found"
+    },
+    {
+      "from": "admission",
+      "to": "health",
+      "label": "nothing to convert"
+    },
+    {
+      "from": "boundary",
+      "to": "copies",
+      "label": "changes are allowed"
+    },
+    {
+      "from": "copies",
+      "to": "convert",
+      "label": "copy is ready"
+    },
+    {
+      "from": "convert",
+      "to": "health",
+      "label": "all stores converted"
+    },
+    {
+      "from": "convert",
+      "to": "repair",
+      "label": "a conversion fails"
+    },
+    {
+      "from": "health",
+      "to": "goback",
+      "label": "fails, data unchanged"
+    },
+    {
+      "from": "health",
+      "to": "repair",
+      "label": "fails, data form changed"
+    }
+  ],
+  "walk": [
+    {
+      "step": "check",
+      "note": "Tom's Windows computer reads the list of releases and finds a new version."
+    },
+    {
+      "step": "offer",
+      "note": "Tom's iPhone shows one notification and the new version in Settings."
+    },
+    {
+      "step": "accept",
+      "note": "Tom taps Update. The phone sends the choice, not a file or an address."
+    },
+    {
+      "step": "download",
+      "note": "The computer downloads the file. Its size and digest match the public list."
+    },
+    {
+      "step": "keep",
+      "note": "The installed app is copied and checked, then the new version is installed."
+    },
+    {
+      "step": "gateway",
+      "note": "The new version opens the small gateway. Tom's phone shows that Life is starting."
+    },
+    {
+      "step": "admission",
+      "note": "The agent service's database still has the old form."
+    },
+    {
+      "step": "boundary",
+      "note": "The recovery script records the boundary. From now on, the old app will not be put back."
+    },
+    {
+      "step": "copies",
+      "note": "The database is copied. The conversion can then start."
+    },
+    {
+      "step": "convert",
+      "note": "The database is converted and checked."
+    },
+    {
+      "step": "health",
+      "note": "The new version works for 90 seconds without a problem, and the update is finished."
+    }
+  ]
+}

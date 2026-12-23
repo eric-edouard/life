@@ -137,20 +137,22 @@ export const PERMISSION_STEPS = [
 ] as const;
 export type PermissionStep = (typeof PERMISSION_STEPS)[number];
 
-export interface MacStep {
+/** Opens setup's page, or a permission's pane through the permissions helper: always exactly one of the two. */
+type MacStepPane =
+  | { page: SetupPage; permission?: undefined }
+  | { page?: undefined; permission: PermissionStep };
+
+export type MacStep = MacStepPane & {
   caption: string;
   id: string;
   label: string;
-  /** Setup's page it opens; none for a permission, whose pane the permissions helper opens. */
-  page?: SetupPage;
-  permission?: PermissionStep;
   section: SettingSection;
-}
+};
 
 const stepOf = (
   id: keyof typeof WORDS.steps,
   section: SettingSection,
-  at: { page: SetupPage } | { permission: PermissionStep }
+  at: MacStepPane
 ): MacStep => ({ ...WORDS.steps[id], id, section, ...at });
 
 /** The steps that are not one per messaging network, in the screen's order. */

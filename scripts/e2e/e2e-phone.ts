@@ -17,6 +17,7 @@ import {
   phoneTestSimulator,
   recordVideo,
   setAppearance,
+  showSoftwareKeyboard,
   shutdown,
   sourceStamp,
 } from "./simulator";
@@ -119,6 +120,7 @@ try {
   await bootStatus(visible);
   await grantAllPrivacy(visible);
   await setAppearance(visible, "dark");
+  await showSoftwareKeyboard(visible);
   // Keep parallel testing off and clear only this runner's leftover xcodebuild clones.
   await cleanTestingClones(PHONE_TEST_NAME);
   lap("simulators ready");

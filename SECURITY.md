@@ -267,7 +267,8 @@ pairing code on `life/pair/1` and binds the phone's endpoint ids (one per app pr
 them; every other id is closed before a byte reaches the connector's port, where the same tokens gate every stream as
 any caller; the pairing
 QR carries the Mac's id; the iPhone dials with one key per process role, derived from one secret kept in its Keychain
-group, and asks to use the local network so the path can go direct), the web address (`host/http/web-address.ts`: the
+group, and asks to use the local network so the path can go direct; the Android app dials with one key, from a secret
+sealed by a key of Android's Keystore), the web address (`host/http/web-address.ts`: the
 web relay, by its pinned id alone, on `life/web/1` to the TLS port and `life/acme/1` for Let's Encrypt's token), his
 tailnet, optionally a tunnel he controls.
 
@@ -352,6 +353,11 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   metadata (both devices' IP addresses, their endpoint ids, when they connect and how much moves), never content,
   encrypted end to end between the two keys. An install that never pairs a phone sends it nothing. Off with the
   connector (`connector.off: true`).
+- To Cloudflare (`1.1.1.1`), Google (`8.8.8.8`) and Quad9 (`9.9.9.9`), public name servers, from this computer and from
+  his phone, iPhone or Android: the question where the relay above is, only when the network's own name servers can't
+  be read or don't answer. They see the asker's IP address and the relay's name, never content, an endpoint id or a word
+  of his. iroh asks them by itself (its resolver's default, iroh 1.4.1) and its bindings have no switch for it. Off with
+  the connector (`connector.off: true`) on the computer; on a phone, with its pairing over the Mac link.
 - To his own paired iPhone, over that same encrypted link alone, only while he has it open there and once he turned it on: his computer's screen
   (`GET /computer-screen`, `host/http/computer-screen-routes.ts`; below), and, while Settings → Computer is the page in front of
   him on that iPhone, one small picture of it about every 5 s (`GET /computer-screen/still`; a Mac only). Nobody else gets it, and nothing keeps it. Off:
@@ -557,13 +563,20 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   location to Never in the iPhone's Settings (Privacy & Security → Location Services), which records no place at all, or
   pause recording.
 - From the Android app, a pairing QR is read by Google Play services' code scanner
-  (`apps/android/app/src/main/kotlin/com/ericedouard/life/MainActivity.kt`), which reads the code on the phone; Play
+  (`apps/android/app/src/main/kotlin/com/ericedouard/life/pairing/PairingRoute.kt`), which reads the code on the phone; Play
   services may send Google its own usage data about the scanner. Off: open or paste the pairing link instead of
   scanning.
+- The Android app keeps the last page of his thread and his design on the phone, to show before Life answers again
+  (`apps/android/app/src/main/kotlin/com/ericedouard/life/ReadCache.kt`): in the app's own files, never backed up,
+  deleted when the pairing ends. A link he taps in Life's words opens in the phone's app for it (a browser, mail, the
+  dialer), which then sees its address.
 - The Android app's notifications of his thread (the words of an answer to his ask, never a card) are made on the phone, from
   what it reads of Life itself: no push service sees them. Android keeps them until he opens the thread, dismisses them
   or pairs again; what was notified is kept as entry ids, never words. Off: Android's notification settings
   for Life, or sync off.
+- When he chooses his Omi in the Android app, Android asks him to let Life use it as this phone's companion device: Android then watches for that Omi's Bluetooth
+  address and wakes Life when it is near (`apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/PendantPresence.kt`).
+  It stays on the phone; nothing is sent. Off: refuse it, or remove Life's companion device in Android's settings.
 - Claude Code and Codex, when Life runs them on his subscription (its model calls), send Anthropic and
   OpenAI their own usage telemetry besides the calls themselves. Off: turn telemetry off in that CLI's own settings.
 - To a registered agent's runtime on the embedded T3: Codex, which sends its turns to OpenAI on his ChatGPT sign-in, or
@@ -951,7 +964,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   reconnects (`reconnect_messaging_network`: phone pairing code, QR, one-time login code, or LINE's remembered Mac form
   PIN) are exposed on `/mcp`, gated to his verified phone token (`isHisPhone`, never agents or other apps).
 - A one-off project's backup carries its working files, not its git history (life#1607), and leaves out any file starting `.env`. A secret kept in another file is in the backup; no scan runs. A vault for project secrets is life#1601.
-- The Mac link's relay forwards the iPhone app's traffic when a direct path fails. It is encrypted end to end between
+- The Mac link's relay forwards the phone app's traffic, iPhone or Android, when a direct path fails. It is encrypted end to end between
   the Mac's and the phone's keys, so the relay can't read it. It sees metadata: the devices' IP addresses, when they
   connect and how much data moves. It is n0's public relay. Only a phone that
   proved a live pairing code reaches the connector's port; revoking a phone (`revokePairedApp`) ends its

@@ -35,8 +35,10 @@ import {
   scopeRecipientsOf,
   scopeSelectionOf,
 } from "../matters/matter-scope";
+import type { MatterStepNow } from "../matters/matter-steps";
 import {
   isOpenAndNotDormant,
+  isOpenStep,
   matterEndOf,
   matterFinderOf,
   matterOfSteps,
@@ -96,7 +98,7 @@ export interface MatterRow {
   id: string;
   /** Marked important by his word (`MatterView.important`); left out when not. */
   important?: true;
-  /** Its newest step that may be shown (`isMatterRefVisibleSync`: never one cut, deleted or hidden). */
+  /** The last thing that happened: its newest step that may be shown (`isMatterRefVisibleSync`: never one cut, deleted or hidden) and is not open, whose words say what is still to come true. */
   lastStep?: { day: string; text: string };
   lastStepAt?: string;
   name: string;
@@ -133,6 +135,12 @@ const some = <T>(list: T[]) => (list.length > 0 ? list : undefined);
 const nameIn = (list: { id: string; name: string }[], id: string) =>
   list.find((x) => x.id === id)?.name ?? id;
 
+/** Whether a step tells something that happened: not one still open, dropped, or replaced by newer words (an old plan, wherever the newer one stands). */
+const hasHappened = (s: MatterStepNow) =>
+  !isOpenStep(s) &&
+  !(s.ending && "dropped" in s.ending && s.ending.dropped) &&
+  !(s.ending && "replacedBy" in s.ending && s.ending.replacedBy);
+
 function rowOf(
   v: MatterView,
   { partyOf, truth }: Pick<People, "partyOf" | "truth">,
@@ -148,7 +156,9 @@ function rowOf(
   );
   const end = matterEndOf(v);
   const deletions = deletionsNow();
-  const last = v.steps.findLast((s) => isMatterRefVisibleSync(s, deletions));
+  const last = v.steps.findLast(
+    (s) => hasHappened(s) && isMatterRefVisibleSync(s, deletions)
+  );
   return {
     areas: some(v.areas.map((id) => nameIn(truth.areas, id))),
     dueOn: v.openSteps

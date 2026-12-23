@@ -402,7 +402,7 @@ export async function readSettingsView(
   const { words } = platform;
   const defs = SETTING_DEFINITIONS.filter(
     (d) =>
-      (q.key === undefined || d.key === q.key) &&
+      (q.key === undefined ? d.isUnlisted !== true : d.key === q.key) &&
       (q.section === undefined || d.section === q.section)
   );
   if (q.key !== undefined && defs.length === 0) {

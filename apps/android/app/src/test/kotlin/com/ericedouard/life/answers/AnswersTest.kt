@@ -227,6 +227,44 @@ class AnswersTest {
         assertEquals(1, call.requests.size)
     }
 
+    /** The app starts while the phone cannot read its pairing, then reads it: the tap's key and the queue are its own. */
+    @Test fun whatWaitsOutlivesAPairingReadLate() = runBlocking {
+        val call = drops(LifeActions.TRIES, then = sent).apply { answers.addLast { done } }
+        val before = answers(call)
+        before.tap(drafted(), "send")!!.join()
+        before.lost()
+        before.tell(AnswerRequest.later("dec_2"))!!.join()
+        val key = before.queued.value.single().key
+        pairing = null
+        val late = answers(call)
+        late.tell(AnswerRequest.undoing("dec_3"))!!.join()
+        assertEquals(1, late.queued.value.size)
+        pairing = "mac"
+        late.tap(drafted(), "send")!!.join()
+        assertEquals("the same tap", call.keys.first(), call.keys[LifeActions.TRIES])
+        repeat(2) { late.reached().join() }
+        assertEquals(listOf(key), call.keys.drop(LifeActions.TRIES + 1))
+        assertTrue(late.queued.value.isEmpty() && call.pairings.all { it == "mac" })
+    }
+
+    /** Paired with another Life while the last pairing was unread: nothing of the last one goes to it. */
+    @Test fun whatWaitedForAnUnreadPairingNeverGoesToAnother() = runBlocking {
+        val call = drops(LifeActions.TRIES, then = sent)
+        val before = answers(call)
+        before.tap(drafted(), "send")!!.join()
+        before.lost()
+        before.tell(AnswerRequest.later("dec_2"))!!.join()
+        pairing = null
+        val late = answers(call)
+        pairing = "new"
+        late.reached().join()
+        assertEquals(LifeActions.TRIES, call.requests.size)
+        assertTrue(late.queued.value.isEmpty() && records.held.values.none { "mac" in it })
+        late.tap(drafted(), "send")!!.join()
+        assertNotEquals(call.keys.first(), call.keys.last())
+        assertEquals("new", call.pairings.last())
+    }
+
     @Test fun tryingAgainAfterAPartialRunAnswersItsRemainder() = runBlocking {
         val call = says(fixture("answer_request_for_owner_stopped.json"), sent)
         val answers = answers(call)

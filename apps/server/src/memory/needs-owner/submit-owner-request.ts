@@ -45,6 +45,7 @@ import {
   outgoingProblemOf,
   pageHintOf,
   requestInstructionsOf,
+  withDraftPerson,
   requestSubmissionProblemsOf,
   timeAndQuestionProblemsOf,
 } from "../owner-requests/owner-request-problems";
@@ -509,7 +510,10 @@ async function submitRequestForOwner(
     !verifiesOwner &&
     isOnlyWhatHeAsks() &&
     effectOf(
-      requestInstructionsOf({ draft, matter: matter?.id }, now),
+      requestInstructionsOf(
+        withDraftPerson(await reads.people(), { draft, matter: matter?.id }),
+        now
+      ),
       "interrupt",
       "quiet"
     ) !== true;

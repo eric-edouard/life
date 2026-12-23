@@ -1,0 +1,272 @@
+{
+  "id": "notification-timing",
+  "label": "When a request notifies the owner",
+  "summary": "Every request is in the app at once. Fixed rules decide whether the phone also notifies, and when.",
+  "details": "An agent that needs the owner writes a request. The request always appears in the app. This page is about the notification: now, later, or never.\n\nAn agent cannot know that the owner is in a meeting, and it may think its own question is urgent. So the agent only states a wish, and fixed rules decide. No model takes part. The same facts always give the same result, each decision is stored with its reason, and yesterday can be replayed under another setting.\n\nThe default level is “Life decides”. A busy moment delays a notification by 12 hours at most, and a notification stops waiting 3 hours before the deadline (the owner can change this). There are no fixed quiet hours: Life reads the phone's Focus, so a sleep Focus counts as a busy moment.",
+  "product": [
+    "decisions.interruptions"
+  ],
+  "technical": [
+    "host.requests.notify"
+  ],
+  "steps": [
+    {
+      "id": "ask",
+      "label": "Request from an agent",
+      "runs": "computer",
+      "summary": "The agent submits its question or draft with a deadline and a wish: notify now, at a good moment, or not at all.",
+      "details": "An agent's new request must state its wish. The agent is told the owner's current level and what each wish does at that level, so it can choose honestly.\n\nA request without a stated wish, such as one of the Ask Life session, counts as “now” when its deadline is within 12 hours, and as “not at all” otherwise.",
+      "code": [
+        "apps/server/src/memory/needs-owner/submit-owner-request.ts",
+        "apps/server/src/memory/matters/interruption-level.ts",
+        "apps/server/src/agent-service/owner-requests/owner-request-asks.ts"
+      ],
+      "see": "agent-work"
+    },
+    {
+      "id": "inbox",
+      "label": "Request in the app",
+      "runs": "phone",
+      "summary": "Shows the request as soon as the rules have looked at it once, whatever they decide about the notification.",
+      "details": "A hold delays only the notification. The owner who opens the app sees everything that waits.\n\nIf the rules cannot run, for example because the agent service has stopped, the request appears after 10 minutes anyway, and its notification stays undecided. If the check of one request fails, that request is shown and checked again 15 minutes later.",
+      "code": [
+        "apps/server/src/memory/owner-requests/owner-request-delivery.ts",
+        "apps/server/src/agent-service/owner-requests/gate.ts"
+      ]
+    },
+    {
+      "id": "once",
+      "label": "One notification per news",
+      "runs": "computer",
+      "summary": "If the result of something the owner asked is already in the conversation, the request that brings the same news stays silent.",
+      "details": "When an agent finishes work the owner asked for, the news could arrive twice: as a request and as a message in the conversation with Life. Code links both to the original request and lets only one notify.\n\nIf a request is still open when the work ends, that request brings the news. If it can no longer notify, because it was withdrawn or expired, the conversation brings it instead. The link is checked by code against the owner's own words: an agent cannot claim that a request answers something the owner never asked.",
+      "code": [
+        "apps/server/src/agent-service/owner-requests/answered-ask.ts",
+        "apps/server/src/agent-service/store/handed-results.ts"
+      ]
+    },
+    {
+      "id": "never",
+      "label": "Cases that never notify",
+      "runs": "computer",
+      "summary": "Keeps silent on sensitive subjects, after the deadline, and on matters the owner marked as not useful.",
+      "details": "A subject the owner marked as sensitive never notifies, whatever the other settings say. The same is true once the deadline has passed, because the agent has already continued without an answer.\n\nA matter the owner marked as not useful stays silent too, unless the owner has a rule to be interrupted about it, or the request follows what the owner just did.",
+      "code": [
+        "apps/server/src/memory/owner-requests/gate-verdict.ts"
+      ]
+    },
+    {
+      "id": "rules",
+      "label": "The owner's own rules",
+      "runs": "computer",
+      "summary": "“Keep this quiet” holds the notification, even at the deadline. “Always interrupt me about this” sends it at any level.",
+      "details": "A rule can cover a person, a chat, a project, a matter or everything, and can have an end. The narrower and newer rule decides, and quiet wins over interrupt when both still apply. When a quiet rule ends, the held notifications are decided again.\n\nA follow-up to what the owner just did also passes at once, at any level and moment: the owner answered a question, and the agent needs one more detail. Only a request whose agent asked for no notification stays silent.",
+      "code": [
+        "apps/server/src/memory/owner-requests/gate-verdict.ts",
+        "apps/server/src/memory/matters/instructions.ts",
+        "apps/server/src/agent-service/owner-requests/gate.ts"
+      ],
+      "see": "attention"
+    },
+    {
+      "id": "level",
+      "label": "The owner's level",
+      "runs": "computer",
+      "summary": "“Only what I ask”, “Urgent only” or “Life decides”. The level sets which wishes of an agent are followed.",
+      "details": "At “Life decides”, the default, both “now” and “at a good moment” can notify. At “Urgent only”, “now” notifies, and “at a good moment” waits until the deadline is near. At “Only what I ask”, an agent's request does not notify, not even at its deadline.\n\nWhat the owner asked for still arrives at every level: a request that brings the result of a task the owner gave, checked by code, passes. Answers in the conversation and exact alerts are separate notifications and continue. At “Only what I ask”, the notices about a new calendar event and about an update of Life are not sent.",
+      "code": [
+        "apps/server/src/memory/owner-requests/gate-verdict.ts",
+        "apps/server/src/core/preferences.ts",
+        "apps/server/src/host/updates/host-update-push.ts"
+      ]
+    },
+    {
+      "id": "moment",
+      "label": "Is this a good moment?",
+      "runs": "computer",
+      "summary": "Waits during a calendar event, a Focus, a phone call or a conversation, and until the time the owner usually answers that person.",
+      "details": "A calendar event counts until its end, if a calendar is chosen in the settings. A Focus or a call counts when the phone reported it in the last 20 minutes. A conversation counts when the pendant heard speech in the last 5 minutes. These last three are read again after 15 minutes. If the owner wrote to Life in the last 2 minutes, the moment counts as free.\n\nA signal that cannot be read is left out, never guessed. So if the phone cannot be reached, its Focus does not hold anything on Life's side, and iOS itself still applies the Focus.\n\nThe owner can also group notifications at chosen times. For a reply that is not urgent, Life waits until the hour at which the owner usually answers that person, if it has seen such a habit. An urgent request skips a wait that would last past its deadline.",
+      "code": [
+        "apps/server/src/host/owner-requests/owner-state.ts",
+        "apps/server/src/memory/owner-requests/gate-verdict.ts",
+        "apps/server/src/memory/people/exchange-counts.ts"
+      ]
+    },
+    {
+      "id": "held",
+      "label": "Notification on hold",
+      "runs": "stored",
+      "summary": "Stores the decision, its reason and the time of the next look. A changed level or rule is applied to it at once.",
+      "details": "Each decision is one added line in the request history: hold or deliver, why, and until when. A restart of the computer loses nothing.\n\nA busy moment holds a request for 12 hours at most, counted from the first busy moment, so an all-day event cannot hide a question for days. When the owner changes the level or a rule, every held request is decided again.",
+      "code": [
+        "apps/server/src/memory/owner-requests/owner-request-delivery.ts",
+        "apps/server/src/agent-service/owner-requests/gate.ts"
+      ]
+    },
+    {
+      "id": "deadline",
+      "label": "Deadline approaching",
+      "runs": "computer",
+      "summary": "Three hours before the deadline, the notification stops waiting for a better moment. Only a quiet rule and “Only what I ask” still hold it.",
+      "details": "A question is worth nothing after its deadline. So no wait for a good moment goes past 3 hours before it. The owner can set this margin from 0 to 48 hours. At 0, the notification still goes 5 minutes before the deadline.\n\nThis margin is also what lets a request through at “Urgent only” when its agent only wished for a good moment.",
+      "code": [
+        "apps/server/src/memory/owner-requests/gate-verdict.ts",
+        "apps/server/src/core/preferences.ts"
+      ]
+    },
+    {
+      "id": "loudness",
+      "label": "Loud or quiet",
+      "runs": "computer",
+      "summary": "Chooses how strongly iOS shows it: without sound, normal, or time-sensitive, which iOS can let through a Focus.",
+      "details": "A request within 3 hours of its deadline, or one the owner asked to be interrupted about, is time-sensitive. A draft for a chat set to quiet arrives without sound, except close to its deadline. A draft for a chat whose notifications are off is not notified at all.\n\niOS has the last word: the owner can forbid time-sensitive notifications in the settings of the iPhone.",
+      "code": [
+        "apps/server/src/host/owner-requests/owner-request-push.ts",
+        "apps/server/src/host/messaging/chat-marks.ts"
+      ]
+    },
+    {
+      "id": "notify",
+      "label": "Notification on the phone",
+      "runs": "phone",
+      "summary": "The phone shows the request once. When the request is answered anywhere or withdrawn, the notification is removed.",
+      "details": "Life remembers which requests were already notified, so a restart does not repeat them. That memory is written before the notification is sent. The price is that a request whose notification fails to leave the computer is not notified a second time; it stays visible in the app.\n\nIf the owner edits the draft in the app, the old notification is removed too, because it shows the previous words.",
+      "code": [
+        "apps/server/src/host/owner-requests/owner-request-push.ts",
+        "apps/server/src/phone-push/voice-server-push.ts"
+      ],
+      "see": "notification-privacy"
+    },
+    {
+      "id": "replay",
+      "label": "Yesterday at each level",
+      "runs": "phone",
+      "summary": "Settings shows yesterday's real requests, and what each level would have done with them.",
+      "details": "Choosing a level from its name is a guess. So Life runs the same rules again on yesterday's stored decisions, once for each level, and shows which requests would have notified.\n\nIt does not invent what it cannot know. After the first moment where a level would have decided differently, the rest of the day might have gone differently too, so the result is marked as approximate. If the stored facts no longer explain the real decision, no comparison is shown for that request.",
+      "code": [
+        "apps/server/src/host/owner-requests/yesterday-at-levels.ts",
+        "apps/server/src/host/owner-requests/yesterday-notifications.ts",
+        "apps/ios/Life/Settings/Areas/InterruptionsPage.swift"
+      ]
+    }
+  ],
+  "lines": [
+    {
+      "from": "ask",
+      "to": "inbox",
+      "label": "shown at once"
+    },
+    {
+      "from": "ask",
+      "to": "once",
+      "label": "wish and deadline"
+    },
+    {
+      "from": "once",
+      "to": "never",
+      "label": "news not told yet"
+    },
+    {
+      "from": "never",
+      "to": "rules",
+      "label": "may notify"
+    },
+    {
+      "from": "rules",
+      "to": "held",
+      "label": "quiet rule"
+    },
+    {
+      "from": "rules",
+      "to": "loudness",
+      "label": "interrupt, or a follow-up"
+    },
+    {
+      "from": "rules",
+      "to": "level",
+      "label": "no rule decides"
+    },
+    {
+      "from": "level",
+      "to": "held",
+      "label": "not at this level"
+    },
+    {
+      "from": "level",
+      "to": "moment",
+      "label": "allowed"
+    },
+    {
+      "from": "moment",
+      "to": "held",
+      "label": "busy: wait"
+    },
+    {
+      "from": "moment",
+      "to": "loudness",
+      "label": "free now"
+    },
+    {
+      "from": "held",
+      "to": "deadline",
+      "label": "time passes"
+    },
+    {
+      "from": "deadline",
+      "to": "loudness",
+      "label": "3 hours left"
+    },
+    {
+      "from": "loudness",
+      "to": "notify",
+      "label": "one notification"
+    },
+    {
+      "from": "held",
+      "to": "replay",
+      "label": "stored decisions"
+    }
+  ],
+  "walk": [
+    {
+      "step": "ask",
+      "note": "At 10:00, an agent asks: “The painter offers Tuesday or Thursday. Which day?” It must know by 18:00, and wishes for a good moment."
+    },
+    {
+      "step": "once",
+      "note": "This is a question, not the result of something the owner asked, and nobody has told it yet."
+    },
+    {
+      "step": "never",
+      "note": "The subject is not sensitive and the deadline is ahead."
+    },
+    {
+      "step": "rules",
+      "note": "The owner has no rule about the painter."
+    },
+    {
+      "step": "level",
+      "note": "The level is “Life decides”, so a good moment is enough."
+    },
+    {
+      "step": "moment",
+      "note": "The calendar shows a workshop from 9:30 to 16:00. The question is in the app, but the phone stays silent."
+    },
+    {
+      "step": "held",
+      "note": "The hold is stored. It would end with the workshop, but 3 hours before the deadline comes first."
+    },
+    {
+      "step": "deadline",
+      "note": "At 15:00, three hours are left. The notification no longer waits for the end of the workshop."
+    },
+    {
+      "step": "loudness",
+      "note": "Because the deadline is within 3 hours, it is marked time-sensitive."
+    },
+    {
+      "step": "notify",
+      "note": "The phone shows the question. The owner picks Thursday, and the notification disappears."
+    }
+  ]
+}

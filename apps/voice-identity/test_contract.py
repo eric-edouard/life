@@ -490,6 +490,8 @@ class DictatePriorityAndSlicing(unittest.TestCase):
         orig_lang = app.language
         app.language = lambda models, samples: (lang_calls.append(len(samples)) or "en", {"en": 0.99, "fr": 0.01, "th": 0.0})
         self.addCleanup(setattr, app, "language", orig_lang)
+        self.addCleanup(setattr, app, "levels_of", app.levels_of)
+        app.levels_of = lambda samples: [0.0] * int(len(samples) / app.SAMPLE_RATE / app.LEVEL_SECONDS)
 
         class FakeParakeet:
             def tokens(self, samples):
@@ -841,6 +843,39 @@ class IdleUnload(unittest.TestCase):
             yesterday = time.time() - app.DICTATION_WARM_SECONDS - 1
             os.utime(app.DICTATED_AT, (yesterday, yesterday))
             self.assertEqual(set(models.unload_idle(now=later, idle_seconds=300.0)), {"parakeet", "voxlingua"})
+
+    def test_parakeet_stays_ready_only_while_dictation_is_in_use_and_it_is_free(self):
+        import os
+        import tempfile
+
+        stays = []
+
+        class Parakeet:
+            def stay_ready(self):
+                stays.append(True)
+
+        locks = {"parakeet": threading.RLock()}
+        models = app.Models(loaders={"parakeet": Parakeet}, runtime="onnx", eager=False, locks=locks)
+        original = app.DICTATED_AT
+        self.addCleanup(setattr, app, "DICTATED_AT", original)
+        with tempfile.TemporaryDirectory() as folder:
+            app.DICTATED_AT = os.path.join(folder, ".dictated")
+            app.note_dictation()
+            models.stay_ready()
+            self.assertEqual((stays, models.loaded_names()), ([], set()))  # never loads it
+            _ = models.parakeet
+            used = dict(models._last_used)
+            models.stay_ready()
+            self.assertEqual((len(stays), models._last_used), (1, used))
+            with locks["parakeet"]:
+                other = threading.Thread(target=models.stay_ready)
+                other.start()
+                other.join(2.0)
+                self.assertFalse(other.is_alive())
+            self.assertEqual(len(stays), 1)
+            os.remove(app.DICTATED_AT)
+            models.stay_ready()
+            self.assertEqual(len(stays), 1)
 
     def test_active_slot_held_by_another_thread_is_not_unloaded(self):
         models, _loads, _refs, locks = self._fake_models(runtime="onnx")

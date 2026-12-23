@@ -1,0 +1,201 @@
+package com.ericedouard.life.shell
+
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.Badge
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
+import androidx.compose.material3.adaptive.navigation.BackNavigationBehavior
+import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
+import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItem
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.navigation3.runtime.NavEntry
+import androidx.navigation3.runtime.rememberDecoratedNavEntries
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.scene.SinglePaneSceneStrategy
+import androidx.navigation3.ui.NavDisplay
+import com.ericedouard.life.App
+import com.ericedouard.life.R
+import com.ericedouard.life.inbox.InboxRoute
+import com.ericedouard.life.messaging.MessagingRoute
+import com.ericedouard.life.thread.ThreadRoute
+import com.ericedouard.life.toasts.ToastHost
+import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.LifeTheme
+import com.ericedouard.life.ui.LocalOpenLink
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * The app on screen: its tabs (a bar, or a rail where the window is wide), the pages of the tab he is on, and the
+ * toasts, the one thing drawn over a page. `cameForward` runs each time the app comes to the front.
+ */
+@Composable
+fun Shell(app: App, cameForward: suspend () -> Unit) {
+    val pairing by app.store.pairing.status.collectAsStateWithLifecycle()
+    KeepUpToDate(app, pairing.life, cameForward)
+    LifeTheme(app.design, hasHaptics = { app.store.settings.phone.value.isHapticsOn != false }) {
+        val haptics = LocalHapticFeedback.current
+        val adaptive = NavigationSuiteScaffoldDefaults.navigationSuiteType(currentWindowAdaptiveInfoV2())
+        val isBar = adaptive == NavigationSuiteType.ShortNavigationBarCompact || adaptive == NavigationSuiteType.ShortNavigationBarMedium
+        // A rail stands beside the page and takes none of its height: only a bar makes room.
+        val makesRoom = isBar && (WindowInsets.isImeVisible || app.pages.top.page?.hidesTabs == true)
+        val type = if (pairing.life == null || makesRoom) NavigationSuiteType.None else adaptive
+        NavigationSuiteScaffold(
+            navigationItems = {
+                Tab.entries.forEach { tab ->
+                    val waiting = if (tab == Tab.Inbox) app.thread.page?.waiting?.size ?: 0 else 0
+                    NavigationSuiteItem(
+                        selected = app.pages.selected == tab,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            app.pages.tap(tab)
+                        },
+                        icon = { Icon(painterResource(tab.icon), contentDescription = null) },
+                        label = { Text(tab.name) },
+                        navigationSuiteType = type,
+                        badge = if (waiting == 0) null else {
+                            { Badge(Modifier.semantics { contentDescription = "$waiting waiting on you" }) { Text("$waiting") } }
+                        },
+                    )
+                }
+            },
+            navigationSuiteType = type,
+            containerColor = Brand.current.page,
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                CompositionLocalProvider(LocalOpenLink provides opener(app)) { Pages(app) }
+                // Under the top bar, so it never covers the way back.
+                ToastHost(
+                    app.toasts,
+                    Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 64.dp),
+                )
+            }
+        }
+        News(app)
+    }
+}
+
+private val Tab.icon
+    get() = when (this) {
+        Tab.Life -> R.drawable.ic_mark
+        Tab.Inbox -> R.drawable.ic_inbox
+        Tab.Messaging -> R.drawable.ic_chat
+    }
+
+/** The pages of the tab he is on, over Life's: back from another tab's root is Life. On a wide window a tab's root
+ * stays beside its page. Every tab keeps its pages' state (their scroll, a field's words) while another is shown. */
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
+@Composable
+private fun Pages(app: App) {
+    val entries = Tab.entries.associateWith { tab ->
+        val stack = app.pages.stack(tab).toList()
+        rememberDecoratedNavEntries(
+            remember(stack) {
+                stack.map { shown ->
+                    val pane = when {
+                        // Alone, the root takes the whole window.
+                        stack.size == 1 -> emptyMap()
+                        shown.page == null -> ListDetailSceneStrategy.listPane(tab)
+                        else -> ListDetailSceneStrategy.detailPane(tab)
+                    }
+                    NavEntry(shown, contentKey = shown.id, metadata = pane) { if (it.page != null) it.page.Content(app) else Root(app, tab) }
+                }
+            },
+            listOf(rememberSaveableStateHolderNavEntryDecorator()),
+        )
+    }
+    val selected = app.pages.selected
+    NavDisplay(
+        entries = if (selected == Tab.Life) entries.getValue(Tab.Life) else entries.getValue(Tab.Life) + entries.getValue(selected),
+        sceneStrategies = listOf(
+            rememberListDetailSceneStrategy(backNavigationBehavior = BackNavigationBehavior.PopLatest),
+            SinglePaneSceneStrategy(),
+        ),
+        onBack = app.pages::back,
+    )
+}
+
+@Composable
+private fun Root(app: App, tab: Tab) = when (tab) {
+    Tab.Life -> ThreadRoute(app)
+    Tab.Inbox -> InboxRoute(app)
+    Tab.Messaging -> MessagingRoute(app)
+}
+
+/** Life's own links open in the app; a web page, a mail or a call in the phone's app for it. */
+@Composable
+private fun opener(app: App): (String) -> Unit {
+    val context = LocalContext.current
+    return remember(app, context) {
+        { link ->
+            if (!app.openFromWords(link)) {
+                try {
+                    context.startActivity(Intent(if (link.startsWith("tel:", true)) Intent.ACTION_DIAL else Intent.ACTION_VIEW, link.toUri()))
+                } catch (_: ActivityNotFoundException) {
+                    app.toasts.say("No app on this phone opens that link.")
+                }
+            }
+        }
+    }
+}
+
+/** The thread read again while the app is in front: every 30 seconds, sooner after a read that failed, and at once when
+ * the thread is uncovered, so an answer read behind a page counts as told now that he sees it. */
+@Composable
+private fun KeepUpToDate(app: App, life: String?, cameForward: suspend () -> Unit) {
+    val owner = LocalLifecycleOwner.current
+    val came by rememberUpdatedState(cameForward)
+    LaunchedEffect(owner, life) {
+        owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            launch { came() }
+            // An answer that ended changed its card.
+            launch { app.store.answers.settled.collect { app.thread.refresh() } }
+            app.readLook()
+        }
+    }
+    LaunchedEffect(owner, life, app.pages.isThreadOnTop) {
+        owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var failures = 0
+            while (true) {
+                failures = if (app.thread.refresh()) 0 else failures + 1
+                delay(nextReadMillis(failures))
+            }
+        }
+    }
+}
+
+/** 1, 2, 4, 8, 16 seconds after the failures in a row, then every 30, as after a read that worked. */
+internal fun nextReadMillis(failures: Int): Long = if (failures in 1..5) 1_000L shl (failures - 1) else 30_000L
