@@ -47,7 +47,7 @@ import { readBackup } from "../backups/backup";
 import { latestBridgeChecks } from "../bridges/bridge-check";
 import { connectorOrigin } from "../connector/connector-http";
 import { readPairedApps } from "../connector/oauth-store";
-import { readWatcherHealth } from "../health/watcher-health";
+import { isWatcherPolling, readWatcherHealth } from "../health/watcher-health";
 import { readInboxRequestsForOwner } from "../inbox/inbox";
 import {
   integrationsNow,
@@ -280,11 +280,16 @@ function readNights(tick: ReturnType<typeof scheduleAt>) {
 async function readJobs() {
   const now = clock();
   const tick = scheduleAt(now);
+  const health = readWatcherHealth();
   return {
+    // Its last read of the voice server worked: a stopped one breaks the open poll at once.
+    isVoiceRead:
+      health?.consecutiveErrors === 0 &&
+      isWatcherPolling(health, now.getTime()),
     nights: readNights(tick),
     phone: await readPhoneStatus(),
     watcher: watcherOf(
-      watcherStateOf(readWatcherHealth(), listening(), now.getTime()).state,
+      watcherStateOf(health, listening(), now.getTime()).state,
       holder("watch") !== null
     ),
   };
@@ -556,7 +561,7 @@ export function createOverview(
         }),
         ...(imports && { imports }),
         ...(integrations && { integrations }),
-        isVoiceRead: jobs?.watcher === "ok",
+        isVoiceRead: jobs?.isVoiceRead === true,
         host,
         now,
         ...(today?.screen && {

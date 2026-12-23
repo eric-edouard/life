@@ -373,6 +373,15 @@ test("the pendant: speech by its time, stopped speech to text, no contact, no ph
     "Slow to answer",
     null,
   ]);
+  expect(pendant(voice, "broken", true).facts[0]?.value).toBe("2 h 14 min");
+  // What Life knows is wrong is said first.
+  expect(
+    pendant(
+      { ...voice, state: "broken", why: PHONE_SILENT_WHY },
+      "broken",
+      true
+    ).line
+  ).toBe("No contact");
   // The phone is blamed only when it is the cause.
   expect(
     [PHONE_SILENT_WHY, "Can't read what the pendant heard."].map((why) => {
