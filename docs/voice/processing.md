@@ -559,7 +559,9 @@ the Mac and on the 5-minute tick, one bounded pass per source (`page-processing.
    compare-and-set: a fragment the cutter withdraws, or a late page, moves it back meanwhile, and those pages are cut
    again (without the range).
 4. **Progress.** Heard-through is the labeled audio less 3 s (the record being written when the phone drained), or
-   all of it once every page is labeled and nothing came for 10 minutes; sent-through is where the first kept second
+   all of it and up to 5 minutes of silence after it (so the last conversation closes) once every page is labeled and nothing
+   came for 10 minutes: whatever the source, for an Omi put away or a computer between calls sends nothing more. Audio that
+   comes later still extends that conversation. Sent-through is where the first kept second
    not cut starts. The cutter closes blocks on them as on the iPhone's. `GET /sources/{id}/ingest` says where the labels
    reach (`labeledUntil`).
 

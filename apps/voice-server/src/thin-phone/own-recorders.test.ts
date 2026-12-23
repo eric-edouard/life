@@ -2,6 +2,7 @@
 // costs the other a word.
 import { expect, test } from "bun:test";
 
+import { clock } from "@life/server/src/core/clock";
 import { sha256Hex } from "@life/server/src/core/hash";
 import {
   conversationJobs,
@@ -51,7 +52,7 @@ const RECORDS = recording(0).length / RECORD;
 
 function world() {
   const { at, audio, pages } = bench.setup();
-  async function copy(
+  async function upload(
     source: string,
     bytes: Uint8Array,
     first = 0,
@@ -69,6 +70,14 @@ function world() {
     expect(
       await storePages(db, audio as AudioStore, source, first, metadata, part)
     ).toHaveProperty("highestPage");
+  }
+  async function copy(
+    source: string,
+    bytes: Uint8Array,
+    first = 0,
+    last = RECORDS
+  ) {
+    await upload(source, bytes, first, last);
     // Ten quiet minutes: all of it is cut, sent and heard.
     for (let i = 0; i < 3; i += 1) {
       at.clock += 11 * 60_000;
@@ -87,7 +96,7 @@ function world() {
     }
     groupSource(db, source);
   }
-  return { copy };
+  return { at, copy, pages, upload };
 }
 const jobsOf = (source: string) =>
   db
@@ -166,8 +175,66 @@ test.each([
     await copy(SHARED, recording(0), 0, 60);
     await copy(ONE, recording(0), from);
     expect(heardSeconds(ONE)).toBe(rest);
+    // The source the app no longer sends to closes too.
+    expect(live().map((c) => [c.sourceId, c.closedAt !== null])).toEqual(
+      expect.arrayContaining([
+        [SHARED, true],
+        [ONE, true],
+      ])
+    );
   }
 );
+
+test.each([ONE, SHARED, "android-limitless"])(
+  "%s goes silent for good: ten minutes later its last conversation closes by itself",
+  async (source) => {
+    const { at, pages, upload } = world();
+    await upload(source, recording(0));
+    at.clock += 60_000;
+    await pages.run();
+    expect(live().map((c) => c.closedAt)).toEqual([null]);
+    at.clock += 10 * 60_000;
+    await pages.run();
+    expect(live().map((c) => c.closedAt !== null)).toEqual([true]);
+  }
+);
+
+test("an Omi out of range past the ten minutes, then back: the conversation it left opens again, grows and closes, each second heard and paid for once", async () => {
+  const { at, copy, pages, upload } = world();
+  await copy(ONE, recording(0), 0, 60);
+  const [left] = live();
+  expect(left?.closedAt).not.toBeNull();
+  const before = jobsOf(ONE);
+
+  // A page is received by the real clock: it is back now, not half an hour ago.
+  at.clock = clock().getTime();
+  await upload(ONE, recording(0), 60);
+  await pages.run();
+  expect(live().map((c) => [c.id, c.closedAt])).toEqual([
+    [left?.id ?? "", null],
+  ]);
+  expect(live()[0]?.captureEndedAt.getTime()).toBeGreaterThan(
+    left?.captureEndedAt.getTime() ?? Number.POSITIVE_INFINITY
+  );
+
+  // The same pages sent again, as after an answer that was lost.
+  await copy(ONE, recording(0), 60);
+  expect(live().map((c) => [c.id, c.closedAt !== null])).toEqual([
+    [left?.id ?? "", true],
+  ]);
+  const jobs = jobsOf(ONE);
+  // What was transcribed before it left is not bought again.
+  expect(jobs.slice(0, before.length)).toEqual(before);
+  const heard = jobs
+    .flatMap((j) => j.map?.segments ?? [])
+    .sort(([a], [b]) => a - b);
+  for (const [i, [start]] of heard.slice(1).entries()) {
+    expect(start).toBeGreaterThanOrEqual(heard[i]?.[1] ?? 0);
+  }
+  const seconds = heardSeconds(ONE);
+  bench.reset();
+  expect(seconds).toBe(await alone(recording(0)));
+});
 
 test("an iPhone's Omi and an Android phone's never cover each other, whichever is heard first", async () => {
   const whole = await alone(recording(0));

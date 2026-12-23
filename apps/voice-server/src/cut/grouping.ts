@@ -198,10 +198,14 @@ function idHead(sourceId?: string) {
   return `${digest.slice(0, 8)}-${digest.slice(8, 12)}-8002`;
 }
 
-const ANCHOR_ID =
-  /^(?:00000000-0000-800[01]|[0-9a-f]{8}-[0-9a-f]{4}-8002)-8000-([0-9a-f]{12})$/;
+const ANCHOR_ID = /^00000000-0000-8000-8000-([0-9a-f]{12})$/;
+const COMPUTER_ANCHOR_ID = /^00000000-0000-8001-8000-([0-9a-f]{12})$/;
+const ANDROID_OMI_ANCHOR_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-8002-8000-([0-9a-f]{12})$/;
 export function anchorOf(id: string) {
-  const hex = ANCHOR_ID.exec(id)?.[1];
+  const hex = (ANCHOR_ID.exec(id) ??
+    COMPUTER_ANCHOR_ID.exec(id) ??
+    ANDROID_OMI_ANCHOR_ID.exec(id))?.[1];
   return hex === undefined ? null : Number.parseInt(hex, 16);
 }
 
