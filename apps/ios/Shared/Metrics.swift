@@ -15,6 +15,8 @@ public enum Metrics {
     public static let chip: CGFloat = 32
     /// A round glass filter over the chat list.
     public static let filter: CGFloat = 40
+    /// An app's mark in it.
+    public static let filterMark: CGFloat = 22
     /// A row of a list (a grouped inset card): the asks, the matters, the people.
     public static let listRow: CGFloat = 60
     /// A round icon disc leading a thread row; a reaction's corner mark; a still pie (small, and in a line); a colour swatch.

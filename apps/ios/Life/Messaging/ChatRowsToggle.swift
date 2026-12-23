@@ -20,7 +20,7 @@ struct ChatRowsToggle: View {
             .background(alignment: rows == .person ? .leading : .trailing) {
                 Circle().fill(Palette.tint).padding(Metrics.Spacing.optical).frame(width: Metrics.filter)
             }
-            .glassEffect(.bar.interactive(), in: .capsule)
+            .glassEffect(.regular.interactive(), in: .capsule)
             .frame(minHeight: Metrics.tapTarget)
             .contentShape(.rect)
         }
@@ -31,7 +31,7 @@ struct ChatRowsToggle: View {
     }
 
     private func mark(_ icon: String, isOn: Bool) -> some View {
-        LifeIcon(icon, size: 16)
+        LifeIcon(icon, size: 20)
             .foregroundStyle(!isEnabled ? Palette.faint : isOn ? Palette.fg : Palette.muted)
             .frame(width: Metrics.filter, height: Metrics.filter)
     }

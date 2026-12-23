@@ -32,7 +32,7 @@ struct PlatformFilterBar: View {
                         ForEach(networks, id: \.network) { item in
                             let name = NetworkName.name(item.network)
                             chip(item.network, isOn: selection.contains(item.network)) {
-                                NetworkMark(network: item.network, size: Metrics.Spacing.l)
+                                NetworkMark(network: item.network, size: Metrics.filterMark)
                             } tap: {
                                 if selection.contains(item.network) {
                                     selection.remove(item.network)
@@ -46,7 +46,7 @@ struct PlatformFilterBar: View {
                                 Button("Only \(name)") { selection = [item.network] }
                             } preview: {
                                 // The pressed pill alone, never the whole row.
-                                NetworkMark(network: item.network, size: Metrics.Spacing.l)
+                                NetworkMark(network: item.network, size: Metrics.filterMark)
                                     .frame(width: Metrics.filter, height: Metrics.filter)
                                     .background(Palette.tint).background(Palette.bg)
                             }
@@ -85,7 +85,7 @@ struct PlatformFilterBar: View {
             label()
                 .foregroundStyle(isOn ? Palette.on : Palette.fg)
                 .frame(width: Metrics.filter, height: Metrics.filter)
-                .glassEffect(isOn ? .regular.tint(Palette.fg).interactive() : .bar.interactive(), in: .circle)
+                .glassEffect(isOn ? .regular.tint(Palette.fg).interactive() : .regular.interactive(), in: .circle)
                 .frame(minHeight: Metrics.tapTarget)
                 .contentShape(.rect)
         }
