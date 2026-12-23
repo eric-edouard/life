@@ -39,3 +39,6 @@ Follows: 2026-12-23-floorplan-maps.md
 - [ ] 7. Landed on main, published, checked live; README names the three maps; weekly refresh covers the third
 
 ## Log
+
+**Owner, 23 Dec, second message:** judge loops again, "with a real emphasis on user experience": the diagrams should look "beautifully, disgustingly good". "Differentiate the different cards of each part of the diagram to give certain weight or importance to each." "Striking from a visual perspective, right now it still feels like a very technical thing, mostly because there is no visual hierarchy." "Apply to all of the maps."
+Answer: three weights (main, normal, minor), an icon per box, a colour per area, a thick main path. Pictures judged by a fresh reviewer.

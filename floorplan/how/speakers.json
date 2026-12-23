@@ -4,7 +4,7 @@
   "summary": "How Life separates the voices in a recording, recognizes known people, and asks the owner about the rest.",
   "details": "Transcripts show names instead of “speaker 1”, and a name given once is used in older and later recordings too.\n\nA voice sounds different in another room, on a phone or in a short sentence, and a wrong name is worse than none. So a name needs two things: enough likeness, and a clear lead over the next person. Everything else stays unnamed or becomes a question for the owner.\n\nOnly the owner's answers teach a voice. An automatic match never does, so one mistake cannot strengthen itself.\n\nRecognition is on by default and runs on the computer. Voice measurements are never sent to a cloud service. On a Mac it needs Apple silicon and macOS 14. The AI guesses are a separate setting, off by default.",
   "product": [
-    "capture.conversations"
+    "capture.speakers"
   ],
   "technical": [
     "voice.speakers",

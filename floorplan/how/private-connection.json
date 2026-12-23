@@ -151,9 +151,9 @@
     },
     {
       "id": "https-path",
-      "label": "HTTPS without the link",
+      "label": "Without the private link",
       "runs": "phone",
-      "summary": "Android, and iPhones paired before the link existed, reach the host at an HTTPS address instead.",
+      "summary": "Android, and iPhones paired before the link existed, reach the computer at a web address instead.",
       "details": "An older iPhone pairing holds no computer key, so its requests go to the address it was paired with. Scanning a new QR code moves the phone to the private link and replaces the old pairing.\n\nAndroid has no iroh yet. It works with an HTTPS address, such as a Tailscale name or the computer’s web address. If the QR code names only an address that needs the link, the app refuses it and says why. The web address itself needs an iPhone to be created.",
       "code": [
         "apps/android/app/src/main/kotlin/com/ericedouard/life/Pairing.kt",

@@ -4,8 +4,8 @@
   "summary": "How sound recorded by the pendant becomes a stored conversation with words, times and speakers.",
   "details": "The owner wears a pendant and later finds each conversation as text, with who spoke and the sound to play again.\n\nThree problems shape the design. The pendant erases what the phone confirms, so the phone confirms only what it has stored. Most recorded time is not speech, so the phone selects speech before anything is transcribed. No local model here covers every language, so the owner chooses between three modes: everything on the computer, only other languages in the cloud, or everything in the cloud.\n\nThe default is on the computer. That needs a Mac with Apple silicon, macOS 14 and 16 GB of memory, or a Windows PC with a local speech model installed. A failure of the local models never sends sound to the cloud.\n\nNo later step rewrites the words. A misheard word stays in the transcript, and the AI that extracts facts is told that transcripts contain such errors.",
   "product": [
-    "capture.pendant",
-    "capture.conversations"
+    "capture.transcription",
+    "capture.pendant"
   ],
   "technical": [
     "phone.recording.pendant",

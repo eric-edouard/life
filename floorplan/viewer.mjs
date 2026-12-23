@@ -86,10 +86,11 @@ const howChanges = () => {
   const names = Object.fromEntries(Object.values(PLACES).map((place) => [place.kind, place.label]));
   const place = "(i.n.parent ? PLACE[i.kind] : 'How it works')";
   return [
+    ["const ext = item.startsWith('n:') && nodes.get(item.slice(2)).kind === 'external';", "const ext = false;"],
     ["const FOOT_H =", `const PLACE = ${JSON.stringify(names)};\nconst FOOT_H =`],
-    ["sources: [e.a], targets: [e.b] })),", "sources: [e.a], targets: [e.b], labels: [{ text: e.links[0].label, width: textW(e.links[0].label, 12) + 14, height: 18 }] })),"],
+    ["sources: [e.a], targets: [e.b] })),", "sources: [e.a], targets: [e.b], labels: [{ id: 'l' + e.id, text: e.links[0].labels?.[0] || ' ', width: textW(e.links[0].labels?.[0] || ' ', 12) + 14, height: 18 }] })),"],
     ["    const g = el('g', { class: `edge k-${e.k}`, style: `color:var(--k-${e.k})` }, gEdges);", `${labels}    const g = el('g', { class: \`edge k-\${e.k}\`, style: \`color:var(--k-\${e.k})\` }, gEdges);`],
-    ["'elk.layered.spacing.nodeNodeBetweenLayers': '130'", "'elk.edgeLabels.inline': 'true', 'elk.layered.wrapping.strategy': 'MULTI_EDGE', 'elk.layered.wrapping.additionalEdgeSpacing': '24', 'elk.aspectRatio': '1.7', 'elk.layered.spacing.nodeNodeBetweenLayers': '36'"],
+    ["'elk.layered.spacing.nodeNodeBetweenLayers': '130'", "'elk.layered.cycleBreaking.strategy': 'MODEL_ORDER', 'elk.layered.wrapping.strategy': 'MULTI_EDGE', 'elk.layered.wrapping.additionalEdgeSpacing': '24', 'elk.aspectRatio': '2.1', 'elk.layered.spacing.nodeNodeBetweenLayers': '36'"],
     ["if (i.type === 'node' && i.n.kind !== 'external') { const sub", "if (i.type === 'node' && i.n.parent) size = PLACE[i.n.kind];\n  else if (i.type === 'node') { const sub"],
     ["i.type === 'node' ? i.kind.charAt(0).toUpperCase() + i.kind.slice(1)", `i.type === 'node' ? ${place}`],
     ["const kind = i.type === 'node' ? i.kind : i.type === 'symbol' ? i.symKind : i.type === 'route' ? 'Endpoint'", `const kind = i.type === 'node' ? ${place} : i.type === 'symbol' ? i.symKind : i.type === 'route' ? 'Endpoint'`],

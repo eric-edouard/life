@@ -377,7 +377,7 @@
       "id": "ask.answers",
       "label": "Visual answers",
       "kind": "feature",
-      "summary": "Shows tables, timelines, places, recordings and small interactive pictures inside an answer.",
+      "summary": "Shows tables, timelines, places, photos and small interactive pictures inside an answer.",
       "parent": "ask",
       "details": "A picture runs on the iPhone without any network access.",
       "paths": [
@@ -689,7 +689,7 @@
         "apps/server/src/sources/matrix/matrix-send*.ts",
         "apps/server/src/sources/imessage/imessage-app*.ts"
       ],
-      "details": "Undo deletes a sent message for everyone while its network allows it. This is not possible for iMessage or mail."
+      "details": "Undo deletes a sent message for everyone while its network allows it. For iMessage it needs a Mac where Life tested it, within two minutes. Mail cannot be undone."
     },
     {
       "id": "decisions.interruptions",
