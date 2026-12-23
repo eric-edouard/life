@@ -38,7 +38,7 @@ The stages below describe how the host builds memory over time.
 
 - **Sources** (`apps/server/src/sources/`; each reader exports its descriptor, and `apps/server/src/memory/units/sources.ts` lists them in cut order) return records (`SourceEvent`) with stable ids, so reading
   twice never duplicates anything. Each reader uses the original app, a local archive, an import or the Voice API.
-- **Units** (cut in `apps/server/src/memory/units/build-units.ts` only, read through `gather.ts`): a conversation-day, a chat-day, a mail thread-day, a
+- **Units** (cut in `apps/server/src/memory/units/build-units.ts`, a voice conversation's in `voice-units.ts`, read through `gather.ts`): a conversation-day, a chat-day, a mail thread-day, a
   note-day, a repo-day. Code drops obvious noise (one-time codes, newsletters, Life's own output, mail from no one he
   knows) before any model sees it.
 - **Episodes** (`episodes.ts`): one deep model call per day reads the day from every channel in time order, with where
@@ -307,7 +307,7 @@ The repo around it is a Bun workspace:
 | `plan/` | Dated implementation plans, decisions and verification results retained with the code |
 | `openspec/` | Product journeys with source and test references |
 | `docs/` | The docs this table sits in: plans, handoffs, designs, how-tos |
-| `licenses/` | The licence of vendored code; a font keeps its own beside it |
+| `licenses/` | The licence of vendored code; a font's is kept in its app or folder |
 | `derived/` | Generated, gitignored: a checkout's state |
 | root | `package.json` (the workspace and its version catalog), `bun.lock`, `tsconfig.json`, `oxlint.config.ts` and `oxfmt.config.ts` (`bun lint` and `bun fmt`), `.fallowrc.json` (the zones), `sgconfig.yml` (Swift AST rules), `bunfig.toml` (a hoisted install, for Codex's binary), `skills-lock.json` (the skills CLI's lock of the skills in `.claude/skills`), `.work-on-code.json`, `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `README.md`, `SECURITY.md`, `LICENSE`, `NOTICE` |
 | root dotfiles | `.agents` (project plugin catalog), `.claude` (rules, skills, agents and plugin settings), `.codex` (project plugin settings), `.githooks` (outgoing content and main admission), `.github` (release and synthetic workflows), `.env.example`, `.git-blame-ignore-revs` (the formatting commit `git blame` skips), `.gitattributes`, `.gitignore`, `.swift-format` (the Swift formatter's one config), `.swiftlint.yml` (semantic Swift lint), `.periphery.yml` (build-backed Swift unused-code scan) |

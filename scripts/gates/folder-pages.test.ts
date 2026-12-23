@@ -180,7 +180,7 @@ const deadPointersOf = (file: string, text: string): string[] => {
         target === file
           ? html
           : Bun.markdown.html(readFileSync(target, "utf8"));
-      return anchorsIn(page).includes(section)
+      return anchorsIn(page).includes(decodeURIComponent(section))
         ? []
         : [`no section ${target}#${section}`];
     }),
