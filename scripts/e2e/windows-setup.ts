@@ -600,7 +600,9 @@ try {
   await openClosingStep(tab, '[data-web="open"], [data-open-step="address"]');
   await heading(tab, "Your Life’s web address");
   await settle(tab, "10-address");
-  await answer(tab, /^(?:Continue|Done)$/u);
+  // Its random name is kept and asked for; it comes by itself once a real phone confirms this PC, which none does here.
+  await answer(tab, "Continue");
+  await answer(tab, "Done");
   await heading(tab, closingHeading);
 
   // 6e. Teach Life your voice, as the tray opens it. Languages were skipped: it says what comes first, and he can leave.
