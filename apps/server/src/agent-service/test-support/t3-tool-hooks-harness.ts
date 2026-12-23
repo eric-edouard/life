@@ -524,7 +524,9 @@ export function createT3ToolHooksHarness() {
         `model = "gpt-5.5"\nmodel_provider = "fake"\n${hisTables}\n[model_providers.fake]\nname = "fake"\nbase_url = "${modelsUrl}/v1"\nenv_key = "FAKE_KEY"\nwire_api = "responses"\n${
           // Subagents, as a real model's home offers them (the fake model's has no catalog entry to turn them on), and
           // Codex's own ask of its user, off by default outside Plan mode: on here so the guard is what stops it.
-          his ? "" : "[features]\nmulti_agent_v2 = true\ndefault_mode_request_user_input = true\n"
+          his
+            ? ""
+            : "[features]\nmulti_agent_v2 = true\ndefault_mode_request_user_input = true\n"
         }`
       );
       return {

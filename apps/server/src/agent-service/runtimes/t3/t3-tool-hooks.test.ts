@@ -393,13 +393,11 @@ test.skipIf(!(BUILT && programOf.pi))(
       { read: SCENARIOS.pi.read ?? { input: {}, name: "read" } },
       { name: "ask", toolHooks: [] }
     );
-    const tools = heard.flatMap(
-      (h) => h.body.match(/"name":"[^"]+"/gu) ?? []
-    );
+    const tools = heard.flatMap((h) => h.body.match(/"name":"[^"]+"/gu) ?? []);
     expect(tools.length).toBeGreaterThan(0);
-    expect(tools.filter((t) => /"ask|_ask[_"]|question|user_input/iu.test(t))).toEqual(
-      []
-    );
+    expect(
+      tools.filter((t) => /"ask|_ask[_"]|question|user_input/iu.test(t))
+    ).toEqual([]);
   },
   900_000
 );
