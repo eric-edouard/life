@@ -407,12 +407,15 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
     public let deleted: [Deleted]
     public let matchedEntryId: Int?
     public let promptSuggestion: PromptSuggestion?
+    /// The entries whose question he can still tap, in every page he holds; none on an older page's read.
+    public let openQuestions: Set<Int>?
     /// Life's join gap for a spoken ask (`ASK_JOIN_GAP_MS`): more of his speech within it joins the same ask.
     public let askJoinGapMs: Int?
     private let byRef: [String: RequestThreadItem]
 
     private enum CodingKeys: String, CodingKey {
-        case items, earlier, nextEntries, version, opening, matchedEntryId, deleted, promptSuggestion, askJoinGapMs
+        case items, earlier, nextEntries, version, opening, matchedEntryId, deleted, promptSuggestion,
+            openQuestions, askJoinGapMs
     }
     private enum OpeningKeys: String, CodingKey { case cards = "asks" }
     private struct Kind: Decodable { let kind: String }
@@ -426,6 +429,7 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
         deleted = try c.decodeIfPresent([Deleted].self, forKey: .deleted) ?? []
         matchedEntryId = try c.decodeIfPresent(Int.self, forKey: .matchedEntryId)
         promptSuggestion = try c.decodeIfPresent(PromptSuggestion.self, forKey: .promptSuggestion)
+        openQuestions = try c.decodeIfPresent(Set<Int>.self, forKey: .openQuestions)
         askJoinGapMs = try c.decodeIfPresent(Int.self, forKey: .askJoinGapMs)
         var cards: [RequestThreadItem] = []
         var entries: [ThreadWireEntry] = []

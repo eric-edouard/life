@@ -220,6 +220,17 @@ class SettingsModel(
         return save
     }
 
+    /** One still open is never replaced under his finger: a later one goes unasked, and nothing of it is sent. */
+    private fun show(asked: SettingQuestion) {
+        if (question == null) question = asked
+    }
+
+    /** A question in a page's own words, about what `asked` shows; his yes runs `yes`, under that pairing alone. */
+    fun ask(asked: SettingsView, title: String, message: String, action: String, isDestructive: Boolean, yes: (LifeAPI) -> Unit) {
+        val api = current()?.takeIf { it.pairingId == asked.readFrom } ?: return
+        show(SettingQuestion(title, message, action, isDestructive) { if (holds(api)) yes(api) })
+    }
+
     /** His answer to `question`: only a yes sends anything. */
     fun answer(isYes: Boolean) {
         val asked = question ?: return
@@ -293,9 +304,7 @@ class SettingsModel(
             Setting.Destructive.TurnOff -> Triple("Turn off ${setting.label}?", effect, "Turn off")
             null -> Triple("Are you sure?", effect, shown)
         }
-        question = SettingQuestion(title, message, action, isDestructive = change != null) {
-            if (holds(api)) write(true)
-        }
+        show(SettingQuestion(title, message, action, isDestructive = change != null) { if (holds(api)) write(true) })
     }
 
     companion object {

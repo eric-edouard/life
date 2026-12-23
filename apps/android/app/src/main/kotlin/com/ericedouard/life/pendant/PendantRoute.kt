@@ -107,13 +107,13 @@ private fun pendantReading(app: App, now: Long): PendantReading {
     return PendantReading.of(status, hasPendant = chosen != null, isSyncOn, LocalSyncSwitch.current.access, settings, now)
 }
 
-/** The pendant's line on Settings' home. */
+/** The pendant's line on Settings' home, and its icon over the tabs. */
 @Composable
-internal fun pendantOnHome(app: App): PendantReading.OnHome {
+internal fun pendantInShort(app: App): PendantReading.InShort {
     val status by app.store.pendant.status.collectAsStateWithLifecycle()
     val isSyncOn by app.store.pendant.syncOn.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    return pendantReading(app, tickingNow()).onHome(status.uploadError, isSyncOn) { moment(context, it) }
+    return pendantReading(app, tickingNow()).inShort(status.uploadError, isSyncOn) { moment(context, it) }
 }
 
 private const val BEGINS_MILLIS = 1_500L

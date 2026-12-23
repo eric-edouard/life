@@ -411,3 +411,28 @@ describe("visual block", () => {
     ]);
   });
 });
+
+test("a question asks, settles older ones, or both; never neither", () => {
+  const isValid = (body: unknown) =>
+    !("error" in parseBlock({ json: JSON.stringify(body), kind: "question" }));
+  const answers = ["Train", "Car"];
+  const settles = [{ entry: 812, how: "You bought the ticket" }];
+  for (const ok of [
+    { answers },
+    { settles },
+    { settles: [{ entry: 812 }] },
+    { answers, recommended: "Car", settles },
+  ]) {
+    expect(isValid(ok)).toBe(true);
+  }
+  for (const bad of [
+    {},
+    { recommended: "Car" },
+    { recommended: "Car", settles },
+    { settles: [] },
+    { settles: [812] },
+    { settles: [{ entry: 812, why: "x" }] },
+  ]) {
+    expect(isValid(bad)).toBe(false);
+  }
+});

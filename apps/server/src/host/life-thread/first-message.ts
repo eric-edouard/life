@@ -59,6 +59,7 @@ import {
 import { when } from "../../memory/time/zone-time";
 import type { MatterNow } from "../../records/matter-event";
 import { activeWaitsOfMatter } from "../../records/matter-event";
+import { BLOCKS } from "../../wire/answer-blocks";
 import { isGoneOf } from "./life-thread";
 
 // Life's first message (docs/glossary.md): the one short message Life may say first when he opens the app, or nothing.
@@ -66,7 +67,7 @@ import { isGoneOf } from "./life-thread";
 // `FIRST_MESSAGE_STATE` and becomes a thread entry only when his phone reports the app opened
 // (`agent-service/main-session/first-message-on-open.ts`), if every record it names still reads the same.
 
-export const FIRST_MESSAGE_PROMPT = "life-first-message.v2";
+export const FIRST_MESSAGE_PROMPT = "life-first-message.v3";
 
 /** The most records one message may name (the owner, 22 Dec 2026: "the one to three things that matter now"). */
 const MOST_REFS = 3;
@@ -95,12 +96,23 @@ export type Prepared = z.infer<typeof Prepared>;
 const Reply = z
   .object({
     message: z.string().trim().min(1).nullable(),
+    /** Answers he may tap to the message's one question (the `question` block's, checked whole by `BLOCKS`). */
+    question: z
+      .object({
+        answers: z.array(z.string()),
+        recommended: z.string().nullish(),
+      })
+      .strict()
+      .nullish(),
     until: z
       .string()
       .regex(/^([01]\d|2[0-3]):[0-5]\d$/u)
       .nullable(),
   })
   .strict();
+
+/** What code puts between a first message's words and its question: the model never writes a block itself. */
+const QUESTION_FENCE = "\n\n```life:question\n";
 
 /** What Life prepared to say first, none when nothing is (or it can't be read: the next pass writes it again). */
 export function readPreparedFirstMessage(): Prepared | undefined {
@@ -312,7 +324,7 @@ const readThread = (now: Date) => {
           reactions: Reactions.parse(JSON.parse(e.reactions))
             .filter((r) => r.by === "owner")
             .map((r) => r.with),
-          said: e.said,
+          said: e.said.split(QUESTION_FENCE, 1).join(""),
         })),
     };
   }, undefined);
@@ -324,7 +336,7 @@ export function firstMessageOf(
   reply: unknown,
   shown: ReadonlyMap<string, string>
 ) {
-  const { message, until } = Reply.parse(reply);
+  const { message, question, until } = Reply.parse(reply);
   if (message === null) {
     return { message, refs: {}, until };
   }
@@ -337,10 +349,18 @@ export function firstMessageOf(
     throw new Error(`a first message names records it was not shown`);
   }
   if (message.includes("```")) {
-    throw new Error("a first message has no blocks");
+    throw new Error("a first message writes no block itself");
   }
+  const tappable =
+    question &&
+    BLOCKS.question.body.parse({
+      answers: question.answers,
+      recommended: question.recommended ?? undefined,
+    });
   return {
-    message,
+    message: tappable
+      ? `${message}${QUESTION_FENCE}${JSON.stringify(tappable)}\n\`\`\``
+      : message,
     refs: Object.fromEntries(refs.map((r) => [r, shown.get(r) ?? ""])),
     until,
   };
