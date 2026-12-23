@@ -10,21 +10,21 @@ import org.junit.Test
 class PhoneAndComputerPictures : Pictures() {
     @Test fun phone() = at("settings-phone", "Settings, Phone", "The appearance with its picture, then haptics.", "phone", Light, Dark, Wide) { see("Appearance") }
 
-    @Test fun phoneMore() = at("settings-phone-more", "Settings, Phone, More", "Text, permissions and the rest.", "phone") {
-        tap("More")
+    @Test fun phoneMore() = at("settings-phone-more", "Settings, Text and messaging", "Text, permissions and the rest.", "phone") {
+        tap("Text and messaging")
         see("Permissions")
     }
 
     @Test fun permissions() = at("settings-permissions", "Settings, Permissions", "What Android lets Life use, each with its way to allow it.", "permissions") { see("Nearby devices") }
 
     @Test fun textAndSpacing() = at("settings-text", "Settings, Text size and spacing", "A live example, then each kind of text.", "phone", Light, Dark, LargeText) {
-        tap("More")
+        tap("Text and messaging")
         tap("Text size and spacing")
         see("Greeting")
     }
 
     @Test fun textPart() = at("settings-text-answers", "Settings, Text size and spacing, Answers", "One kind of text: its size, weight and spacing.", "phone") {
-        tap("More")
+        tap("Text and messaging")
         tap("Text size and spacing")
         tap("Answers")
         see("Weight")
@@ -69,7 +69,7 @@ class PhoneAndComputerPictures : Pictures() {
     )
 
     @Test fun setup() = at("settings-setup", "Settings, Computer setup", "The steps left at the computer.", "computer") {
-        tap("More")
+        tap("Connection and setup")
         tap("Computer setup")
         see("These steps finish")
     }

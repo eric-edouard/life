@@ -94,11 +94,6 @@ struct NamedPlaceRest: View {
     }
 }
 
-extension EnvironmentValues {
-    /// A tile alone on its row: its picture beside its words.
-    @Entry var isPlaceTileWide = false
-}
-
 /// Tiles two across, the last one alone as wide as both; one across at accessibility sizes. A tile that draws nothing
 /// leaves no hole.
 struct PlaceTileGrid<Tiles: View>: View {
@@ -119,7 +114,6 @@ struct PlaceTileGrid<Tiles: View>: View {
                             ForEach(row) { tile in tile }
                         }
                         .fixedSize(horizontal: false, vertical: true)
-                        .environment(\.isPlaceTileWide, across == 2 && row.count == 1)
                     }
                 }
             }
@@ -137,30 +131,22 @@ struct PlaceTile<Picture: View>: View {
     var act: (() -> Void)?
     /// `PlacePicture`, or product marks: fitted to 140 by 80, never read aloud.
     @ViewBuilder let picture: Picture
-    @Environment(\.isPlaceTileWide) private var isWide
+    @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
-        let layout =
-            isWide
-            ? AnyLayout(HStackLayout(spacing: Metrics.Spacing.l))
-            : AnyLayout(VStackLayout(alignment: .leading, spacing: Metrics.Spacing.m))
         let button = Button {
             act?()
         } label: {
-            layout {
-                picture.frame(width: isWide ? Metrics.Settings.placePictureWide : nil)
+            PlaceTileLayout(isStacked: size.isAccessibilitySize) {
+                picture.frame(maxWidth: .infinity)
                     .frame(height: Metrics.Settings.tilePicture)
-                    .frame(maxWidth: isWide ? nil : .infinity)
                     .opacity(isOn == false ? 0.45 : 1)
                     .motion(Motion.standard, value: isOn)
                     .accessibilityHidden(true)
-                if !isWide { Spacer(minLength: Metrics.Spacing.zero) }
                 foot
             }
             .padding(Metrics.Spacing.l)
-            .frame(
-                maxWidth: .infinity, minHeight: isWide ? nil : Metrics.Settings.placeTile, maxHeight: .infinity
-            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Palette.tile, in: .rect(cornerRadius: Metrics.Settings.tileRadius))
             .contentShape(.rect)
         }
@@ -194,6 +180,47 @@ struct PlaceTile<Picture: View>: View {
         }
         .multilineTextAlignment(.leading)
         .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// A tile's picture over its words, these at its foot; beside them once the tile is as wide as a phone's column, which
+/// half of the Duo's never is.
+private struct PlaceTileLayout: Layout {
+    let isStacked: Bool
+
+    private func isWide(_ width: CGFloat) -> Bool { !isStacked && width >= Metrics.Settings.placeTileWide }
+
+    private func wordsWidth(_ width: CGFloat) -> CGFloat {
+        isWide(width) ? width - Metrics.Settings.placePictureWide - Metrics.Spacing.l : width
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard subviews.count == 2 else { return .zero }
+        let width = proposal.width ?? subviews[1].sizeThatFits(.unspecified).width
+        let words = subviews[1].sizeThatFits(.init(width: wordsWidth(width), height: nil)).height
+        let picture = Metrics.Settings.tilePicture
+        let natural =
+            isWide(width)
+            ? max(picture, words)
+            : max(picture + Metrics.Spacing.m + words, Metrics.Settings.placeTile - Metrics.Spacing.l * 2)
+        // As tall as the tile beside it.
+        guard let height = proposal.height, height.isFinite else { return CGSize(width: width, height: natural) }
+        return CGSize(width: width, height: max(natural, height))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 2 else { return }
+        let picture = Metrics.Settings.tilePicture
+        let words = ProposedViewSize(width: wordsWidth(bounds.width), height: nil)
+        if isWide(bounds.width) {
+            subviews[0].place(
+                at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading,
+                proposal: .init(width: Metrics.Settings.placePictureWide, height: picture))
+            subviews[1].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: words)
+        } else {
+            subviews[0].place(at: bounds.origin, proposal: .init(width: bounds.width, height: picture))
+            subviews[1].place(at: CGPoint(x: bounds.minX, y: bounds.maxY), anchor: .bottomLeading, proposal: words)
+        }
     }
 }
 
@@ -315,5 +342,8 @@ extension GraphicsContext {
 
     #Preview("Named place: tiles") { PlaceTileSamples() }
     #Preview("Named place: tiles, dark") { PlaceTileSamples().preferredColorScheme(.dark) }
+    #Preview("Named place: tiles, Duo") {
+        PlaceTileSamples().frame(width: Metrics.cardReadingWidth)
+    }
     #Preview("Named place: tiles, largest text") { PlaceTileSamples().dynamicTypeSize(.accessibility5) }
 #endif

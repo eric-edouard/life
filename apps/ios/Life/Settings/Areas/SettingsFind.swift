@@ -33,7 +33,7 @@ struct SettingsFind: Identifiable {
             SettingsFind(
                 title: "See my computer", detail: "Its screen, to tap and type from here", target: .computerScreen,
                 also: ["Remote control", "Computer’s screen"]),
-            page(SettingsArea.computer.placeTitle, .computer, .connectionAndSetup, ["More", "Changed by you"]),
+            page(SettingsArea.computer.placeTitle, .computer, .connectionAndSetup, ["More"]),
             page("Computer sleep", .computer, .computerSleep, ["Sleep", "Stay awake"]),
             page(
                 "Computer setup", .computer, .computerSetup, ["Steps on the computer", "macOS permissions"]),
@@ -52,7 +52,7 @@ struct SettingsFind: Identifiable {
 
     /// Each area's named place; Computer's is a page of its own above.
     private static let places: [SettingsFind] = SettingsArea.allCases.filter { $0 != .computer }.map { area in
-        page(area.placeTitle, area, .more(area), ["More", "Changed by you"])
+        page(area.placeTitle, area, .more(area), ["More"])
     }
 
     private static func page(_ title: String, _ area: SettingsArea, _ path: SettingsPath, _ also: [String])
@@ -74,7 +74,11 @@ struct SettingsFind: Identifiable {
                 title: setting.label, detail: home == .developer ? "Developer" : home.area.title,
                 target: .setting(setting.key))
         }
-        return (settings + pages).sorted {
+        // One for each area he changed something in.
+        let changed = SettingsArea.allCases.filter { area in
+            view.map { !ChangedByYouPage.changed(in: area, of: $0).isEmpty } ?? false
+        }.map { page(ChangedByYouPage.title, $0, .defaults($0), ["Defaults"]) }
+        return (settings + pages + changed).sorted {
             $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending
         }
     }
