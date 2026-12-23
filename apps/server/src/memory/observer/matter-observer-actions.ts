@@ -774,7 +774,11 @@ export async function rewriteActionRefs(
         a.action === "open"
           ? held[given.findIndex((s) => s.ref === a.primary)]?.ref
           : undefined;
-      return { ...a, sources: clean, ...(primary ? { primary } : {}) };
+      return {
+        ...a,
+        sources: clean,
+        ...(primary === undefined ? {} : { primary }),
+      };
     })
   );
 }
