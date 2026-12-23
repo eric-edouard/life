@@ -1,0 +1,164 @@
+{
+  "files": {
+    "apps/ios/Kit/Sources/Capture/CaptureStatus+Battery.swift": {
+      "name": "Battery drain reading",
+      "description": "Takes a battery reading with the Pendant's recording state, to learn how fast it drains."
+    },
+    "apps/ios/Kit/Sources/Capture/ConnectionMachine.swift": {
+      "name": "Pendant connection states",
+      "description": "Decides what to do on each Bluetooth event when connecting, reconnecting or disconnecting the Pendant."
+    },
+    "apps/ios/Kit/Sources/Capture/CoreBluetoothTransport.swift": {
+      "name": "Bluetooth radio link",
+      "description": "Scans, connects and exchanges data with the Pendant or Omi over Core Bluetooth, including background relaunch."
+    },
+    "apps/ios/Kit/Sources/Capture/DeviceCodec.swift": {
+      "name": "Limitless and Omi codecs",
+      "description": "Translates download commands and notifications to each pendant's wire format."
+    },
+    "apps/ios/Kit/Sources/Capture/DrainCoordinator.swift": {
+      "name": "Pendant capture coordinator",
+      "description": "Connects to one pendant, controls recording, downloads its pages and publishes its status."
+    },
+    "apps/ios/Kit/Sources/Capture/DrainCoordinator+Drain.swift": {
+      "name": "Pendant page download",
+      "description": "Stores downloaded pages and acknowledges to the Pendant only an unbroken run that is safely saved."
+    },
+    "apps/ios/Kit/Sources/Capture/DrainCoordinator+OmiLive.swift": {
+      "name": "Omi live audio streaming",
+      "description": "Streams an Omi's live audio, saving it on the phone or leaving it on the Omi's card by firmware."
+    },
+    "apps/ios/Kit/Sources/Capture/FakeOmiTransport.swift": {
+      "name": "Simulated Omi",
+      "description": "Simulates an Omi's ring storage, firmware variants and dropped links for tests."
+    },
+    "apps/ios/Kit/Sources/Capture/FakeOmiUpload.swift": {
+      "name": "Simulated firmware upload",
+      "description": "Simulates a firmware update to the fake Omi in debug builds."
+    },
+    "apps/ios/Kit/Sources/Capture/FakePendantTransport.swift": {
+      "name": "Simulated Pendant",
+      "description": "Simulates a Limitless Pendant's protocol, buttons, faults and clock skew for tests and the simulator."
+    },
+    "apps/ios/Kit/Sources/Capture/FreezeWatch.swift": {
+      "name": "Frozen capture watchdog",
+      "description": "Crashes the app when Pendant capture stops making progress, so iOS relaunches it."
+    },
+    "apps/ios/Kit/Sources/Capture/LightBrightness.swift": {
+      "name": "Light brightness levels",
+      "description": "Defines the recording light brightness steps the app offers."
+    },
+    "apps/ios/Kit/Sources/Capture/OmiFirmwareUpdater.swift": {
+      "name": "Omi firmware updater",
+      "description": "Updates an Omi over Bluetooth with the firmware bundled in the app."
+    },
+    "apps/ios/Kit/Sources/Capture/OmiWindow.swift": {
+      "name": "Legacy Omi read window",
+      "description": "Reads older Omi firmware in small windows because it frees audio before the phone saves it."
+    },
+    "apps/ios/Kit/Sources/Capture/PressClock.swift": {
+      "name": "Button press timing",
+      "description": "Converts a button press's Pendant time to phone time and ignores repeated presses."
+    },
+    "apps/ios/Kit/Sources/Capture/RecordingControl.swift": {
+      "name": "Recording state decisions",
+      "description": "Decides from replies, button holds and stored pages whether recording is on or paused."
+    },
+    "apps/ios/Kit/Sources/Capture/SoundActivity.swift": {
+      "name": "Sound evidence tracking",
+      "description": "Infers from arriving pages and status replies whether the Pendant hears sound or is quiet."
+    },
+    "apps/ios/Kit/Sources/Capture/Transport.swift": {
+      "name": "Bluetooth transport interface",
+      "description": "Defines the events and commands between the capture logic and the radio."
+    },
+    "apps/ios/Kit/Sources/Capture/WakeLog.swift": {
+      "name": "Background wake log",
+      "description": "Keeps a short record of background wakes and what each saved."
+    },
+    "apps/ios/Kit/Sources/CaptureTypes/CaptureConfiguration.swift": {
+      "name": "Capture settings",
+      "description": "Sets capture timing limits and whether the Pendant may be told to delete saved pages."
+    },
+    "apps/ios/Kit/Sources/CaptureTypes/CaptureStatus.swift": {
+      "name": "Capture status data",
+      "description": "Defines everything shown about the Pendant: connection, download, backlog, battery and problems."
+    },
+    "apps/ios/Kit/Sources/CaptureTypes/ConnectionState.swift": {
+      "name": "Pendant connection state data",
+      "description": "Defines connection states and pendants heard in a scan with signal strength."
+    },
+    "apps/ios/Kit/Sources/CaptureTypes/DisconnectReason.swift": {
+      "name": "Disconnect reasons",
+      "description": "Lists why a Pendant link ended: lost, failed to connect or cancelled."
+    },
+    "apps/ios/Kit/Sources/CaptureTypes/GapReason.swift": {
+      "name": "Lost page reasons",
+      "description": "Lists why a downloaded page could not be kept."
+    },
+    "apps/ios/Kit/Sources/CaptureTypes/KnownRecording.swift": {
+      "name": "Confirmed recording value",
+      "description": "Defines recording as on, paused or an unrecognised state the Pendant reported."
+    },
+    "apps/ios/Kit/Sources/CaptureTypes/OmiTransfer.swift": {
+      "name": "Omi read diagnostics",
+      "description": "Describes why a legacy Omi read was interrupted."
+    },
+    "apps/ios/Kit/Sources/CaptureTypes/RecordingState.swift": {
+      "name": "Recording intent and state",
+      "description": "Defines the requested recording choice, its failures and whether recording is on."
+    },
+    "apps/ios/Kit/Sources/CaptureTypes/SoundActivity.swift": {
+      "name": "Sound activity data",
+      "description": "Defines hearing or quiet, and how long that evidence stays current."
+    },
+    "apps/ios/Kit/Sources/CaptureTypes/VoiceExercise.swift": {
+      "name": "Voice sample setup rules",
+      "description": "Guides the Pendant voice sample: invitation, readiness, spoken cues and a live wake check."
+    },
+    "apps/ios/Kit/Sources/Incidents/CaptureCondition.swift": {
+      "name": "Pendant problem list",
+      "description": "Turns capture status into conditions the owner should know about, each with a fix."
+    },
+    "apps/ios/Kit/Sources/Incidents/CaptureStatus+Screen.swift": {
+      "name": "Screen status damping",
+      "description": "Rounds and drops fast-changing status details so screens do not redraw constantly."
+    },
+    "apps/ios/Kit/Sources/Incidents/EvidenceFreshness.swift": {
+      "name": "Device fact age",
+      "description": "Judges how much to trust battery and charging facts by their age."
+    },
+    "apps/ios/Kit/Sources/Incidents/HeyLifeWordsLost.swift": {
+      "name": "Live speech loss detection",
+      "description": "Detects that the Pendant link or live audio dropped while a spoken question was being heard."
+    },
+    "apps/ios/Kit/Sources/Incidents/IncidentReducer.swift": {
+      "name": "Incident alert decisions",
+      "description": "Decides which Pendant problem notifications to post, schedule or clear."
+    },
+    "apps/ios/Kit/Sources/Incidents/PendantChanges.swift": {
+      "name": "Pendant-side change notices",
+      "description": "Tells changes made on the Pendant, such as its button, from those requested in the app."
+    },
+    "apps/ios/Kit/Sources/Incidents/PendantLight.swift": {
+      "name": "Pendant light meanings",
+      "description": "Lists each pendant light pattern, its meaning and what to do."
+    },
+    "apps/ios/Kit/Sources/Incidents/PendantPairing.swift": {
+      "name": "Pairing progress",
+      "description": "Describes pairing progress, failure reasons and what the setup screen shows."
+    },
+    "apps/ios/Kit/Sources/Incidents/PendantReading.swift": {
+      "name": "Pendant screen summary",
+      "description": "Summarises the Pendant into one state and its problems for the screen and top bar."
+    },
+    "apps/ios/Kit/Sources/Incidents/PendantSnapshot.swift": {
+      "name": "Pendant snapshot",
+      "description": "Defines what widgets, controls and Shortcuts know about the Pendant."
+    },
+    "apps/ios/Kit/Sources/Incidents/PendantSnapshot+Hearing.swift": {
+      "name": "Possibly recording check",
+      "description": "Judges whether the Pendant may be recording what the phone plays aloud."
+    }
+  }
+}

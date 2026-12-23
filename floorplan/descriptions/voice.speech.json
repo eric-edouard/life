@@ -1,0 +1,8 @@
+{
+  "files": {
+    "apps/voice-identity/app.py": {
+      "name": "Local speech service",
+      "description": "Serves local speech, language and voice models that turn audio into words and voice vectors without storing anything."
+    }
+  }
+}

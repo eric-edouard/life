@@ -1,0 +1,164 @@
+{
+  "files": {
+    "apps/ios/LifeWire/Sources/LifeWire/Messaging/NetworkReconnectWords.swift": {
+      "name": "Network reconnect wording",
+      "description": "Words what the phone says and opens while reconnecting a messaging network."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Messaging/NotifyScope.swift": {
+      "name": "Notification setting scope",
+      "description": "Names a person or network whose notification level can be set, below the per-chat level."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Messaging/QuickReactions.swift": {
+      "name": "Reaction bar emoji choice",
+      "description": "Picks the emoji offered when a message is long-pressed, within what the chat allows."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Messaging/ReadAlongSource.swift": {
+      "name": "Read-along audio source",
+      "description": "Describes a voice clip or voice note to play with its words highlighted as they are spoken."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/AgentChangeResult.swift": {
+      "name": "Agent change result",
+      "description": "Defines the host's reply to starting or changing a registered agent, with stages and failures."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/AgentMenu.swift": {
+      "name": "Agent model menu draft",
+      "description": "Holds a draft choice of an agent's model and options before one complete value is saved."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/AgentWork.swift": {
+      "name": "Running agent work",
+      "description": "Defines the agent turns under way or just finished, with steps, progress and provider."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/AIAccountChange.swift": {
+      "name": "AI account change payload",
+      "description": "Defines one confirmed action on an AI account and its done, failed or unsure result."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/AnswerResult.swift": {
+      "name": "Request answer result",
+      "description": "Defines the host's proof that an answer was recorded, what was sent and what changed."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/Appointment.swift": {
+      "name": "Life calendar appointment",
+      "description": "Defines an appointment Life added, its source message, remove or restore results and its notification words."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/ArtifactPreview.swift": {
+      "name": "Private artifact preview safety",
+      "description": "Verifies a private document snapshot from the host and locks its web view against outside access."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/CardWords.swift": {
+      "name": "Card body wording",
+      "description": "Chooses which words and facts a request card shows, the same in app and notification."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/ChatColours.swift": {
+      "name": "Network bubble colours",
+      "description": "Sets each messaging network's chat bubble colours for light and dark mode."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/ChatStrip.swift": {
+      "name": "Draft card chat context",
+      "description": "Builds the chat heading, recent messages, mail fields and delivery status shown around a draft."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/DeadlineWords.swift": {
+      "name": "Deadline wording",
+      "description": "Words a deadline the same way on every screen."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/DesignCatalog.swift": {
+      "name": "Thread design values",
+      "description": "Defines the adjustable text, spacing and bubble values the host sends, with their limits."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/DraftDestination.swift": {
+      "name": "Draft recipient wording",
+      "description": "Words where a draft will go or went, naming the person and the network."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/DraftReadyNotification.swift": {
+      "name": "Draft-ready notification",
+      "description": "Builds the notification for a ready chat draft, and records whether its Send button may answer."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/HeyLifeReadiness.swift": {
+      "name": "Wake phrase readiness data",
+      "description": "Defines whether “Hey Life” is ready and which recent wake-ups were missed."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/HiddenSources.swift": {
+      "name": "Hidden memory sources",
+      "description": "Reads and updates the list of sources hidden from memory, which are still archived."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/Inbox.swift": {
+      "name": "Pending requests response",
+      "description": "Defines the list of open owner requests with the counts shown on badges and tabs."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/InstructionSubject.swift": {
+      "name": "Instruction subject scopes",
+      "description": "Lists which standing instruction scopes apply to one matter or chat, and where a new one goes."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/InstructionsView.swift": {
+      "name": "Standing instructions data",
+      "description": "Defines the standing instructions in force, their history, choices and the change request."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/Integration.swift": {
+      "name": "Source connection status",
+      "description": "Defines each source connection's state, requirements and how far back it can read."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/LifeLinkRead.swift": {
+      "name": "Life link content",
+      "description": "Parses what the host returns for a Life link into a person, matter thread, text or payment slips."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/LifeRef.swift": {
+      "name": "Life reference parser",
+      "description": "Reads a Life link to tell what it names, using the same grammar as the host."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/LifeRefPage.swift": {
+      "name": "Link destination page",
+      "description": "Chooses which page a Life link opens: request, chat, matter, profile, evidence or artifact."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/LinkHost.swift": {
+      "name": "Link brand detection",
+      "description": "Identifies the site a link really goes to by its host, to draw the right brand."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/Matter.swift": {
+      "name": "Matter data",
+      "description": "Defines matters in lists and in detail, with status, goal, steps, people, project and agent."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/MintedPairingCode.swift": {
+      "name": "New pairing code",
+      "description": "Defines a one-use pairing code the phone requests to approve another app."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/Need.swift": {
+      "name": "Step requirements",
+      "description": "Defines the facts needed to do a step, such as a payment, call or link, as rows with actions."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/NetworkName.swift": {
+      "name": "Messaging network names",
+      "description": "Turns a source name into the display name of its network and app."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/NotificationRoute.swift": {
+      "name": "Push payload routing",
+      "description": "Reads a push notification to decide where a tap opens or which notifications to remove."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/NotificationWording.swift": {
+      "name": "Notification templates",
+      "description": "Fills notification wording templates on the paired phone, falling back to a generic line."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/OwnerRequestNotification.swift": {
+      "name": "Request notification builder",
+      "description": "Writes a request's notification on the phone from the host's card, since the push carries only an id."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/Party.swift": {
+      "name": "Person and organization reference",
+      "description": "Defines the person or organization a read names, with pictures, and versioned read responses."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/Payment.swift": {
+      "name": "Payment code and bank app",
+      "description": "Defines a payment QR code and which bank app a transfer opens."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/People.swift": {
+      "name": "People list and profile",
+      "description": "Defines the people list, closeness levels and one person's full profile as the host returns them."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/PersonPictures.swift": {
+      "name": "Profile picture response",
+      "description": "Defines the response that carries pictures of people and organizations."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/PhoneHaptics.swift": {
+      "name": "Haptics preference",
+      "description": "Keeps the vibration setting on the phone so the first tap after launch follows it."
+    }
+  }
+}

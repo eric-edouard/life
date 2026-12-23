@@ -1,0 +1,104 @@
+{
+  "files": {
+    "apps/server/src/memory/lookups/chat-events.ts": {
+      "name": "Chat history from sources",
+      "description": "Reads pages of chat messages from their sources for a date range or a person, leaving out Life's own output."
+    },
+    "apps/server/src/memory/lookups/draft-shown.ts": {
+      "name": "Draft visibility check",
+      "description": "Tells whether a reader shows each draft now, given deletions, postponements and payment checks."
+    },
+    "apps/server/src/memory/lookups/find-refs.ts": {
+      "name": "Reference existence check",
+      "description": "Looks up whether a reference names something that exists, and says why when it does not."
+    },
+    "apps/server/src/memory/lookups/open-items.ts": {
+      "name": "Open item ranking",
+      "description": "Orders open matters and replies owed by urgency, priority, due date and how recently they were said."
+    },
+    "apps/server/src/memory/lookups/read-open-items.ts": {
+      "name": "Due and completed day items",
+      "description": "Lists what is due on a day from open matters and owed replies, and which matters ended then."
+    },
+    "apps/server/src/memory/lookups/words.ts": {
+      "name": "Fetching original words",
+      "description": "Opens the actual lines of a recorded conversation or chat, and pages through chats."
+    },
+    "apps/server/src/memory/reads/changes.ts": {
+      "name": "Memory change feed",
+      "description": "Reads what changed in memory since a cursor, and one observation with its evidence."
+    },
+    "apps/server/src/memory/reads/day-records.ts": {
+      "name": "Nightly day records",
+      "description": "Asks a model for a record of each recent finished day, again only when its inputs changed."
+    },
+    "apps/server/src/memory/reads/feed-page.ts": {
+      "name": "Feed paging by cursor",
+      "description": "Cuts a page of items past a cursor from several append-only sources in a set order."
+    },
+    "apps/server/src/memory/reads/instructions-view.ts": {
+      "name": "Standing instructions view",
+      "description": "Lists the standing instructions in force, grouped by what each one affects."
+    },
+    "apps/server/src/memory/reads/matter-thread.ts": {
+      "name": "Matter message thread",
+      "description": "Lists the lines cited by a matter's facts in time order, a page of days at a time."
+    },
+    "apps/server/src/memory/reads/memory-holdings.ts": {
+      "name": "Memory totals per source",
+      "description": "Counts what memory holds from each source and the first day it covers."
+    },
+    "apps/server/src/memory/reads/open-by-id.ts": {
+      "name": "Opening a reference",
+      "description": "Resolves a reference and returns the matching matter, episode, message, file or conversation text."
+    },
+    "apps/server/src/memory/reads/past-events.ts": {
+      "name": "Past calendar events",
+      "description": "Turns finished episodes into the calendar events that the Past calendar should hold."
+    },
+    "apps/server/src/memory/reads/payments-read.ts": {
+      "name": "Payments by day report",
+      "description": "Reports payments by day, totals by category, the cost of each episode and who was present."
+    },
+    "apps/server/src/memory/reads/payments.ts": {
+      "name": "Payment placement and wording",
+      "description": "Places each payment in a day and episode, sums spending in euros and formats payment lines."
+    },
+    "apps/server/src/memory/reads/person-now.ts": {
+      "name": "Person list and current status",
+      "description": "Shapes the closeness-ordered list of people and one person's current matters, reach and latest activity."
+    },
+    "apps/server/src/memory/reads/read-area-page.ts": {
+      "name": "Area pages and topics",
+      "description": "Reads the page and latest observations of an area or project, and lists topics."
+    },
+    "apps/server/src/memory/reads/read-day.ts": {
+      "name": "Day view",
+      "description": "Assembles one day's episodes, due items, conversations, key facts, payments and the changes Life made."
+    },
+    "apps/server/src/memory/reads/read-person-page.ts": {
+      "name": "Person page reads",
+      "description": "Reads one person or organization: current status, page, evidence, episodes and conversations by day."
+    },
+    "apps/server/src/memory/reads/screen-blocks.ts": {
+      "name": "Screen time calendar blocks",
+      "description": "Joins screen activity on each device into calendar blocks named after the most used apps."
+    },
+    "apps/server/src/memory/reads/source-use.ts": {
+      "name": "Source usage counts",
+      "description": "Counts the calls and items per source over recent days and says it in words."
+    },
+    "apps/server/src/memory/refs/read-part.ts": {
+      "name": "Page part references",
+      "description": "Parses and builds references to one part of a person's page, with date ranges and page limits."
+    },
+    "apps/server/src/memory/refs/ref-kinds.ts": {
+      "name": "Person reference categories",
+      "description": "Tells whether a person reference is a guess, someone the owner knows or an organization."
+    },
+    "apps/server/src/memory/refs/refs.ts": {
+      "name": "Reference grammar",
+      "description": "Parses and builds the ids that point to chats, messages, matters and other items, and finds their links in text."
+    }
+  }
+}

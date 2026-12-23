@@ -1,0 +1,28 @@
+{
+  "files": {
+    "apps/server/src/sources/assistants/assistants-exports.ts": {
+      "name": "Kept assistant export copies",
+      "description": "Keeps imported ChatGPT and Claude export copies and picks the latest version of each conversation."
+    },
+    "apps/server/src/sources/assistants/assistants-parse.ts": {
+      "name": "Assistant export parser",
+      "description": "Parses ChatGPT and Claude conversations, keeping the owner's messages and dropping code and pasted documents."
+    },
+    "apps/server/src/sources/assistants/assistants-records.ts": {
+      "name": "Large export streaming",
+      "description": "Reads a huge conversations file one conversation at a time."
+    },
+    "apps/server/src/sources/assistants/assistants-unpack.ts": {
+      "name": "Export unpacking checks",
+      "description": "Extracts only the conversation files from an export archive and refuses oversized or unreadable ones."
+    },
+    "apps/server/src/sources/assistants/assistants.ts": {
+      "name": "Assistant history sources",
+      "description": "Reads imported assistant conversations as daily events for memory."
+    },
+    "apps/server/src/sources/github/github.ts": {
+      "name": "Stored GitHub history",
+      "description": "Reads archived GitHub issues and comments; Git and GitHub are no longer collected."
+    }
+  }
+}

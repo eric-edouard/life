@@ -1,0 +1,164 @@
+{
+  "files": {
+    "apps/server/src/memory/historical-collection.ts": {
+      "name": "Historical data collection",
+      "description": "Collects units for an older range of days into memory without calling a model."
+    },
+    "apps/server/src/memory/intake/arrival-gate.ts": {
+      "name": "Arrival reading gate",
+      "description": "Decides which of today's units have new lines ready to read now, waiting while a chat is still active."
+    },
+    "apps/server/src/memory/intake/arrival-home.ts": {
+      "name": "Last arrival home",
+      "description": "Reads when the owner last arrived home, which ends a postponement set until then."
+    },
+    "apps/server/src/memory/intake/arrival-intake.ts": {
+      "name": "Arrival intake helpers",
+      "description": "Lists the names that may address the owner and reads recent recordings for the arrival readers."
+    },
+    "apps/server/src/memory/intake/imports.ts": {
+      "name": "Chat export import",
+      "description": "Keeps an export of assistant chats and asks a model which conversations are about the owner's life."
+    },
+    "apps/server/src/memory/intake/record-imported.ts": {
+      "name": "Judged import records",
+      "description": "Appends one model call's verdicts on imported conversations."
+    },
+    "apps/server/src/memory/intake/voice-naming-on-arrival.ts": {
+      "name": "Daytime voice naming",
+      "description": "Asks a model who is speaking during or just after a recorded conversation, within a daily call limit."
+    },
+    "apps/server/src/memory/time/note-zones.ts": {
+      "name": "Time zone recording",
+      "description": "Records the current time zone whenever it changes."
+    },
+    "apps/server/src/memory/time/zone-store.ts": {
+      "name": "Time zone history reads",
+      "description": "Reads which time zone the owner was in at any instant and converts instants to local days."
+    },
+    "apps/server/src/memory/time/zone-time.ts": {
+      "name": "Day and range helpers",
+      "description": "Formats local days and compares ranges of days, instants and months."
+    },
+    "apps/server/src/memory/units/activity-days.ts": {
+      "name": "Device and health day text",
+      "description": "Writes a day of screen time, health measurements or photos as readable text."
+    },
+    "apps/server/src/memory/units/agent-source.ts": {
+      "name": "Finished agent tasks source",
+      "description": "Reads tasks that agents closed as done, as a memory source."
+    },
+    "apps/server/src/memory/units/build-units.ts": {
+      "name": "Unit building",
+      "description": "Cuts source events into one unit per conversation, note, repository, device or measurement day."
+    },
+    "apps/server/src/memory/units/call-line.ts": {
+      "name": "Phone call lines",
+      "description": "Writes a phone call as a line in its chat and works out when the call was answered."
+    },
+    "apps/server/src/memory/units/changed-periods.ts": {
+      "name": "Changed month reads",
+      "description": "Tells a nightly step which chats and months changed since its last stored output, and reads only those."
+    },
+    "apps/server/src/memory/units/coverage.ts": {
+      "name": "Capture coverage by day",
+      "description": "Tells for each day whether a self-capturing source was captured, missed or unknown."
+    },
+    "apps/server/src/memory/units/episode-span.ts": {
+      "name": "Episode time span",
+      "description": "Works out when an episode or calendar event starts and ends from its cited units."
+    },
+    "apps/server/src/memory/units/file-byte-readers.ts": {
+      "name": "Source file readers",
+      "description": "Registers how to get the bytes of files that a source can fetch on demand."
+    },
+    "apps/server/src/memory/units/gather.ts": {
+      "name": "Evidence gathering",
+      "description": "Reads every source for a window of days and cuts the result into units ready to store."
+    },
+    "apps/server/src/memory/units/historical-zones.ts": {
+      "name": "Past time zone inference",
+      "description": "Infers the owner's zone on past days from sent mail dates and photo offsets."
+    },
+    "apps/server/src/memory/units/life-mail.ts": {
+      "name": "Life's own mail mark",
+      "description": "Identifies mail that Life sent, by its sender address and subject prefix."
+    },
+    "apps/server/src/memory/units/matter-confirmed-units.ts": {
+      "name": "Units cited by matters",
+      "description": "Lists units that an active or completed matter cites, so extraction reads them whatever their score."
+    },
+    "apps/server/src/memory/units/message-by-id.ts": {
+      "name": "Single message lookup",
+      "description": "Opens one message and its sender from a source that is switched on."
+    },
+    "apps/server/src/memory/units/message-files.ts": {
+      "name": "Message attachment reading",
+      "description": "Reads each photo, document and voice note once with a model or transcription, and keeps the text."
+    },
+    "apps/server/src/memory/units/passage-rebuild.ts": {
+      "name": "Search passage rebuild",
+      "description": "Rebuilds search passages from the sources month by month without calling a model."
+    },
+    "apps/server/src/memory/units/passage-writer.ts": {
+      "name": "Search passage writer",
+      "description": "Writes new and changed text passages into the passage database."
+    },
+    "apps/server/src/memory/units/passages.ts": {
+      "name": "Message search passages",
+      "description": "Groups consecutive messages into short passages and reads them back with deletions applied."
+    },
+    "apps/server/src/memory/units/period-writer.ts": {
+      "name": "Changed month tracker",
+      "description": "Records a digest of each chat month and each step's position to detect what changed."
+    },
+    "apps/server/src/memory/units/quote-check.ts": {
+      "name": "Extracted fact checking",
+      "description": "Checks a model's extracted facts against their quoted lines and builds the observation records."
+    },
+    "apps/server/src/memory/units/read-files.ts": {
+      "name": "File text in messages",
+      "description": "Shows each file as a line inside its message, using the text kept for it."
+    },
+    "apps/server/src/memory/units/read-recorded-days.ts": {
+      "name": "Recorded days file",
+      "description": "Reads the saved list of days on which the voice server recorded."
+    },
+    "apps/server/src/memory/units/read-units.ts": {
+      "name": "Stored unit reads",
+      "description": "Reads stored units by day or reference, leaving out deleted ones."
+    },
+    "apps/server/src/memory/units/record-files.ts": {
+      "name": "File text append",
+      "description": "Appends what was read from files to the file log."
+    },
+    "apps/server/src/memory/units/record-publication.ts": {
+      "name": "Source coverage append",
+      "description": "Appends which days and sources a unit write read, without any content."
+    },
+    "apps/server/src/memory/units/record-told-life.ts": {
+      "name": "Owner statement append",
+      "description": "Appends words that the owner told Life, stamped with the time."
+    },
+    "apps/server/src/memory/units/record-verdicts.ts": {
+      "name": "Unit verdict append",
+      "description": "Appends the episode step's verdicts on units."
+    },
+    "apps/server/src/memory/units/recorded-days-writer.ts": {
+      "name": "Recorded days refresh",
+      "description": "Asks the voice server which days have recordings and rewrites the saved list."
+    },
+    "apps/server/src/memory/units/recording-cut.ts": {
+      "name": "Recording time slice",
+      "description": "Cuts a recording's text to a span of time, such as one phone call."
+    },
+    "apps/server/src/memory/units/sources.ts": {
+      "name": "Enabled source registry",
+      "description": "Lists every source, which ones the owner turned on, and how to read from each."
+    },
+    "apps/server/src/memory/units/tags.ts": {
+      "name": "Topic and area tags",
+      "description": "Normalizes the topic tags and area that a model returns for a unit."
+    }
+  }
+}

@@ -1,0 +1,164 @@
+{
+  "files": {
+    "apps/server/src/host/windows/connect-whatsapp.ts": {
+      "name": "Turn WhatsApp reading on",
+      "description": "Switches on the WhatsApp source after linking or importing chats on Windows."
+    },
+    "apps/server/src/host/windows/diagnostics.ts": {
+      "name": "Windows diagnostics summary",
+      "description": "Builds the summary that Save diagnostics writes, with no log lines, paths or names."
+    },
+    "apps/server/src/host/windows/embedded.d.ts": {
+      "name": "Embedded file type declarations",
+      "description": "Declares types for the files compiled into the Windows executable."
+    },
+    "apps/server/src/host/windows/feed-asset.ts": {
+      "name": "Update feed entry",
+      "description": "Defines one package entry of the Windows update feed."
+    },
+    "apps/server/src/host/windows/launch-at-login.ts": {
+      "name": "Start at login",
+      "description": "Adds or removes the Windows registry entry that starts Life at login."
+    },
+    "apps/server/src/host/windows/overview/export-upload.ts": {
+      "name": "Uploaded export import",
+      "description": "Streams an assistant export uploaded in the browser to disk, previews it and imports it on request."
+    },
+    "apps/server/src/host/windows/overview/overview-actions.ts": {
+      "name": "Overview button actions",
+      "description": "Runs the setup command or opens the page behind each button of the Windows overview."
+    },
+    "apps/server/src/host/windows/overview/overview-activity.js": {
+      "name": "Activity list view",
+      "description": "Draws the activity list of the Windows overview, opening each line to the conversation behind it."
+    },
+    "apps/server/src/host/windows/overview/overview-draw.js": {
+      "name": "Window drawing helpers",
+      "description": "Builds the elements and icons of the Windows overview, inserting all words as plain text."
+    },
+    "apps/server/src/host/windows/overview/overview-files.d.ts": {
+      "name": "Overview file type declarations",
+      "description": "Declares types for the overview page files compiled into the executable."
+    },
+    "apps/server/src/host/windows/overview/overview-map.js": {
+      "name": "Overview map drawing",
+      "description": "Draws sources on the left, the computer in the middle and what Life does on the right."
+    },
+    "apps/server/src/host/windows/overview/overview-page.html": {
+      "name": "Overview page shell",
+      "description": "Provides the HTML page that the Windows overview script fills."
+    },
+    "apps/server/src/host/windows/overview/overview-page.ts": {
+      "name": "Overview window server",
+      "description": "Serves the Windows overview window’s files, reads and button actions."
+    },
+    "apps/server/src/host/windows/overview/overview-panel.js": {
+      "name": "Overview detail panel",
+      "description": "Draws one opened node of the Windows overview, including the export import."
+    },
+    "apps/server/src/host/windows/overview/overview.css": {
+      "name": "Overview window styles",
+      "description": "Styles the Windows overview window in light and dark."
+    },
+    "apps/server/src/host/windows/overview/overview.js": {
+      "name": "Windows overview window",
+      "description": "Reads the overview every five seconds while visible, draws it and sends button actions."
+    },
+    "apps/server/src/host/windows/recordings.ts": {
+      "name": "Tray recording export",
+      "description": "Imports or exports voice recordings from the tray menu, one at a time."
+    },
+    "apps/server/src/host/windows/recover-update.ps1": {
+      "name": "Windows update recovery script",
+      "description": "Watches a Windows update independently and restores the old version if it fails."
+    },
+    "apps/server/src/host/windows/setup-server.ts": {
+      "name": "Windows setup server",
+      "description": "Serves the setup page on the local computer only and runs a fixed list of setup commands."
+    },
+    "apps/server/src/host/windows/setup/index.html": {
+      "name": "Setup page shell",
+      "description": "Provides the HTML page that the Windows setup scripts fill."
+    },
+    "apps/server/src/host/windows/setup/setup-actions.js": {
+      "name": "Setup step actions",
+      "description": "Runs the web address, sources, backup, AI, voice and pairing steps of Windows setup."
+    },
+    "apps/server/src/host/windows/setup/setup-address.js": {
+      "name": "Web address setup step",
+      "description": "Shows the web address step of Windows setup and follows it until it settles."
+    },
+    "apps/server/src/host/windows/setup/setup-agents.js": {
+      "name": "AI account setup views",
+      "description": "Draws AI account and Codex controls on the Windows setup page."
+    },
+    "apps/server/src/host/windows/setup/setup-catalog.js": {
+      "name": "Setup wording catalog import",
+      "description": "Re-exports the shared setup catalog for the setup scripts."
+    },
+    "apps/server/src/host/windows/setup/setup-handlers.js": {
+      "name": "Setup click handling",
+      "description": "Connects clicks and answers on the setup page to their actions."
+    },
+    "apps/server/src/host/windows/setup/setup-run.js": {
+      "name": "Setup command runner",
+      "description": "Sends setup commands and reads to the local setup server with the access key."
+    },
+    "apps/server/src/host/windows/setup/setup-state.js": {
+      "name": "Setup page state",
+      "description": "Holds the setup page's state and derives steps, skips and model picks from it."
+    },
+    "apps/server/src/host/windows/setup/setup-steps.js": {
+      "name": "Setup step pages",
+      "description": "Renders each Windows setup step as HTML and validates phone numbers."
+    },
+    "apps/server/src/host/windows/setup/setup-voice.js": {
+      "name": "Voice confirmation step",
+      "description": "Asks the owner to read a sentence near the pendant and confirm that Life recognized the voice."
+    },
+    "apps/server/src/host/windows/setup/setup-whatsapp.js": {
+      "name": "WhatsApp setup panel",
+      "description": "Shows the panel for linking WhatsApp or importing a chat file."
+    },
+    "apps/server/src/host/windows/setup/setup.css": {
+      "name": "Setup page styles",
+      "description": "Styles the Windows setup page."
+    },
+    "apps/server/src/host/windows/setup/setup.js": {
+      "name": "Windows setup page",
+      "description": "Walks through setup step by step, skipping the steps already answered."
+    },
+    "apps/server/src/host/windows/speech-installation.ts": {
+      "name": "Speech model installation",
+      "description": "Runs one speech model install at a time under the supervisor and reports progress."
+    },
+    "apps/server/src/host/windows/supervise.ts": {
+      "name": "Windows supervisor",
+      "description": "Keeps the host processes running on Windows, runs the nightly job and shows the tray."
+    },
+    "apps/server/src/host/windows/supervisor-loop.ts": {
+      "name": "Supervisor process loop",
+      "description": "Starts, restarts and stops child processes on schedule, letting a running nightly finish on quit."
+    },
+    "apps/server/src/host/windows/tray.ps1": {
+      "name": "Windows tray drawing",
+      "description": "Draws the tray icon and menu and reports clicks to the supervisor."
+    },
+    "apps/server/src/host/windows/tray.ts": {
+      "name": "Tray menu contents",
+      "description": "Works out the tray menu rows and status dots from integrations and pending steps."
+    },
+    "apps/server/src/host/windows/update.ts": {
+      "name": "Windows app updates",
+      "description": "Offers new releases, then downloads, verifies and installs the one the owner accepts."
+    },
+    "apps/server/src/host/windows/velopack.ts": {
+      "name": "Installer hooks",
+      "description": "Runs install and uninstall work when the Windows installer starts Life with a hook argument."
+    },
+    "apps/server/src/host/windows/whatsapp-import.ts": {
+      "name": "WhatsApp file upload",
+      "description": "Receives a WhatsApp chat text file from the setup page and imports it."
+    }
+  }
+}

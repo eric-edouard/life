@@ -1,0 +1,28 @@
+{
+  "files": {
+    "apps/server/src/host/watcher/describe-photos.ts": {
+      "name": "Photo description pass",
+      "description": "Describes new photos with the local model, newest first."
+    },
+    "apps/server/src/host/watcher/resource-sample.ts": {
+      "name": "Resource usage sampler",
+      "description": "Logs processor, memory, disk and battery use of Life's processes every minute."
+    },
+    "apps/server/src/host/watcher/style-refresh.ts": {
+      "name": "Writing style refresh",
+      "description": "Builds requested writing styles and refreshes those due after new events."
+    },
+    "apps/server/src/host/watcher/watch-index.ts": {
+      "name": "Voice unit index update",
+      "description": "Rewrites voice units and the search index after recordings change."
+    },
+    "apps/server/src/host/watcher/watch-jobs.ts": {
+      "name": "Timed watcher jobs",
+      "description": "Runs the watcher's periodic jobs, each on its own timer."
+    },
+    "apps/server/src/host/watcher/watch.ts": {
+      "name": "Watcher loop",
+      "description": "Follows new recordings and messages and keeps today's units current."
+    }
+  }
+}

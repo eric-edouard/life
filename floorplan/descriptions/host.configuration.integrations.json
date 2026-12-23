@@ -1,0 +1,64 @@
+{
+  "files": {
+    "apps/server/src/host/design/design-basics.ts": {
+      "name": "Design value checks",
+      "description": "Loads the basic design values of the phone thread and rejects invalid ones."
+    },
+    "apps/server/src/host/design/design-catalog-store.ts": {
+      "name": "Design value history",
+      "description": "Stores changes to the thread's design values so they can be undone or reset."
+    },
+    "apps/server/src/host/integrations/backfill-estimate.ts": {
+      "name": "History reading cost estimate",
+      "description": "Estimates the cost and time of reading history from a chosen day."
+    },
+    "apps/server/src/host/integrations/integration-health.ts": {
+      "name": "Source connection health",
+      "description": "Judges each source as live, quiet or broken and states why in plain words."
+    },
+    "apps/server/src/host/integrations/integrations.ts": {
+      "name": "Source status overview",
+      "description": "Gathers every source's state, bridge and missing requirement for setup, apps and commands."
+    },
+    "apps/server/src/host/integrations/paused-import-requests.ts": {
+      "name": "Unreadable export report request",
+      "description": "Drafts an owner request to mail the developer a content-free report of an unreadable export."
+    },
+    "apps/server/src/host/integrations/paused-imports.ts": {
+      "name": "Unreadable export detection",
+      "description": "Lists exported copies Life cannot read yet, with a report of their structure only."
+    },
+    "apps/server/src/host/integrations/unfinished-imports.ts": {
+      "name": "Assistant import progress",
+      "description": "Stores how far a ChatGPT or Claude export import got while running or after stopping."
+    },
+    "apps/server/src/host/site-sign-in/one-password-op.ts": {
+      "name": "1Password command runner",
+      "description": "Runs the 1Password command line tool in an isolated environment and removes secrets from errors."
+    },
+    "apps/server/src/host/site-sign-in/one-password-vault.ts": {
+      "name": "1Password vault connection",
+      "description": "Connects one vault with a service token, finds matching logins and revokes sessions on disconnect."
+    },
+    "apps/server/src/host/site-sign-in/sign-in-by-his-word.ts": {
+      "name": "Site sign-in from the phone",
+      "description": "Signs in to a request's exact site with the password the owner enters on the phone."
+    },
+    "apps/server/src/host/site-sign-in/signed-in-page.ts": {
+      "name": "Signed-in browser reading",
+      "description": "Reads pages, follows links and saves a file within the signed-in site, without typing or clicking."
+    },
+    "apps/server/src/host/site-sign-in/signed-in-site-call.ts": {
+      "name": "Signed-in browser request",
+      "description": "Asks the gateway, on behalf of the agent tool server, to use a request's signed-in browser."
+    },
+    "apps/server/src/host/site-sign-in/site-sign-in-cdp.ts": {
+      "name": "Chrome control pipe",
+      "description": "Sends DevTools commands to Chrome over a private pipe with time limits."
+    },
+    "apps/server/src/host/site-sign-in/site-sign-in.ts": {
+      "name": "Isolated sign-in browser",
+      "description": "Opens Chrome on a fresh profile, fills credentials only on the request's site and blocks other origins."
+    }
+  }
+}

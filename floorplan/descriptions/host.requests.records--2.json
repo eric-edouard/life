@@ -1,0 +1,52 @@
+{
+  "files": {
+    "apps/server/src/memory/owner-requests/owner-request-store.ts": {
+      "name": "Indexed owner request database",
+      "description": "Keeps a SQLite index of request log lines, so open and related requests are read without replaying the log."
+    },
+    "apps/server/src/memory/owner-requests/owner-request-text.ts": {
+      "name": "Request list for the terminal",
+      "description": "Formats the counts and rows of waiting owner requests, in inbox order, for the command line."
+    },
+    "apps/server/src/memory/owner-requests/owner-request-version.ts": {
+      "name": "Request version digests",
+      "description": "Hashes the fields an answer acts on, so an answer to a request or draft that changed is refused."
+    },
+    "apps/server/src/memory/owner-requests/owner-requests-lock.ts": {
+      "name": "Request writer lock",
+      "description": "Lets one writer at a time change owner requests, across processes, and refuses a writer that waits too long."
+    },
+    "apps/server/src/memory/owner-requests/payment-slip.ts": {
+      "name": "Payment slip lookup",
+      "description": "Finds the slips, newest first, of a paid payment request, or says why there are none yet."
+    },
+    "apps/server/src/memory/owner-requests/request-submission.ts": {
+      "name": "Request submission rules",
+      "description": "Defines what an asker may put on an owner request and why a submission is refused, including typed drafts."
+    },
+    "apps/server/src/memory/owner-requests/requests-for-owner.ts": {
+      "name": "Waiting request shape",
+      "description": "Defines the common shape of everything waiting on the owner and the options offered for Life's own guesses."
+    },
+    "apps/server/src/memory/owner-requests/sign-in-refusals.ts": {
+      "name": "Declined sign-ins",
+      "description": "Reads from answered requests which site sign-ins the owner declined, so Life does not retry them for that task."
+    },
+    "apps/server/src/memory/owner-requests/submitted-request-events.ts": {
+      "name": "Request log records",
+      "description": "Defines the logged lines of an owner request, such as asked, answered and sent, and folds them into request state."
+    },
+    "apps/server/src/memory/owner-requests/submitted-request-state.ts": {
+      "name": "Request answer states",
+      "description": "Works out what an answer means for a request, such as paid, taken over, dropped, no reply needed or voided."
+    },
+    "apps/server/src/memory/owner-requests/submitted-request-windows.ts": {
+      "name": "Request settle and lapse times",
+      "description": "Lists the requests settled or lapsed within a time window, as their asker should hear of them."
+    },
+    "apps/server/src/memory/owner-requests/submitted-requests.ts": {
+      "name": "Current owner requests",
+      "description": "Reads owner requests as they stand now, settling lapsed, waiting, merged and superseded ones across requests."
+    }
+  }
+}

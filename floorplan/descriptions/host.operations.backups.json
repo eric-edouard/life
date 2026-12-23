@@ -1,0 +1,32 @@
+{
+  "files": {
+    "apps/server/src/host/backups/assistant-import.ts": {
+      "name": "Assistant export import",
+      "description": "Previews and imports a ChatGPT or Claude export, resuming where an interrupted run stopped."
+    },
+    "apps/server/src/host/backups/backup.ts": {
+      "name": "Daily encrypted backup",
+      "description": "Snapshots a full export to the backup repository with restic and tracks its status."
+    },
+    "apps/server/src/host/backups/export.ts": {
+      "name": "Full data export",
+      "description": "Copies the data folder, state and archive into a folder with checksums, naming secrets without copying them."
+    },
+    "apps/server/src/host/backups/import-data.ts": {
+      "name": "Old memory import",
+      "description": "Imports a chat export and collects its older days into memory."
+    },
+    "apps/server/src/host/backups/restore.ts": {
+      "name": "Export restore",
+      "description": "Restores an export into an empty install after checking every file, all or nothing."
+    },
+    "apps/server/src/host/commands/backup-command.ts": {
+      "name": "Backup commands",
+      "description": "Adds the command line commands for setting up, running and restoring backups."
+    },
+    "apps/server/src/host/commands/import-command.ts": {
+      "name": "Import command",
+      "description": "Imports an export from the command line, with a dry run."
+    }
+  }
+}

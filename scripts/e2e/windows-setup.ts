@@ -2,6 +2,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { clock } from "@life/server/src/core/clock";
+import { setupPageUrlOf } from "@life/server/src/host/platform/children";
 import type { Browser, Page, Response } from "playwright-core";
 import { chromium } from "playwright-core";
 import { z } from "zod";
@@ -13,7 +14,7 @@ import { pairPhone, proveCode, readGateway } from "./pair-fixture";
 // Windows setup's page, driven in Chromium on a disposable Windows runner with synthetic data: the 5-step first-run
 // flow (Welcome -> You -> AI -> Pair -> You're connected / Almost ready) plus deferred progressive steps opened from
 // the closing screen's chips (under "More settings" when not featured): Sources -> inline How far back,
-// Voice & languages, Backup, Web address.
+// Voice & languages, Backup, Web address, then Teach Life your voice.
 // Each step is screenshotted at 1280×800 and 2560×1440 once it settles, fails on layout/opacity/clipping defects, and
 // emits structured onboarding timing metrics. Usage: `bun scripts/e2e/windows-setup.ts <setup.url> <screenshots dir>`
 // (the installed supervisor writes `setup.url`). With `--pair` the pairing step pairs a loopback phone
@@ -513,7 +514,7 @@ try {
   await settle(tab, "5-done");
 
   // 6. Deferred progressive setup: open each optional flow from the closing screen (or its "More settings" drawer).
-  // 6a. Sources (Google no-client state + planted Gmail source -> wait for poll -> inline How far back).
+  // 6a. Sources (Google refused: this build has no client + planted Gmail source -> wait for poll -> inline How far back).
   await openClosingStep(tab, '[data-open-step="sources"]');
   await heading(tab, "What should Life read?");
   await settle(tab, "6-sources");
@@ -522,7 +523,7 @@ try {
     await tab.click('[data-src="google"]');
     await answer(tab, "Connect Google");
     await tab
-      .locator(".irow .why", { hasText: "no Google client" })
+      .locator(".irow .why", { hasText: "Sign-in wasn’t finished" })
       .waitFor({ state: "visible", timeout: STEP_MS });
     await settle(tab, "6-sources-google");
     // Refused, Google stays ticked and asked for: Skip is what leaves, back to the closing screen.
@@ -551,8 +552,8 @@ try {
     throw new Error(`planting the Gmail source failed: ${planted}`);
   }
   // Wait for the page's 3 s poll to observe the planted Gmail source (footer flips from Skip/Connect to Continue
-  // or "Continue, fix 1 later") so `nextStep()` transitions into inline `How far back` instead of closing early.
-  const continueSources = /^Continue(?:, fix \d+ later)?$/u;
+  // or "Continue, finish 1 later") so `nextStep()` transitions into inline `How far back` instead of closing early.
+  const continueSources = /^Continue(?:, finish \d+ later)?$/u;
   await tab
     .locator("#go", { hasText: continueSources })
     .waitFor({ state: "visible", timeout: STEP_MS });
@@ -597,9 +598,19 @@ try {
 
   // 6d. Custom web address (Settings-only, reachable via Web address chip).
   await openClosingStep(tab, '[data-web="open"], [data-open-step="address"]');
-  await heading(tab, "Your web address");
+  await heading(tab, "Your Life’s web address");
   await settle(tab, "10-address");
-  await answer(tab, /^(Keep random address|Continue)$/u);
+  // Its random name is kept and asked for; it comes by itself once a real phone confirms this PC, which none does here.
+  await answer(tab, "Continue");
+  await answer(tab, "Done");
+  await heading(tab, closingHeading);
+
+  // 6e. Teach Life your voice, as the tray opens it. Languages were skipped: it says what comes first, and he can leave.
+  await tab.goto("about:blank");
+  await tab.goto(setupPageUrlOf(address, "voice"));
+  await heading(tab, "Set up voice transcription first");
+  await settle(tab, "11-voice");
+  await tab.locator("#skip:enabled").click({ timeout: STEP_MS });
   await heading(tab, closingHeading);
 } catch (error) {
   await tab

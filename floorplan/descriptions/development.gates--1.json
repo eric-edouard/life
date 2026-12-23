@@ -1,0 +1,164 @@
+{
+  "files": {
+    "rules/lint/life.ts": {
+      "name": "Life lint rules",
+      "description": "Adds custom lint rules that each enforce one of Life's code invariants."
+    },
+    "scripts/gates/baselines.ts": {
+      "name": "Exception limit ratchet",
+      "description": "Fails a change that raises any recorded limit or adds to an exception list."
+    },
+    "scripts/gates/cases-check.ts": {
+      "name": "Regression case check",
+      "description": "Fails when a regression case is malformed, lacks its audit file or has lost its test."
+    },
+    "scripts/gates/changed-lint.ts": {
+      "name": "Changed files lint",
+      "description": "Lints only files changed since the main branch and compares Swift findings with the base."
+    },
+    "scripts/gates/check-commands.ts": {
+      "name": "Check command definitions",
+      "description": "Lists the commands shared by the full local check and advisory runners."
+    },
+    "scripts/gates/check-interruption.ts": {
+      "name": "Interrupted check marker",
+      "description": "Recognizes a check step that was interrupted, so a retry never counts as a pass."
+    },
+    "scripts/gates/check-outcome.ts": {
+      "name": "Check run outcome tracking",
+      "description": "Records the start and result of each check attempt when the optional tracker is set up."
+    },
+    "scripts/gates/check-runner.ts": {
+      "name": "Check step runner",
+      "description": "Runs check steps concurrently, stops stalled process groups and cancels the rest after a failure."
+    },
+    "scripts/gates/check-scope.ts": {
+      "name": "Affected test selection",
+      "description": "Selects which tests and checks a change needs from its files and imports."
+    },
+    "scripts/gates/check-swift-targets.ts": {
+      "name": "Swift test target selection",
+      "description": "Chooses which Swift test targets a change affects, including those that read server sources."
+    },
+    "scripts/gates/check-trees.ts": {
+      "name": "Clean tree pass record",
+      "description": "Identifies a clean working tree and whether it already passed, and says when Swift steps are skipped."
+    },
+    "scripts/gates/check.ts": {
+      "name": "Full quality check",
+      "description": "Runs every quality step concurrently and fails fast, skipping work already proven on the same tree."
+    },
+    "scripts/gates/design-decisions-checks.ts": {
+      "name": "Design decision checks",
+      "description": "Checks the app source against recorded design decisions such as wording and page transitions."
+    },
+    "scripts/gates/exemptions.ts": {
+      "name": "Check exemption list",
+      "description": "Reads the list of exempted paths and requires each to have a reason, issue and due date."
+    },
+    "scripts/gates/finding-classes.ts": {
+      "name": "Blocking finding classification",
+      "description": "Sorts each static finding into blocking or merely listed for later cleanup."
+    },
+    "scripts/gates/findings-baseline.ts": {
+      "name": "Finding count comparison",
+      "description": "Compares findings per file and rule with recorded counts and reports only the new ones."
+    },
+    "scripts/gates/flaky-tests.ts": {
+      "name": "Flaky test detection",
+      "description": "Reruns failing test files alone to tell flaky failures from real ones."
+    },
+    "scripts/gates/heavy-lane.ts": {
+      "name": "Heavy job queue entry",
+      "description": "Restarts a script inside the machine-wide queue so heavy jobs run one at a time."
+    },
+    "scripts/gates/hosted-check.ts": {
+      "name": "Hosted CI check runner",
+      "description": "Runs read-only synthetic check groups on CI, scoped to what a pull request changed."
+    },
+    "scripts/gates/hosted-digest.ts": {
+      "name": "Hosted group input digests",
+      "description": "Computes a digest of each CI group's inputs so unchanged groups reuse an earlier pass."
+    },
+    "scripts/gates/hosted-failures.ts": {
+      "name": "CI failure comparison",
+      "description": "Compares failures of completed CI jobs as advice only, never as proof of a pass."
+    },
+    "scripts/gates/hosted-plan.ts": {
+      "name": "Hosted CI planner",
+      "description": "Decides which CI check groups must run for an event, its diff and cached passes."
+    },
+    "scripts/gates/hosted-proof.ts": {
+      "name": "Trusted CI pass reuse",
+      "description": "Accepts a CI pass for the exact commit from the trusted workflow, else falls back to local runs."
+    },
+    "scripts/gates/moved-rules.ts": {
+      "name": "Moved file rule check",
+      "description": "Fails a file move that drops a rule or check that covered the file before."
+    },
+    "scripts/gates/note-test-file.ts": {
+      "name": "Test file note preload",
+      "description": "Records which file each test process runs and removes forced color settings."
+    },
+    "scripts/gates/outgoing.ts": {
+      "name": "Main branch write guard",
+      "description": "Requires a matching publication record for each write to the main or development branch."
+    },
+    "scripts/gates/path-config.ts": {
+      "name": "Check configuration paths",
+      "description": "Collects every path and pattern that check configuration names, to find dead entries."
+    },
+    "scripts/gates/retiring.ts": {
+      "name": "Retiring code check",
+      "description": "Fails when uses of code being retired rise or remain past its removal date."
+    },
+    "scripts/gates/run-step.ts": {
+      "name": "Timed check step",
+      "description": "Runs one check step under a time limit so a hung test cannot hold the check queue."
+    },
+    "scripts/gates/scrub-check.ts": {
+      "name": "Secret and personal data scan",
+      "description": "Fails when tracked files contain credentials or the owner's personal identifiers, and masks them in logs."
+    },
+    "scripts/gates/shrink-baselines.ts": {
+      "name": "Baseline shrinking",
+      "description": "Lowers outdated exception counts without ever raising one or adding an entry."
+    },
+    "scripts/gates/slow-tests.ts": {
+      "name": "Slow test profiling",
+      "description": "Reruns the slowest test files alone and flags those over the time limit."
+    },
+    "scripts/gates/source-metadata-query-plans.ts": {
+      "name": "Database query plan fixtures",
+      "description": "Records expected database query plans for the source metadata, status and photo reads."
+    },
+    "scripts/gates/structural-check.ts": {
+      "name": "Quick structural tests",
+      "description": "Runs a fast public subset of the structural tests."
+    },
+    "scripts/gates/swift-analyze.ts": {
+      "name": "Swift deep analysis",
+      "description": "Builds each Swift package from scratch and runs the slow analyzer lint rules on demand."
+    },
+    "scripts/gates/swift-ast.ts": {
+      "name": "Swift syntax rule checks",
+      "description": "Finds Swift syntax findings and tells whether a preview only compiles in debug builds."
+    },
+    "scripts/gates/swift-baseline.ts": {
+      "name": "Swift check helpers",
+      "description": "Shortens Swift file paths, recognizes test files and runs Swift tool commands."
+    },
+    "scripts/gates/swift-cache-mtimes.ts": {
+      "name": "Swift build cache timestamps",
+      "description": "Restores file times only when contents match, so hosted CI does not recompile unchanged Swift."
+    },
+    "scripts/gates/swift-case-marker.ts": {
+      "name": "Swift regression marker",
+      "description": "Detects whether a Swift test's comment names a given regression case."
+    },
+    "scripts/gates/swift-check-steps.ts": {
+      "name": "Swift check steps",
+      "description": "Lists the Swift build, test and scan steps and the build cache arguments."
+    }
+  }
+}

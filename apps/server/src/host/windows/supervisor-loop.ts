@@ -122,6 +122,8 @@ export function supervisorOf(machine: SupervisorMachine) {
   /** Quit began: no read of `life app` starts anything again. */
   let isQuitting = false;
   let admitted = false;
+  /** Startup admission or a read of `life app` is under way. */
+  let isReconciling = false;
   let appliedLogin: boolean | undefined;
 
   // What a supervisor that crashed mid-drag left down.
@@ -216,6 +218,18 @@ export function supervisorOf(machine: SupervisorMachine) {
 
   /** The set of children as `life app` answers it now: what went is stopped, what changed config is restarted, what came is started. */
   async function reconcileNow(): Promise<SupervisorAnswer> {
+    if (isQuitting) {
+      return answer;
+    }
+    isReconciling = true;
+    try {
+      return await readAndApply();
+    } finally {
+      isReconciling = false;
+    }
+  }
+
+  async function readAndApply(): Promise<SupervisorAnswer> {
     if (machine.admit && !admitted) {
       // Keep authenticated minimal gateway alive throughout preflight, migration, and diagnostic failure recovery.
       if (!wanted.has("gateway")) {
@@ -450,9 +464,14 @@ export function supervisorOf(machine: SupervisorMachine) {
 
   /** Whether a nightly still runs: an update waits for it (`update.ts`'s own loop). */
   const isNightlyRunning = () => nightly !== null;
-  /** Whether an update may stop Life now: set up, with no nightly and no import (whoever started it) running. */
+  /**
+   * Whether an update may stop Life now: set up, with no nightly and no import (whoever started it) running. Life that
+   * can't start may too, between two tries: the update is what repairs it.
+   */
   const isIdle = () =>
-    answer.started && !isNightlyRunning() && runningImport() === null;
+    (answer.started || (appFailure !== undefined && !isReconciling)) &&
+    !isNightlyRunning() &&
+    runningImport() === null;
 
   return {
     failures,

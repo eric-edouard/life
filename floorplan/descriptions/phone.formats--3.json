@@ -1,0 +1,120 @@
+{
+  "files": {
+    "apps/ios/LifeWire/Sources/LifeWire/Models/PhoneSettingsCoordinator.swift": {
+      "name": "Phone setting sync rules",
+      "description": "Orders uploads of phone settings and applies the latest host values only when no upload is in flight."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/RegisteredAgent.swift": {
+      "name": "Registered agent data",
+      "description": "Defines a registered agent with its status, model choices, waits and matters."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/RequestForOwner.swift": {
+      "name": "Owner request data",
+      "description": "Defines a request shown to the owner: options, draft, matter, needs, state and what an answer closes."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/SaidWords.swift": {
+      "name": "Who-and-when wording",
+      "description": "Words who said something, where and when, the same way in every request."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/SettingEditor.swift": {
+      "name": "Setting form schema",
+      "description": "Defines the editable fields the host derives from a setting's rules."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/SettingsFacts.swift": {
+      "name": "Settings status facts",
+      "description": "Defines automation level, AI account plan usage and yesterday's notifications as settings show them."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/SettingsParts.swift": {
+      "name": "Settings section data",
+      "description": "Defines computer setup steps, paired apps, the owner's profile and the change requests behind settings taps."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/SettingsView.swift": {
+      "name": "Settings response format",
+      "description": "Defines each setting's value, control kind, wording and confirmation rules as the host sends them."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/ThreadNotification.swift": {
+      "name": "Reply notification rewrite",
+      "description": "Rewrites a conversation notification on the phone from the answer read from the host."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/ThreadNotificationCache.swift": {
+      "name": "Notification reply cache",
+      "description": "Keeps recent replies and wake records for a short time so a tapped notification shows them at once."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/WakeLine.swift": {
+      "name": "Agent wake condition",
+      "description": "Defines one condition that will wake a waiting agent, or why it can never fire."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/WakeWords.swift": {
+      "name": "Wake condition wording",
+      "description": "Turns an agent's wake conditions into rows naming the people, chats or events awaited."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Onboarding.swift": {
+      "name": "Phone setup steps",
+      "description": "Defines each permission row of phone setup, its wording and status, and the setup interview step."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/OnboardingFlow.swift": {
+      "name": "Setup animation stages",
+      "description": "Names the stages and animation beats of the first-run flow."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/PairingTarget.swift": {
+      "name": "Paired host identity",
+      "description": "Identifies the paired host, and pins an answer or notification to the pairing it was made for."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/ReadOutcome.swift": {
+      "name": "Read result kinds",
+      "description": "Classifies a read as succeeded, unreachable, failed or from an old pairing."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/SendTap.swift": {
+      "name": "Offline send rule",
+      "description": "Decides whether a tapped answer that sends something may wait while the host is out of reach."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Thread/AnswerBlocks.swift": {
+      "name": "Answer block parser",
+      "description": "Parses the structured blocks in an answer, dropping unknown or malformed ones."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Thread/LifeBlock.Timeline+Item.swift": {
+      "name": "Timeline row data",
+      "description": "Defines one timeline event with its date, time, outcome, gap and link."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Thread/LifeBlock+Timeline.swift": {
+      "name": "Timeline block parser",
+      "description": "Parses a timeline block, sorts it by date and drops it unless every row is complete."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Thread/MainSessionWire.swift": {
+      "name": "Question request format",
+      "description": "Defines what a question to the host carries, such as screen and files, and the acts and errors returned."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Thread/MemoryReceipt.swift": {
+      "name": "Reply write receipt",
+      "description": "Defines the words saved to memory and other changes that one reply confirmed."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/VersionedReadResponse.swift": {
+      "name": "Unchanged read response",
+      "description": "Decodes a versioned read as a new value or unchanged, keeping the original text for caching."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/WireSemantics.swift": {
+      "name": "Action step names",
+      "description": "Names the handed and confirmed steps of a streamed action, keeping unknown ones."
+    },
+    "apps/ios/LifeWire/Sources/Wire/DefaultEmpty.swift": {
+      "name": "Missing list default",
+      "description": "Reads a missing or null list from the host as an empty one."
+    },
+    "apps/ios/LifeWire/Sources/Wire/SHA256Hex.swift": {
+      "name": "SHA-256 digest text",
+      "description": "Computes a SHA-256 digest as lowercase hex text."
+    },
+    "apps/ios/LifeWire/Sources/Wire/TimedWords.swift": {
+      "name": "Word timing ranges",
+      "description": "Maps each timed spoken word to its place in the text and finds the one being said."
+    },
+    "apps/ios/LifeWire/Sources/Wire/UnknownTolerant.swift": {
+      "name": "Unknown value tolerance",
+      "description": "Decodes a server value this app does not know as unknown instead of failing the response."
+    },
+    "apps/ios/LifeWire/Sources/Wire/WireDates.swift": {
+      "name": "Server date format",
+      "description": "Reads and writes the host's ISO 8601 dates and provides the shared JSON decoders."
+    }
+  }
+}

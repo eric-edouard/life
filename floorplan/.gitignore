@@ -1,0 +1,11 @@
+# Everything Floorplan generates. The sources of the maps are tracked.
+.cache/
+.notes/
+site/
+graph.json
+index.html
+page-safety.mjs
+query.mjs
+serve.mjs
+recent-work.json
+product/descriptions/

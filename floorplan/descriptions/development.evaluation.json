@@ -1,0 +1,8 @@
+{
+  "files": {
+    "scripts/e2e/watched-doors.ts": {
+      "name": "Recorded test tool server",
+      "description": "Records each tool request during the live check of a warm session, then serves it."
+    }
+  }
+}

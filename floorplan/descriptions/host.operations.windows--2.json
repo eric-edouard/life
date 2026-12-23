@@ -1,0 +1,8 @@
+{
+  "files": {
+    "apps/server/src/host/windows/windows-recovery.ts": {
+      "name": "Windows update safeguards",
+      "description": "Prepares the recovery watcher and decides which updates may be offered again after a failure."
+    }
+  }
+}

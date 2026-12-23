@@ -1,0 +1,36 @@
+{
+  "files": {
+    "apps/server/src/host/owner-requests/send-on-his-ask.ts": {
+      "name": "Immediate send on request",
+      "description": "Answers the Ask Life session's owner request at once when the owner asked to send, unless the recipient is unclear or held."
+    },
+    "apps/server/src/memory/owner-requests/draft-send-parts.ts": {
+      "name": "Draft bubbles and send steps",
+      "description": "Splits a draft into the messages sent, names the progress steps and checks attached files are unchanged."
+    },
+    "apps/server/src/memory/owner-requests/draft-send.ts": {
+      "name": "One-time draft delivery",
+      "description": "Sends an approved draft once, exactly as shown, after checking that nobody wrote in the chat since."
+    },
+    "apps/server/src/memory/owner-requests/draft-unsend.ts": {
+      "name": "Sent message undo",
+      "description": "Deletes the messages of a sent draft for everyone when the owner taps Undo and the chat still allows it."
+    },
+    "apps/server/src/memory/owner-requests/owner-request-send.ts": {
+      "name": "Send after an answer",
+      "description": "Sends the draft of an answered request once and records whether it went, failed or may have gone."
+    },
+    "apps/server/src/memory/owner-requests/send-files.ts": {
+      "name": "Send attachment copies",
+      "description": "Copies each attached file into a folder for one send, checks its digest and sweeps leftovers."
+    },
+    "apps/server/src/memory/owner-requests/send-outcome.ts": {
+      "name": "Send outcome rules",
+      "description": "Tells whether a send surely did not go, so the request reopens, or may have, so it is never retried."
+    },
+    "apps/server/src/memory/owner-requests/sent-drafts.ts": {
+      "name": "Sent texts not written by owner",
+      "description": "Lists the messages Life sent that the owner did not write, so they do not count as the owner's writing."
+    }
+  }
+}

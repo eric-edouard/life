@@ -306,6 +306,7 @@ The repo around it is a Bun workspace:
 | `rules/` | Life's own `bun lint` rules and fixtures (`rules/lint/`), Fallow effect/import/export policies (`rules/fallow/`), Swift ast-grep syntax rules and rejection fixtures (`sgconfig.yml`); gate and probe coverage is in `docs/health/gates.md` |
 | `plan/` | Dated implementation plans, decisions and verification results retained with the code |
 | `openspec/` | Product journeys with source and test references |
+| `floorplan/` | The Product and Technical maps: their boxes, connections and file descriptions ([how to read and update them](../floorplan/README.md)) |
 | `docs/` | The docs this table sits in: plans, handoffs, designs, how-tos |
 | `licenses/` | The licence of vendored code; a font's is kept in its app or folder |
 | `derived/` | Generated, gitignored: a checkout's state |

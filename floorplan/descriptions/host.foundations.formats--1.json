@@ -1,0 +1,164 @@
+{
+  "files": {
+    "apps/server/src/records/appointment-event.ts": {
+      "name": "Calendar sync log line",
+      "description": "Defines one line of what was written to the calendar, refused or restored for an appointment."
+    },
+    "apps/server/src/records/appointment.ts": {
+      "name": "Appointment record",
+      "description": "Defines an upcoming commitment the owner is expected at, read from stored facts."
+    },
+    "apps/server/src/records/areas.ts": {
+      "name": "Life area list",
+      "description": "Defines the owner's life areas, the one list that memory files things under."
+    },
+    "apps/server/src/records/chat-filter-reading.ts": {
+      "name": "Chat filter matches",
+      "description": "Defines which custom chat filters a chat matches and why."
+    },
+    "apps/server/src/records/chat-mark.ts": {
+      "name": "Local chat marks",
+      "description": "Defines Life-only marks such as pinned, muted, archived or hidden on chats, people and networks."
+    },
+    "apps/server/src/records/chat-read-through.ts": {
+      "name": "Chat read position",
+      "description": "Defines how far Life has read each chat beyond the network's own read mark."
+    },
+    "apps/server/src/records/chats.ts": {
+      "name": "Known chat list",
+      "description": "Defines the list of chats with their ids and names."
+    },
+    "apps/server/src/records/closeness-line.ts": {
+      "name": "Closeness rating record",
+      "description": "Defines how close a person is to the owner, personally and at work."
+    },
+    "apps/server/src/records/communication-style.ts": {
+      "name": "Writing style record",
+      "description": "Defines lines describing how one person writes to another across channels."
+    },
+    "apps/server/src/records/contact-person.ts": {
+      "name": "Contacts person record",
+      "description": "Defines people named only by the owner's address book, with their own id prefix."
+    },
+    "apps/server/src/records/correction.ts": {
+      "name": "Correction record",
+      "description": "Defines every kind of correction the owner can record against memory."
+    },
+    "apps/server/src/records/episode.ts": {
+      "name": "Episode record",
+      "description": "Defines one thing that happened on a day, with its local time, people and units."
+    },
+    "apps/server/src/records/eval-score.ts": {
+      "name": "Evaluation score record",
+      "description": "Defines the counts stored for each scored test run of memory facts."
+    },
+    "apps/server/src/records/extracted.ts": {
+      "name": "Units already extracted",
+      "description": "Defines the record of which units each extractor version has read."
+    },
+    "apps/server/src/records/fact-check-answer.ts": {
+      "name": "Fact check answer",
+      "description": "Defines the owner's true, false, partly or outdated answer on one memory line."
+    },
+    "apps/server/src/records/fact-check.ts": {
+      "name": "Fact check question",
+      "description": "Defines a memory line as shown to the owner for checking."
+    },
+    "apps/server/src/records/fields.ts": {
+      "name": "Shared record fields",
+      "description": "Defines the reusable field formats, such as dates, birthdays and ids, that records build on."
+    },
+    "apps/server/src/records/file-entry.ts": {
+      "name": "Message file reading",
+      "description": "Defines what Life read from one file attached to a message."
+    },
+    "apps/server/src/records/history.ts": {
+      "name": "Monthly history summary",
+      "description": "Defines a month's summary with its supporting quotes."
+    },
+    "apps/server/src/records/icon-pick.ts": {
+      "name": "Icon choice record",
+      "description": "Defines the icon and short line Life chose for a matter or request."
+    },
+    "apps/server/src/records/imported.ts": {
+      "name": "Imported conversation verdict",
+      "description": "Defines whether an imported assistant chat is about the owner's life."
+    },
+    "apps/server/src/records/inferred-person.ts": {
+      "name": "Inferred person record",
+      "description": "Defines who Life guesses an unknown name or account is, with the confidence needed to use it."
+    },
+    "apps/server/src/records/ledger-entry.ts": {
+      "name": "Action ledger entry",
+      "description": "Defines each thing Life did outside itself or read back from the to-do list."
+    },
+    "apps/server/src/records/matter-event.ts": {
+      "name": "Matter event record",
+      "description": "Defines the events logged on a matter and the matter state they build."
+    },
+    "apps/server/src/records/matter.ts": {
+      "name": "Matter goal and steps",
+      "description": "Defines a matter's goal and the shapes of its steps."
+    },
+    "apps/server/src/records/memory-label.ts": {
+      "name": "Unit importance label",
+      "description": "Defines the owner's judgement on whether a unit matters, with its type and area."
+    },
+    "apps/server/src/records/model-analysis-result.ts": {
+      "name": "Stored model replies",
+      "description": "Defines the replies kept from each kind of memory model call, including retired kinds."
+    },
+    "apps/server/src/records/observation.ts": {
+      "name": "Observation record",
+      "description": "Defines one extracted fact with its quote, people and how firmly it was said."
+    },
+    "apps/server/src/records/organizations.ts": {
+      "name": "Organization record",
+      "description": "Defines organizations and the owner's statements about who works at them."
+    },
+    "apps/server/src/records/owner-change.ts": {
+      "name": "Settings change record",
+      "description": "Defines a logged setting change, its source and its previous value."
+    },
+    "apps/server/src/records/owner-text.ts": {
+      "name": "Profile file sections",
+      "description": "Reads the introduction and numbered goals from the owner's profile file."
+    },
+    "apps/server/src/records/people-file.ts": {
+      "name": "People directory format",
+      "description": "Defines the owner's people file, with contact addresses, birthdays and chosen pictures."
+    },
+    "apps/server/src/records/persona.ts": {
+      "name": "Person behavior summary",
+      "description": "Defines the stored description of how someone behaves and what they care about."
+    },
+    "apps/server/src/records/project.ts": {
+      "name": "Project directory entry",
+      "description": "Defines a project as written by the owner and as shown to the matter observer."
+    },
+    "apps/server/src/records/publication.ts": {
+      "name": "Unit publication record",
+      "description": "Defines which days and sources each unit publication covered."
+    },
+    "apps/server/src/records/registered-agent.ts": {
+      "name": "Agent and event filter",
+      "description": "Defines a registered agent's stored data and the filter for events it waits on."
+    },
+    "apps/server/src/records/situation.ts": {
+      "name": "Situation record",
+      "description": "Defines the cited paragraphs that describe where things stand for a person or project."
+    },
+    "apps/server/src/records/source.ts": {
+      "name": "Source message format",
+      "description": "Defines what a source reader returns for messages and their attached files."
+    },
+    "apps/server/src/records/supersession.ts": {
+      "name": "Replaced observation record",
+      "description": "Defines a link saying a newer observation replaces an older one."
+    },
+    "apps/server/src/records/unit.ts": {
+      "name": "Unit record",
+      "description": "Defines a unit and the memory types and recording kinds it can have."
+    }
+  }
+}

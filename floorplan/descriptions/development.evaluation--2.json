@@ -1,0 +1,32 @@
+{
+  "files": {
+    "scripts/evals/session-messages.ts": {
+      "name": "Session prompt test messages",
+      "description": "Builds the messages a new or steered Ask Life session receives, from a fabricated conversation."
+    },
+    "scripts/evals/stage-systems.ts": {
+      "name": "Evaluation stage inventory",
+      "description": "Lists each model stage's test cases and renders changed prompt parts without giving models tools."
+    },
+    "scripts/evals/timeline.ts": {
+      "name": "Timeline accuracy score",
+      "description": "Scores a built timeline against a hand-checked set."
+    },
+    "scripts/evals/voice-naming-score.ts": {
+      "name": "Voice name guess scoring",
+      "description": "Scores stored guesses of who a voice is against the voices the owner answered."
+    },
+    "scripts/voice/events.ts": {
+      "name": "Voice event log viewer",
+      "description": "Prints the server's and phone's recorded events in time order."
+    },
+    "scripts/voice/server.ts": {
+      "name": "Voice server script client",
+      "description": "Calls the voice server's API from scripts using the device token."
+    },
+    "scripts/voice/symbolicate.ts": {
+      "name": "Crash report symbolicator",
+      "description": "Turns one crash diagnostic from the phone or Watch into readable code locations."
+    }
+  }
+}

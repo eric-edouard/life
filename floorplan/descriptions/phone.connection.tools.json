@@ -1,0 +1,144 @@
+{
+  "files": {
+    "apps/ios/Kit/Sources/LifeCache/ReadCache.swift": {
+      "name": "Offline read cache",
+      "description": "Saves the last answer of each read on the phone, shown as stale when the computer is out of reach."
+    },
+    "apps/ios/Kit/Sources/LifeReadState/HeyLifeReadinessModel.swift": {
+      "name": "Hey Life readiness state",
+      "description": "Orders what currently blocks the Hey Life voice request from working, for the readiness card."
+    },
+    "apps/ios/Kit/Sources/LifeReadState/HostUpdates.swift": {
+      "name": "Computer update tracking",
+      "description": "Tracks a host update from the phone, through its steps and the expected disconnect and restart."
+    },
+    "apps/ios/Kit/Sources/LifeReadState/Items/CardWalk.swift": {
+      "name": "One-by-one card position",
+      "description": "Tracks the current place while the owner answers guessed people or voices one card after another."
+    },
+    "apps/ios/Kit/Sources/LifeReadState/LifeConnection.swift": {
+      "name": "Host reachability rule",
+      "description": "Decides whether the host is reachable from the network state and how the latest read ended."
+    },
+    "apps/ios/Kit/Sources/LifeReadState/PairingGeneration.swift": {
+      "name": "Pairing generation counter",
+      "description": "Numbers each new pairing so results of reads begun under an older one are thrown away."
+    },
+    "apps/ios/Kit/Sources/LifeReadState/PartyBook.swift": {
+      "name": "Named people in reads",
+      "description": "Collects everyone the reads mention, by reference, with their pictures."
+    },
+    "apps/ios/Kit/Sources/LifeReadState/PictureCache.swift": {
+      "name": "People picture cache",
+      "description": "Keeps pictures of people and organizations on the phone's disk."
+    },
+    "apps/ios/Kit/Sources/LifeReadState/ReadState.swift": {
+      "name": "Read status model",
+      "description": "Models whether a read is loading, shown, stale or failed, and runs only one of each kind at a time."
+    },
+    "apps/ios/Kit/Sources/LifeReadState/ReadStore.swift": {
+      "name": "Store for one read kind",
+      "description": "Holds the results of one kind of read, including a bounded window of paged results."
+    },
+    "apps/ios/Kit/Sources/LifeTransport/Credentials.swift": {
+      "name": "Pairing credential types",
+      "description": "Defines the stored endpoint and tokens of a pairing and where they are kept."
+    },
+    "apps/ios/Kit/Sources/LifeTransport/HostUpdate.swift": {
+      "name": "Computer update messages",
+      "description": "Defines the states, progress and decisions exchanged about a host update."
+    },
+    "apps/ios/Kit/Sources/LifeTransport/LifeAPI.swift": {
+      "name": "Host tool operations",
+      "description": "Lists every tool call the app makes, with arguments and decoded answers."
+    },
+    "apps/ios/Kit/Sources/LifeTransport/LifeHTTP.swift": {
+      "name": "Single HTTP exchange",
+      "description": "Runs one web request, turns failures into connector errors and does not follow redirects."
+    },
+    "apps/ios/Kit/Sources/LifeTransport/LifeSession.swift": {
+      "name": "Request bearer token",
+      "description": "Adds the access token to every call to the host."
+    },
+    "apps/ios/Kit/Sources/LifeTransport/LifeToken.swift": {
+      "name": "Stored pairing tokens",
+      "description": "Keeps the pairing endpoint and tokens where the app and its notification extension can read them."
+    },
+    "apps/ios/Kit/Sources/LifeTransport/MCPClient.swift": {
+      "name": "Host tool call client",
+      "description": "Posts tool calls and event polls to the host, reads streamed replies and retries once after a sign-in error."
+    },
+    "apps/ios/Kit/Sources/LifeTransport/OAuth.swift": {
+      "name": "iPhone sign-in with pairing code",
+      "description": "Signs the phone in to the host with the pairing code and refreshes access."
+    },
+    "apps/ios/Kit/Sources/LifeTransport/OwnerRequestNotification+Read.swift": {
+      "name": "Notified card lookup",
+      "description": "Finds the card a notification names, from the copy it carries or by reading the host, checking the pairing."
+    },
+    "apps/ios/Kit/Sources/LifeTransport/PairingTarget+Endpoint.swift": {
+      "name": "Endpoint pairing match",
+      "description": "Builds a pairing target from a saved endpoint and checks whether an endpoint belongs to it."
+    },
+    "apps/ios/Kit/Sources/LifeTransport/PhoneReport.swift": {
+      "name": "Phone setup reports",
+      "description": "Sends fixed-value setup and sync events to the developer, only when feature sharing is on."
+    },
+    "apps/ios/Kit/Sources/LifeTransport/PhoneVersionFit.swift": {
+      "name": "App and host version fit",
+      "description": "Compares protocol versions and advises whether the computer or the phone should update first."
+    },
+    "apps/ios/Kit/Sources/LifeTransport/ReadPages.swift": {
+      "name": "Read paging arguments",
+      "description": "Defines the arguments that request one page of a read."
+    },
+    "apps/ios/Kit/Sources/LifeTransport/SiteSignIn.swift": {
+      "name": "Website sign-in requests",
+      "description": "Sends a card's sign-in form, one-time code or saved 1Password login to the host and reads the outcome."
+    },
+    "apps/ios/Kit/Sources/LifeTransport/SSE.swift": {
+      "name": "Event stream parser",
+      "description": "Splits a server-sent event stream into events, byte by byte."
+    },
+    "apps/ios/Kit/Sources/LifeTransport/Uploads.swift": {
+      "name": "File uploads to the computer",
+      "description": "Uploads photos and files to the computer, three at a time, with progress."
+    },
+    "apps/ios/Kit/Sources/LifeTransport/WebAddressProof.swift": {
+      "name": "Web address attestation",
+      "description": "Sends an Apple App Attest proof of this app install so the computer gets its web address."
+    },
+    "apps/ios/Kit/Sources/LifeTransport/WireDecode.swift": {
+      "name": "Background response decoding",
+      "description": "Decodes network answers off the main thread and reports unreadable ones."
+    },
+    "apps/ios/Life/Connector/ActionTrace.swift": {
+      "name": "Action timing events",
+      "description": "Records how each tapped action ended, how long it took and when each step passed."
+    },
+    "apps/ios/Life/Connector/LifeStore.swift": {
+      "name": "Phone reads and card answers",
+      "description": "Holds what the phone has read from the host and sends answers to thread cards."
+    },
+    "apps/ios/Life/Connector/LifeStore+Actions.swift": {
+      "name": "Card and calendar actions",
+      "description": "Runs the owner's taps on cards, matters and appointments, such as removing or restoring a calendar event."
+    },
+    "apps/ios/Life/Connector/LifeStore+Asks.swift": {
+      "name": "Ask and card attachments",
+      "description": "Uploads attachments to the computer and fetches and keeps the files shown in the thread."
+    },
+    "apps/ios/Life/Connector/LifeStore+Settings.swift": {
+      "name": "Settings changes",
+      "description": "Writes changes to settings, instructions, paired apps and agents, then reads them again."
+    },
+    "apps/ios/Life/Connector/LifeStore+SignIn.swift": {
+      "name": "Website sign-in from cards",
+      "description": "Submits a sign-in form or code from a card and offers to save a typed password."
+    },
+    "apps/ios/Life/Connector/LifeStore+WebAddress.swift": {
+      "name": "Web address setup",
+      "description": "Proves the app install to the computer once a day at most until the computer has its web address."
+    }
+  }
+}

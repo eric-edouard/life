@@ -1,0 +1,20 @@
+{
+  "files": {
+    "apps/server/src/memory/lookups/payment-evidence.ts": {
+      "name": "Account number evidence check",
+      "description": "Refuses account numbers and QR codes in owner requests unless a cited message or attachment contains them."
+    },
+    "apps/server/src/payments/backend.ts": {
+      "name": "Payment backend choice",
+      "description": "Returns the configured payment reader, or none while payments are off."
+    },
+    "apps/server/src/payments/contract.ts": {
+      "name": "Payment record format",
+      "description": "Defines what a payment is and what a payment reader must provide."
+    },
+    "apps/server/src/payments/money.ts": {
+      "name": "Money command reader",
+      "description": "Reads transactions by running the local money command, never the banks or its database."
+    }
+  }
+}
