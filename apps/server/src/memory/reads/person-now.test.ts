@@ -501,13 +501,23 @@ test("latest: their newest 1:1 exchanges, five a page by whole days, through one
   }
 });
 
-test("reach-group-as-theirs: a bridged room is theirs by its members, never by who wrote that day; a source that is off or can't be read gives nothing", async () => {
-  const [mine, group] = ["!ana:life.local", "!team:life.local"];
+test("reach-group-as-theirs: a bridged room is theirs by its bridge's portal, never by who wrote or is left in it; a room the bridge no longer has, or a source that is off, gives nothing", async () => {
+  const [mine, group, gone] = [
+    "!ana:life.local",
+    "!team:life.local",
+    "!gone:life.local",
+  ];
   const line = fakeMessaging([
     { chat: mine, members: ["u0000001"] },
-    { chat: group, isGroup: true, members: ["u0000001", "u0000002"] },
+    // Everyone else left the group: one member, as in a 1:1.
+    { chat: group, members: ["u0000001"] },
+    { chat: gone, members: ["u0000001"] },
   ]);
-  for (const chat of [mine, group]) {
+  const portals = spyOn(
+    sources.sourceOf("line"),
+    "portalHandleOf"
+  ).mockImplementation((room) => (room === mine ? "u0000001" : undefined));
+  for (const chat of [mine, group, gone]) {
     line.add(chat, { at: "2026-11-10T10:00:00.000Z", id: `line:${chat}/1` });
   }
   const all = sources.enabledSources();
@@ -521,7 +531,7 @@ test("reach-group-as-theirs: a bridged room is theirs by its members, never by w
       })
     );
   await indexed(
-    [mine, group].map((key, i) =>
+    [mine, group, gone].map((key, i) =>
       unitFixture({
         date: `2026-11-1${i}`,
         end: `2026-11-1${i}T10:05:00.000Z`,
@@ -559,15 +569,9 @@ test("reach-group-as-theirs: a bridged room is theirs by its members, never by w
     ]);
     on(undefined);
     expect(readLine()).toEqual([]);
-    on({
-      ...line.reads,
-      chatList: () => {
-        throw new Error("a store on another schema");
-      },
-    });
-    expect(readLine()).toEqual([]);
   } finally {
     spy.mockRestore();
+    portals.mockRestore();
   }
 });
 

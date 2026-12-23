@@ -177,6 +177,7 @@ export const bridgedSource = (network: Network): Descriptor => {
       isBridgeAdded(name)
         ? [...ghostPicturesOf(name), ...chatPicturesOf(name)]
         : [],
+    portalHandleOf: (room) => portalOf(name, room)?.other ?? undefined,
     ...(network.reach ? { reach: network.reach } : {}),
     read: (since, before) => readBridged(network, since, before),
     ...("callOf" in network

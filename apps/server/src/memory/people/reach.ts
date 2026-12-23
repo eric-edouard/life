@@ -1,9 +1,7 @@
-import { clock } from "../../core/clock";
 import { digitsOf } from "../../core/phone-digits";
 import type { SourceName } from "../../core/source-name";
 import type { DirectoryParty } from "../../records/people-file";
 import { contactKeyOf } from "../../sources/contacts/contacts";
-import type { MessagingReads } from "../../sources/shared/chat-contract";
 import type { ReachHandles } from "../../sources/shared/networks";
 import type { Contact } from "../../sources/shared/normalize";
 import { PHONE_WRITTEN } from "../../sources/shared/normalize";
@@ -175,25 +173,10 @@ function accountOf(
   };
 }
 
-/** The one other member of each of `chats` that is a 1:1. A network whose store can't be read gives none: the page is still read. */
-function readMembersOf(reads: MessagingReads, chats: readonly string[]) {
-  try {
-    return reads
-      .chatList(clock(), undefined, { chats: [...new Set(chats)], only: true })
-      .flatMap(({ chat, isGroup, members }) =>
-        isGroup || members.length !== 1
-          ? []
-          : members.map((handle) => ({ chat, handle }))
-      );
-  } catch {
-    return [];
-  }
-}
-
 /**
  * The accounts `ref` wrote from in their newest 1:1 chat-days (`SEEN_UNITS`): one query of the index, then those units'
- * files. A key that holds no handle (a bridged network's room) takes its one member from its network's messaging reads,
- * for those chats alone; a group, whoever wrote that day, or a chat whose member can't be told is left out.
+ * files. A bridged room holds no handle: its bridge's portal names the one other person. A group with one member left, a
+ * room the bridge no longer has (nothing can be sent there) and one it can't read name none, and are left out.
  */
 export function readSeenAccounts(ref: string): SeenAccount[] {
   const chats = readPersonUnitFiles([ref], {
@@ -201,22 +184,12 @@ export function readSeenAccounts(ref: string): SeenAccount[] {
     kinds: ["chat"],
   }).units.flatMap(({ direct, unit }) => (direct ? [unit] : []));
   const on = new Map(enabledSources().map((s) => [s.name, s.messaging]));
-  const members = new Map(
-    [...Map.groupBy(chats, (u) => u.source)].flatMap(([source, units]) => {
-      const reads = sourceOf(source).handleOf ? undefined : on.get(source);
-      return reads
-        ? readMembersOf(
-            reads,
-            units.map((u) => u.key)
-          ).map(
-            ({ chat, handle }) => [chatRefOf(source, chat), handle] as const
-          )
-        : [];
-    })
-  );
   return chats.flatMap((u) => {
     const chat = chatRefOf(u.source, u.key);
-    const handle = sourceOf(u.source).handleOf?.(u.key) ?? members.get(chat);
+    const source = sourceOf(u.source);
+    const handle =
+      source.handleOf?.(u.key) ??
+      (on.get(u.source) ? source.portalHandleOf?.(u.key) : undefined);
     return handle !== undefined
       ? [
           {
