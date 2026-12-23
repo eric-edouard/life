@@ -65,7 +65,7 @@ struct ReachRow: View {
 
     private func label(_ app: PersonNow.Reach, _ newest: PersonNow.Reach.Account) -> some View {
         RoundButtonLabel(name: app.label, note: lastUsed(newest)) {
-            NetworkMark(network: app.network, size: Metrics.Spacing.xl)
+            NetworkMark(network: app.network == "call" ? "phone" : app.network, size: Metrics.Spacing.xl)
                 .frame(width: Metrics.tapTarget, height: Metrics.tapTarget).background(Palette.tint, in: .circle)
         }
     }
