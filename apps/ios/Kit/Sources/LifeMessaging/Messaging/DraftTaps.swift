@@ -30,7 +30,7 @@ public final class DraftTaps {
     private var refusals: [String: Refusal] = [:]
     private var answers: [String: (cardVersion: String?, option: String)] = [:]
 
-    public init() {}
+    public init() { /* nothing tapped yet */  }
 
     // MARK: Discard
 
@@ -53,7 +53,10 @@ public final class DraftTaps {
         discarded[ref] = nil
     }
 
-    /// His Undo ends now (he asks for another draft): Life hears the discard before the new ask.
+    /// Life took back his answer (the Undo of a settled card): the same version is open again, on every page.
+    public func answerUndone(_ ref: String) { (discarded[ref], answers[ref], refusals[ref]) = (nil, nil, nil) }
+
+    /// His Undo ends now (he asks for another draft): the discard goes to Life without waiting.
     public func endUndo(of ref: String) async {
         guard let one = waiting.removeValue(forKey: ref), let cardVersion = discarded[ref] else { return }
         if let why = await one.commit() { refused(ref, cardVersion: cardVersion, why: why) }

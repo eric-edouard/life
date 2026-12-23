@@ -1,3 +1,4 @@
+import Foundation
 import LifeWire
 
 extension ChatPageChat {

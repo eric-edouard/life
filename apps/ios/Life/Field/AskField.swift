@@ -107,7 +107,7 @@ struct AskField: View {
     var sparkle: ComposerSparkle?
     /// The open draft's quick edits ("Shorter"), as chips while he says what to change; and what a tap on one does.
     var quickEdits: [String] = []
-    var pickQuickEdit: (String) -> Void = { _ in }
+    var pickQuickEdit: (String) -> Void = { _ in /* no draft, no chips */ }
 
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(LifeStore.self) private var life

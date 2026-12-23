@@ -94,7 +94,7 @@ import SwiftUI
 
     func start() {
         guard let chat, !isDrafting else { return }
-        // Life hears of the draft he discarded before he asks for this one.
+        // A draft he just discarded goes now: its Undo must not bring it back beside the new one.
         for draft in page.drafts { life.endDiscardUndo(of: draft.requestForOwner) }
         page.goToFoot()
         page.footWillGrow()
@@ -116,7 +116,7 @@ import SwiftUI
         Task {
             // The thread's Stop ends its first ask; behind another, this one is stopped by its own key.
             if isFirst { return await thread.stop() }
-            _ = try? await api.askLife(.stop, answerKey: entry.key) { _ in }
+            _ = try? await api.askLife(.stop, answerKey: entry.key) { _ in /* its progress shows nowhere */ }
         }
     }
 }

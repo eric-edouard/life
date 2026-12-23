@@ -352,7 +352,7 @@ struct ChatPage: View {
         } else {
             Task {
                 await page.open(around: message, isJump: true)
-                await land(on: message)
+                if page.messages.contains(where: { $0.id == message }) { await land(on: message) }
             }
         }
     }

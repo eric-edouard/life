@@ -162,7 +162,8 @@ public final class ChatSends {
 
     init(
         now: @escaping @Sendable () -> Date, newest: @escaping @MainActor (ChatRef) -> MessageRef?,
-        handBackMatter: @escaping @MainActor (String) async -> Void = { _ in }, taps: DraftTaps = .shared,
+        handBackMatter: @escaping @MainActor (String) async -> Void = { _ in /* no matter held */ },
+        taps: DraftTaps = .shared,
         answerSend: @escaping AnswerSend
     ) {
         (self.now, self.newest, self.handBackMatter, self.answerSend) = (now, newest, handBackMatter, answerSend)

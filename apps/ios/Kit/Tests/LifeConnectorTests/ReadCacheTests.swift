@@ -263,7 +263,7 @@ internal func concurrentPausedStaleDecodesNeverStarveCooperativePool() async thr
     life.listed = { ask in ask.sources == nil ? try await whole.wait() : filtered }
     let store = MessagingStore(api: life, generation: PairingGeneration(), cache: cache)
     let list = store.list
-    list.didRead = {}
+    list.didRead = { /* no longer watched */  }
     let picked = Task { await list.show(by: .person) }
     try await until { whole.waiting == 1 }
     #expect(list.rows.map(\.name) == ["Chat harbour"])

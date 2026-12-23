@@ -105,7 +105,7 @@ private func folder() -> URL { URL.temporaryDirectory.appending(path: "pictures-
     var chats = try #require(list["chats"] as? [[String: Any]])
     chats[0]["picture"] = ["id": kept]
     list["chats"] = chats
-    let page = String(decoding: try JSONSerialization.data(withJSONObject: list), as: UTF8.self)
+    let page = try #require(String(bytes: JSONSerialization.data(withJSONObject: list), encoding: .utf8))
     cache.store(page, key: "chat-list-false-chat-")
     try FileManager.default.createDirectory(at: faces, withIntermediateDirectories: true)
     try Data([1]).write(to: faces.appending(path: kept + ".jpg"))

@@ -78,7 +78,7 @@ private let redoing = RequestForOwner.Revision(at: "2026-12-23T10:00:00Z", words
 
 @Test @MainActor func lifesRefusalBringsTheDraftBackWithWhy() async {
     let taps = DraftTaps()
-    await taps.discard("dec_a", cardVersion: v1, undoTime: {}) { "It was edited since." }
+    await taps.discard("dec_a", cardVersion: v1, undoTime: { /* over at once */  }) { "It was edited since." }
     #expect(!taps.isDiscarded("dec_a", cardVersion: v1))
     #expect(taps.refusal(of: "dec_a", cardVersion: v1) == "It was edited since.")
     #expect(taps.refusal(of: "dec_a", cardVersion: v2) == nil)
@@ -101,6 +101,24 @@ private let redoing = RequestForOwner.Revision(at: "2026-12-23T10:00:00Z", words
     await undo.ends()
     await discard.value
     #expect(undo.commits == 1)
+}
+
+/// An Undo on the settled card, long after the toast's: the same version is open again, with its answers.
+@Test @MainActor func undoingARecordedAnswerBringsTheDraftBackEverywhere() async {
+    let taps = DraftTaps()
+    await taps.discard("dec_a", cardVersion: v1, undoTime: { /* over at once */  }) { nil }
+    #expect(taps.isDiscarded("dec_a", cardVersion: v1))
+    taps.answerUndone("dec_a")
+    #expect(!taps.isDiscarded("dec_a", cardVersion: v1))
+    taps.tap(OwnerRequestNotification.later, on: "dec_a", cardVersion: v1)
+    taps.answerUndone("dec_a")
+    #expect(taps.tapped("dec_a", cardVersion: v1) == nil)
+}
+
+/// His Stop of a change names it as such: never an Undo, which could take back a send, and never kept for later.
+@Test func stoppingAChangeIsItsOwnAnswer() {
+    let stop = AnswerRequest.stoppingRevision("dec_a")
+    #expect(stop.stopRevise == true && !stop.isUndo && stop.changesDraft && stop.leavesOpen)
 }
 
 // MARK: Sends

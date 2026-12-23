@@ -328,7 +328,7 @@ private func networksText(_ refs: [String], earlier: String? = nil, version: Str
         chat["source"] = ref.dropFirst("chat:".count).split(separator: "|").first.map(String.init)
         return chat
     }
-    return String(decoding: try JSONSerialization.data(withJSONObject: list), as: UTF8.self)
+    return try #require(String(bytes: JSONSerialization.data(withJSONObject: list), encoding: .utf8))
 }
 
 private let (w1, w2, t1, t2) = ("chat:whatsapp|w1", "chat:whatsapp|w2", "chat:telegram|t1", "chat:telegram|t2")

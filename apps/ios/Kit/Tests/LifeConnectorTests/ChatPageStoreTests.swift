@@ -986,6 +986,23 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     #expect(page.replacements == 1 && page.hasLater)
 }
 
+/// A jump whose read fails leaves the page he was reading live: what is new still comes.
+@Test @MainActor func aJumpThatFailsLeavesThePageUpdating() async throws {
+    let life = FakeLife()
+    life.paged = { _ in try pageText([8, 9], earlier: "c1") }
+    let page = quietMessaging(life).page(.chat(ben))
+    await page.open()
+    life.paged = { ask in
+        if ask.around != nil { throw MCPError.timedOut }
+        return try pageText([8, 9, 10], earlier: "c1")
+    }
+    await page.open(around: msg(2), isJump: true)
+    #expect(page.messages.map(\.id) == [msg(8), msg(9), msg(10)])
+    life.paged = { _ in try pageText([8, 9, 10, 11], earlier: "c1") }
+    await page.apply(try fact(#""message""#))
+    #expect(page.messages.last?.id == msg(11) && page.replacements == 0)
+}
+
 /// A draft growing at the foot stays in view at the newest and moves nothing above it, even right after an earlier page
 /// came in; asking for the foot goes back to it.
 @Test @MainActor func aDraftGrowingMovesNothingHeReadsAbove() async throws {

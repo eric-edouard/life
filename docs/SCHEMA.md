@@ -376,6 +376,8 @@ outside the lock, schemaVersion 3, by `kind`:
   the asker's own has none, and lines before it lack it), and `replacedBy` (`answerSubmittedRequest`, by Life: the newer card
   his Send sent, which `replaces` it), and `byOwner` (true when his word withdrew another asker's card, so that asker hears it).
 - `kept` (`submitOwnerRequest`, the holder's keep): `id` (the waiting card), `at`, `why`.
+- `revision-stopped` (`stopRevision`, since 23 Dec 2026): `id`, `at`. His Stop of the change he asked (`revision-asked`):
+  the draft stays as it is, his Send is back, a later `revises` is refused.
 - `draft-edited` (`editDraftByHand`, since 18 Dec 2026): `id`, `at`, `draft` (his words in the card's draft, its files,
   reply and destination kept), `bubblesByOwner` (the bubble indexes in his own words, against Life's last draft). On the
   same card, open: the latest stands, Life's last words kept as `agentDraft`, `handEditedAt` its instant; it ends his ask

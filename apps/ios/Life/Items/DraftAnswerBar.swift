@@ -23,10 +23,10 @@ struct DraftAnswerBar: View {
     let whyNotSend: String?
     let now: Date
     let pick: (RequestForOwner.Option) -> Void
-    var later: () -> Void = {}
+    var later: () -> Void = { /* no Later in a chat */  }
     /// His hand edit; nil where the draft has no words to edit.
     var edit: (() -> Void)?
-    var stop: () -> Void = {}
+    var stop: () -> Void = { /* nothing is being written */  }
     /// Opens the chat in its network's app, to look whether it went.
     var check: (() -> Void)?
     /// He is editing its words in the field: the field's send is the one primary, so this Send waits (it would send the

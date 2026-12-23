@@ -41,6 +41,7 @@ struct DraftBubble<Content: View>: View {
         .clipShape(shape)
         .contentShape(shape)
         .onTapGesture { tap?() }
+        .accessibilityAddTraits(tap == nil ? [] : .isButton)
         .animation(Motion.undrafted, value: isSolid)
         .motion(Motion.standard, value: isChanging)
         .motion(Motion.turn, value: step == nil)

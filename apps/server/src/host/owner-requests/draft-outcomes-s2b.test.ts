@@ -157,6 +157,7 @@ const redraftProblemOf = (
       ask: "Send updated reply",
       draft: { channel: "whatsapp", text: "Still on for six?", to: "Nora" },
       options: [{ id: "send" }, { id: "drop" }],
+      push: "none",
       recommended: "send",
       ...(subject === undefined ? {} : { subject }),
     },
@@ -364,7 +365,7 @@ test("Discard off a matter: nothing new, no draft into that chat comes back; his
   expect(must(readAll().get(id)).answer).toBeUndefined();
 });
 
-test("an answer stored before Discard, by the retired \"I'll handle it\", reads as one under its own words", () => {
+test('an answer stored before Discard, by the retired "I\'ll handle it", reads as one under its own words', () => {
   const cardId = "dec_2b0000000022";
   seedDraftCard({ id: cardId });
   appendJsonl(OWNER_REQUESTS, Answered, [

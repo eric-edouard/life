@@ -626,6 +626,8 @@ test("bridge deletes only the target stanza even beside a same-second sibling", 
 
 test("whatsapp-single-tick: a linked 1:1 chat's read and delivered points come from its room's receipts and send statuses", () => {
   const { archive, bridges, add } = setUp();
+  mkdirSync(join(BRIDGES, "whatsapp"), { recursive: true });
+  writeFileSync(join(BRIDGES, "whatsapp", "config.yaml"), "appservice: {}\n");
   using bridge = new Database(join(bridges, "whatsapp", "whatsapp.db"));
   bridge.run(`create table user_login(bridge_id,user_mxid,id);
  create table user_portal(bridge_id,user_mxid,login_id,portal_id,portal_receiver,last_read);

@@ -277,6 +277,15 @@ export const RevisionAsked = z
     words: z.string().trim().min(1).max(2000),
   })
   .strict();
+/** His Stop of that ask (`stopRevision`): his Send is back, and a late `revises` is refused, so the words he kept stand. */
+export const RevisionStopped = z
+  .object({
+    at: isoDateTime,
+    id: SubmittedRequestId,
+    kind: z.literal("revision-stopped"),
+    schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
+  })
+  .strict();
 /** His mark on how Life did on a card ("How am I doing?"): the latest stands, null his mark taken back; silence and the cross write nothing. */
 export const MARKS = ["bad", "okay", "good"] as const;
 export const Rated = z
@@ -319,6 +328,7 @@ export const SubmittedRequestEvent = z.discriminatedUnion("kind", [
   PartsDeleted,
   Rated,
   RevisionAsked,
+  RevisionStopped,
   DraftEdited,
 ]);
 /** Every kind of line a card's `done` holds on the wire. */
@@ -416,7 +426,7 @@ export type SubmittedRequestForOwner = Omit<
   bubblesByOwner?: number[];
   /** When he last edited its draft by hand (`draft-edited`). */
   handEditedAt?: string;
-  /** His latest ask to change its draft (`revision-asked`). */
+  /** His latest ask to change its draft (`revision-asked`), until he stops it (`revision-stopped`). */
   revision?: z.infer<typeof RevisionAsked>;
   /** The newest `not sent:` outcome, which voided the answer in `voided` (the card is open again). */
   notSent?: SendFailed;

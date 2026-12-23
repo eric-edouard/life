@@ -214,6 +214,10 @@ function withLine(
       return d.answer ? voidedBy(d, l) : d;
     case "draft-edited":
       return withHandEdit(d, l);
+    case "revision-stopped": {
+      const { revision: _stopped, ...rest } = d;
+      return rest;
+    }
     default:
       // Only `ended` is left: the lines kept by their field went above.
       return d.end ? d : { ...d, end: l as Ended };

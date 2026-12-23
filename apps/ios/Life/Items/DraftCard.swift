@@ -272,7 +272,12 @@ struct DraftCard: View {
 
     /// Stop: the draft Life writes goes, or the one it changes stays as it was.
     private func stop() {
-        if case .writing(_, _, _, let stop) = card { return stop() }
+        if case .writing(_, _, _, let stop) = card {
+            stop()
+            return
+        }
+        // They wrote since: only its page waits for a redraft. A change he asked for is Life's to stop.
+        if change?.state == .redoing { Task { await life.stopDraftChange(card.ref) } }
         if let sends {
             sends.stopChange(of: card.ref, cardVersion: card.cardVersion)
         } else {

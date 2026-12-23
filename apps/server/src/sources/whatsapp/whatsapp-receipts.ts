@@ -40,11 +40,12 @@ const receiptEventsOf = (portal: Portal, keys: string[], bridges: string) =>
       const ghosts = keys.flatMap(
         (key) => whatsappGhostOf(phoneOf(key) ?? key) ?? []
       );
-      const hasReceipts = hs
-        .query(
-          "select 1 from sqlite_master where name = 'receipts_linearized'"
-        )
-        .get();
+      const hasReceipts =
+        hs
+          .query(
+            "select 1 from sqlite_master where name = 'receipts_linearized'"
+          )
+          .get() !== null;
       return {
         delivered: hs
           .query<{ event: string }, [string, string, number]>(

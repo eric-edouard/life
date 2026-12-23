@@ -397,7 +397,7 @@ function deliveryReader(taken: Read[], members: Member[]) {
   const bounds = new Map(
     members.map((x) => {
       const at = (id: string | null | undefined) =>
-        id
+        typeof id === "string"
           ? (taken.find((r) => r.stream.key === x.ref && r.m.id === id)?.m ??
             x.m.page(x.key, { around: id }, 1).find((m) => m.id === id))
           : undefined;
@@ -413,7 +413,8 @@ function deliveryReader(taken: Read[], members: Member[]) {
     if (m.delivery || !m.fromMe || !bound) {
       return m.delivery;
     }
-    const isBy = (b: ChatMessage | undefined) => b && !isPast(m, b);
+    const isBy = (b: ChatMessage | undefined) =>
+      b !== undefined && !isPast(m, b);
     if (isBy(bound.theirs)) {
       return "read";
     }

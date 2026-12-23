@@ -296,20 +296,31 @@ public final class ChatPageStore {
         advancedThrough = nil  // each open reads the chat again: he may have marked it unread since
         if showsHidden { showsHidden = false }
         // Its own task: a tab switch mid-read ends the view's wait, never the read, which nothing would ask again.
-        await Task { await readOpening() }.value
+        await Task { await readOpening(isJump: isJump) }.value
     }
 
-    private func readOpening() async {
+    private func readOpening(isJump: Bool = false) async {
         read.apply(.started)
-        guard let around else { return await readNewest() }
+        guard let around else {
+            await readNewest()
+            return
+        }
         let mine = opening
         guard
             let (answer, asked) = await reads.answer(
                 slot,
                 { [api, target] in
                     try await api.readMessagingChatPage(target, before: nil, after: nil, around: around, limit: nil)
-                }), mine == opening, let page = parsed(answer)
+                }), mine == opening
         else { return }
+        guard let page = parsed(answer) else {
+            // A jump that found nothing leaves the page he was reading, live again.
+            if isJump {
+                (isOpening, self.around) = (false, nil)
+                await readNewest()
+            }
+            return
+        }
         read.apply(.succeeded(page, asked))
         resume = page.resume
         replace(with: page, isTouching: isTouching(page))
@@ -367,7 +378,8 @@ public final class ChatPageStore {
         var kept = isTouching ? pages : []
         for p in kept.indices { kept[p].messages.removeAll { fresh.contains($0.id) || $0.at > start } }
         guard kept.contains(where: { !$0.messages.isEmpty }) else {
-            return replace(with: page, isTouching: isTouching)
+            replace(with: page, isTouching: isTouching)
+            return
         }
         settled()
         // The fresh ones join the newest held page, so a close keeps them with it.

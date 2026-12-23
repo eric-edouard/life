@@ -343,7 +343,17 @@ extension LifeStore {
 
     /// His Undo of an answer or a send (`answer_request_for_owner`'s `undo`): an attempt; the ask says how it went.
     func undo(_ ref: String, for target: PairedLife? = nil) async {
-        await answer(.undoing(ref), for: target, delivery: .sendNow)
+        guard case .succeeded = await answer(.undoing(ref), for: target, delivery: .sendNow) else { return }
+        DraftTaps.shared.answerUndone(ref)
+    }
+
+    /// His Stop while Life changes a draft: Life hears it once his ask to change it has, so his Send is back.
+    func stopDraftChange(_ ref: String) async {
+        let paired = pairedLife
+        while state(of: .answer(ref: ref)).isRunning {
+            do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+        }
+        await answer(.stoppingRevision(ref), for: paired, delivery: .sendNow)
     }
 
     /// The Life the phone is paired with now, as an answer decided now captures it (`PairedLife`).
