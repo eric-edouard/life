@@ -1,0 +1,358 @@
+import LifeNavigation
+import LifeReadState
+import LifeUI
+import LifeWire
+import SwiftUI
+
+/// What only his computer can finish, one stage for all of it: the Life window to look for there, the steps left, and
+/// the way to open that window again. It reads again by itself while the window waits.
+struct FinishAtComputer: View {
+    let step: FinishStep
+    /// His tap that led here already asked for the window.
+    let opensAtOnce: Bool
+    let onDone: () -> Void
+    @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
+    @State private var isOpening = false
+    @State private var failure: String?
+    /// How many times the window opened from here: each one starts the reading over.
+    @State private var opened = 0
+
+    /// Close together while he is likely at the computer, then slower: an hour in all, as long as Life waits there.
+    private static let soon = (looks: 120, gap: Duration.seconds(3))
+    private static let later = (looks: 216, gap: Duration.seconds(15))
+
+    init(step: FinishStep, opensAtOnce: Bool = false, onDone: @escaping () -> Void) {
+        (self.step, self.opensAtOnce, self.onDone) = (step, opensAtOnce, onDone)
+    }
+
+    var body: some View {
+        let unlock = UnlockState.now(settings.value)
+        let stage = FinishStage(step, view: settings.value, unlock: unlock, isOutOfReach: life.isOutOfReach)
+        FinishStageLook(
+            stage: stage, code: unlock.waitingCode, isOpening: isOpening,
+            failure: stage.state == .noAnswer ? nil : failure
+        ) { if stage.state == .done { onDone() } else { open() } }
+        .onChange(of: stage.state) { _, now in
+            failure = nil
+            if now == .done { Haptics.play(.success) }
+        }
+        .task { if opensAtOnce, stage.state == .ask { open() } }
+        .task(id: stage.state.isWaiting ? opened + 1 : 0) {
+            if stage.state.isWaiting { await watch() }
+        }
+    }
+
+    /// The page closing, the step done or Life's own wait ending stops it.
+    private func watch() async {
+        for look in 0..<(Self.soon.looks + Self.later.looks) {
+            let gap = look < Self.soon.looks ? Self.soon.gap : Self.later.gap
+            do { try await Task.sleep(for: gap) } catch { return }
+            _ = await life.rereadUnlock()
+        }
+    }
+
+    private func open() {
+        guard !isOpening else { return }
+        (isOpening, failure) = (true, nil)
+        Task {
+            // Back on the network since: only a read says so.
+            if life.isOutOfReach { _ = await life.rereadUnlock() }
+            failure = await askTheComputer()
+            opened += 1
+            isOpening = false
+        }
+    }
+
+    /// Nil when the window opened there, or nothing was left to do.
+    private func askTheComputer() async -> String? {
+        if step == .unlock { return await life.setUpUnlock(again: false) }
+        if step == .screen, let setting = settings.value?.setting(SettingsMap.screenOnPhone), !setting.value.isOn {
+            if let why = await life.changeSetting(setting, to: .bool(true), confirmed: false).refusal { return why }
+            if settings.value?.macStep(step.rawValue)?.status == .done { return nil }
+        }
+        return await life.openMacSetupStep(step.rawValue)
+    }
+}
+
+/// The stage as a sheet of its own.
+struct FinishAtComputerSheet: View {
+    let step: FinishStep
+    let close: () -> Void
+
+    var body: some View {
+        FinishAtComputer(step: step, opensAtOnce: true, onDone: close)
+            .sheetScroll { SheetHeader(close: close) }
+            .fittedSheet()
+    }
+}
+
+/// The way to it from any page: the sheet, whose window opens at once.
+struct ComputerStepButton: View {
+    let step: String
+    let title: String
+    let isWaiting: Bool
+    var kind = PillStyle.Kind.filled
+    @Environment(LifeStore.self) private var life
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+
+    var body: some View {
+        Button(isWaiting ? "Waiting for your computer" : title) {
+            if let step = FinishStep(rawValue: step) { door?.open(.finishAtComputer(step)) }
+        }
+        .buttonStyle(.pill(isWaiting ? .quiet : kind))
+        .disabled(life.isOutOfReach)
+        .accessibilityIdentifier(AID.macStep(step))
+    }
+}
+
+/// How the stage looks, whatever it finishes.
+struct FinishStageLook: View {
+    let stage: FinishStage
+    var code: String?
+    var isOpening = false
+    var failure: String?
+    let act: () -> Void
+
+    var body: some View {
+        SetupStage(
+            title: stage.title, lead: stage.lead, code: stage.state == .done ? nil : code, lines: stage.lines,
+            failure: failure, button: stage.button(isOpening: isOpening),
+            isMain: ![.open, .locked].contains(stage.state), isBusy: isOpening, id: AID.finishAct, act: act
+        ) {
+            FinishPicture(state: stage.state, window: stage.window)
+                .frame(maxWidth: Metrics.Settings.finishLaptop)
+        }
+        .motion(Motion.standard, value: stage)
+    }
+}
+
+/// A setup's one stage: its picture, what it is, its steps and one button.
+struct SetupStage<Picture: View>: View {
+    let title: String
+    let lead: String
+    var code: String?
+    var lines: [FinishLine] = []
+    var failure: String?
+    let button: String?
+    var isMain = true
+    var isBusy = false
+    var isDisabled = false
+    let id: String
+    let act: () -> Void
+    @ViewBuilder let picture: Picture
+
+    var body: some View {
+        VStack(spacing: Metrics.Spacing.l) {
+            picture
+            VStack(spacing: Metrics.Spacing.s) {
+                Text(title).font(.settingsFigure).foregroundStyle(Palette.fg).accessibilityAddTraits(.isHeader)
+                Text(lead).font(.titleLight).foregroundStyle(Palette.muted)
+            }
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            if let code {
+                VStack(spacing: Metrics.Spacing.xs) {
+                    Text(code).speechSpellsOutCharacters().font(.header).monospacedDigit()
+                        .foregroundStyle(Palette.fg)
+                    Text("Your computer shows this code when it asks for your password.").font(.line)
+                        .foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            if !lines.isEmpty {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                    ForEach(lines, id: \.words) { FinishLineRow(line: $0) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            SettingsFailure(text: failure).frame(maxWidth: .infinity, alignment: .leading)
+            if let button {
+                Button(button, action: act)
+                    .buttonStyle(.pill(isMain ? .filled : .quiet, isBusy: isBusy))
+                    .disabled(isDisabled || isBusy)
+                    .accessibilityIdentifier(id)
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+/// One step: its mark, its words, and why it waits or stopped.
+private struct FinishLineRow: View {
+    let line: FinishLine
+    @ScaledMetric(relativeTo: .body) private var mark = Metrics.Settings.stepMark
+    @ScaledMetric(relativeTo: .body) private var column = Metrics.Settings.stepColumn
+
+    var body: some View {
+        HStack(alignment: .top, spacing: Metrics.Spacing.m) {
+            dot.frame(width: mark, height: mark).frame(width: column)
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                Text(line.words).font(line.mark == .now ? .rowTitle : .titleLight)
+                    .foregroundStyle(line.mark == .now ? Palette.fg : Palette.muted)
+                if let note = line.note {
+                    Text(note).font(.line).foregroundStyle(line.mark == .failed ? Palette.flag : Palette.muted)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(minHeight: Metrics.Settings.stepRow, alignment: .top)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(line.words)
+        .accessibilityValue([spoken, line.note].compactMap(\.self).joined(separator: ". "))
+    }
+
+    @ViewBuilder private var dot: some View {
+        switch line.mark {
+        case .done: Glyph(.tick, size: mark * 0.8).foregroundStyle(Palette.ok)
+        case .now: Circle().fill(Palette.fg)
+        case .next: Circle().fill(Palette.tint)
+        case .failed:
+            Circle().fill(Palette.flag).overlay { Glyph(.close, size: mark * 0.6).foregroundStyle(Palette.on) }
+        }
+    }
+
+    private var spoken: String {
+        switch line.mark {
+        case .done: "Done"
+        case .now: "Now"
+        case .next: "Next"
+        case .failed: "Didn’t finish"
+        }
+    }
+}
+
+/// His computer with the Life window on it, or why it can't be seen. The window is drawn as the real one is laid out:
+/// its question on the left at the top, its answer at the right of its foot.
+struct FinishPicture: View {
+    let state: FinishStage.State
+    let window: FinishWindow
+
+    var body: some View {
+        LaptopPicture(screen: .dark)
+            .overlay {
+                GeometryReader { space in
+                    let scale: CGFloat = space.size.width / LaptopPicture.box.width
+                    let glass = LaptopPicture.glass
+                    screen(scale)
+                        .frame(width: glass.width * scale, height: glass.height * scale)
+                        .clipShape(.rect(cornerRadius: LaptopPicture.glassRadius * scale, style: .continuous))
+                        .offset(x: glass.minX * scale, y: glass.minY * scale)
+                }
+            }
+            .dynamicTypeSize(.large)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(spoken)
+    }
+
+    @ViewBuilder private func screen(_ scale: CGFloat) -> some View {
+        switch state {
+        case .noAnswer: Color.black
+        case .done:
+            Palette.paper.overlay {
+                Glyph(.tick, size: LaptopPicture.glass.height * scale * 0.5).foregroundStyle(Palette.ok)
+            }
+        case .locked:
+            Palette.paper.overlay { wallpaper.opacity(Metrics.Opacity.earlier) }
+                .overlay {
+                    Glyph(.lock, size: LaptopPicture.glass.height * scale * 0.5).foregroundStyle(Palette.fg)
+                }
+        case .unknown, .ask: wallpaper
+        case .open:
+            wallpaper.overlay {
+                let drawn: CGFloat = 116 * scale / Metrics.Settings.finishWindow.width
+                FinishWindowPicture(window: window).scaleEffect(drawn)
+                    .transition(.opacity.combined(with: .offset(y: Metrics.Spacing.s)))
+            }
+        }
+    }
+
+    private var wallpaper: some View {
+        LinearGradient(colors: Palette.wallpaper, startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+
+    private var spoken: String {
+        switch state {
+        case .open: "Life’s window on your computer: \(window.title) Its button: \(window.button)"
+        case .locked: "Your computer, locked"
+        case .noAnswer: "Your computer, not answering"
+        case .done: "Your computer, done"
+        case .unknown, .ask: "Your computer"
+        }
+    }
+}
+
+/// The Life window itself, at a size its words are set in.
+private struct FinishWindowPicture: View {
+    let window: FinishWindow
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+            HStack(spacing: Metrics.Spacing.xs) {
+                ForEach(0..<3, id: \.self) { _ in
+                    Circle().fill(Palette.frame)
+                        .frame(width: Metrics.Settings.finishDot, height: Metrics.Settings.finishDot)
+                }
+            }
+            Text(window.title).font(.settingsFigure).foregroundStyle(Palette.fg)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Text(window.button).font(.rowTitle).foregroundStyle(Palette.on)
+                .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.s)
+                .background(Palette.fg, in: .capsule)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .padding(Metrics.Spacing.m)
+        .frame(width: Metrics.Settings.finishWindow.width, height: Metrics.Settings.finishWindow.height)
+        .background(Palette.bg, in: .rect(cornerRadius: Metrics.Radius.block, style: .continuous))
+        .fixedSize()
+    }
+}
+
+#if DEBUG
+    private enum FinishSample {
+        static func stage(
+            _ step: FinishStep, _ state: FinishStage.State, hasAsked: Bool = true, isRepair: Bool = false,
+            isOpening: Bool = false, failure: String? = nil
+        ) -> some View {
+            FinishStageLook(
+                stage: FinishStage(step, state: state, hasAsked: hasAsked, isRepair: isRepair),
+                code: step == .unlock && hasAsked ? "4821-77" : nil, isOpening: isOpening, failure: failure,
+                act: { /* made up */  }
+            )
+            .padding(Metrics.gutter)
+            .background(Palette.raised)
+        }
+
+        static func all(_ step: FinishStep) -> some View {
+            ScrollView {
+                VStack(spacing: Metrics.Spacing.xxl) {
+                    stage(step, .ask, hasAsked: false)
+                    stage(step, .ask, hasAsked: false, isOpening: true)
+                    ForEach([FinishStage.State.open, .locked, .noAnswer, .done, .unknown], id: \.self) {
+                        stage(step, $0)
+                    }
+                }
+            }
+        }
+    }
+
+    #Preview("Finish: Unlock") { FinishSample.all(.unlock) }
+    #Preview("Finish: Unlock, dark") { FinishSample.all(.unlock).preferredColorScheme(.dark) }
+    #Preview("Finish: Never sleep") { FinishSample.all(.neverSleep) }
+    #Preview("Finish: Backup") { FinishSample.all(.backup) }
+    #Preview("Finish: the computer’s screen") { FinishSample.all(.screen) }
+    #Preview("Finish: a stopped backup") {
+        ScrollView {
+            FinishSample.stage(.backup, .ask, hasAsked: false, isRepair: true)
+            FinishSample.stage(.backup, .open, isRepair: true)
+        }
+    }
+    #Preview("Finish: it didn’t open") {
+        FinishSample.stage(.neverSleep, .ask, hasAsked: false, failure: "Your computer didn’t answer. Try again.")
+    }
+    #Preview("Finish: large text") {
+        ScrollView { FinishSample.stage(.unlock, .open) }.dynamicTypeSize(.accessibility3)
+    }
+#endif

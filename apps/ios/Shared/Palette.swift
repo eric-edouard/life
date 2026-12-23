@@ -72,3 +72,11 @@ extension Palette {
         ("orchid", token(dark: 0xc59bf0, light: 0x6a3ba6)), ("silver", token(dark: 0xc4c7cf, light: 0x555963)),
     ]
 }
+
+extension Palette {
+    /// The desktop behind the Life window in "Finish at your computer", the same in both themes: a made-up wallpaper.
+    public static let wallpaper: [Color] = [
+        token(dark: 0x24596b, light: 0x24596b), token(dark: 0x4f8f8a, light: 0x4f8f8a),
+        token(dark: 0xd9b48a, light: 0xd9b48a),
+    ]
+}

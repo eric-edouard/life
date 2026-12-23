@@ -109,6 +109,11 @@ public enum Motion {
 }
 
 extension Motion {
+    /// A key filling up as its setup advances (Unlock's): slow enough to be seen, no bounce.
+    public static let fills = Animation.smooth(duration: 0.7)
+}
+
+extension Motion {
     /// `withAnimation` that changes at once under Reduce Motion (then runs `completion` at once): the one way to
     /// animate a state change from code.
     public static func animate(
