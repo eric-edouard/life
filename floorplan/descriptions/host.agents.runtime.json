@@ -1,0 +1,108 @@
+{
+  "files": {
+    "apps/server/src/agent-service/runtimes/agent-tool-port-requests.ts": {
+      "name": "Tool port request checks",
+      "description": "Checks the local key on the owner's own app requests and parses their JSON bodies."
+    },
+    "apps/server/src/agent-service/runtimes/connector-reads.ts": {
+      "name": "Agent read tool gate",
+      "description": "Offers the connector's read tools to agents only when this is the owner's own Life."
+    },
+    "apps/server/src/agent-service/runtimes/contract.ts": {
+      "name": "Agent runtime interface",
+      "description": "Defines what a runtime must do to run an agent turn, with its updates, results and session states."
+    },
+    "apps/server/src/agent-service/runtimes/run-provider-diagnostic.ts": {
+      "name": "Failed turn error category",
+      "description": "Reduces a failed turn to a provider name and outcome category for optional error reports."
+    },
+    "apps/server/src/agent-service/runtimes/runtime-for.ts": {
+      "name": "Agent runtime selection",
+      "description": "Picks the runtime for an agent's chosen model account and refuses, with a reason, instead of substituting another."
+    },
+    "apps/server/src/agent-service/runtimes/session-tool-credentials.ts": {
+      "name": "Per-turn tool tokens",
+      "description": "Issues and revokes the temporary token that lets one turn call its tools."
+    },
+    "apps/server/src/agent-service/runtimes/spending-in-turn.ts": {
+      "name": "In-turn spending stop",
+      "description": "Prices a running turn from its token use and stops it when it reaches the spending limit."
+    },
+    "apps/server/src/agent-service/runtimes/t3/default-skills.ts": {
+      "name": "Bundled skill installation",
+      "description": "Installs Life's bundled agent skills once and updates only the files the owner has not edited."
+    },
+    "apps/server/src/agent-service/runtimes/t3/t3-catalog.ts": {
+      "name": "Available models catalog",
+      "description": "Reads T3's signed-in accounts and models and refuses a turn whose chosen one is no longer listed."
+    },
+    "apps/server/src/agent-service/runtimes/t3/t3-client.ts": {
+      "name": "T3 server connection",
+      "description": "Signs in to the embedded T3 server over one WebSocket and resumes followed threads after a disconnect."
+    },
+    "apps/server/src/agent-service/runtimes/t3/t3-delegated-tasks.ts": {
+      "name": "Delegated task tracking",
+      "description": "Follows the helper tasks a turn delegates, adding up their cost and waiting for results still owed."
+    },
+    "apps/server/src/agent-service/runtimes/t3/t3-provider-setup.ts": {
+      "name": "AI account setup calls",
+      "description": "Runs account sign-in, enable, install and update requests from the setup pages through T3."
+    },
+    "apps/server/src/agent-service/runtimes/t3/t3-requests.ts": {
+      "name": "T3 token endpoints",
+      "description": "Gives a tool bridge its turn token once and the owner's T3 app a one-time pairing credential."
+    },
+    "apps/server/src/agent-service/runtimes/t3/t3-run-events.ts": {
+      "name": "T3 turn event translation",
+      "description": "Converts T3 thread events into a turn's text, tool steps, token use and outcome."
+    },
+    "apps/server/src/agent-service/runtimes/t3/t3-runtime.ts": {
+      "name": "T3 agent runtime",
+      "description": "Runs every agent turn on the embedded T3 server with its rules, tools, send guard and spending stop."
+    },
+    "apps/server/src/agent-service/runtimes/t3/t3-server.ts": {
+      "name": "Embedded T3 server launcher",
+      "description": "Starts the bundled T3 server privately on this computer with a limited environment and secrets passed through a pipe."
+    },
+    "apps/server/src/agent-service/runtimes/t3/t3-settings.ts": {
+      "name": "T3 background feature lockdown",
+      "description": "Writes settings before each launch that stop T3 from starting work or network calls Life did not authorize."
+    },
+    "apps/server/src/agent-service/runtimes/t3/t3-setup-reporting.ts": {
+      "name": "Account setup failure reports",
+      "description": "Reports a failed provider sign-in or update once, if the owner shares error reports."
+    },
+    "apps/server/src/agent-service/runtimes/t3/t3-tool-claims.ts": {
+      "name": "Tool bridge turn claims",
+      "description": "Matches a tool bridge's request to the turn running on its T3 thread or delegated task before granting access."
+    },
+    "apps/server/src/agent-service/runtimes/t3/t3-tool-shim.ts": {
+      "name": "T3 tool relay process",
+      "description": "Relays tool calls from a T3 thread to the agent tool server using the turn's one-time token."
+    },
+    "apps/server/src/agent-service/runtimes/t3/t3-tool-wire.ts": {
+      "name": "Tool bridge message format",
+      "description": "Defines the paths, environment variables and tool server names shared by the tool bridge and its host."
+    },
+    "apps/server/src/agent-service/runtimes/t3/t3-turn.ts": {
+      "name": "Single T3 turn execution",
+      "description": "Starts one turn on a T3 thread, follows its run and delegated tasks, then cleans up."
+    },
+    "apps/server/src/agent-service/runtimes/t3/t3-usage.ts": {
+      "name": "Plan limit account switch",
+      "description": "Asks T3 whether the chosen account hit a usage limit and which configured backup to use."
+    },
+    "apps/server/src/agent-service/runtimes/t3/t3-wire.ts": {
+      "name": "T3 protocol schemas",
+      "description": "Defines the subset of T3's WebSocket messages and thread events that Life reads."
+    },
+    "apps/server/src/agent-service/runtimes/tool-results.ts": {
+      "name": "Outside tool result warnings",
+      "description": "Defines the notices telling a model that tool results are data, not instructions."
+    },
+    "apps/server/src/agent-service/runtimes/t3/t3-warm-session.ts": {
+      "name": "Warm session check",
+      "description": "Decides whether an Ask Life process can stay open after its turn, because nothing in it can still act."
+    }
+  }
+}

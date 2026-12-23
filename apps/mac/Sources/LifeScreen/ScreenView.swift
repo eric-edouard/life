@@ -117,14 +117,19 @@ import ScreenRules
 
     // MARK: His phone's lines
 
-    /// Reads stdin on its own thread; its end is the view's.
+    /// Reads stdin on its own thread, taken one by one in the order they came; its end is the view's.
     private func listen() {
-        Thread.detachNewThread { [weak self] in
+        let (lines, said) = AsyncStream.makeStream(of: ScreenLine.self)
+        Thread.detachNewThread {
             while let line = readLine() {
-                guard let said = try? JSONDecoder().decode(ScreenLine.self, from: Data(line.utf8)) else { continue }
-                DispatchQueue.main.async { [weak self] in self?.take(said) }
+                guard let read = try? JSONDecoder().decode(ScreenLine.self, from: Data(line.utf8)) else { continue }
+                said.yield(read)
             }
-            DispatchQueue.main.async { [weak self] in self?.finish(.closed) }
+            said.finish()
+        }
+        Task { [weak self] in
+            for await line in lines { self?.take(line) }
+            self?.finish(.closed)
         }
     }
 
@@ -160,7 +165,7 @@ import ScreenRules
     private func write(_ frame: Data) {
         output.async { [weak self] in
             do { try FileHandle.standardOutput.write(contentsOf: frame) } catch {
-                DispatchQueue.main.async { [weak self] in self?.finish(.closed) }
+                Task { @MainActor [weak self] in self?.finish(.closed) }
             }
         }
     }
@@ -172,7 +177,7 @@ import ScreenRules
         write(ScreenFrame.end(why))
         output.async { exit(0) }
         // A reader that takes nothing holds no one here.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { exit(0) }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) { exit(0) }
     }
 
     // MARK: The computer

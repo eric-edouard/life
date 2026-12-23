@@ -10,6 +10,7 @@ import { connect } from "node:http2";
 
 import type {
   ActivityAround,
+  HeyLifeActivityPush,
   HeyLifePhase,
   LifeActivityPush,
   LifeActivityState,
@@ -376,6 +377,50 @@ const SECONDS = 1000;
 const ANSWER_STAYS_S = 300;
 const END_STAYS_S = 900;
 
+/** Apple takes 4 KB: what a state may weigh here, with `aps` and a start's alert around it. */
+const MAX_CONTENT_BYTES = 3600;
+
+/**
+ * An ask by voice also as an app on 0.17.0 or older reads it, its own keys beside the new ones: each app ignores the
+ * other's. When both don't fit, the ones of the app as old as the computer that sent it.
+ * shortcut: goes with `HeyLifeActivityPush`.
+ */
+const stateForAnyPhone = (
+  state: LifeActivityState,
+  isFromOlder: boolean
+): object => {
+  if (!("heyLife" in state.lead)) {
+    return state;
+  }
+  const older = state.lead.heyLife.state;
+  const both = { ...older, ...state };
+  if (Buffer.byteLength(JSON.stringify(both)) <= MAX_CONTENT_BYTES) {
+    return both;
+  }
+  return isFromOlder ? older : state;
+};
+
+/** An older computer's push as today's: nothing beside the ask, written now. */
+const asLifeActivity = ({
+  event,
+  staleAt,
+  state,
+}: HeyLifeActivityPush): LifeActivityPush => ({
+  event,
+  kind: "liveActivity",
+  priority: 10,
+  state: {
+    ...NOTHING_AROUND,
+    at: referenceSecondsOf(Date.now()),
+    id: state.id,
+    lead: { heyLife: { state } },
+  },
+  ...(staleAt === undefined ? {} : { staleAt }),
+  ...(event === "end"
+    ? { stays: "answered" in state.phase ? ANSWER_STAYS_S : END_STAYS_S }
+    : {}),
+});
+
 /**
  * A Live Activity push (`liveactivity`, its own topic): the phone's state as `content-state`, Apple's
  * `timestamp` so the newest wins, its `stale-date`. A start is push-to-start: the activity's type, an alert (Apple
@@ -384,11 +429,12 @@ const END_STAYS_S = 900;
  */
 const liveActivityOf = (
   push: LifeActivityPush,
-  topic: string
+  topic: string,
+  isFromOlder = false
 ): Omit<PushRequest, "path"> => ({
   body: JSON.stringify({
     aps: {
-      "content-state": push.state,
+      "content-state": stateForAnyPhone(push.state, isFromOlder),
       event: push.event,
       timestamp: Math.floor(Date.now() / SECONDS),
       ...(push.staleAt === undefined ? {} : { "stale-date": push.staleAt }),
@@ -403,7 +449,9 @@ const liveActivityOf = (
             // No sound: the phone's own notification already sounded for this wake (`HeyLifeLiveActivity`).
             alert: HEARD,
             attributes: {},
-            "attributes-type": "LifeActivityAttributes",
+            "attributes-type": isFromOlder
+              ? "HeyLifeActivityAttributes"
+              : "LifeActivityAttributes",
             "input-push-token": 1,
           }
         : {}),
@@ -429,6 +477,10 @@ export const apnsRequestOf = (
 ): Omit<PushRequest, "path"> => {
   if (push.kind === "liveActivity") {
     return liveActivityOf(push, topic);
+  }
+  if (push.kind === "heyLife.activity") {
+    // Its phone is most likely as old: one that isn't knows no such activity, and its notification stands in.
+    return liveActivityOf(asLifeActivity(push), topic, true);
   }
   if (push.kind === "requestsForOwner.removed") {
     return backgroundOf(topic, { removed: push.removed });

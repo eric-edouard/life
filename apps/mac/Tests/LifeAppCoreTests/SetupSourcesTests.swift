@@ -396,15 +396,16 @@ import Testing
         let reopened = r.setup()
         defer { reopened.pause() }
         await reopened.refresh()
-        #expect(reopened.step == .you)
+        #expect(reopened.step == .computerScreen)
         #expect(reopened.fullDiskAccess)
         #expect(reopened.fullDiskAccessWhy == nil)
-        #expect(r.defaults.string(forKey: Setup.keptStep) == "you")
+        #expect(r.defaults.string(forKey: Setup.keptStep) == "computer_screen")
         #expect(!r.defaults.bool(forKey: Setup.returningFromSettings))
-        #expect(r.ran.isEmpty)
+        // The next page only looks at what macOS allows: nothing is asked or set up.
+        #expect(r.ran.allSatisfy { $0 == ["computer-screen", "status"] })
     }
 
-    @Test("Pre-existing Full Disk Access skips Step 2 directly to You, while an unavailable probe stays blocked")
+    @Test("Pre-existing Full Disk Access skips Step 2, while an unavailable probe stays blocked")
     func preExistingAndUnavailableFullDiskAccess() async throws {
         let r = try Replay(started: false, paired: false)
         r.info = try answer(started: false, paired: false, wanted: [], fullDiskAccess: true)
@@ -412,7 +413,7 @@ import Testing
         defer { r.supervisor.stop(); granted.pause() }
         await granted.refresh()
         granted.begin()
-        #expect(granted.step == .you)
+        #expect(granted.step == .computerScreen)
 
         let r2 = try Replay(started: false, paired: false)
         r2.info = try answer(started: false, paired: false, wanted: [], fullDiskAccess: nil)

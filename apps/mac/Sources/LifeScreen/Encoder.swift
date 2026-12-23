@@ -11,6 +11,11 @@ import VideoToolbox
         let data: Data
     }
 
+    private enum Outcome: Sendable {
+        case taken(Picture)
+        case dropped, failed
+    }
+
     var taken: (Picture) -> Void = { _ in /* Set before the first picture. */ }
     /// Given up to keep to the bit rate: normal on a slow link, and the next picture does not lean on it.
     var dropped: () -> Void = { /* Set before the first picture. */  }
@@ -19,6 +24,23 @@ import VideoToolbox
     /// The newest `fit`: what an older session still hands over is of another size.
     private var turn = 0
     private var bitsPerSecond = 0
+    /// VideoToolbox answers on its own thread: its outcomes are handled here in the order they came.
+    private let (outcomes, ended) = AsyncStream.makeStream(of: (turn: Int, outcome: Outcome).self)
+
+    init() {
+        Task { [weak self, outcomes] in
+            for await (turn, outcome) in outcomes { self?.handle(outcome, of: turn) }
+        }
+    }
+
+    private func handle(_ outcome: Outcome, of itsTurn: Int) {
+        guard itsTurn == turn else { return }
+        switch outcome {
+        case .taken(let picture): taken(picture)
+        case .dropped: dropped()
+        case .failed: failed()
+        }
+    }
 
     /// A new session at this size: its next picture is whole.
     func fit(width: Int, height: Int) {
@@ -55,14 +77,11 @@ import VideoToolbox
             session, imageBuffer: picture, presentationTimeStamp: CMClockGetTime(CMClockGetHostTimeClock()),
             duration: .invalid, frameProperties: [kVTEncodeFrameOptionKey_ForceKeyFrame: isWhole] as CFDictionary,
             infoFlagsOut: nil
-        ) { [weak self] status, _, sample in
+        ) { [ended] status, _, sample in
             // VideoToolbox says a drop as a success with no picture.
             let isDropped = status == noErr && sample == nil
             let made = status == noErr ? sample.flatMap(Self.picture(of:)) : nil
-            DispatchQueue.main.async {
-                guard let self, mine == self.turn else { return }
-                if let made { self.taken(made) } else if isDropped { self.dropped() } else { self.failed() }
-            }
+            ended.yield((mine, made.map(Outcome.taken) ?? (isDropped ? .dropped : .failed)))
         }
         if status != noErr { failed() }
     }

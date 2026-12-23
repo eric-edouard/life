@@ -42,6 +42,7 @@ const DOORS: Record<string, string> = {
   "memory/reads/read-person-page.ts": "a person's held units and episodes",
   "memory/people/person-units.ts": "a person's newest units",
   "memory/search/index-rows.ts": "page observation lines (latest)",
+  "memory/search/screen-words-read.ts": "search and fetch: his screen's words",
   "memory/search/search.ts": "search: units, observations, episodes",
   "memory/units/passages.ts": "search's chat and mail passages",
 };

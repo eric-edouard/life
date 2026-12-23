@@ -1,0 +1,28 @@
+{
+  "files": {
+    "apps/mac/Sources/LifeRecovery/main.swift": {
+      "name": "Update watcher program",
+      "description": "Watches an app update and restores the previous version if the new one fails to run, unless data conversion has begun."
+    },
+    "apps/mac/Sources/MacRecovery/Healing.swift": {
+      "name": "Update watcher repair",
+      "description": "Restarts a missing update watcher at launch, or parks the update so Life can still start."
+    },
+    "apps/mac/Sources/MacRecovery/LaunchArgument.swift": {
+      "name": "Automated launch flag",
+      "description": "Sets the launch argument that keeps windows closed when a script or recovery opens Life."
+    },
+    "apps/mac/Sources/MacRecovery/LifeProcesses.swift": {
+      "name": "Running app process control",
+      "description": "Finds processes and launchd jobs running from the installed app and stops them before it is replaced."
+    },
+    "apps/mac/Sources/MacRecovery/Observation.swift": {
+      "name": "Update health rules",
+      "description": "Judges from heartbeats whether the updated app stays healthy and how long each update phase may take."
+    },
+    "apps/mac/Sources/MacRecovery/Transaction.swift": {
+      "name": "Update transaction journal",
+      "description": "Saves an update's backup, state and watcher job on disk, after checking the app's signature and data format."
+    }
+  }
+}

@@ -200,7 +200,7 @@ test("a full spool keeps what it has and leaves no hole; a folder gone back in t
 });
 
 test.each([
-  ["not-allowed", "Screen Recording is off"],
+  ["not-allowed", "Screen & System Audio Recording is off"],
   ["no-microphone", "Check that it isn't muted"],
   ["no-speakers", "the other side"],
 ])("a helper that says %s shows as the job's failure", async (state, words) => {

@@ -373,6 +373,10 @@ function requirementWhyOf(r: StepRequirement): string {
   return r.what === "codex" ? "Install Codex." : "Install Claude Code.";
 }
 
+/** Why Google waits when the permissions he gave could not be read: nothing of his to do. */
+export const GOOGLE_UNCHECKED_WHY =
+  "Could not check Google permissions. Life will try again.";
+
 /** Why the Google integration needs attention: revoked accounts, ungranted scopes, or an inconclusive probe. */
 export const googleMissingOf = (
   google: readonly { address: string; valid: boolean }[],
@@ -385,7 +389,5 @@ export const googleMissingOf = (
     const suffix = shortList.length > 0 ? " and tick every box." : ".";
     return `Sign in with Google again for ${all.join(", ")}${suffix}`;
   }
-  return Array.isArray(short)
-    ? undefined
-    : "Could not check Google permissions. Life will try again.";
+  return Array.isArray(short) ? undefined : GOOGLE_UNCHECKED_WHY;
 };

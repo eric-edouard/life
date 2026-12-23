@@ -1,0 +1,12 @@
+{
+  "files": {
+    "apps/server/src/sources/whatsapp/whatsapp.ts": {
+      "name": "WhatsApp message and call events",
+      "description": "Reads archived WhatsApp messages and calls as events and reports the newest one."
+    },
+    "apps/whatsapp-link/main.go": {
+      "name": "Windows linked device program",
+      "description": "Runs WhatsApp linked device pairing and sync on Windows and streams incoming text messages to the host."
+    }
+  }
+}

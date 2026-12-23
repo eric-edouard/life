@@ -6,6 +6,7 @@ import { gitOut } from "@life/server/src/core/git";
 
 import { execSyncResult } from "../shared/script-cli";
 import { testWorkspace } from "../shared/test-workspace";
+import { uploadToPilots } from "./testflight";
 import {
   pickPinnedBuildNumber,
   readTestFlightState,
@@ -70,7 +71,7 @@ case "$1 $2" in
     while [ "$1" != --ipa-path ]; do shift; done
     touch "$2"
     ;;
-  'publish testflight')
+  'builds upload')
     printf '%s\n' "$*" > "$HOME/publish-args"
     case "$*" in
       *--submit*|*--confirm*) echo "external submit forbidden" >&2; exit 99 ;;
@@ -170,7 +171,7 @@ describe("private TestFlight symbols and receipt safety", () => {
     const result = await simulate({ mode: "complete" });
     expect(result.code, result.stderr).toBe(0);
     expect(result.events).toStrictEqual(["archive", "export", "publish"]);
-    expect(result.publishArgs).toContain("--group grp-pilots");
+    expect(result.publishArgs).toContain("--ipa");
     expect(result.publishArgs).not.toContain("--submit");
     expect(result.publishArgs).not.toContain("--confirm");
     expect(result.stdout).toContain("group Pilots.");
@@ -263,6 +264,69 @@ describe("private TestFlight symbols and receipt safety", () => {
     expect(pinnedBuildNumberOf("20261221.5")).toBe("20261221.0005");
     expect(pinnedBuildNumberOf("20261221.1805")).toBe("20261221.1805");
     expect(pinnedBuildNumberOf("1.2.3")).toBe("1.2.3");
+  });
+
+  it("links a build Apple renumbered as soon as it is valid, without asc's own wait", async () => {
+    const calls: string[][] = [];
+    // Apple after the upload: not listed, unreachable, processing, then valid.
+    const states = [undefined, "ERROR", "PROCESSING", "VALID"];
+    let reads = 0;
+    let isLinked = false;
+    await uploadToPilots(
+      (args) => {
+        calls.push(args);
+        const key = args.slice(0, 2).join(" ");
+        if (key === "builds list") {
+          const state = states[Math.min(reads, states.length - 1)];
+          reads += 1;
+          if (state === "ERROR") return Promise.reject(new Error("offline"));
+          const attributes = { processingState: state, version: "20261222.53" };
+          return Promise.resolve(
+            JSON.stringify({
+              data: state === undefined ? [] : [{ attributes, id: "build-53" }],
+            })
+          );
+        }
+        if (key === "testflight groups") {
+          const group = {
+            attributes: { isInternalGroup: true, name: "Pilots" },
+            id: "grp-pilots",
+          };
+          const links = isLinked ? [{ id: "build-53" }] : [];
+          return Promise.resolve(
+            JSON.stringify({ data: args[2] === "links" ? links : [group] })
+          );
+        }
+        if (key === "publish testflight") isLinked = true;
+        return Promise.resolve('{"data":[]}');
+      },
+      {
+        appId: "app-1",
+        buildNumber: "20261222.0053",
+        groupId: "grp-pilots",
+        ipaPath: "Life.ipa",
+        notes: "Try it",
+      },
+      1
+    );
+    expect(reads).toBe(states.length);
+    expect(calls.filter((args) => args.includes("--ipa"))).toStrictEqual([
+      [
+        "builds",
+        "upload",
+        "--app",
+        "app-1",
+        "--ipa",
+        "Life.ipa",
+        "--build-number",
+        "20261222.0053",
+      ],
+    ]);
+    const published = calls.filter((args) => args[0] === "publish");
+    expect(published).toHaveLength(1);
+    expect(published[0]?.join(" ")).toContain(
+      "--build build-53 --group grp-pilots --test-notes Try it"
+    );
   });
 
   it("bumps pinned build numbers past existing ASC builds and reconciles ASC states accurately", async () => {

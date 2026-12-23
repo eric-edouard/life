@@ -651,5 +651,62 @@
     "question": "Unlock your computer?",
     "ref": "dec_000000000010",
     "title": "Unlock your computer"
+  },
+  {
+    "about": [],
+    "agent": null,
+    "asker": "planner",
+    "at": "2026-11-18T10:00:00.000Z",
+    "cardVersion": "0000000000000011",
+    "clips": [],
+    "context": "The booking page asks if you are human.",
+    "deadline": "2026-11-18T10:00:00.000Z",
+    "draft": null,
+    "group": "agent question",
+    "isPlan": false,
+    "kind": "agent question",
+    "likelyPeople": [],
+    "links": [],
+    "onMatters": [],
+    "onSilence": null,
+    "ask": "Solve the check on your computer",
+    "changed": null,
+    "doneSeen": null,
+    "doneSeenBy": "tap",
+    "edits": null,
+    "gathered": null,
+    "needs": [],
+    "notSent": null,
+    "options": [
+      {
+        "id": "see",
+        "label": "See my computer",
+        "showsComputer": true,
+        "takes": null
+      },
+      {
+        "id": "done",
+        "label": "Done",
+        "takes": null
+      },
+      {
+        "icon": "drop",
+        "id": "drop",
+        "label": "Drop",
+        "plainNo": true,
+        "takes": null
+      }
+    ],
+    "plan": null,
+    "recommended": null,
+    "replaces": null,
+    "revised": null,
+    "revision": null,
+    "visual": null,
+    "openingPart": "now",
+    "pushId": "push-dec_000000000011",
+    "question": "Solve the check so the booking can go on?",
+    "ref": "dec_000000000011",
+    "title": "Your computer needs you"
   }
 ]

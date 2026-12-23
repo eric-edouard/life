@@ -4,6 +4,7 @@ import { mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 
 import {
+  bytesOf,
   EMBEDDER_MODEL,
   embedderAt,
   float16BytesOf,
@@ -110,7 +111,7 @@ test("embedding caps a tick at 256 missing texts and reselects newest arrivals",
   expect(
     db.query<{ user_version: number }, []>("pragma user_version").get()
       ?.user_version
-  ).toBe(2);
+  ).toBe(3);
   db.close();
 });
 
@@ -311,4 +312,51 @@ test("vector-lookup-boundary: ordered lookups and partition scans rank the same 
   const atLimit = [...unknown.slice(1), ...found];
   expect(readNearest([1, 0], () => atLimit)).toStrictEqual(["a", "b"]);
   expect(readNearest([1, 0], () => [...unknown, ...found])).toEqual(["a", "b"]);
+});
+
+test("float32 vectors kept by v0.10 and older become float16 in place, asking no model", async () => {
+  mkdirSync(dirname(VECTORS), { recursive: true });
+  const unit = Array.from({ length: 768 }, (_, i) =>
+    i < 2 ? Math.SQRT1_2 : 0
+  );
+  const db = new Database(VECTORS);
+  db.run(
+    "create table vectors (hash text primary key, vector blob not null, partition integer not null)"
+  );
+  // A later version stamped its format on a store still holding float32 rows.
+  db.run("pragma user_version = 2");
+  const insert = db.prepare("insert into vectors values (?, ?, 0)");
+  db.transaction(() => {
+    for (let i = 0; i < 4100; i += 1) {
+      insert.run(textHashOf(EMBEDDER_MODEL, `old ${i}`), bytesOf(unit));
+    }
+  })();
+  // Already float16: a row of a later version, or of a conversion cut short.
+  insert.run(textHashOf(EMBEDDER_MODEL, "new"), float16BytesOf(unit));
+  db.close();
+  const embedder = {
+    embed: () => Promise.reject(new Error("no model is asked")),
+    model: EMBEDDER_MODEL,
+  };
+  const texts = searched([
+    { at: "2026-01-01", text: "old 4099" },
+    { at: "2026-01-02", text: "new" },
+  ]);
+  expect(await embedNew(embedder, texts)).toBe(0);
+  expect(await embedNew(embedder, texts)).toBe(0);
+  const after = new Database(VECTORS);
+  expect(
+    after
+      .query(
+        "select count(*) as n, count(distinct vector) as kinds from vectors"
+      )
+      .get()
+  ).toEqual({ kinds: 1, n: 4101 });
+  after.close();
+  expect(
+    readNearest(unit, () => [
+      { id: "old", text: "old 4099" },
+      { id: "new", text: "new" },
+    ]).toSorted()
+  ).toEqual(["new", "old"]);
 });

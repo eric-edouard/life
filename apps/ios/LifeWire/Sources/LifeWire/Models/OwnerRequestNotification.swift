@@ -216,6 +216,8 @@ public struct OwnerRequestNotification: Sendable, Equatable {
             && option.signsIn != true
             // A Face ID check runs in the app via LocalAuthentication: never a notification one-tap.
             && option.verifiesOwner != true
+            // His computer's screen opens in the app.
+            && option.showsComputer != true
             && (option.looks != true || requestForOwner.doneSeenBy == .access)
             && !requestForOwner.isHandOver(option) && !requestForOwner.createsOrganizationBySheet(option)
     }

@@ -110,7 +110,7 @@ enum Brand {
         static let signInCompactWidth: CGFloat = 480
         static let signInStandard: CGFloat = 540
         static let readingWidth: CGFloat = 560
-        static let setupHeight: CGFloat = 620
+        static let setupHeight: CGFloat = 700
         static let signInExpandedHeight: CGFloat = 680
         static let setupWidth: CGFloat = 780
     }

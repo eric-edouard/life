@@ -36,7 +36,7 @@ const FRAME_BYTES = 1024 * 1024;
 const PAGE = 1;
 /** One of `HELPER_STATES`, in words. */
 const STATE = 2;
-/** `waiting` for a call, `listening` to one, `no-microphone` or `no-speakers` (a call, but that side of it is not heard) or `not-allowed` (the computer refuses Life its sound). */
+/** `waiting` for a call, `listening` to one, `no-microphone` or `no-speakers` (a call, but that side of it is not heard) or `not-allowed` (the computer refuses Life its sound; on the Mac, a microphone he refused leaves the other side of the call). */
 const HELPER_STATES = [
   "waiting",
   "listening",

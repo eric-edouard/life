@@ -4,6 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { clock } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { stamp } from "../../models/llm";
 import { Correction } from "../../records/correction";
@@ -318,10 +319,29 @@ test("day-records-read-once: a night's days share one read of the matter book an
     expect(replies).toHaveBeenCalledTimes(3);
     expect(book).not.toHaveBeenCalled();
     expect(held).toHaveBeenCalledTimes(1);
+    // deletion-hides-derived: a reply from words he deleted during the call is refused before it is stored.
+    const checked = replies.mock.calls[0]?.[0][0]?.call.checked;
+    const reply = recordLine(first, `${last}T00:00:00.000Z`, "A day.").reply;
+    expect(checked?.(reply)).toBeDefined();
+    appendJsonl(CORRECTIONS, Correction, [
+      {
+        at: new Date(clock().getTime() + 1).toISOString(),
+        cuts: [],
+        kind: "deleted",
+        oldHashes: [],
+        refs: ["msg:whatsapp|m1"],
+        said: "0123456789abcdef",
+        schemaVersion: 1,
+        shown: [],
+        withSources: false,
+      },
+    ]);
+    expect(() => checked?.(reply)).toThrow("read again");
   } finally {
     book.mockRestore();
     held.mockRestore();
     replies.mockRestore();
+    rmSync(CORRECTIONS, { force: true });
     rmSync(path, { force: true });
     rmSync(INDEX, { force: true });
   }

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import {
+  accountLabelOf,
   readAgentChoices,
   selectionChoicesOf,
   selectionLabelOf,
@@ -44,7 +45,6 @@ import { readHostPower } from "../platform/never-sleep";
 import { readUnlock } from "../platform/unlock-mac";
 import type { AIAccountsOverview } from "../settings/ai-accounts-overview";
 import {
-  accountLabelOf,
   activeAccountLimitOf,
   backupSummaryOf,
   limitSentenceOf,

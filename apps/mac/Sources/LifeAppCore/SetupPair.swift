@@ -83,7 +83,7 @@ extension Setup {
         forgetPlace()
         Task {
             let isNeeded = await offersVoice()
-            guard step == .pair, closingState == nil else { return }
+            guard step == .pair, paired, closingState == nil else { return }
             if isNeeded { jump(to: .voice) } else { end(.connected) }
         }
     }

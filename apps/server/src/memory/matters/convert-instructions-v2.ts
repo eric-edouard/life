@@ -79,9 +79,16 @@ export const convertedLineOf = (v1: LineV1): OwnerInstruction => {
   });
 };
 
-/** The whole file as v2, line for line; throws on any line it can't read, so nothing is written. */
+/**
+ * The whole file as v2, line for line; throws on any line it can't read, so nothing is written. What follows the last
+ * newline is an append cut short: no line yet for any reader, it stays as it is for the next append to set aside.
+ */
 export const convertedFileOf = (text: string) => {
-  const lines = text.split("\n").filter((l) => l.trim() !== "");
+  const end = text.lastIndexOf("\n") + 1;
+  const lines = text
+    .slice(0, end)
+    .split("\n")
+    .filter((l) => l.trim() !== "");
   let changed = 0;
   const out = lines.map((raw, n) => {
     const line = JSON.parse(raw) as { schemaVersion?: number };
@@ -97,7 +104,7 @@ export const convertedFileOf = (text: string) => {
   return {
     changed,
     lines: out.length,
-    text: out.map((l) => `${l}\n`).join(""),
+    text: out.map((l) => `${l}\n`).join("") + text.slice(end),
   };
 };
 

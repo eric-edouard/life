@@ -31,6 +31,7 @@ const NAMED_JOB_TIMEOUTS = {
   "chat-sync.typing": undefined,
   "gateway.start": POLL_GRACE_MINUTES * MIN,
   nightly: NIGHT_MAX_HOURS * HOUR,
+  "screen-words": undefined,
   "todo.pull": POLL_GRACE_MINUTES * MIN,
   "voice.start": 2 * HOUR,
   "watch.access-seen": undefined,

@@ -14,6 +14,10 @@ import {
 import { readComputerOnWindows } from "./computer-windows";
 import type { HostPlatform } from "./host-platform-contract";
 import { MAC_JOBS } from "./launchd-mac";
+import {
+  openMicrophoneSettings,
+  readMicrophoneOnWindows,
+} from "./microphone-windows";
 import { hasPhoneLink } from "./phone-link";
 import { WINDOWS_POWER } from "./power-windows";
 import {
@@ -34,6 +38,7 @@ const WINDOWS_PAGES = new Set([
   "address",
   "ai",
   "agents",
+  "computer_screen",
   "langs",
   "sources",
   "backup",
@@ -109,6 +114,8 @@ export const WINDOWS_HOST: HostPlatform = {
   readClipboard: () => Promise.resolve(""),
   readComputer: readComputerOnWindows,
   readIsLocked: readIsLockedOnWindows,
+  // The seam for Windows: its `life-screen` has no `words` yet. True once it does.
+  readsScreenWords: false,
   resources: (helpers) => join(helpers, "resources"),
   resticPlatform: "win32",
   runChild: (binary, args, env) =>
@@ -119,6 +126,15 @@ export const WINDOWS_HOST: HostPlatform = {
       windowsHide: true,
     }).exited,
   sampleResources: false,
+  screenAccess: {
+    ask: openMicrophoneSettings,
+    // Windows asks for neither the screen nor the hands.
+    read: async () => ({
+      accessibility: "done",
+      microphone: await readMicrophoneOnWindows(),
+      screen_recording: "done",
+    }),
+  },
   screenHelper: screenHelperOnWindows,
   sectionTitle: (id, title) => (id === "host" ? "Your computer" : title),
   // Bridges don't run on Windows (`bridges: false`): nothing asks it for a sign-in's paste.

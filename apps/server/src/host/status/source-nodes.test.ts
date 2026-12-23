@@ -2,9 +2,13 @@ import { expect, test } from "bun:test";
 
 import { SOURCES } from "../../memory/units/sources";
 import { OverviewNode } from "../../wire/overview";
-import { PHONE_SILENT_WHY } from "../integrations/integration-health";
+import {
+  archiveWhyOf,
+  PHONE_SILENT_WHY,
+} from "../integrations/integration-health";
 import type { Integration } from "../integrations/integrations";
 import { hostPlatformFor } from "../platform/host-platform";
+import { SPEECH_NEEDS_SETUP_WHY } from "../processes/voice";
 import { nodeOnThisComputer } from "./overview-words";
 import type { SourcesRead } from "./source-nodes";
 import { MAP_SOURCES, NOT_ON_MAP, sourceNodesOf } from "./source-nodes";
@@ -253,6 +257,12 @@ test.each<[string, Integration, Partial<SourcesRead>, (string | null)[]]>([
     { hidden: ["line"] },
     ["ok", "Hidden", null],
   ],
+  [
+    "hidden from memory, its archive unreadable",
+    integration("line", "broken", { why: archiveWhyOf("line") }),
+    { hidden: ["line"] },
+    ["broken", "Stopped", "retry"],
+  ],
 ])("%s", (_name, i, own, expected) => {
   expect(looks(nodeFor(i, own))).toEqual(expected);
 });
@@ -397,6 +407,26 @@ test("the pendant: speech by its time, stopped speech to text, no contact, no ph
     "Add",
     "page",
   ]);
+});
+
+test("speech to text that was never set up opens setup's languages, not a Try again that can't work", () => {
+  for (const why of Object.values(SPEECH_NEEDS_SETUP_WHY)) {
+    const [node] = sourceNodesOf(
+      read({
+        integrations: [
+          integration("voice", "working", { id: "pendant" }),
+          integration("voice", "broken", { id: "voice", why }),
+        ],
+      }),
+      new Set(["voice"])
+    );
+    expect([node?.health, node?.line, node?.status, node?.action]).toEqual([
+      "broken",
+      "Finish setup",
+      why,
+      { does: { kind: "page", page: "langs" }, words: "Finish setup" },
+    ]);
+  }
 });
 
 test("integrations that can't be read leave every source of this computer unchecked, and none it can't have", () => {

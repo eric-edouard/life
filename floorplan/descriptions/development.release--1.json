@@ -1,0 +1,168 @@
+{
+  "files": {
+    "scripts/doors/close-epic.ts": {
+      "name": "Epic closing guard",
+      "description": "Closes a large issue only when its checkboxes are proven and retired code is gone."
+    },
+    "scripts/doors/closure-evidence.ts": {
+      "name": "Closure proof reader",
+      "description": "Requires each ticked checkbox to link a merged pull request, closed issue or comment."
+    },
+    "scripts/doors/door-helpers.ts": {
+      "name": "Merge gate helpers",
+      "description": "Parses pull request checkboxes, retries fetches and recognizes GitHub rate limits for the merge scripts."
+    },
+    "scripts/doors/door-measure-checks.ts": {
+      "name": "Post-landing check helpers",
+      "description": "Selects gate tests, parses test failures and detects timeouts for checks run after landing."
+    },
+    "scripts/doors/door-measure.ts": {
+      "name": "Post-landing measurement",
+      "description": "Runs static checks on each main landing in a separate worktree and records the result."
+    },
+    "scripts/doors/merge-pr.ts": {
+      "name": "Pull request merge checks",
+      "description": "Admits a pull request only with the required review evidence and proof, and writes the squash message."
+    },
+    "scripts/doors/merge-trace.ts": {
+      "name": "Main history audit",
+      "description": "Checks that every commit on main came through the merge gate or a passing push."
+    },
+    "scripts/doors/promotion-approval.ts": {
+      "name": "Checker change approval",
+      "description": "Requires a separate reviewer's one-time token before changes to the checks themselves are promoted."
+    },
+    "scripts/doors/promotion-candidate.ts": {
+      "name": "Release candidate picker",
+      "description": "Chooses and pushes the main snapshot or picked fixes to promote to production."
+    },
+    "scripts/doors/promotion-io.ts": {
+      "name": "Promoter outside actions",
+      "description": "Performs the promoter's git, GitHub, local check, formatting fix and agent launch calls."
+    },
+    "scripts/doors/promotion-repair.ts": {
+      "name": "Failed promotion repair",
+      "description": "Batches a failed promotion's repairs, assigns them to an agent and escalates."
+    },
+    "scripts/doors/promotion-run.ts": {
+      "name": "Promotion CI run check",
+      "description": "Finds the CI run started for a candidate and verifies its jobs passed."
+    },
+    "scripts/doors/promotion-state.ts": {
+      "name": "Promoter saved state",
+      "description": "Stores the promoter's progress in one file inside the shared git folder."
+    },
+    "scripts/doors/promotion-version.ts": {
+      "name": "Production version numbering",
+      "description": "Numbers each promotion as the next patch version and its tag."
+    },
+    "scripts/doors/promotion.ts": {
+      "name": "Production promoter",
+      "description": "Moves production to an exact main snapshot after verifying it."
+    },
+    "scripts/doors/publication.py": {
+      "name": "Publication lock",
+      "description": "Serializes merges and pushes to main and production across worktrees and records each."
+    },
+    "scripts/doors/sweep-closures.ts": {
+      "name": "Recent closure audit",
+      "description": "Warns about issues closed in the last two weeks without the required proof."
+    },
+    "scripts/doors/sweep-review.ts": {
+      "name": "Review status summary",
+      "description": "Summarizes a pull request's commits, tree and whether proof applies to it."
+    },
+    "scripts/packaging/app.ts": {
+      "name": "Mac app assembly",
+      "description": "Builds and signs the Mac app with its helper, voice server, tools, models and agent server."
+    },
+    "scripts/packaging/bundled-tools.ts": {
+      "name": "Bundled tools build",
+      "description": "Builds pinned git, Google tool, messaging bridges and homeserver for Macs that lack them."
+    },
+    "scripts/packaging/check-windows-install.ps1": {
+      "name": "Windows fault test",
+      "description": "Tests a fresh Windows install, including the encrypted link to the phone, busy locks and killed processes."
+    },
+    "scripts/packaging/check-windows-speech.ts": {
+      "name": "Windows speech proof",
+      "description": "Tests weekly that the installed Windows app can install and run voice recognition and local speech."
+    },
+    "scripts/packaging/check-windows-tray.ps1": {
+      "name": "Windows tray test",
+      "description": "Clicks through the tray icon's menu on a disposable runner and checks each action."
+    },
+    "scripts/packaging/check-windows-update.ps1": {
+      "name": "Windows update test",
+      "description": "Drives an update between two builds, including refusal and a bad package, and checks data survives."
+    },
+    "scripts/packaging/check-windows-wake.ts": {
+      "name": "Windows wake test",
+      "description": "Checks the installed voice server's wake behaviour with temporary data and a synthetic phone."
+    },
+    "scripts/packaging/embedded-t3-build.ts": {
+      "name": "Agent server build",
+      "description": "Builds the private T3 server from a pinned, checksum-verified and patched source."
+    },
+    "scripts/packaging/embedded-t3-pin.ts": {
+      "name": "Agent server version pin",
+      "description": "Records the exact T3 revision, patches and binary checksums the build must match."
+    },
+    "scripts/packaging/google-client.ts": {
+      "name": "Google app registration copy",
+      "description": "Copies the desktop Google sign-in registration into the build, rejecting files with user credentials."
+    },
+    "scripts/packaging/helper.ts": {
+      "name": "Host helper compile",
+      "description": "Compiles the host into one binary and places the files it reads beside it."
+    },
+    "scripts/packaging/reporting-flags.ts": {
+      "name": "Reporting build flags",
+      "description": "Sets the public error reporting token compiled into builds."
+    },
+    "scripts/packaging/rollback-shape.ts": {
+      "name": "Stored format fingerprint",
+      "description": "Fingerprints every stored data format so an update knows whether rollback is safe."
+    },
+    "scripts/packaging/windows-feed.ts": {
+      "name": "Windows update feed notes",
+      "description": "Adds release notes to the Windows feed entry for the full package."
+    },
+    "scripts/packaging/windows-t3.ts": {
+      "name": "Windows agent server staging",
+      "description": "Swaps the Mac-only parts of the built T3 server for verified Windows ones."
+    },
+    "scripts/packaging/windows.ts": {
+      "name": "Windows package build",
+      "description": "Builds the Windows installer, update package and feed with the host, tools and voice server."
+    },
+    "scripts/release/check-mac-dmg.ts": {
+      "name": "Release disk image check",
+      "description": "Mounts the signed disk image and verifies signatures, onboarding and that the app launches."
+    },
+    "scripts/release/check-mac-update.ts": {
+      "name": "Mac update proof",
+      "description": "Checks before publishing that the new release installs, updates from the previous one and can roll back."
+    },
+    "scripts/release/check-rollback-shape.py": {
+      "name": "Published format check",
+      "description": "Reads the final update feeds and packages to verify each states its stored data format."
+    },
+    "scripts/release/check-rollback-shape.ts": {
+      "name": "Format check launcher",
+      "description": "Runs the stored format check on release assets in the publishing job without installing dependencies."
+    },
+    "scripts/release/crash-watch.ts": {
+      "name": "Phone crash triage",
+      "description": "Picks which iPhone crashes and hangs need a repair now."
+    },
+    "scripts/packaging/mac-rehearsal-builds.sh": {
+      "name": "Mac update rehearsal builds",
+      "description": "Builds the three Mac apps that the update rehearsal installs, on a disposable runner only."
+    },
+    "scripts/packaging/rehearse-mac-update.ts": {
+      "name": "Mac update rehearsal",
+      "description": "Updates an installed Mac app from a paired phone, and checks success, failure and return to the previous version."
+    }
+  }
+}

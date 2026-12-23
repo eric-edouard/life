@@ -668,6 +668,7 @@ describe("the settings Life holds", () => {
       continueThreadsAfterServerUpdate: false,
       enablePreviewTunnel: false,
       idleCompaction: "off",
+      idleTimeoutMsOnThreads: { "life-main-": 1_200_000 },
       keepAwakeWhileAgentsWork: true,
       promptSuggestionsEnabled: true,
       promptSuggestionsOnThreads: ["life-main-"],

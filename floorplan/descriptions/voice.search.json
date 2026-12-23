@@ -1,0 +1,12 @@
+{
+  "files": {
+    "apps/voice-server/src/search/index.ts": {
+      "name": "Search exports",
+      "description": "Exposes voice search to the rest of the voice server."
+    },
+    "apps/voice-server/src/search/search.ts": {
+      "name": "Passage search index",
+      "description": "Cuts transcript turns into passages, embeds them and ranks them for a query."
+    }
+  }
+}

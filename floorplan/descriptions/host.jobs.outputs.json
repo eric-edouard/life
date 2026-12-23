@@ -1,0 +1,20 @@
+{
+  "files": {
+    "apps/server/src/host/outputs/google-calendar.ts": {
+      "name": "Google calendar writer",
+      "description": "Creates, tags and deletes Life's own events in one Google calendar."
+    },
+    "apps/server/src/host/outputs/past-calendar.ts": {
+      "name": "Past events calendar sync",
+      "description": "Brings the past calendar, Google or Apple, in line with stored episodes."
+    },
+    "apps/server/src/host/outputs/report-mail.ts": {
+      "name": "Report email layout",
+      "description": "Renders the nightly report as a branded HTML email."
+    },
+    "apps/server/src/host/outputs/report.ts": {
+      "name": "Nightly report and alerts",
+      "description": "Composes the nightly report and failure alerts from step results and emails them to the owner."
+    }
+  }
+}

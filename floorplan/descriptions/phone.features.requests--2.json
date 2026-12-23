@@ -1,0 +1,16 @@
+{
+  "files": {
+    "apps/ios/Life/Items/VoicesFullScreenContent.swift": {
+      "name": "Unknown voices page",
+      "description": "Shows the voices waiting to be named, one at a time or from the list."
+    },
+    "apps/ios/Life/Items/VoicesList.swift": {
+      "name": "Unknown voices list",
+      "description": "Lists each waiting voice with a play button and Life's guess."
+    },
+    "apps/ios/Life/Items/VoicesRow.swift": {
+      "name": "Unknown voices link",
+      "description": "Shows the link in the thread that opens the unnamed voices."
+    }
+  }
+}

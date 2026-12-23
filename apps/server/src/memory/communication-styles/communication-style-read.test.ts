@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { chmodSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 
-import { DAY } from "../../core/clock";
+import { clock, DAY } from "../../core/clock";
+import { appendJsonl } from "../../core/jsonl";
 import { OWNER_ASKER } from "../../core/life-names";
 import * as models from "../../models/llm";
+import { Correction } from "../../records/correction";
 import type { SourceEvent } from "../../records/source";
 import type { MessagingReads } from "../../sources/shared/chat-contract";
 import type { Descriptor } from "../../sources/shared/contract";
@@ -17,7 +19,7 @@ import type { SubmittedRequestForOwner } from "../owner-requests/submitted-reque
 import { OWNER_REQUESTS } from "../owner-requests/submitted-request-events";
 import * as agentQuestions from "../owner-requests/submitted-requests";
 import { chatRefOf } from "../refs/refs";
-import { COMMUNICATION_STYLES } from "../store/memory-paths";
+import { COMMUNICATION_STYLES, CORRECTIONS } from "../store/memory-paths";
 import * as sourcesModule from "../units/sources";
 import {
   communicationStylePath,
@@ -276,6 +278,45 @@ test("drafts-always-styled: a chat style is made from the chat's own sample with
     });
   } finally {
     ask.mockRestore();
+  }
+});
+
+test("deletion-hides-derived: a style read from words he deletes meanwhile is not written, even a first one", async () => {
+  const ref = chatRefOf("whatsapp", GROUP);
+  rmSync(communicationStylePath(ref), { force: true });
+  his[GROUP] = MIN_HIS_MESSAGES;
+  const ask = spyOn(models, "askOnce").mockImplementation(() => {
+    appendJsonl(CORRECTIONS, Correction, [
+      {
+        at: new Date(clock().getTime() + 1).toISOString(),
+        cuts: [],
+        kind: "deleted",
+        oldHashes: [],
+        refs: ["msg:whatsapp|m1"],
+        said: "0123456789abcdef",
+        schemaVersion: 1,
+        shown: [],
+        withSources: false,
+      },
+    ]);
+    return Promise.resolve(
+      JSON.parse(
+        JSON.stringify({
+          lines: [
+            { kind: "chat", quotes: [], text: "Short.", writer: "owner" },
+          ],
+        })
+      )
+    );
+  });
+  try {
+    expect(await makeCommunicationStyle({ ref, sample: ref }, SENT, NOW)).toBe(
+      "failed"
+    );
+    expect(styleForChat(ref, () => [])).toEqual({ digest: "none", lines: [] });
+  } finally {
+    ask.mockRestore();
+    rmSync(CORRECTIONS, { force: true });
   }
 });
 

@@ -413,6 +413,9 @@ public struct MCPClient: Sendable {
                 throw MCPError.failed(words(data))
             // The Mac's disk is full, or his chat can't take the file, in Life's own words.
             case 422 where path == "files", 507 where path == "files": throw MCPError.failed(words(data))
+            // Only Life 0.17 and older cap a file (25 MiB).
+            case 413 where path == "files":
+                throw MCPError.failed("Update Life on your computer to send files over 25 MB.")
             // Nothing came for a minute (the phone slept): as a dropped connection.
             case 408 where path == "files": throw MCPError.streamDropped
             case 404 where path.hasPrefix("files") || path.hasPrefix("chat-files/"):

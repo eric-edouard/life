@@ -1,0 +1,1262 @@
+{
+  "$schema": "floorplan/architecture@1",
+  "audience": "everyone",
+  "project": {
+    "name": "Life",
+    "summary": "Life remembers what happens in the owner’s messages, recordings and notes. It answers questions, tracks open matters, and prepares work for the owner to approve. This map shows what Life can do."
+  },
+  "ignore": [
+    "docs/**",
+    "plan/**",
+    "openspec/**",
+    "floorplan/**",
+    "fixtures/**",
+    "**/*.min.js",
+    "scripts/gen/product-*",
+    "scripts/gen/product-view/**",
+    "apps/voice-server/fixtures/**",
+    "apps/windows-screen/tests/**",
+    "**/*_test.py",
+    "tools/test_*.py",
+    "**/*.test.ts",
+    "**/*.test.tsx",
+    "**/*-fixture.ts",
+    "**/*-fixtures.ts",
+    "**/test-support/**",
+    "apps/server/src/test-data/**",
+    "apps/ios/Kit/Tests/**",
+    "apps/ios/LifeWire/Tests/**",
+    "apps/ios/LifeE2E/**",
+    "apps/mac/Tests/**",
+    "apps/server/src/sources/tests/**",
+    "apps/voice-identity/test_*.py",
+    "apps/android/**/test/**",
+    "apps/whatsapp-link/*_test.go",
+    "scripts/**",
+    "tools/**",
+    "rules/**",
+    "assets/**",
+    "apps/design/**",
+    ".claude/**",
+    "apps/server/src/core/**",
+    "apps/server/src/records/**"
+  ],
+  "nodes": [
+    {
+      "id": "capture",
+      "label": "Capture",
+      "kind": "feature",
+      "summary": "Reads recordings, messages and notes.",
+      "exclude": [
+        "apps/voice-server/scripts/**",
+        "**/Package.swift"
+      ],
+      "details": "The owner chooses each source. Life also reads mail, photos, calendars and activity."
+    },
+    {
+      "id": "capture.pendant",
+      "parent": "capture",
+      "label": "Pendant recording",
+      "kind": "feature",
+      "summary": "Records in-person conversations with a Limitless Pendant or an Omi, and copies them through the phone.",
+      "paths": [
+        "apps/ios/Life/Pendant/**",
+        "apps/ios/Life/Sync/**",
+        "apps/ios/Kit/Sources/PendantProtocol/**",
+        "apps/ios/Kit/Sources/Capture/**",
+        "apps/ios/Kit/Sources/CaptureTypes/**",
+        "apps/ios/Kit/Sources/Incidents/**",
+        "apps/ios/Kit/Sources/SourceStore/**",
+        "apps/ios/Kit/Sources/AudioPipeline/**",
+        "apps/ios/Kit/Sources/Upload/**",
+        "apps/ios/Kit/Sources/Timeline/**",
+        "apps/ios/Kit/Sources/BackgroundWork/**",
+        "apps/ios/Kit/Sources/DurabilityCrashHelper/**",
+        "apps/voice-server/src/cut/**",
+        "apps/voice-server/src/thin-phone/**",
+        "apps/ios/Watch/**"
+      ]
+    },
+    {
+      "id": "capture.conversations",
+      "parent": "capture",
+      "label": "Transcription and speakers",
+      "kind": "feature",
+      "summary": "Turns recorded speech into conversations and recognizes who spoke. The owner can correct a name.",
+      "paths": [
+        "apps/voice-server/src/transcribe/**",
+        "apps/voice-server/src/speakers/**",
+        "apps/voice-server/src/naming/**",
+        "apps/voice-server/src/intelligence/**",
+        "apps/voice-identity/**",
+        "apps/server/src/memory/people/voice-*.ts"
+      ]
+    },
+    {
+      "id": "capture.calls",
+      "parent": "capture",
+      "label": "Call recording",
+      "kind": "feature",
+      "summary": "Records both sides of calls on the computer. It is off by default.",
+      "paths": [
+        "apps/server/src/host/processes/call-sound*.ts",
+        "apps/mac/Sources/{LifeListen,ListenRules}/**",
+        "apps/windows-screen/src/listen/**"
+      ]
+    },
+    {
+      "id": "capture.playback",
+      "parent": "capture",
+      "label": "Recording playback",
+      "kind": "feature",
+      "summary": "Plays a recorded conversation alongside its words.",
+      "paths": [
+        "apps/ios/Life/Playback/**",
+        "apps/ios/Kit/Sources/Library/**"
+      ]
+    },
+    {
+      "id": "capture.messages",
+      "parent": "capture",
+      "label": "Messages and calls",
+      "kind": "feature",
+      "summary": "Reads iMessage, WhatsApp, LINE, Instagram, Messenger, LinkedIn, Telegram and calls. Windows has only WhatsApp.",
+      "paths": [
+        "apps/server/src/sources/imessage/**",
+        "apps/server/src/sources/whatsapp/**",
+        "apps/server/src/sources/bridges/**",
+        "apps/server/src/sources/instagram/**",
+        "apps/server/src/sources/phone/**",
+        "apps/whatsapp-link/**"
+      ]
+    },
+    {
+      "id": "capture.documents",
+      "parent": "capture",
+      "label": "Mail and notes",
+      "kind": "feature",
+      "summary": "Reads Apple Mail, Gmail and Apple Notes.",
+      "paths": [
+        "apps/server/src/sources/mail/**",
+        "apps/server/src/sources/notes/**"
+      ]
+    },
+    {
+      "id": "capture.activity",
+      "parent": "capture",
+      "label": "Activity and calendar",
+      "kind": "feature",
+      "summary": "Reads places visited, photos, screen time, sleep, workouts and calendar events. It can keep the words on the Mac’s screen, off by default.",
+      "paths": [
+        "apps/server/src/sources/photos/**",
+        "apps/server/src/sources/screen/**",
+        "apps/server/src/sources/health/**",
+        "apps/server/src/sources/calendar/**",
+        "apps/ios/Life/Health/AppleHealth*.swift",
+        "apps/ios/Life/Pendant/LocationRecorder.swift",
+        "apps/voice-server/src/phone/location.ts",
+        "apps/server/src/host/watcher/describe-photos.ts"
+      ]
+    },
+    {
+      "id": "capture.archive",
+      "parent": "capture",
+      "label": "Message archive",
+      "kind": "feature",
+      "summary": "Keeps deleted messages and earlier versions of messages and notes. It does not copy iMessage or Apple Mail.",
+      "paths": [
+        "apps/server/src/sources/archive/**",
+        "apps/server/src/host/processes/archive.ts"
+      ]
+    },
+    {
+      "id": "capture.imports",
+      "parent": "capture",
+      "label": "History imports",
+      "kind": "feature",
+      "summary": "Adds past conversations from Claude, ChatGPT, WhatsApp and Instagram.",
+      "paths": [
+        "apps/server/src/sources/assistants/**",
+        "apps/server/src/sources/whatsapp/whatsapp-export.ts",
+        "apps/server/src/sources/whatsapp/whatsapp-history.ts",
+        "apps/server/src/sources/instagram/instagram-export.ts",
+        "apps/server/src/host/night/backfill*.ts"
+      ]
+    },
+    {
+      "id": "memory",
+      "label": "Memory",
+      "kind": "feature",
+      "summary": "Stores facts, people and past events.",
+      "exclude": [
+        "apps/voice-server/scripts/**",
+        "**/Package.swift"
+      ],
+      "details": "Each fact keeps a reference to its source."
+    },
+    {
+      "id": "memory.days",
+      "parent": "memory",
+      "label": "Days and facts",
+      "kind": "feature",
+      "summary": "Reconstructs each day and extracts facts, each with an exact quote.",
+      "paths": [
+        "apps/server/src/memory/units/**",
+        "apps/server/src/memory/episodes/**",
+        "apps/server/src/memory/observations/**",
+        "apps/server/src/memory/intake/**",
+        "apps/server/src/host/night/processing-steps.ts",
+        "apps/server/src/host/night/nightly.ts"
+      ]
+    },
+    {
+      "id": "memory.people",
+      "parent": "memory",
+      "label": "People",
+      "kind": "feature",
+      "summary": "Describes each person: relationship, contact details, history and writing style.",
+      "paths": [
+        "apps/server/src/memory/people/**",
+        "apps/server/src/memory/identity/**",
+        "apps/server/src/memory/communication-styles/**",
+        "apps/server/src/personal/**",
+        "apps/ios/Life/People/**",
+        "apps/ios/Life/Profile/**",
+        "apps/server/src/sources/contacts/**"
+      ]
+    },
+    {
+      "id": "memory.summaries",
+      "parent": "memory",
+      "label": "Pages and situations",
+      "kind": "feature",
+      "summary": "Maintains cited pages about people and areas, and short summaries of where things stand.",
+      "paths": [
+        "apps/server/src/memory/pages/**"
+      ]
+    },
+    {
+      "id": "memory.search",
+      "parent": "memory",
+      "label": "Search and sources",
+      "kind": "feature",
+      "summary": "Finds a fact or a message, and opens its original words.",
+      "paths": [
+        "apps/server/src/memory/search/**",
+        "apps/server/src/memory/reads/**",
+        "apps/server/src/memory/lookups/**",
+        "apps/server/src/memory/refs/**",
+        "apps/server/src/host/search/**"
+      ]
+    },
+    {
+      "id": "memory.corrections",
+      "parent": "memory",
+      "label": "Corrections and deletion",
+      "kind": "feature",
+      "summary": "Applies what the owner corrects, and hides what the owner deletes. Life’s stored copies and backups are not erased.",
+      "paths": [
+        "apps/server/src/memory/corrections/**",
+        "apps/server/src/memory/delete-from-memory.ts",
+        "apps/server/src/memory/deletion-targets.ts",
+        "apps/server/src/host/acts/deletion-door.ts",
+        "apps/server/src/host/http/tools/memory-correction*.ts"
+      ]
+    },
+    {
+      "id": "memory.reviews",
+      "parent": "memory",
+      "label": "Nightly report and past calendar",
+      "kind": "feature",
+      "summary": "Reports each night’s work and adds past events to a calendar. The calendar is off by default.",
+      "paths": [
+        "apps/server/src/host/outputs/report*.ts",
+        "apps/server/src/host/outputs/past-calendar.ts",
+        "apps/server/src/host/outputs/google-calendar.ts",
+        "apps/server/src/memory/reads/past-events.ts"
+      ]
+    },
+    {
+      "id": "ask",
+      "label": "Ask Life",
+      "kind": "feature",
+      "summary": "Answers questions, by text or voice.",
+      "exclude": [
+        "apps/voice-server/scripts/**",
+        "**/Package.swift"
+      ],
+      "details": "It also accepts requests and gives them to agents."
+    },
+    {
+      "id": "ask.conversation",
+      "parent": "ask",
+      "label": "Conversation",
+      "kind": "feature",
+      "summary": "Keeps one conversation with Life, where the owner can add files, redirect or stop an answer.",
+      "details": "The Android app offers this conversation, request answers and recording with an Omi pendant.",
+      "paths": [
+        "apps/ios/Life/Thread/**",
+        "apps/ios/Life/Blocks/**",
+        "apps/ios/Life/Field/**",
+        "apps/ios/Kit/Sources/LifeThreadState/**",
+        "apps/server/src/agent-service/main-session/**",
+        "apps/server/src/host/life-thread/**"
+      ]
+    },
+    {
+      "id": "ask.hey",
+      "parent": "ask",
+      "label": "Hey Life",
+      "kind": "feature",
+      "summary": "Starts a request when the owner says “Hey Life” near the pendant. It is off by default.",
+      "paths": [
+        "apps/ios/Kit/Sources/HeyLife/**",
+        "apps/ios/Life/Pendant/HeyLife*.swift",
+        "apps/voice-server/src/wake/**",
+        "apps/voice-server/src/naming/hey-life*.ts",
+        "apps/server/src/host/watcher/hear-*.ts",
+        "apps/server/src/host/watcher/hearing-queue.ts",
+        "apps/server/src/host/watcher/marked-wake-ends.ts"
+      ]
+    },
+    {
+      "id": "ask.dictation",
+      "parent": "ask",
+      "label": "Dictation",
+      "kind": "feature",
+      "summary": "Turns speech into text in any field of the iPhone app.",
+      "paths": [
+        "apps/ios/Life/Dictation/**",
+        "apps/ios/Kit/Sources/FieldDictation/**",
+        "apps/voice-server/src/transcribe/field-dictation.ts"
+      ]
+    },
+    {
+      "id": "ask.siri",
+      "parent": "ask",
+      "label": "Siri and Shortcuts",
+      "kind": "feature",
+      "summary": "Asks a question, saves a fact, adds a reminder or pauses pendant recording through Siri on the iPhone.",
+      "paths": [
+        "apps/ios/Life/Siri/**",
+        "apps/ios/Life/Intents/**"
+      ]
+    },
+    {
+      "id": "commitments",
+      "label": "Matters & Commitments",
+      "kind": "feature",
+      "summary": "Tracks what is open for the owner.",
+      "exclude": [
+        "apps/voice-server/scripts/**",
+        "**/Package.swift"
+      ],
+      "details": "Each matter stays open until it is done or stopped."
+    },
+    {
+      "id": "commitments.matters",
+      "parent": "commitments",
+      "label": "Matters",
+      "kind": "feature",
+      "summary": "Follows one obligation, or one thing the owner asked to watch, until it ends, with its steps and people.",
+      "paths": [
+        "apps/server/src/memory/matters/**",
+        "apps/server/src/memory/observer/**",
+        "apps/server/src/host/matters/**",
+        "apps/server/src/memory/needs-owner/matter-list.ts"
+      ]
+    },
+    {
+      "id": "commitments.waits",
+      "parent": "commitments",
+      "label": "Waiting conditions",
+      "kind": "feature",
+      "summary": "Waits for a message, payment, call, arrival or date before a matter continues.",
+      "paths": [
+        "apps/server/src/host/matters/matter-waits.ts",
+        "apps/server/src/events/**"
+      ]
+    },
+    {
+      "id": "commitments.appointments",
+      "parent": "commitments",
+      "label": "Appointments",
+      "kind": "feature",
+      "summary": "Finds agreed plans and adds them to Google Calendar. Connecting a Google account turns this on.",
+      "paths": [
+        "apps/server/src/memory/appointments/**",
+        "apps/server/src/memory/lookups/read-appointments.ts",
+        "apps/server/src/host/outputs/appointments-calendar.ts"
+      ]
+    },
+    {
+      "id": "commitments.todos",
+      "parent": "commitments",
+      "label": "To-do items",
+      "kind": "feature",
+      "summary": "Adds, changes and completes items in Apple Reminders or Google Tasks.",
+      "paths": [
+        "apps/server/src/host/acts/change-todo-item.ts",
+        "apps/server/src/host/watcher/todo-list-*.ts",
+        "apps/server/src/todo-list/**"
+      ]
+    },
+    {
+      "id": "commitments.payments",
+      "parent": "commitments",
+      "label": "Payment tracking",
+      "kind": "feature",
+      "summary": "Matches payment records with open matters. It never moves money and is off by default.",
+      "paths": [
+        "apps/server/src/payments/**",
+        "apps/server/src/memory/reads/payments.ts",
+        "apps/server/src/memory/reads/payments-read.ts"
+      ]
+    },
+    {
+      "id": "agents",
+      "label": "Agents",
+      "kind": "feature",
+      "summary": "Carry out work for the owner.",
+      "exclude": [
+        "apps/voice-server/scripts/**",
+        "**/Package.swift"
+      ],
+      "details": "Agents are AI programs that use Life’s memory and tools."
+    },
+    {
+      "id": "agents.registered",
+      "parent": "agents",
+      "label": "Registered agents",
+      "kind": "feature",
+      "summary": "Lets the owner add, rename, move or stop agents, and choose their AI model.",
+      "paths": [
+        "apps/server/src/host/agents/**",
+        "apps/server/src/agent-service/moves/**",
+        "apps/ios/Life/Settings/*Agent*.swift"
+      ]
+    },
+    {
+      "id": "agents.delegation",
+      "parent": "agents",
+      "label": "Delegated work",
+      "kind": "feature",
+      "summary": "Assigns work to an agent, follows its progress, and returns the result to the conversation.",
+      "paths": [
+        "apps/server/src/agent-service/assignments/**",
+        "apps/server/src/agent-service/agent-turns/**",
+        "apps/server/src/agent-service/store/**",
+        "apps/server/src/agent-service/main-session/main-session-handed-work.ts",
+        "apps/server/src/agent-service/main-session/handed-work-results.ts",
+        "apps/ios/Life/AgentWork/**",
+        "apps/server/src/agent-service-reads/**"
+      ]
+    },
+    {
+      "id": "agents.tools",
+      "parent": "agents",
+      "label": "Agent tools",
+      "kind": "feature",
+      "summary": "Lets agents search memory, read chats, change to-do items and submit requests.",
+      "details": "When the owner asks, an agent can publish a web page that anyone with the link can open. After the owner signs in to a website, an agent can read it.",
+      "paths": [
+        "apps/server/src/agent-service/registered-agent-tools/**"
+      ]
+    },
+    {
+      "id": "agents.providers",
+      "parent": "agents",
+      "label": "AI providers",
+      "kind": "feature",
+      "summary": "Connects Claude, ChatGPT, OpenRouter or allmodels.io, using the owner’s own account.",
+      "paths": [
+        "apps/server/src/models/**",
+        "apps/server/src/host/setup/provider-*.ts",
+        "apps/server/src/host/connector/provider-*.ts"
+      ]
+    },
+    {
+      "id": "autonomy",
+      "label": "Proactivity & Autonomy",
+      "kind": "feature",
+      "summary": "Sets what Life can start by itself.",
+      "exclude": [
+        "apps/voice-server/scripts/**",
+        "**/Package.swift"
+      ],
+      "details": "Some actions always need the owner’s approval."
+    },
+    {
+      "id": "autonomy.level",
+      "parent": "autonomy",
+      "label": "Automation level",
+      "kind": "feature",
+      "summary": "Sets whether agents start work only when asked, or also on new messages. Sending always needs the owner’s word.",
+      "details": "Only when asked: agents start on the owner’s requests. Asks first, the default: agents also start on new matters and draft replies. Does small tasks: a paired assistant can also add to-do items from the owner’s recorded words. A standing instruction can start work on new messages at any level. Memory and matters are updated at every level.",
+      "paths": [
+        "apps/server/src/wire/settings/automation-level.ts",
+        "apps/server/src/agent-service-reads/requested-work.ts",
+        "apps/server/src/agent-service/wakes/arrival-route.ts"
+      ]
+    },
+    {
+      "id": "autonomy.replies",
+      "parent": "autonomy",
+      "label": "Reply drafts",
+      "kind": "feature",
+      "summary": "Prepares a reply when someone is waiting for an answer. The owner approves it before it is sent.",
+      "paths": [
+        "apps/server/src/memory/replies/**",
+        "apps/server/src/agent-service/assignments/reply-assignment.ts"
+      ]
+    },
+    {
+      "id": "autonomy.instructions",
+      "parent": "autonomy",
+      "label": "Standing instructions",
+      "kind": "feature",
+      "summary": "Applies the owner’s lasting rules about people, matters, notifications and drafts.",
+      "paths": [
+        "apps/server/src/memory/matters/instructions.ts",
+        "apps/server/src/memory/matters/apply-instruction.ts",
+        "apps/server/src/memory/matters/rule-matches.ts",
+        "apps/server/src/memory/matters/convert-instructions-v2.ts",
+        "apps/server/src/memory/matters/interruption-level.ts",
+        "apps/server/src/memory/matters/matter-direct.ts",
+        "apps/server/src/memory/matters/convert-daily-todo-limit.ts",
+        "apps/server/src/host/http/tools/instruction*.ts"
+      ]
+    },
+    {
+      "id": "autonomy.limits",
+      "parent": "autonomy",
+      "label": "Agent permissions",
+      "kind": "feature",
+      "summary": "Refuses the direct sends it recognizes, and gives read-only access to work that a stranger’s message started.",
+      "details": "The check reads each tool call before it runs. It cannot recognize every script or program that an agent starts. The owner can also choose which agents work on an area or project.",
+      "paths": [
+        "apps/server/src/agent-service/runtimes/send-guard*.ts",
+        "apps/server/src/agent-service/assignments/assignment-power.ts",
+        "apps/server/src/agent-service/registered-agent-tools/turn-refusal.ts",
+        "apps/server/src/memory/matters/matter-scope.ts"
+      ]
+    },
+    {
+      "id": "autonomy.spending",
+      "parent": "autonomy",
+      "label": "Spending limits",
+      "kind": "feature",
+      "summary": "Pauses an agent for approval when its cost reaches the spending limit.",
+      "details": "There is no limit until a monthly amount or a budget instruction is set. Setup sets a monthly amount for OpenRouter. Work that the owner asked for is exempt.",
+      "paths": [
+        "apps/server/src/agent-service/owner-requests/spending-stop.ts",
+        "apps/server/src/host/health/spending*.ts"
+      ]
+    },
+    {
+      "id": "decisions",
+      "label": "Decisions & Notifications",
+      "kind": "feature",
+      "summary": "Asks the owner and sends notifications.",
+      "exclude": [
+        "apps/voice-server/scripts/**",
+        "**/Package.swift"
+      ],
+      "details": "Life carries out each answer. Notification rules decide when the phone shows a notification."
+    },
+    {
+      "id": "decisions.requests",
+      "parent": "decisions",
+      "label": "Owner requests",
+      "kind": "feature",
+      "summary": "Shows one decision at a time: a choice, a draft, an event, a payment or an access request.",
+      "paths": [
+        "apps/server/src/memory/needs-owner/**",
+        "apps/server/src/memory/owner-requests/**",
+        "apps/server/src/memory/asks/**",
+        "apps/server/src/host/inbox/**",
+        "apps/server/src/host/owner-requests/**",
+        "apps/ios/Life/Items/**",
+        "apps/ios/Kit/Sources/LifeActions/**"
+      ]
+    },
+    {
+      "id": "decisions.sends",
+      "parent": "decisions",
+      "label": "Approved sends",
+      "kind": "feature",
+      "summary": "Sends a draft once, exactly as shown, after the owner approves it or explicitly asks for it to be sent.",
+      "paths": [
+        "apps/server/src/memory/owner-requests/draft-send*.ts",
+        "apps/server/src/memory/owner-requests/owner-request-send.ts",
+        "apps/server/src/memory/owner-requests/send-files.ts",
+        "apps/server/src/memory/owner-requests/send-outcome.ts",
+        "apps/server/src/memory/owner-requests/sent-drafts.ts",
+        "apps/server/src/memory/owner-requests/draft-unsend.ts",
+        "apps/server/src/host/owner-requests/send-on-his-ask*.ts",
+        "apps/server/src/sources/mail/gmail-send*.ts",
+        "apps/server/src/sources/matrix/matrix-send*.ts",
+        "apps/server/src/sources/imessage/imessage-app*.ts"
+      ]
+    },
+    {
+      "id": "decisions.interruptions",
+      "parent": "decisions",
+      "label": "Notification rules",
+      "kind": "feature",
+      "summary": "Decides whether a request notifies the owner now, later or not at all.",
+      "paths": [
+        "apps/server/src/memory/owner-requests/gate-verdict.ts",
+        "apps/server/src/memory/owner-requests/owner-request-delivery.ts",
+        "apps/server/src/agent-service/owner-requests/gate*.ts",
+        "apps/server/src/host/owner-requests/owner-state*.ts",
+        "apps/server/src/host/owner-requests/owner-request-push*.ts",
+        "apps/server/src/host/matters/exact-alerts.ts"
+      ]
+    },
+    {
+      "id": "decisions.notifications",
+      "parent": "decisions",
+      "label": "Phone notifications",
+      "kind": "feature",
+      "summary": "Shows notifications, Live Activities and widgets on the iPhone.",
+      "paths": [
+        "apps/server/src/phone-push/**",
+        "apps/voice-server/src/push/**",
+        "apps/push-relay/**",
+        "apps/ios/Life/LiveActivity/**",
+        "apps/ios/Kit/Sources/Glance/**",
+        "apps/ios/NotificationContent/**",
+        "apps/ios/NotificationService/**",
+        "apps/ios/Widgets/**",
+        "apps/ios/Life/Pendant/IncidentNotifier.swift"
+      ]
+    },
+    {
+      "id": "messaging",
+      "label": "Messaging",
+      "kind": "feature",
+      "summary": "Shows chats from every network.",
+      "exclude": [
+        "apps/voice-server/scripts/**",
+        "**/Package.swift"
+      ],
+      "details": "All connected networks share one inbox."
+    },
+    {
+      "id": "messaging.translation",
+      "parent": "messaging",
+      "label": "Translation",
+      "kind": "feature",
+      "summary": "Translates messages, and adapts a draft to the language of the chat.",
+      "paths": [
+        "apps/server/src/host/messaging/*translat*.ts",
+        "apps/ios/Life/Messaging/*Translat*.swift"
+      ]
+    },
+    {
+      "id": "messaging.inbox",
+      "parent": "messaging",
+      "label": "Inbox",
+      "kind": "feature",
+      "summary": "Lists, searches and filters chats, and can mute, pin or archive them.",
+      "paths": [
+        "apps/server/src/host/messaging/chat-list*.ts",
+        "apps/server/src/host/messaging/chat-marks*.ts",
+        "apps/server/src/host/messaging/chat-filter*.ts",
+        "apps/server/src/host/watcher/chat-filter-reader.ts"
+      ]
+    },
+    {
+      "id": "messaging.chat",
+      "parent": "messaging",
+      "label": "Chats",
+      "kind": "feature",
+      "summary": "Shows a chat with its media, voice notes and reactions, and sends what the owner writes.",
+      "paths": [
+        "apps/server/src/host/messaging/**",
+        "apps/ios/Life/Messaging/**",
+        "apps/ios/Kit/Sources/LifeMessaging/**"
+      ]
+    },
+    {
+      "id": "messaging.networks",
+      "parent": "messaging",
+      "label": "Network accounts",
+      "kind": "feature",
+      "summary": "Connects WhatsApp, LINE, Instagram, Messenger, LinkedIn and Telegram on a Mac. Windows can only read WhatsApp.",
+      "paths": [
+        "apps/server/src/host/bridges/**",
+        "apps/server/src/sources/matrix/**"
+      ]
+    },
+    {
+      "id": "system",
+      "label": "Setup & Operations",
+      "kind": "feature",
+      "summary": "Installs, connects and maintains Life.",
+      "exclude": [
+        "apps/voice-server/scripts/**",
+        "**/Package.swift"
+      ],
+      "details": "Memory and recordings are stored on the owner’s computer. Data leaves it for the chosen AI provider, paired assistants, approved messages, calendar and to-do changes, phone notifications, encrypted remote access, web pages the owner publishes, websites the owner signs in to, and update checks. Optional features also send data: cloud transcription, backup, report emails and error reports. SECURITY.md has the full list."
+    },
+    {
+      "id": "system.setup",
+      "parent": "system",
+      "label": "Setup and pairing",
+      "kind": "feature",
+      "summary": "Prepares the computer, connects an AI account and pairs the phone.",
+      "paths": [
+        "apps/server/src/host/setup/**",
+        "apps/ios/Life/Onboarding/**",
+        "apps/ios/Life/Connection/**",
+        "apps/ios/Kit/Sources/LifeOnboarding/**",
+        "apps/mac/Sources/LifeApp/**",
+        "apps/mac/Sources/LifeAppCore/**",
+        "apps/server/src/host/windows/setup*/**",
+        "apps/server/src/host/windows/setup*.ts",
+        "apps/server/src/host/http/oauth.ts",
+        "apps/server/src/host/http/tools/pairing-tools.ts"
+      ]
+    },
+    {
+      "id": "system.settings",
+      "parent": "system",
+      "label": "Settings",
+      "kind": "feature",
+      "summary": "Changes settings from the phone or the computer. A few settings require the command line.",
+      "paths": [
+        "apps/ios/Life/Settings/**",
+        "apps/server/src/host/settings/**",
+        "apps/server/src/wire/settings/**",
+        "apps/ios/Kit/Sources/OwnerSettings/**"
+      ]
+    },
+    {
+      "id": "system.assistants",
+      "parent": "system",
+      "label": "Assistant access",
+      "kind": "feature",
+      "summary": "Lets Claude, ChatGPT and other paired assistants use Life’s memory and tools.",
+      "paths": [
+        "apps/server/src/host/http/mcp*.ts",
+        "apps/server/src/host/connector/**"
+      ]
+    },
+    {
+      "id": "system.remote",
+      "parent": "system",
+      "label": "Remote access",
+      "kind": "feature",
+      "summary": "Connects the phone from any network with end-to-end encryption, and gives paired assistants a web address.",
+      "details": "Life creates the web address after the first phone is paired.",
+      "paths": [
+        "apps/server/src/host/http/mac-link.ts",
+        "apps/server/src/host/http/web-address*.ts",
+        "apps/server/src/host/http/tailscale.ts",
+        "apps/web-relay/**",
+        "apps/ios/Kit/Sources/MacLink/**"
+      ]
+    },
+    {
+      "id": "system.screen",
+      "parent": "system",
+      "label": "Computer control",
+      "kind": "feature",
+      "summary": "Shows the computer’s screen on the phone, accepts taps and typing, and can unlock a Mac.",
+      "paths": [
+        "apps/ios/Life/ComputerScreen/**",
+        "apps/server/src/host/http/computer-screen*.ts",
+        "apps/server/src/host/http/unlock-routes.ts",
+        "apps/mac/Sources/{LifeScreen,ScreenRules,LifeUnlock,UnlockRules}/**",
+        "apps/mac/unlock/**",
+        "apps/windows-screen/src/*.rs",
+        "apps/server/src/host/platform/unlock-mac.ts"
+      ]
+    },
+    {
+      "id": "system.backup",
+      "parent": "system",
+      "label": "Backup and restore",
+      "kind": "feature",
+      "summary": "Makes encrypted daily backups once the owner chooses a folder. Restoring one requires the command line.",
+      "paths": [
+        "apps/server/src/host/backups/**",
+        "apps/voice-server/src/backup/**",
+        "apps/ios/Life/Export/**",
+        "apps/ios/Kit/Sources/Export/**",
+        "apps/server/src/host/commands/import-command.ts",
+        "apps/server/src/host/commands/backup-command.ts"
+      ]
+    },
+    {
+      "id": "system.status",
+      "parent": "system",
+      "label": "Status and updates",
+      "kind": "feature",
+      "summary": "Shows whether Life is working, and installs new versions.",
+      "paths": [
+        "apps/server/src/host/status/**",
+        "apps/server/src/host/health/**",
+        "apps/server/src/host/updates/**",
+        "apps/mac/Sources/{LifeRecovery,MacRecovery}/**"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "system.setup",
+      "to": "capture",
+      "kind": "config",
+      "label": "connected sources"
+    },
+    {
+      "from": "system.setup",
+      "to": "agents.providers",
+      "kind": "config",
+      "label": "AI account"
+    },
+    {
+      "from": "system.setup",
+      "to": "messaging.networks",
+      "kind": "config",
+      "label": "messaging accounts"
+    },
+    {
+      "from": "capture",
+      "to": "memory",
+      "kind": "data",
+      "label": "source material"
+    },
+    {
+      "from": "capture",
+      "to": "commitments",
+      "kind": "event",
+      "label": "new messages"
+    },
+    {
+      "from": "memory",
+      "to": "commitments",
+      "kind": "data",
+      "label": "promises"
+    },
+    {
+      "from": "messaging.chat",
+      "to": "decisions.sends",
+      "kind": "call",
+      "label": "messages the owner writes"
+    },
+    {
+      "from": "autonomy.instructions",
+      "to": "decisions.interruptions",
+      "kind": "config",
+      "label": "notification rules"
+    },
+    {
+      "from": "memory",
+      "to": "ask",
+      "kind": "data",
+      "label": "facts and sources"
+    },
+    {
+      "from": "memory",
+      "to": "agents",
+      "kind": "data",
+      "label": "context for work"
+    },
+    {
+      "from": "ask",
+      "to": "agents",
+      "kind": "call",
+      "label": "work to delegate"
+    },
+    {
+      "from": "commitments",
+      "to": "agents",
+      "kind": "event",
+      "label": "work that is due"
+    },
+    {
+      "from": "autonomy",
+      "to": "agents",
+      "kind": "config",
+      "label": "what agents can start"
+    },
+    {
+      "from": "agents",
+      "to": "decisions",
+      "kind": "call",
+      "label": "drafts and questions"
+    },
+    {
+      "from": "decisions",
+      "to": "messaging",
+      "kind": "call",
+      "label": "approved messages"
+    },
+    {
+      "from": "decisions",
+      "to": "commitments",
+      "kind": "data",
+      "label": "decisions made"
+    },
+    {
+      "from": "capture.pendant",
+      "to": "capture.conversations",
+      "kind": "data",
+      "label": "recorded sound"
+    },
+    {
+      "from": "capture.calls",
+      "to": "capture.conversations",
+      "kind": "data",
+      "label": "call sound"
+    },
+    {
+      "from": "capture.conversations",
+      "to": "capture.playback",
+      "kind": "data",
+      "label": "words and speakers"
+    },
+    {
+      "from": "capture.messages",
+      "to": "capture.archive",
+      "kind": "data",
+      "label": "message copies"
+    },
+    {
+      "from": "capture.documents",
+      "to": "capture.archive",
+      "kind": "data",
+      "label": "note and Gmail versions"
+    },
+    {
+      "from": "memory.days",
+      "to": "memory.people",
+      "kind": "data",
+      "label": "facts about people"
+    },
+    {
+      "from": "memory.days",
+      "to": "memory.summaries",
+      "kind": "data",
+      "label": "cited facts"
+    },
+    {
+      "from": "memory.people",
+      "to": "memory.summaries",
+      "kind": "data",
+      "label": "who is involved"
+    },
+    {
+      "from": "memory.days",
+      "to": "memory.search",
+      "kind": "data",
+      "label": "facts"
+    },
+    {
+      "from": "memory.days",
+      "to": "memory.reviews",
+      "kind": "data",
+      "label": "past events"
+    },
+    {
+      "from": "memory.corrections",
+      "to": "memory.search",
+      "kind": "data",
+      "label": "hidden and corrected facts"
+    },
+    {
+      "from": "ask.hey",
+      "to": "ask.conversation",
+      "kind": "call",
+      "label": "spoken request"
+    },
+    {
+      "from": "ask.dictation",
+      "to": "ask.conversation",
+      "kind": "data",
+      "label": "dictated text"
+    },
+    {
+      "from": "ask.siri",
+      "to": "ask.conversation",
+      "kind": "call",
+      "label": "request"
+    },
+    {
+      "from": "commitments.waits",
+      "to": "commitments.matters",
+      "kind": "event",
+      "label": "condition met"
+    },
+    {
+      "from": "commitments.matters",
+      "to": "commitments.todos",
+      "kind": "call",
+      "label": "item to change"
+    },
+    {
+      "from": "commitments.payments",
+      "to": "commitments.waits",
+      "kind": "event",
+      "label": "payment found"
+    },
+    {
+      "from": "agents.registered",
+      "to": "agents.delegation",
+      "kind": "data",
+      "label": "available agents"
+    },
+    {
+      "from": "agents.providers",
+      "to": "agents.registered",
+      "kind": "data",
+      "label": "AI models"
+    },
+    {
+      "from": "agents.tools",
+      "to": "agents.delegation",
+      "kind": "call",
+      "label": "memory and actions"
+    },
+    {
+      "from": "autonomy.level",
+      "to": "autonomy.replies",
+      "kind": "config",
+      "label": "allows drafts"
+    },
+    {
+      "from": "autonomy.instructions",
+      "to": "autonomy.replies",
+      "kind": "config",
+      "label": "rules for drafts"
+    },
+    {
+      "from": "decisions.requests",
+      "to": "decisions.interruptions",
+      "kind": "data",
+      "label": "new request"
+    },
+    {
+      "from": "decisions.interruptions",
+      "to": "decisions.notifications",
+      "kind": "call",
+      "label": "notify now"
+    },
+    {
+      "from": "decisions.requests",
+      "to": "decisions.sends",
+      "kind": "call",
+      "label": "approved draft"
+    },
+    {
+      "from": "capture.messages",
+      "to": "messaging.inbox",
+      "kind": "data",
+      "label": "messages"
+    },
+    {
+      "from": "messaging.networks",
+      "to": "messaging.inbox",
+      "kind": "config",
+      "label": "chats Life can join"
+    },
+    {
+      "from": "messaging.inbox",
+      "to": "messaging.chat",
+      "kind": "data",
+      "label": "selected chat"
+    },
+    {
+      "from": "messaging.translation",
+      "to": "messaging.chat",
+      "kind": "data",
+      "label": "translated text"
+    },
+    {
+      "from": "system.setup",
+      "to": "system.settings",
+      "kind": "data",
+      "label": "first choices"
+    },
+    {
+      "from": "system.remote",
+      "to": "system.assistants",
+      "kind": "data",
+      "label": "web address"
+    },
+    {
+      "from": "system.remote",
+      "to": "system.screen",
+      "kind": "data",
+      "label": "encrypted connection"
+    }
+  ],
+  "flows": [
+    {
+      "id": "reply",
+      "title": "Reply to a message",
+      "description": "From an incoming message to an approved reply.",
+      "steps": [
+        {
+          "node": "capture.messages",
+          "note": "A friend asks to move dinner to Friday. Life reads the message."
+        },
+        {
+          "node": "commitments.matters",
+          "note": "Life opens a matter for the dinner, or updates the existing one."
+        },
+        {
+          "node": "autonomy.level",
+          "note": "The automation level and reply settings decide whether an agent can start."
+        },
+        {
+          "node": "agents.delegation",
+          "note": "An agent checks the calendar and earlier messages, and prepares a reply."
+        },
+        {
+          "node": "decisions.requests",
+          "note": "The owner receives a request with the exact draft and its recipient."
+        },
+        {
+          "node": "decisions.sends",
+          "note": "The owner approves the draft. Life sends it once."
+        },
+        {
+          "node": "messaging.chat",
+          "note": "The sent message appears in the chat."
+        }
+      ]
+    },
+    {
+      "id": "promise",
+      "title": "Remember a spoken promise",
+      "description": "From a recorded conversation to a fact with its source.",
+      "steps": [
+        {
+          "node": "capture.pendant",
+          "note": "The owner says, “I’ll send you the photos tomorrow.” The pendant records it."
+        },
+        {
+          "node": "capture.conversations",
+          "note": "Life turns the sound into words and recognizes the speakers."
+        },
+        {
+          "node": "memory.days",
+          "note": "Life records the promise as a fact with its exact quote."
+        },
+        {
+          "node": "commitments.matters",
+          "note": "The promise can become a step in a matter."
+        },
+        {
+          "node": "memory.search",
+          "note": "The owner can find the fact later and open its original words."
+        }
+      ]
+    },
+    {
+      "id": "question",
+      "title": "Ask a question",
+      "description": "From a question to an answer with sources.",
+      "steps": [
+        {
+          "node": "ask.conversation",
+          "note": "The owner asks, “When did I last see my dentist?”"
+        },
+        {
+          "node": "memory.search",
+          "note": "Life searches facts, messages and recordings."
+        },
+        {
+          "node": "memory.people",
+          "note": "Life checks which person the owner means."
+        },
+        {
+          "node": "ask.conversation",
+          "note": "The answer appears with links to its sources."
+        }
+      ]
+    },
+    {
+      "id": "delegate",
+      "title": "Delegate work",
+      "description": "From a request to a reported result.",
+      "steps": [
+        {
+          "node": "ask.conversation",
+          "note": "The owner asks Life to compare three hotels."
+        },
+        {
+          "node": "agents.delegation",
+          "note": "Life assigns the work to a registered agent."
+        },
+        {
+          "node": "autonomy.limits",
+          "note": "The agent works within its permissions."
+        },
+        {
+          "node": "decisions.requests",
+          "note": "The agent asks one question when it needs a decision."
+        },
+        {
+          "node": "agents.delegation",
+          "note": "The agent reports its result."
+        },
+        {
+          "node": "ask.conversation",
+          "note": "The result appears in the conversation."
+        }
+      ]
+    }
+  ],
+  "tour": [
+    {
+      "node": "capture",
+      "title": "Capture",
+      "note": "Life reads only the sources the owner turns on."
+    },
+    {
+      "node": "memory",
+      "title": "Memory",
+      "note": "Captured material becomes facts, people and pages. Each fact refers to its source."
+    },
+    {
+      "node": "ask",
+      "title": "Ask Life",
+      "note": "The owner asks questions and gives requests here."
+    },
+    {
+      "node": "commitments",
+      "title": "Matters & Commitments",
+      "note": "Life tracks open matters, appointments and to-do items."
+    },
+    {
+      "node": "agents",
+      "title": "Agents",
+      "note": "Agents do the work that needs several steps."
+    },
+    {
+      "node": "autonomy",
+      "title": "Proactivity & Autonomy",
+      "note": "These controls decide what agents can start and what needs approval."
+    },
+    {
+      "node": "decisions",
+      "title": "Decisions & Notifications",
+      "note": "Questions and drafts wait here for the owner’s answer."
+    },
+    {
+      "node": "messaging",
+      "title": "Messaging",
+      "note": "Chats from every connected network, with the messages Life sent."
+    },
+    {
+      "node": "system",
+      "title": "Setup & Operations",
+      "note": "Installation, settings, connections, backups and updates."
+    }
+  ]
+}

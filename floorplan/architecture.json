@@ -1,0 +1,2674 @@
+{
+  "$schema": "floorplan/architecture@1",
+  "audience": "developers",
+  "project": {
+    "name": "Life",
+    "summary": "Life builds a private memory from the owner’s messages, recordings and notes, and prepares work for the owner to approve. This map shows where each part of the code is and how the parts connect."
+  },
+  "ignore": [
+    "docs/**",
+    "plan/**",
+    "openspec/**",
+    "floorplan/**",
+    "fixtures/**",
+    "**/*.min.js",
+    "scripts/gen/product-*",
+    "scripts/gen/product-view/**",
+    "apps/voice-server/fixtures/**",
+    "apps/windows-screen/tests/**",
+    "**/*_test.py",
+    "tools/test_*.py",
+    "**/*.test.ts",
+    "**/*.test.tsx",
+    "**/*-fixture.ts",
+    "**/*-fixtures.ts",
+    "**/test-support/**",
+    "apps/server/src/test-data/**",
+    "apps/ios/Kit/Tests/**",
+    "apps/ios/LifeWire/Tests/**",
+    "apps/ios/LifeE2E/**",
+    "apps/mac/Tests/**",
+    "apps/server/src/sources/tests/**",
+    "apps/voice-identity/test_*.py",
+    "apps/android/**/test/**",
+    "apps/whatsapp-link/*_test.go"
+  ],
+  "nodes": [
+    {
+      "id": "phone",
+      "label": "Phone apps",
+      "kind": "ui",
+      "summary": "Run Life on iPhone and Android.",
+      "details": "The Android app has fewer features. The owner asks Life, answers its requests, reads chats and records conversations here.",
+      "paths": [
+        "apps/ios",
+        "apps/android"
+      ],
+      "exclude": [
+        "apps/voice-server/scripts/**",
+        "**/Package.swift"
+      ]
+    },
+    {
+      "id": "phone.features",
+      "parent": "phone",
+      "label": "iPhone features",
+      "kind": "feature",
+      "summary": "Shows the screens of the iPhone app, one part per feature."
+    },
+    {
+      "id": "phone.features.thread",
+      "parent": "phone.features",
+      "label": "Life conversation",
+      "kind": "feature",
+      "summary": "Shows the conversation with Life and sends each question to the host.",
+      "paths": [
+        "apps/ios/Life/Thread/**",
+        "apps/ios/Life/Blocks/**",
+        "apps/ios/Life/Field/**",
+        "apps/ios/Life/AgentWork/**",
+        "apps/ios/Life/Siri/**",
+        "apps/ios/Life/Intents/**",
+        "apps/ios/Kit/Sources/LifeThreadState/**",
+        "apps/ios/Kit/Sources/ContextMarkdown/**"
+      ]
+    },
+    {
+      "id": "phone.features.requests",
+      "parent": "phone.features",
+      "label": "Requests and matters",
+      "kind": "feature",
+      "summary": "Shows owner requests and matters, and sends back each answer.",
+      "paths": [
+        "apps/ios/Life/Items/**",
+        "apps/ios/Kit/Sources/LifeActions/**"
+      ]
+    },
+    {
+      "id": "phone.features.messaging",
+      "parent": "phone.features",
+      "label": "Messaging",
+      "kind": "feature",
+      "summary": "Shows chats from every connected network and composes messages.",
+      "paths": [
+        "apps/ios/Life/Messaging/**",
+        "apps/ios/Kit/Sources/LifeMessaging/**"
+      ]
+    },
+    {
+      "id": "phone.features.people",
+      "parent": "phone.features",
+      "label": "People",
+      "kind": "feature",
+      "summary": "Shows a person as a row, a chip, a card or a full page.",
+      "paths": [
+        "apps/ios/Life/People/**",
+        "apps/ios/Life/Profile/**"
+      ]
+    },
+    {
+      "id": "phone.features.voice",
+      "parent": "phone.features",
+      "label": "Voice input",
+      "kind": "feature",
+      "summary": "Detects “Hey Life” in the pendant sound, and turns speech into text in any field.",
+      "paths": [
+        "apps/ios/Life/Dictation/**",
+        "apps/ios/Kit/Sources/FieldDictation/**",
+        "apps/ios/Kit/Sources/HeyLife/**",
+        "apps/ios/Life/Pendant/HeyLife*.swift"
+      ]
+    },
+    {
+      "id": "phone.features.screen",
+      "parent": "phone.features",
+      "label": "Computer control",
+      "kind": "feature",
+      "summary": "Shows the computer’s screen, sends taps and typing to it, and can unlock a Mac.",
+      "paths": [
+        "apps/ios/Life/ComputerScreen/**",
+        "apps/ios/Kit/Sources/LifeTransport/ComputerScreen*.swift",
+        "apps/ios/Kit/Sources/LifeTransport/MCPClient+ComputerScreen.swift",
+        "apps/ios/Kit/Sources/LifeTransport/HostUnlock.swift"
+      ]
+    },
+    {
+      "id": "phone.features.settings",
+      "parent": "phone.features",
+      "label": "Setup and settings",
+      "kind": "feature",
+      "summary": "Holds first setup, pairing, every setting, and the phone recordings backup.",
+      "paths": [
+        "apps/ios/Life/Pendant/Permissions.swift",
+        "apps/ios/Life/Settings/**",
+        "apps/ios/Life/Onboarding/**",
+        "apps/ios/Life/Connection/**",
+        "apps/ios/Life/Export/**",
+        "apps/ios/Kit/Sources/LifeOnboarding/**",
+        "apps/ios/Kit/Sources/OwnerSettings/**",
+        "apps/ios/Kit/Sources/Export/**"
+      ]
+    },
+    {
+      "id": "phone.recording",
+      "parent": "phone",
+      "label": "Recording and sync",
+      "kind": "feature",
+      "summary": "Copies sound from the pendant, stores it, and uploads it to the voice server."
+    },
+    {
+      "id": "phone.recording.pendant",
+      "parent": "phone.recording",
+      "label": "Pendant connection",
+      "kind": "feature",
+      "summary": "Pairs a pendant over Bluetooth, copies its sound, and shows its state.",
+      "paths": [
+        "apps/ios/Life/Pendant/**",
+        "apps/ios/Kit/Sources/PendantProtocol/**",
+        "apps/ios/Kit/Sources/Capture/**",
+        "apps/ios/Kit/Sources/CaptureTypes/**",
+        "apps/ios/Kit/Sources/Incidents/**",
+        "apps/ios/Watch/**"
+      ]
+    },
+    {
+      "id": "phone.recording.storage",
+      "parent": "phone.recording",
+      "label": "Sound storage",
+      "kind": "data",
+      "summary": "Stores each recorded page before the pendant is allowed to erase it.",
+      "paths": [
+        "apps/ios/Kit/Sources/SourceStore/**",
+        "apps/ios/Kit/Sources/DurabilityCrashHelper/**"
+      ]
+    },
+    {
+      "id": "phone.recording.upload",
+      "parent": "phone.recording",
+      "label": "Speech selection and upload",
+      "kind": "feature",
+      "summary": "Finds speech in the sound and uploads it, even in the background.",
+      "paths": [
+        "apps/ios/Life/Sync/**",
+        "apps/ios/Kit/Sources/AudioPipeline/**",
+        "apps/ios/Kit/Sources/Upload/**",
+        "apps/ios/Kit/Sources/Timeline/**",
+        "apps/ios/Kit/Sources/BackgroundWork/**"
+      ]
+    },
+    {
+      "id": "phone.recording.playback",
+      "parent": "phone.recording",
+      "label": "Playback",
+      "kind": "feature",
+      "summary": "Plays recorded conversations alongside their words.",
+      "paths": [
+        "apps/ios/Life/Playback/**",
+        "apps/ios/Kit/Sources/Library/**"
+      ]
+    },
+    {
+      "id": "phone.recording.health",
+      "parent": "phone.recording",
+      "label": "Activity and diagnostics",
+      "kind": "feature",
+      "summary": "Collects sleep, workouts and location for the voice server, and records app faults.",
+      "paths": [
+        "apps/ios/Life/Health/**",
+        "apps/ios/Kit/Sources/Health/**",
+        "apps/ios/Life/Pendant/LocationRecorder.swift"
+      ]
+    },
+    {
+      "id": "phone.connection",
+      "parent": "phone",
+      "label": "Host connection",
+      "kind": "library",
+      "summary": "Carries every request from the iPhone app to the host and the voice server."
+    },
+    {
+      "id": "phone.connection.tools",
+      "parent": "phone.connection",
+      "label": "Host tools client",
+      "kind": "library",
+      "summary": "Calls the host’s tools by name and keeps recent answers on the phone.",
+      "paths": [
+        "apps/ios/Life/Connector/**",
+        "apps/ios/Kit/Sources/LifeTransport/**",
+        "apps/ios/Kit/Sources/LifeReadState/**",
+        "apps/ios/Kit/Sources/LifeCache/**"
+      ]
+    },
+    {
+      "id": "phone.connection.link",
+      "parent": "phone.connection",
+      "label": "Encrypted link",
+      "kind": "library",
+      "summary": "Finds the paired computer by its key and encrypts traffic end to end.",
+      "paths": [
+        "apps/ios/Kit/Sources/MacLink/**"
+      ]
+    },
+    {
+      "id": "phone.connection.voice",
+      "parent": "phone.connection",
+      "label": "Voice server client",
+      "kind": "library",
+      "summary": "Calls the voice server for uploads, changes, playback and dictation.",
+      "paths": [
+        "apps/ios/Kit/Sources/ServerAPI/**"
+      ]
+    },
+    {
+      "id": "phone.system",
+      "parent": "phone",
+      "label": "Notifications and widgets",
+      "kind": "feature",
+      "summary": "Shows notifications, Live Activities, widgets and the share sheet.",
+      "paths": [
+        "apps/ios/Life/LiveActivity/**",
+        "apps/ios/Kit/Sources/Glance/**",
+        "apps/ios/NotificationContent/**",
+        "apps/ios/NotificationService/**",
+        "apps/ios/Widgets/**",
+        "apps/ios/Share/**",
+        "apps/ios/Life/Pendant/IncidentNotifier.swift",
+        "apps/ios/Kit/Sources/LifeTransport/OwnerRequestNotification+Read.swift"
+      ]
+    },
+    {
+      "id": "phone.interface",
+      "parent": "phone",
+      "label": "Navigation and design system",
+      "kind": "library",
+      "summary": "Starts the app, moves between screens, and supplies their common controls.",
+      "paths": [
+        "apps/ios/Life/Root/**",
+        "apps/ios/Life/DesignSystem/**",
+        "apps/ios/Life/Toasts/**",
+        "apps/ios/Life/E2E/**",
+        "apps/ios/Kit/Sources/LifeNavigation/**",
+        "apps/ios/Kit/Sources/Sharing/**",
+        "apps/ios/LifeUI/**",
+        "apps/ios/Shared/**"
+      ]
+    },
+    {
+      "id": "phone.formats",
+      "parent": "phone",
+      "label": "Data formats",
+      "kind": "library",
+      "summary": "Defines in Swift the answers of the host, for the iPhone and Mac apps.",
+      "paths": [
+        "apps/ios/LifeWire/**"
+      ]
+    },
+    {
+      "id": "phone.android",
+      "parent": "phone",
+      "label": "Android app",
+      "kind": "ui",
+      "summary": "Offers the conversation with Life, request answers and Omi recording. It does not receive Life’s notifications.",
+      "paths": [
+        "apps/android/**"
+      ]
+    },
+    {
+      "id": "host",
+      "label": "Host",
+      "kind": "service",
+      "summary": "Runs Life on the owner’s computer.",
+      "details": "It is the main program. It reads sources, builds memory, runs agents, and serves the phone and assistants. Data leaves the computer for the chosen AI provider, paired assistants, approved messages, calendar and to-do changes, phone notifications, encrypted remote access, web pages the owner publishes, websites the owner signs in to, and update checks. Optional features also send data: cloud transcription, backup, report emails and error reports. SECURITY.md has the full list.  The voice server runs beside it as a separate process, and the desktop apps start and update it.",
+      "paths": [
+        "apps/server"
+      ],
+      "exclude": [
+        "apps/voice-server/scripts/**",
+        "**/Package.swift"
+      ]
+    },
+    {
+      "id": "host.connectivity",
+      "parent": "host",
+      "label": "Connectivity",
+      "kind": "service",
+      "summary": "Receives requests from the phone and assistants, and sends notifications to the phone."
+    },
+    {
+      "id": "host.connectivity.gateway",
+      "parent": "host.connectivity",
+      "label": "Gateway",
+      "kind": "service",
+      "summary": "Receives every request from outside the host, checks access, and passes voice traffic on.",
+      "details": "It also serves web pages that an agent publishes at the owner’s request. Anyone with the link can open such a page.",
+      "paths": [
+        "apps/server/src/host/http/**",
+        "apps/server/src/host/connector/**",
+        "apps/server/src/host/artifacts/**",
+        "apps/server/src/host/gateway.ts"
+      ]
+    },
+    {
+      "id": "host.connectivity.tools",
+      "parent": "host.connectivity",
+      "label": "Host tools",
+      "kind": "service",
+      "summary": "Defines the named tools that the phone, agents and paired assistants can call.",
+      "paths": [
+        "apps/server/src/host/http/tools/**",
+        "apps/server/src/host/http/mcp*.ts"
+      ]
+    },
+    {
+      "id": "host.connectivity.pairing",
+      "parent": "host.connectivity",
+      "label": "Pairing and sign-in",
+      "kind": "service",
+      "summary": "Pairs the phone and assistants, and issues and checks their access.",
+      "paths": [
+        "apps/server/src/host/http/oauth.ts",
+        "apps/server/src/host/http/auth.ts",
+        "apps/server/src/host/http/vault-*.ts",
+        "apps/server/src/host/http/sign-in-routes.ts",
+        "apps/server/src/host/connector/oauth-store.ts",
+        "apps/server/src/host/http/tools/pairing-tools.ts"
+      ]
+    },
+    {
+      "id": "host.connectivity.remote",
+      "parent": "host.connectivity",
+      "label": "Remote access",
+      "kind": "service",
+      "summary": "Connects the phone from any network, and gives the computer a web address for paired assistants.",
+      "details": "The web relay is a small service hosted on Fly. It forwards encrypted traffic for the web address, which is created after the first phone is paired, and cannot read it. The phone’s encrypted link does not use it: that link goes through a public iroh relay until a direct path opens.",
+      "paths": [
+        "apps/server/src/host/http/mac-link.ts",
+        "apps/server/src/host/http/web-address*.ts",
+        "apps/server/src/host/http/tailscale.ts",
+        "apps/web-relay/**"
+      ]
+    },
+    {
+      "id": "host.connectivity.notifications",
+      "parent": "host.connectivity",
+      "label": "Phone notifications",
+      "kind": "service",
+      "summary": "Requests a notification for the phone. The voice server and the push relay deliver it.",
+      "details": "The push relay is a small service hosted on Fly that forwards identifiers to Apple. Live Activities are the exception: they carry readable text.",
+      "paths": [
+        "apps/server/src/phone-push/**",
+        "apps/push-relay/**",
+        "apps/server/src/host/http/live-activity-routes.ts"
+      ]
+    },
+    {
+      "id": "host.connectivity.screen",
+      "parent": "host.connectivity",
+      "label": "Computer control",
+      "kind": "service",
+      "summary": "Streams the computer’s screen to the phone, and unlocks the Mac on request.",
+      "paths": [
+        "apps/server/src/host/http/computer-screen*.ts",
+        "apps/server/src/host/http/unlock-routes.ts",
+        "apps/server/src/host/platform/unlock-mac.ts"
+      ]
+    },
+    {
+      "id": "host.sources",
+      "parent": "host",
+      "label": "Sources",
+      "kind": "library",
+      "summary": "Reads messages, mail, notes, recordings and activity, without changing the original apps."
+    },
+    {
+      "id": "host.sources.chats",
+      "parent": "host.sources",
+      "label": "Messages and calls",
+      "kind": "feature",
+      "summary": "Reads iMessage, WhatsApp, LINE, Instagram, Messenger, LinkedIn, Telegram and calls.",
+      "paths": [
+        "apps/server/src/sources/imessage/**",
+        "apps/server/src/sources/whatsapp/**",
+        "apps/server/src/sources/bridges/**",
+        "apps/server/src/sources/matrix/**",
+        "apps/server/src/sources/instagram/**",
+        "apps/server/src/sources/phone/**",
+        "apps/whatsapp-link/**"
+      ]
+    },
+    {
+      "id": "host.sources.mail",
+      "parent": "host.sources",
+      "label": "Mail and notes",
+      "kind": "feature",
+      "summary": "Reads Apple Mail, Gmail and Apple Notes.",
+      "paths": [
+        "apps/server/src/sources/mail/**",
+        "apps/server/src/sources/notes/**"
+      ]
+    },
+    {
+      "id": "host.sources.voice",
+      "parent": "host.sources",
+      "label": "Voice recordings",
+      "kind": "feature",
+      "summary": "Reads conversations from the voice server, and sends it the sound of calls on the computer.",
+      "paths": [
+        "apps/server/src/voice-server/**",
+        "apps/server/src/sources/voice/**",
+        "apps/server/src/host/processes/call-sound*.ts"
+      ]
+    },
+    {
+      "id": "host.sources.activity",
+      "parent": "host.sources",
+      "label": "Activity",
+      "kind": "feature",
+      "summary": "Reads photos, screen time, sleep and workouts. It can keep the words on the Mac’s screen; this is off by default.",
+      "paths": [
+        "apps/server/src/sources/photos/**",
+        "apps/server/src/sources/screen/**",
+        "apps/server/src/sources/health/**"
+      ]
+    },
+    {
+      "id": "host.sources.context",
+      "parent": "host.sources",
+      "label": "Calendars and contacts",
+      "kind": "feature",
+      "summary": "Reads calendar events and address books, to identify people and plans.",
+      "paths": [
+        "apps/server/src/sources/calendar/**",
+        "apps/server/src/sources/contacts/**"
+      ]
+    },
+    {
+      "id": "host.sources.imports",
+      "parent": "host.sources",
+      "label": "History imports",
+      "kind": "feature",
+      "summary": "Reads exported Claude and ChatGPT chats, and entries kept from GitHub.",
+      "details": "Exports from WhatsApp and Instagram are read by Messages and calls.",
+      "paths": [
+        "apps/server/src/sources/assistants/**",
+        "apps/server/src/sources/github/**"
+      ]
+    },
+    {
+      "id": "host.sources.archive",
+      "parent": "host.sources",
+      "label": "Message archive",
+      "kind": "data",
+      "summary": "Copies bridged chats, Gmail, notes, calls and screen time, so that deleted and edited versions remain readable.",
+      "details": "iMessage and Apple Mail are read in place and are not copied.",
+      "paths": [
+        "apps/server/src/sources/archive/**",
+        "apps/server/src/host/processes/archive.ts"
+      ]
+    },
+    {
+      "id": "host.sources.contract",
+      "parent": "host.sources",
+      "label": "Source contract",
+      "kind": "library",
+      "summary": "Defines what every source must provide, and lists the available sources.",
+      "paths": [
+        "apps/server/src/sources/shared/**",
+        "apps/server/src/sources/formats/**",
+        "apps/server/src/memory/units/source-registry.ts",
+        "apps/server/src/memory/units/sources.ts"
+      ]
+    },
+    {
+      "id": "host.memory",
+      "parent": "host",
+      "label": "Memory",
+      "kind": "data",
+      "summary": "Turns source material into cited facts, people and pages, and answers searches."
+    },
+    {
+      "id": "host.memory.units",
+      "parent": "host.memory",
+      "label": "Units",
+      "kind": "data",
+      "summary": "Divides source material into one unit per conversation, thread or note and day.",
+      "paths": [
+        "apps/server/src/memory/units/**",
+        "apps/server/src/memory/intake/**",
+        "apps/server/src/memory/time/**",
+        "apps/server/src/memory/historical-collection.ts"
+      ]
+    },
+    {
+      "id": "host.memory.facts",
+      "parent": "host.memory",
+      "label": "Episodes and observations",
+      "kind": "feature",
+      "summary": "Groups units into episodes, then extracts facts that each carry an exact quote.",
+      "paths": [
+        "apps/server/src/memory/episodes/**",
+        "apps/server/src/memory/observations/**"
+      ]
+    },
+    {
+      "id": "host.memory.people",
+      "parent": "host.memory",
+      "label": "People",
+      "kind": "feature",
+      "summary": "Identifies people, and works out closeness, contact details and writing style.",
+      "paths": [
+        "apps/server/src/memory/people/**",
+        "apps/server/src/memory/identity/**",
+        "apps/server/src/memory/communication-styles/**",
+        "apps/server/src/personal/**",
+        "apps/server/src/host/acts/change-directory-entry.ts"
+      ]
+    },
+    {
+      "id": "host.memory.pages",
+      "parent": "host.memory",
+      "label": "Pages and situations",
+      "kind": "feature",
+      "summary": "Writes cited pages about people and areas, and short summaries of where things stand.",
+      "paths": [
+        "apps/server/src/memory/pages/**"
+      ]
+    },
+    {
+      "id": "host.memory.search",
+      "parent": "host.memory",
+      "label": "Search",
+      "kind": "feature",
+      "summary": "Finds facts and original messages by words and by meaning.",
+      "paths": [
+        "apps/server/src/memory/search/**",
+        "apps/server/src/host/search/**"
+      ]
+    },
+    {
+      "id": "host.memory.reads",
+      "parent": "host.memory",
+      "label": "Memory reads",
+      "kind": "feature",
+      "summary": "Opens a fact, a day, a person or an original message for the phone and agents.",
+      "paths": [
+        "apps/server/src/memory/reads/**",
+        "apps/server/src/memory/lookups/**",
+        "apps/server/src/memory/refs/**"
+      ]
+    },
+    {
+      "id": "host.memory.corrections",
+      "parent": "host.memory",
+      "label": "Corrections and deletion",
+      "kind": "feature",
+      "summary": "Records what the owner corrects or deletes, and applies it to every read.",
+      "paths": [
+        "apps/server/src/memory/corrections/**",
+        "apps/server/src/memory/delete-from-memory.ts",
+        "apps/server/src/memory/deletion-targets.ts",
+        "apps/server/src/host/acts/deletion-door.ts",
+        "apps/server/src/host/http/tools/memory-correction*.ts"
+      ]
+    },
+    {
+      "id": "host.memory.store",
+      "parent": "host.memory",
+      "label": "Memory storage",
+      "kind": "data",
+      "summary": "Writes memory files under one lock, and maintains their index and the action log.",
+      "paths": [
+        "apps/server/src/memory/store/**",
+        "apps/server/src/memory/index/**",
+        "apps/server/src/memory/runs/**",
+        "apps/server/src/memory/ledger/**",
+        "apps/server/src/memory/derived-stores.ts"
+      ]
+    },
+    {
+      "id": "host.commitments",
+      "parent": "host",
+      "label": "Matters & Commitments",
+      "kind": "feature",
+      "summary": "Tracks what is open for the owner: matters, appointments, to-do items and payments."
+    },
+    {
+      "id": "host.commitments.matters",
+      "parent": "host.commitments",
+      "label": "Matter records",
+      "kind": "data",
+      "summary": "Stores each matter with its steps, people, evidence and status.",
+      "paths": [
+        "apps/server/src/memory/matters/**",
+        "apps/server/src/host/matters/**",
+        "apps/server/src/memory/needs-owner/matter-list.ts",
+        "apps/server/src/memory/ledger/icon-picks.ts",
+        "apps/server/src/memory/ledger/pick-icons.ts"
+      ]
+    },
+    {
+      "id": "host.commitments.updates",
+      "parent": "host.commitments",
+      "label": "Matter updates",
+      "kind": "feature",
+      "summary": "Reads new messages, then opens, changes or closes matters.",
+      "paths": [
+        "apps/server/src/memory/observer/**",
+        "apps/server/src/memory/replies/**"
+      ]
+    },
+    {
+      "id": "host.commitments.appointments",
+      "parent": "host.commitments",
+      "label": "Appointments",
+      "kind": "feature",
+      "summary": "Finds agreed plans in messages and recordings, and writes them to the calendar.",
+      "paths": [
+        "apps/server/src/memory/appointments/**",
+        "apps/server/src/memory/lookups/read-appointments.ts",
+        "apps/server/src/host/outputs/appointments-calendar.ts"
+      ]
+    },
+    {
+      "id": "host.commitments.todos",
+      "parent": "host.commitments",
+      "label": "To-do items",
+      "kind": "feature",
+      "summary": "Reads and changes the owner’s list in Apple Reminders or Google Tasks.",
+      "paths": [
+        "apps/server/src/host/acts/change-todo-item.ts",
+        "apps/server/src/host/watcher/todo-list-*.ts",
+        "apps/server/src/todo-list/**"
+      ]
+    },
+    {
+      "id": "host.commitments.payments",
+      "parent": "host.commitments",
+      "label": "Payment tracking",
+      "kind": "feature",
+      "summary": "Reads payment records and matches them with open matters. It never moves money.",
+      "paths": [
+        "apps/server/src/payments/**",
+        "apps/server/src/memory/reads/payments.ts",
+        "apps/server/src/memory/reads/payments-read.ts"
+      ]
+    },
+    {
+      "id": "host.requests",
+      "parent": "host",
+      "label": "Owner requests",
+      "kind": "feature",
+      "summary": "Holds every question, approval and draft that waits for the owner, and carries out the answer."
+    },
+    {
+      "id": "host.requests.records",
+      "parent": "host.requests",
+      "label": "Request records",
+      "kind": "data",
+      "summary": "Builds the list of open requests and stores the ones that agents submit.",
+      "paths": [
+        "apps/server/src/memory/needs-owner/**",
+        "apps/server/src/memory/owner-requests/**",
+        "apps/server/src/memory/asks/**",
+        "apps/server/src/host/inbox/**",
+        "apps/server/src/memory/lookups/payment-evidence.ts"
+      ]
+    },
+    {
+      "id": "host.requests.answers",
+      "parent": "host.requests",
+      "label": "Answers",
+      "kind": "feature",
+      "summary": "Checks each answer against the version shown, records it, and starts its effect.",
+      "paths": [
+        "apps/server/src/memory/needs-owner/answer*.ts",
+        "apps/server/src/memory/owner-requests/answer-*.ts",
+        "apps/server/src/memory/owner-requests/owner-request-after-answer.ts",
+        "apps/server/src/host/owner-requests/**"
+      ]
+    },
+    {
+      "id": "host.requests.sends",
+      "parent": "host.requests",
+      "label": "Approved sends",
+      "kind": "feature",
+      "summary": "Sends an approved draft once, exactly as shown, and records the outcome.",
+      "paths": [
+        "apps/server/src/memory/owner-requests/draft-send*.ts",
+        "apps/server/src/memory/owner-requests/owner-request-send.ts",
+        "apps/server/src/memory/owner-requests/send-files.ts",
+        "apps/server/src/memory/owner-requests/send-outcome.ts",
+        "apps/server/src/memory/owner-requests/sent-drafts.ts",
+        "apps/server/src/memory/owner-requests/draft-unsend.ts",
+        "apps/server/src/host/owner-requests/send-on-his-ask*.ts"
+      ]
+    },
+    {
+      "id": "host.requests.notify",
+      "parent": "host.requests",
+      "label": "Notification rules",
+      "kind": "feature",
+      "summary": "Decides whether a request notifies the owner now, later or not at all.",
+      "paths": [
+        "apps/server/src/memory/owner-requests/gate-verdict.ts",
+        "apps/server/src/memory/owner-requests/owner-request-delivery.ts",
+        "apps/server/src/agent-service/owner-requests/gate*.ts",
+        "apps/server/src/host/owner-requests/owner-state*.ts",
+        "apps/server/src/host/owner-requests/owner-request-push*.ts",
+        "apps/server/src/host/matters/exact-alerts.ts"
+      ]
+    },
+    {
+      "id": "host.agents",
+      "parent": "host",
+      "label": "Agents",
+      "kind": "worker",
+      "summary": "Starts AI agents, gives them work and tools, and limits what they can do."
+    },
+    {
+      "id": "host.agents.main",
+      "parent": "host.agents",
+      "label": "Ask Life session",
+      "kind": "feature",
+      "summary": "Answers the owner’s questions and passes lasting work to other agents.",
+      "paths": [
+        "apps/server/src/agent-service/main-session/**",
+        "apps/server/src/host/life-thread/**",
+        "apps/server/src/host/acts/asks.ts",
+        "apps/server/src/host/watcher/hear-*.ts",
+        "apps/server/src/host/watcher/hearing-queue.ts",
+        "apps/server/src/host/watcher/marked-wake-ends.ts"
+      ]
+    },
+    {
+      "id": "host.agents.wakes",
+      "parent": "host.agents",
+      "label": "Wakes and events",
+      "kind": "worker",
+      "summary": "Matches events with waiting agents, and decides which agent runs next.",
+      "paths": [
+        "apps/server/src/agent-service/wakes/**",
+        "apps/server/src/events/**",
+        "apps/server/src/host/http/event-poll.ts",
+        "apps/server/src/host/http/event-stream.ts"
+      ]
+    },
+    {
+      "id": "host.agents.work",
+      "parent": "host.agents",
+      "label": "Assignments and turns",
+      "kind": "worker",
+      "summary": "Assigns work, runs each agent turn, and recovers after a crash.",
+      "paths": [
+        "apps/server/src/agent-service/assignments/**",
+        "apps/server/src/agent-service/agent-turns/**",
+        "apps/server/src/agent-service/agent-service.ts",
+        "apps/server/src/agent-service/agent-service-cycle.ts"
+      ]
+    },
+    {
+      "id": "host.agents.runtime",
+      "parent": "host.agents",
+      "label": "Agent runtime",
+      "kind": "library",
+      "summary": "Runs agents on the embedded T3 server and starts that server.",
+      "paths": [
+        "apps/server/src/agent-service/runtimes/**"
+      ]
+    },
+    {
+      "id": "host.agents.limits",
+      "parent": "host.agents",
+      "label": "Agent permissions",
+      "kind": "feature",
+      "summary": "Refuses tool calls that would send a message, and restricts what agents can read and spend.",
+      "details": "The check reads each tool call before it runs. It cannot recognize every script or program that could send.",
+      "paths": [
+        "apps/server/src/agent-service/runtimes/send-guard*.ts",
+        "apps/server/src/agent-service/assignments/assignment-power.ts",
+        "apps/server/src/agent-service/registered-agent-tools/turn-refusal.ts",
+        "apps/server/src/agent-service/owner-requests/spending-stop.ts",
+        "apps/server/src/memory/matters/matter-scope.ts"
+      ]
+    },
+    {
+      "id": "host.agents.tools",
+      "parent": "host.agents",
+      "label": "Agent tools",
+      "kind": "service",
+      "summary": "Serves each agent the tools its role allows, and carries its requests to the owner.",
+      "paths": [
+        "apps/server/src/agent-service/registered-agent-tools/**",
+        "apps/server/src/agent-service/owner-requests/**",
+        "apps/server/src/agent-service/agent-tool-port.ts"
+      ]
+    },
+    {
+      "id": "host.agents.registry",
+      "parent": "host.agents",
+      "label": "Agent registry",
+      "kind": "data",
+      "summary": "Registers, moves and stops agents, and stores their work and results.",
+      "paths": [
+        "apps/server/src/agent-service/moves/**",
+        "apps/server/src/agent-service/store/**",
+        "apps/server/src/host/agents/**",
+        "apps/server/src/agent-service-reads/**"
+      ]
+    },
+    {
+      "id": "host.messaging",
+      "parent": "host",
+      "label": "Messaging",
+      "kind": "feature",
+      "summary": "Serves the owner’s chats from every network to the phone."
+    },
+    {
+      "id": "host.messaging.chats",
+      "parent": "host.messaging",
+      "label": "Chats",
+      "kind": "feature",
+      "summary": "Lists chats, reads their pages, and applies marks such as mute or archive.",
+      "paths": [
+        "apps/server/src/host/messaging/**",
+        "apps/server/src/host/watcher/chat-filter-reader.ts"
+      ]
+    },
+    {
+      "id": "host.messaging.networks",
+      "parent": "host.messaging",
+      "label": "Network accounts",
+      "kind": "feature",
+      "summary": "Signs in to messaging networks and runs their bridges on the Mac.",
+      "paths": [
+        "apps/server/src/host/bridges/**"
+      ]
+    },
+    {
+      "id": "host.messaging.channels",
+      "parent": "host.messaging",
+      "label": "Send channels",
+      "kind": "feature",
+      "summary": "Delivers a message through a bridge, Messages or Gmail.",
+      "paths": [
+        "apps/server/src/sources/mail/gmail-send*.ts",
+        "apps/server/src/sources/matrix/matrix-send*.ts",
+        "apps/server/src/sources/imessage/imessage-app*.ts"
+      ]
+    },
+    {
+      "id": "host.jobs",
+      "parent": "host",
+      "label": "Background jobs",
+      "kind": "worker",
+      "summary": "Processes new material as it arrives, and completes the memory every night."
+    },
+    {
+      "id": "host.jobs.watcher",
+      "parent": "host.jobs",
+      "label": "Watcher",
+      "kind": "worker",
+      "summary": "Reacts to new messages and recordings, and keeps today’s memory current.",
+      "paths": [
+        "apps/server/src/host/watcher/**"
+      ]
+    },
+    {
+      "id": "host.jobs.night",
+      "parent": "host.jobs",
+      "label": "Nightly run",
+      "kind": "worker",
+      "summary": "Runs all memory steps once a night and some of them during the day, and starts the daily backup.",
+      "paths": [
+        "apps/server/src/host/night/**"
+      ]
+    },
+    {
+      "id": "host.jobs.outputs",
+      "parent": "host.jobs",
+      "label": "Nightly report and past calendar",
+      "kind": "worker",
+      "summary": "Writes the nightly report and the calendar of past events.",
+      "paths": [
+        "apps/server/src/host/outputs/**"
+      ]
+    },
+    {
+      "id": "host.configuration",
+      "parent": "host",
+      "label": "Configuration",
+      "kind": "config",
+      "summary": "Sets up Life, connects apps, and stores settings and standing instructions."
+    },
+    {
+      "id": "host.configuration.setup",
+      "parent": "host.configuration",
+      "label": "Setup",
+      "kind": "feature",
+      "summary": "Creates Life’s data folder and guides each setup step.",
+      "paths": [
+        "apps/server/src/host/setup/**"
+      ]
+    },
+    {
+      "id": "host.configuration.settings",
+      "parent": "host.configuration",
+      "label": "Settings",
+      "kind": "config",
+      "summary": "Reads and changes every setting through one checked writer.",
+      "paths": [
+        "apps/server/src/host/settings/**",
+        "apps/server/src/host/design/**",
+        "apps/server/src/host/http/tools/setting*.ts",
+        "apps/server/src/wire/settings/**"
+      ]
+    },
+    {
+      "id": "host.configuration.instructions",
+      "parent": "host.configuration",
+      "label": "Standing instructions",
+      "kind": "config",
+      "summary": "Stores the owner’s lasting rules, and applies the ones that code can enforce.",
+      "paths": [
+        "apps/server/src/memory/matters/instructions.ts",
+        "apps/server/src/memory/matters/apply-instruction.ts",
+        "apps/server/src/memory/matters/rule-matches.ts",
+        "apps/server/src/memory/matters/convert-instructions-v2.ts",
+        "apps/server/src/memory/matters/interruption-level.ts",
+        "apps/server/src/memory/matters/matter-direct.ts",
+        "apps/server/src/memory/matters/convert-daily-todo-limit.ts",
+        "apps/server/src/host/http/tools/instruction*.ts"
+      ]
+    },
+    {
+      "id": "host.configuration.integrations",
+      "parent": "host.configuration",
+      "label": "Connected apps",
+      "kind": "feature",
+      "summary": "Reports which apps are connected, and signs the owner in to websites.",
+      "paths": [
+        "apps/server/src/host/integrations/**",
+        "apps/server/src/host/site-sign-in/**"
+      ]
+    },
+    {
+      "id": "host.operations",
+      "parent": "host",
+      "label": "Operations",
+      "kind": "infra",
+      "summary": "Keeps the host running, updated, backed up and monitored."
+    },
+    {
+      "id": "host.operations.processes",
+      "parent": "host.operations",
+      "label": "Processes",
+      "kind": "infra",
+      "summary": "Lists the programs that the desktop apps keep running, and sets up the voice server and the search model.",
+      "paths": [
+        "apps/server/src/host/processes/**"
+      ]
+    },
+    {
+      "id": "host.operations.status",
+      "parent": "host.operations",
+      "label": "Status and health",
+      "kind": "feature",
+      "summary": "Reports what is running, what failed and what it cost.",
+      "paths": [
+        "apps/server/src/host/status/**",
+        "apps/server/src/host/health/**",
+        "apps/server/src/host/http/phone-reporting-route.ts"
+      ]
+    },
+    {
+      "id": "host.operations.updates",
+      "parent": "host.operations",
+      "label": "Updates",
+      "kind": "infra",
+      "summary": "Checks an update, converts stored data, and records whether the start succeeded.",
+      "paths": [
+        "apps/server/src/host/updates/**"
+      ]
+    },
+    {
+      "id": "host.operations.backups",
+      "parent": "host.operations",
+      "label": "Backup and restore",
+      "kind": "infra",
+      "summary": "Makes encrypted snapshots, and restores one on a new installation.",
+      "paths": [
+        "apps/server/src/host/backups/**",
+        "apps/server/src/host/commands/import-command.ts",
+        "apps/server/src/host/commands/backup-command.ts"
+      ]
+    },
+    {
+      "id": "host.operations.commands",
+      "parent": "host.operations",
+      "label": "Command line",
+      "kind": "script",
+      "summary": "Provides the “life” commands that the desktop apps and agents run.",
+      "paths": [
+        "apps/server/src/host/commands/**",
+        "apps/server/src/host/cli.ts",
+        "apps/server/src/agent-service/life-entry.ts"
+      ]
+    },
+    {
+      "id": "host.operations.platform",
+      "parent": "host.operations",
+      "label": "Mac and Windows support",
+      "kind": "infra",
+      "summary": "Provides each system operation for macOS and Windows.",
+      "paths": [
+        "apps/server/src/host/platform/**"
+      ]
+    },
+    {
+      "id": "host.foundations",
+      "parent": "host",
+      "label": "Foundations",
+      "kind": "library",
+      "summary": "Supplies the basic functions that every other part of the host uses."
+    },
+    {
+      "id": "host.foundations.models",
+      "parent": "host.foundations",
+      "label": "AI model access",
+      "kind": "library",
+      "summary": "Sends each model request to the provider the owner chose.",
+      "paths": [
+        "apps/server/src/models/**"
+      ]
+    },
+    {
+      "id": "host.foundations.formats",
+      "parent": "host.foundations",
+      "label": "Record formats",
+      "kind": "data",
+      "summary": "Defines the shape of everything the host stores or sends.",
+      "paths": [
+        "apps/server/src/records/**",
+        "apps/server/src/wire/**"
+      ]
+    },
+    {
+      "id": "host.foundations.core",
+      "parent": "host.foundations",
+      "label": "Shared utilities",
+      "kind": "library",
+      "summary": "Reads and writes files, keeps time, and provides locks, secrets and logs.",
+      "paths": [
+        "apps/server/src/core/**"
+      ]
+    },
+    {
+      "id": "voice",
+      "label": "Voice server",
+      "kind": "service",
+      "summary": "Stores and transcribes recordings.",
+      "paths": [
+        "apps/voice-server",
+        "packages/voice-db",
+        "apps/voice-identity"
+      ],
+      "exclude": [
+        "apps/voice-server/scripts/**",
+        "**/Package.swift"
+      ],
+      "details": "It recognizes speakers and turns sound into conversations with names. It runs as its own process because it stores the original recordings, so a host failure does not affect them."
+    },
+    {
+      "id": "voice.api",
+      "parent": "voice",
+      "label": "Voice API",
+      "kind": "service",
+      "summary": "Receives requests from the phone and the host, and reports what changed.",
+      "paths": [
+        "apps/voice-server/src/routes/**",
+        "apps/voice-server/src/reads/**",
+        "apps/voice-server/src/phone/**",
+        "apps/voice-server/src/app.ts",
+        "apps/voice-server/src/index.ts",
+        "apps/voice-server/src/services.ts",
+        "apps/voice-server/src/worker-urls.ts"
+      ]
+    },
+    {
+      "id": "voice.intake",
+      "parent": "voice",
+      "label": "Sound intake",
+      "kind": "feature",
+      "summary": "Joins uploaded sound into blocks for transcription, and groups the results into conversations.",
+      "paths": [
+        "apps/voice-server/src/cut/**",
+        "apps/voice-server/src/thin-phone/**"
+      ]
+    },
+    {
+      "id": "voice.transcription",
+      "parent": "voice",
+      "label": "Transcription",
+      "kind": "worker",
+      "summary": "Turns speech into words, on the computer or through a cloud service.",
+      "paths": [
+        "apps/voice-server/src/transcribe/**"
+      ]
+    },
+    {
+      "id": "voice.speech",
+      "parent": "voice",
+      "label": "Speech service",
+      "kind": "service",
+      "summary": "Runs the local speech models for words, languages and voices.",
+      "paths": [
+        "apps/voice-identity/**"
+      ]
+    },
+    {
+      "id": "voice.speakers",
+      "parent": "voice",
+      "label": "Speaker recognition",
+      "kind": "feature",
+      "summary": "Compares voices with known people, and asks the owner when unsure.",
+      "paths": [
+        "apps/voice-server/src/speakers/**",
+        "apps/voice-server/src/naming/**",
+        "apps/voice-server/src/voices/**",
+        "apps/voice-server/src/intelligence/**",
+        "apps/voice-server/src/mac/**"
+      ]
+    },
+    {
+      "id": "voice.wake",
+      "parent": "voice",
+      "label": "Hey Life",
+      "kind": "feature",
+      "summary": "Checks a spoken request, and improves detection of “Hey Life”.",
+      "paths": [
+        "apps/voice-server/src/wake/**",
+        "apps/voice-server/src/naming/hey-life*.ts"
+      ]
+    },
+    {
+      "id": "voice.search",
+      "parent": "voice",
+      "label": "Voice search",
+      "kind": "feature",
+      "summary": "Finds spoken words in the recordings.",
+      "paths": [
+        "apps/voice-server/src/search/**"
+      ]
+    },
+    {
+      "id": "voice.push",
+      "parent": "voice",
+      "label": "Notification delivery",
+      "kind": "service",
+      "summary": "Sends every Life notification to the push relay, which forwards it to Apple.",
+      "paths": [
+        "apps/voice-server/src/push/**"
+      ]
+    },
+    {
+      "id": "voice.storage",
+      "parent": "voice",
+      "label": "Recording storage",
+      "kind": "data",
+      "summary": "Stores the sound, the location history and the voice database, and backs them up.",
+      "paths": [
+        "apps/voice-server/src/store/**",
+        "apps/voice-server/src/backup/**",
+        "apps/voice-server/src/shared/**",
+        "packages/voice-db/**"
+      ]
+    },
+    {
+      "id": "desktop",
+      "label": "Desktop apps",
+      "kind": "ui",
+      "summary": "Install, start and update the host.",
+      "paths": [
+        "apps/mac",
+        "apps/windows-screen"
+      ],
+      "exclude": [
+        "apps/voice-server/scripts/**",
+        "**/Package.swift"
+      ]
+    },
+    {
+      "id": "desktop.window",
+      "parent": "desktop",
+      "label": "Mac app",
+      "kind": "ui",
+      "summary": "Shows setup, the overview window and the menu bar item.",
+      "paths": [
+        "apps/mac/Sources/LifeApp/**"
+      ]
+    },
+    {
+      "id": "desktop.windows-app",
+      "parent": "desktop",
+      "label": "Windows app",
+      "kind": "ui",
+      "summary": "Shows setup, the overview window and the tray icon, keeps the host’s processes running, and installs updates.",
+      "paths": [
+        "apps/server/src/host/windows/**"
+      ]
+    },
+    {
+      "id": "desktop.supervisor",
+      "parent": "desktop",
+      "label": "Setup and supervision",
+      "kind": "library",
+      "summary": "Holds the rules of setup, and keeps the host’s processes running.",
+      "paths": [
+        "apps/mac/Sources/LifeAppCore/**",
+        "apps/mac/Sources/LifeAppWire/**"
+      ]
+    },
+    {
+      "id": "desktop.helpers",
+      "parent": "desktop",
+      "label": "Mac system helpers",
+      "kind": "service",
+      "summary": "Give the host access to the screen, call sound, calendar and lock screen.",
+      "paths": [
+        "apps/mac/Sources/{LifeListen,ListenRules,LifeEventKit,LifeScreen,ScreenRules,LifeUnlock,UnlockRules}/**",
+        "apps/mac/unlock/**"
+      ]
+    },
+    {
+      "id": "desktop.recovery",
+      "parent": "desktop",
+      "label": "Update recovery",
+      "kind": "infra",
+      "summary": "Restores the previous Mac app when an update fails to start.",
+      "paths": [
+        "apps/mac/Sources/{LifeRecovery,MacRecovery}/**"
+      ]
+    },
+    {
+      "id": "desktop.windows",
+      "parent": "desktop",
+      "label": "Windows system helpers",
+      "kind": "service",
+      "summary": "Give the host access to the Windows screen and to call sound.",
+      "paths": [
+        "apps/windows-screen/**"
+      ]
+    },
+    {
+      "id": "development",
+      "label": "Development",
+      "kind": "script",
+      "summary": "Checks, builds and evaluates the code.",
+      "details": "None of it runs in the installed product. Tests sit beside the code they check, and this map does not draw them.",
+      "paths": [
+        "scripts",
+        "tools",
+        "apps/design",
+        "rules",
+        "assets",
+        ".claude",
+        "*"
+      ]
+    },
+    {
+      "id": "development.gates",
+      "parent": "development",
+      "label": "Code checks",
+      "kind": "script",
+      "summary": "Checks every change for privacy, structure and style.",
+      "paths": [
+        "scripts/gates/**",
+        "rules/**"
+      ]
+    },
+    {
+      "id": "development.release",
+      "parent": "development",
+      "label": "Build and release",
+      "kind": "script",
+      "summary": "Builds the apps, merges changes and publishes versions.",
+      "paths": [
+        "scripts/{release,packaging,doors}/**",
+        "tools/**",
+        "apps/voice-server/scripts/build-server.ts"
+      ]
+    },
+    {
+      "id": "development.evaluation",
+      "parent": "development",
+      "label": "Evaluation",
+      "kind": "script",
+      "summary": "Measures AI answers, speed and complete user flows.",
+      "paths": [
+        "scripts/{evals,bench,e2e,voice}/**",
+        "apps/voice-server/scripts/**"
+      ],
+      "exclude": [
+        "apps/voice-server/scripts/build-server.ts",
+        "apps/voice-server/scripts/openapi.ts"
+      ]
+    },
+    {
+      "id": "development.generators",
+      "parent": "development",
+      "label": "Generators and design catalog",
+      "kind": "script",
+      "summary": "Generates documents and code, and shows approved designs.",
+      "paths": [
+        "scripts/{gen,shared}/**",
+        "apps/design/**",
+        "assets/**",
+        "apps/voice-server/scripts/openapi.ts"
+      ]
+    },
+    {
+      "id": "accounts",
+      "label": "Connected apps and accounts",
+      "kind": "external",
+      "summary": "Hold the owner’s messages and notes.",
+      "details": "Life reads the apps and accounts that the owner connects, such as WhatsApp, Gmail, Apple Notes, calendars and reminders."
+    },
+    {
+      "id": "assistants",
+      "label": "Paired assistants",
+      "kind": "external",
+      "summary": "Use Life with the owner’s permission.",
+      "details": "For example Claude or ChatGPT, after the owner pairs them."
+    },
+    {
+      "id": "ai",
+      "label": "AI providers",
+      "kind": "external",
+      "summary": "Run the models that Life uses.",
+      "details": "Claude, ChatGPT, OpenRouter or allmodels.io, through the account that the owner chose."
+    },
+    {
+      "id": "apple",
+      "label": "Apple notifications",
+      "kind": "external",
+      "summary": "Deliver notifications to the iPhone."
+    },
+    {
+      "id": "github",
+      "label": "GitHub Releases",
+      "kind": "external",
+      "summary": "Stores published versions of Life."
+    },
+    {
+      "id": "development.configuration",
+      "parent": "development",
+      "label": "Repository configuration",
+      "kind": "config",
+      "summary": "Configures packages, tools and coding agents.",
+      "paths": [
+        ".claude/**",
+        "*.*",
+        "apps/**/Package.swift"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "phone.connection.tools",
+      "to": "host.connectivity.tools",
+      "kind": "http",
+      "label": "tool calls",
+      "description": "The iPhone calls named tools through POST /mcp."
+    },
+    {
+      "from": "phone.connection.tools",
+      "to": "host.connectivity.pairing",
+      "kind": "http",
+      "label": "pairing and access"
+    },
+    {
+      "from": "phone.connection.link",
+      "to": "host.connectivity.remote",
+      "kind": "http",
+      "label": "encrypted link"
+    },
+    {
+      "from": "phone.features.screen",
+      "to": "host.connectivity.screen",
+      "kind": "http",
+      "label": "screen, taps and typing"
+    },
+    {
+      "from": "phone.connection.voice",
+      "to": "voice.api",
+      "kind": "http",
+      "label": "recordings and changes",
+      "description": "The gateway forwards every /voice request to the voice server."
+    },
+    {
+      "from": "phone.android",
+      "to": "host.connectivity.tools",
+      "kind": "http",
+      "label": "five tools"
+    },
+    {
+      "from": "phone.android",
+      "to": "voice.api",
+      "kind": "http",
+      "label": "Omi recordings"
+    },
+    {
+      "from": "assistants",
+      "to": "host.connectivity.tools",
+      "kind": "http",
+      "label": "tool calls"
+    },
+    {
+      "from": "host.connectivity.gateway",
+      "to": "voice.api",
+      "kind": "http",
+      "label": "forwards /voice requests"
+    },
+    {
+      "from": "host.connectivity.tools",
+      "to": "host.agents.main",
+      "kind": "http",
+      "label": "questions for Ask Life",
+      "description": "Local HTTP request, POST /main-session."
+    },
+    {
+      "from": "voice.api",
+      "to": "host.sources.voice",
+      "kind": "event",
+      "label": "new conversations",
+      "description": "The host keeps GET /changes open and saves what arrives."
+    },
+    {
+      "from": "host.connectivity.notifications",
+      "to": "voice.push",
+      "kind": "http",
+      "label": "notification request"
+    },
+    {
+      "from": "voice.push",
+      "to": "host.connectivity.notifications",
+      "kind": "http",
+      "label": "through the push relay"
+    },
+    {
+      "from": "host.connectivity.notifications",
+      "to": "apple",
+      "kind": "http",
+      "label": "notification identifiers"
+    },
+    {
+      "from": "accounts",
+      "to": "host.sources.chats",
+      "kind": "data",
+      "label": "messages and calls"
+    },
+    {
+      "from": "accounts",
+      "to": "host.sources.mail",
+      "kind": "data",
+      "label": "mail and notes"
+    },
+    {
+      "from": "accounts",
+      "to": "host.sources.activity",
+      "kind": "data",
+      "label": "photos and screen time"
+    },
+    {
+      "from": "host.messaging.channels",
+      "to": "accounts",
+      "kind": "call",
+      "label": "approved messages"
+    },
+    {
+      "from": "host.commitments.todos",
+      "to": "accounts",
+      "kind": "call",
+      "label": "to-do changes"
+    },
+    {
+      "from": "host.foundations.models",
+      "to": "ai",
+      "kind": "http",
+      "label": "model requests"
+    },
+    {
+      "from": "host.agents.runtime",
+      "to": "ai",
+      "kind": "http",
+      "label": "agent sessions through T3"
+    },
+    {
+      "from": "voice.transcription",
+      "to": "ai",
+      "kind": "http",
+      "label": "cloud transcription, off by default"
+    },
+    {
+      "from": "voice.transcription",
+      "to": "voice.speech",
+      "kind": "http",
+      "label": "sound to words"
+    },
+    {
+      "from": "voice.speakers",
+      "to": "voice.speech",
+      "kind": "http",
+      "label": "voice comparison"
+    },
+    {
+      "from": "desktop.supervisor",
+      "to": "host.operations.processes",
+      "kind": "call",
+      "label": "list of programs to run"
+    },
+    {
+      "from": "host.connectivity.screen",
+      "to": "desktop.helpers",
+      "kind": "call",
+      "label": "starts screen capture"
+    },
+    {
+      "from": "host.connectivity.screen",
+      "to": "desktop.windows",
+      "kind": "call",
+      "label": "starts screen capture"
+    },
+    {
+      "from": "host.operations.processes",
+      "to": "voice.api",
+      "kind": "call",
+      "label": "starts the voice server"
+    },
+    {
+      "from": "host.sources.archive",
+      "to": "host.jobs.watcher",
+      "kind": "event",
+      "label": "messages arrived"
+    },
+    {
+      "from": "host.jobs.watcher",
+      "to": "host.commitments.updates",
+      "kind": "call",
+      "label": "new messages to read"
+    },
+    {
+      "from": "host.commitments.matters",
+      "to": "host.agents.wakes",
+      "kind": "event",
+      "label": "matter changed"
+    },
+    {
+      "from": "host.agents.tools",
+      "to": "host.requests.records",
+      "kind": "call",
+      "label": "submits a request"
+    },
+    {
+      "from": "host.requests.answers",
+      "to": "host.agents.wakes",
+      "kind": "event",
+      "label": "answer recorded"
+    },
+    {
+      "from": "host.requests.notify",
+      "to": "host.connectivity.notifications",
+      "kind": "call",
+      "label": "notify the owner"
+    },
+    {
+      "from": "host.requests.sends",
+      "to": "host.messaging.channels",
+      "kind": "call",
+      "label": "sends the draft"
+    },
+    {
+      "from": "phone.features.thread",
+      "to": "phone.connection.tools",
+      "kind": "call",
+      "label": "questions and answers"
+    },
+    {
+      "from": "phone.features.requests",
+      "to": "phone.connection.tools",
+      "kind": "call",
+      "label": "requests and answers"
+    },
+    {
+      "from": "phone.features.messaging",
+      "to": "phone.connection.tools",
+      "kind": "call",
+      "label": "chats and drafts"
+    },
+    {
+      "from": "phone.features.people",
+      "to": "phone.connection.tools",
+      "kind": "call",
+      "label": "people"
+    },
+    {
+      "from": "phone.features.settings",
+      "to": "phone.connection.tools",
+      "kind": "call",
+      "label": "settings"
+    },
+    {
+      "from": "phone.features.voice",
+      "to": "phone.features.thread",
+      "kind": "call",
+      "label": "spoken request"
+    },
+    {
+      "from": "phone.features.voice",
+      "to": "phone.connection.voice",
+      "kind": "call",
+      "label": "speech to turn into text"
+    },
+    {
+      "from": "phone.features.voice",
+      "to": "phone.features.messaging",
+      "kind": "data",
+      "label": "dictated text"
+    },
+    {
+      "from": "phone.features.thread",
+      "to": "phone.features.requests",
+      "kind": "call",
+      "label": "opens a request"
+    },
+    {
+      "from": "phone.features.requests",
+      "to": "phone.features.messaging",
+      "kind": "call",
+      "label": "opens a chat"
+    },
+    {
+      "from": "phone.features.requests",
+      "to": "phone.features.people",
+      "kind": "call",
+      "label": "opens a person"
+    },
+    {
+      "from": "phone.features.settings",
+      "to": "phone.recording.pendant",
+      "kind": "call",
+      "label": "pairs a pendant"
+    },
+    {
+      "from": "phone.features.screen",
+      "to": "phone.connection.link",
+      "kind": "call",
+      "label": "screen over the encrypted link"
+    },
+    {
+      "from": "phone.interface",
+      "to": "phone.features",
+      "kind": "call",
+      "label": "opens each screen"
+    },
+    {
+      "from": "phone.interface",
+      "to": "phone.recording",
+      "kind": "call",
+      "label": "starts recording and sync"
+    },
+    {
+      "from": "phone.system",
+      "to": "phone.interface",
+      "kind": "event",
+      "label": "opens the related screen"
+    },
+    {
+      "from": "phone.connection.tools",
+      "to": "phone.formats",
+      "kind": "call",
+      "label": "decodes answers"
+    },
+    {
+      "from": "phone.connection.tools",
+      "to": "phone.connection.link",
+      "kind": "call",
+      "label": "requests to encrypt"
+    },
+    {
+      "from": "phone.connection.voice",
+      "to": "phone.connection.link",
+      "kind": "call",
+      "label": "recordings to encrypt"
+    },
+    {
+      "from": "phone.recording.pendant",
+      "to": "phone.recording.storage",
+      "kind": "data",
+      "label": "recorded pages"
+    },
+    {
+      "from": "phone.recording.storage",
+      "to": "phone.recording.upload",
+      "kind": "data",
+      "label": "sound to upload"
+    },
+    {
+      "from": "phone.recording.upload",
+      "to": "phone.connection.voice",
+      "kind": "call",
+      "label": "speech to upload"
+    },
+    {
+      "from": "phone.recording.playback",
+      "to": "phone.connection.voice",
+      "kind": "call",
+      "label": "recordings to play"
+    },
+    {
+      "from": "phone.recording.health",
+      "to": "phone.connection.voice",
+      "kind": "call",
+      "label": "sleep, workouts and location"
+    },
+    {
+      "from": "phone.recording.pendant",
+      "to": "phone.system",
+      "kind": "event",
+      "label": "recording problems"
+    },
+    {
+      "from": "host.connectivity.remote",
+      "to": "host.connectivity.gateway",
+      "kind": "http",
+      "label": "requests from other networks"
+    },
+    {
+      "from": "host.connectivity.gateway",
+      "to": "host.connectivity.pairing",
+      "kind": "call",
+      "label": "access check"
+    },
+    {
+      "from": "host.connectivity.gateway",
+      "to": "host.connectivity.tools",
+      "kind": "call",
+      "label": "tool calls"
+    },
+    {
+      "from": "host.connectivity.gateway",
+      "to": "host.connectivity.screen",
+      "kind": "call",
+      "label": "screen requests"
+    },
+    {
+      "from": "host.connectivity.gateway",
+      "to": "host.connectivity.notifications",
+      "kind": "call",
+      "label": "Live Activity registration"
+    },
+    {
+      "from": "host.connectivity.tools",
+      "to": "host.memory.search",
+      "kind": "call",
+      "label": "searches"
+    },
+    {
+      "from": "host.connectivity.tools",
+      "to": "host.memory.reads",
+      "kind": "call",
+      "label": "facts and people"
+    },
+    {
+      "from": "host.connectivity.tools",
+      "to": "host.messaging.chats",
+      "kind": "call",
+      "label": "chats"
+    },
+    {
+      "from": "host.connectivity.tools",
+      "to": "host.requests.answers",
+      "kind": "call",
+      "label": "the owner’s answers"
+    },
+    {
+      "from": "host.connectivity.tools",
+      "to": "host.commitments.matters",
+      "kind": "call",
+      "label": "matters"
+    },
+    {
+      "from": "host.connectivity.tools",
+      "to": "host.configuration.settings",
+      "kind": "call",
+      "label": "settings"
+    },
+    {
+      "from": "host.connectivity.tools",
+      "to": "host.operations.status",
+      "kind": "call",
+      "label": "status"
+    },
+    {
+      "from": "host.connectivity.tools",
+      "to": "host.configuration.integrations",
+      "kind": "call",
+      "label": "connected apps"
+    },
+    {
+      "from": "host.sources.contract",
+      "to": "host.sources.chats",
+      "kind": "call",
+      "label": "rules every source follows"
+    },
+    {
+      "from": "host.sources.contract",
+      "to": "host.sources.mail",
+      "kind": "call",
+      "label": "rules every source follows"
+    },
+    {
+      "from": "host.sources.contract",
+      "to": "host.sources.activity",
+      "kind": "call",
+      "label": "rules every source follows"
+    },
+    {
+      "from": "host.sources.contract",
+      "to": "host.sources.imports",
+      "kind": "call",
+      "label": "rules every source follows"
+    },
+    {
+      "from": "host.sources.contract",
+      "to": "host.sources.voice",
+      "kind": "call",
+      "label": "rules every source follows"
+    },
+    {
+      "from": "host.sources.voice",
+      "to": "desktop.helpers",
+      "kind": "call",
+      "label": "captures call sound"
+    },
+    {
+      "from": "host.sources.voice",
+      "to": "desktop.windows",
+      "kind": "call",
+      "label": "captures call sound"
+    },
+    {
+      "from": "host.sources.voice",
+      "to": "voice.api",
+      "kind": "http",
+      "label": "recorded calls"
+    },
+    {
+      "from": "host.sources.chats",
+      "to": "host.sources.archive",
+      "kind": "data",
+      "label": "messages to copy"
+    },
+    {
+      "from": "host.sources.mail",
+      "to": "host.sources.archive",
+      "kind": "data",
+      "label": "notes and Gmail to copy"
+    },
+    {
+      "from": "host.sources.contract",
+      "to": "host.memory.units",
+      "kind": "data",
+      "label": "source material"
+    },
+    {
+      "from": "host.sources.context",
+      "to": "host.memory.people",
+      "kind": "data",
+      "label": "names and contact details"
+    },
+    {
+      "from": "host.memory.units",
+      "to": "host.memory.facts",
+      "kind": "data",
+      "label": "units"
+    },
+    {
+      "from": "host.memory.facts",
+      "to": "host.memory.people",
+      "kind": "data",
+      "label": "facts about people"
+    },
+    {
+      "from": "host.memory.facts",
+      "to": "host.memory.pages",
+      "kind": "data",
+      "label": "cited facts"
+    },
+    {
+      "from": "host.memory.people",
+      "to": "host.memory.pages",
+      "kind": "data",
+      "label": "who is involved"
+    },
+    {
+      "from": "host.memory.facts",
+      "to": "host.memory.store",
+      "kind": "data",
+      "label": "facts to save"
+    },
+    {
+      "from": "host.memory.store",
+      "to": "host.memory.search",
+      "kind": "data",
+      "label": "indexed facts"
+    },
+    {
+      "from": "host.memory.corrections",
+      "to": "host.memory.store",
+      "kind": "data",
+      "label": "corrections to save"
+    },
+    {
+      "from": "host.memory.corrections",
+      "to": "host.memory.reads",
+      "kind": "data",
+      "label": "corrected and hidden facts"
+    },
+    {
+      "from": "host.memory.store",
+      "to": "host.memory.reads",
+      "kind": "data",
+      "label": "saved facts"
+    },
+    {
+      "from": "host.memory.facts",
+      "to": "host.commitments.matters",
+      "kind": "data",
+      "label": "promises"
+    },
+    {
+      "from": "host.memory.facts",
+      "to": "host.commitments.appointments",
+      "kind": "data",
+      "label": "facts about plans"
+    },
+    {
+      "from": "host.commitments.updates",
+      "to": "host.commitments.appointments",
+      "kind": "call",
+      "label": "plans in new messages"
+    },
+    {
+      "from": "host.commitments.updates",
+      "to": "host.commitments.matters",
+      "kind": "data",
+      "label": "matter changes"
+    },
+    {
+      "from": "host.commitments.payments",
+      "to": "host.commitments.matters",
+      "kind": "event",
+      "label": "payment found"
+    },
+    {
+      "from": "host.commitments.matters",
+      "to": "host.commitments.todos",
+      "kind": "call",
+      "label": "item to change"
+    },
+    {
+      "from": "host.commitments.matters",
+      "to": "host.commitments.appointments",
+      "kind": "data",
+      "label": "the related matter"
+    },
+    {
+      "from": "host.requests.records",
+      "to": "host.requests.answers",
+      "kind": "data",
+      "label": "the version shown"
+    },
+    {
+      "from": "host.requests.records",
+      "to": "host.requests.notify",
+      "kind": "data",
+      "label": "new request"
+    },
+    {
+      "from": "host.requests.answers",
+      "to": "host.requests.sends",
+      "kind": "call",
+      "label": "approved draft"
+    },
+    {
+      "from": "host.requests.answers",
+      "to": "host.commitments.appointments",
+      "kind": "call",
+      "label": "event to add"
+    },
+    {
+      "from": "host.agents.wakes",
+      "to": "host.agents.work",
+      "kind": "call",
+      "label": "turn to run"
+    },
+    {
+      "from": "host.agents.registry",
+      "to": "host.agents.wakes",
+      "kind": "data",
+      "label": "agents and their work"
+    },
+    {
+      "from": "host.agents.work",
+      "to": "host.agents.runtime",
+      "kind": "call",
+      "label": "turn to run"
+    },
+    {
+      "from": "host.agents.main",
+      "to": "host.agents.work",
+      "kind": "call",
+      "label": "work to assign"
+    },
+    {
+      "from": "host.agents.main",
+      "to": "host.agents.runtime",
+      "kind": "call",
+      "label": "question to answer"
+    },
+    {
+      "from": "host.agents.runtime",
+      "to": "host.agents.tools",
+      "kind": "http",
+      "label": "tool calls"
+    },
+    {
+      "from": "host.agents.limits",
+      "to": "host.agents.runtime",
+      "kind": "config",
+      "label": "blocked commands"
+    },
+    {
+      "from": "host.agents.limits",
+      "to": "host.agents.tools",
+      "kind": "config",
+      "label": "allowed tools"
+    },
+    {
+      "from": "host.agents.tools",
+      "to": "host.connectivity.tools",
+      "kind": "call",
+      "label": "shared memory and action tools"
+    },
+    {
+      "from": "host.agents.tools",
+      "to": "host.commitments.matters",
+      "kind": "call",
+      "label": "matter reads and changes"
+    },
+    {
+      "from": "host.messaging.networks",
+      "to": "host.messaging.chats",
+      "kind": "config",
+      "label": "permission to join bridged chats"
+    },
+    {
+      "from": "host.messaging.channels",
+      "to": "host.messaging.networks",
+      "kind": "http",
+      "label": "messages to bridged networks"
+    },
+    {
+      "from": "host.sources.contract",
+      "to": "host.messaging.chats",
+      "kind": "data",
+      "label": "chats from every source"
+    },
+    {
+      "from": "host.sources.archive",
+      "to": "host.messaging.chats",
+      "kind": "data",
+      "label": "archived messages"
+    },
+    {
+      "from": "host.jobs.night",
+      "to": "host.jobs.outputs",
+      "kind": "call",
+      "label": "report and past events"
+    },
+    {
+      "from": "host.jobs.outputs",
+      "to": "accounts",
+      "kind": "call",
+      "label": "past events"
+    },
+    {
+      "from": "host.connectivity.tools",
+      "to": "host.requests.records",
+      "kind": "call",
+      "label": "open and new requests"
+    },
+    {
+      "from": "host.jobs.watcher",
+      "to": "host.memory.units",
+      "kind": "call",
+      "label": "today’s units"
+    },
+    {
+      "from": "host.jobs.night",
+      "to": "host.memory.facts",
+      "kind": "call",
+      "label": "days to process"
+    },
+    {
+      "from": "host.jobs.night",
+      "to": "host.memory.pages",
+      "kind": "call",
+      "label": "pages to write"
+    },
+    {
+      "from": "host.jobs.night",
+      "to": "host.operations.backups",
+      "kind": "call",
+      "label": "daily backup"
+    },
+    {
+      "from": "host.configuration.setup",
+      "to": "host.configuration.settings",
+      "kind": "data",
+      "label": "first choices"
+    },
+    {
+      "from": "host.configuration.setup",
+      "to": "host.configuration.integrations",
+      "kind": "call",
+      "label": "state of each app"
+    },
+    {
+      "from": "host.connectivity.tools",
+      "to": "host.configuration.instructions",
+      "kind": "call",
+      "label": "instructions"
+    },
+    {
+      "from": "host.configuration.instructions",
+      "to": "host.requests.notify",
+      "kind": "config",
+      "label": "notification rules"
+    },
+    {
+      "from": "host.configuration.instructions",
+      "to": "host.commitments.matters",
+      "kind": "config",
+      "label": "rules for matters"
+    },
+    {
+      "from": "host.configuration.settings",
+      "to": "host.agents.wakes",
+      "kind": "config",
+      "label": "what can start unasked"
+    },
+    {
+      "from": "host.configuration.integrations",
+      "to": "host.messaging.networks",
+      "kind": "call",
+      "label": "state of each network"
+    },
+    {
+      "from": "host.operations.commands",
+      "to": "host.jobs.watcher",
+      "kind": "call",
+      "label": "starts the watcher"
+    },
+    {
+      "from": "host.operations.commands",
+      "to": "host.jobs.night",
+      "kind": "call",
+      "label": "starts the nightly run"
+    },
+    {
+      "from": "host.operations.processes",
+      "to": "host.operations.status",
+      "kind": "data",
+      "label": "process state"
+    },
+    {
+      "from": "desktop.windows-app",
+      "to": "host.operations.processes",
+      "kind": "call",
+      "label": "list of programs to run"
+    },
+    {
+      "from": "desktop.windows-app",
+      "to": "host.operations.commands",
+      "kind": "call",
+      "label": "starts each program"
+    },
+    {
+      "from": "desktop.supervisor",
+      "to": "host.operations.commands",
+      "kind": "call",
+      "label": "starts each program"
+    },
+    {
+      "from": "host.operations.commands",
+      "to": "host.operations.processes",
+      "kind": "call",
+      "label": "runs the voice server and call recording"
+    },
+    {
+      "from": "host.foundations.models",
+      "to": "host.foundations.core",
+      "kind": "call",
+      "label": "files and settings"
+    },
+    {
+      "from": "host.foundations.models",
+      "to": "host.foundations.formats",
+      "kind": "call",
+      "label": "expected shape of an answer"
+    },
+    {
+      "from": "host.memory.facts",
+      "to": "host.foundations.models",
+      "kind": "call",
+      "label": "text to interpret"
+    },
+    {
+      "from": "host.operations.backups",
+      "to": "host.operations.updates",
+      "kind": "call",
+      "label": "restored data to convert"
+    },
+    {
+      "from": "host.operations.processes",
+      "to": "host.operations.platform",
+      "kind": "call",
+      "label": "system operations"
+    },
+    {
+      "from": "desktop.window",
+      "to": "github",
+      "kind": "http",
+      "label": "new versions"
+    },
+    {
+      "from": "desktop.windows-app",
+      "to": "github",
+      "kind": "http",
+      "label": "new versions"
+    },
+    {
+      "from": "development.release",
+      "to": "github",
+      "kind": "http",
+      "label": "published versions"
+    },
+    {
+      "from": "apple",
+      "to": "phone.system",
+      "kind": "http",
+      "label": "delivered notifications"
+    },
+    {
+      "from": "phone.system",
+      "to": "phone.connection.tools",
+      "kind": "call",
+      "label": "request to show"
+    },
+    {
+      "from": "accounts",
+      "to": "host.sources.context",
+      "kind": "data",
+      "label": "calendars and contacts"
+    },
+    {
+      "from": "host.commitments.appointments",
+      "to": "accounts",
+      "kind": "call",
+      "label": "calendar events"
+    },
+    {
+      "from": "voice.api",
+      "to": "host.sources.activity",
+      "kind": "http",
+      "label": "sleep and workouts"
+    },
+    {
+      "from": "accounts",
+      "to": "host.messaging.networks",
+      "kind": "data",
+      "label": "messages from bridged networks"
+    },
+    {
+      "from": "host.messaging.networks",
+      "to": "host.sources.chats",
+      "kind": "data",
+      "label": "messages from bridged networks"
+    },
+    {
+      "from": "host.messaging.networks",
+      "to": "accounts",
+      "kind": "call",
+      "label": "messages to bridged networks"
+    },
+    {
+      "from": "host.connectivity.tools",
+      "to": "host.memory.corrections",
+      "kind": "call",
+      "label": "corrections and deletions"
+    },
+    {
+      "from": "host.commitments.updates",
+      "to": "host.foundations.models",
+      "kind": "call",
+      "label": "text to interpret"
+    },
+    {
+      "from": "host.memory.pages",
+      "to": "host.foundations.models",
+      "kind": "call",
+      "label": "text to interpret"
+    },
+    {
+      "from": "host.memory.people",
+      "to": "host.foundations.models",
+      "kind": "call",
+      "label": "text to interpret"
+    },
+    {
+      "from": "voice.speakers",
+      "to": "host.foundations.models",
+      "kind": "call",
+      "label": "names in speech, off by default"
+    },
+    {
+      "from": "phone.recording.pendant",
+      "to": "phone.features.voice",
+      "kind": "data",
+      "label": "live sound"
+    },
+    {
+      "from": "host.operations.commands",
+      "to": "host.connectivity.gateway",
+      "kind": "call",
+      "label": "starts the gateway"
+    },
+    {
+      "from": "host.operations.commands",
+      "to": "host.sources.archive",
+      "kind": "call",
+      "label": "starts the archive"
+    },
+    {
+      "from": "host.operations.commands",
+      "to": "host.agents.work",
+      "kind": "call",
+      "label": "starts the agent service"
+    },
+    {
+      "from": "desktop.supervisor",
+      "to": "host.operations.updates",
+      "kind": "call",
+      "label": "data to convert before start"
+    },
+    {
+      "from": "host.operations.updates",
+      "to": "desktop.recovery",
+      "kind": "data",
+      "label": "conversion progress"
+    },
+    {
+      "from": "desktop.window",
+      "to": "host.operations.commands",
+      "kind": "call",
+      "label": "setup and status commands"
+    },
+    {
+      "from": "host.sources.activity",
+      "to": "host.sources.archive",
+      "kind": "data",
+      "label": "screen time to copy"
+    },
+    {
+      "from": "voice.api",
+      "to": "voice.intake",
+      "kind": "call",
+      "label": "uploaded sound"
+    },
+    {
+      "from": "voice.intake",
+      "to": "voice.transcription",
+      "kind": "data",
+      "label": "blocks to transcribe"
+    },
+    {
+      "from": "voice.transcription",
+      "to": "voice.speakers",
+      "kind": "data",
+      "label": "words with their timing"
+    },
+    {
+      "from": "voice.speakers",
+      "to": "voice.storage",
+      "kind": "data",
+      "label": "names of speakers"
+    },
+    {
+      "from": "voice.api",
+      "to": "voice.wake",
+      "kind": "call",
+      "label": "spoken request to check"
+    },
+    {
+      "from": "voice.wake",
+      "to": "voice.transcription",
+      "kind": "call",
+      "label": "request to transcribe"
+    },
+    {
+      "from": "voice.api",
+      "to": "voice.search",
+      "kind": "call",
+      "label": "words to find"
+    },
+    {
+      "from": "voice.api",
+      "to": "voice.push",
+      "kind": "call",
+      "label": "notifications to send"
+    },
+    {
+      "from": "voice.intake",
+      "to": "voice.storage",
+      "kind": "data",
+      "label": "sound and conversations"
+    },
+    {
+      "from": "voice.storage",
+      "to": "voice.search",
+      "kind": "data",
+      "label": "stored words"
+    },
+    {
+      "from": "desktop.window",
+      "to": "desktop.supervisor",
+      "kind": "call",
+      "label": "setup steps and status"
+    },
+    {
+      "from": "desktop.window",
+      "to": "desktop.recovery",
+      "kind": "call",
+      "label": "update to check"
+    },
+    {
+      "from": "development.release",
+      "to": "development.gates",
+      "kind": "call",
+      "label": "checks before publication"
+    },
+    {
+      "from": "development.gates",
+      "to": "development.generators",
+      "kind": "call",
+      "label": "generated files to compare"
+    }
+  ],
+  "flows": [
+    {
+      "id": "message-to-send",
+      "title": "Incoming message to approved send",
+      "description": "How a new message leads to a reply that the owner approves.",
+      "steps": [
+        {
+          "node": "apps/server/src/host/processes/archive.ts",
+          "note": "The archive process copies a new WhatsApp message and signals its arrival."
+        },
+        {
+          "node": "apps/server/src/host/watcher/watch.ts",
+          "note": "The watcher rebuilds today’s units and starts reading the new message."
+        },
+        {
+          "node": "apps/server/src/memory/observer/matter-arrival.ts",
+          "note": "A model checks whether the message opens or changes a matter."
+        },
+        {
+          "node": "apps/server/src/agent-service/wakes/arrival-route.ts",
+          "note": "The agent service finds or assigns an agent, if the settings allow it."
+        },
+        {
+          "node": "apps/server/src/agent-service/wakes/wake-due.ts",
+          "note": "The agent’s turn starts on the embedded T3 server."
+        },
+        {
+          "node": "apps/server/src/agent-service/owner-requests/owner-request-asks.ts",
+          "note": "The agent submits a request that holds the exact draft."
+        },
+        {
+          "node": "apps/server/src/agent-service/owner-requests/gate.ts",
+          "note": "The notification rules decide whether to notify the owner now."
+        },
+        {
+          "node": "apps/server/src/host/owner-requests/answer-result.ts",
+          "note": "The owner taps Send, and the host records that answer once."
+        },
+        {
+          "node": "apps/server/src/memory/owner-requests/draft-send.ts",
+          "note": "The host sends the draft once and stores the outcome. It never retries automatically."
+        }
+      ]
+    },
+    {
+      "id": "recording-to-memory",
+      "title": "Pendant recording to memory",
+      "description": "How recorded speech becomes a cited fact.",
+      "steps": [
+        {
+          "node": "apps/ios/Kit/Sources/Capture/DrainCoordinator+Drain.swift",
+          "note": "The iPhone stores each page of sound before the pendant erases it."
+        },
+        {
+          "node": "apps/ios/Kit/Sources/Upload/Uploader.swift",
+          "note": "The iPhone uploads the parts that contain speech."
+        },
+        {
+          "node": "apps/voice-server/src/cut/cutter.ts",
+          "note": "The voice server joins the sound into blocks."
+        },
+        {
+          "node": "apps/voice-server/src/transcribe/jobs.ts",
+          "note": "The local speech service turns each block into words."
+        },
+        {
+          "node": "apps/voice-server/src/speakers/recognize.ts",
+          "note": "The voice server compares the voices with known people."
+        },
+        {
+          "node": "apps/server/src/voice-server/voice-server-feed.ts",
+          "note": "The host receives the new conversation."
+        },
+        {
+          "node": "apps/server/src/memory/units/unit-writer.ts",
+          "note": "The conversation is saved in that day’s units."
+        },
+        {
+          "node": "apps/server/src/memory/episodes/episodes.ts",
+          "note": "A model groups the day’s units into episodes."
+        },
+        {
+          "node": "apps/server/src/memory/observations/extract.ts",
+          "note": "A model extracts facts, and code checks every quote."
+        }
+      ]
+    },
+    {
+      "id": "question-to-answer",
+      "title": "Question to answer",
+      "description": "How a question typed on the iPhone gets its answer.",
+      "steps": [
+        {
+          "node": "apps/ios/Kit/Sources/LifeThreadState/Thread/LifeThread.swift",
+          "note": "The iPhone shows the question and sends it with the current screen."
+        },
+        {
+          "node": "apps/ios/Kit/Sources/LifeTransport/LifeAPI.swift",
+          "note": "The question travels as a call to the tool “ask_life”."
+        },
+        {
+          "node": "apps/server/src/host/http/tools/agent-tools.ts",
+          "note": "The gateway passes the question to the agent service."
+        },
+        {
+          "node": "apps/server/src/agent-service/main-session/main-session.ts",
+          "note": "The Ask Life session starts a turn, or adds the words to the current one."
+        },
+        {
+          "node": "apps/server/src/agent-service/registered-agent-tools/agent-tool-server.ts",
+          "note": "The model uses memory tools to find what it needs."
+        },
+        {
+          "node": "apps/server/src/memory/search/search.ts",
+          "note": "Memory search returns facts with references to their sources."
+        },
+        {
+          "node": "apps/server/src/agent-service/main-session/main-turn-end.ts",
+          "note": "The answer is checked, saved and returned to the phone."
+        }
+      ]
+    }
+  ],
+  "tour": [
+    {
+      "node": "phone",
+      "title": "Phone apps",
+      "note": "The owner asks Life, answers its requests, reads chats and records conversations here."
+    },
+    {
+      "node": "host",
+      "title": "Host",
+      "note": "The main program. Almost everything Life does happens here, on the owner’s own computer."
+    },
+    {
+      "node": "host.memory",
+      "title": "Memory",
+      "note": "Inside the host. It turns messages and recordings into facts that each cite their source."
+    },
+    {
+      "node": "host.agents",
+      "title": "Agents",
+      "note": "Inside the host. Agents prepare work, and a separate check refuses the tool calls it recognizes as sending."
+    },
+    {
+      "node": "voice",
+      "title": "Voice server",
+      "note": "Stores recordings, turns speech into words and recognizes speakers. It runs separately to protect the original recordings."
+    },
+    {
+      "node": "desktop",
+      "title": "Desktop apps",
+      "note": "Install the host, start it and keep it updated."
+    }
+  ]
+}

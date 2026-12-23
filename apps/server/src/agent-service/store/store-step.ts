@@ -6,10 +6,13 @@ import {
   STORE_VERSION,
   storeVersionOf,
 } from "../../agent-service-reads/agent-service-shape";
-import { RETIRED_RUNTIME_INSTANCES } from "../../agent-service-reads/retired-runtimes";
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import {
+  PI_FLASH,
+  RETIRED_RUNTIME_INSTANCES,
+} from "../../core/model-selection";
 import { AGENT_SERVICE_STORE, LIFE_STATE_DIR } from "../../core/paths";
 import { isAppState, isPathInAppState } from "../../core/platform";
 import { backUpDb, openReadOnly, openWritable } from "../../core/sqlite";
@@ -79,6 +82,18 @@ const RUNTIME_COLUMNS = [
   ["turn", "runtime"],
   ["move", "to_runtime"],
   ["move", "from_runtime"],
+] as const;
+
+/**
+ * A stored `model` T3 offers no more, beside its instance `runtime`: OpenRouter's others (until v0.14), and `flash`, pi's
+ * one model by the name v0.10 gave it. An agent left on one waits for him to pick another.
+ */
+const isRetiredModel = (runtime: string, model: string) =>
+  `((${model} like 'openrouter/%' and ${model} != '${PI_FLASH}') or (${runtime} = 'pi' and ${model} = 'flash'))`;
+
+const MODEL_COLUMNS = [
+  ["agent", "runtime", "model"],
+  ["move", "from_runtime", "from_model"],
 ] as const;
 
 /** Post-v8 live store steps; pre-v8 conversion stays explicit and offline. */
@@ -228,7 +243,7 @@ export const STORE_STEPS: readonly StoreStep[] = [
     // Each stored runtime name becomes its T3 instance id; an effort becomes that instance's option; an agent the
     // fallback moved to pi goes back to its own runtime, model and effort (its pi session ended; one with an open turn
     // stays, his to move) and the fallback's table goes; the roles' last-seen settings are forgotten, so their next look
-    // only records. Delete once run on his installations, with `retired-runtimes.ts`.
+    // only records.
     change: (db) => {
       if (hasTable(db, "runtime_fallback")) {
         const home = `select agent_id from runtime_fallback f join agent a on a.id = f.agent_id
@@ -360,6 +375,27 @@ export const STORE_STEPS: readonly StoreStep[] = [
     id: "thread-entry-kind",
     isBefore: (db) =>
       hasTable(db, "thread_entry") && !hasColumn(db, "thread_entry", "kind"),
+  },
+  {
+    // As the settings converter does (`convertFlash`): OpenRouter runs DeepSeek Flash alone. Past turns keep the model
+    // they ran on.
+    change: (db) => {
+      for (const [table, runtime, model] of MODEL_COLUMNS) {
+        db.run(
+          `update ${table} set ${model} = '${PI_FLASH}' where ${isRetiredModel(runtime, model)}`
+        );
+      }
+    },
+    id: "retired-openrouter-models",
+    isBefore: (db) =>
+      MODEL_COLUMNS.some(
+        ([table, runtime, model]) =>
+          db
+            .query(
+              `select 1 from ${table} where ${isRetiredModel(runtime, model)} limit 1`
+            )
+            .get() !== null
+      ),
   },
 ];
 

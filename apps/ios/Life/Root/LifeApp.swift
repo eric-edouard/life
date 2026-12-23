@@ -460,7 +460,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         guard let client = sync.client else { return .held }
         do {
             let heard = try await client.heyLifeWords(ogg, from: from, to: to, isContinuation: isContinuation)
-            return .words(heard.text, timed: heard.words.map { .init(text: $0.text, start: $0.start, end: $0.end) })
+            let timed = heard.words ?? []
+            return .words(heard.text, timed: timed.map { .init(text: $0.text, start: $0.start, end: $0.end) })
         } catch ServerClient.ClientError.server(status: 503, "held"?, _) {
             return .held
         } catch ServerClient.ClientError.server(status: 503, _?, _) {

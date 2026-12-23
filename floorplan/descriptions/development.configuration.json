@@ -1,0 +1,128 @@
+{
+  "files": {
+    ".claude/skills/liquid-glass-motion/scripts/analyze_trace.py": {
+      "name": "Motion trace analysis script",
+      "description": "Turns an Instruments trace file into JSON and markdown reports for the glass motion skill."
+    },
+    ".claude/skills/liquid-glass-motion/scripts/instruments_parser/__init__.py": {
+      "name": "Motion trace parser package",
+      "description": "Marks the folder of Instruments trace parsers in the glass motion skill."
+    },
+    ".claude/skills/liquid-glass-motion/scripts/instruments_parser/causes.py": {
+      "name": "Motion update cause parser",
+      "description": "Ranks what triggered SwiftUI view updates from the trace's cause graph, in the glass motion skill."
+    },
+    ".claude/skills/liquid-glass-motion/scripts/instruments_parser/correlate.py": {
+      "name": "Motion hang correlation",
+      "description": "Matches each hang and worst hitch with the CPU samples and view updates in its time window, in the glass motion skill."
+    },
+    ".claude/skills/liquid-glass-motion/scripts/instruments_parser/events.py": {
+      "name": "Motion log and signpost finder",
+      "description": "Lists log messages and signpost intervals to choose a time window to analyze, in the glass motion skill."
+    },
+    ".claude/skills/liquid-glass-motion/scripts/instruments_parser/hangs.py": {
+      "name": "Motion hang parser",
+      "description": "Extracts main thread hangs from an exported trace, in the glass motion skill."
+    },
+    ".claude/skills/liquid-glass-motion/scripts/instruments_parser/hitches.py": {
+      "name": "Motion hitch parser",
+      "description": "Extracts animation hitches from an exported trace, in the glass motion skill."
+    },
+    ".claude/skills/liquid-glass-motion/scripts/instruments_parser/summary.py": {
+      "name": "Motion trace markdown report",
+      "description": "Renders the combined trace findings as a markdown summary, in the glass motion skill."
+    },
+    ".claude/skills/liquid-glass-motion/scripts/instruments_parser/swiftui.py": {
+      "name": "Motion view update parser",
+      "description": "Extracts SwiftUI view update timings from a trace recorded with Xcode 26 or later, in the glass motion skill."
+    },
+    ".claude/skills/liquid-glass-motion/scripts/instruments_parser/time_profiler.py": {
+      "name": "Motion CPU sample parser",
+      "description": "Aggregates Time Profiler CPU samples from an exported trace, in the glass motion skill."
+    },
+    ".claude/skills/liquid-glass-motion/scripts/instruments_parser/xctrace.py": {
+      "name": "Motion xctrace wrapper",
+      "description": "Calls Apple's trace command line tool to list and export a recording's tables, in the glass motion skill."
+    },
+    ".claude/skills/liquid-glass-motion/scripts/instruments_parser/xml_utils.py": {
+      "name": "Motion trace XML reader",
+      "description": "Streams rows from the large XML that trace exports produce, in the glass motion skill."
+    },
+    ".claude/skills/liquid-glass-motion/scripts/record_trace.py": {
+      "name": "Motion trace recording script",
+      "description": "Records an Instruments trace from an app or device, for the glass motion skill."
+    },
+    ".claude/skills/swiftui-expert-skill/scripts/analyze_trace.py": {
+      "name": "SwiftUI trace analysis script",
+      "description": "Turns an Instruments trace file into JSON and markdown reports for the SwiftUI expert skill."
+    },
+    ".claude/skills/swiftui-expert-skill/scripts/instruments_parser/__init__.py": {
+      "name": "SwiftUI trace parser package",
+      "description": "Marks the folder of Instruments trace parsers in the SwiftUI expert skill."
+    },
+    ".claude/skills/swiftui-expert-skill/scripts/instruments_parser/causes.py": {
+      "name": "SwiftUI update cause parser",
+      "description": "Ranks what triggered SwiftUI view updates from the trace's cause graph, in the SwiftUI expert skill."
+    },
+    ".claude/skills/swiftui-expert-skill/scripts/instruments_parser/correlate.py": {
+      "name": "SwiftUI hang correlation",
+      "description": "Matches each hang and worst hitch with the CPU samples and view updates in its time window, in the SwiftUI expert skill."
+    },
+    ".claude/skills/swiftui-expert-skill/scripts/instruments_parser/events.py": {
+      "name": "SwiftUI log and signpost finder",
+      "description": "Lists log messages and signpost intervals to choose a time window to analyze, in the SwiftUI expert skill."
+    },
+    ".claude/skills/swiftui-expert-skill/scripts/instruments_parser/hangs.py": {
+      "name": "SwiftUI hang parser",
+      "description": "Extracts main thread hangs from an exported trace, in the SwiftUI expert skill."
+    },
+    ".claude/skills/swiftui-expert-skill/scripts/instruments_parser/hitches.py": {
+      "name": "SwiftUI hitch parser",
+      "description": "Extracts animation hitches from an exported trace, in the SwiftUI expert skill."
+    },
+    ".claude/skills/swiftui-expert-skill/scripts/instruments_parser/summary.py": {
+      "name": "SwiftUI trace markdown report",
+      "description": "Renders the combined trace findings as a markdown summary, in the SwiftUI expert skill."
+    },
+    ".claude/skills/swiftui-expert-skill/scripts/instruments_parser/swiftui.py": {
+      "name": "SwiftUI view update parser",
+      "description": "Extracts SwiftUI view update timings from a trace recorded with Xcode 26 or later, in the SwiftUI expert skill."
+    },
+    ".claude/skills/swiftui-expert-skill/scripts/instruments_parser/time_profiler.py": {
+      "name": "SwiftUI CPU sample parser",
+      "description": "Aggregates Time Profiler CPU samples from an exported trace, in the SwiftUI expert skill."
+    },
+    ".claude/skills/swiftui-expert-skill/scripts/instruments_parser/xctrace.py": {
+      "name": "SwiftUI xctrace wrapper",
+      "description": "Calls Apple's trace command line tool to list and export a recording's tables, in the SwiftUI expert skill."
+    },
+    ".claude/skills/swiftui-expert-skill/scripts/instruments_parser/xml_utils.py": {
+      "name": "SwiftUI trace XML reader",
+      "description": "Streams rows from the large XML that trace exports produce, in the SwiftUI expert skill."
+    },
+    ".claude/skills/swiftui-expert-skill/scripts/record_trace.py": {
+      "name": "SwiftUI trace recording script",
+      "description": "Records an Instruments trace from an app or device, for the SwiftUI expert skill."
+    },
+    "apps/ios/Kit/Package.swift": {
+      "name": "iPhone app package manifest",
+      "description": "Declares the modules and dependencies of the iPhone app's Swift package."
+    },
+    "apps/ios/LifeWire/Package.swift": {
+      "name": "Shared wire package manifest",
+      "description": "Declares the Swift package of data shapes shared by Apple apps."
+    },
+    "apps/mac/Package.swift": {
+      "name": "Mac app package manifest",
+      "description": "Declares the Mac app's programs, libraries and dependencies."
+    },
+    "oxfmt.config.ts": {
+      "name": "Code formatting settings",
+      "description": "Sets the formatting rules and the folders the formatter skips."
+    },
+    "oxlint.config.ts": {
+      "name": "Lint settings",
+      "description": "Sets which lint rules apply to which paths, including Life's own rules."
+    }
+  }
+}

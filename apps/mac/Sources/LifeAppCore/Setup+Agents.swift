@@ -257,7 +257,7 @@ extension AgentAccount {
         return limit.kind == "session" ? "session" : "usage"
     }
 
-    private static func parseISO8601(_ value: String) -> Date? {
+    static func parseISO8601(_ value: String) -> Date? {
         let withFractional = ISO8601DateFormatter()
         withFractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         if let date = withFractional.date(from: value) { return date }

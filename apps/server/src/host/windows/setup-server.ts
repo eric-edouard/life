@@ -18,6 +18,8 @@ import deepseekMark from "../../../../../assets/marks/providers/deepseek.svg" wi
 import openaiMark from "../../../../../assets/marks/providers/openai.svg" with { type: "file" };
 import { MIN, SECOND } from "../../core/clock";
 import { ENGINE_CHOICES } from "../../core/engine";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { isObject, settings } from "../../core/settings";
 import {
   connectorOrigin,
@@ -47,6 +49,7 @@ import setupHtml from "./setup/index.html" with { type: "file" };
 import setupActionsJs from "./setup/setup-actions.js" with { type: "file" };
 import setupAddressJs from "./setup/setup-address.js" with { type: "file" };
 import setupAgentsJs from "./setup/setup-agents.js" with { type: "file" };
+import setupComputerScreenJs from "./setup/setup-computer-screen.js" with { type: "file" };
 import setupHandlersJs from "./setup/setup-handlers.js" with { type: "file" };
 import setupRunJs from "./setup/setup-run.js" with { type: "file" };
 import setupStateJs from "./setup/setup-state.js" with { type: "file" };
@@ -119,6 +122,10 @@ const STATIC: Record<string, { file: string; type: string }> = {
     file: setupAddressJs,
     type: "text/javascript; charset=utf-8",
   },
+  "/setup-computer-screen.js": {
+    file: setupComputerScreenJs,
+    type: "text/javascript; charset=utf-8",
+  },
   "/setup-handlers.js": {
     file: setupHandlersJs,
     type: "text/javascript; charset=utf-8",
@@ -166,8 +173,8 @@ const runSetupBody = z.object({
 interface SetupServer {
   /** Closes the server: the supervisor quitting. */
   close: () => void;
-  /** The supervisor looked again: voice recognition is installed when his choice needs it (`speech-installation.ts`). */
-  keepRecognition: () => void;
+  /** The supervisor looked again: speech is installed or checked when his choice needs it (`speech-installation.ts`). */
+  keepSpeech: () => void;
   /** Setup's page, its key in the fragment, and at `step` when the page should start on one. */
   open: (step?: string) => Promise<boolean>;
   /** The page's own address, with the key: what a second start of the supervisor opens. */
@@ -195,6 +202,8 @@ const WHOLE_COMMANDS = new Set([
   "backup folders",
   "backup key-saved",
   "backup unsaved-key",
+  "computer-screen ask microphone",
+  "computer-screen status",
   "pair --link",
   "sign-in codex",
   "sign-in codex install",
@@ -396,6 +405,8 @@ const READ_ONLY_COMMANDS = new Set([
   "backup folders",
   "backup unsaved-key",
   "computer",
+  "computer-screen ask microphone",
+  "computer-screen status",
   "pair --link",
   "sign-in codex models",
   "voice status",
@@ -608,7 +619,11 @@ export function serveSetup(
   overviewHost?: OverviewPageHost
 ): SetupServer {
   const key = keyRefusal();
-  const speech = speechInstallation(run, reporter, onMutate);
+  const speech = speechInstallation(run, reporter, onMutate, () => {
+    openAt("langs").catch((error: unknown) => {
+      log("run.error", { ...errorOf(error), step: "open_page" });
+    });
+  });
   const turns = createTurns();
   // The port the system chose, known once the listener has it: every request comes after that.
   let port = 0;
@@ -732,14 +747,15 @@ export function serveSetup(
   });
   port = server.port ?? 0;
   const url = `http://127.0.0.1:${port}/#${localKey()}`;
+  const openAt = (step?: string) => openInBrowser(setupPageUrlOf(url, step));
   return {
     close: () => {
       speech.cancel();
       overview.close();
       return server.stop(true);
     },
-    keepRecognition: () => speech.keepRecognition(),
-    open: (step) => openInBrowser(setupPageUrlOf(url, step)),
+    keepSpeech: () => speech.keepSpeech(),
+    open: openAt,
     url,
   };
 }

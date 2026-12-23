@@ -248,7 +248,7 @@ export function nearestGroups(
 }
 
 /**
- * Nearest ids per section for pre-normalized unit vectors (e.g. `vectors.sqlite` `VECTOR_FORMAT = 2`):
+ * Nearest ids per section for pre-normalized unit vectors (e.g. `vectors.sqlite` `VECTOR_FORMAT`):
  * normalizes `query` once and scores via dot product, skipping per-vector norms and `Math.sqrt`.
  */
 export function nearestGroupsUnit(
