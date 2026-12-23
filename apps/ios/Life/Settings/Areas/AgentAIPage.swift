@@ -84,7 +84,9 @@ struct AgentAIPage: View {
                 spoken: "Your questions go to \(name). Data kept: \(terms.dataKept). Price: \(terms.price)."
             ) {
                 HandedToAIPicture(
-                    words: ["“When is my train?”", "“Find a dentist”"], name: name,
+                    words: ["“When is my train?”", "“Find a dentist”"],
+                    product: view.aiOverview?.product(ofAccount: shown, named: name) ?? KnownProduct(appName: name),
+                    name: name,
                     facts: [("Data kept", terms.dataKept), ("Price", terms.price)])
             }
         }

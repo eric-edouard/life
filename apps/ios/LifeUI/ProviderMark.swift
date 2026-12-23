@@ -1,9 +1,10 @@
+import LifeWire
 import SwiftUI
 
 /// What runs an agent's turn, as T3 draws it (`ProviderIcon` in T3's app): its provider's mark by T3's driver kind,
-/// `claudeAgent` Claude's, `codex` OpenAI's, `antigravity` Antigravity's (Gemini); any other a sparkle in `muted`.
-/// Claude's and OpenAI's in cream (`fg`), or `muted` inside a quiet line (`isQuiet`); Antigravity's in its own colours,
-/// as T3 shows it. Its marks are in `Shared/ProviderMarks.xcassets`, in the app and in its widgets.
+/// found by `KnownProduct`; one this app doesn't know a sparkle in `muted`. In cream (`fg`), or `muted` inside a quiet
+/// line (`isQuiet`); Antigravity's in its own colours, as T3 shows it. Its marks are in `Shared/ProviderMarks.xcassets`,
+/// in the app and in its widgets.
 public struct ProviderMark: View {
     let driver: String?
     let size: CGFloat
@@ -17,10 +18,12 @@ public struct ProviderMark: View {
 
     public var body: some View {
         Group {
-            switch driver {
-            case "claudeAgent": Image("claude.mark").resizable().scaledToFit().foregroundStyle(ink)
-            case "codex": Image("openai.mark").resizable().scaledToFit().foregroundStyle(ink)
-            case "antigravity": Image("provider.antigravity").resizable().scaledToFit()
+            switch KnownProduct(id: driver) {
+            case .antigravity: Image("provider.antigravity").resizable().scaledToFit()
+            // Only the marks in `Shared/ProviderMarks.xcassets`: the widgets hold no other.
+            case .claude, .chatgpt, .cursor, .openCode, .pi, .kiro, .grok:
+                Image(KnownProduct(id: driver)?.asset ?? "").renderingMode(.template).resizable().scaledToFit()
+                    .foregroundStyle(ink)
             default: Glyph(.sparkle, size: size).foregroundStyle(Palette.muted)
             }
         }

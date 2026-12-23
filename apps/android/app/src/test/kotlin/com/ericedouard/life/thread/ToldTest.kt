@@ -1,8 +1,8 @@
 package com.ericedouard.life.thread
 
+import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
-import com.ericedouard.life.connector.RequestForOwner
 import com.ericedouard.life.connector.ThreadItem
 import com.ericedouard.life.connector.ThreadPage
 import com.ericedouard.life.connector.parseThread
@@ -15,7 +15,7 @@ import org.junit.Test
 private fun entry(id: Int, answer: String? = null, error: String? = null, words: String? = "words $id", follows: Int? = null) =
     ThreadItem.Entry(id, "2026-01-01T00:00:00Z", words, answer, error, follows)
 
-private val card = ThreadItem.OwnerRequest("dec_a", "2026-01-01T00:00:00Z", "needs_you", card = RequestForOwner(title = "Card"))
+private val card = ThreadItem.OwnerRequest(RequestThreadItem("dec_a", state = RequestThreadItem.State.NEEDS_YOU))
 
 private fun page(vararg items: ThreadItem) = ThreadPage(items.toList(), null)
 

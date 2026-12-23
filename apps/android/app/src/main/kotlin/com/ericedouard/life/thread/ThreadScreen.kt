@@ -57,7 +57,7 @@ fun ThreadScreen(model: ThreadModel, isPaired: Boolean, openPairing: () -> Unit,
             items(items.reversed(), key = { it.key }) { item ->
                 when (item) {
                     is ThreadItem.Entry -> Entry(item)
-                    is ThreadItem.OwnerRequest -> RequestCard(item, model.answering[item.ref]) { model.answer(item.ref, item.card?.cardVersion, it) }
+                    is ThreadItem.OwnerRequest -> RequestCard(item.item, model.answers)
                 }
             }
             model.page?.opening?.let { opening ->
@@ -81,7 +81,7 @@ fun ThreadScreen(model: ThreadModel, isPaired: Boolean, openPairing: () -> Unit,
 private val ThreadItem.key: String
     get() = when (this) {
         is ThreadItem.Entry -> "entry-$id"
-        is ThreadItem.OwnerRequest -> "ask-$ref"
+        is ThreadItem.OwnerRequest -> "ask-${item.ref}"
     }
 
 /** His words in a quiet bubble on the right; Life's answer plain on the left. */

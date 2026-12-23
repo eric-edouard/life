@@ -26,19 +26,7 @@ struct SavedLoginsPage: View {
             }
             .padding(.vertical, Metrics.Spacing.s)
             if let shown {
-                ForEach(shown) { login in
-                    HStack(spacing: Metrics.Spacing.m) {
-                        VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
-                            Text(login.origin.text).font(.rowTitle).foregroundStyle(Palette.fg)
-                            Text(login.account).font(.line).foregroundStyle(Palette.muted)
-                        }
-                        .privacySensitive()
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        GlassKey(title: "Delete") { confirmDelete(login) }
-                            .accessibilityLabel("Delete the login for \(login.origin.text)")
-                    }
-                    .frame(minHeight: Metrics.Settings.row)
-                }
+                ForEach(shown, content: row)
             } else if count > 0 {
                 Button("Show logins", action: show).buttonStyle(.pill(.filled))
             }
@@ -46,6 +34,22 @@ struct SavedLoginsPage: View {
             OnePasswordPart()
         }
         .onDisappear { shown = nil }
+    }
+
+    private func row(_ login: SavedLogin) -> some View {
+        HStack(spacing: Metrics.Spacing.m) {
+            ProductTile(product: KnownProduct(host: login.origin.host), name: login.origin.text)
+                .privacySensitive()
+            VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
+                Text(login.origin.text).font(.rowTitle).foregroundStyle(Palette.fg)
+                Text(login.account).font(.line).foregroundStyle(Palette.muted)
+            }
+            .privacySensitive()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            GlassKey(title: "Delete") { confirmDelete(login) }
+                .accessibilityLabel("Delete the login for \(login.origin.text)")
+        }
+        .frame(minHeight: Metrics.Settings.row)
     }
 
     private func show() {
@@ -94,6 +98,7 @@ private struct OnePasswordPart: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             HStack(spacing: Metrics.Spacing.m) {
+                ProductTile(product: .onePassword, name: "1Password", isOn: status?.connected == true)
                 SettingsRowWords(
                     title: status.map { $0.connected ? "Connected" : "Not connected" } ?? "Unknown",
                     detail: headerDetail, isFlagged: false

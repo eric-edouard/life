@@ -1,10 +1,20 @@
 package com.ericedouard.life
 
 import androidx.compose.runtime.snapshots.Snapshot
+import com.ericedouard.life.answers.Answers
+import com.ericedouard.life.answers.CallError
+import com.ericedouard.life.answers.HostUnlock
+import com.ericedouard.life.answers.MemoryRecords
+import com.ericedouard.life.answers.answer
+import com.ericedouard.life.answers.card
+import com.ericedouard.life.answers.failed
+import com.ericedouard.life.answers.sendOutcome
+import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
+import com.ericedouard.life.connector.answerRequestForOwner
 import com.ericedouard.life.thread.ThreadModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -17,6 +27,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -31,6 +42,20 @@ class ThreadModelTest {
     private val store = FakeLife.Memory(life.pair())
     private val client = MCPClient(store)
     private val api = { store.held?.let { LifeAPI(client, it.pairingId) } }
+    private val records = MemoryRecords()
+
+    /** Life's client and the phone's records as they stay when the app starts again. */
+    private fun answers(scope: CoroutineScope) = Answers(
+        { request, key, pairingId, onProgress -> LifeAPI(client, pairingId).answerRequestForOwner(request, key, onProgress) },
+        records, { store.held?.pairingId }, scope, check = { false }, unlock = { HostUnlock.Outcome.Cancelled }, pause = {},
+    )
+    private fun model(scope: CoroutineScope) = ThreadModel(api, answers(scope), scope)
+
+    /** His tap on Send, on a card drawn at `version`. */
+    private suspend fun Answers.send(version: String = "0000000000000001") {
+        val card = card("""[{"id":"send","label":"Send","outgoing":true}]""", ref = "dec_000000000001", version = version)
+        answer(card.answer(card.options.single())!!, card, DRAWN_DRAFT_FIELDS)!!.join()
+    }
     private fun fixture(name: String) = File("../../../fixtures/wire/life/$name").readText()
 
     @After fun stop() = life.close()
@@ -41,21 +66,22 @@ class ThreadModelTest {
 
     @Test fun aRetryAfterTheScreenWasMadeAgainIsTheSameTap() {
         life.mcp = { exchange, _ -> exchange.answer(502) }
-        runBlocking { ThreadModel(api, store, this).answer("dec_000000000001", "0000000000000001", "send") }
+        runBlocking { answers(this).send() }
         // The activity is made again (a rotation, a restart): a new model, the keys kept where they were.
         life.mcp = null
         life.answer = { tool -> fixture(if (tool == "answer_request_for_owner") "answer_request_for_owner_sent.json" else "read_life_conversation.json") }
-        runBlocking { ThreadModel(api, store, this).answer("dec_000000000001", "0000000000000001", "send") }
+        runBlocking { answers(this).send() }
         val (first, retry) = answerKeys()
         assertEquals(first, retry)
         // Answered: the key goes, and his next tap is a new one.
-        assertTrue(store.keys.isEmpty())
+        runBlocking { answers(this).send() }
+        assertNotEquals(first, answerKeys().last())
     }
 
     /** Life refuses an answer that does not name the card it was on: what he saw, never a newer read. */
     @Test fun anAnswerNamesTheVersionOfTheCardHeSaw() {
         life.answer = { tool -> fixture(if (tool == "answer_request_for_owner") "answer_request_for_owner_sent.json" else "read_life_conversation_draft.json") }
-        runBlocking { ThreadModel(api, store, this).answer("dec_000000000001", "seen-by-him", "send") }
+        runBlocking { answers(this).send("seen-by-him") }
         val body = life.bodies.single { "\"answer_request_for_owner\"" in it }
         val arguments = Json.parseToJsonElement(body).jsonObject["params"]!!.jsonObject["arguments"]
         assertEquals(
@@ -67,19 +93,19 @@ class ThreadModelTest {
     /** Life may have run a call that got no answer: only a call that never left reads as not reached. */
     @Test fun aCallThatWentAndGotNoAnswerMayHaveGone() {
         life.mcp = { exchange, _ -> exchange.close() }
-        lateinit var model: ThreadModel
-        runBlocking {
-            model = ThreadModel(api, store, this)
-            model.answer("dec_000000000001", "v1", "send")
-        }
-        val said = (model.answering["dec_000000000001"] as ThreadModel.Answering.Failed).reason
-        assertTrue(said, said.startsWith("May have gone."))
+        lateinit var answers: Answers
+        runBlocking { answers = answers(this).also { it.send() } }
+        val state = answers.states.value.getValue("dec_000000000001")
+        assertEquals("May have gone.", state.sendOutcome("Kit", "Ask Kit", "whatsapp").word)
+        assertEquals("Not sent.", failed(CallError.Unreachable).sendOutcome("Kit", "Ask Kit", "whatsapp").word)
+        // Each try is the same tap.
+        assertEquals(1, answerKeys().toSet().size)
     }
 
     @Test fun aCardThatChangedIsAnsweredUnderANewKey() {
         life.mcp = { exchange, _ -> exchange.answer(502) }
         for (version in listOf("v1", "v1", "v2")) {
-            runBlocking { ThreadModel(api, store, this).answer("dec_000000000001", version, "send") }
+            runBlocking { answers(this).send(version) }
         }
         val (first, again, changed) = answerKeys()
         assertEquals(first, again)
@@ -89,7 +115,7 @@ class ThreadModelTest {
     @Test fun pairingAgainDropsWhatTheLastPairingHad() {
         lateinit var model: ThreadModel
         runBlocking {
-            model = ThreadModel(api, store, this)
+            model = model(this)
             life.answer = { fixture("read_life_conversation_draft.json") }
             model.refresh()
             assertNotNull(model.page)
@@ -99,11 +125,15 @@ class ThreadModelTest {
                 if (tool == "answer_request_for_owner") store.save(new)
                 fixture(if (tool == "answer_request_for_owner") "answer_request_for_owner_not_sent.json" else "read_life_conversation_draft.json")
             }
-            model.answer("dec_000000000001", "0000000000000001", "send")
+            model.answers.send()
         }
         // Nothing of the old pairing shows under the new one: not its failure, not its thread.
-        assertTrue(model.answering.isEmpty())
+        assertTrue(model.answers.states.value.isEmpty())
+        // The read every ended answer asks for (`ThreadRoute`) fails: the old thread is gone all the same.
+        life.mcp = { exchange, _ -> exchange.answer(502) }
+        runBlocking { model.refresh() }
         assertNull(model.page)
+        life.mcp = null
         // A read under way when he pairs again is dropped too.
         val newer = life.pair()
         life.answer = { tool ->
@@ -117,7 +147,7 @@ class ThreadModelTest {
     @Test fun openingDecodesGreetingAndOptionalSubtitle() {
         lateinit var model: ThreadModel
         runBlocking {
-            model = ThreadModel(api, store, this)
+            model = model(this)
             life.answer = { fixture("read_life_conversation.json") }
             model.refresh()
         }
@@ -160,7 +190,7 @@ class ThreadModelTest {
                 }
             }
             runBlocking {
-                val model = withContext(mainDispatcher) { ThreadModel(api, store, CoroutineScope(mainDispatcher)) }
+                val model = withContext(mainDispatcher) { model(CoroutineScope(mainDispatcher)) }
                 withContext(mainDispatcher) { model.ask("Hi") }
                 var line: String? = null
                 repeat(100) {
