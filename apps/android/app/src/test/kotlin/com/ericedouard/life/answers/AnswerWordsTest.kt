@@ -118,15 +118,15 @@ class AnswerWordsTest {
         assertNull(site("http://a.example.com/"))
     }
 
-    /** A check of him is never a notification's tap, never queued, and only a check that passed puts `ownerVerified` on
-     * the wire. */
+    /** A card that checks him has no one-tap answer on its notification, not even "Not me" (the iPhone's has that one): he answers it
+     * on the card. The check is never queued, and only one that passed puts `ownerVerified` on the wire. */
     @Test fun aFaceIdOptionIsNotOneTapAndEncodesOwnerVerified() = runBlocking {
         val card = card(
             """[{"id":"confirm","label":"It's me","verifiesOwner":true},{"id":"decline","label":"Not me","icon":"no"}]""",
             """"recommended":"confirm"""",
         )
         val (confirm, decline) = card.options
-        assertEquals(listOf(false, true), card.options.map { CardNotification.isOneTap(it, card) })
+        assertEquals(listOf(false, false), card.options.map { CardNotification.isOneTap(it, card) })
         assertFalse(CardNotification.actions(card).any { it.id == "option:confirm" })
         assertNull(CardNotification.answer("option:confirm", null, card))
         assertEquals("Confirming needs your computer.", SendTap.outOfReachReason(confirm, card))
