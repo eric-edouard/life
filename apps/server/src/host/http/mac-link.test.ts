@@ -581,7 +581,11 @@ describe("mac-link-rebind (#3250): a closed endpoint is bound again", () => {
     await keepMacLinkBound({
       bind: () => {
         binds += 1;
-        return (outcomes[binds - 1] ?? outcomes[0])();
+        const next = outcomes[binds - 1];
+        if (!next) {
+          throw new Error(`unexpected bind #${binds}`);
+        }
+        return next();
       },
       carry: (_incoming: Caller) => Promise.resolve(),
       isStopped: () => binds === outcomes.length,
