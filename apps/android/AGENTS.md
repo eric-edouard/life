@@ -17,6 +17,9 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 The SDK is found through `ANDROID_HOME`, else `~/Library/Android/sdk`. The gate (`bun run check`) never builds Android: the workflow does,
 on a push to main that touches the app or what it reads (its `paths`).
 
+Pictures of the screens, for a person to look at: `gh workflow run android-pictures.yml --ref <branch>` (GitHub's emulator, never the Mac), artifact `android-pictures`.
+Add one with a `picture(name, screen, shows) { the taps to it }` test in a class of `Pictures` (`app/src/androidTest`, as `ShellPictures`); what Life answers is `MadeUpLife(mapOf(tool to json))`, else its shared fixture.
+
 ## Where things go
 
 One package per feature under `com.ericedouard.life`, so a feature is added as files, not as edits to shared ones:
