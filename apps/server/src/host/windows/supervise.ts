@@ -565,6 +565,38 @@ async function readClicks(
   await onLines(stream, (line) => dispatchTrayLine(line, handlers));
 }
 
+/**
+ * Writes to the tray until it is closed or gone. A tray that died (EPIPE, thrown or rejected) costs its icon, never
+ * Life: `onGone` hears it once, nothing more is written, and opening Life again still reaches this supervisor.
+ */
+export function trayWriterOf(
+  write: (line: string) => unknown,
+  onGone: (error: unknown) => void
+) {
+  let isOpen = true;
+  const lose = (error: unknown) => {
+    if (isOpen) {
+      isOpen = false;
+      onGone(error);
+    }
+  };
+  return {
+    close: () => {
+      isOpen = false;
+    },
+    send: async (line: string) => {
+      if (!isOpen) {
+        return;
+      }
+      try {
+        await write(line);
+      } catch (error) {
+        lose(error);
+      }
+    },
+  };
+}
+
 /** The supervisor itself: `life.exe` with no command, until he quits it from the tray. Windows only. */
 export async function superviseCommand(): Promise<number> {
   if (!WINDOWS) {
@@ -722,7 +754,12 @@ export async function superviseCommand(): Promise<number> {
   // The last menu told: re-told every minute even when the minute failed, as the tray reads three silent minutes as a
   // frozen supervisor. Any current update offer is merged on every write so menu refreshes never clear it.
   let lastMenu: TrayMenu = { broken: false, rows: [] };
-  let trayOpen = true;
+  const trayWriter = trayWriterOf(
+    (line) => tray.stdin.write(line),
+    (error) => {
+      log("run.error", { ...errorOf(error), step: "windows.tray" });
+    }
+  );
   /** The integrations' last read failed or never answered: the menu shows the ones before it. */
   let isMenuUnread = false;
   const recordings = recordingsJobOf({
@@ -736,10 +773,6 @@ export async function superviseCommand(): Promise<number> {
   });
   let readUpdate: () => TrayUpdate | undefined = () => undefined;
   const tell = (menu: TrayMenu) => {
-    // The minute that starts an update can finish after Quit closes the pipe. EPIPE would kill Velopack's wait target.
-    if (!trayOpen) {
-      return;
-    }
     const base: TrayMenu = { broken: menu.broken, rows: menu.rows };
     lastMenu = base;
     const update = readUpdate();
@@ -753,7 +786,7 @@ export async function superviseCommand(): Promise<number> {
       ...(update === undefined ? {} : { update }),
     };
     const { phonePaired, started } = supervisor.latestAnswer();
-    tray.stdin.write(
+    void trayWriter.send(
       `${trayMessageOf(message, diagnostics.summary({ phonePaired, started }))}\n`
     );
   };
@@ -767,7 +800,8 @@ export async function superviseCommand(): Promise<number> {
       clearInterval(timer);
       clearInterval(handoffTimer);
       clearInterval(updateTimer);
-      trayOpen = false;
+      // The minute that starts an update can finish after this: it writes nothing more.
+      trayWriter.close();
       tray.kill();
     },
     release: () => {
