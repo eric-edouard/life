@@ -15,7 +15,7 @@ struct AreaSettingLine: View {
         let view = settings.value
         if let setting = view?.setting(key), isVisibleSetting(setting, view: view) {
             if setting.control == .switch, !setting.isUnavailable {
-                LiveSettingRow(setting: setting, look: .line).standsInPair()
+                LiveSettingRow(setting: setting, look: .line)
             } else {
                 SettingsRowButton(title: setting.label, detail: setting.now, id: AID.settingsRow(key)) {
                     door.openSetting(setting)

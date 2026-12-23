@@ -40,6 +40,7 @@ struct AILimitsRow: View {
         SettingsRowButton(
             title: "Limits", detail: own == 0 ? "\(limits.count) settings" : "\(own) of \(limits.count) set by you"
         ) { door.openSettings(.ai(.limits)) }
+        .padding(.top, Metrics.Spacing.l)
     }
 }
 

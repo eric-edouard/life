@@ -25,7 +25,6 @@ struct SettingsRowButton: View {
         }
         .buttonStyle(SpringPressStyle(pressedScale: 0.98))
         .identified(id)
-        .standsInPair()
     }
 }
 
