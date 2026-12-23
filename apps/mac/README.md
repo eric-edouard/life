@@ -23,7 +23,7 @@ The macOS app (SwiftUI, macOS 14+) that installs and runs Life, in the Dock and 
     files there), and reads its `app` and `computer` answers.
 - `Sources/LifeAppWire`: what the app decodes: `life app` and `life computer`'s answers, the gateway's
   status reads (`Status`, with `LifeWire.Integration` shared with the phone and Mac-only projections) and a network sign-in's
-  request, step and reply. The pure wire package is `apps/ios/LifeWire`, with no external dependencies.
+  request, step and reply; also what a second launch asks the running Life (`SecondLaunchAsk`). The pure wire package is `apps/ios/LifeWire`, with no external dependencies.
   `Tests/LifeAppWireTests` decodes
   the fixtures the server's tests write (`fixtures/wire/life/`), so a shape changed on one side fails the gate.
 - `Sources/LifeAppCore`: the app's rules without its windows (SwiftUI only for `Layout`): `NetworkSignIn.swift` (a

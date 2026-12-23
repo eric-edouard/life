@@ -458,7 +458,7 @@ the tray's Open Life opens: the gateway's answer passed on, drawn by the page, i
 it at login, after an update or a restart. A backup key he hasn't saved comes first: while the window can be seen, one that
 is made sends its tab to setup's Backup page.
 
-The phone's component gallery (Settings → Computer → More → Developer) and named screenshot routes share one registry of made-up samples.
+The phone's component gallery (Settings → Computer → Connection and setup → Developer) and named screenshot routes share one registry of made-up samples.
 The gallery ships its answer-block metadata from the server's catalog and model guide without a runtime server call.
 
 His own apps (the iPhone app first) read Life as a client of the connector, never through a second API: paired like any

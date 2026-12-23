@@ -80,7 +80,7 @@ enum OutsideThread {
     case forward(ForwardPresentation)
     /// Alternative pairing options sheet (iPhone Camera app or paste pairing link).
     case pairOtherOptions
-    /// The component gallery, as its own screen (Settings → Computer → More → Developer).
+    /// The component gallery, as its own screen (Settings → Computer → Connection and setup → Developer).
     case gallery
     /// "Working on": what his agents are doing now, zoomed out of the agents' pill (`AgentWorkPage`).
     case agentWork

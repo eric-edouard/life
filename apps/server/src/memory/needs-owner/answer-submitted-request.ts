@@ -177,6 +177,10 @@ function answerProblemOf(
     (acts.includes("send") &&
       isRevisingOf(d, now) &&
       "he asked to change its draft: the new one comes first.") ||
+    (acts.includes("send") &&
+      d.draft?.replacesMessage !== undefined &&
+      via !== "connector" &&
+      "An edit needs his approval in Life on his phone.") ||
     actProblemOf(acts, via, { canAdd, canEnd, canLook }) ||
     (wordless && `${wordless.id} takes his words: give them as \`note\`.`)
   );

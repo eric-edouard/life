@@ -15,7 +15,7 @@ struct ComputerSetupPage: View {
     static func summary(of steps: [MacStep]) -> String {
         if steps.isEmpty || steps.contains(where: { $0.status == .unknown }) { return "Unknown" }
         let left = steps.count { $0.status != .done }
-        return left == 0 ? "Done" : left == 1 ? "1 step left" : "\(left) steps left"
+        return left == 0 ? "All set" : left == 1 ? "1 step left" : "\(left) steps left"
     }
 
     var body: some View {

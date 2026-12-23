@@ -72,7 +72,7 @@ enum AID {
     /// "Finish at your computer"'s one button: open the window there (again), or Done.
     static let finishAct = "host.finish.act"
 
-    // His computer's screen (`ComputerScreenPage`) and its row on the computer's settings
+    // His computer's screen (`ComputerScreenPage`) and the laptop that opens it on the computer's settings
     static let computerScreenRow = "host.screen.open"
     static let computerScreenTurnOn = "host.screen.turnOn"
     static let computerScreenSurface = "computerScreen.surface"
@@ -80,6 +80,8 @@ enum AID {
     static let computerScreenOpen = "computerScreen.open"
     static let computerScreenKeyboard = "computerScreen.keyboard"
     static let computerScreenDisplays = "computerScreen.displays"
+
+    static let connectionAndSetup = "settings.connectionAndSetup"
 
     // The notices at the top of the thread (`Notices`)
     static let noticeOutOfReach = "notice.outOfReach"

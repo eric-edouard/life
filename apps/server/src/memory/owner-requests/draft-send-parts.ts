@@ -265,6 +265,7 @@ export const sendLimitMs = (
   const parts = bubbleDraftsOf(draft);
   return (
     parts.reduce((ms, part) => ms + path.limitMs(outgoingOf(part)), 0) +
+    (draft.replacesMessage !== undefined ? FRESHEN_MS : 0) +
     (parts.length - 1) * Math.max(BUBBLE_GAP_MS, FRESHEN_MS)
   );
 };

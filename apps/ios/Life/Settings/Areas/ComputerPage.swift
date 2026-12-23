@@ -24,19 +24,16 @@ struct ComputerState: Equatable {
         case .asleep: return "Asleep"
         case .unknown: return "State unknown"
         case .awake:
-            let lock = isLocked.map { $0 ? " and locked" : " and unlocked" } ?? ""
+            let lock = isLocked.map { $0 ? " and locked" : " and open" } ?? ""
             return "Awake\(lock)" + (battery.map { ", \($0)% battery" } ?? "")
         }
     }
-
-    var screen: LaptopPicture.Screen { power != .awake ? .dark : isLocked == true ? .locked : .life }
 }
 
 /// His computer: how it is, waking and sleeping it, then sleep, backup, updates and the rest.
 struct ComputerPage: View {
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
-    @Environment(HostUpdates.self) private var hostUpdates
     @Environment(OutsideThreadDoor.self) private var door
     /// Sleep went from this page and nothing has answered since.
     @State private var isAsleep = false
@@ -52,41 +49,22 @@ struct ComputerPage: View {
     }
 
     var body: some View {
-        let view = settings.value
-        SettingsPageScaffold(title: SettingsArea.computer.title, question: state.words, ask: .computer) {
+        PicturePage(title: SettingsArea.computer.title, subtitle: isLost ? "Not connected" : state.words) {
             ComputerControls(
-                state: state, unlock: .of(view), isOutOfReach: life.isOutOfReach,
+                state: state, unlock: .of(settings.value), isOutOfReach: isLost,
                 tapUnlock: { door.open(.computerUnlock) }
             ) {
                 door.open(.computerSleepNow { isAsleep = true })
             }
-            SettingsRowButton(
-                title: "See my computer", detail: "Its screen, to tap and type from here", id: AID.computerScreenRow
-            ) { door.open(.computerScreen) }
-            .disabled(life.isOutOfReach)
-            AreaSettingLine(key: SettingsMap.screenOnPhone)
-            let sleep = ComputerSleep(view)
-            SettingsRowButton(
-                title: "Computer sleep",
-                detail: sleep.needsSetup ? "Setup not finished" : sleep.choice?.title ?? "Unknown",
-                isFlagged: sleep.needsSetup, id: AID.settingsRow("host.neverSleep")
-            ) { door.openSettings(.computerSleep) }
-            let backup = ComputerBackup(view)
-            SettingsRowButton(
-                title: "Backup", detail: backup.words, isFlagged: backup.needsHim, id: AID.settingsRow("backup")
-            ) { door.open(.computerBackup) }
-            SettingsRowButton(
-                title: "Updates", detail: hostUpdates.trailingSettingsSummary,
-                isFlagged: hostUpdates.needsRecoveryAttention, id: AID.settingsRow("updateChecks")
-            ) { door.open(.computerUpdates) }
-            SettingsRowButton(
-                title: "More", detail: "Connection, setup, open at login",
-                id: AID.settingsMore(SettingsArea.computer.rawValue)
-            ) { door.openSettings(.more(.computer)) }
+        } choices: {
+            ComputerRows()
         }
         .onChange(of: settings[""].loadedAt) { isAsleep = false }
         .task { await life.refreshSettings() }
     }
+
+    /// Asleep by his own tap, it answers nothing either: that is not a lost link.
+    private var isLost: Bool { life.isOutOfReach && !isAsleep }
 
     private var state: ComputerState {
         if isAsleep { return ComputerState(power: .asleep) }
@@ -106,61 +84,48 @@ struct ComputerControls: View {
 
     var body: some View {
         VStack(spacing: Metrics.Spacing.xl) {
-            ComputerStill(state: state)
-            if state.power == .asleep {
-                Text("Wake it at the computer.").font(.line).foregroundStyle(Palette.muted)
-            } else if state.power == .awake {
+            ComputerStill(state: state, isOutOfReach: isOutOfReach)
+            if state.power == .awake {
                 GlassEffectContainer {
-                    HStack(alignment: .top, spacing: Metrics.Spacing.xxl) {
+                    HStack(alignment: .top, spacing: Metrics.Spacing.xl) {
                         UnlockRoundKey(state: unlock, isDisabled: isOutOfReach, act: tapUnlock)
                         RoundKey(title: "Sleep now", isDisabled: isOutOfReach, action: sleep) { Glyph(.moon) }
                             .accessibilityIdentifier("host.sleepNow")
                     }
                 }
-            } else if isOutOfReach {
-                Text("This phone can’t reach your computer.").font(.line).foregroundStyle(Palette.muted)
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.bottom, Metrics.Spacing.l)
         .motion(Motion.standard, value: state)
     }
 }
 
-/// Computer's More, before its switches: the pages with no setting of their own.
-struct ComputerMoreRows: View {
-    let view: SettingsView
-    @Environment(LifeStore.self) private var life
+/// Sleep, backup, updates and the page with the rest.
+struct ComputerRows: View {
+    @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(HostUpdates.self) private var hostUpdates
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
-        let mark = life.link.mark
+        let view = settings.value
+        let sleep = ComputerSleep(view)
         SettingsRowButton(
-            title: "Connection", detail: mark.word, isFlagged: mark.glyph == .flag,
-            id: AID.settingsSection("devicesAndPairing")
-        ) { door.openSettings(.phone(.connection)) }
-        SettingsRowButton(title: "Computer setup", detail: ComputerSetupPage.summary(of: view.macSteps)) {
-            door.openSettings(.computerSetup)
-        }
-        ForEach(SettingsMap.newSections(in: view)) { section in
-            SettingsRowButton(title: section.title, id: AID.settingsSection(section.id)) {
-                door.openSettings(.section(section.id))
-            }
-        }
-    }
-}
-
-/// Computer's More, after its switches: Developer, once he shows it.
-struct ComputerMoreEnd: View {
-    @AppStorage(DeveloperPage.shownKey) private var isDeveloperShown = false
-    @Environment(OutsideThreadDoor.self) private var door
-
-    var body: some View {
-        if isDeveloperShown {
-            SettingsRowButton(title: "Developer", detail: "For building and testing Life") {
-                door.openSettings(.developer)
-            }
-        }
+            title: "Computer sleep",
+            detail: sleep.needsSetup ? "Setup not finished" : sleep.choice?.title ?? "Unknown",
+            isFlagged: sleep.needsSetup, id: AID.settingsRow("host.neverSleep")
+        ) { door.openSettings(.computerSleep) }
+        let backup = ComputerBackup(view)
+        SettingsRowButton(
+            title: "Backup", detail: backup.words, isFlagged: backup.needsHim, id: AID.settingsRow("backup")
+        ) { door.open(.computerBackup) }
+        SettingsRowButton(
+            title: "Updates", detail: hostUpdates.trailingSettingsSummary,
+            isFlagged: hostUpdates.needsRecoveryAttention, id: AID.settingsRow("updateChecks")
+        ) { door.open(.computerUpdates) }
+        SettingsRowButton(
+            title: "Connection and setup", detail: ComputerSetupPage.summary(of: view?.macSteps ?? []),
+            id: AID.connectionAndSetup
+        ) { door.openSettings(.connectionAndSetup) }
     }
 }
 

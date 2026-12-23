@@ -29,7 +29,7 @@ public enum SettingsMap {
         /// On one of Privacy's pages.
         case privacy(PrivacyPart)
         case developer
-        /// On its own section's page, listed in Computer's More: a section this app doesn't know.
+        /// On its own section's page, listed on Connection and setup: a section this app doesn't know.
         case section(String)
 
         public var area: SettingsArea {
@@ -63,7 +63,7 @@ public enum SettingsMap {
         "phone.pendantBatteryWarning", "phone.pendantStorageWarning", "openAppAfterMinutes",
     ]
 
-    /// Whether See my computer may open: the switch under its row.
+    /// Whether See my computer may open.
     public static let screenOnPhone = "host.screenOnPhone"
     /// Unlock from iPhone: turned on and finished in its own sheet, never by its switch alone.
     public static let unlockFromPhone = "host.unlockFromPhone"
@@ -137,7 +137,8 @@ public enum SettingsMap {
         ],
         .computer: [
             Group(
-                title: "", entries: ["voice.listensToCalls", unlockFromPhone, "openAtLogin"].map(Entry.one))
+                title: "",
+                entries: [unlockFromPhone, screenOnPhone, "voice.listensToCalls", "openAtLogin"].map(Entry.one))
         ],
     ]
 
@@ -145,9 +146,8 @@ public enum SettingsMap {
     private static let computerPages: [String: [SettingsPath]] = [
         "host.neverSleep": [.area(.computer), .computerSleep],
         "agentService.keepAwake": [.area(.computer), .computerSleep],
-        "connector": [.area(.computer), .more(.computer), .phone(.connection)],
-        "connector.origin": [.area(.computer), .more(.computer), .phone(.connection)],
-        screenOnPhone: [.area(.computer)],
+        "connector": [.area(.computer), .connectionAndSetup, .phone(.connection)],
+        "connector.origin": [.area(.computer), .connectionAndSetup, .phone(.connection)],
         "backup": [.area(.computer)],
         "updateChecks": [.area(.computer)],
         "agentService.autoUpdateProviders": [.area(.computer)],
@@ -251,7 +251,7 @@ public enum SettingsMap {
         return rest.isEmpty ? named : named + [Group(title: "Other", entries: rest.map { .one($0.key) })]
     }
 
-    /// The sections this app has no area for, each a row of Computer's More.
+    /// The sections this app has no area for, each a row of Connection and setup.
     public static func newSections(in view: SettingsView) -> [SettingsView.Section] {
         view.sections.filter { home(ofSection: $0.id) == .section($0.id) }
     }
@@ -275,7 +275,7 @@ public enum SettingsMap {
 
     /// Whether a setting is changed on its page alone, never in a sheet of its own.
     public static func isInPlace(_ key: String) -> Bool {
-        [interruptionLevel, screenOnPhone].contains(key) || privacyInPlace[key] != nil
+        key == interruptionLevel || privacyInPlace[key] != nil
     }
 
     /// Where a link or a search result opens: the pages under the first screen, and the setting to open over them.
@@ -306,6 +306,7 @@ public enum SettingsMap {
             case .page(let area): return Place(path: [.area(area)])
             case .more(.computer) where raw == unlockFromPhone:
                 return Place(path: [.area(.computer)], setting: raw)
+            case .more(.computer): return Place(path: [.area(.computer), .connectionAndSetup], setting: raw)
             case .more(let area): return Place(path: [.area(area), .more(area)], setting: raw)
             case .privacy(let part):
                 return Place(path: [.area(.privacy), .privacy(part)], setting: isInPlace(raw) ? nil : raw)

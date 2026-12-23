@@ -286,8 +286,9 @@ public enum Metrics {
         public static let mapName: CGFloat = 108
         /// One column of switches.
         public static let switchColumn: CGFloat = 58
-        /// Computer's page: the laptop, its round keys, the sleep sheet's laptop and the day in 24 bars.
-        public static let computer: CGFloat = 240
+        /// Computer's page: the laptop at its widest and the room beside it, its round keys, the sleep sheet's laptop and the day in 24 bars.
+        public static let computer: CGFloat = 400
+        public static let computerSide: CGFloat = 26
         public static let roundKey: CGFloat = 62
         /// A round key's line of what is missing.
         public static let roundKeyNote: CGFloat = 136
@@ -297,6 +298,9 @@ public enum Metrics {
         public static let pendantOnPage: CGFloat = 276
         public static let phoneOnPage: CGFloat = 230
         public static let speech: CGFloat = 420
+        /// Connection and setup: a picture tile, and the narrowest one.
+        public static let setupTile: CGFloat = 178
+        public static let setupTileMin: CGFloat = 130
         /// "Finish at your computer": its laptop, the Life window drawn on it before it is scaled to the laptop's own
         /// size, a step's mark and its column.
         public static let finishLaptop: CGFloat = 276
