@@ -99,6 +99,7 @@ struct AlertsPage: View {
         Task {
             await onboarding.allow(.notifications, pick: 0)
             isAsking = false
+            if onboarding.status(.notifications) == .allowed { await onboarding.life.showFirstNotification() }
         }
     }
 }

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { clock, DAY } from "../../core/clock";
+import { clock, DAY, iso } from "../../core/clock";
 import { writeWhole } from "../../core/files";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -20,11 +20,7 @@ import { OWNER } from "../identity/read-truth";
 import { arrivalsDue } from "../intake/arrival-gate";
 import type { RecentVoice } from "../intake/arrival-intake";
 import { ownerNamesOf, readableVoiceOf } from "../intake/arrival-intake";
-import {
-  instructionsNow,
-  policyHashOf,
-  standingInstructionsFor,
-} from "../matters/instructions";
+import { standingInstructionsFor } from "../matters/instructions";
 import type { MatterBatchItem } from "../matters/matter-candidates";
 import {
   CANDIDATE_LIMIT,
@@ -82,43 +78,27 @@ export function forgetWrittenBeforeStale(
   }
 }
 
-/** A print of his instructions in words in force (`policyHashOf`): an item seen under other words is screened again. */
-export const rulesPrintOf = (lines: ReturnType<typeof instructionsNow>) =>
-  policyHashOf(lines);
-
-function readSeen(
-  path: string,
-  now: Date,
-  print: string
-): { kept: SeenMap; seen: SeenMap } {
-  const kept: SeenMap = {};
+/** The items read, each once: a change to his instructions reads none again (his yes of 23 Dec 2026). */
+function readSeen(path: string, now: Date): SeenMap {
   const seen: SeenMap = {};
   if (!existsSync(path)) {
-    return { kept, seen };
+    return seen;
   }
   try {
     const raw = JSON.parse(readFileSync(path, "utf8")) as unknown;
     if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-      return { kept, seen };
+      return seen;
     }
-    const cutoff = now.getTime() - SEEN_RETENTION_MS;
+    const cutoff = iso(now.getTime() - SEEN_RETENTION_MS);
     for (const [k, v] of Object.entries(raw)) {
-      if (typeof v !== "string") {
-        continue;
-      }
-      const [stamp = "", seenUnder] = v.split(" ");
-      if (Date.parse(stamp) < cutoff) {
-        continue;
-      }
-      kept[k] = v;
-      if (seenUnder === undefined || seenUnder === print) {
+      if (typeof v === "string" && v >= cutoff) {
         seen[k] = v;
       }
     }
   } catch {
     // Unreadable file: nothing seen.
   }
-  return { kept, seen };
+  return seen;
 }
 
 interface AppointmentCandidate {
@@ -526,8 +506,6 @@ export async function runMatterArrival(
     now?: Date;
     observerAsk?: ObserverAsk;
     online?: typeof isModelProviderReachable;
-    /** Leaves out what was read under earlier instructions: the night's, which the re-read never holds up. */
-    onlyNew?: boolean;
     readers?: ObserverReaders;
     seenPath?: string;
     spoken?: (
@@ -544,9 +522,7 @@ export async function runMatterArrival(
   }
   const file = opts.file ?? MATTER_LOG;
   const seenPath = opts.seenPath ?? DEFAULT_SEEN_PATH;
-  const print = rulesPrintOf(instructionsNow(now));
-  const { kept, seen: seenUnderThese } = readSeen(seenPath, now, print);
-  const seen = opts.onlyNew === true ? kept : seenUnderThese;
+  const seen = readSeen(seenPath, now);
   const { candidates, items: chatItems } = collectChatItems(
     evidence,
     people,
@@ -562,19 +538,15 @@ export async function runMatterArrival(
     opts.spoken ?? ((turns, convs) => turnLines(turns, convs, people.resolve))
   );
   // Voice first: it is read for two days only, chats have the night for a month (case voice-before-held-chats).
-  // Never read before anything read under other instructions: a new instruction reopens a month, and what was just said
-  // must not wait behind it (case new-words-before-reread).
-  const items = [...voiceItems, ...chatItems].toSorted(
-    (a, b) => Number(a.ref in kept) - Number(b.ref in kept)
-  );
+  const items = [...voiceItems, ...chatItems];
   if (items.length === 0 && candidates.length === 0) {
     return { applied: 0, appointmentReads: 0, items: 0, reviewed: false };
   }
-  const stamp = `${now.toISOString()} ${print}`;
+  const stamp = now.toISOString();
   // Only what this pass sees, merged into the file as it is at each write, so another pass's stamps meanwhile stay.
   const nextSeen: SeenMap = {};
   const writeSeen = (): void => {
-    const merged = { ...readSeen(seenPath, now, print).kept, ...nextSeen };
+    const merged = { ...readSeen(seenPath, now), ...nextSeen };
     writeWhole(seenPath, `${JSON.stringify(merged, null, 2)}\n`);
   };
   const chars =
@@ -603,19 +575,18 @@ export async function runMatterArrival(
   // A unit's appointment read runs once all its items are seen (case matter-appointment-seen-after-screening); its
   // keys are then seen too. A read that failed is not done: its keys stay unseen (case appointment-failed-not-stamped).
   const settled = candidates.filter((c) =>
-    c.itemRefs.every((r) => nextSeen[r] === stamp || r in seenUnderThese)
+    c.itemRefs.every((r) => r in nextSeen || r in seen)
   );
-  const ready = settled.filter((c) => !c.keys.every((k) => k in kept));
   const readCandidates =
     opts.appointments ??
     ((c: AppointmentCandidate[]) =>
       runAppointmentReads(c, opts.where ?? READ_REPLIES));
   const { failed, stored: appointmentReads } =
-    readCandidates && ready.length > 0
-      ? await readCandidates(ready)
+    readCandidates && settled.length > 0
+      ? await readCandidates(settled)
       : { failed: [], stored: 0 };
   for (const c of settled) {
-    if (failed.includes(c) || (!readCandidates && ready.includes(c))) {
+    if (!readCandidates || failed.includes(c)) {
       continue;
     }
     for (const k of c.keys) {

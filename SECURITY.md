@@ -401,6 +401,10 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   Never stored, logged or shown to a model; his card is answered only once the site shows him signed in; the browser
   closes 30 minutes after his sign-in began, and his Undo (even after the worker took his answer) closes it sooner. Off: nothing goes unless he submits a card's sign-in form or taps a saved login himself, and he can always pick another option; with no Chrome on the Mac (`canSignInNow`) no sign-in card is asked.
 - To his 1Password account's servers, through his own installed `op` CLI (version 2.18 or later, never bundled in Life.app; his ruling of 18 Dec 2026, `host/site-sign-in/one-password-op.ts`, `host/site-sign-in/one-password-vault.ts`): when he connected a read-only 1Password service account scoped to one vault (`SECRETS.onePassword`, mode 0600, out of every export and backup), Life runs `op` directly (no shell, stdin closed, bounded timeout, clean environment with `OP_SERVICE_ACCOUNT_TOKEN`, `OP_BIOMETRIC_UNLOCK_ENABLED=false`, a throwaway `OP_CONFIG_DIR`/`HOME` removed after, `OP_CACHE=false`, `PATH` and `TMPDIR` only, never reaching his desktop app's vaults) to verify the vault on Connect (`POST /vault/1password/connect`, phone-only, his ruling D4), list Login summaries when his full-screen sign-in card opens (`POST /sign-in/matches`, cached 60 s in gateway memory, never in `read_pending_owner_requests`, `read_matter`, pushes, iOS cache or agent tools), and reveal one login he tapped (`POST /sign-in/1password`, handed straight to Life's sign-in browser for the card's exact HTTPS origin and dropped after fill; nothing is written to 1Password). Status (`GET /vault/1password`, never in `read_settings`) and Disconnect (`POST /vault/1password/disconnect`) are phone-only (`isHisPhone`). Off: Disconnect in Settings → Privacy → People and services → Saved logins deletes `SECRETS.onePassword` and closes every 1Password-started sign-in.
+- To his iCloud Keychain, end-to-end encrypted by Apple: his backup's key, when he starts the backup from his phone (his "Yes, to all" of
+  23 Dec 2026). His computer hands it to his phone's app alone, over the end-to-end encrypted Mac link alone (`host/http/backup-routes.ts`:
+  never the web address, a connector tool, an agent or another paired app), until the phone says it has it, then never again; it is never logged.
+  iCloud Keychain off: it stays on that iPhone. Off: start the backup on the computer and keep the key oneself.
 - To the model provider he chose: the text Life reads, only through the hosts he chose and never one that keeps
   prompts (`docs/operations.md`, "Model engines"): his Claude (Anthropic, `api.anthropic.com`) or Codex (OpenAI, `chatgpt.com`) subscription through its own CLI, or with his
   key OpenRouter (`openrouter.ai`) or allmodels.io (`api.allmodels.io`). Phone & FaceTime call lines reach the model exactly as WhatsApp
@@ -698,7 +702,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   phone, ids only (his yes of 28 Nov 2026; `apps/push-relay/push.ts`): a push kind from a fixed list (a new card or a broken setup's fix, an appointment
   added to his calendar, a voice ask heard, answered or failed, a reminder of his ringing (sent as an answer), cards no longer open, the
   Pendant's audio waiting or processed, a new Life for his computer ready to install: its kind alone, never the version,
-  off with `updateChecks`; under his Only what I ask neither the appointment nor the update is pushed), a push level (passive, active or time-sensitive) and opaque push ids of 16 hex characters made with a
+  off with `updateChecks`, setup's one test notification, sent once by itself right after he allows notifications there; under his Only what I ask neither the appointment nor the update is pushed), a push level (passive, active or time-sensitive) and opaque push ids of 16 hex characters made with a
   key that never leaves the Mac. A ring an iPhone of his holds as its own notification is not pushed to it (the phone hands Life its push token for that, and Life names it to the voice server by a digest); that notification's title and line are read over the connector and stay on his phone. Never a word of his or Life's, a ref, a name, a title or a count, and no badge: the
   phone counts what waits on him itself. An alert's words are fixed per kind ("Life needs your answer", "Added to your calendar", "Life heard
   you"…), the same for everyone, written where it is sent (`apps/push-relay/apns-request.ts`); his phone then reads the card or the
@@ -947,7 +951,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   a basic (undone). Nothing leaves the Mac; the notification is the Mac's own.
 - **Keys and sign-ins are Mac steps only**: no connector argument, Ask Life's words or phone field ever takes one (a model
   provider reads Ask Life's words). A key is entered on the Mac, in setup, where the helper verbs keep it. Exceptions: a
-  sign-in card's form (`POST /sign-in`, `POST /sign-in/code`, D1 of 17 Dec 2026, keeps nothing), and `POST /vault/1password/connect`
+  sign-in card's form (`POST /sign-in`, `POST /sign-in/code`, D1 of 17 Dec 2026, keeps nothing), his backup's key going the other way,
+  to his phone (`POST /backup/start`, above), and `POST /vault/1password/connect`
   (his ruling D4 of 18 Dec 2026: the token is pasted on his phone, `host/http/vault-connect-route.ts`;
   keeps `{token, vaultId, vaultName}` in `SECRETS.onePassword`, mode 0600, out of exports and backups, under the same Mac-user boundary
   as Life's other state files). And his word of 19 Dec 2026 (Vault 3b): a login he typed on a sign-in card is kept in

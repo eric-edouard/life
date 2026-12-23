@@ -4630,6 +4630,17 @@
                     "properties": {
                       "kind": {
                         "type": "string",
+                        "enum": ["notifications.test"]
+                      }
+                    },
+                    "required": ["kind"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
                         "enum": ["voice.waiting"]
                       }
                     },

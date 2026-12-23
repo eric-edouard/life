@@ -556,6 +556,7 @@ describe("apns-wire-fixtures-route", (): void => {
       { kind: "calendar.added", pushId: calendarId },
       { kind: "exactAlert.matched", pushId: calendarId },
       { kind: "hostUpdate.available" },
+      { kind: "notifications.test" },
       { kind: "requestForOwner.new", pushId: cardId },
       { kind: "requestsForOwner.removed", removed: [cardId, calendarId] },
       { kind: "thread.answered", pushId: calendarId },

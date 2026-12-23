@@ -318,7 +318,7 @@ public actor ReminderRinger {
         do {
             return try JSONEncoder().encode(value)
         } catch {
-            assertionFailure("Reminders can't be kept: \(error)")
+            assertionFailure("Reminders can’t be kept: \(error)")
             return nil
         }
     }

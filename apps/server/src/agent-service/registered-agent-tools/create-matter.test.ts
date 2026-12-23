@@ -107,6 +107,13 @@ test("c1-open-matter-no-truth: main session create_matter opens a matter from ve
     said: words,
   });
   expect(again).toEqual({ id, state: "already_open" });
+  // One ask, several matters: each name is its own.
+  expect(
+    await createMatter(agentService, s, turn, {
+      name: "Notary fees",
+      said: words,
+    })
+  ).toMatchObject({ state: "opened" });
 
   // Stored in the matter log with owner's verbatim goal, no truth/projects/ written, no new agent registered.
   const stored = projectMatterLog().matters.find((m) => m.id === id);

@@ -626,6 +626,7 @@
     "push kind: thread.answered": {},
     "push kind: thread.failed": {},
     "push kind: hostUpdate.available": {},
+    "push kind: notifications.test": {},
     "push kind: voice.waiting": {},
     "push kind: requestsForOwner.removed": {},
     "push kind: voice.ready": {},

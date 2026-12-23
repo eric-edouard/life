@@ -333,6 +333,10 @@ const ALERTS: Record<
     body: "Tap to see what's new and update your computer.",
     title: "Life update ready",
   },
+  "notifications.test": {
+    body: "This is how Life reaches you.",
+    title: "Notifications work",
+  },
   "requestForOwner.new": {
     body: "Tap to see what it asks.",
     category: "life.requestForOwner",

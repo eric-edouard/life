@@ -269,7 +269,7 @@ export function workToolsOf(
       },
       says: [
         "Open a Matter, an outcome the owner asked for that Life follows over time; reuse an open one about the same outcome (`read_matters`). Authorized by his words: `said` (his exact words) or `ask` (an `ask.told` event id).",
-        'A Matter shows on his phone with its steps, people and the agents working on it. Several asks about one outcome belong to one Matter. Give a short `name` and the `goal` (the outcome) when his words alone don\'t say it, as after a bare "yes". Repeating the same ask returns the Matter it opened. It starts no agent and changes no directory entry (`projects` and `people` only tag it).',
+        'A Matter shows on his phone with its steps, people and the agents working on it. Several asks about one outcome belong to one Matter. Give a short `name` and the `goal` (the outcome) when his words alone don\'t say it, as after a bare "yes". Repeating the same ask and `name` returns the Matter it opened; in the main session, one ask that needs several Matters gives each its own `name`. It starts no agent and changes no directory entry (`projects` and `people` only tag it).',
       ],
     }),
     registeredAgentTool({

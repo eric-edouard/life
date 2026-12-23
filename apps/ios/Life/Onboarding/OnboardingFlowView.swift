@@ -147,14 +147,7 @@ struct OnboardingFlowView: View {
                     done: "Good night, computer", doneLead: "It works for Life while you sleep."),
                 step: "power", isLit: isLit, leave: leave
             ) { _ in NightPicture(isAwake: true) }
-        case .backup:
-            ComputerMomentPage(
-                words: .init(
-                    title: "Keep a spare copy", lead: "It’s locked on your computer first.\nOnly you can open it.",
-                    done: "Backup is on",
-                    doneLead: "The first copy is made tonight.\nSave the recovery key your computer shows."),
-                step: "backup", isLit: isLit, leave: leave
-            ) { BackupPicture(isOn: $0) }
+        case .backup: BackupPage(isLit: isLit, leave: leave)
         case .past: PastPage(isLit: isLit, leave: leave)
         case .answers:
             ComputerMomentPage(

@@ -161,6 +161,7 @@ private struct BackupContent<Computer: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             computer
+            BackupKeyRows()
             SettingsFactRow(title: "This phone", detail: phone) {
                 if let backUpPhone {
                     GlassKey(
