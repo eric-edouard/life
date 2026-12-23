@@ -64,7 +64,7 @@ const withServers = async (
 };
 
 describe("composer fast Parakeet", (): void => {
-  it("keeps long recordings when clip language is supported", async (): Promise<void> => {
+  it("keeps a long recording with a supported stretch", async (): Promise<void> => {
     await withServers(async (env, mai, speech): Promise<void> => {
       setSwitches(env.db, { transcriber: "local" });
       speech.heard = {
@@ -72,11 +72,10 @@ describe("composer fast Parakeet", (): void => {
         models: {},
         turns: [
           spokenTurn(0, MID_START, "en"),
-          spokenTurn(SECOND_START, LONG_SECONDS, "en"),
+          spokenTurn(SECOND_START, LONG_SECONDS, "th"),
         ],
         words: [spokenWord(0, "Long"), spokenWord(1, "prompt.")],
       };
-      speech.dictateLanguage = "en";
       const app = createApp(speechServices(mai, speech, env.db));
       const res = await postDictation(
         app,
@@ -202,7 +201,7 @@ describe("composer remote MAI dictation", (): void => {
           await release.promise;
           return Response.json({
             durationSeconds: SHORT_SECONDS,
-            language: "en",
+            languages: ["en"],
             models: {},
             words: [spokenWord(0, "Survived")],
           });

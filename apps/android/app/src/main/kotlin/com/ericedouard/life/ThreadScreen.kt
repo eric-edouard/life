@@ -136,19 +136,22 @@ class ThreadModel(private val api: () -> LifeAPI?, private val keys: AnswerKeys,
         }
     }
 
-    fun answer(ref: String, option: String) {
+    /** His tap on `option` of card `ref`, `cardVersion` the card as the screen drew it when he tapped, never a newer read. */
+    fun answer(ref: String, cardVersion: String?, option: String) {
         val api = current() ?: return
         if (answering[ref] == Answering.Sending) return
-        val key = keys.keyOf(api.pairingId, ref, option)
+        // A card that changed is another answer: its key never brings back what became of the last one.
+        val tap = "$option/$cardVersion"
+        val key = keys.keyOf(api.pairingId, ref, tap)
         answering[ref] = Answering.Sending
         scope.launch {
             val outcome = try {
-                val failure = api.answerRequestForOwner(ref, option, key).failure
-                keys.forget(api.pairingId, ref, option)
+                val failure = api.answerRequestForOwner(ref, cardVersion, option, key).failure
+                keys.forget(api.pairingId, ref, tap)
                 failure
             } catch (e: LifeError) {
                 // Not answered for sure: its key is kept, so trying again cannot answer twice.
-                if (e is LifeError.StreamDropped) "May have gone. ${e.reason}" else e.reason
+                if (e is LifeError.StreamDropped || e is LifeError.Failed) "May have gone. ${e.reason}" else e.reason
             }
             if (!holds(api)) return@launch
             if (outcome == null) answering.remove(ref) else answering[ref] = Answering.Failed(outcome)
@@ -190,7 +193,7 @@ fun ThreadScreen(model: ThreadModel, isPaired: Boolean, openPairing: () -> Unit,
             items(items.reversed(), key = { it.key }) { item ->
                 when (item) {
                     is ThreadItem.Entry -> Entry(item)
-                    is ThreadItem.OwnerRequest -> RequestCard(item, model.answering[item.ref]) { model.answer(item.ref, it) }
+                    is ThreadItem.OwnerRequest -> RequestCard(item, model.answering[item.ref]) { model.answer(item.ref, item.card?.cardVersion, it) }
                 }
             }
             model.page?.opening?.let { opening ->
@@ -269,7 +272,8 @@ private fun RequestCard(ask: ThreadItem.OwnerRequest, answering: ThreadModel.Ans
         card?.context?.let { BasicText(it, style = body(brand.muted)) }
         card?.draft?.let { DraftBlock(it) }
         if (!ask.isAnswerable || card == null) {
-            BasicText(stateWords(ask.state), style = small(brand.muted))
+            val (words, isProblem) = closedWords(ask, answering)
+            BasicText(words, style = small(if (isProblem) brand.flag else brand.muted))
             return@Column
         }
         when (answering) {
@@ -277,11 +281,13 @@ private fun RequestCard(ask: ThreadItem.OwnerRequest, answering: ThreadModel.Ans
             is ThreadModel.Answering.Failed -> BasicText(answering.reason, style = small(brand.flag))
             null -> {}
         }
-        if (card.draft?.isShownWhole == false) {
+        if (!card.canSendHere) {
             BasicText("Review and send on iPhone or Mac", style = small(brand.muted))
+        } else if (card.options.size > card.oneTapOptions.size) {
+            BasicText("More answers on your iPhone or Mac", style = small(brand.muted))
         }
         val options = card.oneTapOptions
-        val recommended = options.firstOrNull { it.id == card.recommended } ?: options.firstOrNull()
+        val recommended = card.primaryOption
         recommended?.let { Pill(it.label, primary = true, Modifier.fillMaxWidth()) { answer(it.id) } }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             options.filter { it != recommended }.forEach {
@@ -318,6 +324,15 @@ private fun DraftBlock(draft: Draft) {
         draft.translation?.let { BasicText("Translation, not sent: $it", style = small(brand.muted)) }
         draft.sendBlocked?.let { BasicText(it, style = small(brand.flag)) }
     }
+}
+
+/** What a card he can no longer answer says, and whether it is a problem. Life's own record of the send comes first: he may
+ * have sent it since from another device. Then why this phone's tap did not do what he asked. */
+internal fun closedWords(ask: ThreadItem.OwnerRequest, answering: ThreadModel.Answering?): Pair<String, Boolean> = when {
+    ask.isSendUnconfirmed -> "Not confirmed as sent. Check the chat." to true
+    ask.card?.sent != null -> "Sent" to false
+    answering is ThreadModel.Answering.Failed -> answering.reason to true
+    else -> stateWords(ask.state) to false
 }
 
 private fun stateWords(state: String) = when (state) {

@@ -22,8 +22,10 @@ import {
   archivedMessageId,
   archivedTitleReader,
   DELETED_OF_SHOWN,
+  FILES_OF_MESSAGE,
   SHOWN_VERSIONS,
   shownChatNameOf,
+  wordsSqlOf,
 } from "../archive/archived";
 import {
   mediaOf,
@@ -53,6 +55,7 @@ import type { CallNotice, Network } from "../shared/networks";
 import { fileMimeOf, idPartsOf } from "../shared/normalize";
 import { CALL_CONTEXT, withCalls } from "./bridged-calls";
 import { bridgeContextOf } from "./bridged-copy";
+import { bridgedMimeOf } from "./bridged-details";
 import { readBridgedThrough, readRoomMembers } from "./bridged-read-through";
 import { asReadOf, readBridged } from "./bridged-reads";
 
@@ -119,7 +122,7 @@ const StickerFile = z.object({
 });
 
 /** The version of each message `read` shows (`SHOWN_VERSIONS`), with when it was deleted. */
-const VISIBLE = `select m.id, m.eventId, m.chat, m.sender, m.senderName, m.fromMe, m.at, m.type, m.text, f.files,
+const VISIBLE = `select m.id, m.eventId, m.chat, m.sender, m.senderName, m.fromMe, m.at, m.type, ${wordsSqlOf("m.text", "f.files")} as text, f.files,
     (select min(d.deletedSeenAt) ${DELETED_OF_SHOWN}) as deletedAt
   ${SHOWN_VERSIONS}`;
 
@@ -199,7 +202,8 @@ function editedOf(db: Database, r: MessageRow, d: DetailsRow[]) {
   const versions = textVersionsOf(
     db
       .query<{ seenAt: string; text: string }, [string, string]>(
-        "select text, seenAt from messages where chat = ? and eventId = ? and deleted = 0 order by rowid"
+        `select ${wordsSqlOf("m.text", FILES_OF_MESSAGE)} as text, m.seenAt from messages m
+          where m.chat = ? and m.eventId = ? and m.deleted = 0 order by m.rowid`
       )
       .all(r.chat, r.eventId)
   );
@@ -303,7 +307,11 @@ function messagePartsOf(
 ) {
   const kind = d[0]?.kind;
   const files = parseChatJson(r.files, StoredFile.array(), []).map((f) =>
-    chatFileOf(ctx, f, { gif: kind === "gif", voice: kind === "voice" })
+    chatFileOf(
+      ctx,
+      { ...f, mimeType: bridgedMimeOf(r.type, f.mimeType) },
+      { gif: kind === "gif", voice: kind === "voice" }
+    )
   );
   const preview = parseChatJson(
     d.findLast((x) => x.preview)?.preview,
@@ -535,7 +543,8 @@ function readVersions(ctx: Ctx, chat: string, id: string) {
                 { at: string; seenAt: string; text: string },
                 [string, string]
               >(
-                "select at, seenAt, text from messages where chat = ? and eventId = ? and deleted = 0 order by rowid"
+                `select m.at, m.seenAt, ${wordsSqlOf("m.text", FILES_OF_MESSAGE)} as text from messages m
+                  where m.chat = ? and m.eventId = ? and m.deleted = 0 order by m.rowid`
               )
               .all(chat, event)
           )
@@ -585,19 +594,26 @@ function readFile(ctx: Ctx, chat: string, id: string, part: FilePart) {
             )
           : undefined;
       }
-      const event = db
-        .query<{ eventId: string }, [string, number]>(
-          "select eventId from messages where chat = ? and id = ? limit 1"
+      const message = db
+        .query<{ eventId: string; type: string }, [string, number]>(
+          "select eventId, type from messages where chat = ? and id = ? limit 1"
         )
-        .get(chat, stream)?.eventId;
-      if (event && typeof part === "object") {
+        .get(chat, stream);
+      const event = message?.eventId;
+      if (message && typeof part === "object") {
         const files = db
           .query<{ files: string }, [string, string]>(
             "select files from files where chat = ? and eventId = ? order by rowid desc limit 1"
           )
-          .get(chat, event)?.files;
+          .get(chat, message.eventId)?.files;
         const f = parseChatJson(files, StoredFile.array(), [])[part.file];
-        return f && chatFileOf(ctx, f);
+        return (
+          f &&
+          chatFileOf(ctx, {
+            ...f,
+            mimeType: bridgedMimeOf(message.type, f.mimeType),
+          })
+        );
       }
       const preview = event
         ? db

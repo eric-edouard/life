@@ -32,7 +32,7 @@ With `linkedTests: false`, name relevant external tests in the area or question.
 the declared scope stay included. Voice retains migrations and schema code while skipping generated
 migration snapshots. The iOS project manifest supplies extension links for Kit.
 
-Android is parked. To reactivate it, merge the areas and criteria from `android.json` into
+Android is outside the health audit; its tests run in `.github/workflows/android.yml`. To add it to the audit, merge the areas and criteria from `android.json` into
 `map.json` and remove the `apps/android/**` exclusion.
 
 ## Swift gates and probes

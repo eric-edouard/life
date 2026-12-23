@@ -93,6 +93,8 @@ describe("Hey Life live words", (): void => {
         words: speech.heard.words,
       });
       expect(speech.previews).toStrictEqual([true]);
+      // The pendant's words: heard whole each time, nothing of them kept for a next request.
+      expect(speech.resumables).toStrictEqual([false]);
       expect(speech.priorities).toStrictEqual(["interactive"]);
     });
   });

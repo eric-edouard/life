@@ -42,6 +42,15 @@ export interface DetailsContent {
   "org.matrix.msc3245.voice"?: object;
 }
 
+/**
+ * A message's file type as Life reads it: an `m.audio` message's file is audio whatever container type its bridge wrote
+ * (Instagram's voice notes come as `video/mp4`), so every reader hears it as a voice note. Any other as it is.
+ */
+export const bridgedMimeOf = (type: string, mime: string | undefined) =>
+  type === "m.audio" && mime?.startsWith("audio/") !== true
+    ? `audio/${mime?.split("/")[1] ?? "octet-stream"}`
+    : mime;
+
 export const noChatRows = (): BridgedChatRows => ({
   details: [],
   reactions: [],

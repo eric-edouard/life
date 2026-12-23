@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 
 import { clock, MIN, realTime } from "../../core/clock";
 import { isSameStamp, readFileStamp } from "../../core/file-stamp";
-import { foldersOf, onFileChange } from "../../core/file-trigger";
+import { fileAt, foldersOf, onFileChange } from "../../core/file-trigger";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { CHAT_CHANGES, CHAT_CHANGES_WRITTEN } from "../../core/paths";
@@ -16,6 +16,8 @@ import { FRESHEN_MS } from "../../memory/owner-requests/draft-send-parts";
 import { chatRefOf } from "../../memory/refs/refs";
 import type { IndexedSource } from "../../memory/search/chat-search-index";
 import { indexChatsOnce } from "../../memory/search/chat-search-index";
+import { FILES } from "../../memory/store/memory-paths";
+import { readFiles } from "../../memory/units/read-files";
 import { enabledSources, SOURCES } from "../../memory/units/sources";
 import {
   CHATS_CHANGED,
@@ -53,6 +55,7 @@ import { networkReachesOf, recordNetworkReaches } from "./network-reach";
 //   homeserver, only behind the portal joins gate.
 // - Each source's `changed`, on the archive's stamps; an in-place store's (`inPlaceFiles`) read by stat, its `changed`
 //   and `inPlace` fingerprints diffed against the stored ones.
+// - What Life read off files (`memory/files.jsonl`): a voice note heard, so an open page reads its words.
 // - Network reach on a 30 s timer; the search index's build on its own, sliced, never awaited by the `/sync` loop.
 // After each commit it rewrites `CHAT_CHANGES_WRITTEN`, the stamp the held poll waits on.
 
@@ -61,6 +64,8 @@ export interface ChatSyncDeps {
   copyNowDir: string;
   /** Whether someone types in iMessage chat `chat` (`readImessageTyping`): undefined when it can't be read. */
   imessageTyping: (chat: string) => Promise<boolean | undefined>;
+  /** What Life read off files, by ref (`readFiles`). */
+  files: () => ReadonlyMap<string, { madeBy?: unknown }>;
   /** The search index's one slice (`indexChatsOnce`). */
   index: () => { isDone: boolean };
   /** The rooms he is invited to now, read at the homeserver, never from a `/sync` answer (`readInvitedRooms`). */
@@ -105,6 +110,7 @@ const messagingSources = () =>
 
 export const chatSyncDepsNow = (): ChatSyncDeps => ({
   copyNowDir: COPY_NOW_DIR,
+  files: readFiles,
   imessageTyping: (chat) =>
     typingSource()?.messaging?.readTyping?.(chat) ?? Promise.resolve(false),
   index: () => indexChatsOnce(messagingSources(), deletionsNow()),
@@ -555,6 +561,30 @@ export function inPlacePass(
   return arrived;
 }
 
+/** The files Life read by code, voice notes' words among them, by ref (a photo's description shows on no chat page). */
+const refsHeard = (files: ReturnType<ChatSyncDeps["files"]>): Set<string> =>
+  new Set(
+    [...files].flatMap(([ref, e]) => (e.madeBy !== undefined ? [] : [ref]))
+  );
+
+/**
+ * A `reread` when a file was read since `seen` (a voice note heard): its page shows the words. Its line names no chat
+ * on every network, and a few notes a day don't earn a lookup. Returns the files read so far.
+ */
+export function filesPass(
+  db: Database,
+  deps: Pick<ChatSyncDeps, "files" | "now" | "stamp">,
+  seen: ReadonlySet<string>
+): Set<string> {
+  const heard = refsHeard(deps.files());
+  if (!heard.isSubsetOf(seen)) {
+    recordChatChanges(db, deps, [
+      { changes: ["reread"], chat: null, source: null },
+    ]);
+  }
+  return heard;
+}
+
 /** Each messaging source's network reach now; a source whose reach moved gets one `networkReach` fact. */
 export async function reachPass(
   db: Database,
@@ -664,6 +694,15 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
       indexSoon();
     },
   }).run;
+  let heard = refsHeard(deps.files());
+  const filesRead = supervisedJob({
+    every: MIN,
+    name: "chat-sync.files",
+    persistRuns: false,
+    run: (): void => {
+      heard = filesPass(db, deps, heard);
+    },
+  }).run;
   const stops = [
     ...foldersOf([MESSAGES_ARRIVED, CHATS_CHANGED]).map((f) =>
       onFileChange({
@@ -676,6 +715,15 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
         },
       })
     ),
+    onFileChange({
+      debounceMs: 50,
+      fallbackMs: MIN,
+      job: "chat-sync.files",
+      ...fileAt(FILES),
+      run: async (): Promise<void> => {
+        await filesRead();
+      },
+    }),
     // ponytail: the in-place stores are those on at start; a source turned on later is read at the next restart.
     ...deps.sources().flatMap((s) =>
       s.messaging.inPlace

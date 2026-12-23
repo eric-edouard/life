@@ -477,6 +477,19 @@ export const EXPORT_ROW = "m.eventId like 'export:%'";
 export const EXPORT_ROW_ID = "m.id like 'export:%'";
 
 /**
+ * A message version's own words (`text`) as SQL, from a Matrix-shaped archive: empty when they are only the name of one
+ * of its files (`files`, the JSON its bridge's event gave). A Matrix file sent with no caption carries its name as its
+ * text; a caption beside a name differs from it. Applied at read: the archive keeps the event's text.
+ */
+export const wordsSqlOf = (text: string, files: string): string =>
+  `case when exists (select 1 from json_each(case when json_valid(${files}) then ${files} end)
+    where json_extract(value, '$.fileName') = ${text}) then '' else ${text} end`;
+
+/** The newest files of the message `m` names, as SQL, for a query that joins none. */
+export const FILES_OF_MESSAGE = `(select x.files from files x where x.chat = m.chat and x.eventId = m.eventId
+    order by x.rowid desc limit 1)`;
+
+/**
  * From a Matrix-shaped archive (alias `m`): of each message's versions, the one `read` shows, the latest with a text or
  * not deleted (a photo has no text), with its latest files (`f`). Every reader of a shown message builds on it (`read`'s
  * `LATEST_VERSIONS`, Messaging's page): his cuts are offsets into this text, so a page and `read` must agree on it.
@@ -516,7 +529,7 @@ export const latestVersionsOf = (chatFilter?: string): string => {
     from touched t cross join messages m on m.chat = t.chat and m.eventId = t.eventId
     where (m.text <> '' or not m.deleted)
   )
-  select m.id, m.chat, m.chatName, m.sender, m.fromMe, m.at, m.type, m.text, lf.files,
+  select m.id, m.chat, m.chatName, m.sender, m.fromMe, m.at, m.type, ${wordsSqlOf("m.text", "lf.files")} as text, lf.files,
     (hd.chat is not null) as deleted
   from ranked m
   left join latest_files lf on lf.chat = m.chat and lf.eventId = m.eventId and lf.n = 1

@@ -292,7 +292,7 @@ The repo around it is a Bun workspace:
 | `apps/mac` | Life.app ([its README](../apps/mac/README.md)) |
 | `apps/claude-plugin` | The Life plugin for his Claude app: Life's connector and the skills Life ships to it (`skills/`). Self-contained: Claude Code runs a copy of it, so it imports nothing outside its folder |
 | `apps/design` | The designs app over `docs/design` (`bun run design`) |
-| `apps/ios`, `apps/android` | Voice’s phone apps; iPhone includes Watch, widgets, Kit and LifeWire. Android is intentionally parked and remains outside the gate |
+| `apps/ios`, `apps/android` | Voice’s phone apps; iPhone includes Watch, widgets, Kit and LifeWire. Android has its own hosted run (`.github/workflows/android.yml`), outside the gate |
 | `apps/voice-server`, `apps/voice-identity` | The pendant pipeline’s server and optional speech service ([pipeline rules](../apps/voice-server/AGENTS.md)) |
 | `packages/` | `voice-db/`: Voice’s database schema, migrations and connection (`@voice/db`) |
 | `fixtures/` | Shared made-up wire, audio and phone fixtures |
