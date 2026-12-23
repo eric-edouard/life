@@ -603,7 +603,7 @@ export async function runMatterArrival(
   // A unit's appointment read runs once all its items are seen (case matter-appointment-seen-after-screening); its
   // keys are then seen too. A read that failed is not done: its keys stay unseen (case appointment-failed-not-stamped).
   const settled = candidates.filter((c) =>
-    c.itemRefs.every((r) => nextSeen[r] === stamp || r in seen)
+    c.itemRefs.every((r) => nextSeen[r] === stamp || r in seenUnderThese)
   );
   const ready = settled.filter((c) => !c.keys.every((k) => k in kept));
   const readCandidates =
