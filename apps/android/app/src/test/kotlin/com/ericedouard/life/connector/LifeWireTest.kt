@@ -79,6 +79,13 @@ class LifeWireTest {
         }
     }
 
+    /** A page without its list is a failed read, never an empty thread and never a crash. */
+    @Test fun aPageWithoutItsListIsNotReadable() {
+        for (text in listOf("{}", """{"items":3}""", """{"items":null}""")) {
+            assertTrue(text, runCatching { LifeAPI.parseThread(text) }.exceptionOrNull() is LifeError.Failed)
+        }
+    }
+
     @Test fun anItemOfAnotherKindIsLeftOut() {
         val page = LifeAPI.parseThread("""{"items":[{"kind":"someday","at":"x"}]}""")
         assertTrue(page.entries.isEmpty() && page.cards.isEmpty())
