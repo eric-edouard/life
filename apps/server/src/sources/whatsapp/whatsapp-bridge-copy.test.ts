@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -25,6 +26,7 @@ import {
   whatsappRoomOf,
 } from "./whatsapp-bridge";
 import { copyWhatsappBridge, whatsappCheckpoint } from "./whatsapp-bridge-copy";
+import { whatsappMessaging } from "./whatsapp-chats";
 import {
   whatsappHistory,
   copyRequestedWhatsappHistory,
@@ -565,4 +567,209 @@ test("other networks' backlogs and owner echoes stay out of WhatsApp pages and r
   f.db.run("update portal set mxid='!new' where id='22@lid'");
   f.map("$before", "RACE");
   expect(f.copy()).toBe(1);
+});
+
+const VIEW_ONCE =
+  "You received a view once message. For added privacy, you can only open it on the WhatsApp app.";
+const notice = (body: string, extra: object = {}) => ({
+  body,
+  msgtype: "m.notice",
+  ...extra,
+});
+// No bridge beside the archive: its own state (reactions, read marks) is another test's.
+const readsOf = (f: ReturnType<typeof fixture>) =>
+  whatsappMessaging({ archive: f.dir, bridges: join(f.dir, "none") });
+const pageOf = (f: ReturnType<typeof fixture>) =>
+  new Map(
+    readsOf(f)
+      .page("22@lid", {}, 50)
+      .map((m) => [m.id.split("/")[1], m])
+  );
+/** A file of the homeserver the bridge uploaded. */
+function upload(f: ReturnType<typeof fixture>, name: string) {
+  const url = `mxc://life.local/${name}`;
+  const file = mediaOf(url, f.synapse) ?? "";
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, name);
+  return url;
+}
+/** One incoming message of each kind the bridge writes, as mautrix-whatsapp v0.2611.0 does. */
+function everyKind(f: ReturnType<typeof fixture>) {
+  const say = (name: string, content: object, type = "m.room.message") => {
+    f.event(`$${name}`, content, PEER, "!dm", NOW, type);
+    f.map(`$${name}`, name);
+  };
+  say("asked", text("Lunch?"));
+  say("reply", {
+    ...text("Yes"),
+    "m.relates_to": { "m.in_reply_to": { event_id: "$asked" } },
+  });
+  say("link", {
+    ...text("https://example.test/a"),
+    "com.beeper.linkpreviews": [
+      {
+        matched_url: "https://example.test/a",
+        "og:image": upload(f, "previewpicture"),
+        "og:image:type": "image/jpeg",
+        "og:title": "A page",
+      },
+    ],
+  });
+  say("bare", { ...text("no preview"), "com.beeper.linkpreviews": [] });
+  say(
+    "sticker",
+    {
+      body: "🎉",
+      info: { mimetype: "image/webp" },
+      url: upload(f, "stickerpicture"),
+    },
+    "m.sticker"
+  );
+  say("gif", {
+    body: "a.mp4",
+    info: { "fi.mau.gif": true, mimetype: "video/mp4" },
+    msgtype: "m.video",
+    url: upload(f, "loopedvideo"),
+  });
+  say("place", {
+    body: "Location: Cafe\nA street\nhttps://maps.example.test/?q=1,2",
+    geo_uri: "geo:1,2",
+    msgtype: "m.location",
+  });
+  say("live", notice("Started sharing live location"));
+  say("once", notice(VIEW_ONCE, { "fi.mau.whatsapp.undecryptable": true }));
+  say(
+    "locked",
+    notice("Decrypting message from WhatsApp failed, waiting", {
+      "fi.mau.whatsapp.undecryptable": true,
+    })
+  );
+  say("code", notice("You received a one-time passcode. For added security"));
+  say(
+    "unknown",
+    notice("Unknown message type, please view it on the WhatsApp app")
+  );
+  say(
+    "failed",
+    notice(
+      "Failed to bridge photo, please view it on the WhatsApp app\n\nThe harbour"
+    )
+  );
+  say("album", notice("Sent an album with 2 images:"));
+  f.event("$ring", {
+    ...text("Incoming call. Use the WhatsApp app to answer."),
+    "com.beeper.action_message": { type: "call" },
+  });
+  f.db.run(
+    "insert into message values ('fake:22@lid:22@lid:call-RING','$ring','22@lid','1','lid-22',?*1000000)",
+    [NOW]
+  );
+}
+
+test("whatsapp-bridge-keeps-every-kind: replies, previews, stickers, GIFs, calls, places and notices reach the chat page", () => {
+  const f = fixture();
+  everyKind(f);
+  expect(f.copy()).toBe(14);
+  const page = pageOf(f);
+  expect(page.get("reply")?.replyTo).toBe("whatsapp:22@lid/asked");
+  expect(page.get("link")).toMatchObject({
+    kind: "link",
+    link: {
+      hasImage: true,
+      title: "A page",
+      url: "https://example.test/a",
+    },
+  });
+  expect(page.get("bare")).toMatchObject({ kind: "text", link: null });
+  const picture = readsOf(f).fileOf(
+    "22@lid",
+    "whatsapp:22@lid/link",
+    "preview"
+  );
+  expect(readFileSync(picture?.path ?? "", "utf8")).toBe("previewpicture");
+  expect(page.get("sticker")).toMatchObject({
+    kind: "sticker",
+    sticker: { format: "image" },
+  });
+  expect(page.get("sticker")?.unavailable).toBeUndefined();
+  expect(page.get("gif")).toMatchObject({
+    files: [{ kind: "gif", present: true }],
+    kind: "gif",
+  });
+  expect(page.get("place")?.text).toContain("Cafe");
+  expect(page.get("RING")).toMatchObject({
+    call: { missed: false, seconds: null },
+    fromMe: false,
+    kind: "call",
+  });
+  expect(page.get("failed")).toMatchObject({
+    files: [{ kind: "photo", present: false }],
+    kind: "photo",
+    text: "The harbour",
+  });
+  expect(
+    ["live", "once", "locked", "code", "unknown"].map((n) => {
+      const m = page.get(n);
+      return [m?.unavailable?.kind, m?.unavailable?.reason, m?.text, m?.sender];
+    })
+  ).toEqual([
+    ["location", "unsupported", "", "22@lid"],
+    ["message", "view-once", "", "22@lid"],
+    ["message", "undecryptable", "", "22@lid"],
+    ["message", "withheld", "", "22@lid"],
+    ["message", "unsupported", "", "22@lid"],
+  ]);
+  expect(page.has("album")).toBe(false);
+  // A call is no arrival.
+  expect(
+    incomingWhatsapp(1, f.dir).rows.some((r) => r.id.endsWith("/RING"))
+  ).toBe(false);
+});
+
+test("whatsapp-undecryptable-then-resent: the resent message takes the place of the one that could not be read", () => {
+  const f = fixture();
+  f.event(
+    "$locked",
+    notice("Decrypting message from WhatsApp failed, waiting", {
+      "fi.mau.whatsapp.undecryptable": true,
+    })
+  );
+  f.map("$locked", "LOCKED");
+  f.copy();
+  expect(pageOf(f).get("LOCKED")?.unavailable).toBeDefined();
+  f.event("$resent", edit("$locked", "Here it is"));
+  f.copy();
+  expect(pageOf(f).get("LOCKED")).toMatchObject({
+    edited: null,
+    kind: "text",
+    text: "Here it is",
+  });
+  expect(pageOf(f).get("LOCKED")?.unavailable).toBeUndefined();
+});
+
+test("whatsapp-bridge-details-refill: what an earlier copier left out since the cutover comes back once, no version twice", () => {
+  const f = fixture();
+  everyKind(f);
+  f.event("$edited", edit("$asked", "Lunch today?"));
+  f.copy();
+  const whole = [...pageOf(f)];
+  const versions = f.rows().filter((r) => r.id === "asked").length;
+  // As the earlier copier left it: no details, no call, no sticker, and no refill yet.
+  f.archive.run("delete from message_details");
+  f.archive.run("delete from messages where type in (59, 15)");
+  const refill = archiveCheckpointPath("whatsapp-bridge-details", f.dir);
+  rmSync(refill);
+  expect(f.copy()).toBe(2);
+  expect(
+    [...pageOf(f)].map(([id, m]) => [id, m.kind, m.link, m.replyTo])
+  ).toEqual(whole.map(([id, m]) => [id, m.kind, m.link, m.replyTo]));
+  expect(f.rows().filter((r) => r.id === "asked")).toHaveLength(versions);
+  expect(f.copy()).toBe(0);
+  // A crash before its cursor was written reads the range again and adds nothing.
+  const details = () =>
+    f.archive.query("select count(*) as n from message_details").get();
+  const before = details();
+  rmSync(refill);
+  expect(f.copy()).toBe(0);
+  expect(details()).toEqual(before);
 });

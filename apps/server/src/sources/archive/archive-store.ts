@@ -203,8 +203,14 @@ export interface WhatsappExportSaying extends WhatsappSaying {
 
 /** The WhatsApp archive's writes and the reads its copier and export import compare with. */
 export interface WhatsappArchive {
-  /** A bridge slice is already keyed by original event and ordered by Synapse stream. */
-  appendBridge: (versions: readonly WhatsappExportMessage[]) => number;
+  /**
+   * A bridge slice, already keyed by original event and ordered by Synapse stream: its versions and their messages'
+   * details in one transaction. How many details were new.
+   */
+  appendBridge: (
+    versions: readonly WhatsappExportMessage[],
+    details: readonly Omit<MessageDetail, "stream">[]
+  ) => number;
   lastBridgeRow: () => number;
   bridgeVersion: (
     chat: string,
@@ -248,13 +254,23 @@ export function withWhatsappArchive<T>(
       "select min(rowid) as stream from messages where chat is ? and id = ?"
     );
     return use({
-      appendBridge: (versions) =>
-        insertRecords(
-          db,
-          `insert into messages (id, chat, chatName, sender, senderName, fromMe, at, type, text, media, seenAt)
+      appendBridge: (versions, details) =>
+        db.transaction(() => {
+          insertRecords(
+            db,
+            `insert into messages (id, chat, chatName, sender, senderName, fromMe, at, type, text, media, seenAt)
          values ($id, $chat, $chatName, $sender, $senderName, $fromMe, $at, $type, $text, $media, $seenAt)`,
-          versions
-        ),
+            versions
+          );
+          return insertDetails(
+            db,
+            "id",
+            details.flatMap((d) => {
+              const stream = first.get(d.chat, d.key)?.stream;
+              return typeof stream === "number" ? [{ ...d, stream }] : [];
+            })
+          );
+        })(),
       lastBridgeRow: () =>
         db
           .query<{ n: number }, []>(
