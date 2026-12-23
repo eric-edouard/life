@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { readJson } from "../../core/files";
 import { sha256Hex } from "../../core/hash";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import { WINDOWS } from "../../core/platform";
 import { setSettings, settings } from "../../core/settings";
 import { deleteFromMemory } from "../../memory/delete-from-memory";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
@@ -97,7 +98,7 @@ test("screen-words-off: off by default, no helper starts, and the job says it is
 
 test("screen-words-on: his setting starts it with the apps left out, and what it reads is kept", async () => {
   setSettings({ screen: { excludedApps: ["Diary"], remembersWords: true } });
-  expect(hostPlatform.readsScreenWords).toBe(process.platform === "darwin");
+  expect(hostPlatform.readsScreenWords).toBe(!WINDOWS);
   await running(
     {
       command: helper(
