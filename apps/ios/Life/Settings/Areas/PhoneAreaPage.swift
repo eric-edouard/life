@@ -24,29 +24,30 @@ private struct PhoneAreaContent: View {
     @State private var pending: SettingValue?
 
     var body: some View {
-        SettingsPageScaffold(title: SettingsArea.phone.title, ask: .phone) {
-            if let view = settings.value {
-                if let setting = view.setting(SettingsMap.appearance) {
-                    VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
-                        AreaChoice(setting: setting, pending: $pending)
-                        if !setting.isUnavailable,
-                            let look = (pending ?? setting.value).text.flatMap(PhoneSettingValues.Appearance.init)
-                        {
-                            let isHapticsOn = view.phone.isHapticsOn == true
-                            ExampleFigure(caption: "Example", spoken: Self.spoken(look, isHapticsOn: isHapticsOn)) {
-                                PhoneLookPicture(look: look, isHapticsOn: isHapticsOn)
-                            }
-                        }
-                    }
-                    .padding(.bottom, Metrics.Spacing.l)
+        let view = settings.value
+        let appearance = view?.setting(SettingsMap.appearance)
+        PicturePage(title: SettingsArea.phone.title) {
+            if let appearance {
+                AreaChoice(setting: appearance, pending: $pending)
+            } else if view == nil {
+                ReadWait(state: settings[""])
+            }
+        } picture: {
+            if let appearance, !appearance.isUnavailable,
+                let look = (pending ?? appearance.value).text.flatMap(PhoneSettingValues.Appearance.init)
+            {
+                let isHapticsOn = view?.phone.isHapticsOn == true
+                ExampleFigure(caption: "Example", spoken: Self.spoken(look, isHapticsOn: isHapticsOn)) {
+                    PhoneLookPicture(look: look, isHapticsOn: isHapticsOn)
                 }
+            }
+        } choices: {
+            if view != nil {
                 AreaSettingLine(key: SettingsMap.haptics)
                 SettingsRowButton(
                     title: "More", detail: "Text size, permissions, messaging",
                     id: AID.settingsMore(SettingsArea.phone.rawValue)
                 ) { door.openSettings(.more(.phone)) }
-            } else {
-                ReadWait(state: settings[""])
             }
         }
     }

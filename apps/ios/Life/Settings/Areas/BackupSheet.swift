@@ -1,3 +1,4 @@
+import LifeNavigation
 import LifeReadState
 import LifeUI
 import LifeWire
@@ -54,18 +55,27 @@ struct BackupSheet: View {
     @Environment(OutsideThreadDoor.self) private var door
     @State private var isBackingUp = false
     @State private var failure: String?
+    /// The computer's step is open in this sheet, until he taps Done; `asks` when his tap here opened it.
+    @State private var finishing: (isShown: Bool, asks: Bool) = (false, false)
 
     var body: some View {
         let state = ComputerBackup(settings.value)
         BackupContent(
-            state: state, phone: phone, isBackingUp: isBackingUp, failure: failure,
+            phone: phone, isBackingUp: isBackingUp, failure: failure,
             backUpPhone: sync.isPaired ? { backUp() } : nil,
             openFull: {
                 close()
                 door.openSettings(.phone(.phoneBackup))
             }
         ) {
-            computer(state)
+            if finishing.isShown {
+                FinishAtComputer(step: .backup, opensAtOnce: finishing.asks) { finishing = (false, false) }
+            } else {
+                BackupHead(state: state) { computer(state) }
+            }
+        }
+        .onChange(of: state, initial: true) { _, now in
+            if now == .waiting, !finishing.isShown { finishing = (true, false) }
         }
         .sheetScroll { SheetHeader(close: close) }
         .fittedSheet()
@@ -77,9 +87,10 @@ struct BackupSheet: View {
         switch state {
         case .notSetUp, .waiting, .broken:
             SettingsFactRow(title: "Computer", detail: state.words, isFlagged: state.needsHim)
-            ComputerStepButton(
-                step: "backup", title: state == .broken ? "Fix on your computer" : "Set up on your computer",
-                isWaiting: state == .waiting)
+            Button(state == .broken ? "Fix backup" : "Set up backup") { finishing = (true, true) }
+                .buttonStyle(.pill(.filled))
+                .disabled(life.isOutOfReach)
+                .accessibilityIdentifier(AID.macStep(FinishStep.backup.rawValue))
             // Broken and on: he can still turn it off.
             if state == .broken, let setting = settings.value?.setting("backup") {
                 SettingsLiveSwitch(setting: setting)
@@ -112,14 +123,9 @@ struct BackupSheet: View {
     }
 }
 
-private struct BackupContent<Computer: View>: View {
+/// The computer's copy: whether the drive is joined to it, and what that means for his memory.
+private struct BackupHead<Computer: View>: View {
     let state: ComputerBackup
-    let phone: String
-    var isBackingUp = false
-    var failure: String?
-    /// Nil: this phone has nowhere to send its copy.
-    var backUpPhone: (() -> Void)?
-    let openFull: () -> Void
     @ViewBuilder let computer: Computer
 
     var body: some View {
@@ -132,19 +138,34 @@ private struct BackupContent<Computer: View>: View {
             Text("Backup").font(.settingsFigure).foregroundStyle(Palette.fg).accessibilityAddTraits(.isHeader)
             Text(state.means).font(.titleLight).foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
-            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-                computer
-                SettingsFactRow(title: "This phone", detail: phone) {
-                    if let backUpPhone {
-                        GlassKey(
-                            title: isBackingUp ? "Backing up" : "Back up now", isDisabled: isBackingUp,
-                            action: backUpPhone)
-                    }
+            computer
+        }
+    }
+}
+
+/// The computer's part, then this phone's own copy, always there.
+private struct BackupContent<Computer: View>: View {
+    let phone: String
+    var isBackingUp = false
+    var failure: String?
+    /// Nil: this phone has nowhere to send its copy.
+    var backUpPhone: (() -> Void)?
+    let openFull: () -> Void
+    @ViewBuilder let computer: Computer
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+            computer
+            SettingsFactRow(title: "This phone", detail: phone) {
+                if let backUpPhone {
+                    GlassKey(
+                        title: isBackingUp ? "Backing up" : "Back up now", isDisabled: isBackingUp,
+                        action: backUpPhone)
                 }
-                SettingsFailure(text: failure)
-                SettingsRowButton(
-                    title: "Export and restore", detail: "A full copy of this phone’s recordings", open: openFull)
             }
+            SettingsFailure(text: failure)
+            SettingsRowButton(
+                title: "Export and restore", detail: "A full copy of this phone’s recordings", open: openFull)
         }
     }
 }
@@ -155,12 +176,19 @@ private struct BackupContent<Computer: View>: View {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xxl) {
                 ForEach(ComputerBackup.allCases, id: \.self) { state in
                     BackupContent(
-                        state: state, phone: state == .unknown ? "Unknown" : "Copied 07:15. 12 recording files waiting",
+                        phone: state == .unknown ? "Unknown" : "Copied 07:15. 12 recording files waiting",
                         failure: state == .broken ? "Connect to Wi-Fi or a charger, then try again." : nil,
                         backUpPhone: { /* made up */  }, openFull: { /* made up */  }
                     ) {
-                        SettingsSwitchLine(title: "Computer", detail: state.words, isOn: state == .on) {
-                            _ in /* made up */
+                        if state == .waiting {
+                            FinishStageLook(
+                                stage: FinishStage(.backup, state: .open, hasAsked: true), act: { /* made up */  })
+                        } else {
+                            BackupHead(state: state) {
+                                SettingsSwitchLine(title: "Computer", detail: state.words, isOn: state == .on) {
+                                    _ in /* made up */
+                                }
+                            }
                         }
                     }
                 }

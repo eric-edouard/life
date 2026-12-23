@@ -10,7 +10,7 @@ import {
   readGmailFileBytes,
   readGmailSentTo,
 } from "./gmail-archive";
-import { copyGmail } from "./gmail-copy";
+import { copyGmail, hasCopiedGmail } from "./gmail-copy";
 import { gmailSend } from "./gmail-send";
 import {
   incomingMail,
@@ -129,5 +129,6 @@ export const gmailSource: Descriptor = {
   store: {
     copies: "messages",
     copy: async () => ({ chatRows: 0, messages: await copyGmail() }),
+    hasFirstCopy: () => hasCopiedGmail(),
   },
 };

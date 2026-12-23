@@ -274,6 +274,17 @@ export async function transcribeBlock(
   return "answer" in said ? { heard: said.answer } : said;
 }
 
+// Loads the models a wake's `/transcribe` and `/embed-ranges` use, where an idle stretch unloaded them. No audio goes.
+export const warmSpeechService = async (
+  config: IdentityConfig
+): Promise<{ answer: unknown } | Unanswered> =>
+  await post(
+    config,
+    "/warm",
+    new Uint8Array(),
+    z.object({ ok: z.literal(true) })
+  );
+
 export const isLocalSpeechService = (config: IdentityConfig): boolean =>
   isSpeechServiceTranscribing(config) &&
   ["127.0.0.1", "localhost", "[::1]"].includes(

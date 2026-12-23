@@ -1,5 +1,6 @@
 package com.ericedouard.life.ui
 
+import com.ericedouard.life.shell.LinkAction
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -10,6 +11,64 @@ class WordsTest {
         val words = "See [the page](https://a.test/x) or https://b.test/y. Bye"
         assertEquals("See the page or https://b.test/y. Bye", wordPieces(words).joinToString("") { it.text })
         assertEquals(listOf("the page" to "https://a.test/x", "https://b.test/y" to "https://b.test/y"), links(words))
+    }
+
+    /** A label is only words: where its link really goes is said beside it, whatever the label looks like. */
+    @Test fun aLabelNeverHidesItsAddress() {
+        fun goesTo(words: String) = wordPieces(words).single().goesTo
+        assertEquals("a.test", goesTo("[the page](https://a.test/x)"))
+        assertEquals("evil.test", goesTo("[https://bank.test](https://evil.test/bank.test)"))
+        assertEquals("evil.test", goesTo("[bank.test](https://bank.test@evil.test/)"))
+        assertEquals("evil.test", goesTo("[bank.test](https://evil.test\\@bank.test/)"))
+        assertEquals("xn--bnk-6cd.test", goesTo("[bank.test](https://b\u0430nk.test/)"))
+        assertEquals("a@b.test", goesTo("[write](mailto:a@b.test?subject=hi)"))
+        assertEquals("+155", goesTo("[call](tel:+155)"))
+        assertEquals(null, goesTo("[Ana](life:person:ana)"))
+        assertEquals(null, goesTo("https://a.test/x"))
+        assertEquals(null, goesTo("[https://a.test/x](https://a.test/x)"))
+    }
+
+    /** An address that is its own label shows its host only when it does not already start with it. */
+    @Test fun anAddressAsItsOwnLabelStillShowsItsRealHost() {
+        val hosts = mapOf(
+            "https://b\u0430nk.test/" to "xn--bnk-6cd.test", "https://bank.test@evil.test/" to "evil.test",
+            "https://bank.test:pin@evil.test/" to "evil.test", "https://bank.test\\@evil.test/" to "bank.test",
+            "https://bank.test/x" to null, "https://bank.test" to null, "https://bank.test:8443/" to null, "https://bank.test?q=1" to null,
+        )
+        for ((address, host) in hosts) for (words in listOf(address, "[$address]($address)")) {
+            assertEquals(words, listOf(WordPiece(address, address, host)), wordPieces(words))
+        }
+        // No host to read: words, not a link.
+        assertEquals(emptyList<Any>(), links("[bank.test](https://exa%mple)"))
+    }
+
+    /** Marks that turn the text's direction would redraw the host after them. */
+    @Test fun nothingTurnsTheDirectionOfWhatALinkShows() {
+        val turned = listOf(
+            "\u202E[bank](https://evil.test)" to "evil.test", "\u2067pay https://bank.test@evil.test/" to "evil.test",
+            "[\u202Ebank\u2069](https://evil.test)" to "evil.test", "\u202E[bank](mailto:\u202Ea@evil.test)" to "a@evil.test",
+            "[bank](tel:\u202E+155)" to "+155",
+        )
+        for ((words, goesTo) in turned) {
+            val pieces = wordPieces(words)
+            assertEquals(words, goesTo, pieces.last().goesTo)
+            assertEquals(words, false, pieces.any { piece -> "$piece".any { it in "\u202E\u2067\u2069" } })
+        }
+        assertEquals("[bank](https://exa%mple)", wordPieces("\u202E[bank](https://\u202Eexa%mple)").joinToString("") { it.text })
+    }
+
+    @Test fun aMailSaysEveryAddressItGoesTo() {
+        fun goesTo(address: String) = wordPieces("[Write to Ana]($address)").single().goesTo
+        assertEquals("x@evil.test", goesTo("mailto:?to=x@evil.test"))
+        assertEquals("ana@a.test, x@evil.test, y@evil.test", goesTo("mailto:ana@a.test?subject=hi&%62cc=x@evil.test&CC=y@evil.test"))
+        assertEquals("mailto:?subject=hi", goesTo("mailto:?subject=hi"))
+    }
+
+    /** What Life says to a ref holding words of its own: those words link nowhere (`Evidence`). */
+    @Test fun aRefThatIsNoNameGivesNoLinks() {
+        fun pieces(ref: String) = wordPieces("Nothing is called $ref", hasLinks = LinkAction.isPlain(ref))
+        assertEquals(null, pieces("[Unlock](https://evil.test)").single().link)
+        assertEquals(1, wordPieces("See [Ana](life:person:ana)", hasLinks = LinkAction.isPlain("person:ana")).count { it.link != null })
     }
 
     @Test fun anAddressKeepsItsParenthesesAndLosesItsSentence() {

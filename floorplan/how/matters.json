@@ -162,11 +162,12 @@
       "label": "Matter closed",
       "runs": "stored",
       "summary": "Stores the matter as done or dropped. The owner can reopen it.",
-      "details": "A matter closes on evidence that it is done, on the owner's word, or when its last step to do ends. If all steps were dropped, the matter counts as dropped.\n\nTicking the linked item in Reminders ends its step. A closed matter keeps its history and sources.",
+      "details": "A matter closes on evidence that it is done, on the owner's word, or when its last step to do ends. If all steps were dropped, the matter counts as dropped.\n\nTicking the linked item in the to-do list ends its step. A closed matter keeps its history and sources.",
       "code": [
         "apps/server/src/memory/matters/matter-events.ts",
         "apps/server/src/memory/matters/matter-steps.ts"
-      ]
+      ],
+      "see": "to-do-list"
     }
   ],
   "lines": [

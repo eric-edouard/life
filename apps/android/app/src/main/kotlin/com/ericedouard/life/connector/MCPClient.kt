@@ -131,7 +131,7 @@ class MCPClient(
     /** The answer's result; null for a 401. */
     private fun read(response: Response, progressToken: String?, isTap: Boolean, onProgress: ((String) -> Unit)?): String? {
         if (response.code == 401) return null
-        if (response.code !in 200..299) throw LifeError.Failed("Life answered ${response.code}.")
+        if (response.code !in 200..299) throw LifeError.Failed("Life answered ${response.code}.", response.code)
         val isStream = response.header("content-type")?.contains("text/event-stream") == true
         try {
             val source = response.body.source()
@@ -163,9 +163,9 @@ class MCPClient(
         } catch (e: LifeError.NotPaired) {
             store.swap(pairingId, null)
             throw e
-        } catch (_: LifeError.Failed) {
+        } catch (e: LifeError.Failed) {
             // The call itself never left: nothing of his may have gone.
-            throw LifeError.Unreachable
+            throw if (e.isGateways) LifeError.Unreachable else LifeError.Failed(e.reason, hasGone = false)
         }
         if (!store.swap(pairingId, held.copy(tokens = tokens))) throw LifeError.NotPaired
         tokens.access

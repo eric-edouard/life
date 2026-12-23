@@ -94,6 +94,20 @@ class PairingStoreTest {
         assertNull(restarted().pairing)
     }
 
+    /** What the pairing leaves is dropped as it ends, on what stands then: kept pages of one that could not be read too. */
+    @Test fun whatAPairingLeavesGoesOnceItIsNoLongerHeld() {
+        store.save(credentials())
+        val seen = mutableListOf<PairingStatus>()
+        lateinit var late: PairingStore
+        late = PairingStore(prefs, FlipSeal(isBusy = true)) { seen += late.status.value }
+        assertTrue("unread is still paired", late.status.value.isPairedWithLife)
+        late.forget(Half.Life)
+        assertEquals(listOf(PairingStatus()), seen)
+        assertFalse(late.status.value.isPairedWithLife)
+        assertFalse(PairingStatus(server = "home.example").isPairedWithLife)
+        assertTrue(PairingStatus(life = "home.example").isPairedWithLife)
+    }
+
     /** Stored and unreadable is not "Not paired", and he is paired again as soon as it reads. */
     @Test fun aPairingThatCannotBeReadSaysSoUntilItCan() {
         store.pairing = home
@@ -115,14 +129,18 @@ class PairingStoreTest {
 
     /** Another version of the app wrote it, in a shape this one does not know: no crash, nothing erased, never "Not paired". */
     @Test fun aPairingInAnotherShapeIsUnreadAndStays() {
-        val other = listOf("not json", """{"later":1}""", "[]")
+        val noHost = listOf("not an address", "https://", "home").map { Json.encodeToString(home.copy(server = it)) } +
+            Json.encodeToString(credentials().let { it.copy(endpoint = it.endpoint.copy(origin = "not an address")) })
+        val other = listOf("not json", """{"later":1}""", "[]") + noHost
         for (value in other) {
             val stored = Base64.getEncoder().encodeToString(seal.close(value.toByteArray()))
             prefs.edit().putString("sealedVoicePairing", stored).putString("sealedLifePairing", stored).commit()
             val started = restarted()
             assertNull(started.pairing)
             assertNull(started.load())
-            assertEquals(PairingStatus(unread = Half.entries.toSet()), started.status.value)
+            val both = Half.entries.toSet()
+            assertEquals(PairingStatus(unread = both, unknown = both), started.status.value)
+            assertFalse("a restart changes nothing", "restart" in started.status.value.unreadWords(Half.Life))
             assertFalse(started.swap("one", null))
             assertEquals(setOf(stored), prefs.all.values.toSet())
         }

@@ -886,7 +886,7 @@ private struct EntryView: View {
     private func runFailureAction(_ action: MainSessionFailureAction) {
         switch action {
         case .openAgentsSettings:
-            door?.open(.settings(.setting("agents")))
+            door?.openSettings(.area(.aiUsage))
         case .openAIAccounts, .signInOnComputer:
             stepFailure = nil
             Task {

@@ -1,0 +1,75 @@
+import LifeUI
+import SwiftUI
+
+extension EnvironmentValues {
+    /// What this page's "Ask for any change" is about (`SettingsPageView` sets it); nil: Settings as a whole.
+    @Entry var settingsAsk: SettingsAsk?
+}
+
+/// A Settings page led by a picture: the page's one selector (`lead`), the picture it changes, then the choices, in one
+/// column on every phone. A part with nothing in it leaves no gap.
+struct PicturePage<Lead: View, Picture: View, Choices: View>: View {
+    let title: String
+    let subtitle: String?
+    private let lead: Lead
+    private let picture: Picture
+    private let choices: Choices
+    @Environment(\.settingsAsk) private var ask
+
+    init(
+        title: String, subtitle: String? = nil, @ViewBuilder lead: () -> Lead, @ViewBuilder picture: () -> Picture,
+        @ViewBuilder choices: () -> Choices
+    ) {
+        (self.title, self.subtitle) = (title, subtitle)
+        (self.lead, self.picture, self.choices) = (lead(), picture(), choices())
+    }
+
+    init(
+        title: String, subtitle: String? = nil, @ViewBuilder picture: () -> Picture,
+        @ViewBuilder choices: () -> Choices
+    ) where Lead == EmptyView {
+        self.init(title: title, subtitle: subtitle, lead: { EmptyView() }, picture: picture, choices: choices)
+    }
+
+    var body: some View {
+        SettingsPageScaffold(title: title, question: subtitle, ask: ask ?? .home) {
+            part(lead, gap: Metrics.Spacing.xl)
+            part(picture, gap: Metrics.Spacing.l)
+            choices
+        }
+    }
+
+    private func part(_ content: some View, gap: CGFloat) -> some View {
+        Group(subviews: content) { views in
+            if !views.isEmpty {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.zero) { views }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.bottom, gap)
+            }
+        }
+    }
+}
+
+#if DEBUG
+    /// Plain blocks where the selector, the picture and the choices go.
+    private struct PicturePageSample: View {
+        @State private var picked = 1
+
+        var body: some View {
+            PicturePage(title: "Picture page", subtitle: "What does it look like?") {
+                ChoiceSelector(label: "Example", choices: [(1, "One"), (2, "Two")], selection: picked) { picked = $0 }
+            } picture: {
+                RoundedRectangle(cornerRadius: Metrics.Settings.tileRadius).fill(Palette.tint)
+                    .aspectRatio(CGFloat(picked), contentMode: .fit)
+            } choices: {
+                ForEach(1...6, id: \.self) { SettingsRowButton(title: "Choice \($0)", detail: "What it is now") {} }
+            }
+            .inPreviewStack()
+            .environment(OutsideThreadDoor())
+        }
+    }
+
+    #Preview("Picture page") { PicturePageSample() }
+    #Preview("Picture page, dark") { PicturePageSample().preferredColorScheme(.dark) }
+    #Preview("Picture page, largest text") { PicturePageSample().dynamicTypeSize(.accessibility5) }
+#endif

@@ -68,7 +68,8 @@ Models return JSON that zod validates; every quote is checked against its source
 - Whose voice is his: setup's "That's me" on a clip he played (`confirmOwnerVoice`, `life voice owner-confirm`, one of
   `OWNER_WRITES`: never an agent, which could save another person's voice as his) or his iPhone app. Finding and
   playing clips save nothing.
-- Unlocking his Mac (his yes of 21 Dec 2026, "remote unlock, yes … they should have full control over the machine"):
+- Unlocking his Mac: paused since 23 Dec 2026 (`UNLOCK_PAUSED`), every route, install and ask below refused; only its
+  repair and removal act. What it is (his yes of 21 Dec 2026, "remote unlock, yes … they should have full control over the machine"):
   only his phone's app (the `phone` claim, `POST /unlock/key`, `/unlock/challenge`, `/unlock/grant`,
   `host/http/unlock-routes.ts`) while his `host.unlockFromPhone` is on, and only with a signature his phone's Secure
   Enclave key makes after Face ID over the Mac's fresh challenge, checked at the lock screen by Life's authorization
@@ -223,7 +224,7 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   names, uses one saved limit reset or lets the embedded T3 read its usage (`runAccountAct`, `t3-provider-setup.ts`,
   through `callProviderSetup`), asked once and never retried: a lost answer is `unsure`, never a failure; a second tap is
   refused while one runs or once the count he saw changed; one `owner-changes.jsonl` line
-- `act_in_chat` (his chat acts, above), `reconnect_messaging_network` (his decisions of 17 & 19 Dec 2026: restarts sign-in for an already-added messaging bridge that needs signing in, through `reconnectMessagingNetwork`, `host/bridges/network-sign-in.ts`; phone-code, QR, 2FA password, LINE email/password + PIN, and non-persistent WebView cookie steps for Instagram, Messenger and LinkedIn; never installs bridges or accepts app keys; never swaps a working login), and `mint_pairing_code` (his yes of 17 Dec 2026: mints one fresh 5-minute, one-use
+- `act_in_chat` (his chat acts, above), `reconnect_messaging_network` (his decisions of 17, 19 & 23 Dec 2026: signs in to a messaging network that needs it, adding its bridge first where it isn't yet, through `reconnectMessagingNetwork`, `host/bridges/network-sign-in.ts`; phone-code, QR, 2FA password, LINE email/password + PIN, and non-persistent WebView cookie steps for Instagram, Messenger and LinkedIn; never accepts app keys, and installs nothing for a network that waits for them; never swaps a working login), and `mint_pairing_code` (his yes of 17 Dec 2026: mints one fresh 5-minute, one-use
   ordinary-app pairing code via `mintPairingCode` in `host/http/oauth.ts`, never phone authority, never an agent or another
   paired app), his phone's app only (the `phone` claim)
 - `open_mac_setup_step` (his token, or the main session through the agent tool server on his words): opens one Mac step's pane on his Mac
@@ -234,7 +235,7 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
 - An instruction claiming `via: "tap"` requires the verified phone claim; his required `said` still names the words of the tap.
 - Connector settings, design and Mac-step writes require his words unless a verified phone token proves a tap; only that token may confirm. Connector paired-app revocation requires the verified phone confirmation.
 - **Keys, passwords and browser sign-ins are Mac steps only**: never taken from Ask Life's words, a connector argument or a phone field;
-  they are entered on the Mac, where setup's helper verbs keep them (only `reconnect_messaging_network`, above, restarts a non-secret bridge sign-in from his phone's app).
+  they are entered on the Mac, where setup's helper verbs keep them (only `reconnect_messaging_network`, above, signs in to a messaging network from his phone's app).
   One exception (his ruling D1 of 17 Dec 2026): a sign-in card's own form on his phone's app sends his password and code
   to `POST /sign-in` (`signInByHisWord`), which hands them to Life's sign-in browser for that card's site alone and keeps nothing.
   His ruling D4 of 18 Dec 2026: `POST /vault/1password/connect` (`host/http/vault-connect-route.ts`, phone-only) accepts his read-only 1Password service account token once over the Mac link, verifies one vault with `op vault list`, and keeps `{token, vaultId, vaultName}` in `SECRETS.onePassword` (0600).

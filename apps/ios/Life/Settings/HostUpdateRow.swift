@@ -12,13 +12,14 @@ struct HostUpdateRow: View {
     @Environment(LifeStore.self) private var life
     @Environment(HostUpdates.self) private var hostUpdates
     @Environment(OutsideThreadDoor.self) private var door
+    @State private var zoomScope: UUID = .init()
 
     var body: some View {
         let updates = hostUpdates
         if !inSettings, life.pairedLife != nil, life.hostExchange != nil, updates.showsInInbox {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 Button {
-                    door.open(.settingsPage(.updates))
+                    door.open(.settingsPage(.updates), zoomFrom: zoomID(zoomScope))
                 } label: {
                     HStack(alignment: .center, spacing: Metrics.Spacing.s) {
                         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
@@ -42,6 +43,7 @@ struct HostUpdateRow: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .pageZoomSource(zoomID(zoomScope))
 
                 if case .computerOnly = updates.coordination, updates.canChoose, let status = updates.status {
                     HStack(spacing: Metrics.Spacing.s) {

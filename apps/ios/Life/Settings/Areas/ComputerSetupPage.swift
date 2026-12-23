@@ -1,3 +1,4 @@
+import LifeNavigation
 import LifeReadState
 import LifeTransport
 import LifeUI
@@ -84,19 +85,21 @@ private struct ComputerStepLine: View {
 
     var body: some View {
         let needsHim = step.status.needsHim
+        let isRemoval = step.removesUnlock && needsHim
         let now = step.status == .waiting ? "Waiting for your computer" : word ?? "Unknown"
         SettingsFactRow(
             title: step.label,
             // What it is for shows only while it asks for something.
-            detail: [now, needsHim ? step.caption : nil].compactMap(\.self).joined(separator: "\n"),
+            detail: [isRemoval ? nil : now, needsHim ? step.caption : nil].compactMap(\.self).joined(separator: "\n"),
             isFlagged: step.status == .broken
         ) {
             if needsHim || step.canOpen {
                 GlassKey(
-                    title: isOpening ? "Opening" : needsHim ? "Set up" : "Open", isDisabled: isOpening || isOutOfReach,
+                    title: isOpening ? "Opening" : isRemoval ? "Remove" : needsHim ? "Set up" : "Open",
+                    isDisabled: isOpening || isOutOfReach,
                     action: open
                 )
-                .accessibilityLabel(needsHim ? "Set up \(step.label)" : "Open \(step.label)")
+                .accessibilityLabel(isRemoval ? step.label : needsHim ? "Set up \(step.label)" : "Open \(step.label)")
                 .accessibilityHint("Opens on your computer")
                 .accessibilityIdentifier(AID.macStep(step.id))
             }

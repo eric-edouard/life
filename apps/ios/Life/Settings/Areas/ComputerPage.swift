@@ -40,9 +40,6 @@ struct ComputerPage: View {
     @Environment(OutsideThreadDoor.self) private var door
     /// Sleep went from this page and nothing has answered since.
     @State private var isAsleep = false
-    @State private var isUnlocking = false
-    @State private var isShown = false
-    @State private var failure: String?
 
     /// The sheet over this page that a setting is changed in.
     static func cover(of key: String) -> OutsideThread? {
@@ -58,8 +55,8 @@ struct ComputerPage: View {
         let view = settings.value
         SettingsPageScaffold(title: SettingsArea.computer.title, question: state.words, ask: .computer) {
             ComputerControls(
-                state: state, unlock: .now(view), isOutOfReach: life.isOutOfReach, isUnlocking: isUnlocking,
-                failure: failure, tapUnlock: { _ in tapUnlock() }
+                state: state, unlock: .of(view), isOutOfReach: life.isOutOfReach,
+                tapUnlock: { door.open(.computerUnlock) }
             ) {
                 door.open(.computerSleepNow { isAsleep = true })
             }
@@ -89,8 +86,6 @@ struct ComputerPage: View {
         }
         .onChange(of: settings[""].loadedAt) { isAsleep = false }
         .task { await life.refreshSettings() }
-        .onAppear { isShown = true }
-        .onDisappear { isShown = false }
     }
 
     private var state: ComputerState {
@@ -99,28 +94,6 @@ struct ComputerPage: View {
         return ComputerState(
             power: .awake, isLocked: view.hostUnlock?.isLocked, battery: view.hostPower?.battery)
     }
-
-    /// Face ID at once, or the sheet that sets it up: never another page.
-    private func tapUnlock() {
-        failure = nil
-        Task {
-            defer { isUnlocking = false }
-            let tap = await UnlockState.freshTap {
-                (.now(settings.value), settings.value?.hostUnlock?.isLocked == true)
-            } reread: {
-                isUnlocking = true
-                _ = await life.rereadUnlock()
-            }
-            // He may have left while it was read.
-            guard isShown else { return }
-            guard tap == .unlock else {
-                door.open(.computerUnlock)
-                return
-            }
-            isUnlocking = true
-            failure = await life.unlockHost()
-        }
-    }
 }
 
 /// The computer as it is, and the two things he can do to it.
@@ -128,9 +101,7 @@ struct ComputerControls: View {
     let state: ComputerState
     let unlock: UnlockState
     var isOutOfReach = false
-    var isUnlocking = false
-    var failure: String?
-    let tapUnlock: (UnlockState.Tap) -> Void
+    let tapUnlock: () -> Void
     let sleep: () -> Void
 
     var body: some View {
@@ -141,9 +112,7 @@ struct ComputerControls: View {
             } else if state.power == .awake {
                 GlassEffectContainer {
                     HStack(alignment: .top, spacing: Metrics.Spacing.xxl) {
-                        UnlockRoundKey(
-                            state: unlock, isLocked: state.isLocked == true, isBusy: isUnlocking,
-                            isDisabled: isOutOfReach, act: tapUnlock)
+                        UnlockRoundKey(state: unlock, isDisabled: isOutOfReach, act: tapUnlock)
                         RoundKey(title: "Sleep now", isDisabled: isOutOfReach, action: sleep) { Glyph(.moon) }
                             .accessibilityIdentifier("host.sleepNow")
                     }
@@ -151,7 +120,6 @@ struct ComputerControls: View {
             } else if isOutOfReach {
                 Text("This phone can’t reach your computer.").font(.line).foregroundStyle(Palette.muted)
             }
-            SettingsFailure(text: failure)
         }
         .frame(maxWidth: .infinity)
         .padding(.bottom, Metrics.Spacing.l)
@@ -208,15 +176,12 @@ struct ComputerMoreEnd: View {
                 ) { state in
                     Text(state.words).font(.titleLight).foregroundStyle(Palette.muted)
                     ComputerControls(
-                        state: state, unlock: .ready, tapUnlock: { _ in /* made up */ }, sleep: { /* made up */  })
+                        state: state, unlock: .paused(isOn: false, isOnComputer: false),
+                        tapUnlock: { /* made up */  }, sleep: { /* made up */  })
                 }
                 ComputerControls(
-                    state: ComputerState(power: .awake, isLocked: true), unlock: .ready,
-                    failure: "Your computer stayed locked.", tapUnlock: { _ in /* made up */ },
-                    sleep: { /* made up */  })
-                ComputerControls(
-                    state: ComputerState(), unlock: .ready, isOutOfReach: true, tapUnlock: { _ in /* made up */ },
-                    sleep: { /* made up */  })
+                    state: ComputerState(), unlock: .paused(isOn: false, isOnComputer: false), isOutOfReach: true,
+                    tapUnlock: { /* made up */  }, sleep: { /* made up */  })
             }
             .padding(.horizontal, Metrics.gutter)
         }

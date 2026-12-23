@@ -74,11 +74,13 @@ class TabbedPages {
         linked = tab
     }
 
-    /** Another pairing, or none: nothing of the last one stays open. */
-    fun closeAll() {
+    /** Another pairing, or none: nothing of the last one stays open, but `kept` if he had it open. */
+    fun closeAll(kept: Page? = null) {
+        val wasOpen = kept != null && isOpen(kept)
         Tab.entries.forEach(::closeAll)
         selected = Tab.Life
         linked = null
+        if (wasOpen) open(kept)
     }
 
     /** His tap on a tab: the one he is on closes its pages, another comes forward as he left it. */

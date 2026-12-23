@@ -56,6 +56,8 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
   timeline places it, never where the page opened: a recording's first page often opens a second before its audio. Between
   pages whose indexes follow each other, the pendant's uptime says whether sound is missing (`lostMillis`), since a clock
   set moves only their stamps. A missing index is measured by both, and a restart refuses (`pendant_restarted`).
+- An accepted wake loads the voice check's models at once, on the paired computer, while he still talks
+  (`warmVerifiedHeyLife`; `hey_life.warmed` says how long it took): idle ones would else load inside the 4 s his phone waits.
 - The voice check judges the packets up to the cut only (1 s more after quiet). The model never says whose words they are.
 - The request starts at the first greeting with Life's own name ("ey Life" counts). "Hey Life" said again is part of it.
   One rule, `core/wake-words.ts`.

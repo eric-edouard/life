@@ -561,7 +561,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   scanning.
 - The Android app keeps the last page of his thread and his design on the phone, to show before Life answers again
   (`apps/android/app/src/main/kotlin/com/ericedouard/life/ReadCache.kt`): in the app's own files, never backed up,
-  deleted when the pairing ends. A link he taps in Life's words opens in the phone's app for it (a browser, mail, the
+  deleted as the pairing ends (if Android stops the app at that very moment, when it next opens). A link he taps in Life's words opens in the phone's app for it (a browser, mail, the
   dialer), which then sees its address.
 - The Android app's notifications of his thread (the words of an answer to his ask, never a card) are made on the phone, from
   what it reads of Life itself: no push service sees them. Android keeps them until he opens the thread, dismisses them
@@ -569,7 +569,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   for Life, or sync off.
 - When he chooses his Omi in the Android app, Android asks him to let Life use it as this phone's companion device: Android then watches for that Omi's Bluetooth
   address and wakes Life when it is near (`apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/PendantPresence.kt`).
-  It stays on the phone; nothing is sent. Off: refuse it, or remove Life's companion device in Android's settings.
+  The watching stays on the phone; nothing is sent. Off: refuse it, or remove Life's companion device in Android's settings.
+- The Omi's Bluetooth address goes to his own computer, inside the name its recordings are kept under (`android-omi-<address>`), so two
+  Omis are never mixed. No one else gets it: a conversation's id carries only a digest of that name.
 - Claude Code and Codex, when Life runs them on his subscription (its model calls), send Anthropic and
   OpenAI their own usage telemetry besides the calls themselves. Off: turn telemetry off in that CLI's own settings.
 - To a registered agent's runtime on the embedded T3: Codex, which sends its turns to OpenAI on his ChatGPT sign-in, or
@@ -775,7 +777,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   bridge (with cookie steps running in a non-persistent `WKWebsiteDataStore` torn down on close); Life logs none and
   stores none but LINE's email and password (`SECRETS.networkForms`, mode 600, beside the bridges), with which it signs
   LINE back in itself on loopback once LINE signs it out, so he only confirms the PIN its card shows (his yes of 4 Dec 2026); the bridge keeps its session as when he links via the CLI (his yes of 26 Nov 2026; moved to host-only on
-  2 Dec 2026). From his phone's Life app alone (`reconnect_messaging_network`, the `phone` claim, his decisions of 17 & 19 Dec 2026): restarting sign-in for an already-added bridge that needs signing in over the end-to-end encrypted Mac link, supporting phone-number pairing code, QR code, one-time login code, Telegram 2FA password, LINE email/password + PIN (auto-submitting LINE's remembered Mac form when present, or remembering a newly entered form mode 600 on loopback), and isolated non-persistent WebView cookie sign-in for Instagram, Messenger, and LinkedIn (in memory only, never written to disk); never installs bridges, never swaps an active login, and refuses app keys (those stay a Mac step on `LOCAL_PORT`).
+  2 Dec 2026). From his phone's Life app alone (`reconnect_messaging_network`, the `phone` claim, his decisions of 17, 19 & 23 Dec 2026): signing in to a network that needs it, adding its bridge first where it isn't yet (the same install as at the Mac, only on his tap), over the end-to-end encrypted Mac link, supporting phone-number pairing code, QR code, one-time login code, Telegram 2FA password, LINE email/password + PIN (auto-submitting LINE's remembered Mac form when present, or remembering a newly entered form mode 600 on loopback), and isolated non-persistent WebView cookie sign-in for Instagram, Messenger, and LinkedIn (in memory only, never written to disk); never swaps an active login, and refuses app keys (those stay a Mac step on `LOCAL_PORT`).
 - From the maintainer's phone install page (`scripts/release/ota-server.ts`, a checkout's tool on his own tailnet, not
   part of Life.app), once he turns its notifications on from the Home Screen copy: a web push per new phone build to
   Apple's web push service (`web.push.apple.com`, the only one it accepts), encrypted end to end to that phone (RFC 8291) and signed with a key kept
@@ -797,7 +799,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   After Sleep now no tick holds again until his own keyboard or mouse input, so a dark wake stays asleep. Drag-to-Trash leaves the rule and `SleepDisabled`: `bun life settings never-sleep
   revoke` removes both. Windows needs no rule: Life changes only his active plan's lid and sleep values and puts his
   own back when he turns it off or uninstalls Life; a value it can't read holds nothing, so none is ever made up.
-- Unlock from iPhone (`host.unlockFromPhone`, off by default, his yes of 21 Dec 2026) adds a root helper
+- Unlock from iPhone (`host.unlockFromPhone`, off by default, his yes of 21 Dec 2026) is paused since 23 Dec 2026
+  (`UNLOCK_PAUSED`): Life installs, challenges and grants nothing, and only repairs or removes what a Mac already has.
+  What it is when installed: it adds a root helper
   (`/Library/PrivilegedHelperTools/app.life.unlock`, verbs `challenge`, `grant`, `repair` only, each a literal sudoers
   line in `/etc/sudoers.d/life-unlock`) and an authorization plug-in (`/Library/Security/SecurityAgentPlugins/LifeUnlock.bundle`)
   appended last to the lock screen's right (`system.login.screensaver`), all installed by one admin prompt showing the
@@ -933,7 +937,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   answer through the same guard; the line only names the card to the turn's own live stream (code, no model), and
   his phone starts the check only while its entry is on screen and the app active, and answers only that card.
 - Asks to unlock his computer (`ask_owner_to_unlock_host`, `host/owner-requests/unlock-host-ask.ts`; his "go ahead,
-  build it" and "remote unlock, yes" of 21 Dec 2026): an agent, the main session or a connected app may ask, on the
+  build it" and "remote unlock, yes" of 21 Dec 2026): paused with Unlock from iPhone, so every new ask is refused as
+  `unavailable`. What it is otherwise: an agent, the main session or a connected app may ask, on the
   same doors and turn rules as `request_owner_face_id` (never a stranger-started read-only turn); only his Face ID tap
   on his phone unlocks. It is an ask, never an act: one fixed card whose Unlock option carries `verifiesOwner` and the
   internal `unlocksHost` mark (refused on `submit_request_for_owner`), never confirmed inline in Ask Life (no hold, no
@@ -953,9 +958,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   something is the site's, and its pages' own scripts run as they would for him.
 - Local messaging sign-in (`POST /network/sign-in`) is served only on `LOCAL_PORT` (`127.0.0.1`), gated by `Host`
   validation, no-`Origin` rejection, and `LIFE_STATE_DIR/local.key`, and only signs in a network that is signed out or
-  never linked. Browser cookie steps, app keys and password steps stay on `LOCAL_PORT` alone; only non-secret bridge
-  reconnects (`reconnect_messaging_network`: phone pairing code, QR, one-time login code, or LINE's remembered Mac form
-  PIN) are exposed on `/mcp`, gated to his verified phone token (`isHisPhone`, never agents or other apps).
+  never linked. App keys stay on `LOCAL_PORT` alone; the other sign-ins (`reconnect_messaging_network`, above)
+  are exposed on `/mcp`, gated to his verified phone token (`isHisPhone`, never agents or other apps).
 - A one-off project's backup carries its working files, not its git history (life#1607), and leaves out any file starting `.env`. A secret kept in another file is in the backup; no scan runs. A vault for project secrets is life#1601.
 - The Mac link's relay forwards the phone app's traffic, iPhone or Android, when a direct path fails. It is encrypted end to end between
   the Mac's and the phone's keys, so the relay can't read it. It sees metadata: the devices' IP addresses, when they
