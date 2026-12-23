@@ -1219,13 +1219,13 @@ test.skipIf(!browser)(
 );
 
 test.skipIf(!browser)(
-  "WhatsApp linking and imports are independent of Google and never hold Sources",
+  "WhatsApp's old link and imports are independent of Google and never hold Sources",
   async () => {
     if (!browser) {
       return;
     }
     const page = await browser.newPage();
-    let state = "idle";
+    let state = "paused";
     const actions: string[] = [];
     try {
       page.setDefaultTimeout(4000);
@@ -1240,7 +1240,7 @@ test.skipIf(!browser)(
       );
       await page.route("**/whatsapp", (route) =>
         route.fulfill({
-          json: { state, image: state === "qr" ? "<svg/>" : "" },
+          json: { state },
         })
       );
       let importFileName: string | undefined;
@@ -1255,21 +1255,20 @@ test.skipIf(!browser)(
           await route.fulfill({ json: { imported: 1 } });
           return;
         }
-        state = action === "link" ? "qr" : "idle";
+        state = action === "sync" ? "connected" : "idle";
         await route.fulfill({ status: 204 });
       });
       await page.goto(setupPageUrlOf(setup.url, "sources"));
-      await page.getByText("Link WhatsApp", { exact: true }).click();
-      await page.locator("#whatsapp img").waitFor();
-      await page.getByText("Cancel linking").click();
-      await page.locator("#whatsapp img").waitFor({ state: "detached" });
+      await page.getByText("Resume", { exact: true }).click();
+      await page.getByText("Unlink", { exact: true }).click();
+      await page.getByText(/Connect WhatsApp in Messaging/).waitFor();
       await page.locator("#whatsapp-file").setInputFiles({
         name: "chat.txt",
         mimeType: "text/plain",
         buffer: Buffer.from("example"),
       });
       await page.getByText(/Chat saved/).waitFor();
-      expect(actions).toEqual(["link", "cancel", "import"]);
+      expect(actions).toEqual(["sync", "unlink", "import"]);
       expect(importFileName).toBe("chat.txt");
       expect(importBody).toBe("example");
       await page.locator("#go:enabled").click();

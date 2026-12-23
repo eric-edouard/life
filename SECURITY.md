@@ -324,8 +324,10 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
 [docs/voice/SECURITY.md](docs/voice/SECURITY.md).
 
 - On Mac one WhatsApp linked device receives messages and sends approved drafts. Disconnect it from Linked Devices on the phone. The optional Desktop import reads local history only after a request and checks the account before copying. Opening the Mac App Store sends Apple the public WhatsApp app ID, with no chat or account details.
-- Windows WhatsApp is optional. **Link WhatsApp** connects a linked device directly to WhatsApp through
-  whatsmeow. WhatsApp receives the PC's IP address, device and session information, protocol acknowledgments
+- On Windows WhatsApp uses the same bridge. Nothing is copied into saved chats until a sent message, or the owner's Yes about
+  the number shown, proves the account. A No signs that account out of the bridge.
+- An older Windows link stays only until then: a text-only linked device, connected directly to WhatsApp through
+  whatsmeow. Once the bridge writes the archive it stores nothing, is logged out and its session is deleted. WhatsApp receives the PC's IP address, device and session information, protocol acknowledgments
   and unlink requests. The helper supplies new text and sender information to the archive. It sends no
   messages, typing indicators, public presence or read receipts. **Pause** stops the connection. **Unlink**
   logs out. If that fails, remove the device in WhatsApp. The QR stays in process memory and the local
