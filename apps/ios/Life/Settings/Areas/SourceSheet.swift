@@ -48,7 +48,7 @@ struct SourceSheet: View {
                 }
                 if integration?.group == .messaging { messaging(source) }
             } else {
-                ReadWait(state: settings[""])
+                ReadWait(state: settings[""], missing: DataSource.unknown)
             }
         }
         .disabled(life.isOutOfReach)

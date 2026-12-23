@@ -92,7 +92,9 @@ struct MessagingNetworksPage: View {
         SettingsPageScaffold(title: "Messaging networks", ask: .home) {
             MessagingOutOfReach()
             if networks.isEmpty {
-                if messaging.list.read.value == nil || integrations.value == nil {
+                if messaging.list.read.value == nil {
+                    ReadWait(state: messaging.list.read)
+                } else if integrations.value == nil {
                     ReadWait(state: integrations[""])
                 } else {
                     Text("None yet.").font(.titleLight).foregroundStyle(Palette.muted)
@@ -137,8 +139,10 @@ struct MessagingNetworkPage: View {
                 if let network {
                     connection(network)
                     if let reach = network.reach { choices(reach, notify: network.notify ?? .on) }
+                } else if list.read.value == nil {
+                    ReadWait(state: list.read)
                 } else {
-                    ReadWait(state: integrations[""])
+                    ReadWait(state: integrations[""], missing: "Not connected")
                 }
             }
         }

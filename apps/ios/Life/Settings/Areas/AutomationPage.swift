@@ -42,7 +42,8 @@ struct AutomationPage: View {
                     } else {
                         ReadWait(state: settingsRead[""])
                     }
-                    if level == .custom, let parts = view?.automationParts {
+                    // A computer with no levels still has the parts, each with its switch.
+                    if level == .custom || automation == nil, let parts = view?.automationParts {
                         SettingsRowButton(title: parts.sentence, id: AID.settingsParts, open: openParts)
                     }
                     if let change {

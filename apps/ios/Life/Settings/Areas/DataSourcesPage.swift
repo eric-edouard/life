@@ -4,6 +4,11 @@ import LifeUI
 import LifeWire
 import SwiftUI
 
+extension DataSource {
+    /// Life sent its settings and could not read this one.
+    static let unknown = "Life couldn’t say what it reads."
+}
+
 /// What Life reads now, each source a tile that opens its sheet.
 struct DataSourcesPage: View {
     @Environment(LifeStore.self) private var life
@@ -28,7 +33,7 @@ struct DataSourcesPage: View {
                         ) { door.openSettings(.privacy(.otherSources)) }
                     }
                 } else {
-                    Text("Life couldn’t say what it reads.").font(.titleLight).foregroundStyle(Palette.flag)
+                    Text(DataSource.unknown).font(.titleLight).foregroundStyle(Palette.flag)
                 }
                 SettingGroups(groups: SettingsMap.groups(of: .sources, in: view.settings))
             } else {
@@ -58,7 +63,7 @@ struct OtherSourcesPage: View {
                 }
                 SourceGrid(sources: others)
             } else {
-                ReadWait(state: settings[""])
+                ReadWait(state: settings[""], missing: DataSource.unknown)
             }
         }
         .task { await life.refreshIntegrations() }
