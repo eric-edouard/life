@@ -166,6 +166,11 @@ struct ChatPage: View {
                             )
                             .padding(.horizontal, side)
                             .id(item.id)
+                            .onGeometryChange(for: CGRect.self) {
+                                $0.frame(in: .named(DayPill.content))
+                            } action: { [place] frame in
+                                place.frames[item.id] = frame
+                            }
                             // Read on open: every bubble reports, so an arrival off screen is never taken as seen.
                             .onScrollVisibilityChange(threshold: 0.5) { isShown in
                                 Task { await page.shows(item.id, isShown) }
@@ -221,10 +226,6 @@ struct ChatPage: View {
         } action: { _, isNear in
             isNearTop = isNear
             readEarlierIfDue()
-        }
-        // Before the page that went in over him is laid out: what he reads is still where he sees it.
-        .onChange(of: page.earlierCursor) {
-            if hasScrolled, !page.isAtNewest { place.hold() }
         }
         // In the content's space: a short chat's bottom anchoring pads the top inset, which alone would hide its day pill.
         .onScrollGeometryChange(for: CGFloat.self) { geometry in
@@ -308,7 +309,13 @@ struct ChatPage: View {
     /// The page before the oldest held, by the thread's rule: only near the top, once he scrolled, never under his finger.
     private func readEarlierIfDue() {
         guard isNearTop, hasScrolled, phase != .interacting, page.hasEarlier, !page.isReadingEarlier else { return }
-        Task { await page.readEarlier() }
+        Task {
+            await place.keep {
+                await page.readEarlier()
+            } order: {
+                page.shown.map(\.message.id)
+            }
+        }
     }
 
     /// The message his long press lifted, with its reaction bar and menu.

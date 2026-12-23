@@ -79,9 +79,11 @@ struct LifeApp: App {
                     )
                     .overlay(alignment: .top) { ToastHost() }
                     .environment(appDelegate.life.toasts)
+                    // A door of its own: a sample that opens pages has one, and opens nothing.
+                    .environment(OutsideThreadDoor())
                     .stores(of: appDelegate)
                 } else {
-                    CatalogView().stores(of: appDelegate)
+                    CatalogView().environment(OutsideThreadDoor()).stores(of: appDelegate)
                 }
             } else {
                 root

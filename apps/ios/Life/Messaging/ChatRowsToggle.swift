@@ -18,7 +18,7 @@ struct ChatRowsToggle: View {
                 mark("talk", isOn: rows == .chat)
             }
             .background(alignment: rows == .person ? .leading : .trailing) {
-                Circle().fill(Palette.fg).frame(width: Metrics.chip).opacity(isEnabled ? 1 : 0.4)
+                Circle().fill(Palette.tint).frame(width: Metrics.chip)
             }
             .pillFill(Palette.tint).pillFill(Palette.bg)
             .frame(minHeight: Metrics.tapTarget)
@@ -32,7 +32,7 @@ struct ChatRowsToggle: View {
 
     private func mark(_ icon: String, isOn: Bool) -> some View {
         LifeIcon(icon, size: 16)
-            .foregroundStyle(isOn ? Palette.on : isEnabled ? Palette.muted : Palette.faint)
+            .foregroundStyle(!isEnabled ? Palette.faint : isOn ? Palette.fg : Palette.muted)
             .frame(width: Metrics.chip, height: Metrics.chip)
     }
 }
