@@ -195,7 +195,8 @@ const cloudOnlyLanguagesOf = (rawState) => {
     /** @type {{ computer?: { localLanguages?: string[] } | false | null, langs: Record<string, boolean | undefined> }} */ (
       rawState
     );
-  const local = (computer || undefined)?.localLanguages ?? [];
+  const local =
+    (computer === false ? undefined : computer?.localLanguages) ?? [];
   return Object.keys(langs).filter(
     (name) => langs[name] === true && !local.includes(name)
   );
@@ -210,7 +211,8 @@ export const speechScopeOf = (rawState) => {
     /** @type {{ computer?: { speech?: unknown } | false | null, isCloudForOthers?: boolean, speechChoice: string }} */ (
       rawState
     );
-  if (!(computer || undefined)?.speech || speechChoice === "mai") {
+  const speech = computer === false ? undefined : computer?.speech;
+  if (typeof speech !== "object" || speechChoice === "mai") {
     return "mai";
   }
   return isCloudForOthers === true && cloudOnlyLanguagesOf(rawState).length > 0
@@ -234,10 +236,12 @@ const mixedSpeechHtml = (rawState) => {
 
 const langsAnswerOf = (S) => {
   if (speechScopeOf(S) === "hybrid") {
-    if (!S.voiceKeySet) {
+    const { saveWhy, voiceKeySet } =
+      /** @type {{ saveWhy: string, voiceKeySet: boolean }} */ (S);
+    if (!voiceKeySet) {
       return null;
     }
-    return S.saveWhy ? "Try again" : "Use local and cloud transcription";
+    return saveWhy === "" ? "Use local and cloud transcription" : "Try again";
   }
   if (S.computer?.speech && S.speechChoice !== "mai") {
     if (S.saveWhy) {
@@ -620,16 +624,14 @@ export function createStepsUI(ctx) {
       S.confirmingDeepSeek === true
         ? `<div class="tile" data-deepseek-disclosure><div class="kv"><b>DeepSeek covers memory only</b><span>OpenRouter</span></div><div class="say">Ask Life and agents need a separate agent account, which you can add in AI accounts any time without a second subscription.</div><div class="say">Typical usage is $5 to $20 a month billed through OpenRouter. Separately, Life sets a $20 spending cap on your key (adjustable on OpenRouter any time) and uses zero data retention providers only.</div><div class="chips">${isInAccounts ? '<button type="button" class="chip sm" data-ai-confirm="openrouter">Continue with DeepSeek</button>' : ""}<button type="button" class="chip sm quiet" data-ai-cancel-confirm>Cancel</button></div></div>`
         : "";
-    const interruptedLabel =
-      S.aiInterrupted === "codex"
-        ? "ChatGPT"
-        : S.aiInterrupted === "openrouter"
-          ? "DeepSeek"
-          : S.aiInterrupted === "claude"
-            ? "Claude"
-            : S.aiInterrupted === "both"
-              ? "Claude and DeepSeek"
-              : "AI";
+    /** @type {Record<string, string | undefined>} */
+    const interruptedNames = {
+      both: "Claude and DeepSeek",
+      claude: "Claude",
+      codex: "ChatGPT",
+      openrouter: "DeepSeek",
+    };
+    const interruptedLabel = interruptedNames[String(S.aiInterrupted)] ?? "AI";
     const interrupted =
       S.aiInterrupted && !S.flows.ai
         ? `<div class="tile" data-ai-interrupted><div class="why">${esc(interruptedLabel)} sign-in was interrupted when this page reloaded.</div><div class="chips"><button type="button" class="chip sm" data-resume-ai="${esc(S.aiInterrupted)}">Try again</button></div></div>`
@@ -782,7 +784,7 @@ export function createStepsUI(ctx) {
       if (S.computer?.speech) {
         const selected = S.speechChoice || "ultra";
         const isLocal = selected !== "mai";
-        const scope = speechScopeOf({ ...S, speechChoice: selected });
+        const scope = speechScopeOf(S);
         const topOptions = [
           [isLocal ? selected : "ultra", "On this PC", "local"],
           ...(cloudOnlyLanguagesOf(S).length > 0
