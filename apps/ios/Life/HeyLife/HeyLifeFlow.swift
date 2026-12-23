@@ -114,6 +114,12 @@ import Timeline
             (sample, voice, clips) = (pose.sample, pose.voice, pose.clips)
             (isUsingPendant, isPendantAway, canPractice) = (pose.setup.hasPendant, pose.setup.isPendantAway, true)
             posed = pose.setup
+            work = Task { [weak self] in
+                for next in pose.reel {
+                    do { try await Task.sleep(for: .seconds(2.5)) } catch { return }
+                    self?.go(next)
+                }
+            }
         }
     #endif
 
@@ -718,6 +724,8 @@ struct LiveMissedWakeTurns: MissedWakeTurnsSource {
         var setup = HeyLifeSetup.preview()
         var voice: OwnerVoiceStatus? = OwnerVoiceStatus(state: .ready, exemplars: 4)
         var clips: [OwnerVoiceCandidate] = []
+        /// Shown one after the other, to watch how each turns into the next.
+        var reel: [HeyLifeFlow.Stage] = []
     }
 
     extension HeyLifeSetup {

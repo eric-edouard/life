@@ -85,6 +85,12 @@ public struct HeyLifeSetup: Sendable, Equatable {
         self.hasHeard = hasHeard
     }
 
+    /// Its line on a row. `isReading`: the first answer is still on its way, so nothing is unknown yet.
+    public func line(isReading: Bool) -> String {
+        let step = next
+        return step == .unread && isReading ? "Checking" : step.line
+    }
+
     public var next: Step {
         // First: until speech becomes words there is no voice service on his computer to reach.
         if needsWords { return .words }

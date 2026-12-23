@@ -72,6 +72,8 @@ struct DayPage<Picture: View, Middle: View, Foot: View>: View {
     var lead = ""
     /// The moment is off for now: its picture steps back.
     var isDim = false
+    /// Many states share its picture: a short lead keeps the room of a long one, so the picture stays where it is.
+    var isSteady = false
     @ViewBuilder let picture: Picture
     @ViewBuilder let middle: Middle
     @ViewBuilder let foot: Foot
@@ -87,7 +89,10 @@ struct DayPage<Picture: View, Middle: View, Foot: View>: View {
         ViewThatFits(in: .vertical) {
             column(isTall: true)
             ScrollView { column(isTall: false) }.scrollIndicators(.hidden)
-                .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { footBar }
+                .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
+                    // Outside the column, so it brings the column's own edges.
+                    footBar.padding(.horizontal, Metrics.gutter).frame(maxWidth: Metrics.Day.column)
+                }
         }
         .motion(Motion.onboardingStep, value: title)
     }
@@ -106,11 +111,14 @@ struct DayPage<Picture: View, Middle: View, Foot: View>: View {
                         .id(title).appears(Motion.words, reduced: Motion.replaces)
                         .dayPart(1)
                 }
-                if !lead.isEmpty {
-                    Text(lines(lead)).font(.onboardingLead).foregroundStyle(Palette.muted)
-                        .frame(maxWidth: Metrics.Day.lead)
-                        .id(lead).appears(Motion.words, reduced: Motion.replaces)
-                        .dayPart(2)
+                ZStack(alignment: .top) {
+                    if isSteady { Text(verbatim: " \n ").font(.onboardingLead).hidden() }
+                    if !lead.isEmpty {
+                        Text(lines(lead)).font(.onboardingLead).foregroundStyle(Palette.muted)
+                            .frame(maxWidth: Metrics.Day.lead)
+                            .id(lead).appears(Motion.words, reduced: Motion.replaces)
+                            .dayPart(2)
+                    }
                 }
             }
             .multilineTextAlignment(.center)
@@ -126,17 +134,18 @@ struct DayPage<Picture: View, Middle: View, Foot: View>: View {
     private var footBar: some View {
         VStack(spacing: Metrics.Spacing.xs) { foot }
             .frame(maxWidth: .infinity, minHeight: Metrics.Day.foot, alignment: .top)
-            .padding(.horizontal, Metrics.Spacing.zero)
             .dayPart(4)
     }
 }
 
 extension DayPage where Middle == EmptyView {
     init(
-        title: String, lead: String = "", isDim: Bool = false, @ViewBuilder picture: () -> Picture,
-        @ViewBuilder foot: () -> Foot
+        title: String, lead: String = "", isDim: Bool = false, isSteady: Bool = false,
+        @ViewBuilder picture: () -> Picture, @ViewBuilder foot: () -> Foot
     ) {
-        self.init(title: title, lead: lead, isDim: isDim, picture: picture, middle: { EmptyView() }, foot: foot)
+        self.init(
+            title: title, lead: lead, isDim: isDim, isSteady: isSteady, picture: picture, middle: { EmptyView() },
+            foot: foot)
     }
 }
 
@@ -173,6 +182,18 @@ struct DayButton: View {
         Button(title, action: act)
             .buttonStyle(.pill(.filled, isBusy: isBusy))
             .accessibilityIdentifier(AID.dayAct)
+    }
+}
+
+/// Two quieter ways in one row; one under the other where the words need it.
+struct DayQuietPair<Ways: View>: View {
+    @ViewBuilder let ways: Ways
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Metrics.Spacing.l) { ways }
+            VStack(spacing: Metrics.Spacing.xs) { ways }
+        }
     }
 }
 

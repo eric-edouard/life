@@ -64,8 +64,10 @@ struct LifeApp: App {
                 OmiUpdateStates()
             } else if LifeActivityStates.isSelected {
                 LifeActivityStates().stores(of: appDelegate)
+            } else if let heyLife = HeyLifeDemo.selected {
+                HeyLifeDemo(pose: heyLife).stores(of: appDelegate).environment(OutsideThreadDoor())
             } else if let ownerVoice = OwnerVoiceDemo.selected {
-                OwnerVoiceDemo(state: ownerVoice).stores(of: appDelegate)
+                OwnerVoiceDemo(state: ownerVoice).stores(of: appDelegate).environment(OutsideThreadDoor())
             } else if let recoveryDemo = OwnerVoiceRecoveryDemo.selected {
                 OwnerVoiceRecoveryDemo(state: recoveryDemo).stores(of: appDelegate)
             } else if let demo = PendantDemo.selected {

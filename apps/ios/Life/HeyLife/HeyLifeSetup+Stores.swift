@@ -3,6 +3,7 @@ import CaptureTypes
 import Foundation
 import Incidents
 import LifeNavigation
+import LifeOnboarding
 import LifeReadState
 import LifeWire
 import OwnerSettings

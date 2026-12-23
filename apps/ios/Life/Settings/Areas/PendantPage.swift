@@ -17,6 +17,7 @@ struct PendantPage: View {
     @Environment(SyncStore.self) private var sync
     @Environment(CaptureStore.self) private var capture
     @State private var readiness: HeyLifeReadiness?
+    @State private var isReading = true
 
     var body: some View {
         let facts = CaptureFacts(capture)
@@ -24,13 +25,14 @@ struct PendantPage: View {
             heyLife: HeyLifeSetup(
                 sync: sync, capture: capture, life: life, readiness: readiness,
                 isPendantAway: facts.isAway(facts.reading(at: .now))),
-            isFull: capture.isPendantFull
+            isReading: isReading, isFull: capture.isPendantFull
         )
         .task {
             async let settings: Void = life.refreshSettings()
             async let voice = sync.readVoice()
             readiness = await HeyLifeSetup.readReadiness(using: life.api)
             _ = await (settings, voice)
+            isReading = false
         }
     }
 }
@@ -38,6 +40,7 @@ struct PendantPage: View {
 private struct PendantPageContent: View {
     /// Where Hey Life stands; its row leads to the step still missing.
     let heyLife: HeyLifeSetup
+    var isReading = false
     /// Its storage is full, heard from it now.
     var isFull = false
     @Environment(ReadStore<SettingsView>.self) private var settings
@@ -67,7 +70,7 @@ private struct PendantPageContent: View {
                     ) { door.openSettings(.speechToText) }
                 }
                 SettingsRowButton(
-                    title: "Hey Life", detail: heyLife.next.line, isFlagged: heyLife.next.needsHim,
+                    title: "Hey Life", detail: heyLife.line(isReading: isReading), isFlagged: heyLife.next.needsHim,
                     id: AID.settingsRow(SettingsMap.heyLife)
                 ) { door.openSettings(.ownerVoice) }
                 SettingsRowButton(

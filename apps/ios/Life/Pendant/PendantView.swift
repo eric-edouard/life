@@ -38,6 +38,7 @@ struct PendantView: View {
     @State private var latest: LatestTurns?
     /// Local Hey Life readiness from `read_hey_life_readiness`; `nil` on older hosts without the tool.
     @State private var readiness: HeyLifeReadiness?
+    @State private var isReading = true
     /// Whether it answers, and when the last read ended.
     @State private var health = PullHealth()
     @State private var readAt = Date.now
@@ -52,6 +53,7 @@ struct PendantView: View {
             capture: CaptureFacts(capture, uploads: sync.uploads),
             latest: latest ?? cachedLatest, journey: journey,
             heyLife: HeyLifeSetup(sync: sync, capture: capture, life: life, readiness: readiness ?? cachedReadiness),
+            isReadingHeyLife: isReading,
             isVoiceServerReachable: !health.hasFailed,
             actions: PendantActions(capture: capture, sync: sync),
             firmwareBusy: capture.omiUpdate.holdsPairing
@@ -99,7 +101,7 @@ struct PendantView: View {
             let loaded = await HeyLifeSetup.readReadiness(using: life.api)
             _ = await voice
             guard !Task.isCancelled else { return }
-            readiness = loaded
+            (readiness, isReading) = (loaded, false)
             if PendantCache.serverID == sync.pairedServerID { PendantCache.readiness = loaded }
             if loaded != nil, sync.voiceChecks.hasProfile != nil { return }
         }

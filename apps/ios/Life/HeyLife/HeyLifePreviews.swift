@@ -66,4 +66,48 @@
     #Preview("Hey Life: listen back, large text") {
         hey(.listenBack(Data())).dynamicTypeSize(.accessibility2)
     }
+
+    /// The same states on a phone, for screenshots: `-heyLifePose <name>`, or `reel` to watch one turn into the next.
+    struct HeyLifeDemo: View {
+        let pose: HeyLifePose
+
+        var body: some View { HeyLifePage(pose: pose).sheetStack().preferredColorScheme(CatalogView.scheme) }
+
+        static var selected: HeyLifePose? {
+            CommandLine.arguments.drop { $0 != "-heyLifePose" }.dropFirst().first.flatMap(pose)
+        }
+
+        private static func pose(_ name: String) -> HeyLifePose? {
+            let sample = Data()
+            let stages: [String: HeyLifeFlow.Stage] = [
+                "ask": .ask, "micOff": .micOff, "opening": .opening, "reading": .reading(since: .now),
+                "closing": .closing, "tooShort": .tooShort, "listenBack": .listenBack(sample),
+                "saving": .saving(sample), "notSaved": .notSaved(sample, isBusy: false), "noAnswer": .noAnswer(nil),
+                "known": .known, "trying": .trying, "heard": .heard, "notHeard": .notHeard,
+                "ready": .ready(isHim: false), "itsYou": .ready(isHim: true), "notSure": .notSure,
+                "cannotAnswer": .cannotAnswer,
+            ]
+            if let stage = stages[name] { return HeyLifePose(stage: stage) }
+            var setup = HeyLifeSetup.preview()
+            switch name {
+            case "stands": break
+            case "untaught": setup.voice = .unknown
+            case "off": setup.isOn = false
+            case "needsPendant": setup.hasPendant = false
+            case "pendantAway": setup.isPendantAway = true
+            case "moreVoice": setup.voice = .thin
+            case "signedOut": setup.isAISignedOut = true
+            case "unread": setup.voice = nil
+            case "reel":
+                return HeyLifePose(
+                    stage: .ask,
+                    reel: [
+                        .opening, .reading(since: .now.addingTimeInterval(5)), .closing, .listenBack(sample),
+                        .saving(sample), .trying, .heard, .ready(isHim: false), .ready(isHim: true),
+                    ])
+            default: return nil
+            }
+            return HeyLifePose(setup: setup)
+        }
+    }
 #endif

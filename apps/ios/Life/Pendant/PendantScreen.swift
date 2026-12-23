@@ -17,6 +17,7 @@ struct PendantScreen: View {
     var journey: SoundJourney?
     /// Where Hey Life stands (`PendantView`); nil draws no row.
     var heyLife: HeyLifeSetup?
+    var isReadingHeyLife = false
     /// Live reachability of the paired computer's voice server (`PendantView.health`).
     var isVoiceServerReachable = true
     /// Optional overrides for synthetic poses and previews; live screens use `SyncStore.client`.
@@ -155,8 +156,8 @@ struct PendantScreen: View {
             if reading.lowBattery != nil { Text("Charge it soon.").font(.bodyStrong).foregroundStyle(Palette.flag) }
             let showsRecordSwitch =
                 reading.conditions.isEmpty && (reading.state == .recording || reading.pausedAt != nil)
-            let step = heyLifeStep(reading)
-            if showsRecordSwitch || step != nil {
+            let heyLife = heyLife(reading)
+            if showsRecordSwitch || heyLife != nil {
                 SettingsBlock {
                     VStack(spacing: Metrics.Spacing.zero) {
                         if showsRecordSwitch {
@@ -164,12 +165,13 @@ struct PendantScreen: View {
                                 Task { await actions.setPaused(!records) }
                             }
                         }
-                        if showsRecordSwitch, step != nil {
+                        if showsRecordSwitch, heyLife != nil {
                             Divider()
                         }
-                        if let step {
+                        if let heyLife {
                             SettingsRowButton(
-                                title: "Hey Life", detail: step.line, isFlagged: step.needsHim, id: AID.heyLifeRow
+                                title: "Hey Life", detail: heyLife.line(isReading: isReadingHeyLife),
+                                isFlagged: heyLife.next.needsHim, id: AID.heyLifeRow
                             ) { door?.openSettings(.ownerVoice, zoomFrom: zoomID(zoomScope, "voice")) }
                             .pageZoomSource(zoomID(zoomScope, "voice"))
                         }
@@ -216,10 +218,10 @@ struct PendantScreen: View {
     }
 
     /// Its true state and the step still missing, once a pendant is there; its firmware updating has the pendant alone.
-    private func heyLifeStep(_ reading: PendantReading) -> HeyLifeSetup.Step? {
+    private func heyLife(_ reading: PendantReading) -> HeyLifeSetup? {
         guard reading.state != .noPendant, !firmwareBusy, var setup = heyLife else { return nil }
         setup.isPendantAway = capture.isAway(reading)
-        return setup.next
+        return setup
     }
 
     /// The state in one line: since when it records, since when it does not.

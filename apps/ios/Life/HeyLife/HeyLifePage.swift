@@ -24,6 +24,7 @@ struct HeyLifePage: View {
     @Environment(LifeStore.self) private var life
     @Environment(PlaybackStore.self) private var playback
     @Environment(OnboardingStore.self) private var onboarding
+    @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
         if leave == nil {
@@ -56,10 +57,12 @@ struct HeyLifePage: View {
             // Another computer has another voice.
             .id(server)
         } else {
-            DayPage(title: "Hey Life", lead: "Pair this iPhone with your computer first.") {
+            // Life's own half of the pairing can be there without the voice's: the code makes both again.
+            DayPage(title: "Hey Life", lead: "This iPhone needs to pair with your computer again for this.") {
                 LinkPicture(state: .apart)
             } foot: {
-                EmptyView()
+                DayButton(title: "Pair again") { door.openSettings(.phone(.pair)) }
+                if let leave { DayQuiet(title: "Go on with my phone") { leave(.later) } }
             }
         }
     }
@@ -141,10 +144,16 @@ private struct HeyLifeStages: View {
             .onChange(of: scene) { _, now in
                 if now == .active { flow.cameBack() } else { flow.leftFront(isBackground: now == .background) }
             }
-            .haptic(.success, trigger: shown) { _, now in
-                // First setup marks a known voice itself.
-                now == .stage(.heard) || now == .stage(.practiceSaved) || !isWalk && now == .stage(.known)
-            }
+            .haptic(.success, trigger: shown) { _, now in isWon(now) }
+    }
+
+    private func isWon(_ shown: HeyLifeShown) -> Bool {
+        switch shown {
+        case .stage(.heard), .stage(.practiceSaved): true
+        // First setup marks a known voice itself.
+        case .stage(.known): !isWalk
+        default: false
+        }
     }
 
     @ViewBuilder private func page(_ shown: HeyLifeShown) -> some View {
@@ -157,12 +166,14 @@ private struct HeyLifeStages: View {
             if flow.sample == .practice { prompts(from: start) } else { lines(from: start) }
         default:
             let said = words(shown)
-            DayPage(title: said.title, lead: said.lead, isDim: shown == .step(.off) || shown == .step(.needsPendant)) {
+            let isDim = shown == .step(.off) || shown == .step(.needsPendant)
+            DayPage(title: said.title, lead: said.lead, isDim: isDim, isSteady: true) {
                 picture(shown)
             } middle: {
-                middle(shown)
+                Group { middle(shown) }.appears(Motion.words, reduced: Motion.replaces)
             } foot: {
-                foot(shown)
+                // The buttons that leave are gone before others stand in their place.
+                Group { foot(shown) }.appears(Motion.words, reduced: Motion.replaces)
             }
         }
     }
@@ -208,6 +219,7 @@ private struct HeyLifeStages: View {
         case .step(.voice):
             return HeyLifeRing(
                 key: flow.hasPendant ? .pendant(kind, isOff: true) : .mic, label: "Waiting for your voice")
+        case .step(.unread): return HeyLifeRing(key: ear, label: "Hey Life, unknown right now")
         case .step(.moreVoice): return HeyLifeRing(lit: 10, key: ear, label: "Needs more of your voice")
         case .step(.off):
             return HeyLifeRing(lit: all, key: .pendant(kind, isOff: true), label: "Hey Life is off")
@@ -366,7 +378,7 @@ private struct HeyLifeStages: View {
                         ? "Notifications are off, so “Life is listening…” can’t show."
                         : "Your iPhone can show “Life is listening…” right when it hears you.")
                 QuietChip(
-                    title: status == .off ? "Open Settings" : "Turn on notifications",
+                    status == .off ? "Open Settings" : "Turn on notifications",
                     isBusy: onboarding.permissions.asks[.notifications] == .saving
                 ) {
                     if status == .off {
@@ -397,8 +409,10 @@ private struct HeyLifeStages: View {
         case .checking, .standing: DayWait(words: "Checking")
         case .ask:
             DayButton(title: flow.sample == .practice ? "Start" : "Start reading", act: flow.start)
-            if flow.hasPendant { usePhone }
-            cancel
+            DayQuietPair {
+                if flow.hasPendant { usePhone }
+                cancel
+            }
         case .opening:
             if flow.isUsingPendant {
                 DayWait(words: "Starts by itself").accessibilityIdentifier(AID.heyLifePendantWait)
@@ -525,9 +539,11 @@ private struct HeyLifeStages: View {
         }
     }
 
-    @ViewBuilder private var more: some View {
-        if flow.canRecord { DayQuiet(title: "Add a voice sample", act: flow.addSample) }
-        if flow.canPractice { DayQuiet(title: "Practice “Hey Life”", act: flow.practice) }
+    private var more: some View {
+        DayQuietPair {
+            if flow.canRecord { DayQuiet(title: "Add a voice sample", act: flow.addSample) }
+            if flow.canPractice { DayQuiet(title: "Practice “Hey Life”", act: flow.practice) }
+        }
     }
 
     // MARK: While he talks
@@ -552,7 +568,7 @@ private struct HeyLifeStages: View {
             }
         } foot: {
             // Its place is kept from the start, so "Start over" stays where it was.
-            TimelineView(.explicit([start.addingTimeInterval(VoiceSampleLength.enough)])) { context in
+            TimelineView(.explicit([start, start.addingTimeInterval(VoiceSampleLength.enough)])) { context in
                 let isEnough = VoiceSampleLength.isEnough(context.date.timeIntervalSince(start))
                 DayButton(title: "I’ve read it all", act: flow.stop).modifier(Kept(isShown: isEnough))
                     .motion(Motion.standard, value: isEnough)
@@ -565,7 +581,7 @@ private struct HeyLifeStages: View {
     private func prompts(from start: Date) -> some View {
         TimelineView(.periodic(from: start, by: 1)) { context in
             let cue = WakeCue(start: start, now: context.date)
-            DayPage(title: Self.title(cue), lead: Self.lead(cue)) {
+            DayPage(title: Self.title(cue), lead: Self.lead(cue), isSteady: true) {
                 HeyLifeRing(
                     lit: HeyLifeRing.rays, key: flow.isUsingPendant ? .pendant(kind, isOff: false) : .mic,
                     label: listener, isTalking: Self.isSpeaking(cue), sound: sound)
