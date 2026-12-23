@@ -13,6 +13,7 @@ import {
   readStore,
   storeFiles,
   withCaughtUpStore,
+  withStore,
 } from "../../voice-server/voice-store";
 import {
   digestTurnsUpTo,
@@ -21,13 +22,18 @@ import {
 } from "../../voice-server/voice-turns";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
-import { deletedAtOf, isCut, isGone } from "../corrections/deletions";
+import { deletedAtOf, isCut, isGone, refKeyOf } from "../corrections/deletions";
 import { OWNER } from "../identity/read-truth";
 import { chunks } from "../runs/run";
 import { CORRECTIONS, READ_REPLIES } from "../store/memory-paths";
 import { dayStart, localDate, time } from "../time/zone-store";
 import { locate } from "../units/quote-check";
 import { listening } from "../units/sources";
+import type { TwinDeletions } from "../units/twin-deletions";
+import {
+  readTwinDeletions,
+  turnsWithDeletedTwin,
+} from "../units/twin-deletions";
 import { voiceUnitId } from "../units/unit-ids";
 import { transcripts } from "../units/unit-words";
 import { clip } from "../units/units";
@@ -139,9 +145,14 @@ const isTurnInvalidated = (
     hasDeletedUnit: boolean;
     order: ReadonlyMap<string, number>;
     turns: readonly SpokenTurn[];
+    twins: TwinDeletions;
   }
 ): boolean => {
   const ref = turnRefOf(k);
+  const twinAt = ctx.twins.get(refKeyOf(ref));
+  if (twinAt !== undefined && lineAt < twinAt) {
+    return true;
+  }
   if (isGone(ref, ctx.d) || isTurnUnitGone(k, ctx)) {
     return true;
   }
@@ -162,6 +173,7 @@ const isSummaryValid = (
     talkId: Int32Array;
     talkTainted: ReadonlyMap<number, { at: string; idx: number }[]>;
     turns: readonly SpokenTurn[];
+    twins: TwinDeletions;
   }
 ): boolean => {
   if (line.messages.some((k) => !ctx.order.has(k))) {
@@ -250,17 +262,19 @@ const taintedAtOf = (
   t: SpokenTurn,
   d: Deletions,
   hasDeletedUnit: boolean,
-  unitOf: (turn: SpokenTurn) => string
+  unitOf: (turn: SpokenTurn) => string,
+  twins: TwinDeletions
 ): string | undefined => {
   const ref = turnRef(t.jobId, t.turnIndex, t.at);
   if (isGone(ref, d) || isCut(ref, d)) {
     return deletedAtOf(ref, d) ?? "\uFFFF";
   }
+  const twinAt = twins.get(refKeyOf(ref));
   if (!hasDeletedUnit) {
-    return undefined;
+    return twinAt;
   }
   const unit = unitOf(t);
-  return isGone(unit, d) ? (deletedAtOf(unit, d) ?? "\uFFFF") : undefined;
+  return isGone(unit, d) ? (deletedAtOf(unit, d) ?? "\uFFFF") : twinAt;
 };
 
 /** Maps each spoken conversation id to the `(orderIndex, deletedAt)` pairs of its deleted or cut turns. */
@@ -268,7 +282,8 @@ const talkTaintedOf = (
   turns: readonly SpokenTurn[],
   talkId: Int32Array,
   d: Deletions,
-  hasDeletedUnit: boolean
+  hasDeletedUnit: boolean,
+  twins: TwinDeletions
 ): Map<number, { at: string; idx: number }[]> => {
   const tainted = new Map<number, { at: string; idx: number }[]>();
   if (d.refs.size === 0 && d.cuts.size === 0) {
@@ -280,7 +295,7 @@ const talkTaintedOf = (
     const at =
       talk === undefined
         ? undefined
-        : taintedAtOf(t, d, hasDeletedUnit, unitOf);
+        : taintedAtOf(t, d, hasDeletedUnit, unitOf, twins);
     if (talk !== undefined && at !== undefined) {
       tainted.set(talk, [...(tainted.get(talk) ?? []), { at, idx }]);
     }
@@ -447,22 +462,54 @@ async function heldSummaries(
   if (!turns) {
     return { current: storedSummariesOf(lines), stale: new Set<string>() };
   }
-  const result = heldSummariesOf(lines, turns);
+  const d = deletionsNow();
+  const twins =
+    d.refs.size + d.cuts.size === 0
+      ? new Map<string, string>()
+      : await withStore(
+          (store) =>
+            readTwinDeletions(
+              store,
+              turns.map((t) => t.jobId),
+              d
+            ),
+          open
+        );
+  const result = heldSummariesOf(lines, turns, d, twins);
   if (validationStamp !== undefined) {
     storeHeldCache({ lines, validationStamp, value: result, where });
   }
   return result;
 }
 
+/** Whether a turn's copy in the other recording was deleted after `lineAt`; any turn may be while the store rebuilds. */
+const storedTwinCheckOf = (lines: SummaryLine[], d: Deletions) => {
+  try {
+    const twins = turnsWithDeletedTwin(
+      lines.flatMap((l) =>
+        l.messages.flatMap((k) => parseTurnRef(turnRefOf(k))?.jobId ?? [])
+      ),
+      d
+    );
+    return (key: string, lineAt: string) => lineAt < (twins.get(key) ?? "");
+  } catch {
+    return () => true;
+  }
+};
+
 /** Stored display while voice is off or rebuilding: newest non-overlapping lines, still honoring turn deletions/cuts. */
 function storedSummariesOf(lines: SummaryLine[]) {
   const d = deletionsNow();
+  const isTwinDeleted = storedTwinCheckOf(lines, d);
   const claimed = new Set<string>();
   return lines
     .toSorted((a, b) => b.at.localeCompare(a.at))
     .flatMap((line) => {
       const hidden = line.messages.some(
-        (k) => isGone(turnRefOf(k), d) || isCut(turnRefOf(k), d)
+        (k) =>
+          isGone(turnRefOf(k), d) ||
+          isCut(turnRefOf(k), d) ||
+          isTwinDeleted(refKeyOf(turnRefOf(k)), line.at)
       );
       if (hidden || line.messages.some((k) => claimed.has(k))) {
         return [];
@@ -502,20 +549,24 @@ const linkNextParts = (
 };
 
 /** Stored summary validity against one complete voice snapshot. */
-function heldSummariesOf(lines: SummaryLine[], turns: SpokenTurn[]) {
-  const d = deletionsNow();
+function heldSummariesOf(
+  lines: SummaryLine[],
+  turns: SpokenTurn[],
+  d: Deletions,
+  twins: TwinDeletions
+) {
   const hasDeletedUnit = [...d.refs.keys()].some((r) => r.startsWith("unit_"));
   const order = new Map<string, number>();
   for (const [i, t] of turns.entries()) {
     order.set(turnKey(t), i);
   }
   const talkId = talkIdsOf(turns);
-  const talkTainted = talkTaintedOf(turns, talkId, d, hasDeletedUnit);
+  const talkTainted = talkTaintedOf(turns, talkId, d, hasDeletedUnit, twins);
   // One choice for showing and for asking: a line counts when every one of its keys is still its turn's key in
   // the voice server's store and no live deletion/cut (or tainted earlier part) invalidates it; the newest such line
   // wins over any older line sharing a turn.
   const sorted = lines.toSorted((a, b) => b.at.localeCompare(a.at));
-  const ctx = { d, hasDeletedUnit, order, talkId, talkTainted, turns };
+  const ctx = { d, hasDeletedUnit, order, talkId, talkTainted, turns, twins };
   const validSet = new Set(sorted.filter((l) => isSummaryValid(l, ctx)));
   const claimed = new Set<string>();
   const current: HeldSummary[] = [];

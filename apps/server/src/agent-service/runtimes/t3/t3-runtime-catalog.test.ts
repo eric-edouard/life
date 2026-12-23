@@ -483,7 +483,8 @@ test("warm main-session lifecycle: healthy turn stays warm; non-quiescent disarm
   let disarmResult = { hadStrayWhileDisarmed: false, inFlightAtDisarm: 0 };
   let unloadShouldFail = false;
   let unloadCalls = 0;
-  let projectedRuns: Record<string, unknown>[] = [];
+  // Runs T3 made that no turn of Life's followed; the turns' own are the harness's.
+  let strayRuns: Record<string, unknown>[] = [];
   const origClientOf = f.deps.clientOf;
   f.deps.clientOf = (ep) => {
     const c = origClientOf(ep);
@@ -491,10 +492,10 @@ test("warm main-session lifecycle: healthy turn stays warm; non-quiescent disarm
       ...c,
       armMcpDoors: () => Promise.resolve(undefined),
       disarmMcpDoors: () => Promise.resolve(disarmResult),
-      projection: async (threadId) => ({
-        ...(await c.projection(threadId)),
-        runs: projectedRuns,
-      }),
+      projection: async (threadId) => {
+        const shown = await c.projection(threadId);
+        return { ...shown, runs: [...shown.runs, ...strayRuns] };
+      },
       unloadThread: () => {
         unloadCalls += 1;
         if (unloadShouldFail) {
@@ -515,17 +516,6 @@ test("warm main-session lifecycle: healthy turn stays warm; non-quiescent disarm
   expect(unloadCalls).toBe(0);
 
   // 2. Projection still shows run_1 as latest -> warm reuse without unload, then non-quiescent disarm forces unload.
-  projectedRuns = [
-    {
-      activeAttemptId: null,
-      id: "run_1",
-      ordinal: 1,
-      startedAt: "2026-12-21T00:00:00.000Z",
-      status: "completed",
-      threadId: r1.ref,
-      userMessageId: "id_2",
-    },
-  ];
   disarmResult = { hadStrayWhileDisarmed: false, inFlightAtDisarm: 1 };
   const r2 = await rt.talk(agent(), r1.ref, "Next", () => undefined);
   expect(unloadCalls).toBe(0);
@@ -544,7 +534,7 @@ test("warm main-session lifecycle: healthy turn stays warm; non-quiescent disarm
   await Bun.sleep(10);
   expect(unloadCalls).toBe(1);
   // T3 ran an unexpected run_99 while idle.
-  projectedRuns = [
+  strayRuns = [
     {
       activeAttemptId: null,
       id: "run_99",
@@ -599,20 +589,6 @@ test("warm main-session arming: starts with empty armedRuns, syncs adopted runId
           hadStrayWhileDisarmed: false,
           inFlightAtDisarm: 0,
         }),
-      projection: async (threadId) => ({
-        ...(await c.projection(threadId)),
-        runs: [
-          {
-            activeAttemptId: null,
-            id: "run_1",
-            ordinal: 1,
-            startedAt: "2026-12-21T00:00:00.000Z",
-            status: "completed",
-            threadId,
-            userMessageId: "id_2",
-          },
-        ],
-      }),
       unloadThread: () => {
         unloadCalls += 1;
         return Promise.resolve();

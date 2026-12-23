@@ -20,7 +20,7 @@ test("voice-refold-naming-context-rejected: naming cannot use a partially replay
   };
   try {
     await expect(readNamingContext(basis, [], () => store)).rejects.toThrow(
-      "voice feed is refolding"
+      "Life is rebuilding its recordings"
     );
   } finally {
     on.mockRestore();

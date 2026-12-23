@@ -148,10 +148,10 @@ const isGone = (pid: number) => {
 const STAGE_ENTRIES = new Set([".git", "memory", "truth"]);
 
 /** Removes the half-made folders of `init`s that were killed. One whose process still runs stays, and one that can't be
- * removed waits for the next `init`: it never holds this one up. */
-function removeLeftovers(dir: string) {
+ * removed waits for the next `init`: it never holds this one up, and why is returned. */
+function removeLeftovers(dir: string): string | undefined {
   if (!existsSync(dirname(dir))) {
-    return;
+    return undefined;
   }
   const prefix = `${basename(dir)}.new-`;
   try {
@@ -167,24 +167,27 @@ function removeLeftovers(dir: string) {
         rmSync(path, { force: true, recursive: true });
       }
     }
+    return undefined;
   } catch (error) {
-    console.error(
-      `Life: a half-made folder stays: ${error instanceof Error ? error.message : String(error)}`
-    );
+    return `a half-made folder stays: ${error instanceof Error ? error.message : String(error)}`;
   }
 }
 
 /**
  * Creates `data` for a new owner; refuses a folder that is not empty. Built whole in a folder beside it, then moved in at
  * the end: `started()` turns true only once the truth and the first commit are both there, so no other `life` process
- * ever sees a half-made data folder.
+ * ever sees a half-made data folder. Returns why a killed `init`'s folder stays, when one does.
  */
-export async function init(owner: Owner, data = OWNER_DATA_DIR, now = clock()) {
+export async function init(
+  owner: Owner,
+  data = OWNER_DATA_DIR,
+  now = clock()
+): Promise<string | undefined> {
   const dir = realDirOf(data);
   if (!isEmpty(dir)) {
     throw new Error(`${data} is not empty: nothing was changed`);
   }
-  removeLeftovers(dir);
+  const leftover = removeLeftovers(dir);
   const stage = `${dir}.new-${process.pid}`;
   rmSync(stage, { force: true, recursive: true });
   try {
@@ -228,6 +231,7 @@ export async function init(owner: Owner, data = OWNER_DATA_DIR, now = clock()) {
       rmdirSync(dir);
     }
     renameSync(stage, dir);
+    return leftover;
   } catch (error) {
     rmSync(stage, { force: true, recursive: true });
     throw error;

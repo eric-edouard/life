@@ -1,4 +1,4 @@
-# life-screen on Windows
+# life-screen and life-listen on Windows
 
 The PC's screen on its owner's paired iPhone, and their hands on it: Windows' half of
 [See my computer](../../docs/use/computer-screen.md). It speaks the Mac helper's frames and input lines
@@ -18,7 +18,19 @@ video processor, `encoder.rs` Media Foundation's HEVC (the graphics card's encod
 `hands.rs` `SendInput`, `pc.rs` the lock and the displays, `sign.rs` the icon with Stop, `view.rs` the one loop over them. A
 PC without a graphics card or without an HEVC encoder ends as `unsupported`.
 
-It builds on Windows alone, with the pinned toolchain and `Cargo.lock`. `scripts/packaging/windows.ts` puts it beside
+`life-listen` (`src/listen`) hears the owner's calls for `life call-sound`, only while Listens to calls is on, in the Mac
+helper's frames (`apps/mac/Sources/ListenRules`), until its input ends. `rules.rs` is everything apart from Windows: when it
+is a call, the two sides as one track, its Opus pages. `sound.rs` is WASAPI: which app has sound running where, the
+microphone, and what the speakers play. `listener.rs` is the one loop over them.
+
+- It opens the microphone the call's app opened last and every speakers that app plays on, by their ids, never Windows'
+  defaults: a browser plays a call and its music from one process.
+- A device that brings nothing for 3 s is opened again and said: `no-microphone`, or `no-speakers`, which the Mac never says.
+- A microphone that brings only exact zeros for 30 s, muted or blocked, is `no-microphone` too. The other side is still kept.
+- `listening` is said once both sides were heard, never on opening: it is what clears a trouble in `call-sound.ts`.
+- A sleep or a clock set starts the capture again, since pages are placed from its start.
+
+It builds on Windows alone, with the pinned toolchain and `Cargo.lock`. `scripts/packaging/windows.ts` puts both beside
 `life.exe`. The desktop tests need an unlocked desktop; hosted runners have no graphics card, so there they run the same path
 on Windows' own renderer and H.264 encoder, the picture made NV12 in memory (`fitter_for_tests.rs`):
 

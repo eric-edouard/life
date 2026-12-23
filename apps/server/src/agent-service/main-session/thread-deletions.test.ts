@@ -27,6 +27,7 @@ import {
   turnFixture,
   voiceServer,
 } from "../../test-data/store-fixtures";
+import { voiceDbOf } from "../../test-data/voice-store-test-db";
 import { apply } from "../../voice-server/voice-server-feed";
 import { openStore, WATCH } from "../../voice-server/voice-store";
 import { turnRef } from "../../voice-server/voice-turns";
@@ -97,6 +98,7 @@ test("the agent tool server: the preview lists the entries and instructions hold
       turns: [turnFixture(0, AT, null, null)],
     })
   );
+  voiceDbOf(store).run("update feed_state set refolding = 0 where id = 1");
   store.close();
   const agentService = openAgentServiceStore(AGENT_SERVICE_STORE);
   try {

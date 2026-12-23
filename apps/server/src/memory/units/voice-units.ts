@@ -13,16 +13,24 @@ import { cutsOn, isGone, NO_DELETIONS } from "../corrections/deletions";
 import type { Truth } from "../identity/read-truth";
 import { OWNER } from "../identity/read-truth";
 import { localDate, readZones, windowRanges } from "../time/zone-store";
+import type { TwinDeletions } from "./twin-deletions";
 import { voiceUnitId } from "./unit-ids";
 import type { Built } from "./units";
 import { contentHash, conversationLabel, UNKNOWN } from "./units";
 
 /**
  * What a deletion did to a turn, folded into its unit's hash so the unit is read again: its ref when the turn is gone whole,
- * each cut's digest (never its words) for one he cut words out of.
+ * each cut's digest (never its words) for one he cut words out of, its ref when its copy in the other recording went.
  */
-const deletionKeysOf = (t: VoiceTurn, deletions: Deletions) => {
+const deletionKeysOf = (
+  t: VoiceTurn,
+  deletions: Deletions,
+  twins: TwinDeletions
+) => {
   const ref = turnRef(t.jobId, t.turnIndex, t.at);
+  if (twins.has(`${t.jobId}:${t.turnIndex}`)) {
+    return [`${ref} twin deleted`];
+  }
   return isGone(ref, deletions)
     ? [`${ref} deleted`]
     : cutsOn(ref, deletions).map((c) => `${ref} cut:${c.digest}`);
@@ -79,7 +87,8 @@ export const turnsByDayOf = (c: VoiceConversation) =>
 export function voiceUnitsOf(
   conversations: VoiceConversation[],
   frozenKeys: Set<string>,
-  deletions: Deletions = NO_DELETIONS
+  deletions: Deletions = NO_DELETIONS,
+  twins: TwinDeletions = new Map()
 ): Built[] {
   return conversations
     .filter((c) => !frozenKeys.has(c.id))
@@ -100,7 +109,7 @@ export function voiceUnitsOf(
             hash: contentHash(
               [
                 ...turns.map(turnKey),
-                ...turns.flatMap((t) => deletionKeysOf(t, deletions)),
+                ...turns.flatMap((t) => deletionKeysOf(t, deletions, twins)),
                 ...marked,
               ].join("\n")
             ),

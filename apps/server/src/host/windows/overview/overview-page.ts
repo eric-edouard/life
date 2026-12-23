@@ -104,7 +104,7 @@ export interface OverviewPageHost {
 
 const StartBody = z.strictObject({ id: z.string().min(1) });
 /** An assistant's name as the import command takes it, never a flag; the command refuses one it doesn't know. */
-const SOURCE = /^[a-z]+$/;
+const SOURCE_NAME = /^[a-z]+$/;
 
 /** A request's JSON, or nothing: the shape it is then checked against says no. */
 async function readBody(req: Request): Promise<unknown> {
@@ -178,7 +178,7 @@ export function overviewRoutes({
     })
     .post("/overview/export", async (c) => {
       const source = c.req.query("source") ?? "";
-      return SOURCE.test(source)
+      return SOURCE_NAME.test(source)
         ? c.json(await exports.preview(c.req.raw, source))
         : text("not a source", 400);
     })

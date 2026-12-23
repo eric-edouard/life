@@ -140,6 +140,7 @@ describe("the launch", () => {
     expect(launch.args.join(" ")).not.toContain(secrets.bootstrapSecret);
     const allowed = new Set<string>([
       ...T3_ENV_KEYS,
+      "CLAUDE_CODE_DISABLE_CRON",
       "DO_NOT_TRACK",
       "HOME",
       "MCP_CONNECTION_NONBLOCKING",
@@ -157,6 +158,8 @@ describe("the launch", () => {
     expect(launch.env.T3CODE_LAN).toBe("false");
     // A resumed Claude session boots without waiting on his own MCP servers (T3 blocks on them unless told).
     expect(launch.env.MCP_CONNECTION_NONBLOCKING).toBe("1");
+    // A kept Claude process holds no scheduled job of its own.
+    expect(launch.env.CLAUDE_CODE_DISABLE_CRON).toBe("1");
     expect(JSON.stringify(launch.env)).not.toContain(secrets.readinessSecret);
     const bootstrap = JSON.parse(launch.bootstrap);
     expect(bootstrap).toMatchObject({

@@ -120,7 +120,7 @@ function conversationView(
 ): z.infer<typeof Conversation> {
   const latest = latestRun(db, c.id);
   const output = latestSummary(db, c.id)?.result;
-  const jobs = readJobsIn(db, c.captureStartedAt, c.captureEndedAt);
+  const jobs = readJobsIn(db, c.id);
   const generated = output?.title?.text ?? null;
   let titleSource: "owner" | "generated" | "none" = "none";
   if (c.ownerTitle) {

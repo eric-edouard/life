@@ -151,7 +151,7 @@ const failing = new Map<string, string>();
 const SLOW_PHASE_MS = SECOND;
 const BEAT_MS = 100;
 
-/** Times a phase from here: its length, and how late a timer came meanwhile (this process answered nobody for that long). */
+/** Times a phase from here: its length, and its longest freeze (`lateMs`: how late a timer came at worst, the process answering nobody meanwhile). */
 function timePhase() {
   const start = performance.now();
   let last = start;
@@ -174,7 +174,7 @@ function timePhase() {
  * step `agent-service.tick.<name>` (once per phase, error and day; `agent-service.step_recovered` once it runs again; the crash card
  * counts it), and the rest still run. A guard's failure ends them instead and rejects (the helper crashes, as it always
  * did): its later phases would undo what it guards. One over a second is a `perf.span` of the same step: its length, and
- * how much of it froze the process (`lateMs`), not only waited.
+ * its longest single freeze of the process (`lateMs`), never their sum.
  */
 export async function runPhases(
   phases: readonly TickPhase[],
