@@ -122,6 +122,69 @@ test("push-relay-unstamped-caller: a request Fly did not stamp with a caller's a
   expect(sent).toHaveLength(0);
 });
 
+/**
+ * What a computer on each public version sends, written out by hand: the relay is deployed for all of them at once, so a
+ * line goes only when no install runs that version. On 23 Dec 2026 it stopped taking `heyLife.activity`.
+ */
+const PUBLIC_PUSHES = {
+  "0.12.0": [
+    ...[
+      "requestForOwner.new",
+      "calendar.added",
+      "exactAlert.matched",
+      "thread.heard",
+      "thread.answered",
+      "thread.failed",
+    ].flatMap((kind) => [
+      { kind, pushId: PUSH_ID },
+      ...["passive", "active", "time-sensitive"].map((level) => ({
+        kind,
+        level,
+        pushId: PUSH_ID,
+      })),
+    ]),
+    { kind: "voice.waiting" },
+    { kind: "voice.ready" },
+    { kind: "requestsForOwner.removed", removed: [PUSH_ID] },
+  ],
+  "0.15.0": [
+    { listening: {} },
+    { transcribing: {} },
+    { answering: { entry: 12 } },
+    { answering: { entry: 12, step: "Checking your calendar" } },
+    { answered: { entry: 12 } },
+    { answered: { entry: 12, firstLine: "Lunch is at noon." } },
+    { entryEnded: { canContinue: true, entry: 12, line: "It was stopped." } },
+  ].flatMap((phase) =>
+    ["start", "update", "end"].map((event) => ({
+      event,
+      kind: "heyLife.activity",
+      ...(event === "end" ? {} : { staleAt: 1_798_000_000 }),
+      state: {
+        asked: "When is lunch",
+        id: "0b8f6a52-5d0e-4c1a-9e1f-1c3a2b4d5e6f",
+        joinsUntil: 819_000_015.5,
+        phase,
+        wakes: [{ end: 819_000_002.25, start: 819_000_000 }],
+      },
+    }))
+  ),
+  "0.17.0": [{ kind: "hostUpdate.available" }],
+};
+
+test("push-relay-public-versions: every push a public version sends is still taken", async () => {
+  const { fetch, sent } = relayOf();
+  const push = pushTo(fetch);
+  const pushes = Object.values(PUBLIC_PUSHES).flat();
+  const refused = await Promise.all(
+    pushes.map(async (old) =>
+      (await push({ push: old, token: TOKEN })).status === 200 ? [] : [old]
+    )
+  );
+  expect(refused.flat()).toEqual([]);
+  expect(sent).toHaveLength(pushes.length);
+});
+
 test("every kind is forwarded as it came, and APNs' answer and id come back as they are", async () => {
   const pushes: Push[] = [
     { kind: "requestForOwner.new", level: "time-sensitive", pushId: PUSH_ID },
