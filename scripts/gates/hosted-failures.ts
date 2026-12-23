@@ -195,6 +195,12 @@ if (import.meta.main) {
         return;
       }
       const other = jobs.find((j) => j.name === `Base / ${label}`);
+      if (!other) {
+        process.stdout.write(
+          `not compared: ${label}: no base check ran (Mac groups never start one)\n`
+        );
+        return;
+      }
       const labels = labelsOf(
         group,
         head,
