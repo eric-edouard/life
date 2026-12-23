@@ -25,13 +25,22 @@ export interface CalendarEvent {
     responseStatus?: string;
     self?: boolean;
   }[];
+  attachments?: unknown[];
+  colorId?: string;
+  conferenceData?: unknown;
+  description?: string;
   end?: { date?: string; dateTime?: string };
   extendedProperties?: { private?: Record<string, string> };
   id: string;
   location?: string;
+  reminders?: {
+    overrides?: { method: string; minutes: number }[];
+    useDefault?: boolean;
+  };
   start?: { date?: string; dateTime?: string };
   status?: string;
   summary?: string;
+  transparency?: string;
 }
 
 /**

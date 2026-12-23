@@ -11,6 +11,10 @@ import {
   ArrivalAppointmentReply,
 } from "../../records/model-analysis-result";
 import type { CalendarEvent } from "../../sources/calendar/google-calendar-events";
+import { isChatMessageTouched } from "../corrections/chat-deletions";
+import { deletionsNow } from "../corrections/corrections";
+import type { Deletions } from "../corrections/deletions";
+import { isGone } from "../corrections/deletions";
 import { READS, readRepliesSince } from "../people/read-replies";
 import { READ_REPLIES } from "../store/memory-paths";
 import { dayStart, zoneNow } from "../time/zone-store";
@@ -289,12 +293,29 @@ export function arrivalAppointmentsOf(lines: ModelAnalysisResult[]) {
   });
 }
 
+/** A message's key (`eventKey`) as its source and id. */
+export const messageOfKey = (key: string) => {
+  const at = key.indexOf("|");
+  return { id: key.slice(at + 1), source: key.slice(0, at) };
+};
+
+/** Whether a read rests on words he deleted or cut: one of its messages, or its unit. */
+const isReadFromDeleted = (l: ModelAnalysisResult, d: Deletions) =>
+  l.read === ARRIVAL_APPOINTMENT_READ &&
+  (isGone(l.unit, d) ||
+    l.messages.some((key) => {
+      const { id, source } = messageOfKey(key);
+      return isChatMessageTouched(source, id, d);
+    }));
+
 /** The arrival appointments read in the last `ARRIVAL_APPOINTMENT_DAYS` (a read is filed by its first line's month, at most two days before it). */
 export function readArrivalAppointments(
   now: Date,
   where = READ_REPLIES,
   /** Read back to here instead when it is earlier: the sheet of an event written before the window. */
-  from?: string
+  from?: string,
+  /** What he deleted: a read from those words is left out. */
+  d = deletionsNow()
 ) {
   const window = iso(now.getTime() - ARRIVAL_APPOINTMENT_DAYS * DAY);
   const since = from && from < window ? from : window;
@@ -302,7 +323,7 @@ export function readArrivalAppointments(
     iso(Date.parse(since) - 2 * DAY),
     ARRIVAL_APPOINTMENT_READ,
     where
-  );
+  ).filter((l) => !isReadFromDeleted(l, d));
   // The sheet sees the same current reading as the watcher, with older replies only filling missing meetings.
   return arrivalAppointmentsOf([
     ...lines.filter((l) => l.at >= window),

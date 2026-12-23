@@ -42,6 +42,26 @@ export const noReads = {
   message: () => null,
   people: () => Promise.resolve({} as People),
 };
+/** The fields Life wrote, as Google gives them back. */
+const asGoogleKeeps = (e: {
+  busy?: boolean;
+  description?: string;
+  location?: string | null;
+  reminders?: string[];
+  summary?: string;
+}) => ({
+  description: e.description,
+  location: e.location ?? undefined,
+  reminders: {
+    overrides: e.reminders?.map((r) => ({
+      method: "popup",
+      minutes: Number.parseInt(r.split(":")[1] ?? "", 10),
+    })),
+    useDefault: false,
+  },
+  summary: e.summary,
+  transparency: e.busy === true ? undefined : "transparent",
+});
 function fakeEvent(id: string) {
   const e = events.get(id);
   return e
@@ -49,6 +69,7 @@ function fakeEvent(id: string) {
         end: e.allDay ? { date: e.to } : { dateTime: e.to },
         extendedProperties: { private: e.props },
         id,
+        ...asGoogleKeeps(e),
         ...(e.recurringEventId === undefined
           ? {}
           : { recurringEventId: e.recurringEventId }),
