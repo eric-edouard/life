@@ -82,7 +82,8 @@ test("the old link writes until a sent message proves the account, then only the
   expect(
     incomingWhatsapp(1, f.dir).rows.map((r) => r.id.split("/")[1])
   ).toEqual(["TWO", "MINE", "THREE", "FOUR"]);
-});
+  // Some twenty openings of the archive: seconds on a hosted Windows disk.
+}, 30_000);
 
 test("an old link signed out long ago: Yes adopts the archive once, for the account shown", () => {
   const f = moving();
