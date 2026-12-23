@@ -8557,13 +8557,13 @@
   },
   "apps/server/src/sources/whatsapp/whatsapp-chats.ts": {
     "typescript/consistent-return": {
-      "count": 2
+      "count": 1
     },
     "typescript/no-unsafe-type-assertion": {
       "count": 3
     },
     "typescript/strict-boolean-expressions": {
-      "count": 8
+      "count": 6
     }
   },
   "apps/server/src/sources/whatsapp/whatsapp-copy.test.ts": {

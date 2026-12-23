@@ -499,6 +499,29 @@ test("the chat page's wire holds every kind: files, stickers of each format, a c
     ],
     kind: "voice",
   });
+  // What a bridge could not hand over, with its sentence; a reply quoting it; a shared post under its picture.
+  ben("21", "21", {
+    text: "This image can only be viewed once.",
+    unavailable: { kind: "photo", reason: "view-once" },
+  });
+  ben("22", "22", { replyTo: id("21"), text: "What was it?" });
+  ben("23", "23", {
+    files: [
+      {
+        kind: "photo",
+        mime: "image/jpeg",
+        present: false,
+        ref: `${id("23")}#0`,
+      },
+    ],
+    kind: "photo",
+    link: {
+      description: null,
+      hasImage: false,
+      title: "Instagram post",
+      url: "https://www.instagram.com/p/AbC123/",
+    },
+  });
   await toolAnswerOf("change_local_chat_state", {
     chats: [{ chat: chatRefOf("whatsapp", BEN) }],
     hide: [`msg:whatsapp|${id("19")}`],
@@ -520,6 +543,10 @@ test("the chat page's wire holds every kind: files, stickers of each format, a c
     senderName: "You",
   });
   expect(byId("19").hidden).toBe(true);
+  expect(byId("21")).toMatchObject({
+    unavailable: { kind: "photo", reason: "view-once" },
+  });
+  expect(byId("22")).toMatchObject({ replyTo: { preview: "Photo" } });
   expectWire("read_messaging_chat_page_kinds", steadyTokens(page));
 });
 

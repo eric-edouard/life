@@ -1,4 +1,6 @@
-// Every network on a bridge, and how a bridge's notices say a call (`bun life bridge`, docs/use/bridges.md).
+// Every network on a bridge, and how a bridge's notices say a call or content it could not hand over (`bun life bridge`, docs/use/bridges.md).
+
+import type { UnavailableContent } from "../../wire/chat-message";
 
 /** Directory and Contacts handles fed into a source's `reach` capability (`memory/people/reach.ts`). */
 export interface ReachHandles {
@@ -50,6 +52,84 @@ function metaCallOf(text: string): CallNotice | undefined {
     return { ends: true, video };
   }
   return g.missed ? { seconds: 0, video } : { video };
+}
+
+const UNAVAILABLE_KINDS = new Map<string, UnavailableContent["kind"]>([
+  ["audio", "voice"],
+  ["file", "file"],
+  ["image", "photo"],
+  ["location", "location"],
+  ["video", "video"],
+  ["voice", "voice"],
+]);
+/** What a message of this type is: a bridge's `m.image`, an import's `IMAGE`, a notice's own word. */
+export const sentKindOf = (type: string): UnavailableContent["kind"] =>
+  UNAVAILABLE_KINDS.get(type.toLowerCase().replace(/^m\./, "")) ?? "message";
+const META_ONCE = /^This (?<what>\w+) can only be (?:viewed|replayed) once\./;
+const META_UNSUPPORTED = /^(?:Unsupported message|Unrecognized .+ attachment)/;
+const META_FAILED =
+  /^(?:Failed to transfer (?:attachment|media)|Too large attachment)/;
+/** What Meta's bridge could not hand over, from the notice it writes in its place (`from-meta.go`, `from-instagram.go`). */
+function metaUnavailableOf(text: string): UnavailableContent | undefined {
+  const once = META_ONCE.exec(text)?.groups?.what;
+  if (once !== undefined) {
+    return { kind: sentKindOf(once), reason: "view-once" };
+  }
+  if (META_UNSUPPORTED.test(text)) {
+    return { kind: "message", reason: "unsupported" };
+  }
+  return META_FAILED.test(text)
+    ? { kind: "message", reason: "failed" }
+    : undefined;
+}
+
+const LINE_UNAVAILABLE =
+  /^\[(?<what>Image|Video|Audio|File|Location) unavailable(?<expired> — LINE media expired)?/;
+/** What LINE's bridge could not hand over, from the notice it writes in its place (`connector/handlers`). */
+function lineUnavailableOf(text: string): UnavailableContent | undefined {
+  const g = LINE_UNAVAILABLE.exec(text)?.groups;
+  return g?.what !== undefined
+    ? {
+        kind: sentKindOf(g.what),
+        reason: g.expired === undefined ? "failed" : "expired",
+      }
+    : undefined;
+}
+
+const INSTAGRAM_NAME = /^[\w.]+$/;
+/** Instagram's own pages, which are no one's profile. */
+const INSTAGRAM_PAGES = new Set([
+  "accounts",
+  "ar",
+  "direct",
+  "explore",
+  "s",
+  "share",
+]);
+const INSTAGRAM_ITEMS = new Map([
+  ["p", "post"],
+  ["reel", "reel"],
+  ["reels", "reel"],
+  ["stories", "story"],
+]);
+/** What an Instagram link opens, read from the link alone: a post, a reel, a story, or a profile by its @name; none for another page. */
+export function instagramTitleOf(link: string): string | undefined {
+  const url = URL.parse(link);
+  if (url?.hostname.replace(/^www\./, "") !== "instagram.com") {
+    return undefined;
+  }
+  const [page = "", item, ...rest] = url.pathname.split("/").filter(Boolean);
+  const what = INSTAGRAM_ITEMS.get(page);
+  if (what !== undefined) {
+    return item === undefined ? undefined : `Instagram ${what}`;
+  }
+  // A profile is `/<name>`, or `/_u/<name>` as the app shares it.
+  const [name = "", ...more] = page === "_u" ? [item, ...rest] : [page, item];
+  return more.every((x) => x === undefined) &&
+    INSTAGRAM_NAME.test(name) &&
+    !INSTAGRAM_PAGES.has(name)
+    ? `Instagram profile @${name}`
+    : undefined;
 }
 
 /** LINE reports the whole call in one notice. A bare call label supplies no duration. */
@@ -156,6 +236,7 @@ export const NETWORKS = [
     loginFlow: "dev.highest.matrix.line.email_login",
     name: "line",
     ref: "1.2.0",
+    unavailableOf: lineUnavailableOf,
     // His email and password, kept so Life signs LINE back in itself and he only confirms its PIN (his yes of 4 Dec 2026).
     remembersForm: "dev.highest.matrix.line.enter_creds",
     repo: "beeper/line",
@@ -175,11 +256,13 @@ export const NETWORKS = [
       },
     },
     label: "Instagram",
+    linkTitleOf: instagramTitleOf,
     loginFlow: "instagram",
     name: "instagram",
     // Past v0.2611.0 for #718 (Meta removed /v2/fb_icdc_fetch on 3 Dec 2026, breaking E2EE registration with 404).
     ref: "f0109881804b91633c9793bd4268372514650a30",
     repo: "mautrix/meta",
+    unavailableOf: metaUnavailableOf,
   },
   {
     appOpenUrl: "fb-messenger://",
@@ -202,6 +285,7 @@ export const NETWORKS = [
     // Past v0.2611.0 for #718 (Meta removed /v2/fb_icdc_fetch on 3 Dec 2026, breaking E2EE registration with 404).
     ref: "f0109881804b91633c9793bd4268372514650a30",
     repo: "mautrix/meta",
+    unavailableOf: metaUnavailableOf,
   },
   {
     // Its bridge exits until its config holds his own keys from my.telegram.org (`bun life bridge link`).
@@ -302,9 +386,13 @@ export type Network = (typeof NETWORKS)[number] & {
   /** The exact thread in its app on his phone (`Descriptor.chatOpenOf`); none: its `appOpenUrl`. */
   chatOpenOf?: (c: ChatOpenFacts) => string | undefined;
   fallbackLoginFlow?: string;
+  /** What a link of its own opens, from the link alone. */
+  linkTitleOf?: (url: string) => string | undefined;
   /** Bridge writes a dedicated non-Matrix archive: stays quiet while its source is off, treats a linked empty archive as connected, and masks raw archive errors. */
   hasOwnArchive?: true;
   reach?: { handles: (d: ReachHandles) => string[]; order: number };
   /** The login step whose answers Life keeps (`sources/matrix/matrix-remembered-sign-in.ts`), to sign the network back in itself. */
   remembersForm?: string;
+  /** What a notice of its bridge stands for, when it stands for content only its own app can show. */
+  unavailableOf?: (text: string) => UnavailableContent | undefined;
 };

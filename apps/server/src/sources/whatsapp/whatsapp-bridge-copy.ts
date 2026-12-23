@@ -22,12 +22,14 @@ import { pathInside } from "../../core/path-inside";
 import { openNativeStore } from "../../core/sqlite";
 import { withWhatsappArchive } from "../archive/archive-store";
 import type {
+  MessageDetail,
   WhatsappArchive,
   WhatsappExportMessage,
 } from "../archive/archive-store";
 import { ARCHIVE, archiveCheckpointPath } from "../archive/archived";
 import { SYNAPSE_COPY_SHAPE } from "../bridges/bridged-copy";
 import type { MatrixEvent } from "../bridges/bridged-details";
+import { versionDetailsOf } from "../bridges/bridged-details";
 import {
   BRIDGES,
   mediaOf,
@@ -37,12 +39,14 @@ import {
   withBridgeDb,
   readYaml,
 } from "../matrix/matrix-homeserver";
+import { parseChatJson, StoredChatPreview } from "../shared/chat-reads";
 import type { Copied } from "../shared/contract";
 import { fileWaitMs } from "../shared/file-wait";
 import {
   WHATSAPP_BRIDGE_MESSAGE_SHAPE,
   WHATSAPP_PORTALS,
   whatsappAliases,
+  whatsappDetailsRefill,
   whatsappIssuePath,
   whatsappLogin,
   whatsappStanza,
@@ -56,7 +60,8 @@ export const WHATSAPP_CAPTURE_SHAPE = {
 };
 const EVENTS = `select e.stream_ordering as stream,e.event_id as id,e.room_id as room,e.type,e.sender,e.origin_server_ts as ts,j.json
  from events e join event_json j on j.event_id=e.event_id where e.outlier=0 and e.rejection_reason is null
- and e.type in ('m.room.message','m.room.redaction')`;
+ and e.type in ('m.room.message','m.room.redaction','m.sticker')`;
+const SLICE = 500;
 const EMPTY = { chatRows: 0, messages: 0 };
 const PERSON = /^\d+@(lid|s\.whatsapp\.net)$/;
 const GROUP = /^\d+(?:-\d+)?@g\.us$/;
@@ -70,10 +75,20 @@ const EXTENSIONS = new Map(
     "image/webp": "webp",
     "image/gif": "gif",
     "video/mp4": "mp4",
+    "video/lottie+json": "lottie",
     "application/pdf": "pdf",
     "text/plain": "txt",
   })
 );
+const optionalText = z.string().optional().catch(undefined);
+const linkPreview = z.object({
+  matched_url: optionalText,
+  "og:description": optionalText,
+  "og:image": optionalText,
+  "og:image:type": optionalText,
+  "og:title": optionalText,
+  "og:url": optionalText,
+});
 const messageContent = z.object({
   body: z.string().optional(),
   filename: z.string().optional(),
@@ -81,11 +96,15 @@ const messageContent = z.object({
     .object({
       mimetype: z.string().optional(),
       size: z.number().nonnegative().optional().catch(undefined),
+      "fi.mau.gif": z.boolean().optional().catch(undefined),
+      "fi.mau.loop": z.boolean().optional().catch(undefined),
     })
     .optional(),
   msgtype: z.string().optional(),
   url: z.string().optional(),
   "com.beeper.action_message": z.unknown().optional(),
+  "com.beeper.linkpreviews": z.array(linkPreview).optional().catch(undefined),
+  "fi.mau.whatsapp.undecryptable": z.unknown().optional(),
 });
 type Content = z.infer<typeof messageContent>;
 const matrixEvent = z.object({
@@ -96,6 +115,10 @@ const matrixEvent = z.object({
       .object({
         event_id: z.string().optional(),
         rel_type: z.string().optional(),
+        "m.in_reply_to": z
+          .object({ event_id: z.string().optional() })
+          .optional()
+          .catch(undefined),
       })
       .optional(),
     "m.new_content": messageContent.optional(),
@@ -234,15 +257,77 @@ function parse(e: MatrixEvent) {
   }
   return undefined;
 }
-function message(c: Content, dir: string, synapse: string) {
-  if (
-    c["com.beeper.action_message"] !== undefined ||
-    typeof c.body !== "string"
-  )
-    return undefined;
+const isCall = (c: Content) =>
+  z
+    .object({ type: z.literal("call") })
+    .safeParse(c["com.beeper.action_message"]).success;
+
+/** Whether an earlier copier kept nothing of this original, nor of its edits and deletion. */
+const wasDropped = (e: MatrixEvent, c: Content) =>
+  e.type === "m.sticker" ||
+  c["com.beeper.action_message"] !== undefined ||
+  !["m.text", "m.emote", "m.image", "m.video", "m.audio", "m.file"].includes(
+    c.msgtype ?? ""
+  );
+
+const CALL_ID = /^fake:(?<who>[^:]+:[^:]+):call-(?<call>[^:]+)$/;
+/** A call's bridge id, `fake:<chat>:<caller>:call-<call id>`, as a message's: its call id is the one WhatsApp's own copy gives. */
+function callMappingOf(m: Mapping): Mapping {
+  const g = CALL_ID.exec(m.id)?.groups;
+  return { ...m, id: g ? `${g.who}:${g.call}` : "" };
+}
+
+/** WhatsApp's own type of a file the bridge could not fetch, by the word its notice names it with. */
+const FAILED = new Map([
+  ["photo", 1],
+  ["video", 2],
+  ["audio", 3],
+  ["voice", 3],
+  ["file", 8],
+  ["sticker", 15],
+]);
+const FAILED_FILE = /^(?:Failed to bridge|Old) (?<what>\w+)/;
+
+/**
+ * A notice that stands for something a person sent (mautrix-whatsapp v0.2611.0, `msgconv`, `connector/events.go`): a file
+ * it could not fetch is a message of that type with no file, its caption kept; anything else it was not given is type
+ * 12, `kind` saying why. None for a line of its own (an album's header, a pin).
+ */
+function noticeOf(c: Content, body: string) {
+  const what = FAILED.get(FAILED_FILE.exec(body)?.groups?.what ?? "");
+  if (what !== undefined) {
+    const caption = body.split("\n\n").slice(1).join("\n\n");
+    return { text: caption, type: what === 8 && caption ? 0 : what };
+  }
+  if (body.startsWith("Started sharing live location")) {
+    return { text: "", type: 5 };
+  }
+  const kind = /^You (?:received|sent) a view once message/.test(body)
+    ? "view-once"
+    : c["fi.mau.whatsapp.undecryptable"] === true
+      ? "undecryptable"
+      : body.startsWith("You received a one-time passcode")
+        ? "withheld"
+        : body.startsWith("Unknown message type")
+          ? "unsupported"
+          : undefined;
+  return kind === undefined ? undefined : { kind, text: "", type: 12 };
+}
+
+/** An event's content as WhatsApp's own message type and text, `url` its file; none for what is no message. */
+function nativeOf(
+  c: Content,
+  event: string
+): { kind?: string; text: string; type: number; url?: string } | undefined {
   const { body, filename, msgtype, url } = c;
+  if (event === "m.sticker") return { text: "", type: 15, url };
+  if (isCall(c)) return { text: "", type: 59 };
+  if (c["com.beeper.action_message"] !== undefined || typeof body !== "string")
+    return undefined;
+  if (msgtype === "m.notice") return noticeOf(c, body);
+  if (msgtype === "m.location") return { text: body, type: 5 };
   if (msgtype === "m.text" || msgtype === "m.emote")
-    return body ? { type: 0, text: body, media: "" } : undefined;
+    return body ? { text: body, type: 0 } : undefined;
   if (
     !["m.file", "m.image", "m.video", "m.audio"].includes(msgtype ?? "") ||
     typeof url !== "string"
@@ -260,31 +345,45 @@ function message(c: Content, dir: string, synapse: string) {
       : msgtype === "m.video"
         ? 2
         : 3;
-  const text = caption || file ? body : "";
-  let media = "";
-  const from = url.startsWith(`mxc://${SERVER}/`)
-    ? mediaOf(url, synapse)
-    : undefined;
+  return { text: caption || file ? body : "", type, url };
+}
+
+/** Clones a file of the homeserver into the archive's media folder: its name there, empty when the homeserver has none. */
+function cloneMedia(
+  url: string | null | undefined,
+  mime: string | undefined,
+  dir: string,
+  synapse: string
+) {
+  if (typeof url !== "string" || !url.startsWith(`mxc://${SERVER}/`)) return "";
+  const from = mediaOf(url, synapse);
   if (
-    from !== undefined &&
-    lstatSync(from, { throwIfNoEntry: false })?.isFile() === true &&
+    from === undefined ||
+    lstatSync(from, { throwIfNoEntry: false })?.isFile() !== true ||
     // On case-insensitive APFS, media ids can share differently cased parent directories.
     // Constrain the resolved path to local_content without comparing their spelling.
     pathInside(
       join(realpathSync(dirname(synapse)), "media_store/local_content"),
       realpathSync(from)
-    ) !== null
-  ) {
-    const mime = c.info?.mimetype;
-    const ext =
-      typeof mime === "string"
-        ? EXTENSIONS.get(mime.split(";")[0] ?? "")
-        : undefined;
-    media = `bridge/${digest("sha256", url, 64)}.${ext ?? "bin"}`;
-    const to = join(dir, "media", media);
-    if (!existsSync(to)) cloneFileAtomically(from, to);
-  }
-  return { media, text, type };
+    ) === null
+  )
+    return "";
+  const ext = EXTENSIONS.get(mime?.split(";")[0] ?? "");
+  const media = `bridge/${digest("sha256", url, 64)}.${ext ?? "bin"}`;
+  const to = join(dir, "media", media);
+  if (!existsSync(to)) cloneFileAtomically(from, to);
+  return media;
+}
+
+function message(c: Content, event: string, dir: string, synapse: string) {
+  const native = nativeOf(c, event);
+  return (
+    native && {
+      media: cloneMedia(native.url, c.info?.mimetype, dir, synapse),
+      text: native.text,
+      type: native.type,
+    }
+  );
 }
 
 // Only relations need old event ids. Page the index by original stream so a tick never rewrites all history.
@@ -461,7 +560,19 @@ function copySlice({
         "select stream_id n from stream_positions where stream_name='events' and instance_name='master'"
       )
       .get()?.n ?? state.after;
-  if (top <= state.after && !state.pending.length) return EMPTY;
+  // One time: what an earlier copier left out since the cutover (docs/SCHEMA.md), read again through this one. It has its
+  // passes to itself, before anything new: a restored edit never lands after a newer one, and its rows are one range.
+  const refills = whatsappDetailsRefill(dir);
+  let refill = refills.read();
+  if (!refill) {
+    const from = a.lastBridgeRow();
+    const done = state.after > 0 ? {} : { to: from };
+    refill = { after: 0, from, through: state.after, ...done };
+    // Written before its first row, so an interrupted pass still knows which rows it restored.
+    refills.write(refill);
+  }
+  const isRefill = refill.to === undefined;
+  if (top <= state.after && !state.pending.length && !isRefill) return EMPTY;
   const config = z
     .object({
       username_template: z.string().optional(),
@@ -480,18 +591,23 @@ function copySlice({
       `select p.mxid room ${WHATSAPP_PORTALS}`
     )
     .all(state.login, OWNER);
-  const events = hs
-    .query<MatrixEvent, [number, number, string, string]>(
-      `${EVENTS} and e.stream_ordering>? and e.stream_ordering<=? and
+  const readEvents = (after: number, through: number, since: number) =>
+    hs
+      .query<MatrixEvent, [number, number, number, string, string]>(
+        `${EVENTS} and e.stream_ordering>? and e.stream_ordering<=? and e.origin_server_ts>=? and
       (e.room_id in (select value from json_each(?)) or e.sender glob ?)
-      order by e.stream_ordering limit 500`
-    )
-    .all(
-      state.after,
-      top,
-      JSON.stringify(rooms.map((r) => r.room)),
-      `${prefix}*${suffix}`
-    );
+      order by e.stream_ordering limit ${SLICE}`
+      )
+      .all(
+        after,
+        through,
+        since,
+        JSON.stringify(rooms.map((r) => r.room)),
+        `${prefix}*${suffix}`
+      );
+  const events = isRefill
+    ? readEvents(refill.after, refill.through, state.cutover ?? 0)
+    : readEvents(state.after, top, 0);
 
   const owner = `${state.login}@s.whatsapp.net`;
   const mine = whatsappAliases(db, owner);
@@ -510,6 +626,7 @@ function copySlice({
   const index = associations(path);
   const seenAt = new Date(now).toISOString();
   const versions: WhatsappExportMessage[] = [];
+  const details: Omit<MessageDetail, "stream">[] = [];
   const originals = new Map<string, WhatsappExportMessage>();
   const byStream = hs.query<MatrixEvent, [number]>(
     `${EVENTS} and e.stream_ordering=?`
@@ -526,6 +643,57 @@ function copySlice({
   );
   const pending = new Map<number, number>();
   const deleted = new Set<string>();
+  /** The WhatsApp id of the message an event quotes; none when the bridge maps it to none of this chat's. */
+  function quotedOf(event: string, chat: string) {
+    const m = mapping.all(event);
+    return m.length === 1 && m[0]
+      ? (whatsappStanza(db, chat, m[0].id) ?? null)
+      : null;
+  }
+  /** Keeps a version's details as every bridged network's (`versionDetailsOf`), named by WhatsApp's own ids. */
+  function addDetails(
+    e: MatrixEvent,
+    original: MatrixEvent,
+    c: Content,
+    chat: string,
+    id: string
+  ) {
+    const d = versionDetailsOf(e, original, c, seenAt);
+    const preview = parseChatJson(
+      d?.preview,
+      StoredChatPreview.nullable(),
+      null
+    );
+    const row = {
+      chat,
+      editedAt: d?.editedAt ?? null,
+      key: id,
+      kind: nativeOf(c, e.type)?.kind ?? d?.kind ?? null,
+      preview:
+        preview &&
+        JSON.stringify({
+          ...preview,
+          image:
+            cloneMedia(
+              preview.image,
+              c["com.beeper.linkpreviews"]?.[0]?.["og:image:type"],
+              dir,
+              synapse
+            ) || null,
+        }),
+      replyTo:
+        typeof d?.replyTo === "string" ? quotedOf(d.replyTo, chat) : null,
+      seenAt,
+      thumbnail: null,
+    };
+    if (
+      row.editedAt !== null ||
+      row.kind !== null ||
+      row.preview !== null ||
+      row.replyTo !== null
+    )
+      details.push(row);
+  }
   function capture(e: MatrixEvent, expired: boolean) {
     if (
       typeof e.id !== "string" ||
@@ -546,18 +714,7 @@ function copySlice({
       : c["m.relates_to"]?.event_id;
     if (relation && (typeof target !== "string" || !target.startsWith("$")))
       return undefined;
-    if (
-      !relation &&
-      ![
-        "m.text",
-        "m.emote",
-        "m.image",
-        "m.video",
-        "m.audio",
-        "m.file",
-      ].includes(c.msgtype ?? "")
-    )
-      return undefined;
+    if (!relation && !nativeOf(c, e.type)) return undefined;
     const sender = author(e.sender);
     if (sender === undefined) return undefined;
     const rooms = portals.all(state.login, OWNER, e.room);
@@ -570,7 +727,7 @@ function copySlice({
     if (!original) return "retry";
     if (
       original.room !== e.room ||
-      original.type !== "m.room.message" ||
+      !["m.room.message", "m.sticker"].includes(original.type) ||
       (relation && original.stream >= e.stream)
     )
       return undefined;
@@ -578,7 +735,7 @@ function copySlice({
     if (
       !first ||
       first["m.relates_to"]?.rel_type === "m.replace" ||
-      first["com.beeper.action_message"] !== undefined
+      (first["com.beeper.action_message"] !== undefined && !isCall(first))
     )
       return undefined;
     const who = author(original.sender);
@@ -600,8 +757,6 @@ function copySlice({
     if (relation && pending.has(original.stream)) return "held";
     const known = index.get(original);
     if (known && !keys.includes(known.chat)) return undefined;
-    if (!relation && known && a.bridgeVersion(known.chat, known.id))
-      return undefined;
     let id = known?.id;
     let at = known?.at ?? original.ts;
     if (id === undefined) {
@@ -616,7 +771,12 @@ function copySlice({
           m.receiver !== portal.receiver
         )
           return undefined;
-        id = mappedId(db, portal, m, authors);
+        id = mappedId(
+          db,
+          portal,
+          isCall(first) ? callMappingOf(m) : m,
+          authors
+        );
         if (id === undefined) return undefined;
         at = m.ms;
       } else if (
@@ -654,7 +814,7 @@ function copySlice({
     )
       return undefined;
     if (!stored && !current) {
-      const data = message(first, dir, synapse);
+      const data = message(first, original.type, dir, synapse);
       if (!data) return undefined;
       const version = {
         ...data,
@@ -671,7 +831,10 @@ function copySlice({
       versions.push(version);
     }
     if (!known) index.set(original, { chat, id, at });
-    if (!relation) return undefined;
+    if (!relation) {
+      addDetails(e, e, c, chat, id);
+      return undefined;
+    }
     const base = stored ?? originals.get(key);
     if (!base) return undefined;
     const deleteId = `bridge-delete:${id}`;
@@ -688,8 +851,16 @@ function copySlice({
     const replacement = c["m.new_content"];
     const data = redaction
       ? { type: 14, text: "", media: "" }
-      : replacement && message(replacement, dir, synapse);
+      : replacement && message(replacement, e.type, dir, synapse);
     if (!data) return undefined;
+    if (edit) {
+      const isStored =
+        isRefill &&
+        (!wasDropped(original, first) ||
+          a.hasEdit(chat, id, new Date(e.ts).toISOString()));
+      addDetails(e, original, c, chat, id);
+      if (isStored) return undefined;
+    }
     if (redaction) {
       deleted.add(key);
       pending.delete(original.stream);
@@ -720,6 +891,20 @@ function copySlice({
     if (left === "held" || !expired) pending.set(e.stream, started);
     else state.skipped++;
   }
+  if (isRefill) {
+    // What still waits for the bridge's record stays a live arrival; every other event's wait is long over.
+    for (const [stream, started] of state.pending) pending.set(stream, started);
+    for (const e of events) if (!pending.has(e.stream)) capture(e, true);
+    index.save();
+    const chatRows = a.appendBridge(versions, details);
+    // Written after the rows: an interrupted pass reads its slice again and adds nothing twice.
+    refills.write(
+      events.length < SLICE
+        ? { ...refill, after: refill.through, to: a.lastBridgeRow() }
+        : { ...refill, after: events.at(-1)?.stream ?? refill.through }
+    );
+    return { messages: versions.length, chatRows };
+  }
   for (const [stream, started] of state.pending) {
     const e = byStream.get(stream);
     if (e) attempt(e, started);
@@ -727,7 +912,7 @@ function copySlice({
   for (const e of events) attempt(e, now);
   state.pending = [...pending];
   state.after =
-    events.length < 500
+    events.length < SLICE
       ? Math.max(top, state.after)
       : (events.at(-1)?.stream ?? state.after);
   index.save();
@@ -740,9 +925,9 @@ function copySlice({
       id: first.id,
       seenAt,
     });
-    a.appendBridge(versions);
   }
+  const chatRows = a.appendBridge(versions, details);
   writeJson(path, state);
   if (first) rmSync(`${path}.next`);
-  return { messages: versions.length, chatRows: 0 };
+  return { messages: versions.length, chatRows };
 }

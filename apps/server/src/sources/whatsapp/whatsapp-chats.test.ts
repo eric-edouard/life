@@ -831,3 +831,49 @@ test("linked rooms refresh active reactions, marks and local avatars without Des
   expect(reads.chatOfRoom?.("!dm")).toBeUndefined();
   expect(readWhatsappPictures(undefined, bridges)).toEqual([]);
 });
+
+test("whatsapp-no-blank-message: WhatsApp's own local rows are hidden, and content Life can't show says so", () => {
+  const { add, archive, reads } = setUp();
+  mkdirSync(join(archive, "media"), { recursive: true });
+  writeFileSync(join(archive, "media", "held.mp4"), "video");
+  add(BEN, "T", 1, "hello");
+  add(BEN, "HELD", 2, "", { media: "held.mp4", type: 54 });
+  add(BEN, "GONE", 3, "", { media: "gone.jpg", type: 1 });
+  add(BEN, "NEVER", 4, "", { type: 2 });
+  add(BEN, "DOC", 5, "", { type: 8 });
+  add(BEN, "PLACE", 6, "", { type: 5 });
+  add(BEN, "WITHHELD", 7, "", { type: 12 });
+  add(BEN, "OTHER", 8, "", { type: 46 });
+  add(BEN, "STICKER", 9, "", { type: 15 });
+  for (const [i, type] of [10, 51, 66].entries()) {
+    add(BEN, `LOCAL${type}`, 20 + i, type === 10 ? BEN : "", { type });
+    add(GROUP, `ONLY${type}`, 20 + i, "", { type });
+  }
+  const page = reads.page(BEN, {}, 50);
+  expect(
+    page.map((m) => [
+      m.id.split("/")[1],
+      m.kind,
+      m.files.map((x) => x.present),
+      m.unavailable,
+    ])
+  ).toEqual([
+    ["STICKER", "sticker", [], { kind: "sticker", reason: "failed" }],
+    ["OTHER", "text", [], { kind: "message", reason: "unsupported" }],
+    ["WITHHELD", "text", [], { kind: "message", reason: "withheld" }],
+    ["PLACE", "text", [], { kind: "location", reason: "unsupported" }],
+    ["DOC", "file", [false], undefined],
+    ["NEVER", "video", [false], undefined],
+    ["GONE", "photo", [false], undefined],
+    ["HELD", "video", [true], undefined],
+    ["T", "text", [], undefined],
+  ]);
+  // A short page reads past the hidden rows, and a chat holding nothing else is no chat.
+  expect(reads.page(BEN, {}, 1).map((m) => m.id)).toEqual([id(BEN, "STICKER")]);
+  const list = reads.chatList(new Date(0));
+  expect(list.map((c) => c.chat)).toEqual([BEN]);
+  expect(list[0]?.lastIncoming?.id).toBe(id(BEN, "STICKER"));
+  expect(reads.messagesById?.([{ chat: BEN, id: id(BEN, "LOCAL66") }])).toEqual(
+    []
+  );
+});
