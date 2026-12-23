@@ -99,9 +99,9 @@ class ChatsTest {
         assertNull(listOf(item("head"), item("nothing read"), item("archived")).lastChat)
     }
 
-    private fun item(key: String, type: String? = null) = object : LazyListItemInfo {
+    private fun item(name: String, type: String? = null) = object : LazyListItemInfo {
         override val index = 0
-        override val key = key
+        override val key = name
         override val offset = 0
         override val size = 0
         override val contentType = type
