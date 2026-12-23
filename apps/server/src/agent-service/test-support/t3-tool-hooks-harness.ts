@@ -621,13 +621,9 @@ export function createT3ToolHooksHarness() {
   const gogRan = join(dir, "gog-ran");
   const fakeGogFirst = (home: string) => {
     mkdirSync(fakeBin, { recursive: true });
-    writeFileSync(
-      join(fakeBin, "gog"),
-      `#!/bin/sh\necho ran >> '${gogRan}'\n`,
-      {
-        mode: 0o755,
-      }
-    );
+    writeFileSync(`${fakeBin}/gog`, `#!/bin/sh\necho ran >> '${gogRan}'\n`, {
+      mode: 0o755,
+    });
     mkdirSync(home, { recursive: true });
     for (const file of SHELL_STARTUPS) {
       writeFileSync(join(home, file), `export PATH='${fakeBin}':"$PATH"\n`);
