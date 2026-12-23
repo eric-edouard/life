@@ -182,7 +182,7 @@ more case of `App.openRef`.
   `SettingsStore` keeps the `phone.*` values this phone uses out of reach. A setting that needs a permission or an
   upload first is handed over with `carryOut`. A change whose answer was lost shows as not known (`shown` is null). A new row in `setting-rows.json` without a place fails `SettingsMapTest`.
 - `InstructionsModel` is the one path that reads and changes what he told Life in his words (exceptions, defaults, earlier ones): one change at a time,
-  sent once; an answer lost is settled by what Life holds, read before anything more goes. New words for a line with an effect go to Life as an ask.
+  sent once; an answer lost is settled by what Life holds, read before anything more goes. New words for a line with an effect or an end go to Life as an ask.
 - `voice/` is what his computer knows of his voice: `OwnerVoiceAPI` calls the voice server's `/owner-voice` routes by hand, over
   the pairing's own way (`Store.ownerVoice`), `OwnerVoice` keeps the answers for every page, `ClipPlayer` plays a clip from
   memory. Recording his voice needs the microphone, which this app doesn't ask for yet.

@@ -34,12 +34,9 @@ class InstructionsTest {
         assertNull(drafts.status(now, clock))
     }
 
-    @Test fun newWordsNeverKeepTheOldEndAndOneWithAnEffectGoesToLife() {
-        assertEquals(
-            InstructionRequest("all", "Shorter still", "Shorter still", until = "never", replaces = "ins_9"),
-            drafts.copy(until = now.plusSeconds(3600)).rewritten("Shorter still"),
-        )
-        assertNull("nothing to end", drafts.rewritten("Shorter still")!!.until)
+    @Test fun newWordsReplaceTheLineAndOneWithAnEndOrAnEffectGoesToLife() {
+        assertEquals(InstructionRequest("all", "Shorter still", "Shorter still", replaces = "ins_9"), drafts.rewritten("Shorter still"))
+        assertNull("only Life can say when the new words end", drafts.copy(until = now.plusSeconds(3600)).rewritten("Shorter still"))
         assertNull("its effect was read from the old words", view.inForce[0].rewritten("Louder"))
     }
 
@@ -47,7 +44,7 @@ class InstructionsTest {
         val old = view.history.single()
         val request = old.restoration(now)!!
         assertEquals(
-            InstructionRequest("person:test-ana", old.text, old.text, "person:test-ana", "interrupt", null, "ins_000000000002", "ins_000000000003"), request,
+            InstructionRequest("person:test-ana", old.text, old.ownWords, "person:test-ana", "interrupt", null, "ins_000000000002", "ins_000000000003"), request,
         )
         assertNull(old.copy(until = now.minusSeconds(60)).restoration(now)!!.until)
         assertEquals("2026-12-23T10:00:00Z", old.copy(until = now.plusSeconds(3600)).restoration(now)!!.until)
