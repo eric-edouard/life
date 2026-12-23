@@ -301,11 +301,13 @@ test("every action does what Windows already has for it, and refuses the rest in
   });
 
   // A network switched off is turned on again as on a Mac.
-  expect(
-    await press({ integration: "network:telegram", kind: "turn_on" })
-  ).toEqual({});
-  expect(host.ran.at(-1)?.slice(0, 3)).toEqual(["settings", "set", "sources"]);
-  expect(JSON.parse(host.ran.at(-1)?.[3] ?? "[]")).toContain("telegram");
+  for (const network of ["telegram", "whatsapp"]) {
+    const integration = `network:${network}`;
+    expect(await press({ integration, kind: "turn_on" })).toEqual({});
+    const [, set, name, sources = "[]"] = host.ran.at(-1) ?? [];
+    expect([set, name]).toEqual(["set", "sources"]);
+    expect(JSON.parse(sources)).toContain(network);
+  }
 
   // A choice goes by the host's own names; the yes to its question only when the page had one.
   const choice = { choice: "off", control: "updates", kind: "choose" };

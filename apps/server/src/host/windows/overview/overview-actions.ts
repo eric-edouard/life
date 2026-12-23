@@ -12,15 +12,14 @@ import { runImport } from "./export-upload";
 // What a button of the computer overview does on Windows: the same setup commands and pages the tray and setup already
 // have. The host names the action; the page only passes it back.
 
-/** The source an integration's id names, when Windows can turn it on: no Mac app, none linked by a code. */
+/** The source an integration's id names, when Windows can turn it on: no Mac app. */
 const sourceHere = (integration: string) =>
   SOURCES.find(
     (s) =>
       integration ===
         (s.bridge ? `network:${s.bridge.name}` : `source:${s.name}`) &&
       s.macOnly !== true &&
-      s.retired !== true &&
-      s.linked === undefined
+      s.retired !== true
   )?.name;
 
 /** What a press came to: a page of setup to show, or why it did not work. Neither: done. */
