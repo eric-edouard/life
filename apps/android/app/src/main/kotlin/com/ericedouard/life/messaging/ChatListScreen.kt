@@ -1,0 +1,330 @@
+package com.ericedouard.life.messaging
+
+import android.content.Context
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListItemInfo
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.ericedouard.life.App
+import com.ericedouard.life.R
+import com.ericedouard.life.cards.hisClock
+import com.ericedouard.life.connector.ChatRow
+import com.ericedouard.life.shell.READING_WIDTH
+import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.DesignBasic
+import com.ericedouard.life.ui.Face
+import com.ericedouard.life.ui.LocalDesign
+import com.ericedouard.life.ui.Panel
+import com.ericedouard.life.ui.Pill
+import com.ericedouard.life.ui.QuietNote
+import com.ericedouard.life.ui.body
+import com.ericedouard.life.ui.heading
+import com.ericedouard.life.ui.isLargeText
+import com.ericedouard.life.ui.small
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+import java.io.IOException
+import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
+
+/** A list of his chats, his or the archived one: in Life's order, what is wrong with a network over it, the way to the
+ * archived ones under it. */
+@Composable
+internal fun ChatListScreen(app: App, list: ChatListModel, padding: PaddingValues, openArchived: () -> Unit = {}) {
+    val scope = rememberCoroutineScope()
+    val state = rememberLazyListState()
+    val pull = rememberPullToRefreshState()
+    var isPulled by remember { mutableStateOf(false) }
+    val clock = hisClock()
+    val now by produceState(Instant.now()) {
+        while (true) {
+            delay(60_000)
+            value = Instant.now()
+        }
+    }
+    LaunchedEffect(state, list) {
+        snapshotFlow { Triple(state.layoutInfo.visibleItemsInfo.lastChat, list.rows.size, list.isEarlierMissing) }.distinctUntilChanged()
+            .collect { (key) -> if (key != null) list.reached(key) }
+    }
+    LaunchedEffect(state, list) {
+        snapshotFlow { list.rows.drop(state.firstVisibleItemIndex.minus(ROWS_AROUND).coerceAtLeast(0)).take(3 * ROWS_AROUND).flatMap { it.pictures } }
+            .distinctUntilChanged().collect { if (it.isNotEmpty()) app.chats.pictures.want(it) }
+    }
+    val refresh = {
+        isPulled = true
+        scope.launch {
+            try {
+                list.refresh()
+            } finally {
+                isPulled = false
+            }
+        }
+        Unit
+    }
+    PullToRefreshBox(
+        isPulled, onRefresh = refresh, state = pull,
+        // Under the top bar, not behind it.
+        indicator = {
+            PullToRefreshDefaults.Indicator(pull, isPulled, Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding()))
+        },
+    ) {
+        val newest = list.newest
+        val gutter = LocalDesign.current[DesignBasic.Gutter].dp
+        LazyColumn(Modifier.fillMaxSize(), state, contentPadding = padding, horizontalAlignment = Alignment.CenterHorizontally) {
+            val line = Modifier.widthIn(max = READING_WIDTH).fillMaxWidth().padding(horizontal = gutter)
+            // One item, there from the start: the list keeps its first row in place, and what came in over it would go unseen.
+            item("head") {
+                Column(line.padding(vertical = 6.dp), Arrangement.spacedBy(12.dp)) {
+                    newest?.networks?.forEach { network -> network.notice?.let { (title, detail) -> Notice(title, detail) } }
+                    list.staleBecause?.takeIf { app.thread.outOfReachSince == null }?.let { Notice("These chats may be old", it) }
+                    // shortcut: rows open nothing, until a chat has its page here (P07b).
+                    if (list.rows.isNotEmpty()) BasicText("Opening a chat isn’t on Android yet.", style = small(Brand.current.muted))
+                }
+            }
+            when {
+                newest == null -> item("nothing read") {
+                    Column(line.padding(vertical = 12.dp), Arrangement.spacedBy(16.dp)) {
+                        QuietNote(list.problem ?: "Reading your chats…")
+                        if (list.problem != null) Pill("Try again", primary = false, onClick = refresh)
+                    }
+                }
+                newest.networks.isEmpty() -> item("empty") { Empty("Connect your chats", "Add WhatsApp, Telegram and others in Life on your computer or iPhone.", line) }
+                list.rows.isEmpty() && list.isArchived -> item("empty") { Empty("Nothing archived", "Chats you archive in Life show here", line) }
+                list.rows.isEmpty() -> item("empty") { Empty("No chats here yet", "Chats from your networks show here", line) }
+            }
+            items(list.rows, key = ChatRow::key, contentType = { CHAT }) { row ->
+                ChatRowView(row, clock.rowTime(row.last.at, now), row.isMuted(now), app.chats.pictures, line.animateItem())
+            }
+            if (list.isReadingEarlier) {
+                item("earlier") { CircularProgressIndicator(Modifier.padding(16.dp).size(24.dp), color = Brand.current.muted) }
+            }
+            if (list.isEarlierMissing) {
+                item("earlier missing") {
+                    Column(line.padding(vertical = 12.dp), Arrangement.spacedBy(12.dp)) {
+                        QuietNote("Older chats couldn’t be read.")
+                        Pill("Try again", primary = false) { scope.launch { list.readEarlier() } }
+                    }
+                }
+            }
+            if (newest != null && !list.isArchived && newest.archivedCount > 0) {
+                item("archived") {
+                    Box(
+                        line.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = openArchived),
+                        contentAlignment = Alignment.CenterStart,
+                    ) { BasicText("Archived (${newest.archivedCount})", style = body(Brand.current.muted)) }
+                }
+            }
+        }
+    }
+}
+
+private const val CHAT = "chat"
+
+/** The last chat on screen. What stands under the chats comes and goes as they are read, and says nothing of where he is. */
+internal val List<LazyListItemInfo>.lastChat: String? get() = lastOrNull { it.contentType == CHAT }?.key as? String
+
+/** How many rows past the first on screen have their pictures ready, and as many more under it as fill it. */
+private const val ROWS_AROUND = 10
+
+private val ChatRow.pictures: List<String> get() = picture?.run { listOfNotNull(id) + stack.take(2) }.orEmpty()
+
+@Composable
+private fun Notice(title: String, detail: String) = Panel {
+    Column(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(2.dp)) {
+        BasicText(title, style = heading(Brand.current.ink))
+        BasicText(detail, style = small(Brand.current.muted))
+    }
+}
+
+@Composable
+private fun Empty(title: String, detail: String, modifier: Modifier) {
+    val brand = Brand.current
+    Column(
+        modifier.padding(top = 48.dp, bottom = 24.dp).semantics(mergeDescendants = true) {},
+        Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(FACE).background(brand.tint, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_chat), contentDescription = null, tint = brand.muted)
+        }
+        BasicText(title, style = heading(brand.ink))
+        BasicText(detail, style = body(brand.muted).copy(textAlign = TextAlign.Center))
+    }
+}
+
+// The look of a row. What it says is `ChatRowLines`.
+
+private val FACE = 52.dp
+private val MARK = 18.dp
+
+/** One chat: its face with its networks' marks, its name over its newest message, its time over what is unread. */
+@Composable
+private fun ChatRowView(row: ChatRow, time: String, isMuted: Boolean, pictures: ChatPictures, modifier: Modifier) {
+    val brand = Brand.current
+    val isLarge = isLargeText
+    // A muted chat asks nothing of him.
+    val new = if (isMuted) brand.muted else brand.ink
+    val timeStyle = small(if (row.isUnread) new else brand.muted)
+    Row(
+        modifier.clearAndSetSemantics { text = AnnotatedString(row.spoken(time, isMuted)) }.padding(vertical = 10.dp),
+        Arrangement.spacedBy(12.dp),
+    ) {
+        ChatFace(row, pictures)
+        Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // As wide as the time leaves, so the time keeps the edge however short the name.
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    BasicText(
+                        row.name, Modifier.weight(1f, fill = false), maxLines = if (isLarge) 2 else 1, overflow = TextOverflow.Ellipsis,
+                        style = heading(brand.ink).copy(fontWeight = if (row.isUnread) FontWeight.SemiBold else FontWeight.Normal),
+                    )
+                    if (isMuted) Mark(R.drawable.ic_muted, 14.dp, Modifier.padding(start = 6.dp))
+                }
+                if (!isLarge) {
+                    if (row.marks.pinned != null) Mark(R.drawable.ic_pinned, 14.dp, Modifier.padding(start = 8.dp))
+                    BasicText(time, Modifier.padding(start = 6.dp), style = timeStyle)
+                }
+            }
+            if (isLarge) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    BasicText(time, style = timeStyle)
+                    if (row.marks.pinned != null) Mark(R.drawable.ic_pinned, 14.dp, Modifier.padding(start = 8.dp))
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                SecondLine(row, Modifier.weight(1f))
+                if (row.unread > 0) {
+                    BasicText(
+                        row.unreadCount, Modifier.background(new, CircleShape).padding(horizontal = 7.dp, vertical = 1.dp),
+                        style = small(brand.page).copy(fontWeight = FontWeight.SemiBold),
+                    )
+                } else if (row.marks.markedUnread) {
+                    Box(Modifier.padding(top = 5.dp, end = 5.dp).size(10.dp).background(new, CircleShape))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SecondLine(row: ChatRow, modifier: Modifier) {
+    val brand = Brand.current
+    val style = small(brand.muted).copy(fontSize = body(brand.muted).fontSize * 0.88f)
+    Row(modifier, Arrangement.spacedBy(6.dp)) {
+        val draft = row.draft
+        val icon = previewIcon(row.last.kind)
+        when {
+            draft != null -> BasicText("Draft", style = style.copy(color = brand.ai, fontWeight = FontWeight.SemiBold))
+            icon != null -> Mark(icon, 16.dp, Modifier.padding(top = 2.dp))
+        }
+        // Two lines on every row, so the list keeps one rhythm.
+        BasicText(
+            draft?.preview ?: row.previewLine, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            style = if (draft != null) style.copy(color = brand.ai) else style,
+        )
+    }
+}
+
+private fun previewIcon(kind: String): Int? = when (kind) {
+    "photo", "gif" -> R.drawable.ic_photo
+    "video" -> R.drawable.ic_camera
+    "voice" -> R.drawable.ic_wave
+    "file" -> R.drawable.ic_doc
+    else -> null
+}
+
+@Composable
+private fun Mark(icon: Int, size: Dp, modifier: Modifier) =
+    Icon(painterResource(icon), contentDescription = null, modifier.size(size), tint = Brand.current.muted)
+
+/** Its own picture, two of its people, or its name's initial; its networks' marks on the corner. */
+@Composable
+private fun ChatFace(row: ChatRow, pictures: ChatPictures) {
+    val brand = Brand.current
+    val stack = row.picture?.stack.orEmpty()
+    Box(Modifier.size(FACE)) {
+        if (stack.size > 1) {
+            val small = FACE * 0.62f
+            Face(row.name, isOrganization = false, pictures[stack[0]], small)
+            Face(
+                row.name, isOrganization = false, pictures[stack[1]], small,
+                Modifier.align(Alignment.BottomEnd).background(brand.page, CircleShape).padding(2.dp),
+            )
+        } else {
+            Face(row.name, row.partyKind == "organization", pictures[row.picture?.id ?: stack.firstOrNull()], FACE)
+        }
+        Row(Modifier.align(Alignment.BottomEnd).offset(4.dp, 2.dp)) {
+            row.networks.forEach { NetworkMark(it, Modifier.background(brand.page, CircleShape).padding(2.dp).size(MARK)) }
+        }
+    }
+}
+
+/** A network's own mark, from the one set every app of Life draws (`assets/marks/networks`). */
+@Composable
+fun NetworkMark(network: String, modifier: Modifier) {
+    val context = LocalContext.current
+    val mark = remember(network) { networkMark(context, network) }
+    if (mark == null) Icon(painterResource(R.drawable.ic_chat), contentDescription = null, modifier, tint = Brand.current.muted)
+    else Image(mark, contentDescription = null, modifier)
+}
+
+private val networkMarks = ConcurrentHashMap<String, ImageBitmap>()
+
+private fun networkMark(context: Context, network: String): ImageBitmap? = networkMarks[network] ?: try {
+    context.assets.open("$network.png").use { BitmapFactory.decodeStream(it) }?.asImageBitmap()?.also { networkMarks[network] = it }
+} catch (_: IOException) {
+    null
+}
+
+/** As small in memory as it is drawn: 216 points of no transparency. */
+internal fun pictureOf(bytes: ByteArray): ImageBitmap? = BitmapFactory.decodeByteArray(
+    bytes, 0, bytes.size, BitmapFactory.Options().apply { inPreferredConfig = android.graphics.Bitmap.Config.RGB_565 },
+)?.asImageBitmap()

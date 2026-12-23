@@ -338,7 +338,7 @@
     },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/MessagingRoute.kt": {
       "name": "Android Messaging tab",
-      "description": "Says the owner's chats are not on Android yet."
+      "description": "Opens the owner's chats and the archived ones, and keeps both read while he looks."
     },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/ReadCache.kt": {
       "name": "Android last answers on disk",
@@ -543,6 +543,26 @@
     "apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/Uploader.kt": {
       "name": "Android recording upload",
       "description": "Sends saved Omi records to the voice server in batches and renumbers pages that conflict."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/Chats.kt": {
+      "name": "Android chat lists",
+      "description": "Holds the owner's chats page after page, in memory only, with the pictures of the ones on screen."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/ChatListScreen.kt": {
+      "name": "Android chat list screen",
+      "description": "Draws the chats, what is wrong with a network, and the way to the archived ones."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/ChatRowLines.kt": {
+      "name": "What an Android chat row says",
+      "description": "Works out a chat's second line, its time, its networks and what is read aloud."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/connector/ChatsAPI.kt": {
+      "name": "Android chat reads",
+      "description": "Reads the chat list and people's pictures from Life."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/ui/Face.kt": {
+      "name": "Android face",
+      "description": "Draws someone's picture, or their initial in their own colour."
     }
   }
 }

@@ -1,7 +1,7 @@
 # apps/android
 
 The Android app: Life's phone, chat first. Two tabs once paired: Life (his thread: read, ask, open a card, with
-one line at the top while something Life needs is broken) and Messaging (not built yet, and it says so), with the pendant and Settings one tap
+one line at the top while something Life needs is broken) and Messaging (the list of his chats; a chat does not open yet, and it says so), with the pendant and Settings one tap
 from each. Under it, it drains an Omi over Bluetooth, keeps each record on disk and
 sends it raw to the voice server, which decides what is speech and what gets transcribed (`docs/voice/sync.md`, "Raw pages
 from a thin phone"). Kotlin, Jetpack Compose, Android 13 (API 33) and later.
@@ -63,6 +63,9 @@ more case of `App.openRef`.
   counts as silent. With sync off nothing watches, and what was told is forgotten.
 - `ReadCache` keeps the last answer of a read worth showing before Life answers (the thread, the look), per pairing: another
   pairing's is never read and goes as the pairing does. A pairing unread drops nothing. What waits to be sent never goes there.
+- His chats stay in memory only (`messaging/Chats`): no chat goes into `ReadCache` without a line in `SECURITY.md`. A changed list
+  has a new version, and then every page shown is read again and swapped at once. The tab's count is Life's own.
+- A face is `ui/Face`; a network's mark comes from `assets/marks/networks`, packed as the app's assets.
 - The look follows his design catalog (`Design`, checked against the iPhone's `design-basics.json`) and the brand
   (`Brand`, checked against `assets/brand/tokens.css`); colours are never Material's own.
 - Every icon button has a spoken name, every heading is one, a gesture has a spoken action too, and what stands side by
@@ -99,7 +102,7 @@ more case of `App.openRef`.
 - `connector/` is Life's connector client, ported from the iPhone's `LifeConnector`: `LifeOAuth` (discovery,
   registration, PKCE, the pairing code as the approval, refresh), `MCPClient` (JSON-RPC tool calls over POST, JSON
   or SSE, one retry after a 401, refreshes one at a time), `LifeAPI` with its `…API.kt` files (the one place tool names appear: `read_life_conversation`,
-  `ask_life`, `answer_request_for_owner`, `read_settings`, `change_setting`, `read_integrations`, `mint_pairing_code`, `open_mac_setup_step`, `sleep_host`, `change_design`, `read_hey_life_readiness`, `read_design_catalog`, `fetch`). `LifeWireTest` decodes Life's real answers in `fixtures/wire/life/`;
+  `ask_life`, `answer_request_for_owner`, `read_settings`, `change_setting`, `read_integrations`, `mint_pairing_code`, `read_chat_list`, `read_people_and_organization_pictures`, `open_mac_setup_step`, `sleep_host`, `change_design`, `read_hey_life_readiness`, `read_design_catalog`, `fetch`). `LifeWireTest` decodes Life's real answers in `fixtures/wire/life/`;
   `ConnectorTest` runs the sign-in and calls against a made-up Life on the loopback.
 - `answers/` ports the iPhone's `LifeActions`, `ActionRuns`, `AnswerRoute`, `AnswerTaps`, `QueuedAnswers` and the rules of
   `RequestForOwner` and `Need`; its tests are the iPhone's cases, on the same fixtures. Change both or say why not.
