@@ -12,7 +12,7 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
 | Request end, read | which line is the last still said to Life, by his provider's fastest model | `apps/server/src/host/status/hey-life-request-end.ts` |
 | Request end, weighed | what his phone asks, and when two answers close the ask | Kit `HeyLife/HeyLifeRequestEnd.swift` |
 | Ask state | the one place that says what an ask is doing; every surface draws it | Kit `LifeThreadState/Thread/HeyLifeAsks.swift` |
-| Outside Life | Live Activity, Dynamic Island, notification | `apps/ios/Life/Root/LifeApp.swift` wires `HeyLifeLiveActivity` |
+| Outside Life | leads Life's Live Activity, else a notification | Kit `Glance/HeyLifeOutside.swift` (the rules), `apps/ios/Life/LiveActivity/HeyLifeLiveActivity.swift` (carries them out on `LifeActivityHost`) |
 | Voice check | which words are his, for the send by itself | `apps/voice-server/src/naming/hey-life-verified.ts` |
 | Recording | the slower way, when the phone sent nothing | `apps/server/src/host/watcher/hear-wake-words.ts` |
 | Entry | one ask, one entry in the thread | `apps/server/src/agent-service/main-session/spoken-and-told-ask-intake.ts` |

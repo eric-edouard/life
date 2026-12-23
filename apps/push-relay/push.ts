@@ -2,7 +2,7 @@ import { z } from "zod";
 
 // What a push to his phone may say, the one schema Life and its voice server share: ids only (a card's or an
 // appointment's push id, a kind, a level), never words, a ref, a name or a count (`Push`, what `POST /notifications`
-// takes). The one exception is the Hey Life Live Activity's state (`HeyLifeActivityPush`, the owner's ruling of
+// takes). The one exception is the Live Activity's state (`LifeActivityPush`, the owner's rulings of
 // 21 Dec 2026), which only the voice server composes and the relay forwards (`RelayPush`). The words an alert shows are fixed per
 // kind where it is sent (`apns-request.ts`, the voice server), and the phone writes the card's own text itself, from the
 // connector.
@@ -27,19 +27,14 @@ const alertSchemaOf = <Kind extends string>(kind: Kind) =>
     })
     .strict();
 
-/** A Hey Life ask's words as a Live Activity shows them: the ask, a step, the answer's first line, a reason. */
+/** An ask's words as a Live Activity shows them: the ask, a step, the answer's first line, a reason. */
 const ActivityWords = z.string().min(1).max(300);
 /** An instant as the phone's default JSON coding reads a `Date`: seconds since 1 January 2001. */
 const ReferenceSeconds = z.number().finite();
 const entryId = z.number().int().positive();
 const bare = z.object({}).strict();
-/**
- * The phases of the phone's `HeyLifeState.Phase` the Mac pushes, as Swift's synthesized coding writes them: one key,
- * the case's name. A phone-known end (`ended`) is the phone's alone and never travels.
- */
-export const HeyLifePhase = z.union([
-  z.object({ listening: bare }).strict(),
-  z.object({ transcribing: bare }).strict(),
+/** Where an ask Life took stands, as Swift's synthesized coding writes the phone's phases: one key, the case's name. */
+const entryPhases = [
   z
     .object({
       answering: z
@@ -65,15 +60,22 @@ export const HeyLifePhase = z.union([
         .strict(),
     })
     .strict(),
-]);
+] as const;
 
-/**
- * A Hey Life ask's Live Activity state: the phone's `HeyLifeState` exactly as ActivityKit decodes its `content-state`
- * (default coding, so instants in `ReferenceSeconds`). The one push that carries words (the owner's ruling, 21 Dec
- * 2026: "privacy not an issue, ITS LITTERALLY THEIR PHONE AND DECIDED TO TALK TO IT"): his ask, Life's step, the
- * answer's first line or the reason, only on a change of state, never his words as he speaks.
- */
-export const HeyLifeActivityState = z
+/** The phases Life pushes, of any ask. A phone-known one (`sending`, `waiting`, `ended`) is the phone's alone. */
+export const EntryPhase = z.union(entryPhases);
+export type EntryPhase = z.infer<typeof EntryPhase>;
+
+/** The phases of the phone's `HeyLifeState.Phase` the Mac pushes: an ask by voice is heard before Life takes it. */
+export const HeyLifePhase = z.union([
+  z.object({ listening: bare }).strict(),
+  z.object({ transcribing: bare }).strict(),
+  ...entryPhases,
+]);
+export type HeyLifePhase = z.infer<typeof HeyLifePhase>;
+
+/** A "Hey Life" ask: the phone's `HeyLifeState`. */
+const HeyLifeLead = z
   .object({
     asked: ActivityWords.optional(),
     id: z.uuid(),
@@ -88,20 +90,73 @@ export const HeyLifeActivityState = z
   })
   .strict();
 
-export type HeyLifeActivityState = z.infer<typeof HeyLifeActivityState>;
-
-/** A Hey Life Live Activity push: start it (push-to-start), move it, or end it with its last state. */
-export const HeyLifeActivityPush = z
-  .object({
-    event: z.enum(["start", "update", "end"]),
-    kind: z.literal("heyLife.activity"),
-    state: HeyLifeActivityState,
-    /** Seconds since 1970 when it turns stale (ActivityKit's `stale-date`). */
-    staleAt: z.number().int().positive().optional(),
-  })
+/** An ask typed in the app: the phone's `AskedState`. */
+const AskedLead = z
+  .object({ asked: ActivityWords.optional(), phase: EntryPhase })
   .strict();
 
-export type HeyLifeActivityPush = z.infer<typeof HeyLifeActivityPush>;
+/** The longest an agent's step or title is: a few share one 4 KB push. */
+export const AGENT_WORDS_MAX = 80;
+const AgentWords = z.string().min(1).max(AGENT_WORDS_MAX);
+
+/** One agent at work, as the agents pill shows it: its provider's mark, its step, its matter and how far it is. */
+export const ActivityAgent = z
+  .object({
+    doing: AgentWords.optional(),
+    done: z.number().int().nonnegative().optional(),
+    isSilent: z.boolean(),
+    provider: z.string().min(1).max(40).optional(),
+    title: AgentWords.optional(),
+    total: z.number().int().positive().optional(),
+  })
+  .strict();
+export type ActivityAgent = z.infer<typeof ActivityAgent>;
+
+/** What shows beside any ask: what needs the owner now, and the agents at work. */
+export const ActivityAround = z
+  .object({
+    /** Every agent at work; `agents` holds the first few. */
+    agentCount: z.number().int().nonnegative(),
+    agents: z.array(ActivityAgent).max(3),
+    /** The answer has been up a while and work it handed over still runs: the agents are the news. */
+    agentsLead: z.boolean(),
+    needs: z.enum(["faceID"]).optional(),
+  })
+  .strict();
+export type ActivityAround = z.infer<typeof ActivityAround>;
+
+/**
+ * What the Live Activity shows: the phone's `LifeActivityState` exactly as ActivityKit decodes its `content-state`
+ * (default coding, so instants in `ReferenceSeconds`). The one push that carries words (the owner's rulings, 21 Dec
+ * 2026: "privacy not an issue, ITS LITTERALLY THEIR PHONE AND DECIDED TO TALK TO IT", and 22 Dec 2026 for what he types
+ * and his agents' work): his ask, Life's step, the answer's first line or the reason, and his agents' steps and titles.
+ */
+export const LifeActivityState = ActivityAround.extend({
+  /** When the computer wrote it. */
+  at: ReferenceSeconds,
+  id: z.uuid(),
+  lead: z.union([
+    z.object({ heyLife: z.object({ state: HeyLifeLead }).strict() }).strict(),
+    z.object({ asked: z.object({ state: AskedLead }).strict() }).strict(),
+  ]),
+}).strict();
+export type LifeActivityState = z.infer<typeof LifeActivityState>;
+
+/** A Live Activity push: start it (push-to-start), move it, or end it with its last state. */
+export const LifeActivityPush = z
+  .object({
+    event: z.enum(["start", "update", "end"]),
+    kind: z.literal("liveActivity"),
+    /** Apple's: 10 for news, 5 for what may wait (agents alone, a sign of life), which costs no budget. */
+    priority: z.union([z.literal(5), z.literal(10)]),
+    state: LifeActivityState,
+    /** Seconds since 1970 when it turns stale (ActivityKit's `stale-date`). */
+    staleAt: z.number().int().positive().optional(),
+    /** How long an end stays on the Lock Screen, in seconds. */
+    stays: z.number().int().min(0).max(14_400).optional(),
+  })
+  .strict();
+export type LifeActivityPush = z.infer<typeof LifeActivityPush>;
 
 export const Push = z.discriminatedUnion("kind", [
   alertSchemaOf("requestForOwner.new"),
@@ -128,9 +183,9 @@ export const Push = z.discriminatedUnion("kind", [
 
 export type Push = z.infer<typeof Push>;
 
-/** What the relay forwards and the APNs builder composes: an ids-only push, or a Hey Life Live Activity's state. */
+/** What the relay forwards and the APNs builder composes: an ids-only push, or the Live Activity's state. */
 export const RelayPush = z.discriminatedUnion("kind", [
-  HeyLifeActivityPush,
+  LifeActivityPush,
   ...Push.options,
 ]);
 

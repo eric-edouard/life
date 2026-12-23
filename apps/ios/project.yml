@@ -221,7 +221,7 @@ targets:
         LifeBundleID: $(PHONE_BUNDLE_ID)
         # remote-notification: the server's silent push when a transcript or summary is ready.
         UIBackgroundModes: [bluetooth-central, processing, audio, remote-notification]
-        # A "Hey Life" ask on the Lock Screen and the Dynamic Island (`HeyLifeLiveActivity`): started by the app in
+        # What Life is doing, on the Lock Screen and the Dynamic Island (`LifeActivityHost`): started by the app in
         # front, else by the Mac's push, which moves it on at priority 10 at each change of state. Frequent updates
         # raise that hourly budget; he can turn them off in Settings.
         NSSupportsLiveActivities: true
@@ -260,7 +260,7 @@ targets:
         product: Incidents
       - package: LifeKit
         product: Glance
-      # "Hey Life"'s mark (`HeyLifeMark`), the same view the app draws.
+      # The Live Activity's views, with the marks and rings the app draws.
       - target: LifeUI
         embed: false
     settings:
