@@ -40,6 +40,7 @@ import {
 } from "../../memory/owner-requests/submitted-requests";
 import type { AgentService } from "../store/agent-service-writes";
 import { markTurnHeard } from "../store/agent-service-writes";
+import { lastToldAtOf } from "../store/forwarded-ask-reads";
 import { owedNow } from "../store/handed-results";
 import { answeredAskProblemOf } from "./answered-ask";
 import { readOwnerRequestHome } from "./owner-request-home";
@@ -176,14 +177,6 @@ export const withdrawOrphanedRequests = async (
   }
   return orphans.map(({ d }) => d.id);
 };
-
-/** When he last gave assignment `id` words of his own (`handed_work`): after a Discard, they ask for a draft again. */
-const lastToldAtOf = (db: AgentService["db"], id: string) =>
-  db
-    .query<{ at: string | null }, [string]>(
-      "select max(handed_at) as at from handed_work where assignment_id = ?"
-    )
-    .get(id)?.at ?? undefined;
 
 /** The turns whose cards follow what he just did (his answer, his question, his ask): his level and moment never hold them. */
 export const FOLLOW_UP_CAUSES: ReadonlySet<string> = new Set([

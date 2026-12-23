@@ -413,6 +413,8 @@ const KNOWN_V0_14_0_TOOL_GAPS: Record<string, string> = {
 const KNOWN_V0_14_0_ARG_GAPS: Record<string, string> = {
   "answer_request_for_owner.ownerVerified":
     "v0.14.0 did not accept ownerVerified; sent only on verifiesOwner cards from host >= 0.14.x (omitted when nil).",
+  "answer_request_for_owner.stopRevise":
+    "added in #4768; sent alone, only when he taps Stop on a draft being changed: an older host refuses it, the change goes on, and answers are unaffected.",
   "ask_life.closed":
     "v0.14.0 MainSessionAskFields was .strict() and rejected closed; sent only with wakeStart on a Hey Life request that ended because he turned to something else (omitted otherwise); normal asks are unaffected.",
   "ask_life.opened":
