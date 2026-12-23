@@ -1,8 +1,8 @@
 # Life Vault and secure credential requests [IN PROGRESS]
 
 Created: 2026-12-17
-Updated: 2026-12-19
-Branch: t3/life-vault-delivery (PR A), t3/life-vault-sign-in (PR B), t3/life-vault-session (PR C), t3/life-vault-form (PR D), t3/life-vault-signin-worker (PR E), t3/life-vault-m3-plan, t3/life-vault-1password-build (3a, #3496), t3/life-vault-plan-autofill, t3/life-vault-3b-plan (this revision)
+Updated: 2026-12-23
+Branch: t3/life-vault-delivery (PR A), t3/life-vault-sign-in (PR B), t3/life-vault-session (PR C), t3/life-vault-form (PR D), t3/life-vault-signin-worker (PR E), t3/life-vault-m3-plan, t3/life-vault-1password-build (3a, #3496), t3/life-vault-plan-autofill, t3/life-vault-3b-plan, t3/life-vault-admin (section 4)
 
 The owner asked for the five phases below to ship. Success means a worker can get a real task done with the least access needed. The owner can sign in once, save a login in Life, choose 1Password, or use both. No subscription or vault setup is required for one-time entry. The worker receives a verified outcome. A password, code or reusable credential never belongs in its input or output.
 
@@ -12,8 +12,8 @@ Use the [interactive prototype](../docs/design/2026-12-17-vault/index.html), [re
 
 - [x] Handoff · One authenticated request across iPhone and Mac, a trusted destination, an answer outside chat, a resumable task and a refusal enforced across Life’s credential tools.
 - [x] Sign-in · One-time sign-in in a controlled browser, system AutoFill, verification codes and verified return to work.
-- [ ] Vault · Saved logins for everyone through iOS AutoFill on his phone's form (any password app), 1Password through `op` as the advanced option (3a, landed), Life's own store on his phone (3b); confirmed reuse, activity and revocation.
-- [ ] Administrator · Fresh approval for one verified Mac operation, with a password challenge only when required.
+- [ ] Vault · Saved logins for everyone through iOS AutoFill on his phone's form (any password app), 1Password through `op` as the advanced option (3a, landed), Life's own store on his phone (3b, landed; his 5 minute check on his real iPhone still open). 3c is dropped.
+- [ ] Administrator · His phone approves one exact Mac command with Face ID; Life, not the worker, runs it with the Mac password his phone keeps (section 4).
 - [ ] 1Password partner path (parked, D3) · Direct connect, request, provider approval, fill, disconnect and fallback. Prove eligibility at the start.
 
 Keep one living plan across reviewed PRs. Record PRs, checks, remaining constraints and installed revisions here as delivery progresses. Ship safe increments to main. An unavailable provider must not hold up the other four milestones. Start with the two feasibility checks below.
@@ -51,6 +51,8 @@ Follow [Life’s invariants](../AGENTS.md), [security inventory](../SECURITY.md)
 - 3a (#3496, 9f72f60d, 18 Dec): 1Password through `op`, labelled the advanced option in Settings → Vault with a three-step guide. His ruling D4 (18 Dec, "go" on the phone option): the token is pasted on his phone. Review (Gemini 4 Neon) FAIL on efe628f74c76, fixed; recheck PASS on 8effb2bf4523; scoped recheck PASS on d7e7c45974a5. The hosted iOS app build caught a missing `import LifeWire` that Kit tests never compile; fixed, hosted run 50275245125 green. Live proof waits on a dedicated read-only service account on a throwaway vault, which only he can create on 1password.com.
 - Default, 18 Dec: he asked whether non-technical users can get a service account token. They can't: it needs 1password.com, a vault other than Personal or Private, and a token. His phone's form already tags its fields for AutoFill (`SignInField`: `.username`, `.password`, `.oneTimeCode`), so Apple Passwords, the 1Password app or any password app on his iPhone fills it with no setup. That is the everyone path. Life's own store (3b) would save one tap and cost a device-protected key, a provisioning profile and a recovery path, so it is parked until 3c's reuse without asking needs a source Life can read unattended.
 - 19 Dec, his words "build the store anyway": 3b is no longer parked. It is built on his phone's Keychain (see 3b).
+
+- 3b landed. 23 Dec: he approved Administrator as section 4 now describes and dropped 3c. Checked the same day: nothing on main runs an admin command for a worker.
 
 ## 1. Handoff
 
@@ -98,15 +100,84 @@ Every owner gets saved logins through iOS AutoFill on his phone's form, from wha
   - One check on a real iPhone, because the simulator does not enforce Keychain access control: the list shows with no prompt, a read prompts Face ID, and a cancel sends nothing. The owner's phone, a synthetic site and a synthetic login.
 - **Estimate:** one PR, phone-only, about a day with the device check.
 
-**3c · Reuse without asking each time, and Settings → Vault.** Ask once per new task by default. For recurring access let the owner describe the purpose and choose expiry. The model may propose an available bounded operation. Show exact account, site, operation, limits, frequency and expiry for explicit confirmation. Text grants nothing. Enforce only machine-checkable bounds at every use. If no suitable restricted tool exists, explain and offer one use or edit. A general browser cannot promise receipt-only access. Prove one real restricted operation and reject a broader one. Test ambiguity, expiry, item replacement, concurrent revocation, restart and editing a grant. Settings → Vault (its 1Password row ships in 3a) grows to separate revoking Life access, deleting a saved login, disconnecting 1Password and signing out. Show minimal activity without secrets.
-
-Proof for each slice: synthetic accounts only (a throwaway 1Password vault and service account with a synthetic login, never his vaults or token in tests), the live chain on a simulator against the synthetic site as for PR E, and the marker scan across every record.
-
-**D4 (ruled 18 Dec: (a), the phone):** where he pastes the 1Password token. (a) On his phone, in Settings → Vault: sent once over the Mac link to its own phone-only route and kept as the `SECRETS` file above. That is a second exception to "keys are Mac steps only", beside D1, and the first one that keeps something. (b) On the Mac, in a Life.app setup step (`life-setup://`, as for other keys): no new exception, but a step at the Mac, against his 4 Dec ruling that the Mac is only a host. Recommended: (a).
+**3c · Dropped (23 Dec 2026).** Reuse of a login without asking is not built: he approved dropping it, a Face ID tap for each use is enough. No standing grants, no scopes, no expiry.
 
 ## 4. Administrator
 
-Build on the authenticated request independently of storage. Verify a genuine system challenge, caller, trusted executable, exact arguments, machine and affected resources. Show the operation and full command for inspection. Bind fresh device authentication to this operation even with cached rights. Only a trusted Mac component may deliver a masked password directly to the waiting process. Never save it, pass it through a worker, or create a reusable elevation. Face ID approves the request and cannot substitute for a required Mac password. Reject mutable commands, wrappers, altered targets, replay and inherited authorization. Fall back to local completion if identity or isolation cannot be proven. On an isolated test Mac verify a harmless permitted action, refusal, changed command, second operation and independent outcome check. Never test with an owner password.
+**Goal:** a worker gets one admin command done without the owner ever typing the Mac password into an agent chat.
+
+**His decision, 23 Dec 2026** ("can you full send it ?" on the proposal; "Could we just ask one cand faceID for all later and if pw changed (wrong later on) we just ask again ?"; "look at how t3 does it"): he types the Mac password once on his phone, the phone keeps it behind Face ID, and each later command takes one Face ID. **This reverses this section's earlier "Never save it".** The Mac still never saves it. From T3's secret request we take the private card, and not its file: T3 writes the value to a 0600 file the agent can read for 24 hours and lets the agent run `sudo -S`; here no agent ever holds it.
+
+**What it is not:** a sandbox. Code already running as his macOS user can replace Life, or imitate what it reads, and catch the password on its next use. Same boundary as the sign-in browser and as Unlock's plan. `SECURITY.md` says it in those words; no screen claims more.
+
+### How one command goes
+
+1. A worker submits a card with one `admin` need, `{kind: "admin", command: [path, ...args], affects}`, and one option marked `runsAdmin`. No new tool: it is one more kind in the needs registry, as `signin` was.
+2. The phone shows the whole command as Life wrote it out, the computer's name and what it affects. He taps Run once. First time: the Mac password field. Later: Face ID.
+3. The phone sends `POST /admin/run {ref, cardVersion, password}` over the Mac link. Life checks the card again, records his answer, and runs that one command itself.
+4. Life stores how it ended on the card. The worker is woken by his answer with the exit code and the output, checks the real result by its own reads, and says that, not "approved".
+
+### Decisions
+
+**Who asks:** a worker on its own open assignment at full power, like a sign-in card. The main session, a paired agent and the connector are refused. His "no" refuses the same command for the same task until his Undo, whoever asks.
+
+**What may be asked** (code, at the ask and again right before the run):
+- An argument list, never a shell line. Life draws it with shell quoting from the stored list, so what he reads is what runs. Refused: control, invisible and direction-changing characters, and more than 1,000 characters in all (he must be able to read it whole).
+- The program is an absolute path that is already its own real path, a regular executable file, it and every folder above it owned by root and writable by root alone. So a worker can't swap it between his yes and the run. Homebrew's and `/usr/local`'s own programs are therefore refused, and the refusal says so.
+- No shell, interpreter or launcher of another command (`sh`, `bash`, `zsh`, `env`, `sudo`, `su`, `xargs`, `osascript`, `python3`, `perl`, `ruby` and the like): one list by name. It catches the honest case; a program can still run others (`find -exec`), which is why he sees the exact command.
+- An argument that names an existing regular file non-root can change (a `.pkg`) is hashed at the ask, kept with the card, and hashed again right before the run; changed means nothing runs. The instant between that check and the program opening it remains, and is documented. Folders are not hashed.
+- Not asked at all when this can't work: not a Mac, his account isn't an administrator, no paired phone, or sudo has a Touch ID or other local step first (`/etc/pam.d/sudo_local` has an active line), since that would wait at the Mac.
+
+**The run** (`host/admin/run-admin-command.ts`, the only place):
+- `/usr/bin/sudo -k -S -p <random prompt> -- <command>`, spawned directly by the gateway, folder `/`, a clean fixed environment with `LC_ALL=C`. `-k` with a command ignores any cached approval and stores none, so neither this run nor an earlier one opens anything to the worker.
+- The password is written only after sudo prints this run's own random prompt, then stdin closes. So a command a sudoers rule already allows without a password never finds it on its stdin.
+- One attempt. The prompt seen a second time means macOS refused the password; stdin is already closed, so sudo ends there.
+- Refused before anything runs: a password with a newline or other control character (what follows would reach the command), empty, or over 255 bytes.
+- One admin run at a time on the computer. Output is read to its end, 4 KB of it kept (the last part), with the password scrubbed from it, from errors and from logs. No route, log, card or event ever carries the password.
+- Ten minutes at most. Life can't stop a root process, so past that it says "still running when Life stopped watching" and never that it failed or was stopped.
+
+**How it ends,** on the card, following the `adds` act that exists today (answer first, one outcome line, never retried):
+
+| What happened | The card | The password on the phone |
+|---|---|---|
+| Exit 0 | "Done on <computer>" | kept (saved now if just typed) |
+| Another exit code | "It ran and reported an error", with its last line | kept, or saved |
+| macOS refused the password | open again, nothing ran, asks for the password | the stored one is deleted |
+| Command, file, card or assignment changed; another run going | open or refused, nothing ran, why | untouched |
+| Life stopped midway, or past ten minutes | "It may have run"; the worker looks before any new ask | untouched |
+| The connection dropped after sending | the phone reads the card again; never sends twice | untouched |
+
+A run never repeats: a second tap, a second device and a retry find the first answer. Trying again is a new card. Undo is refused once a command ran.
+
+### The password on the phone
+
+- **One stored copy, shared with Unlock.** Checked: he chose on 23 Dec ("yes !") that the iPhone keeps the Mac password behind Face ID and Life types it at the lock screen (`t3/unlock-submit`, #4932, plan only, still paused). That plan's item is the one built here, in Kit as `MacPassword` beside `SavedLogins`: one generic password, `WhenPasscodeSetThisDeviceOnly` with `biometryCurrentSet`, never synced, named by the paired computer's link id, a fresh `LAContext` for every read. Unlock will read the same item. Nothing about Unlock changes here: `UNLOCK_PAUSED`, its routes, helper and screens stay. One line of its plan must change when it resumes: switching Unlock off no longer deletes the password by itself.
+- **Face ID every time,** the first included (he types it, then Face ID, then it is sent). No silent reuse, no grace period.
+- **Saved only once macOS accepted it.** Until then it lives in the view's state, emptied on send, close and background.
+- **Gone when:** macOS refuses it, he deletes it (one row on Settings → Privacy → Saved logins), Face ID is enrolled again (he types it again), or the phone unpairs or pairs with another computer.
+- A phone with no Face ID or Touch ID uses its passcode, keeps nothing, and he types the password each time.
+
+### The route
+
+`POST /admin/run`: his phone's app (`isHisPhone`) **and** over the Mac link (`isOverMacLink`), both checked before the body is read; never the web address, an agent, the main session or a connector. The 8 KiB limit and refusal scrubbing are the sign-in routes'. The password is in the gateway's memory for the call, as a site password is today: Unlock's sealed helper is not copied, because sudo needs the plain password from the process that starts it, and a program that owns his account could swap either.
+
+### Elsewhere
+
+- **Windows: not offered.** Its admin prompt is on a secure desktop no program in his session can answer, and `sudo` for Windows takes no password. `host-platform` says so (`runsAdminCommands: false`), the card is refused with that reason, and it is reported as untested on a real PC.
+- **Android, an older iPhone app, the Watch and notifications:** the card shows the command in words, and Run once is refused with "Approve this in the newest Life app on your iPhone." Android's version is that app's own work.
+- **Stored data:** one new need kind, one option mark, one outcome line kind in `requests-for-owner.jsonl`, all additive. No migration, no archive table, no prompt version, no connector tool, no new outbound host. The command and its last output are stored on the card on the Mac, and reach the worker's own AI provider like anything it reads.
+- **Docs in the same PR:** `SECURITY.md` (the secret, the route, the boundary above), `AGENTS.md` "Life acts in one place" (one line), `acts-and-sends.md`, `SCHEMA.md`, glossary, `product.md`.
+
+### Proof
+
+- **Tests, no real sudo:** a fake sudo that checks the exact arguments, records its stdin and answers like the real one: accepted, refused, no password asked, not allowed, stuck, huge output, output echoing the password. Each caller class and each input class above, both allowed and refused. A changed program, file, card or assignment. Two devices at once. A crash between the answer and its outcome. A marker password searched for in every file, log, event and answer after each. On the phone: the item's exact attributes, save only after acceptance, delete on refusal, unpair and swipe.
+- **Real sudo, invented password:** `bun run e2e:admin` on a throwaway GitHub macOS machine with an administrator account made for it: a harmless command whose effect is read back separately; a wrong password (one failed attempt, nothing run); a second command right after, which must need the password again; `sudo -n` from the same user still refused afterwards; a changed file.
+- **Phone:** the real app in a simulator against a paired test Life with that fake sudo, both themes, large text.
+- **His own check, last:** one harmless command on his Mac from his iPhone, together with the 5 minute saved-logins check still open from 3b. Nobody asks for the password in a chat or uses it in a test.
+
+### Order
+
+One PR. Plan review, build (Sonnet 5.6), independent strict review, merge, `e2e:admin` result shown before merge, then his check once his phone and Mac have it.
 
 ## 5. Direct 1Password integration
 
