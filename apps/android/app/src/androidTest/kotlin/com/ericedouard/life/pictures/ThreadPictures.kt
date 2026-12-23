@@ -33,6 +33,70 @@ class ThreadPictures : Pictures() {
         seeIcon("Stop")
     }
 
+    @Test fun markdown() = picture(
+        "thread-answer-markdown", "Life", "An answer with a heading, lists numbered under bold lines, boxes, a quote with its source, code and a table.", Light, Dark, LargeText,
+        life = {
+            life(MadeUpDay.thread(listOf(MadeUpDay.turn(
+                2, "08:31", "What’s left for the move?",
+                "### Before Friday\n**Calls**\n1. Ask the *movers* for a time.\n2. Water, see [their page](https://water.example/move).\n**Papers**\n" +
+                    "9. Sign the lease, both pages, and keep the copy.\n10. Send it back.\n    - By mail\n\n- [x] Boxes\n- [ ] Keys\n\n" +
+                    "> The van fits in the yard.\n\n*Marta, WhatsApp, 14 Dec*\n\n| Day | What |\n|---|---|\n| Fri | Van at 9 |\n| Sat | Keys back |\n\nThe door code is `4417`.",
+            ))))
+        },
+    ) { see("The door code") }
+
+    @Test fun blocks() = picture(
+        "thread-answer-blocks", "Life", "Life's blocks in an answer: a phrase to say or show, a place, people to pick and a question.", Light, Dark, LargeText,
+        life = {
+            fun block(kind: String, body: String) = "```life:$kind\n$body\n```\n"
+            life(MadeUpDay.thread(listOf(MadeUpDay.turn(
+                2, "08:31", "How do I thank the driver?",
+                block("phrase", """{"lang":"th","mine":"Thank you","text":"ขอบคุณ","to":"the driver"}""") + "He drops you here:\n" +
+                    block("place", """{"name":"Made Up Clinic","address":"1 Made Up Road, Testville"}""") + "Who goes with you?\n" +
+                    block("which_person", """{"people":[{"name":"Kit Moreau","line":"Google contact"},{"name":"Kit Laurent","line":"your sister"}]}""") +
+                    block("question", """{"answers":["Yes, tell her","Not now"],"recommended":"Yes, tell her"}""") + block("newer", "{}"),
+            ))))
+        },
+    ) { see("Not now") }
+
+    @Test fun olderQuestion() = picture(
+        "thread-question-waits", "Life", "Life's question still takes a tap once he went on talking.", Light, Dark,
+        life = {
+            life(MadeUpDay.thread(listOf(
+                MadeUpDay.turn(2, "08:31", "Book the bike shop", "Both slots are free. Which one suits you?\n```life:question\n{\"answers\":[\"Friday\",\"Saturday\"]}\n```"),
+                MadeUpDay.turn(3, "08:40", "What’s on today?", "A light day until lunch."),
+            )))
+        },
+    ) {
+        see("A light day")
+        see("Saturday")
+    }
+
+    @Test fun list() = picture(
+        "thread-answer-list", "Life", "Cards and matters Life lists, then a record opened under the words that link to it.", Light, Dark, LargeText,
+        life = {
+            MadeUpLife(mapOf(
+                "read_life_conversation" to MadeUpDay.thread(listOf(MadeUpDay.turn(
+                    2, "08:31", "What is left for the party?",
+                    "Two things:\n```life:items\n[\"life:matter_aaaaaaaaaaaa\",\"life:matter_bbbbbbbbbbbb\"]\n```\n[What Inês wrote](life:msg:whatsapp|1)",
+                ))),
+                "read_matter" to """{"id":"matter_aaaaaaaaaaaa","name":"Theo’s birthday party","status":"moving"}""",
+                "fetch msg:whatsapp|1" to "Inês, WhatsApp, 14 Dec\nThe room is *4*4*1#, second floor.",
+            ))
+        },
+    ) {
+        see("Theo’s birthday party")
+        tap("What Inês wrote")
+        see("second floor")
+    }
+
+    @Test fun phrase() = picture("thread-phrase-shown", "Life", "A phrase shown full screen, for someone else to read.", life = {
+        life(MadeUpDay.thread(listOf(MadeUpDay.turn(2, "08:31", "Thanks?", "```life:phrase\n{\"lang\":\"th\",\"mine\":\"Thank you\",\"text\":\"ขอบคุณ\"}\n```"))))
+    }) {
+        tapIcon("Show it")
+        see("ขอบคุณ")
+    }
+
     @Test fun failed() = picture("thread-failed", "Life", "An ask that failed: why, and Try again.", Light, Dark, life = {
         life(MadeUpDay.thread(listOf(
             BOILER, MadeUpDay.turn(3, "09:20", MadeUpDay.WORKING, answer = null) + ("error" to JsonPrimitive("The search did not finish. Nothing was booked.")),

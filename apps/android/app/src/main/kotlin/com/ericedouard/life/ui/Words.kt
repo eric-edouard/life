@@ -3,16 +3,12 @@ package com.ericedouard.life.ui
 import android.content.ClipData
 import android.content.ClipDescription
 import android.os.PersistableBundle
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -21,14 +17,6 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.withLink
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.R
 import com.ericedouard.life.shell.LinkAction
@@ -38,43 +26,9 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 /** Opens a link of Life's words: a page of the app for `life:`, else the phone's own app for it. */
 val LocalOpenLink = staticCompositionLocalOf<(String) -> Unit> { {} }
 
-/** Life's words: their links open unless `hasLinks` is false, and they can be selected and copied, links' addresses included
- * (issue #4654). `more` stands beside Copy. */
+/** The icons under Life's words: they, not their tap targets, line up with the words. */
 @Composable
-fun SelectableWords(
-    words: String, style: TextStyle = body(Brand.current.ink), hasLinks: Boolean = true, copy: String = "Copy",
-    more: @Composable RowScope.() -> Unit = {},
-) {
-    val brand = Brand.current
-    val open = LocalOpenLink.current
-    val linked = remember(words, hasLinks, brand.ai, open) {
-        buildAnnotatedString {
-            for (piece in wordPieces(words, hasLinks)) {
-                val address = piece.link
-                if (address == null) {
-                    append(piece.text)
-                } else {
-                    val look = TextLinkStyles(SpanStyle(color = brand.ai, textDecoration = TextDecoration.Underline))
-                    withLink(LinkAnnotation.Clickable(address, look) { open(address) }) {
-                        append(piece.text)
-                        // Where it really goes, read before he taps: the label is only words.
-                        if (piece.goesTo != null) {
-                            withStyle(SpanStyle(color = brand.muted, textDecoration = TextDecoration.None)) { append(" (${piece.goesTo})") }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    Column {
-        SelectionContainer { BasicText(linked, style = style) }
-        // The icons, not their tap targets, line up with the words above.
-        Row(Modifier.offset(x = (-12).dp)) {
-            CopyButton(words, copy)
-            more()
-        }
-    }
-}
+fun UnderWords(icons: @Composable RowScope.() -> Unit) = Row(Modifier.offset(x = (-12).dp), content = icons)
 
 /** Puts words on the clipboard as they are written. The system itself shows what was copied, but for a secret. */
 @Composable
@@ -101,10 +55,7 @@ fun CopyButton(words: String, label: String = "Copy", isSecret: Boolean = false)
 /** A run of words, where it leads when it is a link, and that said beside it when the words are not the address itself. */
 data class WordPiece(val text: String, val link: String? = null, val goesTo: String? = null)
 
-private val linkPattern = Regex(
-    // [label](address), the address in <> or with balanced parentheses, a title after it left out; or a bare address.
-    """\[([^\[\]]+)]\(\s*(?:<([^<>]+)>|((?:[^\s()]|\([^\s()]*\))+))(?:\s+"[^"]*")?\s*\)|(https?://[^\s<>]+)""",
-)
+private val bareAddress = Regex("""https?://[^\s<>]+""")
 
 /** What a tap may open: a web page, a mail, a call, or one of Life's own refs. */
 private val openable = Regex("(https?://|mailto:|tel:|life:).+", RegexOption.IGNORE_CASE)
@@ -112,31 +63,47 @@ private val openable = Regex("(https?://|mailto:|tel:|life:).+", RegexOption.IGN
 /** Characters that turn the direction of what follows: anywhere before a link, they could redraw the host beside it. */
 private val turning = Regex("[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]")
 
-/** `written` cut at its links; whole, with `hasLinks` false. An address of another kind, or a web one whose host can't be
- * read, is no link: its words stay as Life wrote them. */
-fun wordPieces(written: String, hasLinks: Boolean = true): List<WordPiece> = if (!hasLinks) listOf(WordPiece(written)) else buildList {
-    val words = written.replace(turning, "")
+internal fun String.withoutTurning() = replace(turning, "")
+
+/** `label` as a link to `address`. Null for an address of another kind, or a web one whose host can't be read: only words. */
+fun linkTo(label: String, address: String): WordPiece? {
+    if (!openable.matches(address)) return null
+    val host = if (address.startsWith("http", ignoreCase = true)) address.toHttpUrlOrNull()?.host ?: return null else null
+    val goesTo = when {
+        host != null -> host.takeIf { label != address || !startsWithHost(address, it) || mayTurn(address) }
+        label == address -> null
+        else -> reached(address)
+    }
+    return WordPiece(label, address, goesTo)
+}
+
+/** `words` cut at the web addresses written bare in them. */
+fun bareLinks(words: String): List<WordPiece> = buildList {
     var from = 0
-    fun plain(until: Int) {
-        if (until > from) add(WordPiece(words.substring(from, until)))
+    for (match in bareAddress.findAll(words)) {
+        val address = withoutTail(match.value)
+        val link = linkTo(address, address) ?: continue
+        if (match.range.first > from) add(WordPiece(words.substring(from, match.range.first)))
+        add(link)
+        from = match.range.first + address.length
     }
-    for (match in linkPattern.findAll(words)) {
-        val bare = match.groupValues[4]
-        val address = bare.ifEmpty { match.groupValues[2] + match.groupValues[3] }.let { if (bare.isEmpty()) it else withoutTail(it) }
-        if (!openable.matches(address)) continue
-        val isWeb = address.startsWith("http", ignoreCase = true)
-        val host = if (isWeb) address.toHttpUrlOrNull()?.host ?: continue else null
-        plain(match.range.first)
-        val label = match.groupValues[1].ifEmpty { address }
-        val goesTo = when {
-            host != null -> host.takeIf { label != address || !startsWithHost(address, it) || mayTurn(address) }
-            label == address -> null
-            else -> reached(address)
-        }
-        add(WordPiece(label, address, goesTo))
-        from = if (bare.isEmpty()) match.range.last + 1 else match.range.first + address.length
+    if (from < words.length) add(WordPiece(words.substring(from)))
+}
+
+/** Life's own `[label](life:…)`, the ref in <> or with balanced parentheses. */
+private val lifeLink = Regex("""\[([^\[\]]+)]\(\s*(?:<(life:[^<>]+)>|(life:(?:[^\s()]|\([^\s()]*\))+))\s*\)""", RegexOption.IGNORE_CASE)
+
+/** A record's words cut at the web addresses and Life's own links in them, every other character as written; whole, with `hasLinks` false. */
+fun writtenPieces(written: String, hasLinks: Boolean = true): List<WordPiece> = if (!hasLinks) listOf(WordPiece(written)) else buildList {
+    val words = written.withoutTurning()
+    var from = 0
+    for (match in lifeLink.findAll(words)) {
+        val link = linkTo(match.groupValues[1], match.groupValues[2] + match.groupValues[3]) ?: continue
+        addAll(bareLinks(words.substring(from, match.range.first)))
+        add(link)
+        from = match.range.last + 1
     }
-    plain(words.length)
+    addAll(bareLinks(words.substring(from)))
 }
 
 /** Whether a web address shows `host`, the one the browser reads, where he looks for it: not a name before an `@`, nor a

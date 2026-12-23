@@ -12,6 +12,21 @@ export interface ReachHandles {
   whatsapp: string[];
 }
 
+/** A source as he meets it on the computer overview's map (`host/status/source-nodes.ts`). */
+export interface MapEntry {
+  about: string;
+  /** The box it stands in: chats, mail and work, what his devices record, imports. */
+  group: 0 | 1 | 2 | 3;
+  /** Its mark's name; none: its source's name. */
+  icon?: string;
+  /** What the map calls it; none: its `label`. */
+  name?: string;
+  /** What one of it is ("message"), said with a count or "New …s". */
+  noun: string;
+  /** Its place in its group. */
+  order: number;
+}
+
 /** What a bridge's notice says of a call: it started (its end comes later), it ended, or the whole call. */
 export interface CallNotice {
   ends?: true;
@@ -211,12 +226,18 @@ const linkedinOpenOf = (c: ChatOpenFacts) => {
   return id ? `https://www.linkedin.com/messaging/thread/${id}/` : undefined;
 };
 
+const CHATS = "Your chats, sent and received.";
+const DIRECT = "Your direct messages, sent and received.";
+/** What every network's place on the map has in common. */
+const ON_MAP = { group: 0, noun: "message" } as const;
+
 /**
  * Every network on a bridge (`bun life bridge`, docs/use/bridges.md), each a source of its own (`memory/units/sources.ts`):
  * what he calls it, the bridge's repository, its pinned git ref (`ref`, a release tag or full commit SHA it is built
  * from) and command to build, how its notices say a call (`callOf`), the config keys he must fill in himself (`appKeys`),
  * the bridge's login flow he signs in with on his Mac or the CLI (`loginFlow`, required: `networks.test.ts`, plus
- * optional `fallbackLoginFlow`). The one list.
+ * optional `fallbackLoginFlow`), its place on the computer overview's map (`onMap`), and how the send guard knows it
+ * (`guard`): its app's names and its message pages, as an agent's call would write them. The one list.
  */
 export const NETWORKS = [
   {
@@ -235,6 +256,8 @@ export const NETWORKS = [
     label: "LINE",
     loginFlow: "dev.highest.matrix.line.email_login",
     name: "line",
+    onMap: { about: CHATS, ...ON_MAP, order: 4 },
+    guard: { apps: ["LINE"], sites: ["line.me", "chat.line.biz"] },
     ref: "1.2.0",
     unavailableOf: lineUnavailableOf,
     // His email and password, kept so Life signs LINE back in itself and he only confirms its PIN (his yes of 4 Dec 2026).
@@ -259,6 +282,8 @@ export const NETWORKS = [
     linkTitleOf: instagramTitleOf,
     loginFlow: "instagram",
     name: "instagram",
+    onMap: { about: DIRECT, ...ON_MAP, order: 3 },
+    guard: { apps: [], sites: ["instagram.com/direct"] },
     // Past v0.2611.0 for #718 (Meta removed /v2/fb_icdc_fetch on 3 Dec 2026, breaking E2EE registration with 404).
     ref: "f0109881804b91633c9793bd4268372514650a30",
     repo: "mautrix/meta",
@@ -282,6 +307,8 @@ export const NETWORKS = [
     label: "Messenger",
     loginFlow: "facebook",
     name: "messenger",
+    onMap: { about: CHATS, ...ON_MAP, order: 5 },
+    guard: { apps: ["Messenger"], sites: ["messenger.com"] },
     // Past v0.2611.0 for #718 (Meta removed /v2/fb_icdc_fetch on 3 Dec 2026, breaking E2EE registration with 404).
     ref: "f0109881804b91633c9793bd4268372514650a30",
     repo: "mautrix/meta",
@@ -317,6 +344,8 @@ export const NETWORKS = [
     label: "Telegram",
     loginFlow: "qr",
     name: "telegram",
+    onMap: { about: CHATS, ...ON_MAP, order: 7 },
+    guard: { apps: ["Telegram"], sites: ["web.telegram.org"] },
     reach: {
       handles: (d: ReachHandles) => (d.telegram ? [d.telegram] : []),
       order: 3,
@@ -340,6 +369,8 @@ export const NETWORKS = [
     label: "LinkedIn",
     loginFlow: "cookies",
     name: "linkedin",
+    onMap: { about: DIRECT, ...ON_MAP, order: 6 },
+    guard: { apps: [], sites: ["linkedin.com/messaging"] },
     ref: "v0.2611.0",
     repo: "mautrix/linkedin",
   },
@@ -360,20 +391,20 @@ export const NETWORKS = [
     label: "WhatsApp",
     loginFlow: "qr",
     name: "whatsapp",
+    onMap: { about: CHATS, ...ON_MAP, order: 1 },
+    guard: { apps: ["WhatsApp"], sites: ["web.whatsapp.com", "wa.me"] },
     ref: "v0.2611.0",
     repo: "mautrix/whatsapp",
   },
-] as const satisfies readonly ({ loginFlow: string } & Record<
-  string,
-  unknown
->)[];
+] as const satisfies readonly (Record<string, unknown> & NetworkFacts)[];
 
 /** The network named `name`: one of NETWORKS, by its typed name. */
 export const networkNamed = (name: Network["name"]): Network =>
   NETWORKS.find((n) => n.name === name) as Network;
 
 // The literal entries keep their names typed; a network with no calls has no `callOf`.
-export type Network = (typeof NETWORKS)[number] & {
+export type Network = (typeof NETWORKS)[number] & NetworkFacts;
+interface NetworkFacts {
   appKeys?: {
     hint: string;
     /** The page where the keys are made. */
@@ -386,6 +417,9 @@ export type Network = (typeof NETWORKS)[number] & {
   /** The exact thread in its app on his phone (`Descriptor.chatOpenOf`); none: its `appOpenUrl`. */
   chatOpenOf?: (c: ChatOpenFacts) => string | undefined;
   fallbackLoginFlow?: string;
+  guard: { apps: readonly string[]; sites: readonly string[] };
+  loginFlow: string;
+  onMap: MapEntry;
   /** What a link of its own opens, from the link alone. */
   linkTitleOf?: (url: string) => string | undefined;
   /** Bridge writes a dedicated non-Matrix archive: stays quiet while its source is off, treats a linked empty archive as connected, and masks raw archive errors. */
@@ -395,4 +429,4 @@ export type Network = (typeof NETWORKS)[number] & {
   remembersForm?: string;
   /** What a notice of its bridge stands for, when it stands for content only its own app can show. */
   unavailableOf?: (text: string) => UnavailableContent | undefined;
-};
+}

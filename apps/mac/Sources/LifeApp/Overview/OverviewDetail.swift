@@ -85,6 +85,8 @@ struct OverviewDetail: View {
                 .font(Brand.sans(Brand.TextSize.line))
                 .padding(.top, Brand.Spacing.xl)
             }
+            // What fixes it comes before what tunes it.
+            if let action = node.action, leads(action) { button(action) }
             if !node.controls.isEmpty {
                 VStack(spacing: Brand.Spacing.l) {
                     ForEach(node.controls) { control in
@@ -109,16 +111,7 @@ struct OverviewDetail: View {
                 }
                 .padding(.top, Brand.Spacing.xl)
             }
-            if let action = node.action {
-                Group {
-                    if action.does.isQuiet {
-                        Chip(words: action.words, small: false) { act(action) }
-                    } else {
-                        Button(action.words) { act(action) }.buttonStyle(CreamButton()).disabled(busy != nil)
-                    }
-                }
-                .padding(.top, Brand.Spacing.xl)
-            }
+            if let action = node.action, !leads(action) { button(action) }
             Spacer(minLength: Brand.Spacing.l)
             if let privacy = node.privacy {
                 Text("Privacy").font(Brand.sans(Brand.FontSize.caption, Brand.Weight.semibold))
@@ -129,6 +122,20 @@ struct OverviewDetail: View {
         }
         .padding(Brand.Spacing.xl)
         .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
+    /// The main button, and any on a broken thing, goes above its controls.
+    private func leads(_ action: OverviewState.Press) -> Bool { !action.does.isQuiet || node.health == .broken }
+
+    @ViewBuilder private func button(_ action: OverviewState.Press) -> some View {
+        Group {
+            if action.does.isQuiet {
+                Chip(words: action.words, small: false) { act(action) }
+            } else {
+                Button(action.words) { act(action) }.buttonStyle(CreamButton()).disabled(busy != nil)
+            }
+        }
+        .padding(.top, Brand.Spacing.xl)
     }
 }
 

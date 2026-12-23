@@ -44,7 +44,7 @@ where the device token writes `/apple-health` and Life's scoped `life` token rea
   to disable it for every use, including other Life features that share it.
 - **Other server keys** such as Resend and the developer install's APNs key live in
   `~/Library/Application Support/Life/voice/server.env` (mode 0600). Life refuses to start the server
-  if others can read it. Other installs send pushes through Life's push relay.
+  if others can read it. Other installs send pushes through Life's push relay, and every install an Android phone's.
 - **The server** stores only the sha256 of each token, and tokens never go on a command line.
 - **A development checkout** keeps its secrets in gitignored `.env` files.
 

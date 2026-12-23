@@ -2,7 +2,7 @@
 """Offline local trainer and strict holdout gate for the Hey Life wake-word flywheel.
 
 Runs 100% locally on the owner's Mac or Windows PC with zero network calls
-(`HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`, `DO_NOT_TRACK=1`), targeting
+(`HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`, `DO_NOT_TRACK=1`, `ORT_DISABLE_TELEMETRY=1`), targeting
 `livekit-wakeword` v2.2.0 (`livekit.wakeword` for streaming inference,
 `livekit.wakeword_train` for single-process in-memory training with `workers=0`).
 
@@ -45,6 +45,7 @@ from typing import Any
 os.environ["HF_HUB_OFFLINE"] = "1"
 os.environ["TRANSFORMERS_OFFLINE"] = "1"
 os.environ["DO_NOT_TRACK"] = "1"
+os.environ["ORT_DISABLE_TELEMETRY"] = "1"
 os.environ.setdefault("OMP_NUM_THREADS", "4")
 os.environ.setdefault("TORCH_NUM_THREADS", "4")
 
@@ -452,6 +453,15 @@ def load_offline_inputs(cache_dir: Path) -> tuple[dict[str, Any], list[str]]:
     return loaded, missing
 
 
+def load_onnxruntime():
+    """ONNX Runtime with its usage reports to Microsoft off: the variable above stops the builds that send them
+    themselves, this call asks the Windows build, which hands them to Windows, to stop (as `apps/voice-identity/app.py`)."""
+    import onnxruntime
+
+    onnxruntime.disable_telemetry_events()
+    return onnxruntime
+
+
 def check_prerequisites(
     state_dir: Path,
     active_model: Path,
@@ -467,7 +477,10 @@ def check_prerequisites(
         "livekit.wakeword_train",
     ):
         try:
-            __import__(mod)
+            if mod == "onnxruntime":
+                load_onnxruntime()
+            else:
+                __import__(mod)
         except Exception:
             missing.append(f"python:{mod}")
     if not active_model.exists():
@@ -858,9 +871,9 @@ def eval_streaming_onnx(
 
 def smoke_test_onnx(model_path: Path) -> None:
     import numpy as np
-    import onnxruntime as ort
     from livekit.wakeword.model import session_options  # type: ignore
 
+    ort = load_onnxruntime()
     sess = ort.InferenceSession(
         str(model_path),
         sess_options=session_options(),

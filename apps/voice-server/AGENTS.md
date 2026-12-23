@@ -28,7 +28,7 @@ bun install                                        # once; needs Xcode 27, Xcode
 gh workflow run portable.yml --ref <branch> -f group=voice   # the suite, on hosted CI
 bun run fix                                        # format (bun fmt and swift format)
 bun run --cwd apps/voice-server test ./src/reads/feed-contract.test.ts   # one server test file
-swift test --package-path apps/ios/Kit --scratch-path .build/kit --filter WireTests   # one Kit suite
+tools/mini.sh run swift test --package-path apps/ios/Kit --scratch-path .build/kit --filter WireTests   # one Kit suite
 (cd apps/android && ./gradlew testDebugUnitTest assembleDebug)   # the Android app (outside the gate)
 bun run ios:project                                # regenerate the Xcode project after editing project.yml
 bun run events --since 30m [prefix]                # the server's and the phone's events in time order

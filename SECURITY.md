@@ -323,9 +323,11 @@ key`, on stdin, never an argument).
 
 The one list; nothing else leaves. A setting that widens it (`leaves`, `wire/settings/setting-definitions.ts`) changes only on
 typed words or a tap, and only after his "Are you sure?"; his keys and sign-ins are never settings: they are set on his
-Mac only, never through Ask Life or a phone field (exceptions: a card's site sign-in from his phone's own sign-in form, and the logins he saves from it on his phone, below). The voice server (`apps/voice-server`), its own process, keeps its own in
+Mac only, never through Ask Life or a phone field (exceptions: a card's site sign-in from his phone's own sign-in form, and the logins he saves from it on his phone, below; signing in to an AI account or Google from his phone, below). The voice server (`apps/voice-server`), its own process, keeps its own in
 [docs/voice/SECURITY.md](docs/voice/SECURITY.md).
 
+- A developer's `tools/mini.sh run` sends that worktree's source (tracked and untracked files, never ignored ones) over SSH
+  to the owner's own second Mac, the build Mac, to compile and test it there. Off: no `life-build` SSH alias.
 - On Mac one WhatsApp linked device receives messages and sends approved drafts. Disconnect it from Linked Devices on the phone. The optional Desktop import reads local history only after a request and checks the account before copying. Opening the Mac App Store sends Apple the public WhatsApp app ID, with no chat or account details.
 - On Windows WhatsApp uses the same bridge. Nothing is copied into saved chats until a sent message, or the owner's Yes about
   the number shown, proves the account. A No signs that account out of the bridge.
@@ -405,9 +407,17 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   23 Dec 2026). His computer hands it to his phone's app alone, over the end-to-end encrypted Mac link alone (`host/http/backup-routes.ts`:
   never the web address, a connector tool, an agent or another paired app), until the phone says it has it, then never again; it is never logged.
   iCloud Keychain off: it stays on that iPhone. Off: start the backup on the computer and keep the key oneself.
+- To the sign-in page of his AI account's provider or of Google, from his phone, when he taps Sign in there (his "Yes, to
+  all" of 23 Dec 2026): his computer starts the sign-in and hands the phone app alone, over the Mac link alone, the
+  page's URL (`host/http/computer-sign-in-routes.ts`); the page opens in iOS's sign-in sheet
+  (`ASWebAuthenticationSession`, sharing Safari's cookies), and its last redirect, which carries a one-time code, ends on
+  a loopback listener in the app and goes back over the Mac link. The computer finishes the sign-in as it would there; the
+  provider learns nothing it would not, but the phone's IP address. The code is never logged or kept, on either side, and
+  Google's goes to gog on stdin. Off: finish at the computer.
 - To the model provider he chose: the text Life reads, only through the hosts he chose and never one that keeps
   prompts (`docs/operations.md`, "Model engines"): his Claude (Anthropic, `api.anthropic.com`) or Codex (OpenAI, `chatgpt.com`) subscription through its own CLI, or with his
-  key OpenRouter (`openrouter.ai`) or allmodels.io (`api.allmodels.io`). Phone & FaceTime call lines reach the model exactly as WhatsApp
+  key OpenRouter (`openrouter.ai`) or allmodels.io (`api.allmodels.io`). His older history and the chats he imports go to the provider he picked for them
+  (Settings → AI usage → More → History AI, `backfillEngine`); unset, to the same provider. Phone & FaceTime call lines reach the model exactly as WhatsApp
   call lines do (who, when, how long; no content), so nothing new leaves the Mac. His Ask Life words go to the main session's model provider with his own situation (what Life wrote of where he is, what is coming, his people, work, money, home, health and mood, from 30 days of his memory, read through his deletions; the page he sees as his own), whenever it changed since that session was last told, and with the running matters digest (the most pressing matters' names, statuses, next and last steps, and up to 100 characters of the newest words each rests on, his or someone else's, read through his hidden sources and deletions), the refs on his screen and his phone changes since his last ask (each permission's state and the screen he last opened: Settings, Connection, Diagnostics, a profile or the pendant; names from a closed list, no content), and when he wrote words sent late (his yes of 30 Nov 2026). The photos and files he attaches to an ask (his ask of 5 Dec 2026) go with it, as he sent them, to the main session's model provider; they are kept on the Mac beside the agent service's store (`agent-service-reads/ask-files.ts`) only while an entry of his thread shows them, and his deletion of that entry removes them at the agent service's next poll. A picture an agent makes for him (`keep_picture`, main session and full worker turns) is kept there too: the bytes stay on this computer, go only to his own app (`GET /files/<id>`, never an agent's token) while a live answer shows them, are published nowhere, and are in his own exports like attached files. With the `apple-health` source on,
   that text includes each day's Apple Health lines (sleep and workouts). With the `photos` source on, it includes each
   day's photo lines: times, Apple's place and address, coordinates to 10 m, scene words, the words Apple found in the
@@ -461,8 +471,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   the local setup page. Not choosing Claude sends nothing.
   For its quota reserve, Life asks Claude Code's `/usage` command: the program reads subscription usage from
   Anthropic with its own login, with no model call or memory text. Life never reads its sign-in token or keeps the
-  command's session analytics. Choosing another engine stops these usage reads, unless portraits run on
-  Claude.
+  command's session analytics. Choosing another engine stops these usage reads, unless older history or
+  portraits run on Claude.
 - The portraits on people's pages (`host/matters/person-portrait-inputs.ts`) are drawn by Claude alone, on his main
   engine when that is Claude, or when he picked Claude for them (Settings → AI usage → More → Portrait AI,
   `portraitEngine`). For each person drawn, Anthropic (`api.anthropic.com`) then gets, through his Claude plan and
@@ -589,10 +599,18 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   dialer), which then sees its address.
   In the Android app, a file of his thread that he opens goes to the phone's app for it on his tap: that app reads a copy of
   that one file while its page is open, and may keep what it read.
-- The Android app's notifications of his thread (the words of an answer to his ask, never a card) are made on the phone, from
-  what it reads of Life itself: no push service sees them. Android keeps them until he opens the thread, dismisses them
-  or pairs again; what was notified is kept as entry ids, never words. Off: Android's notification settings
-  for Life, or sync off.
+- The Android app's notifications of his thread (the words of an answer to his ask or of a reminder he set, and a card Life marks as one that may
+  notify: its title, who asks, its question or its draft whole) are made on the phone, from what it reads of Life itself:
+  no push service sees them. A push only says that something came; when his computer doesn't answer the phone in time, a few fixed words
+  stand there ("Life needs your answer") until it does. How an answer from a card's notification went takes its place, with the words he typed until
+  they went. Any app he gave Android's notification access (a watch's companion, a car's, an automation) can read them all
+  whole and press their buttons as he would; Life marks a card's as not for other devices, which Android's own watch link follows and such
+  an app need not. He sees and stops those apps in Android's Settings, Notifications, Device and app notifications. An answer tapped on a card's
+  notification goes to his computer as one tapped in the app does: only for the version it showed, and, but for Later, only
+  while the phone is unlocked, whoever pressed it. So does his Done or Later on a reminder, and a reply he types on an answer, sent as his words
+  in the thread: only while the phone is unlocked too. Android keeps them until he opens or dismisses them, the card or the reminder is
+  answered, the reminder's time is over or he pairs again;
+  what was notified is kept as entry and card ids, never words. Off: Android's notification settings for Life.
 - The Android app asks Android itself to check it is him (`BiometricPrompt`, the `USE_BIOMETRIC` permission) before it answers
   a Face ID check card. Android keeps his fingerprint, his face and his screen lock to itself: Life hears only that the check passed
   or why it did not, and sends only `ownerVerified: true` to his own computer.
@@ -718,14 +736,28 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   removes their notifications.
 - To Apple's push service (`api.push.apple.com`; `api.sandbox.push.apple.com` for a development build), from an
   install holding the app's own APNs key: the same pushes as above, ids only.
+- To Google's push service (`fcm.googleapis.com`, Firebase Cloud Messaging; the relay signs in at `oauth2.googleapis.com`),
+  once an Android phone has given its push token: the same
+  pushes as to Apple, ids only: a kind, a level and opaque push ids, never a word, a name, a title or a count, not even an
+  alert's fixed words, and never the Live Activity's. They go through Life's push relay from every install, which alone
+  holds the sending key, limited to sending messages; the relay sees the phone's Google push token as it sees Apple's.
+  The Android app asks Google for that token only once it is paired and he lets Life notify, and gives it to his own
+  computer (`apps/android/app/src/main/kotlin/com/ericedouard/life/push/PushToken.kt`). On a phone without Google Play
+  services it never asks. From that connection of the app's own
+  (`fcmregistrations.googleapis.com`, `firebaseinstallations.googleapis.com`, and Google Play services), Google also
+  sees the phone's IP address, an installation id it makes for the app, the app's version and where it was installed
+  from, the phone's model, brand, kind and Android version, and the versions of Firebase's code in the app. Switched off in the app:
+  Firebase starting by itself and collecting data by default, Analytics and the delivery statistics export; neither
+  Firebase Analytics nor Crashlytics is in it. Off: turn off Life's notifications in Android's
+  settings, or end the pairing: the phone then has Google delete the token and the installation id, once it is online.
 - To Life's push relay (`life-push.fly.dev`, `apps/push-relay`), from any install without the app's
-  own APNs key: the same pushes, ids only, plus the phone's push token, which is where they go. It sees one push's
-  kind, its ids and its level and the token, signs them with that key and sends them to Apple's push service, keeping
+  own APNs key, and from every install for an Android phone: the same pushes, ids only, plus the phone's push token, which is where they go. It sees one push's
+  kind, its ids and its level and the token, signs them with that key and sends them to Apple's push service (or Google's), keeping
   none of them but, in memory only, which Apple host last accepted each token (at most 10,000 tokens, the oldest
   forgotten first, gone on restart) so the next push goes there first; a log line has the kind, the token's first 8
   characters, the host that answered and its number of requests. Fly, and the relay's hourly limit per
   caller (in memory), see the Mac's IP address. It stops when no phone app is paired, or when the app is removed from
-  the phone: Apple then refuses its token, which is dropped.
+  the phone: Apple, or Google, then refuses its token, which is dropped.
 - Life's Live Activity, the one exception to ids only (the owner's rulings of 21 Dec 2026, for "Hey Life": "privacy
   not an issue, it's literally their phone and they decided to talk to it", and of 22 Dec 2026, for what he types in
   the app and for his agents' work): for an ask he spoke after "Hey Life" or typed in the phone's app, Life composes
@@ -770,6 +802,14 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   and requested files. The offline check uses a bundled sample. Inference uses local files.
   Skip the speech step to avoid these downloads. Cloud transcription requires its own selection. A Mac under 16 GB
   fetches the same software and the speaker model from the same hosts once cloud transcription is chosen.
+- ONNX Runtime reports its use to Microsoft (`mobile.events.data.microsoft.com`) unless told not to. Life turns that off in the
+  three places that load a build able to: the speech service on Windows and Linux (`apps/voice-identity/app.py`; on macOS
+  it doesn't use it), the "Hey Life" trainer on macOS and Windows (`apps/voice-server/scripts/retrain-wake-model.py`), and
+  the embedded T3 server on macOS and Windows (`t3-server.ts`). `ORT_DISABLE_TELEMETRY=1`, set before it loads, stops the
+  builds that send the reports themselves. The speech service's and the trainer's Windows build hands them to Windows
+  instead: Life calls `disable_telemetry_events()` right after loading it. One start event may come first, and Windows can
+  turn the events back on when a trace session starts or changes. Windows' diagnostic data setting decides whether any
+  of it leaves.
 - Downloads, which carry nothing of his but the Mac's IP address: the local semantic search model (EmbeddingGemma-300M,
   ~318 MB, `EMBEDDER_FILE`, `host/processes/embedder-model.ts`) downloaded on demand on macOS as soon as setup is
   complete and a phone is paired (`isSetUp() && hasPairedPhone()`) from Hugging Face
@@ -958,7 +998,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   a basic (undone). Nothing leaves the Mac; the notification is the Mac's own.
 - **Keys and sign-ins are Mac steps only**: no connector argument, Ask Life's words or phone field ever takes one (a model
   provider reads Ask Life's words). A key is entered on the Mac, in setup, where the helper verbs keep it. Exceptions: a
-  sign-in card's form (`POST /sign-in`, `POST /sign-in/code`, D1 of 17 Dec 2026, keeps nothing), his backup's key going the other way,
+  sign-in card's form (`POST /sign-in`, `POST /sign-in/code`, D1 of 17 Dec 2026, keeps nothing), the one-time code that ends a
+  sign-in he made on his phone (`POST /computer-sign-in/finish`, above), his backup's key going the other way,
   to his phone (`POST /backup/start`, above), and `POST /vault/1password/connect`
   (his ruling D4 of 18 Dec 2026: the token is pasted on his phone, `host/http/vault-connect-route.ts`;
   keeps `{token, vaultId, vaultName}` in `SECRETS.onePassword`, mode 0600, out of exports and backups, under the same Mac-user boundary

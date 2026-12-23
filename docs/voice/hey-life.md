@@ -73,4 +73,4 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
 - Each wake ends once: the phone logs `hey_life.ended` with why (`bun run events hey_life.ended`), instants and codes only.
   `hey_life.turn_end` says where and when his speech ended, by what (`quiet`, `pages_stopped`, `over` for a close, `limit`
   for the listening time), and whether he spoke on within 15 s of a quiet: the first end, or the one for good after it.
-- Test the run with `swift test --package-path apps/ios/Kit --filter HeyLifeTests`: it needs no simulator.
+- Test the run with `tools/mini.sh run swift test --package-path apps/ios/Kit --filter HeyLifeTests`: it needs no simulator.

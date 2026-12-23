@@ -41,8 +41,9 @@ class OmiCopies(
         var free: Double? = null
         var hasAnswered = false
         val drain = RingDrain(omi, address, store, outbox) { left, capacity ->
+            // The first is only what it says of its ring: each after it is a window stored and freed.
+            if (hasAnswered) alerts.copied() else alerts.answered(left)
             hasAnswered = true
-            alerts.answered(left)
             if (capacity > 0) free = 1 - left.toDouble() / capacity
             // A minute at a time: a copy that stalls lets the phone sleep.
             stayAwake()
@@ -70,6 +71,7 @@ class OmiCopies(
         store.change { it.copied(now()).copy(queued = outbox.count) }
         upload(drained.records > 0)
         // The recordings are on their way: what follows can fail without holding one back.
+        alerts.copied()
         alerts.saved(true)
         tellStorage(free)
         readFacts(omi)

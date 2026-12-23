@@ -92,6 +92,20 @@ class AskingTest {
         assertEquals(1, keys.toSet().size)
     }
 
+    /** Life's record of the thread does not say which matter an ask was on: the phone does, after a restart too. */
+    @Test fun whatHeToldAMatterStaysItsOwnOnceLifesRecordHoldsIt() = kit.run { thread ->
+        then({ reply(4, "On Friday.") })
+        thread.ask("When is it ready?", matter = "matter_aaaaaaaaaaaa")
+        until("its answer") { thread.phases == listOf(Phase.Answered) }
+        kit.page = { pageOf(asked(4, "When is it ready?", "On Friday.", """"askKey":"${keys.first()}""""), asked(5, "Hello", "Hi.")) }
+        thread.refresh()
+        assertEquals("both from the record", listOf("", ""), thread.entries.map { it.key })
+        assertEquals(listOf("matter_aaaaaaaaaaaa", null), thread.entries.map { it.matter })
+        val restarted = kit.model(this)
+        restarted.refresh()
+        assertEquals(listOf("matter_aaaaaaaaaaaa", null), restarted.entries.map { it.matter })
+    }
+
     /** The record may hold the answer before the stream is joined again: settled by its key, asked no second time. */
     @Test fun aDroppedAskIsSettledByLifesRecord() = kit.run { thread ->
         then({ drop() })
@@ -160,6 +174,31 @@ class AskingTest {
         assertEquals(listOf("First", "Second"), kit.asks.map { it.words })
         // Life hears when he wrote them, not when they went.
         assertEquals(listOf(at(0), at(1)).map { it.toString() }, kit.asks.map { it.arguments["wroteAt"]!!.jsonPrimitive.content })
+    }
+
+    /** `ReplyActivity`'s words reach `ask` with what the notification said (`App.replied`): his own, under a written key, and
+     * no reply to the answer the field was replying to. */
+    @Test fun aReplyTypedInANotificationIsHisWordAndGoesOnceAfterARestart() {
+        kit.isAway = true
+        kit.run { thread ->
+            // The first look at the pairing drops a reply in the field: taken before there is one.
+            thread.refresh()
+            thread.replyingTo = ThreadEntry("a", at(0), Phase.Answered, words = "Call them?", entry = 3, answer = "Shall I?")
+            thread.ask("Yes, call them", AskedFrom(tab = "thread", title = "Reminder: the vet"))
+            until("it waits") { thread.phases == listOf(Phase.Waiting) }
+        }
+        assertTrue(kit.asks.isEmpty())
+        kit.isAway = false
+        kit.run { thread ->
+            then({ reply(4, "Noted.") })
+            thread.refresh()
+            until("its answer") { thread.phases == listOf(Phase.Answered) }
+            thread.refresh()
+        }
+        val sent = kit.asks.single()
+        assertEquals("Yes, call them", sent.words)
+        assertFalse(AskKey.isTapped(sent.key))
+        assertEquals("Reminder: the vet", sent.arguments.getValue("screen").jsonObject.getValue("title").jsonPrimitive.content)
     }
 
     /** An ask waiting behind a long one reaches Life once the long one is Life's, not once it is answered. */

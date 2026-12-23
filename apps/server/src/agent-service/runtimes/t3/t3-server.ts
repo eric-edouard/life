@@ -127,6 +127,7 @@ export interface T3Launch {
  * - `--no-browser`: no window; no `--auto-bootstrap-project-from-cwd`: no project opened on its own;
  * - `desktopAppUpdate: false`: no update handed to a desktop app; no telemetry pipes or OTLP addresses given;
  * - `T3CODE_TELEMETRY_ENABLED=false` and `DO_NOT_TRACK=1`: no product analytics;
+ * - `ORT_DISABLE_TELEMETRY=1`: the ONNX Runtime T3 ships reports no usage to Microsoft;
  * - `shellEnvironmentPrepared: true`: it doesn't read his login shell's environment;
  * - `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`: Claude reads and writes no memory of its own; Life's is the one memory;
  * - `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`: Claude keeps its task list, which the turn's plan is read from;
@@ -265,6 +266,7 @@ export function t3LaunchOf(
       DO_NOT_TRACK: "1",
       HOME: agentEnv.HOME ?? home,
       MCP_CONNECTION_NONBLOCKING: "1",
+      ORT_DISABLE_TELEMETRY: "1",
       PATH: windows ? winPath : posixPath,
       // Playwriter's detached relay inherits this alongside DO_NOT_TRACK=1 so Strada telemetry stays off.
       PLAYWRITER_TELEMETRY: "0",

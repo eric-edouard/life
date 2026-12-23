@@ -267,7 +267,7 @@ const pairings = () => {
       "app-2": client("Claude"),
       "app-3": client("Notes Helper"),
       "idle-agent": client("Claude"),
-      "phone-1": { ...client("iPhone"), phone: true },
+      "phone-1": { ...client("Claude"), phone: true },
     },
     refresh: {
       a: { client: "app-1", expires: left(90) },
@@ -282,39 +282,37 @@ const pairings = () => {
   });
 };
 
-test("overview-disconnect: an app goes after a yes, told from its twin by its day; a phone, an agent and one long idle are not offered", async () => {
+test("overview-disconnect: one row a name ends every connection under it after a yes; a proven phone and an agent are not reached", async () => {
   const kept = existsSync(SECRETS.oauth)
     ? readFileSync(SECRETS.oauth, "utf8")
     : undefined;
   try {
     writeSecret("oauth", pairings());
     const shown = appControlsOf({ apps: pairing.readConnectedApps() });
-    expect(shown.map((c) => c.id)).toEqual([
-      "app:app-1",
-      "app:app-2",
-      "app:app-3",
-    ]);
-    const [first, second, alone] = shown;
-    expect(first?.detail).toMatch(/^Last used today at \d+:\d\d\.$/u);
-    expect(second?.detail).toMatch(/^Last used \d/u);
-    expect(second?.choices[0]?.confirm?.words).toStartWith("Last used ");
-    expect(alone?.detail).toBeNull();
-    for (const [client, sure] of [
-      ["app-1", false],
-      ["phone-1", true],
-      ["agent-1", true],
-      ["idle-agent", true],
+    const [twins, alone] = shown;
+    expect(shown).toHaveLength(2);
+    expect(twins?.detail).toMatch(
+      /^2 connections\. Last used today at \d+:\d\d\.$/u
+    );
+    expect(twins?.choices[0]?.confirm?.words).toStartWith(
+      "Claude can’t read your memory any more. This ends its 2 connections."
+    );
+    expect(alone?.detail).toMatch(/^Last used /u);
+    for (const [id, sure] of [
+      [twins?.id, false],
+      ["app:nobody", true],
     ] as const) {
       await expect(
-        chooseOnOverview(`app:${client}`, "disconnect", sure)
+        chooseOnOverview(id ?? "", "disconnect", sure)
       ).rejects.toThrow("Not done");
     }
     expect(pairing.readConnectedApps()).toHaveLength(3);
-    await chooseOnOverview("app:app-1", "disconnect", true);
-    expect(pairing.readConnectedApps().map((a) => a.client)).toEqual([
-      "app-2",
-      "app-3",
-    ]);
+    const before = pairing.readPairedApps().map((a) => a.client);
+    await chooseOnOverview(twins?.id ?? "", "disconnect", true);
+    expect(pairing.readConnectedApps().map((a) => a.client)).toEqual(["app-3"]);
+    expect(pairing.readPairedApps().map((a) => a.client)).toEqual(
+      before.filter((c) => c !== "app-1" && c !== "app-2")
+    );
   } finally {
     if (kept === undefined) {
       rmSync(SECRETS.oauth, { force: true });
@@ -322,6 +320,24 @@ test("overview-disconnect: an app goes after a yes, told from its twin by its da
       writeSecret("oauth", kept);
     }
   }
+});
+
+test("overview-unread-ai: a check that couldn’t ask keeps its AI, unless its program is missing", async () => {
+  spies.push(
+    spyOn(PROVIDERS.claude, "check").mockResolvedValue({
+      installed: true,
+      isUnread: true,
+      signedIn: false,
+    }),
+    spyOn(PROVIDERS.codex, "check").mockResolvedValue({
+      installed: false,
+      isUnread: true,
+      signedIn: false,
+    })
+  );
+  const ready = await readReadyEngines();
+  expect(ready).toContain("claude");
+  expect(ready).not.toContain("codex");
 });
 
 test("overview-memory-ai: OpenRouter is offered by its key alone, never asked its balance; a switch asks first", async () => {

@@ -26,7 +26,7 @@ class OmiCopiesTest {
     private val outbox by lazy { Outbox(folder.root) }
     private val shade = PendantAlertsTest.Shade()
     private var clock = 1_800_000_000_000L
-    private val alerts = PendantAlerts(FakePreferences(), shade, { true }, { clock }) { PhoneSettings() }
+    private val alerts = PendantAlerts(FakePreferences(), shade, { true }, { PendantKind.Omi }, { clock }) { PhoneSettings() }
 
     /** What happened, in order. */
     private val steps = mutableListOf<String>()
@@ -85,6 +85,39 @@ class OmiCopiesTest {
         assertEquals("3.0.19", (old as FirmwareTooOld).version)
         val other = runCatching { copies().copy(Device(ring)) {} }.exceptionOrNull()
         assertTrue("$other", other is StorageNotReady)
+    }
+
+    /** Its storage says how full it is and gives nothing: never taken for a sync. */
+    @Test fun anOmiThatAnswersAndCannotBeReadIsToldAfterADay() = runBlocking {
+        val ring = omi(600)
+        copies().copy(Device(ring)) {}
+        ring.record(20)
+        ring.before = { if (it is OmiCommand.Read) throw ProtocolException("READ refused: 5") }
+        shade.scheduled.clear()
+        repeat(24) {
+            clock += 3_600_000
+            ring.connect()
+            assertTrue(runCatching { copies().copy(Device(ring)) {} }.exceptionOrNull() is ProtocolException)
+        }
+        assertNull("no answer puts the day off", shade.scheduled[PendantAlert.NoContact])
+        alerts.due(PendantAlert.NoContact)
+        assertEquals(setOf(PendantAlert.NoContact), shade.shown.keys)
+        ring.before = {}
+        ring.connect()
+        copies().copy(Device(ring)) {}
+        assertEquals(emptySet<PendantAlert>(), shade.shown.keys)
+    }
+
+    /** A backlog that takes days, a stretch at a time: it does sync. */
+    @Test fun aLongCopyThatBreaksOffStillCountsWhatItBrought() = runBlocking {
+        val ring = omi(1_200)
+        copies().copy(Device(omi(0))) {}
+        clock += 23 * 3_600_000L
+        ring.before = { if (it is OmiCommand.Read && it.from >= 500) throw LinkLost() }
+        assertTrue(runCatching { copies().copy(Device(ring)) {} }.exceptionOrNull() is LinkLost)
+        clock += 2 * 3_600_000L
+        alerts.due(PendantAlert.NoContact)
+        assertEquals(emptySet<PendantAlert>(), shade.shown.keys)
     }
 
     @Test fun thePhoneSaysThePendantIsSilentOnlyWhileItWaitsForIt() = runBlocking {

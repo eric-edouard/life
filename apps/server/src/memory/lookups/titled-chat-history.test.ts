@@ -113,6 +113,7 @@ const sendableDescriptor = (
     send: (): Promise<string[]> => Promise.resolve(["sent_1"]),
     takes: (): ChatTakes => CHAT_TAKES,
   },
+  onMap: false,
   silentAfter: 0,
 });
 

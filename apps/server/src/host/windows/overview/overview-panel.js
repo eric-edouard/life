@@ -223,9 +223,10 @@ export function detailOf({ act, choose, close, node, work }) {
     work.busy === undefined &&
     (work.problem !== undefined || node.health === "broken");
   const kind = node.action?.does.kind;
+  const isQuiet = kind === "activity" || kind === "page";
   const button =
     node.action &&
-    (kind === "activity" || kind === "page"
+    (isQuiet
       ? chip(node.action.words, () => act())
       : h(
           "button",
@@ -237,6 +238,9 @@ export function detailOf({ act, choose, close, node, work }) {
           },
           node.action.words
         ));
+  const press = button && h("div", { class: "press" }, button);
+  // The main button, and any on a broken thing, goes above its controls.
+  const leads = !isQuiet || node.health === "broken";
   return [
     h(
       "div",
@@ -262,6 +266,8 @@ export function detailOf({ act, choose, close, node, work }) {
         { class: "facts" },
         ...node.facts.map(({ label, value }) => fact(label, value))
       ),
+    // What fixes it comes before what tunes it.
+    leads && press,
     node.controls.length > 0 &&
       h(
         "ul",
@@ -287,7 +293,7 @@ export function detailOf({ act, choose, close, node, work }) {
           )
         )
       ),
-    button && h("div", { class: "press" }, button),
+    !leads && press,
     node.privacy !== null &&
       h(
         "section",

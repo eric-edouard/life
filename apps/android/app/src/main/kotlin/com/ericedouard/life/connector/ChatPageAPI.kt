@@ -55,9 +55,16 @@ data class ChatPageRead(
 /** The chat of a page: who it is with, and its chats when it is several (`merged`). */
 @Serializable data class PageChat(
     val ref: String? = null, val person: String? = null, val name: String, val isGroup: Boolean = false, val members: Int = 0,
-    val merged: List<Member>? = null,
+    val merged: List<Member>? = null, val partyKind: String? = null, val picture: ChatPicture? = null, val marks: ChatRow.Marks = ChatRow.Marks(),
+    val signals: Receipts? = null, val takes: Receipts? = null, val personNotify: PersonNotify? = null,
 ) {
-    @Serializable data class Member(val ref: String, val last: ChatRow.Member.At, val mine: String? = null)
+    @Serializable data class Member(
+        val ref: String, val last: ChatRow.Newest, val mine: String? = null, val lastIncoming: ChatRow.Newest? = null,
+        val signals: Receipts? = null, val takes: Receipts? = null,
+    )
+
+    /** A 1:1's person, and how drafts for them notify in every chat: his pick. */
+    @Serializable data class PersonNotify(val person: String, val notify: String? = null)
 
     val chats: List<String> get() = merged?.map { it.ref } ?: listOfNotNull(ref)
 

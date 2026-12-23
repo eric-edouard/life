@@ -21,6 +21,9 @@ android {
         // Android refuses an older version over a newer one.
         versionCode = maxOf(1, major * 10_000_000 + minor * 10_000 + patch)
         versionName = lifeVersion
+        // Google's key to register a phone for pushes, and nothing else: readable in any app that takes them, yet shaped like a
+        // secret, so it stays out of git. Without it a build gets no push, and reads his thread every few minutes as before.
+        providers.environmentVariable("LIFE_FIREBASE_KEY").orNull?.ifEmpty { null }?.let { resValue("string", "google_api_key", it) }
     }
 
     // The file people install, minified. Gradle leaves it unsigned: `release/sign.sh` signs it, on GitHub alone.
@@ -40,6 +43,7 @@ android {
     }
 
     buildFeatures.compose = true
+    buildFeatures.resValues = true
 
     // The pictures (`androidTest`), taken by `.github/workflows/android-pictures.yml`: Life's shared answers, on an emulator Gradle makes.
     sourceSets.getByName("androidTest").assets.directories.add("../../../fixtures/wire/life")
@@ -77,10 +81,18 @@ dependencies {
     implementation(libs.code.scanner)
     // The scanner brings 1.1, too old for the way this app asks for permissions.
     constraints { implementation(libs.fragment) }
+    implementation(libs.commonmark)
+    implementation(libs.commonmark.strikethrough)
+    implementation(libs.commonmark.tables)
+    implementation(libs.commonmark.tasks)
+    // Google's push alone (`push/`), with no Analytics or Crashlytics beside it.
+    implementation(libs.firebase.messaging)
     implementation(libs.iroh.android)
     implementation(libs.coroutines.android)
     implementation(libs.coroutines.play)
     implementation(libs.work)
+    // Draws a QR code, on the phone alone.
+    implementation(libs.zxing.core)
     testImplementation(libs.junit)
     // The tests run the real link: iroh's desktop library is in its jar, its loader here.
     testRuntimeOnly(libs.jna)
@@ -100,8 +112,10 @@ tasks.withType<Test>().configureEach {
     inputs.files(
         rootDir.resolve("../../assets/brand/tokens.css"),
         rootDir.resolve("../../fixtures/design/read_settings.json"),
+        rootDir.resolve("../ios/Kit/Tests/PendantProtocolTests/Fixtures/omi").listFiles(),
         rootDir.resolve("../server/src/wire/settings/setting-rows.json"),
         rootDir.resolve("../ios/Life/Pendant/OmiFirmware/omi-cv1-3.0.26.bin"),
+        file("src/main/AndroidManifest.xml"),
     ).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 

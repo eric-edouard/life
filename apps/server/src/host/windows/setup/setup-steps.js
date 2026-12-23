@@ -1137,7 +1137,8 @@ export function createStepsUI(ctx) {
         /** @type {unknown} */ (S)
       );
       const google = integrationWithId("google")?.state;
-      const googleConnected = google === "working";
+      // "connecting": signed in, and Google couldn't be checked just now.
+      const googleConnected = google === "working" || google === "connecting";
       const retryGoogle = google === "broken" || google === "waiting_on_user";
       const googleDisclosure =
         '<div class="priv">Life reads Gmail and requests permission to send mail, plus Google Calendar, Tasks and Contacts. It uses Google Calendar and Tasks if you haven’t chosen others. Connecting sends nothing. If you use Google Workspace, your admin may need to allow Life.</div>';

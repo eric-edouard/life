@@ -96,6 +96,7 @@ function setup(matterId = MATTER_A) {
         label: "WhatsApp",
         name: "whatsapp",
         read: () => messages,
+        onMap: false,
         silentAfter: 0,
       } as ListenedSource,
     ],

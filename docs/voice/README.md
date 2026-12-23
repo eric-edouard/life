@@ -137,7 +137,7 @@ See [Contributing](../../CONTRIBUTING.md) for isolated setup and [the check](../
 gh workflow run portable.yml --ref <branch> -f group=voice   # the suite, on hosted CI
 bun run fix                                  # format
 bun run --cwd apps/voice-server test ./src/reads/feed-contract.test.ts
-swift test --package-path apps/ios/Kit --scratch-path .build/kit --filter WireTests   # one Kit suite; all of them: group=apple
+tools/mini.sh run swift test --package-path apps/ios/Kit --scratch-path .build/kit --filter WireTests   # one Kit suite; all of them: group=apple
 bun run --cwd apps/voice-server dev                # the server from a checkout, with apps/voice-server/.env (see .env.example)
 ```
 

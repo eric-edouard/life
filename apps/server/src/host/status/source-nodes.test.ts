@@ -11,7 +11,7 @@ import { hostPlatformFor } from "../platform/host-platform";
 import { SPEECH_NEEDS_SETUP_WHY } from "../processes/voice";
 import { nodeOnThisComputer } from "./overview-words";
 import type { SourcesRead } from "./source-nodes";
-import { MAP_SOURCES, NOT_ON_MAP, sourceNodesOf } from "./source-nodes";
+import { MAP_SOURCES, sourceNodesOf } from "./source-nodes";
 
 // Every row of the plan's state table (plan/2026-12-22-computer-overview.md, "What each state becomes"), from made-up reads.
 
@@ -94,13 +94,12 @@ const looks = (n: OverviewNode) => [
   n.action?.does.kind ?? null,
 ];
 
-test("every source Life has is on the map or is listed as not on it", () => {
-  const known = new Set([...MAP_SOURCES.map((s) => s.id), ...NOT_ON_MAP]);
-  expect(
-    SOURCES.filter((s) => s.integration !== undefined && s.retired !== true)
-      .map((s) => s.name as string)
-      .filter((name) => !known.has(name))
-  ).toEqual([]);
+test("the map's sources each have one place of their own in their group", () => {
+  const places = SOURCES.flatMap((s) =>
+    s.onMap === false ? [] : [`${s.onMap.group}.${s.onMap.order}`]
+  );
+  expect(new Set(places).size).toBe(places.length);
+  expect(new Set(MAP_SOURCES.map((s) => s.id)).size).toBe(MAP_SOURCES.length);
 });
 
 const FDA = missing("permission");

@@ -11,6 +11,7 @@ import com.ericedouard.life.connector.AskCode
 import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.connector.Handed
 import com.ericedouard.life.connector.MainSessionLine
+import com.ericedouard.life.connector.Reminder
 import com.ericedouard.life.connector.ThreadFile
 import com.ericedouard.life.connector.WireEntry
 import kotlinx.serialization.Serializable
@@ -40,6 +41,8 @@ data class ThreadEntry(
     val mayHaveGone: Boolean = false,
     /** He stopped it while its call was out: ended here at the call's end, or at the app's. */
     val isStopping: Boolean = false,
+    /** His tap on a question another phone of his had answered with other words: Life never took it, and its key is spent. */
+    val isSpent: Boolean = false,
     val screen: AskedFrom? = null,
     val matter: String? = null,
     val continues: Int? = null,
@@ -49,6 +52,7 @@ data class ThreadEntry(
     val isSpoken: Boolean = false,
     /** Asked with "Hey Life", which the pendant heard: its words are whole. */
     val isFromWake: Boolean = false,
+    val reminder: Reminder? = null,
 ) {
     /** `Sending` from its tap to its end, a cut one included; `Waiting`: it never reached Life and goes once Life is back. */
     enum class Phase { Sending, Waiting, Answered, Failed, Stopped }
@@ -67,6 +71,11 @@ data class ThreadEntry(
     /** Whether its words may be asked again as they are. What the pendant heard is his to read first, in the field. */
     val canAskAgain: Boolean get() = phase == Phase.Failed && follows == null && isAsked && !isInterrupted && !isBlocked && !isSpoken
 
+    /** Whether `record` is Life's record of this very ask. Two phones may answer one question under its one key: other words
+     * are the other phone's answer. */
+    internal fun isIn(record: WireEntry): Boolean =
+        record.askKey == key && (!AskKey.isQuestion(key) || record.words.isNullOrEmpty() || record.words == words)
+
     val failure: String
         get() = when (code) {
             AskCode.SERVICE_OFF -> "Life’s agents are off, so nothing can answer yet."
@@ -80,7 +89,7 @@ data class ThreadEntry(
             phase = if (w.error != null) Phase.Failed else if (w.answer == null) Phase.Sending else Phase.Answered,
             entry = w.id, replyEntry = w.replyEntry, answer = w.answer, why = w.error,
             code = if (w.canContinue) AskCode.INTERRUPTED else if (w.isBlocked) AskCode.BLOCKED else null,
-            action = w.failureAction, follows = w.follows, handed = w.handed, progress = w.progress, isSpoken = w.spoken != null, isFromWake = w.wakeStart != null,
+            action = w.failureAction, follows = w.follows, handed = w.handed, progress = w.progress, isSpoken = w.spoken != null, isFromWake = w.wakeStart != null, reminder = w.reminder,
         )
     }
 }

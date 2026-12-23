@@ -69,6 +69,8 @@ const bridgedWhatsappSource: Descriptor = {
   integration: network.integration,
   kind: "chat",
   label: "WhatsApp",
+  onMap: network.onMap,
+  activity: { saved: "WhatsApp conversation" },
   messageAt: readWhatsappMessageAt,
   messaging: whatsappMessaging(),
   name: "whatsapp",

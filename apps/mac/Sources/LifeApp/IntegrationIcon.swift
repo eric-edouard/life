@@ -6,10 +6,8 @@ import SwiftUI
 
 extension Integration {
     /// Bundled local app-style marks (`assets/marks/networks/<name>.png`) for messaging networks, Google, and cloud storage.
-    internal static let bundledMarks: Set<String> = [
-        "whatsapp", "telegram", "line", "instagram", "messenger", "linkedin",
-        "google", "google-drive", "onedrive", "icloud",
-    ]
+    internal static let bundledMarks: Set<String> = Set(BridgedNetworks.names.keys)
+        .union(["google", "google-drive", "onedrive", "icloud"])
 
     @MainActor private static var bundledCache: [String: NSImage] = [:]
 

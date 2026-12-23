@@ -10,6 +10,7 @@ import {
   SOURCE_NAMES,
   SourceName,
 } from "../../apps/server/src/core/source-name";
+import { NETWORKS } from "../../apps/server/src/sources/shared/networks";
 
 // Code asks a source's kind or what it can do, never its name (sources/shared/contract.ts): only sources/ may branch on a
 // source's name. Elsewhere, a step for one source's own feature asks its descriptor's capability (`Descriptor`, contract.ts).
@@ -82,6 +83,80 @@ test("no code outside sources/ branches on a source's name", () => {
       ])
     )
   ).toEqual({});
+});
+
+// A network's name in a comparison, whatever holds it: `network === "line"`, `x?.includes("line")`, `ref.startsWith("line:")`.
+const NAMES_OF_NETWORKS = NETWORKS.map((n) => n.name).join("|");
+const NETWORK = `["'\`](?:${NAMES_OF_NETWORKS})["'\`]`;
+const NETWORK_BRANCH = new RegExp(
+  `[!=]==\\s*${NETWORK}|${NETWORK}\\s*[!=]==|\\bcase\\s+${NETWORK}|\\.(?:includes|has)\\(\\s*${NETWORK}|\\.startsWith\\(\\s*["'\`](?:${NAMES_OF_NETWORKS})[:"'\`]`,
+  "gu"
+);
+// Each file that still asks for one network by name, how often, and why its entry can't say it.
+const ASKS_FOR_ONE: Record<string, { reason: string; times: number }> = {
+  "apps/server/src/host/bridges/bridges.ts": {
+    reason:
+      "WhatsApp's bridge alone asks for its full history on a first link.",
+    times: 1,
+  },
+  "apps/server/src/host/windows/overview/overview-actions.ts": {
+    reason: "WhatsApp is linked again; every other part is restarted.",
+    times: 1,
+  },
+  "apps/server/src/host/windows/setup/setup-state.js": {
+    reason: "Windows' setup asks if WhatsApp is on, for its own step and icon.",
+    times: 1,
+  },
+  "apps/server/src/host/windows/setup/setup-steps.js": {
+    reason: "Windows' setup asks if WhatsApp is on, for its own step and icon.",
+    times: 2,
+  },
+  "apps/server/src/host/windows/setup/setup.js": {
+    reason: "Windows' setup asks if WhatsApp is on, for its own step and icon.",
+    times: 1,
+  },
+  "apps/server/src/memory/lookups/payment-evidence.ts": {
+    reason: "A stored WhatsApp file's ref is its message's own ref.",
+    times: 1,
+  },
+};
+
+test("source-names-any-variable: no code outside sources/ compares anything with a network's name, but the listed", () => {
+  const isBranch = (code: string) => code.match(NETWORK_BRANCH) !== null;
+  for (const code of [
+    'x === "line"',
+    "'telegram' !== channel",
+    'case "linkedin":',
+    'on?.includes("whatsapp")',
+    'ref.startsWith("whatsapp:")',
+    'it ===\n    "messenger"',
+  ]) {
+    expect(isBranch(code), code).toBe(true);
+  }
+  for (const code of [
+    'kind === "outline"',
+    'a.startsWith("lines")',
+    "x === y",
+  ]) {
+    expect(isBranch(code), code).toBe(false);
+  }
+  const found = repoFiles(LIFE_CODE_DIR, ["apps/server/src"], [".ts", ".js"])
+    .filter(
+      (f) =>
+        !(f.startsWith("apps/server/src/sources/") || f.endsWith(".test.ts"))
+    )
+    .map((f): [string, number] => [
+      f,
+      readFileSync(join(LIFE_CODE_DIR, f), "utf8").match(NETWORK_BRANCH)
+        ?.length ?? 0,
+    ])
+    .filter(([, times]) => times > 0);
+  // One gone: take it off the list, so it can't come back.
+  expect(Object.fromEntries(found)).toEqual(
+    Object.fromEntries(
+      Object.entries(ASKS_FOR_ONE).map(([file, { times }]) => [file, times])
+    )
+  );
 });
 
 test("Messaging's host files (host/messaging/chat-*.ts) name no source at all", () => {

@@ -10,6 +10,12 @@ import { z } from "zod";
 /** A push id as it travels: 16 hex of an HMAC of a card's or an appointment's ref, under a key that never leaves the Mac. */
 export const PUSH_ID = /^[0-9a-f]{16}$/;
 
+/**
+ * An Android phone's push token, as Google makes it: never hex, and never one of Apple's, which hold no colon. So the
+ * token alone says whose service a push goes through.
+ */
+export const GOOGLE_TOKEN = /^[\w-]{10,64}:[\w-]{20,512}$/;
+
 /** How a push interrupts him: Apple's `interruption-level` (passive: Notification Center only, no sound). */
 export const PushLevel = z.enum(["passive", "active", "time-sensitive"]);
 
@@ -184,6 +190,14 @@ export const Push = z.discriminatedUnion("kind", [
 ]);
 
 export type Push = z.infer<typeof Push>;
+
+/** What may go through Google: ids only, so never a Live Activity's words, and no `voice.ready`, which wakes an iPhone's sync. */
+export type GooglePush = Exclude<Push, { kind: "voice.ready" }>;
+
+export const isForGoogle = (push: RelayPush): push is GooglePush =>
+  push.kind !== "liveActivity" &&
+  push.kind !== "heyLife.activity" &&
+  push.kind !== "voice.ready";
 
 /**
  * What a computer on Life 0.17.0 or older pushes for a "Hey Life" ask. One relay serves every install, so it takes this

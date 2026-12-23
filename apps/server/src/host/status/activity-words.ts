@@ -63,45 +63,22 @@ const textOf = (value: unknown) => (typeof value === "string" ? value : "");
 export const isFailedLine = (line: Line) =>
   line.level === "error" || line.ok === false;
 
-/** A source where the map has no name for it, or not one that reads well after "read". */
-const SOURCE_NAMES: Record<string, string> = {
-  agent: "your coding sessions",
-  "apple-health": "your health data",
+/** What Life reads that is no source of its own. */
+const OTHER_READS: Record<string, string> = {
   contacts: "your contacts",
-  git: "your code",
   "google accounts": "your Google accounts",
   "google contacts": "your Google contacts",
   "openrouter credits": "your OpenRouter credit",
-  phone: "your calls",
-  photos: "your photos",
-  screen: "your screen time",
-  "told-life": "what you told Life",
-  voice: "your recordings",
 };
+const sourceNamed = (source: unknown) => SOURCES.find((s) => s.name === source);
 export const sourceNameOf = (source: unknown) =>
-  SOURCE_NAMES[textOf(source)] ??
+  OTHER_READS[textOf(source)] ??
+  sourceNamed(source)?.activity?.name ??
   MAP_SOURCES.find((s) => s.id === source)?.name ??
   "a source";
 
 const isHidden = (line: Line, { hidden }: ActivityNames) =>
   hidden.includes(textOf(line.source));
-
-/** What one unit of a source is, saved. The rest are said by the source: "Saved your calls". */
-const SAVED_NOUN: Record<string, string> = {
-  agent: "coding session",
-  gmail: "Gmail conversation",
-  imessage: "iMessage conversation",
-  instagram: "Instagram conversation",
-  line: "LINE conversation",
-  linkedin: "LinkedIn conversation",
-  mail: "Mail conversation",
-  messenger: "Messenger conversation",
-  notes: "note",
-  telegram: "Telegram conversation",
-  whatsapp: "WhatsApp conversation",
-  chatgpt: "ChatGPT conversation",
-  claude: "Claude conversation",
-};
 
 const savedOf: Word = (line, names) => {
   const units = Array.isArray(line.units)
@@ -114,14 +91,15 @@ const savedOf: Word = (line, names) => {
     units.length === 1
       ? `${verb} ${/^[aeio]/i.test(noun) ? "an" : "a"} ${noun}`
       : `${verb} ${countWordsOf(units.length, noun)}`;
-  if (SOURCES.find((s) => s.name === line.source)?.kind === "voice") {
+  if (sourceNamed(line.source)?.kind === "voice") {
     return {
       isAlone: true,
       opens: units,
       words: some("Recorded", "conversation"),
     };
   }
-  const noun = SAVED_NOUN[textOf(line.source)];
+  // None: said by the source itself, "Saved your calls".
+  const noun = sourceNamed(line.source)?.activity?.saved;
   return {
     opens: units,
     words:
@@ -165,6 +143,7 @@ const TRIED: Record<string, string> = {
   arrivals: "check new messages",
   "ask-visual-backfill": "make a picture",
   backup: "back up",
+  day: "update your memory",
   "day-records": "summarize your day",
   embed: "update search",
   episodes: "summarize what happened",
@@ -195,6 +174,7 @@ const TRIED: Record<string, string> = {
   situation: "update your current situation",
   situations: "update your current situation",
   sync: "catch up on your chats",
+  units: "gather what’s new",
   "voice-naming": "identify speakers",
   watch: "check your sources",
 };
@@ -221,11 +201,21 @@ const modelRunOf: Word = (line) => {
   return quietly(job === undefined ? "Used AI" : `Used AI to ${job}`);
 };
 
+/** Tools whose names don't say in plain words what was asked. */
+const ASKED: Record<string, string> = {
+  ask_life: "asked Life a question",
+  "events/poll": "checked for news",
+};
+
 /** What an app or an agent asked Life for, by the tool's name ("read_chat_list"). */
 const callOf: Word = (line) => {
   const tool = textOf(line.tool).replaceAll(/[_/]/g, " ");
   const { kind } = (line.reader ?? {}) as { kind?: unknown };
   const who = kind === "agent" ? "An agent" : "Your phone or an app";
+  const said = ASKED[textOf(line.tool)];
+  if (said !== undefined) {
+    return quietly(`${who} ${said}`);
+  }
   return quietly(tool === "" ? `${who} asked Life` : `${who} asked: ${tool}`);
 };
 

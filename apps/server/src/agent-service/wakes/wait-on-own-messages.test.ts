@@ -50,6 +50,7 @@ const sourceOf = (
     label: name,
     name,
     read: (since: Date) => list.filter((e) => e.at >= since.toISOString()),
+    onMap: false,
     silentAfter: 0,
   }) as ListenedSource;
 

@@ -30,6 +30,8 @@ import com.ericedouard.life.R
 import com.ericedouard.life.cards.hisClock
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.readYesterday
+import com.ericedouard.life.push.NO_PLAY_SERVICES
+import com.ericedouard.life.push.hasPlayServices
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
@@ -67,7 +69,7 @@ internal fun InterruptionsArea(app: App) {
         val day = yesterday?.let { DayPicture.of(it, level, isPicked = level.orEmpty() != found, hisClock()) { id -> instructions.view?.line(id)?.ownWords } }
             ?: DayPicture.example(level)
         day?.let { DayPictureView(it) }
-        Said("This phone doesn’t get these yet. It only tells you about Life’s answers, your computer and your pendant.")
+        if (!hasPlayServices(context)) Said(NO_PLAY_SERVICES)
         OwnWordsList(
             app, "Exceptions", empty = "Nothing yet. Tell Life when to act differently.", lines = { it.isException }, add = "Add exception",
             detail = { line -> yesterday?.notifications?.count { line.id in it.heldBy }?.takeIf { it > 0 }?.let { "Held $it yesterday" } },

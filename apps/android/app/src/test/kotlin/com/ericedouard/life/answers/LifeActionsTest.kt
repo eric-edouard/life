@@ -206,27 +206,19 @@ class LifeActionsTest {
         assertNull(ask("null").undoLine)
     }
 
-    /** A run stopped after bubble 1 of 3 with its remainder is 1 sent and the rest not, and Try again answers the
-     * remainder alone; with no remainder it may have gone and nothing is offered again. */
-    @Test fun bubbleRunStopRetriesRemainder() {
+    /** A run stopped after bubble 1 of 3 with its remainder is 1 sent and the rest not; with no remainder the next may have gone. */
+    @Test fun aRunThatStoppedSaysHowFarItWent() {
         val text = fixture("answer_request_for_owner_stopped.json")
         val state = run(ScriptedCall({ text }))
-        val failure = failure(state)
-        val remainder = failure.stopped!!.remainder!!
         val delivery = DraftDelivery.of(state)
         assertEquals(DraftDelivery.PartlySent(1, 3), delivery)
         assertTrue(!delivery.isDrafted(0) && delivery.isDrafted(1))
-        assertTrue(failure.canTryAgain)
-        assertEquals(AnswerRequest(remainder, listOf("send"), failure.stopped.remainderCardVersion), request.retried(state))
-        // After any other failure, it stays as it is.
-        assertEquals(request, request.retried(ActionState.Failed(ActionFailure("x", isRetryAllowed = true))))
 
-        val unsure = text.replace("\"remainder\": \"$remainder\"", "\"remainder\": null")
+        val unsure = text.replace("\"remainder\": \"dec_000000000002\"", "\"remainder\": null")
         assertNotEquals(text, unsure)
         val gone = run(ScriptedCall({ unsure }))
         assertEquals(DraftDelivery.MayHaveGone, DraftDelivery.of(gone))
         assertFalse(failure(gone).canTryAgain)
-        assertEquals(request, request.retried(gone))
     }
 
     /** A run's `confirmed` of a bubble before its last is never sent: only the last one's is. */

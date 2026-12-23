@@ -16,7 +16,7 @@ class RingDrainTest {
 
     private val store = PendantStore(FakePreferences())
     private var diskFull = false
-    private val outbox by lazy { Outbox(folder.root) { _, out -> if (diskFull) throw IOException("No space left") else out.fd.sync() } }
+    private val outbox by lazy { Outbox(folder.root) { _, channel -> if (diskFull) throw IOException("No space left") else channel.force(true) } }
 
     private fun drain(omi: FakeOmi, address: String = "A") = runBlocking { omi.connect(); RingDrain(omi, address, store, outbox).run() }
 

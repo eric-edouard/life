@@ -23,12 +23,14 @@ internal data class PhoneSide(
     /** Failures he asked again as new asks, by key and by Life's number: the new ask stands for them. */
     val retiredKeys: Set<String> = emptySet(),
     val retiredEntries: Set<Int> = emptySet(),
+    /** The matter he asked an entry on, by Life's number: Life's record of the thread does not say. */
+    val matters: Map<Int, String> = emptyMap(),
 ) {
     fun hasRetired(record: WireEntry) = record.id in retiredEntries || record.askKey in retiredKeys
 
     companion object {
         private const val NAME = "asks"
-        /** Asks that ended without Life's record taking them over; one still to go is never dropped. */
+        /** Asks that ended without Life's record taking them over, and the ones on a matter it took; one still to go is never dropped. */
         private const val ENDED = 50
 
         fun read(records: AnswerRecords, pairingId: String): PhoneSide {
@@ -48,7 +50,7 @@ internal data class PhoneSide(
 
         fun write(records: AnswerRecords, side: PhoneSide) {
             val ended = side.asks.filterNot { it.isUnsettled }.takeLast(ENDED).toSet()
-            records.write(NAME, wireJson.encodeToString(side.copy(asks = side.asks.filter { it.isUnsettled || it in ended })))
+            records.write(NAME, wireJson.encodeToString(side.copy(asks = side.asks.filter { it.isUnsettled || it in ended }, matters = side.matters.toList().takeLast(ENDED).toMap())))
         }
     }
 }

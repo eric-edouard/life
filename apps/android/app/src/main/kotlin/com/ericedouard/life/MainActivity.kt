@@ -77,6 +77,12 @@ class MainActivity : ComponentActivity() {
         app.pages.cameBack(SystemClock.elapsedRealtime())
     }
 
+    /** Back from Android's own question too: he may just have let Life notify. */
+    override fun onResume() {
+        super.onResume()
+        app.store.settlePushToken()
+    }
+
     override fun onStop() {
         super.onStop()
         app.pages.wentAway(SystemClock.elapsedRealtime())

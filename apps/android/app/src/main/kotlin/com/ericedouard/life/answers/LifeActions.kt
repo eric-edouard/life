@@ -94,7 +94,7 @@ class LifeActions(
             }
         }
 
-        /** Messages stopped partway: with a `remainder` the rest surely did not go, and Try again answers it; without,
+        /** Messages stopped partway: with a `remainder` the rest surely did not go, and has a card of its own; without,
          * the next may have gone, so nothing is offered again. */
         private fun stoppedFailure(stopped: AnswerResult.Stopped): ActionFailure {
             val went = "${stopped.sent} of ${stopped.of} sent."
