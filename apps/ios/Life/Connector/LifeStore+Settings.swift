@@ -238,8 +238,9 @@ extension LifeStore {
     private func tryUnlockingHost() async -> HostUnlockOutcome {
         if let why = whyOutOfReach { return .failed(why) }
         do {
-            // An old read may name a key the computer has since replaced.
-            if UnlockKey.codes.count != 1 || trustedUnlockKey == nil, !(await rereadUnlock()) {
+            // An old read may name a key the computer has since replaced: never Face ID for a refusal.
+            let isFresh = UnlockKeys.isFresh(readAt: settings.loadedAt, now: .now)
+            if !isFresh || UnlockKey.codes.count != 1 || trustedUnlockKey == nil, !(await rereadUnlock()) {
                 return .failed("Your computer didn’t answer. Try again.")
             }
             guard let trusted = trustedUnlockKey else {

@@ -23,8 +23,7 @@ nonisolated enum UnlockKey {
 
     /// A re-enrolled face leaves a key loadable but unable to sign: Set up again makes a new one.
     private static func kept(context: LAContext? = nil) -> [SecureEnclave.P256.Signing.PrivateKey] {
-        (Keychain.app.read(account) ?? "").split(separator: "\n").compactMap { line in
-            guard let wrapped = Data(base64Encoded: String(line)) else { return nil }
+        UnlockKeys.keys(in: Keychain.app.read(account) ?? "").compactMap { wrapped in
             do {
                 return try SecureEnclave.P256.Signing.PrivateKey(
                     dataRepresentation: wrapped, authenticationContext: context)
@@ -35,8 +34,7 @@ nonisolated enum UnlockKey {
     }
 
     private static func keep(_ keys: [SecureEnclave.P256.Signing.PrivateKey]) -> Bool {
-        let lines = keys.map { $0.dataRepresentation.base64EncodedString() }
-        return Keychain.app.save(lines.joined(separator: "\n"), account: account)
+        Keychain.app.save(UnlockKeys.stored(keys.map(\.dataRepresentation)), account: account)
     }
 
     /// A new key, kept beside those that `held`, just read, says the Mac trusts or could still agree to.

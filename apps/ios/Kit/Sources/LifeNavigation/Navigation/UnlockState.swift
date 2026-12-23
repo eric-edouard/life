@@ -76,12 +76,62 @@ public enum UnlockState: Hashable, Sendable {
     public func note(isLocked: Bool) -> String? {
         if tap(isLocked: isLocked) == .unlock { return nil }
         return switch self {
-        case .ready: "Ready. Works when it’s locked"
-        case .off, .sendKey, .otherKey: word.map { "\($0). Tap to turn on" }
-        case .broken: word.map { "\($0). Tap to repair" }
+        case .ready: "When locked"
+        case .off: "Tap to turn on"
+        case .sendKey, .broken: "Didn’t finish"
+        case .approveOnComputer: "Finish at your computer"
+        case .otherKey: "Set up again"
+        case .noFaceID: "Needs Face ID"
         case .atComputerOnly: "Only at the computer"
-        case .unknown, .noFaceID, .approveOnComputer: word
+        case .unknown: "Unknown"
         }
+    }
+
+    /// How full the key is: turned on, then the computer has this iPhone's key, then Face ID opens it. Empty while
+    /// there is nothing to unlock.
+    public func progress(isLocked: Bool) -> Double {
+        if tap(isLocked: isLocked) == .unlock { return 1 }
+        return switch self {
+        case .sendKey, .broken: 0.3
+        case .approveOnComputer, .otherKey: 0.55
+        case .unknown, .atComputerOnly, .noFaceID, .off, .ready: 0
+        }
+    }
+
+    /// The short code of the key the computer has and doesn't trust yet; its password prompt shows the same.
+    public var waitingCode: String? {
+        switch self {
+        case .approveOnComputer(let code, _): code
+        case .broken(let code): code
+        default: nil
+        }
+    }
+
+    /// Setup stopped half way, and his tap goes on from there.
+    public var isUnfinished: Bool {
+        switch self {
+        case .sendKey, .broken: true
+        default: false
+        }
+    }
+
+    /// No tap makes this iPhone unlock it.
+    public var isImpossible: Bool { self == .noFaceID || self == .atComputerOnly }
+
+    /// The sheet's steps before the computer's window opens; `failure`: why his tap just stopped.
+    public func setupLines(failure: String?) -> [FinishLine] {
+        guard !steps.isEmpty else { return [] }
+        let hasKey = !steps.contains(.sendKey) && self != .off
+        let stopped = FinishLine.Mark.failed
+        return [
+            hasKey
+                ? FinishLine("This iPhone made its key", .done)
+                : FinishLine("This iPhone makes its key", failure == nil ? .now : stopped, note: failure),
+            hasKey
+                ? FinishLine("Press the button at your computer", failure == nil ? .now : stopped, note: failure)
+                : FinishLine("Press the button at your computer", .next),
+            FinishLine("Check the code, enter your password", .next),
+        ]
     }
 
     public enum Step: Hashable, Sendable {

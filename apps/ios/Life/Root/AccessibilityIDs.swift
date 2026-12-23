@@ -74,6 +74,8 @@ enum AID {
     static let unlockNow = "host.unlock.now"
     static let unlockSetUp = "host.unlock.setUp"
     static let unlockSetUpAgain = "host.unlock.setUpAgain"
+    /// "Finish at your computer"'s one button: open the window there (again), or Done.
+    static let finishAct = "host.finish.act"
 
     // His computer's screen (`ComputerScreenPage`) and its row on the computer's settings
     static let computerScreenRow = "host.screen.open"
