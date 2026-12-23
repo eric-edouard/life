@@ -134,8 +134,11 @@ class SyncService : Service() {
             stayAwake = { awake.acquire(AWAKE_MILLIS) }, upload = { UploadWorker.start(this, now = it) }, phoneFree = filesDir::getUsableSpace,
         )
         val updater = store.omiUpdater
-        // This link is newer than an update that ended: its version says how.
-        if (updater.awaitsVersion(address)) attempt { copies.readVersion(omi) }.getOrNull()?.let(updater::versionRead)
+        // This link is newer than an update that ended: its version says how. Asked again after each copy until it answers.
+        suspend fun readOutcome() {
+            if (updater.awaitsVersion(address)) attempt { copies.readVersion(omi) }.getOrNull()?.let(updater::versionRead)
+        }
+        readOutcome()
         suspend fun updates(hasCopied: Boolean) = updater.admits(address, omi, hasCopied) { assets.open(OMI_IMAGE).use { it.readBytes() } }
         // One whose recordings Life can't read has nothing to copy first.
         if (updates(hasCopied = false)) return
@@ -143,6 +146,7 @@ class SyncService : Service() {
         var hearsTaps = false
         while (true) {
             val isHeld = copies.copy(omi, settled)
+            readOutcome()
             if (updates(hasCopied = true) || !isHeld) return
             // Only of one that is held: another drops its audio while the phone holds it, so a tap could ask nothing.
             if (!hearsTaps) omi.hearTaps {
