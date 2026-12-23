@@ -379,8 +379,7 @@ public struct HeyLifeAsks: Equatable, Sendable {
         else { return }
         let next: HeyLifeState.Phase
         if let text = Self.words(answer) {
-            let first = Self.words(text.split(whereSeparator: \.isNewline).first.map(String.init))
-            next = .answered(entry: entry, firstLine: first)
+            next = .answered(entry: entry, firstLine: Self.firstLine(text))
         } else if let err = Self.words(error) {
             next = .entryEnded(entry: entry, line: err, canContinue: canContinue)
         } else {
@@ -973,8 +972,7 @@ public struct HeyLifeAsks: Equatable, Sendable {
     /// What an entry says of its ask: answered, ended with its own line, or still under way with its latest step.
     static func phase(of entry: ThreadWireEntry) -> HeyLifeState.Phase {
         if let answer = words(entry.answer) {
-            let first = words(answer.split(whereSeparator: \.isNewline).first.map(String.init))
-            return .answered(entry: entry.id, firstLine: first)
+            return .answered(entry: entry.id, firstLine: firstLine(answer))
         }
         if let error = words(entry.error) {
             return .entryEnded(entry: entry.id, line: error, canContinue: entry.canContinue == true)
@@ -984,6 +982,32 @@ public struct HeyLifeAsks: Equatable, Sendable {
     }
 
     /// The words, trimmed; nil when there are none.
+    /// An answer's first line as he reads it, without Markdown's marks or a link's address, never code or a table: his
+    /// computer sends the same (`firstLineOf`, `live-activities.ts`).
+    static func firstLine(_ answer: String) -> String? {
+        guard let parsed = try? AttributedString(markdown: answer) else {
+            return words(answer.split(whereSeparator: \.isNewline).first.map(String.init))
+        }
+        for (block, range) in parsed.runs[\.presentationIntent] where block.map(isProse) ?? true {
+            var line = ""
+            for run in parsed[range].runs {
+                if let mark = run.inlinePresentationIntent, !mark.isDisjoint(with: [.softBreak, .lineBreak]) { break }
+                line += String(parsed[run.range].characters)
+            }
+            if let said = words(line) { return said }
+        }
+        return nil
+    }
+
+    private static func isProse(_ block: PresentationIntent) -> Bool {
+        block.components.allSatisfy { component in
+            switch component.kind {
+            case .codeBlock, .table, .tableHeaderRow, .tableRow, .tableCell, .thematicBreak: false
+            default: true
+            }
+        }
+    }
+
     private static func words(_ text: String?) -> String? {
         let words = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return words.isEmpty ? nil : words
