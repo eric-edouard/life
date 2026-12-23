@@ -19,6 +19,7 @@ import {
   STOP_NEEDS_KEY,
   stopMainSession,
 } from "./main-session";
+import { answerReminder } from "./reminders";
 
 // The main session's path on the agent tool server's port (`agent-tool-port.ts`).
 
@@ -28,7 +29,7 @@ const SIRI_OFF = "Siri is off in Life's settings.";
 /**
  * His words to the main session (`MAIN_SESSION_PATH`), from the connector, by the local key: a POST of `MainSessionAsk`.
  * With words, its lines as NDJSON, the last its `answer`, the request never timed out while it runs; with none, his
- * Stop, his reaction to an entry, or his presence (check the provider without a turn): `{done}` and why not; or his
+ * Stop, his reaction to an entry, his Done or Later on a reminder, or his presence (check the provider without a turn): `{done}` and why not; or his
  * app opened on the thread: `{done, spoke}`, whether Life said its first message (`speakFirstOnOpen`).
  */
 export async function mainSessionFetch(
@@ -48,7 +49,7 @@ export async function mainSessionFetch(
     return text("not an ask", 400);
   }
   if (!isAskOf(ask.data)) {
-    const { opened, react, stop } = ask.data;
+    const { opened, react, reminder, stop } = ask.data;
     if (opened) {
       return Response.json({
         done: true,
@@ -63,7 +64,9 @@ export async function mainSessionFetch(
       });
     }
     let why: string | undefined;
-    if (stop) {
+    if (reminder) {
+      why = answerReminder(agentService.db, reminder);
+    } else if (stop) {
       if (ask.data.wakeStart !== undefined) {
         await cancelMainSessionWake(
           agentService,

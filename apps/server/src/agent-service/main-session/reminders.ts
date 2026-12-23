@@ -1,0 +1,238 @@
+import type { Database } from "bun:sqlite";
+
+import type { Reminder } from "../../agent-service-reads/reminder-reads";
+import {
+  isRingOver,
+  nextTimeOf,
+  openRemindersOf,
+  reminderById,
+  zoneOfReminder,
+} from "../../agent-service-reads/reminder-reads";
+import {
+  dueRingOf,
+  nextRingOf,
+  zonedAt,
+} from "../../agent-service-reads/reminder-schedule";
+import { clock, MIN } from "../../core/clock";
+import { log } from "../../core/log";
+import { deletionsNow } from "../../memory/corrections/corrections";
+import { isReminderRef } from "../../memory/refs/refs";
+import type { ReminderAnswer } from "../../wire/main-session-wire";
+import type { AgentService } from "../store/agent-service-writes";
+import { writing } from "../store/agent-service-writes";
+import {
+  blankReminders,
+  clearRing,
+  ringReminder,
+  updateReminder,
+} from "../store/reminder-writes";
+import { blankThreadEntries } from "../store/thread-writes";
+import { startThreadPushRetries } from "./thread-pushes";
+
+// His reminders ring here, from the tick, by code alone: no model, no turn, so they ring with the AI down, over budget or
+// in requests-only mode (docs/glossary.md, "reminder"). What he set is `change-reminder.ts`'s.
+
+type Zoned = Temporal.ZonedDateTime;
+
+/** Past this, a ring says which time it was for: the computer was asleep or Life was off. */
+const LATE_AFTER_MS = 2 * MIN;
+
+const isPastDue = (at: string | null, now: Date): at is string =>
+  at !== null && Date.parse(at) <= now.getTime();
+
+/** "09:00", with its day when that is another one. */
+const lateLineOf = (due: Zoned, now: Zoned) => {
+  const hm = due.toPlainTime().toString({ smallestUnit: "minute" });
+  const day = due.toPlainDate().equals(now.toPlainDate())
+    ? ""
+    : `${due.toPlainDate().toLocaleString("en-GB", { day: "numeric", month: "short", weekday: "short" })}, `;
+  return `Late: this was for ${day}${hm}.`;
+};
+
+/** Moves reminder `r` on at `now`: rings it when due, once however many times passed, and ends it once nothing is left of it. */
+function advance(db: Database, r: Reminder, now: Date): number | undefined {
+  const here = zonedAt(now, zoneOfReminder(r));
+  const scheduled = dueRingOf(r.schedule, r.last, here);
+  const again = isPastDue(r.again_at, now) ? r.again_at : undefined;
+  const isStale = (at: string) =>
+    r.stale_minutes !== null &&
+    Date.parse(at) + r.stale_minutes * MIN <= now.getTime();
+  const dueAt = scheduled?.toInstant().toString() ?? again;
+
+  if (dueAt !== undefined && !isStale(scheduled ? dueAt : (r.due_at ?? dueAt))) {
+    const isLate =
+      now.getTime() - Date.parse(dueAt) > LATE_AFTER_MS &&
+      (scheduled !== undefined || r.answered === "later");
+    return ringReminder(db, r, {
+      answer: isLate
+        ? `${r.words}\n\n${lateLineOf(zonedAt(dueAt, here.timeZoneId), here)}`
+        : r.words,
+      next: {
+        again_at:
+          r.again_minutes === null
+            ? null
+            : new Date(now.getTime() + r.again_minutes * MIN).toISOString(),
+        ...(scheduled
+          ? { due_at: dueAt, last: here, since_ring: r.ring + 1 }
+          : {}),
+      },
+      now,
+    });
+  }
+  // Missed while asleep, and no longer worth saying: on to the next one, silently.
+  if (scheduled || again !== undefined) {
+    updateReminder(db, r.id, {
+      again_at: null,
+      ...(scheduled ? { last: here } : {}),
+    });
+    return undefined;
+  }
+  if (r.entry_id !== null && isRingOver(r, now)) {
+    clearRing(db, r);
+    return undefined;
+  }
+  if (
+    r.again_at === null &&
+    (r.entry_id === null || r.answered !== null) &&
+    nextRingOf(r.schedule, here.timeZoneId, r.last) === undefined
+  ) {
+    updateReminder(db, r.id, { ended_at: now.toISOString(), state: "done" });
+  }
+  return undefined;
+}
+
+/** Rings what is due and ends what is over; one that fails never holds the others. */
+export function ringDueReminders({ db }: Pick<AgentService, "db">) {
+  blankDeletedReminders(db);
+  const now = clock();
+  let failed: unknown;
+  for (const r of openRemindersOf(db)) {
+    try {
+      const entry = advance(db, r, now);
+      if (entry !== undefined) {
+        log("agent-service.reminder", { id: r.id, ok: true, ring: r.ring + 1 });
+        // Not waited for: a slow push never holds the tick.
+        startThreadPushRetries(db, entry);
+      }
+    } catch (error) {
+      failed ??= error;
+    }
+  }
+  // The tick says it once a day (`runPhases`), and tries again at the next.
+  if (failed !== undefined) {
+    throw failed;
+  }
+}
+
+/** The reminders his deletion names, stopped and blanked, with the ring of theirs on the thread. */
+export const blankDeletedReminders = (db: Database) => {
+  const ids = [...deletionsNow().refs].filter(isReminderRef);
+  if (ids.length === 0) {
+    return;
+  }
+  const at = clock().toISOString();
+  writing(db, () => {
+    const entries = blankReminders(db, ids, at).flatMap((r) => r.entry ?? []);
+    blankThreadEntries(db, entries, [], at);
+  });
+};
+
+/** When his Later on `r` rings: so many minutes from `now`, or the next time the clock shows that hour. */
+const laterTimeOf = (r: Reminder, now: Date): string => {
+  if ("minutes" in r.later) {
+    return new Date(now.getTime() + r.later.minutes * MIN).toISOString();
+  }
+  const here = zonedAt(now, zoneOfReminder(r));
+  const today = here.withPlainTime(Temporal.PlainTime.from(r.later.at));
+  return (
+    today.epochMilliseconds > now.getTime() ? today : today.add({ days: 1 })
+  )
+    .toInstant()
+    .toString();
+};
+
+/** The ring standing now put off to `at` (his Later, or the time he said). */
+export const putOffRing = (
+  db: Database,
+  r: Reminder,
+  now: Date,
+  at = laterTimeOf(r, now)
+) =>
+  updateReminder(db, r.id, { again_at: at, answered: "later", due_at: at });
+
+/** The ring standing now done: a repeating reminder waits for its next time, another is over. */
+export const finishRing = (db: Database, r: Reminder, now: Date) => {
+  const next = nextRingOf(r.schedule, zoneOfReminder(r), r.last);
+  updateReminder(db, r.id, {
+    again_at: null,
+    answered: "done",
+    ...(next ? {} : { ended_at: now.toISOString(), state: "done" }),
+  });
+};
+
+const GONE = "This reminder is gone.";
+const CHANGED = "This reminder changed since. Open Life to see it.";
+const RANG_AGAIN = "It rang again since. Answer the new one.";
+
+/**
+ * His Done or Later on one ring, from his phone alone: why it was refused, or nothing once it stands. Safe to repeat: the
+ * same answer to the same ring changes nothing the second time, and one to a ring since replaced by the next time's is over.
+ */
+export const answerReminder = (
+  db: Database,
+  { answer, id, revision, ring }: ReminderAnswer
+): string | undefined =>
+  writing(db, () => {
+    const r = reminderById(db, id);
+    if (!r || ring > r.ring) {
+      return GONE;
+    }
+    if (ring < r.since_ring || (ring === r.ring && r.answered === answer)) {
+      return undefined;
+    }
+    if (answer === "done" && (r.answered === "done" || r.state === "stopped")) {
+      return undefined;
+    }
+    if (r.revision !== revision || r.state !== "open") {
+      return CHANGED;
+    }
+    if (answer === "later") {
+      if (ring < r.ring) {
+        return RANG_AGAIN;
+      }
+      if (r.answered !== null || isRingOver(r, clock())) {
+        return CHANGED;
+      }
+      putOffRing(db, r, clock());
+      return undefined;
+    }
+    finishRing(db, r, clock());
+    return undefined;
+  });
+
+/** Reminder `r` as the main session is told of it: what it says, when it rings next, and how its last ring stands. */
+export const reminderLineOf = (r: Reminder) => {
+  const next = r.state === "open" ? nextTimeOf(r) : undefined;
+  const wallOf = (z: Zoned) =>
+    `${z.toPlainDateTime().toString({ smallestUnit: "minute" }).replace("T", " ")} ${z.toLocaleString("en-GB", { weekday: "short" })} (${z.timeZoneId})`;
+  return {
+    id: r.id,
+    words: r.words,
+    said: r.said,
+    schedule: r.schedule,
+    zone: r.zone ?? "where he is",
+    later: r.later,
+    ...(r.again_minutes === null ? {} : { ringsAgainEveryMinutes: r.again_minutes }),
+    ...(r.stale_minutes === null ? {} : { stopsMatteringAfterMinutes: r.stale_minutes }),
+    state: r.state,
+    ...(next ? { next: wallOf(next) } : {}),
+    ...(r.entry_id === null
+      ? {}
+      : {
+          lastRing: {
+            answer: r.answered ?? "waiting for his answer",
+            entry: r.entry_id,
+          },
+        }),
+  };
+};

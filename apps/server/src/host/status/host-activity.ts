@@ -53,6 +53,7 @@ const LAYER_OF_KIND: Record<LogKind, Layer | "run"> = {
   "agent-service.move": "agents",
   "agent-service.net": "agents",
   "agent-service.queued": "agents",
+  "agent-service.reminder": "agents",
   "agent-service.runtime": "agents",
   "agent-service.session_open": "agents",
   "agent-service.session_taken_back": "agents",
