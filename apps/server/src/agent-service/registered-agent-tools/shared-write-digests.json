@@ -50,9 +50,9 @@
     "connector": "defbab0da31fcf53"
   },
   "request_owner_face_id": {
-    "agentTool": "bc5f67cbdfd6ce53",
-    "connector": "e0e941fdadd081fb",
-    "worker": "bc5f67cbdfd6ce53"
+    "agentTool": "409c625adf1b3768",
+    "connector": "492ee9f0492e3c92",
+    "worker": "409c625adf1b3768"
   },
   "revoke_paired_app": {
     "agentTool": "ded92441265970e4",
