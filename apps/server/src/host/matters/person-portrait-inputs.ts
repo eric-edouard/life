@@ -57,7 +57,8 @@ function standingOf(ref: string, people: People): PortraitStanding {
   const asked = instructionsNow().flatMap(({ at, effect }) =>
     effect?.kind === "sensitive" &&
     (effect.about === "all" ||
-      (effect.about.startsWith("person:") && people.refOf(effect.about) === ref))
+      (effect.about.startsWith("person:") &&
+        people.refOf(effect.about) === ref))
       ? [Date.parse(at)]
       : []
   );

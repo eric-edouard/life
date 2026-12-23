@@ -348,7 +348,7 @@ export async function watch(
   personNow.start();
   personPortraits.start();
   const timers = [
-    ...WATCH_JOBS.map((job) => setInterval(job.start, job.every)),
+    ...WATCH_JOBS.map((job) => setInterval(job.run, job.every)),
     setInterval(personNow.start, personNow.every),
     setInterval(personPortraits.start, personPortraits.every),
   ];

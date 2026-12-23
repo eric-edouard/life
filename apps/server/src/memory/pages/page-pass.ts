@@ -47,7 +47,11 @@ export interface PagePass<Input, Reply> {
   dir: string;
   hashOf: (input: Input) => string;
   /** Whether what is kept stands for exactly `input`, read since `readAt`: then no call is made. */
-  isCurrent: (ref: string, input: Input, readAt: Date) => boolean;
+  isCurrent: (
+    ref: string,
+    input: Input,
+    readAt: Date
+  ) => Promise<boolean> | boolean;
   /** `subjects` is everyone there is: every file that no longer stands goes at once (its words may be deleted ones). */
   isEveryone: boolean;
   /** Whether what is kept from an older input may still show while its next try waits; left out: it never may. */
@@ -71,9 +75,10 @@ export interface PagePass<Input, Reply> {
 
 /**
  * Writes the part of each of `subjects` whose input has none yet, two at a time; an unchanged one costs no call. The
- * input is read again before the call and before the write, so words deleted or hidden meanwhile are neither sent nor
- * kept. `mayAsk` is read at most every five minutes, and again after a failed call: when the engine can't be asked, the
- * pass stops and no try is counted. One whose input can't be read keeps its file and is skipped.
+ * input is read again right before the call, once the engine is known to answer, and before the write, so words deleted
+ * or hidden meanwhile are neither sent nor kept. `mayAsk` is read at most every five minutes, and again after a failed
+ * call: when the engine can't be asked, the pass stops and no try is counted. One whose input can't be read keeps its
+ * file and is skipped.
  */
 export async function writePageParts<Input, Reply>(
   step: "person-now" | "person-portrait",
@@ -99,10 +104,10 @@ export async function writePageParts<Input, Reply>(
     const readAt = clock();
     try {
       const input = await readInput(ref);
-      if (!input) {
+      if (input === undefined) {
         continue;
       }
-      if (isCurrent(ref, input, readAt)) {
+      if (await isCurrent(ref, input, readAt)) {
         keep.add(pageFileOf(dir, ref));
         continue;
       }
@@ -131,14 +136,15 @@ export async function writePageParts<Input, Reply>(
   let isStopped = false;
   const write = async (ref: string) => {
     let hash: string | undefined;
-    const readAt = clock();
     try {
-      const input = await readInput(ref);
-      if (!input || isCurrent(ref, input, readAt)) {
-        return;
-      }
+      // First: it can take a while, and nothing slow may stand between reading his words and sending them.
       if (!(await isAnswering())) {
         isStopped = true;
+        return;
+      }
+      const readAt = clock();
+      const input = await readInput(ref);
+      if (input === undefined || (await isCurrent(ref, input, readAt))) {
         return;
       }
       hash = hashOf(input);
@@ -153,7 +159,11 @@ export async function writePageParts<Input, Reply>(
       const checked = pass.check(reply, input, run.today);
       inARow = 0;
       const now = await readInput(ref);
-      if (!now || hashOf(now) !== hash || hasDeletedSince(readAt)) {
+      if (
+        now === undefined ||
+        hashOf(now) !== hash ||
+        hasDeletedSince(readAt)
+      ) {
         return;
       }
       await pass.write(ref, checked, { hash, input, readAt });

@@ -6188,11 +6188,7 @@
         "checks": [
           {
             "path": "picture.html",
-            "includesOneOf": [
-              "Farhaven",
-              "Millbrook",
-              "Oldbridge"
-            ]
+            "includesOneOf": ["Farhaven", "Millbrook", "Oldbridge"]
           },
           {
             "path": "picture.html",

@@ -104,9 +104,7 @@ const PortraitReply = z.object({
     quote: z.object({ text: z.string() }).nullable(),
     title: Words,
   }),
-  picture: z
-    .object({ caption: Words, html: Words, title: Words })
-    .nullable(),
+  picture: z.object({ caption: Words, html: Words, title: Words }).nullable(),
   years: z.array(z.object({ from: Year, text: Words, to: Year })).min(1),
 });
 
@@ -147,12 +145,13 @@ const REFUSED_IN_PICTURE = [
   /@import/iu,
 ];
 /** A namespace names a vocabulary; nothing is fetched from it. */
-const NAMESPACE = /\sxmlns(?::\w+)?\s*=\s*(["'])http:\/\/www\.w3\.org\/[\w/]+\1/giu;
+const NAMESPACE =
+  /\sxmlns(?::\w+)?\s*=\s*(["'])http:\/\/www\.w3\.org\/[\w/]+\1/giu;
 
 /** The words a reader sees in `html`, and those its styles write. */
 const wordsIn = (html: string) => [
   ...[...html.matchAll(/content\s*:\s*(["'])(.*?)\1/giu)].map(
-    ([, , words = ""]) => words
+    (written) => written[2] ?? ""
   ),
   html
     .replaceAll(/<style[\s\S]*?<\/style\s*>|<!--[\s\S]*?-->/giu, "\n")
@@ -173,22 +172,20 @@ function checkPicture(picture: NonNullable<Portrait["picture"]>) {
   }
 }
 
-/** The years newest first. Throws when one runs backwards, overlaps another, or is outside what Life holds. */
+/** The years newest first. Throws when one runs backwards, overlaps another, or is outside the years its material tells of. */
 function yearsOf(
   years: Portrait["years"],
-  { daysByYear, months }: PersonPortraitInput["material"],
-  today: string
+  { daysByYear, months }: PersonPortraitInput["material"]
 ) {
-  const first = Math.min(
-    ...daysByYear.map((y) => y.year),
-    ...months.map((m) => Number(m.month.slice(0, 4)))
-  );
+  const told = months.map((m) => Number(m.month.slice(0, 4)));
+  const first = Math.min(...daysByYear.map((y) => y.year), ...told);
+  const last = Math.max(...told);
   const newestFirst = years.toSorted((a, b) => b.from - a.from);
   const isReal = newestFirst.every(
     (y, i) =>
       y.from <= y.to &&
       y.from >= first &&
-      y.to <= Number(today.slice(0, 4)) &&
+      y.to <= last &&
       (i === 0 || y.to < (newestFirst[i - 1]?.from ?? 0))
   );
   if (!isReal) {
@@ -229,8 +226,7 @@ const supportOf = ({ material, name }: PersonPortraitInput) => [
 /** A reply checked: its shape, its picture, its years and its long numbers. A quote they never wrote is dropped; the rest throws why not. */
 export function checkedPersonPortrait(
   reply: unknown,
-  input: PersonPortraitInput,
-  today: string
+  input: PersonPortraitInput
 ): Portrait {
   const { about, picture, years } = PortraitReply.parse(reply);
   if (picture) {
@@ -255,7 +251,7 @@ export function checkedPersonPortrait(
       title: about.title,
     },
     picture,
-    years: yearsOf(years, input.material, today),
+    years: yearsOf(years, input.material),
   };
 }
 
@@ -294,7 +290,7 @@ export function readPersonPortrait(
 
 /**
  * Draws the portrait of each of `subjects` whose input has none yet (`writePageParts`), on Claude's strongest model
- * whatever `memoryTier` says. One hidden by a deletion that took nothing of its input shows again with no call.
+ * whatever `memoryTier` says. One hidden whose input is still the same shows again with no call.
  */
 export const writePersonPortrait = ({
   dir = PERSON_PORTRAIT_DIR,
@@ -316,12 +312,13 @@ export const writePersonPortrait = ({
     check: checkedPersonPortrait,
     dir,
     hashOf: personPortraitHashOf,
-    isCurrent: (ref, input, readAt) => {
+    isCurrent: async (ref, input, readAt) => {
       const kept = readKept(ref, dir);
       if (kept?.inputHash !== personPortraitHashOf(input)) {
         return false;
       }
-      if (hasDeletedSince(new Date(kept.readAt))) {
+      // Read again and the same: a deletion took nothing of it, and it already follows a line asking for care.
+      if ((await readShown(ref)) === undefined) {
         writeJson(pageFileOf(dir, ref), {
           ...kept,
           readAt: readAt.toISOString(),

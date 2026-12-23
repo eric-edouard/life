@@ -86,7 +86,13 @@
     }
   ],
   "episodes": [],
-  "knows": [],
+  "knows": [
+    {
+      "first": "Past months between them and Test (Life's history: each closed month of their one-to-one chats and mail and the summaries of the conversations recorded in person where their voice was named, summarised by a model, quotes checked; not groups or what was said on calls)",
+      "part": "story",
+      "ref": "person:test-ana/story"
+    }
+  ],
   "open": [],
   "pictures": [
     {

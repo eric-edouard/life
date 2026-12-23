@@ -64,7 +64,7 @@
   ],
   "People": ["Root"],
   "Playback": ["Root", "Sync"],
-  "Profile": ["Connector", "Items", "Settings", "Thread"],
+  "Profile": ["Blocks", "Connector", "Items", "Settings", "Thread"],
   "Root": [
     "AgentWork",
     "ComputerScreen",

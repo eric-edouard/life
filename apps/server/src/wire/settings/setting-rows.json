@@ -1138,9 +1138,7 @@
         "value": "claude"
       }
     ],
-    "rules": [
-      "leaves"
-    ],
+    "rules": ["leaves"],
     "info": {
       "title": "Portrait provider",
       "what": "The AI that draws the portrait on a person’s page: one picture, what they are like with you, and your years.",

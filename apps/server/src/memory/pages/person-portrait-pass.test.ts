@@ -6,7 +6,7 @@ import {
   spyOn,
   test,
 } from "bun:test";
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { clock, MIN } from "../../core/clock";
@@ -105,15 +105,14 @@ const said = (more: object = {}) => ({
   },
   years: [
     { from: 2024, text: "The fish fair.", to: 2024 },
-    { from: 2025, text: "The copper pan.", to: 2026 },
+    { from: 2025, text: "The copper pan.", to: 2025 },
   ],
   ...more,
 });
-const TODAY = "2026-05-02";
 const check =
   (more: object, input = inputOf()) =>
   () =>
-    checkedPersonPortrait(said(more), input, TODAY);
+    checkedPersonPortrait(said(more), input);
 
 let input: PersonPortraitInput | Error | undefined;
 let standing: PortraitStanding;
@@ -225,7 +224,7 @@ test("a long number its material doesn't hold is refused in any words he sees; s
     check({
       picture: {
         ...picture,
-        html: '<style>.a{width:350px;color:#334455}</style><svg viewBox="0 0 350 420"><text>1250 jars</text><text>2024</text></svg>',
+        html: '<style>.a{width:350px;color:rgb(144,255,120)}</style><svg viewBox="0 0 350 420"><text>1250 jars</text><text>2024</text></svg>',
       },
     })
   ).not.toThrow();
@@ -287,18 +286,27 @@ test("a picture draws what stands in it alone: no code, link, reused shape or ou
 test("its years are real, apart and newest first, and about holds three lines at most", () => {
   const years = (...list: [number, number][]) =>
     check({ years: list.map(([from, to]) => ({ from, text: "Jam.", to })) });
-  expect(years([2024, 2024], [2025, 2026])().years.map((y) => y.from)).toEqual([
+  expect(years([2024, 2024], [2025, 2025])().years.map((y) => y.from)).toEqual([
     2025, 2024,
   ]);
-  // A year Life holds nothing from is left out.
-  expect(years([2024, 2024], [2026, 2026])).not.toThrow();
+  // Its material ends in March 2025: a later year is refused, one left out in between is not.
+  expect(years([2024, 2024], [2026, 2026])).toThrow();
+  expect(years([2025, 2026])).toThrow();
+  const later = inputOf({
+    months: [...MATERIAL.months, month("2026-02", "Pear jam.")],
+  });
+  const gap = [2026, 2024].map((year) => ({
+    from: year,
+    text: "Jam.",
+    to: year,
+  }));
+  expect(check({ years: gap }, later)).not.toThrow();
   for (const list of [
     [[2023, 2024]],
-    [[2026, 2027]],
     [[2025, 2024]],
     [
       [2024, 2025],
-      [2025, 2026],
+      [2025, 2025],
     ],
     [],
   ] as [number, number][][]) {
@@ -349,7 +357,7 @@ test("a deletion or a changed input during the call keeps nothing", async () => 
   expect(isKept()).toBe(false);
   ask.mockImplementation(() => {
     input = inputOf({ story: "You met at a fair." });
-    return Promise.resolve(said());
+    return Promise.resolve(said() as never);
   });
   expect(await pass()).toEqual({ failed: 0, written: 0 });
   expect(isKept()).toBe(false);
@@ -366,6 +374,22 @@ test("an add-on switched off or a new line asking for care hides it; one it neve
     sensitiveAt: clock().getTime() + MIN,
   };
   expect(shownNow()).toBeUndefined();
+});
+
+test("a portrait that already follows a line asking for care is back at the next pass with no call; a shown one is not written again", async () => {
+  await pass();
+  const file = join(PERSON_PORTRAIT_DIR, "test-ana.json");
+  const kept = readFileSync(file, "utf8");
+  setSystemTime(new Date(clock().getTime() + MIN));
+  await pass();
+  expect(readFileSync(file, "utf8")).toBe(kept);
+
+  standing = { ...standing, sensitiveAt: clock().getTime() };
+  expect(shownNow()).toBeUndefined();
+  setSystemTime(new Date(clock().getTime() + MIN));
+  await pass();
+  expect(shownNow()).toBeDefined();
+  expect(ask).toHaveBeenCalledTimes(1);
 });
 
 test("a redrawn one takes the place of a shown one, which shows meanwhile until its tries are spent", async () => {

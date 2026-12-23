@@ -240,14 +240,9 @@ function readFrom(file: string): Contact[] {
           a.country,
         ]);
         const label = labelOf(a.label);
-        return line === null
-          ? []
-          : [
-              {
-                city: a.city,
-                line: label === null ? line : `${line} (${label})`,
-              },
-            ];
+        return line
+          ? [{ city: a.city, line: label ? `${line} (${label})` : line }]
+          : [];
       });
       return [
         {

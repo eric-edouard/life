@@ -244,6 +244,23 @@ test("Claude dropped as the engine during a pass is sent nothing more", async ()
       },
     })
   ).toEqual({ failed: 0, written: 0 });
+  // The same during a later reading, right before the call.
+  setSettings({ engine: "claude" });
+  let reads = 0;
+  expect(
+    await writePersonPortraits({
+      mayAsk: () => {
+        reads += 1;
+        if (reads === 1) {
+          setSystemTime(new Date(clock().getTime() + 6 * MIN));
+        } else {
+          setSettings({ engine: "openrouter" });
+        }
+        return Promise.resolve(true);
+      },
+    })
+  ).toEqual({ failed: 0, written: 0 });
+  expect(reads).toBe(2);
   expect(ask).not.toHaveBeenCalled();
 });
 

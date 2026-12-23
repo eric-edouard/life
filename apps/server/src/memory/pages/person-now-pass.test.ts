@@ -284,13 +284,34 @@ test("the engine is read once for five minutes of calls, however many pages ther
     ["person:test-late", inputOf("Late is home.")],
   ]);
   reads = 0;
-  const later = new Date(clock().getTime() + 5 * MIN);
+  const later = new Date(clock().getTime() + 6 * MIN);
   ask.mockImplementation(() => {
     setSystemTime(later);
-    return Promise.resolve(said({ text: "All is well." }));
+    return Promise.resolve(said({ text: "All is well." }) as never);
   });
   expect((await pass()).written).toBe(3);
   expect(reads).toBe(2);
+});
+
+test("words deleted while the engine is being read are never sent", async () => {
+  shown.set(ANA, inputOf("The secret beacon."));
+  ask.mockResolvedValue(said({ text: "All is well." }));
+  let reads = 0;
+  mayAsk = () => {
+    reads += 1;
+    if (reads === 1) {
+      setSystemTime(new Date(clock().getTime() + 6 * MIN));
+    } else {
+      shown.set(ANA, inputOf("Ana is well."));
+    }
+    return Promise.resolve(true);
+  };
+  const { written } = await pass();
+  expect(reads).toBe(2);
+  const sent = JSON.stringify(ask.mock.calls);
+  expect(sent).not.toContain("beacon");
+  expect(sent).toContain("Ana is well.");
+  expect(written).toBe(1);
 });
 
 test("an engine that can't say whether it is signed in is asked", async () => {
