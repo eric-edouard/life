@@ -1863,7 +1863,7 @@
           },
           {
             "path": "signInMenu",
-            "includes": "Agent accounts"
+            "includes": "AI accounts"
           }
         ]
       },
@@ -1896,7 +1896,7 @@
           },
           {
             "path": "signInMenu",
-            "includes": "Agent accounts"
+            "includes": "AI accounts"
           }
         ]
       }
