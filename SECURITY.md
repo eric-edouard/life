@@ -589,14 +589,15 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   dialer), which then sees its address.
   In the Android app, a file of his thread that he opens goes to the phone's app for it on his tap: that app reads a copy of
   that one file while its page is open, and may keep what it read.
-- The Android app's notifications of his thread (the words of an answer to his ask, and a card Life marks as one that may
+- The Android app's notifications of his thread (the words of an answer to his ask or of a reminder he set, and a card Life marks as one that may
   notify: its title, who asks, its question or its draft whole) are made on the phone, from what it reads of Life itself:
   no push service sees them. How an answer from a card's notification went takes its place, with the words he typed until
   they went. Any app he gave Android's notification access (a watch's companion, a car's, an automation) can read them all
   whole and press their buttons as he would; Life marks a card's as not for other devices, which Android's own watch link follows and such
   an app need not. He sees and stops those apps in Android's Settings, Notifications, Device and app notifications. An answer tapped on a card's
   notification goes to his computer as one tapped in the app does: only for the version it showed, and, but for Later, only
-  while the phone is unlocked, whoever pressed it. Android keeps them until he opens or dismisses them, the card is answered or he pairs again;
+  while the phone is unlocked, whoever pressed it. So does his Done or Later on a reminder, and a reply he types on an answer, sent as his words
+  in the thread: only while the phone is unlocked too. Android keeps them until he opens or dismisses them, the card is answered or he pairs again;
   what was notified is kept as entry and card ids, never words. Off: Android's notification settings for Life, or sync off.
 - The Android app asks Android itself to check it is him (`BiometricPrompt`, the `USE_BIOMETRIC` permission) before it answers
   a Face ID check card. Android keeps his fingerprint, his face and his screen lock to itself: Life hears only that the check passed

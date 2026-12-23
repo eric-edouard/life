@@ -184,6 +184,7 @@ private fun Answer(entry: ThreadEntry, app: App, isLatest: Boolean, drawn: () ->
             )
         }
         if (live == null) {
+            entry.reminder?.let { ReminderAnswers(it, app) }
             Ending(entry, app, isLatest)
             HandedRows(entry.handed)
         }

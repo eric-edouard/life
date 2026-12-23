@@ -4,6 +4,7 @@ import com.ericedouard.life.FakePreferences
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.connector.Reminder
 import com.ericedouard.life.connector.ThreadPage
 import com.ericedouard.life.connector.WireEntry
 import com.ericedouard.life.connector.parseThread
@@ -19,6 +20,9 @@ private fun entry(id: Int, answer: String? = null, error: String? = null, words:
     WireEntry(id, Instant.parse("2026-01-01T00:00:00Z"), words = words, answer = answer, error = error, follows = follows)
 
 private val card = RequestThreadItem("dec_a", state = RequestThreadItem.State.NEEDS_YOU)
+
+private fun ring(id: Int, ring: Int = 1, state: Reminder.State = Reminder.State.WAITING, until: Instant? = null, words: String? = null) =
+    entry(id, "Vitamins\nWith food.", words = words).copy(reminder = Reminder("rem_1", 1, ring, state, "Vitamins", until = until))
 
 private fun page(vararg entries: WireEntry) = ThreadPage(entries.toList(), listOf(card))
 
@@ -61,6 +65,24 @@ class ToldTest {
         assertEquals(listOf("late"), textsOf(Told(), page(late, notice)))
     }
 
+    @Test fun `a reminder rings once per ring, under its own title, until it is answered or over`() {
+        val now = Instant.parse("2026-12-23T09:00:00Z")
+        val told = Told.of(page())
+        val news = told.ringsOf(page(ring(1)), now).single()
+        assertEquals(listOf("reminder/rem_1", "Vitamins", "With food."), listOf(news.tag, news.title, news.text))
+        assertEquals("not an answer too", emptyList<String>(), textsOf(told, page(ring(1, words = "remind me"))))
+        val after = told.after(page(ring(1)))
+        assertEquals(0, after.ringsOf(page(ring(1)), now).size)
+        assertEquals("rings again", news.tag, after.ringsOf(page(ring(2, ring = 2)), now).single().tag)
+        assertEquals(0, told.ringsOf(page(ring(1, state = Reminder.State.DONE)), now).size)
+        assertEquals(0, told.ringsOf(page(ring(1, until = now)), now).size)
+    }
+
+    @Test fun `a reply names the exchange it answers`() {
+        val context = Told().newsOf(page(entry(4, "At eight.", words = "When is dinner?"))).single().context
+        assertEquals("Reply to #4 · Ask: When is dinner? · Life: At eight.", context.title)
+    }
+
     @Test fun `a late reply as Life sends it is told`() {
         val read = LifeAPI.parseThread(File("../../../fixtures/wire/life/read_life_conversation_late_reply.json").readText())
         assertEquals(true, "The plumber comes Thursday." in textsOf(Told(), read))
@@ -70,8 +92,15 @@ class ToldTest {
 class ToldStoreTest {
     private val life = FakeLife()
     private val shade = linkedMapOf<String, String>()
+    private val heard = mutableListOf<String>()
     private val notices = object : ThreadNotices {
-        override fun post(news: Told.News) { shade[news.tag] = news.text }
+        override fun post(news: Told.News, alerts: Boolean) {
+            shade[news.tag] = news.text
+            if (alerts) heard += news.text
+        }
+        override fun clearAnswers() { shade.keys.removeAll { it.startsWith(Told.TAG) } }
+        override fun remove(tag: String) { shade.remove(tag) }
+        override fun notAnswered(tag: String) { shade[tag] = "not saved" }
         override fun clear() = shade.clear()
     }
     private val prefs = FakePreferences()
@@ -92,6 +121,39 @@ class ToldStoreTest {
         told.shown("A", next)
         told.notify("A", next)
         assertEquals(emptyMap<String, String>(), shade)
+    }
+
+    @Test fun `a reminder rings with the thread in front too, and stands until it is answered anywhere`() {
+        pair("A")
+        told.notify("A", page())
+        told.shown("A", page(ring(1), entry(2, "two")))
+        assertEquals(listOf("With food."), shade.values.toList())
+        told.shown("A", page(ring(1)))
+        assertEquals(1, shade.size)
+        told.notify("A", page(ring(1, state = Reminder.State.LATER)))
+        assertEquals(0, shade.size)
+        told.notify("A", page(ring(3, ring = 2)))
+        told.answered("rem_1")
+        assertEquals(0, shade.size)
+    }
+
+    @Test fun `after an outage all that came shows, and one rings, a reminder first`() {
+        pair("A")
+        told.notify("A", page())
+        told.notify("A", page(entry(1, "one"), ring(2), entry(3, "three")))
+        assertEquals(setOf("one", "three", "With food."), shade.values.toSet())
+        assertEquals(listOf("With food."), heard)
+        told.notify("A", page(entry(4, "four"), entry(5, "five")))
+        assertEquals(2, heard.size)
+    }
+
+    @Test fun `an answer that was not saved is said under its own pairing alone`() {
+        pair("A")
+        told.notAnswered("A", "rem_1")
+        assertEquals(listOf("not saved"), shade.values.toList())
+        pair("B")
+        told.notAnswered("A", "rem_1")
+        assertEquals(0, shade.size)
     }
 
     @Test fun `new tokens keep what he was told and its notification`() {

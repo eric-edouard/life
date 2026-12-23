@@ -21,6 +21,10 @@ import com.ericedouard.life.connector.PhoneChange
 import com.ericedouard.life.connector.PromptSuggestion
 import com.ericedouard.life.connector.ThreadFile
 import com.ericedouard.life.connector.ThreadPage
+import com.ericedouard.life.connector.Reminder
+import com.ericedouard.life.connector.ReminderAnswer
+import com.ericedouard.life.connector.WireEntry
+import com.ericedouard.life.connector.answerReminder
 import com.ericedouard.life.connector.askLife
 import com.ericedouard.life.connector.parseThread
 import com.ericedouard.life.connector.readLifeConversationText
@@ -305,6 +309,16 @@ class ThreadModel(
             .forgetting(older).forgetting(history).sorted()
     }
 
+    /** His Done or Later stands until Life says the reminder changed: a read begun before it can land after. */
+    private fun Reminder?.isAnsweredSince(read: Reminder?) =
+        this != null && read != null && state != Reminder.State.WAITING && read.state == Reminder.State.WAITING && read.revision <= revision
+
+    /** A reminder has one ring on the thread, its newest, until it no longer matters: Life drops the others, and a page never says so. */
+    private fun newestRings(entries: List<WireEntry>): List<WireEntry> {
+        val newest = entries.filter { it.reminder != null }.groupBy { it.reminder!!.id }.mapValues { (_, rings) -> rings.maxOf { it.id } }
+        return entries.filter { it.reminder == null || (newest[it.reminder.id] == it.id && !it.reminder.isOver(now())) }
+    }
+
     private fun History.sorted() = copy(entries = entries.sortedBy { it.at })
 
     /** Takes in the newest page. An entry it lacks is only further back, never deleted: Life says what is (`deleted`). */
@@ -315,10 +329,12 @@ class ThreadModel(
         (streams.keys - asks.map { it.id }.toSet()).forEach(streams::remove)
         val known = history.entries.associateBy { it.id }
         // A read asked before Life answered can land after its answer came another way: what is settled stays so.
-        val read = History(newest.entries).forgetting(history).entries.map { new -> known[new.id]?.takeIf { it.isSettled && !new.isSettled } ?: new }
+        val read = History(newest.entries).forgetting(history).entries.map { new ->
+            known[new.id]?.takeIf { it.isSettled && !new.isSettled || it.reminder.isAnsweredSince(new.reminder) } ?: new
+        }
         val ids = read.map { it.id }.toSet()
         val newestKnown = history.entries.lastOrNull()?.at
-        history = history.copy(entries = history.entries.filter { it.id !in ids } + read).sorted()
+        history = history.copy(entries = newestRings(history.entries.filter { it.id !in ids } + read)).sorted()
         // Asked aloud since the last read: the thread goes to it, as to words sent here.
         val keys = asks.map { it.key }.toSet()
         if (newestKnown != null) read.filter {
@@ -414,7 +430,7 @@ class ThreadModel(
         val api = current() ?: return null
         val said = words.trim()
         if (said.isEmpty() && files.isEmpty()) return null
-        val reply = replyingTo?.takeIf { from?.open == null }
+        val reply = replyingTo?.takeIf { from?.open == null && from?.title == null }
         val entry = ThreadEntry(
             id = UUID.randomUUID().toString(), at = now().truncatedTo(ChronoUnit.MILLIS), phase = Phase.Sending, timeZone = ZoneId.systemDefault().id,
             words = if (from?.open != null && from.title != null && matter == null) "About ${from.title}" + (if (said.isEmpty()) "" else ": $said") else said,
@@ -669,6 +685,19 @@ class ThreadModel(
         if (answer.hasBegun || asks.none { it.id == row && it.replyEntry == null }) return
         answer.hasBegun = true
         answersBegun++
+    }
+
+    /** His Done or Later on a ring: shown once Life holds it; false when it does not. */
+    suspend fun answerReminder(reminder: Reminder, word: ReminderAnswer.Word): Boolean {
+        val api = current() ?: return false
+        if (!api.answerReminder(ReminderAnswer(word, reminder))) return false
+        if (!holds(api)) return true
+        val state = if (word == ReminderAnswer.Word.DONE) Reminder.State.DONE else Reminder.State.LATER
+        history = history.copy(entries = history.entries.map {
+            if (it.reminder?.id == reminder.id && it.reminder.ring == reminder.ring) it.copy(reminder = it.reminder.copy(state = state)) else it
+        })
+        refresh()
+        return true
     }
 
     // What the phone says of itself

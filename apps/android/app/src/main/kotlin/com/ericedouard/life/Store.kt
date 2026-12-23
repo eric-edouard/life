@@ -44,12 +44,14 @@ import com.ericedouard.life.settings.SettingsStore
 import com.ericedouard.life.settings.SleepChoices
 import com.ericedouard.life.settings.SpendingModel
 import com.ericedouard.life.share.SharedInbox
+import com.ericedouard.life.thread.Reply
 import com.ericedouard.life.thread.SystemThreadNotices
 import com.ericedouard.life.thread.ToldStore
 import com.ericedouard.life.voice.OwnerVoiceAPI
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -60,8 +62,8 @@ import java.io.File
 class Store(context: Context) {
     private val prefs = context.getSharedPreferences("life", Context.MODE_PRIVATE)
 
-    private val notices = SystemThreadNotices(context)
     private val cardNotices = SystemCardNotices(context) { pairing.load() }
+    private val notices = SystemThreadNotices(context) { pairing.load()?.pairingId }
     private val computerNotice = SystemComputerNotice(context)
     val pairing = PairingStore(prefs, KeystoreSeal("pairing"), paired = { UploadWorker.start(context, now = true, hasPaired = true) }, left = ::left)
     val network = PhoneNetwork(context)
@@ -78,6 +80,8 @@ class Store(context: Context) {
     val shares = SharedInbox(File(context.filesDir, "shares"))
     val told = ToldStore(prefs, pairing, notices)
     val cardsTold = CardsTold(prefs, pairing, cardNotices)
+    /** Words he typed on a notification, until the app sends them (`App.replied`). */
+    val reply = MutableStateFlow<Reply?>(null)
     val settings = SettingsStore(prefs)
 
     /** Work that outlives a screen: a turned one never loses his change. */

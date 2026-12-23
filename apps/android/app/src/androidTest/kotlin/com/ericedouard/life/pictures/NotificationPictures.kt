@@ -32,9 +32,20 @@ class NotificationPictures : Pictures() {
         for (button in listOf("Send", "Later")) seeNo(button)
     }
 
-    private fun shade(name: String, shows: String, ref: String, level: String = "active", opens: Boolean = true, walk: Walk.() -> Unit) {
-        val asks = marked(ref, level)
-        val later = """{"ref":"$ref","kind":"agent question","changed":{"answer":"later","until":"2026-12-18T09:00:00Z"}}"""
+    /** A reminder he set, at its time: the same Done and Later as under it in the thread. */
+    @Test fun reminder() = shadeOf("notification-reminder", "A reminder he set, at its time, with Done, Later and Reply.", REMINDER, "") {
+        see("Vitamins")
+        see("Done")
+    }
+
+    @Test fun reminderInTheThread() = picture("thread-reminder", "Life", "A reminder in the thread: its words, then Done and Later.", Look.Light, Look.Dark,
+        life = { MadeUpLife(mapOf("read_life_conversation" to REMINDER)) },
+    ) { see("Later") }
+
+    private fun shade(name: String, shows: String, ref: String, level: String = "active", opens: Boolean = true, walk: Walk.() -> Unit) =
+        shadeOf(name, shows, marked(ref, level), """{"ref":"$ref","kind":"agent question","changed":{"answer":"later","until":"2026-12-18T09:00:00Z"}}""", opens, walk)
+
+    private fun shadeOf(name: String, shows: String, asks: String, later: String, opens: Boolean = true, walk: Walk.() -> Unit) {
         shell("pm grant com.ericedouard.life android.permission.POST_NOTIFICATIONS")
         at(name, "Notifications", shows, "", life = { MadeUpLife(mapOf("read_life_conversation" to asks, "answer_request_for_owner" to later)) }) {
             see("Settings")
@@ -42,7 +53,12 @@ class NotificationPictures : Pictures() {
             val pairingId = store.pairing.load()!!.pairingId
             // The first look is the baseline.
             store.cardsTold.notify(pairingId, ThreadPage(emptyList()))
-            store.cardsTold.notify(pairingId, LifeAPI.parseThread(asks))
+            store.told.notify(pairingId, ThreadPage(emptyList()))
+            LifeAPI.parseThread(asks).let {
+                store.cardsTold.notify(pairingId, it)
+                // Its answers would fill the shade.
+                store.told.notify(pairingId, ThreadPage(it.entries.filter { entry -> entry.reminder != null }))
+            }
             if (opens) openShade()
             walk()
         }
@@ -54,6 +70,14 @@ class NotificationPictures : Pictures() {
         val items = thread.getValue("items").jsonArray.map { it.jsonObject }
             .map { if (it["ref"] == JsonPrimitive(ref)) JsonObject(it + ("pushLevel" to JsonPrimitive(level))) else it }
         return JsonObject(thread + ("items" to JsonArray(items))).toString()
+    }
+
+    private companion object {
+        val REMINDER = MadeUpDay.thread(listOf(JsonObject(
+            MadeUpDay.turn(1, "09:40", "", "Vitamins\nWith food.") - "words" + ("reminder" to Json.parseToJsonElement(
+                """{"id":"rem_made_up","revision":1,"ring":1,"state":"waiting","title":"Vitamins"}""",
+            )),
+        )))
     }
 
     @After fun closeShade() = shell("cmd statusbar collapse")

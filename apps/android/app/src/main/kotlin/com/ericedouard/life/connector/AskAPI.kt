@@ -2,8 +2,11 @@ package com.ericedouard.life.connector
 
 import com.ericedouard.life.answers.WireInstant
 import com.ericedouard.life.answers.wireJson
+import java.util.UUID
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonObject
@@ -31,11 +34,32 @@ data class AskRequest(
     val phoneChanges: List<PhoneChange>? = null,
     val stop: Boolean? = null,
     val opened: Boolean? = null,
+    /** His Done or Later on one ring of a reminder, alone. */
+    val reminder: ReminderAnswer? = null,
 )
+
+/** His Done or Later on one ring, as the phone showed it: safe to send again, and a late one changes no newer ring. */
+@Serializable data class ReminderAnswer(val answer: Word, val id: String, val revision: Int, val ring: Int) {
+    @Serializable enum class Word { @SerialName("done") DONE, @SerialName("later") LATER }
+
+    constructor(answer: Word, to: Reminder) : this(answer, to.id, to.revision, to.ring)
+}
 
 /** Ask Life: each line it streams goes to `onLine`, on the connection's thread; the call ends on its answer. */
 suspend fun LifeAPI.askLife(request: AskRequest, answerKey: String? = null, onLine: (MainSessionLine) -> Unit = {}): String =
     call("ask_life", wireJson.encodeToJsonElement(request).jsonObject, answerKey) { MainSessionLine.parse(it)?.let(onLine) }
+
+/** Whether Life holds his Done or Later. A call cut off is made once more: the same answer to the same ring is one. */
+suspend fun LifeAPI.answerReminder(answer: ReminderAnswer): Boolean {
+    val key = UUID.randomUUID().toString()
+    suspend fun answered() = try {
+        val text = askLife(AskRequest(reminder = answer), key)
+        failingAsLifeError { (wireJson.parseToJsonElement(text).jsonObject["done"] as? JsonPrimitive)?.booleanOrNull == true }
+    } catch (e: LifeError) {
+        if (e.isLost) null else false
+    }
+    return answered() ?: answered() ?: false
+}
 
 /** A line the session streams before its answer, as far as this phone draws them. */
 sealed interface MainSessionLine {

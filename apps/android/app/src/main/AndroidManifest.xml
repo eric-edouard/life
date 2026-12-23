@@ -84,6 +84,10 @@
 
         <!-- The buttons of a card's notification. -->
         <receiver android:name=".cards.CardTapReceiver" android:exported="false" />
+        <!-- The buttons of a reminder's notification, and the words he types on one of the thread's: never another app's to call. -->
+        <receiver android:name=".thread.ReminderTapReceiver" android:exported="false" />
+        <activity android:name=".thread.ReplyActivity" android:exported="false" android:theme="@android:style/Theme.NoDisplay"
+            android:taskAffinity="" android:excludeFromRecents="true" android:noHistory="true" />
 
         <service android:name=".pendant.SyncService" android:exported="false"
             android:foregroundServiceType="connectedDevice" />

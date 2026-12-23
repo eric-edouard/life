@@ -266,6 +266,9 @@ more case of `App.openRef`.
   one that needs more than the tap opens the card, and a card that checks him, signs him in or unlocks his computer is never answered there. All but Later need the unlocked phone, checked
   again at the tap (`CardTaps`) and waited for up to 3 s (`isUnlockedSoon`: a tap on the lock screen comes before Android's lock is gone): an app with notification access presses a button without Android's own check. Android draws every button under a banner's one cut line, even with a layout of the
   app's own, so the notification that has them never alerts (`GROUP_ALERT_SUMMARY`): a second one without buttons does, for a few seconds, and only for the loudest new card of a read.
+- A reminder's ring (`WireEntry.reminder`) is one notification per reminder, its newest ring's, until he answers it or it no longer matters; Done and
+  Later there and in the thread (`ReminderAnswers`) are `LifeAPI.answerReminder`, which names the ring, so a late or repeated one changes no newer ring.
+  A reply typed on a notification goes through `ReplyActivity`, not exported, into the app's own `ThreadModel.ask`. Both ask again whether the phone is unlocked. Of what comes together only one rings, a reminder first.
 - The brand is Life's (`assets/brand/tokens.css`, `.claude/skills/life-ui-ux-design/SKILL.md`): colours copied in
   `ui/Brand.kt`, the system sans to read, IBM Plex Mono bundled to count (OFL, licence in `fonts/`), no borders but the
   draft's dashed outline.

@@ -53,6 +53,7 @@ import com.ericedouard.life.thread.EntryToShow
 import com.ericedouard.life.thread.FieldWords
 import com.ericedouard.life.thread.Jump
 import com.ericedouard.life.thread.NotificationsStep
+import com.ericedouard.life.thread.Reply
 import com.ericedouard.life.thread.ThreadEntry
 import com.ericedouard.life.thread.ThreadModel
 import com.ericedouard.life.thread.add
@@ -175,6 +176,14 @@ class App(application: Application) : AndroidViewModel(application) {
         wantsField = true
     }
 
+    /** Words he typed on a notification of the thread, once: sent as if typed there. Without its pairing they wait in the field, never lost. */
+    private fun replied(reply: Reply) {
+        setup.makeWay()
+        pages.closeAll(Tab.Life)
+        val isIts = store.pairing.load()?.pairingId == reply.pairingId
+        if (!isIts || thread.ask(reply.words, reply.context) == null) write(reply.words)
+    }
+
     /** The words of `field` are Life's or on disk as an ask: gone from it at once, there too, so no crash brings them back. */
     fun sent(field: TextFieldState) {
         field.clearText()
@@ -248,6 +257,7 @@ class App(application: Application) : AndroidViewModel(application) {
             }
         }
         viewModelScope.launch { store.pairing.status.collect { status -> waitingLink.due(status, pairing.isUnderWay)?.let(::openLink) } }
+        viewModelScope.launch { store.reply.collect { if (it != null && store.reply.compareAndSet(it, null)) replied(it) } }
         // A link nobody said yes to goes as its page closes. One he did goes on, and says how it ended.
         viewModelScope.launch {
             var wasOnPairing = false

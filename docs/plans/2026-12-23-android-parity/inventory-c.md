@@ -166,8 +166,9 @@ equivalents come from platform knowledge, not a docs check: confirm each API aga
 | C109 | Expanded view of the draft, mail, QR or payment | `apps/ios/NotificationContent` | same | partial: words | `BigTextStyle`: a draft or mail whole, a question with what he needs in hand. No picture or QR yet | |
 | C110 | A notification leaves once its card is answered anywhere | `NotificationRoute.swift` (`removed`) | `requestsForOwner.removed` | missing | Data message, cancel by id | S2 |
 | C111 | The result of an action replaces the notification quietly | `IncidentNotifier.swift` | | built | Same tag, quiet channel | |
-| C112 | "Life heard you", replaced by the answer or the reason it failed | `Wire/ThreadNotification.swift` | `read_life_conversation` by `pushId` | missing | One id per exchange | S2 |
-| C113 | Reply to, or stop, an ask from its notification | same | `ask_life`, stop | missing | `RemoteInput`, action | |
+| C112 | "Life heard you", replaced by the answer or the reason it failed | `Wire/ThreadNotification.swift` | `read_life_conversation` by `pushId` | partial: the answer or why | "Life heard you" waits for push: minutes late it says nothing. One id per exchange | S2 |
+| C113 | Reply to, or stop, an ask from its notification | same | `ask_life`, stop | partial: reply | `RemoteInput`; the app opens and sends the words. Stop comes with "Life heard you" | |
+| C113b | A reminder rings at its time, with Done, Later and Reply, there and in the thread (#4952) | `OwnerReminders`, `08669a0cc7` | `ask_life` (`reminder`) | built | `thread/ReminderAnswers.kt`. Minutes late until push | |
 | C114 | An appointment Life added: open it, or remove it | `Wire/Appointment.swift` (`CalendarNotification`) | `read_life_calendar_appointment`, `remove_or_restore_life_appointment` | missing | Actions, calendar intent | S2 |
 | C115 | An exact alert matched, opening that message | `NotificationRoute.swift` | `fetch` | missing | Deep link | S2 |
 | C116 | An update is ready for the computer | same | | missing | Deep link to Updates | S2 |
