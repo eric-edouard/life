@@ -159,7 +159,8 @@
                 // fake.connectionCount, so Replace forgets oldID, discovers fake.id with needsPairing=true (Not paired),
                 // and Try again retries the exact same fake.id with needsPairing=false (Paired).
                 return (fake, UUID())
-            case .omi, .omiOldFirmware, .omiOldFirmwareLowBattery, .omiOldFirmwareBatteryUnread, .omiUpdateAvailable:
+            case .omi, .omiNeverSetUp, .omiOldFirmware, .omiOldFirmwareLowBattery, .omiOldFirmwareBatteryUnread,
+                .omiUpdateAvailable:
                 break
             }
             return (fake, fake.id)
