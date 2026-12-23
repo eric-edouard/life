@@ -19,7 +19,7 @@ class LookTest {
         val (light, dark) = Brand(dark = false) to Brand(dark = true)
         val copies = mapOf(
             "bg" to Brand::page, "card" to Brand::card, "fg" to Brand::ink, "muted" to Brand::muted,
-            "flag" to Brand::flag, "ai" to Brand::ai, "ok" to Brand::ok,
+            "flag" to Brand::flag, "ai" to Brand::ai, "ok" to Brand::ok, "raised" to Brand::raised,
         )
         copies.forEach { (name, colour) ->
             assertEquals(name, token(name), listOf(light, dark).map { "%06x".format(colour(it).toArgb() and 0xFFFFFF) })
