@@ -1,9 +1,9 @@
 # The Live Activity shows what Life is doing [IMPLEMENTING]
 
 Created: 2026-12-22
-Updated: 2026-12-22
+Updated: 2026-12-23
 Branch: t3/expand-live-activity-status
-PRs: #4700
+PRs: #4700, #4782
 
 ## Goal
 
@@ -160,9 +160,9 @@ nothing stored changes shape except the `latest` JSON of asks under a day old, w
 ## Milestones
 
 - [x] Plan reviewed · L01
-- [ ] State, presentation and rules in Kit · L02
-- [ ] Phone host split from Hey Life, typed asks and sends · L03
-- [ ] Widget and shared rings, all states · L04
+- [x] State, presentation and rules in Kit · L02
+- [x] Phone host split from Hey Life, typed asks and sends · L03
+- [x] Widget and shared rings, all states · L04
 - [x] Relay and voice server: generic delivery, agents · L05
 - [x] Life's server: one hook, Face ID, agents phase · L06
 - [x] Docs, privacy lines, glossary · L07

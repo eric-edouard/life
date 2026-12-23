@@ -9,6 +9,8 @@ import WidgetKit
 struct LifeActivityWidget: Widget {
     private static let ring: CGFloat = 18
     private static let symbol: CGFloat = 16
+    /// Beyond the system's margins, which leave the lowest line's first letter under the expanded island's round corner.
+    private static let inset = Metrics.Spacing.m
 
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: LifeActivityAttributes.self) { context in
@@ -21,10 +23,13 @@ struct LifeActivityWidget: Widget {
             let shown = LifeActivityPresentation(context.state, isStale: context.isStale)
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    LifeActivityMark(shown, size: 28).padding(.leading, Metrics.Spacing.xs)
+                    LifeActivityMark(shown, size: 28).padding(.leading, Self.inset)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    LifeActivityWords(shown: shown).frame(maxWidth: .infinity, alignment: .leading)
+                    LifeActivityWords(shown: shown)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, Self.inset)
+                        .padding(.bottom, Metrics.Spacing.xs)
                 }
             } compactLeading: {
                 LifeActivityMark(shown, size: Self.ring, symbolSize: Self.symbol)
