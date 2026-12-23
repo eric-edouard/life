@@ -1,11 +1,12 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { eq } from "drizzle-orm";
 
+import type { OldTranscripts } from "./index";
 import { connect, migrateDb } from "./index";
 import { transcriptionJobs, transcripts } from "./schema";
 
@@ -162,8 +163,27 @@ test("plain-text transcripts of v0.10 and older are compressed once, after one s
 
     const db = connect(file);
     try {
-      migrateDb(db);
-      migrateDb(db);
+      // No room for the snapshot (a folder stands where it is copied): the server starts, and nothing is converted.
+      const taken = join(dir, "archive.before-zstd-transcripts.partial");
+      mkdirSync(join(taken, "x"), { recursive: true });
+      const steps: string[] = [];
+      const tell = (step: OldTranscripts) => {
+        steps.push(step.state);
+      };
+      migrateDb(db, tell);
+      expect(steps).toEqual(["started", "skipped"]);
+      expect(
+        db.$client
+          .query(
+            "select count(*) as n from transcripts where typeof(raw) = 'text'"
+          )
+          .get()
+      ).toEqual({ n: 75 });
+      rmSync(taken, { force: true, recursive: true });
+
+      migrateDb(db, tell);
+      migrateDb(db, tell);
+      expect(steps.slice(2)).toEqual(["started", "done"]);
       const rows = db.select().from(transcripts).all();
       expect(rows.map((row) => row.jobId).toSorted()).toEqual(ids);
       for (const row of rows) {

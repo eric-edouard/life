@@ -88,21 +88,37 @@ export const MIGRATIONS = join(import.meta.dir, "migrations");
 
 const CONVERT_BATCH = 50;
 
+// What became of the old transcripts at this start: how many, or why they wait.
+export type OldTranscripts =
+  | { count: number; state: "done" | "started" }
+  | { error: unknown; state: "skipped" };
+
 // v0.10 and older stored a transcript as plain JSON text, which `compressedJson` can't read. By storage type, so rows an
 // update already left behind are found too; one snapshot beside the archive first, then all of them or none.
-function compressPlainTranscripts({ $client }: ReturnType<typeof connect>) {
-  const plain = $client.query<
-    { parsed: string | Uint8Array; raw: string | Uint8Array; rowid: number },
-    [number]
-  >(
-    "select rowid, raw, parsed from transcripts where typeof(raw) = 'text' or typeof(parsed) = 'text' limit ?"
-  );
-  if (plain.all(1).length === 0) {
+function compressPlainTranscripts(
+  { $client }: ReturnType<typeof connect>,
+  tell: (step: OldTranscripts) => void
+) {
+  const isPlain = "(typeof(raw) = 'text' or typeof(parsed) = 'text')";
+  const count =
+    $client
+      .query<{ n: number }, []>(
+        `select count(*) as n from transcripts where ${isPlain}`
+      )
+      .get()?.n ?? 0;
+  if (count === 0) {
     return;
   }
+  tell({ count, state: "started" });
   if ($client.filename !== ":memory:") {
     backUpDb($client.filename, "archive.before-zstd-transcripts.");
   }
+  const read = $client.query<
+    { parsed: string | Uint8Array; raw: string | Uint8Array; rowid: number },
+    [number]
+  >(
+    `select rowid, raw, parsed from transcripts where rowid > ? and ${isPlain} order by rowid limit ${CONVERT_BATCH}`
+  );
   const update = $client.query(
     "update transcripts set raw = ?, parsed = ? where rowid = ?"
   );
@@ -110,18 +126,28 @@ function compressPlainTranscripts({ $client }: ReturnType<typeof connect>) {
     typeof value === "string" ? compressJsonText(value) : value;
   $client
     .transaction(() => {
-      let rows = plain.all(CONVERT_BATCH);
+      let rows = read.all(0);
       while (rows.length > 0) {
         for (const { parsed, raw, rowid } of rows) {
           update.run(compressed(raw), compressed(parsed), rowid);
         }
-        rows = plain.all(CONVERT_BATCH);
+        rows = read.all(rows.at(-1)?.rowid ?? 0);
       }
     })
     .immediate();
+  tell({ count, state: "done" });
 }
 
-export const migrateDb = (db: ReturnType<typeof connect>) => {
+// An old transcript that can't be compressed (no room for the snapshot) stops nothing: all wait as they were for the
+// next start, and `tell` hears why.
+export const migrateDb = (
+  db: ReturnType<typeof connect>,
+  tell: (step: OldTranscripts) => void = () => undefined
+) => {
   migrate(db, { migrationsFolder: MIGRATIONS });
-  compressPlainTranscripts(db);
+  try {
+    compressPlainTranscripts(db, tell);
+  } catch (error: unknown) {
+    tell({ error, state: "skipped" });
+  }
 };
