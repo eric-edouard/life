@@ -4,7 +4,7 @@ run-name: "Android · ${{ github.ref_name }}"
 # It reads the shared fixtures and the voice server's contract, so a change there runs it too.
 on:
   push:
-    branches: [ main ]
+    branches: [ main, t3/android-hosted ]
     paths:
       - apps/android/**
       - fixtures/wire/**
