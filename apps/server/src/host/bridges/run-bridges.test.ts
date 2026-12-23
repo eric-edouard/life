@@ -29,6 +29,7 @@ const ASKED = join(BRIDGES, "restart.asked");
 const RUNNING = join(BRIDGES, "restart.running");
 const LINE = join(BRIDGES, "line");
 const contained = () => "contained" as const;
+const NEVER_ENDS = Promise.withResolvers<number>().promise;
 const STOP = new Error("the test ends the runner");
 
 const LOCK = join(MACHINE_DIR, "bridge.lock");
@@ -53,20 +54,18 @@ afterEach(cleared);
 
 test("the homeserver and each added bridge run, one that ends comes back 10 s later, and the restart is answered", async () => {
   const ran: string[] = [];
+  const lines: unknown[] = [];
   const waited: number[] = [];
   const end = await runBridges("stamp-1", {
     contain: contained,
     run: ({ cmd, cwd, name }) => {
       ran.push(name);
       if (name === "line") {
-        expect({ cmd, cwd }).toEqual({
-          cmd: [bridgeProgram("line"), "-c", "config.yaml"],
-          cwd: LINE,
-        });
+        lines.push({ cmd, cwd });
         // One that can't even start counts as ended.
         return Promise.reject(new Error("no such program"));
       }
-      return new Promise(() => undefined);
+      return NEVER_ENDS;
     },
     wait: (ms) => {
       waited.push(ms);
@@ -75,6 +74,10 @@ test("the homeserver and each added bridge run, one that ends comes back 10 s la
   }).catch((error: unknown) => error);
   expect(end).toBe(STOP);
   expect(ran.toSorted()).toEqual(["line", "line", "line", "synapse"]);
+  expect(lines[0]).toEqual({
+    cmd: [bridgeProgram("line"), "-c", "config.yaml"],
+    cwd: LINE,
+  });
   expect(waited).toEqual([10_000, 10_000, 10_000]);
   expect(readFileSync(RUNNING, "utf-8")).toBe("stamp-1");
 });
@@ -132,9 +135,7 @@ test.skipIf(WINDOWS)(
         // The homeserver's missing program ends at once too.
         wait: () => {
           ends += 1;
-          return ends === 2
-            ? Promise.reject(STOP)
-            : new Promise(() => undefined);
+          return ends === 2 ? Promise.reject(STOP) : NEVER_ENDS;
         },
       }).catch(() => undefined);
     } finally {
