@@ -22,6 +22,7 @@ val SettingsPath.isBuilt: Boolean
 internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.Area(SettingsArea.Computer) -> ComputerArea(app)
     SettingsPath.Area(SettingsArea.Interruptions) -> InterruptionsArea(app)
+    SettingsPath.Area(SettingsArea.Automation) -> AutomationArea(app)
     is SettingsPath.Area -> SettingsFrame(app, path.area.title, ask = SettingsAsk.of(path.area)) { AreaRows(app, it, path.area) }
     is SettingsPath.More -> SettingsFrame(app, "${path.area.title}, more", ask = SettingsAsk.of(path.area)) { MoreRows(app, it, path.area) }
     is SettingsPath.Defaults -> SettingsFrame(app, "Defaults", path.area.title, SettingsAsk.of(path.area)) { view ->
@@ -116,7 +117,8 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
             lines(except = SettingsMap.sleep + SettingsMap.connection)
         }
         SettingsArea.Interruptions -> lines(except = listOf(SettingsMap.INTERRUPTION_LEVEL))
-        SettingsArea.Automation -> view.automation?.title?.let { Said("Now: $it", isLarge = true) }
+        // Its choice, drawn by `AutomationArea`.
+        SettingsArea.Automation -> {}
         SettingsArea.Privacy -> PrivacyPage.entries.forEach {
             val line = when (it) {
                 PrivacyPage.Sources -> sourcesLine(view, model)
