@@ -763,8 +763,13 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   and requested files. The offline check uses a bundled sample. Inference uses local files.
   Skip the speech step to avoid these downloads. Cloud transcription requires its own selection. A Mac under 16 GB
   fetches the same software and the speaker model from the same hosts once cloud transcription is chosen.
-  ONNX Runtime's usage reports to Microsoft are off (`load_onnxruntime`, `apps/voice-identity/app.py`). On Windows it may
-  write a start event about itself to Windows' own log first; Windows' diagnostic data setting decides whether that leaves.
+- ONNX Runtime reports its use to Microsoft (`events.data.microsoft.com`) unless told not to. Life turns that off in the
+  three places that load a build able to: the speech service on Windows and Linux (`apps/voice-identity/app.py`; on macOS
+  it doesn't use it), the "Hey Life" trainer on macOS and Windows (`apps/voice-server/scripts/retrain-wake-model.py`), and
+  the embedded T3 server on macOS and Windows (`t3-server.ts`). `ORT_DISABLE_TELEMETRY=1`, set before it loads, stops the
+  builds that send the reports themselves. The speech service's and the trainer's Windows build hands them to Windows
+  instead: `disable_telemetry_events()` stops those, but one start event may reach Windows' own log first, and Windows'
+  diagnostic data setting decides whether that leaves.
 - Downloads, which carry nothing of his but the Mac's IP address: the local semantic search model (EmbeddingGemma-300M,
   ~318 MB, `EMBEDDER_FILE`, `host/processes/embedder-model.ts`) downloaded on demand on macOS as soon as setup is
   complete and a phone is paired (`isSetUp() && hasPairedPhone()`) from Hugging Face

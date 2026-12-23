@@ -13,7 +13,9 @@ import tempfile
 import unittest
 import wave
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
+from unittest.mock import patch
 
 SCRIPT_PATH = Path(__file__).resolve().with_name("retrain-wake-model.py")
 
@@ -521,6 +523,21 @@ class OfflineTrainerPrerequisitesTests(unittest.TestCase):
             self.assertTrue(cdir.is_dir())
         finally:
             MOD.close_offline_inputs({"packed_phrase_set": packed})
+
+    def test_onnxruntime_is_first_loaded_with_its_usage_reports_off(self) -> None:
+        quieted = []
+        runtime = SimpleNamespace(
+            disable_telemetry_events=lambda: quieted.append(os.environ["ORT_DISABLE_TELEMETRY"])
+        )
+        # None: an import of it fails, so only ONNX Runtime loads here.
+        others = dict.fromkeys(("numpy", "torch", "livekit", "livekit.wakeword", "livekit.wakeword_train"))
+        with (
+            patch.dict(sys.modules, {**others, "onnxruntime": runtime}),
+            patch.object(MOD, "load_offline_inputs", return_value=({}, [])),
+        ):
+            missing = MOD.check_prerequisites(self.root, self.root / "none.onnx", cache_dir=self.root)
+        self.assertEqual(quieted, ["1"])
+        self.assertNotIn("python:onnxruntime", missing)
 
     def test_cli_synthetic_handoff_reports_unavailable_on_unprovisioned_home(self) -> None:
         state_dir = self.root / "handoff-state"
