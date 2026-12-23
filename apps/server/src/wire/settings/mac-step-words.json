@@ -30,7 +30,7 @@
     },
     "unlock": {
       "label": "Remove Unlock from iPhone",
-      "caption": "Your Mac's password once, to take Unlock off its lock screen"
+      "caption": "Unlock is still on your computer. This removes it, and asks for your computer's password once."
     },
     "pair": {
       "label": "Pair an app",

@@ -101,7 +101,7 @@ struct UnlockSheetLook<Switch: View>: View {
                     .frame(maxWidth: .infinity)
                     .accessibilityIdentifier(AID.unlockSetUp)
             }
-            if state.offersSetUpAgain || state == .paused(isOn: true) { onSwitch }
+            if state.offersSetUpAgain || isPausedOn { onSwitch }
             if state.offersSetUpAgain {
                 Button("Set up again") { setUp(true) }
                     .buttonStyle(.pill(.quiet, isBusy: isBusy))
@@ -111,6 +111,9 @@ struct UnlockSheetLook<Switch: View>: View {
         }
         .motion(Motion.standard, value: state)
     }
+
+    /// Paused with his switch still on: he can turn it off.
+    private var isPausedOn: Bool { if case .paused(isOn: true, _) = state { true } else { false } }
 
     /// The code to compare, once the computer's prompt shows it.
     private var code: String? {
@@ -144,6 +147,8 @@ struct UnlockSheetLook<Switch: View>: View {
         case .broken: "Part of it is missing on your computer. Repairing it asks for its password once."
         case .ready:
             "Face ID on this iPhone opens your computer when it is awake and locked. If Face ID changed on this iPhone, set it up again."
+        case .paused(_, isOnComputer: true):
+            "Life is making it safer. It is still on your computer: remove it in Settings, Computer, Computer setup."
         case .paused: "Life is making it safer."
         case .unknown: "Life couldn’t read this from your computer."
         case .atComputerOnly, .noFaceID, .approveOnComputer: state.word.map { "\($0)." }
@@ -180,7 +185,7 @@ struct UnlockSetupRow: View {
         static let states: [(name: String, state: UnlockState)] = [
             ("Off", .off), ("On, no key sent", .sendKey), ("Another key", .otherKey),
             ("Waiting at the computer", .approveOnComputer(code: "4821-77")), ("Broken", .broken(code: nil)),
-            ("Ready", .ready), ("Paused", .paused(isOn: true)), ("No Face ID", .noFaceID),
+            ("Ready", .ready), ("Paused", .paused(isOn: true, isOnComputer: true)), ("No Face ID", .noFaceID),
             ("Windows", .atComputerOnly), ("Unknown", .unknown),
         ]
 

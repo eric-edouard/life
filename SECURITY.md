@@ -935,7 +935,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   answer through the same guard; the line only names the card to the turn's own live stream (code, no model), and
   his phone starts the check only while its entry is on screen and the app active, and answers only that card.
 - Asks to unlock his computer (`ask_owner_to_unlock_host`, `host/owner-requests/unlock-host-ask.ts`; his "go ahead,
-  build it" and "remote unlock, yes" of 21 Dec 2026): an agent, the main session or a connected app may ask, on the
+  build it" and "remote unlock, yes" of 21 Dec 2026): paused with Unlock from iPhone, so every new ask is refused as
+  `unavailable`. What it is otherwise: an agent, the main session or a connected app may ask, on the
   same doors and turn rules as `request_owner_face_id` (never a stranger-started read-only turn); only his Face ID tap
   on his phone unlocks. It is an ask, never an act: one fixed card whose Unlock option carries `verifiesOwner` and the
   internal `unlocksHost` mark (refused on `submit_request_for_owner`), never confirmed inline in Ask Life (no hold, no

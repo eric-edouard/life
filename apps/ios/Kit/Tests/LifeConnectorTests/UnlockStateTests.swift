@@ -58,8 +58,8 @@ private let whole = #""hasRule":true,"isInstalled":true,"isLocked":true"#
         (.noFaceID, []),
         (.atComputerOnly, []),
         (.unknown, []),
-        (.paused(isOn: true), []),
-        (.paused(isOn: false), []),
+        (.paused(isOn: true, isOnComputer: true), []),
+        (.paused(isOn: false, isOnComputer: false), []),
     ]
     for (state, steps) in cases {
         #expect(state.steps == steps)
@@ -77,13 +77,13 @@ private let whole = #""hasRule":true,"isInstalled":true,"isLocked":true"#
     let works = UnlockState.of(
         try read(true, whole + #","trustedCode":"4821-77""#), myCodes: [mine], hasFaceID: true)
     #expect(works == .ready)
-    let paused = works.paused(isOn: true)
+    let paused = works.paused(isOn: true, isOnComputer: true)
     #expect(paused.tap(isLocked: true) == .openSheet)
     #expect(paused.note(isLocked: true) == "Paused")
     #expect(paused.steps.isEmpty && !paused.offersSetUpAgain)
     // A Windows computer was never unlocked from here, and what isn't read isn't known to be paused.
-    #expect(UnlockState.atComputerOnly.paused(isOn: false) == .atComputerOnly)
-    #expect(UnlockState.unknown.paused(isOn: false) == .unknown)
+    #expect(UnlockState.atComputerOnly.paused(isOn: false, isOnComputer: false) == .atComputerOnly)
+    #expect(UnlockState.unknown.paused(isOn: false, isOnComputer: false) == .unknown)
 }
 
 @Test func aSwitchOnWithNoKeySentIsSetUpInPlaceNeverUnderMore() throws {

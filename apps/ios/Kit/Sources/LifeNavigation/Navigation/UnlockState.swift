@@ -20,8 +20,9 @@ public enum UnlockState: Hashable, Sendable {
     /// The computer trusts a key that isn't this iPhone's.
     case otherKey
     case ready
-    /// Life unlocks no computer for now; `isOn`: his switch, which he can still turn off.
-    case paused(isOn: Bool)
+    /// Life unlocks no computer for now; `isOn`: his switch, which he can still turn off. `isOnComputer`: some of
+    /// it is still there, for Computer setup to remove.
+    case paused(isOn: Bool, isOnComputer: Bool)
 
     /// Where it stands, from what Life read and the codes of the keys this iPhone keeps (pure).
     public static func of(_ view: SettingsView?, myCodes: [String], hasFaceID: Bool) -> UnlockState {
@@ -40,10 +41,10 @@ public enum UnlockState: Hashable, Sendable {
     }
 
     /// Where it stands while Unlock is paused: only what was never unlocked from here, or isn't known, keeps its words.
-    public func paused(isOn: Bool) -> UnlockState {
+    public func paused(isOn: Bool, isOnComputer: Bool) -> UnlockState {
         switch self {
         case .unknown, .atComputerOnly: self
-        default: .paused(isOn: isOn)
+        default: .paused(isOn: isOn, isOnComputer: isOnComputer)
         }
     }
 

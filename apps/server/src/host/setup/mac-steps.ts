@@ -37,7 +37,11 @@ import { readBackupTarget } from "../platform/backup-target";
 import { effectiveVoiceTranscriberOf } from "../platform/computer";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import { readAccessNow } from "../platform/mac-access";
-import { readUnlock, UNLOCK_PAUSED } from "../platform/unlock-mac";
+import {
+  hasUnlockToRemove,
+  readUnlock,
+  UNLOCK_PAUSED,
+} from "../platform/unlock-mac";
 
 // The Mac steps on this computer (`wire/settings/mac-step-catalog.ts`): each one's status, read live, and `openMacSetupStep`, the one way
 // his phone, Ask Life and the terminal open one: setup's page in Life.app (its `life-setup://<page>` link) or Windows'
@@ -219,7 +223,7 @@ export async function readMacStepStatuses(
           : "done";
       }
       case "unlock": {
-        // Paused: only what is still in the lock screen is offered, for its removal, whatever the switch says.
+        // Paused: only what is still on this Mac is offered, for its removal, whatever the switch says.
         return "needed";
       }
       case "reach": {
@@ -240,7 +244,7 @@ export async function readMacStepStatuses(
     steps
       .filter((step) => {
         if (step.id === "unlock") {
-          return unlock?.hasRule === true;
+          return unlock !== undefined && hasUnlockToRemove(unlock.hasRule);
         }
         if (step.page !== "messaging") {
           return true;

@@ -238,6 +238,15 @@ export async function readUnlock() {
   };
 }
 
+/**
+ * Whether anything of ours is on this Mac to take off: our rule, or a file an install, a repair or a removal that
+ * stopped halfway left without it.
+ */
+export const hasUnlockToRemove = (
+  hasRule: boolean,
+  files: readonly string[] = [UNLOCK_HELPER, RULE_FILE, BUNDLE, TRUSTED_KEY]
+) => hasRule || files.some((file) => existsSync(file));
+
 /** Where Life.app keeps the helper and plug-in it installs (beside its permissions helper); none outside the app. */
 const appHelpers = () => {
   const helper = permissionsHelperPath();
