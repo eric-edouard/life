@@ -3,6 +3,10 @@ import LifeUI
 import SwiftUI
 import UIKit
 
+/// A message's reactions (§10.4), as capsules on its bubble's foot (mirrored on his side): the emoji and how many, on
+/// the received bubble's fill, his own on the quiet `tint` with `fg` ink. A bubble takes them with `reactions(_:isOnMine:)`,
+/// on its bottom edge as the networks draw them. A tap lists who reacted, read-only; his own on its way shows at half
+/// strength until it went (the long press's `ReactionBar` adds and takes back).
 struct ReactionPills: View {
     struct Reaction: Identifiable, Equatable {
         let emoji: String

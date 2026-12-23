@@ -1,4 +1,4 @@
-# The Mac never waits for an iPhone build, and its swaps can pause alone [IMPLEMENTING]
+# The Mac never waits for an iPhone build, and its swaps can pause alone [DONE]
 
 Created: 2026-12-22
 Branch: t3/release-lanes
@@ -47,7 +47,7 @@ from his phone on a public release (#4669), then follow main again.
   already under way, then prints the commit the Mac runs: only a public release containing it may be installed, since an
   older app can't read newer data. A build stopped by the hold is a wait: no
   failure, mail or repair. `resume mac` forgets the last failure once and leaves a mark that makes the Mac due at an
-  unchanged head, without the 10 min rest, but never within 15 min of a swap. The first attempt drops the mark: after
+  unchanged head, without the 10 min rest, but while main is still moving, never within 15 min of a swap. The first attempt drops the mark: after
   a failure the Mac follows the usual rules, at its next change on main.
 - **D7 `install <mail-to>`** adds the phone agent, leaves an unchanged loaded agent alone, and refuses to replace a
   changed one while its lane is running.
@@ -75,5 +75,5 @@ Live after landing: `install`, then a Mac swap in the log during a phone build.
 
 ## Milestones
 
-- [ ] Lanes, request, hold · R1
-- [ ] Landed, agents reinstalled, seen live · R2
+- [x] Lanes, request, hold · R1 (#4714)
+- [x] Landed, agents reinstalled, seen live · R2 (23 Dec 00:57: the Mac swapped to 3432925db during an iPhone build)

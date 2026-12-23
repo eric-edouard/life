@@ -1,7 +1,11 @@
 import { describe, expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
 
-import type { Delivered } from "../../memory/owner-requests/submitted-request-events";
+import type {
+  Delivered,
+  SubmittedRequestForOwner,
+} from "../../memory/owner-requests/submitted-request-events";
+import { OWNER_REQUESTS_VERSION } from "../../memory/owner-requests/submitted-request-events";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { OWNER_CHANGES, recordOwnerChange } from "../health/owner-changes";
 import type { AtLevel, AtLevels } from "./yesterday-at-levels";
@@ -225,7 +229,20 @@ describe("yesterday's notifications", () => {
       if (!row) {
         throw new Error("no row");
       }
-      const asked = { ...card, at: askedAt, push: "now" } as never;
+      const asked: SubmittedRequestForOwner = {
+        ...card,
+        asker: "agent_service",
+        at: askedAt,
+        context: "The boat",
+        kind: "asked",
+        links: [],
+        onSilence: "wait",
+        options: [{ id: "early", label: "Early" }],
+        push: "now",
+        question: "When?",
+        schemaVersion: OWNER_REQUESTS_VERSION,
+        state: "open",
+      };
       return withLevels([{ card: asked, own, row }], DAY)[0]?.atLevels;
     };
     const before = "2026-12-21T07:00:00.000Z";

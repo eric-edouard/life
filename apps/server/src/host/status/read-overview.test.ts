@@ -1,10 +1,11 @@
 import { expect, spyOn, test } from "bun:test";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { forgetCached } from "../../core/cached";
 import * as logs from "../../core/log";
 import { LIFE_STATE_DIR } from "../../core/paths";
-import { OUT } from "../../memory/store/memory-paths";
+import { INDEX, OUT } from "../../memory/store/memory-paths";
 import { SOURCES } from "../../memory/units/sources";
 import { archiveDb } from "../../sources/archive/archived";
 import { Overview } from "../../wire/overview";
@@ -36,6 +37,7 @@ const well: OverviewReads = {
   credits: () => Promise.resolve(undefined),
   google: () => Promise.resolve({ accounts: [], short: [] }),
   holdings: () => Promise.resolve({ held: new Map(), uncounted: [] }),
+  imports: () => new Map(),
   integrations: () =>
     Promise.resolve([
       {
@@ -232,6 +234,30 @@ test("one archive that can't be counted is named; an empty count is asked again 
     counted.mockRestore();
     logged.mockRestore();
     rmSync(file, { force: true });
+  }
+});
+
+test("a memory index that can't be read leaves its own sources uncounted; one never built holds nothing", async () => {
+  const logged = spyOn(logs, "log").mockReturnValue();
+  const inMemory = SOURCES.find(
+    (s) =>
+      s.store === undefined && s.integration !== undefined && s.kind !== "voice"
+  )?.name;
+  if (inMemory === undefined) {
+    throw new Error("no source kept in memory alone");
+  }
+  expect(existsSync(INDEX)).toBe(false);
+  forgetCached("holding:memory");
+  try {
+    expect((await OVERVIEW_READS.holdings()).uncounted).not.toContain(inMemory);
+    mkdirSync(dirname(INDEX), { recursive: true });
+    writeFileSync(INDEX, "not a database");
+    forgetCached("holding:memory");
+    expect((await OVERVIEW_READS.holdings()).uncounted).toContain(inMemory);
+  } finally {
+    logged.mockRestore();
+    rmSync(INDEX, { force: true });
+    forgetCached("holding:memory");
   }
 });
 

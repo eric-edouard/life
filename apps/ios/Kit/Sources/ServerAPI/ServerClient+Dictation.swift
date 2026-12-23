@@ -36,13 +36,24 @@ extension ServerClient {
             .text
     }
 
+    /// A "Hey Life" ask's live words, and each of them with its seconds from the start of the audio sent.
+    public struct HeyLifeWords: Decodable, Equatable, Sendable {
+        public struct Word: Decodable, Equatable, Sendable {
+            public var text: String
+            public var start: Double
+            public var end: Double
+        }
+
+        public var text: String
+        public var words: [Word]
+    }
+
     /// A "Hey Life" ask's live words: the pendant's Ogg Opus from `from` to `to`, previewed by the paired computer's
     /// local Parakeet. `isContinuation` skips re-requiring a second greeting when previewing uncovered follow-up speech.
     /// A 503 (`held`: the phone played a recording then; `transcription_off`) brings no words.
     public func heyLifeWords(
         _ ogg: Data, from: Date, to: Date, isContinuation: Bool = false
-    ) async throws -> String {
-        struct Words: Decodable { var text: String }
+    ) async throws -> HeyLifeWords {
         var request = try request("dictation/hey-life", method: "POST")
         var items = [
             URLQueryItem(name: "from", value: from.formatted(.wire)),
@@ -54,7 +65,7 @@ extension ServerClient {
         request.url?.append(queryItems: items)
         request.setValue("audio/ogg", forHTTPHeaderField: "Content-Type")
         request.timeoutInterval = 30
-        return try decode(Words.self, try await send(request, body: ogg)).text
+        return try decode(HeyLifeWords.self, try await send(request, body: ogg))
     }
 
     /// A "Hey Life" ask's words verified as his: `text` only when the wake phrase opens them and every turn is his

@@ -5,12 +5,13 @@ import { errorOf } from "../../core/log-line";
 import { readPreferences } from "../../core/settings";
 import type { MatterNow } from "../../records/matter-event";
 import { sourcesOfMatter } from "../../records/matter-event";
-import { deletionsNow } from "../corrections/corrections";
+import { deletionsNow, refuseIfDeletedSince } from "../corrections/corrections";
 import {
   instructionsNow,
   matterOverridesNow,
   policyHashOf,
 } from "../matters/instructions";
+import type { MatterBatchItem } from "../matters/matter-candidates";
 import type { AskPreferences, GateMatter } from "../matters/matter-delivery";
 import { askLookOf, readGateMatters } from "../matters/matter-delivery";
 import {
@@ -175,6 +176,8 @@ export interface SweepResult {
   applied: MatterNow[];
   checked: number;
   failed: string[];
+  /** Due, but not looked at to its end: not started, failed, or changed meanwhile so its write was refused. */
+  missed: string[];
 }
 
 interface SweepRunnerContext {
@@ -198,7 +201,7 @@ async function lookAtOneMatter(
   m: GateMatter,
   lookedAt: GateMatter,
   ctx: SweepRunnerContext,
-  opts: { ask?: ObserverAsk; engine?: Engine }
+  opts: Pick<Parameters<typeof sweepMatters>[0], "ask" | "engine" | "shownOf">
 ) {
   // Every matter a look writes to, as the look read it (its lookups too): a change since drops its events.
   const expectedOf = (
@@ -210,9 +213,14 @@ async function lookAtOneMatter(
         return read ? [[x.matterId, read.revision] as const] : [];
       })
     );
+  const startedAt = clock();
   try {
     const res = await observeMatter(
-      { items: [], lookup: [...ctx.pool.values()], matters: [lookedAt] },
+      {
+        items: opts.shownOf?.(m.id) ?? [],
+        lookup: [...ctx.pool.values()],
+        matters: [lookedAt],
+      },
       {
         ask: opts.ask,
         engine: opts.engine,
@@ -220,10 +228,17 @@ async function lookAtOneMatter(
         readers: ctx.readers,
       }
     );
-    ctx.inspected.add(m.id);
-    if (res.events.length > 0) {
+    // Words deleted meanwhile may be in this answer: it is not written.
+    refuseIfDeletedSince(startedAt);
+    if (!res.rejected.some((r) => r.kind === "parse")) {
+      ctx.inspected.add(m.id);
+    }
+    const events = opts.shownOf
+      ? res.events.filter((e) => ctx.pool.has(e.matterId))
+      : res.events;
+    if (events.length > 0) {
       if (ctx.persist) {
-        ctx.commitDrafts(res.events, res.readInRun, expectedOf(res.events));
+        ctx.commitDrafts(events, res.readInRun, expectedOf(events));
       } else {
         ctx.applied.push(...res.applied);
       }
@@ -268,6 +283,8 @@ export async function sweepMatters(opts: {
   persist?: boolean;
   readers?: ObserverReaders;
   refOf?: (ref: string) => string;
+  /** Life's own accounts to look at a matter with: it may change then, and nothing new is opened. */
+  shownOf?: (id: string) => readonly MatterBatchItem[];
 }): Promise<SweepResult> {
   const now = opts.now ?? clock();
   const file = opts.file ?? MATTER_LOG;
@@ -289,6 +306,7 @@ export async function sweepMatters(opts: {
   const applied: MatterNow[] = [];
   const failed: string[] = [];
   const inspected = new Set<string>();
+  const refused = new Set<string>();
   const pool = new Map(rawMatters.map((x) => [x.id, x]));
 
   const commitDrafts: SweepRunnerContext["commitDrafts"] = (
@@ -311,6 +329,9 @@ export async function sweepMatters(opts: {
       pool.set(id, { ...resolved, delivered: pool.get(id)?.delivered });
     }
     for (const r of res.refused) {
+      if (r.reason === "stale" || r.reason === "busy") {
+        refused.add(r.draft.matterId);
+      }
       if (r.reason !== "stale") {
         continue;
       }
@@ -364,7 +385,8 @@ export async function sweepMatters(opts: {
     if (!(await opts.mayStart())) {
       break;
     }
-    const lookedAt = opts.only ? { ...m, nextLook: now.toISOString() } : m;
+    const lookedAt =
+      opts.only && !opts.shownOf ? { ...m, nextLook: now.toISOString() } : m;
     await lookAtOneMatter(m, lookedAt, ctx, opts);
   }
 
@@ -380,5 +402,14 @@ export async function sweepMatters(opts: {
     failed: failed.length,
     lookedAt: inspected.size,
   });
-  return { applied, checked: due.length, failed };
+  return {
+    applied,
+    checked: due.length,
+    failed,
+    missed: due
+      .map((m) => m.id)
+      .filter(
+        (id) => !inspected.has(id) || refused.has(id) || failed.includes(id)
+      ),
+  };
 }

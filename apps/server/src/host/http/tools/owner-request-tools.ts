@@ -70,7 +70,7 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
       .literal(true)
       .optional()
       .describe(
-        "Main session only, on his explicit ask in this turn to send this message (`said` quoting his ask): sends at once unless code holds it (Always ask before sending there, an unclear recipient, a mail with `cc`; then the card waits for his Send with `why`). A draft this turn already asked is that same card, sent now. Use when he expects it to go."
+        "Main session only, on his explicit ask in this turn to send this message (`said` quoting his ask): sends at once unless code holds it (Always ask before sending there, an unclear recipient, a mail with `cc`, a Hey Life request he turned away from; then the card waits for his Send with `why`). A draft this turn already asked is that same card, sent now. Use when he expects it to go."
       ),
     typed: TypedPart.optional(),
   }),
