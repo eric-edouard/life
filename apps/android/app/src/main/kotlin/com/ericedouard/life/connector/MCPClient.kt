@@ -25,6 +25,7 @@ import kotlinx.serialization.json.putJsonObject
 import okhttp3.Call
 import okhttp3.EventListener
 import okhttp3.Headers
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -148,11 +149,17 @@ class MCPClient(
     }
 
     /** One plain request to Life at `path`: a read or, with `body`, his answer. Sent once: neither a redirect nor a refused
-     * token repeats it, and a refusal ends nothing, as the next call finds out why. `seconds`: how long it may take. */
-    suspend fun exchange(pairingId: String, path: String, body: String? = null, seconds: Long = READ_TIMEOUT_SECONDS): Reply = withContext(Dispatchers.IO) {
+     * token repeats it, and a refusal ends nothing, as the next call finds out why. `seconds`: how long it may take.
+     * `isSecret`: it leaves this phone over the Mac link alone, encrypted to his computer. */
+    suspend fun exchange(
+        pairingId: String, path: String, body: String? = null, seconds: Long = READ_TIMEOUT_SECONDS, isSecret: Boolean = false,
+    ): Reply = withContext(Dispatchers.IO) {
         failingAsLifeError {
             val pairing = store.load()?.takeIf { it.pairingId == pairingId }?.endpoint ?: throw LifeError.NotPaired
-            val request = Request.Builder().url("${pairing.origin}$path").header("authorization", "Bearer ${bearer(pairingId, rejected = null)}")
+            val url = "${pairing.origin}$path".toHttpUrl()
+            // What goes to this phone itself leaves it for nowhere.
+            if (isSecret && pairing.macLink == null && url.host != "127.0.0.1") throw LifeError.Failed(NOT_ENCRYPTED, hasGone = false)
+            val request = Request.Builder().url(url).header("authorization", "Bearer ${bearer(pairingId, rejected = null)}")
                 .apply { body?.let { post(it.toRequestBody("application/json".toMediaType())) } }.build()
             val client = http(pairing.macLink).newBuilder().callTimeout(seconds, TimeUnit.SECONDS).readTimeout(seconds, TimeUnit.SECONDS).build()
             val send = {
@@ -274,6 +281,7 @@ class MCPClient(
         private const val MOST_WORDS = 400L
         const val ACTION_IDLE_TIMEOUT_MILLIS = 15_000L
         /** His computer answered, but gave no new token. Never that nothing was sent: an earlier try may have gone. */
+        const val NOT_ENCRYPTED = "Passwords leave this phone only over Life’s encrypted link. Pair it again by scanning the code on your computer."
         const val NOT_SIGNED_IN = "Life could not sign this phone in just now."
         private const val MAX_PLAIN_BYTES = 32_768L
         private const val MARGIN_MILLIS = 60_000L
