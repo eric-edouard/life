@@ -117,10 +117,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         try await VersionedReadResponse.decoded(#"{"running":[],"finished":[]}"#, parse: AgentWorkNow.parsed)
     }
     func changeRegisteredAgent(_: AgentSettingChange) -> String { "{}" }
-    func previewDeletion(of _: String, said _: String) throws -> DeletionPreview {
-        try JSONDecoder().decode(DeletionPreview.self, from: Data(#"{"confirm":"c","copies":[]}"#.utf8))
-    }
-    func delete(_: String, said _: String, as _: DeletionPreview) -> String { "{}" }
+    func deleteInstruction(_: String, said _: String) -> String { "{}" }
     var matterOrigins: [URL?] = []
     func readMatter(_: String, for target: PairingTarget) throws -> String {
         matterOrigins.append(target.origin)

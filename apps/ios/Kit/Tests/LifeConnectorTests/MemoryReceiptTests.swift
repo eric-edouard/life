@@ -48,7 +48,7 @@ import Testing
     let old = try JSONDecoder().decode(
         MemoryReceipt.self, from: Data(#"{"words":["No ice"],"changes":["Updated your instructions"]}"#.utf8))
     #expect(old.rows.map(\.title) == ["Updated your instructions", "No ice"])
-    #expect(old.rows.map(\.destination) == [nil, .savedWords("No ice", ref: nil)])
+    #expect(old.rows.map(\.destination) == [nil, .savedWords("No ice")])
     #expect(try JSONDecoder().decode(MemoryReceipt.self, from: JSONEncoder().encode(old)) == old)
     let older = try JSONDecoder().decode(MemoryReceipt.self, from: Data(#"{"words":["No ice"]}"#.utf8))
     #expect(older.rows.map(\.detail) == ["Saved to memory"])
@@ -62,7 +62,7 @@ import Testing
         MemoryReceipt(acts: [
             .done(
                 matter: nil, savedWords: "No parcels at night", what: "Instruction ended", ref: "ins_000000000001"),
-            .done(matter: nil, savedWords: "Window seat", what: "Saved to memory", ref: "msg:told-life|told-life:x"),
+            .done(matter: nil, savedWords: "Window seat", what: "Saved to memory"),
             .done(matter: "matter_000000000001", what: #"Opened matter "Trip""#, ref: "matter_000000000001"),
             .done(matter: nil, what: #"Added to-do "Milk""#),
         ]))
@@ -73,7 +73,7 @@ import Testing
     #expect(receipt.rows.map(\.detail) == ["Instruction ended", "Saved to memory", nil, nil])
     #expect(
         receipt.rows.map(\.destination) == [
-            .instruction("ins_000000000001"), .savedWords("Window seat", ref: "msg:told-life|told-life:x"),
+            .instruction("ins_000000000001"), .savedWords("Window seat"),
             .record("matter_000000000001"), nil,
         ])
 }
@@ -91,19 +91,6 @@ import Testing
     let view = try InstructionsView.parsed(json)
     #expect(["a", "b", "c"].map { view.inForce(for: $0)?.id } == ["c", "c", "c"])
     #expect(["ended", "deleted"].allSatisfy { view.inForce(for: $0) == nil })
-}
-
-/// Before he confirms Remove, Life says what else holds the words and goes with them.
-@Test func removingSavedWordsSaysWhatGoesWithThem() throws {
-    func warning(_ copies: String) throws -> String {
-        try JSONDecoder().decode(DeletionPreview.self, from: Data(#"{"confirm":"c","copies":[\#(copies)]}"#.utf8))
-            .warning
-    }
-    #expect(try warning("") == "Life forgets this.")
-    #expect(
-        try warning(#"{"id":"ins_1","kind":"instruction"},{"id":"thread:4","kind":"thread entry"}"#)
-            == "Life forgets this. Also removed: the messages in this chat that say it, instructions with the same words."
-    )
 }
 
 @MainActor @Test func failedAndStoppedTurnsAdoptAuthoritativeWriteReceiptsOnRefresh() async throws {

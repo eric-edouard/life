@@ -10,16 +10,10 @@ import {
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { setSettings } from "../../core/settings";
 import { ask } from "../../host/acts/asks";
-import { deleteFromMemoryAndTodoItems } from "../../host/acts/deletion-door";
-import {
-  deletionThreadReads,
-  isEntryHolding,
-} from "../../host/life-thread/life-thread";
+import { isEntryHolding } from "../../host/life-thread/life-thread";
 import { NO_DELETIONS } from "../../memory/corrections/deletions";
 import { TRUTH } from "../../memory/identity/read-truth";
 import { INSTRUCTIONS } from "../../memory/matters/instructions";
-import { CORRECTIONS } from "../../memory/store/memory-paths";
-import { deletedReadOf } from "../../memory/units/sources";
 import { readToldLife, TOLD_LIFE } from "../../memory/units/told-life";
 import { receiptOfStored } from "../../wire/main-session-wire";
 import { keepThreadEntryAct } from "../store/thread-writes";
@@ -172,32 +166,6 @@ test("each instruction write's receipt has its words, what became of it and the 
       },
     ],
   });
-});
-
-test("the line a saved-words receipt opens is deleted by its ref, once he confirms the preview", async () => {
-  const { answer } = await askedOf(t, WORDS, async (r) => {
-    await call("save_owner_words_to_memory", { said: WORDS });
-    t.fake.hear(r, { kind: "words", text: "Saved." });
-  });
-  const entry = answer.kind === "reply" ? answer.entry : -1;
-  const row = historyReceiptOf(entry)?.rows[0];
-  expect(row).toMatchObject({ savedWords: WORDS, what: "Saved to memory" });
-  const ask = { refs: [row?.ref ?? ""], said: "remove it" };
-  const remove = (request: object) =>
-    deleteFromMemoryAndTodoItems(request, deletionThreadReads);
-  const told = () =>
-    deletedReadOf("told-life", readToldLife)(new Date(0)).map((e) => e.text);
-  try {
-    const preview = await remove(ask);
-    expect(told()).toEqual([WORDS]);
-    await remove({
-      ...ask,
-      confirm: "confirm" in preview ? preview.confirm : undefined,
-    });
-    expect(told()).toEqual([]);
-  } finally {
-    rmSync(CORRECTIONS, { force: true });
-  }
 });
 
 test("a reply that claims work with no write has no acts and no receipt, live or in history", async () => {

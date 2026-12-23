@@ -45,10 +45,8 @@ public protocol LifeAPI: Sendable {
     func readInstructions(history: Bool, ifNot: String?) async throws -> VersionedReadResponse<InstructionsView>
     /// His instruction from the screen (`apply_owner_instruction`, `via` `tap`).
     func applyOwnerInstruction(_ request: InstructionRequest) async throws -> String
-    /// What deleting `ref` from his memory would take (`delete_from_memory`): nothing goes yet.
-    func previewDeletion(of ref: String, said: String) async throws -> DeletionPreview
-    /// His Delete of `ref`, exactly as `preview` showed it.
-    func delete(_ ref: String, said: String, as preview: DeletionPreview) async throws -> String
+    /// His Delete of an instruction (`delete_from_memory` on its id): a preview, then the write on its `confirm`.
+    func deleteInstruction(_ id: String, said: String) async throws -> String
     /// His tap on a Mac step: it opens on his Mac (`open_mac_setup_step`).
     func openMacSetupStep(_ step: String) async throws -> String
     /// His revoke of a paired app, after "Are you sure?" (`revoke_paired_app`).
@@ -290,28 +288,17 @@ public struct MCPLifeAPI: LifeAPI {
     public func applyOwnerInstruction(_ request: InstructionRequest) async throws -> String {
         try await client.call("apply_owner_instruction", request)
     }
-    private struct Deletion: Encodable, Sendable {
-        let refs: [String]
-        let said: String
-        var confirm: String?
-
-        /// Life takes 300 characters of `said`, and keeps only their digest.
-        init(_ ref: String, said: String, confirm: String? = nil) {
-            (refs, self.said, self.confirm) = ([ref], String(said.prefix(100)), confirm)
+    public func deleteInstruction(_ id: String, said: String) async throws -> String {
+        struct Deletion: Encodable, Sendable {
+            let refs: [String]
+            let said: String
+            var confirm: String?
         }
-    }
-    public func previewDeletion(of ref: String, said: String) async throws -> DeletionPreview {
-        let preview = try await client.call("delete_from_memory", Deletion(ref, said: said))
-        return try JSONDecoder.json().decode(DeletionPreview.self, from: Data(preview.utf8))
-    }
-    public func delete(_ ref: String, said: String, as preview: DeletionPreview) async throws -> String {
-        let done = try await client.call(
-            "delete_from_memory", Deletion(ref, said: said, confirm: preview.confirm))
-        // Life previews again when the set changed meanwhile: nothing was deleted.
-        if (try? JSONDecoder.json().decode(DeletionPreview.self, from: Data(done.utf8))) != nil {
-            throw MCPError.failed("This changed in the meantime. Try again.")
-        }
-        return done
+        struct Preview: Decodable { let confirm: String }
+        var deletion = Deletion(refs: [id], said: said)
+        let preview = try await client.call("delete_from_memory", deletion)
+        deletion.confirm = try JSONDecoder.json().decode(Preview.self, from: Data(preview.utf8)).confirm
+        return try await client.call("delete_from_memory", deletion)
     }
 
     public func openMacSetupStep(_ step: String) async throws -> String {

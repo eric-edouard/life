@@ -171,24 +171,7 @@ extension LifeStore {
 
     /// His Delete of an instruction, `said` the line's own words. Nil when done, else why not.
     func deleteInstruction(_ id: String, said: String) async -> String? {
-        await write({
-            try await $0.delete(id, said: said, as: try await $0.previewDeletion(of: id, said: said))
-        }) { await self.refreshInstructions() }
-    }
-
-    /// What removing the saved words `ref` names would take, or why Life can't say.
-    func previewDeletion(of ref: String, said: String) async -> Result<DeletionPreview, MCPError> {
-        if let why = whyOutOfReach { return .failure(.failed(why)) }
-        do {
-            return .success(try await api.previewDeletion(of: ref, said: said))
-        } catch {
-            return .failure(MCPError.of(error))
-        }
-    }
-
-    /// His Remove of saved words, as `preview` showed it. Nil when done, else why not.
-    func deleteSavedWords(_ ref: String, said: String, as preview: DeletionPreview) async -> String? {
-        await write({ try await $0.delete(ref, said: said, as: preview) }) { _ = await self.refreshItemsChecked() }
+        await write({ try await $0.deleteInstruction(id, said: said) }) { await self.refreshInstructions() }
     }
 
     /// His tap on a Mac step: it opens on his Mac, and reads `waiting` until it changes.

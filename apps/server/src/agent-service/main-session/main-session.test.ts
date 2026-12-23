@@ -906,17 +906,15 @@ test("Ask Life has everything (his rulings of 22 Nov 2026): his to-do list, an a
   expect(results.apt).toContain('\\"result\\":\\"failed\\"');
   expect(results.told).toContain("Kept");
   expect(results.priorTurn).toContain("Kept");
-  const told = readToldLife(since);
-  const saved = told.map((e) => e.text);
+  const saved = readToldLife(since).map((e) => e.text);
   expect(saved).toStrictEqual(["the test boiler is fixed", prior]);
   expect(
     answer.kind === "reply" &&
       answer.acts.filter((a) => a.kind === "done" && a.savedWords !== undefined)
   ).toStrictEqual(
-    told.map((e) => ({
+    saved.map((savedWords) => ({
       kind: "done",
-      ref: `msg:told-life|${e.id}`,
-      savedWords: e.text,
+      savedWords,
       what: "Saved to memory",
     }))
   );
