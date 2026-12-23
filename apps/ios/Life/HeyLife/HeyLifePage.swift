@@ -138,7 +138,7 @@ private struct HeyLifeStages: View {
             let next = flow.setup.next
             // First setup ends at a known voice where there is nothing more to do or to say.
             let isDone =
-                flow.setup.voice == .known && flow.note == nil && [.needsPendant, .unread].contains(next)
+                flow.isKnown && flow.note == nil && [.needsPendant, .unread].contains(next)
             return isWalk && isDone ? .stage(.known) : .step(next)
         default: return .stage(flow.stage)
         }
@@ -449,7 +449,10 @@ private struct HeyLifeStages: View {
             cancel
         case .listenBack(let sample):
             DayButton(title: "Only me") { flow.save(sample) }
-            DayQuiet(title: flow.sample == .practice ? "Say it again" : "Read again", act: flow.startOver)
+            DayQuietPair {
+                DayQuiet(title: flow.sample == .practice ? "Say it again" : "Read again", act: flow.startOver)
+                if flow.isKnown { cancel }
+            }
         case .saving: DayWait(words: "Saving")
         case .notSaved(let sample, _):
             DayButton(title: "Save again") { flow.save(sample) }
@@ -522,7 +525,7 @@ private struct HeyLifeStages: View {
 
     /// First setup has its own "Later" on top, until his voice is known.
     @ViewBuilder private var cancel: some View {
-        if flow.voice?.state == .ready { DayQuiet(title: "Cancel", act: flow.stand) } else { skip }
+        if flow.isKnown { DayQuiet(title: "Cancel", act: flow.stand) } else { skip }
     }
 
     @ViewBuilder private var skip: some View {

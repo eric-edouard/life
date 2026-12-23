@@ -144,6 +144,8 @@ import Timeline
     }
 
     var hasPendant: Bool { setup.hasPendant }
+    /// His computer already knows his voice, whatever became of the sample under way.
+    var isKnown: Bool { setup.voice == .known }
     var canRecord: Bool { voice?.canRecord != false }
     var hasClips: Bool { clips.count >= OwnerVoiceCandidate.minimumToOffer }
     var isPlaying: Bool { stores.playback.playingID == playbackID }
@@ -551,7 +553,8 @@ import Timeline
     }
 
     private func saved(_ status: OwnerVoiceStatus, _ heard: Data, turnsOn: Bool) async {
-        voice = status
+        // One more sample turned down leaves a known voice known.
+        if status.state == .ready || !isKnown { voice = status }
         stores.sync.keepVoice(status, stores.sync.voiceChecks.begin())
         switch status.state {
         case .ready:
