@@ -174,7 +174,7 @@ Each is one PR that lands alone.
 
 - [x] The facts · D00 (#4930, `20328610fc`): on the computer, `setup` per messaging app, the two voice steps always listed, the how-far-back rule and
   its prices; in Kit, `setupSteps` decoded, `SetupWalk` and the record, all tested. Changes no screen.
-- [ ] The walk · D01 (branch `t3/phone-walk`, compiles, walked end to end in the simulator): the arc, motion, and the pages that need no new
+- [ ] The walk · D01 (branch `t3/phone-walk`, walked end to end in the simulator; main merged 23 Dec, where the questions in the thread are gone too): the arc, motion, and the pages that need no new
   power. What is done at the computer (awake, backup, answers, Google, speech into words) opens there through #4902's
   stages. Voice opens today's voice page, a messaging app its own sign-in or its step at the computer. The computers let
   go. Product doc lands here. Decided while building: no microphone page (iPhone asks when it is first used); no plate

@@ -89,64 +89,9 @@ const FOUND_TO_CLOSED: Step[] = [
   },
 ];
 
-/**
- * The phone's onboarding after a first pairing (docs/design/2026-11-28-onboarding/phone.html): each permission asked in
- * context, one allowed and one left for later, the pendant left, the rows left, the setup question answered with
- * made-up words.
- */
-const ONBOARDING: Step[] = [
-  {
-    name: "greeting, then notifications asked",
-    until: "Can I tell you when something needs you?",
-  },
-  {
-    alerts: 2,
-    name: "notifications allowed, then Focus",
-    tapId: "onboarding-Allow",
-    until: "I only tell you when something needs you",
-  },
-  { name: "location asked", until: "Can I know where you are?" },
-  {
-    name: "location left for later",
-    tapId: "onboarding-Later",
-    until: "It waits with the rest",
-  },
-  // Bluetooth is never asked here: the simulator says it is already allowed.
-  { name: "microphone asked", until: "Can I hear you when you hold to talk?" },
-  {
-    alerts: 1,
-    name: "microphone allowed",
-    tapId: "onboarding-Allow",
-    until: "Can I read your Health?",
-  },
-  {
-    name: "Health left, the pendant asked",
-    tapId: "onboarding-Later",
-    until: "Do you have one?",
-  },
-  {
-    name: "the pendant left, the setup question",
-    tapId: "onboarding-Not now",
-    until: "Tell me what’s going on",
-  },
-  {
-    name: "the steps left, as rows",
-    scroll: true,
-    until: "Let Life know where you are",
-  },
-  {
-    name: "his answer to the setup question: the main session's first answer",
-    turnsEnded: 1,
-    type: "I'm training for a half marathon in April, and I need to sort the lease renewal with Dupont before March",
-    until: "Not now",
-    waitS: 240,
-  },
-];
-
 /** Every scenario, by name; add one here. */
 const SCENARIOS: Record<string, Step[]> = {
   "found-to-closed": FOUND_TO_CLOSED,
-  onboarding: ONBOARDING,
 };
 
 // A simulator job: in the sim lane.

@@ -354,10 +354,7 @@ const buildNightlyPlan = (
   ["check --full", ["bun", "run", "check", "--full"]],
   ["e2e:phone", ["bun", "run", "e2e:phone"]],
   ...(shouldRunDemoSteps
-    ? ([
-        ["e2e:demo", ["bun", "run", "e2e:demo"]],
-        ["e2e:demo onboarding", ["bun", "run", "e2e:demo", "onboarding"]],
-      ] as [string, string[]][])
+    ? ([["e2e:demo", ["bun", "run", "e2e:demo"]]] as [string, string[]][])
     : []),
 ];
 
@@ -400,8 +397,7 @@ async function runNightly(repo: string) {
         failureTail = res.output.trim().split("\n").slice(-30).join("\n");
         break;
       }
-      // Green once both scenarios passed.
-      if (name === "e2e:demo onboarding") {
+      if (name === "e2e:demo") {
         demoSha = sha;
       }
     }
