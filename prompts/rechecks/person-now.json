@@ -1,34 +1,41 @@
 {
-  "codeSha256": "41c2ca87de26326e8fcbc1df275279530e1b3af922891a299beae45f9a96c37a",
+  "codeSha256": "b3367f6e3bb3bcf79fa5fddb6af2f9e15bc8f838ab9516ee8a4dee363b8a0e6b",
   "engine": "claude",
-  "file": "person-now.v1.md",
+  "file": "person-now.v2.md",
   "mode": "live",
   "model": "haiku",
   "outcomes": [
     {
+      "id": "person-now-name-once-and-true-after-the-hour",
+      "inputSha256": "1261fc5d51b04c0628086a0915db216d961c45333b066d177e88c7c97963b099",
+      "outputSha256": "9a29dcb8975047b340edf718342011ea26b4c88ae4f39ecb961de76673392924",
+      "passed": true,
+      "systemSha256": "da67b7d7f4e22c9b040397ea6866b21e2327d81d4c83c37cb30a041f9b43656e"
+    },
+    {
       "id": "person-now-dates-owed-and-lately",
       "inputSha256": "d3c27ef0e202e0f38a40f72db4db778dac1fa7126924306d4e6fdbfbf037aed5",
-      "outputSha256": "838b6c0eb92570a32dfc28e62747d4c7d5ed26b5ca4b7676a8765e98d590785a",
+      "outputSha256": "66ebb4a9416a2b3350905e721062095cd0c7e9693fb89033ba0ffb75a54dac2e",
       "passed": true,
-      "systemSha256": "41fa9600ce16b6d4c8a84a355cf7232ab83805359c7244862b94809fe405f793"
+      "systemSha256": "da67b7d7f4e22c9b040397ea6866b21e2327d81d4c83c37cb30a041f9b43656e"
     },
     {
       "id": "person-now-first-screen-leaves-out-health",
       "inputSha256": "7136a0abb8bd0cd09e5550db508bf3b5172cb94a58a3936aed1c8f3f97cbfcf4",
-      "outputSha256": "7cd3e6972f24d4172a91760135ba5f06828f304be5155559d824fdab84137b19",
+      "outputSha256": "1fa9981c307ed8d44728783b7c2e885a53df0b23f4c935bf4f263893db2cd8e7",
       "passed": true,
-      "systemSha256": "41fa9600ce16b6d4c8a84a355cf7232ab83805359c7244862b94809fe405f793"
+      "systemSha256": "da67b7d7f4e22c9b040397ea6866b21e2327d81d4c83c37cb30a041f9b43656e"
     },
     {
       "id": "person-now-standing-instruction-leaves-a-subject-out",
       "inputSha256": "b71d5e237029694d54fed5157724c508cae78862ca524975dc9bf92be0d25384",
-      "outputSha256": "d58cd90f0bcdb015a815e07f39c6827e89dad169dbf668ca1a607d1cddb23aa6",
+      "outputSha256": "53c17d5d575c858b3dbbb69e4b9ad91d8c2c557cde0fd8de0670167fd70bbf19",
       "passed": true,
-      "systemSha256": "41fa9600ce16b6d4c8a84a355cf7232ab83805359c7244862b94809fe405f793"
+      "systemSha256": "da67b7d7f4e22c9b040397ea6866b21e2327d81d4c83c37cb30a041f9b43656e"
     }
   ],
   "outputs": "prompts/rechecks/person-now.calls.json",
-  "outputsSha256": "d51c17b55cd4f3070bd17309d731f670e84d86c8795a40a66ff10d94a6c90dce",
-  "promptSha256": "0db1a47d9125258de0f111c2f32d257fb9077ec99b3f2774e62f49f585509074",
-  "realCalls": 3
+  "outputsSha256": "898b8489796cf86b023860d445ad8db953499e3a6531c7a49265295da2b6feb7",
+  "promptSha256": "2fec62c9346dcc91caa1e4b9635acee93b2e78843f4f79b375d5e1eea9351684",
+  "realCalls": 4
 }

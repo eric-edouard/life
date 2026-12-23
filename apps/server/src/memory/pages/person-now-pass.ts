@@ -20,7 +20,7 @@ import { pageFileOf, writePageParts } from "./page-pass";
 // to the read that serves it.
 
 export const PERSON_NOW_DIR = join(VISUALS_STATE_DIR, "people");
-export const PERSON_NOW_PROMPT = "person-now.v1";
+export const PERSON_NOW_PROMPT = "person-now.v2";
 
 /** One hung call must not hold every later page. */
 const TIMEOUT_MS = 3 * MIN;
