@@ -77,7 +77,7 @@ class SettingsAlertTest {
         assertEquals(refs, SettingsAlert.unsaid(refs, emptyList()))
         val all = facts(
             view(mapOf("backup" to "broken", "google" to "broken", "ai" to "broken")),
-            signal(), from("messages", "waiting_on_user", noAccess, "x"), from("ai", "broken"),
+            signal(), from("messages", Integration.State.WaitingOnUser, noAccess, "x"), from("ai", Integration.State.Broken),
         )
         assertEquals(refs.takeLast(2), SettingsAlert.unsaid(refs, all.alerts()))
         val putAway = SettingsReminders().putAway("backup", SettingsReminders.Choice.Never, now, java.time.ZoneId.of("UTC"))
@@ -192,7 +192,7 @@ class SettingsAlertTest {
         assertEquals("Unknown right now: Life can’t check google.", calm(view(mapOf("google" to "unknown")), fine))
         assertEquals("Unknown right now: Life can’t check Signal and google.", calm(view(mapOf("google" to "unknown")), fine, signal(Integration.State.Broken).copy(canReconnectFromPhone = null)))
         // Never used: nothing of his is missing.
-        assertEquals("All good", calm(view(), fine, signal("broken", holds = null)))
+        assertEquals("All good", calm(view(), fine, signal(Integration.State.Broken, holds = null)))
         assertEquals("Unknown right now: 2 parts of Settings couldn’t be read.", calm(view().copy(unread = 2), fine))
         assertEquals("Unknown right now", calm(view().copy(setupSteps = null), fine))
         assertEquals("Unknown right now", calm(null))
