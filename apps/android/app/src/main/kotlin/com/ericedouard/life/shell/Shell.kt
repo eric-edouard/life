@@ -173,7 +173,8 @@ private fun opener(app: App): (String) -> Unit {
 }
 
 /** The thread read again while the app is in front: every 30 seconds, sooner after a read that failed, and at once when
- * the thread is uncovered, so an answer read behind a page counts as told now that he sees it. */
+ * the thread is uncovered, so an answer read behind a page counts as told now that he sees it, and when the phone gets
+ * another network. */
 @Composable
 private fun KeepUpToDate(app: App, life: String?, cameForward: suspend () -> Unit) {
     val owner = LocalLifecycleOwner.current
@@ -186,8 +187,10 @@ private fun KeepUpToDate(app: App, life: String?, cameForward: suspend () -> Uni
             app.readLook()
         }
     }
-    LaunchedEffect(owner, life, app.pages.isThreadOnTop) {
+    val network by app.store.network.network.collectAsStateWithLifecycle()
+    LaunchedEffect(owner, life, app.pages.isThreadOnTop, network) {
         owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            if (network == null) app.thread.lostNetwork()
             var failures = 0
             while (true) {
                 failures = if (app.thread.refresh()) 0 else failures + 1

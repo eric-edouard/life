@@ -7,6 +7,7 @@ import com.ericedouard.life.PairLink
 import com.ericedouard.life.Pairing
 import com.ericedouard.life.addressWords
 import com.ericedouard.life.answers.AnswerStore
+import com.ericedouard.life.connection.ReachStore
 import com.ericedouard.life.connector.LifeCredentials
 import com.ericedouard.life.connector.TokenStore
 import com.ericedouard.life.maclink.Seal
@@ -134,7 +135,7 @@ class PairingStore(
         val PLAIN = mapOf(VOICE to listOf("server", "token", "mac", "relay"), LIFE to listOf("lifeCredentials"))
 
         /** What belongs to one pairing with Life, by the start of its name: gone in the same write as the pairing. */
-        val OF_PAIRING = listOf(AnswerStore.PREFIX, ToldStore.NAME)
+        val OF_PAIRING = listOf(AnswerStore.PREFIX, ToldStore.NAME, ReachStore.NAME)
     }
 }
 

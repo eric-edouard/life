@@ -51,8 +51,11 @@ more case of `App.openRef`.
   (`LinkAction.isPlain`): Life repeats a ref it does not know, and any page can send one. In Life's words only web, mail, phone and
   `life:` addresses are links, and a pairing link there does nothing.
 - One read that failed says nothing: the second in a row does, by a toast while Life is out of reach
-  (`ThreadModel.outOfReachSince`), else by a line over the page kept (`staleBecause`). Words about it never say which of
-  the phone and the computer is offline.
+  (`ThreadModel.outOfReachSince`), else by a line over the page kept (`staleBecause`). A phone with no network
+  (`PhoneNetwork`) is out of reach at once and says "You’re offline"; with one, it is the computer that isn’t answering.
+  The toast counts his answers that wait, then those that went. Each new network reads the thread at once.
+- With sync on, the service tells him by one notification that his computer stayed silent for 2 minutes with the phone online,
+  and by its replacement that it is back (`ComputerReach`, the iPhone's `MacReach`). With sync off nothing watches.
 - `ReadCache` keeps the last answer of a read worth showing before Life answers (the thread, the look), per pairing: another
   pairing's is never read and goes as the pairing does. A pairing unread drops nothing. What waits to be sent never goes there.
 - The look follows his design catalog (`Design`, checked against the iPhone's `design-basics.json`) and the brand

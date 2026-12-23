@@ -187,6 +187,35 @@ class ThreadModelTest {
         dir.deleteRecursively()
     }
 
+    /** No network on this phone is known at once, and is not the computer's silence. */
+    @Test fun aPhoneThatLostItsNetworkIsOfflineUntilLifeAnswers() {
+        var hasNetwork = true
+        life.answer = { fixture("read_life_conversation.json") }
+        val held = store.held!!
+        runBlocking {
+            val model = ThreadModel(api, answers(this), this, hasNetwork = { hasNetwork })
+            model.refresh()
+            hasNetwork = false
+            model.lostNetwork()
+            assertNotNull(model.outOfReachSince)
+            assertTrue(model.isOffline && model.answers.isOutOfReach.value)
+            // A network again, and the computer silent.
+            hasNetwork = true
+            store.held = held.copy(endpoint = held.endpoint.copy(origin = "http://127.0.0.1:1", resource = "http://127.0.0.1:1/mcp"))
+            val since = model.outOfReachSince
+            model.refresh()
+            assertFalse(model.isOffline)
+            assertEquals(since, model.outOfReachSince)
+            store.held = held
+            assertTrue(model.refresh())
+            assertNull(model.outOfReachSince)
+            // Not paired, nothing is out of reach.
+            store.held = null
+            model.lostNetwork()
+            assertNull(model.outOfReachSince)
+        }
+    }
+
     /** A 502 or a cut answer is no sign Life is back; a page or a refusal is. */
     @Test fun lifeIsBackOnlyOnceItAnswers() {
         life.answer = { fixture("read_life_conversation.json") }
