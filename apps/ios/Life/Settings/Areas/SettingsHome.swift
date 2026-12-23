@@ -50,7 +50,9 @@ struct SettingsHome: View {
                     }
                     tile(
                         .privacy, sharing(view), isReading: isReading || agentsRead[""].isAwaitingFirstValue
-                    ) { SharingPicture().frame(maxWidth: .infinity) }
+                    ) {
+                        SharingPicture(recipients: shared(view)?.recipients ?? []).frame(maxWidth: .infinity)
+                    }
                 }
             }
         }
@@ -72,7 +74,7 @@ struct SettingsHome: View {
 
     private func alerts(_ view: SettingsView?) -> [SettingsAlert] {
         let pendant = PendantReading(
-            status: capture.status, context: capture.context, recordingSince: capture.recordingSince,
+            status: capture.status, context: capture.context, recordingSince: nil,
             lowBatteryPercent: nil, now: .now)
         return SettingsAlert.inOrder(
             isOutOfReach: life.isOutOfReach, isOffline: life.isOffline, view: view,
@@ -168,10 +170,15 @@ struct SettingsHome: View {
         return PendantPicture.light(level: level)
     }
 
-    /// Everyone on Privacy's map, counted; a count Life can't be sure of is not given.
-    private func sharing(_ view: SettingsView?) -> String? {
+    /// Everyone on Privacy's map, and what couldn't be read of them; nil until it is read.
+    private func shared(_ view: SettingsView?) -> (recipients: [DataRecipient], unknown: [String])? {
         guard let view, let agents = agentsRead.value else { return nil }
-        let shared = DataRecipient.all(in: view, overview: view.aiOverview, agents: agents)
+        return DataRecipient.all(in: view, overview: view.aiOverview, agents: agents)
+    }
+
+    /// Them counted; a count Life can't be sure of is not given.
+    private func sharing(_ view: SettingsView?) -> String? {
+        guard let shared = shared(view) else { return nil }
         guard shared.unknown.isEmpty else { return "Partly unknown" }
         return shared.recipients.count == 1 ? "1 service gets data" : "\(shared.recipients.count) services get data"
     }
@@ -232,7 +239,7 @@ private struct UsagePicture: View {
             ForEach(accounts) { account in
                 UsageBar(
                     left: account.left, color: account.jobs.contains(.memory) ? Palette.fg : Palette.ai,
-                    height: Metrics.Settings.usageTileBar)
+                    height: Metrics.Settings.usageTileBar, pace: account.pace(now: .now))
             }
         }
         .frame(maxHeight: .infinity)

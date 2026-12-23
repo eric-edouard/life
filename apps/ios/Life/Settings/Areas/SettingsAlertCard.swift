@@ -73,6 +73,7 @@ struct SettingsAlertMark: View {
 struct SettingsAlertCard: View {
     let alert: SettingsAlert
     @Environment(LifeStore.self) private var life
+    @Environment(Toasts.self) private var toasts
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(\.dynamicTypeSize) private var size
@@ -199,18 +200,18 @@ struct SettingsAlertCard: View {
             let saved = await life.changeSetting(setting, confirmed: true, by: off)
             guard saved == .saved else { return saved.refusal }
             let subject = Toast.Subject.notice("settings-\(key)")
-            let undo = Toast.Action(label: GlanceCopy.undo) { [life] in
-                life.toasts.withdraw(subject)
+            let undo = Toast.Action(label: GlanceCopy.undo) { [life, toasts] in
+                toasts.withdraw(subject)
                 Task {
                     if let why = await life.changeSetting(setting, confirmed: true, by: back).refusal {
-                        life.toasts.post(
+                        toasts.post(
                             Toast(mark: .alert, title: "Undo didn’t work", more: why), about: subject,
                             stay: .seconds(DraftTaps.undoSeconds))
                     }
                     await life.refreshIntegrations()
                 }
             }
-            life.toasts.post(
+            toasts.post(
                 Toast(mark: mark, title: said, action: undo), about: subject, stay: .seconds(DraftTaps.undoSeconds))
             await life.refreshIntegrations()
             return nil
