@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.ericedouard.life"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
 
     defaultConfig {
         applicationId = "com.ericedouard.life"
