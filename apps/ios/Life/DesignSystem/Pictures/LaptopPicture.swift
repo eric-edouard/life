@@ -7,7 +7,10 @@ struct LaptopPicture: View {
 
     var screen = Screen.life
 
-    private static let box = CGSize(width: 200, height: 132)
+    static let box = CGSize(width: 200, height: 132)
+    /// Its screen in `box`, where a real one is drawn (`ComputerStill`).
+    static let glass = CGRect(x: 25, y: 7, width: 150, height: 98)
+    static let glassRadius = 5.0
     private static let dots = [0.35, 0.9, 0.6, 1, 0.5]
 
     var body: some View {
@@ -18,7 +21,7 @@ struct LaptopPicture: View {
                     Path(roundedRect: rect, cornerRadius: radius, style: .continuous), with: .color(color))
             }
             fill(CGRect(x: 18, y: 0, width: 164, height: 112), 11, Palette.frame)
-            fill(CGRect(x: 25, y: 7, width: 150, height: 98), 5, screen == .dark ? .black : Palette.paper)
+            fill(Self.glass, Self.glassRadius, screen == .dark ? .black : Palette.paper)
             if screen == .memory {
                 for index in 0..<84 {
                     let center = CGPoint(

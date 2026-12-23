@@ -10,6 +10,8 @@ struct InterruptionsPage: View {
     @Environment(ReadStore<SettingsView>.self) private var settingsRead
     @Environment(ReadStore<InstructionsView>.self) private var instructionsRead
     @Environment(OutsideThreadDoor.self) private var door
+    @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
+    @Environment(\.scenePhase) private var scenePhase
     @State private var pending: InterruptionLevel?
     /// The level he slid to on this visit: yesterday as it would have treated it. Nil: yesterday as it was.
     @State private var picked: InterruptionLevel?
@@ -24,6 +26,7 @@ struct InterruptionsPage: View {
         SettingsPageScaffold(
             title: SettingsArea.interruptions.title, question: "When can Life interrupt you?", ask: .interruptions
         ) {
+            if let onboarding { NotificationsOffRow(permissions: onboarding.permissions) }
             VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                     let choices = InterruptionLevel.all(in: view)
@@ -72,6 +75,8 @@ struct InterruptionsPage: View {
             Motion.animate { yesterday = read }
             _ = await (settings, instructions)
         }
+        // Read again when he comes back from iPhone Settings.
+        .task(id: scenePhase) { if scenePhase == .active { await onboarding?.permissions.refresh() } }
     }
 
     private var lines: [Instruction] { instructionsRead.value?.groups.flatMap(\.lines) ?? [] }
@@ -97,6 +102,31 @@ struct InterruptionsPage: View {
             guard mine == picks else { return }
             (pending, failure) = (nil, save.refusal)
             if save.refusal != nil { picked = nil }
+        }
+    }
+}
+
+/// iOS keeps Life from notifying him, whatever he picks under it, and the way to turn that on. Nothing while it can.
+private struct NotificationsOffRow: View {
+    let permissions: PermissionsStore
+
+    var body: some View {
+        let status = permissions.notifications
+        if let line = PhoneAccess.notificationsOff(status) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                SettingsFactRow(title: PhoneAccess.notifications.title, detail: line, isFlagged: true) {
+                    if status == .notAsked {
+                        GlassKey(
+                            title: PhoneAccess.notifications.allow,
+                            isDisabled: permissions.asks[.notifications] == .saving
+                        ) { Task { await permissions.ask(.notifications) } }
+                    } else {
+                        GlassKey(title: "Open Settings") { openNotificationSettings() }
+                    }
+                }
+                if case .refused(let why)? = permissions.asks[.notifications] { SettingsFailure(text: why) }
+            }
+            .padding(.bottom, Metrics.Spacing.l)
         }
     }
 }
@@ -173,3 +203,14 @@ struct InterruptionExample: View {
         }
     }
 }
+
+#if DEBUG
+    #Preview("Notifications: off, not asked") {
+        VStack(spacing: Metrics.Spacing.xl) {
+            NotificationsOffRow(permissions: PermissionsStore(notifications: .off))
+            NotificationsOffRow(permissions: PermissionsStore(notifications: .notAsked))
+        }
+        .padding(Metrics.gutter)
+        .background(Palette.bg)
+    }
+#endif
