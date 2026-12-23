@@ -37,8 +37,8 @@ object ProfileChange {
     }
 
     fun addGoal(text: String) = change("goal", text, "add") { put("text", text) }
-    fun editGoal(goal: Profile.Goal, text: String) = change("goal", text) { put("number", goal.number); put("text", text) }
-    fun removeGoal(goal: Profile.Goal) = change("goal", goal.text, "remove") { put("number", goal.number) }
+    fun editGoal(goal: Profile.Goal, text: String) = change("goal", text) { put("number", goal.number); put("text", text); goalsShown(goal) }
+    fun removeGoal(goal: Profile.Goal) = change("goal", goal.text, "remove") { put("number", goal.number); goalsShown(goal) }
 
     /** `goal` one place up (-1) or down (1); null at the end of the list. */
     fun moveGoal(goals: List<Profile.Goal>, goal: Profile.Goal, by: Int): JsonObject? {
@@ -48,7 +48,13 @@ object ProfileChange {
         order.add(at + by, order.removeAt(at))
         return change("goal", "${if (by < 0) "Move up" else "Move down"}: ${goal.text}", "reorder") {
             putJsonArray("order") { order.forEach { add(JsonPrimitive(it)) } }
+            goalsShown(*goals.sortedBy { it.number }.toTypedArray())
         }
+    }
+
+    /** The words he saw at the numbers a change names: Life refuses it if another goal has that number by then. */
+    private fun JsonObjectBuilder.goalsShown(vararg goals: Profile.Goal) {
+        putJsonArray("goalsShown") { goals.forEach { add(it.text) } }
     }
 
     private fun change(kind: String, said: String, action: String = "edit", more: JsonObjectBuilder.() -> Unit) = buildJsonObject {
@@ -68,8 +74,8 @@ class ProfileChanges(private val model: SettingsModel, private val scope: Corout
         private set
 
     /**
-     * Sends `change`, made to `shown`, the profile he was looking at. Life is read first: a goal is named by its place alone
-     * and a text is replaced whole, so a change made elsewhere since would lose the wrong words. `kept` once Life took it.
+     * Sends `change`, made to `shown`, the profile he was looking at. Life is read first: a text is
+     * replaced whole, so a change made elsewhere since would be lost. `kept` once Life took it.
      */
     fun send(shown: Profile, change: JsonObject, kept: () -> Unit = {}) {
         val api = model.apiOf(model.view ?: return) ?: return

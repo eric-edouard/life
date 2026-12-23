@@ -76,10 +76,10 @@ class ProfileTest {
             json("""{"kind":"person","action":"edit","said":"en, fr","id":"me","languages":["en","fr"]}"""), ProfileChange.languages(listOf("en", "fr")),
         )
         assertEquals(json("""{"kind":"goal","action":"add","said":"Swim","text":"Swim"}"""), ProfileChange.addGoal("Swim"))
-        assertEquals(json("""{"kind":"goal","action":"edit","said":"Swim","number":2,"text":"Swim"}"""), ProfileChange.editGoal(goals[1], "Swim"))
-        assertEquals(json("""{"kind":"goal","action":"remove","said":"Read","number":2}"""), ProfileChange.removeGoal(goals[1]))
-        assertEquals(json("""{"kind":"goal","action":"reorder","said":"Move down: Run","order":[2,1,3]}"""), ProfileChange.moveGoal(goals, goals[0], 1))
-        assertEquals(json("""{"kind":"goal","action":"reorder","said":"Move up: Rest","order":[1,3,2]}"""), ProfileChange.moveGoal(goals, goals[2], -1))
+        assertEquals(json("""{"kind":"goal","action":"edit","said":"Swim","number":2,"text":"Swim","goalsShown":["Read"]}"""), ProfileChange.editGoal(goals[1], "Swim"))
+        assertEquals(json("""{"kind":"goal","action":"remove","said":"Read","number":2,"goalsShown":["Read"]}"""), ProfileChange.removeGoal(goals[1]))
+        assertEquals(json("""{"kind":"goal","action":"reorder","said":"Move down: Run","order":[2,1,3],"goalsShown":["Run","Read","Rest"]}"""), ProfileChange.moveGoal(goals, goals[0], 1))
+        assertEquals(json("""{"kind":"goal","action":"reorder","said":"Move up: Rest","order":[1,3,2],"goalsShown":["Run","Read","Rest"]}"""), ProfileChange.moveGoal(goals, goals[2], -1))
         assertNull(ProfileChange.moveGoal(goals, goals[0], -1))
         assertNull(ProfileChange.moveGoal(goals, goals[2], 1))
     }

@@ -149,15 +149,10 @@ private fun Goals(app: App, view: SettingsView, profile: Profile) {
 @Composable
 private fun OpenGoal(app: App, view: SettingsView, profile: Profile, goal: Profile.Goal, close: () -> Unit) {
     val changes = app.store.profileChanges
-    if (goal.projects.isEmpty()) {
-        val field = rememberTextFieldState(goal.text)
-        SettingField(field, "Goal", isOneLine = true)
-        val words = field.text.trim().toString()
-        if (words.isNotEmpty() && words != goal.text && !changes.isBusy) Save { changes.send(profile, ProfileChange.editGoal(goal, words), close) }
-    } else {
-        // Life writes the line anew from these words alone, and the projects it names are not among them.
-        Said("This goal is tied to your projects. To reword it and keep them, ask Life below.")
-    }
+    val field = rememberTextFieldState(goal.text)
+    SettingField(field, "Goal", isOneLine = true)
+    val words = field.text.trim().toString()
+    if (words.isNotEmpty() && words != goal.text && !changes.isBusy) Save { changes.send(profile, ProfileChange.editGoal(goal, words), close) }
     if (changes.isBusy) return
     Pill("Remove", primary = false, Modifier.inset.padding(vertical = 4.dp)) {
         app.store.settingsModel.ask(view, "Remove this goal?", "Life stops steering toward this goal.", "Remove", isDestructive = true) {
@@ -169,8 +164,8 @@ private fun OpenGoal(app: App, view: SettingsView, profile: Profile, goal: Profi
 /** The languages he reads, in order, written together on Save. */
 @Composable
 private fun Languages(changes: ProfileChanges, profile: Profile, close: () -> Unit) {
-    // Null until he changes one: what Life holds shows until then.
-    var picked by rememberSaveable { mutableStateOf<ArrayList<String>?>(null) }
+    // Null until he changes one: what Life holds shows until then, and again once that changed, so his Save never undoes it unseen.
+    var picked by rememberSaveable(profile.languages) { mutableStateOf<ArrayList<String>?>(null) }
     val codes = picked ?: profile.languages
     Said("The languages you read. Life translates any other for you.")
     for (code in codes) {
