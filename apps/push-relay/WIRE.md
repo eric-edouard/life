@@ -90,3 +90,4 @@ names).
 | 3000 an hour per caller, 300 per token                                         | `push-relay-hourly-limits`              |
 | Each counter holds 10,000 keys, and a flood of one never resets the other      | `push-relay-token-flood-keeps-ip-limit` |
 | Every example here parses under `push.ts`                                      | `push-relay-wire-examples-parse`        |
+| Every push a public version of Life still sends is taken                       | `push-relay-public-versions`            |
