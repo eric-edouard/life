@@ -9,7 +9,7 @@ import Sharing
 import SwiftUI
 import UIKit
 
-/// The whole app: once paired and past onboarding, three tabs (Life's glass tabs under the field, `CompactTabs`, unless
+/// The whole app: once paired and past onboarding, three tabs (Life's bare tabs under the field, `CompactTabs`, unless
 /// the system has a vertical bar on the right edge, the Duo open on its side or folded and held sideways: there the
 /// system's own tabs; never a sidebar, owner 18 Dec 2026): Life, a pure chat with a bottom input bar and a top-right
 /// Pendant dot, Asks, Matters, and Profiles pushed natively over it (`OutsideThread`); Inbox, what waits on him
@@ -53,6 +53,8 @@ struct RootView: View {
     @State private var isKeyboardUp = false
     /// The field focused with no software keyboard come up for it (a hardware keyboard, dictation).
     @State private var isFocusedWithoutKeyboard = false
+    /// The home indicator's room, the keyboard's never in it.
+    @State private var homeIndicatorRoom: CGFloat = 0
     /// Whether the setup interview is asking for his words in the thread.
     @State private var isInterviewShown = false
     /// Bounded post-answer refresh task waiting for T3's ephemeral prompt suggestion (2 s and 6 s).
@@ -113,6 +115,14 @@ struct RootView: View {
                 // Drawn once over the tab view (one bar: its pill slides between tabs); each tab keeps their room.
                 .overlay(alignment: .bottom) { CompactTabs() }
                 .environment(\.areCompactTabsShown, areCompactTabsShown)
+                .environment(\.homeIndicatorRoom, homeIndicatorRoom)
+                .background {
+                    Color.clear.ignoresSafeArea(.keyboard).onGeometryChange(for: CGFloat.self) {
+                        $0.safeAreaInsets.bottom
+                    } action: {
+                        homeIndicatorRoom = $0
+                    }
+                }
                 // The software keyboard hides them on its own notice, never on the field's focus a beat before it, so
                 // their room goes as the keyboard lifts the field (on its spring, `Motion.keyboard`) and the field only
                 // ever moves up; it gives it back as soon as the keyboard starts down (a pan dismissal's release).
