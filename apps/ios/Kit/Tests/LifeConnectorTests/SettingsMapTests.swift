@@ -150,6 +150,11 @@ private func view(_ settings: [(key: String, section: String, value: String)]) t
     let off = try #require(parts([false, true, true, true]))
     #expect(off.sentence == "Automatic work is off.")
     #expect(off.examples.map(\.share) == [0, 0, 0])
+    #expect(off.examples.map(\.you) == ["You write it", "You add it", "You do it"])
+    // Only when asked, with New to-dos off: the sentence and the picture say the same.
+    let asked = try #require(parts([true, true, true, false]))
+    #expect(asked.sentence == "Works only when asked, drafts replies, adds no to-dos.")
+    #expect(asked.examples[1].you == "You add it")
     #expect(custom.examples.map(\.share) == [0.66, 1, 0])
     #expect(parts([true, nil, true, false]) == nil)
     // Without a to-do app New to-dos can't be on, whatever is stored.
