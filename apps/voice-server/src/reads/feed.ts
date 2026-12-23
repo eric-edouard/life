@@ -153,7 +153,12 @@ export function feed(
       state: j.state,
       wakeRange: j.settings.wake
         ? {
+            closed: j.settings.wake.closed ?? false,
             end: new Date(j.settings.wake.end).toISOString(),
+            speechEnd:
+              j.settings.wake.speechEnd === undefined
+                ? null
+                : new Date(j.settings.wake.speechEnd).toISOString(),
             start: new Date(j.settings.wake.start).toISOString(),
           }
         : null,

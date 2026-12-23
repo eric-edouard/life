@@ -28,6 +28,7 @@ import { readPeople } from "../../memory/people/read-people";
 import { readMemoryHoldings } from "../../memory/reads/memory-holdings";
 import type { JobState } from "../../memory/runs/schedule";
 import { nextNight, readState, scheduleAt } from "../../memory/runs/schedule";
+import { INDEX } from "../../memory/store/memory-paths";
 import {
   dayNow,
   dayRanges,
@@ -51,6 +52,10 @@ import {
   integrationsNow,
   readEngineCheckFor,
 } from "../integrations/integrations";
+import {
+  ASSISTANTS,
+  assistantImportNow,
+} from "../integrations/unfinished-imports";
 import { isWindowsHost } from "../platform/host-platform-os";
 import { readAIAccountsOverview } from "../settings/ai-accounts-overview";
 import { factWithin } from "./fact-within";
@@ -145,7 +150,18 @@ async function readHoldings() {
     readMemoryHoldings,
     undefined,
     RECOUNT_MS
-  );
+  ).catch((error: unknown) => {
+    // Its own sources go uncounted; every archive is still counted.
+    log("source.read", {
+      ...errorOf(error),
+      ok: false,
+      source: "memory",
+      what: "overview: saved",
+    });
+    return null;
+  });
+  // A new Life has no index yet, and holds nothing.
+  const isMemoryUncounted = memory === null && existsSync(INDEX);
   for (const d of SOURCES.filter((s) => s.integration !== undefined)) {
     // Each count holds the process: one at a time, the phone's requests let in between.
     await setImmediate();
@@ -166,7 +182,11 @@ async function readHoldings() {
       own ?? (d.store === undefined ? memory?.get(d.name) : undefined);
     if (known !== undefined) {
       held.set(d.name, known);
-    } else if (d.store !== undefined || (own === null && d.kind === "voice")) {
+    } else if (
+      d.store !== undefined ||
+      (own === null && d.kind === "voice") ||
+      isMemoryUncounted
+    ) {
       // One read in place (iMessage, Photos) can't be counted before its permission: what memory holds of it is the answer.
       uncounted.push(d.name);
     }
@@ -393,6 +413,13 @@ export const OVERVIEW_READS = {
   },
   google: readGoogle,
   holdings: readHoldings,
+  imports: () =>
+    new Map(
+      ASSISTANTS.flatMap((a) => {
+        const now = assistantImportNow(a);
+        return now === null ? [] : [[a, now] as const];
+      })
+    ),
   integrations: () => integrationsNow(),
   jobs: readJobs,
   origin: () => ({ at: connectorOrigin() }),
@@ -438,6 +465,7 @@ export function createOverview(
     credits: factWithin("credits", reads.credits, kept(MIN)),
     google: factWithin("google", reads.google, kept(30 * S)),
     holdings: factWithin("holdings", reads.holdings, kept(5 * MIN, 24 * HOUR)),
+    imports: factWithin("imports", reads.imports, kept(5 * S)),
     integrations: factWithin("integrations", reads.integrations, kept(5 * S)),
     jobs: factWithin("jobs", reads.jobs, kept(5 * S)),
     origin: factWithin("origin", reads.origin, kept(5 * S)),
@@ -458,6 +486,7 @@ export function createOverview(
       creditUsd,
       google,
       holdings,
+      imports,
       integrations,
       jobs,
       origin,
@@ -475,6 +504,7 @@ export function createOverview(
       facts.credits(),
       facts.google(),
       facts.holdings(),
+      facts.imports(),
       facts.integrations(),
       facts.jobs(),
       facts.origin(),
@@ -515,6 +545,7 @@ export function createOverview(
           holdings: holdings.held,
           uncounted: holdings.uncounted,
         }),
+        ...(imports && { imports }),
         ...(integrations && { integrations }),
         isWindows,
         now,

@@ -3,6 +3,7 @@ import type { Holding } from "../../sources/shared/contract";
 import type { OverviewAction, OverviewNode } from "../../wire/overview";
 import { PHONE_SILENT_WHY } from "../integrations/integration-health";
 import type { Integration } from "../integrations/integrations";
+import type { assistantImportNow } from "../integrations/unfinished-imports";
 import {
   countWordsOf,
   durationWordsOf,
@@ -14,6 +15,8 @@ import {
 
 // The left side of the overview: each source as he meets it on the map, from facts already read. Pure. A fact absent
 // from `SourcesRead` could not be read, and is "Unknown" or left out, never 0.
+
+type UnfinishedImportNow = NonNullable<ReturnType<typeof assistantImportNow>>;
 
 export interface SourcesRead {
   /** What came in today by source; `unreadable`: sources whose count failed. */
@@ -31,6 +34,8 @@ export interface SourcesRead {
     short: readonly string[] | null;
   };
   hidden: readonly string[];
+  /** The imports of an assistant's export that haven't ended, by source. */
+  imports?: ReadonlyMap<string, UnfinishedImportNow>;
   /** What is saved by source; absent until it is counted. */
   holdings?: ReadonlyMap<string, Holding>;
   integrations?: readonly Integration[];
@@ -502,8 +507,30 @@ function workingStateOf({ i, r, s }: One): State {
   };
 }
 
+/** An export being read, or stopped partway: said before anything else of its source, a first import having no other sign. */
+function importStateOf(s: MapSource, now: UnfinishedImportNow): State {
+  const progress = `${now.done} of ${now.total}`;
+  return now.state === "running"
+    ? {
+        action: null,
+        health: "connecting",
+        line: progress,
+        status: `Reading ${progress} conversations. New messages wait until it is done.`,
+      }
+    : {
+        action: button("Continue", { kind: "continue_import", source: s.id }),
+        health: "ok",
+        line: "Paused",
+        status: `Reading paused after ${progress} conversations. Nothing is lost.`,
+      };
+}
+
 function stateOf(one: One, speech: Integration | undefined): State {
   const { i, r, s } = one;
+  const unfinished = r.imports?.get(s.id);
+  if (unfinished) {
+    return importStateOf(s, unfinished);
+  }
   if (i.state !== "off" && r.hidden.includes(s.id)) {
     return {
       action: null,

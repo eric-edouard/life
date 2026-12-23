@@ -3,6 +3,11 @@ import LifeUI
 import SwiftUI
 import UIKit
 
+/// A chat's open link (`ChatOpen`, §9.2) in the one open-in-app look: shown only when an app on the phone takes it
+/// (`ChatOpen.isShown`, its scheme in `LSApplicationQueriesSchemes`). A tap opens the exact thread; an `https` link
+/// opens only in its app (`.universalLinksOnly`), never Safari, and when it can't, the app's root does. When nothing
+/// opens (the app gone since, or the gallery's every-app pretence), a quiet line under it names the app, until the
+/// phone comes back to Life (he may have installed it meanwhile).
 struct ChatOpenLink: View {
     let open: ChatOpen
     @Environment(\.isEveryAppInstalled) private var isEveryAppInstalled
