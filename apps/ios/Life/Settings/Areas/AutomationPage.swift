@@ -79,13 +79,8 @@ struct AutomationPage: View {
             ) {
                 door.open(.ownWords(OwnWords()))
             }
-            SettingsRowButton(
-                title: "More", detail: "Agents, drafts, default apps",
-                id: AID.settingsMore(SettingsArea.automation.rawValue)
-            ) {
-                door.openSettings(.more(.automation))
-            }
-            .padding(.top, Metrics.Spacing.l)
+            NamedPlaceRow(area: .automation)
+                .padding(.top, Metrics.Spacing.l)
         }
         .task {
             async let settings: Void = life.refreshSettings()

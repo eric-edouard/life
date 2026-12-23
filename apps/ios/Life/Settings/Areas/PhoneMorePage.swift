@@ -71,7 +71,7 @@ private struct PhoneMoreContent: View {
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
-        SettingsPageScaffold(title: "More", question: SettingsArea.phone.title, ask: .phone) {
+        SettingsPageScaffold(title: SettingsArea.phone.placeTitle, ask: .phone) {
             let changed = DesignCatalog.basicDefinitions.count {
                 catalog.value($0.name) != $0.default
             }
@@ -92,7 +92,7 @@ private struct PhoneMoreContent: View {
             SettingsRowButton(title: "Chat filters", detail: filters) {
                 door.openSettings(.chatFilters)
             }
-            AreaMoreFoot(area: .phone, drawn: [SettingsMap.siri, SettingsMap.promptSuggestions])
+            NamedPlaceFoot(area: .phone, drawn: [SettingsMap.siri, SettingsMap.promptSuggestions])
             if settings.value == nil { ReadWait(state: settings[""]) }
         }
     }

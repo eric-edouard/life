@@ -4,7 +4,7 @@ import LifeUI
 import LifeWire
 import SwiftUI
 
-/// An area's settings one level down, or Developer's (`area` nil): switches in place, the rest open.
+/// The named place of Interruptions, Automation or Privacy: switches in place, the rest open.
 struct SettingsMorePage: View {
     let area: SettingsArea
     @Environment(LifeStore.self) private var life
@@ -14,8 +14,8 @@ struct SettingsMorePage: View {
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
-        SettingsPageScaffold(title: "More", question: area.title, ask: area.ask) {
-            if let view = settings.value {
+        SettingsPageScaffold(title: area.placeTitle, ask: area.ask) {
+            if settings.value != nil {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                     if area == .automation {
                         SettingsRowButton(title: "Agents", detail: agents, id: AID.settingsSection("agents")) {
@@ -23,10 +23,7 @@ struct SettingsMorePage: View {
                         }
                     }
                     if area == .privacy { PrivacyMoreRows() }
-                    if area == .aiUsage { AIAccountRows() }
-                    SettingGroups(groups: SettingsMap.groups(of: area, in: visible(view)))
-                    if area == .aiUsage { AILimitsRow() }
-                    ForEach(defaults) { row in LiveSettingRow(setting: row.setting, instruction: row.pick) }
+                    NamedPlaceRest(area: area)
                     if area == .interruptions {
                         SettingsRowButton(title: "Messages", detail: "Alerts from each app") {
                             door.openSettings(.messagingNetworks)
@@ -38,14 +35,7 @@ struct SettingsMorePage: View {
                             id: AID.instructionsHistory
                         ) { door.openSettings(.history) }
                     }
-                    let changed = SettingsDefaultsPage.changed(in: area, of: view).count
-                    SettingsRowButton(
-                        title: "Defaults",
-                        detail: changed == 0
-                            ? "Nothing changed" : changed == 1 ? "1 setting changed" : "\(changed) settings changed",
-                        id: AID.settingsDefaults
-                    ) { door.openSettings(.defaults(area)) }
-                    .padding(.top, Metrics.Spacing.l)
+                    ChangedByYouRow(area: area)
                 }
             } else {
                 ReadWait(state: settings[""])
@@ -62,17 +52,6 @@ struct SettingsMorePage: View {
             let count = read.agents.count { !$0.isOver }
             return count == 0 ? "None yet" : count == 1 ? "1 agent" : "\(count) agents"
         }
-    }
-
-    /// His defaults on everything that live here, written as his instructions.
-    private var defaults: [DefaultRow] {
-        (instructions.value?.defaults ?? []).filter {
-            SettingsMap.home(of: $0.setting.key, in: $0.section) == .more(area)
-        }
-    }
-
-    private func visible(_ view: SettingsView) -> [Setting] {
-        view.settings.filter { isVisibleSetting($0, view: view) }
     }
 }
 
@@ -124,59 +103,6 @@ struct SettingGroups: View {
                     }
                 }
             }
-        }
-    }
-}
-
-/// What he changed in an area, each with its way back.
-struct SettingsDefaultsPage: View {
-    let area: SettingsArea
-    @Environment(LifeStore.self) private var life
-    @Environment(ReadStore<SettingsView>.self) private var settings
-    @Environment(OutsideThreadDoor.self) private var door
-    @Environment(\.dynamicTypeSize) private var size
-    @State private var failure: String?
-
-    static func changed(in area: SettingsArea, of view: SettingsView) -> [Setting] {
-        view.settings.filter {
-            let home = SettingsMap.home(of: $0.key, in: $0.section)
-            return $0.isChanged && !$0.isUnavailable && home != .developer && home.area == area
-                && isVisibleSetting($0, view: view)
-        }
-    }
-
-    var body: some View {
-        let changed = settings.value.map { Self.changed(in: area, of: $0) } ?? []
-        SettingsPageScaffold(title: "Defaults", question: area.title, ask: area.ask) {
-            if changed.isEmpty {
-                Text("Everything here is as Life came.").font(.titleLight).foregroundStyle(Palette.muted)
-            }
-            if let failure { Text(failure).font(.line).foregroundStyle(Palette.flag) }
-            ForEach(changed) { setting in
-                let row =
-                    size.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: Metrics.Spacing.s))
-                    : AnyLayout(HStackLayout(spacing: Metrics.Spacing.m))
-                row {
-                    SettingsRowWords(
-                        title: setting.label,
-                        detail: "\(setting.now). Default: \(setting.words(setting.default) ?? SettingRow.notSet)",
-                        isFlagged: false
-                    )
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    GlassKey(title: "Use default", isDisabled: life.isOutOfReach) { reset(setting) }
-                        .accessibilityLabel("Use default for \(setting.label)")
-                }
-                .padding(.vertical, Metrics.Spacing.s)
-                .frame(minHeight: Metrics.Settings.row)
-            }
-        }
-    }
-
-    private func reset(_ setting: Setting) {
-        Optional(door).change(setting, to: .null) { confirmed in
-            failure = nil
-            Task { failure = await life.changeSetting(setting, to: .null, confirmed: confirmed).refusal }
         }
     }
 }

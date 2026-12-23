@@ -73,10 +73,7 @@ private struct PendantPageContent: View {
                     title: "Hey Life", detail: heyLife.line(isReading: isReading), isFlagged: heyLife.next.needsHim,
                     id: AID.settingsRow(SettingsMap.heyLife)
                 ) { door.openSettings(.ownerVoice) }
-                SettingsRowButton(
-                    title: "More", detail: "Voice, names, custom words, alerts",
-                    id: AID.settingsMore(SettingsArea.pendant.rawValue)
-                ) { door.openSettings(.more(.pendant)) }
+                NamedPlaceRow(area: .pendant)
             }
         }
     }

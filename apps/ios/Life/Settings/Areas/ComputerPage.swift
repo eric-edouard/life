@@ -123,7 +123,7 @@ struct ComputerRows: View {
             isFlagged: hostUpdates.needsRecoveryAttention, id: AID.settingsRow("updateChecks")
         ) { door.open(.computerUpdates) }
         SettingsRowButton(
-            title: "Connection and setup", detail: ComputerSetupPage.summary(of: view?.macSteps ?? []),
+            title: SettingsArea.computer.placeTitle, detail: ComputerSetupPage.summary(of: view?.macSteps ?? []),
             id: AID.connectionAndSetup
         ) { door.openSettings(.connectionAndSetup) }
     }

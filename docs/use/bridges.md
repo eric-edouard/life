@@ -42,7 +42,7 @@ source, and Life starts copying it within seconds.
 
 In the chat list, a conversation or its chat info, tap **Reconnect** beside the signed-out network.
 On Home, open the card or tap its notification, then tap **Sign in on this phone**.
-You can also choose the network in **Settings → Phone → More → Messaging networks**, even if it has no chats yet.
+You can also choose the network in **Settings → Phone → Text and messaging → Messaging networks**, even if it has no chats yet.
 If LINE is waiting for confirmation, tap **Show PIN** to open the existing card and enter the code in LINE.
 
 Your iPhone can add a network by itself. The first one takes a few minutes while your computer gets ready. Life uses a pairing code or QR for WhatsApp and Telegram, Telegram’s two-step password if needed, a PIN or email and password for LINE, and a private web view for Instagram, Messenger and LinkedIn. Only your paired phone can call `reconnect_messaging_network`. If your copy of Life carries no Telegram registration of its own, Telegram’s app keys still need your computer once.

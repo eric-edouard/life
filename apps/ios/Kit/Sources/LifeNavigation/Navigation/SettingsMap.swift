@@ -243,8 +243,8 @@ public enum SettingsMap {
         }
     }
 
-    /// More's rows for `area`, or Developer's when nil: the ones it names, in its order, then every other setting that
-    /// lives there. A setting Life doesn't send is left out.
+    /// The rows of `area`'s named place, or Developer's when nil: the ones it names, in its order, then every other
+    /// setting that lives there. A setting Life doesn't send is left out.
     public static func groups(of area: SettingsArea?, in settings: [Setting]) -> [Group] {
         let named = sent(area.map { more[$0] ?? [] } ?? developer, in: settings)
         let listed = Set(named.flatMap(\.entries).flatMap(\.keys))

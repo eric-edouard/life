@@ -28,7 +28,7 @@ private struct PendantMoreContent: View {
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
-        SettingsPageScaffold(title: "More", question: SettingsArea.pendant.title, ask: .pendant) {
+        SettingsPageScaffold(title: SettingsArea.pendant.placeTitle, ask: .pendant) {
             if let view = settingsRead.value {
                 SettingsRowButton(
                     title: "Voice recognition",
@@ -73,7 +73,7 @@ private struct PendantMoreContent: View {
                         ) { door.open(.pendantReplace) }
                     }
                 }
-                AreaMoreFoot(area: .pendant, drawn: Set(SettingsMap.speakerNames + [SettingsMap.customWords]))
+                NamedPlaceFoot(area: .pendant, drawn: Set(SettingsMap.speakerNames + [SettingsMap.customWords]))
             } else {
                 ReadWait(state: settingsRead[""])
             }

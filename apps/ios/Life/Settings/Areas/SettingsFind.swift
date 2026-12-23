@@ -15,37 +15,45 @@ struct SettingsFind: Identifiable {
     var accessibilityID: String? { if case .setting(let key) = target { AID.settingsRow(key) } else { nil } }
 
     /// The pages no setting leads to.
-    private static let pages: [SettingsFind] = [
-        page("AI usage", .aiUsage, .area(.aiUsage), ["AI", "AI accounts", "Backup AI", "Plenty of AI left", "Limits"]),
-        page("Agents", .automation, .agents, ["Run agents", "AI accounts"]),
-        page("Earlier instructions", .automation, .history, ["Preferences", "History"]),
-        page("Text size and spacing", .phone, .textAndSpacing, ["Text and spacing", "Font", "Size"]),
-        page("Permissions", .phone, .phone(.permissions), ["This phone allows"]),
-        page("Connection", .computer, .phone(.connection), ["Server", "Offline"]),
-        page("Diagnostics", .phone, .phone(.diagnostics), ["Log", "Report a problem"]),
-        page("Recordings on this phone", .phone, .phone(.phoneBackup), ["Backup", "Phone backup"]),
-        page("Voice recognition", .pendant, .voiceRecognition, ["Your voice", "Hey Life"]),
-        page("Hey Life", .pendant, .ownerVoice, ["Practice", "Instant feedback", "Voice setup"]),
-        page("Pair with your computer", .computer, .phone(.pair), ["Pairing code"]),
-        SettingsFind(
-            title: "See my computer", detail: "Its screen, to tap and type from here", target: .computerScreen,
-            also: ["Remote control", "Computer’s screen"]),
-        page(
-            "Connection and setup", .computer, .connectionAndSetup, ["More"]),
-        page("Computer sleep", .computer, .computerSleep, ["Sleep", "Stay awake"]),
-        page(
-            "Computer setup", .computer, .computerSetup, ["Steps on the computer", "macOS permissions"]),
-        page("Messaging networks", .phone, .messagingNetworks, ["Sign in", "Reconnect", "Draft notifications"]),
-        page("Chat filters", .phone, .chatFilters, ["Keep out of my list"]),
-        page("Updates", .computer, .updates, ["Computer updates", "iPhone updates", "TestFlight", "Version"]),
-        page("Saved logins", .privacy, .vault, ["Vault", "1Password", "Logins", "Passwords"]),
-        page("About you", .privacy, .privacy(.aboutYou), ["Profile", "Goals", "Languages", "You"]),
-        page("Connected apps", .privacy, .privacy(.connectedApps), ["Paired apps", "Connect an app", "Pairing code"]),
-        page("Data sharing", .privacy, .area(.privacy), ["Who sees what?", "Other services"]),
-        SettingsFind(
-            title: "Developer", detail: "For building and testing Life", target: .path(.developer),
-            also: ["Component gallery", "Developer tools"]),
-    ]
+    private static let pages: [SettingsFind] =
+        places + [
+            page(
+                "AI usage", .aiUsage, .area(.aiUsage),
+                ["AI", "AI accounts", "Backup AI", "Plenty of AI left", "Limits"]),
+            page("Agents", .automation, .agents, ["Run agents", "AI accounts"]),
+            page("Earlier instructions", .automation, .history, ["Preferences", "History"]),
+            page("Text size and spacing", .phone, .textAndSpacing, ["Text and spacing", "Font", "Size"]),
+            page("Permissions", .phone, .phone(.permissions), ["This phone allows"]),
+            page("Connection", .computer, .phone(.connection), ["Server", "Offline"]),
+            page("Diagnostics", .phone, .phone(.diagnostics), ["Log", "Report a problem"]),
+            page("Recordings on this phone", .phone, .phone(.phoneBackup), ["Backup", "Phone backup"]),
+            page("Voice recognition", .pendant, .voiceRecognition, ["Your voice", "Hey Life"]),
+            page("Hey Life", .pendant, .ownerVoice, ["Practice", "Instant feedback", "Voice setup"]),
+            page("Pair with your computer", .computer, .phone(.pair), ["Pairing code"]),
+            SettingsFind(
+                title: "See my computer", detail: "Its screen, to tap and type from here", target: .computerScreen,
+                also: ["Remote control", "Computer’s screen"]),
+            page(SettingsArea.computer.placeTitle, .computer, .connectionAndSetup, ["More"]),
+            page("Computer sleep", .computer, .computerSleep, ["Sleep", "Stay awake"]),
+            page(
+                "Computer setup", .computer, .computerSetup, ["Steps on the computer", "macOS permissions"]),
+            page("Messaging networks", .phone, .messagingNetworks, ["Sign in", "Reconnect", "Draft notifications"]),
+            page("Chat filters", .phone, .chatFilters, ["Keep out of my list"]),
+            page("Updates", .computer, .updates, ["Computer updates", "iPhone updates", "TestFlight", "Version"]),
+            page("Saved logins", .privacy, .vault, ["Vault", "1Password", "Logins", "Passwords"]),
+            page("About you", .privacy, .privacy(.aboutYou), ["Profile", "Goals", "Languages", "You"]),
+            page(
+                "Connected apps", .privacy, .privacy(.connectedApps), ["Paired apps", "Connect an app", "Pairing code"]),
+            page("Data sharing", .privacy, .area(.privacy), ["Who sees what?", "Other services"]),
+            SettingsFind(
+                title: "Developer", detail: "For building and testing Life", target: .path(.developer),
+                also: ["Component gallery", "Developer tools"]),
+        ]
+
+    /// Each area's named place; Computer's is a page of its own above.
+    private static let places: [SettingsFind] = SettingsArea.allCases.filter { $0 != .computer }.map { area in
+        page(area.placeTitle, area, .more(area), ["More"])
+    }
 
     private static func page(_ title: String, _ area: SettingsArea, _ path: SettingsPath, _ also: [String])
         -> SettingsFind
@@ -66,7 +74,11 @@ struct SettingsFind: Identifiable {
                 title: setting.label, detail: home == .developer ? "Developer" : home.area.title,
                 target: .setting(setting.key))
         }
-        return (settings + pages).sorted {
+        // One for each area he changed something in.
+        let changed = SettingsArea.allCases.filter { area in
+            view.map { !ChangedByYouPage.changed(in: area, of: $0).isEmpty } ?? false
+        }.map { page(ChangedByYouPage.title, $0, .defaults($0), ["Defaults"]) }
+        return (settings + pages + changed).sorted {
             $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending
         }
     }
