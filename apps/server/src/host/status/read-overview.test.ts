@@ -708,6 +708,7 @@ test("overview-press-then-read: a window already open shows what was just saved,
       requirements: [],
       source: "gmail",
       state: "working",
+      value: { answer: "", ask: "" },
     };
     let apps = [{ client: "c1", name: "Claude", usedAt: new Date() }];
     const ask = createOverview(
