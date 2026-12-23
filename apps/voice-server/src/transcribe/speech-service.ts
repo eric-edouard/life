@@ -206,7 +206,8 @@ async function parseSpeechServiceAnswer<T>(
 const RANGES_PER_CALL = 25;
 
 // `early` work (a "Hey Life" heard while he still talks) waits its turn in the service as ordinary work does, but
-// isn't held off by the live words of that same ask.
+// isn't held off by the live words of that same ask. Marked `X-Early`, its voices are kept for the check that follows
+// and no language is judged.
 type SpeechPriority = Priority | "early";
 
 // One embedding per `[start, end]` range (seconds) of an Ogg Opus file, in order; null for a range
@@ -253,6 +254,7 @@ export async function embedRanges(
     const said = await post(config, "/embed-ranges", ogg, Ranges, {
       headers: {
         ...(priority === "interactive" && { "X-Priority": "interactive" }),
+        ...(priority === "early" && { "X-Early": "1" }),
         "X-Ranges": JSON.stringify(ranges.slice(i, i + RANGES_PER_CALL)),
       },
       proxy: false,
@@ -281,7 +283,10 @@ export async function transcribeBlock(
   }
   const said = await post(config, "/transcribe", ogg, Heard, {
     // The owner waiting at a field: the service's own waiting place, ahead of every other request.
-    headers: priority === "interactive" ? { "X-Priority": "interactive" } : {},
+    headers: {
+      ...(priority === "interactive" && { "X-Priority": "interactive" }),
+      ...(priority === "early" && { "X-Early": "1" }),
+    },
     signal,
   });
   return "answer" in said ? { heard: said.answer } : said;

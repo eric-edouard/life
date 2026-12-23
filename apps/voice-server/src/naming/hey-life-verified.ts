@@ -555,7 +555,11 @@ export async function warmVerifiedHeyLife({
 const EARLY_S = 10;
 
 let early: AbortController | null = null;
-let earlyHeard = { from: 0, seconds: 0 };
+/** Checks at a speech end under way: nothing early starts beside one. */
+let finalChecks = 0;
+/** How much of each of the last few asks was heard early, by its `from`. */
+const earlyHeard = new Map<number, number>();
+const EARLY_ASKS_KEPT = 4;
 
 /**
  * While he still talks: hears the ask so far and compares the voices of its finished turns, which the speech service
@@ -569,39 +573,66 @@ export async function prepareVerifiedHeyLife(
   seconds: number,
   { continuation = false }: { continuation?: boolean } = {}
 ): Promise<void> {
-  const heardSoFar = from === earlyHeard.from ? earlyHeard.seconds : 0;
-  if (early || !isVoiceCheckLocal(config) || seconds < heardSoFar + EARLY_S) {
+  const isHeld = () => quietIn(db, [from - QUIET_SLACK_MS, to]).length > 0;
+  if (
+    early ||
+    finalChecks > 0 ||
+    !isVoiceCheckLocal(config) ||
+    seconds < (earlyHeard.get(from) ?? 0) + EARLY_S ||
+    isHeld()
+  ) {
     return;
   }
   const running = new AbortController();
   early = running;
-  earlyHeard = { from, seconds };
+  earlyHeard.delete(from);
+  earlyHeard.set(from, seconds);
+  for (const ask of [...earlyHeard.keys()].slice(0, -EARLY_ASKS_KEPT)) {
+    earlyHeard.delete(ask);
+  }
+  const start = performance.now();
+  let turns = 0;
+  // Counts and an error code only. A check that dropped it says so as `dropped`.
+  const told = (error?: string) =>
+    record(db, "hey_life.prepared", {
+      ...(error !== undefined && {
+        error: running.signal.aborted ? "dropped" : error,
+      }),
+      ms: Math.round(performance.now() - start),
+      turns,
+    });
   try {
     const { signal } = running;
     const said = await transcribeBlock(config, bytes, signal, "early");
     if ("error" in said) {
+      told(said.error);
       return;
     }
     const sampled = heyLifeCandidatesOf(said.heard, { continuation });
-    if ("why" in sampled) {
-      return;
-    }
-    for (const { range, turnIndex } of sampled.candidates) {
+    for (const { range, turnIndex } of "why" in sampled
+      ? []
+      : sampled.candidates) {
       // A turn he is still in gets longer, so its sample changes: left to the end.
       const turn = said.heard.turns[turnIndex];
-      if (!turn || turn.end > seconds - 1 || signal.aborted) {
+      if (!turn || turn.end > seconds - 1) {
         continue;
       }
       // One sample a call: the check at his speech end waits for one at most.
-      await embedRanges(
+      const embedded = await embedRanges(
         config,
         bytes,
         [range],
-        () => quietIn(db, [from - QUIET_SLACK_MS, to]).length > 0,
+        isHeld,
         "early",
         { signal }
       );
+      if (embedded === null || "error" in embedded) {
+        told(embedded?.error ?? "held");
+        return;
+      }
+      turns += 1;
     }
+    told();
   } finally {
     early = null;
   }
@@ -613,6 +644,19 @@ export async function prepareVerifiedHeyLife(
  * leaves for the identity service (`quietIn`). Logs carry counts, a reason and times, never words.
  */
 export async function hearVerifiedHeyLife(
+  ...check: Parameters<typeof checkVerifiedHeyLife>
+): ReturnType<typeof checkVerifiedHeyLife> {
+  finalChecks += 1;
+  // Whatever is still being compared early is left: this check compares what it needs itself.
+  early?.abort();
+  try {
+    return await checkVerifiedHeyLife(...check);
+  } finally {
+    finalChecks -= 1;
+  }
+}
+
+async function checkVerifiedHeyLife(
   { config, db }: { config: IdentityConfig & TranscriptionConfig; db: Db },
   bytes: Uint8Array,
   [from, to]: [number, number],
@@ -642,8 +686,6 @@ export async function hearVerifiedHeyLife(
     return answer;
   };
   const mode = effectiveTranscriber(config);
-  // Whatever is still being compared early is left: this check compares what it needs itself.
-  early?.abort();
   if (!isVoiceCheckLocal(config)) {
     return told({ why: "no_speech_service" }, 0);
   }

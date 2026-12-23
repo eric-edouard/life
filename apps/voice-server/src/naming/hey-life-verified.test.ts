@@ -1142,4 +1142,72 @@ describe("hey-life-verified: comparing voices while he still talks", () => {
       await speech.server.stop(true);
     }
   });
+
+  it("says a failed or busy early run, stops there, and leaves the check as it was", async () => {
+    const { at, check, env, speech } = world();
+    const prepared = () =>
+      env.db.$client
+        .query<{ data: string }, []>(
+          "select fields as data from events where name = 'hey_life.prepared' order by rowid desc limit 1"
+        )
+        .all()[0]?.data ?? "";
+    try {
+      speech.failing = true;
+      await prepareVerifiedHeyLife(
+        at,
+        pendantOgg(14),
+        [FROM + 3, FROM + 14_003],
+        14
+      );
+      expect(prepared()).toMatch(/"error":"identity_unavailable"/);
+      speech.failing = false;
+      speech.busy = true;
+      await prepareVerifiedHeyLife(
+        at,
+        pendantOgg(14),
+        [FROM + 4, FROM + 14_004],
+        14
+      );
+      expect(prepared()).toMatch(/"error":"identity_busy"/);
+      expect(speech.ranges).toEqual([]);
+      speech.busy = false;
+      expect(await check(() => HIS)).toEqual({
+        text: "Hey Life, add oat milk and the bread",
+      });
+    } finally {
+      await speech.server.stop(true);
+    }
+  });
+
+  it("starts nothing beside a check under way, and hears no ask again early for another in between", async () => {
+    const { at, check, speech } = world();
+    try {
+      let release = () => {};
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      speech.meanwhile = () => held;
+      const checking = check(() => HIS);
+      await prepareVerifiedHeyLife(
+        at,
+        pendantOgg(14),
+        [FROM + 5, FROM + 14_005],
+        14
+      );
+      release();
+      await checking;
+      expect(speech.blocks).toBe(1);
+      for (const from of [FROM + 6, FROM + 7, FROM + 6]) {
+        await prepareVerifiedHeyLife(
+          at,
+          pendantOgg(14),
+          [from, from + 14_000],
+          14
+        );
+      }
+      expect(speech.blocks).toBe(3);
+    } finally {
+      await speech.server.stop(true);
+    }
+  });
 });
