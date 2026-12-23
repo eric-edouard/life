@@ -127,7 +127,9 @@ sealed class PendantProblem(val means: String, val todo: String, val fix: Pendan
 
     data object PendantStorageLow : PendantProblem("Your pendant’s storage is almost full.", "Keep it near your phone so it can sync.")
 
-    data object PendantFull : PendantProblem("Your Omi’s storage is full. New audio replaces the oldest.", "Keep it near your phone until it syncs.")
+    data object PendantFull : PendantProblem(
+        "Your pendant’s storage is full. It can’t hold new audio without losing some.", "Keep it near your phone until it syncs.",
+    )
 
     /** The last copy failed. */
     data class Copy(val failure: CopyFailure) : PendantProblem(
