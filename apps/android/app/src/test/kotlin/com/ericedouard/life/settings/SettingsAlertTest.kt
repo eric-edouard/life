@@ -26,7 +26,7 @@ class SettingsAlertTest {
         val usage = usedPercent?.let { ""","usage":{"usedPercent":$it,"resetsAt":"2099-01-01T00:00:00.000Z"}""" } ?: ""
         return settingsOf(
             """{"sections":[],"settings":[${rows.joinToString(",")}],"macSteps":[${mac.joinToString(",")}],"setupSteps":[${setup.joinToString(",")}],
-            "aiOverview":{"memory":{"provider":"Claude"$usage},"askLife":{"effective":"Claude"},"agents":{"effective":"Claude"}}$more}""",
+            "aiOverview":{"memory":{"provider":"Claude"$usage},"askLife":{"effective":"Work"},"agents":{"effective":"Work"}}$more}""",
         )
     }
 

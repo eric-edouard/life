@@ -2,6 +2,7 @@ package com.ericedouard.life.connector
 
 import com.ericedouard.life.settings.AutomationChange
 import com.ericedouard.life.settings.Integration
+import com.ericedouard.life.settings.RegisteredAgents
 import com.ericedouard.life.settings.SettingsModel
 import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.settings.isOn
@@ -69,6 +70,23 @@ suspend fun LifeAPI.sleepHost() {
 /** What he connected to Life (`read_integrations`). */
 suspend fun LifeAPI.readIntegrations(): List<Integration> {
     val text = call("read_integrations")
+    return failingAsLifeError { LifeAPI.json.decodeFromString(text) }
+}
+
+/** His agents (`read_registered_agents`), every page of them. */
+suspend fun LifeAPI.readRegisteredAgents(): RegisteredAgents {
+    var all = readAgentsPage(null)
+    val seen = mutableSetOf<String>()
+    while (true) {
+        val next = all.next ?: return all
+        failingAsLifeError { require(seen.add(next)) { "the same page again" } }
+        val page = readAgentsPage(next)
+        all = page.copy(agents = all.agents + page.agents)
+    }
+}
+
+private suspend fun LifeAPI.readAgentsPage(from: String?): RegisteredAgents {
+    val text = call("read_registered_agents", buildJsonObject { put("limit", 100); from?.let { put("cursor", it) } })
     return failingAsLifeError { LifeAPI.json.decodeFromString(text) }
 }
 

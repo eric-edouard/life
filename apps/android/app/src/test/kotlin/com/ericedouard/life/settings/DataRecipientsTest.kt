@@ -1,0 +1,96 @@
+package com.ericedouard.life.settings
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Who receives his data, by the iPhone's cases (`PrivacyFactsTests.swift`), with Google in Apple's place. */
+class DataRecipientsTest {
+    private val noAgents = RegisteredAgents(emptyList())
+    private fun view(vararg rows: String, overview: AiOverview? = null) =
+        settingsOf("""{"sections":[],"settings":[${rows.joinToString(",")}]}""").copy(aiOverview = overview)
+    private fun row(key: String, value: String, more: String = "") =
+        """{"key":"$key","label":"$key","section":"x","value":$value,"isChanged":true$more}"""
+    private fun all(view: SettingsView, agents: RegisteredAgents? = noAgents) = DataRecipient.all(view, agents) { it.value }
+    private fun names(view: SettingsView) = all(view).recipients.map { it.name }
+
+    /** The memory on `engine`; Ask Life and the agents on account "a", which `driver` runs and he calls `named`. */
+    private fun overview(engine: String, driver: String, named: String, askLife: String = "a", vararg more: AiOverview.Account) = AiOverview(
+        AiOverview.Memory("Memory’s", engine), AiOverview.Use("$named · big", askLife), AiOverview.Use("$named · big", "a"),
+        listOf(AiOverview.Account("a", driver, named)) + more,
+    )
+
+    @Test fun speechGoesToMicrosoftOnlyWhereHeChoseIt() {
+        fun speech(view: SettingsView) = DataRecipient.speech { view.setting(it)?.value }
+        assertTrue(speech(view(row("voice.transcriber", "null"), row("phone.dictation", "\"host\""), row("voice.heyLifeTranscriber", "\"local\""))).isEmpty())
+        assertEquals(listOf("All recordings", "Dictation"), speech(view(row("voice.transcriber", "\"mai\""), row("phone.dictation", "\"remote\""))))
+        val some = all(view(row("voice.transcriber", "\"mai\"")))
+        assertEquals("All recordings", some.recipients.first { it.id == "microsoft" }.gets)
+        assertTrue("the rest isn't known", "some speech to text" in some.unknown)
+    }
+
+    @Test fun aRecipientIsNeverLeftOutInSilence() {
+        val nothing = all(view(), agents = null)
+        assertEquals(listOf("google"), nothing.recipients.map { it.id })
+        assertEquals(listOf("your AI", "AI for some agents", "speech to text", "usage and diagnostics"), nothing.unknown)
+        assertTrue("AI for some projects" in all(view(row(DataRecipient.SCOPES, "null", ""","isUnavailable":true"""))).unknown)
+
+        val reports = SettingsMap.reports.mapIndexed { index, key -> row(key, "${index == 0}") }
+        val speech = DataRecipient.speechKeys.map { row(it, "\"local\"") }
+        val scope = row(
+            DataRecipient.SCOPES,
+            """{"project:garden":{"selection":{"instanceId":"other"}},"project:pond":{"selection":{"instanceId":"codex"}},"project:shed":{"selection":{"instanceId":"claude"}}}""",
+        )
+        val known = all(view(*(reports + speech + scope).toTypedArray(), overview = overview("openrouter", "claudeAgent", "Work")))
+        assertTrue("${known.unknown}", known.unknown.isEmpty())
+        assertEquals(listOf("OpenRouter", "Claude", "Another AI", "ChatGPT", "Google", "Life’s developer"), known.recipients.map { it.name })
+        assertEquals("Some diagnostics", known.recipients.last().gets)
+    }
+
+    @Test fun anAccountsNameNeverHidesWhoReceives() {
+        // A Codex account he calls "Claude", beside a real Claude.
+        val misnamed = all(view(overview = overview("claude", "codex", "Claude"))).recipients
+        assertEquals(listOf("Claude", "ChatGPT", "Google"), misnamed.map { it.name })
+        assertEquals(listOf(Product.Claude, Product.Chatgpt, Product.Google), misnamed.map { it.product })
+        // A project's own account, signed out and so not listed: its id says who it is.
+        val scope = row(DataRecipient.SCOPES, """{"project:garden":{"selection":{"instanceId":"codex_0123456789ab"}}}""")
+        assertEquals(
+            listOf("OpenRouter", "Claude", "ChatGPT", "Google"), names(view(scope, overview = overview("openrouter", "claudeAgent", "ChatGPT"))),
+        )
+        // Pi sends to whichever company he set, so two of its accounts stay two, by his names for them.
+        val pis = overview("claude", "pi", "Garden", askLife = "b", AiOverview.Account("b", "pi", "Pond"))
+        assertEquals(listOf("Claude", "Pond", "Garden", "Google"), names(view(overview = pis)))
+    }
+
+    @Test fun oneCompanyIsOneRecipientThatSaysAllItDoes() {
+        val both = all(view(overview = overview("claude", "claudeAgent", "Work"))).recipients
+        assertEquals(2, both.size)
+        assertTrue(both[0].buildsMemory && both[0].runsAgents && !both[0].isForSome)
+        val scope = row(DataRecipient.SCOPES, """{"project:garden":{"selection":{"instanceId":"claudeAgent"}},"project:pond":{"selection":{"instanceId":"claudeAgent_0123456789ab"}}}""")
+        val apart = all(view(scope, overview = overview("claude", "codex", "Work"))).recipients
+        assertEquals(listOf("Claude", "ChatGPT", "Google"), apart.map { it.name })
+        assertTrue(apart[0].buildsMemory && apart[0].runsAgents && apart[0].isForSome)
+        assertEquals("Messages, notes, some agents’ work", apart[0].gets)
+    }
+
+    @Test fun anAgentsOwnAccountCountsWhileItWorks() {
+        fun agent(status: String) = RegisteredAgents(listOf(RegisteredAgents.Agent("grok", status)))
+        val view = view(overview = overview("claude", "claudeAgent", "Work"))
+        assertTrue(all(view, agent("waiting")).recipients.any { it.name == "Grok" })
+        for (over in listOf("ended", "handed_over", "stopped")) assertFalse(over, all(view, agent(over)).recipients.any { it.name == "Grok" })
+    }
+
+    @Test fun lifesOwnAnswerIsRead() {
+        val claude = all(wireSettings()).recipients.first()
+        assertEquals("Claude" to "Set by your plan", claude.name to DataRecipient.dataKept(claude, wireSettings().aiOverview))
+    }
+
+    @Test fun theMapsColumnsStayEven() {
+        assertEquals(emptyList<Int>(), mapColumns(0))
+        assertEquals(listOf(0, 1, 2), mapColumns(3))
+        // Nine: five, then four; the fifth column ends a row above.
+        assertEquals(listOf(5, 6, 7, 8, 4), mapColumns(9))
+        assertEquals("a, b and c", listed(listOf("a", "b", "c")))
+    }
+}

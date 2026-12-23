@@ -107,13 +107,17 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
         SettingsArea.Interruptions -> lines(except = listOf(SettingsMap.INTERRUPTION_LEVEL))
         // Its choice, drawn by `AutomationArea`.
         SettingsArea.Automation -> {}
-        SettingsArea.Privacy -> PrivacyPage.entries.forEach {
-            val line = when (it) {
-                PrivacyPage.Sources -> sourcesLine(view, model)
-                PrivacyPage.ConnectedApps -> connectedAppsLine(view.pairedApps)
-                else -> null
+        SettingsArea.Privacy -> {
+            DataSharing(app, view)
+            PrivacyPage.entries.forEach {
+                val line = when (it) {
+                    PrivacyPage.Sources -> sourcesLine(view, model)
+                    PrivacyPage.ConnectedApps -> connectedAppsLine(view.pairedApps)
+                    else -> null
+                }
+                SettingsRow(app, SettingsPath.Privacy(it), it.title, line)
             }
-            SettingsRow(app, SettingsPath.Privacy(it), it.title, line)
+            SettingsRow("Other services", "Connection, updates, downloads") { app.pages.open(OtherServicesPage) }
         }
         // Its rows stand under the picture of `AiUsageArea`.
         SettingsArea.AiUsage -> {}

@@ -169,7 +169,7 @@ private fun SleepNow(app: App) {
 
 /** The computer: Life's mark or a lock on its screen, or a dark screen. The words above say the same. */
 @Composable
-private fun LaptopPicture(state: ComputerState) {
+internal fun LaptopPicture(state: ComputerState) {
     val brand = Brand.current
     val mark = painterResource(R.drawable.ic_mark)
     Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), Alignment.Center) {

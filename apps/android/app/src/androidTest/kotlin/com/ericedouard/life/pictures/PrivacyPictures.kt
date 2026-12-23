@@ -3,24 +3,42 @@ package com.ericedouard.life.pictures
 import com.ericedouard.life.pictures.Look.Dark
 import com.ericedouard.life.pictures.Look.LargeText
 import com.ericedouard.life.pictures.Look.Light
+import com.ericedouard.life.pictures.Look.Wide
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import org.junit.Test
 
 class PrivacyPictures : Pictures() {
+    @Test fun map() = at("settings-privacy", "Settings, Privacy", "What Life reads, where it is kept, and who receives some of it.", "privacy", Light, Dark, LargeText, Wide) {
+        see("Memory stored here")
+    }
+
+    @Test fun sharedWithAi() = at("settings-shared-ai", "Settings, Privacy, the memory's AI", "What it gets, how long it keeps it, and its setting.", "privacy", Light, LargeText) {
+        tap("New messages, notes, talks")
+        see("Data kept")
+    }
+
+    @Test fun sharedWithGoogle() = at("settings-shared-google", "Settings, Privacy, Google", "The code scanner, as SECURITY.md says it.", "privacy") {
+        tap("Use of its code scanner")
+        see("Not shared")
+    }
+
     @Test fun sources() = at("settings-sources", "Settings, Data sources", "What Life reads now, each with its state, then what else it could.", "privacy", Light, Dark, LargeText) {
+        scrollTo("Data sources")
         tap("Data sources")
         see("Pendant")
     }
 
     @Test fun source() = at("settings-source", "Settings, one data source", "In memory, hidden or off, and what that means.", "privacy", Light, LargeText) {
+        scrollTo("Data sources")
         tap("Data sources")
         tap("WhatsApp")
         see("Hidden from memory")
     }
 
     @Test fun hide() = at("settings-source-hide", "Settings, hiding a data source", "What hiding does, before anything changes.", "privacy") {
+        scrollTo("Data sources")
         tap("Data sources")
         tap("WhatsApp")
         tap("Hidden from memory")
@@ -28,17 +46,20 @@ class PrivacyPictures : Pictures() {
     }
 
     @Test fun apps() = at("settings-apps", "Settings, Connected apps", "Everything paired with Life, one row for each app.", "privacy", Light, LargeText, life = ::withApps) {
+        scrollTo("Connected apps")
         tap("Connected apps")
         see("Lumio notes")
     }
 
     @Test fun app() = at("settings-app", "Settings, one connected app", "What it can reach, and Revoke for each pairing.", "privacy", life = ::withApps) {
+        scrollTo("Connected apps")
         tap("Connected apps")
         tap("Claude")
         see("Pairing 2")
     }
 
     @Test fun thisPhone() = at("settings-app-this-phone", "Settings, revoking this phone", "Which pairing is the phone in his hand, and what ending it does.", "privacy", life = ::withApps) {
+        scrollTo("Connected apps")
         tap("Connected apps")
         tap("Life for Android")
         see("This phone")
@@ -47,6 +68,7 @@ class PrivacyPictures : Pictures() {
     }
 
     @Test fun connect() = at("settings-connect-app", "Settings, Connect an app", "The address to add and a code that works once.", "privacy", Light, LargeText, life = ::withApps) {
+        scrollTo("Connected apps")
         tap("Connected apps")
         tap("Connect an app")
         tap("Get a pairing code")
