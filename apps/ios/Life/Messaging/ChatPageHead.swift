@@ -17,13 +17,13 @@ struct ChatPageHead: View {
     var opens: [ChatNetworkOpen] = []
     var openInfo: () -> Void = {}
     /// The widest its name runs: what the bar has left (`ChatPageBar`).
-    var wordsRoom = leastWords
+    var wordsRoom = firstWords
 
     private static let height = Metrics.tapTarget
     private static let inset = Metrics.Spacing.xs
     private static let face = height - 2 * inset
-    /// The least room its name takes before the bar is measured.
-    static let leastWords: CGFloat = 168
+    /// The most room its name takes before the bar is measured.
+    static let firstWords: CGFloat = 168
     /// What the capsule holds beside its name.
     static let besideWords: CGFloat = height + Metrics.Spacing.s + Metrics.Spacing.content
     private static let typing = "typing…"

@@ -11,23 +11,34 @@ struct ChatPageBar: ViewModifier {
     @State private var width: CGFloat = 0
     @State private var start: CGFloat?
     @State private var end: CGFloat?
+    /// The name's room once the bar stands still.
+    @State private var settled: CGFloat?
     /// The room found, by the page's width and how many apps stand beside it: the next chat opens with it.
     @MainActor private static var known: [[CGFloat]: CGFloat] = [:]
     private var key: [CGFloat] { [width, CGFloat(opens.count)] }
 
     private var fitted: ChatPageHead {
         var head = head
-        head.wordsRoom = Self.known[key] ?? room ?? ChatPageHead.leastWords
+        head.wordsRoom = settled ?? Self.known[key] ?? careful
         return head
+    }
+
+    /// Before it is measured, less than any bar leaves: the bar folds apps it has no room for into "…", and then says
+    /// no more where they stood.
+    private var careful: CGFloat {
+        let taken = CGFloat(opens.count + 2) * (Metrics.tapTarget + Metrics.Spacing.m) + Self.gap
+        return min(max(width - taken - ChatPageHead.besideWords, 0), ChatPageHead.firstWords)
     }
 
     /// From the head's leading edge to the apps, past a small gap; nil before the bar is laid out.
     private var room: CGFloat? {
         guard let start, let end = opens.isEmpty ? width - Metrics.Spacing.l : end, end > start else { return nil }
-        return max(end - start - Self.gap - ChatPageHead.besideWords, ChatPageHead.leastWords / 2)
+        return max(end - start - Self.gap - ChatPageHead.besideWords, 0)
     }
     /// The least between the head's glass and the apps', the apps' own margin in it.
     private static let gap = Metrics.Spacing.xl
+
+    private static let rest = Duration.milliseconds(300)
 
     /// The networks whose app is on the phone; one whose link isn't read yet keeps its place.
     private var opens: [ChatNetworkOpen] {
@@ -42,7 +53,12 @@ struct ChatPageBar: ViewModifier {
         } action: {
             width = $0
         }
-        .onChange(of: room) { _, room in if let room { Self.known[key] = room } }
+        // Sliding or zooming in, the bar's parts say where they pass, not where they stand.
+        .task(id: [width, room ?? 0]) {
+            guard let room, (try? await Task.sleep(for: Self.rest)) != nil else { return }
+            Self.known[key] = room
+            Motion.animate(Motion.standard) { settled = room }
+        }
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 fitted.onGeometryChange(for: CGFloat.self) {
