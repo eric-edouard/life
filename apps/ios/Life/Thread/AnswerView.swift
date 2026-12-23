@@ -47,6 +47,7 @@ struct AnswerView: View {
 
     @Environment(\.designCatalog) private var catalog
     @Environment(\.openURL) private var openURL
+    @Environment(\.openMessage) private var openMessage
     @Environment(ThreadRequests.self) private var cards: ThreadRequests?
     /// An unrecognized `life:` link tapped in a part unfolds as plain text under it.
     @State private var unfolded: [Int: String] = [:]
@@ -127,8 +128,8 @@ struct AnswerView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Routes asks, matters, and people straight to `RootView` (full-screen views); any other `life:` link unfolds as
-    /// compact text under its paragraph.
+    /// Routes asks, matters, and people straight to `RootView` (full-screen views) and a message to its chat page; any
+    /// other `life:` link, a message with no chat page included, unfolds as compact text under its paragraph.
     private func handleLink(_ url: URL, in part: Int) -> OpenURLAction.Result {
         guard let ref = URL.lifeRef(url) else {
             openURL(url)
@@ -140,7 +141,12 @@ struct AnswerView: View {
             openURL(url)
             return .handled
         }
-        Motion.animate { unfolded[part] = unfolded[part] == ref ? nil : ref }
+        let unfold = { @MainActor in Motion.animate { unfolded[part] = unfolded[part] == ref ? nil : ref } }
+        if let message = MessageRef(ref), let openMessage, unfolded[part] != ref {
+            openMessage(message, unfold)
+        } else {
+            unfold()
+        }
         return .handled
     }
 }

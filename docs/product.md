@@ -340,7 +340,10 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   on its side, or folded and held sideways, they are the system's own tabs in the vertical bar on the right edge, with
   the Pendant and Settings above them. It opens on Life after a
   cold launch or 5 minutes or more away, else on the tab he left; a link or push opens on its own tab. A `chat:` link
-  (in an answer or a card's context) opens that chat in Messaging; a `msg:` link still opens the message as evidence.
+  (in an answer or a card's context) opens that chat in Messaging; a `msg:` link to a chat message (an answer, a card,
+  a matter, a person's page, `life://open?ref=`) opens that chat on the message, highlighted, as a search hit does.
+  Where no chat page can show it (mail, deleted or hidden, a chat Messaging no longer lists, his computer out of reach),
+  it opens as evidence, as before; so does a search hit or alert whose message is gone, never the chat's other messages.
 - Messaging lists his chats from every network Life reads on his Mac: a network filter, pinned chats first, then the
   rest, and "Archived (N)" last; search finds chats and messages (newest first). A network's
   filter keeps everyone with a chat there. The filter row is one line: a

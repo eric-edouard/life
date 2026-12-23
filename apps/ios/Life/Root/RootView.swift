@@ -339,6 +339,7 @@ struct RootView: View {
                 return .handled
             }
         )
+        .environment(\.openMessage, openMessage)
         .font(.body15)
         .tint(Palette.fg)
     }
@@ -798,13 +799,28 @@ struct RootView: View {
                 ProfilePresentation(
                     ref: LifeRefPage.profileRef(of: ref), name: name, origin: origin, client: client))
         case .ask: destination = .ask(.ref(ref, origin: origin, client: client))
-        case .evidence: destination = .ask(.evidence(ref, origin: origin, client: client))
+        case .evidence:
+            destination = .ask(.evidence(ref, origin: origin, client: client))
+            // A message opens on its chat page where there is one (never under onboarding, which draws no tab bar).
+            if !showsDedicatedOnboarding, let message = MessageRef(ref) {
+                door.openMessage(message, replaceAll: replaceAll, messaging: messaging, life: life) { [door] in
+                    if replaceAll { door.replace(with: destination) } else { door.open(destination) }
+                }
+                return
+            }
         case .chat:
             // Onboarding draws no tab bar and keeps Life the tab (spec §10.1): the link opens nothing under it.
             guard !showsDedicatedOnboarding, let target = ChatPageTarget(ref) else { return }
             destination = .chatPage(ChatPagePresentation(target: target, name: name))
         }
         if replaceAll { door.replace(with: destination) } else { door.open(destination) }
+    }
+
+    /// A message tapped in an answer: its chat page, else the answer unfolds it where it is.
+    private func openMessage(_ message: MessageRef, unfold: @escaping @MainActor () -> Void) {
+        guard !showsDedicatedOnboarding else { return unfold() }
+        dismissKeyboard()
+        door.openMessage(message, messaging: messaging, life: life, otherwise: unfold)
     }
 
     /// Opens a top-level destination named by a `life://open?screen=<screen>` deep link directly with zero flash.
@@ -1093,6 +1109,8 @@ struct RootView: View {
 }
 
 extension EnvironmentValues {
+    /// A tapped `msg:` ref in an answer (`AnswerView`): its chat page, else `unfold`. Nil where no chat page can open.
+    @Entry var openMessage: (@MainActor (MessageRef, _ unfold: @escaping @MainActor () -> Void) -> Void)? = nil
     var systemRailEdge: HorizontalEdge? {
         if #available(iOS 27.1, *) { return toolbarVerticalEdge }
         return nil

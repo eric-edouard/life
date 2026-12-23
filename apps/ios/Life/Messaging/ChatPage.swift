@@ -80,7 +80,9 @@ struct ChatPage: View {
                 guard !didOpen || !page.isOpen else { return }
                 didOpen = true
                 await page.open(around: presentation.around)
-                if let around = presentation.around { await land(on: around) }
+                guard let around = presentation.around else { return }
+                if page.isMissing(around) { return door.showEvidence(around, inPlaceOf: presentation) }
+                await land(on: around)
             }
             .task(id: pictureIDs) {
                 await parties.pictures.want(pictureIDs)
