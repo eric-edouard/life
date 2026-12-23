@@ -67,7 +67,8 @@ internal struct NameFieldTests {
         }
         try #require(picker.canContinue)
         await picker.pick()
-        #expect(await gateway.checked == [editor.string])
+        // On a busy machine "sam" is checked too, before the paste: the last check is for the name shown.
+        #expect(await gateway.checked.last == editor.string)
         #expect(await gateway.picked == editor.string)
     }
 }
