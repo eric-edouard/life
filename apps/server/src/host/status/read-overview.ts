@@ -43,10 +43,10 @@ import type { Descriptor, Holding } from "../../sources/shared/contract";
 import { readCaughtUpStore, storeFiles } from "../../voice-server/voice-store";
 import { conversationsHeldIn } from "../../voice-server/voice-turns";
 import type { Overview } from "../../wire/overview";
-import { readBackup } from "../backups/backup";
 import { latestBridgeChecks } from "../bridges/bridge-check";
 import { connectorOrigin } from "../connector/connector-http";
 import { readPairedApps } from "../connector/oauth-store";
+import { readBackup } from "../health/backup-status";
 import { isWatcherPolling, readWatcherHealth } from "../health/watcher-health";
 import { readInboxRequestsForOwner } from "../inbox/inbox";
 import {

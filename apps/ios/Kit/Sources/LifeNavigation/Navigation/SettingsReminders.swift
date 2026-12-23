@@ -1,4 +1,5 @@
 import Foundation
+import LifeWire
 
 /// What he put away from Settings' first screen, and until when. Kept on this phone. It changes no setting, and each
 /// thing's own page still shows it.
@@ -64,10 +65,9 @@ public struct SettingsReminders: Hashable, Sendable {
         }
     }
 
-    /// Tomorrow and a week end once it is solved, so the next time says so at once. Never holds.
-    /// - Parameter isKnown: whether what Life read now can tell of it.
-    public mutating func forgetSolved(still: Set<String>, isKnown: (String) -> Bool) {
-        rests = rests.filter { $0.value.until == nil || still.contains($0.key) || !isKnown($0.key) }
+    /// Tomorrow and a week end once a read says it is solved, so the next time says so at once. Never holds.
+    public mutating func forgetSolved(_ isSolved: (String) -> Bool) {
+        rests = rests.filter { $0.value.until == nil || !isSolved($0.key) }
     }
 
     public mutating func remindAgain(_ id: String) { rests[id] = nil }
@@ -102,6 +102,54 @@ extension SettingsReminders: RawRepresentable {
     }
 }
 
+/// What the phone holds now, to tell a thing solved from one it only stopped hearing of.
+public struct SolvedNow {
+    let isOffline, isOutOfReach: Bool
+    let view: SettingsView?
+    let integrations: IntegrationList?
+    /// Setup's steps left; nil when they can't be known.
+    let setup: SetupProgress?
+    /// A pendant connected now said it has room.
+    let hasPendantRoom: Bool
+
+    public init(
+        isOffline: Bool, isOutOfReach: Bool, view: SettingsView?, integrations: IntegrationList?,
+        setup: SetupProgress?, hasPendantRoom: Bool
+    ) {
+        (self.isOffline, self.isOutOfReach, self.view) = (isOffline, isOutOfReach, view)
+        (self.integrations, self.setup, self.hasPendantRoom) = (integrations, setup, hasPendantRoom)
+    }
+
+    /// Only what was read to work, or to be off by his choice: a check that failed solves nothing.
+    /// - Parameter id: `SettingsAlert.id`, or setup's.
+    public func isSolved(_ id: String) -> Bool {
+        switch id {
+        case SettingsAlert.offline.id: return !isOffline
+        case SettingsAlert.pendantFull.id: return hasPendantRoom
+        case SettingsAlert.outOfReach.id: return !isOutOfReach
+        default: break
+        }
+        // What the computer said before it went away may no longer be so.
+        guard !isOutOfReach else { return false }
+        if id == SettingsAlert.memoryAIStopped(.other(why: nil)).id {
+            return isDone("ai") && (view?.aiOverview?.memory.usage?.usedPercent).map { $0 < 100 } == true
+        }
+        if id == SettingsAlert.accessGone.id { return isDone("full_disk_access") }
+        if id == SettingsAlert.backupStopped.id { return isDone("backup") }
+        if id == SettingsReminders.setup {
+            return setup?.left.isEmpty == true && view?.unreadSteps?.isEmpty == true
+        }
+        if id.hasPrefix("network:") {
+            return integrations?.all.contains { $0.id == id && [.working, .off].contains($0.state) } == true
+        }
+        return id.hasPrefix("step:") && isDone(String(id.dropFirst("step:".count)))
+    }
+
+    private func isDone(_ step: String) -> Bool {
+        view?.setupSteps?.contains { $0.id == step && [.done, .skipped].contains($0.state) } == true
+    }
+}
+
 /// Everything Settings' first screen says needs him.
 public struct SettingsNeeds: Hashable, Sendable {
     /// Most serious first, without what he put away.
@@ -120,6 +168,22 @@ public struct SettingsNeeds: Hashable, Sendable {
     }
 
     public var isEmpty: Bool { alerts.isEmpty && setup == nil }
+
+    /// The first screen's title when it has no card, and what it is unsure of. "All good" only when everything was read
+    /// and nothing is unknown.
+    /// - Parameters:
+    ///   - unknowns: `SettingsView.unknowns`; nil: not read.
+    ///   - isReading: the first read is still on its way.
+    public func calm(unknowns: [String]?, isReading: Bool) -> (title: String, line: String?) {
+        if !isSettled { return ("Nothing to do now", nil) }
+        guard let unknowns else { return (isReading ? "One moment" : "Unknown right now", nil) }
+        guard !unknowns.isEmpty else { return ("All good", nil) }
+        let named = unknowns.count > 3 ? unknowns.prefix(2) + ["\(unknowns.count - 2) more"] : unknowns[...]
+        return (
+            "Unknown right now",
+            "Life can’t check \(named.formatted(.list(type: .and).locale(Locale(identifier: "en_GB"))))."
+        )
+    }
     /// The one thing with a red mark: what the card is about.
     public var marked: SettingsArea? { alerts.first?.thing }
 }

@@ -6,7 +6,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { OUTPUTS } from "../../core/outputs";
 import type { Settings } from "../../core/settings";
-import { isBackupOn, settings } from "../../core/settings";
+import { settings } from "../../core/settings";
 import { readMemoryHoldings } from "../../memory/reads/memory-holdings";
 import { readOwnerVoiceState } from "../../voice-server/teach-owner-voice";
 import type {
@@ -14,15 +14,12 @@ import type {
   SetupStepState,
 } from "../../wire/settings/setup-step-catalog";
 import { SETUP_STEPS } from "../../wire/settings/setup-step-catalog";
-import { readBackup } from "../backups/backup";
-import { connectorOrigin } from "../connector/connector-http";
 import { GOOGLE_UNCHECKED_WHY } from "../integrations/integration-health";
 import type { Integration } from "../integrations/integrations";
 import {
   integrationsNow,
   readIntegrationReads,
 } from "../integrations/integrations";
-import { readBackupTarget } from "../platform/backup-target";
 import { hostPlatform } from "../platform/host-platform";
 import { readUnlock } from "../platform/unlock-mac";
 import { makeDisplayProbeCache } from "../settings/display-probes";
@@ -31,33 +28,21 @@ import {
   readOpenedMacSteps,
   transcriptionStepStatus,
 } from "../setup/mac-steps";
-import { connectorAddressOf } from "../setup/settings-view";
-import { backupNodeOf } from "./life-nodes";
+import type { SetupStepFact } from "../setup/shared-setup-facts";
+import {
+  done,
+  needed,
+  readBackupStep,
+  readReachStep,
+} from "../setup/shared-setup-facts";
 
 // The setup steps' states (`wire/settings/setup-step-catalog.ts`), for every phone alike: each worked out from facts Life
 // already reads, never from what a screen remembers. It starts, opens and stores nothing. A fact that couldn't be read is
 // `unknown`, never "not set up"; `broken` needs a fact that it worked before.
 
-/** What the facts say of a step, before a skip or an opened Mac step. */
-export type SetupStepFact =
-  | { isTested: boolean; state: "done" }
-  | { by?: "phone"; reason?: string; state: "broken" | "needed" }
-  | { state: "unknown" }
-  | { state: "working" }
-  /** He turned it off by its own setting: `undo` turns it on again. */
-  | { state: "skipped"; undo: { key: string; value: unknown } };
-
 /** A step not in the facts doesn't exist here and isn't listed. */
 export type SetupStepFacts = Partial<Record<SetupStepId, SetupStepFact>>;
 
-const done = (isTested: boolean): SetupStepFact => ({
-  isTested,
-  state: "done",
-});
-const needed = (reason?: string): SetupStepFact => ({
-  state: "needed",
-  ...(reason === undefined ? {} : { reason }),
-});
 const unknown: SetupStepFact = { state: "unknown" };
 
 /** Google's: signed out after it was signed in is broken; a check that failed says nothing of him. Pure. */
@@ -131,35 +116,6 @@ export function messagingStepOf(
     };
   }
   return networks.some((n) => n.state === "broken") ? unknown : needed();
-}
-
-/** The backup, by the overview's own rule of when one is late or failed. Pure. */
-export function backupStepOf(
-  backup: Settings["backup"],
-  isPasswordRead: boolean,
-  last: ReturnType<typeof readBackup>,
-  now: Date
-): SetupStepFact {
-  if (backup === undefined) {
-    return needed();
-  }
-  if (!isBackupOn({ backup })) {
-    // One never set up has nothing to turn on: its choice is forgotten.
-    return {
-      state: "skipped",
-      undo: { key: "backup", value: "repository" in backup ? true : null },
-    };
-  }
-  const node = backupNodeOf({ backup: { ...last, isOn: true }, now });
-  if (isPasswordRead && node.health !== "broken") {
-    return done(last?.okAt !== undefined);
-  }
-  return {
-    reason: isPasswordRead
-      ? node.status
-      : "Life can’t read your backup’s password.",
-    state: last?.okAt === undefined ? "needed" : "broken",
-  };
 }
 
 /** Unlock from his iPhone: its three states on the Mac, against his switch. Pure. */
@@ -266,7 +222,7 @@ const readFacts = async (
     access,
     power,
     unlock,
-    backupTarget,
+    backup,
     ownerVoice,
     holdings,
   ] = await Promise.all([
@@ -275,7 +231,7 @@ const readFacts = async (
     asksFullDiskAccess ? tried(readAccess) : undefined,
     tried(() => hostPlatform.power.read()),
     unlocksFromPhone ? tried(readUnlock) : undefined,
-    tried(readBackupTarget),
+    tried(() => readBackupStep(current, now)),
     isPhoneWithoutPendant
       ? undefined
       : cached("owner voice state", 30_000, readOwnerVoiceState),
@@ -309,17 +265,8 @@ const readFacts = async (
         ? unlockStepOf(host?.unlockFromPhone === true, unlock)
         : unknown,
     }),
-    // An address that is set, not one Life has reached from outside.
-    reach:
-      connectorAddressOf(connectorOrigin()).connectorAddress === undefined
-        ? needed()
-        : done(false),
-    backup: backupStepOf(
-      current.backup,
-      backupTarget !== undefined,
-      readBackup(),
-      now
-    ),
+    reach: readReachStep(),
+    backup: backup ?? unknown,
     how_far_back: howFarBackStepOf(current.backfillFrom, holdings),
     ...(OUTPUTS.agentService.on() && {
       agents: accountChoices
@@ -379,7 +326,7 @@ export interface SetupStep {
   undo?: { key: string; value: unknown };
 }
 
-/** The list, in the catalog's order: done first, then skipped, then waiting at the computer, then what the facts say. Pure. */
+/** The list, in the catalog's order: done first, then what broke, then skipped, then waiting at the computer, then what the facts say. Pure. */
 export function setupStepsOf(
   facts: SetupStepFacts,
   {
@@ -410,7 +357,8 @@ export function setupStepsOf(
     if (fact.state === "done" || fact.state === "skipped") {
       return [{ ...base, ...fact }];
     }
-    if (isSkippable && skipped.includes(id)) {
+    // What worked and stopped is said, whatever he skipped before.
+    if (fact.state !== "broken" && isSkippable && skipped.includes(id)) {
       const left = skipped.filter((s) => s !== id);
       return [
         {

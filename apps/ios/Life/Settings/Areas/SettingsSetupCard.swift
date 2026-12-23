@@ -201,7 +201,7 @@ struct SettingsWaitingSheet: View {
                 }
             }
         }
-        .sheetScroll { SheetHeader(title: needs.isEmpty ? "All good" : "Waiting for you", close: close) }
+        .sheetScroll { SheetHeader(title: needs.isEmpty ? "Nothing is waiting" : "Waiting for you", close: close) }
         .fittedSheet()
     }
 

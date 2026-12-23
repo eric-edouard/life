@@ -74,10 +74,10 @@ public struct ComputerStepStage: Hashable, Sendable {
         let isLocked = view?.hostUnlock?.isLocked == true
         let state: FinishStage.State =
             switch step?.status {
-            case .done: .done
+            case .done where view?.isStopped(id) != true: .done
             case _ where isOutOfReach: .noAnswer
             case .waiting: isLocked ? .locked : .open
-            case .needed, .broken: .ask
+            case .needed, .broken, .done: .ask
             // A messaging app's step is gone once the computer did its part.
             case nil where view != nil && isNetwork: .done
             case .unknown, nil: .unknown

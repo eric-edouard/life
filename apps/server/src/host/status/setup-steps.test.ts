@@ -6,10 +6,11 @@ import {
   GOOGLE_UNCHECKED_WHY,
   googleMissingOf,
 } from "../integrations/integration-health";
-import type { SetupStepFact, SetupStepFacts } from "./setup-steps";
+import type { SetupStepFact } from "../setup/shared-setup-facts";
+import { backupStepOf } from "../setup/shared-setup-facts";
+import type { SetupStepFacts } from "./setup-steps";
 import {
   aiStepOf,
-  backupStepOf,
   googleStepOf,
   howFarBackStepOf,
   messagingStepOf,
@@ -52,6 +53,14 @@ test("setup-steps-skip: a skipped step carries its Undo, a done one stays done, 
     only({ google: { isTested: true, state: "done" } }, { skipped })?.state
   ).toBe("done");
   expect(only({ ai: needed }, { skipped })?.state).toBe("needed");
+});
+
+test("setup-steps-skip-broken: what worked and stopped is said, though he skipped it before", () => {
+  const broken: SetupStepFact = { reason: "Signed out.", state: "broken" };
+  expect(only({ google: broken }, { skipped: ["google"] })).toMatchObject({
+    reason: "Signed out.",
+    state: "broken",
+  });
 });
 
 test("setup-steps-waiting: a step open at the computer waits there; one that finished doesn't", () => {
@@ -136,7 +145,16 @@ test("setup-steps-backup: tested once one was made, broken when it stopped, neve
     backupStepOf(backup, a[0], a[1], NOW);
   expect(of(true, undefined)).toEqual({ isTested: false, state: "done" });
   expect(of(true, { okAt })).toEqual({ isTested: true, state: "done" });
-  expect(of(true, { error: "no space left", okAt }).state).toBe("broken");
+  expect(of(true, { error: "no space left", okAt })).toEqual({
+    reason:
+      "The disk for your backup is full. Free some space on it: Life tries again by itself.",
+    state: "broken",
+  });
+  // The computer's own disk, before any copy: nothing is said of the backup's.
+  expect(of(true, { error: "staging: no space left", okAt })).toEqual({
+    reason: "The last backup didn’t finish. Life tries again by itself.",
+    state: "broken",
+  });
   expect(of(true, { okAt: "2026-12-15T03:10:00Z" }).state).toBe("broken");
   expect(of(true, { error: "no such disk" }).state).toBe("needed");
   expect(of(false, { okAt }).state).toBe("broken");

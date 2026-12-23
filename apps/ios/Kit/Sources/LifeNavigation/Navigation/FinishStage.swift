@@ -58,17 +58,19 @@ public struct FinishStage: Hashable, Sendable {
     public let hasAsked: Bool
     /// A backup already set that stopped: another window opens for it.
     public let isRepair: Bool
+    /// What is wrong with it and what to do there, in Life's words.
+    public let reason: String?
     /// Unlock's, the one its password prompt will show.
     public let code: String?
     /// The computer it waits at: which window to look for.
     public let system: ComputerSystem
 
     public init(
-        _ step: FinishStep, state: State, hasAsked: Bool = false, isRepair: Bool = false, code: String? = nil,
-        system: ComputerSystem = .unknown
+        _ step: FinishStep, state: State, hasAsked: Bool = false, isRepair: Bool = false, reason: String? = nil,
+        code: String? = nil, system: ComputerSystem = .unknown
     ) {
         (self.step, self.state, self.hasAsked, self.isRepair) = (step, state, hasAsked, isRepair)
-        (self.code, self.system) = (code, system)
+        (self.reason, self.code, self.system) = (reason, code, system)
     }
 
     /// Where `step` stands from what Life read (pure).
@@ -78,8 +80,10 @@ public struct FinishStage: Hashable, Sendable {
     ) {
         let status = view?.macStep(step.rawValue)?.status
         let isOn = view?.setting(step.setting).flatMap { $0.isUnavailable ? nil : $0.value.isOn }
+        let isStopped = view?.isStopped(step.rawValue) == true
+        let isRepair = step == .backup && isOn == true
         // Never sleep's step is granted for good and a paused backup is set: neither says it is on.
-        let isDone = step == .unlock ? unlock == .ready : status == .done && isOn == true
+        let isDone = step == .unlock ? unlock == .ready : status == .done && isOn == true && !isStopped
         let isOpen = status == .waiting
         var hasKey = false
         if case .approveOnComputer = unlock { hasKey = true }
@@ -102,7 +106,8 @@ public struct FinishStage: Hashable, Sendable {
             }
         self.init(
             step, state: state, hasAsked: isOpen || step == .unlock && hasKey,
-            isRepair: step == .backup && isOn == true, code: code, system: system)
+            isRepair: isRepair, reason: isRepair ? view?.setupStep(at: step.rawValue)?.reason : nil, code: code,
+            system: system)
     }
 
     /// The number to compare, only while the password prompt shows it too. Never called a code on screen: he looked for
@@ -141,6 +146,8 @@ public struct FinishStage: Hashable, Sendable {
     public var lead: String {
         switch state {
         case .unknown: "Life couldn’t read this from your computer."
+        // Its window can't name a full disk.
+        case .open where reason != nil: reason ?? ""
         case .open:
             system == .windows
                 ? "Look for this Life page in your browser there. Another window may cover it."
@@ -166,7 +173,7 @@ public struct FinishStage: Hashable, Sendable {
             case .neverSleep: "Your computer needs its password once. Until then it can still sleep."
             case .backup:
                 isRepair
-                    ? "Nothing new is being copied. Life’s window says which folder to check."
+                    ? reason ?? "Nothing new is being copied. Life’s window says which folder to check."
                     : "If your computer breaks, your memory is still safe."
             case .screen: "Its screen on this page, to look at and to use."
             }
@@ -190,7 +197,8 @@ public struct FinishStage: Hashable, Sendable {
         let press = state == .open ? "This page updates by itself" : state == .locked ? "After you unlock it" : nil
         let lines = [
             FinishLine(first(isDone: isFirstDone), mark(0)),
-            FinishLine(isRepair ? "Check the folder it names" : pressed, mark(1), note: press),
+            FinishLine(
+                isRepair ? reason == nil ? "Check the folder it names" : "Fix it there" : pressed, mark(1), note: press),
         ]
         return isRepair ? lines : lines + [FinishLine(atTheEnd, mark(2))]
     }

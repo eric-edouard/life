@@ -1,6 +1,7 @@
 import { HOUR } from "../../core/clock";
 import { formatLocalReset, isActiveReset } from "../../wire/main-session-wire";
 import type { OverviewNode } from "../../wire/overview";
+import { backupProblemOf } from "../health/backup-status";
 import type { AIAccountsOverview } from "../settings/ai-accounts-overview";
 import {
   clockOf,
@@ -15,7 +16,7 @@ import {
 // The right side of the overview: what Life does with what comes in. Pure, from facts already read: an absent one could
 // not be read, and is "Unknown" or left out.
 
-/** A review or a backup older than this is late: one runs each night. */
+/** A review older than this is late: one runs each night. */
 const LATE_MS = 48 * HOUR;
 
 const seeAll = (layer: "agents" | "memory") => ({
@@ -617,10 +618,6 @@ export interface BackupRead {
   now: Date;
 }
 
-const FULL = /no space left|disk is full|disk full|enospc/i;
-const GONE =
-  /no such file|not mounted|does not exist|unable to open config|enoent|can't be reached/i;
-
 const sizeOf = (bytes: number) =>
   bytes >= 1e10
     ? `${Math.round(bytes / 1e9)} GB`
@@ -665,21 +662,22 @@ export function backupNodeOf(r: BackupRead): OverviewNode {
     });
   }
   const last = b.okAt === undefined ? "Stopped" : shortMomentOf(b.okAt, r.now);
+  const problem = backupProblemOf(b, r.now);
   if (b.error !== undefined) {
-    const isFull = FULL.test(b.error);
     return overviewNodeOf({
       ...base,
       action:
-        isFull || GONE.test(b.error)
-          ? page("Choose another disk", "backup")
-          : settings,
+        problem === "unfinished"
+          ? settings
+          : page("Choose another disk", "backup"),
       health: "broken",
       line: last,
-      status: isFull
-        ? "The disk for your backup is full. Your memory is safe on this Mac."
-        : GONE.test(b.error)
-          ? "Life couldn’t find the disk for your backup. Your memory is safe on this Mac."
-          : "The last backup didn’t finish. Your memory is safe on this Mac.",
+      status:
+        problem === "full"
+          ? "The disk for your backup is full. Your memory is safe on this Mac."
+          : problem === "gone"
+            ? "Life couldn’t find the disk for your backup. Your memory is safe on this Mac."
+            : "The last backup didn’t finish. Your memory is safe on this Mac.",
     });
   }
   if (b.okAt === undefined) {
@@ -690,7 +688,7 @@ export function backupNodeOf(r: BackupRead): OverviewNode {
       status: "First backup tonight",
     });
   }
-  if (r.now.getTime() - Date.parse(b.okAt) > LATE_MS) {
+  if (problem === "late") {
     return overviewNodeOf({
       ...base,
       health: "broken",
@@ -698,7 +696,7 @@ export function backupNodeOf(r: BackupRead): OverviewNode {
       status: `The last backup is from ${dayWordsOf(b.okAt, r.now)}.`,
     });
   }
-  if (b.verifyError !== undefined) {
+  if (problem === "unchecked") {
     return overviewNodeOf({
       ...base,
       health: "broken",

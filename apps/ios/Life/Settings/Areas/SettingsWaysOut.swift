@@ -56,18 +56,15 @@ extension LifeStore {
 
     /// "I don't need this": Life stops offering the step, on every phone, with Undo. Nil, or why it couldn't be.
     func skip(_ step: SetupStep) async -> String? {
-        if let why = await skipSetupStep(step.id) { return why }
+        if let why = await changeSkippedSetupStep(step.id, isSkipped: true) { return why }
         let subject = Toast.Subject.notice("setup-\(step.id)")
-        // Life says itself what asks for it again.
-        let undo = settings.value?.setupSteps?.first { $0.id == step.id }?.undo.map { change in
-            Toast.Action(label: GlanceCopy.undo) { [toasts] in
-                toasts.withdraw(subject)
-                Task {
-                    if let why = await self.undoSkip(change) {
-                        toasts.post(
-                            Toast(mark: .alert, title: "Undo didn’t work", more: why), about: subject,
-                            stay: .seconds(DraftTaps.undoSeconds))
-                    }
+        let undo = Toast.Action(label: GlanceCopy.undo) { [toasts] in
+            toasts.withdraw(subject)
+            Task {
+                if let why = await self.changeSkippedSetupStep(step.id, isSkipped: false) {
+                    toasts.post(
+                        Toast(mark: .alert, title: "Undo didn’t work", more: why), about: subject,
+                        stay: .seconds(DraftTaps.undoSeconds))
                 }
             }
         }

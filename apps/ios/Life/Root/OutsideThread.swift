@@ -177,6 +177,9 @@ extension OutsideThread: TabbedPage {
     typealias Shown = TabbedPages<OutsideThread>.Shown
 
     private let pages = TabbedPages<OutsideThread>()
+    /// How many times he asked for setup's questions from Settings: the thread asks them after his last words
+    /// (`ThreadView`). Zero once he said "Later".
+    var interviewAsks = 0
     var settingsPath: [SettingsPath] {
         get { pages.settingsPath }
         set { pages.settingsPath = newValue }

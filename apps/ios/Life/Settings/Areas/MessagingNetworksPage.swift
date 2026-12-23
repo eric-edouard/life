@@ -142,6 +142,7 @@ struct MessagingNetworkPage: View {
                 MessagingOutOfReach()
                 if let network {
                     connection(network)
+                    RemindAgain(ids: ["network:\(source)"], about: "When \(network.label) is signed out")
                     if let reach = network.reach { choices(reach, notify: network.notify ?? .on) }
                 } else if list.read.value == nil {
                     ReadWait(state: list.read)

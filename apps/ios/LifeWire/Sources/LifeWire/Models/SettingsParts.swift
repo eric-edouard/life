@@ -11,12 +11,6 @@ public struct SetupStep: Decodable, Hashable, Sendable, Identifiable {
         case unknown
     }
 
-    /// The one change that asks for a skipped step again, sent back as it came.
-    public struct Undo: Decodable, Hashable, Sendable {
-        public let key: String
-        public let value: SettingValue
-    }
-
     public let id: String
     public let label: String
     public let gain: String
@@ -26,14 +20,13 @@ public struct SetupStep: Decodable, Hashable, Sendable, Identifiable {
     public let macStep: String?
     /// Why it is needed or broken, when Life knows.
     public let reason: String?
-    public let undo: Undo?
 
     public init(
         id: String, label: String, gain: String, state: State = .needed, isSkippable: Bool = true,
-        macStep: String? = nil, reason: String? = nil, undo: Undo? = nil
+        macStep: String? = nil, reason: String? = nil
     ) {
         (self.id, self.label, self.gain, self.state) = (id, label, gain, state)
-        (self.isSkippable, self.macStep, self.reason, self.undo) = (isSkippable, macStep, reason, undo)
+        (self.isSkippable, self.macStep, self.reason) = (isSkippable, macStep, reason)
     }
 }
 

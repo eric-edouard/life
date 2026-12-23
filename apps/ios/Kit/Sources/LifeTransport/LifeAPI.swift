@@ -178,6 +178,16 @@ public protocol LifeAPI: Sendable {
     func sendComputerScreenInput(_ batch: ComputerScreen.Batch) async throws
 }
 
+extension LifeAPI {
+    /// One setup step he doesn't need, or needs again: the others stay as Life holds them now, not as a screen last saw.
+    public func changeSkippedSetupStep(_ id: String, isSkipped: Bool) async throws -> String {
+        let skipped = try await readSkippedSetupSteps()
+        return try await changeSetting(
+            SettingChangeRequest(
+                key: "setupSkipped", value: skipped.with(.string(id), isIn: isSkipped), confirmed: true))
+    }
+}
+
 public struct MCPLifeAPI: LifeAPI {
     let client: MCPClient
 

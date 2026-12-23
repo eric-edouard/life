@@ -35,7 +35,7 @@ public struct SetupProgress: Hashable, Sendable {
         let asked = steps.filter { !red.contains($0.id) && SetupStep.landing(of: $0.id, macStep: $0.macStep) != nil }
         return SetupProgress(
             done: asked.count { $0.state == .done || $0.state == .unknown && phone[$0.id] == true },
-            left: asked.filter { $0.state == .waiting || $0.isNeeded(phone: phone) })
+            left: asked.filter { $0.isLeft(phone: phone) })
     }
 }
 
@@ -49,16 +49,47 @@ extension SetupStep {
         return landing == .interview ? .page(.computerSetup) : landing
     }
 
-    /// Still to do, and not open on the computer now.
-    fileprivate func isNeeded(phone: [String: Bool]) -> Bool {
-        state == .needed || state == .unknown && phone[id] == false
+    /// Still to do, its window open on the computer or not.
+    fileprivate func isLeft(phone: [String: Bool]) -> Bool {
+        state == .needed || state == .waiting || state == .unknown && phone[id] == false
     }
 
     /// The steps he can say no to at `place`, now.
     public static func skippable(
         at place: SettingsFix.Landing, in view: SettingsView?, phone: [String: Bool]
     ) -> [SetupStep] {
-        (view?.setupSteps ?? []).filter { $0.skipPlace == place && $0.isNeeded(phone: phone) }
+        (view?.setupSteps ?? []).filter { $0.skipPlace == place && $0.isLeft(phone: phone) }
+    }
+}
+
+extension SettingsView {
+    /// The setup step the computer's own step `id` finishes.
+    public func setupStep(at id: String) -> SetupStep? {
+        setupSteps?.first { $0.landing == .computerStep(id) }
+    }
+
+    /// It worked and stopped: its page never says it is on, whatever the computer's step says.
+    public func isStopped(_ id: String) -> Bool { setupStep(at: id)?.state == .broken }
+
+    /// The steps the computer should know and doesn't; the phone answers for its own.
+    var unreadSteps: [SetupStep]? {
+        let phones: Set = ["health", "notifications", "location", "interview"]
+        return setupSteps?.filter { $0.state == .unknown && $0.landing != nil && !phones.contains($0.id) }
+    }
+
+    /// What Life can't tell now, by name, of what this phone doesn't answer itself: with any, nothing is "All good". Nil
+    /// until both lists are read. One that needs him is an alert already; a messaging app he never used is no one's loss.
+    public func unknowns(_ integrations: IntegrationList?) -> [String]? {
+        guard let unread = unreadSteps, let all = integrations?.all else { return nil }
+        let down = all.filter { source in
+            let isUsed =
+                source.network == nil
+                ? source.isHiddenInSetup != true || source.holds != nil
+                : source.bridgeLinked == true || source.holds != nil
+            return isUsed && [.broken, .unknown].contains(source.state)
+        }
+        var seen: Set<String> = []
+        return (down.map(\.name) + unread.map(\.label)).filter { seen.insert($0).inserted }
     }
 }
 
