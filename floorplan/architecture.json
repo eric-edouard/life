@@ -383,7 +383,6 @@
       "paths": [
         "apps/server/src/host/http/mac-link.ts",
         "apps/server/src/host/http/web-address*.ts",
-        "apps/server/src/host/http/tailscale.ts",
         "apps/web-relay/**"
       ]
     },

@@ -844,7 +844,6 @@
       "details": "The Android app uses the same connection as the iPhone app.",
       "paths": [
         "apps/server/src/host/http/mac-link.ts",
-        "apps/server/src/host/http/tailscale.ts",
         "apps/ios/Kit/Sources/MacLink/**"
       ]
     },

@@ -101,8 +101,7 @@ bun scripts/packaging/app.ts          # builds Life.app (ad hoc signed without L
 
 Move it to Applications and open it. To bring in earlier recordings, choose **Pendant**, then **Import recordings**
 in Life’s window. The phone reaches the Mac over the Mac link carried by its
-pairing QR (iroh, encrypted end to end), and Life's connector for other clients goes on your tailnet with
-`bun life connect`. Life.app then keeps the voice server
+pairing QR (iroh, encrypted end to end), and Life's connector for other clients is reached at your web address. Life.app then keeps the voice server
 running as a launchd job (`apps/server/src/host/processes/voice.ts`), even while Life is closed. Under **Settings ›
 Voice**, sign voice in to ChatGPT in the browser (Life carries its own Codex); with Claude, it uses the Claude Code login
 Life already has. Turn on the daily backup and keep its password somewhere safe.

@@ -58,7 +58,6 @@
       "code": [
         "apps/server/src/host/http/web-address-rules.ts",
         "apps/server/src/host/http/web-address.ts",
-        "apps/server/src/host/http/tailscale.ts",
         "apps/server/src/host/status/app-answer.ts"
       ]
     },
