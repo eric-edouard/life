@@ -22,6 +22,8 @@ struct FinishAtComputer: View {
     @State private var opened = 0
     /// His tap opened it: an older computer can say "needed" for a while still.
     @State private var hasOpened = false
+    /// The computer said the window was there: only then can the step be needed again.
+    @State private var wasThere = false
     @Environment(\.dayPresence) private var presence
     @State private var last: FinishStage?
 
@@ -44,10 +46,11 @@ struct FinishAtComputer: View {
             stage: stage, isOpening: isOpening, failure: stage.state == .noAnswer ? nil : failure
         ) { if [.done, .leftOff].contains(stage.state) { onDone() } else { open() } }
         .onChange(of: now, initial: true) { if presence.isShown { last = now } }
-        .onChange(of: now.state) { was, now in
+        .onChange(of: now.state) { _, now in
             failure = nil
-            // Nothing waits there any more: opening it is the next thing again.
-            if now == .ask, was.isWaiting { hasOpened = false }
+            // Nothing waits there any more: opening it is the next thing again. No answer in between says nothing.
+            if now == .open || now == .locked { wasThere = true }
+            if now == .ask, wasThere { (hasOpened, wasThere) = (false, false) }
             if now == .done { Haptics.play(.success) }
         }
         .task { if opensAtOnce, stage.state == .ask { open() } }
@@ -70,7 +73,7 @@ struct FinishAtComputer: View {
             // Back on the network since: only a read says so.
             if life.isOutOfReach { await life.refreshSettings() }
             failure = await life.openMacSetupStep(step.rawValue)
-            hasOpened = failure == nil
+            (hasOpened, wasThere) = (failure == nil, false)
             opened += 1
             isOpening = false
         }

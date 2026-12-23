@@ -103,13 +103,13 @@ struct DayPage<Picture: View, Middle: View, Foot: View>: View {
                 if !title.isEmpty {
                     Text(lines(title)).font(.onboardingTitle).foregroundStyle(Palette.fg)
                         .accessibilityAddTraits(.isHeader)
-                        .id(title).appears(Motion.words)
+                        .id(title).appears(Motion.words, reduced: Motion.replaces)
                         .dayPart(1)
                 }
                 if !lead.isEmpty {
                     Text(lines(lead)).font(.onboardingLead).foregroundStyle(Palette.muted)
                         .frame(maxWidth: Metrics.Day.lead)
-                        .id(lead).appears(Motion.words)
+                        .id(lead).appears(Motion.words, reduced: Motion.replaces)
                         .dayPart(2)
                 }
             }
@@ -151,6 +151,15 @@ struct DayWait: View {
         }
         .frame(minHeight: PillStyle.Size.large.rawValue)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Keeps its room while it is not there.
+struct Kept: ViewModifier {
+    let isShown: Bool
+
+    func body(content: Content) -> some View {
+        content.opacity(isShown ? 1 : 0).allowsHitTesting(isShown).accessibilityHidden(!isShown)
     }
 }
 
