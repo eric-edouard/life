@@ -10,6 +10,7 @@ import { liveMatterBook, readMatterBook } from "../../memory/matters/matters";
 import { runMatterArrival } from "../../memory/observer/matter-arrival";
 import { showEpisodesToMatters } from "../../memory/observer/matter-episodes";
 import { sweepMatters } from "../../memory/observer/matter-sweep";
+import { lookAtOwnerSteps } from "../../memory/observer/owner-step-look";
 import { readPeople } from "../../memory/people/read-people";
 import { readHeadroom } from "../../memory/runs/schedule";
 import { dayNow } from "../../memory/time/zone-store";
@@ -36,6 +37,18 @@ export const nightGate = (read = readHeadroom) => {
       unread += 1;
     }
     return headroom !== "over" && unread <= UNREAD_CALLS;
+  };
+};
+
+/** The owner step look's groups a night, few enough to leave the passes after it their turn. The rest stays due. */
+const OWNER_STEP_GROUPS = 10;
+
+export const ownerStepGate = (read = readHeadroom) => {
+  const mayStart = nightGate(read);
+  let left = OWNER_STEP_GROUPS;
+  return async (): Promise<boolean> => {
+    left -= 1;
+    return left >= 0 && (await mayStart());
   };
 };
 
@@ -66,6 +79,14 @@ const screenHeldArrivals = async (
 };
 
 export const runNightlyMatterSweep = async (now: Date) => {
+  // First, a bounded share on a gate of its own: held arrivals and the sweep can use up what the reserve leaves.
+  await lookAtOwnerSteps({
+    mayStart: ownerStepGate(),
+    now,
+    readers: hostObserverReaders(now),
+  }).catch((e: unknown) =>
+    log("run.error", { ...errorOf(e), step: "owner-step-look" })
+  );
   await screenHeldArrivals(now, nightGate()).catch((e: unknown) =>
     log("run.error", { ...errorOf(e), step: "matter.held" })
   );

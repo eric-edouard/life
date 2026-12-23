@@ -136,6 +136,7 @@
     "observer/matter-episodes.ts",
     "observer/matter-observer-readers.ts",
     "observer/matter-sweep.ts",
+    "observer/owner-step-look.ts",
     "owner-requests/ask-visual-backfill.ts",
     "owner-requests/defer-owner-request.ts",
     "owner-requests/draft-ask.ts",

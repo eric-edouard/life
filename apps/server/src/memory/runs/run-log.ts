@@ -422,6 +422,12 @@ export const runEvents = (name: string, dir = LOG_DIR) => [
   ...logEvents<LogEvent>(name, "model.run", dir),
 ];
 
+/** What the model calls of `run`, going on or just ended, spent so far. */
+export async function readCallsOfRun(run: string): Promise<Calls> {
+  const events = (await logDays()).slice(0, 2).flatMap((n) => runEvents(n));
+  return modelCallsOf(events).get(run) ?? NO_CALLS;
+}
+
 /** Newest first; a run without a start (an old error) sorts by its end. */
 const keyOf = (r: Run) => r.startedAt ?? r.endedAt ?? "";
 const newestFirst = (a: Run, b: Run) =>

@@ -134,7 +134,10 @@ export function defaultObserverReaders(
           : list;
         const sliced = filtered.slice(0, 30).map(sanitizePaymentAccount);
         const fresh: Record<string, FreshRead> = Object.fromEntries(
-          sliced.map((p) => [p.id, { record: "raw", text: paymentLineOf(p) }])
+          sliced.map((p) => [
+            p.id,
+            { at: p.paidAt ?? p.date, record: "raw", text: paymentLineOf(p) },
+          ])
         );
         return { fresh, payload: sliced, request: req, status: "ok" };
       } catch {

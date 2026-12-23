@@ -26,6 +26,7 @@ const DOORS: Record<string, string> = {
   "host/status/activity-page.ts": "Activity's lines, cards and task names",
   "host/status/host-activity.ts": "what came in, per source",
   "memory/matters/matter-titles.ts": "a task's name in Life's window",
+  "memory/observer/owner-step-look.ts": "the night's look at owner steps",
   "memory/needs-owner/matter-list.ts":
     "read_matters, read_matter, auto-assignment",
   "memory/reads/changes.ts": "read_observation, read_memory_changes",
