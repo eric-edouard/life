@@ -64,7 +64,9 @@ struct HomeLaterIntent: AppIntent {
     @Parameter(title: "Life") var origin: String
     @Parameter(title: "Phone") var clientID: String?
 
-    init() {}
+    init() {
+        // iOS makes it empty, then fills in the parameters.
+    }
 
     init(ref: String, of glance: HomeGlance) {
         (self.ref, origin, clientID) = (ref, glance.origin, glance.clientID)
@@ -94,7 +96,9 @@ struct OpenNextEventIntent: AppIntent {
 
     @Parameter(title: "Directions") var isForDirections: Bool
 
-    init() {}
+    init() {
+        // iOS makes it empty, then fills in the parameters.
+    }
 
     init(isForDirections: Bool) { self.isForDirections = isForDirections }
 

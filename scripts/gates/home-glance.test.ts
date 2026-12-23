@@ -35,7 +35,11 @@ test("home-glance-sparing: every read of the cards behind a push spares the resu
     ...readsOf(bodyOf(glance, "refreshHomeGlance")),
     ...readsOf(bodyOf(glance, "laterFromHome")),
   ];
-  expect(reads).toEqual(Array(3).fill("sparingResults: true"));
+  expect(reads).toEqual([
+    "sparingResults: true",
+    "sparingResults: true",
+    "sparingResults: true",
+  ]);
   // Both pushes read through it: the new card's, and the computer's check-in.
   expect(pushed.match(/life\.refreshHomeGlance\(/gu)).toHaveLength(2);
   expect(readsOf("await life.refreshItems()")).toEqual([""]);

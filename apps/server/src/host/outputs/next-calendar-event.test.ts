@@ -7,6 +7,8 @@ import {
   test,
 } from "bun:test";
 
+import { z } from "zod";
+
 import { setSettings, settings } from "../../core/settings";
 import * as sourceCalendar from "../../sources/calendar/google-calendar-events";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
@@ -15,6 +17,16 @@ import { readNextCalendarEvent } from "./next-calendar-event";
 
 type CalendarEvent = sourceCalendar.CalendarEvent;
 
+const ToolReply = z
+  .object({
+    json: z.object({
+      result: z.object({
+        content: z.array(z.object({ text: z.string() })),
+        isError: z.boolean().optional(),
+      }),
+    }),
+  })
+  .transform((reply) => reply.json);
 const NOW = new Date("2031-03-10T09:00:00Z");
 const was = settings().appointmentsCalendar;
 let listed: CalendarEvent[] = [];
@@ -113,22 +125,22 @@ test("read_next_calendar_event answers his own token alone, and a failed read is
       location: "12 Example Street",
     }),
   ];
-  const call = async (over = {}) =>
-    (
-      await rpc(await token(over), "tools/call", {
-        arguments: {},
-        name: "read_next_calendar_event",
-      })
-    ).json.result;
+  const call = async (over = {}) => {
+    const reply = await rpc(await token(over), "tools/call", {
+      arguments: {},
+      name: "read_next_calendar_event",
+    });
+    return ToolReply.parse(reply).result;
+  };
   expect((await call()).isError).toBe(true);
   expectWire(
     "read_next_calendar_event",
-    (await call({ agent: undefined })).content[0].text
+    (await call({ agent: undefined })).content[0]?.text ?? ""
   );
   listed = [];
   expectWire(
     "read_next_calendar_event_none",
-    (await call({ agent: undefined })).content[0].text
+    (await call({ agent: undefined })).content[0]?.text ?? ""
   );
   listing.mockRejectedValue(new Error("gog calendar events: offline"));
   expect((await call({ agent: undefined })).isError).toBe(true);

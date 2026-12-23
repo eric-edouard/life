@@ -14,7 +14,7 @@ interface NextCalendarEvent {
 }
 
 const isDeclined = (event: CalendarEvent) =>
-  event.attendees?.find((a) => a.self)?.responseStatus === "declined";
+  event.attendees?.find((a) => a.self === true)?.responseStatus === "declined";
 
 /** The first event of the next 24 hours that has yet to start; all-day ones and those he declined are left out. */
 export async function readNextCalendarEvent(): Promise<NextCalendarEvent | null> {
@@ -33,15 +33,21 @@ export async function readNextCalendarEvent(): Promise<NextCalendarEvent | null>
   for (const event of events) {
     const { dateTime: startsAt } = event.start ?? {};
     const { dateTime: endsAt } = event.end ?? {};
-    const title = event.summary?.trim();
-    if (!(startsAt && endsAt && title) || isDeclined(event)) {
+    const title = event.summary?.trim() ?? "";
+    if (
+      startsAt === undefined ||
+      endsAt === undefined ||
+      title === "" ||
+      isDeclined(event)
+    ) {
       continue;
     }
     const start = Date.parse(startsAt);
+    const location = event.location?.trim() ?? "";
     if (start > now && (next === undefined || start < next.start)) {
       next = {
         endsAt: iso(Date.parse(endsAt)),
-        location: event.location?.trim() || null,
+        location: location === "" ? null : location,
         start,
         startsAt: iso(start),
         title,

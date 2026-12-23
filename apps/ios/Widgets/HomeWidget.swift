@@ -3,6 +3,7 @@ import CoreText
 import LifeUI
 import LifeWire
 import SwiftUI
+import UIKit
 import WidgetKit
 
 /// The one thing that needs him, on his Home Screen (`docs/design/2026-12-23-widgets`). It draws the copy the app keeps
