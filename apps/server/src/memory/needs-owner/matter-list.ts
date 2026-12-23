@@ -10,6 +10,7 @@ import type { LifeIconKey } from "../../wire/life-icons";
 import { communicationStylesOf } from "../communication-styles/communication-style-read";
 import { deletionsNow, readCorrections } from "../corrections/corrections";
 import type { Party } from "../identity/party";
+import { OWNER } from "../identity/read-truth";
 import { nameKey } from "../identity/unit-names";
 import { iconNow, readIconPicks } from "../ledger/icon-picks";
 import { readDraftShown } from "../lookups/draft-shown";
@@ -163,6 +164,8 @@ function rowOf(
     .filter((s) => s.quote && !s.ref.startsWith("obs_") && isVisible(s))
     .toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at))
     .at(-1);
+  // His ask of Life (`entry_…`) stores no sender: its words are his.
+  const speaker = said?.by ?? (said?.ref.startsWith("entry_") ? OWNER : undefined);
   return {
     areas: some(v.areas.map((id) => nameIn(truth.areas, id))),
     dueOn: v.openSteps
@@ -178,7 +181,7 @@ function rowOf(
     lastStepAt: v.steps.at(-1)?.at,
     lastWords: said?.quote
       ? {
-          by: said.by && nameOf(said.by),
+          by: speaker && nameOf(speaker),
           day: localDate(said.at),
           text: said.quote,
         }

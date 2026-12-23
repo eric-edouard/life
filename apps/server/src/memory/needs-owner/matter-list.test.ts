@@ -579,7 +579,8 @@ test.each([
 test("last-words-told: a row gives the newest quoted words it rests on, never ones he deleted", async () => {
   const matters = await import("../matters/matters");
   const at = "2026-12-01T09:00:00.000Z";
-  const asked = { at, quote: "Is Friday fine?", ref: "msg:whatsapp|m1" };
+  // His ask of Life stores no sender: the words are his.
+  const asked = { at, quote: "Is Friday fine?", ref: "entry_111111111111" };
   const agreed = {
     at: "2026-12-02T09:00:00.000Z",
     by: "unknown:Ana",
@@ -629,6 +630,7 @@ test("last-words-told: a row gives the newest quoted words it rests on, never on
   });
   onTestFinished(() => gone.mockRestore());
   expect(await wordsNow()).toEqual({
+    by: "Test Owner",
     day: "2026-12-01",
     text: "Is Friday fine?",
   });
