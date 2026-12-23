@@ -136,12 +136,6 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
     prompt_tokens: 30,
     prompt_tokens_details: { cached_tokens: 20 },
   });
-  const lastWordsOf = (host: string) => {
-    if (reply.silent?.includes(host) === true) {
-      return "";
-    }
-    return reply.garbled?.includes(host) ? " 继续}" : " true}";
-  };
   const fetched = spyOn(globalThis, "fetch").mockImplementation(((
     url: string,
     init: RequestInit
@@ -158,6 +152,8 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
     }
     asked.push({ body, url });
     const [host] = body.provider.only;
+    const isSilent = reply.silent?.includes(host) === true;
+    const lastWords = reply.garbled?.includes(host) ? " 继续}" : " true}";
     // Each host serves its own reply, unless the test names another.
     const served = reply.provider ?? host.split("/")[0];
     const opened = {
@@ -169,21 +165,14 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
       : [
           opened,
           {
-            choices: [
-              {
-                delta: {
-                  content:
-                    reply.silent?.includes(host) === true ? "" : '{"ok":',
-                },
-              },
-            ],
+            choices: [{ delta: { content: isSilent ? "" : '{"ok":' } }],
             provider: served,
           },
           {
             choices: [
               {
                 delta: {
-                  content: lastWordsOf(host),
+                  content: isSilent ? "" : lastWords,
                 },
                 finish_reason: reply.finish,
               },
