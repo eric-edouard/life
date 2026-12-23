@@ -1,6 +1,9 @@
 import { DAY } from "../../core/clock";
 import type { MatterNow } from "../../records/matter-event";
-import { activeWaitsOfMatter } from "../../records/matter-event";
+import {
+  activeWaitsOfMatter,
+  isAskedForMatter,
+} from "../../records/matter-event";
 import { isClosingMatter } from "./matter-events";
 
 // When a matter is next due for the night's look, from what it stores: the sweep's rule, and the bound its index row keeps.
@@ -36,7 +39,7 @@ export const datedLookAtOf = (m: MatterNow): number => {
 export const judgingLookAtOf = (m: MatterNow): number => {
   if (m.followedFor === undefined) {
     // What he asked for is protected as it is: one look may name one of the four, and no more are made for it.
-    return m.origin !== "inferred" && m.lookedAt !== undefined
+    return isAskedForMatter(m) && m.lookedAt !== undefined
       ? Number.POSITIVE_INFINITY
       : restedAtOf(m);
   }

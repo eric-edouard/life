@@ -514,6 +514,17 @@ export const isOneOfTheFour = (f: MatterFollowedFor | undefined) =>
 export const isProtectedMatter = (m: Pick<MatterNow, "followedFor">) =>
   m.followedFor === undefined || isOneOfTheFour(m.followedFor);
 
+/** What the key of a matter the owner step look opened starts with. */
+export const OWNER_STEP_KEY = "owner-step:";
+
+/** Whether `m` stays as it is because he asked for it: by its `origin`, or opened by the owner step look with no reason stored, which is how that look keeps `asked`. Pure. */
+export const isAskedForMatter = (
+  m: Pick<MatterNow, "followedFor" | "matterKey" | "origin">
+) =>
+  m.origin !== "inferred" ||
+  (m.followedFor === undefined &&
+    m.matterKey?.startsWith(OWNER_STEP_KEY) === true);
+
 /** Active waits on `m` (`[waitId, watch]` pairs), supporting both `waits` and single `watch`. Pure. */
 export const activeWaitsOfMatter = (
   m: Pick<MatterNow, "waits" | "watch">

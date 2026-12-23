@@ -486,6 +486,47 @@ describe("why it is followed", () => {
     expect(inferred.now().followedFor).toBe("none");
   });
 
+  it("sweep-owner-step-stays-asked: a matter the owner step look opened with no reason is never judged optional or an instruction, nor looked at forever for a reason", async () => {
+    const asked = { matterKey: "owner-step:obs_h" };
+    const own = (over: object) => ({
+      actions: [{ action: "revise", id: ID, sources: [RAISED], ...over }],
+    });
+    for (const turn of [
+      { actions: [], followedFor: "none" },
+      { actions: [], followedFor: "instruction", instruction: "ins_1" },
+      own({ followedFor: "none" }),
+      own({ followedFor: "instruction", instruction: "ins_1" }),
+      // Nor by a new key first.
+      own({ followedFor: "none", matterKey: "shelf" }),
+    ]) {
+      const m = nightsOf(asked);
+      expect(await m.night(0, turn)).toBe(1);
+      expect([await m.night(1), await m.night(8)]).toEqual([0, 0]);
+      expect(m.now()).toMatchObject({ ...asked, lifecycle: "open" });
+      expect(m.now().followedFor).toBeUndefined();
+    }
+    const m = nightsOf(asked);
+    await m.night(0, { actions: [], followedFor: "health" });
+    expect(m.now().followedFor).toBe("health");
+  });
+
+  it("sweep-owner-step-can-end: protected as asked, it still closes on proof, and only on proof", async () => {
+    for (const ending of ["done", "dropped"]) {
+      const m = nightsOf({ matterKey: "owner-step:obs_h" });
+      const close = (ref: typeof RAISED) => ({
+        actions: [{ action: "close", ending, id: ID, refs: [ref] }],
+      });
+      await m.night(0, close(RAISED));
+      expect(m.now().lifecycle).toBe("open");
+      const proven = nightsOf({ matterKey: "owner-step:obs_h" });
+      await proven.night(0, close(CLUE));
+      expect(proven.now()).toMatchObject({
+        closed: { ending },
+        lifecycle: "closed",
+      });
+    }
+  });
+
   it("sweep-judges-then-lets-go: judged one of the four, it stays and is not looked at again", async () => {
     const m = nightsOf();
     await m.night(0, { actions: [], followedFor: "legal" });
