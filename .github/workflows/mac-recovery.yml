@@ -84,8 +84,9 @@ jobs:
     permissions:
       actions: read
       contents: read
+    # Its own: a release waits for this one, never for a rehearsal's five jobs.
     concurrency:
-      group: mac-slot-recovery
+      group: mac-slot-upgrade
       queue: max
     runs-on: macos-15
     timeout-minutes: 60

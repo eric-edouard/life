@@ -275,6 +275,7 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
       // Update rehearsals, by hand: one Mac at most.
       "mac-slot-recovery",
       "mac-slot-release",
+      "mac-slot-upgrade",
     ]);
   });
 });
