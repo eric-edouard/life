@@ -28,6 +28,8 @@ class Uploader(
     private val scratch: File,
     /** The client of this pairing's Mac link, or the direct one (`MacLink.client`). */
     http: OkHttpClient,
+    /** He dictates to the phone: what the pendant hears of it waits until his computer knows (`QuietRanges`). */
+    private val isHeld: () -> Boolean = { false },
     /** A fresh band for the pages from a 409 at the given page on, and its base (`PendantStore.rebandFrom`). */
     private val rebandFrom: (Long) -> Long,
 ) {
@@ -43,6 +45,7 @@ class Uploader(
         var uploaded = false
         var rebands = 0
         while (true) {
+            if (isHeld()) return uploaded
             val file = outbox.files().firstOrNull() ?: return uploaded
             try {
                 for (batch in batches(Outbox.records(file))) {

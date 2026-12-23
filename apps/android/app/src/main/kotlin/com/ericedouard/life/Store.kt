@@ -11,7 +11,14 @@ import com.ericedouard.life.connection.SystemComputerNotice
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.answerRequestForOwner
+import com.ericedouard.life.dictation.DictationAPI
 import com.ericedouard.life.dictation.DictationChoice
+import com.ericedouard.life.dictation.DictationPairing
+import com.ericedouard.life.dictation.DictationRecordings
+import com.ericedouard.life.dictation.FieldDictations
+import com.ericedouard.life.dictation.PhoneRecognizer
+import com.ericedouard.life.dictation.QuietRangeWorker
+import com.ericedouard.life.dictation.QuietRanges
 import com.ericedouard.life.maclink.AppMacLink
 import com.ericedouard.life.maclink.KeystoreSeal
 import com.ericedouard.life.onboarding.PermissionRefusals
@@ -44,13 +51,14 @@ class Store(context: Context) {
 
     private val notices = SystemThreadNotices(context)
     private val computerNotice = SystemComputerNotice(context)
-    val pairing = PairingStore(prefs, KeystoreSeal("pairing"), paired = { UploadWorker.start(context, now = true, hasPaired = true) }, left = ::left)
+    val pairing = PairingStore(prefs, KeystoreSeal("pairing"), paired = { QuietRangeWorker.start(context); UploadWorker.start(context, now = true, hasPaired = true) }, left = ::left)
     val network = PhoneNetwork(context)
     val pendant = PendantStore(prefs)
     val setup = SetupStore(prefs)
     val refusals = PermissionRefusals(prefs)
     val reach = ReachStore(prefs, pairing, computerNotice, pendant::isSyncOn)
     val pendantAlerts = PendantAlerts(prefs, SystemPendantNotices(context), pendant::isSyncOn) { settings.phone.value }
+    val quietRanges = QuietRanges(prefs)
     val outbox by lazy { Outbox(context.filesDir) }
     val reads = ReadCache(File(context.filesDir, "reads"), isUnread = { Half.Life in pairing.status.value.unread }) { pairing.load()?.pairingId }
     val told = ToldStore(prefs, pairing, notices)
@@ -90,6 +98,24 @@ class Store(context: Context) {
 
     /** Android's prompt that it is him, over `MainActivity`. */
     val ownerPrompt = OwnerPrompt()
+
+    private fun dictationAPI(): DictationAPI? = pairing.pairing?.let { DictationAPI(it, macLink.client(it.macLink)) }
+
+    /** Tells his computer when he dictated. False: something still waits, for it or for the microphone to close. */
+    suspend fun tellQuietRanges(): Boolean {
+        val api = dictationAPI() ?: return !quietRanges.isDictating
+        val voice = pairing.pairing?.let(DictationPairing::voiceOf) ?: return false
+        for (range in quietRanges.waiting(voice)) if (api.leaveOut(range)) quietRanges.drop(range.id) else return false
+        return !quietRanges.isDictating
+    }
+
+    /** Dictation in each Ask Life field. */
+    val dictations by lazy {
+        FieldDictations(
+            context, scope, pairing, DictationRecordings(File(context.filesDir, "dictation")), quietRanges, ::dictationAPI,
+            leaveOut = { QuietRangeWorker.start(context) }, recognizer = PhoneRecognizer(context, prefs),
+        )
+    }
 
     /** His answers, for as long as the app lives. Unlocking his computer from this phone is not built: it never passes. */
     val answers by lazy {

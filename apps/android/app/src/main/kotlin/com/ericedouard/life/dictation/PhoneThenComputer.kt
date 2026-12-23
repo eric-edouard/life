@@ -5,7 +5,19 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** What the phone's recognizer wrote, and how sure it is (0 to 1; null when it doesn't say). */
-data class Heard(val text: String, val confidence: Float? = null)
+data class Heard(val text: String, val confidence: Float? = null) {
+    companion object {
+        /** Its pieces as one, as sure as they are together: the longer ones count for more. */
+        fun of(pieces: List<Heard>): Heard {
+            val sure = pieces.filter { it.confidence != null }
+            val length = sure.sumOf { it.text.length }
+            return Heard(
+                pieces.joinToString(" ") { it.text },
+                if (length == 0) null else sure.sumOf { it.confidence!!.toDouble() * it.text.length }.div(length).toFloat(),
+            )
+        }
+    }
+}
 
 /** The paired computer's ear: `pairing` is the only one whose recordings it may hear. */
 class ComputerEar(val pairing: DictationPairing, val words: suspend (Recording) -> String)
@@ -24,23 +36,28 @@ class PhoneThenComputer(
     private val doubtfulWaits: Duration = 15.seconds,
 ) {
     suspend fun words(recording: Recording): String {
-        // One made while paired with another computer is the phone's alone.
-        val ear = computer?.takeIf { it.pairing == recording.pairing }
         val heard = try {
             phone(recording)
         } catch (e: PhoneSpeechError) {
-            if (ear == null || recording.pcm.isEmpty()) throw e
-            return ask(ear, recording, e)
+            // A microphone left on is what he must hear of.
+            if (recording.pcm.isEmpty() || e.why == PhoneSpeechError.Why.StillListening) throw e
+            return ask(earFor(recording) ?: throw e, recording, e)
         }
-        if (ear == null) return heard.text
-        if (heard.text.isBlank()) return if (recording.pcm.size < ONE_SECOND) heard.text else ask(ear, recording, null)
+        if (heard.text.isBlank()) {
+            if (recording.pcm.size < ONE_SECOND) return heard.text
+            return ask(earFor(recording) ?: return heard.text, recording, null)
+        }
         if (heard.confidence == null || heard.confidence >= DOUBTFUL_BELOW) return heard.text
+        val ear = earFor(recording) ?: return heard.text
         return try {
             withTimeoutOrNull(doubtfulWaits) { ear.words(recording) }?.ifBlank { null } ?: heard.text
         } catch (_: ComputerSpeechError) {
             heard.text
         }
     }
+
+    /** One made while paired with another computer is the phone's alone. */
+    private fun earFor(recording: Recording) = computer?.takeIf { it.pairing == recording.pairing }
 
     private suspend fun ask(ear: ComputerEar, recording: Recording, phoneError: PhoneSpeechError?): String = try {
         withTimeoutOrNull(waits) { ear.words(recording) } ?: throw ComputerSpeechError.NotReached()

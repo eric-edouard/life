@@ -244,7 +244,8 @@ class Dictation(
 
     private suspend fun write(recording: Recording, destination: DictationDestination, current: Int, isRetry: Boolean) {
         val words = try {
-            withTimeoutOrNull(answersWithin) { destination.words(recording) }
+            // The phone may read a recording no faster than he spoke it.
+            withTimeoutOrNull(if (destination.isOnPhone) answersWithin + (recording.pcm.size / 32).milliseconds else answersWithin) { destination.words(recording) }
                 ?: throw if (destination.isOnPhone) PhoneSpeechError(PhoneSpeechError.Why.Silent) else ComputerSpeechError.NotReached()
         } catch (e: Exception) {
             currentCoroutineContext().ensureActive()

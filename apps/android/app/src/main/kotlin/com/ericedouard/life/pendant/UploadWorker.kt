@@ -25,12 +25,14 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
         val pairing = store.pairing.pairing
         val turn = turn(store.pendant.isSyncOn, isPaired = pairing != null, isUnread = Half.Voice in store.pairing.status.value.unread)
         if (turn != Turn.Send || pairing == null) return if (turn == Turn.Later) Result.retry() else Result.success()
+        // What he dictated is left out of the pendant's copy before that copy goes.
+        if (!store.tellQuietRanges()) return Result.retry()
         store.pendant.change { it.copy(isUploading = true) }
         val upload = try {
             attempt {
                 Uploader(
                     pairing, store.outbox, applicationContext.cacheDir, AppMacLink.of(applicationContext).client(pairing.macLink),
-                    store.pendant::rebandFrom,
+                    isHeld = { store.quietRanges.isDictating }, rebandFrom = store.pendant::rebandFrom,
                 ).upload()
             }
         } finally {

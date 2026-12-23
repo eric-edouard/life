@@ -38,7 +38,7 @@ class PhoneThenComputerTest {
     }
 
     @Test fun `each failure of the phone asks the computer once with the same recording`() {
-        for (why in Why.entries) {
+        for (why in Why.entries - Why.StillListening) {
             asked.clear()
             assertEquals("ciao", words({ throw PhoneSpeechError(why) }, ear { "ciao" }))
             assertSame(recording, asked.single())

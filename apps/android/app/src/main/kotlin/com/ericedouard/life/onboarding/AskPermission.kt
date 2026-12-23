@@ -44,5 +44,5 @@ fun OpenSettings(name: String) {
     Pill("Open Settings", primary = true, Modifier.fillMaxWidth()) { context.openAppSettings() }
 }
 
-private fun Context.openAppSettings() =
+internal fun Context.openAppSettings() =
     startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))

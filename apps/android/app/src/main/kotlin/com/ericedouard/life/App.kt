@@ -14,6 +14,7 @@ import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.openComputerSetup
 import com.ericedouard.life.connector.readDesignCatalog
+import com.ericedouard.life.dictation.MicrophoneStep
 import com.ericedouard.life.evidence.EvidencePage
 import com.ericedouard.life.evidence.EvidenceReads
 import com.ericedouard.life.maclink.AppMacLink
@@ -71,7 +72,7 @@ class App(application: Application) : AndroidViewModel(application) {
 
     /** Setup's steps, in the order they are asked: a feature adds its own here. */
     val setup: Setup = Setup(
-        listOf(NotificationsStep, PendantStep), { store.setup.record }, { store.setup.record = it }, isDone = { it.isDone(this) },
+        listOf(NotificationsStep, MicrophoneStep, PendantStep), { store.setup.record }, { store.setup.record = it }, isDone = { it.isDone(this) },
     )
 
     /** Setup fills the screen. A pairing link followed from it is answered on its own page instead. */
@@ -103,6 +104,9 @@ class App(application: Application) : AndroidViewModel(application) {
         field.clearText()
         fields.keep()
     }
+
+    /** The fields' words as they are now, on disk. */
+    fun keepWords() = fields.keep()
 
     /** He left the app, or it is made again (`isLeaving` false: a rotation, a fold). */
     fun wentAway(isLeaving: Boolean) {

@@ -6,6 +6,8 @@ class PhoneSpeechError(val why: Why) : Exception(why.name) {
         NoRecognizer,
         /** Its recognizer opens the microphone itself instead of reading the recording: Life doesn't use it. */
         OnlyLive,
+        /** So it did, and its microphone is still on after Life let go of it. */
+        StillListening,
         NoLanguage,
         /** It knows his language, which is not on the phone. Life never downloads it. */
         LanguageMissing,
@@ -51,6 +53,7 @@ sealed class DictationProblem(val line: String, vararg val fixes: Fix) {
 
     data object NoRecognizer : DictationProblem("This phone can’t write what you say by itself.", Fix.UseComputer)
     data object OnlyLive : DictationProblem("This phone’s own dictation can’t read a recording, so Life can’t use it.", Fix.UseComputer)
+    data object StillListening : DictationProblem("This phone’s own dictation left the microphone on. Restart your phone to turn it off.", Fix.UseComputer)
     data object NoLanguage : DictationProblem("This phone can’t write your language by itself.", Fix.UseComputer)
     data object LanguageMissing : DictationProblem("Your language isn’t on this phone for dictation.", Fix.UseComputer, Fix.LanguageSettings)
 
@@ -72,6 +75,7 @@ sealed class DictationProblem(val line: String, vararg val fixes: Fix) {
             is PhoneSpeechError -> when (error.why) {
                 PhoneSpeechError.Why.NoRecognizer -> NoRecognizer
                 PhoneSpeechError.Why.OnlyLive -> OnlyLive
+                PhoneSpeechError.Why.StillListening -> StillListening
                 PhoneSpeechError.Why.NoLanguage -> NoLanguage
                 PhoneSpeechError.Why.LanguageMissing -> LanguageMissing
                 PhoneSpeechError.Why.Silent -> PhoneSilent

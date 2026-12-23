@@ -506,7 +506,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   While he changes to OpenRouter in setup, also every 3 seconds until his credits are in, 10 minutes at most (`waitForOpenRouterCredits`).
 - What he dictates to his computer the pendant hears as ordinary speech, under the same settings as the rest (his decision of 22 Dec 2026).
 - Pendant recordings and chat voice notes (including past notes read during a backfill) stay on this Mac in local mode.
-  The iPhone excludes phone dictation intervals by time. An inaccurate Omi timestamp can put the pendant's copy
+  The iPhone and the Android app exclude phone dictation intervals by time. An inaccurate Omi timestamp can put the pendant's copy
   of dictated speech outside that interval, where it follows the same speech settings.
   With explicit cloud speech permission, Life sends audio and vocabulary hints that can name people to Microsoft MAI
   Transcribe 2.5 on Azure via OpenRouter (`openrouter.ai`, billed per use, zero retention required, collection denied).
@@ -572,6 +572,22 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
 - The Android app asks Android itself to check it is him (`BiometricPrompt`, the `USE_BIOMETRIC` permission) before it answers
   a Face ID check card. Android keeps his fingerprint, his face and his screen lock to itself: Life hears only that the check passed
   or why it did not, and sends only `ownerVerified: true` to his own computer.
+- The Android app's dictation in Ask Life follows the same `phone.dictation` choice, held for the pairing he made it under: another choice or another
+  computer ends it at once (`apps/android/app/src/main/kotlin/com/ericedouard/life/dictation/`). It listens only while the app is on screen and he holds or has tapped the
+  microphone, 10 minutes at most, with no background service.
+  - On the phone (the default), after he stops: only Android's on-device recognizer hears it (`SpeechRecognizer.createOnDeviceSpeechRecognizer`), a system app of the
+    phone's maker or Google, which Life does not control. Android requires it to work "without involving the network" (its Compatibility Definition, 9.8.6);
+    the app can't check that itself. Life never uses Android's ordinary recognizer, which may send audio to its maker: a phone without the on-device one is told so.
+    Life never downloads a language, nor asks Android to: without his, it says so and leads to Android's own settings, where he may add one, from its maker.
+    A recognizer that opens the microphone itself instead of reading the recording is stopped within moments and not used again.
+  - When it can't hear a recording (an error, nothing in a second or more, or words below 0.5 confidence), and only then, that one recording goes once to the paired
+    computer's `POST /dictation/transcript`, which hears it as its own `transcriber` switch says, so in the cloud when he chose that there, as on the iPhone.
+  - On his computer or in the cloud (`host`, `remote`): the whole recording after he stops, to the same routes as the iPhone's (`POST /dictation/composer`,
+    `POST /dictation/composer/remote`). No live previews yet.
+  - The recording waits in the app's own files, never backed up, until its words are in the field or he discards it. One never written goes after 7 days, a day after
+    he was told at the earliest.
+  - With each dictation its start and end times go to his computer (`POST /quiet-ranges`), so the pendant's copy is left out; the pendant's pages wait for that.
+  - Off: refuse the microphone in Android's settings.
 - When he chooses his Omi in the Android app, Android asks him to let Life use it as this phone's companion device: Android then watches for that Omi's Bluetooth
   address and wakes Life when it is near (`apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/PendantPresence.kt`).
   The watching stays on the phone; nothing is sent. Off: refuse it, or remove Life's companion device in Android's settings.

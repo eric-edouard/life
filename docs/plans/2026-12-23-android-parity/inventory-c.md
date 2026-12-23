@@ -94,7 +94,7 @@ equivalents come from platform knowledge, not a docs check: confirm each API aga
 | C57 | A request begun under an old pairing never finishes under a new one; audio still waiting goes to the computer paired now | `Kit/ServerAPI` fence, `PairingFenceTests` | | present: each upload keeps the pairing it began with (`Uploader`) | Same | |
 | C58 | Raw backup on Wi-Fi or power, with "Back up now" | `Kit/Upload/Uploader+Backup.swift` | `PUT /backup/packs`, `/backup/source-db` | partial: raw pages already are the full copy | Show the state. No second copy needed | S3 |
 | C59 | Playing a recording aloud is not transcribed again by the pendant | `Kit/AudioPipeline/PlaybackQuiet.swift` | `POST /quiet-ranges` | missing | From the media player's state | |
-| C60 | Phone dictation keeps the pendant's copy out of memory | `Life/Dictation`, `Kit/FieldDictation` | `POST /quiet-ranges` | missing | Needs phone dictation (inventory A) | **S4** |
+| C60 | Phone dictation keeps the pendant's copy out of memory | `Life/Dictation`, `Kit/FieldDictation` | `POST /quiet-ranges` | present | Needs phone dictation (inventory A) | **S4** |
 
 ## 6. Owner voice
 

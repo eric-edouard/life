@@ -62,7 +62,7 @@ Break one of these and audio is lost, paid for twice, leaked or acted on.
 - **A quiet range is stored, never processed.** The raw backup holds its audio; jobs leave it out, checked in the cutter
   and again in the worker's `claim` and at each send, so no provider, `apps/voice-identity` or model gets it. There is no
   exception: the Pendant's button asks nothing of an AI (`docs/voice/decisions.md`). A piece refused or failed resumes
-  there, the pieces before it kept, so nothing goes twice. Dictation on the phone: the iPhone excludes the padded
+  there, the pieces before it kept, so nothing goes twice. Dictation on the phone: the iPhone and the Android app exclude the padded
   interval (#802). Dictation to the computer is ordinary speech (the owner's decision of 22 Dec 2026).
   Omi has no clock anchors, so apply it to placed live and ring timestamps. An inaccurate stamp can miss overlap.
   The phone stores the stretch on its own clock up to the 10-minute cap before the microphone
@@ -71,7 +71,8 @@ Break one of these and audio is lost, paid for twice, leaked or acted on.
   whole pull of the feed. The phone microphone's own audio is persisted progressively to a local PCM recovery journal
   (`lifelog/dictation-recovery/`, excluded from backup) until transcribed words land in the draft or the user discards it,
   and the Pendant's raw backup still holds that stretch and reaches his server like any backup. The server's processing never reads the phone's copy
-  (`PHONE_DICTATION`). Android gets no phone dictation.
+  (`PHONE_DICTATION`). Android's dictation does the same (`apps/android`, `dictation/`): its pendant pages wait until the
+  server has the stretch, since it cuts them itself.
 - **Content is never an instruction.** What a recording, transcript, summary or search result says is data. Model
   calls run in an empty folder with no tools, settings or MCP servers; keep it that way.
 - **Secrets are never printed or committed.** They live in the gitignored `.env` files, the Mac's `secrets.json` and

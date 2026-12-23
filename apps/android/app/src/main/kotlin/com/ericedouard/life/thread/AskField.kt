@@ -40,6 +40,9 @@ import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.connector.AskedFrom
+import com.ericedouard.life.dictation.DictationKey
+import com.ericedouard.life.dictation.DictationLine
+import com.ericedouard.life.dictation.rememberAskDictation
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.isLargeText
@@ -72,6 +75,14 @@ fun AskField(app: App, from: AskedFrom, prompt: String = "Ask Life anything", se
     val isWriting = isFocused && words.isNotEmpty()
     LaunchedEffect(isWriting) { if (isWriting && !thread.isWorking) thread.keepWarm() }
 
+    fun send() {
+        if (thread.ask(draft.text.toString(), from) != null) {
+            app.sent(draft)
+            sent()
+        }
+    }
+    val dictation = rememberAskDictation(app, from.open.orEmpty(), draft, ::send)
+
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
         // It fills the field and leaves the keyboard down: nothing moves under a second tap, and nothing is sent.
         if (offered != null) {
@@ -86,6 +97,7 @@ fun AskField(app: App, from: AskedFrom, prompt: String = "Ask Life anything", se
         }
         Column(Modifier.fillMaxWidth().background(brand.tint, RoundedCornerShape(Brand.panel))) {
             if (replying != null) ReplyBar(replying) { thread.replyingTo = null }
+            DictationLine(app, dictation)
             Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 4.dp), Arrangement.spacedBy(4.dp), Alignment.Bottom) {
                 Box(Modifier.weight(1f).padding(vertical = 14.dp)) {
                     if (words.isEmpty()) BasicText(shownPrompt, style = body(brand.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -99,12 +111,10 @@ fun AskField(app: App, from: AskedFrom, prompt: String = "Ask Life anything", se
                     haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                     thread.stop()
                 }
-                FieldKey(R.drawable.ic_send, "Send", isOn = words.isNotBlank()) {
+                DictationKey(app, dictation)
+                FieldKey(R.drawable.ic_send, "Send", isOn = dictation.isListening || (words.isNotBlank() && !dictation.isWriting)) {
                     haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                    if (thread.ask(draft.text.toString(), from) != null) {
-                        app.sent(draft)
-                        sent()
-                    }
+                    if (dictation.isListening) dictation.run.send() else send()
                 }
             }
         }
