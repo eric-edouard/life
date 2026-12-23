@@ -358,7 +358,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
     private func makeHeyLifeRun() -> HeyLifeRun {
         let (capture, sync, library, thread) = (capture, sync, library, life.thread)
-        let (words, smartTurn) = (capture.heyLifeLiveWords, capture.smartTurn)
+        let (words, voice) = (capture.heyLifeLiveWords, capture.heyLifeShadow.voice)
         return HeyLifeRun(
             HeyLifeRun.Needs(
                 now: { .now },
@@ -380,6 +380,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                     }
                 },
                 retained: { HeyLifeLiveWords.decode(words.retainedChunks(since: $0)) },
+                frames: { voice.hear($0, start: $1).frames },
                 followWords: { [weak self] ask, since, isContinuation, rehearOnce in
                     words.follow(
                         listening: ask, since: since, isContinuation: isContinuation, rehearOnce: rehearOnce,
@@ -389,9 +390,6 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                         words: { [weak self] preview in await self?.heyLifeRun.heardLiveWords(preview) },
                         onEmptyRehear: { ask, since in await thread.rehearFoundNoSpeech(ask: ask, since: since) })
                 },
-                keepSmartTurn: { await smartTurn.keep($0) },
-                forgetSmartTurn: { await smartTurn.forget() },
-                smartTurn: { await smartTurn.probability(from: $0, to: $1) },
                 verifiedWords: { await words.verifiedWords(ask: $0, within: $1, onSkip: $2, verify: $3) },
                 verdict: { await Self.voiceCheck(sync, $0, from: $1, to: $2, isContinuation: $3) },
                 heardLevel: { thread.heardLevel($0, at: $1) },
