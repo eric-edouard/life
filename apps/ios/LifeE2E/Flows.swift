@@ -724,7 +724,7 @@ import XCTest
 }
 
 @MainActor final class ComponentGalleryTests: FlowTest {
-    /// The gallery opens from Settings → Computer → More → Developer, never from the thread's top bar.
+    /// The gallery opens from Settings → Computer → Connection and setup → Developer, never from the thread's top bar.
     func testOpenAndCloseFromDeveloper() {
         // Developer has no link of its own: one of its settings opens it.
         launch("P1", open: "life://open?screen=settings/phone.composerScreenCapture")

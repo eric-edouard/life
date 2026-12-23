@@ -94,10 +94,10 @@ private struct ConnectionAndSetupSwitch: View {
                 SetupTile(title: setting.label, words: "Unknown", drawing: tile.drawing)
             } else {
                 LiveSwitch(setting: setting) { isOn, failure, set in
-                    let missing = missing(isOn: isOn)
+                    let why = missing(isOn: isOn)
                     SetupTile(
-                        title: setting.label, words: failure ?? missing ?? tile.words,
-                        isFlagged: failure != nil || (isOn && missing != nil), drawing: tile.drawing, isOn: isOn
+                        title: setting.label, words: failure ?? why ?? tile.words,
+                        isFlagged: failure != nil || (isOn && why != nil), drawing: tile.drawing, isOn: isOn
                     ) { set(!isOn) }
                 }
             }

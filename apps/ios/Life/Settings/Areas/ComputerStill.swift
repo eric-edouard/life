@@ -26,7 +26,7 @@ struct ComputerStill: View {
     }
 
     var body: some View {
-        let known = known
+        let known = self.known
         VStack(spacing: Metrics.Spacing.s) {
             ComputerStillLook(
                 shown: stills.shown(known), picture: stills.picture, before: stills.before, isOutOfReach: isOutOfReach,
@@ -84,7 +84,7 @@ struct ComputerStill: View {
     /// "Not allowed yet": the step at the computer. `FinishAtComputer(step: .screen)` opens here once it is merged.
     private func finishSetup() { run { await life?.openMacSetupStep(Self.step) } }
 
-    private func run(_ act: @escaping () async -> String?) {
+    private func run(_ act: @escaping @MainActor () async -> String?) {
         (isBusy, failure) = (true, nil)
         Task {
             failure = await act()
@@ -107,7 +107,7 @@ struct ComputerStillLook: View {
     let act: (Act) -> Void
 
     var body: some View {
-        let tap = tap
+        let tap = self.tap
         Button {
             if let tap { act(tap) }
         } label: {
@@ -217,7 +217,9 @@ struct ComputerStillLook: View {
     /// Whole, on black, whatever the display's shape.
     private static func image(_ jpeg: Data) -> some View {
         Color.black.overlay {
-            if let image = UIImage(data: jpeg) { Image(uiImage: image).resizable().scaledToFit() }
+            if let image = UIImage(data: jpeg) {
+                Image(uiImage: image).resizable().scaledToFit().accessibilityHidden(true)
+            }
         }
     }
 

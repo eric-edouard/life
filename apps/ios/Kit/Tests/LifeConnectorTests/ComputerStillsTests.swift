@@ -20,7 +20,7 @@ import Testing
         }
     }
 
-    private static let noon = Date(timeIntervalSince1970: 1_800_000_000)
+    nonisolated private static let noon = Date(timeIntervalSince1970: 1_800_000_000)
     /// Awake, open, on and a Mac: only the stills decide.
     private static let open = ComputerStills.Known(isAwake: true, isLocked: false, isOn: true, givesStills: true)
 
@@ -102,11 +102,12 @@ import Testing
         #expect(never.shown(Self.open) == .lost(lastSeen: nil))
     }
 
-    @Test(arguments: [
-        (ComputerScreen.Ending.locked, ComputerStills.Shown.locked), (.permission, .notAllowed),
-        (.noDisplay, .displayOff),
-        (.off, .off), (.unsupported, .drawn), (.revoked, .drawn),
-    ])
+    @Test(
+        arguments: [
+            (ComputerScreen.Ending.locked, ComputerStills.Shown.locked), (.permission, .notAllowed),
+            (.noDisplay, .displayOff),
+            (.off, .off), (.unsupported, .drawn), (.revoked, .drawn),
+        ] as [(ComputerScreen.Ending, ComputerStills.Shown)])
     func aRefusalShowsItsReason(why: ComputerScreen.Ending, shown: ComputerStills.Shown) async {
         let api = FakeLife()
         api.computer.answerStills([.nothing(why)])
