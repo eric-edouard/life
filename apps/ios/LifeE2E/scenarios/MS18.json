@@ -1,0 +1,17 @@
+{
+  "name": "One person's chats on two apps: Send shows the one it goes through, and a long press picks the other",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/opening/chat-quote.json",
+        "read_chat_list": "wire/life/read_chat_list_merged.json",
+        "read_messaging_chat_page": "wire/life/read_messaging_chat_page_person.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": []
+}

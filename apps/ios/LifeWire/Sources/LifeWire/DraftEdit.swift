@@ -20,7 +20,7 @@ public struct DraftEditSubmission: Sendable, Equatable {
 
     public var words: [String] { bubbles.map(\.words) }
 
-    /// What each message says once saved, trimmed; nil while one is empty or still translating (Done stays off).
+    /// What each message says once saved, trimmed; nil while one is empty or not translated yet (Done opens his review).
     public var going: [ComposerBubble.Outgoing]? {
         var going: [ComposerBubble.Outgoing] = []
         for bubble in bubbles {
@@ -34,7 +34,7 @@ public struct DraftEditSubmission: Sendable, Equatable {
 
     public var isComplete: Bool { going != nil }
     /// A message he wrote still waits for its translation.
-    public var isTranslating: Bool {
+    public var needsTranslation: Bool {
         bubbles.contains { !$0.words.isEmpty && $0.outgoing(isTranslated: isTranslated) == nil }
     }
 

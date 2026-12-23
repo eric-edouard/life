@@ -117,6 +117,21 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     #expect(page.messages.isEmpty)
 }
 
+/// He writes to Ben on WhatsApp and picks Telegram, quiet for months, with none of its messages read yet: his send still
+/// says what he had seen there, or it could never go.
+@Test @MainActor func aQuieterChatOfAMergedPageHasItsNewest() async throws {
+    let life = FakeLife()
+    let text = try edited("read_messaging_chat_page_person") { page in
+        page["messages"] = (page["messages"] as? [[String: Any]])?.filter { ($0["chat"] as? String) == ben.description }
+    }
+    life.paged = { _ in text }
+    let page = quietMessaging(life).page(.person("person:ben"))
+    await page.open()
+    #expect(!page.messages.isEmpty && page.messages.allSatisfy { $0.chat == ben })
+    #expect(page.newest(in: telegram) == msg(7, in: telegram))
+    #expect(page.newest(in: ben) == page.messages.last?.id)
+}
+
 /// A late answer for a page no longer open applies nothing.
 @Test @MainActor func aLatePageAnswerAppliesNothing() async throws {
     let life = FakeLife()
@@ -288,6 +303,21 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     let page = quietMessaging(life).page(.chat(ben))
     await page.open()
     #expect(page.unreadDividers == [msg(3)])
+}
+
+/// Case `new-messages-line-after-his-answer`: he read and answered in the network's own app, so what came before his
+/// answer is not new; only what followed it is.
+@Test @MainActor func whatHeAnsweredElsewhereIsNotNew() async throws {
+    let life = FakeLife()
+    life.paged = { _ in try pageText([1, 2, 3, 4], fromMe: [3], readMine: 1) }
+    let page = quietMessaging(life).page(.chat(ben))
+    await page.open()
+    #expect(page.unreadDividers == [msg(4)])
+    page.close()
+    life.paged = { _ in try pageText([1, 2, 3], fromMe: [3], readMine: 1) }
+    let answered = quietMessaging(life).page(.chat(ben))
+    await answered.open()
+    #expect(answered.unreadDividers.isEmpty)
 }
 
 /// Out of reach no call is made, and the next poll that returns runs the read on open.
@@ -1008,6 +1038,110 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     let asks = page.footAsks
     page.goToFoot()
     #expect(page.isAtNewest && page.footAsks == asks + 1)
+}
+
+/// Regression case `older-translation-never-lands`: a read of the newest never reaches an older message whose translation
+/// was still coming, so the edit that says it is made reads around it; one still coming after that is asked once.
+@Test @MainActor func anOlderMessagesTranslationLandsWhereItStands() async throws {
+    let life = FakeLife()
+    let made = Mutex(false)
+    life.paged = { ask in
+        let change = { (n: Int, m: inout [String: Any]) in
+            guard n < 3 else { return }
+            m["translation"] =
+                n == 2 && made.withLock { $0 } ? ["into": "en", "text": "Hello"] : ["into": "en", "pending": true]
+        }
+        if ask.around != nil { return try pageText([1, 2, 9], change: change) }
+        return ask.before == nil
+            ? try pageText([3, 4], earlier: "c1", change: change) : try pageText([1, 2], change: change)
+    }
+    let page = quietMessaging(life).page(.chat(ben))
+    await page.open()
+    await page.readEarlier()
+    #expect(page.messages.map { $0.translation?.pending == true } == [true, true, false, false])
+    made.withLock { $0 = true }
+    await page.apply(try fact(#""edit""#))
+    #expect(page.messages.map(\.id) == [1, 2, 3, 4].map { msg($0) })
+    #expect(page.messages.map { $0.translation?.text ?? "" } == ["", "Hello", "", ""])
+}
+
+/// Others' messages landing while he is at the newest come in one by one; what a page brings, his own, and a batch from
+/// while he was away are simply there.
+@Test @MainActor func onlyWhatLandsUnderHisEyesArrives() async throws {
+    let life = FakeLife()
+    let store = quietMessaging(life)
+    store.follow(isActive: true, tab: .messaging)
+    let page = store.page(.chat(ben))
+    var text = try pageText([1, 2])
+    life.paged = { [text] _ in text }
+    await page.open()
+    #expect(page.arrivals.isEmpty)
+    text = try pageText([1, 2, 3, 4], fromMe: [4])
+    life.paged = { [text] _ in text }
+    await page.apply(try fact(#""message""#))
+    #expect(page.arrivals == [msg(3)])
+    #expect(page.unreadDividers.isEmpty)  // he watched it land
+    page.isAtNewest = false
+    text = try pageText([1, 2, 3, 4, 5], fromMe: [4])
+    life.paged = { [text] _ in text }
+    await page.apply(try fact(#""message""#))
+    #expect(page.arrivals == [msg(3)])
+    page.isAtNewest = true
+    text = try pageText(Array(1...12), fromMe: [4])
+    life.paged = { [text] _ in text }
+    await page.apply(try fact(#""message""#))
+    #expect(page.messages.count == 12 && page.arrivals == [msg(3)])
+}
+
+/// Someone reacts to a message of his: a tap when he sees it, else it waits until he does. His own reaction is neither.
+@Test @MainActor func aReactionToHisMessageIsFeltOrWaits() async throws {
+    let life = FakeLife()
+    let store = quietMessaging(life)
+    store.follow(isActive: true, tab: .messaging)
+    let page = store.page(.chat(ben))
+    func reads(_ reactions: [Int: (key: String, mine: Bool)]) throws {
+        let text = try pageText([1, 2, 3], fromMe: [1, 3]) { n, m in
+            m["reactions"] = reactions[n].map { [["key": $0.key, "count": 1, "mine": $0.mine, "names": ["x"]]] } ?? []
+        }
+        life.paged = { _ in text }
+    }
+    try reads([:])
+    await page.open()
+    await page.shows(msg(3), true)
+    try reads([2: ("👍", false), 3: ("😂", true)])
+    await page.apply(try fact(#""edit""#))
+    #expect(page.reactionsInSight == 0 && page.reactionOutOfSight == nil)
+    try reads([1: ("❤️", false), 3: ("🔥", false)])
+    await page.apply(try fact(#""edit""#))
+    #expect(page.reactionsInSight == 1)
+    #expect(page.reactionOutOfSight == .init(message: msg(1), key: "❤️"))
+    await page.shows(msg(1), true)
+    #expect(page.reactionOutOfSight == nil)
+}
+
+/// A held message that changed (a reaction, an edit, a voice note's words) is behind the cursor: the page reads whole.
+@Test @MainActor func aChangeToAHeldMessageReadsThePageWhole() async throws {
+    let life = FakeLife()
+    let page = quietMessaging(life).page(.chat(ben))
+    let resumed = try pageText([1, 2]).replacingOccurrences(of: #""resume":null"#, with: #""resume":"r1""#)
+    life.paged = { _ in resumed }
+    await page.open()
+    await page.apply(try fact(#""message""#, extra: #","newest":{"at":"2027-01-15T08:03:00Z","id":"\#(msg(3))"}"#))
+    await page.apply(try fact(#""message""#, extra: #","newest":{"at":"2027-01-15T08:02:00Z","id":"\#(msg(2))"}"#))
+    await page.apply(try fact(#""edit""#))
+    #expect(life.pageAsks.withLock { $0.map(\.after) } == [nil, "r1", nil, nil])
+}
+
+/// No bubble says its time: after an hour of quiet a line does, never within a conversation.
+@Test @MainActor func aLineSaysWhenAMessageFollowsAnHourOfQuiet() async throws {
+    let life = FakeLife()
+    let store = quietMessaging(life)
+    let page = store.page(.chat(ben))
+    // Message n is minute n.
+    let text = try pageText([1, 2, 61, 121, 182])
+    life.paged = { _ in text }
+    await page.open()
+    #expect(page.pauses == [msg(121), msg(182)])
 }
 
 /// Case `message-link-opens-chat`: a `msg:` ref opens the chat whose page shows it, asked by the message alone; one no

@@ -23,6 +23,12 @@ const NOW = new Date(Date.UTC(2026, 11, 9, 12));
 const CHAT = "33600000009@s.whatsapp.net";
 const REF = `chat:whatsapp|${CHAT}`;
 const ago = (ms: number) => new Date(NOW.getTime() - ms).toISOString();
+/** What the model answers: the translation, what it says back, and what changed. */
+const SAID = {
+  back: "see you",
+  differs: "It no longer says where.",
+  text: "เจอกัน",
+};
 const WARM = {
   kind: "chat" as const,
   quotes: [],
@@ -53,7 +59,7 @@ test("chat-read-applies-deletions (translate): deleted messages and cut words ne
     {
       ask: (input) => {
         translated.push(input);
-        return Promise.resolve({ text: "เจอกัน" });
+        return Promise.resolve(SAID);
       },
       chat: (ref) =>
         readChatForTranslation(ref, NOW, {
@@ -63,7 +69,8 @@ test("chat-read-applies-deletions (translate): deleted messages and cut words ne
       style: () => Promise.resolve(style),
     }
   );
-  expect(res).toEqual({ text: "เจอกัน" });
+  expect(res).toEqual(SAID);
+  expect(translated).toMatchObject([{ from: "en", into: "th" }]);
   expect(translated).toHaveLength(1);
   expect(JSON.stringify(translated)).not.toContain("Joe");
   expect(JSON.stringify(translated)).not.toContain("4421");
@@ -109,14 +116,35 @@ test("translate-without-style: no style yet translates at once with empty style 
     {
       ask: (input) => {
         asked.push(input);
-        return Promise.resolve({ text: "เจอกัน" });
+        return Promise.resolve(SAID);
       },
       chat: () => Promise.resolve([]),
       style: () => Promise.resolve(undefined),
     }
   );
-  expect(res).toEqual({ text: "เจอกัน", withoutChatStyle: true });
+  expect(res).toEqual({ ...SAID, withoutChatStyle: true });
   expect(asked).toEqual([
-    { into: "th", recent: [], style: { lines: [] }, text: "see you there" },
+    {
+      from: "en",
+      into: "th",
+      recent: [],
+      style: { lines: [] },
+      text: "see you there",
+    },
   ]);
+});
+
+test("an empty warning is none; one that isn't words fails, never dropped unseen", async () => {
+  const answering = (differs: unknown) =>
+    adaptMessageToChatLanguage(
+      { chat: REF, into: "th", text: "see you there" },
+      {
+        ask: () => Promise.resolve({ ...SAID, differs }),
+        chat: () => Promise.resolve([]),
+        style: () => Promise.resolve({ digest: "s1", lines: [WARM] }),
+      }
+    );
+  expect((await answering("")).differs).toBeUndefined();
+  expect((await answering(null)).differs).toBeUndefined();
+  await expect(answering(["It no longer says where."])).rejects.toThrow();
 });

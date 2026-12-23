@@ -73,7 +73,7 @@ const readRows = (
   hasTable(db, "reminder")
     ? db
         .query<ReminderRow, (number | string)[]>(
-          `select reminder.*, (select asked_at from thread_entry where thread_entry.id = entry_id) as rang_at from reminder where deleted_at is null and ${where} order by created_at, id`
+          `select reminder.*, rang_at from reminder left join (select id as rung_entry, asked_at as rang_at from thread_entry) on rung_entry = entry_id where deleted_at is null and ${where} order by created_at, id`
         )
         .all(...values)
         .filter((r) => !isReminderGone(r))

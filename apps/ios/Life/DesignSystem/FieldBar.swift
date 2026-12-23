@@ -53,6 +53,14 @@ struct FieldBar: View {
         }
     }
 
+    /// A message's words, on their own quiet card inside the field's glass, which stays as it is around them.
+    private var hasQuote: Bool {
+        switch kind {
+        case .replying, .answering, .editingMessage: true
+        case .editingDraft, .changingDraft: false
+        }
+    }
+
     /// At accessibility sizes the chips need a row of their own.
     @Environment(\.dynamicTypeSize) private var size
     private var edits: some View {
@@ -97,9 +105,15 @@ struct FieldBar: View {
             }
             .buttonStyle(.plain).accessibilityLabel(cancelLabel)
         }
-        .padding(.leading, Metrics.Spacing.l).padding(.trailing, Metrics.Spacing.xs).padding(
-            .vertical, Metrics.Spacing.xs
+        .padding(.leading, hasQuote ? Metrics.Spacing.m : Metrics.Spacing.l)
+        .padding(.trailing, hasQuote ? Metrics.Spacing.zero : Metrics.Spacing.xs)
+        .padding(.vertical, Metrics.Spacing.xs)
+        .background(
+            Palette.fg.opacity(hasQuote ? Metrics.Opacity.well / 2 : 0),
+            in: .rect(cornerRadius: Metrics.Radius.pill - Metrics.Spacing.s)
         )
+        .padding(.horizontal, hasQuote ? Metrics.Spacing.s : Metrics.Spacing.zero)
+        .padding(.top, hasQuote ? Metrics.Spacing.s : Metrics.Spacing.zero)
     }
 }
 

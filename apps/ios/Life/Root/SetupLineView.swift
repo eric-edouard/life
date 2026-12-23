@@ -51,10 +51,13 @@ struct SetupLineView: View {
             shown = new.line ?? last
             if new.line == nil, last != nil { Haptics.play(.success) }
         }
-        .task(id: shown) {
-            guard let shown, isFixed(shown), (try? await Task.sleep(for: .seconds(2))) != nil else { return }
-            self.shown = nil
-        }
+        .task(id: shown) { await dropFixed() }
+    }
+
+    /// A fixed line says so for two seconds, then goes; a newer line cancels the wait.
+    private func dropFixed() async {
+        guard let shown, isFixed(shown), (try? await Task.sleep(for: .seconds(2))) != nil else { return }
+        self.shown = nil
     }
 
     private func isFixed(_ line: SetupLine) -> Bool { if case .fixed = line { true } else { false } }

@@ -21,23 +21,21 @@ public struct ReturnedSend: Equatable, Sendable {
 public struct ComposerBubble: Equatable, Sendable {
     /// His own words.
     public var words: String
-    /// What goes in the chat's language, as shown (his edit of it kept exactly).
+    /// What goes in the chat's language, as his review shows it.
     public var translated: String?
     /// The words `translated` was made from: his words changed since means it must translate again.
     public var translatedFrom: String?
-    /// The on-device hint under a translated bubble he edited himself: then the card's `translation`.
+    /// What `translated` says back in his language, for his review.
     public var backTranslation: String?
-    /// `translated` is no longer his words' own translation (he changed it, or Better wording did): it goes only once
-    /// its back-translation says what it means.
-    public var isReworded = false
-    public var isTranslating = false
+    /// What a reader would take otherwise than he wrote; nil: it says the same.
+    public var differs: String?
 
     public init(
         words: String, translated: String? = nil, translatedFrom: String? = nil, backTranslation: String? = nil,
-        isTranslating: Bool = false
+        differs: String? = nil
     ) {
-        (self.words, self.translated, self.translatedFrom, self.backTranslation, self.isTranslating) =
-            (words, translated, translatedFrom, backTranslation, isTranslating)
+        (self.words, self.translated, self.translatedFrom, self.backTranslation, self.differs) =
+            (words, translated, translatedFrom, backTranslation, differs)
     }
 
     /// A draft's message as it is, before he changes it: it goes as it stands, in whatever language.
@@ -50,23 +48,17 @@ public struct ComposerBubble: Equatable, Sendable {
         public init(text: String, translation: String?) { (self.text, self.translation) = (text, translation) }
     }
 
-    /// Exactly what is shown is what goes (§6.3): untranslated, his words; translated, the translation with his
-    /// words as `translation`, or, once he edited the translation, it exactly with its back-translation; words he
-    /// already wrote in the chat's language (`translated == words`) go as typed. Nil while translating, once his words
-    /// changed since the translation, or while a reworded one has no back-translation yet.
+    /// Exactly what his review showed is what goes (§6.3): untranslated, his words; translated, the translation with his
+    /// words as `translation`; words he already wrote in the chat's language (`translated == words`) go as typed. Nil
+    /// until they are translated, or once his words changed since.
     public func outgoing(isTranslated: Bool) -> Outgoing? {
         guard isTranslated else { return Outgoing(text: words, translation: nil) }
-        guard !isTranslating, let translated, translatedFrom == words, !isReworded || backTranslation != nil else {
-            return nil
-        }
-        if translated == words, !isReworded { return Outgoing(text: words, translation: nil) }
-        return Outgoing(text: translated, translation: backTranslation ?? words)
+        guard let translated, translatedFrom == words else { return nil }
+        return Outgoing(text: translated, translation: translated == words ? nil : words)
     }
 
-    /// How its draft shows it as he types: what goes; while that translates, the last translation over his new words, so
-    /// the message never flips between two languages.
+    /// How its draft shows it: what goes, or his own words until his review translates them.
     public func shown(isTranslated: Bool) -> Outgoing {
-        if let going = outgoing(isTranslated: isTranslated) { return going }
-        return translated.map { Outgoing(text: $0, translation: words) } ?? Outgoing(text: words, translation: nil)
+        outgoing(isTranslated: isTranslated) ?? Outgoing(text: words, translation: nil)
     }
 }

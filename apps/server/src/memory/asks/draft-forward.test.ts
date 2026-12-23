@@ -122,6 +122,18 @@ test("forward-copies-at-ask: a WhatsApp message forwards into a LINE chat, its w
   ).rejects.toThrow("Not asked: that message changed since you previewed it");
 });
 
+test("a WhatsApp message itself forwarded goes on without its bridge's line, as the chat page previews it", async () => {
+  const line = chatSource("line", () => [room]);
+  source = message({ text: "↷ Forwarded\n\nBoat leaves at 7" });
+  const words = await resolveDraft(forward(shown), NOW, [whatsapp, line]);
+  expect(words.text).toBe("Boat leaves at 7");
+  source = message({ text: "↷ Forwarded\n\n" });
+  const photoAlone = forward(forwardDigestOf("", [photoSha]));
+  const alone = await resolveDraft(photoAlone, NOW, [whatsapp, line]);
+  expect(alone.text ?? "").toBe("");
+  expect(alone.files?.map((f) => f.sha256)).toEqual([photoSha]);
+});
+
 test("a forward of a message he deleted, or one no reader finds, is refused", async () => {
   const line = chatSource("line", () => [room]);
   appendJsonl(CORRECTIONS, Correction, [

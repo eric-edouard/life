@@ -20,7 +20,7 @@ import { pageFileOf, writePageParts } from "./page-pass";
 // to the read that serves it.
 
 export const PERSON_NOW_DIR = join(VISUALS_STATE_DIR, "people");
-export const PERSON_NOW_PROMPT = "person-now.v1";
+export const PERSON_NOW_PROMPT = "person-now.v2";
 
 /** One hung call must not hold every later page. */
 const TIMEOUT_MS = 3 * MIN;
@@ -55,14 +55,13 @@ export interface PersonNowInput {
 }
 
 const Words = z.string().trim();
-const Row = z
-  .object({
-    date: z.iso.date().nullable(),
-    kind: z.enum(["coming", "todo", "open"]),
-    text: Words,
-    title: Words.min(1),
-  })
-  .refine((r) => r.kind !== "coming" || r.date !== null, "coming needs a date");
+const Row = z.object({
+  /** Null too for one ahead with only a month told ("in February"). */
+  date: z.iso.date().nullable(),
+  kind: z.enum(["coming", "todo", "open"]),
+  text: Words,
+  title: Words.min(1),
+});
 const LatelyDay = z.object({
   date: z.iso.date(),
   /** Covered on his phone until he taps it; a reply that leaves it out reads as private. */
@@ -191,11 +190,16 @@ export const writePersonNow = ({
       if (kept?.inputHash !== personNowHashOf(input)) {
         return false;
       }
-      // Read again and the same: a deletion took nothing of it.
-      if (hasDeletedSince(new Date(kept.readAt))) {
+      // Read again and the same: neither a deletion nor what he switched took anything of it.
+      const rulesHash = rulesHashOf(input);
+      if (
+        kept.rulesHash !== rulesHash ||
+        hasDeletedSince(new Date(kept.readAt))
+      ) {
         writeJson(pageFileOf(dir, ref), {
           ...kept,
           readAt: readAt.toISOString(),
+          rulesHash,
         } satisfies KeptPersonNow);
       }
       return true;

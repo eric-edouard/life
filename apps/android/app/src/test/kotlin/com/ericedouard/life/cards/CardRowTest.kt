@@ -22,7 +22,7 @@ class CardRowTest {
 
     private fun card(ref: String, group: String, waits: Boolean, state: String = "needs_you") =
         """{"kind":"ask","ref":"$ref","state":"$state","isOpen":true,"requestForOwner":{"ref":"$ref","cardVersion":"0","group":"$group",""" +
-            """"isWaitingOnOwner":$waits,"title":"$ref","question":"Q","asker":"life","options":[]}}"""
+            """"isWaitingOnOwner":$waits,"title":"$ref","question":"Q","asker":"life","options":[],"clips":[],"likelyPeople":[],"links":[]}}"""
 
     /** An agent's question and broken setup are counted; a step of his is not, and still opens. */
     @Test fun whatWaitsOnHimIsCountedUntilItIsAnswered() {

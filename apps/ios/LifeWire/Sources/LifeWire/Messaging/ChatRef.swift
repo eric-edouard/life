@@ -79,6 +79,9 @@ public enum ChatPageTarget: Hashable, Sendable {
     /// else the chat's own page, since `read_messaging_chat_page` reads around one chat only and a merged page is several.
     public func pageAround(in chat: ChatRef) -> ChatPageTarget? { self == .chat(chat) ? nil : .chat(chat) }
 
+    /// Whose merged chats it is; nil for one chat.
+    public var person: String? { if case .person(let person) = self { person } else { nil } }
+
     /// Its one chat; nil for a person's merged chats.
     public var chatRef: ChatRef? {
         if case .chat(let chat) = self { return chat }

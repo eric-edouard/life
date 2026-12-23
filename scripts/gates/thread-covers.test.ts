@@ -171,15 +171,16 @@ test("the system tab bar is RootView's alone, and the Messaging tab layers only 
   ]);
 });
 
-test("a chat page layers exactly its field (§10.5), its '3 new' pill (23 Nov pick) and a lifted message (9 Dec ruling)", () => {
+test("a chat page layers exactly its field (§10.5), its '3 new' pill (23 Nov pick), a lifted message (9 Dec ruling) and the review of a translation (23 Dec ruling)", () => {
   expect(
     code("Messaging/ChatPage.swift")
       .filter((line) => LAYERS.test(line))
       .map((line) => line.trim())
   ).toEqual([
-    ".safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { ChatComposer(target: presentation.target) }",
-    ".overlay(alignment: .bottom) { newPill }",
+    ".safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {",
     ".overlay { lifted }",
+    ".overlay {",
+    ".overlay(alignment: .bottom) { newPill }",
   ]);
 });
 

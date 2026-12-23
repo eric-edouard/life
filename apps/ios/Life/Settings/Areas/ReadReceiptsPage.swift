@@ -131,8 +131,10 @@ private struct TheirPhone: View {
         switch sign {
         case .nothing: Color.clear.frame(width: Metrics.Spacing.zero, height: Metrics.Spacing.zero)
         case .ticks(let count, let isLit):
-            DeliveryTicks(delivery: count > 1 ? .delivered : .sent)
-                .foregroundStyle(isLit ? look.mention(.sent) : Palette.muted)
+            HStack(spacing: -Metrics.Spacing.xs * 1.5) {
+                ForEach(0..<count, id: \.self) { _ in Glyph(.tick, size: Metrics.Chat.badge * 0.75) }
+            }
+            .foregroundStyle(isLit ? look.mention(.sent) : Palette.muted)
         case .words(let words): Text(words).font(.line).foregroundStyle(Palette.muted)
         }
     }

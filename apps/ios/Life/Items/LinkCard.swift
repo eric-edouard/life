@@ -21,9 +21,6 @@ struct LinkCard: View {
     /// The link has a picture still loading: its room is held at its final height, so the card never grows.
     var hasPicture = false
     @State private var loadedPicture: UIImage?
-    /// A chat's link: its message's time ("21:04") and, on his, how far it went, at the card's foot.
-    var time: String?
-    var delivery: ChatMessage.Delivery?
 
     /// One row of the table: the hosts it answers to, its name, and its mark's colours and letter.
     private struct Kind {
@@ -155,15 +152,6 @@ struct LinkCard: View {
                         .accessibilityHidden(true)
                 }
                 .padding(Metrics.Spacing.m)
-                if let time {
-                    HStack(spacing: Metrics.Spacing.xs) {
-                        Text(time).monospacedDigit()
-                        if let delivery { DeliveryTicks(delivery: delivery) }
-                    }
-                    .font(.meta).foregroundStyle(Palette.muted)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                    .padding([.horizontal, .bottom], Metrics.Spacing.m).padding(.top, -Metrics.Spacing.s)
-                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Palette.paper)

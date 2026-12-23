@@ -118,7 +118,7 @@ export const outputOf = (
   output: unknown,
   text: string
 ): unknown =>
-  item.checks?.every((c) => c.path.split(".")[0] === "reply") &&
+  item.checks?.every((c) => c.path.split(".")[0] === "reply") === true &&
   text !== "" &&
   !(typeof output === "object" && output !== null && "reply" in output)
     ? { reply: text }
@@ -144,7 +144,8 @@ const sentTextIn = async (dir: string): Promise<string> => {
 /** Grade the named fabricated expectations; missing data cannot be an expected null. */
 export function casePasses(fixture: StageCase, output: unknown) {
   return (
-    !!fixture.checks?.length &&
+    fixture.checks !== undefined &&
+    fixture.checks.length > 0 &&
     fixture.checks.every((check) => {
       let value = output;
       for (const key of check.path.split(".")) {
@@ -164,7 +165,11 @@ export function casePasses(fixture: StageCase, output: unknown) {
           );
           continue;
         }
-        if (!value || typeof value !== "object" || !Object.hasOwn(value, key)) {
+        if (
+          value === null ||
+          typeof value !== "object" ||
+          !Object.hasOwn(value, key)
+        ) {
           return check.not !== undefined;
         }
         value = (value as Record<string, unknown>)[key];
@@ -342,7 +347,7 @@ const routesUsedOf = (calls: CaseCall[]): string[] | undefined => {
   const used = [
     ...new Set(
       calls.flatMap(({ log }) =>
-        log.router ? [`${log.router}:${log.host ?? ""}`] : []
+        (log.router ?? "") !== "" ? [`${log.router}:${log.host ?? ""}`] : []
       )
     ),
   ].toSorted((a, b) => a.localeCompare(b));
@@ -448,7 +453,7 @@ export const versionProblemsOf = (
       return [`${file}: no entry in prompts/versions.json`];
     }
     return [
-      ...(v.rechecked ? [] : [`${file}: no rechecked`]),
+      ...((v.rechecked ?? "") !== "" ? [] : [`${file}: no rechecked`]),
       ...(fixture ? [] : [`${file}: stage has no named case fixture`]),
       ...(!historical && fixture
         ? receiptProblemsOf(file, text, v, fixture, read).map(
@@ -458,10 +463,12 @@ export const versionProblemsOf = (
       ...(v.sha256 === sha256Hex(text)
         ? []
         : [`${file}: edited in place (make a new version file)`]),
-      ...(suite && !isThere(suite)
+      ...(suite !== undefined && !isThere(suite)
         ? [`${file}: suite ${suite} is no file`]
         : []),
-      ...(suite && !historical && v.rechecked?.startsWith("none")
+      ...(suite !== undefined &&
+      !historical &&
+      v.rechecked?.startsWith("none") === true
         ? [`${file}: has a suite (${suite}) but re-checked none`]
         : []),
     ];
@@ -496,7 +503,7 @@ export async function renderedSystemProblemsOf(
   const stage = stageOf(file);
   const fixture = STAGES[stage];
   if (
-    !(fixture && version.receipt) ||
+    !(fixture && (version.receipt ?? "") !== "") ||
     fixture.frozen[file] === version.sha256
   ) {
     return [];
@@ -619,10 +626,14 @@ async function evaluateCase(
   return transport ? call : CaseCall.parse(call);
 }
 
+/** A case a live run can grade: made-up input and at least one named expectation. */
+const hasLiveContract = (item: StageCase) =>
+  Boolean(item.input) && (item.checks?.length ?? 0) > 0;
+
 /** What a case run stands on, checked before the first call: made-up data, one version of `stage`, a live route. */
 async function readCaseRun(stage: string, transport?: ReplayTransport) {
   const fixture = STAGES[stage];
-  if (!fixture?.cases.every((item) => item.input && item.checks?.length)) {
+  if (fixture?.cases.every(hasLiveContract) !== true) {
     throw new Error(`${stage}: no live case contract`);
   }
   const { readdirSync } = await import("node:fs");
@@ -650,13 +661,13 @@ async function readCaseRun(stage: string, transport?: ReplayTransport) {
     throw new Error(`${stage}: select exactly one version`);
   }
   const [file] = files;
-  if (!file) {
+  if (file === undefined) {
     throw new Error("no prompt");
   }
   const routeProblem = transport
     ? undefined
     : primaryRouteProblemOf(llmFor(fixture.tier ?? "main"));
-  if (routeProblem) {
+  if (routeProblem !== undefined) {
     throw new Error(routeProblem);
   }
   return { file, fixture };
@@ -737,7 +748,7 @@ export const planStageCalls = (
       : [...new Set(stageNames)];
   const stages = expanded.map((stage) => {
     const fixture = STAGES[stage];
-    if (!fixture?.cases.every((item) => item.input && item.checks?.length)) {
+    if (fixture?.cases.every(hasLiveContract) !== true) {
       throw new Error(`${stage}: no live case contract`);
     }
     return { calls: fixture.cases.length, stage };
@@ -793,12 +804,15 @@ if (import.meta.main) {
     usage:
       "Usage: bun scripts/evals/prompt-versions.ts [--plan --stage <stage|all>] [--bootstrap-fabricated <dir>] [--run-cases --stage <stage> [--case <id,id>] [--max-calls <n>]]",
   });
-  if (values["bootstrap-fabricated"]) {
+  if (
+    values["bootstrap-fabricated"] !== undefined &&
+    values["bootstrap-fabricated"] !== ""
+  ) {
     const dir = await bootstrapFabricatedPromptDir(
       values["bootstrap-fabricated"]
     );
     process.stdout.write(`bootstrapped fabricated prompt-case dir: ${dir}\n`);
-  } else if (values.plan) {
+  } else if (values.plan === true) {
     const requested = (values.stage ?? "all")
       .split(",")
       .map((s) => s.trim())
@@ -811,7 +825,11 @@ if (import.meta.main) {
       `total: ${plan.totalCalls} live calls across ${plan.stages.length} stage(s)\n`
     );
   } else {
-    if (!(values["run-cases"] && values.stage)) {
+    if (
+      values["run-cases"] !== true ||
+      values.stage === undefined ||
+      values.stage === ""
+    ) {
       throw new Error(
         "use --run-cases --stage <stage>, --plan, or --bootstrap-fabricated <dir>; checks never call a model"
       );

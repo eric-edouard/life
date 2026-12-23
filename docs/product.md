@@ -361,7 +361,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   Duo open upright they are two small icons centred under the field, the chosen one on a flat quiet pill that turns
   to clear glass only while it moves, Messaging's with its count; they hide while he types and on a chat page. On the Duo open
   on its side, or folded and held sideways, they are the system's own tabs in the vertical bar on the right edge, with
-  the Pendant and Settings above them. It opens on Life after a
+  the Pendant and Settings above them; anywhere else Settings is at the top left of each tab and the Pendant at the top
+  right. It opens on Life after a
   cold launch or 5 minutes or more away, else on the tab he left; a link or push opens on its own tab. A `chat:` link
   (in an answer or a card's context) opens that chat in Messaging; a `msg:` link to a chat message (an answer, a card,
   a matter, a person's page, `life://open?ref=`) opens that chat on the message, highlighted, as a search hit does.
@@ -384,10 +385,24 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   filter off nothing is read. Chats kept out can still get drafted replies while Draft my replies is on (only a chat he
   archived himself stops them). Pin, Mute, Archive, Read, Unread, Hide in Life and Show in Life again are marks
   in Life only, from swipes and menus; opening a chat at its newest marks it read (and sends a read receipt only where
-  he switched them on). A chat page shows every kind of message, reactions, "Edited" versions and others' typing,
-  with Copy and "Open in <app>"; scrolled up, one pill says what waits at the foot: "3 new", or "Draft ready" for a
-  draft out of view. Its bar opens each of its networks' own app; in a merged chat a small mark shows where the network
-  changes. Its head opens the chat's info sheet (faces, name and network, the network's trouble,
+  he switched them on). A row's picture carries the marks of up to four apps that person is on, stacked, the newest one on
+  top. The filters are round glass; under them, and under the tabs, the list softens in iOS's own scroll edge.
+  A chat's header is as wide as its name, from its first frame, up to a small gap before the apps' marks, each of which
+  opens the chat in its app. "New messages" stands over what came since he last read or answered, on any device. A
+  forwarded message shows its own words only. A chat page shows every kind of message, reactions, "Edited" versions and others' typing,
+  with Copy and "Open in <app>"; a quiet line opens each day ("Yesterday 19:46"), and again after an hour of quiet. No bubble
+  shows a time (his ask of 23 Dec 2026): a long press opens the menu on the message's day and time, and only his newest
+  message says how far it is ("Sending…", "Sent", "Delivered", "Read") under it. His own bubble rises from the field, up and a little to the right; theirs drops straight down, the same motion. A message that lands while
+  he is at the newest drops into place as the chat slides up; scrolled up, nothing moves and one glass pill says
+  what waits: "2 new messages", "❤️ to your message" for a reaction out of view, or "Draft ready", and past a screen with
+  nothing new it is an arrow down. A reaction to a message he is looking at pops onto it with a light tap; the chat's
+  row says "Reacted ❤️ to your message" until something newer comes. A message in another language carries its
+  translation inside its bubble, in its own inset, made on his computer as the message arrives; one still being made holds
+  its room ("Translating…"). A voice message is its words, lit as they are heard; a tap on one
+  plays from it. A photo or video with no words is the picture alone, never its file's name; what Life can't show says
+  what it is and opens the chat's own app. Its bar opens each of its networks' own app, by its mark alone, and the name takes all the room up to them; in a merged chat a small mark shows where the network
+  changes. Its head opens who he is talking to, the person's or the organization's page, whose last row, "Chat settings", opens
+  the chat's info sheet; a group's, or someone's Life doesn't know, opens that sheet at once (faces, name and network, the network's trouble,
   and under "Only in Life" its draft notifications for this chat and, on a 1:1, for that person (Default, On, Quiet,
   Off), then Pin, Mute, Archive, Unread and "Show hidden messages"). The Messaging tab's badge counts his
   chats with unread, read while Life is in front too; while Messaging is in front one held poll keeps the list and the
@@ -404,7 +419,9 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   - Sparkle, only where Life can change the draft: the field is empty and asks "What should Life change?". "Life changes the draft"
     and its quick edits as chips stand over it, on one line as high as the pencil's, so going from one to the other moves
     nothing; its key is the sparkle. It answers the draft's own card, never Ask Life. What he had written himself is
-    saved first, so Life changes that.
+    saved first, so Life changes that. While Life rewrites it the words stay where they are, muted, a light running
+    through them, and "Rewriting your draft…", then what the agent is doing, stands beside Stop in the row already
+    there; the new words sweep in and nothing else moves.
   - Either opens straight from the other. Words he wrote and did not save are never dropped: leaving for another draft
     or page keeps them for when he writes in that draft again, and a save Life refuses gives them back with why. Only ✕
     and the trash let them go, once its Undo is over.
@@ -428,13 +445,19 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
 - A draft he sends from a chat page is the same bubble throughout: written, waiting, sending, then solid in place as his
   message, so the page never jumps and no words show twice. One that may have gone offers only "Check in <app>", never a
   second Send. A draft sent from another page or a notification still leaves the page once answered.
-- A chat's composer is one row: on a merged chat the network it sends on, the words, the microphone, and a sparkle that
-  drafts a reply and becomes Send once he writes. With a draft open the sparkle is in the draft's row alone.
-- A chat page has its composer and a failed send stays as "Not sent" with Try again. Long press lifts a message with
-  its reaction bar; swipe replies, and the menu offers Forward and Translate. Voice notes light their words as they play.
+- A chat's composer is one row: the +, the words, the microphone, and a sparkle that drafts a reply and becomes Send
+  once he writes. On a merged chat Send wears the small mark of the app it sends through on its lower right corner; a
+  tap sends, a long press opens the others, picked by gliding the finger or with a tap (the owner, 23 Dec 2026). With a draft open the sparkle is in the draft's row alone.
+- A chat page has its composer and a failed send stays as "Not sent" with Try again. Long press lifts a message over
+  the blurred page with its reaction bar and one menu, always whole on screen; swipe replies, and the menu offers Forward
+  and Translate. Voice notes light their words as they play.
 - Above the composer, “Pair again to send from Messaging” appears when this phone is not paired to send, with Pair again opening pairing in Settings.
 - Above the composer, “<who> wrote since this draft. Life is redrafting…” appears when a new message stops an agent’s draft while Life prepares its replacement.
-- “Better wording” appears in the composer’s translation row when translation is on and ready; it asks his provider to improve the translated bubbles in his writing style, and is unavailable while Life is out of reach.
+- In a chat in a language he doesn't write, a translate switch sits beside the microphone (on by default; off, his words
+  go as typed). While it is on, Send opens a review over the blurred chat before anything goes: his words, the message in
+  the chat's language, what it says back in his, then “Says the same” or what a reader would take differently. Send there
+  sends exactly that; Edit, or a tap outside, goes back to his words. Life's main model writes it as he writes in that
+  chat; if it can't, his iPhone translates and the review says so. Words already in the chat's language go straight.
 - “Unsend for everyone” appears in his own message’s long-press menu while its network supports it and its allowed time remains; tapping it asks for confirmation before removing the message for everyone in that chat.
 - Settings → Automation → More → Draft my replies (`messaging.agentReplies`) starts on in a fresh installation, at “Asks first”. When on, a reply matter opened when
   someone writes and a reply is owed goes to an agent on his default agent runtime (even while Only what I ask for is
@@ -472,8 +495,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   success or error tap (none when he cancels), and a finished pairing the success tap. Settings → Phone → Haptics (`phone.haptics`, on by default, also
   `bun life settings set phone.haptics false --said "<his words>"`) turns off every haptic Life's app makes;
   notifications, the iPhone's own controls and the Watch keep theirs.
-- Toasts are small capsules of the bars' clear glass floating at the top, just under the top bars, over both tabs and
-  every page pushed on them; the screen never moves for one. Its glass forms as it settles into place, with a light tap of the haptics (the success tap
+- Toasts are small capsules of the bars' clear glass floating at the top, right under the header of the page in front, however
+  tall it is (a chat's name, a tab's title and filters), over both tabs and every page pushed on them; on another page they glide to its header, and the screen never moves for one. A long step is cut on one line, so the capsule keeps its shape as the steps change. Its glass forms as it settles into place, with a light tap of the haptics (the success tap
   for good news), and dissolves as it lifts off. Several stack, newest on top, three at most (older ones wait for room). A new one
   about the same thing changes the words in place. A swipe up or sideways puts one away; one about something still true
   then stays quiet until that ends. News goes by itself, its time stopped while a finger holds it or its second line is open.

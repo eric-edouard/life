@@ -160,15 +160,18 @@ struct ReminderRow: View {
         }
     }
 
+    /// A closed row is one line per text; unfolding it, or an accessibility type size, shows all of it.
+    private var closedLines: Int? { part == nil && !typeSize.isAccessibilitySize ? 1 : nil }
+
     private var words: some View {
         HStack(spacing: Metrics.Spacing.s) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
                 Text(reminder.title).font(.rowTitle).strikethrough(isStruck)
                     .foregroundStyle(isStruck ? Palette.muted : Palette.fg)
-                    .lineLimit(part == nil && !typeSize.isAccessibilitySize ? 1 : nil)
+                    .lineLimit(closedLines)
                 if let line = reminder.rowLine(now: life.now()) {
                     Text(line).font(.line).foregroundStyle(Palette.muted).contentTransition(.opacity)
-                        .lineLimit(part == nil && !typeSize.isAccessibilitySize ? 1 : nil)
+                        .lineLimit(closedLines)
                 }
             }
             .multilineTextAlignment(.leading)
