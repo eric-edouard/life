@@ -20,6 +20,7 @@ Platforms want their files in their own folders, so these are generated there. N
 | iPhone and Watch app icon, notifications | [`AppIcon.icon`](../../apps/ios/Life/AppIcon.icon/Assets/glyph.svg) | <img src="app-icon-180.png" width="48" alt=""> |
 | iPhone install page | [`app-icon-180.png`](app-icon-180.png), [`app-icon-512.png`](app-icon-512.png) | <img src="app-icon-180.png" width="48" alt=""> |
 | iPhone launch screen | [`LaunchL`](../../apps/ios/Life/Marks.xcassets/LaunchL.imageset) | <img src="../../apps/ios/Life/Marks.xcassets/LaunchL.imageset/launch-l-light@3x.png" width="30" alt=""> |
+| iPhone controls (Lock Screen, Control Center) | [`life.mark.svg`](../../apps/ios/Shared/ProviderMarks.xcassets/life.mark.symbolset/life.mark.svg) | the L as a symbol |
 | iPhone Life tab | [`tab.life.svg`](../../apps/ios/Life/Marks.xcassets/tab.life.imageset/tab.life.svg) | <img src="../../apps/ios/Life/Marks.xcassets/tab.life.imageset/tab.life.svg" width="30" alt=""> |
 | Inside the iPhone app: onboarding, Hey Life, the share sheet, widgets | [`LifeLMark.swift`](../../apps/ios/LifeUI/LifeLMark.swift), as `Glyph(.life)` | |
 | Android launcher | [`ic_launcher_foreground.xml`](../../apps/android/app/src/main/res/drawable/ic_launcher_foreground.xml) | |
@@ -29,6 +30,7 @@ Platforms want their files in their own folders, so these are generated there. N
 | Mac setup window | the same PDF, sized by `LifeLSize.swift` | |
 | Windows tray, `life.exe` and `Setup.exe` | [`tray.ico`](../../apps/server/src/host/windows/tray.ico), [`tray-broken.ico`](../../apps/server/src/host/windows/tray-broken.ico) | |
 | Windows setup page | [`setup.css`](../../apps/server/src/host/windows/setup/setup.css), reads `--mark-scale` itself | |
+| Windows app window | [`overview.css`](../../apps/server/src/host/windows/overview/overview.css), reads `--mark-scale` itself | |
 | Life's connector in Claude and ChatGPT | [`icon.svg`](../icon/icon.svg), [`icon-512.png`](../icon/icon-512.png) | <img src="../icon/icon-512.png" width="48" alt=""> |
 | The designs web app | [`apps/design/public`](../../apps/design/public) | <img src="../../apps/design/public/icon-192.png" width="48" alt=""> |
 

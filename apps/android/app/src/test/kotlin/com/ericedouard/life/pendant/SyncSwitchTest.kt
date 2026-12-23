@@ -202,6 +202,23 @@ class SyncSwitchTest {
         assertEquals(0, asks)
     }
 
+    /** On in Life, wanted on this phone, and Android's question closed unanswered: he refused nothing. */
+    @Test fun aQuestionClosedUnansweredLeavesSyncAsItWasInLife() = runBlocking<Unit> {
+        lifeOn = true
+        isGranted = false
+        val app = app()
+        app.sync.follow()
+        app.sync.set(true)
+        app.sync.answered(isGranted = false, isClosed = true)
+        settled()
+        assertTrue("Life is told nothing", told.isEmpty())
+        assertFalse(isRunning)
+        assertEquals("his next tap asks again", NearbyAccess.NotAsked, app.sync.access)
+        isGranted = true
+        app.sync.follow()
+        assertTrue("allowed since, Life's on holds here", isRunning)
+    }
+
     /** The Pendant page and setup's step both send him to Android's Settings, or neither does. Else their button asks. */
     private fun App.sendsToSettings(): Boolean {
         val page = PendantReading.of(pendant.status.value, hasPendant = false, pendant.isSyncOn, sync.access, PhoneSettings(), now = 0).problems

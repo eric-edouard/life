@@ -24,7 +24,7 @@ import {
   saveAppKeys,
   setRegistration,
 } from "../bridges/bridges";
-import { hasChrome, signInWithChrome } from "../bridges/sign-in-browser";
+import { hasSignInBrowser, signInWithChrome } from "../bridges/sign-in-browser";
 import { forgetSignIn } from "../health/networks-to-sign-in";
 import { hostPlatform } from "../platform/host-platform";
 import type { ExitSlot } from "./cli-output";
@@ -110,9 +110,9 @@ function show(step: LoginStep): void {
 }
 
 async function signIn(step: CookieStep) {
-  if (hasChrome()) {
+  if (hasSignInBrowser()) {
     console.log(
-      `Sign in to ${step.url} in the Chrome window that opens; it closes by itself once you're in.`
+      `Sign in to ${step.url} in the window that opens; it closes by itself once you're in.`
     );
     const controller = new AbortController();
     const abort = (): void => controller.abort();
