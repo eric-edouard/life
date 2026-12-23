@@ -6,6 +6,7 @@ import {
   events,
   pagePieces,
   rawPages,
+  sources,
   speechFragments,
   timelineSpans,
 } from "@voice/db/schema";
@@ -140,10 +141,12 @@ test("what can't be read is a gap, never audio and never a throw", () => {
     new Uint8Array([...good, 0x0b]), // a group
     new Uint8Array([...good, 0x00]), // field 0
     new Uint8Array([8, ...Array.from({ length: 9 }, () => 0xff), 2]), // a varint past 64 bits
-    audioPage(T, [
-      [0, [1]],
-      [600_001, [1]],
-    ]), // offsets no page reaches
+    // A lone packet at an offset no page reaches, either way, and more packets than one could hold.
+    ...[600_001, 1e13, 9e18, -1001, -9e18].map((o) => audioPage(T, [[o, [1]]])),
+    audioPage(
+      T,
+      Array.from({ length: 30_001 }, (): At => [0, [1]])
+    ),
   ];
   for (const page of unreadable) {
     expect(limitlessPage(page)).toMatchObject({
@@ -162,8 +165,6 @@ test("what can't be read is a gap, never audio and never a throw", () => {
     limitlessPage(noise);
     limitlessPage(new Uint8Array([...good.subarray(0, n % 30), ...noise]));
   }
-  // A clock past any page is no time.
-  expect(limitlessPage(audioPage(9e15, [[0, [1]]])).stampMs).toBeNull();
 });
 
 test("placing pages: jitter back to back, a silence inside a page stays in its span, a gap breaks", () => {
@@ -216,13 +217,19 @@ test("placing pages: jitter back to back, a silence inside a page stays in its s
 function world(using: VadWorker) {
   const audio = memoryAudioStore();
   const at = { now: Date.now() };
-  const pages = pageProcessor(
-    env.db,
-    audio,
-    { poke: () => undefined },
-    { now: () => at.now, vad: using }
-  );
-  const put = (first: number, sent: Uint8Array[], startMs?: number[]) => {
+  const processor = () =>
+    pageProcessor(
+      env.db,
+      audio,
+      { poke: () => undefined },
+      { now: () => at.now, vad: using }
+    );
+  const put = (
+    first: number,
+    sent: Uint8Array[],
+    startMs?: number[],
+    codec: "limitless" | "omi" = "limitless"
+  ) => {
     const bytes = new Uint8Array(Buffer.concat(sent));
     return storePages(
       env.db,
@@ -230,7 +237,7 @@ function world(using: VadWorker) {
       SOURCE,
       first,
       {
-        codec: "limitless",
+        codec,
         pages: sent.map((p, i) => ({
           index: first + i,
           length: p.length,
@@ -241,7 +248,7 @@ function world(using: VadWorker) {
       bytes
     );
   };
-  return { at, audio, pages, put };
+  return { at, audio, pages: processor(), processor, put };
 }
 // Silero, as if every second were speech, keeping what it was given.
 const hearsAll = () => {
@@ -420,22 +427,120 @@ test("the phone's placement wins over the page's clock; without either, the audi
   ]);
 });
 
-test("quiet pages between two uploads are not missing ones; a page that never came is", async () => {
+test("a corrupt offset or clock never stops the source nor carries its heard-through", async () => {
   const { at, pages, put } = world(hearsAll().using);
-  const quiet = (n: number) =>
-    pageOf(T + n * 1000, [len(3, len(12, int(2, 1)))]);
+  const later = at.now + 3 * 86_400_000;
   await put(0, [audioPage(T, jittered(50))]);
+  await put(1, [audioPage(T + 1000, [[9e18, [1]]])]);
+  await put(2, [audioPage(T + 2000, [[1e13, [1]]])]);
+  await put(3, [audioPage(later, jittered(50))]);
+  await put(4, [audioPage(T + 4000, jittered(50))], [later]);
+  await put(5, [audioPage(9e15, jittered(50))]);
+  await put(6, [audioPage(T + 6000, jittered(50))]);
+  at.now += 11 * 60_000;
   await pages.run();
-  await put(1, [quiet(2), quiet(60)]);
-  await pages.run();
-  await put(3, [audioPage(T + 900_000, jittered(50))]);
-  await pages.run();
-  await put(5, [audioPage(T + 902_000, jittered(50))]);
-  at.now += 3 * 60_000;
-  await pages.run();
+  expect(pieces().map((p) => p.endAt.getTime())).toEqual([T + 1000, T + 7000]);
+  expect(env.db.select().from(sources).get()?.heardThrough?.getTime()).toBe(
+    T + 7000
+  );
+  expect(skipped()).toEqual([
+    { count: 2, first: 1, source: SOURCE, why: "unreadable" },
+    { count: 3, first: 3, source: SOURCE, why: "untimed" },
+  ]);
+  expect(
+    env.db.select().from(rawPages).where(eq(rawPages.labeled, false)).all()
+  ).toEqual([]);
+});
+
+const quietPage = (n: number) =>
+  pageOf(T + n * 1000, [len(3, len(12, int(2, 1)))]);
+const omiPage = (seconds: number, frames: number) => {
+  const record = new Uint8Array(444);
+  new DataView(record.buffer).setUint32(0, seconds);
+  record.set(Array.from({ length: frames }, () => [2, 0xb8, 1]).flat(), 4);
+  return record;
+};
+const SECOND = Math.floor(T / 1000);
+const omiKind = {
+  codec: "omi" as const,
+  sound: (n: number) => omiPage(SECOND + n, 5),
+};
+const limitlessKind = {
+  codec: "limitless" as const,
+  sound: (n: number) => audioPage(T + n * 1000, jittered(50)),
+};
+const secretPage = pageOf(T + 5000, [len(3, len(2, len(13, [1])))]);
+const cases = [
+  { ...omiKind, between: omiPage(SECOND + 60, 0), kind: "quiet" },
+  { ...omiKind, between: omiPage(0x80_00_00_05, 5), kind: "untimed" },
+  { ...omiKind, between: new Uint8Array([1, 2]), kind: "malformed" },
+  { ...limitlessKind, between: quietPage(60), kind: "quiet" },
+  {
+    ...limitlessKind,
+    between: audioPage(893, jittered(5)),
+    kind: "untimed",
+  },
+  { ...limitlessKind, between: secretPage, kind: "encrypted" },
+  { ...limitlessKind, between: new Uint8Array([0xff]), kind: "malformed" },
+];
+const BREAKS: Record<string, string[]> = {
+  encrypted: ["recordedGap", "timeGap"],
+  malformed: ["recordedGap", "timeGap"],
+  quiet: ["timeGap"],
+  untimed: ["timeGap", "untimedPage"],
+};
+
+test.each(cases)(
+  "$codec, a $kind page: the same break in one upload, alone in its own, and unknown after a restart",
+  async ({ between, codec, kind, sound }) => {
+    const breaks = BREAKS[kind] ?? [];
+    const sent = [sound(0), between, sound(900)];
+    const { pages, put } = world(hearsAll().using);
+    await put(0, sent, undefined, codec);
+    await pages.run();
+    expect(spans()).toEqual([
+      [0, []],
+      [2, breaks],
+    ]);
+    const noted = skipped().length;
+    expect(noted).toBe(kind === "quiet" ? 0 : 1);
+
+    for (const restarts of [false, true]) {
+      env.reset();
+      const again = world(hearsAll().using);
+      let running = again.pages;
+      for (const [i, page] of sent.entries()) {
+        running = restarts ? again.processor() : running;
+        await again.put(i, [page], undefined, codec);
+        await running.run();
+      }
+      expect(spans()).toEqual([
+        [0, []],
+        [2, restarts ? ["missingPages", "timeGap"] : breaks],
+      ]);
+      expect(skipped()).toHaveLength(noted);
+    }
+  }
+);
+
+test("breaks add up over uploads without audio, and a page that never came is missing", async () => {
+  const { at, pages, put } = world(hearsAll().using);
+  const sent: [number, Uint8Array][] = [
+    [0, limitlessKind.sound(0)],
+    [1, secretPage],
+    [2, audioPage(893, jittered(5))],
+    [3, quietPage(60)],
+    [4, limitlessKind.sound(900)],
+    [6, limitlessKind.sound(902)],
+  ];
+  for (const [first, page] of sent) {
+    await put(first, [page]);
+    at.now += 3 * 60_000;
+    await pages.run();
+  }
   expect(spans()).toEqual([
     [0, []],
-    [3, ["timeGap"]],
-    [5, ["missingPages"]],
+    [4, ["recordedGap", "timeGap", "untimedPage"]],
+    [6, ["missingPages"]],
   ]);
 });

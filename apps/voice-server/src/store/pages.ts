@@ -10,7 +10,6 @@ import {
   and,
   asc,
   between,
-  count,
   desc,
   eq,
   gt,
@@ -189,27 +188,6 @@ export function highestLabeledPage(db: Db, sourceId: string) {
       .where(and(eq(rawPages.sourceId, sourceId), eq(rawPages.labeled, true)))
       .get()?.index ?? null
   );
-}
-
-// Whether every page of [from, to) is stored.
-export function hasEveryPage(
-  db: Db,
-  sourceId: string,
-  from: number,
-  to: number
-) {
-  const stored = db
-    .select({ pages: count() })
-    .from(rawPages)
-    .where(
-      and(
-        eq(rawPages.sourceId, sourceId),
-        gte(rawPages.pageIndex, from),
-        lt(rawPages.pageIndex, to)
-      )
-    )
-    .get()?.pages;
-  return stored === to - from;
 }
 
 export function spansOf(tx: Db, sourceId: string, first: number, last: number) {

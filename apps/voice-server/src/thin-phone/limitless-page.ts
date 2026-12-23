@@ -95,11 +95,13 @@ const NOTHING = new Uint8Array();
 const childOf = (message: Message, field: number) =>
   parseMessage(allBytes(message, field).at(-1) ?? NOTHING);
 
-// Later than any page: an Omi's stamps end in 2038 too, and past it a corrupt clock would carry heard-through, which
-// never moves back.
-const LATEST_MS = 0x80_00_00_00 * 1000;
+// Where a page's packets may play after it opened, ms: the Pendant's first one can be a few ms early, and it stops
+// storing about 5 s after the last sound. An offset outside is corrupt, and would throw the source's clock with it.
+const EARLIEST_OFFSET_MS = -1000;
+const LATEST_OFFSET_MS = PIECE_MS;
 
-export interface LimitlessPage {
+// A stored page as sound, whatever its codec.
+export interface DecodedPage {
   // Opus packets in page order: field 4, else field 5 (manual beamforming), never split. None on a page of status,
   // buttons or logs alone.
   frames: Uint8Array[];
@@ -107,17 +109,17 @@ export interface LimitlessPage {
   gap: "encrypted" | "unreadable" | null;
   // When each packet plays, ms after the page opened; left out, back to back from its stamp.
   offsets?: number[];
-  // The Pendant's clock when the page opened, epoch ms; null when it can't be a time.
+  // The device's clock when the page opened, epoch ms; null when it was never set.
   stampMs: number | null;
 }
 
-const gapOf = (gap: "encrypted" | "unreadable"): LimitlessPage => ({
+const gapOf = (gap: "encrypted" | "unreadable"): DecodedPage => ({
   frames: [],
   gap,
   stampMs: null,
 });
 
-export function limitlessPage(bytes: Uint8Array): LimitlessPage {
+export function limitlessPage(bytes: Uint8Array): DecodedPage {
   try {
     const buffer = parseMessage(bytes);
     // `flash_page_error`: the Pendant says the page holds nothing usable.
@@ -149,22 +151,12 @@ export function limitlessPage(bytes: Uint8Array): LimitlessPage {
     if (encrypted) {
       return gapOf("encrypted");
     }
-    // The Pendant stops storing about 5 s after the last sound, so offsets further apart than a piece are corrupt:
-    // placed as they say, one page would be hours of silence to label.
-    let [low, high] = [0, 0];
-    for (const [i, offset] of offsets.entries()) {
-      low = i === 0 ? offset : Math.min(low, offset);
-      high = i === 0 ? offset : Math.max(high, offset);
-    }
-    if (high - low > PIECE_MS) {
-      return gapOf("unreadable");
-    }
-    return {
-      frames,
-      gap: null,
-      offsets,
-      stampMs: stamp < LATEST_MS ? stamp : null,
-    };
+    const isCorrupt =
+      frames.length * PACKET_MS > PIECE_MS ||
+      offsets.some((o) => o < EARLIEST_OFFSET_MS || o > LATEST_OFFSET_MS);
+    return isCorrupt
+      ? gapOf("unreadable")
+      : { frames, gap: null, offsets, stampMs: stamp };
   } catch (error) {
     if (error instanceof Malformed) {
       return gapOf("unreadable");

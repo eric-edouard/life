@@ -13,7 +13,6 @@ import type { Interval, SpanFacts } from "../shared/index";
 import { subtracting, unioned } from "../shared/index";
 import type { AudioStore } from "../store/index";
 import {
-  hasEveryPage,
   highestLabeledPage,
   lastPagePiece,
   quietOf,
@@ -22,7 +21,7 @@ import {
   record,
   saveLabeledPages,
 } from "../store/index";
-import type { LimitlessPage } from "./limitless-page";
+import type { DecodedPage } from "./limitless-page";
 import { limitlessPage } from "./limitless-page";
 import type { PacketsOf, VadWorker } from "./page-audio";
 import { packetsIn } from "./page-audio";
@@ -36,7 +35,7 @@ import {
   omiRecord,
   PACKET_MS,
   pieces,
-  placePages,
+  placeBatch,
   sileroSpeech,
 } from "./page-rules";
 
@@ -45,6 +44,9 @@ import {
 const HOLE_WAIT_MS = 2 * 60_000;
 // Decoding starts this early so the codec has converged (`SourceAudio.prerollPackets`).
 const PREROLL_MS = 10 * PACKET_MS;
+
+// How far a Limitless page's time may run ahead of the server's clock when it came.
+const CLOCK_AHEAD_MS = 86_400_000;
 
 type Row = typeof rawPages.$inferSelect;
 
@@ -65,17 +67,23 @@ export async function pageBytes(audio: AudioStore, rows: Row[]) {
 
 // One page by its codec. A Limitless page plays from where the phone placed it (it set the Pendant's clock, so it knows
 // how far that clock drifted), else from its own stamp.
-function readPage(r: Row, page: Uint8Array): LimitlessPage {
+function readPage(r: Row, page: Uint8Array): DecodedPage {
   const placedMs = r.startAt?.getTime() ?? null;
   if (r.codec === "limitless") {
     const read = limitlessPage(page);
-    return { ...read, stampMs: placedMs ?? read.stampMs };
+    const stampMs = placedMs ?? read.stampMs;
+    // No page plays after it came: a clock that says so would carry heard-through, which never moves back.
+    const isPast =
+      stampMs !== null && stampMs <= r.receivedAt.getTime() + CLOCK_AHEAD_MS;
+    return { ...read, stampMs: isPast ? stampMs : null };
   }
-  if (r.codec === "computer") {
-    const frames = computerPackets(page) ?? [];
-    return { frames, gap: null, stampMs: placedMs };
-  }
-  return { gap: null, ...(omiRecord(page) ?? { frames: [], stampMs: null }) };
+  const read =
+    r.codec === "computer"
+      ? { frames: computerPackets(page), stampMs: placedMs }
+      : omiRecord(page);
+  return read?.frames
+    ? { frames: read.frames, gap: null, stampMs: read.stampMs }
+    : { frames: [], gap: "unreadable", stampMs: null };
 }
 
 // Stored pages as records, ready to place: an unreadable page has no audio (a break). `skipped`: why a page's audio
@@ -303,8 +311,8 @@ export function pageLabeler(
   }
 
   // Where a batch goes on from: the open piece, else the last piece written. A late batch stands
-  // alone, placed by its own stamps. `first`: the batch's first page.
-  function seedOf(sourceId: string, late: boolean, first: number) {
+  // alone, placed by its own stamps.
+  function seedOf(sourceId: string, late: boolean) {
     const going = openPiece(sourceId);
     if (late || going) {
       return going && !late
@@ -315,10 +323,9 @@ export function pageLabeler(
     return (
       last && {
         end: last.endAt.getTime(),
-        // Pages stored since without audio (a Pendant's quiet) are in no piece, and none of them is missing.
-        page: hasEveryPage(db, sourceId, last.lastPage + 1, first)
-          ? first - 1
-          : last.lastPage,
+        // The pages read since, and the breaks they left. After a restart nobody knows them: whatever came between
+        // counts as missing, never as quiet.
+        ...(state.trail(sourceId) ?? { page: last.lastPage }),
         span: last.spanFirst,
       }
     );
@@ -349,17 +356,18 @@ export function pageLabeler(
       return null;
     }
     const read = records(batch.take, bytes);
-    const first = batch.take[0].pageIndex;
-    const seed = seedOf(sourceId, batch.late, first);
+    const seed = seedOf(sourceId, batch.late);
+    const { breaks, spans } = placeBatch(read, seed);
     return {
-      first,
+      breaks,
+      first: batch.take[0].pageIndex,
       last: batch.take.at(-1)?.pageIndex ?? batch.take[0].pageIndex,
       packets: framesOf(read),
       seed,
       skipped: read.flatMap((r) =>
         r.skipped ? [{ page: r.index, why: r.skipped }] : []
       ),
-      spans: placePages(read, seed),
+      spans,
     };
   }
 
@@ -458,6 +466,13 @@ export function pageLabeler(
       recordSkipped(
         sourceId,
         placed.skipped.filter((s) => s.page < end)
+      );
+    }
+    if (!batch.late) {
+      const isDone = !failed && !openPiece(sourceId);
+      state.setTrail(
+        sourceId,
+        isDone ? { breaks: placed.breaks, page: placed.last } : undefined
       );
     }
     if (failed) {

@@ -171,7 +171,10 @@ function packetRuns(page: { offsets?: number[]; packets: number }) {
 // page and instant), so a batch goes on from it. A computer's pages play the same way from their own `startMs`, which is
 // to the millisecond (`stepMs` 0), and so do a Limitless page's, each packet at its offset. A page is never split between
 // spans, as Kit may: pieces and spans are stored by their first page, so a silence inside a page stays in its span.
-export function placePages(
+export const placePages = (...args: Parameters<typeof placeBatch>) =>
+  placeBatch(...args).spans;
+// The same, with the breaks its last pages leave for the audio that follows: `after.breaks` of the next batch.
+export function placeBatch(
   pages: {
     // Its audio can't be read: a known loss (`recordedGap`), not speech still on its way.
     gap?: string | null;
@@ -181,10 +184,10 @@ export function placePages(
     stampMs: number | null;
     stepMs: number;
   }[],
-  after?: { end: number; page: number }
+  after?: { breaks?: string[]; end: number; page: number }
 ) {
   const spans: CaptureSpan[] = [];
-  let pending = new Set<string>();
+  let pending = new Set<string>(after?.breaks);
   let previous = after?.page;
   let end = after?.end;
   for (const page of pages.toSorted((a, b) => a.index - b.index)) {
@@ -223,7 +226,7 @@ export function placePages(
       end = runEnd(run);
     }
   }
-  return spans;
+  return { breaks: [...pending], spans };
 }
 
 // A playback piece Silero labels in one go: whole pages of one span, at most about 10 minutes,
