@@ -30,6 +30,7 @@ import {
   pidsOf,
   PUBLIC,
   reportMac,
+  run,
   say,
   setUp,
   show,
@@ -154,12 +155,16 @@ const digestBetweenVersions = async (id: string) => {
     );
     await Bun.sleep(5);
   }
-  process.kill(app, "SIGSTOP");
+  try {
+    process.kill(app, "SIGSTOP");
+  } catch {
+    throw new Error("the previous version quit before it could be held still");
+  }
   try {
     const running = pidsOf(`^${APP}/Contents/(MacOS|Helpers|Resources)/`);
     assert(
       running.length === 1 && running[0] === app,
-      "something beside the app still ran at the hand-over"
+      `something beside the app (${app}) still ran at the hand-over: ${run(["ps", "-o", "pid=,command=", "-p", running.join(",") || String(app)]).stdout}`
     );
     const digest = digestOfData();
     assert(digest.size > 2, "there is no data to compare");
