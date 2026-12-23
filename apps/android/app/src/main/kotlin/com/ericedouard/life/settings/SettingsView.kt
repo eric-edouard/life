@@ -20,14 +20,22 @@ data class SettingsView(
     val settings: List<Setting>,
     val macSteps: List<MacStep> = emptyList(),
     val automation: Automation? = null,
+    /** What each step's state is called; `Waiting` is this app's own. */
+    val stepWords: Map<String, String> = emptyMap(),
+    /** Where an assistant adds Life; null: no web address yet. */
+    val connectorAddress: String? = null,
     val hostPower: HostPower? = null,
+    /** Null on a Windows computer. */
+    val hostUnlock: HostUnlock? = null,
     /** How many of its rows and parts this app could not read: left out, and said (`unreadLine`). */
     val unread: Int = 0,
 ) {
     @Serializable data class Section(val id: String, val title: String)
 
     /** What never sleep is doing on his computer now: `needsGrant` waits for the computer's own password step. */
-    @Serializable data class HostPower(val state: String)
+    @Serializable data class HostPower(val state: String, val battery: Int? = null, val isHeld: Boolean = false)
+
+    @Serializable data class HostUnlock(val isLocked: Boolean? = null)
 
     /** How much Life does without being asked: four settings under one name. */
     @Serializable data class Automation(val level: String, val levels: List<Level> = emptyList()) {
@@ -55,6 +63,15 @@ data class SettingsView(
             return settings.filter { it.key !in NOT_LISTED && (it.needs != "pendant" || hasPendant) }
         }
 
+    /** What `step` is now, in a word. */
+    fun word(step: MacStep): String = when (step.status) {
+        MacStep.Status.Waiting -> "Waiting for your computer"
+        MacStep.Status.Done -> stepWords["done"]
+        MacStep.Status.Needed -> stepWords["needed"]
+        MacStep.Status.Broken -> stepWords["broken"]
+        MacStep.Status.Unknown -> null
+    } ?: Setting.UNKNOWN
+
     /** The step at the computer that a switch `shown` on still waits for: until then it does nothing. */
     fun missingStep(setting: Setting, shown: JsonElement?): MacStep? =
         SettingsMap.setupStep(setting.key)?.takeIf { shown?.isOn == true }?.let(::macStep)
@@ -81,7 +98,13 @@ data class SettingsView(
                 .mapNotNull { reading { LifeAPI.json.decodeFromJsonElement<MacStep>(it) } }
             val automation = part("automation")?.let { reading { LifeAPI.json.decodeFromJsonElement<Automation>(it) } }
             val hostPower = part("hostPower")?.let { reading { LifeAPI.json.decodeFromJsonElement<HostPower>(it) } }
-            return SettingsView(answer["version"]?.text, sections, settings, macSteps, automation, hostPower, unread)
+            val hostUnlock = part("hostUnlock")?.let { reading { LifeAPI.json.decodeFromJsonElement<HostUnlock>(it) } }
+            val stepWords = part("macStepWords")?.parts?.get("statuses")?.parts.orEmpty()
+                .mapNotNull { (status, word) -> word.text?.let { status to it } }.toMap()
+            return SettingsView(
+                answer["version"]?.text, sections, settings, macSteps, automation, stepWords, part("connectorAddress")?.text,
+                hostPower, hostUnlock, unread,
+            )
         }
 
         /** How chats are grouped is picked in the chat list. Siri is the iPhone's: this phone has none to turn off, as the
@@ -109,4 +132,16 @@ data class SettingsView(
 
     /** Not set up, or stopped working. */
     val needsHim: Boolean get() = status == Status.Needed || status == Status.Broken
+
+    companion object {
+        /** "2 steps left", in a row's second line. */
+        fun summary(steps: List<MacStep>): String {
+            if (steps.isEmpty() || steps.any { it.status == Status.Unknown }) return Setting.UNKNOWN
+            return when (val left = steps.count { it.status != Status.Done }) {
+                0 -> "Done"
+                1 -> "1 step left"
+                else -> "$left steps left"
+            }
+        }
+    }
 }

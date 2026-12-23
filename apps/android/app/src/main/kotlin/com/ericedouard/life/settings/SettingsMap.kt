@@ -54,6 +54,7 @@ object SettingsMap {
     const val MEMORY_EFFORT = "memoryTier"
     const val SPENDING_LIMIT = "budget.monthlyUsd"
     const val ACCOUNT_DEFAULTS = "agentService.instanceDefaults"
+    const val NOTIFICATION_WORDING = "phone.notificationWording"
     /** The sources he hid from memory: Life keeps reading them, and memory's reads leave them out. */
     const val HIDDEN_SOURCES = "memory.hiddenSources"
 
@@ -74,8 +75,12 @@ object SettingsMap {
     /** The AI usage page a setting is changed on. */
     private fun aiPage(key: String): AiPage? = AiPage.entries.firstOrNull { key in keysOn(it) }
 
+    const val NEVER_SLEEP = "host.neverSleep"
+    const val KEEP_AWAKE = "agentService.keepAwake"
     /** The two settings of Computer sleep. */
-    val sleep = listOf("host.neverSleep", "agentService.keepAwake")
+    val sleep = listOf(NEVER_SLEEP, KEEP_AWAKE)
+    /** The two settings of Connection. */
+    val connection = listOf("connector.origin", "connector")
 
     /** The settings changed right on an AI usage page, in its order. */
     fun keysOn(page: AiPage): List<String> = when (page) {
@@ -109,7 +114,7 @@ object SettingsMap {
             Group(
                 "",
                 listOf(Entry(pendantAlerts, "Pendant alerts")) +
-                    one("preferences.cardDeadlineMarginHours", "mail", "phone.notificationWording"),
+                    one("preferences.cardDeadlineMarginHours", "mail", NOTIFICATION_WORDING),
             ),
         ),
         SettingsArea.Automation to listOf(
@@ -129,8 +134,8 @@ object SettingsMap {
         val computer = Area(SettingsArea.Computer)
         val connection = listOf(computer, More(SettingsArea.Computer), Phone(PhonePage.Connection))
         mapOf(
-            "host.neverSleep" to listOf(computer, ComputerSleep),
-            "agentService.keepAwake" to listOf(computer, ComputerSleep),
+            NEVER_SLEEP to listOf(computer, ComputerSleep),
+            KEEP_AWAKE to listOf(computer, ComputerSleep),
             "connector" to connection,
             "connector.origin" to connection,
             SCREEN_ON_PHONE to listOf(computer),

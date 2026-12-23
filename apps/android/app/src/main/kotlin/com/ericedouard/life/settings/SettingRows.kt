@@ -35,6 +35,7 @@ import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -45,8 +46,8 @@ fun SettingsRow(title: String, detail: String? = null, isFlagged: Boolean = fals
 
 /** A row that opens a page of Settings. */
 @Composable
-fun SettingsRow(app: App, path: SettingsPath, title: String, detail: String? = null) =
-    SettingsRow(title, detail) { app.openSettings(SettingsOpening(listOf(path))) }
+fun SettingsRow(app: App, path: SettingsPath, title: String, detail: String? = null, isFlagged: Boolean = false) =
+    SettingsRow(title, detail, isFlagged) { app.openSettings(SettingsOpening(listOf(path))) }
 
 @Composable
 fun PlainRow(
@@ -95,15 +96,15 @@ fun ChoiceRow(title: String, isPicked: Boolean, pick: () -> Unit) {
 fun CheckRow(title: String, isOn: Boolean, set: (Boolean) -> Unit) =
     PlainRow(title, modifier = Modifier.toggleable(isOn, role = Role.Checkbox, onValueChange = set), leading = { Checkbox(isOn, onCheckedChange = null) })
 
-/** One setting among others: a switch in place, anything else says what it is now and opens. */
+/** One setting among others: a switch in place, with `detail` under its name; anything else says what it is now and opens. */
 @Composable
-fun SettingLine(app: App, view: SettingsView, setting: Setting) {
+fun SettingLine(app: App, view: SettingsView, setting: Setting, detail: String? = null) {
     val model = app.store.settingsModel
     val shown = model.shown(setting)
     val isInPlace = setting.control.kind == SettingControl.Kind.Switch && setting.key != SettingsMap.UNLOCK_FROM_PHONE
     Column {
         if (isInPlace && shown != null && setting.isKnown(shown)) {
-            SwitchRow(setting.label, isOn = shown.isOn) { model.change(setting, JsonPrimitive(it)) }
+            SwitchRow(setting.label, detail, isOn = shown.isOn) { model.change(setting, JsonPrimitive(it)) }
         } else {
             SettingsRow(setting.label, setting.now(shown)) { app.openSettings(SettingsMap.openingOf(setting)) }
         }
@@ -140,16 +141,17 @@ fun SettingGroups(app: App, view: SettingsView, groups: List<SettingsMap.Group>)
     }
 }
 
-/** Opens a setup step on his computer, where he finishes it. */
-@Composable
-fun OnComputer(app: App, step: String, button: String, isPrimary: Boolean) {
-    val scope = rememberCoroutineScope()
-    var said by remember(step) { mutableStateOf<String?>(null) }
-    var isRefused by remember(step) { mutableStateOf(false) }
-    var isOpening by remember(step) { mutableStateOf(false) }
-    Pill(button, primary = isPrimary, Modifier.inset.padding(vertical = 4.dp)) {
+/** Opens one setup step on his computer, where he finishes it, and what came of that. */
+class StepOpener(private val app: App, private val scope: CoroutineScope, private val step: String) {
+    var said by mutableStateOf<String?>(null)
+        private set
+    var isRefused by mutableStateOf(false)
+        private set
+    private var isOpening = false
+
+    fun open() {
         val api = app.store.api()
-        if (api == null || isOpening) return@Pill
+        if (api == null || isOpening) return
         isOpening = true
         said = "Opening it on your computer…"
         isRefused = false
@@ -165,5 +167,34 @@ fun OnComputer(app: App, step: String, button: String, isPrimary: Boolean) {
             }
         }
     }
-    said?.let { Said(it, isProblem = isRefused) }
+}
+
+@Composable
+private fun rememberOpener(app: App, step: String): StepOpener {
+    val scope = rememberCoroutineScope()
+    return remember(app, step) { StepOpener(app, scope, step) }
+}
+
+/** A step's one button. */
+@Composable
+fun OnComputer(app: App, step: String, button: String, isPrimary: Boolean) {
+    val opener = rememberOpener(app, step)
+    Pill(button, primary = isPrimary, Modifier.inset.padding(vertical = 4.dp), onClick = opener::open)
+    opener.said?.let { Said(it, isProblem = opener.isRefused) }
+}
+
+/** A step among others: what it is now, what it is for while it asks for something, and a tap that opens it there. */
+@Composable
+fun StepRow(app: App, view: SettingsView, step: MacStep) {
+    val opener = rememberOpener(app, step.id)
+    val detail = listOfNotNull(view.word(step), step.caption.takeIf { step.needsHim }).joinToString("\n")
+    val canOpen = step.needsHim || step.canOpen
+    val tap = if (canOpen) Modifier.clickable(onClickLabel = "Open on your computer", role = Role.Button, onClick = opener::open) else Modifier
+    Column {
+        PlainRow(
+            step.label, detail, tap, isFlagged = step.status == MacStep.Status.Broken,
+            trailing = if (canOpen) { { Text(if (step.needsHim) "Set up" else "Open", style = small(Brand.current.ink)) } } else null,
+        )
+        opener.said?.let { Said(it, isProblem = opener.isRefused) }
+    }
 }

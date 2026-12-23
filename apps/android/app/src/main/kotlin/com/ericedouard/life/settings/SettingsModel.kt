@@ -1,6 +1,7 @@
 package com.ericedouard.life.settings
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -56,7 +57,9 @@ class SettingsModel(
     /** The pairing what is held belongs to. */
     private var pairingId: String? = null
     private var asked = 0
-    private var landed = 0
+    /** The read `view` came from: another number, and Life has answered since. */
+    var landed by mutableIntStateOf(0)
+        private set
     /** The changes Life has answered, and how many of them `view` was read after. */
     private var answered = 0
     private var shownAfter = 0
@@ -149,8 +152,8 @@ class SettingsModel(
         return { carriedOut.remove(key, change) }
     }
 
-    /** His pick of `setting`'s whole value; `JsonNull` resets it to its default. */
-    fun change(setting: Setting, to: JsonElement) {
+    /** His pick of `setting`'s whole value; `JsonNull` resets it to its default. `kept` runs once Life took it. */
+    fun change(setting: Setting, to: JsonElement, kept: () -> Unit = {}) {
         val api = lifeOf(setting) ?: return
         val key = setting.key
         val next = if (to == JsonNull) setting.default else to
@@ -163,6 +166,7 @@ class SettingsModel(
                 val save = saves.pick(key) { send(api, key, to, confirmed) }
                 // A newer pick is on its way: this one's end says nothing about it.
                 if (newest[key] == mine) end(api, key, mine, save)
+                if (save == SettingSave.Saved) kept()
             }
         }
     }

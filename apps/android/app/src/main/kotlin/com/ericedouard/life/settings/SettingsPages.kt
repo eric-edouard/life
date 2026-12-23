@@ -11,16 +11,17 @@ import com.ericedouard.life.App
 /** Whether this app draws the page: until it does, no row and no search leads there. */
 val SettingsPath.isBuilt: Boolean
     get() = when (this) {
-        is SettingsPath.Phone -> page == PhonePage.Pair || page == PhonePage.Connection
+        is SettingsPath.Phone -> page != PhonePage.Diagnostics && page != PhonePage.PhoneBackup
         is SettingsPath.Privacy -> page != PrivacyPage.ConnectedApps
-        is SettingsPath.ReconnectNetwork, SettingsPath.Agents, SettingsPath.ChatFilters, SettingsPath.ComputerSetup,
-        SettingsPath.History, SettingsPath.MessagingNetworks, SettingsPath.OwnerVoice, SettingsPath.TextAndSpacing,
+        is SettingsPath.ReconnectNetwork, SettingsPath.Agents, SettingsPath.ChatFilters,
+        SettingsPath.History, SettingsPath.MessagingNetworks, SettingsPath.OwnerVoice,
         SettingsPath.Updates, SettingsPath.Vault, SettingsPath.VoiceRecognition -> false
         else -> true
     }
 
 @Composable
 internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
+    SettingsPath.Area(SettingsArea.Computer) -> ComputerArea(app)
     is SettingsPath.Area -> SettingsFrame(app, path.area.title, ask = SettingsAsk.of(path.area)) { AreaRows(app, it, path.area) }
     is SettingsPath.More -> SettingsFrame(app, "More", path.area.title, SettingsAsk.of(path.area)) { MoreRows(app, it, path.area) }
     is SettingsPath.Defaults -> SettingsFrame(app, "Defaults", path.area.title, SettingsAsk.of(path.area)) { view ->
@@ -40,9 +41,12 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.SpeechToText -> SettingsFrame(app, "Speech to text", "Where are recordings transcribed?", SettingsAsk.of(SettingsArea.Pendant)) {
         Editors(app, it, listOf(SettingsMap.TRANSCRIBER) + SettingsMap.speechToText)
     }
-    SettingsPath.ComputerSleep -> SettingsFrame(app, "Computer sleep", ask = SettingsAsk.of(SettingsArea.Computer)) {
-        Editors(app, it, SettingsMap.sleep)
-    }
+    SettingsPath.ComputerSleep -> SettingsFrame(app, "Computer sleep", "When can it sleep?", SettingsAsk.of(SettingsArea.Computer)) { SleepRows(app, it) }
+    SettingsPath.ComputerSetup ->
+        SettingsFrame(app, "Computer setup", "These steps finish at the computer", SettingsAsk.of(SettingsArea.Computer)) { SetupRows(app, it) }
+    SettingsPath.Phone(PhonePage.Connection) -> ConnectionContent(app)
+    SettingsPath.Phone(PhonePage.Permissions) -> PermissionsContent(app)
+    SettingsPath.TextAndSpacing -> TextAndSpacingContent(app)
     SettingsPath.All -> SettingsFrame(app, "All settings", "A to Z") { AllRows(app, it) }
     SettingsPath.Developer -> SettingsFrame(app, "Developer", "For building and testing Life") { DeveloperRows(app, it) }
     else -> SettingsFrame(app, "Settings") { Said("This page isn’t on Android yet.", isLarge = true) }
@@ -75,7 +79,7 @@ private fun Editors(app: App, view: SettingsView, keys: List<String>) {
 }
 
 @Composable
-private fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
+internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
     val model = app.store.settingsModel
     val listed = view.listed.filter { SettingsMap.home(it.key, it.section) == SettingsMap.Home.Page(area) }
 
@@ -95,11 +99,17 @@ private fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
             lines("phone.pendantLight", except = SettingsMap.speechToText + SettingsMap.TRANSCRIBER)
             page(SettingsPath.SpeechToText, "Speech to text", SettingsMap.TRANSCRIBER)
         }
-        SettingsArea.Phone -> lines("phone.appearance")
+        SettingsArea.Phone -> {
+            listed.firstOrNull { it.key == PhoneSettings.APPEARANCE }?.let {
+                SettingEditorOf(app, view, it, isNamed = true)
+                PhoneLook(model.shown(it), isHapticsOn = view.setting("phone.haptics")?.let(model::shown)?.isOn == true)
+            }
+            lines(except = listOf(PhoneSettings.APPEARANCE))
+        }
         SettingsArea.Computer -> {
-            page(SettingsPath.ComputerSleep, "Computer sleep", *SettingsMap.sleep.toTypedArray())
-            SettingsRow("Pairing", "What this phone is paired with") { app.pages.open(PairPage) }
-            lines(except = SettingsMap.sleep)
+            val sleep = ComputerSleep.of(view, model::shown)
+            SettingsRow("Computer sleep", sleep.line, isFlagged = sleep.needsSetup) { app.pages.open(SettingsPathPage(SettingsPath.ComputerSleep)) }
+            lines(except = SettingsMap.sleep + SettingsMap.connection)
         }
         SettingsArea.Interruptions -> lines(SettingsMap.INTERRUPTION_LEVEL)
         SettingsArea.Automation -> Said("Now: ${view.automation?.title ?: Setting.UNKNOWN}", isLarge = true)
@@ -117,6 +127,14 @@ private fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
 
 @Composable
 private fun MoreRows(app: App, view: SettingsView, area: SettingsArea) {
+    if (area == SettingsArea.Phone) {
+        SettingsRow(app, SettingsPath.TextAndSpacing, TEXT_AND_SPACING, TextPart.summary(app.look.shown(app.design)))
+        SettingsRow(app, SettingsPath.Phone(PhonePage.Permissions), "Permissions", permissionsSummary())
+    }
+    if (area == SettingsArea.Computer) {
+        SettingsRow(app, SettingsPath.Phone(PhonePage.Connection), "Connection", app.connectionWord, isFlagged = app.isLifeReached == false)
+        SettingsRow(app, SettingsPath.ComputerSetup, "Computer setup", MacStep.summary(view.macSteps))
+    }
     SettingGroups(app, view, SettingsMap.groups(area, view))
     if (area == SettingsArea.AiUsage) SettingsRow(app, SettingsPath.Ai(AiPage.Limits), "Limits", "When Life slows down or stops")
     if (area == SettingsArea.Computer) {

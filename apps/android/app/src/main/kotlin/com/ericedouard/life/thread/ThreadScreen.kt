@@ -115,15 +115,19 @@ private val ThreadItem.key: String
 @Composable
 private fun Entry(entry: ThreadItem.Entry) {
     val brand = Brand.current
-    val design = LocalDesign.current
     Turn(entry.words) {
         when {
-            entry.answer != null ->
-                SelectableWords(entry.answer, body(brand.ink).sized(design[DesignBasic.AnswerSize], design[DesignBasic.AnswerLineSpacing]))
+            entry.answer != null -> SelectableWords(entry.answer, answerStyle())
             entry.error != null -> SelectionContainer { BasicText(entry.error, style = body(brand.flag)) }
             else -> QuietNote("Life is on it…")
         }
     }
+}
+
+/** Life's answers, in the size, weight and spacing he set. */
+@Composable
+internal fun answerStyle() = LocalDesign.current.let {
+    body(Brand.current.ink).sized(it[DesignBasic.AnswerSize], it[DesignBasic.AnswerLineSpacing], it[DesignBasic.AnswerWeight])
 }
 
 @Composable
@@ -140,7 +144,7 @@ private fun Asking(asking: ThreadModel.Asking, tryAgain: () -> Unit) {
 }
 
 @Composable
-private fun Turn(words: String?, answer: @Composable () -> Unit) {
+internal fun Turn(words: String?, answer: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(LocalDesign.current[DesignBasic.SpeakerGap].dp)) {
         words?.let { Bubble(it) }
         answer()
@@ -157,7 +161,7 @@ private fun Bubble(words: String) {
                 words,
                 Modifier.background(brand.tint, RoundedCornerShape(Brand.block))
                     .padding(horizontal = design[DesignBasic.OwnerHorizontalPadding].dp, vertical = design[DesignBasic.OwnerVerticalPadding].dp),
-                style = body(brand.ink).sized(design[DesignBasic.OwnerSize], design[DesignBasic.OwnerLineSpacing]),
+                style = body(brand.ink).sized(design[DesignBasic.OwnerSize], design[DesignBasic.OwnerLineSpacing], design[DesignBasic.OwnerWeight]),
             )
         }
     }

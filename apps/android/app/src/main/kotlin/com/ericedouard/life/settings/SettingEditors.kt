@@ -164,16 +164,23 @@ private fun AgentChoices(model: SettingsModel, setting: Setting, choices: List<S
 private fun Stepper(model: SettingsModel, setting: Setting, shown: JsonElement) {
     val range = setting.numbers ?: return Said(setting.now(shown))
     val number = shown.amount ?: 0.0
-    PlainRow(setting.words(settingNumber(number)) ?: Setting.NOT_SET, trailing = {
+    StepperRow(setting.words(settingNumber(number)) ?: Setting.NOT_SET, null, setting.label, { number + it in range }) {
+        model.change(setting, settingNumber(number + it))
+    }
+}
+
+/** A number with less and more beside it, named `of` when spoken. */
+@Composable
+internal fun StepperRow(title: String, detail: String?, of: String, canStep: (Int) -> Boolean, step: (Int) -> Unit) =
+    PlainRow(title, detail, trailing = {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for ((by, sign, spoken) in listOf(Triple(-1, "−", "Less"), Triple(1, "+", "More"))) {
-                FilledTonalIconButton({ model.change(setting, settingNumber(number + by)) }, enabled = number + by in range) {
-                    Text(sign, Modifier.semantics { contentDescription = "$spoken, ${setting.label}" }, style = body(Color.Unspecified))
+                FilledTonalIconButton({ step(by) }, enabled = canStep(by)) {
+                    Text(sign, Modifier.semantics { contentDescription = "$spoken, $of" }, style = body(Color.Unspecified))
                 }
             }
         }
     })
-}
 
 /** Words or a number. What he typed stays until Life holds another value, so a refusal loses nothing. */
 @Composable
