@@ -28,7 +28,7 @@ const browser: Browser | null = await chromium
 afterAll(async () => {
   await browser?.close();
   setup.close();
-});
+}, 30_000);
 
 /** The page over a made-up PC: `isMicOff` is Windows' own switch, which only the PC's Settings turns on. */
 async function open({
