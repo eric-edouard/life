@@ -109,16 +109,22 @@ test("words deleted before the call are never sent, and words deleted during it 
     [BEN, inputOf("Ben is moving.")],
     [late, inputOf("The secret beacon.")],
   ]);
-  ask.mockImplementation(() => {
-    inputs.delete(late);
-    inputs.set(ANA, inputOf("Ana is well."));
-    return Promise.resolve(drawn("<p>Fine</p>") as never);
-  });
+  let deletedOnce = false;
+  ask.mockResolvedValue(drawn("<p>Fine</p>"));
+  const readInput = (ref: string) => {
+    // The first read once a call is out: what he deleted while it ran.
+    if (!deletedOnce && ask.mock.calls.length > 0) {
+      deletedOnce = true;
+      inputs.delete(late);
+      inputs.set(ANA, inputOf("Ana is well."));
+    }
+    return Promise.resolve(inputs.get(ref));
+  };
   const subjects = [...inputs.keys()];
   await drawPersonVisuals({
     canOpenRef: () => Promise.resolve(true),
     isEveryone: true,
-    readInput: (ref) => Promise.resolve(inputs.get(ref)),
+    readInput,
     subjects,
   });
   expect(JSON.stringify(ask.mock.calls)).not.toContain("beacon");

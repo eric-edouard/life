@@ -2,6 +2,8 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { writeJson } from "../../core/files";
 import { appendJsonl } from "../../core/jsonl";
 import { setSettings } from "../../core/settings";
@@ -85,14 +87,17 @@ const situation = () => {
 
 const people = await peopleReads.readPeople();
 const inputNow = (ref = ANA) => personVisualInputNow(ref, people);
+const Served = z.object({
+  visual: z.object({ html: z.string() }).optional(),
+});
 /** The parts `personNowOf` would send, and what his phone gets beside them. */
 const served = async (ref = ANA) => {
   const input = await inputNow(ref);
   const parts =
     input?.texts.find((t) => t.label === "situation")?.passages ?? [];
-  return (await withPhoneParts({ ref, situation: parts }, () =>
-    Promise.resolve(true)
-  )) as { visual?: { html: string } };
+  return Served.parse(
+    await withPhoneParts({ ref, situation: parts }, () => Promise.resolve(true))
+  );
 };
 
 let ask = spyOn(models, "askOnce");
@@ -208,7 +213,7 @@ test("nothing is drawn of him, of someone who reads as another now, or of someon
     await personVisualInputNow("person:old-ana", {
       ...people,
       refOf: () => ANA,
-    } as never)
+    })
   ).toBeUndefined();
   setSettings({ personal: { histories: { from: "2024-01" } } });
   story("You met at a market.");
@@ -228,25 +233,29 @@ test("an organization with a project's text alone is drawn once, and again when 
       ),
     },
   };
+  const noRows = await rows.readMatterRowsNow();
   const spies = [
     spyOn(peopleReads, "readPeople").mockResolvedValue(withProject),
     // The page's own read, which leaves out what he deleted or hid.
-    spyOn(rows, "readMatterRowsNow").mockImplementation(
-      () =>
-        Promise.resolve({
-          project: {
-            name: "New ovens",
-            situation: markdown ? [{ cites: [], markdown }] : [],
-          },
-        }) as never
+    spyOn(rows, "readMatterRowsNow").mockImplementation(() =>
+      Promise.resolve({
+        ...noRows,
+        project: {
+          goal: undefined,
+          id: "ovens",
+          name: "New ovens",
+          situation: markdown ? [{ cites: [], markdown }] : [],
+          status: "active",
+        },
+      })
     ),
   ];
   try {
     const bakery = async () =>
-      (
-        (await withPhoneParts({ ref: BAKERY, situation: [] }, () =>
+      Served.parse(
+        await withPhoneParts({ ref: BAKERY, situation: [] }, () =>
           Promise.resolve(true)
-        )) as { visual?: object }
+        )
       ).visual;
     await drawPersonVisualsNow();
     await drawPersonVisualsNow();

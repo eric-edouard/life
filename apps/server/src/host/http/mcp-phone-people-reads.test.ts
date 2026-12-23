@@ -2,6 +2,8 @@ import { expect, spyOn, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { z } from "zod";
+
 import { writeJson } from "../../core/files";
 import * as party from "../../memory/identity/party";
 import * as requestsForOwner from "../../memory/needs-owner/owner-request-model";
@@ -174,25 +176,25 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
       await read("fetch", { id: `${ANA}/now` })
     );
     // His phone's app alone gets the drawing and the counts; everyone else the same text without them.
-    const { exchangeCounts, visual, ...text } = JSON.parse(
-      await read("fetch", { id: `life:${ANA}/now` })
-    );
-    expect(visual.html).toBe("<p>Known since 2019</p>");
-    expect(exchangeCounts.daysByYear).toEqual([
-      { days: 1, year: 2019 },
-      { days: 1, year: 2026 },
-    ]);
-    for (const claims of [{}, { agent: "coder", phone: true }]) {
-      const theirs = JSON.parse(
-        await read("fetch", { id: `${ANA}/now` }, claims)
-      );
-      expect(theirs.visual).toBeUndefined();
-      expect(theirs.exchangeCounts).toBeUndefined();
-      expect(theirs.situation).toEqual(text.situation);
-    }
-    expect(JSON.parse(await read("fetch", { id: `${ANA}/now` }, {}))).toEqual(
-      text
-    );
+    const nowOf = async (id: string, claims?: object) =>
+      z.looseObject({}).parse(JSON.parse(await read("fetch", { id }, claims)));
+    const { exchangeCounts, visual, ...text } = await nowOf(`life:${ANA}/now`);
+    expect(visual).toEqual({
+      fallback: "Her stall",
+      html: "<p>Known since 2019</p>",
+    });
+    expect(exchangeCounts).toEqual({
+      daysByYear: [
+        { days: 1, year: 2019 },
+        { days: 1, year: 2026 },
+      ],
+      firstAt: "2019-04-02T09:14:00.000Z",
+    });
+    expect(await nowOf(`${ANA}/now`, {})).toEqual(text);
+    const agents = await nowOf(`${ANA}/now`, { agent: "coder", phone: true });
+    expect(agents).not.toHaveProperty("visual");
+    expect(agents).not.toHaveProperty("exchangeCounts");
+    expect(agents.situation).toEqual(text.situation);
     expectWire(
       "read_people_and_organizations_organization",
       await read("fetch", { id: "person:test-bakery/now" })

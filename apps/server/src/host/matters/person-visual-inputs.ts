@@ -92,7 +92,7 @@ export async function personVisualInputNow(
       ...(situation.length > 0
         ? [{ label: "situation" as const, passages: situation }]
         : []),
-      ...(story
+      ...(story !== undefined && story !== ""
         ? [
             {
               label: "story" as const,
@@ -116,16 +116,17 @@ export async function drawPersonVisualsNow(only?: string) {
     isEveryone: only === undefined,
     readInput: async (ref) =>
       await personVisualInputNow(ref, await readPeople()),
-    subjects: only
-      ? [only]
-      : [
-          ...new Set([
-            ...(await readSituationRefs()),
-            ...truth.organizations
-              .filter((o) => o.projects.length > 0)
-              .map((o) => `person:${o.id}`),
-          ]),
-        ],
+    subjects:
+      only !== undefined
+        ? [only]
+        : [
+            ...new Set([
+              ...(await readSituationRefs()),
+              ...truth.organizations
+                .filter((o) => o.projects.length > 0)
+                .map((o) => `person:${o.id}`),
+            ]),
+          ],
   });
 }
 
