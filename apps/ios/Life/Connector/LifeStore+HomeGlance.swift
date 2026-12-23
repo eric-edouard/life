@@ -72,7 +72,7 @@ extension LifeStore {
     /// Opens the event the widget shows: the way to its place, else his calendar on its day. The place comes from this
     /// phone's own copy, so nothing outside the app picks where he is sent.
     func openNextEvent(forDirections: Bool) async {
-        guard let event = homeGlance.nextEvent(for: pairedTarget) else { return }
+        guard let event = pairedTarget.flatMap(homeGlance.nextEvent(for:)) else { return }
         let way = forDirections ? event.directionsURL : nil
         if let url = way ?? event.calendarURL { await UIApplication.shared.open(url) }
     }

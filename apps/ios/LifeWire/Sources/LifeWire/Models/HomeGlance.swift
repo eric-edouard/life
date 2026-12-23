@@ -154,7 +154,7 @@ public struct HomeGlance: Codable, Sendable, Equatable {
     }
 
     /// Whether it was read from `target`: another Life's copy is never shown nor added to.
-    public func isFrom(_ target: PairingTarget?) -> Bool {
+    public func isFrom(_ target: PairingTarget) -> Bool {
         PairingStamp(life: origin, client: clientID).matches(target)
     }
 

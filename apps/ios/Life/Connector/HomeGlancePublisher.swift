@@ -30,7 +30,7 @@ final class HomeGlancePublisher {
     }
 
     /// The event the widget shows, for `target` only.
-    func nextEvent(for target: PairingTarget?) -> HomeGlance.Event? { nextRead(for: target)?.event }
+    func nextEvent(for target: PairingTarget) -> HomeGlance.Event? { nextRead(for: target)?.event }
 
     func isEventDue(for target: PairingTarget, now: Date) -> Bool {
         guard let next = nextRead(for: target) else { return true }
@@ -45,7 +45,7 @@ final class HomeGlancePublisher {
         WidgetCenter.shared.reloadTimelines(ofKind: HomeGlance.widgetKind)
     }
 
-    private func nextRead(for target: PairingTarget?) -> HomeGlance.NextEvent? {
+    private func nextRead(for target: PairingTarget) -> HomeGlance.NextEvent? {
         HomeGlance.store.load().flatMap { $0.isFrom(target) ? $0.nextEvent : nil }
     }
 }

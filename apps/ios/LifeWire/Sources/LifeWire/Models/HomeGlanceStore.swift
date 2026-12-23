@@ -48,7 +48,11 @@ public struct HomeGlanceStore: Sendable {
     }
 
     private func read(_ file: URL) -> HomeGlance? {
-        (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(HomeGlance.self, from: $0) }
+        do {
+            return try JSONDecoder().decode(HomeGlance.self, from: Data(contentsOf: file))
+        } catch {
+            return nil
+        }
     }
 
     private func write(_ glance: HomeGlance, to file: URL) {
@@ -57,10 +61,20 @@ public struct HomeGlanceStore: Sendable {
         #else
             let options: Data.WritingOptions = [.atomic]
         #endif
-        try? FileManager.default.createDirectory(
-            at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? JSONEncoder().encode(glance).write(to: file, options: options)
+        do {
+            try FileManager.default.createDirectory(
+                at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try JSONEncoder().encode(glance).write(to: file, options: options)
+        } catch {
+            // A copy: the next read writes it again.
+        }
     }
 
-    private func remove(_ file: URL) { try? FileManager.default.removeItem(at: file) }
+    private func remove(_ file: URL) {
+        do {
+            try FileManager.default.removeItem(at: file)
+        } catch {
+            // Never written, or cleared by iOS.
+        }
+    }
 }

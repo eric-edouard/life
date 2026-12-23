@@ -195,7 +195,6 @@ struct HomeGlanceTests {
         #expect(glance.isFrom(target))
         #expect(!glance.isFrom(PairingTarget(origin: target.origin, clientID: "c2")))
         #expect(!glance.isFrom(PairingTarget(origin: URL(string: "https://b.example")!, clientID: "c1")))
-        #expect(!glance.isFrom(nil))
         #expect(try JSONDecoder().decode(HomeGlance.self, from: JSONEncoder().encode(glance)) == glance)
     }
 

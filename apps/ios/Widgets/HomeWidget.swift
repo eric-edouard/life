@@ -73,6 +73,8 @@ struct HomeWidgetView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .foregroundStyle(Palette.fg)
+        // A widget never scrolls or grows: one line each, but for the titles and the draft, which set their own.
+        .lineLimit(1)
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .environment(\.facePictures, entry.pictures)
         .widgetURL(link)
@@ -122,7 +124,7 @@ private struct HomeSmall: View {
                     Spacer(minLength: 0)
                     HomeEventWords(event: event, asOf: shown.asOf)
                     if shown.waiting > 0 {
-                        Text(HomeWords.waiting(shown.waiting)).font(.line).foregroundStyle(Palette.muted).lineLimit(1)
+                        Text(HomeWords.waiting(shown.waiting)).font(.line).foregroundStyle(Palette.muted)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -294,7 +296,6 @@ private struct HomeMinutes: View {
         .font(step)
         .dynamicTypeSize(.large)
         .lineHeight(.multiple(factor: Metrics.HomeWidget.minutesLine))
-        .lineLimit(1)
         .frame(maxWidth: width, alignment: .leading)
     }
 }
@@ -306,8 +307,8 @@ private struct HomeEventWords: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.tight) {
-            Text(event.title).font(.threadStrong).lineLimit(1)
-            Text(HomeWords.at(event)).font(.line).foregroundStyle(Palette.muted).lineLimit(1)
+            Text(event.title).font(.threadStrong)
+            Text(HomeWords.at(event)).font(.line).foregroundStyle(Palette.muted)
             HomeAge(asOf: asOf)
         }
         .privacySensitive()
@@ -369,7 +370,7 @@ private struct HomePill: View {
     var body: some View {
         // Painted in one tint, dark words on a cream pill would vanish.
         let isFilled = isMain && mode != .accented
-        Text(title).font(.lineStrong).lineLimit(1).foregroundStyle(isFilled ? Palette.on : Palette.fg)
+        Text(title).font(.lineStrong).foregroundStyle(isFilled ? Palette.on : Palette.fg)
             .padding(.horizontal, Metrics.Spacing.l)
             .frame(maxWidth: isWide ? .infinity : nil, minHeight: Metrics.HomeWidget.pill)
             .pillFill(isFilled ? Palette.fg : Palette.tint)
@@ -383,7 +384,7 @@ private struct HomeAsk: View {
     var body: some View {
         HStack(spacing: Metrics.Spacing.zero) {
             HomeOpens(url: HomeLink.thread) {
-                Text(GlanceCopy.askLife).font(.body15).foregroundStyle(Palette.muted).lineLimit(1)
+                Text(GlanceCopy.askLife).font(.body15).foregroundStyle(Palette.muted)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).contentShape(.rect)
             }
             Button(intent: TalkToLifeIntent()) {
@@ -446,8 +447,8 @@ private struct HomeRows: View {
     private func line(_ title: String, trailing: String?, @ViewBuilder mark: () -> some View) -> some View {
         HStack(spacing: Metrics.Spacing.row) {
             mark()
-            Text(title).font(.body15).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).privacySensitive()
-            if let trailing { Text(trailing).font(.meta).foregroundStyle(Palette.muted).lineLimit(1).fixedSize() }
+            Text(title).font(.body15).frame(maxWidth: .infinity, alignment: .leading).privacySensitive()
+            if let trailing { Text(trailing).font(.meta).foregroundStyle(Palette.muted).fixedSize() }
         }
         .frame(minHeight: Metrics.HomeWidget.row).contentShape(.rect)
         .accessibilityElement(children: .combine)
@@ -528,7 +529,7 @@ private struct HomeAge: View {
 
     var body: some View {
         if let age = HomeWords.age(asOf) {
-            Text(age).font(.line).foregroundStyle(Palette.muted).lineLimit(1)
+            Text(age).font(.line).foregroundStyle(Palette.muted)
         }
     }
 }
