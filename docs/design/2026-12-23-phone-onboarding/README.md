@@ -1,9 +1,9 @@
 # Phone setup: a day with Life
 
-Design for everything on the phone after the computer's setup, and for the whole Hey Life setup. **Picked by the owner on
-23 Dec 2026:** the day, one "Continue" on permission pages, the backup key kept in iCloud Keychain, one Telegram
-registration for everybody. What the computer's setup already knows is never asked again. Open [index.html](index.html): it works offline, holds made-up data only, and its side
-panel reaches every step and state.
+Design for everything on the phone after the computer's setup, and for the whole Hey Life setup. **Picked by the owner
+on 23 Dec 2026:** the day, one "Continue" on permission pages, the backup key kept in iCloud Keychain, one Telegram
+registration for everybody. What the computer's setup already knows is never asked again. Open [index.html](index.html):
+it works offline, holds made-up data only, and its side panel reaches every step and state.
 
 ## The idea
 
