@@ -17,6 +17,7 @@ import {
 import { voiceDbOf } from "../../test-data/voice-store-test-db";
 import { apply } from "../../voice-server/voice-server-feed";
 import { openStore, WATCH } from "../../voice-server/voice-store";
+import { turnsBetween } from "../../voice-server/voice-turns";
 import { deletionsNow, readCorrections } from "../corrections/corrections";
 import { cutOf, deletionsOf, isDeleted } from "../corrections/deletions";
 import { deleteFromMemory } from "../delete-from-memory";
@@ -352,58 +353,63 @@ for (const [name, refs] of [
   });
 }
 
-test("the copy was hidden already: the other facts of its unit, which stays as it is, stay", async () => {
-  const voice = server();
-  setSettings({ sources: ["voice"] });
-  try {
-    heard(
-      "pendant-1",
-      "jp",
-      "pendant",
-      [
-        [11, 16],
-        [50, 55],
-      ],
-      false
-    );
-    computerHeard();
-    const id = voiceUnitId("pendant", DAY);
-    const hash = (await builtHash(id)) ?? "";
-    await writeUnits(
-      [DAY],
-      [
-        unit({
-          date: DAY,
-          end: iso(60),
-          hash,
-          id,
-          key: "pendant",
-          // Its ends as an earlier reading left them: the copy itself is one.
-          refs: [`jp:0@${iso(11)}`, `jp:1@${iso(50)}`],
-          source: "voice",
-          start: iso(0),
-        }),
-      ]
-    );
-    const facts = [
-      fact("obs_00000000000a", id, `jp:0@${iso(11)}`, hash),
-      fact("obs_00000000000b", id, `jp:1@${iso(50)}`, hash),
-    ];
-    mkdirSync(OBSERVATIONS, { recursive: true });
-    appendJsonl(join(OBSERVATIONS, "2026-10.jsonl"), Observation, facts);
-    const ask = { refs: [`jm:0@${iso(10)}`], said: "that goes" };
-    const preview = await deleteFromMemory(ask, host);
-    if (!("askAgain" in preview)) {
-      throw new Error("expected a preview");
+for (const [name, named] of [
+  ["the computer's line, whose copy was hidden already", `jm:0@${iso(10)}`],
+  ["the hidden line itself", `jp:0@${iso(11)}`],
+] as const) {
+  test(`he deletes ${name}: the other facts of its unit, which stays as it is, stay`, async () => {
+    const voice = server();
+    setSettings({ sources: ["voice"] });
+    try {
+      heard(
+        "pendant-1",
+        "jp",
+        "pendant",
+        [
+          [11, 16],
+          [50, 55],
+        ],
+        false
+      );
+      computerHeard();
+      const id = voiceUnitId("pendant", DAY);
+      const hash = (await builtHash(id)) ?? "";
+      await writeUnits(
+        [DAY],
+        [
+          unit({
+            date: DAY,
+            end: iso(60),
+            hash,
+            id,
+            key: "pendant",
+            // Its ends as an earlier reading left them: the copy itself is one.
+            refs: [`jp:0@${iso(11)}`, `jp:1@${iso(50)}`],
+            source: "voice",
+            start: iso(0),
+          }),
+        ]
+      );
+      const facts = [
+        fact("obs_00000000000a", id, `jp:0@${iso(11)}`, hash),
+        fact("obs_00000000000b", id, `jp:1@${iso(50)}`, hash),
+      ];
+      mkdirSync(OBSERVATIONS, { recursive: true });
+      appendJsonl(join(OBSERVATIONS, "2026-10.jsonl"), Observation, facts);
+      const ask = { refs: [named], said: "that goes" };
+      const preview = await deleteFromMemory(ask, host);
+      if (!("askAgain" in preview)) {
+        throw new Error("expected a preview");
+      }
+      expect(preview.reaches.facts).toEqual(["obs_00000000000a"]);
+      await deleteFromMemory({ ...ask, confirm: preview.confirm }, host);
+      expect(await builtHash(id)).toBe(hash);
+      expect(facts.map(isFactDeleted)).toEqual([true, false]);
+    } finally {
+      voice.close();
     }
-    expect(preview.reaches.facts).toEqual(["obs_00000000000a"]);
-    await deleteFromMemory({ ...ask, confirm: preview.confirm }, host);
-    expect(await builtHash(id)).toBe(hash);
-    expect(facts.map(isFactDeleted)).toEqual([true, false]);
-  } finally {
-    voice.close();
-  }
-});
+  });
+}
 
 test("he cuts words twice in one turn: what was read of the copy's unit after the first cut stays", async () => {
   const voice = server();
@@ -481,4 +487,38 @@ test("a split-second touch is not the copy: the words said right after are", () 
   const gone = () => [...turnsWithDeletedTwin(["jm"], deletionsNow()).keys()];
   // Nothing shares half with it, so neither near turn can be told from the copy: both go, and nothing further.
   expect(gone().sort()).toEqual(["jm:0", "jm:1"]);
+});
+
+test("a merged line holding seconds of the deleted one goes too, though it shares less than half; hiding is as before", () => {
+  heard(
+    "computer:desk",
+    "jm",
+    "mac",
+    [
+      [0, 10],
+      [10.5, 13],
+      [13.5, 16],
+    ],
+    false
+  );
+  heard(
+    "pendant-1",
+    "jp",
+    "pendant",
+    [
+      [0, 6],
+      [6, 16],
+    ],
+    false
+  );
+  const store = openStore();
+  try {
+    expect(turnsBetween(store, "pendant").map((t) => t.turnIndex)).toEqual([1]);
+  } finally {
+    store.close();
+  }
+  deleted({ refs: ["jm:0"] });
+  expect(
+    [...turnsWithDeletedTwin(["jp"], deletionsNow()).keys()].sort()
+  ).toEqual(["jp:0", "jp:1"]);
 });

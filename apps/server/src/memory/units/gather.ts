@@ -4,9 +4,15 @@ import { log } from "../../core/log";
 import type { SourceName } from "../../core/source-name";
 import type { Unit } from "../../records/unit";
 import type { Store } from "../../voice-server/voice-store";
-import { requireCaughtUp, withStore } from "../../voice-server/voice-store";
+import {
+  readCaughtUpStore,
+  requireCaughtUp,
+  withStore,
+} from "../../voice-server/voice-store";
+import type { VoiceConversation } from "../../voice-server/voice-turns";
 import { readConversations } from "../../voice-server/voice-turns";
 import { deletionsNow } from "../corrections/corrections";
+import type { Deletions } from "../corrections/deletions";
 import type { Truth } from "../identity/read-truth";
 import {
   dayStart,
@@ -35,6 +41,7 @@ import { readTwinDeletions } from "./twin-deletions";
 import { frozenBuilt, frozenUnits } from "./unit-chapters";
 import { applyRules, sourceUnitsOf } from "./unit-rules";
 import type { Built, Resolve } from "./units";
+import { isFrozen } from "./units";
 import { voiceNames, voiceUnitsOf } from "./voice-units";
 
 /**
@@ -207,18 +214,48 @@ export async function hearChatVoiceNotes(window: Window) {
   return heard ?? { read: 0 };
 }
 
+/** These conversations' days as units, under `deletions`; one of `chapters` stays as it is. */
+const builtOf = (
+  store: Store,
+  conversations: VoiceConversation[],
+  chapters: readonly Unit[],
+  deletions: Deletions
+) =>
+  voiceUnitsOf(
+    conversations,
+    new Set(chapters.map((u) => u.key)),
+    deletions,
+    readTwinDeletions(
+      store,
+      conversations.flatMap((c) => c.turns.map((t) => t.jobId)),
+      deletions
+    )
+  );
+
+/** The hash each of these voice units would have, read again under `deletions`; none for one no longer built, or a chapter. */
+export const readVoiceHashes = (
+  units: readonly Unit[],
+  truth: Truth,
+  deletions: Deletions
+): ReadonlyMap<string, string> =>
+  readCaughtUpStore((store) => {
+    const ids = [...new Set(units.map((u) => u.key))];
+    const read = readConversations(store, { ids }, voiceNames(truth));
+    return new Map(
+      builtOf(store, read, units.filter(isFrozen), deletions).map((b) => [
+        b.unit.id,
+        b.unit.hash,
+      ])
+    );
+  });
+
 /**
  * The voice units from `since` on, composed once for both writers (`gather`, `syncVoiceUnits`): the conversations
  * the voice server has that end at or after it, built into conversation-days; `have`, the stored voice units they replace (of a
  * conversation read, or ending at or after `since`), read from the earliest day either begins; the frozen chapters
- * among them (`frozenUnits`). `deletions`: his, or as they would be, to see what one would change.
+ * among them (`frozenUnits`).
  */
-export async function voiceUnits(
-  store: Store,
-  since: Date,
-  truth: Truth,
-  deletions = deletionsNow()
-) {
+export async function voiceUnits(store: Store, since: Date, truth: Truth) {
   const conversations = store.transaction(() => {
     requireCaughtUp(store);
     return readConversations(store, since, voiceNames(truth));
@@ -234,16 +271,7 @@ export async function voiceUnits(
   );
   const chapters = frozenUnits(store, have);
   return {
-    built: voiceUnitsOf(
-      conversations,
-      new Set(chapters.map((u) => u.key)),
-      deletions,
-      readTwinDeletions(
-        store,
-        conversations.flatMap((c) => c.turns.map((t) => t.jobId)),
-        deletions
-      )
-    ),
+    built: builtOf(store, conversations, chapters, deletionsNow()),
     chapters,
     conversations,
     have,

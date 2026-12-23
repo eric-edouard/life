@@ -23,9 +23,12 @@ export const IS_COMPUTER = (source: string) =>
 const endOf = (turn: string) => `coalesce(${turn}.end_at, ${turn}.start_at)`;
 const daysOf = (turn: string) =>
   `(julianday(${endOf(turn)}) - julianday(${turn}.start_at))`;
+/** How long turns `a` and `b` share, in days; negative when apart. */
+export const SHARED_DAYS = (a: string, b: string) =>
+  `(min(julianday(${endOf(a)}), julianday(${endOf(b)})) - max(julianday(${a}.start_at), julianday(${b}.start_at)))`;
 /** Whether turns `a` and `b` share at least half of `a`, or of the shorter one: a split-second touch is two people taking turns. */
 export const SHARES_HALF = (a: string, b: string, of: "a" | "shorter") =>
-  `2 * (min(julianday(${endOf(a)}), julianday(${endOf(b)})) - max(julianday(${a}.start_at), julianday(${b}.start_at)))
+  `2 * ${SHARED_DAYS(a, b)}
     >= ${of === "a" ? daysOf(a) : `min(${daysOf(a)}, ${daysOf(b)})`}`;
 /** How near a computer's turn must be for a named person's to be the same speech: their clocks and cuts differ by seconds. */
 const SAME_SPEECH_S = 5;
@@ -166,7 +169,9 @@ export const isCaughtUp = (store: Store) =>
 /** Memory reads must fail until the watcher has rebuilt the whole feed projection. */
 export function requireCaughtUp(store: Store) {
   if (!isCaughtUp(store)) {
-    throw new Error("voice feed is refolding");
+    throw new Error(
+      "Life is rebuilding its recordings. Try again in a few minutes."
+    );
   }
 }
 

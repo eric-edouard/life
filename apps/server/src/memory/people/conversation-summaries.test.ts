@@ -540,7 +540,7 @@ test("voice-refold-summaries-readable / voice-refold-summary-work-rejected: part
   store.close();
   await expect(
     readConversationSummaryWork(NOW, people, {}, s.where, s.open)
-  ).rejects.toThrow("voice feed is refolding");
+  ).rejects.toThrow("Life is rebuilding its recordings");
   expect(
     (await currentSummaries(s.open, s.where)).map((h) => h.summary)
   ).toEqual([SAID.summary]);
