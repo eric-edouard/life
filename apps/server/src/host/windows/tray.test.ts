@@ -189,20 +189,16 @@ test("a recordings folder is a full Windows path with one of two actions, its le
   expect(recordingsPickOf("not json")).toBeUndefined();
 });
 
-test("Imports and Voice sit before AI accounts in the Mac's words, off while recordings run", () => {
+test("Imports and Voice sit before AI accounts, the words both menus share in the Mac's own, off while recordings run", () => {
   const script = readFileSync(join(import.meta.dir, "tray.ps1"), "utf-8");
   const mac = readFileSync(
     join(import.meta.dir, "../../../../mac/Sources/LifeApp/MenuBar.swift"),
     "utf-8"
   );
-  for (const label of [
-    "Imports",
-    "Voice recordings",
-    "Voice",
-    "Export recordings",
-    "Try again",
-    "Dismiss",
-  ]) {
+  // The Mac imports from Life's window. Windows keeps its menu: a web page can't give Life a folder.
+  expect(script).toContain('ToolStripMenuItem("Imports")');
+  expect(script).toContain('ToolStripMenuItem("Voice recordings"');
+  for (const label of ["Voice", "Export recordings", "Try again", "Dismiss"]) {
     expect(script).toContain(`"${label}"`);
     expect(mac).toMatch(new RegExp(`"${label}…?"`, "u"));
   }

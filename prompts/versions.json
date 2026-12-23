@@ -176,6 +176,11 @@
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",
     "sha256": "c7536abd868692334212602d7d25a797865fb5634d8cd50e3319de12926a041d"
   },
+  "memory-owner-step-look.v1.md": {
+    "receipt": "prompts/rechecks/memory-owner-step-look.json",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-owner-step-look: 13/13 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)",
+    "sha256": "1feafe34540de0244462bd3513d3e530c0eeefbb061908fe3b033672d75e5bee"
+  },
   "memory-pages.v6.md": {
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",
     "sha256": "2f94a3475dc38c14f92f727e3273122c9f6fc9dd0bc6602e1cba1c57e8c1ec32"

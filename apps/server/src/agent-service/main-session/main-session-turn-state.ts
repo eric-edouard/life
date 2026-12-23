@@ -3,9 +3,9 @@ import { recentOwnerAsksBefore } from "../../agent-service-reads/thread-reads";
 import { digest } from "../../core/hash";
 import { oneAtATimePer } from "../../core/lock";
 import { notDone } from "../../core/refused";
-import { TURNED_AWAY } from "../../memory/owner-requests/owner-request-send";
 import type { CHANGES } from "../../memory/owner-requests/request-submission";
 import { isRedraftOf } from "../../memory/owner-requests/request-submission";
+import { TURNED_AWAY } from "../../memory/owner-requests/send-outcome";
 import { folded, locate } from "../../memory/units/quote-check";
 import type {
   MainSessionAct,

@@ -25,6 +25,7 @@ The logic without a screen is next door, in `../Kit` and `../LifeWire`.
 | `Sync/`           | Sends the sound to the owner's computer, and brings back what is new.       |
 | `Connection/`     | Whether the phone reaches Life, and pairing it.                             |
 | `Onboarding/`     | The first run.                                                              |
+| `LiveActivity/`   | What shows on the Lock Screen and in the Dynamic Island while Life works.   |
 | `Settings/`       | Every setting.                                                              |
 | `Export/`         | Backup and restore, on the phone.                                           |
 | `Health/`         | Apple Health, and reporting the app's own errors.                           |

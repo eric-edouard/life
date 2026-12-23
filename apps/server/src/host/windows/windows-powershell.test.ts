@@ -10,16 +10,16 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { verifyOsPublisherSignature } from "../models/providers/codex/codex-signature";
-import { chromeEnvOf, findChrome, verifyChrome } from "./chrome";
-import { WINDOWS } from "./platform";
+import { chromeEnvOf, findChrome, verifyChrome } from "../../core/chrome";
+import { WINDOWS } from "../../core/platform";
 import {
   powershellCommandOf,
   WINDOWS_MODULES_ONLY,
   WINDOWS_POWERSHELL,
-} from "./windows-powershell";
+} from "../../core/windows-powershell";
+import { verifyOsPublisherSignature } from "../../models/providers/codex/codex-signature";
 
-const SRC = join(import.meta.dir, "..");
+const SRC = join(import.meta.dir, "../..");
 const read = (file: string) => readFileSync(join(SRC, file), "utf8");
 const filesOf = (pattern: string) => [
   ...new Bun.Glob(pattern).scanSync({ cwd: SRC }),
