@@ -936,6 +936,12 @@ class IdleUnload(unittest.TestCase):
             models.stay_ready()
             self.assertEqual(len(stays), 1)
 
+    def test_mlx_asks_for_its_memory_again_before_it_starts(self):
+        import os
+
+        # MLX reads it once, as it starts: `app` sets it on import and loads MLX only with the model.
+        self.assertGreater(int(os.environ["MLX_METAL_RESIDENCY_REFRESH_INTERVAL_MS"]), 0)
+
     def test_active_slot_held_by_another_thread_is_not_unloaded(self):
         models, _loads, _refs, locks = self._fake_models(runtime="onnx")
         held = threading.Event()

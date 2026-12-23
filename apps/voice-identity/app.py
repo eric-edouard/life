@@ -177,6 +177,9 @@ DICTATED_AT = os.path.join(MODEL_DIR, ".dictated")
 # macOS takes an idle model's GPU memory back within seconds, and the next request waits about 600 ms for it: while
 # composer dictation is in use, a one-number sum this often keeps the wired model ready for his first words.
 READY_SECONDS = 1.0
+# That sum touches no weights, so memory macOS took back meanwhile stayed away until his next words. MLX asks for it
+# again itself this often: off by default, read once as it starts, and only for memory it holds, so an unloaded model costs nothing.
+os.environ.setdefault("MLX_METAL_RESIDENCY_REFRESH_INTERVAL_MS", "500")
 QUEUE_SIZE = int(os.environ.get("QUEUE_SIZE", "8"))
 RETRY_AFTER = "5"
 WAIT_SECONDS = 120
@@ -558,7 +561,7 @@ class MlxParakeet:
         from mlx_audio.stt.utils import load_model
 
         self.model = load_model(path)
-        # Its memory may stay resident, and does while `stay_ready` runs. Neither is enough alone.
+        # Its memory may stay resident: `stay_ready` and MLX's own refresh (MLX_METAL_RESIDENCY_REFRESH_INTERVAL_MS) keep it so.
         limit = mx.get_active_memory() + MLX_WIRED_SPARE_BYTES
         mx.set_wired_limit(min(limit, mx.device_info()["max_recommended_working_set_size"]))
 
