@@ -3,33 +3,24 @@ import LifeAppCore
 import LifeAppWire
 import SwiftUI
 
-/// Reusable AI provider choices, setup flow lines, explicit ChatGPT linking, and Codex advanced controls.
+/// Reusable AI provider choices, setup flow lines and Codex advanced controls.
 /// Never wraps a `SetupPage`, so both onboarding (`AIStep`) and standalone AI accounts (`AgentsStep`) can embed it.
 internal struct AIMemoryControls: View {
     private static let primaryChoiceLimit: Int = 3
 
     internal let setup: Setup
-    internal let showsLinkControls: Bool
+    internal let isAccountsPage: Bool
     @State private var moreOptions: Bool = false
     @State private var advanced: Bool = false
-    @State private var confirmingLink: Bool = false
 
     private var isBlocked: Bool { setup.isAIBusy || setup.agentSignIn != nil }
-
-    private var showsLinkSection: Bool {
-        showsLinkControls
-            && (setup.codexScope == .linked
-                || (setup.showsCodexControls && setup.codexScope == .separate)
-                || setup.codexAction == .linking
-                || setup.lastFailedCodexAction == .linking)
-    }
 
     private var showsOpenRouterPrivacy: Bool {
         setup.ai == .openrouter || setup.ai == .both || (setup.ai == nil && setup.configuredEngine == "openrouter")
     }
 
     internal var body: some View {
-        let readiness: AIReadiness? = showsLinkControls || setup.confirmingDeepSeek ? nil : setup.aiReadiness
+        let readiness: AIReadiness? = isAccountsPage || setup.confirmingDeepSeek ? nil : setup.aiReadiness
         // With a flow the picker is already collapsed to one card, so only the full one can push a problem out of sight.
         let isProblemFirst: Bool = setup.flows["ai"] == nil && readiness?.isProblem == true
         VStack(alignment: .leading, spacing: Brand.Spacing.content) {
@@ -38,7 +29,6 @@ internal struct AIMemoryControls: View {
             if setup.confirmingDeepSeek { deepSeekDisclosureTile }
             if let flow = setup.flows["ai"] { flowTile(flow) }
             if !isProblemFirst, let readiness { readinessTile(readiness) }
-            if showsLinkSection { Tile { linkTileContent } }
             if setup.showsCodexControls {
                 DisclosureGroup("Advanced settings", isExpanded: $advanced) { codexTile }
             }
@@ -48,12 +38,8 @@ internal struct AIMemoryControls: View {
                 )
             }
         }
-        .onChange(of: setup.codexScope) { _, scope in if scope == .linked { confirmingLink = false } }
         .onChange(of: isBlocked) { _, blocked in
-            if blocked {
-                confirmingLink = false
-                setup.confirmingDeepSeek = false
-            }
+            if blocked { setup.confirmingDeepSeek = false }
         }
     }
 
@@ -65,7 +51,7 @@ internal struct AIMemoryControls: View {
         let activePick: SetupCatalog.AIPick? =
             if setup.confirmingDeepSeek {
                 choices.first { $0.id == "openrouter" }
-            } else if !showsLinkControls, setup.flows["ai"] != nil, let pickedId = setup.ai?.rawValue {
+            } else if !isAccountsPage, setup.flows["ai"] != nil, let pickedId = setup.ai?.rawValue {
                 choices.first { $0.id == pickedId }
             } else {
                 nil
@@ -96,86 +82,10 @@ internal struct AIMemoryControls: View {
         .opacity(isBlocked && activePick == nil ? Brand.Opacity.running : Brand.Opacity.opaque)
     }
 
-    @ViewBuilder
-    private var linkTileContent: some View {
-        if setup.codexAction == .linking {
-            linkingProgressRow
-        } else if setup.codexScope == .linked {
-            linkedStatusBody
-        } else if confirmingLink {
-            linkConfirmationBody
-        } else {
-            separateLinkBody
-        }
-    }
-
-    private var linkingProgressRow: some View {
-        HStack(spacing: Brand.Spacing.row) {
-            Spinner()
-            Text(setup.codexProgress ?? "Linking ChatGPT login…")
-                .font(Brand.sans(Brand.TextSize.line))
-                .foregroundStyle(Brand.muted)
-            Spacer(minLength: Brand.Size.none)
-            if setup.canCancelCodexAction {
-                Chip(words: "Cancel", small: true) { setup.cancelCodexAction() }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var linkedStatusBody: some View {
-        LabeledValue(value: "Linked") { Text("ChatGPT login") }
-        Sentence(
-            "Life’s memory, voice summaries, and your primary Codex account share one ChatGPT login. Check each account’s sign-in status above."
-        )
-        if setup.lastCodexFeedbackAction == .linking, let status = setup.codexStatus {
-            Text(status).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.ok)
-        }
-    }
-
-    @ViewBuilder
-    private var linkConfirmationBody: some View {
-        Sentence("Use Life’s ChatGPT login for memory, voice summaries, and your primary Codex account?")
-        Sentence(
-            "Your primary Codex agents will run without your personal Codex instructions, skills, or settings. Existing chats will continue in new sessions with context passed along."
-        )
-        Sentence(
-            "Life will restart its services. Signing out of the linked account signs out all three uses. Your personal Codex CLI and added accounts stay unchanged."
-        )
-        HStack(spacing: Brand.Spacing.s) {
-            Chip(words: "Link account", small: true) {
-                confirmingLink = false
-                Task { await setup.linkCodex() }
-            }
-            QuietChip(words: "Cancel") { confirmingLink = false }
-        }
-        .disabled(isBlocked)
-    }
-
-    @ViewBuilder
-    private var separateLinkBody: some View {
-        if setup.codexScope == .separate {
-            LabeledValue(value: "Separate") { Text("ChatGPT login") }
-            Sentence("Life’s memory and your primary Codex account use separate logins.")
-            if setup.showsCodexControls {
-                Chip(words: "Link ChatGPT login", small: true) { confirmingLink = true }.disabled(isBlocked)
-            }
-        }
-        if setup.lastCodexFeedbackAction == .linking, let why = setup.codexWhy {
-            HStack(spacing: Brand.Spacing.row) {
-                Text(why).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag)
-                if setup.lastFailedCodexAction == .linking {
-                    Chip(words: "Try again", small: true) { Task { await setup.retryCodexAction() } }
-                        .disabled(isBlocked)
-                }
-            }
-        }
-    }
-
     private var codexTile: some View {
         Tile {
             codexBody
-            if setup.lastCodexFeedbackAction != .linking { codexFeedback }
+            codexFeedback
             PrivacyLine(
                 setup.codexUpdateChecksEnabled
                     ? "Automatic update checks follow Settings."
@@ -186,7 +96,7 @@ internal struct AIMemoryControls: View {
 
     @ViewBuilder
     private var codexBody: some View {
-        if let action = setup.codexAction, action != .linking {
+        if let action = setup.codexAction {
             HStack(spacing: Brand.Spacing.row) {
                 Spinner()
                 Text(busyWords(for: action)).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.muted)
@@ -213,13 +123,6 @@ internal struct AIMemoryControls: View {
                 }
             }
             .disabled(isBlocked)
-            if setup.codexScope == .linked {
-                PrivacyLine("Voice summaries share Life’s ChatGPT login.")
-            } else {
-                PrivacyLine("Voice summaries use a separate ChatGPT sign-in.")
-                Chip(words: "Sign in for voice summaries", small: true) { Task { await setup.signInForVoice() } }
-                    .disabled(isBlocked)
-            }
         }
     }
 
@@ -256,7 +159,7 @@ internal struct AIMemoryControls: View {
                 FlowLinesView(flow: flow, cancel: flow.cancellable ? { setup.cancelFlow("ai") } : nil) {
                     Task { await setup.runFlow("ai") }
                 }
-                if !showsLinkControls, setup.canDeferAISetup {
+                if !isAccountsPage, setup.canDeferAISetup {
                     QuietChip(words: "Set up \(setup.aiProviderName) later") { setup.advance() }
                         .padding(.leading, Brand.Spacing.flowIndent)
                 }
@@ -276,7 +179,7 @@ internal struct AIMemoryControls: View {
                 "Typical usage is $5 to $20 a month billed through OpenRouter. Separately, Life sets a $20 spending cap on your key (adjustable on OpenRouter any time) and uses zero data retention providers only."
             )
             HStack(spacing: Brand.Spacing.s) {
-                if showsLinkControls {
+                if isAccountsPage {
                     Chip(words: "Continue with DeepSeek", small: true) {
                         setup.confirmingDeepSeek = false
                         Task { await setup.pick(.openrouter) }
@@ -377,7 +280,6 @@ internal struct AIMemoryControls: View {
         ) {
             guard status == .setUp, let choice = AIPick(rawValue: card.id) else { return }
             advanced = false
-            confirmingLink = false
             if choice == .openrouter {
                 if setup.confirmingDeepSeek { return }
                 if chosenID != "openrouter" {
@@ -393,8 +295,7 @@ internal struct AIMemoryControls: View {
 
     private func busyWords(for action: CodexAction) -> String {
         switch action {
-        case .linking: setup.codexProgress ?? "Linking ChatGPT login…"
-        case .signingIn, .signingInForVoice: "Waiting for ChatGPT sign-in…"
+        case .signingIn: "Waiting for ChatGPT sign-in…"
         case .updating: "Updating Codex…"
         case .removing: "Removing Codex…"
         case .loadingModels: "Loading available models…"

@@ -146,7 +146,7 @@ const TURN_HELPERS = new Set([
 export const mainHelperRefusalOf = (threadId: string, toolName: string) =>
   threadId.startsWith(MAIN_THREAD) &&
   TURN_HELPERS.has(toolName.split(/\.|__/u).at(-1) ?? "")
-    ? "Life's send guard refused this (a helper inside the main session's turn): it would hold the conversation until it ends, and nobody would see it work. Start a worker instead (`change_registered_agent` `start`, with `runtime`, `model` and `options` when he wants a program, model or speed) or pass the ask to one (`forward_owner_ask_to_agent`), then end your reply."
+    ? "Life's send guard refused this: a helper inside this turn holds the conversation until it ends, unseen. Start a worker (`change_registered_agent` `start`; `runtime`, `model`, `options` for a program, model or speed he wants) or pass the ask to one (`forward_owner_ask_to_agent`), then end the turn."
     : undefined;
 
 /** A provider's own ask of its user, by exact name: Claude Code's, Codex's two, and the name Pi's extensions give theirs. */

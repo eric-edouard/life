@@ -57,11 +57,11 @@ export const T3_SETTINGS_LIFE_HOLDS = {
   promptSuggestionsOnThreads: [MAIN_THREAD],
   // No workflow runs (line 1610).
   workflowsEnabled: false,
-  // Life's T3 patch 0006: agents start fresh, with only what Life gives them (the owner's ruling of 23 Dec 2026). On Claude
-  // nothing of his own setup loads: settings, instruction files, skills, plugins, hooks, MCP servers, claude.ai connectors.
-  // On Codex and Pi no hook or plugin of his does; their instruction files, skills and MCP servers still do, until each has
-  // a home of Life's own (`plan/2026-12-23-fresh-agents.md`).
-  personalHooksAndPlugins: false,
+  // Life's T3 patches 0006 and 0009: agents start fresh, with only what Life gives them (the owner's ruling of 23 Dec
+  // 2026). On Claude and Codex nothing of his own setup loads: settings, instruction files, skills, plugins, hooks, MCP
+  // servers, apps and connectors; Codex runs in Life's own home. On Pi no extension of his does; its instruction files,
+  // skills and MCP servers still do, until it has a home of Life's own (`plan/2026-12-23-fresh-agents.md`).
+  personalConfig: false,
   // Life's T3 patch 0006: a `reads` turn's thread runs with Codex's hosted web search off: its open-page fetch would let
   // work a stranger's words started send what it read to any address (Claude's reads turn refuses its WebSearch too).
   hostedWebSearchOffThreads: [READS_THREAD],

@@ -82,10 +82,22 @@ Reverting restores today's behaviour, and Codex threads hand off once more. No s
 - [ ] First PR reviewed and landed, live turns and tokens checked · F3
 - [ ] Codex and Pi in homes of Life's own, reviewed and landed · F4
 
-## Next safe action (23 Dec 2026, paused for quota)
+## Second PR, Codex: decided 23 Dec 2026
 
-- Done: first PR (#5076) written and reviewed clear at d2c24980fd; nothing merged.
-- Next: four small fixes, then land: `start` in `t3-runtime.ts` as an expression; the design skill's real path in
-  `create_web_page_draft`'s text (a delegated child has no instructions); `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` in `t3LaunchOf`; a live
-  check that no claude.ai connector loads. For the second PR: T3's `$name` skill match and its sign-in check read nothing personal.
-- Then: read the hosted real Claude Code proof (it must pass, not skip), write the review block, land, check live turns.
+- One ChatGPT login for all of Life: `MACHINE_DIR/codex` (`memoryCodexHome`), for memory, voice summaries and every Codex agent, on
+  every host. The choice between linked and separate goes, with all it needed: the marker, `linkedCodexHome`, `linkCodexHome`,
+  `hasPriorCodexHome`, `voiceCodexHome`'s own folder, `sign-in codex scope|link|setup`, the second sign-in, `voice sign-in-chatgpt`
+  if nothing else needs it, and the Mac app's controls for it. Old folders and logins on disk are left alone, never copied.
+- `LIFE_CODEX_PRIMARY_HOME` is always given to T3. In patch 0009 it is the shared home of added accounts too (`shadowHomePath` set),
+  so none links to a person's `~/.codex`. An explicit `homePath` or `CODEX_HOME` on an instance still wins; it is then not Life's
+  home, so `personalConfigOff` is false for it and Life refuses it with a clear reason.
+- `personalConfigOff` is worked out from the resolved home. Usage reads resolve the home the same way.
+- Codex launches with `features.apps` and `features.plugins` false, `skills.include_instructions` false, `project_doc_max_bytes` 0.
+- The setting is renamed `personalConfig` in the patch and Life together. With it off, T3's `$name` skill match
+  (`userInvocableSkills`) and Claude's sign-in check read no personal settings either.
+- Pi is a PR of its own, after its sign-in is designed.
+
+## Next safe action (23 Dec 2026)
+
+- #5076 landed. The live checks above are still to run.
+- The Codex PR is built: a fresh session reviews it before it lands. Pi then gets its own.

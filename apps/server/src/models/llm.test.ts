@@ -748,7 +748,7 @@ const isUsingClaudeSdk = (text: string) =>
   text.includes("@anthropic-ai/claude-agent-sdk");
 
 // Life's own model calls are its providers' (`models/providers/`); the agent service's runtimes run inside the embedded T3, never a model CLI of their own;
-// voice-command.ts runs managed Codex's own sign-in (`codex login`, never a model call); voice.ts stopped spawning processes directly in #4193;
+// voice.ts stopped spawning processes directly in #4193;
 // host/setup/provider-sign-in.ts installs Claude Code and runs its own sign-in, never a model call.
 test("only Life's providers and voice start the model CLIs", async () => {
   const code = repoFiles(
@@ -767,7 +767,6 @@ test("only Life's providers and voice start the model CLIs", async () => {
           STARTS_MODEL.some((p) => p.test(texts[i] ?? "")))
     )
   ).toEqual([
-    "apps/server/src/host/commands/voice-command.ts",
     "apps/server/src/host/setup/provider-sign-in.ts",
     "apps/server/src/models/providers/claude.ts",
     "apps/server/src/models/providers/codex/codex-component.ts",

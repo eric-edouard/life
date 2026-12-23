@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { parseEnv } from "node:util";
 
 import { isMeasuredCopy } from "../../core/clock";
-import { checkCodexHome, voiceCodexHome } from "../../core/codex-login";
+import { checkCodexHome, memoryCodexHome } from "../../core/codex-login";
 import { EMBEDDER_URL } from "../../core/embedder";
 import { isThere } from "../../core/files";
 import { digest, sha256Hex, sha256Of } from "../../core/hash";
@@ -675,7 +675,7 @@ export async function voiceRun(child: VoiceChild, at = voicePathsHere()) {
 
 function hasVoiceCodexLogin() {
   try {
-    const home = voiceCodexHome();
+    const home = memoryCodexHome;
     if (isMac) checkCodexHome(home);
     return existsSync(join(home, "auth.json"));
   } catch {

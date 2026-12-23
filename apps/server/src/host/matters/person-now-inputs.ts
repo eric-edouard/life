@@ -19,12 +19,9 @@ import {
   writePersonNow,
 } from "../../memory/pages/person-now-pass";
 import {
-  promptNameNow,
-  SITUATION_PROMPT,
-} from "../../memory/pages/situation-parts";
-import {
   readSituationNow,
   readSituationRefs,
+  situationPromptNow,
   standingPartsOf,
 } from "../../memory/pages/situation-reads";
 import { readCards } from "../../memory/people/details";
@@ -119,7 +116,7 @@ export async function personNowInputNow(
       addOns: addOnInputsNow().on,
       hiddenSources: hiddenSourcesNow(),
       projects: projectIdsOf(ref, people),
-      situationPrompt: promptNameNow(SITUATION_PROMPT),
+      situationPrompt: situationPromptNow(),
     },
     texts: [
       ...(situation.length > 0

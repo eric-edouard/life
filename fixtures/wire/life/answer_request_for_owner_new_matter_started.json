@@ -23,6 +23,7 @@
     "action": "start",
     "agent": "agt_000000000002",
     "ask": "entry_000000000001",
+    "assignment": "asg_000000000003",
     "failed": null,
     "model": "default",
     "nothingRunning": false,

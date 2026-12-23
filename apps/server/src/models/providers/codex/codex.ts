@@ -26,7 +26,7 @@ import {
   resolveManagedCodex,
 } from "./codex-component";
 import type { SignInCodexDeps } from "./codex-sign-in";
-import { codexLoginEnvOf, loginWithCodex } from "./codex-sign-in";
+import { loginWithCodex } from "./codex-sign-in";
 import { duringCodexUse } from "./codex-use";
 import type {
   CodexFailureKind,
@@ -215,18 +215,17 @@ const LOGIN_ERROR_CHARS = 200;
 const LOGIN_STATUS_TIMEOUT_MS = 5000;
 
 /**
- * Codex's `Runtime.block`: why `<program> login status` fails in the home its sessions run on (his, or Life's own for a
- * second Life), none once signed in. A probe that times out (a loaded Mac) is no sign-out: none, and a Codex that really
+ * Codex's `Runtime.block`: why `<program> login status` fails in Life's own home, which its sessions run on; none once
+ * signed in. A probe that times out (a loaded Mac) is no sign-out: none, and a Codex that really
  * hangs fails its launch with its own reason.
  */
 export async function readCodexBlock(
   program: string,
-  isOwn: boolean,
   timeout = LOGIN_STATUS_TIMEOUT_MS,
   codexHome = CODEX_HOME
 ) {
   const r = await exec([program, "login", "status"], {
-    env: codexLoginEnvOf(isOwn, cliEnv(), codexHome),
+    env: { ...cliEnv(), CODEX_HOME: codexHome },
     timeout,
   });
   return r.code === 0 || r.timedOut
@@ -241,7 +240,6 @@ export interface VerifiedCodexDeps {
   loginTimeoutMs?: number;
   readBlock?: (
     program: string,
-    isOwn: boolean,
     codexHome?: string
   ) => Promise<string | undefined>;
   resolveBinary?: () => Promise<CodexResolveResult>;
@@ -341,7 +339,6 @@ const isMissingCodexHomeDir = async (codexHome: string): Promise<boolean> => {
 
 const classifyLoginExit = async (
   r: Awaited<ReturnType<typeof exec>>,
-  isOwn: boolean,
   codexHome: string,
   timeout: number
 ): Promise<CodexLoginProbe> => {
@@ -366,22 +363,21 @@ const classifyLoginExit = async (
     };
   }
   return SIGNED_OUT_RE.test(combined) ||
-    (r.code === 1 && !isOwn && (await isMissingCodexHomeDir(codexHome)))
+    (r.code === 1 && (await isMissingCodexHomeDir(codexHome)))
     ? { detail, kind: "signed_out", ok: false }
     : { detail, kind: "cli_error", ok: false };
 };
 
 const readVerifiedLoginStatus = async (
   program: string,
-  isOwn: boolean,
   codexHome = CODEX_HOME,
   timeout = LOGIN_STATUS_TIMEOUT_MS
 ): Promise<CodexLoginProbe> => {
   const r = await exec([program, "login", "status"], {
-    env: codexLoginEnvOf(isOwn, cliEnv(), codexHome),
+    env: { ...cliEnv(), CODEX_HOME: codexHome },
     timeout,
   });
-  return await classifyLoginExit(r, isOwn, codexHome, timeout);
+  return await classifyLoginExit(r, codexHome, timeout);
 };
 
 const readinessOfLoginProbe = (probe: CodexLoginProbe): CodexReadiness => {
@@ -413,24 +409,21 @@ const readinessOfBlock = (block: string | undefined): CodexReadiness =>
 
 const readBundledCodexReadiness = async (
   binary: string,
-  isOwn: boolean,
   readBlock: (
     program: string,
-    isOwnFlag: boolean,
     codexHome?: string
   ) => Promise<string | undefined>,
   codexHome?: string
 ): Promise<CodexReadiness> => ({
   installed: await Bun.file(binary).exists(),
-  signedIn: (await readBlock(binary, isOwn, codexHome)) === undefined,
+  signedIn: (await readBlock(binary, codexHome)) === undefined,
 });
 
 const defaultReadBlock = (
   program: string,
-  isOwn: boolean,
   codexHome?: string
 ): Promise<string | undefined> =>
-  readCodexBlock(program, isOwn, LOGIN_STATUS_TIMEOUT_MS, codexHome);
+  readCodexBlock(program, LOGIN_STATUS_TIMEOUT_MS, codexHome);
 
 const readinessOfVerificationFailure = (
   report: CodexVerificationReport
@@ -450,18 +443,14 @@ const readinessOfVerificationFailure = (
 
 const readLocalLoginReadiness = async (
   stagedPath: string,
-  deps: VerifiedCodexDeps & { isOwn?: boolean }
+  deps: VerifiedCodexDeps
 ): Promise<CodexReadiness> => {
-  const isOwn = deps.isOwn ?? false;
   if (deps.readBlock !== undefined) {
-    return readinessOfBlock(
-      await deps.readBlock(stagedPath, isOwn, deps.codexHome)
-    );
+    return readinessOfBlock(await deps.readBlock(stagedPath, deps.codexHome));
   }
   return readinessOfLoginProbe(
     await readVerifiedLoginStatus(
       stagedPath,
-      isOwn,
       deps.codexHome,
       deps.loginTimeoutMs
     )
@@ -474,12 +463,11 @@ const readLocalLoginReadiness = async (
  * is given (bundled mode), preserves existing installed + login status checks without running local discovery.
  */
 const readCodexReadiness = async (
-  deps: VerifiedCodexDeps & { isOwn?: boolean; model?: string } = {}
+  deps: VerifiedCodexDeps & { model?: string } = {}
 ): Promise<CodexReadiness> => {
   if (deps.binary !== undefined) {
     return await readBundledCodexReadiness(
       deps.binary,
-      deps.isOwn ?? false,
       deps.readBlock ?? defaultReadBlock,
       deps.codexHome
     );
@@ -619,7 +607,7 @@ export const selectManagedCodexModel = async (model: string): Promise<void> =>
   await chooseCodexModel(model, listManagedCodexModels);
 const requireModelLogin = async (binary: StagedCodexBinary): Promise<void> => {
   const status = await exec([binary.stagedPath, "login", "status"], {
-    env: codexLoginEnvOf(false),
+    env: { ...cliEnv(), CODEX_HOME },
     timeout: LOGIN_STATUS_TIMEOUT_MS,
   });
   if (status.code !== 0) {
@@ -634,7 +622,7 @@ const readModelList = async (
     [binary.stagedPath, "app-server"],
     serverRead("model/list", cursor),
     (l) => JSON.parse(l).id === 2,
-    { env: codexLoginEnvOf(false), timeout: 15_000 }
+    { env: { ...cliEnv(), CODEX_HOME }, timeout: 15_000 }
   );
   if (line === undefined) {
     throw new Error("Could not refresh Codex models. Retry when online.");

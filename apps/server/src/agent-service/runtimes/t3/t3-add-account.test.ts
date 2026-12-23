@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -60,8 +61,8 @@ test.skipIf(!(BUILT !== undefined && CODEX !== null))(
   "Add another account: T3 makes a second Codex instance with its own sign-in; both are listed and selectable",
   async () => {
     const base = join(dir, "t3");
-    // T3's own home (its launch's HOME, never his): Codex's default home there holds the first account.
-    const codexHome = join(base, "home", ".codex");
+    // Life's own Codex home, outside T3's HOME: it holds the first account, and every added one shares it.
+    const codexHome = join(base, "life-codex");
     mkdirSync(codexHome, { recursive: true });
     writeFileSync(
       join(codexHome, "config.toml"),
@@ -75,7 +76,7 @@ test.skipIf(!(BUILT !== undefined && CODEX !== null))(
       userSettings,
       JSON.stringify({
         providerInstances: {
-          // As T3's default instance on his Mac: Codex on T3's PATH, in its default home.
+          // As T3's default instance: Codex on T3's PATH, naming no home of its own.
           codex: { driver: "codex", enabled: true },
         },
       })
@@ -91,6 +92,7 @@ test.skipIf(!(BUILT !== undefined && CODEX !== null))(
           base,
           env: {
             BUN_BE_BUN: "1",
+            LIFE_CODEX_PRIMARY_HOME: codexHome,
             PATH: [join(CODEX ?? "", ".."), "/usr/bin", "/bin"].join(delimiter),
           },
           files: embeddedT3FilesOf(BUILT ?? ""),
@@ -159,7 +161,9 @@ test.skipIf(!(BUILT !== undefined && CODEX !== null))(
       ).providerInstances[id];
       const accountHome = stored?.config?.shadowHomePath ?? "";
       expect(accountHome.startsWith(base)).toBe(true);
-      expect(existsSync(join(accountHome, "config.toml"))).toBe(true);
+      expect(realpathSync(join(accountHome, "config.toml"))).toBe(
+        realpathSync(join(codexHome, "config.toml"))
+      );
       expect(existsSync(join(accountHome, "auth.json"))).toBe(false);
       // He signs it in (here a made-up key in its own home); the first account's sign-in is untouched.
       writeFileSync(

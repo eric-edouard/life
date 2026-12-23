@@ -22,6 +22,8 @@ struct ThreadView: View {
     @State private var scrollOffset = ScrollOffset()
     @State private var sentBubbleID: UUID?
     @State private var viewportHeight: CGFloat = 0
+    /// The thread's height with what lies under its bars, which the composer's size never changes.
+    @State private var fullHeight: CGFloat = 0
     /// The oldest turn drawn. The thread opens on its newest turns and draws earlier ones as he scrolls up, all of them for
     /// real: a `LazyVStack` guesses the height of rows it never drew, and one long answer after a launch moved that
     /// guessed bottom past every drawn row, so the chat was empty until he scrolled.
@@ -387,8 +389,7 @@ struct ThreadView: View {
         let hiddenIDs = hiddenUnverifiedRefusalIDs
         let timeline = thread.timeline(calendar: calendar, hiding: hiddenIDs)
         let latestVisibleEntryID = thread.entries.last { !hiddenIDs.contains($0.id) }?.id
-        let pinnedLastID = scrollState.pinnedTurnID(
-            lastTurnID: timeline.lines.last?.turnID, jump: thread.scroll.jump?.target)
+        let pinnedLastID = scrollState.pinnedTurnID(in: timeline, jump: thread.scroll.jump?.target)
         let lines = timeline.lines
         let first = lines.firstIndex { $0.turnID == firstDrawnTurn } ?? max(0, lines.count - Self.drawnTurns)
         return ScrollView {
@@ -460,6 +461,11 @@ struct ThreadView: View {
         // changes (keyboard open, composer expansion). `.pinned` and `.reading` keep top anchoring so streaming,
         // rich visual rendering, or keyboard focus while scrolled up never jumps.
         .defaultScrollAnchor(scrollState.anchorsBottomOnSizeChanges ? .bottom : .top, for: .sizeChanges)
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.height + $0.safeAreaInsets.top + $0.safeAreaInsets.bottom
+        } action: {
+            fullHeight = $0
+        }
         .onScrollGeometryChange(for: ScrollMetrics.self) { geometry in
             scrollOffset.top = geometry.contentOffset.y + geometry.contentInsets.top
             // `containerSize` is already inset by `contentInsets` (safe area + top/bottom bars).
@@ -469,8 +475,12 @@ struct ThreadView: View {
             let atBottom = distanceFromBottom <= Metrics.tapTarget
             let above = visibleHeight > 0 ? Int(scrollOffset.top / visibleHeight) : 0
             let scrolledFarUp = visibleHeight > 0 && distanceFromBottom > visibleHeight
+            // As the composer grows, `containerSize` shrinks a pass before `contentInsets` make room. Until they do, the
+            // pinned turn keeps its height, or the scroll view is too short for a moment and lets it drop.
+            let insetHeight = fullHeight - geometry.contentInsets.top - geometry.contentInsets.bottom
             return ScrollMetrics(
-                isAtBottom: atBottom, screensAbove: above, viewportHeight: visibleHeight, isScrolledFarUp: scrolledFarUp
+                isAtBottom: atBottom, screensAbove: above, viewportHeight: max(visibleHeight, insetHeight),
+                isScrolledFarUp: scrolledFarUp
             )
         } action: { _, metrics in
             screensAbove = metrics.screensAbove

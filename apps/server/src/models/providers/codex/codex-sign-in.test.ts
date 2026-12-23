@@ -26,81 +26,54 @@ const fakeResolve = (): Promise<CodexResolveResult> =>
     rejections: [],
   });
 
-test("D4: loginWithCodex reuses signed-in personal & private homes and fires onReused without running login", async () => {
+const signedIn = {
+  code: 0,
+  stdout: "Logged in using ChatGPT\n",
+  timedOut: false,
+};
+const signedOut = { code: 1, stderr: "Not logged in", timedOut: false };
+
+test("sign-in reuses Life's signed-in Codex home without opening a login", async () => {
   const dir = mkdtempSync(join(tmpdir(), "life-codex-reuse-"));
-  const codexHome = join(dir, "codex");
   const ran: string[][] = [];
   let reused = 0;
-  let secondSignIns = 0;
   try {
     const code = await loginWithCodex({
-      codexHome,
-      isOwn: true,
+      codexHome: join(dir, "codex"),
       onReused: () => {
         reused += 1;
-      },
-      onSecondSignIn: () => {
-        secondSignIns += 1;
       },
       resolveBinary: fakeResolve,
       runExec: (cmd) => {
         ran.push(cmd);
-        return Promise.resolve({
-          code: 0,
-          stdout: "Logged in using ChatGPT\n",
-          timedOut: false,
-        });
+        return Promise.resolve(signedIn);
       },
     });
     expect(code).toBe(0);
     expect(reused).toBe(1);
-    expect(secondSignIns).toBe(0);
-    expect(ran).toEqual([
-      ["/stub/codex", "login", "status"],
-      ["/stub/codex", "login", "status"],
-    ]);
+    expect(ran).toEqual([["/stub/codex", "login", "status"]]);
   } finally {
     rmSync(dir, { force: true, recursive: true });
   }
 });
 
-test("D4: loginWithCodex explains distinct auth context via onSecondSignIn before private memory login", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "life-codex-second-"));
+test("a signed-out home gets one login, in that home alone", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-codex-login-"));
   const codexHome = join(dir, "codex");
-  const events: string[] = [];
-  let statusCalls = 0;
+  const ran: (string | undefined)[][] = [];
   try {
     const code = await loginWithCodex({
       codexHome,
-      isOwn: true,
-      onReused: () => {
-        events.push("reused");
-      },
-      onSecondSignIn: () => {
-        events.push("second-sign-in");
-      },
       resolveBinary: fakeResolve,
       runExec: (cmd, opts) => {
-        const isPrivate = opts?.env?.CODEX_HOME === codexHome;
-        if (cmd[2] === "status") {
-          statusCalls += 1;
-          events.push(isPrivate ? "status-private" : "status-personal");
-          // Personal home is already signed in; private memory home needs its own login.
-          return Promise.resolve({
-            code: statusCalls === 1 ? 0 : 1,
-            timedOut: false,
-          });
-        }
-        events.push(isPrivate ? "login-private" : "login-personal");
-        return Promise.resolve({ code: 0, timedOut: false });
+        ran.push([cmd.slice(1).join(" "), opts?.env?.CODEX_HOME]);
+        return Promise.resolve(cmd[2] === "status" ? signedOut : signedIn);
       },
     });
     expect(code).toBe(0);
-    expect(events).toEqual([
-      "status-personal",
-      "status-private",
-      "second-sign-in",
-      "login-private",
+    expect(ran).toEqual([
+      ["login status", codexHome],
+      ["login", codexHome],
     ]);
   } finally {
     rmSync(dir, { force: true, recursive: true });

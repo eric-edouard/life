@@ -52,8 +52,8 @@
     },
     {
       "file": "0006-personal-config-off.patch",
-      "purpose": "The host-held setting personalHooksAndPlugins: false keeps the user's own hooks and plugins out of every driver, and on Claude the user's whole setup (settingSources [] and strictMcpConfig: no settings file, instruction file, skill, plugin, MCP server or claude.ai connector; T3 reads no settings file either), while Codex and Pi still load instruction files, skills and MCP servers: Codex each listed hook's hooks.state.<key>.enabled=false and plugins.<id>.enabled=false, Pi --no-extensions with its own built-ins and T3's extension loaded by name, in its sessions and its probes; T3's tool hooks still run, and each driver reports hostHooks.personalConfigOff. The host-held setting hostedWebSearchOffThreads (thread-id prefixes) sets Codex's web_search to disabled on those threads alone, and T3 echoes it in its settings. Remove when upstream T3 can keep a user's own hooks and plugins out of a session and turn Codex's hosted web search off per thread.",
-      "sha256": "9d8b0a7f115ad5a4486ca2137f79809077568604735c3f180834b572ad4705dc"
+      "purpose": "The host-held setting personalConfig: false keeps the person's own provider setup out of every driver. On Claude the whole setup (settingSources [] and strictMcpConfig: no settings file, instruction file, skill, plugin, MCP server or claude.ai connector; T3 reads no settings file either, its skill match and sign-in probes included). On Codex the app server starts with features.apps, features.plugins and skills.include_instructions false and project_doc_max_bytes 0, and each listed hook, plugin and skill (by path, so a $name in a message loads none) is switched off; what its CODEX_HOME holds is patch 0009's to choose. Pi runs --no-extensions with its own built-ins and T3's extension loaded by name. T3's tool hooks still run. The host-held setting hostedWebSearchOffThreads (thread-id prefixes) sets Codex's web_search to disabled on those threads alone, and T3 echoes it in its settings. Remove when upstream T3 can keep a person's own setup out of a session and turn Codex's hosted web search off per thread.",
+      "sha256": "d11dad6028e81c9c02632592999b56cfd1fa53b9e54d880a39a33e4ed0f88fbd"
     },
     {
       "file": "0007-add-provider-account.patch",
@@ -67,13 +67,13 @@
     },
     {
       "file": "0009-codex-primary-home.patch",
-      "purpose": "When the embedded T3 server environment sets LIFE_CODEX_PRIMARY_HOME to an absolute path, the primary default non-managed Codex instance (with no explicit homePath, shadowHomePath or CODEX_HOME override) uses it as its effective direct home across status, sign-in, sign-out and turn launches, without setting server-wide CODEX_HOME or changing explicit overrides, added accounts' native home sharing, or provider.addAccount; a non-absolute value fails closed. Remove when upstream T3 supports a host-scoped primary Codex home.",
-      "sha256": "5011b207fea5aa9046c165da8857f779a7acd16cf6d6e24209f8986910a2206a"
+      "purpose": "When the embedded T3 server environment sets LIFE_CODEX_PRIMARY_HOME to an absolute path, every non-managed Codex instance with no explicit homePath or CODEX_HOME runs on it, an added account's overlay (shadowHomePath) sharing it, across status, sign-in, sign-out, turn launches and usage reads; links an overlay kept to another home are removed. Only such an instance reports hostHooks.personalConfigOff; a non-absolute value fails closed. Remove when upstream T3 supports a host-scoped Codex home.",
+      "sha256": "f19a0d8c9879fd8b464627a0a3d6523b57a4d3a7b65483f07735da03d32e5e9a"
     },
     {
       "file": "0010-prompt-suggestions-allowlist.patch",
       "purpose": "The host-held setting promptSuggestionsOnThreads (thread-id prefixes, null for upstream default) scopes T3 prompt suggestions to matching threads only across single-thread adapters and Codex's shared session, so Life's main-session threads predict follow-ups while worker and read-only threads never fire post-turn sampling calls. Remove when upstream T3 supports per-thread prompt suggestion gating.",
-      "sha256": "3613f3e52290c3750fdb7b70dd20b003374861a25517eb3e0f82ab20253ab6d4"
+      "sha256": "557ba2c2bbbd8c8f3fa542dfa38bc80dbca052360d21e0c6ddc11b4a7ac3fe27"
     },
     {
       "file": "0011-background-compaction-codex-only.patch",
