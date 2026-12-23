@@ -1,13 +1,15 @@
-import { expect, spyOn, test } from "bun:test";
+import { expect, setSystemTime, spyOn, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { z } from "zod";
 
 import { writeJson } from "../../core/files";
+import { readSettings, setSettings } from "../../core/settings";
 import * as party from "../../memory/identity/party";
 import * as requestsForOwner from "../../memory/needs-owner/owner-request-model";
 import { PERSON_NOW_DIR } from "../../memory/pages/person-now-pass";
+import { PERSON_PORTRAIT_DIR } from "../../memory/pages/person-portrait-pass";
 import { promptNameNow } from "../../memory/pages/situation-parts";
 import * as details from "../../memory/people/details";
 import { readPeople } from "../../memory/people/read-people";
@@ -20,11 +22,13 @@ import {
 } from "../../memory/store/memory-paths";
 import * as sources from "../../memory/units/sources";
 import * as models from "../../models/llm";
+import { HISTORIES } from "../../personal/histories";
 import { madeUpInbox } from "../../test-data/connector/mcp-phone-reads-fixture";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { madeBy, unit } from "../../test-data/record-fixtures";
 import { writePersonNowPages } from "../matters/person-now-inputs";
+import { writePersonPortraits } from "../matters/person-portrait-inputs";
 
 // The phone's people reads, as real answers (`wire-fixture.ts`), over test-data's Test Ana and Test Bakery.
 
@@ -112,6 +116,57 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
   };
   const written = spyOn(models, "askOnce").mockResolvedValue(top);
   await writePersonNowPages({ mayAsk: () => Promise.resolve(true), only: ANA });
+  // Her portrait, drawn from one month told of her, at an instant of its own: the kept read says since when it shows.
+  const before = readSettings();
+  setSettings({
+    engine: "claude",
+    personal: { histories: { from: "2019-01" } },
+    portraitEngine: null,
+  });
+  writeJson(join(HISTORIES, "test-ana.json"), {
+    months: [
+      {
+        built: "2026-11-01T03:00:00.000Z",
+        inputs: "0123456789abcdef",
+        madeBy,
+        month: "2026-10",
+        parts: [
+          {
+            quotes: [
+              {
+                at: "2026-10-14T10:00:00.000Z",
+                text: "the ribbon stays up until it rots",
+                writer: "them",
+              },
+            ],
+            summary: "Your jam won the ribbon at the fair.",
+          },
+        ],
+      },
+    ],
+    schemaVersion: 1,
+    story: null,
+  });
+  const drawn = {
+    about: {
+      lines: [{ text: "Hers is above the oven.", title: "Hangs every ribbon" }],
+      quote: { text: "The ribbon stays up until it rots" },
+      title: "Keeps what you win",
+    },
+    picture: {
+      caption: "Hung above the oven",
+      html: "<svg><text>Jam</text></svg>",
+      title: "Your ribbon",
+    },
+    years: [{ from: 2026, text: "The fair, and the ribbon.", to: 2026 }],
+  };
+  written.mockResolvedValue(drawn);
+  setSystemTime(new Date("2026-11-17T04:00:00.000Z"));
+  await writePersonPortraits({
+    mayAsk: () => Promise.resolve(true),
+    only: ANA,
+  });
+  setSystemTime();
   written.mockRestore();
   const said = (minute: number, fromMe: boolean, text: string) => ({
     at: `2026-11-17T09:1${minute}:00.000Z`,
@@ -222,10 +277,11 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
       "read_people_and_organizations_now",
       await read("fetch", { id: `${ANA}/now` })
     );
-    // His phone's app alone gets the top of the page, the counts and a home's city; everyone else the same read without them.
+    // His phone's app alone gets the top of the page, the portrait, the counts and a home's city; everyone else the same
+    // read without them.
     const nowOf = async (id: string, claims?: object) =>
       z.looseObject({}).parse(JSON.parse(await read("fetch", { id }, claims)));
-    const { exchangeCounts, personNow, ...phone } = await nowOf(
+    const { exchangeCounts, personNow, portrait, ...phone } = await nowOf(
       `life:${ANA}/now`
     );
     const homes = [HOME, SECOND_HOME].map((line) => ({
@@ -236,6 +292,18 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
     expect(phone.details).toEqual([{ ...homes[0], city: "Nantes" }, homes[1]]);
     const text = { ...phone, details: homes };
     expect(personNow).toEqual(top);
+    expect(portrait).toEqual({
+      ...drawn,
+      about: {
+        ...drawn.about,
+        quote: {
+          at: "2026-10-14",
+          by: "Test Ana",
+          text: "the ribbon stays up until it rots",
+        },
+      },
+      shownSince: "2026-11-17T04:00:00.000Z",
+    });
     expect(exchangeCounts).toEqual({
       daysByYear: [
         { days: 1, year: 2019 },
@@ -246,6 +314,7 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
     expect(await nowOf(`${ANA}/now`, {})).toEqual(text);
     const agents = await nowOf(`${ANA}/now`, { agent: "coder", phone: true });
     expect(agents).not.toHaveProperty("personNow");
+    expect(agents).not.toHaveProperty("portrait");
     expect(agents).not.toHaveProperty("exchangeCounts");
     expect(agents.situation).toEqual(phone.situation);
     expect(agents.details).toEqual(homes);
@@ -265,6 +334,13 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
     rmSync(UNITS, { force: true, recursive: true });
     rmSync(EXCHANGE_COUNTS, { force: true });
     rmSync(PERSON_NOW_DIR, { force: true, recursive: true });
+    rmSync(PERSON_PORTRAIT_DIR, { force: true, recursive: true });
+    rmSync(HISTORIES, { force: true, recursive: true });
+    setSettings({
+      engine: before.engine ?? null,
+      personal: before.personal ?? null,
+      portraitEngine: before.portraitEngine ?? null,
+    });
     rmSync(situationPath(ANA), { force: true });
   }
 });

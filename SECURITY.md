@@ -214,7 +214,10 @@ T3's `toolHooks` (`guardToolHooksOf`) before and after every call whatever its s
 Code and a Codex subagent's own call was refused, `t3-tool-hooks.test.ts`); a refusal, or any failure of the hook,
 refuses the call and T3 shows the reason to the model. It also refuses a provider's own question tool at once
 (`PROVIDER_ASKS`: Claude Code's AskUserQuestion, Codex's request_user_input), which would hold the turn where nobody
-sees it: a question goes in the main session's answer or on a card. A provider's hosted tools run at the provider, out of the
+sees it: a question goes in the main session's answer or on a card. It refuses a provider's own publishing the same way
+(`PROVIDER_PUBLISHES`: Claude Code's cloud agents, projects, plugins and app notices). Claude's own pages on claude.ai
+(`PROVIDER_PAGES`) run on the main session's own thread alone, for when the owner's own words ask for that provider's
+(the owner's rulings of 23 Dec 2026); that they did is the session's judgment. Everything else to share is Life's own web page. A provider's hosted tools run at the provider, out of the
 hooks' reach: Codex's web search runs at OpenAI (already a recipient, "What leaves the Mac"), outside the send guard, on
 a full turn (the owner's decision of 19 Dec 2026 after the limits inventory, "All as recommended", web search on), never
 on a `reads` turn (Life holds `hostedWebSearchOffThreads: ["life-reads-"]`, which T3 patch 0006 applies per thread); Claude Code's WebSearch stays on (its call passes the
@@ -415,6 +418,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
 - An agent's prompt, conversation, attachments and tool results go to the model provider its T3 instance is signed in
   to (OpenAI through Codex, Anthropic through Claude Code, his own Pi's provider), as his own sessions' do
   (`agent-service/runtimes/t3/t3-runtime.ts`). Off by disabling agents.
+- A page the owner asks the main session to put on Claude's own claude.ai, by name (`PROVIDER_PAGES` in
+  `agent-service/runtimes/send-guard.ts`): its content goes to Anthropic, on the owner's Claude account. Off by not asking
+  for one, or by deleting the page there.
 - In development only, the matters replay's outside agents (`scripts/evals/replay-outside.ts`: Hermes Agent and Rakazo) on a
   replayed copy of his Life on this Mac: what they read through the copy's connector reaches OpenRouter
   (`openrouter.ai`) only on Life's pi route (`piRouteOf`: its model and hosts, `zdr`, no fallback), set on every request
@@ -441,7 +447,14 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   the local setup page. Not choosing Claude sends nothing.
   For its quota reserve, Life asks Claude Code's `/usage` command: the program reads subscription usage from
   Anthropic with its own login, with no model call or memory text. Life never reads its sign-in token or keeps the
-  command's session analytics. Choosing another engine stops these usage reads.
+  command's session analytics. Choosing another engine stops these usage reads, unless portraits run on
+  Claude.
+- The portraits on people's pages (`host/matters/person-portrait-inputs.ts`) are drawn by Claude alone, on his main
+  engine when that is Claude, or when he picked Claude for them (Settings → AI usage → More → Portrait AI,
+  `portraitEngine`). For each person drawn, Anthropic (`api.anthropic.com`) then gets, through his Claude plan and
+  Claude Code: their name, the monthly summaries with short quotes from both sides, their story and description, the days
+  counted per year, and his standing instructions that are words alone or ask for care. With another main engine and no
+  pick, nothing is sent for them. Off: Portrait AI back to Same as Memory AI with another Memory AI, or Histories off.
 - Optional developer reporting to PostHog EU (`eu.i.posthog.com`, `core/developer-reporting.ts`). Settings → Privacy → More → Usage and diagnostics
   has two separate switches, both on by default (the owner's decision of 19 Dec 2026; the iPhone's onboarding shows
   them once, with a switch, on its last step). Share error reports sends the category of a crash, hang, CPU or

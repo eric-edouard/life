@@ -17,6 +17,7 @@ import {
   reopenedAtOf,
 } from "../corrections/status-folds";
 import { episodesWhere, readBy } from "../episodes/read-episodes";
+import { letWaitingRequestsRun } from "../event-loop";
 import { OWNER } from "../identity/read-truth";
 import {
   readEpisodesForUnits,
@@ -108,10 +109,10 @@ export async function readMatterRecords(
   people: People & { peopleStamp?: string }
 ) {
   const load = async () => {
-    const [episodes, now] = await Promise.all([
-      episodesWhere(() => true),
-      observationsNow(people),
-    ]);
+    const episodes = await episodesWhere(() => true);
+    await letWaitingRequestsRun();
+    const now = await observationsNow(people);
+    await letWaitingRequestsRun();
     return recordsOf(people, episodes, now, readLedger());
   };
   const peopleStamp = people.peopleStamp ?? peopleStampOf(people);

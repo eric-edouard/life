@@ -67,6 +67,65 @@ struct PersonNowTests {
         #expect(ana.situation.map(\.markdown) == ["She bakes."])
     }
 
+    private static let picture = #""picture":{"title":"Where you sold jam","caption":"Higher is later","html":"<div>2024</div>"}"#
+    private static let about =
+        #""about":{"title":"Turns up with the pan","lines":[{"title":"Lends her van","text":"Without being asked."}],"quote":{"text":"rich in eel, poor in sleep","by":"Test Ana","at":"2024-06-08"}}"#
+    private static let years =
+        #""years":[{"from":2026,"to":2026,"text":"The stall."},{"from":2019,"to":2021,"text":"Small fairs."}]"#
+
+    private func portrait(_ parts: String..., since: String = "2026-12-01T03:00:00.000Z") throws -> PersonNow {
+        let shown = (parts + [#""shownSince":"\#(since)""#]).joined(separator: ",")
+        return try now(
+            #","portrait":{\#(shown)},"exchangeCounts":{"firstAt":"2019-04-02T08:00:00.000Z","daysByYear":[{"year":2019,"days":12},{"year":2021,"days":3},{"year":2026,"days":1}]}"#
+        )
+    }
+
+    @Test func aPortraitIsReadWithTheDaysOfItsYears() throws {
+        let ana = try portrait(Self.picture, Self.about, Self.years)
+        let read = try #require(ana.portrait)
+        #expect(read.picture?.title == "Where you sold jam" && read.picture?.visual?.html == "<div>2024</div>")
+        #expect(read.about?.lines.map(\.title) == ["Lends her van"])
+        #expect(read.about?.quote?.source(locale: english) == "Test Ana, 8 Jun 2024")
+        #expect(read.years.map(\.label) == ["2026", "2019–2021"])
+        #expect(read.years.map { ana.daysInTouch(in: $0) } == ["1 day", "15 days"])
+        let uncounted = try now(#","portrait":{\#(Self.years),"shownSince":"a"}"#)
+        #expect(uncounted.portrait?.years.first.flatMap { uncounted.daysInTouch(in: $0) } == nil)
+    }
+
+    @Test func aPartThatIsAbsentOrMalformedLosesNoOther() throws {
+        let noPicture = try #require(
+            try portrait(
+                #""picture":null"#, #""about":{"title":"T","lines":[],"quote":null}"#, Self.years
+            ).portrait)
+        #expect(noPicture.picture == nil && noPicture.about?.quote == nil && noPicture.years.count == 2)
+        let broken = try #require(try portrait(Self.picture, #""about":7"#, #""years":"many""#).portrait)
+        #expect(broken.picture != nil && broken.about == nil && broken.years.isEmpty)
+        for extra in ["", #","portrait":null"#, #","portrait":{"years":[]}"#, #","portrait":"soon""#] {
+            let ana = try now(extra)
+            #expect(ana.portrait == nil && ana.situation.map(\.markdown) == ["She bakes."])
+        }
+    }
+
+    @Test func anOpenPageKeepsItsPortraitUntilItIsHidden() throws {
+        let first = try portrait(Self.years).portrait
+        let redrawn = try portrait(Self.about).portrait
+        let afterHiding = try portrait(Self.about, since: "2026-12-02T03:00:00.000Z").portrait
+        var page = PortraitOpening()
+        #expect(page.showing(first) == first)
+        page.take(first)
+        // A newer one waits for the next opening.
+        page.take(redrawn)
+        #expect(page.showing(redrawn) == first)
+        // Hidden, it goes at once and nothing takes its place while he reads.
+        #expect(page.showing(nil) == nil && page.showing(afterHiding) == nil)
+        page.take(nil)
+        #expect(page.showing(first) == nil)
+        // Opened with none: one drawn meanwhile waits too.
+        var empty = PortraitOpening()
+        empty.take(nil)
+        #expect(empty.showing(first) == nil)
+    }
+
     @Test func theFactsLineSaysWhatIsKnownAndTheDetailsDontRepeatIt() throws {
         let ana = try now(
             #","details":[{"from":"truth","kind":"birthday","text":"1992-03-14","next":{"age":35,"day":"2027-03-14","left":81}},{"from":"contacts","kind":"home","text":"7 rue Basse, France"},{"from":"contacts","kind":"home","text":"12 rue Neuve, 44000 Nantes, France (Home)","city":"Nantes"},{"from":"contacts","kind":"work","text":"Baker"}],"exchangeCounts":{"firstAt":"2019-04-02T08:00:00.000Z","daysByYear":[]}"#

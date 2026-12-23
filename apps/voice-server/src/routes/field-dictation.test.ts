@@ -20,6 +20,7 @@ import {
   pendantOgg,
   speechServices,
   spokenTurn,
+  spokenPhrase,
   spokenWord,
   testDb,
 } from "../test-support/testing";
@@ -41,6 +42,7 @@ beforeEach(() => {
   mai.calls.length = 0;
   speech.priorities.length = 0;
   speech.blocks = 0;
+  speech.phrases = null;
 });
 
 const LONG = 60_000;
@@ -436,6 +438,61 @@ describe("mac-only-field-dictation", () => {
     expect(speech.dictates).toBe(before.dictates + 1);
     expect(mai.calls).toHaveLength(0);
   });
+
+  // Regression case composer-short-phrase-sent-to-the-cloud (23 Dec 2026): a short French phrase labeled Occitan sent the final to MAI.
+  it("composer-short-phrase-sent-to-the-cloud: a doubtful phrase with words stays local, its scores on the event", async () => {
+    speech.heard = {
+      durationSeconds: duration,
+      models: {},
+      turns: [],
+      words: [spokenWord(0, "Bonjour"), spokenWord(1, "Salut")],
+    };
+    speech.phrases = [
+      spokenPhrase("oc", { ca: 0.2, fr: 0.05, oc: 0.6 }),
+      spokenPhrase("fr"),
+    ];
+    const before = speech.blocks;
+    expect(await (await compose()).json()).toStrictEqual({
+      text: "Bonjour Salut",
+    });
+    expect(speech.blocks).toBe(before + 1);
+    expect(mai.calls).toHaveLength(0);
+    expect(heardEvents().at(-1)).toMatchObject({
+      phrases: "oc 0.60 local 0.05, fr 0.98 local 0.98",
+      route: "local",
+    });
+  });
+
+  it.each([
+    [
+      "sure of another language",
+      spokenPhrase("th", { en: 0.04, th: 0.9 }),
+      "th 0.90 local 0.04",
+    ],
+    [
+      "doubtful, no words",
+      spokenPhrase("th", { en: 0.3, th: 0.5 }, false),
+      "th 0.50 local 0.30 no words",
+    ],
+  ])(
+    "a phrase %s still goes to MAI, its scores on the event",
+    async (_, phrase, event) => {
+      speech.heard = MIXED_HEARD;
+      speech.phrases = [spokenPhrase("en"), phrase];
+      mai.respond = maiThai;
+      const final = await dictate(
+        createApp(hybridServices()),
+        pendantOgg(60),
+        "/dictation/composer"
+      );
+      expect(await final.json()).toStrictEqual({ text: "Hello สวัสดี Salut" });
+      expect(sends()).toHaveLength(1);
+      expect(heardEvents().at(-1)).toMatchObject({
+        phrases: `en 0.98 local 0.98, ${event}`,
+        route: "turns",
+      });
+    }
+  );
 
   it("the field route, where iPhone dictation falls back, never takes the composer's path", async () => {
     speech.heard = MIXED_HEARD;

@@ -316,7 +316,7 @@ public struct PersonNow: Decodable, Sendable, Equatable {
     }
 
     /// An extra beside the text: one this app can't read is none, and never loses the page.
-    private struct Extra<Value: Decodable>: Decodable {
+    struct Extra<Value: Decodable>: Decodable {
         let value: Value?
         init(from decoder: any Decoder) {
             do { value = try Value(from: decoder) } catch { value = nil }
@@ -345,9 +345,11 @@ public struct PersonNow: Decodable, Sendable, Equatable {
     public let top: Top?
     /// nil: nothing was counted (or this app can't read it), never zeros.
     public let exchangeCounts: ExchangeCounts?
+    /// Under what the page starts with, for his phone alone; nil: none, or Life hides it.
+    public let portrait: Portrait?
 
     private enum Key: String, CodingKey {
-        case exchangeCounts
+        case exchangeCounts, portrait
         case reach, details, knows, open, situation, requestsForOwner, more, moreReach, domains, pictures
         case members = "people"
         case top = "personNow"
@@ -365,6 +367,7 @@ public struct PersonNow: Decodable, Sendable, Equatable {
         (members, domains, pictures) = (try list(.members), try list(.domains), try list(.pictures))
         top = try container.decodeIfPresent(Extra<Top>.self, forKey: .top)?.value
         exchangeCounts = try container.decodeIfPresent(Extra<ExchangeCounts>.self, forKey: .exchangeCounts)?.value
+        portrait = try container.decodeIfPresent(Extra<Portrait>.self, forKey: .portrait)?.value
     }
 
     /// The facts line under who they are, what of it Life knows. Of a home, its city alone, never the address: someone beside

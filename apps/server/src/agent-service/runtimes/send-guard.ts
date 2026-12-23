@@ -153,6 +153,42 @@ export const providerAskRefusalOf = (threadId: string, toolName: string) => {
   }`;
 };
 
+/** Claude Code's own pages and docs on claude.ai: a tool or a server, by every name its own pattern gives them. */
+const PROVIDER_PAGES =
+  /^(?:mcp__(?:claude_ai_)?(?:claude-artifacts|Claude_Pages|Claude_Docs)(?:-[0-9a-f]{8})*__\w+|Artifact\w*)$/;
+/**
+ * A provider's other tools that put content on its servers or show it in its apps, by the names Claude Code gives them:
+ * a design, a cloud agent, a claude.ai project, a plugin, a file or notice in the provider's own app.
+ */
+const PROVIDER_PUBLISHES =
+  /^(?:DesignSync|PublishPlugin|PushNotification|RemoteTrigger|SavePlugin|SendToProject\w*|SendUserFile|ShareOnboardingGuide)$/;
+/** Claude Code's helper tool, by its two names: `isolation: "remote"` runs the helper on the provider's machine. */
+const CLAUDE_HELPER = new Set(["Agent", "Task"]);
+
+/**
+ * Why a provider's own way to publish, show or run something outside this computer is refused (the owner's ruling of
+ * 23 Dec 2026, after an agent put a picture on a claude.ai page). Its pages alone run on the main session's own thread,
+ * where the owner's words arrive: the owner may ask for that provider's, and the session judges it (`LIFE_WEB_PAGES`).
+ * It says what to do instead. Undefined for any other call. Pure.
+ */
+export const providerPublishRefusalOf = (c: {
+  input: unknown;
+  isSubagent: boolean;
+  threadId: string;
+  toolName: string;
+}) => {
+  if (PROVIDER_PAGES.test(c.toolName)) {
+    return c.threadId.startsWith(MAIN_THREAD) && !c.isSubagent
+      ? undefined
+      : "Life's send guard refused this (a provider's own page): a link to share is Life's own web page (`create_web_page_draft`). When the owner asked for this provider's own, say so in the result: the main session alone makes it.";
+  }
+  return PROVIDER_PUBLISHES.test(c.toolName) ||
+    (CLAUDE_HELPER.has(c.toolName) &&
+      fieldOf(c.input, "isolation") === "remote")
+    ? "Life's send guard refused this (outside this computer): work runs here. Show things in the answer or result, a drawing as `life:visual`; a link to share is Life's own web page (`create_web_page_draft`)."
+    : undefined;
+};
+
 /**
  * T3's task tools, the one part of its servers an agent uses (native delegation, any provider on this Mac: the owner's
  * ruling of 18 Dec 2026). Life stops what is left when the turn ends (`t3-runtime.ts`).

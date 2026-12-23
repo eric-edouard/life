@@ -6,9 +6,12 @@ import { join, relative } from "node:path";
 
 import { clock, DAY } from "../../core/clock";
 import { writeJson } from "../../core/files";
+import { appendJsonl } from "../../core/jsonl";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "../../core/paths";
 import { setSettings } from "../../core/settings";
+import { Correction } from "../../records/correction";
 import * as voices from "../../voice-server/voice-server-speakers";
+import * as eventLoop from "../event-loop";
 import * as iconPicks from "../ledger/icon-picks";
 import { editDraftByHand } from "../needs-owner/hand-edit";
 import {
@@ -20,10 +23,13 @@ import { ownerRequestsAndKeyNow } from "../needs-owner/owner-request-model";
 import {
   CHECKS_READ,
   POLL_SLICE_INPUTS,
+  readBaseScoped,
+  readContactsScoped,
 } from "../needs-owner/owner-request-poll-slices";
 import { submitOwnerRequest } from "../needs-owner/submit-owner-request";
 import { projectSituationPath } from "../pages/situation-parts";
 import * as who from "../people/read-people";
+import { CORRECTIONS } from "../store/memory-paths";
 import { OWNER_REQUESTS } from "./submitted-request-events";
 
 const held: Parameters<typeof ownerRequestsAndKeyNow>[0] = null;
@@ -548,4 +554,40 @@ describe("closing targets", () => {
       );
     }
   });
+});
+
+// Regression case settled-card-stays-open (23 Dec 2026): the pairs of people read before his No were kept under the stamp after it, so every later read asked again.
+test("settled-card-stays-open: pairs read from the people before his answer never serve the read after it", async () => {
+  const before = await who.readPeople();
+  try {
+    appendJsonl(CORRECTIONS, Correction, [
+      {
+        at: clock().toISOString(),
+        kind: "not-at-organization",
+        organization: "person:made-up-bakery",
+        person: "person:made-up-kit",
+        schemaVersion: 1,
+      },
+    ]);
+    const old = readContactsScoped(before, []);
+    const fresh = await who.readPeople();
+    expect(fresh.corrections).toHaveLength(before.corrections.length + 1);
+    expect(readContactsScoped(fresh, [])).not.toBe(old);
+  } finally {
+    rmSync(CORRECTIONS, { force: true });
+  }
+});
+
+test("live-words-wait-for-the-thread: a whole build stands aside between its steps, and one kept never does", async () => {
+  const pauses = spyOn(eventLoop, "letWaitingRequestsRun");
+  try {
+    // Forced: the slowest steps (people, records, matters, sentences, cards) each have a pause before the next.
+    await readBaseScoped("2026-12-23", true);
+    expect(pauses.mock.calls.length).toBeGreaterThanOrEqual(6);
+    pauses.mockClear();
+    await readBaseScoped("2026-12-23");
+    expect(pauses).not.toHaveBeenCalled();
+  } finally {
+    pauses.mockRestore();
+  }
 });
