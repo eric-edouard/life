@@ -382,14 +382,6 @@ private struct OwnerVoiceSetup: View {
         onboarding.permissions.asks[.notifications] == .saving
     }
 
-    private func openNotificationSettings() {
-        if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
-            UIApplication.shared.open(url)
-        } else {
-            openAppSettings()
-        }
-    }
-
     @ViewBuilder private var notificationCard: some View {
         let prompt = notificationPrompt
         if let headline = prompt.headline,

@@ -655,6 +655,8 @@ private struct EntryView: View {
     @State private var wasLive = false
     /// Its words streamed in on screen: the settled answer takes their place without arriving again.
     @State private var wasStreamed = false
+    /// Why the sign-in step he tapped didn't open on his computer.
+    @State private var stepFailure: String?
 
     private var handedItems: [ThreadWireEntry.Handed] { (entry.handed ?? []).filter { $0.presentation != nil } }
     private var hasRunningHanded: Bool { handedItems.contains { $0.presentation == .underWay } }
@@ -846,6 +848,7 @@ private struct EntryView: View {
                         }
                         .buttonStyle(.plain).frame(minHeight: Metrics.tapTarget)
                         .disabled(action != .openAgentsSettings && life.isOutOfReach)
+                        SettingsFailure(text: stepFailure)
                     }
                 } else if entry.phase == .stopped {
                     Text(GlanceCopy.stopped).font(.threadCaption).foregroundStyle(Palette.muted)
@@ -885,7 +888,10 @@ private struct EntryView: View {
         case .openAgentsSettings:
             door?.open(.settings(.setting("agents")))
         case .openAIAccounts, .signInOnComputer:
-            Task { _ = await life.openMacSetupStep("agents") }
+            stepFailure = nil
+            Task {
+                stepFailure = await life.openMacSetupStep("agents").map { "It didn’t open on your computer. \($0)" }
+            }
         case .unknown:
             break
         }

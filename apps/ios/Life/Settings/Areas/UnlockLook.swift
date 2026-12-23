@@ -74,8 +74,9 @@ struct UnlockSheetLook<Switch: View>: View {
     var isBusy = false
     var isOutOfReach = false
     var failure: String?
-    let setUp: () -> Void
-    /// Turning it off, once it works.
+    /// True: his Set up again, a new key though one works or waits.
+    let setUp: (Bool) -> Void
+    /// Turning it off, once it works or waits at the computer.
     @ViewBuilder let onSwitch: Switch
 
     var body: some View {
@@ -94,13 +95,19 @@ struct UnlockSheetLook<Switch: View>: View {
             }
             SettingsFailure(text: failure ?? (isOutOfReach ? "This phone can’t reach your computer." : nil))
             if let button {
-                Button(button, action: setUp)
+                Button(button) { setUp(false) }
                     .buttonStyle(.pill(code == nil ? .filled : .quiet, isBusy: isBusy))
                     .disabled(isOutOfReach || isBusy)
                     .frame(maxWidth: .infinity)
                     .accessibilityIdentifier(AID.unlockSetUp)
             }
-            if state == .ready { onSwitch }
+            if state.offersSetUpAgain {
+                onSwitch
+                Button("Set up again") { setUp(true) }
+                    .buttonStyle(.pill(.quiet, isBusy: isBusy))
+                    .disabled(isOutOfReach || isBusy)
+                    .accessibilityIdentifier(AID.unlockSetUpAgain)
+            }
         }
         .motion(Motion.standard, value: state)
     }
@@ -108,7 +115,7 @@ struct UnlockSheetLook<Switch: View>: View {
     /// The code to compare, once the computer's prompt shows it.
     private var code: String? {
         switch state {
-        case .approveOnComputer(let code): code
+        case .approveOnComputer(let code, _): code
         case .broken(let code): hasOpened ? code : nil
         default: nil
         }
@@ -130,10 +137,12 @@ struct UnlockSheetLook<Switch: View>: View {
                 "On your computer, agree to unlocking from your iPhone. Check it shows the same code, then type its password there."
         }
         return switch state {
-        case .off, .sendKey: "Face ID on this iPhone opens your locked computer. It asks for its password once."
+        case .off, .sendKey:
+            "Face ID on this iPhone opens your locked computer. It asks for its password once. Only one iPhone can unlock it at a time."
         case .otherKey: "Your computer trusts another key now. This iPhone’s replaces it, with the computer’s password."
         case .broken: "Part of it is missing on your computer. Repairing it asks for its password once."
-        case .ready: "Face ID on this iPhone opens your computer when it is awake and locked."
+        case .ready:
+            "Face ID on this iPhone opens your computer when it is awake and locked. If Face ID changed on this iPhone, set it up again."
         case .unknown: "Life couldn’t read this from your computer."
         case .atComputerOnly, .noFaceID, .approveOnComputer: state.word.map { "\($0)." }
         }
@@ -186,7 +195,7 @@ struct UnlockSetupRow: View {
 
         static func setup(_ state: UnlockState, failure: String? = nil) -> some View {
             UnlockSheetLook(
-                state: state, failure: failure, setUp: { /* made up */  },
+                state: state, failure: failure, setUp: { _ in /* made up */ },
                 onSwitch: { SettingsSwitchLine(title: "Unlock from iPhone", isOn: true) { _ in /* made up */ } }
             )
             .padding(Metrics.gutter)
@@ -207,7 +216,7 @@ struct UnlockSetupRow: View {
     }
     #Preview("Sheet: off") { UnlockSample.setup(.off) }
     #Preview("Sheet: a step failed") {
-        UnlockSample.setup(.sendKey, failure: "Your computer didn’t get this iPhone’s key. Try again.")
+        UnlockSample.setup(.sendKey, failure: "This iPhone’s key couldn’t be set up. Try again.")
     }
     #Preview("Sheet: another key") { UnlockSample.setup(.otherKey) }
     #Preview("Sheet: waiting at the computer") { UnlockSample.setup(.approveOnComputer(code: "4821-77")) }

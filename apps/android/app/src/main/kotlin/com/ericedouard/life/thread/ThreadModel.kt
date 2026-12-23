@@ -19,9 +19,15 @@ import kotlinx.coroutines.launch
 /**
  * His one thread with Life: what the screen holds, read and asked. Everything belongs to one pairing: once the phone is
  * paired again the thread and what was under way are dropped, and an answer to a call of the earlier pairing is ignored.
- * His answers to its cards are `answers`', which hears here whether Life can be reached.
+ * His answers to its cards are `answers`', which hears here whether Life can be reached. `read` hears each page read,
+ * with its pairing.
  */
-class ThreadModel(private val api: () -> LifeAPI?, val answers: Answers, private val scope: CoroutineScope) {
+class ThreadModel(
+    private val api: () -> LifeAPI?,
+    val answers: Answers,
+    private val scope: CoroutineScope,
+    private val read: (String, ThreadPage) -> Unit = { _, _ -> },
+) {
     var page by mutableStateOf<ThreadPage?>(null)
         private set
     var problem by mutableStateOf<String?>(null)
@@ -54,11 +60,12 @@ class ThreadModel(private val api: () -> LifeAPI?, val answers: Answers, private
     suspend fun refresh() {
         val api = current() ?: return
         try {
-            val read = api.readLifeConversation()
+            val newest = api.readLifeConversation()
             if (holds(api)) {
-                page = read
+                page = newest
                 problem = null
                 answers.reached()
+                read(api.pairingId, newest)
             }
         } catch (e: LifeError) {
             if (holds(api)) {

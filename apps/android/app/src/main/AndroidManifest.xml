@@ -40,10 +40,11 @@
         <service android:name=".SyncService" android:exported="false"
             android:foregroundServiceType="connectedDevice" />
 
-        <!-- Starts sync again after a reboot, only when the owner left it on (`PendantStore.isSyncOn`). -->
+        <!-- Starts sync again after a reboot or an update of the app, only when the owner left it on (`PendantStore.isSyncOn`). -->
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
     </application>
