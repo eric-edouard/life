@@ -129,11 +129,11 @@ In the same change, stop reading `pending`, "may have gone" and a stopped run as
 | A083 | A cited recording plays above its words | `L/Playback/RecordingPlayer`, `L/Playback/ConversationPlayer`, `L/Playback/ClipAudio` | GET /turns/clip, /conversations/{id}, /transcripts/{id}/audio | missing | Media3 ExoPlayer | Needs more of the voice API than Android generates today |
 | A084 | A web link shows as a card with its site's name, else opens the browser | `L/Items/LinkCard`, `W/Models/LinkHost` | – | missing | Custom Tabs | – |
 | A085 | Block, list of cards and matters | `L/Thread/BlockView`, `L/Items/CardList` | ask_life; *ask_blocks* | missing: shows the fence as text | Column | – |
-| A086 | Block, faces; a tap opens the profile. Also a made picture (`life:file:file_…`) as a large photo, tap for full screen | `L/Items/PicturesBlock` | ask_life; *ask_blocks* | missing | FlowRow | – |
+| A086 | Block, faces; a tap opens the profile. Also a made picture (`life:file:file_…`) as a large photo, tap for full screen | `L/Items/PicturesBlock` | ask_life; *ask_blocks* | faces present: each `ref` read, one Life has no page for left out; a made picture missing: not shown | FlowRow | – |
 | A089 | Block, phrase: said aloud in its language, or shown full screen to someone with the controls hidden | `L/Blocks/PhraseBlock` | –; *ask_blocks* | present; only a voice that is on the phone speaks. Left with A074: what it says is still in the pendant's transcription | TextToSpeech; full-screen dialog | – |
 | A090 | Block, place: opens in the maps apps on the phone | `L/Blocks/PlaceBlock`, `L/Thread/PlaceAnswer` | –; *ask_blocks* | present | `geo:` intent; the system asks which app | Block names Apple and Google Maps on the phone side only |
 | A091 | Block, question: tap an answer; only the latest answer's stay live | `L/Blocks/QuestionBlock` | ask_life (`tap`); *ask_blocks* | present | Buttons for one question; several questions or picks stand as words he answers by typing | – |
-| A092 | Block, which person: a tap picks one, once | `L/Blocks/WhichPersonBlock`, `L/People/PersonCards` | ask_life (`tap`); *ask_blocks* | present; faces come with A086 | Cards | – |
+| A092 | Block, which person: a tap picks one, once | `L/Blocks/WhichPersonBlock`, `L/People/PersonCards` | ask_life (`tap`); *ask_blocks* | present | Cards | – |
 | A094 | Block, visual: a small sealed web page with no network, only tapped `life:` links leave it, plain words when it fails | `L/Blocks/RichVisualView`, `K/LifeNavigation/Navigation/RichVisualWebKit` | –; *ask_blocks* | missing | Android System WebView, `blockNetworkLoads`, no JS bridge but a message port | Host shell and CSP were written for WebKit; test on Chromium |
 | A095 | Block, settings: change a setting from the answer | `L/Settings/SettingsAnswerBlock` | read_settings, change_setting; *read_settings, change_setting* | missing | Same rows | Rows in inventory B |
 | A096 | A setting Life changed on his words applies on the phone once | `K/LifeThreadState/Thread/LifeThread` | read_settings; *change_setting* | missing | Same rule | – |
@@ -255,10 +255,10 @@ In the same change, stop reading `pending`, "may have gone" and a stopped run as
 
 | Id | Feature | iPhone source | Calls; fixtures | Android today | On Android | Assumes an iPhone |
 | --- | --- | --- | --- | --- | --- | --- |
-| A185 | A person's page: face, line, their cards, open matters, Life's reading, details | `L/Profile/ProfileView`, `L/Profile/ProfileFullScreenView`, `W/Models/People` | read_people_and_organizations; *read_people_and_organizations_now, read_people_and_organizations_organization* | missing | Destination | – |
-| A186 | Reach them in each app they use | `L/Profile/ProfileView` | –; *read_people_and_organizations_now* | missing | View intents; package visibility queries | – |
+| A185 | A person's page: face, line, their cards, open matters, Life's reading, details | `L/Profile/ProfileView`, `L/Profile/ProfileFullScreenView`, `W/Models/People` | read_people_and_organizations; *read_people_and_organizations_now, read_people_and_organizations_organization* | present; a matter opens in Life’s words until its own page | Destination | – |
+| A186 | Reach them in each app they use | `L/Profile/ProfileView` | –; *read_people_and_organizations_now* | present; a chat Life’s Messaging holds opens in Life’s words until chats open | View intents, no visibility query: a link nothing opens says so | – |
 | A187 | How Life handles this person: his instructions | `L/Settings/HowLifeHandles` | apply_owner_instruction; *apply_owner_instruction* | missing | Editor | – |
-| A188 | Someone Life does not know yet shows as the network names them, with Open chat | `L/People/NetworkIdentityRow` | –; *read_pending_owner_requests* | missing | Row | – |
+| A188 | Someone Life does not know yet shows as the network names them, with Open chat | `L/People/NetworkIdentityRow` | –; *read_pending_owner_requests* | present; the chat opens in its app | Row | – |
 | A189 | A pill shows how many agents work now, with their provider's mark and step | `L/AgentWork/AgentWorkPill`, `L/DesignSystem/WorkRing`, `W/Models/AgentWork` | read_agent_work; *read_agent_work* | missing | Chip above the field | – |
 | A190 | "Working on": each agent's task, step, time and model; then Just finished for ten minutes; a row opens its matter | `L/AgentWork/AgentWorkPage` | read_agent_work; *read_agent_work* | missing | LazyColumn with item animations | – |
 

@@ -221,7 +221,7 @@ private fun SettledWords(entry: ThreadEntry, app: App, isNewest: Boolean) {
     val parts = remember(entry.answer) { AnswerPart.of(entry.answer.orEmpty()) }
     val words = remember(parts) { AnswerPart.plainText(parts) }
     Column {
-        AnswerParts(parts, say = if (isNewest) { said -> app.thread.ask(said) != null } else null, tell = app.toasts::say)
+        AnswerParts(app, parts, say = if (isNewest) { said -> app.thread.ask(said) != null } else null)
         UnderWords {
             if (words.isNotEmpty()) CopyButton(words, "Copy the answer")
             if (entry.entry != null) {

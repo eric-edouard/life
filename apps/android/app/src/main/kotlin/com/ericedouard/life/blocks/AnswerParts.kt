@@ -42,9 +42,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.ericedouard.life.App
 import com.ericedouard.life.R
+import com.ericedouard.life.people.PicturesBlock
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.CopyButton
+import com.ericedouard.life.ui.Face
 import com.ericedouard.life.ui.MarkdownWords
 import com.ericedouard.life.ui.Panel
 import com.ericedouard.life.ui.Pill
@@ -56,19 +59,19 @@ import com.ericedouard.life.ui.small
 import com.ericedouard.life.ui.title
 
 /** What Life says: its Markdown and, between, its own blocks. `say` sends what he taps as his words, true once it is an ask;
- * null under any answer but the latest: its people still show, its question does not. */
+ * null anywhere but under the latest answer: its people still show, its question does not. */
 @Composable
-fun AnswerParts(parts: List<AnswerPart>, say: ((String) -> Boolean)?, tell: (String) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+fun AnswerParts(app: App, parts: List<AnswerPart>, say: ((String) -> Boolean)?) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     for (part in parts) when (part) {
         is AnswerPart.Words -> MarkdownWords(part.markdown, isAnswer = true)
         is AnswerPart.Block -> when (val block = part.block) {
-            is LifeBlock.Phrase -> PhraseBlock(block, tell)
-            is LifeBlock.Place -> PlaceBlock(block, tell)
+            is LifeBlock.Phrase -> PhraseBlock(block, app.toasts::say)
+            is LifeBlock.Place -> PlaceBlock(block, app.toasts::say)
             is LifeBlock.Question -> QuestionBlock(block, say)
             is LifeBlock.WhichPerson -> WhichPersonBlock(block, say)
             is LifeBlock.Visual -> MarkdownWords(block.fallback, isAnswer = true)
             is LifeBlock.Items -> QuietNote("Life lists cards here. They show in Inbox: lists in answers aren’t on Android yet.")
-            is LifeBlock.Pictures -> QuietNote("Life shows faces here. Not on Android yet.")
+            is LifeBlock.Pictures -> PicturesBlock(app, block.refs)
             LifeBlock.Settings -> QuietNote("Life shows settings here. Find them in Settings: here isn’t on Android yet.")
         }
     }
@@ -170,6 +173,7 @@ private fun WhichPersonBlock(block: LifeBlock.WhichPerson, say: ((String) -> Boo
                 .semantics { selected = isPicked }.heightIn(min = 48.dp).padding(12.dp),
             Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally,
         ) {
+            Face(person.name, isOrganization = false, picture = null, size = 48.dp)
             BasicText(person.name, style = heading(brand.ink).copy(textAlign = TextAlign.Center))
             BasicText(person.line, style = small(brand.muted).copy(textAlign = TextAlign.Center))
         }
