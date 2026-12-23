@@ -22,7 +22,7 @@ private func status(_ state: OwnerVoiceState, _ samples: Int? = nil, takesRecord
 
 @Test func noSamplesIsOneInvitingLine() {
     let none = VoiceRecognitionWords.standing(status(.needed, 0), hasLooked: true)
-    #expect(none.title == "Say anything, and Life learns your voice." && none.detail == nil)
+    #expect(none.title == "Read a few lines, and Life knows you" && none.detail == nil)
     let known = VoiceRecognitionWords.standing(status(.ready, 24), hasLooked: true)
     #expect(known.title == "24 samples" && known.detail == "Nothing left to check")
     // Clips that couldn't be read are not "nothing left".
@@ -32,18 +32,20 @@ private func status(_ state: OwnerVoiceState, _ samples: Int? = nil, takesRecord
             == "2 more and Life knows your voice")
 }
 
-@Test func aRayIsASample() {
-    func rays(_ samples: Double) -> Int {
-        (0..<Int(VoiceRays.count(for: samples))).count { VoiceRays.share(at: $0, drawn: samples) == 1 }
-    }
-    #expect(rays(0) == 0 && VoiceRays.count(for: 0) == 24)
-    #expect(rays(3) == 3 && VoiceRays.count(for: 3) == 24)
-    #expect(rays(24) == 24 && rays(30) == 30 && rays(72) == 72)
-    #expect(rays(500) == 72)
-    // Half added: the newest ray alone is on its way.
-    #expect(VoiceRays.share(at: 24, drawn: 24.5) == 0.5 && VoiceRays.share(at: 23, drawn: 24.5) == 1)
-    // Past the full ring, the 73rd sample draws the first ray again.
-    #expect(VoiceRays.share(at: 0, drawn: 72.25) == 0.25 && VoiceRays.share(at: 1, drawn: 72.25) == 1)
+@Test(arguments: [0, 1, 3, 24, 55, 72, 73, 240, 900]) func theRaysHoldEverySampleAndNoMore(samples: Int) {
+    let drawn = Double(samples)
+    let rays = (0..<Int(VoiceRays.count(for: drawn))).map { VoiceRays.samples(at: $0, drawn: drawn) }
+    #expect(rays.reduce(0, +) == drawn)
+    #expect(rays.count == min(max(samples, 24), 72))
+}
+
+@Test func aNewSampleGrowsOneRay() {
+    #expect(VoiceRays.samples(at: 24, drawn: 24.5) == 0.5 && VoiceRays.samples(at: 23, drawn: 24.5) == 1)
+    // Past the full ring, the 73rd sample lengthens the first ray, and each lap adds less.
+    #expect(VoiceRays.samples(at: 0, drawn: 72.25) == 1.25 && VoiceRays.samples(at: 1, drawn: 72.25) == 1)
+    #expect(VoiceRays.growth(samples: 1) == 0)
+    #expect(VoiceRays.growth(samples: 2) > VoiceRays.growth(samples: 1.5))
+    #expect(VoiceRays.growth(samples: 50) < 1)
 }
 
 @Test func theRaysFollowTheSoundInItsOwnTime() {

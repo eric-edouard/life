@@ -10,14 +10,16 @@ struct VoiceRingSound {
 
 /// His voice, drawn: one ray for each sample his computer holds, around a round key. While he talks, or a clip plays,
 /// the sound itself moves them, from the top down both sides. At rest every sample is as long as another: the phone has
-/// no loudness for them.
+/// no loudness for them. It takes the room its page gives, up to half as large again.
 struct VoiceRing<Key: View>: View {
     /// Nil: his computer hasn't said, and no place is filled.
     let samples: Int?
     let sound: VoiceRingSound?
-    @ViewBuilder let key: Key
+    /// The key at a size: how much larger the picture is than its usual one.
+    @ViewBuilder let key: (CGFloat) -> Key
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scene
+    @State private var scale: CGFloat = 1
 
     var body: some View {
         let isMoving = sound != nil && !reduceMotion
@@ -36,9 +38,18 @@ struct VoiceRing<Key: View>: View {
                 samples.map { "\(VoiceRecognitionWords.samples($0)) of your voice" } ?? "Number of samples unknown"
             )
             .accessibilityAddTraits(.isImage)
-            key
+            key(scale)
         }
-        .frame(width: Metrics.VoiceRays.picture, height: Metrics.VoiceRays.picture)
+        .aspectRatio(1, contentMode: .fit)
+        .frame(
+            minHeight: Metrics.VoiceRays.picture, idealHeight: Metrics.VoiceRays.picture,
+            maxHeight: Metrics.VoiceRays.picture * Metrics.VoiceRays.most
+        )
+        .onGeometryChange(for: CGFloat.self) {
+            min($0.size.width, $0.size.height) / Metrics.VoiceRays.picture
+        } action: {
+            scale = $0
+        }
         .frame(maxWidth: .infinity)
     }
 }
@@ -57,29 +68,36 @@ private struct VoiceRingRays: View, Animatable {
 
     var body: some View {
         Canvas { canvas, size in
+            canvas.translateBy(x: size.width / 2, y: size.height / 2)
+            let scale: CGFloat = min(size.width, size.height) / Metrics.VoiceRays.picture
+            canvas.scaleBy(x: scale, y: scale)
             let count: Double = VoiceRays.count(for: drawn)
-            let middle = CGPoint(x: size.width / 2, y: size.height / 2)
-            let style = StrokeStyle(lineWidth: Metrics.VoiceRays.ray, lineCap: .round)
+            let inner: CGFloat = Metrics.VoiceRays.inner
+            let room: CGFloat = 2 * .pi * inner / count
+            let width: CGFloat = min(Metrics.VoiceRays.ray, room * Metrics.VoiceRays.rayShare)
+            let style = StrokeStyle(lineWidth: width, lineCap: .round)
             for index in 0..<Int(count.rounded(.up)) {
                 let turn: Double = Double(index) / count
-                let share: Double = VoiceRays.share(at: index, drawn: drawn)
-                let length: CGFloat = length(share: share, turn: turn)
+                let samples: Double = VoiceRays.samples(at: index, drawn: drawn)
+                let share: Double = min(samples, 1)
                 let angle: Double = turn * 2 * .pi
                 let way = CGPoint(x: sin(angle), y: -cos(angle))
-                let inner: CGFloat = Metrics.VoiceRays.inner
-                let outer: CGFloat = inner + length
+                let outer: CGFloat = inner + length(samples: samples, turn: turn)
                 var ray = Path()
-                ray.move(to: CGPoint(x: middle.x + way.x * inner, y: middle.y + way.y * inner))
-                ray.addLine(to: CGPoint(x: middle.x + way.x * outer, y: middle.y + way.y * outer))
+                ray.move(to: CGPoint(x: way.x * inner, y: way.y * inner))
+                ray.addLine(to: CGPoint(x: way.x * outer, y: way.y * outer))
                 if share < 1 { canvas.stroke(ray, with: .color(Palette.glass), style: style) }
                 if share > 0 { canvas.stroke(ray, with: .color(Palette.fg.opacity(share)), style: style) }
             }
         }
     }
 
-    private func length(share: Double, turn: Double) -> CGFloat {
+    private func length(samples: Double, turn: Double) -> CGFloat {
+        let share: Double = min(samples, 1)
         let place: CGFloat = Metrics.VoiceRays.place
-        let rest: CGFloat = place + (Metrics.VoiceRays.sample - place) * share
+        let rest: CGFloat =
+            place + (Metrics.VoiceRays.sample - place) * share
+            + Metrics.VoiceRays.laps * VoiceRays.growth(samples: samples)
         guard motion > 0 else { return rest }
         let reach: CGFloat =
             Metrics.VoiceRays.placeReach + (Metrics.VoiceRays.sampleReach - Metrics.VoiceRays.placeReach) * share

@@ -32,6 +32,10 @@ extension OwnerVoiceStatus {
 
 /// What Voice recognition says about where his voice stands. A count shows only when his computer gave one.
 public enum VoiceRecognitionWords {
+    /// What he reads for his first sample, long enough for his computer.
+    public static let lines =
+        "“This morning I took the long way home through the park. The air was cool, the streets were quiet, and the bakery had just opened. I stopped for some bread and walked home in the sunshine.”"
+
     public static func samples(_ count: Int) -> String { count == 1 ? "1 sample" : "\(count) samples" }
 
     /// Under the page's title. `status` nil: his computer didn't answer, or hasn't yet (`isReading`).
@@ -40,7 +44,9 @@ public enum VoiceRecognitionWords {
             return isReading ? "Does Life know your voice?" : "Life can’t tell yet if it knows your voice."
         }
         let count = status?.samples
-        if isConfirmed { return count.map { "Life knows your voice, from \(samples($0))." } ?? "Life knows your voice." }
+        if isConfirmed {
+            return count.map { "Life knows your voice, from \(samples($0))." } ?? "Life knows your voice."
+        }
         guard let count, count > 0 else { return "Life doesn’t know your voice yet." }
         return "Life doesn’t know your voice yet. \(samples(count)) so far."
     }
@@ -59,26 +65,29 @@ public enum VoiceRecognitionWords {
             let left = OwnerVoiceStatus.readyExemplars - count
             return (samples(count), status.canRecord ? "\(left) more and Life knows your voice" : status.fewClipsLine)
         }
-        return (status.canRecord ? "Say anything, and Life learns your voice." : status.unavailableLine, nil)
+        return (status.canRecord ? "Read a few lines, and Life knows you" : status.unavailableLine, nil)
     }
 }
 
-/// The ring of rays: one for each sample, clockwise from the top. Below `places` the empty places still show; past
-/// `most` the ring is full, the words alone carry the number, and a new sample draws one of its rays again.
+/// The ring of rays: one for each sample, clockwise from the top. Below `places` the empty places still show. Past
+/// `most` the ring is full and goes around again: a new sample makes one ray longer, so every sample still shows.
 public enum VoiceRays {
     public static let places = 24
     public static let most = 72
 
-    /// How many places the ring has for `drawn` samples, which moves between two counts while a ray is added.
+    /// How many places the ring has for `drawn` samples, which moves between two counts while one is added.
     public static func count(for drawn: Double) -> Double { min(max(drawn, Double(places)), Double(most)) }
 
-    /// How much of the ray at `index` is drawn, 0 (an empty place) to 1 (a sample).
-    public static func share(at index: Int, drawn: Double) -> Double {
-        guard drawn > 0 else { return 0 }
-        guard drawn > Double(most) else { return min(max(drawn - Double(index), 0), 1) }
-        let newest = Int(drawn.rounded(.up)) - 1
-        return index == newest % most ? drawn - Double(newest) : 1
+    /// How many samples the ray at `index` holds: 0 is an empty place, a fraction the one on its way.
+    public static func samples(at index: Int, drawn: Double) -> Double {
+        let left = drawn - Double(index)
+        guard left > 0 else { return 0 }
+        let laps = (left / Double(most)).rounded(.down)
+        return laps + min(left - laps * Double(most), 1)
     }
+
+    /// How long a ray is, as a share of the way from one sample's length to the longest: each lap adds less.
+    public static func growth(samples: Double) -> Double { samples > 1 ? 1 - pow(0.8, samples - 1) : 0 }
 }
 
 /// A sound's loudness over time, 0 to 1: the microphone's as it came, or a clip's from its words' times.

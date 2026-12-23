@@ -190,19 +190,16 @@ private struct VoiceRecognitionContent: View {
     let readAgain: () -> Void
 
     var body: some View {
-        // The picture and the choices stay two views: `PicturePage` takes them as they are.
-        SettingsPageScaffold(
-            title: "Voice recognition", question: VoiceRecognitionWords.subtitle(status, isReading: isReading),
-            ask: .pendant
+        PicturePage(
+            title: "Voice recognition", subtitle: VoiceRecognitionWords.subtitle(status, isReading: isReading)
         ) {
             VoicePicture(
                 status: status, isReading: isReading, isAway: isAway, clips: clips, recorder: recorder, answer: answer,
                 save: save)
+        } choices: {
             VoiceChoices(
                 status: status, isReading: isReading, isAway: isAway, canPractice: canPractice, recorder: recorder,
-                readAgain: readAgain
-            )
-            .padding(.top, Metrics.Spacing.m)
+                readAgain: readAgain)
         }
     }
 }
@@ -241,7 +238,9 @@ private struct VoicePicture: View {
     var body: some View {
         let moment = moment
         VStack(spacing: Metrics.Spacing.l) {
-            VoiceRing(samples: status?.samples, sound: sound(in: moment)) { key(in: moment) }
+            VoiceRing(samples: status?.samples, sound: sound(in: moment)) { scale in
+                key(in: moment).environment(\.voiceKeyScale, scale)
+            }
             words(in: moment)
                 .frame(maxWidth: .infinity)
                 .multilineTextAlignment(.center)
@@ -333,7 +332,9 @@ private struct VoicePicture: View {
     @ViewBuilder private func words(in moment: Moment) -> some View {
         switch moment {
         case .recording(let since):
-            VoiceWords(title: "Say anything") {
+            let isFirst = status?.samples == 0
+            VoiceWords(title: isFirst ? "Read this aloud" : "Say anything") {
+                if isFirst { Text(VoiceRecognitionWords.lines).font(.onboardingLead).foregroundStyle(Palette.fg) }
                 if let since {
                     TimelineView(.periodic(from: since, by: 1)) { context in
                         Text(VoiceSampleLength.line(after: context.date.timeIntervalSince(since))).monospacedDigit()
@@ -403,22 +404,28 @@ private struct VoicePicture: View {
     }
 }
 
+extension EnvironmentValues {
+    /// How much larger the rays are drawn than usual: their key follows.
+    @Entry fileprivate var voiceKeyScale: CGFloat = 1
+}
+
 /// The round glass key in the middle of the rays; a spinner while `mark` is nil.
 private struct RoundVoiceKey: View {
     let label: String
     let mark: Glyph.Mark?
     let isDisabled: Bool
     let action: () -> Void
+    @Environment(\.voiceKeyScale) private var scale
 
     var body: some View {
         Button(action: action) {
             Group {
-                if let mark { Glyph(mark, size: Metrics.VoiceRays.keyGlyph) } else { Spinner() }
+                if let mark { Glyph(mark, size: Metrics.VoiceRays.keyGlyph * scale) } else { Spinner() }
             }
             .foregroundStyle(Palette.fg)
             // Dimmed inside the glass: a faded glass loses its material.
             .opacity(isDisabled ? Metrics.Opacity.dim : 1)
-            .frame(width: Metrics.VoiceRays.key, height: Metrics.VoiceRays.key)
+            .frame(width: Metrics.VoiceRays.key * scale, height: Metrics.VoiceRays.key * scale)
             .contentShape(.circle)
         }
         .buttonStyle(.plain)
@@ -464,8 +471,8 @@ private struct VoiceClipWords: View {
             .foregroundStyle(isPlaying ? Palette.muted : Palette.fg)
         VStack(spacing: Metrics.Spacing.xs) {
             Text("\(said)\(ahead)")
-            .font(.settingsFigure)
-            .accessibilityLabel("“\(text)”")
+                .font(.settingsFigure)
+                .accessibilityLabel("“\(text)”")
             Text(left == 1 ? "1 clip to check" : "\(left) clips to check")
                 .font(.line).foregroundStyle(Palette.muted)
         }
@@ -616,7 +623,7 @@ extension ReadAlongSource {
 
         var body: some View {
             VStack(spacing: Metrics.Spacing.xl) {
-                VoiceRing(samples: samples, sound: nil) { Text("\(samples)").font(.settingsFigure) }
+                VoiceRing(samples: samples, sound: nil) { _ in Text("\(samples)").font(.settingsFigure) }
                 VoiceAnswers {
                     Button("1 more") { samples += 1 }.buttonStyle(.pill(.filled))
                     Button("50 more") { samples += 50 }.buttonStyle(.pill(.quiet))
@@ -636,6 +643,8 @@ extension ReadAlongSource {
         ).areaPreview()
     }
     #Preview("Voice, known") { VoiceSample().areaPreview() }
+    #Preview("Voice, 3 samples") { VoiceSample(samples: 3).areaPreview() }
+    #Preview("Voice, 55 samples") { VoiceSample(samples: 55, clips: sampleClips).areaPreview() }
     #Preview("Voice, 240 samples") { VoiceSample(samples: 240).areaPreview().preferredColorScheme(.dark) }
     #Preview("Voice, listening") {
         VoiceSample(phase: .listening(since: .now)).areaPreview()
@@ -664,6 +673,12 @@ extension ReadAlongSource {
     #Preview("Voice, computer out of reach") { VoiceSample(isAway: true, clips: sampleClips).areaPreview() }
     #Preview("Voice, large text") {
         VoiceSample(clips: sampleClips).areaPreview().dynamicTypeSize(.accessibility2)
+    }
+    #Preview("Voice, Duo sideways", traits: .fixedLayout(width: 852, height: 786)) {
+        VoiceSample(samples: 55, clips: sampleClips).areaPreview()
+    }
+    #Preview("Voice, not known yet, Duo sideways, dark", traits: .fixedLayout(width: 852, height: 786)) {
+        VoiceSample(state: .needed, samples: 0).areaPreview().preferredColorScheme(.dark)
     }
     #Preview("Voice, one more ray") { VoiceRaySample() }
 #endif
