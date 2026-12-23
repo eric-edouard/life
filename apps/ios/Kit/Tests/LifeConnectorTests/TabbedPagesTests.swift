@@ -126,7 +126,7 @@ enum FakePage: TabbedPage {
     #expect(pages.selectedTab == .life)
 
     // Every page opened was dropped once, when it closed.
-    #expect(dropped.ids.count == 11)
+    #expect(dropped.ids.count == 13)
     #expect(Set(dropped.ids).count == dropped.ids.count)
 }
 
