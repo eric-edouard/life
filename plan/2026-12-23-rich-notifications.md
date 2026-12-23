@@ -1,7 +1,7 @@
 # Rich notifications [READY]
 
 Created: 2026-12-23
-Updated: 2026-12-23, after an independent review
+Updated: 2026-12-23, after an independent review and its re-check
 Branch: `thread/rich-notifications`
 PRs: none yet. Done first, on its own: an open notification answers only the card it shows (`thread/shown-card-only`)
 
@@ -47,51 +47,68 @@ PRs: none yet. Done first, on its own: an open notification answers only the car
 
 ## PR 1: an answer drawn as in the chat
 
-- **Kept on the notification.** `Service` puts the answer in `userInfo`, as cards already do. The app group's copy lasts 10 minutes (`Wire/ThreadNotificationCache.swift`), too short. Over 8 KB it is cut at a paragraph.
+- **Kept on the notification.** `Service` puts the answer in `userInfo`, as cards already do. The app group's copy lasts 10 minutes (`Wire/ThreadNotificationCache.swift`), too short. Over 8 KB it is cut at a paragraph; a question block is always kept whole.
+- **The holder's id is kept too.** When an ask was answered inside another's reply, the words come from that other entry (`Wire/ThreadNotification.swift:104`), but the notification keeps only its own ask's id. It keeps both from this PR on: deletion needs the holder's now, the question's buttons later.
 - **Drawn** by `Content`, for `life.thread.ended` only: `AnswerPart.parts` with `MarkdownView(isAnswer: true)`, the chat's own text, scrolling past 520 pt as cards do. Without a kept answer: title and text as today.
-- **Blocks:** `place` as in the chat (`PlaceBlock` moves to `LifeUI`). `phrase` as its two lines, without the voice. `visual` as its `fallback` words. `which_person` as names. `question` as a list to read, until PR 2. `items`, `pictures` and `settings` need the app's stores: one line says what is there, and a tap opens it.
+- **Blocks:** `place` as in the chat (`PlaceBlock` moves to `LifeUI`). `phrase` as its two lines, without the voice. `visual` as its `fallback` words. `which_person` as names. `question` as a list to read, until PR 2b. `items`, `pictures` and `settings` need the app's stores: one line says what is there, and a tap opens it.
 - **The dead Stop:** an answered or failed push takes `life.thread.ended` even when the read failed.
-- **Deleting an exchange removes its notification.** The deletion that clears a thread entry (`apps/server/src/agent-service/store/thread-writes.ts:307`) also sends its push id through the background push that already takes cards away (`notifyRemovals`, `apps/server/src/phone-push/voice-server-push.ts:202`), and the ids of the entries that share its answer. The phone's handler (`apps/ios/Life/Root/LifeApp.swift:544`) removes thread notifications with those ids.
-  `NotificationRoute.pushId` **stays nil for thread notifications**: every read of the open cards removes any notification whose `pushId` is not an open card (`apps/ios/Life/Connector/LifeStore.swift:480`), so giving threads one there would wipe every answer. The handler compares the notification's raw push id instead.
-  iOS may hold a background push or not wake a force-quit app, so the next thread read, which already carries what was deleted (`Thread:1007`), removes them too. `SECURITY.md` says the notification keeps the answer, how it goes, and this delay.
+- **Deleting an exchange removes its notification.**
+  - *Which ids.* `thread:<id>` for the entry and for every ask that shares its answer; a reminder's ring uses `reminderPushIdOf` (`apps/server/src/agent-service/main-session/thread-pushes.ts:112`). For a deleted reminder the id comes from the deletion's own ref: `reminderRingsByEntry` already hides it (`apps/server/src/agent-service-reads/reminder-reads.ts:79`).
+  - *When.* The blanking often runs inside a caller's transaction (`main-turn-end.ts:218`, `follow-up-answers.ts:41`), so nothing is sent from there. It **owes** the removals in the same transaction, as `oweThreadPush` does for outcomes, and the tick sends them after the commit and retries those that failed, through `notifyRemovals` (`apps/server/src/phone-push/voice-server-push.ts:202`).
+  - *On the phone.* The handler (`apps/ios/Life/Root/LifeApp.swift:544`) also removes thread notifications whose raw push id is named. It spares the results of answers there: that stays for cards only, never for a thread. `replace` strips only the kept card (`Notifier:456`): it drops the kept answer and question too.
+  - *`NotificationRoute.pushId` stays nil for thread notifications:* every read of the open cards removes any notification whose `pushId` is not an open card (`apps/ios/Life/Connector/LifeStore.swift:480`), so an id there would wipe every answer.
+  - *If the push never lands* (iOS may hold it, or not wake a force-quit app), the next thread read, which carries what was deleted (`Thread:1007`), removes by the entry's id or the holder's. `SECURITY.md` says the notification keeps the answer, how it goes, and this delay.
 
 Rejected: reading Life from the view (it has no token, and Apple advises against it); a web view for visuals (memory).
 
-## PR 2: no hidden choice, then a question's buttons
+## PR 2a and 2b: no hidden choice, then a question's buttons
 
-### Hidden card options
+**2a is the server's half, 2b the phone's.** The ask's fields are strict (`apps/server/src/wire/main-session-wire.ts:666`), so an older server refuses the new one. 2a is released to the Mac first; 2b lands only once the Mac runs it.
 
-`actions` gives places to options first (the recommended one first, as now), then Reply…, then Later. When an option can't be a button, one line under the card names it: "In Life: Pay by card, I paid". A several-pick card says "Pick several in Life". The Watch and a collapsed notification keep their category's buttons.
+### Hidden card options · 2b
 
-### A question in an answer
+`actions` gives places to options first (the recommended one first, as now), then Reply…, then Later. When an option can't be a button, one line under the card names it: "In Life: Pay by card, I paid". Four options leave no place for Reply… and Later, so the line names those in words too: "In Life: your own words, later". A several-pick card says "Pick several in Life". The Watch and a collapsed notification keep their category's buttons.
+
+### A question in an answer · 2b
 
 - **Banner:** the question's own words, instead of the answer's first 180 characters.
 - **Buttons:** one question, one pick, still open: its 2 to 4 answers, the recommended one first, then Reply if there is room. Several questions or several picks: a list to read, "Answer in Life", and Reply. Reply opens Life, as today (`docs/product.md:100`).
-- **Which entry asks.** When an ask was answered inside another's reply, the words come from that other entry (`Wire/ThreadNotification.swift:104`) while the notification keeps its own ask's id. The question belongs to **the entry that holds the answer**: `Service` keeps that id too, and `openQuestions`, the check and the key use it.
-- **Still open?** `read_life_conversation` by push id also returns `openQuestions`, as the page read does (`apps/server/src/host/life-thread/life-thread.ts:888`, missing at `:577`).
-- **The door is the chat's own.** A new case in `actOnNotification` (`Thread:1547`) reads the exchange again, checks the question is open and still offers those words, then asks with `QuestionReply.key(entry: holder, reply: 0)`. An open question has no reply yet, so 0 is right, and two taps or two devices make one ask. The server knows a tap by that key (`isQuestionAskKey`): no `sendNow`, no deletion. No new send.
-- **No longer open, or changed:** "That question is closed. Open Life to see it."
+- **Which entry asks.** The one that holds the answer (its id is kept since PR 1): the key and the server's check use it.
+- **Queue first, no read before.** Today's Reply reads the exchange before it asks, and a failed read loses the words (`Thread:1555`). A tapped answer never does: the phone checks the pairing stamp, takes the question and the holder's id from the notification, checks those words are one of its answers, and queues the ask at once with `QuestionReply.key(entry: holder, reply: 0)`. An ask already waiting under that key is not queued twice.
+- **Its title** is the chat's own for the same tap (`Thread:480`): the holder's ask, and the last 200 characters before its question. `Service` works it out and keeps it, so "Train" never arrives without what it answers.
+- **What replaces the notification,** silent, without buttons:
 
-### A tap on a locked phone, with Life closed
+  | What happened | It says |
+  |---|---|
+  | Life has the words | "Life has your answer" and the words tapped |
+  | Not in time, or out of reach | "Not sent yet. Open Life to send it." The ask stays queued under its key |
+  | Life refused it | "That question is closed. Open Life to see it." The queued ask is dropped, or the chat would show the question as answered by words Life never took |
 
-Two bugs wait here today:
+- **The background time** lasts until the stream's first `received` line, which the server says once the entry is stored (`main:927`), or until the delivery ends. Today it ends as soon as the words are queued (`Thread:1564`, `Notifier:338`), and iOS can suspend the app before they leave.
 
-1. `actOnNotification` returns once `ask()` has queued the words (`Thread:1564`; the delivery is a separate task, `:1362`), and the notifier ends its background time (`Notifier:338`). iOS can suspend the app before the words leave.
-2. If the app stays awake, its open stream counts as a listener, so `owePushIfAway` (`main:352`) sends nothing: Life answers and nobody is told.
+### An ask that came from a notification · 2a
 
-The fix:
+One new optional field beside `tap`, sent with these taps only, plus its line in `KNOWN_V0_14_0_ARG_GAPS` (`apps/server/src/host/http/mcp-compat-gate.test.ts:416`). Nobody is looking at the chat, so **such an ask owes its own push for every ending**, whoever listens.
 
-- **The phone waits for Life to have the words:** `actOnNotification` returns after the stream's first `received` line, which the server says once the entry is stored (`main:927`), or when the delivery ends. The background time covers that.
-- **The ask says it came from a notification,** one new optional field beside `tap`. The call that carries it never counts as a listener (`main:903`, and `:825` for a retry), so its outcome is always pushed. Life opened meanwhile joins as an ordinary listener, as now.
-- **What replaces the notification:** accepted, "Life has your answer" and the words tapped, silent, no buttons. Not accepted in time, "Not sent yet. Open Life to send it.": the ask stays queued under its key, and Life sends it when it opens, as any ask written offline.
+- **Stored with the entry,** in the write that opens it, the way `markRequestClosed` marks one (`apps/server/src/agent-service/store/thread-writes.ts:34`), so it outlives a restart.
+- **Owed in one place:** `recordThreadEntryOutcome` already owes the push of a spoken ask (`:218`); a marked one joins it. `oweThreadPush` keeps one push per entry, so `owePushIfAway` adding its own changes nothing.
 
-Chosen over closing the stream after `received`: a quick answer could settle before the close reaches the server, and a suspended phone may never close it. The field has neither race. Reply gets none of this: it opens Life, which listens.
+| Ending, unpushed today | What 2a does |
+|---|---|
+| Refused before the turn (`main:428`): the entry is left open, so nothing is owed | A marked ask ends there, as a spoken one does |
+| Answered inside another ask's reply (`main:341`): only the other is told | Owed by the same rule, under its own id; the phone reads the shared answer by it |
+| The host restarts after `received`, before a turn is claimed: the entry has no turn, so the restart's sweep (`apps/server/src/agent-service/agent-turns/settle-agent-turn.ts:281`) never sees it | On the first tick after a start, a marked entry with no turn and no ending ends as cut by the restart, unless a retry from the phone is already running it |
+
+- **A closed question is refused here,** for marked asks only: after the replay of a stored key and before the entry is opened (`main:861` to `:911`), when `openQuestionsOf` no longer holds the entry in its key. "Not right?" in the chat still answers a settled question. A key already used with other words is refused already (`apps/server/src/agent-service/main-session/stored-ask-answers.ts:50`), so a tap on an old notification never replaces an answer given in the chat.
+- **What a tap may do does not change:** the key says the words are Life's own (`isQuestionAskKey`): no `sendNow`, no deletion.
+
+Rejected: not counting its stream as a listener. It covers a turn that ends normally, and none of the three rows above.
 
 ## PR 3: every agent is told
 
-Once PR 2's build is on his phone. Facts only: the model judges when to use them.
+Once 2b's build is on his phone. Facts only: the model judges when to use them.
 
-- **As an agent writes a card.** The `shown` preview it gets back says today "Answers: …" (`apps/server/src/memory/owner-requests/owner-request-preview.ts:134`), never the notification's buttons. One line more, from the same rule as the phone's: "Held-open notification: [Tuesday] [Thursday] [Reply…] [Later]. Only in Life: [Pay by card]". One table of made-up cards and their expected buttons is read by the Swift test and by `scripts/gates/owner-request-preview-parity.test.ts`, so the two never drift.
+- **As an agent writes a card.** The `shown` preview it gets back says today "Answers: …" (`apps/server/src/memory/owner-requests/owner-request-preview.ts:134`), never the notification's buttons. One line more, from the same rule as the phone's: "Held-open notification: [Tuesday] [Thursday] [Reply…] [Later]. Only in Life: [Pay by card]", or "Only in Life: his own words, later". One table of made-up cards and their expected buttons is read by the Swift test and by `scripts/gates/owner-request-preview-parity.test.ts`, so the two never drift.
 - **The main session,** in "What {{owner}} sees" (`prompts/main-session.v31.md:9`), the next free version (#5138 takes v32):
 
 > When {{owner}} has left the chat, or asked by voice, your reply also arrives as a notification. The banner is plain text: the question you end on, else about the first 180 characters. Held open it shows the reply with its Markdown, a place, a phrase, and a visual as its `fallback` words; pictures, lists and settings are one line that opens the app. One `life:question` with one pick has its answers as buttons there, without opening Life; several questions, or several picks, are answered in Life. A request card shows its exact draft and up to four buttons, its options first; several picks, Face ID, signing in and confirming a payment happen in Life. The card's `shown` says which buttons it got.
@@ -101,7 +118,7 @@ Once PR 2's build is on his phone. Facts only: the model judges when to use them
 | Question | If no |
 |---|---|
 | Does a notification with the same identifier redraw one that is open, and may its category change? "Life heard you", held open, becomes the answer that way | It changes at the next opening. Nothing else depends on it |
-| Locked, Life killed, tap an answer: do the words reach Life in the background time? | The buttons open Life instead |
+| Locked, Life killed, tap an answer: do the words reach Life in the background time? | The ask is queued, so nothing is lost; the buttons open Life instead |
 | Does a long answer with a table draw without iOS ending the view? | A lower cut than 8 KB, and tables as text |
 
 ## Checks
@@ -112,10 +129,11 @@ Once PR 2's build is on his phone. Facts only: the model judges when to use them
 |---|---|---|
 | Answer | A list, a table, a place and a visual, beside the same in the chat | A fence or raw Markdown left; no kept answer; one over 8 KB |
 | Dead Stop | A failed read of an answered push offers Reply only | The fallback's category per kind |
-| Deletion | | A removed id takes the thread notification; a read of the open cards leaves it alone; the shared answer's ids are sent |
-| Card options | Cards with 2, 3 and 4 options, one with a payment, one several-pick | Every option is a button or named, for every made-up card |
-| Question | 2, 3 and 4 answers; several questions | Two taps make one ask; a closed question asks nothing; a shared reply uses the holder's id for the check and the key |
-| Locked tap | | Phone: returns only after `received`, and an unreachable Life says "Not sent yet". Server: an ask from a notification is pushed with its stream open, and after a retry; an ordinary ask with a listener is not |
+| Deletion | | A named id takes the thread notification, its result too, and leaves cards' results; a read of the open cards leaves threads alone; a shared answer goes with its holder, by push and by the next read; a reminder's id is its own; a rolled-back blanking sends nothing; a failed push is sent again |
+| Card options | Cards with 2, 3 and 4 options, one with a payment, one several-pick | Every option, and own words and Later, is a button or named, for every made-up card |
+| Question | 2, 3 and 4 answers; several questions | Two taps make one ask; no read before it; a dead network keeps the words queued; the title is the chat's; another pairing asks nothing; a refusal leaves nothing queued; an answer over 8 KB keeps its question |
+| Marked ask (2a) | | One push for each: a normal end with its stream open, refused before the turn, answered in another's reply, a restart after `received`. Closed question refused, "Not right?" still taken, the same key and words replayed. An unmarked ask with a listener owes nothing |
+| Locked tap (2b) | | Returns only after `received`; an unreachable Life says "Not sent yet" |
 | Agents told | | The parity table; main-session cases: an away ask that needs a choice ends on one question, one that doesn't asks nothing |
 
 The service itself, deletion and the locked tap are proven on his iPhone: the app skips removals in a fake-Life run (`apps/ios/Life/Connector/LifeStore.swift:496`).
@@ -132,11 +150,12 @@ The service itself, deletion and the locked tap are proven on his iPhone: the ap
 - [ ] Pictures of the answer, the question and "In Life: …", for the owner's yes · R00
 - [ ] The three tries on his iPhone · R01
 - [ ] PR 1: the answer as in the chat, the dead Stop, deletion · R02
-- [ ] PR 2: options first, then a question's buttons and the locked tap · R03
-- [ ] PR 3: the preview and the main session · R04
+- [ ] PR 2a: the marked ask on the server, released to the Mac · R03
+- [ ] PR 2b: options first, a question's buttons and the locked tap · R04
+- [ ] PR 3: the preview and the main session · R05
 
 Each PR updates `docs/product.md`, `docs/glossary.md` and `SECURITY.md` where it changes what is true. PR 3 bumps a prompt version, which needs the owner's yes and a paid run of its cases.
 
-**Order:** after `thread/shown-card-only` and #5138, which changes `ThreadNotification.swift`, `IncidentNotifier.swift` and the prompt. The ask's fields are strict (`apps/server/src/wire/main-session-wire.ts:666`): an older server refuses the new one, so the server's half of PR 2 must be running before the phone's build arrives.
+**Order:** after `thread/shown-card-only` and #5138, which changes `ThreadNotification.swift`, `IncidentNotifier.swift` and the prompt. PR 1 lands alone; 2a before 2b.
 
-**Recovery:** nothing stored changes shape. A notification from before the build keeps no answer and shows its title and text.
+**Recovery:** the owed removals and the ask's mark are new rows in the agent service's `cursor` table, with nothing to convert. A notification from before the build keeps no answer and shows its title and text.
