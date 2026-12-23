@@ -585,6 +585,13 @@ const openSources = async (browserNow: Browser) => {
 };
 
 /** Waits until `isDone` holds. */
+/** Waits for `count` more reads of `/integrations`, each drawn before the next one starts. */
+const integrationReads = async (page: Page, count: number): Promise<void> => {
+  for (let read = 0; read < count; read += 1) {
+    await page.waitForResponse("**/integrations", { timeout: 20_000 });
+  }
+};
+
 const until = async (isDone: () => boolean): Promise<void> => {
   while (!isDone()) {
     await Bun.sleep(20);
@@ -3257,7 +3264,8 @@ test.skipIf(!browser)(
         }
         if (args[0] === "ai") {
           settings.engine = args[1] ?? "";
-          ai.requirements = [{ done: true, kind: "credits" }];
+          // Saved, but the balance isn't read yet: "working" is still the word of the AI before it.
+          ai.requirements = [{ kind: "credits" }];
         }
         return undefined;
       }
@@ -3273,6 +3281,11 @@ test.skipIf(!browser)(
       await until(() => ran.length === 2);
       expect(settings.engine).toBe("claude");
       credits.resolve();
+      await until(() => settings.engine === "openrouter");
+      await integrationReads(page, 3);
+      await page.getByText("Asking…").waitFor();
+      expect(await page.locator("#go").isVisible()).toBe(false);
+      ai.requirements = [{ done: true, kind: "credits" }];
       await page.locator("#go", { hasText: "Continue" }).waitFor();
       expect(ran).toEqual([
         "sign-in openrouter",
@@ -3284,6 +3297,167 @@ test.skipIf(!browser)(
       credits.resolve();
       await page.close();
     }
+  },
+  25_000
+);
+
+test.skipIf(!browser)(
+  "A Cancel that lands just as the sign-in ends well still saves nothing",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    const settings = { engine: "claude" };
+    const ran: string[] = [];
+    const page = await openOver(
+      browser,
+      "ai",
+      {
+        app: { started: true },
+        integrations: [{ id: "ai", state: "working" }],
+        settings,
+      },
+      (args) => {
+        ran.push(args.join(" "));
+        return Promise.resolve(undefined);
+      }
+    );
+    try {
+      await stayOnAiStep(page);
+      // His tap comes once the sign-in's answer is read whole: too late to stop the command itself.
+      await page.evaluate(() => {
+        const { prototype } = ReadableStreamDefaultReader;
+        const read: typeof prototype.read = Reflect.get(prototype, "read");
+        Object.assign(prototype, {
+          async read(this: ReadableStreamDefaultReader) {
+            const part = await read.call(this);
+            if (part.done) {
+              document
+                .querySelector<HTMLButtonElement>('[data-cancel="ai"]')
+                ?.click();
+            }
+            return part;
+          },
+        });
+      });
+      await page.locator('[data-ai="codex"]').click();
+      await page.getByText("Cancelled.").first().waitFor();
+      expect(ran).toContain("sign-in codex");
+      expect(ran.filter((line) => line.startsWith("ai "))).toEqual([]);
+    } finally {
+      await page.close();
+    }
+  },
+  25_000
+);
+
+test.skipIf(!browser)(
+  "Claude and DeepSeek over DeepSeek is saved after Claude's sign-in: a cancel leaves DeepSeek alone in use",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    const settings = { engine: "openrouter" };
+    const ran: string[] = [];
+    const claude = Promise.withResolvers<void>();
+    const page = await openOver(
+      browser,
+      "ai",
+      {
+        app: { started: true },
+        integrations: [
+          {
+            id: "ai",
+            requirements: [{ done: true, kind: "credits" }],
+            state: "working",
+          },
+        ],
+        settings,
+      },
+      async (args) => {
+        if (args[0] === "sign-in" || args[0] === "ai") {
+          ran.push(args.join(" "));
+        }
+        if (args.join(" ") === "sign-in claude") {
+          await claude.promise;
+        }
+        return undefined;
+      }
+    );
+    try {
+      await stayOnAiStep(page);
+      await page.evaluate(() => {
+        window.open = () => null;
+      });
+      await page.getByText("More options").click();
+      await page.locator('[data-ai="both"]').click();
+      await until(() => ran.includes("sign-in claude"));
+      await page.locator('[data-cancel="ai"]').click();
+      await page.getByText("Cancelled.").first().waitFor();
+      await integrationReads(page, 2);
+      // DeepSeek works, which says nothing of Claude's sign-in.
+      expect(await page.locator(".steps li.bad").count()).toBe(1);
+      expect(ran).toEqual(["sign-in claude install", "sign-in claude"]);
+
+      claude.resolve();
+      await page.locator('[data-retry="ai"]').click();
+      await until(() => ran.includes("ai both"));
+      await page.locator("#go", { hasText: "Continue" }).waitFor();
+      expect(ran.slice(2)).toEqual([
+        "sign-in claude",
+        "sign-in openrouter",
+        "sign-in openrouter credits",
+        "ai both",
+      ]);
+    } finally {
+      claude.resolve();
+      await page.close();
+    }
+  },
+  25_000
+);
+
+test.skipIf(!browser)(
+  "A failed first sign-in stays failed while DeepSeek works, until it answers for that sign-in",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    const stays = async (choice: string, done: true | undefined) => {
+      const ai: { id: string; requirements?: object[]; state: string } = {
+        id: "ai",
+        state: "off",
+      };
+      const page = await openOver(
+        browser,
+        "ai",
+        { app: { started: true }, integrations: [ai] },
+        (args) =>
+          Promise.resolve(
+            args[0] === "sign-in" ? "error: sample\nexit: 1" : undefined
+          )
+      );
+      try {
+        await stayOnAiStep(page);
+        if (choice === "both") {
+          await page.getByText("More options").click();
+        }
+        await page.locator(`[data-ai="${choice}"]`).click();
+        if (choice === "openrouter") {
+          await page
+            .locator("#go", { hasText: "Continue with DeepSeek" })
+            .click();
+        }
+        await page.locator(".steps li.bad").waitFor();
+        ai.requirements = [{ done, kind: "credits" }];
+        ai.state = "working";
+        await integrationReads(page, 2);
+        expect(await page.locator(".steps li.bad").count()).toBe(1);
+      } finally {
+        await page.close();
+      }
+    };
+    await Promise.all([stays("both", true), stays("openrouter", undefined)]);
   },
   25_000
 );

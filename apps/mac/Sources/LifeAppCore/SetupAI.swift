@@ -54,9 +54,10 @@ extension Setup {
     private var isSavedAIWorking: Bool { aiIntegration?.state == .working && (!needsAICommand || savesAIAfterSignIn) }
 
     /// Memory works on the pick he saved: a sign-in or a payment that landed after its failure, whose old words must go.
+    /// DeepSeek's needs its credits seen, and says nothing of Claude's sign-in in "Claude and DeepSeek".
     func settleFailedAI() {
         guard !needsAICommand, let flow = flows["ai"], flow.failed, !flow.running, supervisor.info?.started == true,
-            isSavedAIWorking
+            isSavedAIWorking, ai == .openrouter ? creditsDone : ai != .both
         else { return }
         flow.why = nil
         flow.at = flow.lines.count
@@ -253,10 +254,11 @@ extension Setup {
         agentChanges += 1
         ai = pick
         needsAICommand = true
-        // One that waits on him was never signed in: nothing to keep.
+        // One that waits on him was never signed in: nothing to keep. "Claude and DeepSeek" always changes what agents
+        // use, even over DeepSeek.
         savesAIAfterSignIn =
             supervisor.info?.started == true && aiIntegration?.state != .off && aiIntegration?.state != .waitingOnUser
-            && configuredEngine != (pick == .both ? AIPick.openrouter : pick).rawValue
+            && (pick == .both || configuredEngine != pick.rawValue)
         let useInitialCodexSetup = pick == .codexCLI && (codexUsesInitialSetup || supervisor.info?.started != true)
         codexUsesInitialSetup = useInitialCodexSetup
         codexStatus = nil

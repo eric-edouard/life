@@ -689,7 +689,8 @@ export function createSetupActions(rawCtx) {
   /** `lines` with the pick saved at the end of the last one that works without it: its sign-in, or OpenRouter's credits.
    * @param {{ needsSavedAI?: boolean, run: () => Promise<unknown> }[]} lines */
   function savingAfterSignIn(lines) {
-    const last = lines.filter((line) => line.needsSavedAI !== true).at(-1);
+    const saved = lines.findIndex((line) => line.needsSavedAI === true);
+    const last = lines.at(saved === -1 ? -1 : saved - 1);
     if (last !== undefined) {
       const { run } = last;
       last.run = async () => {
@@ -737,11 +738,12 @@ export function createSetupActions(rawCtx) {
     const memoryAi = /** @type {{ state?: string } | undefined} */ (
       /** @type {unknown} */ (aiIntegration())
     );
-    // One that waits on him was never signed in: nothing to keep.
+    // One that waits on him was never signed in: nothing to keep. "Claude and DeepSeek" always changes what agents
+    // use, even over DeepSeek.
     S.keepsAI =
       S.app?.started === true &&
       !["off", "waiting_on_user"].includes(memoryAi?.state ?? "") &&
-      S.settings.engine !== (choice === "both" ? "openrouter" : choice);
+      (choice === "both" || S.settings.engine !== choice);
     S.flows.ai = {
       at: 0,
       cancellable: true,
