@@ -1,4 +1,5 @@
 import LifeNavigation
+import LifeUI
 import SwiftUI
 
 /// A source's tile: its colour and mark while Life reads it, quiet when off, faint when hidden or stopped.
