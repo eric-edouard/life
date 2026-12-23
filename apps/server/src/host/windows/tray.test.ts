@@ -6,11 +6,7 @@ import { computerHandoffShownLine } from "../../memory/asks/computer-handoff";
 import type { IntegrationState } from "../integrations/integration-health";
 import type { Integration } from "../integrations/integrations";
 import { diagnosticsRecordOf } from "./diagnostics";
-import {
-  dispatchTrayLine,
-  handleWindowsHandoffClick,
-  trayStepOf,
-} from "./supervise";
+import { dispatchTrayLine, handleWindowsHandoffClick } from "./supervise";
 import type { TrayUpdateAction } from "./tray";
 import {
   clickOf,
@@ -84,20 +80,6 @@ test("one row per integration that is on, what needs him first, then the list's 
   ]);
 });
 
-test("a row that needs him opens the page that mends it; one that works opens nothing", () => {
-  const stepOf = (over: Partial<Integration>) =>
-    trayRowsOf([
-      { ...integration({ name: "Sample", state: "broken" }), ...over },
-    ])[0]?.step;
-  expect(stepOf({ group: "ai" })).toBe("ai");
-  expect(stepOf({ group: "voice", state: "waiting_on_user" })).toBe("langs");
-  expect(stepOf({ group: "messaging" })).toBe("sources");
-  expect(stepOf({ group: "voice", state: "working" })).toBeUndefined();
-  expect(trayStepOf("step:langs")).toBe("langs");
-  const script = readFileSync(join(import.meta.dir, "tray.ps1"), "utf-8");
-  expect(script).toContain('Click ("step:" + $sender.Tag)');
-});
-
 test("the icon carries the flag's dot while anything is broken, even one that is off", () => {
   const working = [integration({ name: "Google", state: "working" })];
   expect(trayMenuOf(working).broken).toBe(false);
@@ -109,7 +91,7 @@ test("the icon carries the flag's dot while anything is broken, even one that is
   expect(trayMenuOf(broken)).toEqual({
     broken: true,
     rows: [
-      { dot: "broken", line: "Not answering", step: "sources", text: "Voice" },
+      { dot: "broken", line: "Not answering", text: "Voice" },
       { dot: "ok", text: "Google" },
     ],
   });
@@ -132,8 +114,7 @@ test("the menu the tray reads is one JSON line, and its clicks are the ones it k
   expect(clickOf('{"click":"teach-your-voice"}')).toBe("teach-your-voice");
   // A step `tray.ps1` never writes is not one of its clicks.
   expect(clickOf('{"click":"setup"}')).toBeUndefined();
-  expect(clickOf('{"click":"step:langs"}')).toBe("step:langs");
-  expect(clickOf('{"click":"step:anything"}')).toBeUndefined();
+  expect(clickOf('{"click":"step:langs"}')).toBeUndefined();
   // A child's own output is never a click.
   expect(clickOf("Compiling…")).toBeUndefined();
   expect(clickOf('{"click":"rm -rf"}')).toBeUndefined();
