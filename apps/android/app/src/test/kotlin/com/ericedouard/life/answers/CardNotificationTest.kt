@@ -25,12 +25,18 @@ class CardNotificationTest {
             drafted(fields = """"text":"Hi","files":[{"name":"plan.pdf","size":3}]"""),
             drafted(fields = """"text":"Hi","replacesMessage":"m1","quoted":{"sender":"You","text":"Hello"}"""),
             drafted(fields = """"text":"Hi","sendBlocked":"Not on this computer""""),
-            // His finger is asked for in the app.
-            drafted(options = """[{"id":"send","label":"Send","outgoing":true,"verifiesOwner":true},{"id":"wait","label":"Wait"}]"""),
-            drafted(options = """[{"id":"send","label":"Send","outgoing":true,"unlocksHost":true},{"id":"wait","label":"Wait"}]"""),
         )) {
             assertEquals(card.toString(), listOf("option:wait", "reply", "later"), ids(card))
             assertNull(CardNotification.answer("send", null, card))
+        }
+    }
+
+    /** A card that checks him, signs him in or unlocks his computer is answered on the card, even with its plain option or his words. */
+    @Test fun aCardThatChecksHimIsNeverAnsweredFromItsNotification() {
+        for (check in listOf("verifiesOwner", "signsIn", "unlocksHost")) for (outgoing in listOf(true, false)) {
+            val card = drafted(options = """[{"id":"send","label":"Send","outgoing":$outgoing,"$check":true},{"id":"wait","label":"Wait"}]""")
+            assertEquals("$check $outgoing", listOf("later"), ids(card))
+            for (action in listOf("send", "option:send", "option:wait", "reply")) assertNull("$check $action", CardNotification.answer(action, "Yes", card))
         }
     }
 

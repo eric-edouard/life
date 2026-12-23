@@ -85,6 +85,9 @@ class SystemCardNotices(private val context: Context, private val pairing: () ->
     /** On this phone alone: a card's words never go to a watch, which could pass by Google. */
     private fun builder(level: PushLevel, stack: String, open: PendingIntent) = Notification.Builder(context, channel(level))
         .setSmallIcon(R.drawable.ic_mark).setContentIntent(open).setAutoCancel(true).setGroup(stack).setLocalOnly(true)
+        // What a lock screen that hides sensitive content shows: none of the card's words, and no button.
+        .setVisibility(Notification.VISIBILITY_PRIVATE)
+        .setPublicVersion(Notification.Builder(context, channel(level)).setSmallIcon(R.drawable.ic_mark).setContentTitle("A card from Life").build())
 
     /** One per loudness, so each is his to change in Android's settings, Do Not Disturb included. */
     private fun channel(level: PushLevel): String {
