@@ -34,42 +34,69 @@ struct SendKey: View {
     var act = Act.send
     /// Its tap area's width when the slot sets it (a chat's); nil: its look's own.
     var width: CGFloat?
+    /// The app it sends through where he has a choice: its mark on the key, a long press opens the others.
+    var network: ComposerNetwork?
 
     var body: some View {
-        Button {
-            if dictation.phase == .rest { send() } else { dictation.send() }
-        } label: {
-            Group {
-                if dictation.isSending {
-                    Spinner(size: .regular, track: Palette.on.opacity(0.2)).foregroundStyle(Palette.on)
-                } else {
-                    Glyph(act.glyph, size: 20)
-                        .foregroundStyle(isOn ? Palette.on : Palette.muted.opacity(isCard ? 0.45 : 1))
+        Group {
+            if let network {
+                Menu {
+                    ComposerNetworkPicker(network: network)
+                } label: {
+                    face
+                } primaryAction: {
+                    press()
                 }
-            }
-            .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
-            .background {
-                if isCard {
-                    Circle().fill(isOn ? Palette.fg : Palette.fg.opacity(Metrics.Opacity.well))
+                .menuStyle(.button)
+                .menuOrder(.fixed)
+                .accessibilityValue("With \(NetworkName.name(network.into.source))")
+                .accessibilityActions {
+                    ForEach(network.chats.filter { $0 != network.into }, id: \.self) { chat in
+                        Button("Use \(NetworkName.name(chat.source))") { network.pick(chat) }
+                    }
                 }
+            } else {
+                Button(action: press) { face }
             }
-            // Inline fields keep their own glass disc (the bar's clear glass until lit); the card field already sits
-            // inside Liquid Glass.
-            .modifier(
-                CardOrGlass(
-                    isCard: isCard, glass: isOn ? Glass.regular.tint(Palette.fg).interactive() : Glass.bar.interactive()
-                )
-            )
-            .scaleEffect(isCard && !isOn ? 0.96 : 1)
-            .motion(Motion.standard, value: isOn)
-            .frame(
-                width: width ?? (isCard ? Metrics.Dictation.cardDiscMin : Metrics.tapTarget), height: Metrics.tapTarget
-            )
-            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .disabled(!isLit || dictation.isSending)
         .accessibilityLabel(act.label)
+    }
+
+    private func press() {
+        if dictation.phase == .rest { send() } else { dictation.send() }
+    }
+
+    private var face: some View {
+        Group {
+            if dictation.isSending {
+                Spinner(size: .regular, track: Palette.on.opacity(0.2)).foregroundStyle(Palette.on)
+            } else {
+                Glyph(act.glyph, size: 20)
+                    .foregroundStyle(isOn ? Palette.on : Palette.muted.opacity(isCard ? 0.45 : 1))
+            }
+        }
+        .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
+        .background {
+            if isCard {
+                Circle().fill(isOn ? Palette.fg : Palette.fg.opacity(Metrics.Opacity.well))
+            }
+        }
+        // Inline fields keep their own glass disc (the bar's clear glass until lit); the card field already sits
+        // inside Liquid Glass.
+        .modifier(
+            CardOrGlass(
+                isCard: isCard, glass: isOn ? Glass.regular.tint(Palette.fg).interactive() : Glass.bar.interactive()
+            )
+        )
+        .scaleEffect(isCard && !isOn ? 0.96 : 1)
+        .motion(Motion.standard, value: isOn)
+        .frame(
+            width: width ?? (isCard ? Metrics.Dictation.cardDiscMin : Metrics.tapTarget), height: Metrics.tapTarget
+        )
+        .wearsNetwork(network?.into.source)
+        .contentShape(.rect)
     }
 
     private var isOn: Bool { isLit || dictation.isSending }

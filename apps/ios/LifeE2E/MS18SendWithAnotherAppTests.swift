@@ -1,0 +1,40 @@
+import XCTest
+
+/// MS18: someone he talks to on two apps. Send wears the app it goes through; a long press on it opens the choice, picked
+/// with a tap or by gliding to it, and never sends. Made-up people only (`read_messaging_chat_page_person`).
+@MainActor internal final class MS18SendWithAnotherAppTests: FlowTest {
+    private func send(with app: String) -> XCUIElement {
+        self.app.buttons.matching(NSPredicate(format: "value == %@", "With \(app)")).firstMatch
+    }
+
+    internal func testALongPressOnSendPicksTheAppAndSendsNothing() {
+        launch("MS18")
+        tap(AID.messagingTab)
+        appears(element(AID.chatRow), "the chat list")
+        app.descendants(matching: .any).matching(identifier: AID.chatRow).firstMatch.tap()
+        app.textFields.matching(identifier: AID.chatComposer).firstMatch.tap()
+        app.typeText("See you at eight")
+        appears(send(with: "Telegram"), "Send, through the app of their newest message")
+
+        send(with: "Telegram").press(forDuration: 1)
+        let whatsApp: XCUIElement = app.buttons["WhatsApp"].firstMatch
+        appears(whatsApp, "the other app, in the menu")
+        whatsApp.tap()
+        appears(send(with: "WhatsApp"), "Send, through the app he tapped")
+
+        // Held once more, his finger glides to the first app without leaving the glass.
+        let key: XCUIElement = send(with: "WhatsApp")
+        let start: XCUICoordinate = key.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+        key.press(forDuration: 1)
+        let telegram: XCUIElement = app.buttons["Telegram"].firstMatch
+        appears(telegram, "the menu again")
+        let place: CGRect = telegram.frame
+        let end: XCUICoordinate = start.withOffset(
+            .init(dx: place.midX - key.frame.midX, dy: place.midY - key.frame.midY))
+        app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.1)).tap()
+        vanishes(telegram, "the menu, closed")
+        start.press(forDuration: 1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
+        appears(send(with: "Telegram"), "Send, through the app he glided to")
+        XCTAssertTrue(sends().isEmpty, "choosing sends nothing")
+    }
+}

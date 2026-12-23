@@ -104,7 +104,7 @@ struct AskField: View {
     var cancelMessageTarget: () -> Void = {}
     /// False while what Send would send may not go yet (a chat's bubble still translating, too many bubbles): muted.
     var isSendReady = true
-    /// A merged chat's network, inside the field.
+    /// A merged chat's network, on Send.
     var network: ComposerNetwork?
     /// A chat's sparkle, in Send's slot while the field is empty.
     var sparkle: ComposerSparkle?
@@ -206,7 +206,7 @@ struct AskField: View {
                 draftEdit.map { edit in edit.kind == .byWords ? AID.askChange(edit.ref) : AID.askHandEdit(edit.ref) }
             )
             .font(.ownerMessage).foregroundStyle(Palette.fg)
-            .padding(.leading, isAttaching || network != nil ? Metrics.Spacing.s : Metrics.Spacing.l)
+            .padding(.leading, isAttaching ? Metrics.Spacing.s : Metrics.Spacing.l)
             .padding(.trailing, Metrics.Spacing.s)
         }
         // Not `.interactive()`: it takes the taps meant for the +'s menu once the field grows.

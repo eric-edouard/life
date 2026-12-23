@@ -5,8 +5,8 @@ import LifeUI
 import SwiftUI
 
 /// A chat page's field (§10.5): his words for this chat, kept in its `ComposerStore` slot (they survive tabs, chats,
-/// sheets and the page being popped), in one row: a merged page's network, the words, the microphone, and the sparkle
-/// that gives its place to Send once he writes. In a chat in a language he doesn't write, Send first opens `review`, his
+/// sheets and the page being popped), in one row: the +, the words, the microphone, and the sparkle
+/// that gives its place to Send once he writes (on a merged page Send wears the app it goes through). In a chat in a language he doesn't write, Send first opens `review`, his
 /// words and their translation over the page. Its Send asks a typed card through `MessagingStore.answerSend` and nothing
 /// else: never Life's thread. His typing shows in the chat only while his
 /// switch for the network and the chat both take it.
@@ -41,7 +41,7 @@ struct ChatComposer: View {
     /// The draft whose message he rewrites here; nil while he only says what to change.
     private var handEdit: DraftEdit? { draftEdit.flatMap { $0.isByHand ? $0 : nil } }
 
-    /// The chat a new send goes into: the page's own, or on a merged page the network shown in the field.
+    /// The chat a new send goes into: the page's own, or on a merged page the network shown on Send.
     private var into: ChatRef? {
         if let handEdit {
             let channel = page.draftCard(handEdit.ref)?.draft?.channel

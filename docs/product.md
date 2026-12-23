@@ -392,8 +392,9 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
 - A draft he sends from a chat page is the same bubble throughout: written, waiting, sending, then solid in place as his
   message, so the page never jumps and no words show twice. One that may have gone offers only "Check in <app>", never a
   second Send. A draft sent from another page or a notification still leaves the page once answered.
-- A chat's composer is one row: on a merged chat the network it sends on, the words, the microphone, and a sparkle that
-  drafts a reply and becomes Send once he writes. With a draft open the sparkle is in the draft's row alone.
+- A chat's composer is one row: the +, the words, the microphone, and a sparkle that drafts a reply and becomes Send
+  once he writes. On a merged chat Send wears the small mark of the app it sends through on its lower right corner; a
+  tap sends, a long press opens the others, picked by gliding the finger or with a tap (the owner, 23 Dec 2026). With a draft open the sparkle is in the draft's row alone.
 - A chat page has its composer and a failed send stays as "Not sent" with Try again. Long press lifts a message over
   the blurred page with its reaction bar and one menu, always whole on screen; swipe replies, and the menu offers Forward
   and Translate. Voice notes light their words as they play.
