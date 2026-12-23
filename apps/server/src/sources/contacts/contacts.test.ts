@@ -156,6 +156,13 @@ test("Contacts records: read whole (work, birthday, addresses, family, profiles,
       db.run(
         "insert into ZABCDPOSTALADDRESS values (1, '12 rue Neuve', '44000', 'Nantes', 'France', '_$!<Home>!$_')"
       );
+      // A whole address typed in the city field, and an address without a city: neither has one.
+      db.run(
+        "insert into ZABCDPOSTALADDRESS values (1, null, null, '5 rue Haute, Lyon', null, null)"
+      );
+      db.run(
+        "insert into ZABCDPOSTALADDRESS values (1, '7 rue Basse', null, null, 'France', null)"
+      );
       db.run(
         "insert into ZABCDRELATEDNAME values (1, 'Anne', '_$!<Mother>!$_')"
       );
@@ -173,8 +180,13 @@ test("Contacts records: read whole (work, birthday, addresses, family, profiles,
   );
   expect(readContactRecords(dir)).toEqual([
     {
-      addresses: ["12 rue Neuve, 44000 Nantes, France (Home)"],
+      addresses: [
+        "12 rue Neuve, 44000 Nantes, France (Home)",
+        "5 rue Haute, Lyon",
+        "7 rue Basse, France",
+      ],
       birthday: "1990-01-05",
+      cities: { "12 rue Neuve, 44000 Nantes, France (Home)": "Nantes" },
       company: "Acme",
       handles: ["+33 6 11 11 11 11", "claire@example.com"],
       id: "card-1",

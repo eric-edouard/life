@@ -281,7 +281,12 @@ export async function signInWithChrome(
       new Promise<never>((_, reject) => {
         over.signal.addEventListener(
           "abort",
-          () => reject(over.signal.reason),
+          () =>
+            reject(
+              over.signal.reason instanceof Error
+                ? over.signal.reason
+                : new Error(String(over.signal.reason))
+            ),
           { once: true }
         );
       }),

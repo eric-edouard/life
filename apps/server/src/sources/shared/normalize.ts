@@ -46,6 +46,8 @@ export const fileMimeOf = (
 export interface Contact {
   addresses: string[];
   birthday: string | null;
+  /** The city of each of `addresses`, by its line, where the card has one of its own (Google's cards here have none). */
+  cities?: Record<string, string>;
   company: string | null;
   handles: string[];
   id: string;

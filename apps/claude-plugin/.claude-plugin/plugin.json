@@ -1,6 +1,6 @@
 {
   "name": "life",
-  "version": "3.0.2",
+  "version": "3.0.3",
   "description": "Life on this Mac: its connector and its skills.",
   "userConfig": {
     "connector_url": {

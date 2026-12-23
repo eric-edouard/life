@@ -109,8 +109,10 @@ that safe.
     share one grounded finding and the question still open. Keep the words above the line through later
     steps and reconnects. Offline or reconnecting, show that instead of animated work. Once complete,
     the checked reply stands on its own (16 Dec 2026).
-    Only the latest answer's question buttons can be tapped: once he has said more, an earlier answer's questions are
-    stale and are not drawn (his ask of 5 Dec 2026). When the keyboard opens while he reads the end, the chat and a page ride
+    A question's buttons stay under its answer while the chat goes on, and nothing waits on them (his "ok go" of 23 Dec
+    2026, replacing his ask of 5 Dec 2026). They go once he taps one, sent as his reply to that answer, or once a later
+    answer of Life's says the question is settled, never by age. Faces to pick from and offers still take a tap on the latest answer
+    alone. When the keyboard opens while he reads the end, the chat and a page ride
     up with it so their end stays above it; scrolled back to earlier lines, nothing moves (his ask of 6 Dec 2026).
 
 ## The phone
@@ -233,6 +235,13 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   or person opens full screen over the thread with a blurred backdrop, zoomed from the centre, swiped sideways to close,
   the thread's scroll kept.
 - "Open Life" is a control (Lock Screen, Control Center, Action button) and a circle under the Lock Screen's clock: one tap opens the app, nothing more. "Talk to Life" is a second control: it opens the main chat already listening.
+- The Home Screen widget (small, medium, large; `apps/ios/Widgets/HomeWidget.swift`, [design](design/2026-12-23-widgets/README.md))
+  shows the one thing that needs him: the first card waiting, in Life's order. In its last hour, an event with a place
+  leads instead, counting down. With neither, "Nothing’s waiting on you." and what comes next. Large adds two rows and "Ask Life".
+  - It draws the copy the app keeps, refreshed when he uses the app, when a card comes or goes, and on the computer's
+    check-ins. Over an hour old it says "As of 14:10"; over twelve, "Open Life to catch up."
+  - No tap on it sends. A card opens in the app, Later is the app's own (iOS 27), an event opens Calendar or the way in
+    Maps, and the microphone opens Life listening.
 - A tapped card push opens its Ask at once: no flash of the chat, no keyboard.
 - He tunes Life's pacing by asking Ask Life (his preferences): how many days ahead a step he owes asks him, how near
   a deadline a push breaks through, how long an agent waits on his own promise, the reminder on Life's appointments,

@@ -47,8 +47,20 @@ struct ThreadView: View {
     private var actions: BlockActions {
         BlockActions(say: { words in
             let screen = cards.threadScreen(onTop: door?.askPages ?? [])
-            return thread.ask(words, screen: screen) != nil
+            return thread.ask(words, screen: screen, key: LifeThread.tapKey()) != nil
         })
+    }
+
+    /// What `turn`'s answer takes: a question that waits, whatever was said since; anything else on the latest turn alone.
+    private func blockActions(of turn: ThreadTimeline.Turn, isLatest: Bool) -> BlockActions {
+        var actions = isLatest ? self.actions : BlockActions()
+        if let asked = turn.origin == nil ? turn.response : turn.entry, thread.canAnswerQuestion(in: asked) {
+            actions.answerQuestion = { words in
+                thread.answerQuestion(
+                    in: asked, with: words, screen: cards.threadScreen(onTop: door?.askPages ?? []))
+            }
+        }
+        return actions
     }
 
     /// A quiet line naming a day.
@@ -93,6 +105,7 @@ struct ThreadView: View {
                 UnchangedTurn(
                     turn: turn, isLatest: isLatest, isLatestAsk: isLatestAsk, isNew: turn.id == sentBubbleID,
                     isVoiceConfirmed: turn.response.map(isVoiceConfirmed) ?? false,
+                    isQuestionOpen: blockActions(of: turn, isLatest: isLatest).answerQuestion != nil,
                     gap: catalog.number("thread.speakerGap")
                 ) { turnView(turn, isLatest: isLatest, isLatestAsk: isLatestAsk) }
                 .equatable()
@@ -104,13 +117,13 @@ struct ThreadView: View {
         }
     }
 
-    /// His ask's bubble (none on a late reply or a tapped quick edit), then what Life does and says. Only the latest
-    /// turn's questions can be answered: an earlier one's are stale once he has said more.
+    /// His ask's bubble (none on a late reply or a tapped quick edit), then what Life does and says. Its
+    /// question can be answered while it waits, on any turn (`blockActions(of:isLatest:)`).
     private func turnView(
         _ turn: ThreadTimeline.Turn, isLatest: Bool, isLatestAsk: Bool
     ) -> some View {
         let entry = turn.entry
-        let actions = isLatest ? actions : BlockActions()
+        let actions = blockActions(of: turn, isLatest: isLatest)
         return VStack(alignment: .leading, spacing: catalog.number("thread.speakerGap")) {
             if turn.hasQuestion {
                 ThreadTurnQuestion(
@@ -525,15 +538,19 @@ struct ThreadView: View {
             resolveRefusedVoiceCandidates()
         }
         .task(id: thread.nextRingEnd) {
-            guard let end = thread.nextRingEnd else { return }
-            // Just past it, so the ring reads as over.
-            do { try await Task.sleep(for: .seconds(end.timeIntervalSinceNow + 0.5)) } catch { return }
-            thread.leaveOverRings()
+            await waitForRingEnd()
         }
         .task(id: visualMeasure) {
             await measureVisuals()
         }
         .timesFirstRender("thread", ready: cards.read.value != nil, rows: thread.entries.count)
+    }
+
+    private func waitForRingEnd() async {
+        guard let end = thread.nextRingEnd else { return }
+        // Just past it, so the ring reads as over.
+        do { try await Task.sleep(for: .seconds(end.timeIntervalSinceNow + 0.5)) } catch { return }
+        thread.leaveOverRings()
     }
 
     private func measureVisuals() async {
@@ -621,6 +638,7 @@ private struct UnchangedTurn<Content: View>: View, Equatable {
     let isLatestAsk: Bool
     let isNew: Bool
     let isVoiceConfirmed: Bool
+    let isQuestionOpen: Bool
     let gap: CGFloat
     @ViewBuilder let content: () -> Content
 
@@ -628,7 +646,8 @@ private struct UnchangedTurn<Content: View>: View, Equatable {
 
     nonisolated static func == (a: Self, b: Self) -> Bool {
         a.turn == b.turn && a.isLatest == b.isLatest && a.isLatestAsk == b.isLatestAsk && a.isNew == b.isNew
-            && a.isVoiceConfirmed == b.isVoiceConfirmed && a.gap == b.gap
+            && a.isVoiceConfirmed == b.isVoiceConfirmed && a.isQuestionOpen == b.isQuestionOpen
+            && a.gap == b.gap
     }
 }
 

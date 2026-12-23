@@ -12,6 +12,9 @@ import { IS_COMPILED_HELPER } from "./helper-environment";
  */
 export const LIFE_CODE_DIR =
   process.env.LIFE_CODE_DIR ?? join(import.meta.dir, "..", "..", "..", "..");
+/** The file of a skill Life ships for its agents. */
+export const lifeSkillFileOf = (name: "frontend-design" | "web-automation") =>
+  join(LIFE_CODE_DIR, "assets", "default-skills", name, "SKILL.md");
 /** Life's entry in a checkout (`bun life`): the compiled exe carries its own. */
 const LIFE_ENTRY = join(
   LIFE_CODE_DIR,
@@ -104,7 +107,7 @@ export const AGENT_CHOICES = agentServicePath("agent-choices.json");
 export const MEMORY_QUOTA_STATE = stateFile("memory-quota.json");
 /** What Life would say first when he opens the app, or that it would say nothing (`host/life-thread/first-message.ts`). Rebuildable, never exported. */
 export const FIRST_MESSAGE_STATE = stateFile("first-message.json");
-/** Rebuildable host-local folder for generated visuals (`visuals/asks/`, `visuals/matters/`; `KEPT_OUT`, `.claude/rules/derived.md`). */
+/** Rebuildable host-local folder for generated visuals (`visuals/asks/`, `visuals/matters/`, `visuals/people/`; `KEPT_OUT`, `.claude/rules/derived.md`). */
 export const VISUALS_STATE_DIR = stateFile("visuals");
 /** Why the agent service's helper last parked: the store step's error and when (`agent-service.ts`); the Agents card reads it against the helper's start. */
 export const AGENT_SERVICE_PARKED = agentServicePath("parked.json");

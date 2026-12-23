@@ -112,7 +112,7 @@ export const LIFE_STATUS_TOOLS = [
     name: "read_hey_life_readiness",
     run: () => readHeyLifeReadiness(),
     says: [
-      "Hey Life readiness and missed wake turns for his phone (JSON): 7-day wake counts, provider times, voice reachability, and 30-day refs.",
+      "Hey Life readiness and missed wake turns for his phone (JSON): 7-day wake counts, provider times, voice reachability, 30-day refs.",
       "Hey Life readiness for his phone, local and deterministic (JSON): `observedAt`; `wakes` (`verified`, `refusedForVoice`, `windowDays` 7, deduplicated by wake start); `provider` (`lastAnswerAt`, `lastFailureAt` from main-session run ends); `voiceServerReachable`; and `missedWakeTurns` (`{jobId, turnIndex, at}[]` over 30 days, continuations and superseded ends dropped, no words).",
     ],
     surfaces: ["connector"],

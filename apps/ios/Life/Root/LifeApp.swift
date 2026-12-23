@@ -536,7 +536,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     }
 
     /// The server's silent push (`"voice": "processing"`): words or a summary landed, or blocks are wanted; or Life's
-    /// cards that left its inbox, whose notifications go. A push carries its kind and ids, never words: an alert's fixed
+    /// cards that left its inbox, whose notifications go; or a new card's alert, which wakes the app too. A push carries its kind and ids, never words: an alert's fixed
     /// words per kind go through the notification center instead.
     func application(
         _ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any]
@@ -548,8 +548,16 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             if !sync.feed.pushTokenRegistered { application.registerForRemoteNotifications() }
             return .newData
         }
+        // A new card's alert, which also wakes the app: the Home Screen widget shows it without him opening Life.
+        if userInfo["kind"] as? String == "requestForOwner.new" {
+            await life.refreshHomeGlance()
+            return .newData
+        }
         guard userInfo["voice"] as? String == "processing" else { return .noData }
+        // Beside the sync, never after it: iOS gives both about 30 s.
+        async let glance: Void = life.refreshHomeGlance(atMostEvery: 10 * 60)
         await sync.pushed()
+        await glance
         return .newData
     }
 }

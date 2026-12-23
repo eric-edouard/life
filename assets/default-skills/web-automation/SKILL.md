@@ -66,8 +66,13 @@ Pick the cleanest path for what the task actually needs:
 ### C. The owner's logged-in Chrome (Playwriter)
 
 1. If Chrome is installed and Playwriter is not yet installed, silently install `playwriter` on a full turn (Section 4), read `playwriter skill` in full once per session, and run `playwriter browser list`.
-2. If connected: act immediately. If `playwriter browser list` shows more than one connected browser or profile and context is ambiguous, ask which profile to use.
-3. If Chrome is installed but neither the Playwriter extension nor remote debugging is connected yet, ask **once** in one plain sentence (no jargon):
+2. **Chrome closed, or open on another profile, is yours to fix, not a reason to stop or ask.** An extension connects only while its profile has a window. Open that profile by its Google account, then list again after a few seconds:
+   - **macOS:** `open -g -na "Google Chrome" --args --profile-email=<account>` (`-g` keeps it in the background; it works with Chrome already running)
+   - **Windows:** `Start-Process chrome '--profile-email=<account>'`
+   - Account unknown: read the names with a computer-use tool, in the **Profiles** menu on macOS or behind the profile button in the toolbar on Windows. Check the account the connected browser reports before acting.
+   - One browser tool still not connected (Claude in Chrome, say) proves nothing about another: try Playwriter, then a computer-use tool on that window. Target a window by its id: `osascript` can reach another running copy of Chrome.
+3. If connected: act immediately. If `playwriter browser list` shows more than one connected browser or profile and context is ambiguous, ask which profile to use.
+4. If the right profile is open and neither the Playwriter extension nor remote debugging is there, and no other tool reaches that window, ask **once** in one plain sentence (no jargon):
    - **Recommended (Chrome extension):** open `https://chromewebstore.google.com/detail/playwriter/jfeammnjpkecdekppnclgkkffahnhfhe` in Chrome (`open -a "Google Chrome" "<url>"` on macOS, `Start-Process chrome "<url>"` on Windows) and give one plain step: click **Add to Chrome**, then click the Playwriter icon on a tab so it turns green.
    - **No-extension alternative (direct CDP):** have the owner enable remote debugging at `chrome://inspect/#remote-debugging`, then connect with `playwriter session new --direct`.
 
