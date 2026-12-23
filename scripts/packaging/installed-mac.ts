@@ -190,9 +190,31 @@ export function reportMac() {
   }
 }
 
+/** Asks Life to quit as Sparkle does, which needs no permission to control another app, and waits for its helpers too. */
+export async function quit() {
+  must(
+    [
+      "osascript",
+      "-l",
+      "JavaScript",
+      "-e",
+      'ObjC.import("AppKit"); $.NSRunningApplication.runningApplicationsWithBundleIdentifier("app.life.mac").js.map((app) => app.terminate)',
+    ],
+    30_000
+  );
+  await until(
+    "Life to quit",
+    90,
+    () =>
+      pidsOf(
+        `^${APP}/Contents/(MacOS/Life|Helpers/life (gateway|watch|archive|chat-sync|agent-service))`
+      ).length === 0
+  );
+}
+
 /** The runner as it was, so the signed rehearsal can run a second mode where its builds must stay. */
 export async function cleanUp() {
-  run(["osascript", "-e", 'quit app id "app.life.mac"']);
+  await quit().catch(() => tell("Life didn't quit when asked"));
   for (const name of readdirSync(AGENTS).filter((file) =>
     /^(?:com\.ericedouard\.life|app\.life\.mac)\./u.test(file)
   )) {
