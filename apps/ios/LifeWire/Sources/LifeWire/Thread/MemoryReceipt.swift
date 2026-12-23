@@ -7,8 +7,8 @@ public struct MemoryReceipt: Codable, Equatable, Sendable {
         public enum Destination: Equatable, Sendable {
             /// The instruction it wrote, or what stands in its place now.
             case instruction(String)
-            /// Words kept to memory.
-            case savedWords(String)
+            /// Words kept to memory, and the line they are (`msg:told-life|…`), which Remove takes; nil on an older reply.
+            case savedWords(String, ref: String?)
             /// A record with a page of its own (a matter, a person, a project).
             case record(String)
         }
@@ -30,7 +30,9 @@ public struct MemoryReceipt: Codable, Equatable, Sendable {
         /// Nil: nothing opens, so the row is plain words.
         public var destination: Destination? {
             if let ref, ref.hasPrefix("ins_") { return .instruction(ref) }
-            if let savedWords { return .savedWords(savedWords) }
+            if let savedWords {
+                return .savedWords(savedWords, ref: ref.flatMap { $0.hasPrefix("msg:told-life|") ? $0 : nil })
+            }
             return ref.map(Destination.record)
         }
     }

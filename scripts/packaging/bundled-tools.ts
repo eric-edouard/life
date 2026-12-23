@@ -174,6 +174,8 @@ export async function bundleGit(tools: string, cache: string, sign: Sign) {
 }
 
 const COMMIT_SHA = /^[0-9a-f]{40}$/i;
+/** The source's own bytes: Git for Windows otherwise rewrites line ends, which a bridge embeds in its program. */
+const AS_WRITTEN = ["-c", "core.autocrlf=false"];
 
 /** `url` at `ref` (a release tag or full commit SHA) in `src`: a clone already there is reused (a slow network fails `git clone`); a new one lands whole or not at all. */
 export async function cloneAtRef(url: string, ref: string, src: string) {
@@ -195,11 +197,23 @@ export async function cloneAtRef(url: string, ref: string, src: string) {
         timeout: 300_000,
       }
     );
-    await execOk(["git", "-C", partial, "checkout", "-q", "FETCH_HEAD"]);
+    await execOk([
+      ...["git", ...AS_WRITTEN, "-C", partial],
+      ...["checkout", "-q", "FETCH_HEAD"],
+    ]);
   } else {
     await execOk(
       [
-        ...["git", "clone", "-q", "--depth", "1", "--branch", ref],
+        ...[
+          "git",
+          ...AS_WRITTEN,
+          "clone",
+          "-q",
+          "--depth",
+          "1",
+          "--branch",
+          ref,
+        ],
         ...[url, partial],
       ],
       { timeout: 300_000 }
@@ -210,7 +224,6 @@ export async function cloneAtRef(url: string, ref: string, src: string) {
 }
 
 const BRIDGE_GO_BUILD = [
-  "go",
   "build",
   "-p",
   "2",
@@ -230,9 +243,44 @@ interface BridgePlan {
   src: string;
 }
 
+/** The computer a set of bridges is built for: what differs between Life.app and the Windows package. */
+export interface BridgeTarget {
+  /** Throws when the built program `file` would not run on a user's computer. */
+  check: (
+    file: string,
+    built: { cmd: string; src: string }
+  ) => Promise<unknown>;
+  /** The program's file ending. */
+  exe: "" | ".exe";
+  /** Go's flags that this one bridge needs more than the others. */
+  flags?: (built: { cmd: string; src: string }) => Promise<string[]>;
+  /** What the build depends on beside the source and `BRIDGE_GO_BUILD`: a change of any builds again. */
+  key: () => Promise<unknown[]>;
+  /** Go and the environment it builds in, asked for only when something is built. */
+  tools: () => Promise<{ env: Record<string, string | undefined>; go: string }>;
+}
+
+const MAC_BRIDGES: BridgeTarget = {
+  check: checkMacOSMinimum,
+  exe: "",
+  key: async () => [
+    MACOS_TARGET,
+    process.arch,
+    ...(
+      await Promise.all([
+        execOk(["go", "version"]),
+        execOk(["cc", "--version"]),
+      ])
+    ).map((version) => version.trim()),
+  ],
+  tools: () =>
+    Promise.resolve({ env: { ...process.env, ...MACOS_TARGET }, go: "go" }),
+};
+
 const buildUncachedBridges = async (
   uncached: BridgePlan[],
-  binCache: string
+  binCache: string,
+  target: BridgeTarget
 ): Promise<void> => {
   const repos = new Map<string, { ref: string; repo: string }>();
   for (const { ref, repo, src } of uncached) {
@@ -240,7 +288,8 @@ const buildUncachedBridges = async (
       repos.set(src, { ref, repo });
     }
   }
-  await Promise.all([
+  const [{ env, go }] = await Promise.all([
+    target.tools(),
     mkdir(binCache, { recursive: true }),
     ...[...repos.entries()].map(([src, { ref, repo }]) =>
       cloneAtRef(`https://github.com/${repo}`, ref, src)
@@ -249,48 +298,41 @@ const buildUncachedBridges = async (
   for (const { cachedBin, cmd, src } of uncached) {
     const partial = `${cachedBin}.partial`;
     await rm(partial, { force: true });
-    await execOk([...BRIDGE_GO_BUILD, "-o", partial, `./${cmd}`], {
-      cwd: src,
-      env: { ...process.env, ...MACOS_TARGET },
-      timeout: 1_800_000,
-    });
-    await checkMacOSMinimum(partial);
+    const flags = (await target.flags?.({ cmd, src })) ?? [];
+    await execOk(
+      [go, ...BRIDGE_GO_BUILD, ...flags, "-o", partial, `./${cmd}`],
+      { cwd: src, env, timeout: 1_800_000 }
+    );
+    await target.check(partial, { cmd, src });
     await rename(partial, cachedBin);
   }
 };
 
 /**
- * Every network's bridge, built from its pinned ref's source (Go, on this machine) into `dest/<network>`.
- * Source clones live in `<cache>/bridges-src` and compiled unsigned binaries in `<cache>/bridges-bin`
- * keyed by repo, ref, command, flags, macOS target, chip, Go version and C compiler (matching `builtGit`).
+ * Every network's bridge, built from its pinned ref's source (Go, on this machine) into `dest/<network>` (`.exe` on
+ * Windows). Source clones live in `<cache>/bridges-src` and compiled unsigned binaries in `<cache>/bridges-bin`, keyed by
+ * repo, ref, command, flags and the target's own key. Each network's cached program is returned.
  */
-export async function bundleBridges(dest: string, cache: string, sign?: Sign) {
+export async function bundleBridges(
+  dest: string,
+  cache: string,
+  { sign, target = MAC_BRIDGES }: { sign?: Sign; target?: BridgeTarget } = {}
+) {
   await mkdir(dest, { recursive: true });
   const srcCache = join(cache, "bridges-src");
   const binCache = join(cache, "bridges-bin");
-  const [goVersion, compiler] = await Promise.all([
-    execOk(["go", "version"]),
-    execOk(["cc", "--version"]),
-  ]);
-  const plans: BridgePlan[] = NETWORKS.map((n) => {
+  const targetKey = await target.key();
+  const plans = NETWORKS.map((n) => {
     const key = digest(
       "sha256",
-      JSON.stringify([
-        n.repo,
-        n.ref,
-        n.cmd,
-        BRIDGE_GO_BUILD,
-        MACOS_TARGET,
-        process.arch,
-        goVersion.trim(),
-        compiler.trim(),
-      ]),
+      JSON.stringify([n.repo, n.ref, n.cmd, BRIDGE_GO_BUILD, ...targetKey]),
       BRIDGE_KEY_HEX_LEN
     );
     return {
-      bin: join(dest, n.name),
+      bin: join(dest, `${n.name}${target.exe}`),
       cachedBin: join(binCache, `${n.name}-${key}`),
       cmd: n.cmd,
+      name: n.name,
       ref: n.ref,
       repo: n.repo,
       src: join(srcCache, `${n.repo.replace("/", "-")}-${n.ref}`),
@@ -301,7 +343,7 @@ export async function bundleBridges(dest: string, cache: string, sign?: Sign) {
   );
   const uncached = plans.filter((_, i) => !present[i]);
   if (uncached.length > 0) {
-    await buildUncachedBridges(uncached, binCache);
+    await buildUncachedBridges(uncached, binCache, target);
   }
   await Promise.all(
     plans.map(async ({ bin, cachedBin }) => {
@@ -309,6 +351,7 @@ export async function bundleBridges(dest: string, cache: string, sign?: Sign) {
       await sign?.(bin);
     })
   );
+  return plans.map(({ cachedBin, name }) => ({ cachedBin, name }));
 }
 
 const GOG_GO_BUILD = [
@@ -488,16 +531,22 @@ export async function packSynapse(built: string, dest: string, sign?: Sign) {
   await rm(files, { force: true, recursive: true });
 }
 
+/** Each bridge's licence and where its source is; `changed` says what a target changed in one. */
+export const bridgeNotices = (
+  changed: Partial<Record<(typeof NETWORKS)[number]["name"], string>> = {}
+) =>
+  NETWORKS.map(
+    (n) =>
+      `${n.label} bridge ${n.ref}, AGPL v3 (mautrix) or its own licence: built ${changed[n.name] ?? "unchanged"} from https://github.com/${n.repo}/tree/${n.ref}`
+  );
+
 /** The licences and sources a copy of these programs carries (GPL v2 for git, AGPL for the mautrix bridges and Synapse). */
 export const bundledNotice = () =>
   [
     `git ${GIT_VERSION}, GPL v2: built unchanged from ${GIT_SOURCE.url}`,
     `gog ${GOG_VERSION}, MIT: built unchanged from ${GOG_SOURCE.url}/tree/${GOG_SOURCE.commit}`,
     `Synapse ${SYNAPSE_VERSION}, AGPL v3: built unchanged from ${SYNAPSE_SOURCE.url}`,
-    ...NETWORKS.map(
-      (n) =>
-        `${n.label} bridge ${n.ref}, AGPL v3 (mautrix) or its own licence: built unchanged from https://github.com/${n.repo}/tree/${n.ref}`
-    ),
+    ...bridgeNotices(),
     "",
   ].join("\n");
 

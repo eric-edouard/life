@@ -119,6 +119,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func readNextCalendarEvent() throws -> NextCalendarEvent { NextCalendarEvent(event: nil) }
     func changeRegisteredAgent(_: AgentSettingChange) -> String { "{}" }
     func deleteInstruction(_: String, said _: String) -> String { "{}" }
+    func removeSavedLine(_: String, said _: String, confirm _: String?) -> SavedLineAnswer { .removed }
     var matterOrigins: [URL?] = []
     func readMatter(_: String, for target: PairingTarget) throws -> String {
         matterOrigins.append(target.origin)

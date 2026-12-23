@@ -13,6 +13,7 @@ import {
   integrationWithId,
   invalidateYouConfirmation,
   isAnswerOff,
+  keepAfterSources,
   sources,
   stepAt,
   stepNow,
@@ -456,6 +457,7 @@ export function createSetupHandlers(rawCtx) {
   /** @param {string} step */
   function openExplicitStep(step) {
     S.done = false;
+    keepAfterSources(false);
     S.saveWhy = "";
     reportStep(step);
     sessionStorage.removeItem("done");

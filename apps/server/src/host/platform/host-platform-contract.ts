@@ -53,8 +53,17 @@ export type ScreenCheck = "accessibility" | "microphone" | "screen_recording";
 export interface HostPlatform {
   /** Whether this computer's apps are read only once he gives Life Full Disk Access, in System Settings. */
   asksFullDiskAccess: boolean;
-  bridgeProblem?: { message: string; refusal: string };
-  bridges: boolean;
+  /**
+   * The messaging programs: their suffix and the Python scripts folder in his data folder, whether a running one can be
+   * replaced, the homeserver's version here, and the `uv` that installs it.
+   */
+  bridgeFiles: {
+    canReplaceRunning: boolean;
+    exe: string;
+    scripts: string;
+    synapse: string;
+    uv: string;
+  };
   /** `life-listen`, which hears his calls (`host/processes/call-sound.ts`); undefined where this install has none. */
   callListener: () => string | undefined;
   /** Why calls can't be heard while this computer refuses Life its sound, and where he allows it. */
@@ -69,6 +78,8 @@ export interface HostPlatform {
   ) => { name: string; path: string }[];
   /** What Life calls this computer on screen: "this Mac", "this PC". */
   computerWord: "Mac" | "PC";
+  /** Ties what this process starts to its own life: however it ends, they end with it. False where that can't be had. */
+  containChildren: () => boolean;
   defaultArgs: (args: string[]) => string[];
   /** Whether this computer can transcribe by itself: what every language and transcription choice reads. */
   isCapableHere: () => boolean;
@@ -77,7 +88,15 @@ export interface HostPlatform {
   keepAppsOpen: () => Promise<void>;
   /** Who keeps the voice server running: launchd's jobs, or the host's own supervisor (`supervised`). */
   keepsVoice: "launchd" | "supervisor";
-  launchd: typeof import("./launchd-mac").MAC_JOBS;
+  launchd: Omit<typeof import("./launchd-mac").MAC_JOBS, "keepRunning"> & {
+    /** `signal` ends the wait where keeping a job means waiting for it. */
+    keepRunning: (
+      job: string,
+      dir: string,
+      args: string[],
+      signal?: AbortSignal
+    ) => Promise<void>;
+  };
   listenForWhatsapp: (arrived: () => void) => (() => Promise<void>) | undefined;
   /** Whether local transcription waits for the languages he speaks to be written down. */
   localSpeechNeedsLanguages: boolean;
@@ -160,6 +179,8 @@ export interface HostPlatform {
     agentService: boolean;
     callSound?: boolean;
     canRunVoiceServer: boolean;
+    /** Messaging is set up here: its homeserver has a config. */
+    hasHomeserver?: boolean;
     speechMode?: SpeechMode;
   }) => LifeCommand[];
   /** Compiled Life helper executable (`life` on macOS, `life.exe` on Windows), also used via `BUN_BE_BUN=1` to run the bundled voice server. */

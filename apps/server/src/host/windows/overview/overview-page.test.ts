@@ -8,6 +8,7 @@ import type { Browser, Locator, Page } from "playwright-core";
 import { chromium } from "playwright-core";
 import { z } from "zod";
 
+import { WINDOWS } from "../../../core/platform";
 import { settings } from "../../../core/settings";
 import type { OverviewAction } from "../../../wire/overview";
 import {
@@ -242,12 +243,16 @@ test("every action does what Windows already has for it, and refuses the rest in
   expect(await press({ kind: "page", page: "backup" })).toEqual({
     page: "backup",
   });
-  expect(await press({ kind: "older_chats" })).toEqual({ page: "sources" });
+  for (const does of [
+    { kind: "older_chats" },
+    { kind: "page", page: "messaging" },
+    { account: null, kind: "sign_in", with: "whatsapp" },
+    { account: null, kind: "sign_in", with: "linkedin" },
+  ]) {
+    expect(await press(does)).toEqual({ page: "messaging" });
+  }
   expect(
     await press({ account: null, kind: "sign_in", with: "google" })
-  ).toEqual({ page: "sources" });
-  expect(
-    await press({ account: null, kind: "sign_in", with: "whatsapp" })
   ).toEqual({ page: "sources" });
   expect(host.ran).toEqual([]);
 
@@ -296,6 +301,16 @@ test("every action does what Windows already has for it, and refuses the rest in
     why: "Life couldn’t start this again.",
   });
 
+  // A network switched off is turned on again as on a Mac.
+  // Elsewhere, the tests read the Mac's WhatsApp source.
+  for (const network of ["telegram", ...(WINDOWS ? ["whatsapp"] : [])]) {
+    const integration = `network:${network}`;
+    expect(await press({ integration, kind: "turn_on" })).toEqual({});
+    const [, set, name, sources = "[]"] = host.ran.at(-1) ?? [];
+    expect([set, name]).toEqual(["set", "sources"]);
+    expect(JSON.parse(sources)).toContain(network);
+  }
+
   // A choice goes by the host's own names; the yes to its question only when the page had one.
   const choice = { choice: "off", control: "updates", kind: "choose" };
   expect(await press(choice)).toEqual({});
@@ -312,10 +327,7 @@ test("every action does what Windows already has for it, and refuses the rest in
     { kind: "permission", permission: "full_disk_access" },
     { kind: "permission", permission: "screen_recording" },
     { kind: "import_recordings" },
-    { account: null, kind: "sign_in", with: "linkedin" },
-    { integration: "network:telegram", kind: "turn_on" },
     { integration: "source:notes", kind: "turn_on" },
-    { kind: "page", page: "messaging" },
   ]) {
     expect(await press(does)).toEqual(NOT_HERE);
   }

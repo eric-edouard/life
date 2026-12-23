@@ -74,6 +74,34 @@ jobs:
           name: windows-tray-probe
           path: ${{ runner.temp }}/tray-probe
           if-no-files-found: warn
+  synapse-patch:
+    name: Synapse's own file-path tests on the source Life patches
+    if: inputs.release == ''
+    # They expect `/` in paths. Windows' own names are tried on Windows (`packaged-homeserver.ts`).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+          no-cache: true
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Patch the pinned source and run its tests
+        shell: bash
+        run: |
+          src="$RUNNER_TEMP/synapse"; venv="$RUNNER_TEMP/venv"
+          bun scripts/packaging/windows-synapse.ts "$src"
+          version=$(bun -e 'import { SYNAPSE_VERSION } from "./apps/server/src/core/pinned"; console.log(SYNAPSE_VERSION)')
+          python3 -m venv "$venv"
+          # The same version's Linux build, for what it needs and its compiled part, which these tests don't touch.
+          "$venv/bin/pip" install --quiet --only-binary :all: "matrix-synapse[test]==$version"
+          cp "$venv"/lib/python3*/site-packages/synapse/synapse_rust.abi3.so "$src/synapse/"
+          cd "$src"
+          "$venv/bin/python" -c 'import synapse.media.filepath as f; assert f.WINDOWS_DEVICE_RE, f.__file__'
+          "$venv/bin/python" -m twisted.trial tests.media.test_filepath
   update:
     name: Update installed Windows Life from N to N+1 (${{ matrix.mode }})
     if: inputs.release == ''
@@ -82,7 +110,7 @@ jobs:
       matrix:
         mode: [desktop, recovery]
     runs-on: windows-latest
-    timeout-minutes: 65
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -105,12 +133,21 @@ jobs:
         with:
           path: ~/.dotnet/tools
           key: dotnet-vpk-1.2.161-${{ runner.os }}
+      # The messaging server's wheel, built again when its source, patch or tools change (`windows-synapse.ts` checks its own key).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: dist/synapse-windows
+          key: synapse-windows-${{ hashFiles('scripts/packaging/synapse-windows.patch', 'scripts/packaging/windows-synapse.ts', 'apps/server/src/core/pinned.ts') }}
       - name: Test the recovery script
         if: matrix.mode == 'recovery'
         run: bun test --timeout 120000 apps/server/src/host/windows/windows-recovery.test.ts
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: dist/windows-cache/bridges-bin
+          key: windows-bridges-${{ hashFiles('apps/server/src/sources/shared/networks.ts', 'scripts/packaging/bundled-tools.ts', 'scripts/packaging/windows-bridges.ts') }}
       # N, then N+1 beside it: each build starts from an empty dist/windows, so N's release is moved out first.
       - name: Package N and N+1 without signing or publishing
-        timeout-minutes: 15
+        timeout-minutes: 35
         shell: bash
         run: |
           command -v vpk >/dev/null || dotnet tool install -g vpk --version 1.2.161
@@ -144,7 +181,7 @@ jobs:
     name: Verify Windows Codex signature & loopback
     if: inputs.release == ''
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       PINNED_CLI: node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe
     steps:
@@ -216,12 +253,23 @@ jobs:
         with:
           path: ~/.dotnet/tools
           key: dotnet-vpk-1.2.161-${{ runner.os }}
+      # The messaging server's wheel, built again when its source, patch or tools change (`windows-synapse.ts` checks its own key).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: "!cancelled() && steps.dotnet.outcome == 'success'"
+        with:
+          path: dist/synapse-windows
+          key: synapse-windows-${{ hashFiles('scripts/packaging/synapse-windows.patch', 'scripts/packaging/windows-synapse.ts', 'apps/server/src/core/pinned.ts') }}
       - name: Parse the tray script in the PowerShell that runs it
         shell: powershell
         run: |
           $errors = $null
           [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD\apps\server\src\host\windows\tray.ps1", [ref]$null, [ref]$errors)
           if ($errors) { $errors | ForEach-Object { Write-Error $_.Message }; exit 1 }
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: "!cancelled() && steps.dotnet.outcome == 'success'"
+        with:
+          path: dist/windows-cache/bridges-bin
+          key: windows-bridges-${{ hashFiles('apps/server/src/sources/shared/networks.ts', 'scripts/packaging/bundled-tools.ts', 'scripts/packaging/windows-bridges.ts') }}
       - name: Package Life without signing or publishing
         id: package
         env:
@@ -249,6 +297,11 @@ jobs:
           Set-Location ../voice-server
           bun test src/db.test.ts -t 'an archive lock dies with its process'
           if ($LASTEXITCODE -ne 0) { throw 'The archive lock outlived its process' }
+      # Downloads Python and the server's packages, as a first messaging sign-in does.
+      - name: The messaging server installs from the package, refuses unsafe file names and answers
+        if: "!cancelled() && steps.package.outcome == 'success'"
+        timeout-minutes: 10
+        run: bun scripts/e2e/packaged-homeserver.ts dist/windows/app
       - name: Install silently and compare the installed files
         if: "!cancelled() && steps.package.outcome == 'success'"
         timeout-minutes: 5
@@ -258,7 +311,7 @@ jobs:
           $install = Start-Process -FilePath $setup[0].FullName -ArgumentList '--silent' -Wait -PassThru
           if ($install.ExitCode -ne 0) { throw "Setup failed ($($install.ExitCode))" }
           $current = Join-Path $env:LOCALAPPDATA 'LifeApp/current'
-          foreach ($file in @('life-listen.exe', 'life-screen.exe', 'whatsapp-link.exe', 'whatsapp-link-source.tar.gz')) {
+          foreach ($file in @('life-listen.exe', 'life-screen.exe', 'whatsapp-link.exe', 'whatsapp-link-source.tar.gz', 'resources/synapse/synapse-source.tar.gz', 'resources/synapse/RUST-LICENSES', 'resources/synapse/matrix_synapse-*.whl')) {
             if (!(Test-Path (Join-Path $current $file))) { throw "Missing $file" }
           }
           $built = Get-FileHash -LiteralPath 'dist/windows/app/life.exe'
@@ -267,6 +320,10 @@ jobs:
             if (Get-ChildItem $dir -Recurse -Force -File -Filter 'codex.exe') { throw 'Found bundled Codex' }
           }
           Write-Host 'Verified installed Life without Codex'
+      - name: Scan, start and restart the installed messaging bridges
+        if: "!cancelled() && steps.package.outcome == 'success'"
+        timeout-minutes: 10
+        run: bun scripts/packaging/check-windows-bridges.ts "$env:LOCALAPPDATA/LifeApp/current/bridges"
       # Regression case: windows-guard-any-shell. Every shell Codex may run a hook in on Windows refuses a send through
       # T3's tool hook command (Life's T3 patch 0004) and the installed guard, lets a read through, and refuses when the
       # guard or T3's runner is missing; T3's runner started with no shell (Claude Code's and Pi's form) does the same.
@@ -566,7 +623,7 @@ jobs:
     needs: [t3-lookup, t3-stage]
     if: "!cancelled() && needs.t3-lookup.result == 'success' && (needs.t3-stage.result == 'success' || needs.t3-stage.result == 'skipped')"
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -595,6 +652,15 @@ jobs:
         with:
           path: ~/.dotnet/tools
           key: dotnet-vpk-1.2.161-${{ runner.os }}
+      # The messaging server's wheel, built again when its source, patch or tools change (`windows-synapse.ts` checks its own key).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: dist/synapse-windows
+          key: synapse-windows-${{ hashFiles('scripts/packaging/synapse-windows.patch', 'scripts/packaging/windows-synapse.ts', 'apps/server/src/core/pinned.ts') }}
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: dist/windows-cache/bridges-bin
+          key: windows-bridges-${{ hashFiles('apps/server/src/sources/shared/networks.ts', 'scripts/packaging/bundled-tools.ts', 'scripts/packaging/windows-bridges.ts') }}
       - name: Package Life as a release builds it, less signing and the Google client
         env:
           LIFE_WINDOWS_LOCAL_SPEECH: "1"
@@ -699,6 +765,64 @@ jobs:
           path: |
             ${{ runner.temp }}/installed-logs
             ${{ runner.temp }}/setup-screens
+          retention-days: 14
+          if-no-files-found: warn
+
+  # Messaging on the installed app (plan 2026-12-22-windows-messaging, W2 and W3): the server and every bridge, with
+  # made-up data and no developer tools, through kills, Quit and an update. One line a check; the job fails on any FAIL.
+  messaging:
+    name: Run the messaging server and bridges in the installed app
+    needs: [installer, published]
+    if: "!cancelled() && (needs.installer.result == 'success' || needs.published.result == 'success')"
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+          no-cache: true
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-cache-${{ runner.os }}-
+      - run: bun install --frozen-lockfile --ignore-scripts
+      # Velopack's tool packs N+1 from the installed app; Life itself never sees it.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.0.0
+        with:
+          dotnet-version: 9.0.x
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.dotnet/tools
+          key: dotnet-vpk-1.2.161-${{ runner.os }}
+      - shell: bash
+        run: command -v vpk >/dev/null || dotnet tool install -g vpk --version 1.2.161
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-installer
+          path: ${{ runner.temp }}/windows-installer
+      - name: Add every network, then faults, Quit and an update
+        timeout-minutes: 80
+        run: bun scripts/packaging/check-windows-messaging.ts --releases "$env:RUNNER_TEMP/windows-installer" --out "$env:RUNNER_TEMP/messaging"
+      # Logs only: the folders beside them hold keys, made up as they are.
+      - name: Gather the logs
+        if: always()
+        run: |
+          $life = Join-Path $env:RUNNER_TEMP 'José Test/Life'
+          foreach ($log in @(Get-ChildItem $life -Recurse -File -Include '*.log', '*.jsonl', '*.out', '*.err' -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match '\\(Logs|log|logs|bridges)\\' -and $_.FullName -notmatch '\\\.venv\\' })) {
+            $to = Join-Path $env:RUNNER_TEMP ('messaging' + $log.FullName.Substring($life.Length))
+            New-Item -ItemType Directory -Force -Path (Split-Path $to) | Out-Null
+            Copy-Item -Force $log.FullName $to
+          }
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-messaging
+          path: ${{ runner.temp }}/messaging
           retention-days: 14
           if-no-files-found: warn
 

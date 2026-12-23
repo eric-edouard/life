@@ -3,9 +3,15 @@
 Life reads WhatsApp, LINE, Instagram, Messenger, LinkedIn and Telegram through a bridge into its archive: a small program linked to your account as
 one more device, like WhatsApp Web.
 
-The bridges and their local Matrix server (Synapse) run on your Mac as one background job, talk to nothing but
-their network, and keep running when Life is closed: the server holds every message, deleted ones included, until Life copies it. Linking a
-bridge may be against a network's terms; for one personal account, bans are rare. LINE allows one
+The bridges and their local Matrix server (Synapse) run on your computer and talk to nothing but their network. The
+server holds every message, deleted ones included, until Life copies it.
+
+- **On a Mac**, they run as one background job and keep running when Life is closed.
+- **On Windows**, they stop when you quit Life. No message arrives until you open Life again; each network then sends
+  what you missed, within its own limits. Life never sees a message that was sent and deleted while it was closed.
+- **On both**, the same gap opens while the computer sleeps.
+
+Linking a bridge may be against a network's terms; for one personal account, bans are rare. LINE allows one
 desktop session: linking its bridge signs LINE out of other desktop clients and the Chrome extension.
 
 ## One command
@@ -42,6 +48,23 @@ If LINE is waiting for confirmation, tap **Show PIN** to open the existing card 
 For an added network, Life uses a pairing code or QR for WhatsApp and Telegram, Telegram’s two-step password if needed, a PIN or email and password for LINE, and a private web view for Instagram, Messenger and LinkedIn. Only your paired phone can call `reconnect_messaging_network`. Initial bridge installation and Telegram’s one-time app keys still need desktop setup.
 
 ## Desktop setup
+
+### On Windows
+
+Open the setup page's **Any messaging apps?**, after **What should Life read?**. Each app shows how it signs in and one
+button: **Connect**, **Sign back in** when the network signed you out, or **Retry** when its bridge stopped.
+
+- **Telegram**: your two app keys once, then a QR code. **Use phone number instead** signs in without scanning.
+- **LINE**: your email and password, then a PIN to enter on your phone.
+- **Instagram, Messenger, LinkedIn**: a private browser window opens. Sign in there with your password or a code; it
+  closes by itself. Life deletes the window's profile, and the setup page never sees your session.
+- **WhatsApp**: scan a QR code, or import a chat ([Windows](windows.md)).
+
+The first app also installs the messaging server, which can take several minutes. The page shows the step and the time.
+**Cancel** stops it. **Finish later**, closing the page or reloading it also stops the sign-in: open the page again and
+choose the app's button to carry on. If a step fails, the page says why and offers **Try again**.
+
+### On a Mac
 
 During Mac setup ("Any messaging apps?") or later from Life's menu bar ("Sign back in"), Life signs a bridge in locally
 on your Mac (`POST /network/sign-in` on `LOCAL_PORT`), one step at a time: a QR code (with phone fallback for WhatsApp

@@ -441,6 +441,12 @@ module still need a reachable HTTPS origin. In a build configured with a release
 **Later**, downloads and verifies the package only after acceptance for that version, and hands it to `Update.exe` once
 idle (`host/windows/update.ts`).
 
+The messaging bridges and their homeserver are one background job on a Mac, which outlives Life. On Windows the supervisor
+keeps the [bridge runner](glossary.md) (`life bridge run`) instead, so they stop with Life. The runner puts itself in a
+job object of its own: killed alone, it takes its programs with it and never leaves a second set. Windows won't replace a running
+program, so the runner copies each packaged bridge before it starts any. Whoever changes a bridge asks for a restart with
+the [restart stamp](glossary.md), one of the supervisor's fingerprints.
+
 ## Pages
 
 Life serves no web pages but the ones he publishes (`GET /p/<token>`, `host/http/artifact-routes.ts`) and Windows' setup

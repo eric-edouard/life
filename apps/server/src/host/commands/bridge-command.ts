@@ -1,9 +1,7 @@
-import { existsSync, rmSync } from "node:fs";
-import { join } from "node:path";
-
 import { Command } from "commander";
 
 import { forgetCached } from "../../core/cached";
+import { NO_SIGN_IN_BROWSER } from "../../core/chrome";
 import type {
   MatrixCookieStep as CookieStep,
   MatrixLoginStep as LoginStep,
@@ -13,28 +11,29 @@ import type { Network } from "../../sources/shared/networks";
 import { NETWORKS } from "../../sources/shared/networks";
 import { pendingAppKeys } from "../bridges/app-keys";
 import { forgetBridgeChecks } from "../bridges/bridge-check";
+import { HOMESERVER_PYTHON } from "../bridges/bridge-programs";
 import {
   afterLinked,
   changeBridgeSource,
   ensureBridgeAdded,
-  HOMESERVER_YAML,
+  hasBridgeFiles,
   inBridgeTurn,
   isAdded,
+  removeBridge,
   restartBridges,
   saveAppKeys,
-  setRegistration,
 } from "../bridges/bridges";
+import { runBridges } from "../bridges/run-bridges";
 import { hasSignInBrowser, signInWithChrome } from "../bridges/sign-in-browser";
 import { forgetSignIn } from "../health/networks-to-sign-in";
 import { hostPlatform } from "../platform/host-platform";
 import type { ExitSlot } from "./cli-output";
-import { addSub } from "./cli-output";
+import { addSub, refusingCommand } from "./cli-output";
 import { messagingStatus } from "./messaging-status-command";
 
 const INTERRUPTED = 130;
 
 const {
-  BRIDGES,
   cookieValues,
   pastedValues,
   readBlock,
@@ -49,7 +48,7 @@ const {
 function drawQr(data: string) {
   return Bun.spawnSync(
     [
-      join(BRIDGES, "synapse", ".venv", "bin", "python"),
+      HOMESERVER_PYTHON,
       "-I",
       "-c",
       "import qrcode,sys;q=qrcode.QRCode(border=1);q.add_data(sys.argv[1]);q.print_ascii(invert=True)",
@@ -128,7 +127,7 @@ async function signIn(step: CookieStep) {
   }
   // Read from the clipboard: a copied request is several lines, longer than a terminal line can hold.
   prompt(
-    `Signed in at ${step.url}: developer tools → Network, reload, right-click a request to it → Copy as cURL, then press Enter.`
+    `${NO_SIGN_IN_BROWSER}\nOr, signed in at ${step.url} in another browser: developer tools → Network, reload, right-click a request to it → Copy as cURL, then press Enter.`
   );
   return cookieValues(
     step.fields ?? [],
@@ -189,14 +188,11 @@ async function remove(n: Network): Promise<void> {
     await unlinkBridge(n.name).catch((e: unknown): void =>
       console.error(`logout: ${e instanceof Error ? e.message : String(e)}`)
     );
-    rmSync(join(BRIDGES, n.name), { force: true, recursive: true });
+    // What Life itself keeps of it goes first: a restart or a deletion that fails leaves no source on without its bridge.
     forgetForm(n.name);
-    if (existsSync(HOMESERVER_YAML)) {
-      setRegistration(join(BRIDGES, n.name, "registration.yaml"), false);
-      await restartBridges();
-    }
     changeBridgeSource(n, false);
     forgetSignIn(n.name);
+    await removeBridge(n);
     forgetBridgeChecks();
     forgetCached("integration mac");
   });
@@ -217,59 +213,52 @@ export function buildBridgeCommand(slot: ExitSlot): Command {
   const cmd = new Command("bridge").description(
     "Messaging bridges status and setup"
   );
-  const isBridgeUnavailable = (): boolean => {
-    if (hostPlatform.bridges) {
-      return false;
-    }
-    console.error(hostPlatform.bridgeProblem?.message);
-    return true;
-  };
   const runNetwork = async (
     verb: "add" | "link" | "remove",
     name: string,
     flow: string | undefined
-  ): Promise<0 | 2> => {
-    if (isBridgeUnavailable()) {
-      return 2;
-    }
+  ): Promise<number> => {
     const n = readNetworkArgument(name);
     if (!n) {
       return 2;
     }
-    if (verb !== "add" && !isAdded(n)) {
+    // A removal whose files another program held is tried again: its folder is what is left of it.
+    const isHere = verb === "remove" ? hasBridgeFiles(n) : isAdded(n);
+    if (verb !== "add" && !isHere) {
       console.error(`${n.label} isn't added: bun life bridge add ${n.name}`);
       return 2;
     }
-    await {
-      add: (): Promise<void> => add(n),
-      link: (): Promise<void> => link(n, flow),
-      remove: (): Promise<void> => remove(n),
-    }[verb]();
-    return 0;
+    // The words alone, never a crash's stack.
+    return await refusingCommand(async () => {
+      await {
+        add: (): Promise<void> => add(n),
+        link: (): Promise<void> => link(n, flow),
+        remove: (): Promise<void> => remove(n),
+      }[verb]();
+      return 0;
+    });
   };
 
-  addSub(
-    cmd,
-    "status",
-    slot,
-    () => (isBridgeUnavailable() ? 2 : messagingStatus()),
-    {
-      cmd: { isDefault: true },
-    }
-  );
-  addSub(cmd, "restart", slot, async (): Promise<0 | 2> => {
-    if (isBridgeUnavailable()) {
-      return 2;
-    }
-    await inBridgeTurn(async (): Promise<void> => {
-      await restartBridges();
-      forgetBridgeChecks();
-      forgetCached("integration mac");
-    });
-    return 0;
+  addSub(cmd, "status", slot, () => messagingStatus(), {
+    cmd: { isDefault: true },
   });
+  // The Windows supervisor's child. `stamp`: the restart it was started for.
+  addSub(cmd, "run [stamp]", slot, (stamp?: string) => runBridges(stamp), {
+    cmd: { hidden: true },
+  });
+  // Setup's page reads why from the last line of the errors: the words alone, never a crash's stack.
+  addSub(cmd, "restart", slot, () =>
+    refusingCommand(async () => {
+      await inBridgeTurn(async (): Promise<void> => {
+        await restartBridges();
+        forgetBridgeChecks();
+        forgetCached("integration mac");
+      });
+      return 0;
+    })
+  );
   for (const verb of ["add", "remove"] as const) {
-    addSub(cmd, `${verb} <network>`, slot, (name: string): Promise<0 | 2> =>
+    addSub(cmd, `${verb} <network>`, slot, (name: string): Promise<number> =>
       runNetwork(verb, name, undefined)
     );
   }
@@ -277,7 +266,7 @@ export function buildBridgeCommand(slot: ExitSlot): Command {
     cmd,
     "link <network> [flow]",
     slot,
-    (name: string, flow?: string): Promise<0 | 2> =>
+    (name: string, flow?: string): Promise<number> =>
       runNetwork("link", name, flow)
   );
   return cmd;

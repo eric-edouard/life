@@ -38,8 +38,8 @@ enum OutsideThread {
     case aiSheet(AISheet)
     /// An exception or an instruction in his own words, read, changed or added.
     case ownWords(OwnWords)
-    /// Words he told Life to remember, from the reply that saved them.
-    case savedWords(String)
+    /// Words he told Life to remember, from the reply that saved them, and the line Remove takes.
+    case savedWords(String, ref: String?)
     /// Over a page of Privacy: one source, one connected app, a new one, or the other services.
     case privacySheet(PrivacySheet)
     /// Over Settings: part of the thread's text and spacing.
@@ -456,7 +456,8 @@ private struct ModalLevel: ViewModifier {
         case .setupStep(let opening): SetupStepSheet(opening: opening) { door.closeModal(from: level) }
         case .aiSheet(let sheet): AISheetView(sheet: sheet) { door.closeModal(from: level) }
         case .ownWords(let own): OwnWordsSheet(own: own) { door.closeModal(from: level) }
-        case .savedWords(let words): SavedWordsSheet(words: words) { door.closeModal(from: level) }
+        case .savedWords(let words, let ref):
+            SavedWordsSheet(words: words, ref: ref, api: life.api) { door.closeModal(from: level) }
         case .privacySheet(let sheet): PrivacySheetView(sheet: sheet) { door.closeModal(from: level) }
         case .textPart(let part): TextPartSheet(part: part) { door.closeModal(from: level) }
         case .settingsAsk(let ask):

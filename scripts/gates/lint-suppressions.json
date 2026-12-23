@@ -1776,7 +1776,7 @@
       "count": 2
     },
     "typescript/strict-boolean-expressions": {
-      "count": 5
+      "count": 4
     }
   },
   "apps/server/src/core/prices.ts": {
@@ -2233,12 +2233,6 @@
     "life/no-silent-catch": {
       "count": 1
     },
-    "require-await": {
-      "count": 1
-    },
-    "typescript/no-base-to-string": {
-      "count": 1
-    },
     "typescript/no-unsafe-assignment": {
       "count": 2
     },
@@ -2246,13 +2240,10 @@
       "count": 1
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 8
-    },
-    "typescript/prefer-nullish-coalescing": {
-      "count": 1
+      "count": 7
     },
     "typescript/strict-boolean-expressions": {
-      "count": 12
+      "count": 9
     }
   },
   "apps/server/src/host/cli.ts": {
@@ -2304,7 +2295,7 @@
       "count": 3
     },
     "no-console": {
-      "count": 17
+      "count": 16
     },
     "typescript/consistent-return": {
       "count": 1

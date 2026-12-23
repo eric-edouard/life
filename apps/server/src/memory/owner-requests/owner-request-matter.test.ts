@@ -207,9 +207,7 @@ test("a matter made from messages names its one other party by who wrote them, a
   };
   const dana = "unknown:+33600000001";
   expect(onlyPartyFrom([dana], ["person:dana"])).toBe("person:dana");
-  expect(
-    onlyPartyFrom([dana], ["person:dana", "person:noor"])
-  ).toBeUndefined();
+  expect(onlyPartyFrom([dana], ["person:dana", "person:noor"])).toBeUndefined();
   // A stranger is never among a matter's people: only who wrote says so.
   expect(
     onlyPartyFrom([dana, "unknown:Camille"], ["person:dana"])

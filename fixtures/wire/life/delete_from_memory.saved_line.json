@@ -1,0 +1,33 @@
+{
+  "askAgain": "nothing is deleted yet: repeat the same call with `confirm` to write it",
+  "copies": [],
+  "cuts": [],
+  "days": ["2026-10-14"],
+  "reaches": {
+    "cards": [],
+    "facts": ["obs_0000000000b1"],
+    "matters": ["matter_0000000000b1"],
+    "shown": [
+      "day-record:2026-10-14",
+      "day-record:2026-10-15",
+      "day-record:2026-10-16",
+      "day-record:2026-10-17",
+      "situation:person:me"
+    ],
+    "todoItems": [],
+    "units": []
+  },
+  "refs": [
+    {
+      "day": "2026-10-14",
+      "id": "msg:told-life|told-life:2026-11-18T10:00:00.000Z",
+      "kind": "saved line",
+      "line": "Kit is allergic to nuts"
+    }
+  ],
+  "retained": [],
+  "matters": ["matter_0000000000b1"],
+  "saidAloud": false,
+  "confirm": "0123456789abcdef",
+  "matterEvents": ["mev_0123456789ab", "mev_0123456789ab"]
+}

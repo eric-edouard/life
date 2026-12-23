@@ -585,11 +585,7 @@ async function readControl(id: string): Promise<Control | undefined> {
   const [kind = "", rest = ""] = id.split(/:(.*)/su);
   if (kind === "source") {
     const source = SOURCES.find(
-      (s) =>
-        rest === s.name &&
-        s.retired !== true &&
-        appHere(s) &&
-        (s.bridge === undefined || hostPlatform.bridges)
+      (s) => rest === s.name && s.retired !== true && appHere(s)
     );
     return (
       source && sourceControlOf(r, { id: source.name, name: source.label })

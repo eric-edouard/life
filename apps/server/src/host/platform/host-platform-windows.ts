@@ -1,11 +1,13 @@
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import type { LifeCommand } from "../../core/life-processes";
+import { SYNAPSE_WINDOWS_VERSION } from "../../core/pinned";
 import { SETUP_PAGE_FILE } from "../../core/platform";
 import { notDone } from "../../core/refused";
 import { powershellCommandOf } from "../../core/windows-powershell";
 import { windowsCloudFolders } from "./backup-windows";
+import { restartBridgeRunner } from "./bridge-restart";
 import { openInBrowser, setupPageUrlOf } from "./children";
 import {
   claudeLoginProblemOf,
@@ -13,6 +15,7 @@ import {
 } from "./claude-login-windows";
 import { readComputerOnWindows } from "./computer-windows";
 import type { HostPlatform } from "./host-platform-contract";
+import { windowsJob } from "./job-object";
 import { MAC_JOBS } from "./launchd-mac";
 import {
   openMicrophoneSettings,
@@ -40,19 +43,23 @@ const WINDOWS_PAGES = new Set([
   "agents",
   "computer_screen",
   "langs",
+  "messaging",
   "sources",
   "backup",
   "pair",
   "voice",
 ]);
-const NO_BRIDGES_ON_WINDOWS = "messaging bridges don't run on Windows yet";
 export const WINDOWS_HOST: HostPlatform = {
   asksFullDiskAccess: false,
-  bridgeProblem: {
-    message: NO_BRIDGES_ON_WINDOWS,
-    refusal: `Not done: ${NO_BRIDGES_ON_WINDOWS}.`,
+  bridgeFiles: {
+    canReplaceRunning: false,
+    exe: ".exe",
+    scripts: "Scripts",
+    synapse: SYNAPSE_WINDOWS_VERSION,
+    // Beside `life.exe`, never on the PATH.
+    uv: join(dirname(process.execPath), "uv.exe"),
   },
-  bridges: false,
+  containChildren: () => windowsJob().add(process.pid) === "contained",
   callListener: () => helperBesideLife("life-listen.exe"),
   callsNotAllowed:
     "Life can't hear calls: this PC keeps the microphone from apps. In Windows Settings, open Privacy & security, then Microphone, and turn on Let desktop apps access your microphone",
@@ -94,7 +101,8 @@ export const WINDOWS_HOST: HostPlatform = {
   launchd: {
     ...MAC_JOBS,
     isLoaded: () => Promise.resolve(false),
-    keepRunning: () => Promise.resolve(),
+    // The bridges are the one job kept this way here: the supervisor keeps everything else of Life's itself.
+    keepRunning: (_job, _dir, _args, signal) => restartBridgeRunner({ signal }),
     readJobState: () => Promise.resolve(undefined),
     stopRunning: () => Promise.resolve(),
   },
@@ -137,7 +145,7 @@ export const WINDOWS_HOST: HostPlatform = {
   },
   screenHelper: screenHelperOnWindows,
   sectionTitle: (id, title) => (id === "host" ? "Your computer" : title),
-  // Bridges don't run on Windows (`bridges: false`): nothing asks it for a sign-in's paste.
+  // shortcut: a password typed into `life bridge link` shows in the terminal here; setup and the phone hide it. Hide it once someone links by command.
   setTerminalEcho: () => undefined,
   setupPage: (page) => WINDOWS_PAGES.has(page),
   startVoice: () => Promise.resolve("running"),
@@ -147,6 +155,9 @@ export const WINDOWS_HOST: HostPlatform = {
     ["archive"],
     ["gateway"],
     ["watch"],
+    ...(host.hasHomeserver === true
+      ? ([["bridge", "run"], ["chat-sync"]] satisfies LifeCommand[])
+      : []),
     ...(host.callSound === true
       ? ([["call-sound"]] satisfies LifeCommand[])
       : []),

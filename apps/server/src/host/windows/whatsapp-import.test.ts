@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { readSettings, SETTINGS, writeSettings } from "../../core/settings";
-import { whatsappExportDoor } from "../../sources/whatsapp/whatsapp-export";
+import { sourceOf } from "../../memory/units/sources";
 import { whatsappCopiesDir } from "../../sources/whatsapp/whatsapp-export-files";
 import * as gate from "../settings/settings-gate";
 import { importWhatsappUpload } from "./whatsapp-import";
@@ -84,7 +84,11 @@ test("invalid uploads neither keep a copy nor enable WhatsApp", async () => {
 test("staging is removed even if keeping fails, without exposing the error", async () => {
   writeSettings(SETTINGS, off);
   let staged = "";
-  const keep = spyOn(whatsappExportDoor, "keep").mockImplementation((path) => {
+  const door = sourceOf("whatsapp").exports;
+  if (door === undefined) {
+    throw new Error("WhatsApp takes no export");
+  }
+  const keep = spyOn(door, "keep").mockImplementation((path) => {
     staged = path;
     throw new Error(path + chat);
   });

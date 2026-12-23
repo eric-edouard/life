@@ -207,8 +207,8 @@ and otherwise fresh, with only what Life gives them (the owner's ruling of 23 De
 on Claude nothing of his own setup loads: no settings file, instruction file, skill, plugin, hook, MCP server or claude.ai connector, and no memory of Claude's own; nor on Codex, which runs in Life's own Codex home (`MACHINE_DIR/codex`, one ChatGPT sign-in for memory, voice summaries and every Codex agent) with apps, plugins, skills (listed or named by `$name`; one added while a thread is loaded is caught when it next starts or resumes) and project instructions off; nor on Pi, which keeps his Pi sign-in, model list and settings file (a package listed there and not yet installed may still be installed from npm at start, never loaded) and runs with no extension of his, skill, prompt template, instruction or system prompt file, project-local file or `mcp.json`
 (cases `agents-start-fresh`). Life holds
 T3's `personalConfig: false` (`T3_SETTINGS_LIFE_HOLDS`), and Life's T3 patch 0006 enforces it for every
-driver while T3's own tool hooks keep running: Claude Code starts with no settings source and only T3's own MCP servers (`settingSources: []`, `strictMcpConfig`); Codex runs in Life's home (`LIFE_CODEX_PRIMARY_HOME`, patch 0009) with `features.apps`, `features.plugins`, `skills.include_instructions` off and `project_doc_max_bytes` 0, and each hook it lists (but T3's own and managed ones) and each installed plugin off by name;
-Pi starts, in sessions, probes and its title and text generation, with `--no-extensions`, its own built-ins and T3's extension loaded by name, `--no-skills`, `--no-prompt-templates`, `--no-context-files`, `--no-approve`, an empty system prompt and appended one (so no `SYSTEM.md` or `APPEND_SYSTEM.md` loads) and `--no-mcp` (T3's extension brings Pi's MCP support for the settings' servers alone). Tests start the real programs on a made-up home: Claude Code and Codex load none of it (`t3-tool-hooks-personal.test.ts`), Pi none of them either (`t3-pi-parity.test.ts`). The server runs in his shell's home and PATH, the guard's facts and the agents' mark
+driver while T3's own tool hooks keep running: Claude Code starts with no settings source and only T3's own MCP servers (`settingSources: []`, `strictMcpConfig`); Codex runs in Life's home (the server's `CODEX_HOME`, over any his shell exports; Life refuses an account whose T3 settings name another home or managed setup) with `features.apps`, `features.plugins`, `skills.include_instructions` off and `project_doc_max_bytes` 0, and each hook it lists (but T3's own and managed ones) and each installed plugin off by name;
+Pi starts, in sessions, probes and its title and text generation, with `--no-extensions`, its own built-ins and T3's extension loaded by name, `--no-skills`, `--no-prompt-templates`, `--no-context-files`, `--no-approve`, an empty system prompt and appended one (so no `SYSTEM.md` or `APPEND_SYSTEM.md` loads) and `--no-mcp` (T3's extension brings Pi's MCP support for the settings' servers alone). Tests start the real programs on a made-up home: Claude Code and Codex load none of it (`t3-tool-hooks-personal.test.ts`), Pi none of them either (`t3-pi-parity.test.ts`). Every process of that server inherits this `CODEX_HOME`, agents' shells and the terminals his own T3 app opens on it included: `codex` typed there uses Life's home and sign-in, not his own (a shell profile of his that exports `CODEX_HOME` still wins inside such a terminal). The server runs in his shell's home and PATH, the guard's facts and the agents' mark
 (`agentEnvOf`), never a secret of Life's. A turn runs only on an instance T3 lists ready, signed in and with every
 host hook (`hostHooks`: the send guard as tool hooks on every call, the agent's instructions on its own thread, his own provider setup kept out), while T3 runs on the settings Life wrote (its `toolHooks` and `personalConfig: false` in force; `readT3Refusal`); any other is refused before the prompt, in T3's words. T3 itself opens no session
 with tool hooks on a driver that doesn't declare it runs them (patch 0004, `runsToolHooks`: Claude Code, Codex and Pi),
@@ -326,8 +326,10 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
 [docs/voice/SECURITY.md](docs/voice/SECURITY.md).
 
 - On Mac one WhatsApp linked device receives messages and sends approved drafts. Disconnect it from Linked Devices on the phone. The optional Desktop import reads local history only after a request and checks the account before copying. Opening the Mac App Store sends Apple the public WhatsApp app ID, with no chat or account details.
-- Windows WhatsApp is optional. **Link WhatsApp** connects a linked device directly to WhatsApp through
-  whatsmeow. WhatsApp receives the PC's IP address, device and session information, protocol acknowledgments
+- On Windows WhatsApp uses the same bridge. Nothing is copied into saved chats until a sent message, or the owner's Yes about
+  the number shown, proves the account. A No signs that account out of the bridge.
+- An older Windows link stays only until then: a text-only linked device, connected directly to WhatsApp through
+  whatsmeow. Once the bridge writes the archive it stores nothing, is logged out and its session is deleted. WhatsApp receives the PC's IP address, device and session information, protocol acknowledgments
   and unlink requests. The helper supplies new text and sender information to the archive. It sends no
   messages, typing indicators, public presence or read receipts. **Pause** stops the connection. **Unlink**
   logs out. If that fails, remove the device in WhatsApp. The QR stays in process memory and the local
@@ -767,7 +769,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   bridges' homeserver, through uv (`homeserverInstallStepsOf`, `host/bridges/bridges.ts`), when he adds his first
   messaging network: uv's own Python, once, from releases.astral.sh (Astral's mirror of python-build-standalone),
   falling back to its GitHub release (`github.com`) only when the mirror fails, and the ready-built packages Synapse
-  needs from PyPI (`pypi.org`, `files.pythonhosted.org`) when missing. Synapse itself comes inside Life.app, pinned for new
+  needs from PyPI (`pypi.org`, `files.pythonhosted.org`) when missing. Synapse itself comes inside Life (the Mac app and the Windows package), pinned for new
   installs: PyPI is asked about its name too, and serves none of it. Existing homeservers keep their version, never the system's Python. Off: no messaging network added.
   Building Life from source downloads its pinned tools from their GitHub releases and git's source from
   `cdn.kernel.org`, each checked the same way. The bridges' homeserver is built from its source on
@@ -798,7 +800,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
 - On Windows, the update check: `life.exe` reads `releases.win.json` and downloads its package from `github.com`, at
   start and every 6 hours, while `updateChecks` is on (Velopack's `Update.exe` applies it on this PC; no Velopack server
   is involved). The file's sha256 and size are checked against the feed before it is installed.
-- To a messaging network, through its bridge, on his sign-in from Life on his Mac (`POST /network/sign-in` on
+- On Windows the bridges and their homeserver run only while Life does (`life bridge run`, `host/bridges/run-bridges.ts`): messages
+  stop arriving when he quits Life. They listen on loopback alone, reach the same networks as on a Mac, and are started without Life's own keys in their environment.
+- To a messaging network, through its bridge, on his sign-in from Life on his computer (`POST /network/sign-in` on
   `LOCAL_PORT`, never `/mcp`): the cookies, password and codes he gives there, once, on loopback from `Life.app` to the
   bridge (with cookie steps running in a non-persistent `WKWebsiteDataStore` torn down on close); Life logs none and
   stores none but LINE's email and password (`SECRETS.networkForms`, mode 600, beside the bridges), with which it signs

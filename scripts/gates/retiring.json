@@ -655,5 +655,15 @@
     "issue": 3599,
     "max": 0,
     "until": "#3599 closes: live settings converted to T3 selections and the converter deleted"
+  },
+  {
+    "args": [
+      "\\blinkedDeviceChecksOf\\b",
+      "apps/server/src/host/bridges/bridge-check.ts"
+    ],
+    "due": "2026-12-31",
+    "issue": 4692,
+    "max": 2,
+    "until": "W7 of plan/2026-12-22-windows-messaging.md: WhatsApp's text-only link and its check are deleted, one release after its bridge"
   }
 ]

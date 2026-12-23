@@ -232,7 +232,7 @@ struct ChatPage: View {
             .motion(Motion.turn, value: page.arrivals)
             .motion(Motion.turn, value: dated)
             .coordinateSpace(.named(ScrollPlace.content))
-            .background { ScrollPlaceReader(place: place) }
+            .background { EnclosingScrollView { [place] in place.scroll = $0 } }
         }
         .contentMargins(.top, Metrics.Spacing.l, for: .scrollContent)
         .scrollDismissesKeyboard(.interactively)

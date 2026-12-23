@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { createAddressActions } from "./setup/setup-address.js";
 import { AGENTS } from "./setup/setup-agents.js";
 import {
+  isAlone,
   aiCommand,
   aiIntegration,
   enterPair,
@@ -452,22 +453,29 @@ test("a name on its way sits beside the address that works, and only that one ca
   expect(first).not.toContain("data-copy-text");
 });
 
-test("D7 Windows progressSteps tracks deferred sources -> far flow and hides dots on standalone outside pages", () => {
+test("D7 Windows progressSteps tracks deferred sources -> messaging -> far flow and hides dots on standalone outside pages", () => {
   S.app = { phonePaired: true, started: true };
   S.ints = [{ id: "ai", state: "working" }];
   S.current = "sources";
   S.explicitStep = "sources";
   // With zero enabled sources, far is omitted from progress dots.
-  expect(progressSteps()).toEqual(["sources"]);
-  // Once a source is enabled and no range is saved, progress dots track sources -> far.
+  expect(progressSteps()).toEqual(["sources", "messaging"]);
+  // Once a source is enabled and no range is saved, progress dots track sources -> messaging -> far.
   S.ints = [
     { id: "ai", state: "working" },
     { group: "sources", id: "google", state: "working" },
   ];
-  expect(progressSteps()).toEqual(["sources", "far"]);
+  expect(progressSteps()).toEqual(["sources", "messaging", "far"]);
   S.current = "far";
   S.explicitStep = "far";
-  expect(progressSteps()).toEqual(["sources", "far"]);
+  expect(progressSteps()).toEqual(["sources", "messaging", "far"]);
+  // Messaging has the flow's dots and a Back only when Sources led to it.
+  S.current = "messaging";
+  S.explicitStep = "messaging";
+  S.isAfterSources = true;
+  expect([progressSteps().length, isAlone()]).toEqual([3, false]);
+  S.isAfterSources = false;
+  expect([progressSteps(), isAlone()]).toEqual([[], true]);
   for (const standalone of ["backup", "langs", "address", "agents"]) {
     S.current = standalone;
     S.explicitStep = standalone;

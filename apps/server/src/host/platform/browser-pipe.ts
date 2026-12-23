@@ -3,7 +3,16 @@ import { Readable, Writable } from "node:stream";
 
 import { z } from "zod";
 
-import type { Send } from "./signed-in-page";
+// A browser Life signs in with, driven over its own pipe (`--remote-debugging-pipe` on descriptors 3 and 4), never a port:
+// no other program can attach. The browser closes by itself once the pipe is gone.
+
+/** One DevTools call over the browser's pipe, refused after `callMs` (15 s unless said). */
+export type Send = (
+  method: string,
+  params: Record<string, unknown>,
+  sessionId?: string,
+  callMs?: number
+) => Promise<unknown>;
 
 export type Listen = (
   method: string,
@@ -26,6 +35,11 @@ const Event = z.object({
   params: z.unknown(),
   sessionId: z.string().optional(),
 });
+
+const Targets = z.object({
+  targetInfos: z.array(z.object({ targetId: z.string(), type: z.string() })),
+});
+const Attached = z.object({ sessionId: z.string() });
 
 /** Chrome's frames in `buffer`, cut at each NUL, and what is left after the last. */
 const framesOf = (
@@ -51,7 +65,7 @@ const parsedOf = (frame: string): unknown => {
   }
 };
 
-/** Calls over the pipe `out`, each answered through `waiting` or refused after `CALL_MS`, refused at once when Chrome is gone. */
+/** Calls over the pipe `out`, each answered through `waiting` or refused after `callMs`, refused at once when Chrome is gone. */
 const senderOf = (
   out: Writable,
   waiting: Map<number, (m: Message) => void>,
@@ -61,7 +75,8 @@ const senderOf = (
   return (
     method: string,
     params: Record<string, unknown>,
-    sessionId?: string
+    sessionId?: string,
+    callMs = CALL_MS
   ): Promise<unknown> =>
     new Promise<unknown>((resolve, reject) => {
       if (isGone()) {
@@ -73,7 +88,7 @@ const senderOf = (
       const timer = setTimeout((): void => {
         waiting.delete(id);
         reject(new Error(`${method} timed out`));
-      }, CALL_MS);
+      }, callMs);
       waiting.set(id, (m: Message): void => {
         clearTimeout(timer);
         if (m.error) {
@@ -149,4 +164,25 @@ export const pipeOf = (
     listeners.set(method, listener);
   };
   return { listen, send };
+};
+
+/** Attaches to Chrome's one page over its pipe: its session and its main frame's id. */
+export const attachToPage = async (
+  send: Send
+): Promise<{ frameId: string; sessionId: string }> => {
+  const { targetInfos } = Targets.parse(await send("Target.getTargets", {}));
+  const page = targetInfos.find(
+    (t: { type: string }): boolean => t.type === "page"
+  );
+  if (!page) {
+    throw new Error("Chrome opened no page");
+  }
+  const { sessionId } = Attached.parse(
+    await send("Target.attachToTarget", {
+      flatten: true,
+      targetId: page.targetId,
+    })
+  );
+  await send("Page.enable", {}, sessionId);
+  return { frameId: page.targetId, sessionId };
 };

@@ -16,6 +16,16 @@ import XCTest
     internal func testHisNewWordsTakeOverLight() { takesOver(in: .light) }
     internal func testHisNewWordsTakeOverDark() { takesOver(in: .dark) }
 
+    /// × on the rest: the row closes at once, and the request that went stays (his report of 23 Dec 2026).
+    internal func testCancellingTheRestClosesTheRow() {
+        takesOver(in: .dark)
+        app.buttons["Cancel Hey Life"].tap()
+        vanishes(app.buttons["Cancel Hey Life"], "the pendant's row", within: 2)
+        XCTAssertFalse(text("and keep Friday free").exists, "his cancelled words")
+        XCTAssertTrue(text("Hey Life, plan my week").exists, "the request that went")
+        keep("5 cancelled")
+    }
+
     private func send(in appearance: XCUIDevice.Appearance) {
         XCUIDevice.shared.appearance = appearance
         launch("HL1", extraArguments: ["-e2eHeyLife", "YES"])

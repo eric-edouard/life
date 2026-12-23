@@ -52,8 +52,8 @@
     },
     {
       "file": "0006-personal-config-off.patch",
-      "purpose": "The host-held setting personalConfig: false keeps the person's own provider setup out of every driver. On Claude the whole setup (settingSources [] and strictMcpConfig: no settings file, instruction file, skill, plugin, MCP server or claude.ai connector; T3 reads no settings file either, its skill match and sign-in probes included). On Codex the app server starts with features.apps, features.plugins and skills.include_instructions false and project_doc_max_bytes 0, and each listed hook, plugin and skill (by path, so a $name in a message loads none) is switched off; what its CODEX_HOME holds is patch 0009's to choose. Pi runs, in sessions, probes and its title and text generation, with no extension but its own built-ins and T3's (loaded by name), no skill, prompt template, instruction or system prompt file, project-local file or mcp.json (--no-mcp, T3's extension bringing Pi's MCP support for the settings' servers), on the person's existing Pi sign-in and models. T3's tool hooks still run. The host-held setting hostedWebSearchOffThreads (thread-id prefixes) sets Codex's web_search to disabled on those threads alone, and T3 echoes it in its settings. Remove when upstream T3 can keep a person's own setup out of a session and turn Codex's hosted web search off per thread.",
-      "sha256": "c5535dc226cc7bbd6ae16f99f7b5a75c0a172fe2f9070806790260ab0cf40b60"
+      "purpose": "The host-held setting personalConfig: false keeps the person's own provider setup out of every driver. On Claude the whole setup (settingSources [] and strictMcpConfig: no settings file, instruction file, skill, plugin, MCP server or claude.ai connector; T3 reads no settings file either, its skill match and sign-in probes included). On Codex the app server starts with features.apps, features.plugins and skills.include_instructions false and project_doc_max_bytes 0, and each listed hook, plugin and skill (by path, so a $name in a message loads none) is switched off; what its CODEX_HOME holds is the host's to choose. Pi runs, in sessions, probes and its title and text generation, with no extension but its own built-ins and T3's (loaded by name), no skill, prompt template, instruction or system prompt file, project-local file or mcp.json (--no-mcp, T3's extension bringing Pi's MCP support for the settings' servers), on the person's existing Pi sign-in and models. T3's tool hooks still run. The host-held setting hostedWebSearchOffThreads (thread-id prefixes) sets Codex's web_search to disabled on those threads alone, and T3 echoes it in its settings. Remove when upstream T3 can keep a person's own setup out of a session and turn Codex's hosted web search off per thread.",
+      "sha256": "35bf01ffca68ade152d58941a46bf0af9f009076fdad8e55e75c07832370c2c5"
     },
     {
       "file": "0007-add-provider-account.patch",
@@ -66,9 +66,9 @@
       "sha256": "301548b13a750b603eff7e400ad6c695fa7c5b653207889403160275119953a0"
     },
     {
-      "file": "0009-codex-primary-home.patch",
-      "purpose": "When the embedded T3 server environment sets LIFE_CODEX_PRIMARY_HOME to an absolute path, every non-managed Codex instance with no explicit homePath or CODEX_HOME runs on it, an added account's overlay (shadowHomePath) sharing it, across status, sign-in, sign-out, turn launches and usage reads; links an overlay kept to another home are removed. Only such an instance reports hostHooks.personalConfigOff; a non-absolute value fails closed. Remove when upstream T3 supports a host-scoped Codex home.",
-      "sha256": "f19a0d8c9879fd8b464627a0a3d6523b57a4d3a7b65483f07735da03d32e5e9a"
+      "file": "0009-codex-account-local-files.patch",
+      "purpose": "An added account's home (shadowHomePath) keeps a file Codex wrote there before the shared home held it, instead of failing as a conflict and disabling the account: Life's Codex home starts empty (the server's CODEX_HOME), so an account can write its own first. Only the known shared directories must be links. Remove when upstream T3 keeps such a file on every platform.",
+      "sha256": "f7081a7a6e7fd40e3990e97d0c015d3303454b0e62bb8ca2b8dfb0a23f2b5355"
     },
     {
       "file": "0010-prompt-suggestions-allowlist.patch",

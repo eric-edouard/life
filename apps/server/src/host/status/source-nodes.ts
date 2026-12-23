@@ -27,7 +27,6 @@ type UnfinishedImportNow = NonNullable<ReturnType<typeof assistantImportNow>>;
 export type OverviewHost = Pick<
   HostPlatform,
   | "asksFullDiskAccess"
-  | "bridges"
   | "callListener"
   | "computerWord"
   | "importsRecordings"
@@ -42,7 +41,12 @@ export interface SourcesRead {
     unreadable: readonly string[];
   };
   /** Networks whose last check says their connection is down, and the ones not checked yet. */
-  bridges: { checking: readonly string[]; down: readonly string[] };
+  /** `linked`: those Life reads as a device it linked itself, with no bridge. */
+  bridges: {
+    checking: readonly string[];
+    down: readonly string[];
+    linked: readonly string[];
+  };
   engine: { id: Engine; label: string };
   /** The Google accounts signed in; absent when they could not be read. */
   google?: {
@@ -208,10 +212,12 @@ const button = (words: string, does: OverviewAction) => ({ does, words });
 const page = (words: string, name: string) =>
   button(words, { kind: "page", page: name });
 
-/** The supervisor's name of the part that reads each kind of source. Windows runs no bridge: its one connection is WhatsApp's linked device. */
+/** The supervisor's name of the part that reads each kind of source. */
 export const PARTS = {
   archive: () => "archive",
-  bridges: (host: OverviewHost) => (host.bridges ? "chat-sync" : "whatsapp"),
+  bridges: () => "chat-sync",
+  /** WhatsApp's own device, linked with no bridge (Windows). */
+  linkedDevice: () => "whatsapp",
   speech: (host: OverviewHost) =>
     host.keepsVoice === "supervisor" ? "voice run server" : "voiceRefresh",
   watcher: () => "watch",
@@ -265,10 +271,6 @@ function offStateOf({ i, isHeld, r, s }: One): State {
     r.google?.accounts.some((a) => a.valid || a.isUnchecked === true) !== true
   ) {
     return { ...was, action: page("Connect", "sources") };
-  }
-  // A network this computer can't link, kept for what it saved.
-  if (i.group === "messaging" && i.bridgeLinked === undefined) {
-    return { ...was, action: null };
   }
   if (i.group === "messaging" && i.bridgeLinked !== true) {
     return {
@@ -439,7 +441,13 @@ function brokenStateOf({ i, r, s }: One): State {
   const isBridge =
     r.bridges.down.includes(s.id) && i.why !== archiveWhyOf(i.name);
   return {
-    action: tryAgain(isBridge ? PARTS.bridges(r.host) : PARTS.archive()),
+    action: tryAgain(
+      isBridge
+        ? r.bridges.linked.includes(s.id)
+          ? PARTS.linkedDevice()
+          : PARTS.bridges()
+        : PARTS.archive()
+    ),
     health: "broken",
     line: "Stopped",
     status: isBridge

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import { supervisedOf } from "./supervised";
 
-test("a host keeps the archive, the gateway and the watcher always, chat-sync on the Mac only, and the agent service only while it is on", () => {
+test("a host keeps the archive, the gateway and the watcher always, the messaging server's runner and chat-sync on Windows once a server is there, and the agent service only while it is on", () => {
   expect(
     supervisedOf({
       agentService: false,
@@ -30,6 +30,21 @@ test("a host keeps the archive, the gateway and the watcher always, chat-sync on
       windows: true,
     })
   ).toEqual([["archive"], ["gateway"], ["watch"], ["agent-service"]]);
+  expect(
+    supervisedOf({
+      agentService: true,
+      canRunVoiceServer: false,
+      hasHomeserver: true,
+      windows: true,
+    })
+  ).toEqual([
+    ["archive"],
+    ["gateway"],
+    ["watch"],
+    ["bridge", "run"],
+    ["chat-sync"],
+    ["agent-service"],
+  ]);
 });
 
 test("both hosts listen to calls only while told to", () => {

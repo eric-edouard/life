@@ -50,6 +50,7 @@ const inputs = [
   "docs/plans/2026-12-10-rebuild-data-changes/*.md",
   "scripts/packaging/embedded-t3-pin.json",
   "scripts/packaging/embedded-t3-patches/*.patch",
+  "scripts/packaging/synapse-windows.patch",
   "apps/whatsapp-link/go.mod",
   "apps/whatsapp-link/go.sum",
   "apps/whatsapp-link/*.go",

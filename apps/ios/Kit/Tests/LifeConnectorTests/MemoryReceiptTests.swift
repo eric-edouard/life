@@ -48,7 +48,7 @@ import Testing
     let old = try JSONDecoder().decode(
         MemoryReceipt.self, from: Data(#"{"words":["No ice"],"changes":["Updated your instructions"]}"#.utf8))
     #expect(old.rows.map(\.title) == ["Updated your instructions", "No ice"])
-    #expect(old.rows.map(\.destination) == [nil, .savedWords("No ice")])
+    #expect(old.rows.map(\.destination) == [nil, .savedWords("No ice", ref: nil)])
     #expect(try JSONDecoder().decode(MemoryReceipt.self, from: JSONEncoder().encode(old)) == old)
     let older = try JSONDecoder().decode(MemoryReceipt.self, from: Data(#"{"words":["No ice"]}"#.utf8))
     #expect(older.rows.map(\.detail) == ["Saved to memory"])
@@ -62,7 +62,7 @@ import Testing
         MemoryReceipt(acts: [
             .done(
                 matter: nil, savedWords: "No parcels at night", what: "Instruction ended", ref: "ins_000000000001"),
-            .done(matter: nil, savedWords: "Window seat", what: "Saved to memory"),
+            .done(matter: nil, savedWords: "Window seat", what: "Saved to memory", ref: "msg:told-life|told-life:x"),
             .done(matter: "matter_000000000001", what: #"Opened matter "Trip""#, ref: "matter_000000000001"),
             .done(matter: nil, what: #"Added to-do "Milk""#),
         ]))
@@ -73,7 +73,7 @@ import Testing
     #expect(receipt.rows.map(\.detail) == ["Instruction ended", "Saved to memory", nil, nil])
     #expect(
         receipt.rows.map(\.destination) == [
-            .instruction("ins_000000000001"), .savedWords("Window seat"),
+            .instruction("ins_000000000001"), .savedWords("Window seat", ref: "msg:told-life|told-life:x"),
             .record("matter_000000000001"), nil,
         ])
 }

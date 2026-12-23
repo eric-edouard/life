@@ -8,7 +8,7 @@ import XCTest
     private static let card = "dec_000000000001"
     /// The open edit; its words are in the chat's one field.
     private var edit: XCUIElement { element(AID.askHandEdit(Self.card)) }
-    private var field: XCUIElement { app.textFields.matching(identifier: AID.chatComposer).firstMatch }
+    private var chatField: XCUIElement { app.textFields.matching(identifier: AID.chatComposer).firstMatch }
 
     private var sent: [[String: Any]] { sends().filter { ($0["options"] as? [String]) == ["send"] } }
 
@@ -24,7 +24,7 @@ import XCTest
     private func writeInTwoMessages() {
         tap(AID.draftEdit(Self.card))
         appears(text("Editing message 1 of 3"), "which message he writes in")
-        poll("the first message in the field") { self.field.value as? String == "Perfect, see you there" }
+        poll("the first message in the field") { self.chatField.value as? String == "Perfect, see you there" }
         XCTAssertFalse(element(AID.askAnswer(Self.card, "send")).isEnabled, "the draft's Send waits for Done")
         saying("Table is at 8").tap()
         appears(text("Editing message 3 of 3"), "the message he tapped")

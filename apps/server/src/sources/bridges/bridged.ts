@@ -1,6 +1,5 @@
 import { HOUR } from "../../core/clock";
 import type { StoreShape } from "../../core/sqlite";
-import { readStoreStamp } from "../../core/sqlite";
 import {
   ARCHIVE,
   incomingArchived,
@@ -8,7 +7,7 @@ import {
   readArchivedMessageAt,
 } from "../archive/archived";
 import {
-  bridgeDbFile,
+  bridgeStampOf,
   BRIDGES,
   chatPicturesOf,
   ghostPicturesOf,
@@ -60,7 +59,7 @@ type Portals = Map<string, NonNullable<ChatOpenFacts["portal"]>>;
 const portalReads = new Map<string, { stamp: string; rooms: Portals }>();
 
 /**
- * A bridge's portals by room, read whole again only once its database moved (`readStoreStamp`: a list page asks one per
+ * A bridge's portals by room, read whole again only once its database moved (`bridgeStampOf`: a list page asks one per
  * row); none for a bridge not on this Mac. A read that fails keeps the last good rows and is tried again; undefined
  * while there are none.
  */
@@ -68,7 +67,7 @@ function portalsByRoom(bridge: string, bridges: string): Portals | undefined {
   const key = `${bridges}/${bridge}`;
   const kept = portalReads.get(key);
   try {
-    const stamp = readStoreStamp(bridgeDbFile(bridge, bridges));
+    const stamp = bridgeStampOf(bridge, bridges);
     if (kept?.stamp === stamp) {
       return kept.rooms;
     }

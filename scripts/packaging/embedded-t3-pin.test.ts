@@ -32,7 +32,7 @@ describe("the pin", () => {
       "0006-personal-config-off.patch",
       "0007-add-provider-account.patch",
       "0008-reasoning-role.patch",
-      "0009-codex-primary-home.patch",
+      "0009-codex-account-local-files.patch",
       "0010-prompt-suggestions-allowlist.patch",
       "0011-background-compaction-codex-only.patch",
       "0012-resolve-model-selection.patch",

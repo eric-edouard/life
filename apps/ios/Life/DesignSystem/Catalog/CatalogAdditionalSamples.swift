@@ -118,7 +118,9 @@ extension CatalogView {
                             what: "Instruction changed",
                             savedWords: "Only tell me about a parcel on the day it arrives",
                             ref: "ins_000000000001"),
-                        .init(what: "Saved to memory", savedWords: "I like a window seat"),
+                        .init(
+                            what: "Saved to memory", savedWords: "I like a window seat",
+                            ref: "msg:told-life|told-life:2026-11-18T10:00:00.000Z"),
                         .init(what: #"Added project "Tidy cards""#, ref: "project:tidy-cards"),
                     ]))
                 WriteReceiptRow(

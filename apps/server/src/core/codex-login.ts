@@ -6,7 +6,7 @@ import { MACHINE_DIR } from "./platform";
 const entry = (path: string) => lstatSync(path, { throwIfNoEntry: false });
 /**
  * Life's own Codex home: the one ChatGPT sign-in of its memory, its voice summaries and every Codex agent
- * (`LIFE_CODEX_PRIMARY_HOME`), apart from the person's everyday Codex and everything in it.
+ * (`CODEX_HOME` on the embedded T3 server), apart from the person's everyday Codex and everything in it.
  */
 export const memoryCodexHome = join(MACHINE_DIR, "codex");
 

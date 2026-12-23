@@ -80,7 +80,7 @@ export async function gateway(
   await hold("gateway");
   // A worker's files saved from a signed-in site live no longer than its browser, which died with the last gateway.
   await forgetSignInFiles();
-  // A messaging sign-in's window a stopped Life left open, and its cookies.
+  // The browser profile, cookies included, of a messaging sign-in that a stopped Life left.
   void forgetLeftSignIns();
   await startGateway.perform(onEvent);
   await untilNewCode(running, LIFE_CODE_DIR);

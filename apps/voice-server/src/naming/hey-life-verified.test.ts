@@ -196,6 +196,45 @@ describe("hey-life-verified: candidate turns and boundary jitter", () => {
     });
   });
 
+  it("ignores a lone mark no turn holds, and still refuses a word there, whoever's it may be", () => {
+    const tail = (...after: Heard["words"]) =>
+      heyLifeCandidatesOf(
+        heardOf([turn("0", 0, 4)], [...said(0, "Hey Life, add milk"), ...after])
+      );
+    const mark = { end: 5, start: 5, text: "?" };
+    const kept = tail(mark);
+    expect("words" in kept && kept.words.map((w) => w.text)).toEqual([
+      "Hey",
+      "Life,",
+      "add",
+      "milk",
+    ]);
+    // Someone else's short word in the quiet after him, with or without a mark after it.
+    const theirs = { end: 4.9, start: 4.7, text: "no" };
+    expect(tail(theirs)).toEqual({ why: "words_outside_turns" });
+    expect(tail(theirs, mark)).toEqual({ why: "words_outside_turns" });
+  });
+
+  it.each(["%", "€", "+", "&", "👍"])(
+    "never leaves out a spoken %p: outside every turn or between two voices, it refuses",
+    (text) => {
+      const words = said(0, "Hey Life, set heating to 50");
+      expect(
+        heyLifeCandidatesOf(
+          heardOf([turn("0", 0, 3)], [...words, { end: 3.9, start: 3.5, text }])
+        )
+      ).toEqual({ why: "words_outside_turns" });
+      expect(
+        heyLifeCandidatesOf(
+          heardOf(
+            [turn("0", 0, 3), turn("1", 3.2, 6)],
+            [...words, { end: 3.3, start: 2.9, text }]
+          )
+        )
+      ).toEqual({ why: "words_outside_turns" });
+    }
+  );
+
   it("absorbs 180 ms Parakeet-vs-Sortformer boundary jitter and expands the ECAPA sample range to verify it", () => {
     // Leading "Hey" ends 180 ms before Sortformer's turn onset (live observed jitter).
     const leadingJitter = heardOf(
@@ -818,6 +857,10 @@ describe("hey-life-verified: heard on this computer", () => {
     // Logs carry a verdict, counts and times, never words.
     expect(events).toHaveLength(1);
     expect(events[0]?.data).not.toMatch(/oat|milk|Life/i);
+    expect(JSON.parse(events[0]?.data ?? "{}")).toMatchObject({
+      from: FROM,
+      to: FROM + 4000,
+    });
   });
 
   it("never takes a bystander's Hey Life", async () => {

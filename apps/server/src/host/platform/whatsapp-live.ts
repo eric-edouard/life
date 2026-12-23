@@ -1,7 +1,8 @@
+import { rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { MIN, SECOND } from "../../core/clock";
-import { readJson, writeJson } from "../../core/files";
+import { MIN, realTime, SECOND } from "../../core/clock";
+import { isThere, readJson, writeJson } from "../../core/files";
 import { linesFrom } from "../../core/line-stream";
 import { isObject, settings } from "../../core/settings";
 import { SOURCES } from "../../memory/units/sources";
@@ -16,6 +17,9 @@ const enabled = () => {
   const name = whatsappSource()?.name;
   return name !== undefined && settings().sources.includes(name);
 };
+const isBridgeWriting = () => whatsappSource()?.linked?.isReplaced() ?? false;
+/** Between two tries to log the replaced link out. */
+const LOGOUT_AGAIN = 5 * MIN;
 type Mode = "sync" | "link" | "unlink" | "pause";
 type State =
   | "idle"
@@ -32,15 +36,24 @@ interface Request {
   id: number;
 }
 
+/** His Yes about the account of the bridge named `login`: no change of what the old link does. */
+interface Adopt {
+  login: string;
+  mode: "adopt";
+}
+
 interface Peer {
-  send: (msg: Request) => void;
+  send: (msg: Request | (Omit<Request, "mode"> & Adopt)) => void;
 }
 
 export function whatsappLive(
   enable: () => Promise<void>,
   file = WHATSAPP_LINK_CHOICE,
-  on = enabled
+  on = enabled,
+  isReplaced = isBridgeWriting
 ) {
+  let isLoggedOut = false;
+  let logoutAt = 0;
   let peer: Peer | undefined;
   const stale = new WeakSet<Peer>();
   let id = 0;
@@ -184,9 +197,10 @@ export function whatsappLive(
       writeJson(file, "sync");
       state = "connected";
     } else if (value.type === "unlinked") {
-      const lost = mode === "sync" && on();
+      isLoggedOut = isReplaced();
+      const lost = mode === "sync" && on() && !isLoggedOut;
       writeJson(file, lost ? "lost" : "off");
-      stop(mode === "unlink" ? "idle" : "failed");
+      stop(mode === "unlink" || isLoggedOut ? "idle" : "failed");
       lostLink = lost;
     } else if (value.type === "error") {
       handleError(value.reason);
@@ -212,7 +226,34 @@ export function whatsappLive(
     /** Whether the archive, which holds the device, is there to take a command. */
     hasArchive: () => peer !== undefined,
     status: () => ({ state, qr }),
+    /** Hands his Yes about the account to the archive, the one process that writes its checkpoint; false with none there. */
+    adopt(login: string) {
+      try {
+        peer?.send({ id, login, mode: "adopt" });
+        return peer !== undefined;
+      } catch {
+        return false;
+      }
+    },
+    /** Once the bridge writes the archive: logs the old link out and deletes its session, asked at every tick until both are done. */
+    retire(now = realTime()) {
+      const dir = dirname(file);
+      if (busy || !isThere(dir) || !isReplaced()) {
+        return;
+      }
+      if (isLoggedOut) {
+        // The helper may still hold it for a moment: the next tick tries again.
+        rmSync(dir, { force: true, recursive: true });
+        return;
+      }
+      if (peer === undefined || mode === "unlink" || now < logoutAt) {
+        return;
+      }
+      logoutAt = now + LOGOUT_AGAIN;
+      start("unlink");
+    },
     failure(): LinkFailure | undefined {
+      if (isReplaced()) return undefined;
       if (!lostLink && !syncStopped && mode !== "sync") return undefined;
       if (!on()) {
         if (lostLink) {
@@ -234,7 +275,7 @@ export function whatsappLive(
       return undefined;
     },
     async command(action: string) {
-      if (busy) {
+      if (busy || isReplaced()) {
         return false;
       }
       busy = true;
@@ -324,7 +365,8 @@ export function whatsappReader(
   arrived: () => void,
   read = readDevice,
   on = enabled,
-  append = (value: unknown) => whatsappSource()?.linked?.append(value) ?? false
+  append = (value: unknown) => whatsappSource()?.linked?.append(value) ?? false,
+  adopt = (login: string) => whatsappSource()?.linked?.adopt(login)
 ) {
   let active: AbortController | undefined;
   let previous = Promise.resolve();
@@ -423,6 +465,14 @@ export function whatsappReader(
   return {
     request(value: unknown) {
       if (!isObject(value) || typeof value.id !== "number") {
+        return;
+      }
+      if (value.mode === "adopt" && typeof value.login === "string") {
+        try {
+          adopt(value.login);
+        } catch {
+          // Unwritten, the question stays on setup's page for him to answer again.
+        }
         return;
       }
       const { id, mode } = value;

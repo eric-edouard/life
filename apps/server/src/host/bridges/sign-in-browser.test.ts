@@ -20,7 +20,7 @@ import {
 
 /** Only macOS has codesign: on Linux the check can't finish, and Chrome is refused all the same. */
 const REFUSED = isMac
-  ? "Chrome failed publisher verification"
+  ? "Reinstall Chrome"
   : "couldn't finish checking that Chrome comes from Google";
 
 const temps: string[] = [];
@@ -124,33 +124,28 @@ test("a browser that can't start leaves no profile", async () => {
   ).rejects.toThrow();
 });
 
-test("what a gone Life left is stopped and deleted; a sign-in under way and other folders stay", async () => {
+test("what a gone Life left is deleted; a sign-in under way and other folders stay", async () => {
   const parent = mkdtempSync(join(tmpdir(), "life-bridge-signin-"));
   temps.push(parent);
-  const profile = (name: string, madeBy: number, opened?: number) => {
+  const gone = Bun.spawn([process.execPath, "--version"], { stdout: "ignore" });
+  await gone.exited;
+  const profile = (name: string, madeBy: number) => {
     const dir = join(parent, name);
     mkdirSync(dir);
     writeFileSync(join(dir, "life.pid"), String(madeBy));
-    if (opened !== undefined) {
-      writeFileSync(join(dir, "life-browser.pid"), String(opened));
-    }
     return dir;
   };
-  const gone = Bun.spawn([process.execPath, "--version"], { stdout: "ignore" });
-  await gone.exited;
-  const browser = Bun.spawn([
-    process.execPath,
-    "-e",
-    "setTimeout(() => {}, 60_000)",
-  ]);
-  const left = profile("life-signin-left", gone.pid, browser.pid);
-  const ours = profile("life-signin-ours", process.pid);
-  const other = profile("another-folder", gone.pid);
+  const left = [
+    profile("life-signin-one", gone.pid),
+    profile("life-signin-two", gone.pid),
+  ];
+  const kept = [
+    profile("life-signin-ours", process.pid),
+    profile("another-folder", gone.pid),
+  ];
 
   await forgetLeftSignIns(parent);
 
-  await browser.exited;
-  expect(existsSync(left)).toBe(false);
-  expect(existsSync(ours)).toBe(true);
-  expect(existsSync(other)).toBe(true);
-}, 20_000);
+  expect(left.filter((dir) => existsSync(dir))).toEqual([]);
+  expect(kept.filter((dir) => existsSync(dir))).toEqual(kept);
+});
