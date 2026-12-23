@@ -1,5 +1,5 @@
 // Public backup surface; other zones import only this entry. Workers use their narrow leaves.
-export { archiveHealth, type HealthWatch, healthWatch } from "./archive-health";
+export { type HealthWatch, healthWatch } from "./archive-health";
 export {
   backupStatus,
   keepRaw,

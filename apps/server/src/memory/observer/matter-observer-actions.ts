@@ -6,6 +6,7 @@ import { isoDate, isoDateTime, PersonRef, slug } from "../../records/fields";
 import { isAnswerWord, NextStep } from "../../records/matter";
 import type { MatterNow } from "../../records/matter-event";
 import {
+  isAskedForMatter,
   isOneOfTheFour,
   MaterialChange,
   MatterDelivery,
@@ -16,6 +17,7 @@ import {
   MatterStepKind,
   MatterWatch,
   matterIdOf,
+  OWNER_STEP_KEY,
   RawRef,
   sourcesOfMatter,
 } from "../../records/matter-event";
@@ -225,7 +227,7 @@ export interface ObserveRejection {
   reason: string;
 }
 /** Refused: `instruction` as a reason, with no standing instruction shown in the run behind it. */
-const NO_SUCH_INSTRUCTION = "no_such_instruction";
+export const NO_SUCH_INSTRUCTION = "no_such_instruction";
 export type RoundNotes = Map<string, { benefit?: string; delayCost?: string }>;
 
 export interface BuildContext {
@@ -234,6 +236,8 @@ export interface BuildContext {
   /** The standing instructions this run was shown; absent, none. */
   instructionIds?: ReadonlySet<string>;
   items: readonly MatterBatchItem[];
+  /** The one matter the night's look is at; absent, no such look. */
+  lookedId?: string;
   lookup: readonly MatterNow[];
   nowMs: number;
   policyHashOf: (
@@ -424,7 +428,12 @@ function buildCloseOrClosing(
     drafts: [
       {
         ...(a.action === "closing"
-          ? defined({ ask: a.ask, kind: "closing", nextLook: a.nextLook })
+          ? defined({
+              // He is asked only about what a miss costs him (the owner, 22 Dec 2026); the rest stays held.
+              ask: isOneOfTheFour(existing.followedFor) ? a.ask : undefined,
+              kind: "closing",
+              nextLook: a.nextLook,
+            })
           : { ending: a.ending, kind: "closed" }),
         at: ctx.at,
         by: "model",
@@ -613,7 +622,11 @@ function buildMutateDrafts(
         followedFor,
         goal: a.goal,
         impact: a.impact,
-        matterKey: a.matterKey,
+        // Its key says who opened it, and so whether it may be judged.
+        matterKey:
+          existing?.matterKey?.startsWith(OWNER_STEP_KEY) === true
+            ? undefined
+            : a.matterKey,
         title: a.title,
       }),
       ...base,
@@ -631,27 +644,27 @@ function buildMutateDrafts(
 
 /**
  * Whether the reason `a` gives would lift the protection of `existing` on what `items` show. What he asked for
- * (`origin`) keeps it whoever looks. Else only a look at the matter
- * itself (no items) may judge it `none`; one not judged yet becomes `instruction` only on a line of his own among the
+ * (`isAskedForMatter`) keeps it whoever looks. Else only a look at the matter
+ * itself (`lookedId`) may judge it `none`; one not judged yet becomes `instruction` only on a line of his own among the
  * items, which `a` cites (never on an episode, Life's own account).
  */
 const isLiftingProtection = (
   a: MutateAction,
   existing: MatterNow | undefined,
   sources: readonly RawRef[],
-  items: readonly MatterBatchItem[]
+  { items, lookedId }: Pick<BuildContext, "items" | "lookedId">
 ): boolean => {
   if (a.followedFor === undefined || isOneOfTheFour(a.followedFor)) {
     return false;
   }
-  if (existing && existing.origin !== "inferred") {
+  if (existing && isAskedForMatter(existing)) {
     return true;
+  }
+  if (a.followedFor === "none") {
+    return lookedId === undefined || existing?.id !== lookedId;
   }
   if (items.length === 0) {
     return false;
-  }
-  if (a.followedFor === "none") {
-    return true;
   }
   return (
     existing !== undefined &&
@@ -666,17 +679,17 @@ const isLiftingProtection = (
 };
 
 /** Whether `a` would newly store `instruction` on a matter that is no reply owed, naming no instruction shown in this run. */
-const isInstructionUnfounded = (
+export const isInstructionUnfounded = (
   a: MutateAction,
   existing: MatterNow | undefined,
-  { instructionIds, items }: BuildContext
+  ctx: Pick<BuildContext, "instructionIds" | "items" | "lookedId">
 ): boolean =>
   a.followedFor === "instruction" &&
   existing?.followedFor !== "instruction" &&
   !isOneOfTheFour(existing?.followedFor) &&
-  !isLiftingProtection(a, existing, refsOfAction(a), items) &&
+  !isLiftingProtection(a, existing, refsOfAction(a), ctx) &&
   !isReplyMatterKeyOf(a.matterKey ?? existing?.matterKey) &&
-  instructionIds?.has(a.instruction ?? "") !== true;
+  ctx.instructionIds?.has(a.instruction ?? "") !== true;
 
 function primarySourceOf(
   a: MutateAction,
@@ -758,7 +771,7 @@ export function buildObserverAction(
     {
       ...a,
       nextLook: valid.nextLook,
-      ...(isLiftingProtection(a, existing, sources, ctx.items) && {
+      ...(isLiftingProtection(a, existing, sources, ctx) && {
         followedFor: undefined,
       }),
     },

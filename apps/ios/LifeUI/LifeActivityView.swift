@@ -80,6 +80,7 @@ public struct LifeActivityWords: View {
     // it at the default text size.
     // shortcut: larger Dynamic Type can still pass it, until a card is measured at those sizes.
     private var hasAgents: Bool { shown.agentsLine != nil }
+    private var agentsLines: Int { 1 }
     private var titleLines: Int { isIsland && hasAgents ? 1 : 2 }
     private var answerLines: Int { isIsland || hasAgents ? 2 : 3 }
     private var detailLines: Int { hasAgents ? 1 : isIsland ? 2 : 3 }
@@ -139,7 +140,7 @@ public struct LifeActivityWords: View {
             if let agentsLine = shown.agentsLine, !(isIsland && shown.answer != nil) {
                 HStack(spacing: Metrics.Spacing.s) {
                     LifeActivityRings(agents: shown.agents, size: 22)
-                    Text(agentsLine).font(.lineStrong).foregroundStyle(Palette.fg).lineLimit(1)
+                    Text(agentsLine).font(.lineStrong).foregroundStyle(Palette.fg).lineLimit(agentsLines)
                 }
                 .padding(.top, Metrics.Spacing.s)
             }

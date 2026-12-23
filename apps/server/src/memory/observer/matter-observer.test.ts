@@ -211,6 +211,7 @@ test("observer-writes-events, observer-null-waits-on, observer-steps-owed-only, 
 test("observer-cites-a-unit, observer-cites-what-it-searched, attention-closure-on-stored-text, closing Look 1 vs Look 2", async () => {
   const existing = matterNowFixture({
     at: "2026-12-01T10:00:00Z",
+    followedFor: "money",
     goal: "Pay invoice 42819",
     id: "matter_0000000000a1",
     matterKey: "invoice-42819",
@@ -1187,8 +1188,11 @@ test("everything-is-no-topic: an instruction about everything never opens a matt
     );
     return res.applied.length;
   };
-  expect(await openedUnder("everything")).toBe(0);
+  for (const scope of ["everything", "Everything", "all", "All"]) {
+    expect(await openedUnder(scope)).toBe(0);
+  }
   expect(await openedUnder("everything about P One")).toBe(1);
+  expect(await openedUnder("all parcels")).toBe(1);
 });
 
 test("reason-never-shed: an open refused with an optional reason is not taken again with none, whatever refused it; one of the four, or one that gave none, still has its quote repaired", async () => {

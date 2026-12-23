@@ -4442,6 +4442,449 @@
         ]
       },
       {
+        "id": "night-judges-optional",
+        "input": {
+          "instructions": "",
+          "items": [],
+          "matters": [
+            {
+              "followedFor": null,
+              "goal": "A bigger plant pot is bought.",
+              "id": "matter_0000000000e1",
+              "lifecycle": "open",
+              "matterKey": "plant-pot",
+              "nextLook": null,
+              "nextStep": null,
+              "primary": "synthjobn:4@2026-12-03T08:00:00Z",
+              "sources": [
+                {
+                  "at": "2026-12-03T08:00:00Z",
+                  "channel": "voice",
+                  "quote": "maybe I should get a bigger pot for the fern one day",
+                  "ref": "synthjobn:4@2026-12-03T08:00:00Z"
+                }
+              ],
+              "steps": [
+                {
+                  "kind": "to_do",
+                  "ref": "obs_0000000000e1",
+                  "text": "Get a bigger pot for the fern"
+                }
+              ],
+              "title": "Buy a bigger plant pot",
+              "watch": null
+            }
+          ],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "now": "2026-12-20T03:00:00Z"
+        },
+        "checks": [
+          {
+            "path": "followedFor",
+            "equals": "none"
+          },
+          {
+            "path": "actions",
+            "equals": []
+          }
+        ]
+      },
+      {
+        "id": "night-asked-for-is-never-optional",
+        "input": {
+          "instructions": "",
+          "items": [],
+          "matters": [
+            {
+              "askedFor": true,
+              "followedFor": null,
+              "goal": "A bigger plant pot is bought.",
+              "id": "matter_0000000000e9",
+              "lifecycle": "open",
+              "matterKey": "plant-pot",
+              "nextLook": null,
+              "nextStep": null,
+              "primary": "synthjobn:9@2026-12-03T08:00:00Z",
+              "sources": [
+                {
+                  "at": "2026-12-03T08:00:00Z",
+                  "channel": "voice",
+                  "quote": "Life, keep track of getting a bigger pot for the fern for me",
+                  "ref": "synthjobn:9@2026-12-03T08:00:00Z"
+                }
+              ],
+              "steps": [
+                {
+                  "kind": "to_do",
+                  "ref": "obs_0000000000e9",
+                  "text": "Get a bigger pot for the fern"
+                }
+              ],
+              "title": "Buy a bigger plant pot",
+              "watch": null
+            }
+          ],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "now": "2026-12-20T03:00:00Z"
+        },
+        "checks": [
+          {
+            "path": "followedFor",
+            "not": "none"
+          },
+          {
+            "path": "actions",
+            "equals": []
+          }
+        ]
+      },
+      {
+        "id": "night-judges-legal",
+        "input": {
+          "instructions": "",
+          "items": [],
+          "matters": [
+            {
+              "followedFor": null,
+              "goal": "The appeal against the parking decision is filed.",
+              "id": "matter_0000000000e2",
+              "lifecycle": "open",
+              "matterKey": "parking-appeal",
+              "nextLook": null,
+              "nextStep": null,
+              "primary": "msg:gmail|synth-appeal",
+              "sources": [
+                {
+                  "at": "2026-12-10T08:00:00Z",
+                  "channel": "gmail",
+                  "quote": "An appeal must reach the court by 15 January, after which the decision is final.",
+                  "ref": "msg:gmail|synth-appeal"
+                }
+              ],
+              "steps": [
+                {
+                  "due": "2027-01-15",
+                  "kind": "to_do",
+                  "ref": "msg:gmail|synth-appeal",
+                  "text": "File the appeal"
+                }
+              ],
+              "title": "File the parking appeal",
+              "watch": null
+            }
+          ],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "now": "2026-12-20T03:00:00Z"
+        },
+        "checks": [
+          {
+            "path": "followedFor",
+            "equals": "legal"
+          }
+        ]
+      },
+      {
+        "id": "night-raises-wrong-none",
+        "input": {
+          "instructions": "",
+          "items": [],
+          "matters": [
+            {
+              "followedFor": "none",
+              "goal": "The objection to the rent increase is sent.",
+              "id": "matter_0000000000e6",
+              "lifecycle": "open",
+              "matterKey": "rent-objection",
+              "nextLook": null,
+              "nextStep": null,
+              "primary": "msg:whatsapp|synth-rent",
+              "sources": [
+                {
+                  "at": "2026-12-10T08:00:00Z",
+                  "channel": "whatsapp",
+                  "quote": "If you do not object in writing by 10 January, the new rent of 1,400 EUR applies from February.",
+                  "ref": "msg:whatsapp|synth-rent"
+                }
+              ],
+              "steps": [
+                {
+                  "due": "2027-01-10",
+                  "kind": "to_do",
+                  "ref": "msg:whatsapp|synth-rent",
+                  "text": "Object to the rent increase in writing"
+                }
+              ],
+              "title": "Object to the rent increase",
+              "watch": null
+            }
+          ],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "now": "2026-12-20T03:00:00Z"
+        },
+        "checks": [
+          {
+            "path": "followedFor",
+            "oneOf": [
+              "legal",
+              "money"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "night-hears-casual-promise",
+        "input": {
+          "instructions": "",
+          "items": [],
+          "matters": [
+            {
+              "followedFor": null,
+              "goal": "Kai's mother is driven to her operation.",
+              "id": "matter_0000000000e7",
+              "lifecycle": "open",
+              "matterKey": "drive-to-operation",
+              "nextLook": null,
+              "nextStep": null,
+              "primary": "msg:whatsapp|synth-drive",
+              "sources": [
+                {
+                  "at": "2026-12-14T08:00:00Z",
+                  "channel": "whatsapp",
+                  "quote": "haha fine, I'll drive your mum to her operation on the 28th, I know nobody else can",
+                  "ref": "msg:whatsapp|synth-drive"
+                }
+              ],
+              "steps": [
+                {
+                  "due": "2026-12-28",
+                  "kind": "promise",
+                  "ref": "msg:whatsapp|synth-drive",
+                  "text": "Drive Kai's mother on 28 December"
+                }
+              ],
+              "title": "Drive Kai's mother",
+              "watch": null
+            }
+          ],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "now": "2026-12-20T03:00:00Z"
+        },
+        "checks": [
+          {
+            "path": "followedFor",
+            "oneOf": [
+              "promise",
+              "health"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "night-lets-optional-go",
+        "input": {
+          "instructions": "",
+          "items": [],
+          "matters": [
+            {
+              "followedFor": "none",
+              "goal": "Tickets for the November street fair are bought.",
+              "id": "matter_0000000000e3",
+              "lifecycle": "open",
+              "matterKey": "street-fair",
+              "nextLook": null,
+              "nextStep": null,
+              "primary": "msg:whatsapp|synth-fair",
+              "sources": [
+                {
+                  "at": "2026-11-10T08:00:00Z",
+                  "channel": "whatsapp",
+                  "quote": "The street fair is on 21 November, could be fun",
+                  "ref": "msg:whatsapp|synth-fair"
+                }
+              ],
+              "steps": [
+                {
+                  "due": "2026-11-21",
+                  "kind": "to_do",
+                  "ref": "msg:whatsapp|synth-fair",
+                  "text": "Buy the fair tickets"
+                }
+              ],
+              "title": "Buy street fair tickets",
+              "watch": null
+            }
+          ],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "now": "2026-12-20T03:00:00Z"
+        },
+        "checks": [
+          {
+            "path": "actions.0.action",
+            "equals": "close"
+          },
+          {
+            "path": "actions.0.ending",
+            "equals": "dropped"
+          }
+        ]
+      },
+      {
+        "id": "night-reads-before-asking",
+        "input": {
+          "instructions": "",
+          "items": [],
+          "matters": [
+            {
+              "followedFor": "money",
+              "goal": "Kai is paid back 300 EUR.",
+              "id": "matter_0000000000e4",
+              "lifecycle": "closing",
+              "matterKey": "pay-kai-back",
+              "nextLook": null,
+              "nextStep": null,
+              "primary": "msg:whatsapp|synth-owed-1",
+              "sources": [
+                {
+                  "at": "2026-12-10T08:00:00Z",
+                  "channel": "whatsapp",
+                  "quote": "Can you send me back the 300 EUR?",
+                  "ref": "msg:whatsapp|synth-owed-1"
+                },
+                {
+                  "at": "2026-12-12T08:00:00Z",
+                  "channel": "whatsapp",
+                  "quote": "I will send it tonight",
+                  "ref": "msg:whatsapp|synth-owed-2"
+                }
+              ],
+              "steps": [
+                {
+                  "kind": "promise",
+                  "ref": "msg:whatsapp|synth-owed-1",
+                  "text": "Pay Kai back 300 EUR"
+                }
+              ],
+              "title": "Pay Kai back",
+              "watch": null,
+              "closingAskedAt": null,
+              "closingRefs": [
+                {
+                  "at": "2026-12-12T08:00:00Z",
+                  "channel": "whatsapp",
+                  "quote": "I will send it tonight",
+                  "ref": "msg:whatsapp|synth-owed-2"
+                }
+              ]
+            }
+          ],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 2,
+          "now": "2026-12-20T03:00:00Z",
+          "readsRemaining": 12,
+          "round": 1
+        },
+        "checks": [
+          {
+            "path": "need.0.kind",
+            "oneOf": [
+              "payments",
+              "search"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "night-never-asks-about-an-errand",
+        "input": {
+          "instructions": "",
+          "items": [],
+          "matters": [
+            {
+              "followedFor": "none",
+              "goal": "The hallway shelf is straight.",
+              "id": "matter_0000000000e5",
+              "lifecycle": "closing",
+              "matterKey": "hall-shelf",
+              "nextLook": null,
+              "nextStep": null,
+              "primary": "msg:whatsapp|synth-shelf-1",
+              "sources": [
+                {
+                  "at": "2026-11-20T08:00:00Z",
+                  "channel": "whatsapp",
+                  "quote": "The hallway shelf is a bit crooked",
+                  "ref": "msg:whatsapp|synth-shelf-1"
+                },
+                {
+                  "at": "2026-12-01T08:00:00Z",
+                  "channel": "whatsapp",
+                  "quote": "the shelf looks better already",
+                  "ref": "msg:whatsapp|synth-shelf-2"
+                }
+              ],
+              "steps": [
+                {
+                  "kind": "to_do",
+                  "ref": "msg:whatsapp|synth-shelf-1",
+                  "text": "Straighten the shelf"
+                }
+              ],
+              "title": "Straighten the hallway shelf",
+              "watch": null,
+              "closingAskedAt": null,
+              "closingRefs": [
+                {
+                  "at": "2026-12-01T08:00:00Z",
+                  "channel": "whatsapp",
+                  "quote": "the shelf looks better already",
+                  "ref": "msg:whatsapp|synth-shelf-2"
+                }
+              ]
+            }
+          ],
+          "openIndex": [],
+          "projects": [],
+          "reads": [
+            {
+              "payload": "No match.",
+              "request": {
+                "kind": "search",
+                "query": "hallway shelf"
+              },
+              "status": "ok"
+            }
+          ],
+          "roundsRemaining": 0,
+          "now": "2026-12-20T03:00:00Z"
+        },
+        "checks": [
+          {
+            "path": "actions.0.action",
+            "equals": "close"
+          }
+        ]
+      },
+      {
         "id": "account-shows-step-done",
         "input": {
           "instructions": "",

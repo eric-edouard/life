@@ -162,10 +162,10 @@
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",
     "sha256": "61eb467b9f493977ab5052cb64f543751a21f5eeb0fe5ea027551d09195d3f8f"
   },
-  "memory-matter-observer.v19.md": {
+  "memory-matter-observer.v20.md": {
     "receipt": "prompts/rechecks/memory-matter-observer.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-matter-observer: 44/44 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)",
-    "sha256": "d834ef1caf62d8ca61392d9daff14aca593b2530337de463d647db415a56070a"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-matter-observer: 52/52 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)",
+    "sha256": "a7988f5bf77ad75e68718c651bce972d8e992f4f7cd1478e58dfaeb5846cb4ee"
   },
   "memory-matters-behind.v1.md": {
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-matters-behind: 3/3 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)",

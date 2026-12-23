@@ -407,9 +407,11 @@ splits change it through the same fold (`memory/matters/matter-events.ts`). The 
 His event on a field beats Life's later events until he hands it back. Life's close needs fresh raw evidence;
 after his reopen it needs evidence newer than that reopen. Deletion previews name individual log event ids.
 `opened` and `revised` may carry `followedFor` (`instruction`, `money`, `legal`, `health`, `promise`, `none`): why
-Life follows the matter. A matter he asked for (`origin` `ask` or `agent`) keeps its protection: no look judges it `instruction` or `none`. Absent means not judged yet, true of every line written before it. For `money`, `legal`,
+Life follows the matter. A matter he asked for (`origin` `ask` or `agent`, or an `owner-step:` key with no reason) keeps its protection: no look judges it `instruction` or `none`. Absent means not judged yet, true of every line written before it. For `money`, `legal`,
 `health`, `promise` or absent, the writer refuses Life's drop without his word or proof (`protected`,
 `memory/matters/matter-protection.ts`); the fold does not, so a rebuild keeps past closures.
+`revised` may carry `lookedAt`, when the night's sweep last looked at the matter (code's mark, beside the reason that look
+judged): a wait's `until` before it is not looked at again. Absent means no look since the field exists.
 
 ## matter-versions.jsonl
 

@@ -197,7 +197,11 @@ export const askLookOf = (
     m.steps.flatMap((s) =>
       s.due && isOwedByHim(s.kind ?? "to_do") && !s.ending ? [s.due] : []
     ),
-    m.lastEventAt,
+    // The look before this one counts, though its mark is no activity.
+    m.lookedAt !== undefined &&
+      Date.parse(m.lookedAt) > Date.parse(m.lastEventAt)
+      ? m.lookedAt
+      : m.lastEventAt,
     (when) =>
       matterGateOf(m, when, workLevelOf(minInterruptImpact), overrides) !==
       undefined

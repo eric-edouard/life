@@ -504,7 +504,13 @@ function applyOneEvent(
     e.kind === "step_ended"
       ? foldStepEnded(m, e, holds, instants)
       : apply(m, e, d);
-  return { ...next, lastEventAt: e.at, revision: m.revision + 1 };
+  // A look's own mark is no activity: a matter looked at each week still goes quiet.
+  const isLookMark = e.kind === "revised" && e.lookedAt !== undefined;
+  return {
+    ...next,
+    lastEventAt: isLookMark ? m.lastEventAt : e.at,
+    revision: m.revision + 1,
+  };
 }
 
 /** `events` (in log order) folded into `fold`, in place, and returned. The combining rule: his event on a field beats every later event of Life's (a model's, code's) on it until his next one on it (his hand-back gives control back), and his ending corrects Life's; Life's events rest on raw evidence (an opening's primary too), a close or closing on Life's needs a record newer than it by `instants`, the record's own instant; a merged matter is never reopened; an event that changes nothing valid is refused. Resumable: the matter index (`matter-index.ts`) folds only new lines. */

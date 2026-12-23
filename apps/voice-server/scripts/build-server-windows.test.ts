@@ -38,6 +38,7 @@ test("the cross-platform voice-server bundle ships JS workers, migrations, ONNX/
       "thin-phone/vad-worker.js",
       "naming/voice-map-worker.js",
       "backup/archive-copy-worker.js",
+      "backup/archive-health-worker.js",
       "migrations/meta/_journal.json",
       "assets/silero-vad-v6.0-16k.onnx",
       "assets/ort-wasm-simd-threaded.wasm",

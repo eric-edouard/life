@@ -146,6 +146,8 @@ const READING = {
   evidence: MatterEvidence.optional(),
   followedFor: MatterFollowedFor.optional(),
   impact: MatterImpact.optional(),
+  /** When the night's sweep last looked at it: what keeps a passed `until` from coming due again each night. */
+  lookedAt: isoDateTime.optional(),
   materialChange: MaterialChange.optional(),
   matterKey: text(200).optional(),
   /** When the night's sweep next looks at it, privately (`dueAtOf`): its recheck, never a reason to tell him. */
@@ -466,9 +468,11 @@ export interface MatterNow extends Pick<
   heldSince?: string;
   id: string;
   impact?: MatterImpact;
-  /** Its newest accepted event's instant. */
+  /** Its newest accepted event's instant, a look's own mark (`lookedAt`) aside. */
   lastEventAt: string;
   lifecycle: MatterLifecycle;
+  /** When the night's sweep last looked at it; absent before a first look. */
+  lookedAt?: string;
   materialChange?: MaterialChange;
   matterKey?: string;
   mergedInto?: string;
@@ -509,6 +513,17 @@ export const isOneOfTheFour = (f: MatterFollowedFor | undefined) =>
 /** Whether Life may not let `m` go without his word or proof: one of the four, or not judged yet. Pure. */
 export const isProtectedMatter = (m: Pick<MatterNow, "followedFor">) =>
   m.followedFor === undefined || isOneOfTheFour(m.followedFor);
+
+/** What the key of a matter the owner step look opened starts with. */
+export const OWNER_STEP_KEY = "owner-step:";
+
+/** Whether `m` stays as it is because he asked for it: by its `origin`, or opened by the owner step look with no reason stored, which is how that look keeps `asked`. Pure. */
+export const isAskedForMatter = (
+  m: Pick<MatterNow, "followedFor" | "matterKey" | "origin">
+) =>
+  m.origin !== "inferred" ||
+  (m.followedFor === undefined &&
+    m.matterKey?.startsWith(OWNER_STEP_KEY) === true);
 
 /** Active waits on `m` (`[waitId, watch]` pairs), supporting both `waits` and single `watch`. Pure. */
 export const activeWaitsOfMatter = (

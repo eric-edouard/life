@@ -9,12 +9,11 @@ import Testing
 @MainActor
 @Suite("Launch and quit", .serialized)
 internal struct LaunchAndQuitTests {
-    private func event(_ id: AEEventID, prop: OSType? = nil, sender: pid_t? = nil) -> NSAppleEventDescriptor {
+    private func event(_ id: AEEventID, prop: OSType? = nil) -> NSAppleEventDescriptor {
         let event = NSAppleEventDescriptor(
             eventClass: kCoreEventClass, eventID: id, targetDescriptor: nil,
             returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
         if let prop { event.setParam(NSAppleEventDescriptor(enumCode: prop), forKeyword: keyAEPropData) }
-        if let sender { event.setAttribute(NSAppleEventDescriptor(int32: sender), forKeyword: keySenderPIDAttr) }
         return event
     }
 
@@ -111,7 +110,7 @@ internal struct LaunchAndQuitTests {
         let record = Record()
         let dock = dock
         #expect(
-            record.quitting.reply(to: event(kAEQuitApplication, sender: 7), senderOf: { _ in dock }) == .terminateCancel
+            record.quitting.reply(to: event(kAEQuitApplication), senderOf: { _ in dock }) == .terminateCancel
         )
         await FakeOverview.eventually("it ends") { record.steps == ["stop", "lift", "terminate"] }
     }
@@ -122,7 +121,7 @@ internal struct LaunchAndQuitTests {
         // `osascript` and Sparkle's installer send a quit from a process that is not the Dock.
         for sender in [nil, "org.sparkle-project.Sparkle.Autoupdate", "com.apple.loginwindow"] {
             #expect(
-                record.quitting.reply(to: event(kAEQuitApplication, sender: 7), senderOf: { _ in sender })
+                record.quitting.reply(to: event(kAEQuitApplication), senderOf: { _ in sender })
                     == .terminateNow)
         }
         // Life ending itself (a move to Applications) has no event.

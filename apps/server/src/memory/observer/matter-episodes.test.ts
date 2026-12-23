@@ -209,9 +209,14 @@ it("matter-behind-its-day: only a matter that was asked about is looked at, and 
   const other = [{ accounts: [], id: "matter_0000000000b2", why: "" }];
   expect((await show([], { behind: other })).inputs).toHaveLength(1);
   await show([], { isWhole: true });
-  expect(
-    readMatterById(PAY, NO_DELETIONS, join(dir, "matter-log.jsonl"))?.nextLook
-  ).toBe(NEXT_LOOK);
+  const left = readMatterById(
+    PAY,
+    NO_DELETIONS,
+    join(dir, "matter-log.jsonl")
+  );
+  expect(left?.nextLook).toBe(NEXT_LOOK);
+  // Not the night's look: the matter is still to be judged, and a passed wait still to be looked at.
+  expect(left?.lookedAt).toBeUndefined();
 });
 
 it("matter-behind-its-day: an account whose look did not start is shown again by the next pass", async () => {

@@ -294,7 +294,7 @@ const NOW = new Date("2026-12-10T03:00:00Z");
 const POLICY_HASH_DIGITS = 16;
 
 describe("sweep passes", () => {
-  it("matter-sweep-rerun-appends-nothing & matter-sweep-crash-resumes & matter-sweep-failed-look-keeps-its-hash: a failed look backs off keeping its policy hash (never an empty one); the next run looks again once, a rerun appends nothing", async () => {
+  it("matter-sweep-rerun-appends-nothing & matter-sweep-crash-resumes & matter-sweep-failed-look-keeps-its-hash: a failed look backs off under the current rules' hash (never an empty one); the next run looks again once, a rerun appends nothing", async () => {
     const file = tempLog();
     seedOne(file);
     const sweep = (
@@ -311,7 +311,7 @@ describe("sweep passes", () => {
     await sweep(() => Promise.reject(new Error("model down")));
     const failed = await lastOf(file);
     expect(failed.kind).toBe("revised");
-    expect(failed.policyHash).toBe("0".repeat(POLICY_HASH_DIGITS));
+    expect(failed.policyHash).toHaveLength(POLICY_HASH_DIGITS);
     const later = new Date("2026-12-11T04:00:00Z");
     const again = (): ReturnType<typeof sweepMatters> =>
       sweepMatters({
@@ -323,6 +323,7 @@ describe("sweep passes", () => {
         refOf: (r) => r,
       });
     await again();
+    expect((await lastOf(file)).policyHash).toBe(failed.policyHash);
     const afterLook = (await linesOf(file)).length;
     await again();
     expect(await linesOf(file)).toHaveLength(afterLook);

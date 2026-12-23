@@ -113,7 +113,7 @@ export function casePasses(fixture: StageCase, output: unknown) {
           continue;
         }
         if (!value || typeof value !== "object" || !Object.hasOwn(value, key)) {
-          return false;
+          return check.not !== undefined;
         }
         value = (value as Record<string, unknown>)[key];
       }
@@ -121,6 +121,7 @@ export function casePasses(fixture: StageCase, output: unknown) {
         (Object.hasOwn(check, "equals")
           ? JSON.stringify(value) === JSON.stringify(check.equals)
           : true) &&
+        (check.not === undefined || value !== check.not) &&
         (check.oneOf?.includes(value) ?? true) &&
         (check.includes === undefined ||
           (typeof value === "string" && value.includes(check.includes))) &&

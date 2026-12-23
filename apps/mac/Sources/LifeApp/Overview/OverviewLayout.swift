@@ -48,8 +48,10 @@ struct OverviewLayout {
             out[node.id] = y + row / 2
             y += row
         }
+        // A window too short for them all brings them closer: none falls below its edge.
+        let squeeze = min(1, height / max(y, 1))
         let top = max(0, (height - y) / 2)
-        return out.mapValues { $0 + top }
+        return out.mapValues { $0 * squeeze + top }
     }
 
     var centre: CGPoint { CGPoint(x: size.width / 2, y: size.height / 2) }

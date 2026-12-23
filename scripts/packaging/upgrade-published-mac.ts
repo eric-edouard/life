@@ -6,7 +6,9 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { STORE_VERSION } from "../../apps/server/src/agent-service-reads/agent-service-shape";
-import { realTime } from "../../apps/server/src/core/clock";
+import { undeletedThreadEntriesOf } from "../../apps/server/src/agent-service-reads/thread-reads";
+import { insertNoticeEntry } from "../../apps/server/src/agent-service/store/thread-writes";
+import { DAY, realTime } from "../../apps/server/src/core/clock";
 import { pairPhone, readGateway } from "../e2e/pair-fixture";
 import { parseScriptArgs } from "../shared/script-cli";
 import {
@@ -88,15 +90,17 @@ const CHANGES = [
   },
 ] as const;
 
-const query = (file: string, sql: string, ...values: (number | string)[]) => {
-  const db = new Database(file);
+const withDb = <T>(file: string, fn: (db: Database) => T) => {
+  const db = new Database(file, { readwrite: true });
   try {
     db.run("pragma busy_timeout = 10000");
-    return db.query(sql).values(...values);
+    return fn(db);
   } finally {
     db.close();
   }
 };
+const query = (file: string, sql: string, ...values: (number | string)[]) =>
+  withDb(file, (db) => db.query(sql).values(...values));
 const one = (file: string, sql: string) => query(file, sql)[0]?.[0];
 const isServing = async () =>
   (await statusOf(`${PUBLIC}/mcp`, { body: "{}", method: "POST" }))?.status ===
@@ -158,12 +162,14 @@ async function upgrade(zip: string, next: string) {
         "select count(*) from sqlite_master where name = 'thread_entry'"
       ) === 1
   );
-  query(
-    AGENTS_DB,
-    "insert into thread_entry (asked_at, words, answer) values ('2026-12-17T11:11:53Z', ?, 'made up')",
-    SAID
+  const at = realTime() - DAY;
+  withDb(AGENTS_DB, (db) =>
+    insertNoticeEntry(db, {
+      answer: SAID,
+      at: new Date(at).toISOString(),
+      refs: ["made-up-message", "made-up-matter"],
+    })
   );
-  const at = realTime() - 86_400_000;
   query(
     VOICE_DB,
     "insert into transcription_jobs (id, admitted_at, audio_sha256, billable_seconds, created_at, prepared_duration_seconds, settings, settings_hash, updated_at) values ('made-up-job', ?, 'made-up', 1, ?, 1, '{}', 'made-up', ?)",
@@ -222,17 +228,19 @@ async function upgrade(zip: string, next: string) {
     one(VOICE_DB, "select count(*) from __drizzle_migrations") === expected,
     "the voice database isn't converted"
   );
-  for (const [file, table, column] of [
-    [AGENTS_DB, "thread_entry", "words"],
-    [VOICE_DB, "turns", "text"],
-  ] as const) {
+  for (const file of [AGENTS_DB, VOICE_DB]) {
     assert(one(file, "pragma integrity_check") === "ok", `${file} isn't whole`);
-    assert(
-      query(file, `select 1 from ${table} where ${column} = ?`, SAID).length ===
-        1,
-      `the ${table} row is gone`
-    );
   }
+  assert(
+    withDb(AGENTS_DB, undeletedThreadEntriesOf).filter(
+      ({ answer }) => answer === SAID
+    ).length === 1,
+    "the conversation's entry is gone"
+  );
+  assert(
+    query(VOICE_DB, "select 1 from turns where text = ?", SAID).length === 1,
+    "the spoken words are gone"
+  );
   for (const { isKept, key, value } of CHANGES) {
     if (isKept) {
       assert(

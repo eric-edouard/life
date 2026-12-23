@@ -17,6 +17,7 @@ import { setSettings, settings } from "../../core/settings";
 import { Extracted } from "../../records/extracted";
 import { LedgerEntry } from "../../records/ledger-entry";
 import type { MatterNow } from "../../records/matter-event";
+import { MatterFollowedFor } from "../../records/matter-event";
 import { Observation } from "../../records/observation";
 import { Unit } from "../../records/unit";
 import { ARCHIVE } from "../../sources/archive/archived";
@@ -302,8 +303,11 @@ test("owner-step-look-opens-what-hurts-to-miss: each kind opens one matter that 
   ]);
   const open = readOpenMatters();
   expect(open).toHaveLength(6);
-  for (const id of [...Object.values(cases), typed]) {
+  for (const [why, id] of [...Object.entries(cases), ["legal", typed]]) {
     const m = open.find((x) => x.steps.some((s) => s.refs[0]?.ref === id));
+    expect(m?.followedFor).toBe(
+      why === "asked" ? undefined : MatterFollowedFor.parse(why)
+    );
     expect(m?.steps).toMatchObject([{ owes: "owner" }]);
     expect(m?.origin).toBe("inferred");
   }

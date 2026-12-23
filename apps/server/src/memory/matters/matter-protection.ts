@@ -17,8 +17,8 @@ export const isLedgerRef = (ref: string) => {
 };
 
 /**
- * Whether `e` cites proof that `m` is over: a raw line other than the one that raised it (read in this run, for a
- * model's event), or his recorded tick or removal of a to-do item (`instants`), the one that raised it too.
+ * Whether `e` cites proof that `m` is over: a raw line other than the one that raised it (for a model's event, read
+ * in this run and not merely a stored line read again), or his recorded tick or removal of a to-do item (`instants`), the one that raised it too.
  */
 const hasProof = (
   e: Extract<MatterEvent, { kind: "closed" | "step_ended" }>,
@@ -39,7 +39,10 @@ const hasProof = (
       r.ref !== m.primary.ref &&
       ref !== raising &&
       (e.by !== "model" ||
-        [r.ref, ref].some((x) => isRawReadOf(x, evidence?.get(x))))
+        [r.ref, ref].some((x) => {
+          const read = evidence?.get(x);
+          return isRawReadOf(x, read) && !read?.isStoredLine;
+        }))
     );
   });
 };

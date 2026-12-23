@@ -29,7 +29,7 @@ struct ComputerScreenStep: View {
     var body: some View {
         SetupPage(
             setup: setup, answer: setup.screenAnswer, isAnswerOn: !setup.isSavingScreen,
-            act: { Task { await setup.answerScreen() } }
+            act: answer
         ) {
             Part(at: 0) { ReachScene() }
             Part(at: 1) {
@@ -67,8 +67,16 @@ struct ComputerScreenStep: View {
         }
         .task { await setup.enterScreen() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            Task { await setup.readScreenAccess() }
+            readAccess()
         }
+    }
+
+    private func answer() {
+        Task { await setup.answerScreen() }
+    }
+
+    private func readAccess() {
+        Task { await setup.readScreenAccess() }
     }
 
     /// Ticked once it is on, waiting while he is asked, else off in plain words with its way back.

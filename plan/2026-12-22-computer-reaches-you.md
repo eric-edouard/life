@@ -1,9 +1,9 @@
-# Your computer can reach you: screen, sound and control [IMPLEMENTING]
+# Your computer can reach you: screen, sound and control [VERIFYING]
 
 Created: 2026-12-22
-Updated: 2026-12-22
+Updated: 2026-12-23
 Branch: t3/add-capture-permission-onboarding
-PRs: #4730 (C1)
+PRs: #4730 (C1), #4766 (C3), #4749 and #4790 (C4), #4795 (C5, Mac), #4799 (C2), #4785 (both copies of a call deleted), #4834 (voice answers while it starts)
 
 Work-Outcome: From setup, a person gives Life their computer's screen, sound and control in one guided page, then sees
 and controls that computer from their paired phone, and Life remembers their calls and what was on screen, on Mac and
@@ -133,11 +133,26 @@ suggested. C5 also waits for his OK on the table, C2 for his OK on the page.
 
 ## Milestones
 
-- [ ] See and control from the phone, Mac · C1
+- [x] See and control from the phone, Mac · C1 (23 Dec)
 - [x] Setup page and "See my computer" on a card, Mac and Windows · C2 (23 Dec; Windows leaves out finding things on the screen until C5's Windows half)
-- [ ] The same two on Windows · C3
-- [ ] Call sound, Mac then Windows · C4
-- [ ] Screen words, Mac then Windows · C5
+- [x] The same two on Windows · C3 (23 Dec)
+- [x] Call sound, Mac then Windows · C4 (23 Dec)
+- [x] Screen words, Mac · C5 (23 Dec)
+- [ ] Screen words, Windows: needs a text recognition that works without package identity
+- [ ] Seen on real devices (below)
+
+### Still to be seen on real devices
+
+Everything above is proven by tests, hosted builds and made-up data only.
+
+1. From his iPhone: open the Mac, look, click, switch display, close. It first needs Screen & System Audio Recording and
+   Accessibility granted to Life, and "show on phone" switched on: unset means off.
+2. One real call on speakers: both sides, once, no doubled words.
+3. On a PC with a graphics card: the view, a call, a headset change and sleep in the middle of a call.
+4. Battery over a day with screen words on.
+
+The Apple entitlement `com.apple.developer.persistent-content-capture` was not requested (23 Dec 2026): macOS may ask
+again for the grant from time to time, and the phone says when it lapsed.
 
 C1 starts by proving, on a signed Life.app, that the Screen Recording grant reaches the helper. If it does not, capture
 moves into Life.app itself and the rest of the contract stands.

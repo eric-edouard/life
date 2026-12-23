@@ -21,6 +21,7 @@ import {
   readLiveRanges,
   record,
 } from "../store/index";
+import { runArchiveWorker } from "./archive-copy";
 
 const HOUR_MS = 3600 * 1000;
 const ALERT_EVERY_MS = 12 * HOUR_MS;
@@ -63,6 +64,7 @@ export function overlappingPairs(
   return pairs;
 }
 
+/** Reads most of the archive: the server runs it in its worker (`healthWatch`), never on its own thread. */
 export function archiveHealth(db: Db) {
   const counts = readArchiveCounts(db);
   const liveRanges = readLiveRanges(db);
@@ -82,16 +84,25 @@ export const worse = (now: ArchiveHealth, before: Partial<ArchiveHealth>) =>
   );
 
 // Checks once an hour and emails the owner when a count rose.
-export function healthWatch(db: Db, config: AlertConfig) {
+export function healthWatch(db: Db, config: AlertConfig, workerUrl: string) {
   let checkedAt = 0;
+  let running: Promise<ArchiveHealth> | null = null;
+  // The counts now, read by the worker; who asks while it reads shares its answer.
+  const check = () => {
+    running ??= runArchiveWorker<ArchiveHealth>(db, workerUrl).finally(() => {
+      running = null;
+    });
+    return running;
+  };
   return {
+    check,
     async hourly(at = clock().getTime()) {
       if (at - checkedAt < HOUR_MS) {
         return null;
       }
       checkedAt = at;
       const last = lastArchiveCheck(db);
-      const health = archiveHealth(db);
+      const health = await check();
       const rose = worse(health, last?.fields ?? {});
       if (rose.length > 0) {
         // A mail that throws or that Resend refuses leaves this check unrecorded: the next hour compares with the same
