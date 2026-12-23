@@ -52,3 +52,53 @@ test("a card's matter carries his important mark, in `matter` and `onMatters`; a
     name: "Matter b",
   });
 });
+
+test("a card's matter names its one other party, never one of several, a stranger or a guess", () => {
+  const o = line({ id: "obs_aaaaaaaaaaaa", text: "Send the quote." });
+  const onlyPartyWith = (
+    over: Partial<
+      Record<"owedTo" | "waitingOn" | "with", string[]> & {
+        folds: Record<string, string>;
+        inferred: string[];
+      }
+    >
+  ) => {
+    const { folds, inferred, ...people } = over;
+    const card = requestsForOwnerOf(
+      inputs([o], {
+        folds,
+        inferred,
+        kept: new Set(),
+        matters: [{ ...matterOf(o, "matter_aaaaaaaaaaaa"), ...people }],
+        requestsForOwner: [
+          request("dec_00000000000a", "2026-11-25T09:00:00.000Z", o.id),
+        ],
+      })
+    ).find((c) => c.ref === "dec_00000000000a");
+    // The matters it rides on stay as they were: a name each.
+    expect(card?.onMatters[0]).not.toHaveProperty("onlyParty");
+    return card?.matter?.onlyParty?.ref;
+  };
+  expect(onlyPartyWith({ with: ["person:dana"] })).toBe("person:dana");
+  // The owner is never the other one, and one person under two refs is one.
+  expect(
+    onlyPartyWith({
+      folds: { "person:dana-old": "person:dana" },
+      owedTo: ["person:me", "person:dana-old"],
+      with: ["person:dana"],
+    })
+  ).toBe("person:dana");
+  expect(
+    onlyPartyWith({ waitingOn: ["person:noor"], with: ["person:dana"] })
+  ).toBeUndefined();
+  expect(
+    onlyPartyWith({ with: ["person:dana", "unknown:Camille"] })
+  ).toBeUndefined();
+  expect(onlyPartyWith({ with: ["unknown:Camille"] })).toBeUndefined();
+  const guess = "inf_000000000001";
+  expect(
+    onlyPartyWith({ inferred: [guess], with: [`person:${guess}`] })
+  ).toBeUndefined();
+  expect(onlyPartyWith({ with: ["person:me"] })).toBeUndefined();
+  expect(onlyPartyWith({})).toBeUndefined();
+});

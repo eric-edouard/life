@@ -45,7 +45,7 @@ struct AskLook {
         }
         // A draft's chat as Life resolved it: who it goes to, never a guessed recipient.
         if requestForOwner.draft != nil {
-            return requestForOwner.isRecipientGuessed ? nil : requestForOwner.networkIdentity?.party.map { .party($0) }
+            return requestForOwner.draftParty.map { .party($0) }
         }
         return forWhom.map { .party($0) }
     }

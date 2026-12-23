@@ -18,11 +18,16 @@ import { needsShownOf } from "../asks/needs";
 import type { OpeningPart } from "../asks/opening-part";
 import { inboxOrderOf, openingPartOf } from "../asks/opening-part";
 import { deletionsNow, readCorrections } from "../corrections/corrections";
+import { OWNER } from "../identity/read-truth";
 import { readIconPicks, withIconPicks } from "../ledger/icon-picks";
 import { rankContextOf, rankedMattersOf } from "../lookups/read-open-items";
 import { isClosingMatter } from "../matters/matter-events";
 import { readDismissedMatterIds } from "../matters/matter-index-reads";
-import { isAwaitingHisWord, matterFinderOf } from "../matters/matter-steps";
+import {
+  isAwaitingHisWord,
+  matterFinderOf,
+  matterPeopleOf,
+} from "../matters/matter-steps";
 import { withDraftConfirms } from "../owner-requests/draft-ask";
 import type { Fix, HostChecks } from "../owner-requests/fix-owner-requests";
 import { fixesNow } from "../owner-requests/fix-owner-requests";
@@ -52,6 +57,7 @@ import { requestSubjectOf } from "../people/voice-guesses";
 import { shownCardOf } from "../refs/refs";
 import { isLocked } from "../store/memory-lock";
 import { dayNow, localDate } from "../time/zone-store";
+import { UNKNOWN } from "../units/units";
 import { waitingIdsOf } from "./matter-list";
 import type {
   Ctx,
@@ -421,6 +427,19 @@ const rankedRequestOf = <T extends object, M extends object>(
   meta: M
 ): T & M => ({ ...shown, ...meta });
 
+/** The one person or organization a matter is with, besides him; undefined when several, none, not known by Life, or only a guess. */
+const onlyPartyOf = (m: MatterId, people: RequestInputs["people"]) => {
+  const refs = new Set(matterPeopleOf(m).map((ref) => people.refOf(ref)));
+  refs.delete(OWNER);
+  const [ref] = refs;
+  return refs.size !== 1 ||
+    ref === undefined ||
+    ref.startsWith(UNKNOWN) ||
+    people.isGuess(ref)
+    ? undefined
+    : people.partyOf(ref);
+};
+
 export const requestsForOwnerOf = (
   inputs: RequestInputs
 ): RequestForOwner[] => {
@@ -453,8 +472,12 @@ export const requestsForOwnerOf = (
             (id) => inputs.where.has(id),
             quote
           );
+          const heldBy = matterOf([check.subject ?? check.ref], pick);
+          const cardMatter = cardMatterOf(heldBy);
           const resolvedMatter =
-            cardMatterOf(matterOf([check.subject ?? check.ref], pick)) ?? null;
+            heldBy && cardMatter
+              ? { ...cardMatter, onlyParty: onlyPartyOf(heldBy, c.people) }
+              : null;
           const optionClosures = closuresOf({
             draftNoReplyOptionId,
             group: check.group,

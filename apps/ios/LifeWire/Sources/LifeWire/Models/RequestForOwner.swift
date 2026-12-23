@@ -221,6 +221,9 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         public let important: Bool?
         /// Its icon's key (his pick, else Life's), sent by `read_life_conversation`: the ask row's face when no one is behind it.
         public let icon: String?
+        /// The one person or organization the matter is with, on a card's own `matter`; nil when it is with several, no
+        /// one, or someone Life only guesses, or from a Life that predates it.
+        public let onlyParty: Party?
     }
 
     /// A `life:` link in `context`: exactly the ref `fetch` opens, and what it names, for its glyph.
@@ -818,6 +821,21 @@ extension RequestForOwner {
 
     /// Its draft goes to someone Life only guesses: the guess is asked beside it (`confirm`).
     public var isRecipientGuessed: Bool { !(confirm ?? []).isEmpty }
+
+    /// Who its draft goes to, as Life resolved its chat: nil for a group, a mail, and a recipient Life only guesses.
+    public var draftParty: Party? {
+        guard let draft, draft.people == nil, !isRecipientGuessed else { return nil }
+        return networkIdentity?.party
+    }
+
+    /// The one person or organization it directly concerns, whose picture its notification shows: who its draft goes to,
+    /// the payee its account names, else the only one its matter is with. Nil for a question about who someone is, and
+    /// whenever Life names several, no one, or him.
+    public var concernedParty: Party? {
+        guard !isAboutWho, !isSignIn else { return nil }
+        let party = draft != nil ? draftParty : isPayment ? namedPayee : matter?.onlyParty
+        return party?.isOwner == true ? nil : party
+    }
 
     /// The `kind` Life recorded for `ref` in `lifeLinks`; shared by in-app card links and expanded notifications.
     public func linkKind(for ref: String) -> String? { lifeLinks?.first { $0.ref == ref }?.kind.rawValue }
