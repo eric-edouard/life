@@ -116,7 +116,7 @@ private struct YesterdayFigure: View {
     var body: some View {
         let notices = other.map { $0.cards.map(notice) } ?? cards.map(real)
         let pushed = notices.count { $0.isShown }
-        let figure = other?.words ?? (pushed == 1 ? "1 notification" : "\(pushed) notifications")
+        let figure = other?.words ?? YesterdayAtLevel.words(pushed)
         let waiting = notices.count - pushed
         let side = waiting > 0 ? "\(waiting) waiting quietly" : nil
         // One that neither came through nor was held by an exception only counts. One that did come through stays in

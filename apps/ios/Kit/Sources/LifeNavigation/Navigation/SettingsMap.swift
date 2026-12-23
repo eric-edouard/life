@@ -77,7 +77,6 @@ public enum SettingsMap {
     public static let haptics = "phone.haptics"
     public static let siri = "phone.siri"
     public static let promptSuggestions = "agentService.promptSuggestions"
-    public static let chatGrouping = "phone.messagingRows"
     public static let notificationWording = "phone.notificationWording"
 
     public static let agentAI = "agentService.defaultSelection"
@@ -115,10 +114,7 @@ public enum SettingsMap {
                     .one("phone.noPendant"),
                 ])
         ],
-        .phone: [
-            Group(title: "", entries: [.one(siri), .one(promptSuggestions)]),
-            Group(title: "Messaging", entries: [.one(chatGrouping)]),
-        ],
+        .phone: [Group(title: "", entries: [.one(siri), .one(promptSuggestions)])],
         .interruptions: [
             Group(
                 title: "",

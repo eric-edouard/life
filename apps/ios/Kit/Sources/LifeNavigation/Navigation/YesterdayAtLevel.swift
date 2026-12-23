@@ -16,7 +16,11 @@ public struct YesterdayAtLevel: Sendable, Equatable {
     public var isAsItWas: Bool { cards.allSatisfy { $0.isPushed == ($0.notification.result == .pushed) } }
 
     /// "About 3 notifications": what yesterday would have been, never a count of what was.
-    public var words: String { "About \(pushed) \(pushed == 1 ? "notification" : "notifications")" }
+    public var words: String { pushed == 0 ? Self.words(0) : "About \(Self.words(pushed))" }
+
+    public static func words(_ pushed: Int) -> String {
+        pushed == 0 ? "No notifications" : pushed == 1 ? "1 notification" : "\(pushed) notifications"
+    }
 
     /// Nil when Life can answer for none.
     public init?(_ yesterday: YesterdayNotifications, at level: InterruptionLevel) {

@@ -34,8 +34,8 @@ private func view(_ settings: [(key: String, section: String, value: String)]) t
 @Test func everySettingOfLifeHasAPlaceAndIsDrawnThere() throws {
     let definitions = try SettingDefinition.all()
     #expect(definitions.count > 80)
-    // Android's own sync is never sent to the iPhone's screen.
-    let shown = definitions.filter { $0.key != "phone.androidSyncOn" }
+    // Android's own sync is never sent to the iPhone's screen, and how chats are grouped is picked in the chat list.
+    let shown = definitions.filter { !["phone.androidSyncOn", "phone.messagingRows"].contains($0.key) }
     let view = try view(shown.map { ($0.key, $0.section, "true") })
     let more = SettingsArea.allCases.flatMap { SettingsMap.groups(of: $0, in: view.settings) }
     let developer = SettingsMap.groups(of: nil, in: view.settings)
@@ -212,7 +212,7 @@ private func spent(_ month: Double, left: Double) throws -> ModelSpending {
     let day = try JSONDecoder.wire.decode(
         YesterdayNotifications.self,
         from: Data(#"{"day":"2026-12-21","notifications":[\#(cards.joined(separator: ","))]}"#.utf8))
-    #expect(YesterdayAtLevel(day, at: level("high"))?.words == "About 0 notifications")
+    #expect(YesterdayAtLevel(day, at: level("high"))?.words == "No notifications")
     #expect(YesterdayAtLevel(day, at: level("medium"))?.words == "About 1 notification")
     #expect(YesterdayAtLevel(day, at: level("asked"))?.words == "About 1 notification")
     #expect(YesterdayAtLevel(day, at: level("medium"))?.cards.map(\.isPushed) == [false, true], "oldest first")

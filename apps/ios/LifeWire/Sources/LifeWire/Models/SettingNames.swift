@@ -6,12 +6,13 @@ enum SettingNames {
     static let choices: [String: [String: String]] = [
         "engine": ["Codex": "ChatGPT"],
         "backfillEngine": ["Codex": "ChatGPT", "Same as AI": "Same as Memory AI"],
+        "openrouter.speed": ["Balanced (fp8)": "Balanced"],
         "agentService.roleSelections": ["Use Agents run on": "Same as agents"],
     ]
     /// What leaving a setting empty means; "Not set" for any other.
     static let unset: [String: String] = [
         "phone.notificationWording": "Usual wording", "agentService.instanceDefaults": "Each account’s own",
-        "agentService.scopes": "None",
+        "agentService.scopes": "None", "agentService.claudeLogin": "Standard login",
     ]
 
     static let all: [String: (name: String, also: [String])] = [
@@ -25,7 +26,6 @@ enum SettingNames {
         "preferences.minInterruptImpact": ("Interruptions", ["When may Life interrupt you?"]),
         "openAppAfterMinutes": ("Upload reminder", []),
         "mail": ("Computer alerts", []),
-        "phone.messagingRows": ("Chat grouping", ["Chats by", "Group chats by"]),
         "messaging.agentReplies": ("Draft replies", ["Drafts my replies"]),
         "messaging.readReceipts": ("Read receipts", ["Let people see I read and type", "Read receipts and typing"]),
         "messaging.typing": ("Typing", []),

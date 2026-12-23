@@ -86,7 +86,8 @@ struct AIModelsPage: View {
                 let listed = AgentMenu(choices: choices, value: .null).accounts.compactMap(\.agent)
                 // One he set and T3 no longer lists stays, to change or clear.
                 let rest = defaults.accounts.filter { id in !listed.contains { $0.instanceId == id } }
-                let accounts = listed.map { ($0.instanceId, $0.account) } + rest.map { ($0, $0) }
+                let accounts =
+                    listed.map { ($0.instanceId, $0.account) } + rest.map { ($0, DataRecipient.product(ofAccount: $0)) }
                 ForEach(accounts, id: \.0) { id, name in
                     SettingsRowButton(
                         title: name,

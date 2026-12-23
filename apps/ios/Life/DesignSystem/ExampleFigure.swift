@@ -17,9 +17,11 @@ struct ExampleFigure<Picture: View>: View {
                 Text(caption).font(.line).foregroundStyle(Palette.muted)
                 if let figure {
                     HStack(alignment: .firstTextBaseline) {
+                        // One line beside what waits, a little smaller when long.
                         Text(figure).font(.settingsFigure).foregroundStyle(Palette.fg)
+                            .accessibleLineLimit().minimumScaleFactor(0.75)
                         Spacer(minLength: Metrics.Spacing.s)
-                        if let side { Text(side).font(.line).foregroundStyle(Palette.muted) }
+                        if let side { Text(side).font(.line).foregroundStyle(Palette.muted).layoutPriority(1) }
                     }
                 }
             }

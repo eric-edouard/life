@@ -124,7 +124,8 @@ struct AmountField: View {
             SettingsFailure(text: refusal)
         }
         .onChange(of: text) { refusal = nil }
-        .onChange(of: now, initial: true) { if !isTyping { show() } }
+        // A newer value wins over the one being typed over, so leaving the field never undoes it.
+        .onChange(of: now, initial: true) { show() }
         .onChange(of: isTyping) { if !isTyping { submit() } }
     }
 
@@ -156,9 +157,12 @@ struct AmountField: View {
         }
     }
 
-    private func show() { text = now?.formatted(.number.grouping(.never)) ?? "" }
+    private var shown: String { now?.formatted(.number.grouping(.never)) ?? "" }
+
+    private func show() { text = shown }
 
     private func submit() {
+        guard text != shown else { return }
         if text.trimmingCharacters(in: .whitespaces).isEmpty {
             show()
             return

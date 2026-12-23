@@ -91,10 +91,6 @@
             ("phone.siri", "Siri", "general", onOff, "true"),
             ("agentService.promptSuggestions", "Prompt suggestions", "agents", onOff, "true"),
             (
-                "phone.messagingRows", "Show chats by", "messaging",
-                pills([("Chat", #""chat""#), ("Person", #""person""#)]), #""chat""#
-            ),
-            (
                 "phone.notificationWording", "Notification wording", "notifications",
                 #""control":{"kind":"page","editor":{"kind":"object","fields":[\#(field("answer", "Answer", editor: words)),\#(field("calendar", "Calendar", editor: words)),\#(field("draftReady", "Draft ready", editor: #"{"kind":"object","fields":[\#(field("title", "Title"))]}"#)),\#(field("newer", "A newer kind", editor: words))]}}"#,
                 "{}"

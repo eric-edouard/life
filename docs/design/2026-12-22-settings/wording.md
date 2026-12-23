@@ -50,7 +50,6 @@ The owner finds labels like "What Life does", "What Life knows" and "Where thing
 | What this phone allows | Permissions |
 | How should Life look? / Theme | Appearance |
 | Small taps you can feel | Haptics |
-| Chats by | Chat grouping |
 | How bright should it glow? | Light brightness |
 | Answer to "Hey Life" | Hey Life |
 

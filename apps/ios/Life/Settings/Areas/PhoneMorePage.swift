@@ -100,9 +100,7 @@ private struct PhoneMoreContent: View {
             SettingsRowButton(title: "Chat filters", detail: filters) {
                 door.openSettings(.chatFilters)
             }
-            AreaSettingLine(key: SettingsMap.chatGrouping)
-            AreaMoreFoot(
-                area: .phone, drawn: [SettingsMap.siri, SettingsMap.promptSuggestions, SettingsMap.chatGrouping])
+            AreaMoreFoot(area: .phone, drawn: [SettingsMap.siri, SettingsMap.promptSuggestions])
             if settings.value == nil { ReadWait(state: settings[""]) }
         }
     }
@@ -119,7 +117,7 @@ private struct PhoneMoreContent: View {
         ).areaPreview(["phone.siri": "false"]).preferredColorScheme(.dark)
     }
     #Preview("More, phone, unknown") {
-        PhoneMoreContent().areaPreview(unknown: ["phone.siri", "phone.messagingRows"])
+        PhoneMoreContent().areaPreview(unknown: ["phone.siri"])
     }
     #Preview("More, phone, nothing read") { PhoneMoreContent().areaPreview(isRead: false) }
 #endif
