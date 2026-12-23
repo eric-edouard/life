@@ -2,7 +2,7 @@
 // `bun run --cwd apps/server check:archive`. Each count should be 0:
 // - strayTurns: turns that start in no live conversation (one ordered pass: a turn is held while the
 //   latest end among the live conversations started at or before it is after its start);
-// - overlaps: pairs of live conversations whose ranges overlap, so a turn would show in both;
+// - overlaps: pairs of live conversations of one computer, or of none, whose ranges overlap, so a turn would show in both;
 // - deadPassages: search passages of a conversation that isn't live;
 // - strandedNames: the owner's speaker names on a job no live conversation holds;
 // - pagesTwice: Pendant page ranges a source's job holds that another job not failed holds too
@@ -66,7 +66,11 @@ export function overlappingPairs(
 export function archiveHealth(db: Db) {
   const counts = readArchiveCounts(db);
   const liveRanges = readLiveRanges(db);
-  return { ...counts, overlaps: overlappingPairs(liveRanges) };
+  // A computer's call overlaps the Pendant in the same room, and holds its own turns alone (`holdsTurn`).
+  const overlaps = [...Map.groupBy(liveRanges, (r) => r.computer).values()]
+    .map(overlappingPairs)
+    .reduce((sum, n) => sum + n, 0);
+  return { ...counts, overlaps };
 }
 
 export type ArchiveHealth = ReturnType<typeof archiveHealth>;

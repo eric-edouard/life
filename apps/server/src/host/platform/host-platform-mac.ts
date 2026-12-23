@@ -1,7 +1,7 @@
-import { resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 import type { LifeCommand } from "../../core/life-processes";
-import { isMac } from "../../core/platform";
+import { isMac, permissionsHelperPath } from "../../core/platform";
 import { exec, execOk } from "../../core/proc";
 import { keepAppsOpen } from "./archive-mac";
 import { macCloudFolders } from "./backup-mac";
@@ -14,13 +14,25 @@ import type { HostPlatform } from "./host-platform-contract";
 import { MAC_JOBS } from "./launchd-mac";
 import { showAccessStepOnMac } from "./mac-access";
 import { MAC_POWER } from "./power-mac";
+import { readIsLocked } from "./unlock-mac";
 
 const SETUP_LINK = "life-setup";
 
+/** Beside the permissions helper in Life.app; none outside it. */
+const helperInApp = (name: string) => {
+  const helper = permissionsHelperPath();
+  return helper === undefined ? undefined : join(dirname(helper), name);
+};
+
 export const MAC_HOST: HostPlatform = {
+  asksFullDiskAccess: true,
   bridges: true,
+  callListener: () => helperInApp("life-listen"),
+  callsNotAllowed:
+    "Life can't hear calls: Microphone or Screen Recording is off for Life in System Settings",
   canRecognizeHere,
   cloudFolders: macCloudFolders,
+  computerWord: "Mac",
   defaultArgs: (args) => args,
   claudeSignIn: {
     checksProgram: false,
@@ -37,6 +49,7 @@ export const MAC_HOST: HostPlatform = {
   hearsDictation: true,
   keepsVoice: "launchd",
   localSpeechNeedsLanguages: false,
+  importsRecordings: true,
   phoneNeedsReachableAddress: false,
   runsEmbedder: true,
   signsInToSites: true,
@@ -66,6 +79,7 @@ export const MAC_HOST: HostPlatform = {
   },
   readClipboard: () => execOk(["pbpaste"]),
   readComputer: readComputerOnMac,
+  readIsLocked,
   resources: (helpers) => resolve(helpers, "..", "Resources"),
   resticPlatform: "darwin",
   runChild: (binary, args, env) => {
@@ -77,6 +91,7 @@ export const MAC_HOST: HostPlatform = {
     return Promise.resolve(1);
   },
   sampleResources: true,
+  screenHelper: () => helperInApp("life-screen"),
   sectionTitle: (_id, title) => title,
   setTerminalEcho: (isOn: boolean): void => {
     Bun.spawnSync(["stty", isOn ? "echo" : "-echo"], { stdin: "inherit" });
@@ -96,6 +111,9 @@ export const MAC_HOST: HostPlatform = {
     ["gateway"],
     ["watch"],
     ["chat-sync"],
+    ...(host.callSound === true
+      ? ([["call-sound"]] satisfies LifeCommand[])
+      : []),
     ...(host.agentService ? ([["agent-service"]] satisfies LifeCommand[]) : []),
   ],
   lifeExecutable: "life",

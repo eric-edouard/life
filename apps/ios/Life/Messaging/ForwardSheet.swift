@@ -1,3 +1,4 @@
+import LifeMessaging
 import LifeWire
 import LifeUI
 import SwiftUI

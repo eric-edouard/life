@@ -6,6 +6,11 @@ import LifeUI
 import SwiftUI
 import TipKit
 
+/// A chat list (§10.2): Messaging's, or the archived one (`ArchivedChats`). The chats in Life's order, pinned first; the
+/// networks' filter and "Archived (N)" on Messaging's alone. Out of reach, the app's `ConnectionToast` says so at the
+/// top of the screen: the rows this session holds stay at full contrast, still read and opened, only their swipes and
+/// menus off. A network that can't send says so in the same place; its chats keep every
+/// mark, each Life's own.
 struct ChatListScreen: View {
     let list: ChatListStore
     @Environment(OutsideThreadDoor.self) private var door

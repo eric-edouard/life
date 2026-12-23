@@ -124,20 +124,27 @@ const store = () => ({
   runtimes: {},
 });
 const ask = (title: string, dueIn = 48 * HOUR, push = "good_moment") =>
-  submitOwnerRequest("agent_service", {
-    agent: "agt_0123456789ab",
-    ask: "Pick a day",
-    context: "A made-up reason to ask.",
-    deadline: iso(clock().getTime() + dueIn),
-    options: [
-      { id: "tue", label: "Tuesday" },
-      { id: "wed", label: "Wednesday" },
-    ],
-    push,
-    question: "Which day suits you?",
-    recommended: "tue",
-    title,
-  });
+  submitOwnerRequest(
+    "agent_service",
+    {
+      agent: "agt_0123456789ab",
+      ask: "Pick a day",
+      context: "A made-up reason to ask.",
+      deadline: iso(clock().getTime() + dueIn),
+      options: [
+        { id: "tue", label: "Tuesday" },
+        { id: "wed", label: "Wednesday" },
+      ],
+      push,
+      question: "Which day suits you?",
+      recommended: "tue",
+      title,
+    },
+    undefined,
+    undefined,
+    // As every agent's card is: the gate reads it, where a paired app's is delivered as it is asked.
+    { assignment: "asg_0123456789ab" }
+  );
 const stayQuiet = () =>
   appendOwnerInstruction({
     effect: "quiet",
@@ -220,8 +227,8 @@ test("a card his instruction held is in yesterday's read with that instruction, 
   expect(day).toBe("2026-11-25");
   const held = { result: "held" } as const;
   expect(notifications[0]?.atLevels).toEqual({
+    asked: held,
     high: held,
-    low: held,
     medium: held,
   });
   expect(notifications).toMatchObject([
@@ -251,7 +258,7 @@ test("a card his instruction held is in yesterday's read with that instruction, 
 test("yesterday's read says what each level would have done, and the level he had says what happened", async () => {
   const before = readPreferences().minInterruptImpact;
   try {
-    for (const [i, level] of (["high", "medium", "low"] as const).entries()) {
+    for (const [i, level] of (["asked", "high", "medium"] as const).entries()) {
       // Its own day each, early in it: a bad moment would have ended the same day.
       const asked = new Date(`2026-12-0${i + 1}T01:00:00.000Z`);
       rmSync(OWNER_REQUESTS, { force: true });
@@ -274,15 +281,16 @@ test("yesterday's read says what each level would have done, and the level he ha
       }
       const of = (push: string) =>
         notifications.find((n) => n.title.endsWith(push))?.atLevels;
+      // No card here answers an ask of his, as the gate itself stored: surely quiet.
+      for (const push of ["now", "good_moment", "none"]) {
+        expect(of(push)?.asked).toEqual({ result: "silent" });
+      }
       expect(of("now")?.high.result).toBe("pushed");
       expect([
         of("good_moment")?.high.result,
         of("good_moment")?.medium.result,
       ]).toEqual(["held", "pushed"]);
-      expect([of("none")?.medium.result, of("none")?.low.result]).toEqual([
-        "silent",
-        "pushed",
-      ]);
+      expect(of("none")?.medium).toEqual({ result: "silent" });
     }
   } finally {
     setSettings({ preferences: { minInterruptImpact: before } });

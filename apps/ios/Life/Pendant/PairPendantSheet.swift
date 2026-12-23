@@ -1,6 +1,7 @@
 import CaptureTypes
 import Capture
 import Incidents
+import LifeReadState
 import LifeUI
 import LifeWire
 import PendantProtocol
@@ -225,11 +226,11 @@ extension View {
 /// incapable Macs, Windows PCs, or incomplete cloud voice settings. Silent on capable Macs where `init` already seeded
 /// local voice. Whoever shows it reads the settings.
 struct PendantTranscriptionPrompt: View {
-    @Environment(LifeStore.self) private var life: LifeStore?
+    @Environment(ReadStore<SettingsView>.self) private var settings: ReadStore<SettingsView>?
 
     var body: some View {
         Group {
-            if let view = life?.settings.value,
+            if let view = settings?.value,
                 let words = view.macStepWords
             {
                 let needed = view.macSteps(in: "pendant").filter(\.status.needsHim)

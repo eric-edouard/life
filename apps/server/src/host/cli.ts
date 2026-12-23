@@ -10,7 +10,7 @@ import { log, tendHeap } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { off } from "../core/outputs";
 import { loadSignInKeys, writeSecret } from "../core/secret";
-import { settings } from "../core/settings";
+import { settings, usesLocalSpeech } from "../core/settings";
 import { OWNER_WRITES, UNDER_AGENT_ENV } from "../core/write-allowlists";
 import { PollParams } from "../events/events";
 import { integrity, loadTruth } from "../memory/identity/read-truth";
@@ -28,6 +28,7 @@ import { stage } from "./backups/export";
 import { buildArchiveCommand } from "./commands/archive-command";
 import { buildBackupCommand } from "./commands/backup-command";
 import { buildBridgeCommand } from "./commands/bridge-command";
+import { buildCallSoundCommand } from "./commands/call-sound-command";
 import { buildChatMarksCommand } from "./commands/chat-marks-command";
 import { buildChatSyncCommand } from "./commands/chat-sync-command";
 import type { ExitSlot } from "./commands/cli-output";
@@ -278,6 +279,7 @@ export function buildProgram(
     buildArchiveCommand,
     buildBackupCommand,
     buildBridgeCommand,
+    buildCallSoundCommand,
     buildChatMarksCommand,
     buildChatSyncCommand,
     buildComputerCommand,
@@ -544,7 +546,11 @@ export function buildProgram(
           });
           const neverSleep =
             v.neverSleep === undefined ? undefined : v.neverSleep === "true";
-          await init({ email: v.email, name: v.name, phone: phones });
+          const leftover = await init({
+            email: v.email,
+            name: v.name,
+            phone: phones,
+          });
           await changeBySetup(
             initialChangesOf(choice, before, v.language, neverSleep, {
               capableLocalVoice:
@@ -552,7 +558,9 @@ export function buildProgram(
             }),
             choice
           );
-          console.log("Life: data ready");
+          console.log(
+            `Life: data ready${leftover === undefined ? "" : `; ${leftover}`}`
+          );
           return 0;
         }
       )
@@ -565,7 +573,10 @@ export function buildProgram(
         throw new Error("This computer has no local speech model to install.");
       }
       const isRecognition = model === "recognition";
-      if (settings().voice?.transcriber !== (isRecognition ? "mai" : "local")) {
+      const transcriber = settings().voice?.transcriber;
+      if (
+        !(isRecognition ? transcriber === "mai" : usesLocalSpeech(transcriber))
+      ) {
         throw new Error(
           `Choose ${isRecognition ? "cloud" : "local"} transcription first.`
         );

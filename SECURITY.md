@@ -171,7 +171,7 @@ guard (`agent-service/runtimes/send-guard.ts`, its rules in `SEND_RULES`) runs b
 for every driver, subagents and full access included (`settings.toolHooks`, Life's T3 patch 0004; `agent-service/runtimes/send-guard-hook.ts`, packaged with the helper; nothing written into his `~/.claude` or `~/.codex`), and refuses: a connector's send,
 reply or forward (mail, Beeper; no tool of the agent tool server, a test proves each passes), an answer to an invitation, an event with attendees other than him (a connector's or `gog calendar`'s), `gog gmail`'s
 send, reply or forward, `imsg send`, `imessage-cli` (any of its commands) and `life imessage-automation check` (its live test), `osascript` telling Messages or Mail to send, `resend` to anyone but his own addresses, a browser or computer
-use on a messaging site or app, and any `gh` post (an issue, a comment, a review). A read-only turn reaches the connector's reads only, served by the agent tool server at `/reads/<agent>` on loopback under its live turn's revocable grant (`trn_…`, `session-tool-credentials.ts`), as its agent tool server is (`buildServer("reads")`: no write tool is registered there); no reader process is started and no secret goes into an agent's environment for them. It also refuses an agent's writes through his own Life connector, which its session carries with his token: `answer_request_for_owner`, `ask_life` (his words to the main session), `submit_request_for_owner`, `change_local_chat_state`, `change_design`, `change_directory_entry`, `change_registered_agent`, `change_todo_item`, `correct_memory`, `mint_pairing_code` (his phone's app only, never an agent or another paired app; mints only a 5-minute one-use ordinary-app code, never phone authority, his yes of 17 Dec 2026), `sleep_host` (his phone's app only, with its "Are you sure?"; his yes of 21 Dec 2026), `change_ai_account` (his phone's app only, with its "Are you sure?": one saved limit reset used, or usage access allowed, on one AI account; his yes of 22 Dec 2026), `open_mac_setup_step`, `apply_owner_instruction`, `reconnect_messaging_network`, `revoke_paired_app` and `save_owner_words_to_memory`, on any server but its own `agent_service` agent tool server, named whole, and any name Codex shortened that could be one of them (the direction session's ruling, under his word of 20 Nov 2026); the reads stay free. Its shell twins, `bun life ask` (his session on his Mac relaying his words, his yes of 8 Dec 2026) `bun life instructions add|replace|end|delete|convert-v2`, `bun life settings set|reset|mac-step|never-sleep|unlock`, `bun life change-directory-entry`, `bun life setup-languages`, `bun life design set|reset-all|undo|save|publish`, `bun life agents change`, `bun life connect`, `bun life bridge add|link|remove`, `bun life backup start`, `bun life voice sign-in-chatgpt`, `bun life sign-in`, `bun life chat-sync join-proof|double-puppet`, `bun life imessage-automation off|check`, `bun life ai`, `bun life connect-google`, `bun life init`, `bun life pair` (including listing paired apps), and `bun life web-address pick|change|own-domain`, are refused too, by name and by `LIFE_AGENT_SERVICE_AGENT`, the agents' mark in the embedded T3 server's environment, which its instances and every tool an agent runs inherit (`UNDER_AGENT_ENV`, `OWNER_WRITES`, `host/cli.ts`). A failure of the guard refuses the call. Every driver runs one runner file T3 writes to the temp folder, named by its
+use on a messaging site or app, and any `gh` post (an issue, a comment, a review). A read-only turn reaches the connector's reads only, served by the agent tool server at `/reads/<agent>` on loopback under its live turn's revocable grant (`trn_…`, `session-tool-credentials.ts`), as its agent tool server is (`buildServer("reads")`: no write tool is registered there); no reader process is started and no secret goes into an agent's environment for them. It also refuses an agent's writes through his own Life connector, which its session carries with his token: `answer_request_for_owner`, `ask_life` (his words to the main session), `submit_request_for_owner`, `change_local_chat_state`, `change_design`, `change_directory_entry`, `change_registered_agent`, `change_todo_item`, `correct_memory`, `mint_pairing_code` (his phone's app only, never an agent or another paired app; mints only a 5-minute one-use ordinary-app code, never phone authority, his yes of 17 Dec 2026), `sleep_host` (his phone's app only, with its "Are you sure?"; his yes of 21 Dec 2026), `change_ai_account` (his phone's app only, with its "Are you sure?": one saved limit reset used, or usage access allowed, on one AI account; his yes of 22 Dec 2026), `open_mac_setup_step`, `apply_owner_instruction`, `reconnect_messaging_network`, `revoke_paired_app` and `save_owner_words_to_memory`, on any server but its own `agent_service` agent tool server, named whole, and any name Codex shortened that could be one of them (the direction session's ruling, under his word of 20 Nov 2026); the reads stay free. Its shell twins, `bun life ask` (his session on his Mac relaying his words, his yes of 8 Dec 2026) `bun life instructions add|replace|end|delete|convert-v2`, `bun life settings set|reset|mac-step|never-sleep|unlock`, `bun life change-directory-entry`, `bun life setup-languages`, `bun life design set|reset-all|undo|save|publish`, `bun life agents change`, `bun life connect`, `bun life bridge add|link|remove`, `bun life backup start|unsaved-key|key-saved`, `bun life voice sign-in-chatgpt`, `bun life sign-in`, `bun life chat-sync join-proof|double-puppet`, `bun life imessage-automation off|check`, `bun life ai`, `bun life connect-google`, `bun life init`, `bun life pair` (including listing paired apps), and `bun life web-address pick|change|own-domain`, are refused too, by name and by `LIFE_AGENT_SERVICE_AGENT`, the agents' mark in the embedded T3 server's environment, which its instances and every tool an agent runs inherit (`UNDER_AGENT_ENV`, `OWNER_WRITES`, `host/cli.ts`). A failure of the guard refuses the call. Every driver runs one runner file T3 writes to the temp folder, named by its
 content (`writeToolHookRunner`); like the guard's own file it is writable by the same user, the agent included. On Windows a
 Codex hook runs in Git Bash, PowerShell or cmd, so T3's Codex hook command there is one encoded PowerShell call by its full
 path that every shell reads alike, refusing on any failure with a reason; Codex's `onFailure: block` refuses the call on
@@ -228,7 +228,10 @@ outside-content notice beside it, and recorded the act under T3's thread (`t3-to
 own servers' tools pass the guard like any tool. A call built inside a script the agent runs is as unguarded as any
 other script. Life's two tool servers reach the thread through T3's own MCP
 gateway under a key Life arms for one turn and disarms at its end (`host.armMcpDoors`, T3 patch 0015), so a call
-outliving its turn is refused, never served under the next turn's key. A healthy main session stays loaded between his turns;
+outliving its turn is refused, never served under the next turn's key. A healthy main session stays loaded between his turns,
+only when T3's own record, read after the turn, shows nothing left that could act by itself (`whyNotKeptWarm`), and no
+Claude session there can schedule a job of its own (`CLAUDE_CODE_DISABLE_CRON`), unless his own Claude settings turn scheduled jobs back
+on: a turn that made one is then unloaded, but one made by a subagent is not seen;
 every worker, `reads` turn and failed or stopped turn is unloaded. A session with no claimed turn gets an empty key, which arms nothing and authenticates nowhere.
 Real Claude Code delegating to real Codex on the embedded T3 (`t3-delegation.test.ts`, 19 Dec 2026): a waited local task
 let through; the child's Life call authenticated as the root's turn with its own key; its send refused by the guard
@@ -288,7 +291,7 @@ exchange or at renewal is refused (proof in #3516). A thread he starts or steers
 there runs on the same providers, under the same send guard and with the same agents' mark (`LIFE_AGENT_SERVICE_AGENT`, so `bun life` refuses his writes there too) as Life's own turns (a session on a driver that can't run Life's hooks is refused by T3, Life's patch 0004), but
 outside Life's turn records and spending stop. Life mints one only on `bun life agent-service t3-pair`, a loopback call to the agent tool server
 behind the local key (`/t3-pair`), printed to the terminal that asked. His agent accounts themselves (T3's provider
-instances: on or off, sign-in, install, update, adding another account of a provider with its own sign-in kept under T3's state, removing an added account, allowing T3 to read an account's plan usage, and using a reset saved on his plan, each on his confirmed tap) he manages in AI accounts on Mac or Agent accounts on Windows, through the helper's
+instances: on or off, sign-in, install, update, adding another account of a provider with its own sign-in kept under T3's state, removing an added account, allowing T3 to read an account's plan usage, and using a reset saved on his plan, each on his confirmed tap) he manages in AI accounts, through the helper's
 `agent-service providers`, a loopback call to the agent tool server behind the local key (`/t3-providers`) that makes
 only T3's own provider calls (`t3-provider-setup.ts`). Using a saved reset and allowing usage access are also his
 phone's, by its own token alone and "Are you sure?" each time (`change_ai_account`, his yes of 22 Dec 2026), over that
@@ -327,6 +330,11 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   authenticated setup page. Session keys and unconfirmed text buffered for delivery stay in the Windows user's local Life folder outside backups,
   exports and diagnostics. **Import chat** keeps the chosen text file locally without linking. Both options
   enable reading. The same memory, chosen model provider and backup settings apply to the saved messages.
+- Life's window on Windows (`host/windows/overview/`) sends nothing anywhere: a page on 127.0.0.1 behind the local key, its
+  `Host` and origin checked, as setup's. It can run setup's commands while it shows what other people wrote, so every word
+  goes in as text and its policy allows no script, style, picture or call but this server's own, inline ones included. An
+  export dropped on it is copied to `LIFE_STATE_DIR/export-uploads` under a name of Life's own (8 GB at most, this account
+  only, out of backups), and removed once it is refused, broken off, imported, replaced, or 30 minutes old.
 - Optional Codex downloads go to npm (`registry.npmjs.org`, `models/providers/codex/codex-package.ts`). npm sees the IP address,
   package, platform, architecture and version. No Life content, login credentials or device identifiers are sent.
   Life verifies the publisher and digest of both Codex and its code-mode host from the same package before use.
@@ -338,7 +346,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   connector (`connector.off: true`).
 - To his own paired iPhone, over that same encrypted link alone, only while he has it open there: his computer's screen
   (`GET /computer-screen`, `host/http/computer-screen-routes.ts`; below). Nobody else gets it, and nothing keeps it. Off:
-  close it, Stop in the menu bar, or turn off Screen Recording for Life in System Settings.
+  close it, Stop in the menu bar (on Windows, on the iPhone icon by the clock), or turn off Screen Recording for Life in
+  System Settings (Windows has no such switch).
 - For the web address (`host/http/web-address.ts`), from the first phone pairing on, with the connector on; off with
   the connector (`connector.off: true`):
   - to the web relay (`relay.hostedbyme.app`, run by Life's developer, through the iroh relay above): this Mac's id, its
@@ -390,7 +399,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   of the people its day involves (his directory and Contacts cards), so a legal name can be tied to a nickname (his yes
   of 20 Nov 2026). A voice note's words, as text, like the rest.
   The voice naming also sees, of each possible speaker, what Life holds of who they are (their tie to him, languages, home,
-  family, work, how often they were heard) and his plan with them that day; and, for a part of a spoken conversation, the events of his calendar (`appointmentsCalendar`'s,
+  family, work, how often and when last they were heard, and the two people most often recorded the same days) and his plan with them that day; and, for a part of a spoken conversation, the events of his calendar (`appointmentsCalendar`'s,
   read only, Life's own left out) that overlap it: each guest it offers as a possible speaker (a name, or an address no
   one is known by), with the event's title and time in their brief (his yes of 22 Nov 2026: that provider already gets his
   messages).
@@ -464,10 +473,11 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   personal content, device identifiers or names, or query text. Local backups omit every ID and keep only his Off.
   With no project token configured in the build no switch transmits anything.
   A third switch, Share setup progress (`reporting.setup`, `host/setup/setup-reporting.ts`), is on by default while
-  setup is unfinished. On Mac, Start on the welcome screen begins reporting through the helper, and reporting ends as
-  soon as a phone is paired (`setup_finished`, then silence; any other event after pairing retires the switch silently).
+  setup is unfinished. Nothing leaves before Start on the welcome screen, on either platform: Start draws the ID every
+  event needs (so does turning the switch off and on again). What the Windows supervisor reached before it is never
+  sent. On Mac, reporting goes through the helper and ends as soon as a phone is paired (`setup_finished`, then silence; any other event after pairing retires the switch silently).
   Windows reports through the setup page server. Both show the switch on the first screen and in
-  Settings → General. It sends, under its own random ID drawn at its first event: `setup_started`; `setup_step` (one of
+  Settings → General. It sends, under its own random ID: `setup_started`; `setup_step` (one of
   setup's page ids); `setup_command` (a setup command's fixed first words such as `install-speech` or `sign-in-claude`,
   never its arguments; `ok`, `failed` or `cancelled`; seconds; a failure's exit code; `job_refused` when Windows refused
   the helper); `setup_stalled` (the command and seconds, after 2 minutes without output, then every 10); both with the
@@ -479,11 +489,12 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   step that failed, such as `minute` or `menu_read`, never its error), each once per start. Once setup is finished it turns itself
   off. A restore keeps his no. Each carries the release and the
   platform. No names, answers, accounts, paths, command output or error text. Turning it off stops new events at once
-  and forgets the ID; on again, a new ID. Local "Copy diagnostics…" in the Mac menu bar and setup error screen writes
-  only an allowlisted non-PII summary archive (`setup-summary.json` and enum `setup-events.json`, never raw logs) to
+  and forgets the ID; on again, a new ID. Local "Save diagnostics" in the Mac menu bar and setup error screen,
+  and "Save diagnostics" in Windows' tray, write only an allowlisted non-PII summary archive (`setup-summary.json` and enum `setup-events.json`, never raw logs) to
   `~/Downloads` and uploads nothing.
 - With OpenRouter as his engine, its key alone to OpenRouter's credits API (`creditsNow`, `models/providers/api-engines.ts`), at most once a
   minute while the integrations or model spending are read, to show whether his balance is above zero and what is left: nothing of his data.
+  While he changes to OpenRouter in setup, also every 3 seconds until his credits are in, 10 minutes at most (`waitForOpenRouterCredits`).
 - What he dictates to his computer the pendant hears as ordinary speech, under the same settings as the rest (his decision of 22 Dec 2026).
 - Pendant recordings and chat voice notes (including past notes read during a backfill) stay on this Mac in local mode.
   The iPhone excludes phone dictation intervals by time. An inaccurate Omi timestamp can put the pendant's copy
@@ -494,6 +505,21 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   Turns under one second and unidentified speech stay local. Detection can make mistakes. Only cloud-only mode sends
   whole recordings. A missing local service never enables this. Choose local speech or turn transcription off to stop sends.
   A previous voice note transcript is reused even when it lacks word times. See [Voice security](docs/voice/SECURITY.md).
+- His calls on this Mac or PC, only while his `voice.listensToCalls` is on (Settings → Host → Listens to calls; off until he
+  turns it on, and until then nothing records and no permission is asked): while another app uses the microphone and the
+  speakers at once, `life-listen` hears the default microphone and everything the Mac plays, so what the other people on
+  the call say, and any film or notification playing meanwhile. Life tells none of them. It starts about a second into
+  the call and stops up to 20 seconds after it. macOS asks for Microphone and Screen Recording, both granted to
+  Life.app; the helper reads no picture. The sound waits as files under `MACHINE_DIR/call-sound` (at most 1 GiB; past
+  that new sound is dropped and the job says so), goes to the voice server on loopback, and is deleted there once that
+  server has it. It is then a recording like the pendant's: the same archive, backups, speech settings and recipients
+  as above, so it leaves the Mac only under the cloud speech permission. Turn the setting off to stop; macOS's own
+  recording menu stops one call; revoking either permission stops it too. On Windows (`life-listen.exe` beside `life.exe`,
+  `apps/windows-screen`) it hears the microphone the call's app opened last and every speakers that app plays on, with
+  everything else those speakers play. Speakers it leaves are heard up to 20 seconds more.
+  Windows asks nothing first: its own microphone switch for desktop apps, turned off, stops it, and Windows shows its
+  microphone sign meanwhile. An app that keeps a microphone and speakers open all day, as some sound mixers do, counts as a
+  call for as long.
 - A Hey Life wake clip, only on his `voice.heyLifeTranscriber` choice MAI (Settings → Pendant → Transcribe “Hey Life”
   with; On your Mac by default; his word of 19 Dec 2026) with Hey Life on: the marked recording's audio from the
   greeting to the end of its block, with his vocabulary, to the same Microsoft MAI on Azure via OpenRouter (`openrouter.ai`,
@@ -601,8 +627,10 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   (`POST /owner-voice`, device token). Only the local speech service on loopback receives it for analysis.
   The separate setup clip has no cloud transcription, audio logs or retained copy. Ordinary pendant processing and backup still apply. The biometric reference, model revision, duration
   and owner link stay in the voice database and its backups. Skip setup or disable speaker recognition to prevent enrollment.
-- The computer's setup can teach the owner's voice from the pendant's ordinary recordings instead: nothing new is
-  recorded or leaves the computer. Setup gets one offered clip at a time, never the recording around it, and only the
+- The computer's setup can teach the owner's voice from the pendant's ordinary recordings instead. Nothing extra
+  is recorded or sent for it, but the sentence is transcribed like all pendant speech, by the cloud when that is his
+  choice. Only the local speech service makes the saved voice, which no provider gets. The ordinary backup
+  still applies, to the recording and to the saved voice. Setup gets one offered clip at a time, never the recording around it, and only the
   owner's own "That's me" saves a reference (`life voice owner-confirm`, one of `OWNER_WRITES`: an agent is refused).
 - Optional “Hey Life” training is a separate save (`POST /owner-voice/wake-seeds`, device token and explicit
   local retention consent). The paired Mac or Windows PC keeps this clip as a WAV under
@@ -615,7 +643,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   phone, ids only (his yes of 28 Nov 2026; `apps/push-relay/push.ts`): a push kind from a fixed list (a new card, an appointment
   added to his calendar, a voice ask heard, answered or failed, cards gone from his inbox, the
   Pendant's audio waiting or processed, a new Life for his computer ready to install: its kind alone, never the version,
-  off with `updateChecks`), a push level (passive, active or time-sensitive) and opaque push ids of 16 hex characters made with a
+  off with `updateChecks`; under his Only what I ask neither the appointment nor the update is pushed), a push level (passive, active or time-sensitive) and opaque push ids of 16 hex characters made with a
   key that never leaves the Mac. Never a word of his or Life's, a ref, a name, a title or a count, and no badge: the
   phone counts its inbox itself. An alert's words are fixed per kind ("Life needs your answer", "Added to your calendar", "Life heard
   you"…), the same for everyone, written where it is sent (`apps/push-relay/apns-request.ts`); his phone then reads the card or the
@@ -632,12 +660,18 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   characters, the host that answered and its number of requests. Fly, and the relay's hourly limit per
   caller (in memory), see the Mac's IP address. It stops when no phone app is paired, or when the app is removed from
   the phone: Apple then refuses its token, which is dropped.
-- The Hey Life Live Activity, the one exception to ids only (the owner's ruling of 21 Dec 2026: "privacy not an
-  issue, it's literally their phone and they decided to talk to it"): for an ask he spoke after "Hey Life", the voice
-  server pushes its state to that ask's Live Activity on his phone (`heyLife.activity`, `apps/push-relay/push.ts`),
-  in plain text, through Life's push relay (or straight to Apple with the app's own key) and Apple's push service:
-  the words he asked, Life's latest step, the answer's first line or the line saying why it ended, with the ask's
-  instants and entry id. Only on a change of state (listening, transcribing, answering and each step, the outcome),
+- Life's Live Activity, the one exception to ids only (the owner's rulings of 21 Dec 2026, for "Hey Life": "privacy
+  not an issue, it's literally their phone and they decided to talk to it", and of 22 Dec 2026, for what he types in
+  the app and for his agents' work): for an ask he spoke after "Hey Life" or typed in the phone's app, Life composes
+  what it is doing about it and the voice server pushes that to the ask's Live Activity on his phone (`liveActivity`,
+  `apps/push-relay/push.ts`), in plain text, through Life's push relay (or straight to Apple with the app's own key)
+  and Apple's push service: the words he asked, Life's latest step, the answer's first line or the line saying why it
+  ended, with the ask's instants and entry id; whether Life waits for his Face ID (never for what); and the agents at
+  work then, at most three of them with their number: each one's task title, its own words for its step, its steps
+  done and its provider's name (Claude, Codex), and nothing else it writes, reads or finds. Sent on a change
+  (listening, transcribing, each step, the outcome, Face ID, an agent's step) and every five minutes as a sign of
+  life, from his ask until its answer, longer only while an agent works on what that ask handed over, eight hours at
+  most. An ask by Siri, from another app or from an agent sends nothing; a deleted ask ends with none of its words;
   never his words as he speaks, never the pendant's level. The relay forwards them and keeps none, and its log line
   has the kind and the token's first 8 characters, never a word; Apple sees them as it delivers them. Beside them go
   the phone's Live Activity tokens: each phone registers its push-to-start token (the newest ten) and each activity's
@@ -654,7 +688,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   has reached every activity, then 15 minutes more for a still-paired phone whose activity token comes late, and never
   past a day after the ask's first wake.
   Off with the iOS switch for Life's Live Activities (Settings, Life, Live Activities): iOS then starts no activity,
-  so no activity's token reaches the Mac and none of these words leave; only the wordless start push still goes, and
+  so no activity's token reaches the Mac and none of these words leave, his agents' included; only the wordless start push still goes, and
   iOS drops it.
 - The backup, only when he picked a cloud folder at setup (off otherwise): one restic repository, encrypted on the Mac
   with the password in `LIFE_STATE_DIR/backup.key` (mode 600), written into that folder; his cloud provider holds only
@@ -684,10 +718,13 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   pinned code from GitHub, once, at the voice server's setup. Each pinned file is checked against its sha256. The
   bridges' homeserver, through uv (`homeserverInstallStepsOf`, `host/bridges/bridges.ts`), when he adds his first
   messaging network: uv's own Python, once, from releases.astral.sh (Astral's mirror of python-build-standalone),
-  falling back to its GitHub release (`github.com`) only when the mirror fails, and Synapse
-  with its packages from PyPI (`pypi.org`, `files.pythonhosted.org`) when missing, pinned for new installs. Existing homeservers keep their version, never the system's Python. Off: no messaging network added.
+  falling back to its GitHub release (`github.com`) only when the mirror fails, and the ready-built packages Synapse
+  needs from PyPI (`pypi.org`, `files.pythonhosted.org`) when missing. Synapse itself comes inside Life.app, pinned for new
+  installs: PyPI is asked about its name too, and serves none of it. Existing homeservers keep their version, never the system's Python. Off: no messaging network added.
   Building Life from source downloads its pinned tools from their GitHub releases and git's source from
-  `cdn.kernel.org`, each checked the same way.
+  `cdn.kernel.org`, each checked the same way. The bridges' homeserver is built from its source on
+  `files.pythonhosted.org` with Rust from `static.rust-lang.org`, checked the same way, and the Rust packages its
+  lock file names from `crates.io` (`index.crates.io`, `static.crates.io`), checked against that file.
   Building the embedded T3 server (`scripts/packaging/embedded-t3-build.ts`, a developer's build, never on his Mac
   at run time) downloads T3's pinned source from `codeload.github.com`, Node from `nodejs.org` and pnpm with T3's
   locked packages from `registry.npmjs.org`, each checked against its pinned digest; they see the build machine's IP
@@ -770,6 +807,10 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   sign with Stop is in the menu bar for exactly as long. Screen, taps and words are never stored, logged or shown to a model: one
   `owner-changes.jsonl` line says when and how long. An agent on a full turn already runs as him on this Mac, so Life.app's
   two grants may reach what it starts: it can do whatever those permissions allow, with or without this.
+  On Windows (`life-screen.exe` beside `life.exe`, `apps/windows-screen`) no grant exists to ask for: any program of his may
+  read the screen and send input, Life's only to his phone, while he watches. Windows draws its own capture border around
+  the display for as long, beside Life's icon with Stop. It drops input for an app running as administrator and for its
+  own administrator prompt, and Life asks for no way around that. A locked session, or one Windows does not answer for, is neither shown nor touched.
 - The connector's `save_owner_words_to_memory` appends his verbatim words to the memory. Only the owner's token may call it (an agent's is
   refused), but a page or message a chat client reads could steer it into calling it. The worst case is a wrong fact in
   the memory, undone by a correction.

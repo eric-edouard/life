@@ -10,8 +10,9 @@ const PRESS_PRIORITY_LIMIT = 10;
 // A possible greeting on a source: `start` when the phrase began, `end` when the phone's detector
 // fired (epoch ms, routes/timeline.ts). Only `start` places it in a job. `speechEnd`: when his speech after it ended,
 // as the phone's live loudness heard it (`POST /sources/{sourceId}/wakes/speech-end`); the cutter closes the wake's
-// block there.
+// block there. `closed`: his request ended there (he turned to something else), so nothing said after it joins his ask.
 export interface WakeMark {
+  closed?: boolean;
   end: number;
   sourceId: string;
   speechEnd?: number;

@@ -20,7 +20,7 @@ import { sweepMatters } from "../../memory/observer/matter-sweep";
 // measured copy.
 
 /** Looks he or a bench asked for never wait on the subscription's reserve. */
-const asked = () => Promise.resolve(true);
+export const asked = () => Promise.resolve(true);
 
 /** Measured-copy wait check dump (`sweep-matters <out> --only <ids> [--defer <ids>]`). */
 export async function writeWaitChecks(

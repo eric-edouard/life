@@ -4,7 +4,7 @@ import { existsSync, statSync } from "node:fs";
 import { openReadOnly } from "@life/server/src/core/sqlite";
 import type { Db } from "@voice/db";
 import { connect, migrateDb } from "@voice/db";
-import { events } from "@voice/db/schema";
+import { computerOfSql, events } from "@voice/db/schema";
 import type { SQL } from "drizzle-orm";
 import { desc, eq, sql } from "drizzle-orm";
 
@@ -134,6 +134,9 @@ export function knownOwnerTables(): ReadonlySet<string> {
   return cachedOwnerTables;
 }
 
+/** An import or export refused because its place already holds something: trying again can't work. */
+export class OccupiedError extends Error {}
+
 export function assertEmptyArchive(file: string) {
   if (!existsSync(file)) {
     return;
@@ -157,7 +160,7 @@ export function assertEmptyArchive(file: string) {
       (name) => !(isMetadataTable(name) || known.has(name))
     );
     if (unexpected.length > 0) {
-      throw new Error(
+      throw new OccupiedError(
         `${file} (unexpected tables: ${unexpected.join(", ")}) holds an archive already`
       );
     }
@@ -172,7 +175,7 @@ export function assertEmptyArchive(file: string) {
       }
     }
     if (occupied.length > 0) {
-      throw new Error(
+      throw new OccupiedError(
         `${file} (${occupied.join(", ")}) holds an archive already`
       );
     }
@@ -198,8 +201,9 @@ export function settleArchive(
 }
 
 export function readLiveRanges(db: Db) {
-  return db.all<{ end: number; start: number }>(
-    sql`select capture_started_at as start, capture_ended_at as end
+  return db.all<{ computer: string | null; end: number; start: number }>(
+    sql`select capture_started_at as start, capture_ended_at as end,
+        ${sql.raw(computerOfSql("source_id"))} as computer
       from conversations where retired_at is null`
   );
 }

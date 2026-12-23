@@ -6,3 +6,4 @@ gets the same speech fragments the iPhone makes on the phone: a deliberate port 
 `page-processing.ts` labels (`page-labels.ts`, Silero in `vad-worker.ts` through `page-audio.ts`) and cuts them by
 `page-rules.ts`. A change to Kit's capture rules changes `page-rules.ts` with it: `fixtures/pages` is read by
 `page-rules.test.ts` and Kit's `PageProcessingParityTests`. How it runs: `docs/voice/processing.md`, "Phones send pages".
+Life sends the calls it hears on the Mac the same way (codec `computer`, `computer-calls.test.ts`).

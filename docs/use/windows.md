@@ -11,11 +11,24 @@ or 11 on an x64 PC and the link the person who gave you Life sent you.
 Life starts every time you sign in. It carries its own git, Google command line, restic and voice server, so you install
 nothing else.
 
-Click the **L** to see how Life is doing: its rows,
-**Agent accounts…** to sign in the AI accounts your agents run on,
+Click the **L** to see how Life is doing: its rows, with **Try again** under a failure of Life's own,
+**Open Life** for the map of what comes in and what Life does with it,
+**Imports** to add voice recordings exported from another Life,
+**Voice** to export your recordings to a folder,
+**AI accounts…** to sign in the AI accounts your agents run on,
 **Set up Life…** to reopen setup,
 **Pair an app…** to pair your phone or another app,
+**Teach Life your voice…** so “Hey Life” answers you alone,
 and **Quit Life**. While something needs you, the **L** carries a flag.
+
+## See what Life does
+
+**Open Life** shows your sources on the left, this PC in the middle and what Life does on the right. Choose anything for
+its details and its one button. A red line stops short of this PC: something there needs you. **Activity** lists what Life
+did, newest first. Choose a line to read what is behind it.
+
+To import your past ChatGPT or Claude conversations, choose **ChatGPT** or **Claude**, then **Add a file**
+(**Add newer file** once you imported one). Drop the .zip you got by email. Life says what is new in it first and reads nothing until you choose **Import**.
 
 ## Sign in with Claude
 
@@ -28,16 +41,41 @@ If sign-in stalls, choose **Cancel** and **Try again**. After a failed attempt y
 **Set up Claude later** (or the account you picked) and pair your phone. Return to **Set up Life…** to finish signing in before using memory.
 
 ChatGPT and Claude also set the default for Ask Life unless you already chose one. DeepSeek alone covers memory only.
-If Ask Life needs another sign-in, open **Agent accounts…** from the **L** menu or **Agent accounts** on the last setup page.
+If Ask Life needs another sign-in, open **AI accounts…** from the **L** menu or **AI accounts** on the last setup page.
 Find Claude and choose **Sign in** if needed. If the browser gives you a code, copy it, return to that same
 Life tab and paste it into the field under Claude. Choose **Continue**. Wait for **Signed in**, then try
 your question again. Leave other accounts alone. Never share a sign-in code.
+
+For DeepSeek memory with Claude agents, open **More options** and choose **Claude and DeepSeek**.
+After setup, change the memory AI under **Memory and summaries** on the accounts page.
 
 ## Pair your phone
 
 [Install Life through TestFlight](install.md#on-your-iphone) on your iPhone. Choose **Show the code** on the PC, keep Life open and
 scan the QR with Life on your phone. The code expires after five minutes. Choose **Pair an app…** for
 a new one. A build without the encrypted link needs a reachable HTTPS connector address.
+
+## See this PC from your iPhone
+
+Once paired, open **Settings → Your computer → See my computer → Open** on your iPhone to see this PC and use its mouse and
+keyboard. There is nothing to set up. [How it works, and what Windows keeps to itself](computer-screen.md#on-windows).
+
+## Remember your calls
+
+On your iPhone, open **Settings → Your computer** and turn on **Listens to calls**. It is off until you do. Life then
+remembers the calls you take on this PC, what you say and what they say. The people you talk to are not told: telling
+them is up to you.
+
+Life listens while an app uses your microphone and your speakers at once, as a call does, and up to 20 seconds after.
+Everything those speakers play meanwhile is heard with it. A sound mixer that holds both
+all day looks like one long call: leave this off if you use one.
+
+The calls wait on this PC until you choose how to [transcribe](#transcription). There is room for about four days of
+calls, back to back. Past that, new ones are not kept.
+
+If Life says this PC keeps the microphone from apps, open Windows **Settings → Privacy & security → Microphone** and turn on
+**Let desktop apps access your microphone**. If it says no sound comes from the microphone, check that it isn't muted, then
+that same page. The other side of the call is still remembered.
 
 ## Choose what Life reads
 
@@ -76,6 +114,11 @@ keeps the previous working local model and never selects cloud transcription for
 If an update requires a new check, Life opens Languages with your model selected. Choose **Check this model**
 to resume transcription. Life reuses the saved files and downloads any missing software or weights.
 
+**On this PC** sends no audio anywhere, whatever languages you tick. If you tick one this PC doesn't cover, such as
+Thai, you can choose **On this PC and cloud** instead: speech outside English, French, German, Spanish, Italian and
+Portuguese goes to Microsoft MAI via OpenRouter, billed per use, and the rest stays here. Nothing is sent until local
+speech is installed.
+
 Choose **Skip for now** to continue pairing without setting up speech. Local speech runs on this PC's processor, so
 a voice note takes longer on a slow PC.
 
@@ -91,7 +134,13 @@ Switching between cloud and local speech reuses what is installed.
 
 ## Teach Life your voice
 
-Recording a phrase needs local speech: its check that only one person speaks uses the local models.
+“Hey Life” answers only your voice. Once your phone is paired and voice is set up, setup asks you to read one
+sentence near your pendant, on your own. It can take a minute to reach this PC. Play what Life heard, then
+choose **That’s me**. **Not me** saves nothing and listens again. Open it later from **Teach Life your voice…** in
+the **L** menu.
+
+You can also do it from your phone. Recording a phrase there needs local speech: its check that only one person
+speaks uses the local models.
 Once local speech is ready, open **Settings → Your voice** on the paired iPhone.
 Choose **Start with pendant** and wait for **Speak now**, or record on the iPhone. Read the phrase alone,
 listen back, confirm it’s just you and save. Life keeps a voice reference on the PC.

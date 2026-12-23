@@ -13,8 +13,10 @@
 
 import { clock } from "@life/server/src/core/clock";
 import { sha256Hex } from "@life/server/src/core/hash";
+import { CONVERSATION_ENDS_AFTER } from "@life/server/src/core/quiet";
 import type { Db } from "@voice/db";
 import type { pagePieces } from "@voice/db/schema";
+import { isComputer } from "@voice/db/schema";
 
 import { regroupAfterCommit, storeFragment } from "../cut/index";
 import type { Interval } from "../shared/index";
@@ -30,7 +32,7 @@ import {
   pageCutCursor,
   pagesForPiece,
   piecesFrom,
-  quietIn,
+  quietOf,
   rawPageSources,
   record,
   reportError,
@@ -45,7 +47,7 @@ import type { Fragment, PlacedRun } from "./page-rules";
 import {
   keptAudio,
   nextFragment,
-  placeOmi,
+  placePages,
   runEnd,
   unheld,
 } from "./page-rules";
@@ -124,7 +126,7 @@ export function pageProcessor(
       throw new Error(`pages of piece ${key} are not in the audio store`);
     }
     const read = records(rows, bytes);
-    const runs = placeOmi(read, {
+    const runs = placePages(read, {
       end: piece.startAt.getTime(),
       page: piece.firstPage - 1,
     }).flatMap((s) => s.runs);
@@ -326,7 +328,7 @@ export function pageProcessor(
   function keptIn(sourceId: string, [start, end]: Interval) {
     const wide: Interval = [start - KEPT_MARGIN_MS, end + KEPT_MARGIN_MS];
     const near = nearbyPagePieces(db, sourceId, wide);
-    const quiet = quietIn(db, [start, end]);
+    const quiet = quietOf(db, sourceId, [start, end]);
     const intervals = near.map((p): Interval => [
       p.startAt.getTime(),
       p.endAt.getTime(),
@@ -352,7 +354,12 @@ export function pageProcessor(
     const quiet =
       allLabeled(db, sourceId) &&
       now() - (newest?.getTime() ?? now()) >= QUIET_MS;
-    return Math.max(before?.getTime() ?? 0, quiet ? end : end - MARGIN_MS);
+    // A Pendant's later pages carry heard-through on; a computer sends nothing between calls, so its silence is heard
+    // as far as its conversation needs to close (grouping.ts).
+    const silent = isComputer(sourceId)
+      ? Math.min(now(), end + CONVERSATION_ENDS_AFTER)
+      : end;
+    return Math.max(before?.getTime() ?? 0, quiet ? silent : end - MARGIN_MS);
   }
 
   const pass = singleFlight<string>(async (sourceId) => {

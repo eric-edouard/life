@@ -1,0 +1,114 @@
+import LifeAppCore
+import LifeAppWire
+import SwiftUI
+
+/// Life's window once it is set up: is it all right, what comes in, where it goes, and what else he could add.
+struct OverviewView: View {
+    @Bindable var model: OverviewModel
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    private var state: OverviewState { model.state ?? .empty }
+    /// False on setup's last page and while there is no answer: this Mac alone, before the map opens out of it.
+    private var isOpen: Bool { model.notice == nil }
+    private var node: OverviewState.Node? { isOpen ? state.node(model.selected) : nil }
+
+    var body: some View {
+        ZStack {
+            VStack(alignment: .leading, spacing: Brand.Spacing.l) {
+                header.opacity(isOpen ? 1 : 0).accessibilityHidden(!isOpen).disabled(!isOpen)
+                if isOpen, model.showsActivity {
+                    ActivityView(
+                        lines: model.lines, isLoading: model.isReadingActivity, hasFailed: model.hasActivityFailed,
+                        layer: $model.layer, content: { await model.words(of: $0) },
+                        readOn: { await model.readOn($0) }, more: model.readMoreActivity
+                    )
+                    .transition(.opacity)
+                } else {
+                    map.transition(.opacity)
+                }
+            }
+            .padding(.horizontal, 36).padding(.top, 44).padding(.bottom, Brand.Spacing.xl)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Brand.bg).foregroundStyle(Brand.fg)
+    }
+
+    private var header: some View {
+        HStack(alignment: .center, spacing: Brand.Spacing.l) {
+            VStack(alignment: .leading, spacing: Brand.Spacing.xs) {
+                Text(model.showsActivity ? "Activity" : state.headline)
+                    .font(Brand.sans(30, Brand.Weight.semibold)).tracking(-0.6)
+                Text(model.showsActivity ? "Newest first." : state.detail)
+                    .font(Brand.sans(Brand.TextSize.body)).foregroundStyle(Brand.muted)
+                    .contentTransition(.numericText())
+            }
+            Spacer()
+            if !model.showsActivity, model.selected != state.needsHim, let node = state.node(state.needsHim),
+                let action = node.action
+            {
+                Button(action.words) { press(action, on: node) }
+                    .buttonStyle(CreamButton()).disabled(model.busy[node.id] != nil)
+            }
+            Button {
+                withAnimation(.smooth(duration: 0.3)) {
+                    model.closePanel()
+                    model.showsActivity.toggle()
+                }
+            } label: {
+                Text(model.showsActivity ? "Back" : "Activity")
+                    .font(Brand.sans(Brand.TextSize.body, Brand.Weight.semibold))
+                    .padding(.horizontal, Brand.Spacing.xl).frame(height: Brand.Size.tapTarget)
+                    .floatingGlass(in: Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var map: some View {
+        ZStack {
+            OverviewMap(
+                state: state, arrivals: model.arrivals, selected: $model.selected, notice: model.notice, press: openMap
+            )
+            .contentShape(Rectangle())
+            if let node {
+                let isSource = state.isSource(node.id)
+                HStack(spacing: 0) {
+                    if isSource { Spacer(minLength: 0) }
+                    Group {
+                        if let source = model.importing {
+                            OverviewImport(
+                                name: node.name, state: model.importState(source),
+                                choose: { model.chooseExport(for: source) },
+                                drop: { model.drop($0, for: source) },
+                                start: { model.startImport(for: source) }, close: close)
+                        } else {
+                            OverviewDetail(
+                                node: node, busy: model.busy[node.id],
+                                problem: model.problem(on: node), note: model.note(on: node),
+                                act: { press($0, on: node) }, close: close)
+                        }
+                    }
+                    .frame(width: 352)
+                    .accessibilityElement(children: .contain).accessibilityIdentifier("panel.\(node.id)")
+                    if !isSource { Spacer(minLength: 0) }
+                }
+                .padding(.vertical, Brand.Spacing.s)
+                .transition(
+                    still ? .opacity : .move(edge: isSource ? .trailing : .leading).combined(with: .opacity))
+            }
+        }
+    }
+
+    private var slide: Animation { still ? Brand.Motion.fast : .smooth(duration: 0.42) }
+
+    private func press(_ action: OverviewState.Press, on node: OverviewState.Node) {
+        withAnimation(slide) { model.press(action.does, on: node) }
+    }
+
+    /// The map draws itself out of this Mac (`OverviewMap`); the rest of the window comes with it.
+    private func openMap() {
+        withAnimation(slide) { model.pressNotice() }
+    }
+
+    private func close() { withAnimation(slide) { model.closePanel() } }
+}

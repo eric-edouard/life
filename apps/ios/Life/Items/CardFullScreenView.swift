@@ -43,6 +43,8 @@ struct CardFullScreenView: View {
     let presentation: AskPresentation
     @Environment(LifeStore.self) private var life
     @Environment(ThreadRequests.self) private var cards
+    @Environment(ReadStore<PeopleList>.self) private var people
+    @Environment(ReadStore<LifeLinkRead>.self) private var links
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.dismiss) private var dismiss
 
@@ -60,7 +62,7 @@ struct CardFullScreenView: View {
     }
 
     private var fetchedLink: ReadState<LifeLinkRead> {
-        linkRef.flatMap { life.links[$0] } ?? ReadState()
+        linkRef.map { links[$0] } ?? ReadState()
     }
 
     private var isEvidencePresentation: Bool {
@@ -362,8 +364,8 @@ struct CardFullScreenView: View {
                 refresh: { await life.refreshItemsChecked() },
                 fetch: { target in
                     await life.fetch(target, for: targetLife)
-                    let state = life.links[target]
-                    return state?.value != nil || state?.hasFailed == true
+                    let state = links[target]
+                    return state.value != nil || state.hasFailed
                 }
             )
             applyResolution(result)
@@ -670,7 +672,7 @@ struct CardFullScreenView: View {
 
     /// The people he may name instead of Life's guess, and Back to its answers.
     private func naming(_ requestForOwner: RequestForOwner) -> some View {
-        let (suggested, others, newName) = cards.namingPeople(for: requestForOwner, among: life.people.value)
+        let (suggested, others, newName) = cards.namingPeople(for: requestForOwner, among: people.value)
         return VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             Button(GlanceCopy.back) {
                 tapped = nil

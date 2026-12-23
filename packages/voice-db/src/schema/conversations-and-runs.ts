@@ -21,6 +21,7 @@ import {
   uuid,
   vector,
 } from "./columns";
+import { computerOfSql, isComputerSql } from "./sources-and-pages";
 
 // Rebuild (docs/sync.md).
 export const conversationKinds = [
@@ -114,13 +115,25 @@ export const settled = (c = "c") =>
   );
 
 // How a conversation `c` relates to the rest, in raw SQL by alias. Two rules, for two questions:
-// - its words are the turns `t` that start inside [start, end): each turn in exactly one live
-//   conversation, so every reader shows a word once (`holdsTurn`);
+// - its words are the turns `t` that start inside [start, end), of the same computer or of none: each turn in
+//   exactly one live conversation, so every reader shows a word once (`holdsTurn`);
 // - a job `j` touches it when its capture range overlaps: a job not transcribed yet has no turns,
 //   and its state still says what the conversation waits for (`touchesJob`).
+const startsIn = (c: string, t: string) =>
+  `${t}.start_at >= ${c}.capture_started_at and ${t}.start_at < ${c}.capture_ended_at`;
 export const holdsTurn = (c = "c", t = "t") =>
   sql.raw(
-    `${t}.start_at >= ${c}.capture_started_at and ${t}.start_at < ${c}.capture_ended_at`
+    `${startsIn(c, t)}
+      and case when ${isComputerSql(`${c}.source_id`)}
+        then (${t}.job_id, ${c}.source_id) in (select id, source_id from transcription_jobs where ${isComputerSql("source_id")})
+        else ${t}.job_id not in (select id from transcription_jobs where ${isComputerSql("source_id")}) end`
+  );
+
+// `holdsTurn` where the turn's job `j` is joined already: for the few turns of one job or one conversation, which
+// never need the set of every computer's jobs.
+export const holdsTurnOfJob = (c = "c", t = "t", j = "j") =>
+  sql.raw(
+    `${startsIn(c, t)} and (${computerOfSql(`${c}.source_id`)}) is (${computerOfSql(`${j}.source_id`)})`
   );
 
 export const touchesJob = (c = "c", j = "j") =>

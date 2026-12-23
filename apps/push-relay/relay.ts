@@ -1,14 +1,14 @@
 // The push relay: what an install without the app's own APNs key posts its pushes to (the voice server's `apns.ts`
 // `pushRelayPusher`), so a user's server never holds that key. Its wire is `WIRE.md`. It composes nothing itself:
 // `apns-request.ts` says what each kind says, and here it
-// only checks that a push is of the `RelayPush` schema (ids only, but for the Hey Life Live Activity's words: the owner's
-// exception of 21 Dec 2026), keeps hourly limits per phone and per caller, and signs with the key in its env.
+// only checks that a push is of the `RelayPush` schema (ids only, but for the Live Activity's words: the owner's
+// exception of 21 and 22 Dec 2026), keeps hourly limits per phone and per caller, and signs with the key in its env.
 //
 // APNs production first; a token production calls bad is tried once on sandbox (`apnsPusher`), so a development
 // build's token works through it too; the host that accepted a token is tried first for it after.
 //
-// What it sees: the phone's push token, the push kind, its ids and its level, and for `heyLife.activity` the state's words
-// (the ask, a step, the answer's first line, a reason). It keeps none of them but, in memory only,
+// What it sees: the phone's push token, the push kind, its ids and its level, and for `liveActivity` the state's words
+// (the ask, a step, the answer's first line, a reason, his agents' steps and titles). It keeps none of them but, in memory only,
 // which APNs host last accepted each token (`apnsPusher`, bounded, gone on restart), and logs only the kind, the token's
 // first 8 characters, the host that answered and its attempts, never the token whole, never an id and never a word.
 

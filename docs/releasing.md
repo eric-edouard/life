@@ -165,7 +165,8 @@ failure on that exact SHA vetoes it, while missing nightly results never delay a
 
 The Mac swap verifies the installed bundle version, archive, watch and agent service helpers and the first 90 seconds of crashes;
 a failure restores and checks the previous app. Each relay captures its running image and that image commit’s
-`fly.toml` before deployment, restores both on a deploy or health failure, then probes recovery. The phone feed
+`fly.toml` before deployment, restores both on a deploy or health failure, then probes recovery. The push relay sleeps between
+pushes, so its probe is repeated until the machine wakes, 8 times at most. The phone feed
 stages its IPA, manifest and build metadata together, keeps the prior set, and restores and verifies that download on
 failure. This never downgrades the app already installed on a phone. Two consecutive verified rollbacks produce one
 alert in that cycle; a healthy release resets the streak. Logs and failure messages pass through credential masking.
@@ -304,7 +305,7 @@ On Windows, the phone can approve an update, and every eligible update, also one
 * **Write-boundary recovery protocol (v2):** Both Mac (`LifeRecovery`) and Windows (`recover-update.ps1`) enforce the `preflight -> migrating -> validating -> updated | repairNeeded` state machine (`write-boundary.ack` before the first durable storage write so rollback never restores an older binary over newly migrated data).
 * **Windows live rehearsal:** Run both Windows update jobs on a real Windows runner. The desktop job takes a feed that recovery can't cover and updates from the tray alone. The recovery job's new version stores data differently, as nearly every release does. It verifies the login entry, an abandoned recovery resumed by Life's own start, rollback before the write boundary with stored data unchanged, a refused command meanwhile, parking after it and clearing once the store can be read, preservation of pairing and data, an uninterrupted update, a corrupt backup and an unreadable journal. Verify that endpoint protection allows recovery without a user prompt.
 * **macOS live rehearsal:** Run [`mac-recovery.yml`](../.github/workflows/mac-recovery.yml) by hand. It fails an update between the two latest published, stapled apps in `/Applications`, before the write boundary (the previous app comes back) and after it (parks in `repairNeeded`, still serving). It needs no secret. The first proves the ten-minute limit, not the faster return on a conversion that reported `failed`. It cannot show the hand-over from the phone's tap, the healthy window that ends in `updated` or `rolledBack`, or that Keychain and privacy grants survive with a real paired phone: rehearse those on a disposable Mac with a signed build whose switch is on, before turning it on for everyone.
-* A pin covers fresh installs. Existing Synapse installations keep their version.
+* A pin covers fresh installs, which take the Synapse wheel built into Life.app (`bundleSynapse`). Existing Synapse installations keep their version.
   Review installed version differences and any required security upgrade separately
   before enabling phone approval. Keep the host desktop-only if compatibility with
   the restored version cannot be established.
@@ -402,7 +403,7 @@ skipped. Each run's summary says hit, earlier tip or miss (the owner's "bounded 
 Residual risk: GitHub scopes caches by branch, not by workflow, and a key, once written, is never replaced. Any job
 running on `main` (where main may be red) could write a `release-*` key first, for example for a commit production is
 about to reach, or any newer `release-mac-build-` key at all, which the release's prefix fallback takes whenever its
-own commit has none (and which pushes the real key out of the prune). Downloaded pins are re-hashed, but built intermediates (the T3 build, git, the bridges) and the Windows
+own commit has none (and which pushes the real key out of the prune). Downloaded pins are re-hashed, but built intermediates (the T3 build, git, the bridges, Synapse) and the Windows
 T3, whose record only checks itself, are trusted as restored, then signed. Whoever can push to main can already change
 what a later promotion builds; this widens that to code that was never promoted. To rule a cache out, delete the
 `release-*` keys (`gh cache delete`) before the release: it then builds cold.
@@ -427,7 +428,7 @@ when pilots get it; testers with automatic updates then get it without a tap, un
 Every phone release archives its dSYMs (`scripts/release/dsyms.ts`):
 
 - `bun run install:phone` (`scripts/release/install-phone.ts`): build from a clean standing worktree (`derived/install-build`) and install onto the owner's connected phone over USB/Wi-Fi.
-- `bun run install:phone --delivery ota` (`scripts/release/install-phone-ota.ts`): signed over-the-air build uploaded to the phone update feed. With `--compile-on github`, GitHub's runner compiles the commit unsigned (`.github/workflows/phone-build.yml`: no secret, a public artifact kept one day), and this Mac downloads, signs and serves it (`scripts/release/phone-ci-archive.ts`); the certificate never leaves the Mac. It compiles here when GitHub fails, gives the job no Mac within 15 minutes (it queues behind Life CI on the shared Mac slot, then for a free runner), or takes over 35 minutes once a Mac has it. During dispatch and the remote compile, the scheduler keeps other releases out but admits queued default jobs. Before downloading, signing or falling back locally, it stops admitting default jobs and waits up to 15 minutes for active ones to finish. Only a fallback compile waits up to another 15 minutes for safe memory and swap. A failed handoff stops the release. Either way, a build that lost an entitlement its targets declare is never served.
+- `bun run install:phone --delivery ota` (`scripts/release/install-phone-ota.ts`): signed over-the-air build uploaded to the phone update feed. With `--compile-on github`, GitHub's runner compiles the commit unsigned (`.github/workflows/phone-build.yml`: no secret, a public artifact kept one day), and this Mac downloads, signs and serves it (`scripts/release/phone-ci-archive.ts`); the certificate never leaves the Mac. It compiles here when GitHub fails, gives the job no Mac within 15 minutes (one phone build at a time, then the line for a free runner), or takes over 35 minutes once a Mac has it. During dispatch and the remote compile, the scheduler keeps other releases out but admits queued default jobs. Before downloading, signing or falling back locally, it stops admitting default jobs and waits up to 15 minutes for active ones to finish. Only a fallback compile waits up to another 15 minutes for safe memory and swap. A failed handoff stops the release. Either way, a build that lost an entitlement its targets declare is never served.
 - `bun run install:phone --delivery testflight` (`scripts/release/testflight.ts`) remains available for a deliberate manual build. Locally archive, retain dSYMs and match every main executable UUID before exporting an IPA, then upload to TestFlight's internal group via `asc`.
 - The production promoter on the signing Mac checks external TestFlight availability hourly,
   independently of uploads. It matches the configured iPhone app and its single external group,

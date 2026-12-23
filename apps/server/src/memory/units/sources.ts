@@ -35,8 +35,8 @@ if (problems.length > 0) {
 /** Whether its app is on this system: a Mac-only one only on the Mac. */
 export const appHere = (s: Descriptor) => !(s.macOnly && WINDOWS);
 
-/** The registry (`source-registry.ts`) with each archived source's holding and missing told by its archive. */
-export const SOURCES = REGISTERED.map((s): Descriptor => {
+/** One registered source, an archived one's holding and missing told by its archive. */
+export const withArchive = (s: Descriptor): Descriptor => {
   if (!(s.store || appHere(s))) {
     return { ...s, missing: () => "macOS only" };
   }
@@ -51,7 +51,9 @@ export const SOURCES = REGISTERED.map((s): Descriptor => {
           (() => unreadable(archiveDb(s.name), `${s.label} not archived yet`)),
       }
     : s;
-});
+};
+/** The registry (`source-registry.ts`) as every reader takes it. */
+export const SOURCES = REGISTERED.map(withArchive);
 
 /** The sources he turned on (the `sources` setting), in cut order: no other is read, searched or shown. */
 export const enabledSources = <T extends Descriptor>(

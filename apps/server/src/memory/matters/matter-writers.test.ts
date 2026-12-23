@@ -20,6 +20,7 @@ const WRITERS: Record<string, number> = {
   "memory/observer/matter-arrival.ts": 1,
   "memory/matters/matter-controls.ts": 1,
   "memory/observer/matter-sweep.ts": 1,
+  "memory/observer/owner-step-look.ts": 1,
   "memory/matters/matter-writer.ts": 2,
 };
 const CALL = /appendMatterEvents?\(/gu;

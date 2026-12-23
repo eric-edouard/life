@@ -120,6 +120,13 @@ and `histories/` never remove a file.
 - A deletion is one `deleted` line in `corrections.jsonl`, never a rewrite of `memory/`.
 - Every read of words goes through `deletedWordsOf`, of a source's messages through `deletedReadOf`. What was read
   from deleted words is gone, never replaced (`isDeleted`).
+- A call the computer and the Pendant both recorded is deleted once: a turn's words are blank when its copy in the other
+  recording, or that copy's unit, is deleted or cut (`turnsWithDeletedTwin`), by time alone, never by `heard_turns`: a turn
+  sharing half of the shorter one or over 2 s (`IS_COPY`) or, with none, any within 2 s.
+  The door reaches the copy's unit as the named one's (`readTwinsOfDeleted`) and records the ids of facts citing the
+  copy, never the copy's turns, whose times would spread to a third recording. It retires the copy unit's hash only
+  when the deletion changes it (`readHashesAfter`), and so for the unit of a turn he names, or its other facts would never come back. Any new reader of a turn's words, clip or
+  facts asks `isVoiceTurnDeleted` or `turnsWithDeletedTwin`.
 - A send path reads the source raw, as he approved it (`draft-send.ts`).
 - A deletion's matter layers read the SQLite matter index; `matterEventsReachedOf` matches the log's individual
   events by bare or channel-qualified evidence refs, rejected closures, quoted and written words, and `said`.
@@ -206,10 +213,10 @@ named: its send goes only while that answer stands and the stored draft still ha
 - What needs him comes only from `openingPartOf` (`opening-part.ts`; his three parts: `now`, `questions`,
   `done`, "Done, or still on?": ending checks, then every step of his not due). His inbox holds every open ask but an
   ending check (`isInboxRequestForOwner`) and a your move card the matter gate hides (his snooze or Later); a quiet one
-  (private, uncertain, below his `minInterruptImpact`: `matterGateOf`) comes last, never blocking, in `inboxOrderOf`'s order; the badge counts the `now` part (a your move card only when `askOfStep`
+  (private, uncertain, below his `minInterruptImpact`, or under Only what I ask one he neither opened nor asked to hear of: `matterGateOf`) comes last, never blocking, in `inboxOrderOf`'s order; the badge counts the `now` part (a your move card only when `askOfStep`
   says so). `askOfStep` is the one rule for his steps: it blocks when
   due within `ASK_WITHIN_DAYS` (3).
-- An agent's card pushes once, when the gate delivers it (`gateVerdictOf`, `memory/owner-requests/gate-verdict.ts`, run by `agent-service/owner-requests/gate.ts`: one pure rule over its `push`, his `minInterruptImpact`, his words and his moment); a hold delays that push, never the card (the owner's plan of 22 Dec 2026); Life's own requests push nothing. Time-sensitive only within 3 hours of its deadline, else per his `interrupt` instruction; his `quiet` makes it passive, near its deadline too
+- An agent's card pushes once, when the gate delivers it (`gateVerdictOf`, `memory/owner-requests/gate-verdict.ts`, run by `agent-service/owner-requests/gate.ts`: one pure rule over its `push`, his `minInterruptImpact`, the ask of his it answers (`answersAsk`, true only as `hisAskOf` finds it on the work that asked the card, never on the agent's word), his words and his moment); a hold delays that push, never the card (the owner's plan of 22 Dec 2026); Life's own requests push nothing. Time-sensitive only within 3 hours of its deadline, else per his `interrupt` instruction; his `quiet` makes it passive, near its deadline too
   (`pushLevelOf`, by the one precedence `effectOf`: by time, a later narrower line replacing a broader one, a
   refusal beating a grant), never for a sensitive subject. A card into a chat whose notifications are `off` (`chatNotifyOf`: chat over person over network, a
   Life mute counting as off) never pushes and one into a `quiet` chat is passive, both decided in `pushNew`, which both
@@ -242,6 +249,7 @@ named: its send goes only while that answer stands and the stored draft still ha
 - A situation is rebuilt whole by the day pass and the night (`dayPass`), never edited, with no length limit. Its `shown`
   holds the units and facts behind its episodes; what it reads leaves out anything told from deleted words, and a
   deletion since the read refuses the write (`refuseIfDeletedSince`), as for episodes.
+- The owner step look (`lookAtOwnerSteps`) settles a step only after a usable answer and, for a matter it opens, a write that holds the step; a step tried without one keeps a mark with no digest, due again after the steps not tried yet; its digest holds the step's words, note, dates and his standing instructions, never today's date. A step whose line opens no more is judged on its kept quote, never one he deleted, one kept from before any deletion (the quote may run on into the deleted line), or one from a source he hid; an answer is dropped when he deleted anything since its lines were read.
 - A night reads only what is new: its window since its cursor or digest, and closed periods' summaries.
   Only an explicit backfill reads the whole history. A digest holds refs, never names.
 - `callCharsOf` bounds one call; it is not a budget. A summary growing with the years is built from closed periods'

@@ -5,7 +5,6 @@ import SwiftUI
 
 struct PeopleRow: View {
     let refs: [String]
-    @Environment(LifeStore.self) private var life
     @Environment(ThreadRequests.self) private var cards
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var zoomScope = UUID()

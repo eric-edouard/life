@@ -15,7 +15,7 @@ import type { AudioStore } from "../store/index";
 import {
   highestLabeledPage,
   lastPagePiece,
-  quietIn,
+  quietOf,
   spansOf as readSpanGroups,
   readUnlabeledPages,
   record,
@@ -26,11 +26,13 @@ import { packetsIn } from "./page-audio";
 import { PageLabelState } from "./page-label-state";
 import type { CaptureSpan, Piece, PlacedRun } from "./page-rules";
 import {
+  computerPackets,
   energyAudible,
+  OMI_STEP_MS,
   omiRecord,
   PACKET_MS,
   pieces,
-  placeOmi,
+  placePages,
   sileroSpeech,
 } from "./page-rules";
 
@@ -60,13 +62,21 @@ export async function pageBytes(audio: AudioStore, rows: Row[]) {
 // Stored pages as records, ready to place: an unreadable page has no audio (a break).
 export const records = (rows: Row[], bytes: Map<number, Uint8Array>) =>
   rows.map((r) => {
-    const read = omiRecord(bytes.get(r.pageIndex) ?? new Uint8Array());
+    const page = bytes.get(r.pageIndex) ?? new Uint8Array();
+    const read =
+      r.codec === "computer"
+        ? {
+            frames: computerPackets(page) ?? [],
+            stampMs: r.startAt?.getTime() ?? null,
+          }
+        : omiRecord(page);
     const frames = read?.frames ?? [];
     return {
       frames,
       index: r.pageIndex,
       packets: frames.length,
       stampMs: read?.stampMs ?? null,
+      stepMs: r.codec === "computer" ? 0 : OMI_STEP_MS,
     };
   });
 
@@ -208,7 +218,7 @@ export function pageLabeler(
     const reach: Interval = [from, piece.end + PACKET_MS];
     // Read when the worker takes it: the quiet ranges then.
     const packetsNow = () => [
-      ...packetsIn(runs, packets, reach, quietIn(db, reach)),
+      ...packetsIn(runs, packets, reach, quietOf(db, sourceId, reach)),
     ];
     const labels = await vad.label(
       {
@@ -313,7 +323,7 @@ export function pageLabeler(
       last: batch.take.at(-1)?.pageIndex ?? batch.take[0].pageIndex,
       packets: framesOf(read),
       seed,
-      spans: placeOmi(read, seed),
+      spans: placePages(read, seed),
     };
   }
 

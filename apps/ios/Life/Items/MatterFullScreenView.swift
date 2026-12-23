@@ -21,11 +21,12 @@ struct MatterFullScreenView: View {
     let presentation: MatterPresentation
     @Environment(LifeStore.self) private var life
     @Environment(ThreadRequests.self) private var cards
+    @Environment(ReadStore<Matter>.self) private var matters
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var zoomScope = UUID()
     @Environment(\.openURL) private var openURL
 
-    private var read: ReadState<Matter> { life.matters[presentation.matterId] ?? ReadState() }
+    private var read: ReadState<Matter> { matters[presentation.matterId] }
 
     private var isLoading: Bool { read.isAwaitingFirstValue && !life.isOutOfReach }
 

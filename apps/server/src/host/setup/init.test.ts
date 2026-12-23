@@ -1,6 +1,7 @@
 import { expect, test as it, onTestFinished } from "bun:test";
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   rmSync,
@@ -337,4 +338,48 @@ it("D6 capable-Mac init seeds local voice without writing inferred languages to 
   expect(shouldStartVoiceOnRefreshOf({ sources: [] }, false, false, true)).toBe(
     true
   );
+});
+
+it("init removes the half-made folder of a killed init, never one still running or one that isn't its own", async () => {
+  const root = mkdtempSync(join(tmpdir(), "life-init-leftover-"));
+  onTestFinished((): void => rmSync(root, { force: true, recursive: true }));
+  const data = join(root, "Life");
+  // A process that has ended, and one that runs as long as the test.
+  const ended = Bun.spawn([process.execPath, "-e", ""]);
+  await ended.exited;
+  const running = Bun.spawn([process.execPath, "-e", "await Bun.sleep(60000)"]);
+  onTestFinished((): void => running.kill());
+  const folderOf = (name: string, entry = "truth") => {
+    mkdirSync(join(root, name, entry), { recursive: true });
+    return join(root, name);
+  };
+  const killed = folderOf(`Life.new-${ended.pid}`);
+  const kept = [
+    folderOf(`Life.new-${running.pid}`),
+    folderOf(`Life.new-${ended.pid}-copy`),
+    folderOf(`Other.new-${ended.pid}`),
+  ];
+  await init({ email: [], name: "Taylor Example", phone: [] }, data);
+  expect(existsSync(killed)).toBe(false);
+  expect(kept.filter((path) => !existsSync(path))).toEqual([]);
+
+  // The name of a leftover, holding something `init` never writes.
+  const his = folderOf(`Second.new-${ended.pid}`, "photos");
+  await init(
+    { email: [], name: "Taylor Example", phone: [] },
+    join(root, "Second")
+  );
+  expect(existsSync(his)).toBe(true);
+});
+
+it("init into a folder whose parent isn't there yet says nothing about leftovers", async () => {
+  const root = mkdtempSync(join(tmpdir(), "life-init-no-parent-"));
+  onTestFinished((): void => rmSync(root, { force: true, recursive: true }));
+  const data = join(root, "not-yet", "Life");
+  const leftover = await init(
+    { email: [], name: "Taylor Example", phone: [] },
+    data
+  );
+  expect(existsSync(data)).toBe(true);
+  expect(leftover).toBeUndefined();
 });

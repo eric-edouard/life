@@ -162,6 +162,10 @@ import Testing
     @Test func aSourceIdNamesItsKind() {
         #expect(DeviceKind(deviceID: DeviceKind.omi.deviceID) == .omi)
         #expect(DeviceKind(deviceID: "limitless-pendant") == .limitless)
+        // Matched whole: a likeness never makes an id a kind this build reads.
+        for unknown in ["omi", "omi-future", "omi-pendant-2", "Omi-pendant", "limitless", "pendant-1", ""] {
+            #expect(DeviceKind(deviceID: unknown) == nil, "\(unknown)")
+        }
     }
 
     @Test func chargingStatusDecodesOnlyZeroAndOne() {

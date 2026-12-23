@@ -24,7 +24,6 @@ import {
   replaceMatterWorkNotes,
   setAssignmentWakeConditions,
 } from "../assignments/assignment-writes";
-import { readForwardedOwnerAsk } from "../assignments/forwarded-ask";
 import {
   readWorkResults,
   reportWorkResult,
@@ -35,16 +34,14 @@ import {
 } from "../main-session/main-questions";
 import { readAssignmentOriginConversation } from "../main-session/main-session-handed-work";
 import { checkedTextOf } from "../main-session/main-session-lines";
-import {
-  pendingOwnerRequestsOf,
-  readContestedRequest,
-} from "../owner-requests/owner-request-asks";
+import { readContestedRequest } from "../owner-requests/owner-request-asks";
 import type { AgentService } from "../store/agent-service-writes";
 import {
   inQuietLineOrder,
   writeQuietLine,
 } from "../store/agent-service-writes";
-import { deliverHandedWork } from "../store/handed-results";
+import { readForwardedOwnerAsk } from "../store/forwarded-ask-reads";
+import { deliverHandedWork, openCardsAtEndOf } from "../store/handed-results";
 import { AgentWaitAsk, DEFAULT_SETTLE_MS } from "../wakes/wake-rule";
 import { createMatter } from "./create-matter";
 import type { RegisteredAgentTool } from "./registered-agent-tool";
@@ -135,14 +132,11 @@ export function workToolsOf(
         const line = await checkedTextOf(db, outcome);
         await endAssignment(agentService, s, outcome, () => {
           admitAssignmentCall(agentService, id, ENDS_WORK, s.id);
-          const isCardStanding =
-            s.matter_id !== null && pendingOwnerRequestsOf(db, s).length > 0;
-          deliverHandedWork(
-            db,
-            s.id,
-            { ...line, isFailure: false },
-            isCardStanding
-          );
+          deliverHandedWork(db, s.id, {
+            ...line,
+            isFailure: false,
+            openCards: openCardsAtEndOf(s),
+          });
         });
         return "Done.";
       },

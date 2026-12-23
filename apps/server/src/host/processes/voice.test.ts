@@ -623,6 +623,17 @@ it("export and import say how they ended, never raw JSON", (): void => {
       '{"ok":false,"error":"this install isn\'t empty"}'
     ).line
   ).toBe("The import failed: this install isn't empty");
+  expect(
+    recordingsLineOf(
+      "export",
+      1,
+      '{"ok":false,"occupied":true,"error":"not empty"}'
+    )
+  ).toStrictEqual({
+    line: "The export failed: not empty",
+    occupied: true,
+    ok: false,
+  });
   expect(recordingsLineOf("import", 2, '{"unexpected":1}').line).toBe(
     "The import failed: it stopped with status 2"
   );

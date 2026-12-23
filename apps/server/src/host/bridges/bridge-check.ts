@@ -4,8 +4,11 @@
 
 import { enabledSources, sourceOf } from "../../memory/units/sources";
 import { matrixService } from "../../sources/matrix/matrix-service";
+import type { Descriptor } from "../../sources/shared/contract";
 import type { Network } from "../../sources/shared/networks";
 import { NETWORKS } from "../../sources/shared/networks";
+import { hostPlatform } from "../platform/host-platform";
+import { readWhatsappLink } from "../platform/whatsapp-link-health";
 import { needsAppKeys } from "./app-keys";
 
 /**
@@ -76,9 +79,43 @@ export async function readBridgeCheck(n: Network): Promise<BridgeCheck> {
   }
 }
 
-/** Every network with something to check: its source is on, or its bridge is added. */
-async function bridgeChecksNow() {
-  const on = new Set(enabledSources().map((d) => d.name as string));
+/** The checks of a host that runs no bridge: its one linked device, once he linked it (`Descriptor.linked`). */
+function linkedDeviceChecksOf(
+  sources: readonly Descriptor[],
+  link: ReturnType<typeof readWhatsappLink>
+) {
+  const checks = new Map<string, BridgeCheck>();
+  const source = sources.find((s) => s.linked !== undefined);
+  if (source === undefined || link === undefined) {
+    return checks;
+  }
+  const text = {
+    down: `${source.label} stopped answering.`,
+    linked: "linked",
+    signed_out: `${source.label} ended the link. Link it again.`,
+  }[link];
+  return checks.set(source.name, {
+    ...(link === "signed_out" ? { needsSignIn: true as const } : {}),
+    ok: link === "linked",
+    signedIn: link !== "signed_out",
+    text,
+  });
+}
+
+/** Every network with something to check: its source is on, or its bridge is added. The options are a test's. */
+export async function bridgeChecksNow({
+  bridges: runsBridges = hostPlatform.bridges,
+  enabled = enabledSources(),
+  readLink = readWhatsappLink,
+}: {
+  bridges?: boolean;
+  enabled?: readonly Descriptor[];
+  readLink?: typeof readWhatsappLink;
+} = {}): Promise<Map<string, BridgeCheck>> {
+  if (!runsBridges) {
+    return linkedDeviceChecksOf(enabled, readLink());
+  }
+  const on = new Set(enabled.map((d) => d.name as string));
   const networks = NETWORKS.filter(
     (n) => on.has(n.name) || matrixService.isBridgeAdded(n.name)
   );

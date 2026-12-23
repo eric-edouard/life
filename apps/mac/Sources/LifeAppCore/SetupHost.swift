@@ -29,6 +29,10 @@ public struct SetupHost {
     /// Where his place in setup is kept.
     let defaults: UserDefaults
     let sleep: @MainActor (Duration) async throws -> Void
+    /// Whether he can see setup's window now: not closed, minimized or covered.
+    let isWindowVisible: @MainActor () -> Bool
+    /// Plays a WAV from its start, or stops the one playing (nil); false when it can't be played.
+    let playClip: @MainActor (Data?) -> Bool
 
     public init(
         progress: SetupProgress? = nil,
@@ -43,7 +47,9 @@ public struct SetupHost {
         signIn: @escaping @MainActor (String, String, Bool, @escaping @MainActor () -> Void) -> Void,
         qrImage: @escaping (String) -> CGImage?,
         defaults: UserDefaults,
-        sleep: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+        sleep: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        isWindowVisible: @escaping @MainActor () -> Bool = { true },
+        playClip: (@MainActor (Data?) -> Bool)? = nil
     ) {
         self.progress = progress ?? SetupProgress { await run($0, nil) }
         runHelper = run
@@ -58,13 +64,35 @@ public struct SetupHost {
         self.qrImage = qrImage
         self.defaults = defaults
         self.sleep = sleep
+        self.isWindowVisible = isWindowVisible
+        let player = ClipPlayer()
+        self.playClip = playClip ?? { player.play($0) }
     }
 
     func run(_ args: [String], input: String? = nil) async -> Ran {
         let end = args.first == "connect-google" ? progress.start(.google, at: .sources) : nil
         let result = await runHelper(args, input)
-        end?(result.code == 0 ? .ok : .failed)
+        end?(result.code == 0 ? .ok : Task.isCancelled ? .cancelled : .failed)
         return result
+    }
+
+    /// What `work` answered, or nil when it took longer than `limit` or its caller was cancelled: then `work` is
+    /// cancelled, which ends a helper command Life.app runs so it can be (`Helper.stream`, `Helper.runCancellable`).
+    func within<Answer: Sendable>(
+        _ limit: Duration, _ work: @escaping @MainActor () async -> Answer
+    ) async -> Answer? {
+        let running = Task { await work() }
+        let deadline = Task {
+            do { try await sleep(limit) } catch { return }
+            running.cancel()
+        }
+        defer { deadline.cancel() }
+        let answer = await withTaskCancellationHandler {
+            await running.value
+        } onCancel: {
+            running.cancel()
+        }
+        return running.isCancelled ? nil : answer
     }
 
     func stream(_ args: [String], _ line: @escaping @MainActor (String) -> Void) async -> Int32 {

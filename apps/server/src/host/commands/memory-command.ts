@@ -1,13 +1,14 @@
 import { Command } from "commander";
 
 import { readThreadVisualFromStore } from "../../agent-service-reads/thread-reads";
-import { isMeasuredCopy } from "../../core/clock";
+import { clock, isMeasuredCopy } from "../../core/clock";
 import { readsOnce } from "../../memory/lookups/find-refs";
 import { readChatsPage } from "../../memory/lookups/words";
 import { OwnerInstruction } from "../../memory/matters/instructions";
 import { matterOpsOf } from "../../memory/matters/matter-controls";
 import { applyRuleToOpenMatters } from "../../memory/matters/rule-matches";
 import { answerRequestForOwner } from "../../memory/needs-owner/answer-owner-request";
+import { lookAtOwnerSteps } from "../../memory/observer/owner-step-look";
 import { ownerRequestsText } from "../../memory/owner-requests/owner-request-text";
 import { OwnerAnswerInput } from "../../memory/owner-requests/owner-request-version";
 import { TYPED_ANSWER_REFUSAL } from "../../memory/owner-requests/request-submission";
@@ -26,6 +27,7 @@ import { DAYS } from "../../memory/units/gather";
 import { deleteFromMemoryAndTodoItems } from "../acts/deletion-door";
 import { spendGuard } from "../health/spending";
 import { readOpenRequestForOwner, readOpenRequests } from "../inbox/inbox";
+import { prepareFirstMessage } from "../life-thread/first-message";
 import { deletionThreadReads } from "../life-thread/life-thread";
 import { recordHisCorrection } from "../matters/correct-matter";
 import { readPeopleAndOrganizations } from "../matters/matter-rows";
@@ -41,7 +43,7 @@ import { searchFor } from "../search/search-worker";
 import { changeSetting } from "../settings/settings-gate";
 import type { ExitSlot } from "./cli-output";
 import { addSub } from "./cli-output";
-import { lookAt, writeWaitChecks } from "./matter-look-commands";
+import { asked, lookAt, writeWaitChecks } from "./matter-look-commands";
 import { runNightlyCommand } from "./nightly-command";
 import { rebuildDerived } from "./rebuild-derived";
 
@@ -200,6 +202,11 @@ function buildMemoryCommand(slot: ExitSlot): Command {
     }
   }
 
+  // What Life would say first now: a dry run, so nothing is kept for his next opening and no lock is taken.
+  addSub(m, "first-message", slot, async () => {
+    await spendGuard();
+    return await json(prepareFirstMessage(clock(), true));
+  });
   addSub(
     m,
     "answer-request-for-owner <ref> <option> [note...]",
@@ -364,9 +371,35 @@ function buildMemoryCommand(slot: ExitSlot): Command {
     slot,
     (
       rest: string[],
-      v: { limit?: string; moves?: boolean; parallel?: string },
+      v: {
+        dry?: boolean;
+        limit?: string;
+        moves?: boolean;
+        ownerSteps?: boolean;
+        parallel?: string;
+      },
       cmd: Command
     ) => {
+      if (v.dry === true && v.ownerSteps !== true) {
+        cmd.outputHelp({ error: true });
+        return 2;
+      }
+      if (v.ownerSteps === true) {
+        return json(
+          lookAtOwnerSteps({
+            dry: v.dry,
+            limit: count(v.limit),
+            mayStart: asked,
+            // A long dry run cut short still leaves what it found. His words: never outside a dry run.
+            ...(v.dry === true && {
+              onGroup: (group) => {
+                process.stderr.write(`${JSON.stringify(group)}\n`);
+              },
+            }),
+            readers: hostObserverReaders(),
+          })
+        );
+      }
       if (rest.length === 0 && !v.moves) {
         cmd.outputHelp({ error: true });
         return 2;
@@ -383,7 +416,15 @@ function buildMemoryCommand(slot: ExitSlot): Command {
         )
       );
     },
-    { options: ["--moves", "--limit <n>", "--parallel <n>"] }
+    {
+      options: [
+        "--moves",
+        "--owner-steps",
+        "--dry",
+        "--limit <n>",
+        "--parallel <n>",
+      ],
+    }
   );
 
   addSub(m, "mentions", slot, async () => {

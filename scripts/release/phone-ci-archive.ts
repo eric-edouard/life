@@ -2,7 +2,7 @@ import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
 
-import { MIN } from "@life/server/src/core/clock";
+import { MIN, realTime } from "@life/server/src/core/clock";
 import { execOk } from "@life/server/src/core/proc";
 import { Glob } from "bun";
 
@@ -15,7 +15,7 @@ import type { OtaTargetSpec } from "./ota-signing";
 
 const WORKFLOW = "phone-build.yml";
 const ARTIFACT = "phone-archive";
-// The job waits behind Life CI for the shared Mac slot (mac-slot-main), then for a free runner. With no Mac by then, this
+// One phone build runs at a time (mac-slot-phone), then waits for a free runner. With no Mac by then, this
 // Mac compiles; a job that started is never cut short by the time it queued. release-main.sh's bound holds both limits.
 const QUEUE_LIMIT: number = 15 * MIN;
 const RUN_MINUTES = 35;
@@ -182,7 +182,7 @@ const waitForRunner = async (
   run: string,
   { limit, poll }: { limit: number; poll: number }
 ): Promise<void> => {
-  const deadline = Date.now() + limit;
+  const deadline = realTime() + limit;
   const query = [
     "run",
     "view",
@@ -196,7 +196,7 @@ const waitForRunner = async (
   while (
     !/in_progress|completed/u.test(await gh(query).catch((): string => ""))
   ) {
-    if (Date.now() >= deadline) {
+    if (realTime() >= deadline) {
       throw new Error(`GitHub gave no Mac within ${limit / MIN} min`);
     }
     await Bun.sleep(poll);

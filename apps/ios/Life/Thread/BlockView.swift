@@ -2,10 +2,11 @@ import LifeThreadState
 import LifeWire
 import SwiftUI
 
+/// One of Life's answer blocks (`LifeBlock`), switched to its view: each is `Blocks/<Kind>Block.swift`; items and
+/// pictures are Life's own things by ref, drawn live (`Items/`).
 struct BlockView: View {
     let block: LifeBlock
     let actions: BlockActions
-    @Environment(LifeStore.self) private var life
     @Environment(ThreadRequests.self) private var cards
 
     var body: some View {

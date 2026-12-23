@@ -1,16 +1,40 @@
 import { expect, spyOn, test } from "bun:test";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { forgetCached } from "../../core/cached";
 import * as logs from "../../core/log";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { INDEX, OUT } from "../../memory/store/memory-paths";
-import { SOURCES } from "../../memory/units/sources";
+import { registeredSourcesOf } from "../../memory/units/source-registry";
+import { SOURCES, withArchive } from "../../memory/units/sources";
+import { providerOf } from "../../models/llm";
 import { archiveDb } from "../../sources/archive/archived";
+import type { OverviewAction } from "../../wire/overview";
 import { Overview } from "../../wire/overview";
+import { bridgeChecksNow } from "../bridges/bridge-check";
+import { integrationHealthOf } from "../integrations/integration-health";
+import type { IntegrationReads } from "../integrations/integrations";
+import {
+  aiFactsOf,
+  missingOf,
+  networkIntegrationsOf,
+} from "../integrations/integrations";
+import { hostPlatformFor } from "../platform/host-platform";
+import {
+  publishLinkFailure,
+  readWhatsappLink,
+} from "../platform/whatsapp-link-health";
 import type { OverviewReads } from "./read-overview";
 import {
+  connectionsOf,
   coveredMsOf,
   createOverview,
   OVERVIEW_READS,
@@ -53,6 +77,7 @@ const well: OverviewReads = {
     ]),
   jobs: () =>
     Promise.resolve({
+      isVoiceRead: true,
       nights: { failedAt: null, nextAt: ago(-9), okAt: ago(7) },
       phone: null,
       watcher: "ok",
@@ -76,7 +101,7 @@ const read = async (own: Partial<OverviewReads> = {}, isWindows = false) =>
     await createOverview(
       ADDRESS,
       { ...well, ...own },
-      { isWindows, waitMs: 40 }
+      { host: hostPlatformFor(isWindows), waitMs: 40 }
     )()
   );
 const healthOf = (o: Overview, id: string) =>
@@ -92,6 +117,19 @@ test("a well Life is All good", async () => {
     "ai",
     "backup",
   ]);
+});
+
+test("a slow read of what is connected is waited for, never shown as not checked", async () => {
+  const slow = async () => {
+    await Bun.sleep(300);
+    return await well.integrations();
+  };
+  const make = createOverview(
+    ADDRESS,
+    { ...well, integrations: slow },
+    { host: hostPlatformFor(false), waitMs: 200 }
+  );
+  expect(healthOf(Overview.parse(await make()), "ai")).toBe("ok");
 });
 
 test.each(Object.keys(OVERVIEW_READS))(
@@ -141,6 +179,39 @@ test("stores that can't be read are unknown, and the headline never says All goo
   }
 });
 
+test("OpenRouter's balance that can't be read is not checked, never ready nor used up", async () => {
+  const { integration: terms } = providerOf("openrouter");
+  const facts = aiFactsOf(
+    {
+      credits: null,
+      host: "openrouter.ai",
+      installed: true,
+      keys: [
+        {
+          name: "OPENROUTER_API_KEY",
+          opens: "https://openrouter.ai",
+          set: true,
+        },
+      ],
+      online: true,
+      signedIn: true,
+    },
+    terms
+  );
+  const o = await read({
+    integrations: async () =>
+      (await well.integrations())?.map((i) => ({
+        ...i,
+        requirements: [...facts.requirements],
+        state: integrationHealthOf(facts).state,
+      })),
+  });
+  expect(o.life.find((n) => n.id === "ai")).toMatchObject({
+    health: "unknown",
+    line: "Not checked",
+  });
+});
+
 test("two broken nodes: counted, both red, the first one named", async () => {
   const o = await read({
     backup: () => ({ error: "no space left", isOn: true, okAt: ago(30) }),
@@ -152,6 +223,34 @@ test("two broken nodes: counted, both red, the first one named", async () => {
     healthOf(o, "agents"),
     healthOf(o, "backup"),
   ]).toEqual(["2 things need you", "agents", "broken", "broken"]);
+});
+
+test("one health check the voice server missed is not a stop while Life still reads from it", async () => {
+  const row = (id: string, state: "broken" | "working") => ({
+    group: "voice" as const,
+    icon: "voice",
+    id,
+    name: "Voice",
+    privacy: "",
+    requirements: [],
+    source: "voice",
+    state,
+    value: { answer: "", ask: "" },
+  });
+  const nights = { failedAt: null, nextAt: ago(-9), okAt: ago(7) };
+  const seen = async (isVoiceRead: boolean) => {
+    const o = await read({
+      integrations: () =>
+        Promise.resolve([row("pendant", "working"), row("voice", "broken")]),
+      jobs: () =>
+        Promise.resolve({ isVoiceRead, nights, phone: null, watcher: "ok" }),
+    });
+    return [healthOf(o, "voice"), o.needsHim];
+  };
+  expect([await seen(true), await seen(false)]).toEqual([
+    ["unknown", null],
+    ["broken", "voice"],
+  ]);
 });
 
 test("with the pendant off, a watcher that doesn't run has stopped", () => {
@@ -291,4 +390,211 @@ test("outside access is on only at Life's own address with a live certificate", 
     remoteOf("https://made-up.example", { ...own, expires: ago(24) }, now),
     remoteOf("https://another.example", own, now),
   ]).toEqual(["none", "none", "on", "stopped", undefined]);
+});
+
+/** What a Windows PC shows, from its own descriptors through the builders Life runs: only its files and saved counts are made up. */
+async function windowsOverview({
+  archive = { ok: true, value: { at: null } },
+  choice,
+  failure,
+  held = [],
+  on = ["whatsapp"],
+}: {
+  archive?: Parameters<IntegrationReads["newest"]["set"]>[1];
+  choice?: string;
+  failure?: "down" | "down_stopped";
+  held?: string[];
+  on?: string[];
+}) {
+  const dir = mkdtempSync(join(tmpdir(), "windows-overview-"));
+  const files = {
+    choice: join(dir, "live.json"),
+    health: join(dir, "health.json"),
+  };
+  const { bridges } = hostPlatformFor(true);
+  const sources = registeredSourcesOf(true).map(withArchive);
+  const now = new Date();
+  try {
+    if (choice !== undefined) {
+      writeFileSync(files.choice, JSON.stringify(choice));
+    }
+    publishLinkFailure(failure, files.health, now.getTime());
+    const checks = await bridgeChecksNow({
+      bridges,
+      enabled: sources.filter((s) => on.includes(s.name)),
+      readLink: () => readWhatsappLink({ ...files, now: now.getTime() }),
+    });
+    const holdings = new Map(
+      held.map((name) => [
+        name,
+        {
+          count: 1200,
+          earliest: "2019-03-04T00:00:00.000Z",
+          noun: "messages" as const,
+        },
+      ])
+    );
+    const rows = networkIntegrationsOf(
+      {
+        accountsShortOfGrant: [],
+        bridges: checks,
+        failingStores: new Map(),
+        fullDiskAccess: "missing",
+        google: [],
+        isHomeserverMissing: true,
+        life: { error: "not set up", ok: false },
+        missing: new Map(sources.map((d) => [d.name, missingOf(d)])),
+        newest: new Map([["whatsapp", archive]]),
+        now,
+        on: new Set(on),
+        storeAbsent: new Map(),
+        t: now.getTime(),
+        turn: { ok: true, value: null },
+      },
+      (d) => (held.includes(d.name) ? { holds: "1,200 messages" } : {}),
+      { bridges, sources }
+    );
+    const overview = await createOverview(
+      ADDRESS,
+      {
+        ...well,
+        bridges: () => connectionsOf(checks, sources),
+        holdings: () => Promise.resolve({ held: holdings, uncounted: [] }),
+        integrations: () => Promise.resolve(rows),
+      },
+      { host: hostPlatformFor(true), sources, waitMs: 40 }
+    )();
+    return { nodes: Overview.parse(overview).sources, rows };
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
+}
+const CONNECT: OverviewAction = {
+  account: null,
+  kind: "sign_in",
+  with: "whatsapp",
+};
+
+test.each<
+  [
+    string,
+    Parameters<typeof windowsOverview>[0],
+    [string, string, string | undefined, OverviewAction | undefined],
+  ]
+>([
+  ["never linked", { on: [] }, ["off", "Not connected", "Connect", CONNECT]],
+  [
+    "only an older chat imported",
+    { held: ["whatsapp"] },
+    ["off", "Off. What it saved is still here.", "Connect", CONNECT],
+  ],
+  [
+    "paused by him",
+    { choice: "paused", held: ["whatsapp"] },
+    ["off", "Off. What it saved is still here.", "Connect", CONNECT],
+  ],
+  [
+    "linked, no message yet",
+    { choice: "sync" },
+    ["ok", "Working", "Import older chats", { kind: "older_chats" }],
+  ],
+  [
+    "the link down",
+    { choice: "sync", failure: "down", held: ["whatsapp"] },
+    [
+      "broken",
+      "WhatsApp stopped answering. Your saved messages are safe.",
+      "Try again",
+      { kind: "retry", part: "whatsapp" },
+    ],
+  ],
+  [
+    "the link given up",
+    { choice: "sync", failure: "down_stopped", held: ["whatsapp"] },
+    [
+      "broken",
+      "WhatsApp stopped answering. Your saved messages are safe.",
+      "Try again",
+      { kind: "retry", part: "whatsapp" },
+    ],
+  ],
+  [
+    "the archive unreadable, its link down with it",
+    {
+      archive: { error: "SQLITE_BUSY", ok: false },
+      choice: "sync",
+      failure: "down",
+      held: ["whatsapp"],
+    },
+    [
+      "broken",
+      "Life can’t read WhatsApp right now. What it saved is safe.",
+      "Try again",
+      { kind: "retry", part: "archive" },
+    ],
+  ],
+  [
+    "unlinked from the phone",
+    { choice: "lost", held: ["whatsapp"] },
+    [
+      "broken",
+      "WhatsApp signed Life out. New messages come in once you sign in again.",
+      "Sign in again",
+      CONNECT,
+    ],
+  ],
+])("WhatsApp on Windows, %s", async (_name, made, expected) => {
+  // No archive is made here: its own descriptor calls that missing, a linked device doesn't (`missingOf`).
+  expect(
+    registeredSourcesOf(true)
+      .map(withArchive)
+      .find((s) => s.name === "whatsapp")
+      ?.missing?.()
+  ).toBe("WhatsApp not archived yet");
+  const { nodes, rows } = await windowsOverview(made);
+  expect(
+    nodes.map((n) => [
+      n.id,
+      n.health,
+      n.status,
+      n.action?.words,
+      n.action?.does,
+    ])
+  ).toEqual([["whatsapp", ...expected]]);
+  // Nothing of a bridge is asked for, or said to be downloaded.
+  expect(rows.map((r) => [r.isHomeserverMissing, r.requirements])).toEqual([
+    [undefined, [expect.objectContaining({ kind: "sign_in" })]],
+  ]);
+});
+
+test("on Windows a network only a bridge reads is absent, on or off, unless Life saved some of it: then it has no button", async () => {
+  const { nodes } = await windowsOverview({
+    held: ["line", "telegram"],
+    on: ["line", "instagram"],
+  });
+  expect(
+    nodes.map((n) => [n.id, n.health, n.status, n.action !== null])
+  ).toEqual([
+    ["whatsapp", "off", "Not connected", true],
+    ["line", "off", "Off. What it saved is still here.", false],
+    ["telegram", "off", "Off. What it saved is still here.", false],
+  ]);
+});
+
+test("on Windows, integrations that can't be read list WhatsApp unchecked and no bridged network", async () => {
+  const overview = await createOverview(
+    ADDRESS,
+    { ...well, integrations: () => undefined },
+    {
+      host: hostPlatformFor(true),
+      sources: registeredSourcesOf(true),
+      waitMs: 40,
+    }
+  )();
+  const chats = overview.sources.filter((n) => n.group === 0);
+  expect(chats.map((n) => [n.id, n.health])).toContainEqual([
+    "whatsapp",
+    "unknown",
+  ]);
+  expect(chats.map((n) => n.id)).not.toContain("line");
 });

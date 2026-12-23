@@ -16,10 +16,11 @@ import {
   parseTurnRef,
   turnRef,
   turnsBetween,
+  twinTurnRefs,
   whose,
   writeMarks,
 } from "../../voice-server/voice-turns";
-import { ask, readAskForRef } from "../acts/asks";
+import { ask, readAskForRef, readAsksForRefs } from "../acts/asks";
 import { NAMING_MS } from "./hearing-queue";
 
 // Hears "hey Life" in his recorded speech: his turns that follow are a span (someone else's words in between are left
@@ -62,8 +63,8 @@ export interface Turn {
   ref: string;
   seen: string;
   text: string;
-  /** Matched on-device wake detector interval on this turn's job, when present. */
-  wake?: { end: string; start: string } | null;
+  /** Matched on-device wake detector interval on this turn's job, when present; `closedAt`, where his request ended for good. */
+  wake?: { closedAt?: string; end: string; start: string } | null;
   who: "me" | "unknown" | "other";
 }
 
@@ -112,8 +113,24 @@ const isOthersWake = (t: Turn, next: Turn | undefined): boolean =>
       LEADING_NAME.test(next.text)));
 
 /**
+ * Whether a request of his closed after `from` started and before `t` did: `t` is no more of it, whoever speaks. A turn
+ * that runs on past the end counts whole: nothing says which of its words came before.
+ */
+const isPastClose = (
+  turns: readonly Turn[],
+  from: Turn | undefined,
+  t: Turn | undefined
+): boolean =>
+  from !== undefined &&
+  t !== undefined &&
+  turns.some(({ wake }) => {
+    const closedAt = Date.parse(wake?.closedAt ?? "");
+    return Date.parse(from.at) <= closedAt && closedAt < Date.parse(t.at);
+  });
+
+/**
  * The span of an ask opened at turn `i`: his and unattributed turns after it, until one that `isCut`, another speaker's
- * wake or a pause over `ASK_JOIN_GAP_MS`. Someone else's turn in between is left out and ends nothing (`interjected`
+ * wake, one past where his request closed (`isPastClose`) or a pause over `ASK_JOIN_GAP_MS`. Someone else's turn in between is left out and ends nothing (`interjected`
  * once one came before a turn it took), but it freezes the pause's measure on his last turn before it (`anchor`): his
  * words after it join only within `ASK_JOIN_GAP_MS` of that turn, so a back-and-forth never keeps his ask open.
  * A continuation passes the `anchor` its ask already froze.
@@ -139,6 +156,7 @@ const spanFrom = (
       !n ||
       !last ||
       Date.parse(n.at) - Date.parse(last.end) > ASK_JOIN_GAP_MS ||
+      isPastClose(turns, first, n) ||
       isOthersWake(n, turns[k + 1])
     ) {
       break;
@@ -247,7 +265,13 @@ const continuationStart = (
   let rootWakeStart: string | undefined;
   for (let i = firstAtFrom - 1; i >= 0; i -= 1) {
     const prev = turns[i];
-    if (!prev || !next || !from || isOthersWake(prev, turns[i + 1])) {
+    if (
+      !prev ||
+      !next ||
+      !from ||
+      isPastClose(turns, prev, from) ||
+      isOthersWake(prev, turns[i + 1])
+    ) {
       if (covered) break;
       return undefined;
     }
@@ -313,6 +337,7 @@ const continuationStart = (
       !t ||
       !measured ||
       Date.parse(t.at) - Date.parse(measured.end) > ASK_JOIN_GAP_MS ||
+      isPastClose(turns, turns[latest], t) ||
       isOthersWake(t, turns[j + 1])
     )
       return undefined;
@@ -443,7 +468,7 @@ async function readHeardTurns(
     all.filter((t): boolean => t.at >= from).map((t) => t.jobId),
     readRequiredTranscript
   );
-  const wakeByJob = new Map<string, { end: string; start: string } | null>();
+  const wakeByJob = new Map<string, NonNullable<Turn["wake"]> | null>();
   const turns = all.map((t): Turn => {
     let wake = wakeByJob.get(t.jobId);
     if (wake === undefined) {
@@ -523,6 +548,29 @@ const hasPendingMisheardWake = (turns: readonly Turn[], now: number): boolean =>
       now - Date.parse(t.seen) < NAMING_MS
   );
 
+/**
+ * What another source's hearing made of the same words: the Pendant and the computer can both record a call, and he
+ * asked once. `asked` when it asked them, `refused` when it told him it could not tell the voice, else undefined.
+ */
+const twinAskOf = (
+  store: Store,
+  ref: string
+): "asked" | "refused" | undefined => {
+  const turn = parseTurnRef(ref);
+  if (!turn) {
+    return undefined;
+  }
+  const asks = readAsksForRefs(twinTurnRefs(store, turn.jobId, turn.turnIndex));
+  if (
+    asks.some(
+      (a) => a.after.confidence !== "low" && (a.instruction?.quote ?? "") !== ""
+    )
+  ) {
+    return "asked";
+  }
+  return asks.length > 0 ? "refused" : undefined;
+};
+
 export const hear = async (
   store: Store,
   conversation: string,
@@ -585,6 +633,8 @@ export const hear = async (
     return false;
   };
 
+  // Asked already from the other recording of the same words: marked here too, never asked again.
+  const askedElsewhere: ReturnType<typeof spansIn> = [];
   // Check every word before either dispatch path. A refusal or silent marked-wake end is final, and a
   // turn attributed to the owner by an owner answer (`basis === "owner"`) never verifies a wake span:
   // held spans stay held until NAMING_MS and then refuse.
@@ -597,6 +647,11 @@ export const hear = async (
       (prior.instruction?.quote ?? "") === ""
     )
       return false;
+    const twin = prior ? undefined : twinAskOf(store, span.ref);
+    if (twin === "asked" || (twin && span.confidence === "low")) {
+      askedElsewhere.push(span);
+      return false;
+    }
     const spanTurns = span.turns.flatMap((i) => turns[i] ?? []);
     if (hasSilentMarkedWakeEnd(spanTurns)) {
       return false;
@@ -611,7 +666,7 @@ export const hear = async (
       const deadline = Math.min(...unverified) + NAMING_MS;
       if (now < deadline) {
         holdUntil(deadline);
-      } else {
+      } else if (twin === undefined) {
         const wakeTurn = spanTurns.find(isUnverified) ?? spanTurns[0];
         ask(
           { at: span.at, quote: "", ref: span.ref },
@@ -701,7 +756,7 @@ export const hear = async (
       a.timing
     );
   }
-  const allSpans = [...continuations, ...spans];
+  const allSpans = [...continuations, ...spans, ...askedElsewhere];
   const continuationCandidateRefs = [
     ...turns
       .slice(start?.start ?? 0, (start?.start ?? -1) + 1)

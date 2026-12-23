@@ -131,7 +131,7 @@ const MAP = [
   "GET /transcripts/{jobId}/audio",
   "POST /naming-queue/answer",
 ];
-// What Life's own token opens: its reads and explicit writes, never phone uploads, heartbeats, dictation or backups.
+// What Life's own token opens: its reads, explicit writes and its computer's calls, never the phone's uploads, heartbeats, dictation or backups.
 export const LIFE = [
   ...CORRECTIONS,
   "DELETE /notifications/live-activity-tokens",
@@ -145,10 +145,12 @@ export const LIFE = [
   "GET /vocabulary",
   "POST /naming-queue/answer",
   "POST /notifications",
-  "POST /notifications/hey-life",
+  "POST /notifications/live-activity",
   "POST /owner-voice/candidates",
   "POST /owner-voice/confirm",
   "PUT /notifications/live-activity-token",
+  // A computer's calls: a `computer:` source alone (routes/pages.ts).
+  "PUT /sources/{sourceId}/pages/{firstPage}",
   "PUT /switches",
   "PUT /vocabulary",
 ];
@@ -167,7 +169,7 @@ const UNSEARCHED = new Set([
   "/health/heartbeat",
   "/events",
   "/diagnostics",
-  "/notifications/hey-life",
+  "/notifications/live-activity",
   "/notifications/live-activity-token",
   "/notifications/live-activity-tokens",
   // Nothing of it is kept.
@@ -235,6 +237,10 @@ export function createApp(s: Services) {
               message: "This token doesn't open this route.",
             });
           }
+          c.set(
+            "isLifeToken",
+            found !== undefined && found[0] === config.LIFE_TOKEN_HASH
+          );
           c.set(
             "isMapToken",
             found !== undefined && found[0] === config.MAP_TOKEN_HASH

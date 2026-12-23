@@ -52,14 +52,14 @@ export interface MoveGate {
   today: string;
 }
 
-/** His move gate today over the stored matters: each one's matter gate now, by his preferences read afresh. */
+/** His move gate today over the stored matters: each one's matter gate now, by his level read afresh, or `level`. */
 export function moveGateNow(
   stored: readonly GateMatter[],
-  today: string
+  today: string,
+  level = readPreferences().minInterruptImpact
 ): MoveGate {
-  const { minInterruptImpact } = readPreferences();
   return {
-    matterGateOf: matterGatesOf(stored, clock(), minInterruptImpact),
+    matterGateOf: matterGatesOf(stored, clock(), level),
     today,
   };
 }

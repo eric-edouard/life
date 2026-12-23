@@ -18,6 +18,7 @@ import { INSTRUCTIONS } from "../../memory/matters/instructions";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import type { GateFacts } from "../../memory/owner-requests/gate-verdict";
 import {
+  ALREADY_TOLD,
   effectsOf,
   gateVerdictOf,
 } from "../../memory/owner-requests/gate-verdict";
@@ -53,18 +54,26 @@ const saidOf = (f: Partial<GateFacts>) => {
   return `${how}: ${v.rules.join(", ")}`;
 };
 
-const LEVELS = ["high", "medium", "low"] as const;
+const LEVELS = ["asked", "high", "medium"] as const;
 const PUSHES = ["now", "good_moment", "none", undefined] as const;
-/** What each `push` (now, good_moment, none, unset) does under `f`, at Urgent only, Important, then Everything. */
+/** What each `push` (now, good_moment, none, unset) does under `f`, at Only what I ask, Urgent only, then Life decides. */
 const tableOf = (f: Partial<GateFacts> = {}) =>
   LEVELS.map((level) =>
     PUSHES.map((push) => saidOf({ ...f, level, ...(push ? { push } : {}) }))
   );
 const everywhere = (said: string) => LEVELS.map(() => PUSHES.map(() => said));
+/** Every row at Only what I ask of a card he did not ask for, due in `hours`: it waits in Life to its deadline. */
+const onlyAsked = (hours: number, unset = "silent: no push asked") => [
+  `hold ${hours}: only what he asks`,
+  `hold ${hours}: only what he asks`,
+  "silent: inbox only",
+  unset,
+];
 
 describe("the interruption level: when each card pushes", () => {
   it("a free moment, two days ahead", () => {
     expect(tableOf()).toEqual([
+      onlyAsked(48),
       [
         "push: urgent",
         "hold 45: urgent only",
@@ -77,20 +86,14 @@ describe("the interruption level: when each card pushes", () => {
         "silent: inbox only",
         "silent: no push asked",
       ],
-      [
-        "push: urgent",
-        "push: good moment",
-        "push: good moment",
-        "push: good moment",
-      ],
     ]);
-    // His default level is Important.
+    // His default level is Life decides.
     expect(saidOf({ push: "good_moment" })).toBe("push: good moment");
   });
 
   it("no push asked reads as `now` once due within his longest hold", () => {
     expect(LEVELS.map((level) => saidOf({ deadline: at(12), level }))).toEqual([
-      "push: urgent",
+      "hold 12: only what he asks",
       "push: urgent",
       "push: urgent",
     ]);
@@ -162,7 +165,7 @@ describe("the interruption level: when each card pushes", () => {
     expect(LEVELS.map((level) => saidOf({ ...quiet, level }))).toEqual(
       LEVELS.map((level) => saidOf({ level, push: "none" }))
     );
-    expect(saidOf({ ...quiet, isNotUseful: true, level: "low" })).toBe(
+    expect(saidOf({ ...quiet, isNotUseful: true, level: "medium" })).toBe(
       "silent: not useful: no push"
     );
     expect(tableOf({ isFollowUp: true, isSensitive: true })).toEqual(
@@ -170,8 +173,51 @@ describe("the interruption level: when each card pushes", () => {
     );
   });
 
+  it("a card that answers an ask of his goes at a good moment at every level; his `none`, quiet and limits hold as ever", () => {
+    const his = { isHisAsk: true } as const;
+    const row = [
+      "push: urgent",
+      "push: good moment",
+      "silent: inbox only",
+      "silent: no push asked",
+    ];
+    expect(tableOf(his)).toEqual([row, row, row]);
+    // Its moment, his batch and his reply hour still hold it, and its deadline's margin ends the wait.
+    for (const [wait, said] of [
+      [{ badUntil: hoursOn(2) }, "hold 2: bad moment"],
+      [{ batchAt: hoursOn(20) }, "hold 20: batch"],
+      [{ replyAt: hoursOn(5) }, "hold 5: reply time"],
+      [
+        { badUntil: hoursOn(2), deadline: at(3) },
+        "push: bad moment, deadline near",
+      ],
+    ] as const) {
+      for (const level of LEVELS) {
+        expect(saidOf({ ...his, ...wait, level, push: "good_moment" })).toBe(
+          said
+        );
+      }
+    }
+    for (const [limit, said] of [
+      [{ isSensitive: true }, "silent: sensitive: no push"],
+      [{ isNotUseful: true }, "silent: not useful: no push"],
+      [{ deadline: at(0) }, "silent: deadline passed: no push"],
+      [{ effect: "quiet" }, "hold 48: quiet"],
+    ] as const) {
+      expect(tableOf({ ...his, ...limit })).toEqual(everywhere(said));
+    }
+    // Its result came in his thread first: he is told once, a follow-up included; only his `interrupt` pushes it too.
+    const told = { isAlreadyTold: true, isFollowUp: true };
+    const silent = `silent: ${ALREADY_TOLD}`;
+    expect(tableOf(told)).toEqual(everywhere(silent));
+    expect(tableOf({ ...told, effect: "interrupt" })).not.toEqual(
+      everywhere(silent)
+    );
+  });
+
   it("his batch moment holds what pushes, past his longest hold too", () => {
     expect(tableOf({ batchAt: hoursOn(20) })).toEqual([
+      onlyAsked(48),
       [
         "hold 20: batch",
         "hold 45: urgent only",
@@ -184,7 +230,6 @@ describe("the interruption level: when each card pushes", () => {
         "silent: inbox only",
         "silent: no push asked",
       ],
-      ["hold 20: batch", "hold 20: batch", "hold 20: batch", "hold 20: batch"],
     ]);
     // One that came is no wait: his card is never held for the next.
     expect(saidOf({ batchAt: hoursOn(-1), push: "now" })).toBe("push: urgent");
@@ -192,6 +237,7 @@ describe("the interruption level: when each card pushes", () => {
 
   it("a bad moment holds what pushes until it ends", () => {
     expect(tableOf({ badUntil: hoursOn(2) })).toEqual([
+      onlyAsked(48),
       [
         "hold 2: bad moment",
         "hold 45: urgent only",
@@ -203,12 +249,6 @@ describe("the interruption level: when each card pushes", () => {
         "hold 2: bad moment",
         "silent: inbox only",
         "silent: no push asked",
-      ],
-      [
-        "hold 2: bad moment",
-        "hold 2: bad moment",
-        "hold 2: bad moment",
-        "hold 2: bad moment",
       ],
     ]);
   });
@@ -236,6 +276,7 @@ describe("the interruption level: when each card pushes", () => {
   it("at the deadline's margin a waiting push goes out, in a bad moment too; no wait but his quiet reaches past it", () => {
     const near = { deadline: at(3) };
     expect(tableOf({ ...near, badUntil: hoursOn(2) })).toEqual([
+      onlyAsked(3, "hold 3: only what he asks"),
       [
         "push: bad moment, deadline near",
         "push: bad moment, deadline near",
@@ -248,7 +289,6 @@ describe("the interruption level: when each card pushes", () => {
         "silent: inbox only",
         "push: bad moment, deadline near",
       ],
-      everywhere("push: bad moment, deadline near")[0] ?? [],
     ]);
     expect(saidOf({ ...near, level: "high", push: "good_moment" })).toBe(
       "push: urgent only, deadline near"

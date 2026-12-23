@@ -1,6 +1,7 @@
 // `bun run lint:changed`: the lint proof a builder cites before landing, in seconds. It lints only the files changed
 // since the merge base with origin/main, judged as the promotion's gates judge them: `bun lint` with the suppressions
-// file (a file one over its count fails), and SwiftLint per file and rule against the same file at the merge base. It
+// file (a file one over its count fails), and SwiftLint per file and rule against the same file at the merge base. Then
+// the checks that keep the folders in order and their pages true, for the kind of file changed. It
 // never runs at the door: main admits on review (`scripts/doors/merge-pr.ts`); the repo-wide gates stay promotion's.
 
 import {
@@ -140,6 +141,55 @@ const checkSwift = (files: string[], base: string): boolean => {
   }
 };
 
+const orderTestsOf = (names: string) =>
+  names.split(" ").map((name) => `scripts/gates/${name}.test.ts`);
+
+/** The order tests a change can break: folder pages always, then the server's or the iPhone app's. Pure. */
+export const orderTestsFor = (changed: string[]): string[] => [
+  ...orderTestsOf("folder-pages"),
+  ...(changed.some((file) => TS_FILE.test(file))
+    ? orderTestsOf("surfaces platform-questions")
+    : []),
+  ...(changed.some((file) => file.endsWith(".swift"))
+    ? orderTestsOf("ios-folders ios-life-store")
+    : []),
+];
+
+/** Each import of a changed file that crosses a zone the wrong way, and the order tests. */
+const checkOrder = (changed: string[], base: string): boolean => {
+  if (changed.length === 0) {
+    return true;
+  }
+  const crossings = run([
+    "node_modules/.bin/fallow",
+    "architecture",
+    "--boundaries",
+    "--quiet",
+    "--changed-since",
+    base,
+  ]);
+  // A busy computer parses the repo past Bun's 5 seconds a test.
+  const tests = run([
+    "bun",
+    "test",
+    `--timeout=${TIMEOUT_MS}`,
+    ...orderTestsFor(changed),
+  ]);
+  if (crossings.code === 0 && tests.code === 0) {
+    process.stdout.write("folder order: clear\n");
+    return true;
+  }
+  for (const { code, stderr, stdout } of [crossings, tests]) {
+    if (code !== 0) {
+      process.stderr.write(`${stdout}${stderr}\n`);
+    }
+  }
+  process.stderr.write(
+    "folder order: fix what your change broke; what main already fails, name in the PR\n"
+  );
+  return false;
+};
+
 if (import.meta.main) {
   const base = gitOut(["merge-base", "origin/main", "HEAD"]);
   // Both sides of a rename and deletion, plus files not yet added: whatever the gate would lint differently.
@@ -163,5 +213,6 @@ if (import.meta.main) {
     ),
     base
   );
-  process.exitCode = isTsClear && isSwiftClear ? 0 : 1;
+  const isOrdered = checkOrder(changed, base);
+  process.exitCode = isTsClear && isSwiftClear && isOrdered ? 0 : 1;
 }

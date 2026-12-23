@@ -1,5 +1,6 @@
 import Glance
 import LifeNavigation
+import LifeThreadState
 import LifeUI
 import SwiftUI
 
@@ -119,8 +120,8 @@ private struct SpokenListeningToast: ViewModifier {
     }
 
     @Environment(LifeStore.self) private var life
-    @Environment(ThreadRequests.self) private var cards
     @Environment(LifeThread.self) private var thread
+    @Environment(ThreadRequests.self) private var cards
     @Environment(Toasts.self) private var toasts
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.openURL) private var openURL

@@ -313,7 +313,8 @@ export function forgetCursor(db: Database, path: string, separator = sep) {
  * drops what it derived from it first), then the cursor, in one
  * `BEGIN IMMEDIATE`; a throw leaves both as they were. Lines are read before the write lock and reused when no other
  * process moved the cursor meanwhile. `apply` returning `"rebuild"` (its rows can't grow what it holds) gets the whole
- * file again, `reset: true`, in the same transaction. Whether anything was applied.
+ * file again, `reset: true`, in the same transaction. A file whose stat alone moved applies
+ * nothing and keeps its new stat, so `isFileSyncNeeded` answers false again. Whether anything was applied.
  */
 export function syncFile<T>(
   db: Database,
@@ -323,7 +324,8 @@ export function syncFile<T>(
 ): boolean {
   const before = readCursor(db, file);
   const pre = readLogSince(file, before, schema);
-  if (!pre.reset && pre.rows.length === 0) {
+  // The same cursor object back: the file's stat did not move either.
+  if (pre.cursor === before) {
     return false;
   }
   return db
@@ -333,6 +335,7 @@ export function syncFile<T>(
         ? pre
         : readLogSince(file, now, schema);
       if (!got.reset && got.rows.length === 0) {
+        writeCursor(db, file, got.cursor);
         return false;
       }
       if (apply(got.rows, got.reset) === "rebuild") {

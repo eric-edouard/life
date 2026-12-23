@@ -73,6 +73,37 @@ export const GIT_SOURCE: Pin = {
   url: `https://cdn.kernel.org/pub/software/scm/git/git-${GIT_VERSION}.tar.xz`,
 };
 
+/** Synapse, the bridges' homeserver (AGPL v3): PyPI has no macOS build of it, so `scripts/packaging/bundled-tools.ts` builds this source's wheel into Life.app, which `homeserverInstallStepsOf` installs. */
+export const SYNAPSE_VERSION = "1.164.1";
+export const SYNAPSE_SOURCE: Pin = {
+  sha256: "79f8591768221ab649bedd0ec700e27f76409efe226a1889619ce4fe2831c5fa",
+  url: `https://files.pythonhosted.org/packages/4d/1b/019ea6394bcbb1f3faea2c71b1b06d9f0a129b971c8f6b87fb1a642c72d8/matrix_synapse-${SYNAPSE_VERSION}.tar.gz`,
+};
+
+const RUST = "https://static.rust-lang.org/dist/2026-11-27";
+const RUST_FOR = "1.100.1-aarch64-apple-darwin.tar.xz";
+/** What builds Synapse's wheel, on Apple silicon: Rust's compiler, its standard library and cargo, one folder once unpacked over each other. A build Mac needs no Rust of its own. */
+export const RUST_PARTS: Pin[] = [
+  {
+    sha256: "48a4996564c1abca4cc127fb6c4a074fa3f30a5a4e28541352410507dd994201",
+    url: `${RUST}/rustc-${RUST_FOR}`,
+  },
+  {
+    sha256: "8095a1b29a4ea8cc9233515a47aacc7708c2ff79a5b9b914242ce4dff1627b84",
+    url: `${RUST}/rust-std-${RUST_FOR}`,
+  },
+  {
+    sha256: "cac3f5071773bce283547d7077c6503762d416f30eaf6cfdb0fca7664bd1887f",
+    url: `${RUST}/cargo-${RUST_FOR}`,
+  },
+];
+
+/** maturin, the build tool Synapse's source names, from its release; the archive holds `maturin`. */
+export const MATURIN: Pin = {
+  sha256: "ea063dc09343cac432e343693459190342cd2e4bd8c4ddb404fa8cf3225295d9",
+  url: "https://github.com/PyO3/maturin/releases/download/v1.17.0/maturin-aarch64-apple-darwin.tar.gz",
+};
+
 /** restic on Windows (x64), from its release: a zip holding `restic.exe`. */
 export const RESTIC_WINDOWS: Pin = {
   sha256: "da948ad707ed690426473aaba2046cd61f8f90f6f0e7dab6be0d5796531de67d",

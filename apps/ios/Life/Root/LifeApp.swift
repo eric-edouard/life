@@ -62,8 +62,8 @@ struct LifeApp: App {
         @ViewBuilder private var catalogOrRoot: some View {
             if OmiUpdateStates.isSelected {
                 OmiUpdateStates()
-            } else if HeyLifeStates.isSelected {
-                HeyLifeStates().stores(of: appDelegate)
+            } else if LifeActivityStates.isSelected {
+                LifeActivityStates().stores(of: appDelegate)
             } else if let ownerVoice = OwnerVoiceDemo.selected {
                 OwnerVoiceDemo(state: ownerVoice).stores(of: appDelegate)
             } else if let recoveryDemo = OwnerVoiceRecoveryDemo.selected {
@@ -77,11 +77,11 @@ struct LifeApp: App {
                         page: page,
                         scrolled: rest.dropFirst().first.flatMap(Double.init).map { CGFloat($0) } ?? 0
                     )
-                    .overlay(alignment: .top) { ToastHost() }
-                    .environment(appDelegate.life.toasts)
+                    // A door of its own: a sample that opens pages has one, and opens nothing.
+                    .environment(OutsideThreadDoor())
                     .stores(of: appDelegate)
                 } else {
-                    CatalogView().stores(of: appDelegate)
+                    CatalogView().environment(OutsideThreadDoor()).stores(of: appDelegate)
                 }
             } else {
                 root
@@ -135,10 +135,18 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             PhoneSettings.apply(view, life: life, sync: sync, capture: capture, onboarding: onboarding)
         }
         life.thread.onHeyLifeChange = { [weak self] ask in self?.heyLifeChanged(ask) }
+        life.thread.onAskedChange = { [weak self] ask in self?.askedOutside.follow(ask) }
+        life.sendBegan = { [sendOutside] in sendOutside.began() }
         return life
     }()
-    /// The newest "Hey Life" ask on the Lock Screen and the Dynamic Island, or as a notification.
-    let heyLifeOutside = HeyLifeLiveActivity()
+    /// Life's Live Activity on the Lock Screen and the Dynamic Island, and what leads it: the newest "Hey Life" ask (or a
+    /// notification of it), the newest ask typed in the app, a slow send.
+    private let activity = LifeActivityHost()
+    private(set) lazy var heyLifeOutside = HeyLifeLiveActivity(host: activity) { [weak self] entry in
+        self?.life.thread.isWorkRunning(on: entry)
+    }
+    private lazy var askedOutside = AskedLiveActivity(host: activity)
+    private lazy var sendOutside = SendLiveActivity(host: activity)
     /// Plays recorded audio and marks it quiet for the Pendant.
     lazy var playback = PlaybackStore(library: library, sync: sync)
     /// The first pairing's questions, in the thread.
@@ -236,15 +244,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             self?.heyLifeRun.cancelCheck()
         }
         sync.onHeyLifeSwitch = { [capture, weak sync] enabled, threshold, modelSha, client in
-            capture.heyLifeShadow.setEnabled(enabled, threshold: threshold, modelSha: modelSha, client: client)
+            capture.heyLifeDetector.setEnabled(enabled, threshold: threshold, modelSha: modelSha, client: client)
             capture.heyLifeLiveWords.setEnabled(enabled && (sync?.feed.switches?.transcription ?? false))
         }
         sync.onHeyLifePairingReset = { [capture] in
-            capture.heyLifeShadow.resetForPairingChange()
+            capture.heyLifeDetector.resetForPairingChange()
             capture.heyLifeLiveWords.setEnabled(false)
         }
         if let library {
-            capture.heyLifeShadow.setIsQuiet(
+            capture.heyLifeDetector.setIsQuiet(
                 now: { range, now in library.isQuietOrDictatingNow(overlapping: range, at: now) },
                 full: { range, now in
                     do {
@@ -259,7 +267,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                     isActiveDictation: { library.hasActiveDictation(at: $0) },
                     quietRanges: { library.recentQuietRanges(overlapping: $0) }))
         }
-        capture.heyLifeShadow.setOnWakeCandidate { [weak self, capture, sync] start, end in
+        capture.heyLifeDetector.setOnWakeCandidate { [weak self, capture, sync] start, end in
             Task { @MainActor in
                 guard let self else { return }
                 if await self.isWakeSuppressed(start: start, end: end) {
@@ -300,6 +308,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                 if let life, life.isPaired { await life.thread.keepWarm() }
             }
         }
+        // From launch: it clears a notification an earlier run left, and hears of the activity his computer pushed.
+        _ = heyLifeOutside
         // iOS closed Life mid-ask and its Live Activity still waits: the thread and the composer take the ask up too.
         if let wake = life.pendingSpokenWake(), heyLifeOutside.isWaiting(for: wake) {
             life.takeUpSpokenWake(wake)
@@ -334,8 +344,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             appleHealth.start { [sync] in sync.client }
         }
         application.registerForRemoteNotifications()
-        // The Mac drives the Hey Life Live Activity by push: register tokens over OAuth so revocation invalidates them.
-        heyLifeOutside.sendToken = { [life] hex, askId in await life.setLiveActivityToken(hex, askId: askId) }
+        // The Mac drives the Live Activity by push: register tokens over OAuth so revocation invalidates them.
+        activity.sendToken = { [life] hex, askId in await life.setLiveActivityToken(hex, askId: askId) }
         // Back online, the pendant's run goes at once; Life's reads are made again when the app comes forward.
         Task { [path, sync] in await path.follow { sync.run() } }
         // Handlers must be registered before launch ends. `.main` delivers the task on the main actor.
@@ -359,8 +369,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     private lazy var heyLifeRun = makeHeyLifeRun()
 
     private func makeHeyLifeRun() -> HeyLifeRun {
-        let (capture, sync, library, thread) = (capture, sync, library, life.thread)
-        let (words, smartTurn) = (capture.heyLifeLiveWords, capture.smartTurn)
+        let (capture, sync, library, thread, api) = (capture, sync, library, life.thread, life.api)
+        let (words, voice) = (capture.heyLifeLiveWords, capture.heyLifeDetector.voice)
         return HeyLifeRun(
             HeyLifeRun.Needs(
                 now: { .now },
@@ -374,14 +384,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                         == true
                 },
                 listen: { [weak self] isOn in
-                    guard isOn else { return capture.heyLifeShadow.setOnLevel(nil) }
-                    capture.heyLifeShadow.setOnLevel { [weak self] level, at, start, frames, pcm in
+                    guard isOn else { return capture.heyLifeDetector.setOnLevel(nil) }
+                    capture.heyLifeDetector.setOnLevel { [weak self] level, at, start, frames, pcm in
                         Task { @MainActor in
                             self?.heyLifeRun.heardPage(level: level, at: at, start: start, frames: frames, pcm: pcm)
                         }
                     }
                 },
                 retained: { HeyLifeLiveWords.decode(words.retainedChunks(since: $0)) },
+                frames: { voice.hear($0, start: $1).frames },
                 followWords: { [weak self] ask, since, isContinuation, rehearOnce in
                     words.follow(
                         listening: ask, since: since, isContinuation: isContinuation, rehearOnce: rehearOnce,
@@ -391,18 +402,19 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                         words: { [weak self] preview in await self?.heyLifeRun.heardLiveWords(preview) },
                         onEmptyRehear: { ask, since in await thread.rehearFoundNoSpeech(ask: ask, since: since) })
                 },
-                keepSmartTurn: { await smartTurn.keep($0) },
-                forgetSmartTurn: { await smartTurn.forget() },
-                smartTurn: { await smartTurn.probability(from: $0, to: $1) },
-                verifiedWords: { await words.verifiedWords(ask: $0, within: $1, onSkip: $2, verify: $3) },
+                requestEnd: { lines in try? await api.readHeyLifeRequestEnd(lines: lines) },
+                verifiedWords: {
+                    await words.verifiedWords(ask: $0, through: $1, within: $2, onSkip: $3, verify: $4)
+                },
                 verdict: { await Self.voiceCheck(sync, $0, from: $1, to: $2, isContinuation: $3) },
                 heardLevel: { thread.heardLevel($0, at: $1) },
                 heardWords: {
                     thread.heardWords($0.words, start: $0.audioStart, end: $0.audioEnd, ask: $0.ask)
                 },
-                speechEnded: { wakeStart, end in
-                    thread.speechEnded(wakeStart: wakeStart, at: end)
-                    sync.speechEnded(source: CaptureStore.deviceID, wakeStart: wakeStart, at: end)
+                speechEnded: { wakeStart, end, request in
+                    thread.speechEnded(wakeStart: wakeStart, at: end, request: request)
+                    sync.speechEnded(
+                        source: CaptureStore.deviceID, wakeStart: wakeStart, at: end, isClosed: request != nil)
                 },
                 dismissHeld: { thread.dismissHeldHeyLife(ask: $0) },
                 send: { words, ask, speechEnd in
@@ -449,7 +461,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     ) async -> HeyLifeLiveWords.Heard {
         guard let client = sync.client else { return .held }
         do {
-            return .words(try await client.heyLifeWords(ogg, from: from, to: to, isContinuation: isContinuation))
+            let heard = try await client.heyLifeWords(ogg, from: from, to: to, isContinuation: isContinuation)
+            return .words(heard.text, timed: heard.words.map { .init(text: $0.text, start: $0.start, end: $0.end) })
         } catch ServerClient.ClientError.server(status: 503, "held"?, _) {
             return .held
         } catch ServerClient.ClientError.server(status: 503, _?, _) {
@@ -563,5 +576,17 @@ extension View {
         environment(app.capture).environment(\.library, app.library).environment(app.sync).environment(app.life)
             .environment(app.playback).environment(app.appleHealth).environment(app.onboarding)
             .environment(\.facePictures, (app.life.parties.pictures).images)
+            .stores(in: app.life)
+    }
+
+    /// What Life says, each kind in its own store, read from here and never through `LifeStore`
+    /// (`scripts/gates/ios-life-store.test.ts`): each is one instance, for as long as `life` is.
+    private func stores(in life: LifeStore) -> some View {
+        environment(life.cards).environment(life.messaging).environment(life.thread).environment(life.composers)
+            .environment(life.hostUpdates).environment(life.parties).environment(life.toasts)
+            .environment(life.designReadStore).environment(life.settingsStore).environment(life.instructionsStore)
+            .environment(life.integrationsStore).environment(life.agentsStore).environment(life.agentWorkStore)
+            .environment(life.peopleStore).environment(life.personStore).environment(life.mattersStore)
+            .environment(life.linksStore)
     }
 }

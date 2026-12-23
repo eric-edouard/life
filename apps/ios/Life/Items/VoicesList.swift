@@ -14,7 +14,6 @@ struct VoicesList: View {
     let heard: (RequestForOwner.Clip) -> String?
     let open: (String) -> Void
     let oneByOne: () -> Void
-    @Environment(LifeStore.self) private var life
     @Environment(ThreadRequests.self) private var cards
     @Environment(PlaybackStore.self) private var playback
     @Environment(\.dismiss) private var dismiss

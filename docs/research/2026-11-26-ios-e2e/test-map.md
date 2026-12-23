@@ -123,7 +123,7 @@ prototype's side panel (`docs/design/2026-11-23-chat-first/2026-11-25-app-v4.htm
 | PF1 | Open a profile | Tap a face | Profile opens over a blurred thread; sections; reach buttons | `read_people_and_organizations_now.json`, `read_person_pictures.json` | Built | P1 |
 | PF2 | Organization | Tap an organization's face | Its profile shape | `read_people_and_organizations_organization.json` | Built | P2 |
 | PF3 | One level deep | On a profile, tap an ask | Profile closes; his bubble in his words; Life's answer with the ask | **new** `ask_main_session_from_profile.jsonl` | Built | P1 |
-| PF4 | Read fails | Fake errors on the person read | "Life didn't open it."; Back works | **new** `read_people_and_organizations_failed.json` | Built | P2 |
+| PF4 | Read fails | Fake errors on the person read | "Life ran into a problem."; Back works | **new** `read_people_and_organizations_failed.json` | Built | P2 |
 | PF5 | Dismiss by drag | Drag down | Closes, face returns | as PF1 | Prototype (drag) | P2 |
 
 ## Settings block (and pairing)

@@ -24,6 +24,7 @@ import {
 } from "./agent-turns/recover-agent-turns";
 import { readMainBrief } from "./assignments/agent-packet";
 import { standUp } from "./assignments/role-agents";
+import { postLiveActivities } from "./main-session/live-activities";
 import { applyThreadDeletions } from "./main-session/main-questions";
 import { refreshMainSessionHealth } from "./main-session/main-session-health";
 import { receiveSpokenAndForwardedOwnerAsks } from "./main-session/spoken-and-told-ask-intake";
@@ -150,7 +151,7 @@ const failing = new Map<string, string>();
 const SLOW_PHASE_MS = SECOND;
 const BEAT_MS = 100;
 
-/** Times a phase from here: its length, and how late a timer came meanwhile (this process answered nobody for that long). */
+/** Times a phase from here: its length, and its longest freeze (`lateMs`: how late a timer came at worst, the process answering nobody meanwhile). */
 function timePhase() {
   const start = performance.now();
   let last = start;
@@ -173,7 +174,7 @@ function timePhase() {
  * step `agent-service.tick.<name>` (once per phase, error and day; `agent-service.step_recovered` once it runs again; the crash card
  * counts it), and the rest still run. A guard's failure ends them instead and rejects (the helper crashes, as it always
  * did): its later phases would undo what it guards. One over a second is a `perf.span` of the same step: its length, and
- * how much of it froze the process (`lateMs`), not only waited.
+ * its longest single freeze of the process (`lateMs`), never their sum.
  */
 export async function runPhases(
   phases: readonly TickPhase[],
@@ -236,7 +237,7 @@ const receiveAsks = (agentService: AgentService) => {
  *    standing role (`followRuntimeSettings`), and each move one step on (`advanceReassignmentsAndRuntimeSwitches`);
  * 2. the standing main session (`standUp`);
  * 3. his spoken and forwarded asks for the main session and workers;
- * 4. his deleted thread entries blanked, and, when the poll is due, the ask files swept;
+ * 4. his deleted thread entries blanked, his Live Activity told what changed, and, when the poll is due, the ask files swept;
  * 6. his Undo (`stopWithdrawn`, a guard: what he took back is never queued nor woken), his answers (`pollAnswers`)
  *    and hand-backs (`pollHandBacks`), the turns that never began (`endUnbegunTurns`), and what came for the running
  *    turns (`steerRunningTurns`);
@@ -282,6 +283,14 @@ export const TICK_PHASES: readonly TickPhase[] = [
     isPoll: true,
     name: "ask_files",
     run: (agentService) => sweepAskFiles(agentService.db),
+  },
+  // Not waited for: a slow push never holds the tick.
+  {
+    after: ["spoken_asks", "thread_deletions"],
+    name: "live_activities",
+    run: (agentService): void => {
+      void postLiveActivities(agentService.db);
+    },
   },
   // His Undo (or Undo + rapid re-answer) stops any unbegun turn on the superseded answer before new answers queue.
   {

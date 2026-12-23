@@ -1,4 +1,5 @@
 import LifeMessaging
+import LifeThreadState
 import LifeWire
 import LifeUI
 import SwiftUI
@@ -27,8 +28,10 @@ struct DraftCard: View {
     var answered: ((String) -> Void)?
 
     @Environment(LifeStore.self) private var life
-    @Environment(ThreadRequests.self) private var cards
+    @Environment(Toasts.self) private var toasts
+    @Environment(LifeThread.self) private var thread
     @Environment(MessagingStore.self) private var messaging
+    @Environment(ThreadRequests.self) private var cards
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.openURL) private var openURL
     /// iPhone Duo open landscape: the chat it goes into is the left pane's (`DuoDraftContext`); here only what goes.
@@ -352,7 +355,7 @@ struct DraftCard: View {
 
     /// His look in the network's own app, where a send that may have gone is checked.
     private var opensNetworkApp: (() -> Void)? {
-        if let open = card.open { return { ChatOpenLink.follow(open, toasts: life.toasts) } }
+        if let open = card.open { return { ChatOpenLink.follow(open, toasts: toasts) } }
         guard let url = card.recipient.openUrl else { return nil }
         return { openURL(url) }
     }

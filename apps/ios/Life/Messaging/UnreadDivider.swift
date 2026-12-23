@@ -1,6 +1,8 @@
 import LifeUI
 import SwiftUI
 
+/// Where his unread messages start on a chat page, captured when it opened (§10.4): "New messages" on a
+/// thin line (the owner's pick, 23 Dec 2026).
 struct UnreadDivider: View {
     var body: some View {
         HStack(spacing: Metrics.Spacing.m) {

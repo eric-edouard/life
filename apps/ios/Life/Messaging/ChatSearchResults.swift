@@ -1,3 +1,4 @@
+import LifeReadState
 import LifeMessaging
 import LifeWire
 import LifeUI
@@ -12,6 +13,7 @@ struct ChatSearchResults: View {
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(LifeStore.self) private var life
     @Environment(PartyBook.self) private var parties
+    @Environment(MessagingStore.self) private var messaging
 
     var body: some View {
         List {
@@ -80,6 +82,10 @@ struct ChatSearchResults: View {
             }
         } else if case .failed(let why) = search.read.phase {
             PageLoadNotice.failed(why) { Task { await search.again() } }
+        } else if !search.chats.isEmpty, search.read.isAwaitingFirstValue {
+            // The chats found so far are not all of it: the messages still come.
+            Spinner(size: .small).fadesIn(after: PageLoading.wait)
+                .frame(maxWidth: .infinity).padding(.vertical, Metrics.Spacing.l)
         }
     }
 

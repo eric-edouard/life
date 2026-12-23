@@ -16,6 +16,8 @@ import Observation
     public var draw: (@MainActor (ComputerScreen.Heard) -> Bool)?
     public private(set) var phase = Phase.connecting
     public private(set) var screen: ComputerScreen.Screen?
+    /// Windows takes his taps and words for what is in front only at the computer.
+    public private(set) var isOutOfReach = false
 
     /// Acknowledgements travel alone at most this often.
     private static let ackEvery = Duration.milliseconds(120)
@@ -142,13 +144,14 @@ import Observation
         case .screen(let shown):
             // What his hands did on the display before is dropped, but never a button let go: the computer may hold it.
             waiting.removeAll { $0.kind != .button || $0.isDown == true }
-            (screen, phase) = (shown, .live)
+            (screen, phase, isOutOfReach) = (shown, .live, false)
             _ = draw?(heard)
         case .format: _ = draw?(heard)
         case .picture(let picture):
             if draw?(heard) == false { asked.refresh = true }
             drawn = picture.seq
             acknowledgeSoon()
+        case .outOfReach(let isOut): isOutOfReach = isOut
         case .ended(.expired) where drawn != nil:
             // Only his token ran out: the next call brings a fresh one.
             open()

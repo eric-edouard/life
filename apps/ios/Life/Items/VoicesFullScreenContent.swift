@@ -30,6 +30,7 @@ struct VoicesFullScreenContent: View {
     /// The answer he tapped last: its pill spins while Life takes it.
     @State private var tapped: String?
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<PeopleList>.self) private var people
     @Environment(ThreadRequests.self) private var cards
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(Toasts.self) private var toasts: Toasts?
@@ -375,7 +376,7 @@ struct VoicesFullScreenContent: View {
 
     private func submitTypedVoiceName(for target: PairedLife?) async -> Bool {
         guard let active = current, cards.naming == active.ref,
-            let (ownerRequest, request, who) = cards.typedName(among: life.people.value),
+            let (ownerRequest, request, who) = cards.typedName(among: people.value),
             ownerRequest.ref == active.ref
         else { return false }
         await answerVoiceNaming(ownerRequest, request: request, who: who, for: target)
@@ -470,7 +471,7 @@ struct VoicesFullScreenContent: View {
 
     /// The people to pick from; the Ask Life field below is where he types or says the name.
     private func naming(_ requestForOwner: RequestForOwner) -> some View {
-        let (suggested, others, newName) = cards.namingPeople(for: requestForOwner, among: life.people.value)
+        let (suggested, others, newName) = cards.namingPeople(for: requestForOwner, among: people.value)
         return VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             pill(GlanceCopy.back, .quiet, size: .row, id: "back") { cards.naming = nil }
             PersonPickList(

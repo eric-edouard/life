@@ -42,6 +42,7 @@ struct MessageRow: View {
     /// Just jumped to via a reply quote or search hit: highlight clipped strictly to the bubble's shape.
     internal var isHighlighted: Bool = false
     @Environment(LifeStore.self) private var life
+    @Environment(Toasts.self) private var toasts
     @Environment(MessagingStore.self) private var messaging
     @Environment(ComposerStore<AskAttachment>.self) private var composers
     @Environment(OutsideThreadDoor.self) private var door
@@ -391,7 +392,7 @@ struct MessageRow: View {
         if let open,
             open.isShown(isInstalled: { isAppInstalled($0, isEveryAppInstalled: isEveryAppInstalled) })
         {
-            acts.append(.init(title: open.label, mark: .open) { ChatOpenLink.follow(open, toasts: life.toasts) })
+            acts.append(.init(title: open.label, mark: .open) { ChatOpenLink.follow(open, toasts: toasts) })
         }
         let day = chatDayOf(message.at, now: life.now(), calendar: .autoupdatingCurrent)
         return FocusedMessage(
@@ -481,7 +482,7 @@ struct MessageRow: View {
 
     /// His reaction `key`: a typed card in its own chat, at half strength until it went; Life's refusal under it.
     private func react(_ key: String) {
-        page.react(key, on: message.id, animate: { Motion.animate(Motion.react, $0) }) { [life, message, page] in
+        page.react(key, on: message.id, animate: { Motion.animate(Motion.react, $0) }) { [messaging, message, page] in
             await messaging.react(key, on: message, in: page.target).whyNotSent.map { "Reaction not sent: \($0)" }
         }
     }
@@ -489,7 +490,7 @@ struct MessageRow: View {
     /// His reaction taken back (`act_in_chat` unreact).
     private func unreact() {
         guard let key = mine else { return }
-        page.unreact(on: message.id, animate: { Motion.animate(Motion.react, $0) }) { [life, message] in
+        page.unreact(on: message.id, animate: { Motion.animate(Motion.react, $0) }) { [messaging, message] in
             Self.why(await messaging.act(.unreact(key, on: message))).map { "Reaction not removed: \($0)" }
         }
     }
@@ -512,7 +513,7 @@ struct MessageRow: View {
                     isDestructive: true
                 ) {
                     // Gone: it stays "You unsent this message"; refused, it comes back with Life's reason.
-                    page.unsend(message.id, animate: { Motion.animate(Motion.standard, $0) }) { [life, message] in
+                    page.unsend(message.id, animate: { Motion.animate(Motion.standard, $0) }) { [messaging, message] in
                         Self.why(await messaging.act(.unsend(message))).map { "Not unsent: \($0)" }
                     }
                 }))

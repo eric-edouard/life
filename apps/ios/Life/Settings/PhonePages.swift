@@ -1,4 +1,5 @@
 import LifeNavigation
+import LifeThreadState
 import LifeWire
 import LifeUI
 import SwiftUI
@@ -73,7 +74,6 @@ private struct PermissionsPage: View {
     @Environment(CaptureStore.self) private var capture
     @Environment(AppleHealthReader.self) private var appleHealth
     @Environment(SyncStore.self) private var sync
-    @Environment(LifeStore.self) private var life
     @Environment(LifeThread.self) private var thread
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(\.openURL) private var openURL

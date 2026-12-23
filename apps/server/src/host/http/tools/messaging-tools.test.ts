@@ -366,13 +366,17 @@ test("merged-member-open: each network of a merged page opens its own chat", asy
       chatOpenOf: ({ chat }) => `${s.name}:open?${chat}`,
     }))
   );
-  const page = (await toolAnswerOf("read_messaging_chat_page", {
+  const page = await toolAnswerOf("read_messaging_chat_page", {
     person: "person:ben",
-  })) as { chat: { merged: { open: unknown }[] } };
-  expect(page.chat.merged.map((m) => m.open)).toEqual([
-    { label: "Open in Telegram", url: `telegram:open?${BEN_TG}` },
-    { label: "Open in WhatsApp", url: `whatsapp:open?${BEN}` },
-  ]);
+  });
+  expect(page).toMatchObject({
+    chat: {
+      merged: [
+        { open: { label: "Open in Telegram", url: `telegram:open?${BEN_TG}` } },
+        { open: { label: "Open in WhatsApp", url: `whatsapp:open?${BEN}` } },
+      ],
+    },
+  });
 });
 
 test("the chat page's wire: a person's chats merged, and a page around one message with both cursors", async () => {

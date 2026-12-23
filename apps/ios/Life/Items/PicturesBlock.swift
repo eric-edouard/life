@@ -1,3 +1,4 @@
+import LifeReadState
 import LifeThreadState
 import LifeWire
 import LifeUI
@@ -5,7 +6,6 @@ import SwiftUI
 
 struct PicturesBlock: View {
     let refs: [String]
-    @Environment(LifeStore.self) private var life
     @Environment(PartyBook.self) private var parties
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var zoomScope = UUID()

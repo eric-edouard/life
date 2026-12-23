@@ -1,6 +1,6 @@
 import type { Db } from "@voice/db";
 import { events, transcriptionJobs, turns } from "@voice/db/schema";
-import { and, desc, eq, gte, inArray, lte } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 
 /** The newest phone detector telemetry (health, candidates, loaded model), capped to keep scans bounded. */
 export function wakeShadowEvents(db: Db, limit: number) {
@@ -44,6 +44,8 @@ export function settledCompletedJobs(
       and(
         eq(transcriptionJobs.state, "completed"),
         lte(transcriptionJobs.completedAt, settledBefore),
+        // The phone's detector heard the Pendant, never a computer's call.
+        sql`coalesce(${transcriptionJobs.sourceId}, '') not like 'computer:%'`,
         gte(transcriptionJobs.captureEnd, from),
         lte(transcriptionJobs.captureStart, to)
       )

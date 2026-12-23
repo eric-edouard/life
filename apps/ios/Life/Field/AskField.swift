@@ -1,3 +1,4 @@
+import LifeReadState
 import LifeThreadState
 import LifeWire
 import LifeUI
@@ -19,25 +20,27 @@ struct FillAsk {
 
 extension ComposerOwner {
     /// Life's field's owner, from the active Life or Inbox tab's pages only (never Messaging's).
-    @MainActor static func current(door: OutsideThreadDoor, life: LifeStore) -> Self {
+    @MainActor static func current(
+        door: OutsideThreadDoor, cards: ThreadRequests, matters: ReadStore<Matter>, people: ReadStore<PersonNow>
+    ) -> Self {
         guard let top = door.topField else { return .thread }
         switch top {
         case .ask(let presentation):
             let resolvedRef: String? =
                 switch presentation.kind {
                 case .ref(let id, _, _), .evidence(let id, _, _): id
-                default: life.cards.openedAsk(for: presentation.id)
+                default: cards.openedAsk(for: presentation.id)
                 }
-            if let naming = life.cards.naming, resolvedRef == naming { return .naming(naming) }
-            if case .voices = presentation.kind, life.cards.openedAsk(for: presentation.id) == nil {
+            if let naming = cards.naming, resolvedRef == naming { return .naming(naming) }
+            if case .voices = presentation.kind, cards.openedAsk(for: presentation.id) == nil {
                 return .voices(presentation.id)
             }
-            if life.cards.isOpenedAskSettled(id: presentation.id) { return .settled(presentation.id) }
-            return .ask(presentation.id, ref: life.cards.openedAsk(for: presentation.id))
+            if cards.isOpenedAskSettled(id: presentation.id) { return .settled(presentation.id) }
+            return .ask(presentation.id, ref: cards.openedAsk(for: presentation.id))
         case .matter(let presentation):
-            return .matter(presentation.id, resolved: life.matters[presentation.matterId]?.value != nil)
+            return .matter(presentation.id, resolved: matters[presentation.matterId].value != nil)
         case .profile(let presentation):
-            return .profile(presentation.id, resolved: life.person[presentation.ref]?.value != nil)
+            return .profile(presentation.id, resolved: people[presentation.ref].value != nil)
         default: return .thread
         }
     }
@@ -66,8 +69,8 @@ extension ComposerOwner {
 /// draft. While Life answers it stays open: empty, it keeps the microphone beside Stop; with words, Send, which
 /// steers the answer under way (Life takes words sent mid-answer into that turn; the phone never holds them back).
 struct AskField: View {
-    /// What this field speaks to, from its placement: Life's field passes `ComposerOwner.current(door:life:)`, a chat
-    /// page's field its fixed `.chat`, so no owner is computed across tabs.
+    /// What this field speaks to, from its placement: Life's field passes `ComposerOwner.current`, a chat page's
+    /// field its fixed `.chat`, so no owner is computed across tabs.
     let owner: ComposerOwner
     @Binding var text: String
     /// Photos and files going with his next ask, shown in the tray over the words; a chat page's field binds its
@@ -112,6 +115,10 @@ struct AskField: View {
     @Environment(LifeStore.self) private var life
     @Environment(ThreadRequests.self) private var cards
     @Environment(LifeThread.self) private var thread
+    @Environment(Toasts.self) private var toasts
+    @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(ReadStore<Matter>.self) private var matters
+    @Environment(ReadStore<PersonNow>.self) private var people
     @Environment(\.isTopLayer) private var isTopLayer
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -261,7 +268,7 @@ struct AskField: View {
                     }
                 }
             }
-            if life.settings.value?.isComposerScreenCaptureOn == true {
+            if settings.value?.isComposerScreenCaptureOn == true {
                 currentScreenButton
             }
             Button {
@@ -346,7 +353,11 @@ struct AskField: View {
         _ picked: [AskAttachment], pairing: Int, owner startOwner: ComposerOwner, target: PairedLife?
     ) -> Bool {
         let currentOwner: ComposerOwner =
-            if case .chat = startOwner { startOwner } else { ComposerOwner.current(door: door, life: life) }
+            if case .chat = startOwner {
+                startOwner
+            } else {
+                ComposerOwner.current(door: door, cards: cards, matters: matters, people: people)
+            }
         guard pairing == cards.pairing, startOwner == currentOwner || startOwner.resolvedInto(currentOwner) else {
             return false
         }
@@ -385,6 +396,6 @@ struct AskField: View {
     }
 
     private func say(_ title: String) {
-        life.toasts.post(Toast(mark: .clip, title: title), about: .notice("share"), stay: .seconds(5))
+        toasts.post(Toast(mark: .clip, title: title), about: .notice("share"), stay: .seconds(5))
     }
 }

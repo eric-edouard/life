@@ -1,4 +1,5 @@
 import LifeMessaging
+import LifeReadState
 import LifeWire
 import LifeUI
 import SwiftUI
@@ -12,6 +13,7 @@ struct ChatInfoSheet: View {
     let target: ChatPageTarget
     @Environment(LifeStore.self) private var life
     @Environment(MessagingStore.self) private var messaging
+    @Environment(PartyBook.self) private var parties
     @Environment(\.dismiss) private var dismiss
     /// The row of his newest chat mark tap here, so a refusal shows under it.
     @State private var tapped: ChatInfoContent.Failure.Row?

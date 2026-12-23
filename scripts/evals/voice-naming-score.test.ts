@@ -209,7 +209,7 @@ test("sure is also given without the person most often right, and his own voices
   expect(s.beyondMost).toEqual({
     n: 3,
     parts: 3,
-    people: 3,
+    people: 2,
     per100: 66.7,
     wrong: 2,
   });

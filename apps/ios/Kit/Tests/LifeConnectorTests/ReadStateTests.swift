@@ -317,10 +317,14 @@ private let later = then.addingTimeInterval(5)
 
 @Test func aReadThatFailsOnATechnicalErrorSaysSoInPlainWords() {
     var state = ReadState<[Int]>()
-    for error in [MCPError.failed("HTTP 502"), .streamDropped] {
+    for (error, why) in [
+        (MCPError.failed("HTTP 502"), "Life ran into a problem."),
+        (.streamDropped, "The connection dropped before Life answered."),
+        (.unreadable, "Update the app or try again"),
+    ] {
         state.apply(.failed(error))
-        #expect(state.phase == .failed("Life didn’t open it."))
-        #expect(ReadOutcome.of(error) == .failed("Life didn’t open it."))
+        #expect(state.phase == .failed(why))
+        #expect(ReadOutcome.of(error) == .failed(why))
     }
     state.apply(.failed(.refused("Life has no such matter.")))
     #expect(state.phase == .failed("Life has no such matter."))

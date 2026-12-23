@@ -1,9 +1,10 @@
 # The push relay's wire
 
 What `relay.ts` answers on `life-push.fly.dev`. It holds the app's APNs key, so no install's own server does; it only
-forwards a push that is ids only, but for one kind: `heyLife.activity`, the Hey Life Live Activity's state, which
-carries the ask's words, its step, the answer's first line or the reason it ended (the owner's ruling of 21 Dec 2026:
-"privacy not an issue, it's literally their phone and they decided to talk to it"). Nothing is kept: the hourly
+forwards a push that is ids only, but for one kind: `liveActivity`, the Live Activity's state, which carries what the
+owner asked, by voice or typed in the app, Life's step, the answer's first line or the reason it ended, and his agents'
+steps, titles and providers (the owner's rulings of 21 Dec 2026, "privacy not an issue, it's literally their phone and
+they decided to talk to it", and of 22 Dec 2026 for typed asks and agents). Nothing is kept: the hourly
 counters are in memory, and a log line holds the push kind and the token's first 8 characters, never the token whole,
 never an id and never a word.
 
@@ -22,25 +23,29 @@ The body is JSON, at most 4096 bytes, with exactly two keys:
 16 hex characters; never a word, a ref, a name or a count. `apns-request.ts` writes each kind's alert; the phone reads
 the card itself from its connector.
 
-`heyLife.activity` is the exception: `{event, kind, state, staleAt?}`, where `state` is the phone's `HeyLifeState` as
-its JSON coding writes it (`RelayPush` in `push.ts`: the ids-only `Push` Life sends never carries one), each words
-field at most 300 characters. `token` is then the Live Activity's push token, or the app's push-to-start token for
+`liveActivity` is the exception: `{event, kind, priority, state, staleAt?, stays?}`, where `state` is the phone's
+`LifeActivityState` as its JSON coding writes it (`RelayPush` in `push.ts`: the ids-only `Push` Life sends never carries
+one), each words field at most 300 characters, an agent's at most 80, and `stays` how many seconds an end stays up. `token` is then the Live Activity's push token, or the app's push-to-start token for
 `event: "start"`; the relay sends it to Apple with `apns-push-type: liveactivity`,
-priority 10, on the topic `<APNS_TOPIC>.push-type.liveactivity`:
+the push's own `priority` (10 for news, 5 for agents alone or a sign of life), on the topic `<APNS_TOPIC>.push-type.liveactivity`:
 
 ```json
 {
   "token": "0123456789abcdef0123456789abcdef",
   "push": {
     "event": "update",
-    "kind": "heyLife.activity",
+    "kind": "liveActivity",
+    "priority": 10,
     "staleAt": 1798000000,
     "state": {
-      "asked": "What is on tomorrow",
+      "agentCount": 1,
+      "agents": [{ "doing": "Comparing three quotes", "done": 3, "isSilent": false, "provider": "claudeAgent", "title": "Bike repair", "total": 5 }],
+      "agentsLead": false,
+      "at": 819000012,
       "id": "0b8f6a52-5d0e-4c1a-9e1f-1c3a2b4d5e6f",
-      "joinsUntil": 819000030,
-      "phase": { "answering": { "entry": 4127 } },
-      "wakes": [{ "end": 819000010, "start": 819000000 }]
+      "lead": {
+        "asked": { "state": { "asked": "What is on tomorrow", "phase": { "answering": { "entry": 4127 } } } }
+      }
     }
   }
 }

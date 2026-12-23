@@ -1,4 +1,5 @@
 import Incidents
+import LifeReadState
 import LifeUI
 import LifeWire
 import PendantProtocol
@@ -9,12 +10,12 @@ import SwiftUI
 /// Reduce Motion. The paired pendant's brightness leads it. Kit's `PendantLight` holds every word.
 struct LightGuide: View {
     @Environment(CaptureStore.self) private var capture
-    @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(\.dismiss) private var dismiss
 
     /// `phone.pendantLight`, while one pendant is paired.
     private var brightness: Setting? {
-        guard capture.hasKnownPendant, let view = life.settings.value,
+        guard capture.hasKnownPendant, let view = settings.value,
             let setting = view.setting("phone.pendantLight"),
             isVisibleSetting(setting, view: view)
         else { return nil }

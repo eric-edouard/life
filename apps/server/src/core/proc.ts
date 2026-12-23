@@ -197,6 +197,22 @@ export function sleepAbortable(
 /** A program killed at its timeout: what it was doing may still have happened (a write it had sent on). */
 export class TimedOut extends Error {}
 
+const FAILURE_TAIL = 800;
+const FAILURE_LINES = 5;
+const FAILURE_LINE_LENGTH = 300;
+
+/** The end of what a failed program said, after its first error lines: a compiler's error sits above a long command line. */
+const failureTextOf = (said: string): string =>
+  [
+    ...said
+      .slice(0, -FAILURE_TAIL)
+      .split("\n")
+      .filter((line) => /\berror: /u.test(line))
+      .slice(0, FAILURE_LINES)
+      .map((line) => line.slice(0, FAILURE_LINE_LENGTH)),
+    said.slice(-FAILURE_TAIL),
+  ].join("\n");
+
 /** `exec` for a step that must work: its output, or an error with what it said, named by its first two words (`TimedOut` at its timeout, `AbortError` when cancelled). */
 export async function execOk(
   cmd: string[],
@@ -208,7 +224,7 @@ export async function execOk(
   }
   if (r.code !== 0) {
     throw new (r.timedOut ? TimedOut : Error)(
-      `${cmd.slice(0, 2).join(" ")}: ${(r.stderr || r.stdout).trim().slice(-800)}`
+      `${cmd.slice(0, 2).join(" ")}: ${failureTextOf(Bun.stripANSI(r.stderr || r.stdout).trim())}`
     );
   }
   return r.stdout;

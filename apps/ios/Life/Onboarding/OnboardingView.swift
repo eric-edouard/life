@@ -1,4 +1,6 @@
 import CaptureTypes
+import LifeReadState
+import LifeThreadState
 import LifeWire
 import Capture
 import Foundation
@@ -25,8 +27,8 @@ struct OnboardingView: View {
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(CaptureStore.self) private var capture
     @Environment(LifeStore.self) private var life
-    @Environment(LifeThread.self) private var thread
     @Environment(ReadStore<IntegrationList>.self) private var integrations
+    @Environment(LifeThread.self) private var thread
     @Environment(\.scenePhase) private var scenePhase
 
     private var showsExpanded: Bool { !isCompactByDefault || isExpanded }

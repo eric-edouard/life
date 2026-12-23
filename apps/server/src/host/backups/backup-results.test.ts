@@ -19,7 +19,7 @@ import * as logs from "../../core/log";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { HOME } from "../../core/platform";
 import { RESTIC_INCOMPLETE_ERROR } from "../../core/restic";
-import { SECRETS } from "../../core/secret";
+import { SECRETS, writeSecret } from "../../core/secret";
 import { setSettings, settings } from "../../core/settings";
 import { OwnerChange } from "../../records/owner-change";
 import { expectWire } from "../../test-data/connector/wire-fixture";
@@ -32,10 +32,13 @@ import {
   backupLine,
   backupSettingsOf,
   cloudFoldersOf,
+  isBackupKeyUnsaved,
   isBackupReady,
   isLocalRepository,
   passwordOf,
   readBackup,
+  readUnsavedKey,
+  saidKeySaved,
   startBackup,
 } from "./backup";
 
@@ -217,9 +220,29 @@ test("backup start: one repository and key, no overwrite of existing backup", ()
       join(folder, "Life backup", "restic")
     );
     expect(() => startBackup(folder)).toThrow("already");
+    // Shown again until he says he saved it, then never: not even its being there is said.
+    expect(isBackupKeyUnsaved()).toBe(true);
+    expect(readUnsavedKey()).toBe(key);
+    saidKeySaved();
+    expect(isBackupKeyUnsaved()).toBe(false);
+    expect(() => readUnsavedKey()).toThrow("no key is waiting");
   } finally {
+    saidKeySaved();
     setSettings({ backup: before ?? null });
     rmSync(folder, { force: true, recursive: true });
+  }
+});
+
+test("a backup set before Life kept track, or by a restore, never asks him to save its key", (): void => {
+  const before = settings().backup;
+  writeSecret("backupKey", "made-up-restic-key");
+  setSettings({ backup: { repository: join(HOME, "made-up-backup") } });
+  try {
+    expect(isBackupKeyUnsaved()).toBe(false);
+    expect(() => readUnsavedKey()).toThrow("no key is waiting");
+  } finally {
+    rmSync(SECRETS.backupKey, { force: true });
+    setSettings({ backup: before ?? null });
   }
 });
 

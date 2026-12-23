@@ -540,21 +540,22 @@ describe("check-scope 8", () => {
 });
 
 describe("check-scope 10", () => {
-  test("the Kit enum tests' server-source reads are covered by Bun without selecting Swift", (): void => {
+  test("Kit reads the server's enums from their fixture, so only the fixture selects Swift", (): void => {
     const reads = readSwiftTestReads();
-    const { targets, isSwiftRead } = swiftTargetsOf();
-    for (const file of [
-      "core/request-for-owner-group.ts",
-      "core/agent-role.ts",
-      "core/agent-lifecycle.ts",
-      "memory/identity/party.ts",
-      "records/project.ts",
-      "records/closeness-line.ts",
-    ]) {
-      expect(reads).toContain(file);
-      expect(isSwiftRead(`apps/server/src/${file}`)).toBe(false);
-      expect(targets["swift test"](`apps/server/src/${file}`)).toBe(false);
-    }
+    const { targets } = swiftTargetsOf();
+    expect(reads).toContain("life/server_enums.json");
+    // Life.app's test pins two file names; nothing of Kit's names a server source.
+    expect(reads.filter((file) => file.endsWith(".ts"))).toStrictEqual([
+      "http/oauth.ts",
+      "setup/init.ts",
+    ]);
+    expect(targets["swift test"]("fixtures/wire/life/server_enums.json")).toBe(
+      true
+    );
+    expect(targets["swift test"]("apps/server/src/core/agent-role.ts")).toBe(
+      false
+    );
+    expect(WIRE_STATIC_TESTS).toContain("./scripts/gates/swift-enums.test.ts");
   });
 });
 

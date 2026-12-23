@@ -1,0 +1,1 @@
+ALTER TABLE `hey_life_ask` ADD `closed_at` integer;
