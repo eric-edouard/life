@@ -71,7 +71,10 @@ struct BackupSheet: View {
             if finishing.isShown {
                 FinishAtComputer(step: .backup, opensAtOnce: finishing.asks) { finishing = (false, false) }
             } else {
-                BackupHead(state: state) { computer(state) }
+                BackupHead(state: state) {
+                    computer(state)
+                    RemindAgain(ids: ["backup"])
+                }
             }
         }
         .onChange(of: state, initial: true) { _, now in

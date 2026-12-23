@@ -300,6 +300,14 @@ public enum Metrics {
         /// The "!" of what needs him: on its card, and on the thing it is about.
         public static let alertMark: CGFloat = 34
         public static let alertBadge: CGFloat = 24
+        /// "Finish your setup"'s ring on its card, what waits behind the first one, and the list it opens.
+        public static let setupRing: CGFloat = 76
+        public static let waiting: CGFloat = 56
+        public static let waitingTile: CGFloat = 34
+        public static let waitingOverlap: CGFloat = 9
+        public static let waitingCut: CGFloat = 3
+        public static let waitingRow: CGFloat = 72
+        public static let waitingIcon: CGFloat = 40
         /// "Finish at your computer": its laptop, the Life window drawn on it before it is scaled to the laptop's own
         /// size, a step's mark and its column; and Unlock's phone, key and computer.
         public static let finishLaptop: CGFloat = 276

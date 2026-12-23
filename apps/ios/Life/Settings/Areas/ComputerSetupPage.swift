@@ -1,3 +1,4 @@
+import LifeNavigation
 import LifeReadState
 import LifeTransport
 import LifeUI
@@ -22,6 +23,7 @@ struct ComputerSetupPage: View {
             title: "Computer setup", question: "These steps finish at the computer", ask: .computer
         ) {
             if let view = settings.value {
+                RemindAgain(ids: [SettingsReminders.setup, "access"] + view.macSteps.map { "step:\($0.id)" })
                 ComputerSteps(
                     steps: view.macSteps, isWindows: hostUpdates.status?.platform == .windows
                 ) { ComputerStepRow(step: $0) }

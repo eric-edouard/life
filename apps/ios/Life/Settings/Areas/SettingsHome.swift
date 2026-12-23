@@ -5,8 +5,8 @@ import LifeUI
 import LifeWire
 import SwiftUI
 
-/// Settings' first screen: how Life is, its three things, and the four areas in pictures. What needs him leads, as a
-/// card in place of the title, and marks the thing it is about.
+/// Settings' first screen: how Life is, its three things, and the four areas in pictures. What needs him leads, one card
+/// in place of the title with the rest on a line under it, and marks the thing it is about.
 struct SettingsHome: View {
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settingsRead
@@ -17,19 +17,33 @@ struct SettingsHome: View {
     @State private var scope = UUID()
     @State private var accounts: [AccountShare]?
     @State private var hasReadAccounts = false
+    @AppStorage(SettingsReminders.key) private var reminders = SettingsReminders()
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.isTopLayer) private var isTopLayer
+    /// What he left to fix, and what was still so when he came back.
+    @State private var tried: String?
+    @State private var still: String?
 
     var body: some View {
         let view = settingsRead.value
-        let alerts = alerts(view)
+        let needs = SettingsNeeds.now(life: life, capture: capture, reminders: reminders)
         SettingsPageScaffold(
-            title: alerts.isEmpty ? calm(view) : "", titleFont: .settingsState, bar: GlanceCopy.settings, ask: .home
+            title: needs.isEmpty ? calm(view, needs) : "", titleFont: .settingsState, question: away(needs),
+            bar: GlanceCopy.settings, ask: .home
         ) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                // One at a time: the next shows once this one is settled.
-                if let alert = alerts.first {
-                    SettingsAlertCard(alert: alert).id(alert).transition(.opacity)
+                // One at a time: the next shows once this one is settled or put away.
+                if let alert = needs.alerts.first {
+                    VStack(spacing: Metrics.Spacing.xs) {
+                        SettingsAlertCard(alert: alert, isStill: still == alert.id) { (tried, still) = (alert.id, nil) }
+                            .id(alert.id)
+                        SettingsRestRow(alerts: Array(needs.alerts.dropFirst()), setup: needs.setup)
+                    }
+                    .transition(.opacity)
+                } else if let setup = needs.setup {
+                    SettingsSetupCard(setup: setup).transition(.opacity)
                 }
-                things(view, marked: Set(alerts.compactMap(\.thing)))
+                things(view, marked: needs.marked)
                 let isReading = settingsRead[""].isAwaitingFirstValue
                 TileGrid {
                     tile(
@@ -52,7 +66,8 @@ struct SettingsHome: View {
                 }
             }
         }
-        .motion(Motion.standard, value: alerts)
+        .motion(Motion.standard, value: needs)
+        .onChange(of: isInFront) { _, isBack in if isBack { Task { await lookAgain() } } }
         .notesOpening(.settings)
         .task {
             async let settings: Void = life.refreshSettings()
@@ -68,20 +83,33 @@ struct SettingsHome: View {
         }
     }
 
-    private func alerts(_ view: SettingsView?) -> [SettingsAlert] {
-        let pendant = PendantReading(
-            status: capture.status, context: capture.context, recordingSince: nil,
-            lowBatteryPercent: nil, now: .now)
-        return SettingsAlert.inOrder(
-            isOutOfReach: life.isOutOfReach, isOffline: life.isOffline, view: view,
-            integrations: integrationsRead.value, isPendantFull: pendant.state == .full)
+    /// Nothing covers this screen, and the app is open: no page over it, no sheet but the one Settings may be itself.
+    private var isInFront: Bool {
+        scenePhase == .active && isTopLayer && door.settingsPath.isEmpty
+            && door.modals.allSatisfy { $0.what.modalNavigation == .settings }
     }
 
-    /// "All good" only once everything an alert is read from has been.
-    private func calm(_ view: SettingsView?) -> String {
+    /// Back from a fix, or from the computer: what is solved leaves by itself, and what he tried and isn't says so.
+    private func lookAgain() async {
+        async let settings = life.rereadSettings()
+        async let integrations: Void = life.refreshIntegrations()
+        let (hasRead, _) = await (settings, integrations)
+        let first = SettingsNeeds.now(life: life, capture: capture, reminders: reminders).alerts.first?.id
+        if hasRead, let tried, first == tried { still = tried }
+        tried = nil
+    }
+
+    /// "All good" only once everything an alert is read from has been, and nothing he put away is still so.
+    private func calm(_ view: SettingsView?, _ needs: SettingsNeeds) -> String {
+        if !needs.away.isEmpty { return "Quiet for now" }
         if view != nil, integrationsRead.value != nil { return "All good" }
         return settingsRead[""].isAwaitingFirstValue || integrationsRead[""].isAwaitingFirstValue
             ? "One moment" : "Unknown right now"
+    }
+
+    private func away(_ needs: SettingsNeeds) -> String? {
+        guard needs.isEmpty, !needs.away.isEmpty else { return nil }
+        return "No reminder now: \(needs.away.formatted(.list(type: .and, width: .narrow)))"
     }
 
     private func things(_ view: SettingsView?, marked: Set<SettingsArea>) -> some View {
@@ -180,17 +208,39 @@ struct SettingsHome: View {
     }
 }
 
-/// The areas' tiles, as many beside each other as the page has room for. Its own view: the page says so to what it holds.
+extension SettingsNeeds {
+    /// What needs him from everything the phone holds now.
+    @MainActor static func now(life: LifeStore, capture: CaptureStore, reminders: SettingsReminders) -> SettingsNeeds {
+        let (view, integrations) = (life.settings.value, life.integrations.value)
+        let alerts = SettingsAlert.inOrder(
+            isOutOfReach: life.isOutOfReach, isOffline: life.isOffline, view: view, integrations: integrations,
+            isPendantFull: capture.isPendantFull, now: .now)
+        // Out of reach, its steps can't be finished nor known.
+        let setup =
+            life.isOutOfReach ? nil : SetupProgress.now(in: view, integrations: integrations, alerts: alerts)
+        return SettingsNeeds(all: alerts, setup: setup, reminders: reminders, now: .now)
+    }
+}
+
+extension CaptureStore {
+    /// Known only of a pendant connected now.
+    var isPendantFull: Bool {
+        PendantReading(
+            status: status, context: context, recordingSince: nil, lowBatteryPercent: nil, now: .now
+        ).state == .full
+    }
+}
+
+/// The areas' tiles, two beside each other on every screen.
 private struct TileGrid<Tiles: View>: View {
     @ViewBuilder let tiles: Tiles
-    @Environment(\.settingsTileColumns) private var columns
     @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
         LazyVGrid(
             columns: Array(
                 repeating: GridItem(.flexible(), spacing: Metrics.Spacing.row),
-                count: size.isAccessibilitySize ? 1 : columns),
+                count: size.isAccessibilitySize ? 1 : 2),
             spacing: Metrics.Spacing.row
         ) { tiles }
     }

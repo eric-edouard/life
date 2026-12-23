@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 import { readAgentChoices } from "../../agent-service-reads/agent-choices";
@@ -16,6 +17,7 @@ import { isBackupOn, settings } from "../../core/settings";
 import type { AccessStatuses } from "../../memory/asks/access";
 import { readAccessStatuses } from "../../memory/asks/access";
 import { readOwnerEntry } from "../../memory/identity/read-truth";
+import { OBSERVATIONS } from "../../memory/store/memory-paths";
 import { SOURCES } from "../../memory/units/sources";
 import { matrixService } from "../../sources/matrix/matrix-service";
 import { NETWORKS } from "../../sources/shared/networks";
@@ -143,7 +145,8 @@ export async function readMacStepStatuses(
       needsSignIn?: boolean;
     }[]
   > = integrationsNow,
-  isAdded = matrixService.isBridgeAdded
+  isAdded = matrixService.isBridgeAdded,
+  hasLearned = () => existsSync(OBSERVATIONS)
 ) {
   // Each read only when a step asks for it: the integrations are the slow one.
   const needs = (is: (s: MacStep) => boolean) => steps.some(is);
@@ -179,7 +182,11 @@ export async function readMacStepStatuses(
       return access?.statuses[s.permission] === "done" ? "done" : "needed";
     }
     switch (s.id) {
-      case "ai":
+      case "ai": {
+        // Life already learned something with it: it stopped, rather than was never set up.
+        const status = stateOf(s.id);
+        return status === "needed" && hasLearned() ? "broken" : status;
+      }
       case "google": {
         return stateOf(s.id);
       }

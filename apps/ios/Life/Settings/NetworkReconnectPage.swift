@@ -31,6 +31,7 @@ internal struct NetworkReconnectPage: View {
                 SettingsScroll(spacing: Metrics.Spacing.xl) {
                     MessagingOutOfReach()
                     header
+                    RemindAgain(ids: ["network:\(source)"])
                     stage
                         .motion(Motion.standard, value: store?.phase)
                 }

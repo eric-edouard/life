@@ -6,17 +6,26 @@
     import SwiftUI
     import Wire
 
-    /// Every alert's card, in the order they come.
+    private let soon = Date.now.addingTimeInterval(3 * 60 * 60)
+
+    /// Every red card, in the order they come, then setup's.
     private struct AlertsPreview: View {
         var alerts: [SettingsAlert] = [
-            .offline, .outOfReach, .memoryAIStopped(why: nil), .accessGone, .backupStopped,
-            .signedOut(source: "whatsapp", name: "WhatsApp"), .pendantFull, .noBackup, .canSleep,
+            .offline, .outOfReach, .memoryAIStopped(.usedUp(name: "Claude", until: soon)),
+            .memoryAIStopped(.signedOut(name: "Claude")), .accessGone, .backupStopped,
+            .signedOut(source: "whatsapp", name: "WhatsApp"), .pendantFull,
+            .stepStopped(id: "unlock", name: "Unlock from iPhone", about: nil),
         ]
 
         var body: some View {
             ScrollView {
                 VStack(spacing: Metrics.Spacing.l) {
-                    ForEach(alerts, id: \.self) { SettingsAlertCard(alert: $0) }
+                    ForEach(alerts) { SettingsAlertCard(alert: $0) }
+                    SettingsAlertCard(alert: .backupStopped, isStill: true)
+                    SettingsSetupCard(setup: SetupPreview.some)
+                    SettingsSetupCard(setup: SetupProgress(done: 0, left: SetupPreview.steps))
+                    SettingsRestRow(alerts: [.backupStopped, .pendantFull], setup: SetupPreview.some)
+                    SettingsRestRow(alerts: [], setup: SetupPreview.some)
                 }
                 .padding(Metrics.gutter)
             }
@@ -25,24 +34,38 @@
         }
     }
 
+    private enum SetupPreview {
+        static let steps = [
+            ("backup", "Backup", "Your memory survives a broken computer."),
+            ("power", "Never sleep", "Life keeps working with the lid closed."),
+            ("google", "Google sign-in", "Life reads your Gmail, Calendar and Drive."),
+        ].map { SetupStep(id: $0.0, name: $0.1, gain: $0.2, landing: .computerStep($0.0), wayOut: nil) }
+        static let some = SetupProgress(done: 9, left: steps)
+    }
+
     /// The first screen over a made-up read, signed in nowhere.
     private struct HomePreview: View {
         @State private var life: LifeStore
         private let capture = CaptureStore.preview(.healthyRecording)
+        private let isWaitingOpen: Bool
 
-        init(backup: String = "done", power: String = "on", isSignedOut: Bool = false) {
+        init(backup: String = "done", power: String = "done", isSignedOut: Bool = false, isWaitingOpen: Bool = false) {
+            self.isWaitingOpen = isWaitingOpen
             let life = LifeStore(path: NetworkPath())
+            let step = { (id: String, name: String, status: String) in
+                #"{"id":"\#(id)","label":"\#(name)","section":"host","status":"\#(status)","canOpen":true}"#
+            }
             let settings = """
                 {"sections":[],"settings":[
                  {"key":"host.neverSleep","label":"Never sleep","section":"host","value":true,"isChanged":false},
                  {"key":"backup","label":"Backup","section":"host","value":\(backup == "broken"),"isChanged":false},
                  {"key":"sources","label":"Sources","section":"sources","value":["whatsapp"],"isChanged":false}],
-                 "macSteps":[{"id":"backup","label":"Backup","section":"host","status":"\(backup)","canOpen":true}],
-                 "hostPower":{"state":"\(power)","isHeld":false}}
+                 "macSteps":[\(step("ai", "Memory sign-in", "done")),\(step("google", "Google sign-in", "done")),
+                             \(step("power", "Never sleep setup", power)),\(step("backup", "Backup setup", backup))]}
                 """
             let integrations = """
                 [{"id":"network:whatsapp","name":"WhatsApp","icon":"whatsapp","privacy":"","group":"messaging",
-                  "requirements":[],"state":"\(isSignedOut ? "waiting_on_user" : "working")",
+                  "requirements":[],"state":"\(isSignedOut ? "waiting_on_user" : "working")","holds":"12 messages",
                   "needsSignIn":\(isSignedOut),"canReconnectFromPhone":true}]
                 """
             let decoder = JSONDecoder.wire
@@ -54,22 +77,62 @@
         }
 
         var body: some View {
-            SettingsHome().inPreviewStack().stores(in: life).environment(life).environment(OutsideThreadDoor())
-                .environment(capture)
+            Group {
+                if isWaitingOpen { SettingsWaitingSheet { /* made up */  } } else { SettingsHome().inPreviewStack() }
+            }
+            .stores(in: life).environment(life).environment(OutsideThreadDoor()).environment(capture)
+        }
+    }
+
+    /// A step with no stage of its own, in every state.
+    private struct StepsPreview: View {
+        var body: some View {
+            ScrollView {
+                VStack(spacing: Metrics.Spacing.xxl) {
+                    ForEach(["needed", "waiting", "broken", "done", "unknown"], id: \.self) { status in
+                        look(status)
+                    }
+                    look("needed", isOutOfReach: true)
+                }
+                .padding(Metrics.gutter)
+            }
+            .background(Palette.raised)
+        }
+
+        private func look(_ status: String, isOutOfReach: Bool = false) -> some View {
+            let text = """
+                {"sections":[],"settings":[],"macSteps":[{"id":"permission:full_disk_access","label":"Full Disk Access",
+                 "section":"host","status":"\(status)","canOpen":true}]}
+                """
+            let view = madeUp { try JSONDecoder.wire.decode(SettingsView.self, from: Data(text.utf8)) }
+            return ComputerStepLook(
+                stage: ComputerStepStage("permission:full_disk_access", view: view, isOutOfReach: isOutOfReach)
+            ) { /* made up */  }
         }
     }
 
     #Preview("Alerts, dark") { AlertsPreview().preferredColorScheme(.dark) }
     #Preview("Alerts, light") { AlertsPreview().preferredColorScheme(.light) }
     #Preview("Alerts, large text") {
-        AlertsPreview(alerts: [.canSleep, .signedOut(source: "whatsapp", name: "WhatsApp")])
+        AlertsPreview(alerts: [.backupStopped, .signedOut(source: "whatsapp", name: "WhatsApp")])
             .dynamicTypeSize(.accessibility2)
     }
-    #Preview("Home, computer can sleep") { HomePreview(power: "needsGrant").preferredColorScheme(.dark) }
-    #Preview("Home, no backup, light") { HomePreview(backup: "needed").preferredColorScheme(.light) }
+    #Preview("Home, finish your setup") {
+        HomePreview(backup: "needed", power: "needed").preferredColorScheme(.dark)
+    }
+    #Preview("Home, finish your setup, light") {
+        HomePreview(backup: "needed").preferredColorScheme(.light)
+    }
     #Preview("Home, three at once") {
-        HomePreview(backup: "broken", power: "needsGrant", isSignedOut: true).preferredColorScheme(.dark)
+        HomePreview(backup: "broken", power: "needed", isSignedOut: true).preferredColorScheme(.dark)
     }
     #Preview("Home, all good") { HomePreview().preferredColorScheme(.dark) }
-    #Preview("Home, sideways", traits: .landscapeLeft) { HomePreview(power: "needsGrant") }
+    #Preview("Home, Duo sideways", traits: .fixedLayout(width: 852, height: 786)) {
+        HomePreview(backup: "broken", power: "needed")
+    }
+    #Preview("Waiting for you") {
+        HomePreview(backup: "broken", power: "needed", isSignedOut: true, isWaitingOpen: true)
+    }
+    #Preview("Computer step") { StepsPreview() }
+    #Preview("Computer step, dark") { StepsPreview().preferredColorScheme(.dark) }
 #endif

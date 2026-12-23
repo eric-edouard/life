@@ -156,6 +156,27 @@ test("going without a backup is settled: never asked again, while one never answ
   expect(await statusOf({})).toBe("needed");
 });
 
+test("the memory's AI was never set up until Life learned something; after that, signed out, it stopped working", async () => {
+  const steps = macStepsOf().filter((step) => step.id === "ai");
+  const statusOf = async (
+    state: "waiting_on_user" | "working",
+    hasLearned: boolean
+  ) =>
+    (
+      await readMacStepStatuses(
+        steps,
+        Date.parse("2026-12-09T10:00:00Z"),
+        Settings.parse({}),
+        () => Promise.resolve([{ id: "ai", state }]),
+        undefined,
+        () => hasLearned
+      )
+    ).get("ai");
+  expect(await statusOf("waiting_on_user", false)).toBe("needed");
+  expect(await statusOf("waiting_on_user", true)).toBe("broken");
+  expect(await statusOf("working", true)).toBe("done");
+});
+
 test("a computer he lets sleep has no Never sleep setup left", async () => {
   const statuses = await readMacStepStatuses(
     macStepsOf().filter((step) => step.id === "power"),

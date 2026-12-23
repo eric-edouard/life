@@ -30,6 +30,8 @@ enum OutsideThread {
     case computerBackup, computerUpdates, computerUnlock
     /// What only the computer can finish, its window opening there at once (`FinishAtComputer`).
     case finishAtComputer(FinishStep)
+    /// Over Settings' first screen: everything that waits for him, one step of setup, and when to be reminded of one.
+    case settingsWaiting, setupStep(SetupStepOpening), putAway(PutAway)
     /// Over AI usage: an account, a saved reset, a limit, a model (`AISheetView`).
     case aiSheet(AISheet)
     /// An exception or an instruction in his own words, read, changed or added.
@@ -85,6 +87,19 @@ enum OutsideThread {
     /// "Working on": what his agents are doing now, zoomed out of the agents' pill (`AgentWorkPage`).
     case agentWork
 
+    struct SetupStepOpening {
+        /// `MacStep.id`.
+        let id: String
+        /// His tap that led here already asked for its window.
+        let opensAtOnce: Bool
+    }
+
+    /// "Remind me tomorrow", "in a week" or "never", of one thing that needs him.
+    struct PutAway {
+        let title: String
+        let choose: (SettingsReminders.Choice) -> Void
+    }
+
     struct Confirmation {
         let title: String
         let message: String
@@ -132,6 +147,7 @@ extension OutsideThread: TabbedPage {
         switch self {
         case .file, .artifact, .pendant, .settings, .settingsPage, .settingDetail, .aiSheet, .ownWords, .settingsAsk,
             .privacySheet, .computerSleepNow, .computerBackup, .computerUpdates, .computerUnlock, .finishAtComputer,
+            .settingsWaiting, .setupStep, .putAway,
             .notificationWording, .textPart:
             false
         default: true
@@ -331,6 +347,10 @@ private struct ModalLevel: ViewModifier {
         if case .confirm(let c)? = top?.what { c } else { nil }
     }
 
+    private var putAway: OutsideThread.PutAway? {
+        if case .putAway(let p)? = top?.what { p } else { nil }
+    }
+
     private var files: (types: [UTType], picked: (Result<[URL], any Error>) -> Void)? {
         if case .filesPicker(let types, let picked)? = top?.what { (types, picked) } else { nil }
     }
@@ -346,7 +366,7 @@ private struct ModalLevel: ViewModifier {
     private var sheet: OutsideThreadDoor.Shown? {
         guard let top else { return nil }
         switch top.what {
-        case .camera, .computerScreen, .confirm, .filesPicker: return nil
+        case .camera, .computerScreen, .confirm, .putAway, .filesPicker: return nil
         default: return top
         }
     }
@@ -390,6 +410,15 @@ private struct ModalLevel: ViewModifier {
             } message: { c in
                 Text(c.message)
             }
+            .confirmationDialog(
+                putAway?.title ?? "", isPresented: isShown(putAway != nil), titleVisibility: .visible,
+                presenting: putAway
+            ) { p in
+                ForEach(SettingsReminders.Choice.allCases, id: \.self) { choice in
+                    Button(choice.words) { p.choose(choice) }.accessibilityIdentifier(AID.settingsPutAway("\(choice)"))
+                }
+                Button(PhoneCopy.cancel, role: .cancel) { /* the system closes it */  }
+            }
             .fileImporter(
                 isPresented: isShown(files != nil), allowedContentTypes: files?.types ?? [],
                 allowsMultipleSelection: files?.types != [.folder]
@@ -411,6 +440,8 @@ private struct ModalLevel: ViewModifier {
         case .computerUpdates: UpdatesSheet { door.closeModal(from: level) }
         case .computerUnlock: UnlockSheet { door.closeModal(from: level) }
         case .finishAtComputer(let step): FinishAtComputerSheet(step: step) { door.closeModal(from: level) }
+        case .settingsWaiting: SettingsWaitingSheet { door.closeModal(from: level) }
+        case .setupStep(let opening): SetupStepSheet(opening: opening) { door.closeModal(from: level) }
         case .aiSheet(let sheet): AISheetView(sheet: sheet) { door.closeModal(from: level) }
         case .ownWords(let own): OwnWordsSheet(own: own) { door.closeModal(from: level) }
         case .privacySheet(let sheet): PrivacySheetView(sheet: sheet) { door.closeModal(from: level) }

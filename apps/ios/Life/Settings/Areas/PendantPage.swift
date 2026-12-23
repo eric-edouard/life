@@ -47,6 +47,7 @@ private struct PendantPageContent: View {
         } picture: {
             if let light { picture(light, isOff: view?.phone.isPendantLightOff == true) }
         } choices: {
+            RemindAgain(ids: ["pendantFull"])
             if let view {
                 if let setting = view.setting(SettingsMap.transcriber) {
                     SettingsRowButton(

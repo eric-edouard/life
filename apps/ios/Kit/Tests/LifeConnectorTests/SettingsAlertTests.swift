@@ -5,16 +5,23 @@ import Wire
 
 @testable import LifeNavigation
 
-private func view(backup: String = "done", isBackupOn: Bool = true, neverSleep: String = "true", power: String = "on")
-    throws -> SettingsView
-{
-    func row(_ key: String, _ value: String) -> String {
-        #"{"key":"\#(key)","label":"\#(key)","section":"host","value":\#(value),"isChanged":false}"#
+private let now = Date(timeIntervalSince1970: 1_790_000_000)
+
+private func view(
+    _ steps: [String: String] = [:], _ settings: [String: String] = [:], usedPercent: Double? = nil
+) throws -> SettingsView {
+    let rows = settings.sorted { $0.key < $1.key }.map {
+        #"{"key":"\#($0.key)","label":"\#($0.key)","section":"host","value":\#($0.value),"isChanged":false}"#
     }
+    let macSteps = steps.sorted { $0.key < $1.key }.map {
+        #"{"id":"\#($0.key)","label":"\#($0.key)","section":"host","status":"\#($0.value)","canOpen":true}"#
+    }
+    let usage = usedPercent.map { #","usage":{"usedPercent":\#($0),"resetsAt":"2099-01-01T00:00:00Z"}"# } ?? ""
     let text = """
-        {"sections":[],"settings":[\(row("backup", "\(isBackupOn)")),\(row("host.neverSleep", neverSleep))],
-         "macSteps":[{"id":"backup","label":"Backup","section":"host","status":"\(backup)","canOpen":true}],
-         "hostPower":{"state":"\(power)","isHeld":true}}
+        {"sections":[],"settings":[\(rows.joined(separator: ","))],"macSteps":[\(macSteps.joined(separator: ","))],
+         "aiOverview":{"at":"2026-12-01T00:00:00Z","memory":{"provider":"Claude"\(usage)},
+                       "askLife":{"effective":"Claude","configured":"Claude","source":"unset"},
+                       "agents":{"effective":"Claude","configured":"Claude","source":"unset"}}}
         """
     return try JSONDecoder.json().decode(SettingsView.self, from: Data(text.utf8))
 }
@@ -27,66 +34,208 @@ private func list(_ rows: String...) throws -> IntegrationList {
     try JSONDecoder.json().decode(IntegrationList.self, from: Data("[\(rows.joined(separator: ","))]".utf8))
 }
 
+private let held = #","holds":"12 messages""#
 private let signedOut = #","needsSignIn":true,"canReconnectFromPhone":true"#
 private let noAccess = #"{"kind":"permission","check":"full_disk_access","done":false}"#
+private let noSignIn = #"{"kind":"sign_in","with":"claude","done":false}"#
 
 private func alerts(_ view: SettingsView?, _ integrations: IntegrationList? = nil) -> [SettingsAlert] {
-    SettingsAlert.inOrder(isOutOfReach: false, view: view, integrations: integrations)
+    SettingsAlert.inOrder(isOutOfReach: false, view: view, integrations: integrations, now: now)
+}
+
+private func setup(_ view: SettingsView?, _ integrations: IntegrationList? = nil) -> SetupProgress? {
+    .now(in: view, integrations: integrations, alerts: alerts(view, integrations))
 }
 
 @Test func theMostSeriousComesFirst() throws {
     let all = SettingsAlert.inOrder(
-        isOutOfReach: false, view: try view(backup: "broken", power: "needsGrant"),
+        isOutOfReach: false, view: try view(["backup": "broken", "unlock": "broken", "ai": "broken"]),
         integrations: try list(
-            integration("network:signal", "waiting_on_user", signedOut),
-            integration("messages", "waiting_on_user", requirements: noAccess),
-            integration("ai", "broken", #","why":"No credits left.""#)),
-        isPendantFull: true, isSetupUnfinished: true)
+            integration("network:signal", "waiting_on_user", signedOut + held),
+            integration("messages", "waiting_on_user", requirements: noAccess, held),
+            integration("ai", "waiting_on_user", requirements: noSignIn)),
+        isPendantFull: true, now: now)
     #expect(
-        all == [
-            .memoryAIStopped(why: "No credits left."), .accessGone, .backupStopped,
-            .signedOut(source: "signal", name: "network:signal"), .pendantFull, .canSleep, .setupUnfinished,
+        all.map(\.id) == ["memoryAI", "access", "backup", "network:signal", "pendantFull", "step:unlock"])
+    #expect(all.first == .memoryAIStopped(.signedOut(name: "Claude")))
+}
+
+@Test func neverSetUpIsAStepAndStoppedIsAnAlert() throws {
+    let fresh = try view([
+        "ai": "needed", "backup": "needed", "power": "needed", "google": "needed",
+        "permission:full_disk_access": "needed", "reach": "done",
+    ])
+    let lacking = try list(
+        integration("ai", "waiting_on_user", requirements: noSignIn),
+        integration("messages", "waiting_on_user", requirements: noAccess),
+        integration("network:signal", "waiting_on_user", signedOut))
+    #expect(alerts(fresh, lacking).isEmpty)
+    let progress = try #require(setup(fresh, lacking))
+    #expect(
+        Set(progress.left.map(\.id)) == [
+            "ai", "backup", "power", "google", "permission:full_disk_access", "network:signal",
         ])
-    #expect(alerts(try view(backup: "needed", power: "needsGrant")) == [.noBackup, .canSleep])
+    #expect(progress.done == 1 && progress.total == 7)
+
+    // The same facts once Life holds something of each: they worked, and stopped. None is asked twice.
+    let noGoogle = #"{"kind":"sign_in","with":"google","done":false}"#
+    let worked = try list(
+        integration("ai", "broken"), integration("messages", "waiting_on_user", requirements: noAccess, held),
+        integration("source:gmail", "waiting_on_user", requirements: noGoogle, held),
+        integration("network:signal", "waiting_on_user", signedOut + held))
+    #expect(alerts(fresh, worked).map(\.id) == ["memoryAI", "access", "network:signal", "step:google"])
+    #expect(setup(fresh, worked)?.left.map(\.id).sorted() == ["backup", "power"])
+}
+
+@Test func anAccessGivenBackIsNoAlert() throws {
+    let slow = try list(integration("messages", "waiting_on_user", requirements: noAccess, held))
+    #expect(alerts(try view(["permission:full_disk_access": "waiting"]), slow) == [.accessGone])
+    #expect(alerts(try view(["permission:full_disk_access": "done"]), slow).isEmpty)
+}
+
+@Test func anAIUsedUpSaysUntilWhen() throws {
+    guard case .memoryAIStopped(.usedUp(let name, let until)) = alerts(try view(usedPercent: 100)).first else {
+        Issue.record("not used up")
+        return
+    }
+    #expect(name == "Claude" && until > now)
+    #expect(alerts(try view(usedPercent: 99)).isEmpty)
 }
 
 @Test func outOfReachSaysNothingOfWhatItLastRead() throws {
-    let old = try view(backup: "broken", power: "needsGrant")
-    #expect(SettingsAlert.inOrder(isOutOfReach: true, view: old, integrations: nil) == [.outOfReach])
-    #expect(
-        SettingsAlert.inOrder(isOutOfReach: true, view: nil, integrations: nil, isPendantFull: true)
-            == [.outOfReach, .pendantFull])
+    let old = try view(["backup": "broken"])
+    func away(isOffline: Bool = false, isPendantFull: Bool = false) -> [SettingsAlert] {
+        SettingsAlert.inOrder(
+            isOutOfReach: true, isOffline: isOffline, view: old, integrations: nil, isPendantFull: isPendantFull,
+            now: now)
+    }
+    #expect(away() == [.outOfReach])
+    #expect(away(isPendantFull: true) == [.outOfReach, .pendantFull])
     // Without internet on the iPhone, nothing is said against the computer.
-    let offline = SettingsAlert.inOrder(isOutOfReach: true, isOffline: true, view: old, integrations: nil)
-    #expect(offline == [.offline] && offline.first?.thing == .phone)
+    #expect(away(isOffline: true) == [.offline] && SettingsAlert.offline.thing == .phone)
 }
 
 @Test func whatHeTurnedOffIsSettled() throws {
-    #expect(alerts(try view(backup: "done", isBackupOn: false)).isEmpty)
-    #expect(alerts(try view(neverSleep: "false", power: "needsGrant")).isEmpty)
+    let done = try view(["backup": "done", "power": "done"], ["backup": "false", "host.neverSleep": "false"])
     let off = try list(
-        integration("network:signal", "off", signedOut), integration("messages", "off", requirements: noAccess))
-    #expect(alerts(try view(), off).isEmpty)
+        integration("network:signal", "off", signedOut + held),
+        integration("messages", "off", requirements: noAccess, held))
+    #expect(alerts(done, off).isEmpty)
+    #expect(setup(done, off)?.left.isEmpty == true)
+    // A messaging app he never chose is no step.
+    #expect(
+        setup(try view(["network:telegram": "needed"]), try list(integration("network:telegram", "off")))?.total == 0)
 }
 
 @Test func theUnknownIsNeverBroken() throws {
-    #expect(alerts(nil).isEmpty)
-    #expect(alerts(try view(backup: "newer than this app", neverSleep: "null", power: "needsGrant")).isEmpty)
+    #expect(alerts(nil).isEmpty && setup(nil) == nil)
+    let nothing = try view()
+    #expect(setup(nothing) == nil)
+    #expect(alerts(try view(["backup": "newer than this app"])).isEmpty)
     let unread = #"{"kind":"credits","done":false,"isUnread":true}"#
     let unsure = try list(
         integration("ai", "waiting_on_user", requirements: unread), integration("network:signal", "connecting"))
-    #expect(alerts(try view(), unsure).isEmpty)
-    #expect(alerts(try view(), try list(integration("ai", "unknown"))).isEmpty)
+    #expect(alerts(try view(["ai": "broken"]), unsure).isEmpty)
 }
 
 @Test func openingAStepOnTheComputerDoesNotSettleIt() throws {
-    #expect(alerts(try view(backup: "waiting", isBackupOn: true)) == [.backupStopped])
-    #expect(alerts(try view(backup: "waiting", isBackupOn: false)) == [.noBackup])
+    #expect(alerts(try view(["backup": "waiting"], ["backup": "true"])) == [.backupStopped])
+    #expect(setup(try view(["backup": "waiting"], ["backup": "true"]))?.left.isEmpty == true)
+    #expect(alerts(try view(["backup": "waiting"], ["backup": "false"])).isEmpty)
+    #expect(setup(try view(["backup": "waiting"], ["backup": "false"]))?.left.map(\.id) == ["backup"])
 }
 
-@Test func eachIsAboutOneOfHisThings() {
-    #expect(SettingsAlert.canSleep.thing == .computer)
-    #expect(SettingsAlert.signedOut(source: "signal", name: "Signal").thing == .phone)
-    #expect(SettingsAlert.pendantFull.thing == .pendant)
-    #expect(SettingsAlert.setupUnfinished.thing == nil)
+@Test func noThanksChangesASettingHeAlreadyHas() throws {
+    let steps = try view(
+        [
+            "power": "needed", "backup": "needed", "computer_screen": "needed", "reach": "needed",
+            "network:signal": "needed",
+        ],
+        ["host.neverSleep": "true", "host.screenOnPhone": "false", "voice.listensToCalls": "true"])
+    let left = try #require(setup(steps, try list(integration("network:signal", "waiting_on_user")))).left
+    let ways = Dictionary(uniqueKeysWithValues: left.map { ($0.id, $0.wayOut) })
+    #expect(ways["power"] == .turnOff(["host.neverSleep"]))
+    #expect(ways["backup"] == .turnOff(["backup"]))
+    #expect(ways["computer_screen"] == .turnOff(["voice.listensToCalls"]))
+    #expect(ways["network:signal"] == .stopUsing(source: "signal"))
+    // Nothing he has says no to it: no button that would do nothing.
+    #expect(ways["reach"] == .some(nil))
+}
+
+@Test func theNextStepIsSaidInASentence() {
+    func progress(_ gain: String) -> SetupProgress {
+        SetupProgress(
+            done: 0, left: [SetupStep(id: "x", name: "x", gain: gain, landing: .computerStep("x"), wayOut: nil)])
+    }
+    #expect(progress("Your memory survives.").nextWords == "Next: your memory survives.")
+    #expect(progress("Face ID here unlocks.").nextWords == "Next: Face ID here unlocks.")
+    #expect(progress("x").words == "1 step left")
+}
+
+/// One of each: a new alert doesn't compile here until it has a place in this walk.
+private func everyAlert() -> [SettingsAlert] {
+    func next(_ alert: SettingsAlert) -> SettingsAlert? {
+        switch alert {
+        case .offline: .outOfReach
+        case .outOfReach: .memoryAIStopped(.usedUp(name: "Claude", until: now))
+        case .memoryAIStopped(.usedUp): .memoryAIStopped(.signedOut(name: "Claude"))
+        case .memoryAIStopped(.signedOut): .memoryAIStopped(.other(why: nil))
+        case .memoryAIStopped(.other): .accessGone
+        case .accessGone: .backupStopped
+        case .backupStopped: .signedOut(source: "signal", name: "Signal")
+        case .signedOut: .pendantFull
+        case .pendantFull: .stepStopped(id: "unlock", name: "Unlock", about: nil)
+        case .stepStopped: nil
+        }
+    }
+    return Array(sequence(first: .offline, next: next))
+}
+
+/// The computer's own list of steps, as it sends them.
+private func everyStep() throws -> [String] {
+    struct Words: Decodable {
+        struct Step: Decodable { let label: String }
+        let steps: [String: Step]
+    }
+    var root = URL(filePath: #filePath)
+    for _ in 0..<6 { root.deleteLastPathComponent() }
+    let file = root.appending(path: "apps/server/src/wire/settings/mac-step-words.json")
+    return try JSONDecoder().decode(Words.self, from: Data(contentsOf: file)).steps.keys.sorted()
+}
+
+@Test func everyFixLandsWhereThatVeryThingIsSolved() throws {
+    let steps = Set(try everyStep())
+    for alert in everyAlert() {
+        let fix = alert.fix
+        #expect(!fix.button.isEmpty && fix.ifStuck.hasPrefix("Still "), "\(alert.id)")
+        // Who can, and how: a second sentence.
+        #expect(fix.ifStuck.split(separator: ". ").count > 1, "\(alert.id)")
+        switch fix.landing {
+        case .tryAgain, .syncPendant: break
+        case .computerStep(let id): #expect(steps.contains(id), "\(id) is no step")
+        case .page(let path):
+            switch path {
+            case .ai, .reconnectNetwork: break
+            default: Issue.record("\(alert.id) lands on a general page, \(path)")
+            }
+        }
+    }
+}
+
+@Test func everyStepSaysWhatItGivesAndWhatToDoInEveryState() throws {
+    let known = Set(ComputerStepWords.known.keys)
+    let steps = Set(try everyStep())
+    #expect(known == steps, "\(known.symmetricDifference(steps))")
+    for id in steps.union(["network:signal"]) {
+        for (status, state) in [
+            ("needed", FinishStage.State.ask), ("broken", .ask), ("waiting", .open), ("done", .done),
+            ("newer", .unknown),
+        ] {
+            let stage = ComputerStepStage(id, view: try view([id: status]), isOutOfReach: false)
+            #expect(stage.state == state && !stage.title.isEmpty && !stage.lead.isEmpty, "\(id) \(status)")
+            #expect((stage.button(isOpening: false) == nil) == (state == .unknown))
+        }
+        let away = ComputerStepStage(id, view: try view([id: "needed"]), isOutOfReach: true)
+        #expect(away.state == .noAnswer && away.button(isOpening: false) == "Try again")
+    }
 }
