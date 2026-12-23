@@ -34,6 +34,7 @@
 				<string>life.requestForOwner.signin</string>
 				<string>life.requestForOwner.fix</string>
 				<string>life.thread.ended</string>
+				<string>life.thread.asked</string>
 			</array>
 			<key>UNNotificationExtensionDefaultContentHidden</key>
 			<true/>
