@@ -1,0 +1,124 @@
+diff --git a/apps/server/src/orchestration-v2/ProviderSessionManager.test.ts b/apps/server/src/orchestration-v2/ProviderSessionManager.test.ts
+index 89a0ae225..482924973 100644
+--- a/apps/server/src/orchestration-v2/ProviderSessionManager.test.ts
++++ b/apps/server/src/orchestration-v2/ProviderSessionManager.test.ts
+@@ -1670,6 +1670,18 @@ it.effect(
+ it.effect.each([
+   { resume: "native resume", supportsNativeResume: true, minutes: 2 },
+   { resume: "native resume and a viewer", supportsNativeResume: true, viewed: true, minutes: 8 },
++  {
++    resume: "native resume and a longer time for its thread",
++    supportsNativeResume: true,
++    longerIdlePrefix: "thread-default-",
++    minutes: 20,
++  },
++  {
++    resume: "native resume and a longer time for other threads",
++    supportsNativeResume: true,
++    longerIdlePrefix: "life-main-",
++    minutes: 2,
++  },
+   { resume: "no native resume", supportsNativeResume: false, minutes: 30 },
+   {
+     resume: "turn resume but no restart resume",
+@@ -1686,7 +1698,14 @@ it.effect.each([
+   },
+ ])(
+   "ProviderSessionManagerV2 releases an idle session with $resume after $minutes minutes",
+-  ({ supportsNativeResume, canResumeAfterRestart, runtimeIdleTimeoutMs, viewed, minutes }) =>
++  ({
++    supportsNativeResume,
++    canResumeAfterRestart,
++    runtimeIdleTimeoutMs,
++    longerIdlePrefix,
++    viewed,
++    minutes,
++  }) =>
+     Effect.gen(function* () {
+       const state = yield* Ref.make(emptyState);
+       const capabilities = {
+@@ -1738,6 +1757,13 @@ it.effect.each([
+             capabilities,
+             ...(canResumeAfterRestart === undefined ? {} : { canResumeAfterRestart }),
+             ...(runtimeIdleTimeoutMs === undefined ? {} : { runtimeIdleTimeoutMs }),
++            ...(longerIdlePrefix === undefined
++              ? {}
++              : {
++                  serverSettingsLayer: ServerSettings.layerTest({
++                    idleTimeoutMsOnThreads: { [longerIdlePrefix]: 20 * 60_000 },
++                  }),
++                }),
+           }),
+         ),
+       );
+diff --git a/apps/server/src/orchestration-v2/ProviderSessionManager.ts b/apps/server/src/orchestration-v2/ProviderSessionManager.ts
+index 2a5a9bdd0..debb3cc84 100644
+--- a/apps/server/src/orchestration-v2/ProviderSessionManager.ts
++++ b/apps/server/src/orchestration-v2/ProviderSessionManager.ts
+@@ -770,6 +770,20 @@ export const layerWithOptions = (
+         const loaded = entry.loadedProviderThreadKeyByThread.get(pending.threadId);
+         return loaded !== undefined && isLoadKeyFor(loaded, pending.providerThread);
+       };
++      // The settings' `idleTimeoutMsOnThreads`, read at each idle wait. Unreadable settings keep the default.
++      const resumableIdleTimeoutFor = Effect.fnUntraced(function* (
++        threadIds: ReadonlyArray<ThreadId | undefined>,
++      ) {
++        if (Option.isNone(serverSettings)) return DEFAULT_IDLE_TIMEOUT_MS;
++        const prefixes = yield* serverSettings.value.getSettings.pipe(
++          Effect.map((settings) => Object.entries(settings.idleTimeoutMsOnThreads)),
++          Effect.orElseSucceed(() => []),
++        );
++        const matched = threadIds.flatMap((threadId) =>
++          prefixes.flatMap(([prefix, ms]) => (threadId?.startsWith(prefix) ? [ms] : [])),
++        );
++        return matched.length === 0 ? DEFAULT_IDLE_TIMEOUT_MS : Math.max(...matched);
++      });
+       const checkWhenIdle = Effect.fnUntraced(function* (
+         runtime: ProviderAdapter.ProviderAdapterSessionRuntime,
+         check: Effect.Effect<void | "retry">,
+@@ -780,9 +794,18 @@ export const layerWithOptions = (
+         const canResume =
+           runtime.canResumeAfterRestart ??
+           runtime.providerSession.capabilities.turns.supportsNativeResume === true;
++        const idle = (yield* Ref.get(sessions)).get(sessionKey(runtime.providerSessionId));
++        // One thread's unload waits its own time; a session's release, its longest thread's.
++        const waitingThreadIds =
++          providerThreadId === undefined
++            ? [...(idle?.attachedThreadIds ?? [])]
++            : [idle?.idleThreadUnloads.get(providerThreadId)?.threadId];
+         const timeout = Math.max(
+           1,
+-          override ?? (canResume ? DEFAULT_IDLE_TIMEOUT_MS : NO_RESUME_IDLE_TIMEOUT_MS),
++          override ??
++            (canResume
++              ? yield* resumableIdleTimeoutFor(waitingThreadIds)
++              : NO_RESUME_IDLE_TIMEOUT_MS),
+         );
+         const startedAt =
+           override === undefined && canResume ? yield* Clock.currentTimeMillis : undefined;
+diff --git a/packages/contracts/src/settings.ts b/packages/contracts/src/settings.ts
+index 2140ea363..c12e98b5d 100644
+--- a/packages/contracts/src/settings.ts
++++ b/packages/contracts/src/settings.ts
+@@ -20,6 +20,7 @@ import {
+   CliArgsString,
+   ForwardCompatibleOptional,
+   OmittedWhenNull,
++  PositiveInt,
+   ProjectId,
+   ThreadId,
+   TrimmedNonEmptyString,
+@@ -1788,6 +1789,13 @@ export const ServerSettings = Schema.Struct({
+   hostArmedMcpServers: Schema.Array(Schema.String).pipe(
+     Schema.withDecodingDefault(Effect.succeed([])),
+   ),
++  /**
++   * How long the idle provider session of a thread stays loaded, in milliseconds by thread id prefix,
++   * where the 2-minute default for resumable sessions applies. Edit in settings.json.
++   */
++  idleTimeoutMsOnThreads: Schema.Record(Schema.String, PositiveInt).pipe(
++    Schema.withDecodingDefault(Effect.succeed({})),
++  ),
+   /**
+    * Provider driver names allowed to run background compaction when `backgroundCompactionEnabled`
+    * is true; null allows every driver (upstream default). Edit in settings.json.
