@@ -64,9 +64,10 @@ test("the page the phone draws for Windows has its setup page's own words", () =
     ...onWindows.matchAll(/title: "([^"]+)", button: "([^"]+)"/g),
   ];
   expect(windows).toHaveLength(2);
+  const answers = /const backupAnswerOf = [\s\S]*?\n\};/.exec(steps)?.[0] ?? "";
   for (const [, title, button] of windows) {
     expect(steps).toContain(`<h2 class="q">${title}</h2>`);
-    expect(steps).toContain(`return "${button}";`);
+    expect(answers).toContain(`return "${button}";`);
   }
   expect(index).toContain(
     `<title>${/let tab = "([^"]+)"/.exec(onWindows)?.[1]}</title>`

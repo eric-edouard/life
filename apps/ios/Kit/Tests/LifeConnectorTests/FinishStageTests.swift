@@ -58,7 +58,7 @@ func aStepStandsWhereTheComputerSays(step: FinishStep) throws {
     #expect(stage(.neverSleep, try read(.neverSleep, "waiting", isOn: nil)).state == .open)
 }
 
-@Test func theBigCodeShowsOnlyWhileTheComputerAsksForItsPassword() throws {
+@Test func theNumberShowsOnlyWhileTheComputerAsksForItsPassword() throws {
     func at(_ asks: Bool?, isLocked: Bool = false, unlock: UnlockState = key, isOutOfReach: Bool = false) throws
         -> FinishStage
     {
@@ -67,16 +67,16 @@ func aStepStandsWhereTheComputerSays(step: FinishStep) throws {
             isOutOfReach: isOutOfReach)
     }
     let check = try at(true)
-    #expect(check.state == .check && check.codeToCheck == "4821-77" && check.state.isWaiting)
-    #expect(check.lines.map(\.mark) == [.done, .done, .now] && check.lines.last?.note == nil)
-    // Not asking, or an older computer that can't say: the window is there, the code stays small.
+    #expect(check.state == .check && check.numberToCompare == "4821-77" && check.state.isWaiting)
+    #expect(check.title == "Same number on both?" && check.lines.map(\.mark) == [.done, .done, .now])
+    // Not asking, or an older computer that can't say: the window is there and no number shows.
     for asks in [false, nil] {
         let open = try at(asks)
-        #expect(open.state == .open && open.codeToCheck == nil)
+        #expect(open.state == .open && open.numberToCompare == nil)
     }
     #expect(try at(true, isLocked: true).state == .locked)
     #expect(try at(true, isOutOfReach: true).state == .noAnswer)
-    // The prompt is over another iPhone's key: this one has no code to compare.
+    // The prompt is over another iPhone's key: this one has no number to compare.
     #expect(try at(true, unlock: .otherKey).state == .open)
     #expect(stage(.backup, try read(.backup, "waiting", asks: true), unlock: key).state == .open)
 }
@@ -109,13 +109,31 @@ func aStepStandsWhereTheComputerSays(step: FinishStep) throws {
     #expect(before.dropFirst().map(\.words) == Array(words.dropFirst()))
 }
 
-@Test func theCodeIsUnlocksAloneAndUnderItsLastStep() throws {
+/// He looked for where to type it (23 Dec 2026): it is a number to compare, and only while the prompt shows it too.
+@Test(arguments: FinishStep.allCases) func nothingReadsAsACodeToType(step: FinishStep) {
+    for state in FinishStage.State.allCases {
+        for hasAsked in [true, false] {
+            let stage = FinishStage(step, state: state, hasAsked: hasAsked, code: "4821-77")
+            let lines = stage.lines.flatMap { [$0.words, $0.note ?? ""] }
+            let shown = ([stage.title, stage.lead, stage.button(isOpening: false) ?? ""] + lines).joined(separator: " ")
+            #expect(!shown.lowercased().contains("code") && !shown.contains(/[0-9]/))
+            #expect((stage.numberToCompare != nil) == (state == .check))
+        }
+    }
+}
+
+@Test(arguments: [FinishStep.neverSleep, .backup, .screen])
+func unlocksNumberNeverShowsUnderAnotherStep(step: FinishStep) throws {
+    let other = stage(step, try read(step, "waiting", asks: true), unlock: key)
+    #expect(other.state == .open && other.code == nil && other.numberToCompare == nil)
+    #expect(!other.lines.contains { "\($0.words) \($0.note ?? "")".contains("4821-77") })
+}
+
+@Test func unlocksTitleSaysWhereItWaits() throws {
     for isLocked in [true, false] {
         let waiting = stage(.unlock, try read(.unlock, "waiting", isLocked: isLocked), unlock: key)
-        #expect(waiting.lines.last?.note == "The code will be 4821-77")
         #expect(waiting.title == (isLocked ? "Unlock your computer there" : "Finish at your computer"))
     }
-    #expect(stage(.backup, try read(.backup, "waiting"), unlock: key).lines.last?.note == nil)
 }
 
 @Test func aBackupThatStoppedLooksForItsOwnWindow() throws {

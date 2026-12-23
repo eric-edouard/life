@@ -134,11 +134,11 @@ struct FinishStageLook: View {
 
     var body: some View {
         SetupStage(
-            title: stage.title, lead: stage.lead, code: stage.codeToCheck, lines: stage.lines, failure: failure,
+            title: stage.title, lead: stage.lead, number: stage.numberToCompare, lines: stage.lines, failure: failure,
             button: stage.button(isOpening: isOpening),
             isMain: ![.open, .check, .locked].contains(stage.state), isBusy: isOpening, id: AID.finishAct, act: act
         ) {
-            FinishPicture(state: stage.state, window: stage.window, code: stage.codeToCheck, system: stage.system)
+            FinishPicture(state: stage.state, window: stage.window, number: stage.numberToCompare, system: stage.system)
                 .frame(maxWidth: Metrics.Settings.finishLaptop)
         }
         .motion(Motion.standard, value: stage)
@@ -149,8 +149,8 @@ struct FinishStageLook: View {
 struct SetupStage<Picture: View>: View {
     let title: String
     let lead: String
-    /// To compare with the computer's, digit by digit.
-    var code: String?
+    /// To compare with the computer's, over what to do about it.
+    var number: String?
     var lines: [FinishLine] = []
     var failure: String?
     let button: String?
@@ -166,14 +166,14 @@ struct SetupStage<Picture: View>: View {
             picture
             VStack(spacing: Metrics.Spacing.s) {
                 Text(title).font(.settingsFigure).foregroundStyle(Palette.fg).accessibilityAddTraits(.isHeader)
+                if let number {
+                    Text(number).font(.settingsState).monospacedDigit().foregroundStyle(Palette.fg)
+                        .accessibleLineLimit().minimumScaleFactor(0.5).speechSpellsOutCharacters()
+                }
                 Text(lead).font(.titleLight).foregroundStyle(Palette.muted)
             }
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
-            if let code {
-                Text(code).font(.settingsState).monospacedDigit().foregroundStyle(Palette.fg)
-                    .accessibleLineLimit().minimumScaleFactor(0.5).speechSpellsOutCharacters()
-            }
             if !lines.isEmpty {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                     ForEach(lines, id: \.words) { FinishLineRow(line: $0) }
@@ -213,11 +213,8 @@ private struct FinishLineRow: View {
         .frame(minHeight: Metrics.Settings.stepRow, alignment: .top)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(line.words)
-        .accessibilityValue([spoken, said].compactMap(\.self).joined(separator: ". "))
+        .accessibilityValue([spoken, line.note].compactMap(\.self).joined(separator: ". "))
     }
-
-    /// A code read out digit by digit.
-    private var said: String? { line.note?.map { $0.isNumber ? "\($0) " : "\($0)" }.joined() }
 
     @ViewBuilder private var dot: some View {
         switch line.mark {
@@ -244,7 +241,7 @@ private struct FinishLineRow: View {
 struct FinishPicture: View {
     let state: FinishStage.State
     let window: FinishWindow?
-    var code: String?
+    var number: String?
     var system = ComputerSystem.unknown
 
     var body: some View {
@@ -279,7 +276,7 @@ struct FinishPicture: View {
         case .unknown, .ask, .leftOff: wallpaper
         case .check:
             wallpaper.overlay {
-                FinishPromptPicture(code: code ?? "").scaleEffect(scale)
+                FinishPromptPicture(number: number ?? "").scaleEffect(scale)
                     .transition(.opacity.combined(with: .offset(y: Metrics.Spacing.s)))
             }
         case .open:
@@ -364,14 +361,14 @@ private struct FinishWindowPicture: View {
     }
 }
 
-/// macOS' own password prompt: the code to compare and its field, in the laptop's own points.
+/// macOS' own password prompt: the number to compare and the password's field, in the laptop's own points.
 private struct FinishPromptPicture: View {
-    let code: String
+    let number: String
     private typealias Size = Metrics.Settings
 
     var body: some View {
         VStack(spacing: Metrics.Spacing.s) {
-            Text(code).font(.rowTitle).monospacedDigit().foregroundStyle(Palette.fg)
+            Text(number).font(.rowTitle).monospacedDigit().foregroundStyle(Palette.fg)
             HStack(spacing: Metrics.Spacing.xs) {
                 ForEach(0..<3, id: \.self) { _ in
                     Circle().fill(Palette.fg).frame(width: Size.finishDot, height: Size.finishDot)
@@ -418,9 +415,9 @@ private struct FinishPromptPicture: View {
 
     #Preview("Finish: Unlock") { FinishSample.all(.unlock) }
     #Preview("Finish: Unlock, dark") { FinishSample.all(.unlock).preferredColorScheme(.dark) }
-    #Preview("Finish: Check the code") { FinishSample.stage(.unlock, .check) }
-    #Preview("Finish: Check the code, dark") { FinishSample.stage(.unlock, .check).preferredColorScheme(.dark) }
-    #Preview("Finish: Check the code, large text") {
+    #Preview("Finish: Same number on both") { FinishSample.stage(.unlock, .check) }
+    #Preview("Finish: Same number on both, dark") { FinishSample.stage(.unlock, .check).preferredColorScheme(.dark) }
+    #Preview("Finish: Same number on both, large text") {
         ScrollView { FinishSample.stage(.unlock, .check) }.dynamicTypeSize(.accessibility3)
     }
     #Preview("Finish: Never sleep") { FinishSample.all(.neverSleep) }
