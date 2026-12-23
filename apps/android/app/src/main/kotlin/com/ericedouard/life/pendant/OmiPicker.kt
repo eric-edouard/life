@@ -17,8 +17,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import com.ericedouard.life.SCAN_MILLIS
-import com.ericedouard.life.nearbyOmis
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 import kotlinx.coroutines.flow.catch
@@ -27,7 +25,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** The Omis nearby, his to pick from: only the one he picks is ever drained. Nearby devices is allowed by now. */
 @SuppressLint("MissingPermission")
 @Composable
-fun OmiPicker(store: PendantStore, picked: () -> Unit) {
+fun OmiPicker(sync: SyncSwitch, picked: () -> Unit) {
     val context = LocalContext.current
     var isBluetoothOn by remember { mutableStateOf(context.isBluetoothOn()) }
     val turnOn = rememberLauncherForActivityResult(StartActivityForResult()) { isBluetoothOn = context.isBluetoothOn() }
@@ -53,7 +51,7 @@ fun OmiPicker(store: PendantStore, picked: () -> Unit) {
     }
     found.forEach { (address, name) ->
         Pill("Pair $name", primary = found.size == 1, Modifier.fillMaxWidth()) {
-            store.recorder = address
+            sync.pair(address)
             picked()
         }
     }

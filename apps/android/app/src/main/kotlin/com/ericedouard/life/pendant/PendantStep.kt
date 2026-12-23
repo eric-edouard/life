@@ -27,6 +27,8 @@ object PendantStep : SetupStep {
 
     override fun isDone(app: App) = app.store.pendant.recorder != null
 
+    @Composable override fun onLeave(app: App) = LocalSyncSwitch.current::stopLooking
+
     @Composable override fun Content(app: App, leave: () -> Unit) {
         var pick by rememberSaveable { mutableStateOf(Pick.Omi) }
         val status by app.store.pendant.status.collectAsStateWithLifecycle()
@@ -45,10 +47,13 @@ object PendantStep : SetupStep {
                 leave()
             }
             Pick.Limitless -> QuietNote("Life can’t pair a Limitless Pendant with an Android phone yet.")
-            Pick.Omi -> when {
-                status.syncing -> OmiPicker(app.store.pendant, picked = app.setup::refresh)
-                sync.isRefused -> OpenSettings("nearby devices")
-                else -> Pill("Look for my Omi", primary = true, Modifier.fillMaxWidth()) { sync.set(true) }
+            Pick.Omi -> {
+                QuietNote("Once it’s paired, Life copies your Omi’s recordings to this phone and sends them to your computer.")
+                when {
+                    status.syncing -> OmiPicker(sync, picked = app.setup::refresh)
+                    sync.isRefused -> OpenSettings("nearby devices")
+                    else -> Pill("Look for my Omi", primary = true, Modifier.fillMaxWidth()) { sync.set(true) }
+                }
             }
         }
     }

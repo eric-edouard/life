@@ -1,7 +1,7 @@
 # Names and wording on the maps
 
-The rules for every name, description, connection label, flow and tour stop on both maps.
-The boxes and their exact names are in `architecture.json` (Technical) and `product/architecture.json` (Product).
+The rules for every name, description, connection label, flow and tour stop on the three maps.
+The boxes and their exact names are in `architecture.json` (Technical), `product/architecture.json` (Product) and `how/` (How it works).
 
 ## Wording
 
@@ -42,5 +42,7 @@ The boxes and their exact names are in `architecture.json` (Technical) and `prod
 ## Order and importance
 
 - Being a separate program does not make a part important. The host is the main part. Relays, helpers and formats belong inside the part they serve.
+- Give a box the weight “main” in `look.json` only when the page makes no sense without it: at most half of its boxes. Details and side cases are “minor”.
+- A page of How it works explains one mechanism in 8 to 16 steps. A step names what happens, where it runs and the files that do it.
 - Every concept has one box on each map. Another box that needs it connects to it.
 - Draw a connection only when the code has it.

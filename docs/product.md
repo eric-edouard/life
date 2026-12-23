@@ -383,7 +383,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
 - Above the composer, “<who> wrote since this draft. Life is redrafting…” appears when a new message stops an agent’s draft while Life prepares its replacement.
 - “Better wording” appears in the composer’s translation row when translation is on and ready; it asks his provider to improve the translated bubbles in his writing style, and is unavailable while Life is out of reach.
 - “Unsend for everyone” appears in his own message’s long-press menu while its network supports it and its allowed time remains; tapping it asks for confirmation before removing the message for everyone in that chat.
-- Settings → Automation → More → Draft my replies (`messaging.agentReplies`) starts off. When on, a reply matter opened when
+- Settings → Automation → More → Draft my replies (`messaging.agentReplies`) starts on in a fresh installation, at “Asks first”. When on, a reply matter opened when
   someone writes and a reply is owed goes to an agent on his default agent runtime (even while Only what I ask for is
   on) to draft a reply as a card shown on Home and in the chat; off, no drafts are made automatically. The agent can
   leave a conversation alone, use the current thread or check related conversations, memory and matters. Edit changes

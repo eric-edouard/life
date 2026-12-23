@@ -74,8 +74,7 @@ fun Shell(app: App, cameForward: suspend () -> Unit) {
         val isBar = adaptive == NavigationSuiteType.ShortNavigationBarCompact || adaptive == NavigationSuiteType.ShortNavigationBarMedium
         // A rail stands beside the page and takes none of its height: only a bar makes room.
         val makesRoom = isBar && (WindowInsets.isImeVisible || app.pages.top.page?.hidesTabs == true)
-        // A pairing link he follows from setup is answered on Settings, behind it.
-        val isInSetup = pairing.life != null && app.setup.record.isOpen && app.pairing.offer == null
+        val isInSetup = app.isInSetup(pairing)
         val type = if (pairing.life == null || isInSetup || makesRoom) NavigationSuiteType.None else adaptive
         NavigationSuiteScaffold(
             navigationItems = {
@@ -187,11 +186,9 @@ private fun KeepUpToDate(app: App, life: String?, cameForward: suspend () -> Uni
         app.setup.refresh()
         onPauseOrDispose {}
     }
-    val isInSetup = app.setup.record.isOpen
-    LaunchedEffect(owner, life, isInSetup) {
+    LaunchedEffect(owner, life) {
         owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            // Following his sync switch may ask for Nearby devices: setup asks one thing at a time, itself.
-            launch { if (isInSetup) app.store.settingsModel.refresh() else came() }
+            launch { came() }
             // An answer that ended changed its card.
             launch { app.store.answers.settled.collect { app.thread.refresh() } }
             app.readLook()

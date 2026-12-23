@@ -18,7 +18,7 @@ data object PendantPage : Page {
         val pairing by app.store.pairing.status.collectAsStateWithLifecycle()
         val sync = LocalSyncSwitch.current
         PageFrame(app, "Pendant") { padding ->
-            ScrollingColumn(padding) { PendantSheet(status, pairing, app.store.pendant, sync = {
+            ScrollingColumn(padding) { PendantSheet(status, pairing, app.store.pendant, sync, set = {
                 // Looking for one, he has one after all.
                 if (it && app.setup.record.hasNoPendant) app.sayNoPendant(false)
                 sync.set(it)

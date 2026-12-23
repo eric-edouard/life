@@ -1,0 +1,217 @@
+package com.ericedouard.life.pendant
+
+import com.ericedouard.life.FakePreferences
+import com.ericedouard.life.pendant.PendantAlert.BatteryLow
+import com.ericedouard.life.pendant.PendantAlert.CantSave
+import com.ericedouard.life.pendant.PendantAlert.Disconnected
+import com.ericedouard.life.pendant.PendantAlert.NoContact
+import com.ericedouard.life.pendant.PendantAlert.PendantStorageLow
+import com.ericedouard.life.pendant.PendantAlert.PhoneStorageLow
+import com.ericedouard.life.pendant.PendantAlert.Reconnected
+import com.ericedouard.life.settings.PhoneSettings
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+/** The iPhone's `IncidentsTests` and `PendantChangesTests`, for what an Omi can say. */
+class PendantAlertsTest {
+    private class Shade : PendantNotices {
+        val shown = mutableMapOf<PendantAlert, String>()
+        val posts = mutableListOf<PendantAlert>()
+        val scheduled = mutableMapOf<PendantAlert, Long>()
+
+        override fun post(alert: PendantAlert, body: String) {
+            shown[alert] = body
+            posts += alert
+        }
+
+        override fun clear(alert: PendantAlert) {
+            shown -= alert
+        }
+
+        override fun schedule(alert: PendantAlert, delayMillis: Long) {
+            scheduled[alert] = delayMillis
+        }
+
+        override fun unschedule(alert: PendantAlert) {
+            scheduled -= alert
+        }
+    }
+
+    private val prefs = FakePreferences()
+    private val shade = Shade()
+    private var clock = 1_800_000_000_000L
+    private var isSyncOn = true
+    private var phone = PhoneSettings()
+    private fun alerts() = PendantAlerts(prefs, shade, { isSyncOn }, { clock }) { phone }
+    private val alerts = alerts()
+
+    private fun pass(minutes: Int) {
+        clock += minutes * 60_000L
+    }
+
+    @Test fun lowBatteryIsSaidOncePerDischarge() {
+        alerts.battery(21, false)
+        assertEquals(emptyList<PendantAlert>(), shade.posts)
+        alerts.battery(20, false)
+        alerts.battery(12, null)
+        alerts().battery(11, false)
+        assertEquals("a restart tells nothing twice", listOf(BatteryLow), shade.posts)
+        alerts.battery(25, false)
+        assertEquals("hovering is not recovery", setOf(BatteryLow), shade.shown.keys)
+        alerts.battery(25, true)
+        assertEquals(emptySet<PendantAlert>(), shade.shown.keys)
+        alerts.battery(9, true)
+        assertEquals("charging", 1, shade.posts.size)
+        alerts.battery(9, false)
+        assertEquals(2, shade.posts.size)
+    }
+
+    @Test fun storageClearsOnlyWellAboveItsThreshold() {
+        alerts.pendantStorage(0.09)
+        alerts.pendantStorage(0.15)
+        assertEquals(setOf(PendantStorageLow), shade.shown.keys)
+        alerts.pendantStorage(1.0)
+        alerts.phoneStorage((1L shl 30) - 1)
+        alerts.phoneStorage(3L shl 29)
+        assertEquals(setOf(PhoneStorageLow), shade.shown.keys)
+        alerts.phoneStorage(2L shl 30)
+        assertEquals(emptySet<PendantAlert>(), shade.shown.keys)
+    }
+
+    @Test fun aCopyThatWorksEndsTheOneThatCouldNotBeSaved() {
+        alerts.saved(false)
+        alerts.saved(false)
+        assertEquals(listOf(CantSave), shade.posts)
+        alerts.saved(true)
+        assertEquals(emptySet<PendantAlert>(), shade.shown.keys)
+    }
+
+    @Test fun hisLevelsAndHisOffHold() {
+        phone = PhoneSettings(pendantBatteryWarning = 0, pendantStorageWarning = 0)
+        alerts.battery(1, false)
+        alerts.pendantStorage(0.0)
+        assertEquals("off", emptyList<PendantAlert>(), shade.posts)
+        phone = PhoneSettings(pendantBatteryWarning = 30, pendantStorageWarning = 70)
+        alerts.battery(30, false)
+        alerts.pendantStorage(0.29)
+        assertEquals(setOf(BatteryLow, PendantStorageLow), shade.shown.keys)
+        alerts.battery(39, false)
+        alerts.pendantStorage(0.39)
+        assertEquals("hovering", 2, shade.shown.size)
+        phone = PhoneSettings(pendantBatteryWarning = 0, pendantStorageWarning = 0)
+        alerts.battery(30, false)
+        alerts.pendantStorage(0.29)
+        assertEquals("turned off, they go", emptySet<PendantAlert>(), shade.shown.keys)
+    }
+
+    @Test fun aShortLossStaysQuiet() = runBlocking {
+        alerts.answered(0)
+        alerts.whileLooking { assertEquals(PendantAlerts.DISCONNECTED_MILLIS, shade.scheduled[Disconnected]) }
+        assertNull(shade.scheduled[Disconnected])
+        // It ran all the same, a moment late.
+        alerts.due(Disconnected)
+        assertEquals(emptyList<PendantAlert>(), shade.posts)
+    }
+
+    @Test fun aLongLossIsSaidThenItsReturnWithWhatIsLeft() = runBlocking {
+        alerts.answered(0)
+        lose()
+        assertEquals(setOf(Disconnected), shade.shown.keys)
+        alerts.whileLooking { assertNull("said already", shade.scheduled[Disconnected]) }
+        alerts().answered(1200)
+        assertEquals(mapOf(Reconnected to "Copying 1200 records from it now."), shade.shown)
+        alerts.answered(700)
+        assertEquals("once", 2, shade.posts.size)
+        lose()
+        assertEquals("lost again, its return is old news", setOf(Disconnected), shade.shown.keys)
+        alerts.answered(0)
+        assertEquals(mapOf(Reconnected to Reconnected.body), shade.shown)
+    }
+
+    @Test fun aPhoneThatIsNotLookingNeverSaysThePendantIsSilent() = runBlocking {
+        alerts.answered(0)
+        // A copy failed, the phone is full, or it waits before the next try: no connect is pending.
+        runCatching { alerts.whileLooking { throw LinkLost() } }
+        assertNull(shade.scheduled[Disconnected])
+        alerts.due(Disconnected)
+        assertEquals(emptyList<PendantAlert>(), shade.posts)
+        alerts.whileLooking {
+            alerts().due(Disconnected)
+            assertEquals("a restarted app looks for nothing yet", emptyList<PendantAlert>(), shade.posts)
+        }
+        alerts().whileLooking { assertEquals("its next look counts anew", PendantAlerts.DISCONNECTED_MILLIS, shade.scheduled[Disconnected]) }
+    }
+
+    @Test fun bluetoothOffIsNotThePendantsDoing() = runBlocking {
+        alerts.answered(0)
+        alerts.whileLooking {
+            alerts.phoneLetGo()
+            assertNull(shade.scheduled[Disconnected])
+            alerts.due(Disconnected)
+        }
+        alerts.whileLooking { assertNull("never met since", shade.scheduled[Disconnected]) }
+        assertEquals(emptyList<PendantAlert>(), shade.posts)
+    }
+
+    @Test fun bluetoothOffAndOnEndsASilenceAndTheNextIsSaid() = runBlocking {
+        alerts.answered(0)
+        lose()
+        alerts.phoneLetGo()
+        alerts.answered(0)
+        assertEquals(emptySet<PendantAlert>(), shade.shown.keys)
+        lose()
+        assertEquals(setOf(Disconnected), shade.shown.keys)
+    }
+
+    /** The phone waits 10 minutes for it. */
+    private suspend fun lose() = alerts.whileLooking { alerts.due(Disconnected) }
+
+    @Test fun aDayWithoutContactIsSaidAndContactEndsIt() {
+        alerts.due(NoContact)
+        assertEquals("before any contact", emptyList<PendantAlert>(), shade.posts)
+        alerts.answered(0)
+        assertEquals(PendantAlerts.NO_CONTACT_MILLIS, shade.scheduled.remove(NoContact))
+        pass(5)
+        alerts.answered(0)
+        assertNull("counted anew at most every 15 minutes", shade.scheduled[NoContact])
+        pass(12)
+        alerts.answered(0)
+        assertEquals(PendantAlerts.NO_CONTACT_MILLIS, shade.scheduled[NoContact])
+        pass(24 * 60)
+        alerts.due(NoContact)
+        assertEquals(setOf(NoContact), shade.shown.keys)
+        alerts.answered(3)
+        assertEquals(emptySet<PendantAlert>(), shade.shown.keys)
+    }
+
+    @Test fun syncOffTakesEverythingDownAndNothingSpeaksAfter() = runBlocking {
+        alerts.answered(0)
+        alerts.battery(5, false)
+        alerts.whileLooking {
+            isSyncOn = false
+            alerts.forget()
+        }
+        assertEquals(emptySet<PendantAlert>(), shade.shown.keys)
+        // What was under way as he turned it off.
+        alerts.phoneStorage(0)
+        alerts.pendantStorage(0.0)
+        alerts.battery(1, false)
+        alerts.saved(false)
+        alerts.answered(3)
+        alerts.whileLooking { alerts.due(Disconnected) }
+        clock += 48 * 3_600_000L
+        alerts.due(NoContact)
+        assertEquals(listOf(BatteryLow), shade.posts)
+        assertEquals(emptySet<PendantAlert>(), shade.scheduled.keys)
+    }
+
+    @Test fun theBatteryIsReadAsTheFirmwareWritesIt() {
+        assertEquals(OmiBattery(87, true), OmiBattery.of(byteArrayOf(87), byteArrayOf(1)))
+        assertEquals(OmiBattery(0, false), OmiBattery.of(byteArrayOf(0), byteArrayOf(0)))
+        assertEquals("unknown is not a no", OmiBattery(50, null), OmiBattery.of(byteArrayOf(50), byteArrayOf(2)))
+        assertNull(OmiBattery.of(null, byteArrayOf(1)))
+        assertNull(OmiBattery.of(byteArrayOf(-1), null))
+    }
+}

@@ -1,0 +1,132 @@
+{
+  "files": {
+    "apps/ios/Kit/Sources/LifeNavigation/Navigation/AccountShare.swift": {
+      "name": "AI account share",
+      "description": "Works out what is left on each AI account Life uses and which needs attention."
+    },
+    "apps/ios/Kit/Sources/LifeNavigation/Navigation/AIUsageWords.swift": {
+      "name": "AI usage wording",
+      "description": "Words an AI account's remaining use, reset time and paused work, showing unknown values as unknown."
+    },
+    "apps/ios/Kit/Sources/LifeNavigation/Navigation/PrivacyFacts.swift": {
+      "name": "Privacy facts",
+      "description": "Builds the list of sources Life reads and of recipients that get some of the data."
+    },
+    "apps/ios/Kit/Sources/LifeNavigation/Navigation/SettingsMap.swift": {
+      "name": "Settings area map",
+      "description": "Decides which of the seven settings areas and pages shows each setting."
+    },
+    "apps/ios/Kit/Sources/LifeNavigation/Navigation/UnlockKeys.swift": {
+      "name": "Unlock key choice",
+      "description": "Decides which of the phone's unlock keys to keep and which one signs."
+    },
+    "apps/ios/Kit/Sources/LifeNavigation/Navigation/UnlockSetUp.swift": {
+      "name": "Unlock setup sequence",
+      "description": "Runs each missing unlock setup step in order and reports the first that fails."
+    },
+    "apps/ios/Kit/Sources/LifeNavigation/Navigation/UnlockState.swift": {
+      "name": "Unlock state",
+      "description": "Works out how far the phone is from unlocking the computer and what a tap does."
+    },
+    "apps/ios/Kit/Sources/LifeNavigation/Navigation/YesterdayAtLevel.swift": {
+      "name": "Yesterday at another level",
+      "description": "Works out which of yesterday's notifications another interruption level would have sent."
+    },
+    "apps/ios/Life/DesignSystem/Catalog/CatalogSettingsSamples.swift": {
+      "name": "Settings catalog samples",
+      "description": "Shows the Settings controls and pictures in the design catalog with made-up values."
+    },
+    "apps/ios/Life/DesignSystem/Catalog/PreviewStack.swift": {
+      "name": "Preview navigation stack",
+      "description": "Wraps a previewed page in the navigation stack its bar needs."
+    },
+    "apps/ios/Life/DesignSystem/ChoiceSelector.swift": {
+      "name": "Choice selector",
+      "description": "Draws a one-choice control with a sliding lens, stacked when labels do not fit."
+    },
+    "apps/ios/Life/DesignSystem/EditChips.swift": {
+      "name": "Draft edit chips",
+      "description": "Draws up to three quick edit buttons for a draft."
+    },
+    "apps/ios/Life/DesignSystem/ExampleFigure.swift": {
+      "name": "Example figure",
+      "description": "Draws a captioned picture of what a choice does, read aloud as one sentence."
+    },
+    "apps/ios/Life/DesignSystem/GlassKey.swift": {
+      "name": "Glass action button",
+      "description": "Draws a small glass button for an action beside its content, such as Undo."
+    },
+    "apps/ios/Life/DesignSystem/GlassSegments.swift": {
+      "name": "Sliding glass lens",
+      "description": "Slides the system's glass lens between segments as a finger drags."
+    },
+    "apps/ios/Life/DesignSystem/Pictures/BrokenLinkPicture.swift": {
+      "name": "Broken link picture",
+      "description": "Draws two things with a broken link between them, or whole once joined."
+    },
+    "apps/ios/Life/DesignSystem/Pictures/DrivePicture.swift": {
+      "name": "Backup drive picture",
+      "description": "Draws a backup drive with a tick once copies are made."
+    },
+    "apps/ios/Life/DesignSystem/Pictures/HandedToAIPicture.swift": {
+      "name": "Sent to AI picture",
+      "description": "Draws made-up lines going to an AI, with short facts beside them."
+    },
+    "apps/ios/Life/DesignSystem/Pictures/HandsetPicture.swift": {
+      "name": "Phone picture",
+      "description": "Draws a phone with one lit and one dimmed notification."
+    },
+    "apps/ios/Life/DesignSystem/Pictures/LaptopPicture.swift": {
+      "name": "Laptop picture",
+      "description": "Draws a laptop whose screen shows Life's mark, a lock, memory dots or darkness."
+    },
+    "apps/ios/Life/DesignSystem/Pictures/LockScreenPicture.swift": {
+      "name": "Lock screen picture",
+      "description": "Draws the notifications a choice would show on the lock screen, dimming held ones."
+    },
+    "apps/ios/Life/DesignSystem/Pictures/MonthBars.swift": {
+      "name": "Monthly usage bars",
+      "description": "Draws memory and agent use per month, with a question mark for unknown months."
+    },
+    "apps/ios/Life/DesignSystem/Pictures/PendantPicture.swift": {
+      "name": "Pendant picture",
+      "description": "Draws the pendant on its cord with its light at the set brightness."
+    },
+    "apps/ios/Life/DesignSystem/Pictures/ShareBar.swift": {
+      "name": "Task share bar",
+      "description": "Draws how one piece of work is split between Life and the owner."
+    },
+    "apps/ios/Life/DesignSystem/Pictures/SharingPicture.swift": {
+      "name": "Data leaving picture",
+      "description": "Draws the computer that holds the memory and the few things that leave it."
+    },
+    "apps/ios/Life/DesignSystem/Pictures/SpendingPicture.swift": {
+      "name": "Monthly spending chart",
+      "description": "Charts the month's cost so far and its projected end under the limit."
+    },
+    "apps/ios/Life/DesignSystem/Pictures/UsageBar.swift": {
+      "name": "Usage bar",
+      "description": "Draws what is left on one AI account as a flat bar."
+    },
+    "apps/ios/Life/DesignSystem/RightFlow.swift": {
+      "name": "Flush right line layout",
+      "description": "Wraps views onto lines that are each aligned to the right."
+    },
+    "apps/ios/Life/DesignSystem/SegmentRow.swift": {
+      "name": "Segment row layout",
+      "description": "Gives labels side by side equal widths and one height, widening only for long words."
+    },
+    "apps/ios/Life/Root/PhoneControls.swift": {
+      "name": "Pendant and Settings buttons",
+      "description": "Puts the Pendant and Settings buttons on every tab, in the side rail when there is one."
+    },
+    "apps/ios/LifeUI/DraftBubble.swift": {
+      "name": "Draft bubble",
+      "description": "Draws Life's draft as a message bubble from the request until the sent message replaces it."
+    },
+    "apps/ios/Life/DesignSystem/ProductTile.swift": {
+      "name": "Product mark tiles",
+      "description": "Draws the mark of a product in its colour, alone, in a tile or in a grid."
+    }
+  }
+}

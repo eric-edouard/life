@@ -35,6 +35,7 @@ class SyncSwitchTest {
     private val told = mutableListOf<Boolean>()
     private var isRunning = false
     private var asks = 0
+    private var isGranted = true
 
     @After fun stop() = life.close()
 
@@ -61,7 +62,10 @@ class SyncSwitchTest {
     private fun CoroutineScope.app(): App {
         val pendant = PendantStore(prefs)
         val settings = SettingsModel({ LifeAPI(client, credentials.pairingId) }, this)
-        val sync = SyncSwitch(pendant, settings, this, start = { isRunning = true }, stop = { isRunning = false }, askPermissions = { asks++ })
+        val sync = SyncSwitch(
+            pendant, settings, this, start = { isRunning = true }, stop = { isRunning = false }, isGranted = { isGranted },
+            askPermissions = { asks++ }, watch = {},
+        )
         return App(pendant, settings, sync)
     }
 
@@ -98,8 +102,7 @@ class SyncSwitchTest {
         // From here on Life's wins again.
         lifeOn = true
         later.sync.follow()
-        assertEquals(1, asks)
-        later.sync.answered(isGranted = true)
+        assertEquals(0, asks)
         assertTrue(isRunning && later.pendant.isSyncOn)
         settled()
         assertEquals("Life's own value is never echoed", listOf(false), told)
@@ -132,7 +135,9 @@ class SyncSwitchTest {
 
     // Regression case: android-sync-setting. Every first-run, kept, local and server combination, with nothing owed.
     @Test fun followReconcilesEveryCombination() = runBlocking<Unit> {
-        for (isKept in listOf(false, true)) for (isOn in listOf(false, true)) for (remote in listOf(null, false, true)) {
+        val either = listOf(false, true)
+        for (granted in either) for (isKept in either) for (isOn in either) for (remote in listOf(null, false, true)) {
+            isGranted = granted
             told.clear()
             asks = 0
             isRunning = isOn
@@ -141,26 +146,63 @@ class SyncSwitchTest {
             val app = app()
             app.sync.follow()
             settled()
-            val name = "kept=$isKept local=$isOn remote=$remote"
+            val name = "granted=$granted kept=$isKept local=$isOn remote=$remote"
             val goesUp = !isKept && isOn && remote != true
             assertEquals(name, if (goesUp) listOf(true) else emptyList<Boolean>(), told)
-            assertEquals(name, if (remote == true && !isOn) 1 else 0, asks)
-            assertEquals(name, isOn && (goesUp || remote != false), app.pendant.isSyncOn)
+            assertEquals("following never opens Android's question: $name", 0, asks)
+            assertEquals(name, if (isOn) goesUp || remote != false else remote == true && granted, app.pendant.isSyncOn)
             assertEquals(name, app.pendant.isSyncOn, isRunning)
         }
     }
 
     // Regression case: android-sync-resume-without-echo.
-    @Test fun aRefusedPermissionTurnsLifeOffEvenWhenItWasLifesOwnAsk() = runBlocking<Unit> {
+    @Test fun lifesOnWaitsForNearbyDevicesAndARefusedTapTurnsLifeOff() = runBlocking<Unit> {
         lifeOn = true
+        isGranted = false
         val app = app()
         app.sync.follow()
+        assertFalse(isRunning)
+        assertTrue(told.isEmpty())
+        isGranted = true
+        app.sync.follow()
+        assertTrue(isRunning)
+        settled()
+        assertTrue("Life's own value is never echoed", told.isEmpty())
         app.sync.answered(isGranted = false)
         settled()
         assertEquals(listOf(false), told)
         app.sync.follow()
-        assertEquals("no open asks again", 1, asks)
         assertFalse(isRunning)
+        assertEquals(0, asks)
+    }
+
+    /** Refused for good, then allowed in Android's Settings: the way to ask is back. */
+    @Test fun allowedInAndroidsSettingsItIsNoLongerRefused() = runBlocking<Unit> {
+        isGranted = false
+        val sync = app().sync
+        sync.answered(isGranted = false)
+        assertFalse("Android asks once more", sync.isRefused)
+        sync.answered(isGranted = false, isForGood = true)
+        sync.cameBack()
+        assertTrue(sync.isRefused)
+        isGranted = true
+        sync.cameBack()
+        assertFalse(sync.isRefused)
+        settled()
+    }
+
+    @Test fun leavingBeforeAnOmiIsPickedTurnsTheLookingOffAlone() = runBlocking<Unit> {
+        val app = app()
+        app.sync.answered(isGranted = true)
+        app.sync.stopLooking()
+        settled()
+        assertFalse(isRunning || app.pendant.isSyncOn)
+        assertEquals(false, lifeOn)
+        app.sync.answered(isGranted = true)
+        app.sync.pair("AA:BB:CC:DD:EE:FF")
+        app.sync.stopLooking()
+        settled()
+        assertTrue(isRunning && app.pendant.isSyncOn)
     }
 
     @Test fun hisTapOnGoesToLifeOnceItRunsHere() = runBlocking<Unit> {
@@ -181,7 +223,7 @@ class SyncSwitchTest {
     @Test fun aSwitchMadeAgainKeepsHisTaps() = runBlocking<Unit> {
         lifeOn = true
         val app = app()
-        val again = SyncSwitch(app.pendant, app.settings, this, start = {}, stop = { isRunning = false }, askPermissions = {})
+        val again = SyncSwitch(app.pendant, app.settings, this, start = {}, stop = { isRunning = false }, isGranted = { true }, askPermissions = {}, watch = {})
         app.sync.release()
         app.settings.refresh()
         app.settings.change(app.settings.view!!.setting(ANDROID_SYNC_ON)!!, JsonPrimitive(false))

@@ -16,8 +16,10 @@ import com.ericedouard.life.evidence.EvidencePage
 import com.ericedouard.life.evidence.EvidenceReads
 import com.ericedouard.life.maclink.AppMacLink
 import com.ericedouard.life.onboarding.Setup
+import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pairing.PairOffer
 import com.ericedouard.life.pairing.PairingModel
+import com.ericedouard.life.pairing.PairingStatus
 import com.ericedouard.life.pendant.PendantPage
 import com.ericedouard.life.pendant.PendantStep
 import com.ericedouard.life.settings.PhoneSettings
@@ -59,6 +61,9 @@ class App(application: Application) : AndroidViewModel(application) {
         listOf(NotificationsStep, PendantStep), { store.setup.record }, { store.setup.record = it }, isDone = { it.isDone(this) },
     )
 
+    /** Setup fills the screen. A pairing link followed from it is answered on Settings instead. */
+    fun isInSetup(pairedWith: PairingStatus) = pairedWith.life != null && setup.record.isOpen && pairing.offer == null
+
     private val drafts = mutableMapOf<String, TextFieldState>()
 
     /** The words in the Ask Life field that speaks to `subject` (a card's ref; empty: the thread): kept while he looks elsewhere. */
@@ -73,7 +78,7 @@ class App(application: Application) : AndroidViewModel(application) {
         private set
 
     init {
-        if (store.pairing.load() != null) setup.begin()
+        if (store.pairing.status.value.let { it.life != null || Half.Life in it.unread }) setup.beginClosed()
         // Life no longer knows this phone: nothing of it stays, on screen or on disk.
         viewModelScope.launch {
             store.pairing.status.map { it.isPairedWithLife }.distinctUntilChanged().drop(1).collect { if (!it) forget() }
@@ -113,7 +118,6 @@ class App(application: Application) : AndroidViewModel(application) {
     /** Paired with Life, perhaps another: every page of the last one closes but Settings, which says how pairing goes.
      * Why his thread did not read, or null. */
     private suspend fun paired(): String? {
-        // First, before anything waits: following his sync switch would ask for a permission of its own.
         setup.begin()
         val isOnSettings = pages.isOpen(SettingsPage)
         forget()
@@ -175,7 +179,10 @@ class App(application: Application) : AndroidViewModel(application) {
             toasts.say("Still pairing. Open that link again once it’s done.")
             return true
         }
-        return pairing.offer(link).also { open(SettingsPage) }
+        val isOffered = pairing.offer(link)
+        // Settings would be behind setup: said where he is.
+        if (!isOffered && isInSetup(store.pairing.status.value)) toasts.say(pairing.problem.orEmpty()) else open(SettingsPage)
+        return isOffered
     }
 
     /** A link in Life's words. False: it is no link of Life's. A pairing link there is only words: he scans, opens or pastes one. */

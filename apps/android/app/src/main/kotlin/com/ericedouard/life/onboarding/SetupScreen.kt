@@ -131,8 +131,13 @@ private fun Asking(app: App, step: SetupStep) {
     Titled(step.title, step.lead)
     when {
         !isDone -> {
-            step.Content(app) { setup.leave(step) }
-            Pill(step.notNow, primary = false, Modifier.fillMaxWidth()) { setup.leave(step) }
+            val undo = step.onLeave(app)
+            val leave = {
+                undo()
+                setup.leave(step)
+            }
+            step.Content(app, leave)
+            Pill(step.notNow, primary = false, Modifier.fillMaxWidth(), onClick = leave)
         }
         wasDone -> Pill("Continue", primary = true, Modifier.fillMaxWidth()) { setup.goOn(step) }
         else -> {

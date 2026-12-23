@@ -22,6 +22,9 @@ interface SetupStep {
     /** Whether the phone has it now. */
     fun isDone(app: App): Boolean
 
+    /** What leaving it undoes, before setup goes on. */
+    @Composable fun onLeave(app: App): () -> Unit = {}
+
     /** What it is for, its choices, and the button that asks. `leave` goes on without it. */
     @Composable fun Content(app: App, leave: () -> Unit)
 }
@@ -80,6 +83,11 @@ class Setup(
         record = record.begun()
         refresh()
         start()
+    }
+
+    /** Paired before this app had setup: what is missing waits in Inbox, and nothing covers what he opened. */
+    fun beginClosed() {
+        if (!record.isBegun) record = record.copy(isBegun = true)
     }
 
     /** His tap on "Set up your phone": what is left, asked again. */

@@ -45,6 +45,20 @@ class SetupTest {
         assertFalse(kept.isOpen)
     }
 
+    // Regression case: android-setup-over-an-old-pairing.
+    @Test fun aPhonePairedBeforeSetupExistedFindsItInInboxOnly() {
+        val setup = setup().apply { beginClosed() }
+        assertFalse(kept.isOpen)
+        assertEquals(listOf(first, pendant, last), setup.left)
+        // Pairing again does not open it either; his tap does.
+        setup.begin()
+        assertFalse(kept.isOpen)
+        setup.reopen()
+        // The app made again leaves an open one open.
+        setup().beginClosed()
+        assertTrue(kept.isOpen)
+    }
+
     @Test fun oneAllowedMeanwhileMovesNothingAndATapTwiceIsOne() {
         val setup = setup().apply { begin() }
         done += first

@@ -47,7 +47,7 @@ fun Interview(later: () -> Unit) {
             "Tell me who matters most right now, what you’re working on, and one thing you’d love off your plate today.",
             style = body(brand.ink),
         )
-        BasicText("Just talk. I’ll remember and help.", style = heading(brand.ink))
+        BasicText("Write it below. I’ll remember and help.", style = heading(brand.ink))
         Pill("Later", primary = false, onClick = later)
     }
 }

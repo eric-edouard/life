@@ -22,9 +22,8 @@ on a push to main that touches the app or what it reads (its `paths`).
 One package per feature under `com.ericedouard.life`, so a feature is added as files, not as edits to shared ones:
 
 - `<feature>/`: its `…Route.kt` (its pages, wired to `App`), its screen, its model, its `…Store.kt`. Today `thread`, `cards`,
-  `inbox`, `messaging`, `onboarding`, `evidence` (what a `life:` ref names, in Life's words), `pairing`, `pendant` and `settings`. What drains
-  and uploads the pendant's records (`SyncService`, `Omi`, `OmiDrain`, `Outbox`, `Uploader`, `Bands`, `BootReceiver`) and
-  `Pairing.kt` stand beside `Store`, in no package of their own.
+  `inbox`, `messaging`, `onboarding`, `evidence` (what a `life:` ref names, in Life's words), `pairing`, `pendant` (with what drains
+  and uploads its records) and `settings`. `Pairing.kt` stands beside `Store`, in no package of its own.
 - `answers/` decides what is sent in his name, and draws nothing: a card's shapes and rules, its answer, the queue, its words.
   Every screen and notification answers through `Answers` (`Store.answers`), the only caller of `answerRequestForOwner`.
 - `shell/`: the tabs and the pages open over each (`TabbedPages`), a page's frame (`PageFrame`), the app's links
@@ -62,6 +61,7 @@ more case of `App.openRef`.
 
 - Setup opens once, at the first pairing, in place of the tabs (`onboarding/`): `Setup` holds which steps are left and the
   way through them, `SetupRecord` what he answered, kept by the phone and not the pairing.
+  A phone paired before setup existed finds it in Inbox only.
 - A feature adds its step as a `SetupStep` in its own package, listed in `App.setup`. It says only what the app does
   today, and uses `AskPermission` for a permission: Android asks twice, then only its Settings can allow it.
 - "Not now" leaves a step in Inbox's "Set up your phone"; "Not now" from there is for good. A permission is asked by its
@@ -113,15 +113,18 @@ more case of `App.openRef`.
   porting it is a project of its own. Read `docs/voice/research/omi.md` first, as for any Omi work.
 - `Omi.kt` ports the ring commands and notifications of the iPhone's `Omi.swift`; both test suites read
   `fixtures/wire/omi-ring.json`, so a drift fails the Android run. The phone never reads inside a record; the server does.
-- The source id is `android-omi`, never the iPhone's `omi-pendant`. Page indices are the flash life times 2^40 plus the
+- The source id is `android-omi`, never the iPhone's `omi-pendant`. The server hears a source as one recorder in order: speech of two Omis
+  that overlaps, or comes older, may never be transcribed, though every page is stored (a source per Omi needs the server's part). Page indices are the flash life times 2^40 plus the
   ring number; a new ring id (custody firmware, 3.0.24) or a write number at or below the newest stored record starts
   a new life (`PendantStore.newLife`).
-- A drain reads from the ring's oldest record, never past it, and ADVANCE (the ACK) goes only to
-  `DrainedRun.advanceTo`: one past the run of records the outbox fsync'd from the read's start, never across a hole,
-  as ADVANCE_ID with the ring's id when INFO names one, and the link stays up until its ACK (`advanceIdFreed`). CLEAR is not representable. Firmware before 3.0.24 frees
-  records on delivery anyway; the owner accepted that risk.
-- The outbox is one file per drain; a file goes once the server answered 200 for its last batch. Cycles never overlap,
-  even across a service stopped and started again (`SyncService.cycleLock`).
+- `RingDrain` copies window after window from the ring's oldest record, and frees (the ACK) only up to `DrainedRun.advanceTo`: one
+  past the run of records the outbox fsync'd from the window's start, never across a hole, as ADVANCE_ID with the ring's id
+  when INFO names one. The next window waits for the ACK. CLEAR is not representable. A ring without an id frees records on
+  delivery anyway (the owner accepted that risk); its windows stay as large, for each stop lengthens a copy during which it may drop audio. `FakeOmi` is the firmware's side in tests.
+- INFO answered "storage not ready" is asked again, then said on screen: restarting the Omi is what fixes it (#4635).
+- `Outbox` (one per process, `Store.outbox`) knows every record it holds: one that comes again is not written twice, one that comes back with
+  other bytes is a cleared ring, and `count` counts each page once. Its files hold one upload's worth and go once the
+  server answered 200; the file a drain writes to is never sent. Append, re-band and removal share its lock.
 - A record leaves the outbox only on a 200. A 409 `page_conflict` means a cleared ring the drain missed (or a reinstall
   that forgot its band). It names the first index holding other bytes: that page and every later page of its band move
   to a new band (`Uploader.rebanded`), as the iPhone re-bands a clash; the pages before it go again as they are, which
@@ -140,9 +143,17 @@ more case of `App.openRef`.
   (`PendantStore.syncOwed`) until Life has it, as is a sync already on before Life held the switch;
   `PendantStore.isSyncOn` is the copy a reboot reads. Sync starts again
   after a reboot or an update of the app only if it is on (`BootReceiver`) and Nearby devices is still granted.
-- The service connects only to drain, every 5 minutes: an Omi before 3.0.24 drops its audio while a phone holds the link without
-  streaming. A wakelock is held only during a cycle.
-- Android gets no push yet (Life's pushes go through Apple). After each cycle the service reads his thread and posts one
+- `SyncService` alone owns the pendant's link (`LinkKeeper`). Nothing scans but the choice of an Omi: a pending connect waits in the
+  Bluetooth controller. It holds the link when INFO says the ring is written meanwhile (`OmiRingInfo.recordsWhileHeld`), copying
+  every 5 minutes; an older Omi drops its audio while a phone holds it, so it is let go of between copies. Never
+  subscribe to live audio to keep a link: it wakes the phone 50 times a second. A wakelock lasts only while a copy moves.
+- `SyncService.start` is the one way in, from the app in front, `BootReceiver` (a reboot, an update) and `PendantPresence` (Android sees the paired Omi in range,
+  even after it ended the app; its scan takes an address for a public one, an Omi's is random: not proved to see it). `UploadWorker` sends the outbox, whether or not the service lives.
+- `PendantAlerts` decides what he is told about his Omi (the iPhone's `IncidentReducer` and `PendantChangeReducer`): each alert once, cleared only on
+  proof that its problem is over. Those to come (10 minutes lost, a day without contact) wait in WorkManager and are said only if still
+  true. An Omi never says it paused or stopped: those alerts are the Limitless Pendant's.
+- The Limitless Pendant will be a second `serve` for `LinkKeeper` with its own codec, never a second service.
+- Android gets no push yet (Life's pushes go through Apple). Every few minutes the service reads his thread and posts one
   local notification per answer to his asks he was not told of (`Told`, `ToldStore`). Never a card or an agent's own
   notice: some are quiet by Life's rules (sensitive, muted), and the wire does not say which yet. The screen in
   front tells too. A first look notifies nothing. What he was told belongs to the pairing, and pairing again takes the
@@ -159,7 +170,7 @@ more case of `App.openRef`.
    paired, then the thread; an emulator reaches a Life on the Mac with `adb reverse` and a loopback link.
 3. In setup allow Notifications, then pick Omi, "Look for my Omi", grant Nearby devices and pair yours (or later: the pendant at the top, "Start syncing"). Keep the Omi near the phone and away from any other
    phone's Omi app.
-4. Record a minute on the Omi, wait for a cycle (up to 5 minutes): the page says "Drained N records", Queue goes to 0
+4. Record a minute on the Omi, wait for a copy (up to 5 minutes): the page says "Copied N records", Queue goes to 0
    and Last upload shows the time.
 5. On the Mac, `GET /sources/android-omi/ingest` shows `highestPage`. Transcripts follow once the server processes page
    sources (`docs/voice/processing.md`).
