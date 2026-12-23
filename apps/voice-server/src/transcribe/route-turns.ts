@@ -89,7 +89,7 @@ export function routeIn(
 }
 
 // VoxLingua107 often gives a short phrase of a local language to a neighbor of it (Occitan, Yiddish), but then leaves
-// the local ones a share: on public clips this keeps over half of those here, and sends 99.7% of the others'.
+// the local ones a share: on public clips this keeps a third to over half of those here, and sends 99.7% of the others'.
 const LEAST_LOCAL_SHARE = 0.05;
 const shareOf = (phrase: Phrase) =>
   Object.entries(phrase.scores).reduce(
