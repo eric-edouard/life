@@ -82,7 +82,8 @@ struct ProfileView: View {
     }
 
     private func refresh() async {
-        let target = origin.flatMap(URL.init(string:)).map { PairingTarget(origin: $0, clientID: client) }
+        let named = origin.flatMap(URL.init(string:)).map { PairingTarget(origin: $0, clientID: client) }
+        guard let target = named ?? life.pairedTarget else { return }
         await life.refreshPerson(ref, for: target)
     }
 

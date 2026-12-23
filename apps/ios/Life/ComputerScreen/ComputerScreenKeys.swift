@@ -18,7 +18,7 @@ struct ComputerScreenKeys: View {
                     GlassKey(label: hands.isTyping ? "Done" : "Type") {
                         hands.isTyping.toggle()
                     } mark: {
-                        Text(hands.isTyping ? "Done" : "Type").font(.bodyStrong).lineLimit(1).fixedSize()
+                        Text(hands.isTyping ? "Done" : "Type").font(.bodyStrong).fixedSize()
                             .padding(.horizontal, Metrics.Spacing.m)
                     }
                     .accessibilityIdentifier(AID.computerScreenKeyboard)

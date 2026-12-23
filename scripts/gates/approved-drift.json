@@ -40,10 +40,13 @@
     "ruling": "Owner ruling 22 Dec 2026 (\"go, no char limit plan + opus 5.6 review + full send\", plan/2026-12-22-living-pages.md): replaced by v3."
   },
   {
-    "after": ["\"/^[^\\\\s@<>]+@[^\\\\s@<>]+$/\""],
+    "after": [
+      "\"/[^\\\\s@<>()\\\"“”]+@[^\\\\s@<>()\\\"“”]+\\\\.[a-z]{2,}/gi\"",
+      "\"/^[^\\\\s@<>]+@[^\\\\s@<>]+$/\""
+    ],
     "before": ["\"/^[^\\\\s@<>,;]+@[^\\\\s@<>,;]+\\\\.[^\\\\s@<>,;]+$/\""],
     "key": "const:ADDRESS",
-    "ruling": "round-1-unaudited: Wave 4 audit"
+    "ruling": "round-1-unaudited: Wave 4 audit. The computer overview the owner asked for (plan/2026-12-22-computer-overview.md, P1; PR #4733) adds a constant of the same name: it hides mail addresses in overview lines."
   },
   {
     "after": null,
@@ -128,16 +131,19 @@
     "ruling": "W1-ENGINE brief (owner Wave 0 yes): prefix regexes and string refusal tables replaced by typed Refused kinds (core/refused.ts); refusal words byte-identical"
   },
   {
-    "after": null,
+    "after": ["sha256:75a2266b1619f32d"],
     "before": ["{\"no\":\"not done\",\"unsure\":\"may have happened\"}"],
     "key": "const:DONE",
-    "ruling": "W1-ENGINE brief (owner Wave 0 yes): prefix regexes and string refusal tables replaced by typed Refused kinds (core/refused.ts); refusal words byte-identical"
+    "ruling": "W1-ENGINE brief (owner Wave 0 yes): prefix regexes and string refusal tables replaced by typed Refused kinds (core/refused.ts); refusal words byte-identical. The computer overview the owner asked for (plan/2026-12-22-computer-overview.md, P1; PR #4733) adds a constant of the same name: the plain words for each finished step."
   },
   {
-    "after": ["\"/[\\\\w.+-]+@[\\\\w-]+(\\\\.[\\\\w-]+)+/g\""],
+    "after": [
+      "\"/[\\\\w.+-]+@[\\\\w-]+(\\\\.[\\\\w-]+)+/g\"",
+      "\"/[^\\\\s\\\"'<>@]+@[^\\\\s\\\"'<>@]+/gu\""
+    ],
     "before": ["\"/^[^@\\\\s]+@[^@\\\\s]+\\\\.[^@\\\\s]+$/\""],
     "key": "const:EMAIL",
-    "ruling": "round-1-unaudited: Wave 4 audit"
+    "ruling": "round-1-unaudited: Wave 4 audit; PR #4737 (his yes of 22 Dec 2026, plan/2026-12-22-visual-settings.md, PR 2) adds a second constant of the same name, which masks addresses in T3's refusals."
   },
   {
     "after": null,
@@ -214,13 +220,14 @@
   {
     "after": [
       "\"/\\\\r?\\\\n/\"",
+      "200",
       "{\"answer\":true,\"block\":true,\"block_loading\":true,\"face_id\":true,\"reaction\":true,\"status\":true,\"step\":true,\"thinking\":true,\"words\":true}"
     ],
     "before": [
       "{\"answer\":true,\"block\":true,\"reaction\":true,\"status\":true,\"step\":true,\"thinking\":true,\"words\":true}"
     ],
     "key": "const:LINES",
-    "ruling": "21 Dec 2026 owner pick (plan/2026-12-21-face-id-check.md, Amendment 1, auto-prompt): Ask Life's live answer streams a face_id line so his phone confirms a Face ID check in place. 21 Dec 2026 owner-directed generative UI loading canvas (#4514): Ask Life streams a block_loading line while a visual block is generating."
+    "ruling": "21 Dec 2026 owner pick (plan/2026-12-21-face-id-check.md, Amendment 1, auto-prompt): Ask Life's live answer streams a face_id line so his phone confirms a Face ID check in place. 21 Dec 2026 owner-directed generative UI loading canvas (#4514): Ask Life streams a block_loading line while a visual block is generating. The computer overview the owner asked for (plan/2026-12-22-computer-overview.md, P1; PR #4733) adds a constant of the same name: how many log lines an activity page holds."
   },
   {
     "after": [
@@ -358,11 +365,12 @@
   {
     "after": [
       "\"/^at:(person:[^~]+)~(person:[^~]+)~/\"",
-      "\"/^same:(person:[^~]+)~(person:[^~]+)$/\""
+      "\"/^same:(person:[^~]+)~(person:[^~]+)$/\"",
+      "sha256:6eba95e3c3139f68"
     ],
     "before": ["\"/^[\\\\w-]{1,100}$/\""],
     "key": "const:REF",
-    "ruling": "round-1-unaudited: Wave 4 audit"
+    "ruling": "round-1-unaudited: Wave 4 audit. The computer overview the owner asked for (plan/2026-12-22-computer-overview.md, P1; PR #4733) adds a constant of the same name: it hides ids in overview lines."
   },
   {
     "after": null,
@@ -578,10 +586,10 @@
     "ruling": "2026-12-11 B-VOICE A-polish owner authorization removed GET /capabilities from Voice READS; 2026-12-20 owner request bumped READS.arrival_appointment.prompt to memory-arrival-appointment.v3 to unhobble contextual timing; 2026-12-22 owner approval of the voice naming plan moved READS.voice_naming.prompt to memory-voice-naming.v5."
   },
   {
-    "after": ["sha256:f55e7ec882fcd2fd"],
+    "after": ["\"recognition\"", "sha256:f55e7ec882fcd2fd"],
     "before": ["sha256:2f62dcf509687082"],
     "key": "const:RECOGNITION",
-    "ruling": "2026-12-11 B-VOICE A-polish owner authorization: receive unchanged recheckShare=0.5 from NAMING in speaker-owned policy; no numeric recognition threshold changes."
+    "ruling": "2026-12-11 B-VOICE A-polish owner authorization: receive unchanged recheckShare=0.5 from NAMING in speaker-owned policy; no numeric recognition threshold changes. Those thresholds are unchanged: PR #4685 (22 Dec 2026) adds a second constant of the same name, the folder of the Windows recognition-only install."
   },
   {
     "after": null,
@@ -873,10 +881,10 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:dcebf7a23018f427"],
+    "after": ["sha256:7f3698f934921566"],
     "before": ["sha256:ea5da7dc0a50872c"],
     "key": "tool:change_setting",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change. The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 2; #4702): `automationLevel` sets how much Life does unasked, under the same rules as its four settings."
   },
   {
     "after": null,
@@ -894,13 +902,15 @@
     "after": ["sha256:bfc529e4b4365895"],
     "before": ["sha256:d317b64fa64b8c2f"],
     "key": "tool:read_instructions",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6): lines carry `understood`."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change. The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6): lines carry `understood`."
   },
   {
-    "after": null,
+    "after": [
+      "[\"too_short\",\"overlap\",\"media\",\"someone_else\",\"quiet\",\"no_audio\",\"answered\",\"model_unavailable\",\"identity_unavailable\"]"
+    ],
     "before": ["sha256:62f86c9fff8d3dd5"],
     "key": "const:REASONS",
-    "ruling": "Clean v8 replacement (2026-12-15): retired worker-count agentCoverageOf and its REASONS table in favor of obligationsMissingNextStepOf."
+    "ruling": "Clean v8 replacement (2026-12-15): retired worker-count agentCoverageOf and its REASONS table in favor of obligationsMissingNextStepOf. The name is used again since PR #4680 (22 Dec 2026) for why the voice server can't offer a turn to teach the owner's voice: another table, not the retired one."
   },
   {
     "after": ["sha256:af1545f8a7406dba"],
@@ -909,16 +919,16 @@
     "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): send on his ask, with his `send-on-ask` / `ask-before-send` instruction pair (\"Send when I ask\" / \"Always ask before sending\") enforced in code. Owner's \"make plan for all, neon review, full send\" of 22 Dec 2026, as recorded in plan/2026-12-22-asked-messages-and-standing-asks.md (section B): the help says `direct` is also \"get on it whenever they ask\". The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6): `understood`, how the model read his words, for him to check; `quiet` says it covers Life's notifications only."
   },
   {
-    "after": ["sha256:31f345ce44056f02"],
+    "after": ["sha256:02c82ea52d0534e9"],
     "before": ["sha256:23ab59a65427799d"],
     "key": "tool:read_matter",
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30. The owner approved the five fixes of plan/2026-12-22-agent-context.md on 22 Dec 2026 (\"ALL YES\"; PR #4650): an agent reads a matter's body and steps once each, and the help says what it leaves out."
   },
   {
-    "after": ["sha256:e480a75cb682155b"],
+    "after": ["sha256:77763e3608085af9"],
     "before": ["sha256:f434193b30d825f6"],
     "key": "tool:read_matters",
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30. The owner approved the five fixes of plan/2026-12-22-agent-context.md on 22 Dec 2026 (\"ALL YES\"; PR #4650): `lastStep` is new, and an agent gets people as `ref` and `name`, without what only a screen draws."
   },
   {
     "after": ["sha256:12a803469192b874"],
@@ -1029,8 +1039,8 @@
   {
     "key": "tool:read_model_spending",
     "before": ["sha256:c5fa73f92ef21853"],
-    "after": ["sha256:79c93b278dff48fb"],
-    "ruling": "Owner speech decision 2026-12-14. Switch cloud speech to synchronous MAI through OpenRouter and retire the previous API, webhook and balance checks. Owner's nuke of Apify (19 Dec 2026): no `apify` kind."
+    "after": ["sha256:879492822413638c"],
+    "ruling": "Owner speech decision 2026-12-14. Switch cloud speech to synchronous MAI through OpenRouter and retire the previous API, webhook and balance checks. Owner's nuke of Apify (19 Dec 2026): no `apify` kind. The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 2; #4702): the help lists the facts the AI usage picture reads."
   },
   {
     "after": ["sha256:bf56aa09185a5108"],
@@ -1040,13 +1050,14 @@
   },
   {
     "after": [
+      "sha256:8353303a22e3d2c2",
       "{\"agent\":true,\"done\":true,\"fix\":true,\"requestForOwner\":true,\"setting\":true}"
     ],
     "before": [
       "{\"agent\":true,\"decision\":true,\"done\":true,\"fix\":true,\"setting\":true}"
     ],
     "key": "const:ACTS",
-    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace."
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace. The computer overview the owner asked for (plan/2026-12-22-computer-overview.md, P1; PR #4733) adds a constant of the same name: the plain words for each thing Life did."
   },
   {
     "after": ["\"agent:\""],
@@ -1055,13 +1066,10 @@
     "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace. Owner ruling 18 Dec 2026 (.claude/rules/agent-service.md, no legacy): agents' processes are grouped under the one embedded T3 server, no longer by a per-agent id"
   },
   {
-    "after": [
-      "\"/&&|\\\\|\\\\||[;|\\\\n()`]|(?<!>)&(?!>)/\"",
-      "[\"agent-service\",\"archive\",\"chat-sync\",\"gateway\",\"memory\",\"watch\"]"
-    ],
+    "after": ["\"/&&|\\\\|\\\\||[;|\\\\n()`]|(?<!>)&(?!>)/\""],
     "before": ["[\"archive\",\"desk\",\"gateway\",\"memory\",\"watch\"]"],
     "key": "const:COMMANDS",
-    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13) and owner approval (2026-12-17) to track life chat-sync separately as life.chat-sync."
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13) and owner approval (2026-12-17) to track life chat-sync separately as life.chat-sync. The separation-of-concerns plan the owner asked for (plan/2026-12-22-separation-of-concerns.md, M5; PR #4736) deletes the CLI's own set of process names: they come from the one table in core/life-processes.ts."
   },
   {
     "after": ["\"agent_service\""],
@@ -1184,14 +1192,12 @@
     "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use request names in push notifications, polling, logs and memory references."
   },
   {
-    "after": [
-      "[\"agent-service\",\"archive\",\"draft\",\"mcp\",\"memory\",\"model\",\"requestForOwner\",\"source\",\"watch\"]"
-    ],
+    "after": null,
     "before": [
       "[\"archive\",\"decision\",\"desk\",\"draft\",\"mcp\",\"memory\",\"model\",\"source\",\"watch\"]"
     ],
     "key": "const:PROCESSES",
-    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use request names in push notifications, polling, logs and memory references."
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use request names in push notifications, polling, logs and memory references. The separation-of-concerns plan the owner asked for (plan/2026-12-22-separation-of-concerns.md, M5; PR #4736): the names come from the one table of Life's processes, so the constant is no longer a literal; chat-sync errors are filed under their own process (M1, PR #4683)."
   },
   {
     "after": ["\"requestForOwner.sent_back\""],
@@ -1589,13 +1595,17 @@
     "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
   },
   {
-    "after": ["\"/\\\\b(404|410)\\\\b/\"", "\"/not found|404/i\""],
+    "after": [
+      "\"/\\\\b(404|410)\\\\b/\"",
+      "\"/no such file|not mounted|does not exist|unable to open config|enoent|can't be reached/i\"",
+      "\"/not found|404/i\""
+    ],
     "before": [
       "\"/is no longer available/\"",
       "[\"agents\",\"notifications\",\"aura\"]"
     ],
     "key": "const:GONE",
-    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026). The computer overview the owner asked for (plan/2026-12-22-computer-overview.md, P1; PR #4733) adds a constant of the same name: it tells a missing file or disk from another failure."
   },
   {
     "after": null,
@@ -1714,10 +1724,10 @@
     "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
   },
   {
-    "after": ["sha256:9d3a071a2779585d"],
+    "after": ["sha256:011551117851854f"],
     "before": ["sha256:e0fc1d6ab3763b06"],
     "key": "tool:read_settings",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Omitted control metadata on reads without key in read_settings (PR #4398, noted in coordinator update 9)."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Omitted control metadata on reads without key in read_settings (PR #4398, noted in coordinator update 9). The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 2 and PR 7; #4702 and #4717): the help lists the facts the settings pictures read."
   },
   {
     "after": null,
