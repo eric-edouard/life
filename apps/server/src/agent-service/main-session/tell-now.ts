@@ -26,8 +26,8 @@ import { insertToldNowEntry } from "../store/thread-writes";
 import { startThreadPushRetries } from "./thread-pushes";
 
 // Delivers what the day pass chose to tell him now (docs/glossary.md, "tell now"). The model judged whether it is worth
-// it; code holds only the delivery: each record read again, never a ring under Only what I ask, once per state of a
-// record, and one push however often the tick or the process restarts.
+// it, telling the same thing again included; code holds only the delivery: each record read again, never a ring under Only
+// what I ask, and each choice told and pushed once however often the tick or the process restarts.
 
 /** Gate holds that no later tick changes: the entry is written and waits in the chat. */
 const WAITS_IN_CHAT = new Set([ONLY_ASKED, "quiet"]);
@@ -84,23 +84,18 @@ async function deliver(
     if (!holds(now)) {
       return "done";
     }
+    // This choice was already told: a crash before the file was cleared, or a second tick.
+    const key = `told:${prepared.built}`;
+    if (
+      db.query("select 1 from thread_entry where ask_key = ?").get(key) !== null
+    ) {
+      return "done";
+    }
     // An ask since it was chosen may have told him already.
     if (
       ownerAsksSince(db, prepared.built).some((e) => e.at >= prepared.built)
     ) {
       return "again";
-    }
-    const keys = named.map(([ref, was]) => `${ref}:${was}`).toSorted();
-    const told = new Set(
-      db
-        .query<{ key: string }, []>(
-          "select ask_key as key from thread_entry where kind = 'told_now'"
-        )
-        .all()
-        .flatMap((r) => r.key.slice("told:".length).split("+"))
-    );
-    if (keys.every((k) => told.has(k))) {
-      return "done";
     }
     const preferences = readPreferences();
     const v = gateVerdictOf({
@@ -123,7 +118,7 @@ async function deliver(
     const id = insertToldNowEntry(db, {
       answer: tell.message,
       at,
-      key: `told:${keys.join("+")}`,
+      key,
       refs: named.map(([ref]) => ref),
     });
     // Whether another level would have rung it: what Settings' "Yesterday" shows.

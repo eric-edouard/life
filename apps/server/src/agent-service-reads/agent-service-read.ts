@@ -73,6 +73,8 @@ export interface AssignmentRow {
   opened_by: OpenedBy;
   /** How it closed, in the agent's words (`finish_assignment`) or the agent service's ("its matter is done"); null for one never started. */
   outcome: string | null;
+  /** The reminder of his it judges (`syncReminderWait`): its turns read only and settle that reminder alone. */
+  reminder_id: string | null;
   /** His words when he gave it, when he did. */
   said: string | null;
   wait_events: string;
@@ -165,7 +167,7 @@ export const readAutomaticAssignmentsSince = (db: Database, since: string) =>
 export const activeAgents = (db: Database) =>
   db
     .query<AgentRow, [number]>(
-      "select * from agent where status = 'active' order by created_at limit ?"
+      "select * from agent where status = 'active' order by role is null, created_at limit ?"
     )
     .all(MAX_ACTIVE);
 
@@ -181,7 +183,7 @@ export const assignmentOf = (db: Database, id: string) =>
 export const openAssignments = (db: Database) =>
   db
     .query<AssignmentRow, [number]>(
-      "select s.* from assignment s where s.closed_at is null and s.agent_id in (select id from agent where status = 'active' order by created_at limit ?) order by s.opened_at, s.rowid"
+      "select s.* from assignment s where s.closed_at is null and s.agent_id in (select id from agent where status = 'active' order by role is null, created_at limit ?) order by s.opened_at, s.rowid"
     )
     .all(MAX_ACTIVE);
 
@@ -563,7 +565,7 @@ const selectionOfBuiltIn = (b: ReturnType<typeof builtInOf>) =>
 function settingOf(role?: AgentRole | null) {
   const service = settings().agentService;
   const explicit =
-    (role ? service?.roleSelections?.[role] : undefined) ??
+    (role === "main" ? service?.roleSelections?.main : undefined) ??
     service?.defaultSelection;
   if (explicit) return explicit;
   const provider = service?.setupProvider;

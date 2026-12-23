@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { MIN } from "../core/clock";
+import { EventFilter } from "../records/registered-agent";
 
 // When a reminder rings (docs/glossary.md, "reminder"): the wall times of its schedule in a zone, and from them its next
 // ring. Pure. No next time is ever stored: it is worked out from the schedule, the last time considered and the zone he is
@@ -38,6 +39,7 @@ export const ScheduleFields = z.strictObject({
       unit: z.enum(["minute", "hour", "day", "week", "month", "year"]),
     })
     .optional(),
+  look: z.literal("at").optional(),
   monthDays: z
     .array(
       z
@@ -76,6 +78,9 @@ const problemOf = (s: Fields) => {
   if (s.every !== undefined && !isByTheClock(s) && !isWall(s.at)) {
     return "a day's schedule starts at a wall time";
   }
+  if (s.look !== undefined && (isByTheClock(s) || !isWall(s.at))) {
+    return "`look` goes with one wall time, or every day, week, month or year";
+  }
   return undefined;
 };
 
@@ -83,15 +88,46 @@ const problemOf = (s: Fields) => {
  * A reminder's schedule as stored. `at`: its first time, a wall time where he is (or in the reminder's own zone), or an
  * instant (ending in Z) for a duration he said ("in 20 minutes"), which no trip or clock change moves. With `every`, it
  * repeats from there: `days` and `monthDays` keep only those days (both: "the first Monday" is mon and 1 to 7), `times`
- * several times a day, `between` the hours a minute or hour repetition runs each day, `until` its end.
+ * several times a day, `between` the hours a minute or hour repetition runs each day, `until` its end. With `look`, its times
+ * don't ring: from each on, a turn looks for a good moment (docs/glossary.md, "judged reminder").
  */
-export const ReminderSchedule = ScheduleFields.superRefine((s, ctx) => {
+export const TimedSchedule = ScheduleFields.superRefine((s, ctx) => {
   const problem = problemOf(s);
   if (problem !== undefined) {
     ctx.addIssue({ code: "custom", message: problem });
   }
 });
+export type TimedSchedule = z.infer<typeof TimedSchedule>;
+
+/** An event instead of a time: what any of the filters `on` finds goes to a turn, which judges whether it is the one he meant. It tells once, or with `everyTime` at each one until he stops it. `words` say it on his phone: "When Sam writes". */
+export const EventSchedule = z.strictObject({
+  everyTime: z.literal(true).optional(),
+  on: z.array(EventFilter).min(1).max(10),
+  words: z
+    .string()
+    .trim()
+    .min(1)
+    .max(80)
+    .regex(/^[^\n\r{}]+$/u, "one plain line"),
+});
+type EventSchedule = z.infer<typeof EventSchedule>;
+
+export const ReminderSchedule = z.union([EventSchedule, TimedSchedule]);
 export type ReminderSchedule = z.infer<typeof ReminderSchedule>;
+
+export const isOnEvent = (s: ReminderSchedule): s is EventSchedule => "on" in s;
+
+/** Whether a turn judges schedule `s` before it tells: an event, or a good moment. Any other rings by code alone. */
+export const isJudgedSchedule = (s: ReminderSchedule) =>
+  isOnEvent(s) || s.look !== undefined;
+
+/** Whether `s` tells at each event he meant, until he stops it. */
+export const isEveryTime = (s: ReminderSchedule) =>
+  isOnEvent(s) && s.everyTime === true;
+
+/** What `s` repeats by on the clock; none: it tells once, or at each event (`isEveryTime`). */
+export const everyOf = (s: ReminderSchedule) =>
+  isOnEvent(s) ? undefined : s.every;
 
 type Zoned = Temporal.ZonedDateTime;
 
@@ -276,12 +312,15 @@ function nextOnItsDays(
   return undefined;
 }
 
-/** The schedule's first ring in `zone` after every one of `after` (each in the zone he was in then); none: it is over. */
+/** The schedule's first ring in `zone` after every one of `after` (each in the zone he was in then); none: it is over, or waits for an event. */
 export function nextRingOf(
   s: ReminderSchedule,
   zone: string,
   ...after: readonly Zoned[]
 ): Zoned | undefined {
+  if (isOnEvent(s)) {
+    return undefined;
+  }
   const start = startOf(s, zone, after);
   const first = start.ring;
   let ring: Zoned | undefined;

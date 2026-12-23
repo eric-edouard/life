@@ -9,7 +9,12 @@ import { pushIdOf } from "../core/push-id";
 import { deletionsNow } from "../memory/corrections/corrections";
 import { zoneNow } from "../memory/time/zone-store";
 import { hasTable } from "./agent-service-shape";
-import { nextRingOf, ReminderSchedule } from "./reminder-schedule";
+import {
+  isEveryTime,
+  isOnEvent,
+  nextRingOf,
+  ReminderSchedule,
+} from "./reminder-schedule";
 import { repeatWordsOf } from "./reminder-words";
 
 // His reminders (docs/glossary.md, "reminder") as the agent service's store holds them. One a deletion names is hidden here
@@ -125,6 +130,12 @@ export const undeletedReminders = (db: Database) => readRows(db, "1");
 export const zoneOfReminder = (r: Pick<Reminder, "zone">) =>
   r.zone ?? zoneNow() ?? systemZone() ?? "UTC";
 
+/** Whether reminder `r` still waits for the event it is on: a tell writes `due_at`, a new event clears it; one for every time always does. */
+export const isAwaitingEvent = (r: Reminder) =>
+  r.state === "open" &&
+  isOnEvent(r.schedule) &&
+  (r.due_at === null || isEveryTime(r.schedule));
+
 /** Whether his Later holds reminder `r`: it rings at that moment, and its schedule waits until then. */
 export const isPutOff = (r: Pick<Reminder, "again_at" | "answered">) =>
   r.answered === "later" && r.again_at !== null;
@@ -175,6 +186,9 @@ const isRungLate = (r: Reminder) =>
   r.due_at !== null &&
   (r.ring === r.since_ring || r.again_minutes === null) &&
   Date.parse(r.rang_at) - Date.parse(r.due_at) > LATE_AFTER_MS;
+
+/** Set on a ring's entry that rests on something he marked sensitive: its notification shows his own title and line alone. */
+export const discreetCursorOf = (entry: number) => `discreet-ring:${entry}`;
 
 /** One push id per reminder, so each ring's notification replaces the last and an old one opens the ring standing now. */
 export const reminderPushIdOf = (id: string) => pushIdOf(`reminder:${id}`);
@@ -242,7 +256,8 @@ const rowStateOf = (
   if (ring === "done" && (isNews || r.state === "done")) {
     return "done";
   }
-  return r.state === "open" && nextRingOf(r.schedule, zoneOfReminder(r), r.last)
+  return r.state === "open" &&
+    (isAwaitingEvent(r) || nextRingOf(r.schedule, zoneOfReminder(r), r.last))
     ? "set"
     : undefined;
 };

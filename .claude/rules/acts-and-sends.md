@@ -48,7 +48,7 @@ Models return JSON that zod validates; every quote is checked against its source
   cut), no other read of the meeting holds, and it reads exactly as Life would write it at the reading's own time
   (`readDeletedEvents`; his decision of 24 Dec 2026): edited, moved, confirmed or unsure, it stays.
 - His reminders are Life's own (23 Dec 2026): set, changed, stopped and answered by the main session on his words (`change_reminder`),
-  answered by his tap from his phone alone, rung by code (`agent-service.md`). An item goes to Apple Reminders or Google Tasks
+  answered by his tap from his phone alone, rung by code (`agent-service.md`); one for an event or a good moment once a read-only turn judged it (`settle_reminder`, no other act). An item goes to Apple Reminders or Google Tasks
   only when he names that app or says "my list".
 - An agent's calendar event: a card's one `event` need, written once when he picks its `adds` option
   alone (`answer_request_for_owner`, his token only: `addEventByHisWord`, `host/owner-requests/owner-request-event-calendar.ts`), never retried, marked

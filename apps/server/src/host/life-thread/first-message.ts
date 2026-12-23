@@ -3,17 +3,21 @@ import { readFileSync, rmSync } from "node:fs";
 import { z } from "zod";
 
 import { readAgentServiceStore } from "../../agent-service-reads/agent-service-read";
-import { ownerDayAt } from "../../agent-service-reads/owner-day";
 import {
+  ownerDayAt,
+  ownerDayBefore,
+} from "../../agent-service-reads/owner-day";
+import {
+  isPutOff,
   nextTimeOf,
   openRemindersOf,
   undeletedReminders,
 } from "../../agent-service-reads/reminder-reads";
+import { isOnEvent } from "../../agent-service-reads/reminder-schedule";
 import {
-  firstMessagesSince,
   hasSpokenFirstSince,
   ownerAsksSince,
-  toldNowSince,
+  unaskedSince,
 } from "../../agent-service-reads/thread-reads";
 import { clock, DAY, daysBefore, HOUR } from "../../core/clock";
 import { digest } from "../../core/hash";
@@ -28,6 +32,7 @@ import {
 } from "../../memory/corrections/corrections";
 import { hiddenSourcesNow } from "../../memory/corrections/hidden-sources";
 import { hiddenIdsIn } from "../../memory/index/hidden-source-reads";
+import { readRawUnitsByIds } from "../../memory/index/memory-reads";
 import { readDraftShown } from "../../memory/lookups/draft-shown";
 import { isOpenableRef } from "../../memory/lookups/find-refs";
 import {
@@ -77,7 +82,7 @@ import { isGoneOf } from "./life-thread";
 // may choose one thing to tell him now ("tell now"), which the agent service's tick delivers
 // (`agent-service/main-session/tell-now.ts`).
 
-export const FIRST_MESSAGE_PROMPT = "life-first-message.v4";
+export const FIRST_MESSAGE_PROMPT = "life-first-message.v5";
 
 /** The most records one message may name (the owner, 22 Dec 2026: "the one to three things that matter now"). */
 const MOST_REFS = 3;
@@ -248,7 +253,7 @@ const readOpenCards = (
 
 /**
  * What a tell rests on in a record: its deadline, next step and open steps, never what drifts on its own
- * (`asleepUntil`). The same record is told again only when this changes.
+ * (`asleepUntil`). A tell goes only while this reads as the call was shown it.
  */
 export interface Thing {
   deadline: string;
@@ -325,6 +330,18 @@ export async function readFirstMessageRecords(people: People, now: Date) {
     }
   );
   const observations = new Map(records.observations.map((o) => [o.id, o]));
+  const units = new Map(
+    readRawUnitsByIds(records.observations.map((o) => o.unit)).map((u) => [
+      u.id,
+      u.key,
+    ])
+  );
+  /** The chats records `refs` were read in, as his instructions name one (`channel:<chat key>`). */
+  const chatsOf = (refs: readonly string[]) => [
+    ...new Set(
+      refs.flatMap((ref) => units.get(observations.get(ref)?.unit ?? "") ?? [])
+    ),
+  ];
   /** Who and where record `ref` is about, for his instructions: what its observation names, and who its step is with. */
   const subjectOf = (ref: string, stepWith?: string): Thing["subject"] => {
     const o = observations.get(ref);
@@ -335,7 +352,7 @@ export async function readFirstMessageRecords(people: People, now: Date) {
       stepWith,
     ].flatMap((r) => (r === undefined ? [] : [records.refOf(r)]));
     return {
-      channels: o ? [o.source.channel] : [],
+      channels: o ? [o.source.channel, ...chatsOf([ref])] : [],
       people: about.filter((r) => r.startsWith("person:")),
       // An instruction names a project by its id alone (`project:<id>`).
       projects: about.flatMap((r) =>
@@ -387,7 +404,14 @@ export async function readFirstMessageRecords(people: People, now: Date) {
           thingOf(
             m.deadline,
             [m.next?.text, m.open.map((s) => [s.text, s.due])],
-            { matter: m.ref }
+            {
+              channels: chatsOf(
+                book
+                  .filter((v) => v.id === m.ref)
+                  .flatMap((v) => v.steps.map((s) => s.ref))
+              ),
+              matter: m.ref,
+            }
           ),
         ] as const
     ),
@@ -434,13 +458,21 @@ export async function readFirstMessageRecords(people: People, now: Date) {
 /** Who put each reaction on an entry, as its row keeps them. */
 const Reactions = z.array(z.object({ by: z.string(), with: z.string() }));
 
+/** What he did with something Life said unasked: his reactions, and what he asked Life next. */
+const metWith = (e: { next: string | null; reactions: string }) => ({
+  nextAsk: e.next ?? undefined,
+  reactions: Reactions.parse(JSON.parse(e.reactions))
+    .filter((r) => r.by === "owner")
+    .map((r) => r.with),
+});
+
 /** A past or coming instant as the call reads it: weekday, day and time. */
 const dayAndTime = (at: string) =>
   `${when(localDate(at)).weekday} ${localTime(at)}`;
 
 /**
- * What passed between him and Life lately, oldest first: Life's first messages with what he did with them, what it told
- * him now, his last asks, and the reminders that wait or rang today.
+ * What passed between him and Life lately, oldest first: Life's first messages and what it told him now, each with
+ * what he did with it, his last asks, when his day began with his newest sign, and the reminders that wait or rang today.
  */
 const readThread = (now: Date) => {
   const read = readAgentServiceStore((db) => {
@@ -448,6 +480,7 @@ const readThread = (now: Date) => {
     const since = new Date(now.getTime() - PAST_DAYS * DAY).toISOString();
     const today = dayStart(dayNow(now)).toISOString();
     const day = ownerDayAt(db, now);
+    const signs = ownerDayBefore(db, now);
     const reminders = openRemindersOf(db);
     return {
       asks: ownerAsksSince(db, today)
@@ -457,32 +490,39 @@ const readThread = (now: Date) => {
           files: e.files ?? undefined,
           words: e.words,
         })),
+      day: {
+        began: signs ? dayAndTime(signs.began) : null,
+        lastSign: signs ? dayAndTime(signs.seen) : null,
+      },
       /** Whether an opening now could say one: his day is known and Life hasn't spoken first in it. */
       maySpeak: day !== undefined && !hasSpokenFirstSince(db, day.began),
-      said: firstMessagesSince(db, since, DAY)
+      said: unaskedSince(db, "first_message", since)
         .filter((e) => !isGoneOf(gone, e))
         .map((e) => ({
           at: localTime(e.at),
-          nextAsk: e.next ?? undefined,
-          reactions: Reactions.parse(JSON.parse(e.reactions))
-            .filter((r) => r.by === "owner")
-            .map((r) => r.with),
+          ...metWith(e),
           said: e.said.split(QUESTION_FENCE, 1).join(""),
         })),
       reminders: reminders.flatMap((r) => {
-        const next = nextTimeOf(r);
+        // A good moment's time is only when Life starts looking: shown as a ring, it would pass for one that will sound.
+        const isLookedFor =
+          !isOnEvent(r.schedule) && r.schedule.look !== undefined;
+        const next = isLookedFor && !isPutOff(r) ? undefined : nextTimeOf(r);
         return next
           ? [{ next: dayAndTime(next.toInstant().toString()), title: r.title }]
           : [];
       }),
       rang: undeletedReminders(db).flatMap((r) =>
-        r.rang_at !== null && r.rang_at >= today
+        r.rang_at !== null &&
+        r.rang_at >= today &&
+        // Settled without a sound (`quiet`): done at the very moment its entry was written.
+        !(r.answered === "done" && r.answered_at === r.rang_at)
           ? [{ at: localTime(r.rang_at), title: r.title }]
           : []
       ),
-      told: toldNowSince(db, since)
+      told: unaskedSince(db, "told_now", since)
         .filter((e) => !isGoneOf(gone, e))
-        .map((e) => ({ at: dayAndTime(e.at), said: e.said })),
+        .map((e) => ({ at: dayAndTime(e.at), ...metWith(e), said: e.said })),
     };
   }, undefined);
   return read.state === "ok" ? read.value : undefined;
@@ -515,23 +555,28 @@ const isLinkingElsewhere = (message: string) => {
   );
 };
 
+/** The records that words of the model's in Life's voice link, each once. Throws when they hold any other link, an address or a block. */
+export const refsLinkedBy = (message: string) => {
+  if (isLinkingElsewhere(message)) {
+    throw new Error("it links only to records");
+  }
+  if (message.includes("```")) {
+    throw new Error("it writes no block itself");
+  }
+  return [...new Set(lifeRefsOf(message))];
+};
+
 /** The records `message` links: 1 to `MOST_REFS`, all shown. Throws why it can't be used. */
 const refsOfMessage = (
   message: string,
   shown: ReadonlyMap<string, unknown>
 ) => {
-  if (isLinkingElsewhere(message)) {
-    throw new Error("a first message links only to records");
-  }
-  const refs = [...new Set(lifeRefsOf(message))];
+  const refs = refsLinkedBy(message);
   if (refs.length === 0 || refs.length > MOST_REFS) {
     throw new Error(`a first message names 1 to ${MOST_REFS} records`);
   }
   if (refs.some((r) => !shown.has(r))) {
     throw new Error(`a first message names records it was not shown`);
-  }
-  if (message.includes("```")) {
-    throw new Error("a first message writes no block itself");
   }
   return refs;
 };
@@ -576,7 +621,7 @@ const LEVEL_SAID = {
 } as const;
 
 /**
- * What the call is shown at `now`, the clock and his moment left out, with each record's digest and the whole's
+ * What the call is shown at `now`, the clock, his moment and his day's signs left out, with each record's digest and the whole's
  * (`inputsOf`). `mayWrite`: whether it may write an opening `message`.
  */
 async function readFirstMessageInput(
@@ -690,6 +735,7 @@ export async function prepareFirstMessage(now = clock(), isDryRun = false) {
       dir: step.dir,
       input: {
         ...input,
+        day: thread?.day ?? { began: null, lastSign: null },
         moment: (await ownerMomentNow(now)).line,
         now: `${when(input.today).weekday} ${localTime(now.toISOString())}`,
       },

@@ -82,9 +82,9 @@
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",
     "sha256": "9b121d65697cc42f7733b7d03aa13ddb366d2a106936049806fad9d0b5951a3f"
   },
-  "life-first-message.v4.md": {
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage life-first-message, live openrouter/deepseek-v4.1-flash-1214, fabricated inputs, each case asked once per run, no receipt. Run 1: 19 of 22; missed first-message-old-matter-becomes-possible and first-message-card-matters-today (told now, wanted in the opening message) and first-message-tell-closes-today (said nothing). The cases then showed less than production or contradicted themselves (older ones lacked the fields a real call sends; an open step said \"today\" on an earlier day), so their inputs were fixed, the prompt untouched. Run 2, the last: 21 of 22; missed first-message-card-matters-today (said nothing about a card that had already buzzed, wanted it in the opening message).",
-    "sha256": "52bf497fc0352ddea3133abec32e03e4f8ad79149f9e84c4cb5e66bb0ef33bae"
+  "life-first-message.v5.md": {
+    "rechecked": "Not run yet: v5 of 23 Dec 2026 lets a tell be said again when it was not seen, and shows when the day began and the newest sign; to be run once after its review (scripts/evals/prompt-versions.ts --run-cases --stage life-first-message). No receipt until then.",
+    "sha256": "34a734f696aa00c6b671b0f02fce4c4cafdb8495537964c0b85e2eb78d7b8a95"
   },
   "life-voice.v1.md": {
     "rechecked": "none: life-voice.md renamed, text unchanged (10 Dec 2026)",
@@ -105,10 +105,9 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
     "sha256": "092938a48841e1fcab87c98e78fb919522dff2b1839ee5ee5104a057ee61300b"
   },
-  "main-session.v34.md": {
-    "receipt": "prompts/rechecks/main-session.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 65/65 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
-    "sha256": "5cfa07ea765cd242c4d6bf1b9c31b93a5fb1e5247995f0a94aa641d30c632403"
+  "main-session.v35.md": {
+    "rechecked": "Not run yet: written with \"judged reminders\" on 23 Dec 2026, to be run once after its review (scripts/evals/prompt-versions.ts --run-cases --stage main-session). No receipt until then. The one on file is v34's.",
+    "sha256": "9c5c433ae01618cdbf67347cbc6e04c33ebda8d3b9bed2bb973099fad03651a6"
   },
   "matter-visual.v1.md": {
     "receipt": "prompts/rechecks/matter-visual.json",
@@ -263,6 +262,10 @@
   "photo-description.v2.md": {
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",
     "sha256": "f653c1c18fa29525e8f0c88f06657ccf27f924bc1306231d74036b279e9ee19e"
+  },
+  "reminder-judge.v1.md": {
+    "rechecked": "Not run yet: written with \"judged reminders\" on 23 Dec 2026, to be run once after its review (scripts/evals/prompt-versions.ts --run-cases --stage reminder-judge). No receipt until then.",
+    "sha256": "decac315be51844316b82db33d5be57377b830617e3ecd69e0aa379500215963"
   },
   "send-guard-t3-refusal.v2.md": {
     "receipt": "prompts/rechecks/send-guard-t3-refusal.json",

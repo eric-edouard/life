@@ -96,6 +96,12 @@ const readAgentStageSystem = async (
     const { briefText } = await import("@life/server/src/models/prompt-parts");
     return briefText("host-access.v1", [], { host: "macOS" });
   }
+  if (stage === "reminder-judge") {
+    const { briefText } = await import("@life/server/src/models/prompt-parts");
+    const { REMINDER_PROMPT } =
+      await import("@life/server/src/agent-service/assignments/reminder-packet");
+    return briefText(REMINDER_PROMPT);
+  }
   if (stage === "spending-stop-waiting") {
     const { spendingStopWaitingMessage } =
       await import("@life/server/src/agent-service/owner-requests/spending-stop");

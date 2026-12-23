@@ -362,7 +362,7 @@ test("in his words: another time, not on weekends, stop, and back", () => {
     },
   });
   expect(ten.nextTimes[0]).toBe("2026-11-19T10:00+01:00[Europe/Paris]");
-  expect(ten.before?.schedule.at).toBe("2026-11-18T09:00");
+  expect(ten.before?.schedule).toMatchObject({ at: "2026-11-18T09:00" });
   // The nine o'clock ring is left behind: its buttons on an old notification do nothing.
   expect(answer(db, id, "done", { revision: 1 })).toContain("changed since");
   change(db, { action: "stop", reminder: id, said: "stop" });
@@ -634,7 +634,7 @@ test.each([1, 30])(
       reminder: id,
       said: "both arms",
     });
-    expect(told.next).toContain(
+    expect("next" in told ? told.next : undefined).toContain(
       Temporal.Instant.from(until)
         .toZonedDateTimeISO(zone)
         .toPlainTime()
@@ -848,7 +848,7 @@ const stands = (db: Db, id: string) => {
   return {
     again: r?.again_at,
     answered: r?.answered,
-    at: r?.schedule.at,
+    at: r && "at" in r.schedule ? r.schedule.at : undefined,
     due: r?.due_at,
     state: r?.state,
     title: r?.title,
@@ -1015,7 +1015,9 @@ test("a time change undone after its old time never rings that one; with nothing
   expect(answer(db, once.id, "undo")).toContain("passed");
   ringDueReminders(agentService);
   expect(rings(db)).toEqual([]);
-  expect(reminderById(db, once.id)?.schedule.at).toBe("2026-11-19T18:00");
+  expect(reminderById(db, once.id)?.schedule).toMatchObject({
+    at: "2026-11-19T18:00",
+  });
   at("2026-11-20T08:00:00Z");
   ringDueReminders(agentService);
   expect(reminderById(db, id)?.ring).toBe(1);

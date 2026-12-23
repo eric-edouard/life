@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 
 import { z } from "zod";
 
-import { SECOND } from "../core/clock";
+import { DAY, SECOND } from "../core/clock";
 import { parseJsonWith } from "../core/json";
 import { deletionsNow } from "../memory/corrections/corrections";
 import { threadEntryRefOf } from "../memory/refs/refs";
@@ -230,7 +230,7 @@ export interface Exchange {
   files: string | null;
   follows: number | null;
   id: number;
-  /** `first_message` on what Life said first (`firstMessagesSince`). */
+  /** `first_message` on what Life said first (`unaskedSince`). */
   kind: string | null;
   refs: string;
   words: string | null;
@@ -282,11 +282,11 @@ export const ownerAsksSince = (db: Database, sinceIso: string) =>
     )
     .all(sinceIso);
 
-/** Life's first messages since `sinceIso`, oldest first, not deleted: what each said, his reactions, and what he first asked Life in the `withinMs` after it (his files' names when he sent them alone). */
-export const firstMessagesSince = (
+/** What Life said unasked since `sinceIso`, oldest first, not deleted: its first messages or what it told him now. What each said, his reactions, and what he first asked Life in the day after it (his files' names when he sent them alone). */
+export const unaskedSince = (
   db: Database,
-  sinceIso: string,
-  withinMs: number
+  kind: "first_message" | "told_now",
+  sinceIso: string
 ) =>
   db
     .query<
@@ -298,14 +298,14 @@ export const firstMessagesSince = (
         refs: string;
         said: string;
       },
-      [string, number]
+      [string, string, number]
     >(
       `select e.id, e.asked_at as at, e.answer as said, e.refs, e.reactions,
         (select coalesce(nullif(n.words, ''), ${askFileNamesSqlOf("n")}) from thread_entry n where n.id > e.id and ${isAskSqlOf("n")} and n.deleted_at is null
-          and unixepoch(n.asked_at) - unixepoch(e.asked_at) <= ?2 / 1000 order by n.id limit 1) as next
-       from thread_entry e where e.kind = 'first_message' and e.asked_at >= ?1 and e.deleted_at is null order by e.id`
+          and unixepoch(n.asked_at) - unixepoch(e.asked_at) <= ?3 / 1000 order by n.id limit 1) as next
+       from thread_entry e where e.kind = ?2 and e.asked_at >= ?1 and e.deleted_at is null order by e.id`
     )
-    .all(sinceIso, withinMs);
+    .all(sinceIso, kind, DAY);
 
 /** An ask and how it ended, when it ended without an answer. */
 export interface EndedAsk {
@@ -453,13 +453,13 @@ export const hasPendingEventMatching = (
       .get(base, glob)
   );
 
-/** What Life told him now since `since`, oldest first (`kind` `told_now`). */
-export const toldNowSince = (db: Database, since: string) =>
+/** What entry `entry` says and since when, unless deleted. */
+export const saidOnEntry = (db: Database, entry: number) =>
   db
-    .query<{ at: string; id: number; refs: string; said: string }, [string]>(
-      "select id, asked_at as at, answer as said, refs from thread_entry where kind = 'told_now' and deleted_at is null and asked_at >= ? order by asked_at, id"
+    .query<{ at: string; said: string }, [number]>(
+      "select asked_at as at, answer as said from thread_entry where id = ? and deleted_at is null and answer is not null"
     )
-    .all(since);
+    .get(entry);
 
 /** Entry `entry` unless deleted: its words, when, what it cited and its kind. */
 export const threadEntryOf = (db: Database, entry: number) =>

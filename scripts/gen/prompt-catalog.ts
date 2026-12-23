@@ -176,7 +176,7 @@ export const CATALOG: Record<string, Entry> = {
   },
   "life-first-message": {
     input:
-      "Input: `now` with its weekday, `today`, his `situation`, the open `matters`, his agents' open cards (`waitingForAnswer`: `firstMessage` in `DRAFT_READERS`, none on a sensitive subject), what he owes on none (`owed`), what was `noted` since yesterday on none of these, what Life `said` first before and what he did next, his last `asks` and today's, his standing `instructions`, his `interruptions` level, the `moment`, open `reminders`, which open cards `notified` his phone and which reminders `rang` today, what Life `told` him now before, and `mayWrite`. Context: `me`, `areas`, Life's `voice`.",
+      "Input: `now` with its weekday, `today`, his `situation`, the open `matters`, his agents' open cards (`waitingForAnswer`: `firstMessage` in `DRAFT_READERS`, none on a sensitive subject), what he owes on none (`owed`), what was `noted` since yesterday on none of these, what Life `said` first before and what he did next, his last `asks` and today's, his standing `instructions`, his `interruptions` level, the `moment`, when his `day` began and his newest sign, open `reminders`, which open cards `notified` his phone and which reminders `rang` today, what Life `told` him now before and what he did next, and `mayWrite`. Context: `me`, `areas`, Life's `voice`.",
     subgroup: "Matters",
     when: "Last in the day pass and the night, step `first message`: when nothing is prepared, what is prepared no longer holds, a matter, card or owed record or its deadline is new, or what the call is shown changed and two hours passed (`prepareFirstMessage`, `host/life-thread/first-message.ts`); also `life memory first-message`, a dry run.",
   },
@@ -413,6 +413,13 @@ export const CATALOG: Record<string, Entry> = {
     frame: "brief",
     subgroup: "Briefs",
     when: "When the send guard refuses a non-task call on Life's embedded `t3-code` MCP server (`t3RefusalOf`, `agent-service/runtimes/send-guard.ts`).",
+  },
+  "reminder-judge": {
+    frame: "brief",
+    input:
+      "The session's standing text; its first message holds the `reminder`, what came (the events' facts) and now with his moment (`reminderPacketOf`, `agent-service/assignments/reminder-packet.ts`).",
+    subgroup: "Briefs",
+    when: "A turn of the reserved `reminders` agent: something his reminder waits for came, or its time to look (`wakeDue`). It ends with `settle_reminder`.",
   },
   "setup-interview": {
     frame: "brief",
