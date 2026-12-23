@@ -2,7 +2,12 @@
 // the status the owner's sessions read.
 import { createRoute, z } from "@hono/zod-openapi";
 import { PUSH_TOKEN } from "@life/push-relay/apns-request";
-import { ActivityAround, EntryPhase, Push } from "@life/push-relay/push";
+import {
+  ActivityAround,
+  EntryPhase,
+  GOOGLE_TOKEN,
+  Push,
+} from "@life/push-relay/push";
 import { diagnosticKinds } from "@voice/db/schema";
 
 import {
@@ -154,7 +159,7 @@ export function healthRoutes(
     .openapi(
       createRoute({
         description:
-          "The app's push token (hex), for silent pushes and alerts. A push names its kind and " +
+          "The app's push token (Apple's, hex, or Google's), for silent pushes and alerts. A push names its kind and " +
           "ids, never words. Sent by the app's sync runs until this server has it; replaces the one before.",
         method: "put",
         path: "/notifications/push-token",
@@ -162,7 +167,12 @@ export function healthRoutes(
           body: {
             content: {
               "application/json": {
-                schema: z.object({ token: z.string().regex(PUSH_TOKEN) }),
+                schema: z.object({
+                  token: z.union([
+                    z.string().regex(PUSH_TOKEN),
+                    z.string().regex(GOOGLE_TOKEN),
+                  ]),
+                }),
               },
             },
             required: true,

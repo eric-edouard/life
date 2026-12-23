@@ -271,8 +271,41 @@ test("an install without the app's own key sends through the push relay, and rec
   expect(names).toContain("apns.token_dropped");
 });
 
-test("only the device token stores a push token, and only hex", async () => {
+const GOOGLE_TOKEN = `${"c".repeat(22)}:APA91b${"x-_".repeat(40)}`;
+
+test("an Android phone's pushes go through the relay even with the app's own key, an iPhone's never there, and it gets no sync nudge", async () => {
+  const forwarded: { push: RelayPush; token: string }[] = [];
+  let status = 200;
+  const server = serveRelay((token, push) => {
+    forwarded.push({ push, token });
+    return Promise.resolve({ body: "", status });
+  });
+  const both = pusherFor(
+    { ...config, pushRelayUrl: `http://127.0.0.1:${server.port}/push` },
+    (origin, request) => {
+      sent.push({ origin, request });
+      return Promise.resolve({ body: "", status: 200 });
+    }
+  );
+  const app = appWith(both);
+  expect((await putToken(app, PUSH_TOKEN)).status).toBe(200);
+  expect((await putToken(app, GOOGLE_TOKEN)).status).toBe(200);
+  await phoneNudger(env.db, both)("summary");
+  expect([sent.length, forwarded.length]).toEqual([1, 0]);
+  const card = { kind: "requestForOwner.new", pushId: PUSH_ID } as const;
+  await phoneNotice(env.db, both)(card);
+  expect(sent).toHaveLength(2);
+  expect(forwarded).toEqual([{ push: card, token: GOOGLE_TOKEN }]);
+  // Google calls it gone: it alone is dropped.
+  status = 410;
+  await phoneNotice(env.db, both)(card);
+  server.stop(true);
+  expect(listPushTokens(env.db)).toEqual([PUSH_TOKEN]);
+});
+
+test("only the device token stores a push token, and only one of Apple's or Google's shape", async () => {
   const app = appWith(pusher());
+  expect((await putToken(app, "abc:short")).status).toBe(400);
   expect((await putToken(app, "not hex")).status).toBe(400);
   expect((await putToken(app, PUSH_TOKEN, "not-a-token")).status).toBe(401);
 });

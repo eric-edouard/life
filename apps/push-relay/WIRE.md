@@ -1,6 +1,7 @@
 # The push relay's wire
 
-What `relay.ts` answers on `life-push.fly.dev`. It holds the app's APNs key, so no install's own server does; it only
+What `relay.ts` answers on `life-push.fly.dev`. It holds the app's APNs key and the key that sends through Google's push
+service, so no install's own server does; it only
 forwards a push that is ids only, but for one kind: `liveActivity`, the Live Activity's state, which carries what the
 owner asked, by voice or typed in the app, Life's step, the answer's first line or the reason it ended, and his agents'
 steps, titles and providers (the owner's rulings of 21 Dec 2026, "privacy not an issue, it's literally their phone and
@@ -19,9 +20,14 @@ The body is JSON, at most 4096 bytes, with exactly two keys:
 }
 ```
 
-`token` is the phone's push token, hex, 16 to 512 characters. `push` is the `RelayPush` schema in `push.ts`: a `kind` from its fixed list, a `level` where the kind has one, and push ids of
+`token` is the phone's push token: Apple's, hex, 16 to 512 characters, or an Android phone's, as Google makes it
+(`GOOGLE_TOKEN` in `push.ts`: it always holds a colon, so the token alone says which service the push goes through). `push` is the `RelayPush` schema in `push.ts`: a `kind` from its fixed list, a `level` where the kind has one, and push ids of
 16 hex characters; never a word, a ref, a name or a count. `apns-request.ts` writes each kind's alert; the phone reads
 the card itself from its connector.
+
+To an Android phone the push goes through Google's push service (Firebase Cloud Messaging) as data alone: `kind`, `level`,
+`pushId`, or `removed` (its ids with commas between), never a title or a word, not even an alert's fixed ones; at high
+priority only when the phone will show it. `liveActivity`, `heyLife.activity` and `voice.ready` are refused for one.
 
 `liveActivity` is the exception: `{event, kind, priority, state, staleAt?, stays?}`, where `state` is the phone's
 `LifeActivityState` as its JSON coding writes it (`RelayPush` in `push.ts`: the ids-only `Push` Life sends never carries
@@ -57,15 +63,16 @@ phone with the older app's keys beside today's, so either app draws it; when bot
 old as the computer.
 
 A caller is held by the `fly-client-ip` header Fly's proxy stamps. The relay sends to Apple's production host with its
-key and topic (`APNS_TOPIC`), and answers what Apple answered.
+key and topic (`APNS_TOPIC`), and answers what Apple answered. For an Android phone it answers in the same words: 200, 410
+when Google calls the token gone (`UNREGISTERED`, or another app's `SENDER_ID_MISMATCH`), else Google's status and reason.
 
 | Status                            | Body                                                 | When                                                                                                                           |
 | --------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Apple's status (200, 400, 410, …) | Apple's body; its `apns-id` header, when it gave one | The push was forwarded                                                                                                         |
+| Apple's status (200, 400, 410, …) | Apple's body; its `apns-id` header, when it gave one | The push was forwarded (Google's answer as said above)                                                                                                         |
 | 400                               | `{"reason":"BadRequest"}`                            | A body that is not JSON, not exactly `{token, push}`, a token or push of the wrong shape, or a request with no `fly-client-ip` |
 | 413                               | `{"reason":"PayloadTooLarge"}`                       | A body over 4096 bytes                                                                                                         |
 | 429                               | `{"reason":"TooManyRequests"}`                       | More than 3000 pushes an hour from one caller (checked first), or more than 300 an hour to one token                           |
-| 502                               | `{"reason":"APNsUnreachable"}`                       | Apple could not be reached                                                                                                     |
+| 502                               | `{"reason":"APNsUnreachable"}`, or `"GoogleUnreachable"` | Apple, or Google, could not be reached                                                                                                     |
 | 404                               | `not found`                                          | Any other path, or a method other than `POST` on `/push`                                                                       |
 
 ## `GET /health`
@@ -74,7 +81,8 @@ key and topic (`APNS_TOPIC`), and answers what Apple answered.
 
 ## Start
 
-The process refuses to start unless `APNS_KEY_ID`, `APNS_PRIVATE_KEY`, `APNS_TEAM_ID` and `APNS_TOPIC` are set. The
+The process refuses to start unless `APNS_KEY_ID`, `APNS_PRIVATE_KEY`, `APNS_TEAM_ID`, `APNS_TOPIC` and
+`FCM_SERVICE_ACCOUNT` (the sending service account's JSON key, in base64) are set. The
 topic is the app's bundle id (`fly.toml`); `topic.test.ts` keeps it equal to `PHONE_BUNDLE_ID` in the app's project.yml.
 It listens on `PORT` (8080).
 
@@ -87,6 +95,7 @@ names).
 | ------------------------------------------------------------------------------ | --------------------------------------- |
 | Anything but `GET /health` and `POST /push` is 404                             | `push-relay-not-found`                  |
 | Not exactly `{token, push}` of the right shapes is 400; over 4096 bytes is 413 | `push-relay-ids-only`                   |
+| A Live Activity or `voice.ready` for an Android phone is 400 | `push-relay-google-ids-only` |
 | A request Fly did not stamp is 400                                             | `push-relay-unstamped-caller`           |
 | 3000 an hour per caller, 300 per token                                         | `push-relay-hourly-limits`              |
 | Each counter holds 10,000 keys, and a flood of one never resets the other      | `push-relay-token-flood-keeps-ip-limit` |

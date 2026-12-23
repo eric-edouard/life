@@ -1,11 +1,12 @@
 // Pushes to the phone: background pushes when processing has news, and alerts (a card, an appointment, a voice ask
 // heard). Each one is composed from what a push may say (`apns-request.ts`, over `@life/push-relay/push`) and sent
 // through `pusherFor`: the app's own .p8 key when this install holds it, signs and sends itself; every other install
-// sends through the push relay, which holds that key.
+// sends through the push relay, which holds that key. An Android phone's go through the relay from every install.
 
 import type { Pusher, Transport } from "@life/push-relay/apns-request";
 import { apnsPusherFrom, pushTokenDigest } from "@life/push-relay/apns-request";
 import type { Push } from "@life/push-relay/push";
+import { GOOGLE_TOKEN, isForGoogle } from "@life/push-relay/push";
 import type { Db } from "@voice/db";
 
 import type { Fields } from "../store/index";
@@ -24,7 +25,8 @@ const RELAY_TIMEOUT_MS = 20_000;
  * Sends one push through the push relay (`life-push.fly.dev`) instead of to Apple: what leaves this Mac for it is the
  * phone's push token and the push itself (a kind, a level, opaque push ids, never a word of the owner's or Life's); it
  * signs them with the app's key and forwards them to Apple's push service, keeping none (SECURITY.md, "What leaves the
- * Mac"). It stops when no phone app is paired, or when the app is removed: Apple refuses its token, which is dropped.
+ * Mac"). An Android phone's go on to Google's push service instead, ids only. It stops when no phone app is paired, or
+ * when the app is removed: its push service refuses its token, which is dropped.
  */
 export const pushRelayPusher =
   (url: string): Pusher =>
@@ -42,17 +44,18 @@ export const pushRelayPusher =
     };
   };
 
-// With the app's own key (the developer's install only, never a user's) it signs and sends its pushes itself; otherwise
-// through the push relay. `transport` is the test's way to see the direct request.
+// With the app's own key (the developer's install only, never a user's) it signs and sends its pushes to Apple itself;
+// otherwise, and always for Google, whose key the relay alone holds, through the push relay. `transport` is the test's way to see the direct request.
 export function pusherFor(config: PushConfig, transport?: Transport): Pusher {
   const { APNS_ENVIRONMENT, APNS_TOPIC, pushRelayUrl } = config;
-  return (
-    apnsPusherFrom(config, APNS_ENVIRONMENT, APNS_TOPIC, transport) ??
-    pushRelayPusher(pushRelayUrl)
-  );
+  const relay = pushRelayPusher(pushRelayUrl);
+  const apple =
+    apnsPusherFrom(config, APNS_ENVIRONMENT, APNS_TOPIC, transport) ?? relay;
+  return (token, push) =>
+    (GOOGLE_TOKEN.test(token) ? relay : apple)(token, push);
 }
 
-// Sends one push to every registered phone token and records each answer: `apns.sent` with what it was for,
+// Sends one push to every registered phone token (an Android one only what it takes, `isForGoogle`) and records each answer: `apns.sent` with what it was for,
 // the push's own kind and Life's push id when it has one (a card's: so a push Life accepted is
 // traced to Apple's answer; null for a nudge or `requestsForOwner.removed`), APNs' status, id and reason, the host that
 // answered and its number of requests, and the token's first characters;
@@ -70,7 +73,9 @@ export async function sendPush(
 ): Promise<{ reason?: string; sent: boolean }> {
   const baseLogged: Fields = { about, kind: push.kind, ...fields };
   try {
-    const all = listPushTokens(db);
+    const all = listPushTokens(db).filter(
+      (token) => isForGoogle(push) || !GOOGLE_TOKEN.test(token)
+    );
     if (all.length === 0) {
       record(db, "apns.skipped", {
         ...baseLogged,

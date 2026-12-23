@@ -1,11 +1,12 @@
-// The push relay: what an install without the app's own APNs key posts its pushes to (the voice server's `apns.ts`
+// The push relay: what an install without the app's own APNs key posts its pushes to, and every install its Android ones (the voice server's `apns.ts`
 // `pushRelayPusher`), so a user's server never holds that key. Its wire is `WIRE.md`. It composes nothing itself:
 // `apns-request.ts` says what each kind says, and here it
 // only checks that a push is of the `RelayPush` schema (ids only, but for the Live Activity's words: the owner's
 // exception of 21 and 22 Dec 2026), keeps hourly limits per phone and per caller, and signs with the key in its env.
 //
 // APNs production first; a token production calls bad is tried once on sandbox (`apnsPusher`), so a development
-// build's token works through it too; the host that accepted a token is tried first for it after.
+// build's token works through it too; the host that accepted a token is tried first for it after. An Android phone's token
+// goes through Google's push service instead (`fcm-request.ts`), ids only: never a Live Activity's words.
 //
 // What it sees: the phone's push token, the push kind, its ids and its level, and for `liveActivity` the state's words
 // (the ask, a step, the answer's first line, a reason, his agents' steps and titles). It keeps none of them but, in memory only,
@@ -16,7 +17,8 @@ import { z } from "zod";
 
 import type { Pusher } from "./apns-request";
 import { apnsPusherFrom, PUSH_TOKEN } from "./apns-request";
-import { RelayPush } from "./push";
+import { fcmPusher } from "./fcm-request";
+import { GOOGLE_TOKEN, isForGoogle, RelayPush } from "./push";
 
 /** A push is ids, or a Live Activity state's few lines, so this is generous. */
 const MAX_BODY_BYTES = 4096;
@@ -58,22 +60,33 @@ const responseOf = (
 ) => Response.json(body, { headers, status });
 const badRequest = () => responseOf({ reason: "BadRequest" }, 400);
 
-/** What a caller may post: the two keys and nothing else, the push as `push.ts` has it and a token's shape. */
+/** What a caller may post: the two keys and nothing else, the push as `push.ts` has it and a token's shape, Google's only
+ * for a push that may go through Google. */
 const Body = z
-  .object({ push: RelayPush, token: z.string().regex(PUSH_TOKEN) })
-  .strict();
+  .object({
+    push: RelayPush,
+    token: z.union([
+      z.string().regex(PUSH_TOKEN),
+      z.string().regex(GOOGLE_TOKEN),
+    ]),
+  })
+  .strict()
+  .refine(({ push, token }) => !GOOGLE_TOKEN.test(token) || isForGoogle(push));
 
-/** The pusher from the relay's env: the app's own key and its topic (the app's bundle id), thrown at start when one is missing. */
+/** The pusher from the relay's env, by whose token it is: the app's own APNs key and its topic (the app's bundle id), and
+ * Google's sending key. Thrown at start when one is missing, so a release without it is put back. */
 const pusherIn = (env: Env): Pusher => {
-  const pusher = env.APNS_TOPIC
+  const apple = env.APNS_TOPIC
     ? apnsPusherFrom(env, "production", env.APNS_TOPIC)
     : undefined;
-  if (!pusher) {
+  if (!(apple && env.FCM_SERVICE_ACCOUNT)) {
     throw new Error(
-      "The push relay needs APNS_KEY_ID, APNS_PRIVATE_KEY, APNS_TEAM_ID and APNS_TOPIC."
+      "The push relay needs APNS_KEY_ID, APNS_PRIVATE_KEY, APNS_TEAM_ID, APNS_TOPIC and FCM_SERVICE_ACCOUNT."
     );
   }
-  return pusher;
+  const google = fcmPusher(env.FCM_SERVICE_ACCOUNT);
+  return (token, push) =>
+    (GOOGLE_TOKEN.test(token) ? google : apple)(token, push);
 };
 
 /** The most keys one counter holds: past it, the hours that passed go, then the oldest window. */
@@ -145,7 +158,7 @@ export function pushRelayOf(env: Env, pusher: Pusher = pusherIn(env)) {
     return taken.success ? taken.data : badRequest();
   };
 
-  /** Sends it with the app's key, and answers as APNs did, its id and body taken as they came. */
+  /** Sends it with the app's key, and answers as its push service did. */
   const forward = async (push: RelayPush, token: string) => {
     // Never the token whole, never an id.
     const about = `${push.kind} ${token.slice(0, 8)}`;
@@ -160,7 +173,14 @@ export function pushRelayOf(env: Env, pusher: Pusher = pusherIn(env)) {
       });
     } catch (error) {
       console.log(`${about} failed ${String(error)}`);
-      return responseOf({ reason: "APNsUnreachable" }, 502);
+      return responseOf(
+        {
+          reason: GOOGLE_TOKEN.test(token)
+            ? "GoogleUnreachable"
+            : "APNsUnreachable",
+        },
+        502
+      );
     }
   };
 

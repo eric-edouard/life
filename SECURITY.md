@@ -711,14 +711,21 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   removes their notifications.
 - To Apple's push service (`api.push.apple.com`; `api.sandbox.push.apple.com` for a development build), from an
   install holding the app's own APNs key: the same pushes as above, ids only.
+- To Google's push service (`fcm.googleapis.com`, Firebase Cloud Messaging; the relay signs in at `oauth2.googleapis.com`),
+  once an Android phone has given its push token: the same
+  pushes as to Apple, ids only: a kind, a level and opaque push ids, never a word, a name, a title or a count, not even an
+  alert's fixed words, and never the Live Activity's. They go through Life's push relay from every install, which alone
+  holds the sending key, limited to sending messages; the relay sees the phone's Google push token as it sees Apple's.
+  Life's Android app gives no token yet, so nothing goes to Google until a version that does, which says here what Google
+  sees of the phone itself and how to turn it off.
 - To Life's push relay (`life-push.fly.dev`, `apps/push-relay`), from any install without the app's
-  own APNs key: the same pushes, ids only, plus the phone's push token, which is where they go. It sees one push's
-  kind, its ids and its level and the token, signs them with that key and sends them to Apple's push service, keeping
+  own APNs key, and from every install for an Android phone: the same pushes, ids only, plus the phone's push token, which is where they go. It sees one push's
+  kind, its ids and its level and the token, signs them with that key and sends them to Apple's push service (or Google's), keeping
   none of them but, in memory only, which Apple host last accepted each token (at most 10,000 tokens, the oldest
   forgotten first, gone on restart) so the next push goes there first; a log line has the kind, the token's first 8
   characters, the host that answered and its number of requests. Fly, and the relay's hourly limit per
   caller (in memory), see the Mac's IP address. It stops when no phone app is paired, or when the app is removed from
-  the phone: Apple then refuses its token, which is dropped.
+  the phone: Apple, or Google, then refuses its token, which is dropped.
 - Life's Live Activity, the one exception to ids only (the owner's rulings of 21 Dec 2026, for "Hey Life": "privacy
   not an issue, it's literally their phone and they decided to talk to it", and of 22 Dec 2026, for what he types in
   the app and for his agents' work): for an ask he spoke after "Hey Life" or typed in the phone's app, Life composes
