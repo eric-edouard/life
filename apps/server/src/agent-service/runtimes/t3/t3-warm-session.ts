@@ -19,8 +19,8 @@ const BACKGROUND_ITEMS = new Set([
 ]);
 /**
  * Claude's tools that make its process start a turn by itself later. `CronCreate` is off in every session Life starts
- * (`CLAUDE_CODE_DISABLE_CRON`, `t3LaunchOf`), and T3 never lists its jobs: this is the check left if his own Claude
- * settings turn it on again.
+ * (`CLAUDE_CODE_DISABLE_CRON`, `t3LaunchOf`), and T3 never lists its jobs: this is the check left if a session
+ * makes one anyway.
  */
 const SELF_WAKING_TOOLS = new Set(["CronCreate", "ScheduleWakeup"]);
 

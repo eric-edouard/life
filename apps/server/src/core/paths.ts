@@ -12,6 +12,9 @@ import { IS_COMPILED_HELPER } from "./helper-environment";
  */
 export const LIFE_CODE_DIR =
   process.env.LIFE_CODE_DIR ?? join(import.meta.dir, "..", "..", "..", "..");
+/** The file of a skill Life ships for its agents. */
+export const lifeSkillFileOf = (name: "frontend-design" | "web-automation") =>
+  join(LIFE_CODE_DIR, "assets", "default-skills", name, "SKILL.md");
 /** Life's entry in a checkout (`bun life`): the compiled exe carries its own. */
 const LIFE_ENTRY = join(
   LIFE_CODE_DIR,
