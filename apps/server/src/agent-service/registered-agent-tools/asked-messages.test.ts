@@ -205,7 +205,7 @@ const cardOf = (text: string, over: Record<string, unknown> = {}) => ({
     { id: "send", label: "Send", outgoing: true },
     { id: "skip", label: "Skip" },
   ],
-  push: "now",
+  push: "none",
   question: "Send this?",
   recommended: "send",
   said: SAID,

@@ -75,7 +75,7 @@ export const EFFECT_LABELS: Record<Effect, string> = {
 export const NO_EFFECT_LABEL = "Life follows this";
 
 /** What a code effect holds on: everything, or one person, project, matter or channel (a source, or a chat by its key). */
-export const EFFECT_SUBJECT = /^(all|(person|project|matter|channel):\S+)$/;
+const EFFECT_SUBJECT = /^(all|(person|project|matter|channel):\S+)$/;
 const About = z.string().regex(EFFECT_SUBJECT);
 
 /** Unsupported folders/sources that Life's local watcher cannot monitor (refused explicitly with disclosure). */

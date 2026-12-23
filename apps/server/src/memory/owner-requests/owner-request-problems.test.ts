@@ -16,7 +16,7 @@ type Changed = Parameters<typeof agentRequestOf>[0]["changed"];
 const ask = (changed?: Changed) => ({
   ask: "Decide it",
   options: OPTIONS,
-  push: "now" as const,
+  push: "none",
   recommended: "go",
   subject: SUBJECT,
   ...(changed ? { changed } : {}),
