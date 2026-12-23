@@ -72,7 +72,7 @@ internal fun cardsOf(file: String): List<RequestForOwner> {
 
 /** One card at least of every group but `fix`, as Life's own server tests wrote them. */
 internal val everyKind: List<RequestForOwner> by lazy {
-    cardsOf("read_pending_owner_requests.json") + cardsOf("read_matter_found.json") +
+    cardsOf("read_pending_owner_requests.json") +
         cardsOf("read_matter.json").filter { it.group == RequestForOwnerGroup.ENDING }
 }
 

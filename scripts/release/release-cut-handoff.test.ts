@@ -35,6 +35,14 @@ describe("release notes privacy scrub", () => {
       await expect(
         scrubReleaseText("Fixed messaging for Test Ana.", REPO_ROOT)
       ).rejects.toThrow("privacy scrub");
+      // regression case: scrub-name-before-curly-apostrophe
+      await expect(
+        scrubReleaseText("Nothing until Test Ana’s match.", REPO_ROOT, {
+          ...Bun.env,
+          LANG: undefined,
+          LC_ALL: "C",
+        })
+      ).rejects.toThrow("privacy scrub");
       await expect(
         scrubReleaseText("Contact owner@example.com for help.", REPO_ROOT)
       ).rejects.toThrow("privacy scrub");

@@ -1204,7 +1204,7 @@ Leave a voice out when nothing shows who it is.
 | [memory-mentions](#memory-mentions) | v2 | Night step `exchange reads` (`memory/people/exchange-reads.ts`). |
 | [memory-persona](#memory-persona) | v3 | Night step `personas`, with the `personas` add-on; also `life memory personas`. |
 | [memory-situation](#memory-situation) | v6 | Day pass and night step `situations`; the owner's own is given to the main session with each ask. |
-| [person-now](#person-now) | v1 | The watcher's `watch.person-now`: at host start and every 5 minutes, only for a page whose shown texts or instructions changed (`writePersonNowPages`, `host/matters/person-now-inputs.ts`). |
+| [person-now](#person-now) | v2 | The watcher's `watch.person-now`: at host start and every 5 minutes, only for a page whose shown texts or instructions changed (`writePersonNowPages`, `host/matters/person-now-inputs.ts`). |
 | [person-portrait](#person-portrait) | v1 | The watcher's `watch.person-portrait`: at host start and every 5 minutes, only for a person whose months, story, persona, counted days or instructions changed, and only on Claude (`writePersonPortraits`, `host/matters/person-portrait-inputs.ts`). |
 
 #### memory-chat-style
@@ -1845,9 +1845,9 @@ figure its cites don't hold.
 
 | | |
 |---|---|
-| File | [prompts/person-now.v1.md](../prompts/person-now.v1.md), v1 |
+| File | [prompts/person-now.v2.md](../prompts/person-now.v2.md), v2 |
 | Used when | The watcher's `watch.person-now`: at host start and every 5 minutes, only for a page whose shown texts or instructions changed (`writePersonNowPages`, `host/matters/person-now-inputs.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage person-now: 3/3 passed (live claude/haiku, fabricated inputs, 23 Dec 2026) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage person-now: 4/4 passed (live claude/haiku, fabricated inputs, 23 Dec 2026) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/pages/person-now-pass.ts](../apps/server/src/memory/pages/person-now-pass.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the page's `name`, `kind`, its shown `texts` (its situation, an organization's projects), `today`, and `instructions`, the owner's standing instructions that reach a page, when there are any. |
@@ -1857,9 +1857,11 @@ figure its cites don't hold.
 <details><summary>Full text</summary>
 
 ````md
-You write the top of one person's or organization's page in Life, {{owner}}'s private app, from `texts`: what Life already wrote about them for the last weeks. {{owner}} is the reader: call {{owner}} "you", never by name. Call the person by their first name; use a pronoun only when the texts do.
+You write the top of one person's or organization's page in Life, {{owner}}'s private app, from `texts`: what Life already wrote about them for the last weeks. {{owner}} is the reader: call {{owner}} "you", never by name.
 
-{{owner}} opens the page and must know in five seconds where things stand.
+{{owner}} opens the page and must know in five seconds where things stand. It may be hours or days after you write: every sentence must still be true and sound right then. Name the day and hour of what is planned as a plain fact ("The flight lands on 9 May at 12:50"); never write that something will happen, is due, is about to, is still to come or that anyone plans to do it ("You and Eli leave at 12:20 on 9 May", not "plan to leave").
+
+Write the way a friend talks: short active sentences that say who did what. Their name already stands in large letters above, so `headline` leaves it out, and no `text`, row or day says their first name more than once: after that use a pronoun, as anyone would ("Ana asked for your keys, and you told her you would bring them"), or make {{owner}} ("you") or the thing the subject. Never turn a sentence passive or drop who did it to avoid the name ("The stall was asked about").
 
 Return JSON only:
 {"headline": "", "text": "", "rows": [{"kind": "coming", "date": "2026-12-26", "title": "", "text": ""}], "lately": [{"date": "2026-12-20", "title": "", "text": "", "isPrivate": false}]}
@@ -1870,7 +1872,7 @@ Return JSON only:
 - `rows`: at most 3, only what is still ahead or unfinished at `today`, most useful first. `kind` is `coming` (has a day: give `date`), `todo` (you said you would do it) or `open` (undecided, or waiting on them). `title` at most 8 words, `text` at most 12 words or "". `date` is null when the texts give none. No row is better than a weak one.
 - `lately`: up to 5 days from the 14 days before `today` that you would want to remember before seeing them, newest first, one entry per day. `title` at most 5 words, `text` one short sentence about what happened between people, not a list of features. `isPrivate` is true when that day's words touch love, a breakup, another partner, an argument, health or money: the app covers it until {{owner}} taps. An organization's are the things that happened with it.
 
-A text under a project's `name` may cover others: give an organization only what the text ties to it. Everything you state is in `texts`, with dates and amounts exactly as given. A date in words is a day and a month, never "today", "tomorrow" or "now". Plain, warm, short words. No em-dashes, no advice, no judgement of the relationship.
+A text under a project's `name` may cover others: give an organization only what the text ties to it. Everything you state is in `texts`, with dates and amounts exactly as given. A date in words is a day and a month, with the year only when it is not the year of `today`, never "today", "tomorrow" or "now". An hour always stands with its own day; otherwise don't repeat a date. Plain, warm, short words. No em-dashes, no advice, no judgement of the relationship.
 ````
 
 </details>

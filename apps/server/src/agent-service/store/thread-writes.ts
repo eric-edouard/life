@@ -230,6 +230,18 @@ export function recordThreadEntryOutcome(
   });
 }
 
+/** Holds `refs` on open entry `entryId` while its answer streams, so his phone can fetch a picture at once; settling replaces them. */
+export const holdThreadEntryRefs = (
+  db: Database,
+  entryId: number,
+  refs: readonly string[]
+) =>
+  runWrite(
+    db,
+    "update thread_entry set refs = (select json_group_array(value) from (select value from json_each(thread_entry.refs) union select value from json_each(?))) where id = ? and deleted_at is null and answered_at is null",
+    [JSON.stringify(refs), entryId]
+  );
+
 /** Ends each ask linked to ended turn `turn` that got no outcome with `error`, so a turn and its asks never part: their ids. */
 export const endUnansweredEntriesOfTurn = (
   db: Database,

@@ -8,12 +8,12 @@ import com.ericedouard.life.answers.orNull
 import com.ericedouard.life.answers.wireJson
 import java.time.Instant
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 
@@ -29,7 +29,8 @@ suspend fun LifeAPI.readLifeConversation(): ThreadPage = LifeAPI.parseThread(rea
 
 fun LifeAPI.Companion.parseThread(text: String): ThreadPage = failingAsLifeError {
     val root = wireJson.parseToJsonElement(text).jsonObject
-    val items = (root["items"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+    // Without its list it is no page: damaged, never an empty thread.
+    val items = requireNotNull(root["items"]).jsonArray.filterIsInstance<JsonObject>()
     fun of(kind: String) = items.filter { (it["kind"] as? JsonPrimitive)?.contentOrNull == kind }
     ThreadPage(
         // An entry in a form this app does not know is left out, never a failed page.

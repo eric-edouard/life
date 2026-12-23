@@ -20,6 +20,17 @@ public struct Party: Decodable, Sendable, Equatable {
     public let line: String?
     public let picture: Picture?
 
+    /// The first words of `line`, for the top of a page someone beside him may read: his note may go on to private
+    /// things.
+    public var shortLine: String? {
+        guard let line else { return nil }
+        let end = line.firstMatch(of: #/[,;:.\/()\[\]\n—]| [-–] /#)?.range.lowerBound
+        let first = line[..<(end ?? line.endIndex)].trimmingCharacters(in: .whitespaces)
+        return first.isEmpty ? nil : first
+    }
+    /// The whole `line`, when its first words leave some of it out: it stands lower down.
+    public var lineBelow: String? { line == shortLine ? nil : line }
+
     /// The same party showing another of their pictures (none: their initials), as his picture sheet draws each.
     public func showing(_ pictureID: String?) -> Self {
         Self(ref: ref, name: name, kind: kind, line: line, picture: pictureID.map(Picture.init))
