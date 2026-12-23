@@ -140,7 +140,7 @@ test("screen-words-title-alone: deleting a hit that is only a window's title tak
         thread: {
           entryWords: () => undefined,
           reminderWords: () => undefined,
-        saidAloud: () => false,
+          saidAloud: () => false,
           holding: (holds) => {
             isHeld ||= holds(texts, cited);
             return [];

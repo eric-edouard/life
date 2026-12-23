@@ -27,7 +27,10 @@ async function removeTodoItems(keys: readonly string[], said: string) {
     try {
       removed += (await changeMatterTodoItems([key], said, "deleted")).length;
     } catch (error) {
-      left.push({ error: (error as Error).message, key });
+      left.push({
+        error: error instanceof Error ? error.message : String(error),
+        key,
+      });
     }
   }
   return { left, removed };
@@ -42,12 +45,12 @@ async function reportTodosLeft(
     const titles = new Map(
       [...todoItemsOf(readLedger()).values()].map((it) => [
         it.key,
-        it.fields.title,
+        typeof it.fields.title === "string" ? it.fields.title : "a to-do",
       ])
     );
     const titled = left.map(({ error, key }) => ({
       error,
-      title: String(titles.get(key) ?? "a to-do"),
+      title: titles.get(key) ?? "a to-do",
     }));
     await sendReport(`deletion/${at}`, todosLeftReport(at, titled));
   } catch (error) {

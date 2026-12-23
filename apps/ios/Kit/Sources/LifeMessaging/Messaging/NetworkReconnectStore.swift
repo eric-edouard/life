@@ -46,6 +46,7 @@ public final class NetworkReconnectStore {
         case .notPaired: .failed("This phone isn’t paired with your computer.")
         case .wrongCode: .failed("That code didn’t match, or it expired. Try again.")
         case .failed(let why): .failed(why)
+        case .alreadyRemoved: .failed(MCPError.alreadyRemoved.reason)
         case .gone: .failed("That sign-in expired. Try again.")
         case .cancelled: .idle
         }

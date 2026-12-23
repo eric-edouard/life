@@ -214,7 +214,7 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   first and refused when closed, deleted or changed since; no turn, no push, no act; with `reminder` alone, his phone only: his Done
   or Later on one ring (`{id, revision, ring, answer}`, Later with `at` or `minutes`, an hour without), once, safe to repeat, no turn
 - `change_directory_entry`; `delete_from_memory` (his token, or the main session through the agent tool server on his words; preview,
-  then the write on its digest; an instruction by its `ins_…`)
+  then the write on its digest; an instruction by its `ins_…`; a saved line on his phone's token only)
 - `apply_owner_instruction` (his token, his screen's tap included, `via: "tap"`; or the main session through the agent tool server on his
   words), through `applyInstruction` alone, the one way in for every door (`bun life instructions` too)
 - Messaging's reads, `read_chat_list`, `read_messaging_chat_page`, `read_message_versions`, `search_chat_messages`,

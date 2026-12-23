@@ -508,7 +508,11 @@ public struct MCPClient: Sendable {
         }
         guard let text = result.content?.first?.text else { return nil }
         if result.isError == true {
-            throw result.meta?.refusal == "invalid_arguments" ? MCPError.invalidArguments(text) : MCPError.refused(text)
+            switch result.meta?.refusal {
+            case "invalid_arguments": throw MCPError.invalidArguments(text)
+            case "already_removed": throw MCPError.alreadyRemoved
+            default: throw MCPError.refused(text)
+            }
         }
         return text
     }

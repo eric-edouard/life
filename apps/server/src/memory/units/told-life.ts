@@ -105,7 +105,7 @@ const questionRefOf = (at: string) => `${savedLineRefOf(at)}#asked`;
 export const readSavedLines = () =>
   readAll().map((t) => ({
     ...t,
-    questionRef: t.asked ? questionRefOf(t.at) : undefined,
+    questionRef: t.asked === undefined ? undefined : questionRefOf(t.at),
     ref: savedLineRefOf(t.at),
   }));
 

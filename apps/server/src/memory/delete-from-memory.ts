@@ -292,7 +292,12 @@ async function readUnitsWithWhom(
     if (u.id === saved?.unit) {
       return {
         ...now,
-        people: [...new Set([...now.people, ...saved.people.map((p) => people.refOf(p))])],
+        people: [
+          ...new Set([
+            ...now.people,
+            ...saved.people.map((p) => people.refOf(p)),
+          ]),
+        ],
       };
     }
     if (!isWithPeople(kindOf(u.source))) {
@@ -470,7 +475,7 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
       )
       .map((u) => u.id)
   );
-  if (saved?.unit) {
+  if (saved?.unit !== undefined) {
     staying.add(saved.unit);
   }
   const reached = [
@@ -535,7 +540,7 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
   const told = new Set([
     ...reaches.units,
     ...holding.map((u) => u.id),
-    ...(saved?.unit ? [saved.unit] : []),
+    ...[saved?.unit ?? []].flat(),
     ...observations.flatMap((o) =>
       reaches.facts.includes(o.id) ? [o.unit] : []
     ),
@@ -545,9 +550,7 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
       units.filter((u) => told.has(u.id)),
       saved && {
         people: observations.flatMap((o) =>
-          reaches.facts.includes(o.id)
-            ? [...(o.about ? [o.about] : []), ...o.subjects]
-            : []
+          reaches.facts.includes(o.id) ? [o.about ?? [], o.subjects].flat() : []
         ),
         unit: saved.unit,
       }
@@ -578,7 +581,7 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
       ...(told.size > 0 ? [shownKeyOf.situation(OWNER)] : []),
       ...episodes.map((m) => shownKeyOf.episode(m.id)),
       ...layers.shown.flatMap((s) =>
-        saved?.unit && s.units.includes(saved.unit) ? [s.id] : []
+        saved?.unit !== undefined && s.units.includes(saved.unit) ? [s.id] : []
       ),
       ...reaches.shown,
     ]),
@@ -811,34 +814,36 @@ export async function deleteFromMemory(ask: unknown, host: DeletionHostReads) {
   }
 
   // The cards' turn is taken before the record: busy, it refuses with nothing written, and a retry finds the line still there.
-  const { deleted, withdrawn } = await confirming(() => inOwnerRequestsTurn(async () => {
-    const existing = findAlreadyDeleted(
-      plan.refs,
-      plan.cuts,
-      readCorrections()
-    );
-    // What goes whole is what he named: a cut's ref keeps its line, with only its own words blanked.
-    const written =
-      existing ??
-      (await recordCorrection({
-        at: clock().toISOString(),
-        cuts: plan.cuts,
-        kind: "deleted",
-        oldHashes: plan.oldHashes,
-        // An instruction line or a thread entry holding the words goes whole, applied at read (`instructionsFor`,
-        // `readLifeConversation`); the agent service blanks the entry on its tick, and the instructions' file is never rewritten.
-        refs: plan.refs,
-        // His words could quote what he deleted: the record keeps their digest, never them.
-        said: digest("sha256", request.said, 16),
-        schemaVersion: 1,
-        shown: plan.reaches.shown,
-        withSources: false,
-      }));
-    return {
-      deleted: written,
-      withdrawn: await withdrawRequestsForDeletedSources(plan.reaches.cards),
-    };
-  }));
+  const { deleted, withdrawn } = await confirming(() =>
+    inOwnerRequestsTurn(async () => {
+      const existing = findAlreadyDeleted(
+        plan.refs,
+        plan.cuts,
+        readCorrections()
+      );
+      // What goes whole is what he named: a cut's ref keeps its line, with only its own words blanked.
+      const written =
+        existing ??
+        (await recordCorrection({
+          at: clock().toISOString(),
+          cuts: plan.cuts,
+          kind: "deleted",
+          oldHashes: plan.oldHashes,
+          // An instruction line or a thread entry holding the words goes whole, applied at read (`instructionsFor`,
+          // `readLifeConversation`); the agent service blanks the entry on its tick, and the instructions' file is never rewritten.
+          refs: plan.refs,
+          // His words could quote what he deleted: the record keeps their digest, never them.
+          said: digest("sha256", request.said, 16),
+          schemaVersion: 1,
+          shown: plan.reaches.shown,
+          withSources: false,
+        }));
+      return {
+        deleted: written,
+        withdrawn: await withdrawRequestsForDeletedSources(plan.reaches.cards),
+      };
+    })
+  );
   // His instructions, thread entries and screen's words are in no day and no index: deleting only them reads nothing again.
   const rebuild: RebuildOutcome | null = plan.named.every((n) =>
     isAloneOf(n.kind)

@@ -2,21 +2,11 @@
   "askAgain": "nothing is deleted yet: repeat the same call with `confirm` to write it",
   "copies": [],
   "cuts": [],
-  "days": [
-    "2026-10-14"
-  ],
-  "matterEvents": [
-    "mev_e01d85360fae",
-    "mev_ef68d95fdbf2"
-  ],
+  "days": ["2026-10-14"],
   "reaches": {
     "cards": [],
-    "facts": [
-      "obs_0000000000b1"
-    ],
-    "matters": [
-      "matter_0000000000b1"
-    ],
+    "facts": ["obs_0000000000b1"],
+    "matters": ["matter_0000000000b1"],
     "shown": [
       "day-record:2026-10-14",
       "day-record:2026-10-15",
@@ -36,9 +26,8 @@
     }
   ],
   "retained": [],
-  "matters": [
-    "matter_0000000000b1"
-  ],
+  "matters": ["matter_0000000000b1"],
   "saidAloud": false,
-  "confirm": "0123456789abcdef"
+  "confirm": "0123456789abcdef",
+  "matterEvents": ["mev_0123456789ab", "mev_0123456789ab"]
 }

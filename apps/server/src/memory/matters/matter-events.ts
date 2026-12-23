@@ -653,13 +653,13 @@ export const matterEventsReachedOf = (
   file = MATTER_LOG
 ) =>
   readMatterLog(file).filter((e) => {
-      const refs = "refs" in e ? e.refs : [];
-      const quotes = refs.flatMap((r) => (r.quote ? [r.quote] : []));
-      if (e.kind === "opened" && e.primary.quote) {
-        quotes.push(e.primary.quote);
-      }
-      return (
-        citedOfEvent(e).some(isReached) ||
-        holdsWords([...wordsOfEvent(e), ...quotes, e.said ?? null], [], e)
-      );
-    });
+    const refs = "refs" in e ? e.refs : [];
+    const quotes = refs.flatMap((r) => (r.quote ? [r.quote] : []));
+    if (e.kind === "opened" && e.primary.quote) {
+      quotes.push(e.primary.quote);
+    }
+    return (
+      citedOfEvent(e).some(isReached) ||
+      holdsWords([...wordsOfEvent(e), ...quotes, e.said ?? null], [], e)
+    );
+  });

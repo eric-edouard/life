@@ -2,6 +2,8 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { z } from "zod";
+
 import { writeJson } from "../../core/files";
 import { appendJsonl } from "../../core/jsonl";
 import { releasePath, takeOwned } from "../../core/lock";
@@ -147,7 +149,7 @@ const readDay = (
     join(OBSERVATIONS, "2026-10.jsonl"),
     Observation,
     facts.map((f) => ({
-      ...(f.about ? { about: f.about } : {}),
+      ...(f.about !== undefined && { about: f.about }),
       area: null,
       at: f.at,
       confidence: 1,
@@ -159,7 +161,7 @@ const readDay = (
       schemaVersion: 1 as const,
       source: { channel: "told-life" as const, ref: `told-life:${f.at}` },
       speaker: OWNER,
-      subjects: f.about ? [f.about] : [],
+      subjects: [f.about ?? []].flat(),
       text: f.text,
       type: "to_do" as const,
       tz: "Europe/Berlin",
@@ -202,7 +204,7 @@ const onFact = (id: string, fact: string, line: string) =>
 
 const PHONE = { mayRemoveSavedLine: true };
 const ask = (line: string, confirm?: string) => ({
-  ...(confirm ? { confirm } : {}),
+  ...(confirm !== undefined && { confirm }),
   refs: [savedLineRefOf(line)],
   said: SAID,
 });
@@ -295,11 +297,10 @@ test("saved-line-goes-alone: its fact, card and matter go; the day's others stay
     onFact(MATTER.b, FACT.b, B),
     onFact(MATTER.c, FACT.c, C),
   ]);
-  const cards = [];
-  for (const fact of [FACT.a, FACT.b, FACT.c]) {
-    cards.push(await card({ context: `[It](life:${fact})` }));
-  }
-  const [cardA, cardB, cardC] = cards as [string, string, string];
+  const cardOn = (fact: string) => card({ context: `[It](life:${fact})` });
+  const cardA = await cardOn(FACT.a);
+  const cardB = await cardOn(FACT.b);
+  const cardC = await cardOn(FACT.c);
   const p = await previewOf(B);
   expect(p.reaches.facts).toEqual([FACT.b]);
   expect(p.reaches.units).toEqual([]);
@@ -316,10 +317,10 @@ test("saved-line-goes-alone: its fact, card and matter go; the day's others stay
   expect(openCards().toSorted()).toEqual([cardA, cardC].toSorted());
 
   // The day's words changed, so its next reading is a whole one.
-  const [again] = readUnitDays([DAY]);
-  expect(again?.id).toBe(unit.id);
-  expect(again?.hash).not.toBe(unit.hash);
-  readDay(again as typeof unit, "13", [
+  const [again = unit] = readUnitDays([DAY]);
+  expect(again.id).toBe(unit.id);
+  expect(again.hash).not.toBe(unit.hash);
+  readDay(again, "13", [
     { at: A, id: "obs_0000000000a9", text: "ferry" },
     { at: C, id: "obs_0000000000c8", text: "paint" },
     { at: C, id: "obs_0000000000c9", text: "framer" },
@@ -329,14 +330,17 @@ test("saved-line-goes-alone: its fact, card and matter go; the day's others stay
 });
 
 test("saved-line-cited-by-its-day: a matter event citing the unit goes only when its words are in that line alone; a card stays", async () => {
-  const unit = await day([
-    { at: A, said: "Kit comes on Friday", schemaVersion: 1 },
-    { at: B, said: "Kit is allergic to nuts", schemaVersion: 1 },
-  ], []);
+  const unit = await day(
+    [
+      { at: A, said: "Kit comes on Friday", schemaVersion: 1 },
+      { at: B, said: "Kit is allergic to nuts", schemaVersion: 1 },
+    ],
+    []
+  );
   const cites = (quote?: string): RawRef => ({
     at: B,
     ref: unit.id,
-    ...(quote ? { quote } : {}),
+    ...(quote !== undefined && { quote }),
   });
   seedMatterEvents([
     matter(MATTER.a, cites("Kit")),
@@ -350,11 +354,7 @@ test("saved-line-cited-by-its-day: a matter event citing the unit goes only when
   expect(p.matterEvents).toHaveLength(1);
   expect(p.reaches.cards).toEqual([]);
   await removeLine(B);
-  expect(await matters()).toEqual([
-    MATTER.a,
-    MATTER.c,
-    "matter_0000000000d1",
-  ]);
+  expect(await matters()).toEqual([MATTER.a, MATTER.c, "matter_0000000000d1"]);
   expect(openCards()).toEqual([kept]);
 });
 
@@ -388,7 +388,14 @@ test("saved-line-names-nobody: no person's page is hidden, but a situation shown
 
 test("saved-line-takes-its-question; a day whose only line goes has no unit", async () => {
   await day(
-    [{ asked: "What is Kit allergic to?", at: B, said: "Nuts", schemaVersion: 1 }],
+    [
+      {
+        asked: "What is Kit allergic to?",
+        at: B,
+        said: "Nuts",
+        schemaVersion: 1,
+      },
+    ],
     [{ about: KIT, at: B, id: FACT.b, text: "Nuts" }]
   );
   await removeLine(B);
@@ -434,12 +441,12 @@ test("saved-line-alone-and-whole: two lines, a cut or another ref beside it are 
     await expect(attempt(request)).rejects.toThrow("alone and whole");
   }
   await expect(attempt({ refs }, {})).rejects.toThrow("iPhone app only");
-  await expect(
-    attempt({ mayRemoveSavedLine: true, refs })
-  ).rejects.toThrow("mayRemoveSavedLine");
-  await expect(
-    attempt({ refs: [savedLineRefOf(at("23"))] })
-  ).rejects.toThrow("no saved line");
+  await expect(attempt({ mayRemoveSavedLine: true, refs })).rejects.toThrow(
+    "mayRemoveSavedLine"
+  );
+  await expect(attempt({ refs: [savedLineRefOf(at("23"))] })).rejects.toThrow(
+    "no saved line"
+  );
   expect(readCorrections()).toEqual([]);
 });
 
@@ -474,7 +481,7 @@ test("saved-line-cards-busy: the cards' turn held elsewhere refuses with nothing
     expect(readCorrections()).toEqual([]);
   } finally {
     wait.mockRestore();
-    releasePath(OWNER_REQUESTS_LOCK, held as string);
+    releasePath(OWNER_REQUESTS_LOCK, held ?? "");
   }
   await removeLine(B);
   expect(await facts()).not.toContain(FACT.b);
@@ -514,7 +521,7 @@ test("saved-line-takes-its-matters-todos: those of a matter that goes, counted f
   expect("matters" in p && p.matters).toEqual([MATTER.b]);
   expect(p.reaches.todoItems.toSorted()).toEqual(TODO);
   const listed = spyOn(reminders, "remove").mockResolvedValue(undefined);
-  const known = spyOn(reminders, "info").mockResolvedValue({} as never);
+  const known = spyOn(reminders, "info").mockResolvedValue({});
   try {
     const done = await removeLine(B);
     expect("removed" in done && done.removed).toBe(3);
@@ -596,9 +603,9 @@ test("saved-line-slow-todo: asked again while a to-do is still being taken off, 
     }
     app.resolve([]);
     expect("reindexed" in (await first)).toBe(true);
-    expect(
-      readCorrections().filter((c) => c.kind === "deleted")
-    ).toHaveLength(1);
+    expect(readCorrections().filter((c) => c.kind === "deleted")).toHaveLength(
+      1
+    );
   } finally {
     slow.mockRestore();
   }
@@ -622,19 +629,31 @@ test("a fact of the day is gone by its line alone: deletions name the line, neve
   ).toBe(false);
 });
 
+const ToolReply = z.object({
+  result: z.object({
+    _meta: z.object({ "life/refusal": z.string().optional() }).optional(),
+    content: z.array(z.object({ text: z.string() })),
+    isError: z.boolean().optional(),
+  }),
+});
+const PreviewReply = z.looseObject({
+  confirm: z.string(),
+  matterEvents: z.array(z.string()),
+});
+
 test("saved-line-callers: his phone's app alone, at the connector; what each answer looks like to it", async () => {
   await day();
   seedMatterEvents([onFact(MATTER.b, FACT.b, B)]);
   const call = async (bearer: Record<string, unknown>, args: object) => {
-    const { json } = await rpc(await token(bearer), "tools/call", {
+    const reply = await rpc(await token(bearer), "tools/call", {
       arguments: args,
       name: "delete_from_memory",
     });
-    const { _meta, content, isError } = json.result;
+    const { _meta, content, isError } = ToolReply.parse(reply.json).result;
     return {
-      isError: isError as boolean,
-      refusal: _meta?.["life/refusal"] as string | undefined,
-      text: content[0].text as string,
+      isError,
+      refusal: _meta?.["life/refusal"],
+      text: content.map((c) => c.text).join(""),
     };
   };
   const phone = { agent: undefined, client_id: "phone", phone: true };
@@ -645,10 +664,16 @@ test("saved-line-callers: his phone's app alone, at the connector; what each ans
   expect(app).toMatchObject({ isError: true });
   expect(app.text).toContain("iPhone app only");
   const preview = await call(phone, ask(B));
-  const { confirm, ...rest } = JSON.parse(preview.text);
+  const { confirm, matterEvents, ...rest } = PreviewReply.parse(
+    JSON.parse(preview.text)
+  );
   expectWire(
     "delete_from_memory.saved_line",
-    { ...rest, confirm: "0123456789abcdef" },
+    {
+      ...rest,
+      confirm: "0123456789abcdef",
+      matterEvents: matterEvents.map(() => "mev_0123456789ab"),
+    },
     true
   );
   const done = await call(phone, ask(B, confirm));

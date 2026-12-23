@@ -135,6 +135,11 @@ and `histories/` never remove a file.
   Old version keys and `keptMatterVersions` stay parseable only; a deletion never reads version history.
 - Its one door is `deleteFromMemory` (his token, the main session on his words, `bun life memory delete`, one of `OWNER_WRITES`: never a registered agent): a preview,
   then the write only on its digest.
+- A saved line (`msg:told-life|told-life:<at>`) goes alone and whole, with its question and what cites it, on his
+  phone's word only (`DeletionHostReads.mayRemoveSavedLine`, never a request's field). Its day's unit stays, so no other
+  line's facts go. A matter event citing the unit goes only when its quote is in no remaining line.
+- The cards' lock covers the "already deleted?" check, the record and the withdrawal, never the reread or the to-dos.
+  Once a deletion stands nothing makes the call throw: a to-do left on the list is `todoError` and one report.
 - One of his instructions he deletes (`ins_…`, a bare ref like `obs_`) is one `deleted` correction naming its id, hidden
   at read (`isGone`, `instructionsNow`), its line never rewritten and nothing cut from other layers; it reads no day
   again and rebuilds no index.

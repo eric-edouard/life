@@ -90,10 +90,10 @@ function resolvedSavedLine(id: string): ResolvedTarget {
     throw alreadyRemoved("already removed from memory.");
   }
   const day = localDate(line.at);
-  const wordsOf = (l: typeof line) => (l.asked ? [l.said, l.asked] : [l.said]);
+  const wordsOf = (l: typeof line) => [l.said, l.asked ?? []].flat();
   return {
     ...namedTargetOf(id, "saved line", line.said, day),
-    holds: line.questionRef ? [line.questionRef] : [],
+    holds: [line.questionRef ?? []].flat(),
     savedLine: {
       others: lines.flatMap((l) =>
         l.ref !== id && localDate(l.at) === day && !isGone(l.ref, gone)

@@ -1,9 +1,9 @@
-# Remove one saved line from memory [REVIEWING]
+# Remove one saved line from memory [BUILT, PR review pending]
 
 Created: 2026-12-23
 Updated: 2026-12-23
 Branch: thread/remove-saved-words (on top of thread/memory-rows, #5041)
-Exposure: Strict (memory deletion). No product code before the independent plan review passes.
+Exposure: Strict (memory deletion). The independent plan review passed at 3079b35e7b.
 
 ## Goal
 
@@ -153,10 +153,14 @@ keeps recorded removals in force. To-do items taken off the list do not come bac
 
 - 2026-12-23, coordinator: every behaviour and every line of the sheet above; older days not reread.
 - 2026-12-23, two plan reviews (not passed): five gaps, then two, all confirmed against the code and answered above.
+- 2026-12-23, the same-kind test, before any removal: every matter stays listed after a whole reread. When a line holds
+  two facts of one kind, a matter citing only the fact loses its open step until the night places it again. One citing
+  the message keeps it. This is so today, with or without Remove.
 
 ## Milestones
 
-- [ ] Plan re-check passed · R02
-- [ ] Server: one line's reach, answers, permission, act ref · S01
-- [ ] Phone: Remove, counts, four answers, timeout · P01
-- [ ] Docs and checks · C01
+- [x] Plan re-check passed · R02
+- [x] Server: one line's reach, answers, permission, act ref · S01
+- [x] Phone: Remove, counts, four answers, timeout · P01
+- [ ] Phone: iOS build, Kit tests and one look on screen, light and dark · P02
+- [x] Docs and checks · C01
