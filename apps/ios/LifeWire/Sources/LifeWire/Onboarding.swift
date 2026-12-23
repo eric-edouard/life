@@ -299,6 +299,12 @@ public struct Onboarding: Codable, Equatable, Sendable {
     public var hasNoPendant = false
     /// Phone accesses explicitly dismissed/skipped by the owner (still editable anytime in Settings).
     public var skippedAccesses: Set<PhoneAccess> = []
+    /// The setup pages he left for later, by name. Optional, like all that follows: a record from before them still reads.
+    public var laterPages: [String]?
+    /// The setup page he was on, to come back to.
+    public var page: String?
+    /// The computer it was set up with: its key, or its address where it has none.
+    public var computer: String?
 
     public init() {}
 
@@ -334,8 +340,17 @@ public struct Onboarding: Codable, Equatable, Sendable {
     /// unmounted earlier by what the permissions say.
     public var showsFlow: Bool { isBegun && !hasCompletedFlow }
 
-    /// A first pairing began it.
-    public mutating func begin() { isBegun = true }
+    /// A pairing with `computer` began it. Once finished it never runs again for the same computer, nor for one an older
+    /// record doesn't name; another computer knows nothing of him, so it starts over.
+    public mutating func begin(on computer: String? = nil) {
+        if let known = self.computer, let computer, known != computer {
+            let hasNoPendant = hasNoPendant
+            self = Onboarding()
+            self.hasNoPendant = hasNoPendant
+        }
+        isBegun = true
+        self.computer = computer ?? self.computer
+    }
 
     /// The step to ask now: the first he has not answered and the phone has no answer for; none before it begins.
     public func next(known: Set<OnboardingStep> = []) -> OnboardingStep? {

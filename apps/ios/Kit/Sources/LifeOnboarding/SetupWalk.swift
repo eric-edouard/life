@@ -1,0 +1,132 @@
+import LifeWire
+
+/// One page of the phone's setup, in the order of the day it draws (`docs/design/2026-12-23-phone-onboarding`).
+public enum SetupPage: String, CaseIterable, Sendable {
+    case awake, backup, past, answers, health, notifications, google, place, pendant, voice, chats, plate
+}
+
+/// Which pages the phone's setup shows, from what is true on the computer and on this phone now. It remembers nothing and
+/// guesses nothing: a fact that couldn't be read never asks a person to do a thing again.
+public struct SetupWalk: Equatable, Sendable {
+    /// The computer's list as this phone last read it. Not read yet is never taken for an older computer.
+    public enum List: Equatable, Sendable {
+        case unread
+        /// Read, from a computer whose Life has no list yet.
+        case older
+        case steps([SetupStep])
+    }
+
+    public enum Standing: Equatable, Sendable {
+        /// To do.
+        case open
+        /// It works: the finale lights it.
+        case lit
+        /// Turned off, or said not to be needed.
+        case skipped
+        /// Doesn't exist here, or can't be told.
+        case absent
+    }
+
+    public var list: List
+    /// `read_integrations`; nil until read.
+    public var integrations: [Integration]?
+    /// What only this phone can tell of, by step id: done or not, absent when it can't tell.
+    public var phone: [String: Bool]
+    public var hasPendantHere: Bool
+    public var hasNoPendant: Bool
+
+    public init(
+        list: List, integrations: [Integration]? = nil, phone: [String: Bool] = [:], hasPendantHere: Bool = false,
+        hasNoPendant: Bool = false
+    ) {
+        (self.list, self.integrations, self.phone) = (list, integrations, phone)
+        (self.hasPendantHere, self.hasNoPendant) = (hasPendantHere, hasNoPendant)
+    }
+
+    /// The walk ends only once the computer has answered: a slow first read must not end setup without its steps.
+    public var canEnd: Bool { list != .unread }
+
+    public func standing(_ page: SetupPage) -> Standing {
+        switch page {
+        case .awake: of("power", "unlock")
+        case .backup: of("backup")
+        case .past: past
+        case .answers: of("agents")
+        case .google: of("google")
+        case .voice: of("transcription", "owner_voice")
+        case .chats: chats
+        case .health: onPhone("health")
+        case .notifications: onPhone("notifications")
+        case .place: onPhone("location")
+        case .plate: onPhone("interview")
+        case .pendant: hasPendantHere ? .lit : hasNoPendant || step("pendant")?.state == .skipped ? .skipped : .open
+        }
+    }
+
+    /// The page after `page`, or the first one: the next still to do, then any left before it that appeared meanwhile.
+    /// Nil: only the day is left.
+    public func next(after page: SetupPage?, later: Set<SetupPage>) -> SetupPage? {
+        let all = SetupPage.allCases
+        let from = page.flatMap(all.firstIndex(of:)).map { $0 + 1 } ?? 0
+        return (all[from...] + all[..<from]).first { $0 != page && !later.contains($0) && standing($0) == .open }
+    }
+
+    /// The sources the computer may read now and doesn't: what the past page offers, ticked.
+    public var offeredSources: [Integration] { sources.filter { $0.state == .off && !$0.needsFullDiskAccess } }
+
+    /// The messaging apps the chats page shows, those begun at the computer first and ticked.
+    public var chatApps: [Integration] {
+        let shown = messaging.filter { $0.setup != nil }
+        return shown.filter(\.isSetupBegun) + shown.filter { !$0.isSetupBegun }
+    }
+
+    private var steps: [SetupStep] { if case .steps(let steps) = list { steps } else { [] } }
+    private func step(_ id: String) -> SetupStep? { steps.first { $0.id == id } }
+
+    /// A page of one or two of the computer's steps: open while one is to do.
+    private func of(_ ids: String...) -> Standing {
+        let states = ids.compactMap { step($0)?.state }
+        if states.contains(where: \.isToDo) { return .open }
+        if states.contains(.done) || states.contains(.working) { return .lit }
+        return states.contains(.skipped) ? .skipped : .absent
+    }
+
+    private func onPhone(_ id: String) -> Standing {
+        switch phone[id] {
+        case true: .lit
+        case false: .open
+        case nil: .absent
+        }
+    }
+
+    private var sources: [Integration] {
+        (integrations ?? []).filter { $0.id.hasPrefix("source:") && $0.isHiddenInSetup != true }
+    }
+
+    /// The first pass at the computer turns no source on, so a day picked is not enough: something must be read.
+    private var past: Standing {
+        let picked = of("how_far_back")
+        guard picked == .lit, !offeredSources.isEmpty, sources.allSatisfy({ $0.state == .off }) else { return picked }
+        return .open
+    }
+
+    private var messaging: [Integration] { (integrations ?? []).filter { $0.group == .messaging } }
+
+    private var chats: Standing {
+        let apps = messaging.compactMap(\.setup)
+        if messaging.contains(where: \.isSetupBegun) { return .open }
+        if apps.contains(.connected) { return .lit }
+        if step("messaging")?.state == .skipped { return .skipped }
+        if apps.contains(.offered) { return .open }
+        return apps.contains(.off) ? .skipped : .absent
+    }
+}
+
+extension SetupStep.State {
+    fileprivate var isToDo: Bool { self == .needed || self == .waiting || self == .broken }
+}
+
+extension Integration {
+    /// Begun at the computer, or lost since: its setup is finished before another is offered.
+    public var isSetupBegun: Bool { setup == .finish || setup == .signInAgain || setup == .needsKeys }
+}

@@ -179,3 +179,37 @@ private func freshDefaults() -> UserDefaults {
         #expect(PhoneAccess.notificationsOff(status) == nil)
     }
 }
+
+/// Regression case: ios-setup-never-again. A phone that finished setup before this build, or that lost its pairing, never
+/// sees it again; only another computer starts it over.
+@Test func aFinishedPhoneIsNeverSentThroughSetupAgain() {
+    let defaults = freshDefaults()
+    // As the build before this one kept it.
+    let kept = """
+        {"isBegun":true,"hasCompletedFlow":true,"answered":["setupInterview"],"left":[],"hasNoPendant":true,
+         "skippedAccesses":["pendant"]}
+        """
+    defaults.set(Data(kept.utf8), forKey: Onboarding.key)
+    var record = Onboarding.read(defaults)
+    #expect(record.isBegun && record.hasCompletedFlow && record.hasNoPendant, "a new field must not drop the record")
+    record.begin(on: "key-a")
+    #expect(!record.showsFlow && record.computer == "key-a")
+    record.begin(on: "key-a")
+    #expect(!record.showsFlow)
+
+    record.laterPages = ["backup"]
+    record.begin(on: "key-b")
+    #expect(record.showsFlow && record.computer == "key-b")
+    #expect(record.laterPages == nil && record.answered.isEmpty)
+    #expect(record.hasNoPendant, "that he has none is about him, not the computer")
+}
+
+@Test func someoneInTheMiddleOfSetupGoesOn() {
+    let defaults = freshDefaults()
+    let kept = """
+        {"isBegun":true,"hasCompletedFlow":false,"answered":[],"left":[],"hasNoPendant":false,
+         "skippedAccesses":["health"]}
+        """
+    defaults.set(Data(kept.utf8), forKey: Onboarding.key)
+    #expect(Onboarding.read(defaults).showsFlow)
+}
