@@ -354,8 +354,8 @@ private func cache() -> ReadCache {
     #expect(secondLaunch.queued.entries.isEmpty)
     #expect(secondLaunch.caughtUp == ThreadRequests.Catchup(sent: 0, dropped: 1))
 
-    // Queued Later (with no `until`) and draft revision (`revise`) round-trip cleanly across cold start without
-    // losing their payload fields.
+    // A queued Later (with no `until`) round-trips across a cold start; a change of a draft is never kept: it is of the
+    // words he saw.
     let roundTripCache = cache()
     let laterRequest = AnswerRequest.later("later_card")
     let reviseRequest = AnswerRequest.revising("revise_card", "Make it warmer")
@@ -370,7 +370,7 @@ private func cache() -> ReadCache {
         replayed.append(entry.request)
         return .succeeded(.recorded, steps: [])
     }
-    #expect(replayed == [laterRequest, reviseRequest])
+    #expect(replayed == [laterRequest])
 }
 
 /// Reopening Edit while the previous Cancel's hand-back is still in flight waits for the hand-back to finish before

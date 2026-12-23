@@ -220,7 +220,7 @@ public struct DraftView: View {
             )
             .padding(.bottom, Metrics.Spacing.s)
         case .matter:
-            Text(provenance.headerLine(onMatter: true, delivery: isSending ? .handed(bubbles: 1) : delivery))
+            Text(provenance.headerLine(delivery: isSending ? .handed(bubbles: 1) : delivery))
                 .font(.metaStrong).foregroundStyle(Palette.muted)
         case .chat:
             EmptyView()

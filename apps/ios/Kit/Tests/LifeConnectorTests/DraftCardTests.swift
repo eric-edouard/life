@@ -181,17 +181,20 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     #expect(
         DraftBarState.of(action: .idle, tapped: nil, send: "send", isRedrafting: false, laterUntil: until)
             == .later(until: until))
-    // His Send: sending, then done or may have gone; a plain not sent reopens with its reason.
+    // His Send: sending, then done or may have gone; a plain not sent says why, with Try again.
     let running = ActionState<ActionProof>.running(steps: [], limit: nil)
     #expect(DraftBarState.of(action: running, tapped: "send", send: "send", isRedrafting: false) == .sending)
     #expect(
         DraftBarState.of(action: .failed(failed, steps: []), tapped: "send", send: "send", isRedrafting: false)
+            == .notSent("Ben wrote since"))
+    // A failed answer that sends nothing leaves every answer, with why.
+    #expect(
+        DraftBarState.of(action: .failed(failed, steps: []), tapped: "discard", send: "send", isRedrafting: false)
             == .open(failure: "Ben wrote since"))
     let unsure = ActionFailure(reason: "Dropped", retry: .no, mayHaveHappened: true)
     #expect(
         DraftBarState.of(action: .failed(unsure, steps: []), tapped: "send", send: "send", isRedrafting: false)
             == .mayHaveGone)
-    #expect(!DraftBarState.mayHaveGone.canSend && !DraftBarState.redrafting.canSend)
     // Someone wrote while he sent and Life redrafts: "Updating reply…", never Send again on the old words.
     var wrote = ActionFailure(reason: "Ben wrote since", retry: .allowed, mayHaveHappened: false)
     wrote.wrote = try JSONDecoder.wire.decode(ActionFailure.Wrote.self, from: Data(#"{"by":"Ben"}"#.utf8))
@@ -202,6 +205,18 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     #expect(
         DraftBarState.of(action: .running(steps: [], limit: nil), tapped: "mine", send: "send", isRedrafting: false)
             == .busy(option: "mine"))
+}
+
+/// The owner's table of 23 Dec 2026 ("The draft's controls"): what stands under a draft in each state. A Send that may
+/// have gone is never offered twice.
+@Test func theRowUnderADraftFollowsWhereItStands() {
+    #expect(DraftBarState.writing.controls == [.stop])
+    #expect(DraftBarState.open(failure: nil).controls == [.discard, .edit, .send])
+    #expect(DraftBarState.redrafting.controls == [.stop])
+    #expect(DraftBarState.sending.controls.isEmpty)
+    #expect(DraftBarState.notSent("WhatsApp is down").controls == [.discard, .edit, .tryAgain])
+    #expect(DraftBarState.mayHaveGone.controls == [.check])
+    #expect(DraftBarState.done.controls.isEmpty && DraftBarState.later(until: nil).controls.isEmpty)
 }
 
 @Test func whereADraftGoesInItsWords() throws {
@@ -260,19 +275,18 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
 /// matter page's "not sent" follows the send.
 @Test func anEditedDraftHasOneProvenanceAndTheMatterHeaderFollowsTheSend() throws {
     let edited = DraftProvenance(isHandEdited: true, isRedrafting: false)
-    #expect(edited.headerLine(onMatter: false, delivery: .notSent) == "Your own words")
-    #expect(edited.headerLine(onMatter: true, delivery: .notSent) == "Your own words · not sent")
-    // The header says it on the chat and matter pages; the card's chat head says nothing, so its note does.
+    #expect(edited.headerLine(delivery: .notSent) == "Your own words · not sent")
+    // The header says it on the matter page; the card's chat head says nothing, so its note does.
     #expect(edited.note == "Your own words")
     let life = DraftProvenance(isHandEdited: false, isRedrafting: false)
-    #expect(life.headerLine(onMatter: false, delivery: .notSent) == "Life drafted this" && life.note == nil)
-    #expect(life.headerLine(onMatter: true, delivery: .notSent) == "Life’s draft · not sent")
+    #expect(life.note == nil)
+    #expect(life.headerLine(delivery: .notSent) == "Life’s draft · not sent")
     for went in [DraftDelivery.handed(bubbles: 1), .sent, .mayHaveGone, .partlySent(sent: 1, of: 2)] {
-        #expect(life.headerLine(onMatter: true, delivery: went) == "Life’s draft")
-        #expect(edited.headerLine(onMatter: true, delivery: went) == "Your own words")
+        #expect(life.headerLine(delivery: went) == "Life’s draft")
+        #expect(edited.headerLine(delivery: went) == "Your own words")
     }
     #expect(
-        DraftProvenance(isHandEdited: true, isRedrafting: true).headerLine(onMatter: true, delivery: .notSent)
+        DraftProvenance(isHandEdited: true, isRedrafting: true).headerLine(delivery: .notSent)
             == "Life is redrafting…")
     // The chat page's edited card is his own words.
     let page = try JSONDecoder.wire.decode(
