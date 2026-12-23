@@ -1,4 +1,4 @@
-# Life's window: four follow-ups to the panel settings [IMPLEMENTING]
+# Life's window: four follow-ups to the panel settings [DONE]
 
 Created: 2026-12-23
 Branch: t3/overview-followups
@@ -23,3 +23,7 @@ Not here: ending old pairings automatically when an app signs in again (a change
 - A test per input of the press: one client, several under one name, a name shared with a phone and with an agent (those survive), a name gone, no confirm.
 - Fixtures gain two clients under one name; both apps' parity tests read them.
 - Hosted Mac tests and pictures; hosted Linux; independent review; land.
+
+## Where it ended
+
+Landed as #5226 (`3192766bb7`). Hosted Mac tests and pictures passed. Ending old pairings when an app signs in again stays unbuilt.
