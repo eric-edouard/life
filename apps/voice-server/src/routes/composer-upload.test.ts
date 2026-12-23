@@ -115,6 +115,7 @@ describe("a composer recording sent in parts", (): void => {
       expect(lost.status).toBe(SEND_WHOLE);
       const restarted = await phone(computer())(WHOLE, { kept: 500 });
       expect(restarted.status).toBe(SEND_WHOLE);
+      expect((await send(WHOLE, { kept: 1.5 })).status).toBe(SEND_WHOLE);
       expect(speech.dictates).toBe(1);
       expect((await send(WHOLE, { kept: 0 })).status).toBe(OK);
       expect(speech.audio.at(-1)).toStrictEqual(WHOLE);

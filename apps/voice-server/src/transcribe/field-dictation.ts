@@ -74,10 +74,9 @@ export function heldRecordings(heldMs = HELD_MS) {
     ): Uint8Array | null {
       const before = held.get(id)?.bytes ?? new Uint8Array();
       const length = kept + rest.length;
-      if (
-        !(kept >= 0 && kept <= before.length) ||
-        length > HELD_BYTES_AT_MOST
-      ) {
+      const isKept =
+        Number.isInteger(kept) && kept >= 0 && kept <= before.length;
+      if (!isKept || length > HELD_BYTES_AT_MOST) {
         return null;
       }
       const bytes = new Uint8Array(length);
