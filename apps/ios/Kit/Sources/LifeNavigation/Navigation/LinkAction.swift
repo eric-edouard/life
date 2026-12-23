@@ -4,17 +4,17 @@ import Foundation
 /// screen link never closes the owner's open screens.
 public enum ScreenLink: Equatable, Sendable {
     case thread
-    /// The main chat, its field listening ("Talk to Life" on the Lock Screen).
+    /// The main chat, its field listening on his own tap ("Talk to Life" on the Lock Screen).
     case talk
     /// The main chat, for what he shared from another app; an open draft edit or name keeps its page.
     case share
     case pendant
     case voices
-    /// Pairing a pendant, and what its light means, each over the Pendant.
+    /// Pairing a pendant (from outside the app, only the Pendant with its button), and what its light means.
     case pendantPair, pendantLight
     /// What his agents are doing now.
     case agentWork
-    /// His computer's screen, which opens only while its switch in Settings is on.
+    /// His computer's screen; from outside the app, only the Computer page with its button.
     case computerScreen
     /// The Messaging tab's list.
     case messaging

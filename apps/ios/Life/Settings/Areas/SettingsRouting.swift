@@ -29,11 +29,11 @@ extension OutsideThreadDoor {
         case .phone(let page): openSettings(.phone(page), zoomFrom: zoomFrom)
         case .reconnectNetwork: open(.settings(place))
         case .setting(let key):
-            guard let view, let found = SettingsMap.place(of: key, in: view), let page = found.path.last else {
+            guard let found = SettingsMap.place(of: key, in: view), let page = found.path.last else {
                 open(.settings(place))
                 return
             }
-            if let setting = found.setting.flatMap(view.setting) {
+            if let setting = found.setting.flatMap({ view?.setting($0) }) {
                 openSetting(setting, zoomFrom: zoomFrom)
             } else {
                 openSettings(page, zoomFrom: zoomFrom)
