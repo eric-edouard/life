@@ -684,5 +684,27 @@
       }
     },
     "diff": "diff --git a/apps/server/src/memory/owner-requests/owner-request-preview.ts b/apps/server/src/memory/owner-requests/owner-request-preview.ts\nindex 9e3909a8b5..883811ac4a 100644\n--- a/apps/server/src/memory/owner-requests/owner-request-preview.ts\n+++ b/apps/server/src/memory/owner-requests/owner-request-preview.ts\n@@ -1,10 +1,11 @@\n import type { z } from \"zod\";\n \n import { sliceWellFormedOf } from \"../../core/clip-words\";\n+import { sizeWords } from \"../../core/size-words\";\n import { SourceName } from \"../../core/source-name\";\n import { optionRoleOf } from \"../../wire/answer-icon\";\n import type { StoredDraft } from \"../asks/draft\";\n-import { bubblesOf, quotedWordsOf, sizeWords } from \"../asks/draft\";\n+import { bubblesOf, quotedWordsOf } from \"../asks/draft\";\n import { needsShownOf } from \"../asks/needs\";\n import { sourceOf } from \"../units/sources\";\n import type { HisMail } from \"./draft-ask\";\ndiff --git a/apps/server/src/memory/owner-requests/request-submission.ts b/apps/server/src/memory/owner-requests/request-submission.ts\nindex 7c2223b892..f5e203302c 100644\n--- a/apps/server/src/memory/owner-requests/request-submission.ts\n+++ b/apps/server/src/memory/owner-requests/request-submission.ts\n@@ -181,12 +181,12 @@ export const Ask = z\n     options: z.array(Option).min(2).max(4),\n     /** What happens after his yes, its steps in order (`fetch(\"ask/plan\")`), on any card. */\n     plan: z.array(PlanStep).min(1).max(12).optional(),\n-    /** The asker's call on telling him (`gate.ts`): `now` pushes at once, `good_moment` when his moment allows, `none` lands in his inbox with no push. Unset: pushed only when due within his `cardMaxHoldHours` (12 by default). His `interrupt`, `quiet`, `batch` and a bad moment still decide. */\n+    /** The asker's call on telling him (`gate.ts`): what each value does at his interruption level is `gateVerdictOf`'s table, told to the asker by `interruptionLevelLine`. Unset: `now` when due within 12 h, else `none`. His `interrupt`, `quiet`, `batch` and a bad moment still decide. */\n     push: z\n       .enum([\"now\", \"good_moment\", \"none\"])\n       .optional()\n       .describe(\n-        \"Your call on telling him: `now` (push at once), `good_moment` (push when his moment allows), `none` (his inbox, no push). Unset: pushed only when due within 12 h. His interrupt, quiet, batch and a bad moment still decide.\"\n+        \"Your call on telling him: `now` (push at once), `good_moment` (push when his moment allows), `none` (his inbox, no push). Unset: `now` when due within 12 h, else `none`. His interruption level, interrupt, quiet, batch and a bad moment still decide (`ask/push`).\"\n       ),\n     question: oneLine(120),\n     /** The id of the option Life recommends, drawn full width; required of a new card. */\n"
+  },
+  "aiAccountsHealthPrompt": {
+    "kind": "non-prompt-code-digest-reattestation",
+    "sourceCommit": "e1dc54a3133695bf5a6a48985e650314262ceba9",
+    "reason": "main-session-health moves to v2, which names the AI accounts page, so this file's one version pointer changed. The rendered system prompt of every case of these stages is byte-identical to its recorded one. main-session-health itself was re-run live. No other model run.",
+    "files": {
+      "apps/server/src/agent-service/main-session/main-session-prompt.ts": {
+        "before": "b0026a9c89db281c8ecea5e734359fbd3699a0b4b90c0f26a5e8bc5b6d4ed18a",
+        "after": "71eef53adfbd2e79b33022223e5180a94cae12fb764ff2e0baad9a5034d3ddf1"
+      }
+    },
+    "receipts": {
+      "prompts/rechecks/main-session-steer.json": {
+        "before": "4947eee42cc5384eb80d249ccb66d0a2f1168ef811c7f75745aec7488a8066a7",
+        "after": "7029988482717ed98cbfd4f97ce96f15d2fe1854f8e89e1413e2f9146aa497ce"
+      },
+      "prompts/rechecks/setup-interview.json": {
+        "before": "a9ec2b05b9565ba8d2468a8d90071f8e798f58213f93ebde26d5594d30238ab1",
+        "after": "af52750d1bc2ede08d149652db30dac8d2c272efd8b07efff4ecee3a39038359"
+      }
+    },
+    "diff": "diff --git a/apps/server/src/agent-service/main-session/main-session-prompt.ts b/apps/server/src/agent-service/main-session/main-session-prompt.ts\nindex 0bff44c417..090aee5d10 100644\n--- a/apps/server/src/agent-service/main-session/main-session-prompt.ts\n+++ b/apps/server/src/agent-service/main-session/main-session-prompt.ts\n@@ -329,7 +329,7 @@ export const healthLinesOf = (\n ) =>\n   health\n     ? [\n-        briefText(\"main-session-health.v1\"),\n+        briefText(\"main-session-health.v2\"),\n         asDataOf(\"life_health\", JSON.stringify(health)),\n       ]\n     : [];\n"
   }
 }
