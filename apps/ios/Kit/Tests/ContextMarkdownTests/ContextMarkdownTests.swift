@@ -253,3 +253,48 @@ func aQuoteKeepsItsSourceLineWhereverItIsWritten(markdown: String) throws {
             == "Friday works\n\nAsk Lena about the flat.\n\n1. Call\n2. Pay\n  • Cash\n\nSee you there\nLena, chat, 4 Nov\n\nDay\tTime\nFri\t10:00"
     )
 }
+
+// Regression case numbered-groups-in-one-block: an answer of 23 Dec 2026 numbered 1 to 15 under four bold lines, no blank
+// line after them; the groups that did not start at 1 were drawn as one paragraph.
+@Test(arguments: ["\n", "\r\n"])
+func aNumberedListUnderALineOfWordsIsAListWhateverItsFirstNumber(newline: String) {
+    let blocks = ContextMarkdown.blocks(
+        """
+        **Messages**
+        1. Ask first.
+        2. Keep it short.
+
+        **Never ask about**
+        3. Parcels.
+           - Not even late ones
+        4. The weather.
+        **Travel**
+        10) Window seat.
+        11) No night buses.
+        """.replacingOccurrences(of: "\n", with: newline))
+    let lists = blocks.compactMap { block in if case .list(let items) = block { items } else { nil } }
+    #expect(lists.map { $0.map(\.marker) }.first == ["1.", "2."])
+    #expect(lists.flatMap { $0.map(\.marker) } == ["1.", "2.", "3.", "4.", "10.", "11."])
+    #expect(lists.flatMap { $0 }.flatMap(\.items).map { words($0.text) } == ["Not even late ones"])
+}
+
+@Test func aNumberInsideWordsOrCodeStartsNoList() {
+    #expect(ContextMarkdown.blocks("It costs\n4.50 now") == [.paragraph([Inline("It costs\n4.50 now")])])
+    #expect(ContextMarkdown.blocks("```\nsteps\n4. go\n```") == [.code("steps\n4. go")])
+    #expect(ContextMarkdown.blocks("Born in\n1987. Then more") == [.paragraph([Inline("Born in\n1987. Then more")])])
+}
+
+@Test func linesTheAgentBrokeStayBroken() {
+    #expect(
+        ContextMarkdown.blocks("**Cafe Lua**\n12 Harbour Road<br>Open late")
+            == [.paragraph([Inline("Cafe Lua", isBold: true), Inline("\n12 Harbour Road\nOpen late")])])
+}
+
+@Test func aTaskListShowsWhatIsDone() {
+    guard case .list(let items)? = ContextMarkdown.blocks("- [x] Tickets\n- [ ] Hotel\n- Plain").first else {
+        Issue.record("a list")
+        return
+    }
+    #expect(items.map(\.marker) == ["☑", "☐", "•"])
+    #expect(items.map { words($0.text) } == ["Tickets", "Hotel", "Plain"])
+}

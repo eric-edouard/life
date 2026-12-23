@@ -49,11 +49,12 @@ const clipped = (text = "") =>
 /** What last happened on it: its last finished step, or the newest words it rests on (`said`, by whom, as they were said) when they are newer; the day alone of anything newer still, or when neither may be shown. Pure. */
 const lastOf = (m: RunningMatter) => {
   const { lastStep, lastWords } = m;
-  const lastDay = m.lastStepAt && localDate(m.lastStepAt);
+  const lastDay =
+    m.lastStepAt === undefined ? undefined : localDate(m.lastStepAt);
   if (lastWords && (!lastStep || lastWords.day > lastStep.day)) {
     const { by = "sender not known", day, text } = lastWords;
     return {
-      last: lastDay && lastDay > day ? lastDay : undefined,
+      last: lastDay !== undefined && lastDay > day ? lastDay : undefined,
       said: `${day} ${by}: ${clipped(text)}`,
     };
   }

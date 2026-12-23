@@ -5,10 +5,14 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 
-/** Something he connects to Life (`read_integrations`), as far as the home's problem reads it. */
+/** Something he connects to Life (`read_integrations`), as far as Settings draws it. */
 @Serializable data class Integration(
     val id: String, val name: String, val group: String, val needsSignIn: Boolean? = null,
-    val canReconnectFromPhone: Boolean? = null,
+    val canReconnectFromPhone: Boolean? = null, val state: String? = null,
+    /** The source it reads, by Life's name for it; null for the AI and payments. */
+    val source: String? = null,
+    /** What Life has of it, how far its history is, and why it stopped, each in Life's words. */
+    val holds: String? = null, val backfill: String? = null, val why: String? = null,
 ) {
     /** The messaging network it is; null for anything else. */
     val network: String? get() = id.removePrefix("network:").takeIf { it != id }

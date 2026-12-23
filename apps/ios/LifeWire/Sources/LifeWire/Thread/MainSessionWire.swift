@@ -84,7 +84,7 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
     /// Siri wrote the words down (`phone.siri`): his ask like any, its answer spoken.
     public var siri: Bool?
     public var stop: Bool?
-    /// His words are what he tapped (a quick edit's label, a question's answer, an offer), so a redraft on them is `edit:tap`.
+    /// His words are what he tapped (a quick edit's label, an offer), so a redraft on them is `edit:tap`.
     public var tap: Bool?
     /// Captured audio start of a tapped or verified "Hey Life" ask (may precede `wakeStart` by pre-roll).
     public var speechStart: String?

@@ -21,7 +21,7 @@ export const FACE_ID_POLL_MS = 500;
 export const FACE_ID_INLINE_GRACE_MS = 20_000;
 
 export const NO_PAIRED_PHONE_WHY =
-  "No paired iPhone is connected to Life to confirm with Face ID.";
+  "No paired phone is connected to Life to confirm it's him.";
 
 export type FaceIdResult =
   | { answeredAt: string; ref: string; status: "verified" }
@@ -221,7 +221,7 @@ export async function waitForFaceId(
 
 /**
  * Runs `request_owner_face_id` (or another `VerifiedCard`, `card`): with `ref`, reads and continues waiting on that
- * card; otherwise submits a new one (unless no paired iPhone is connected) and waits up to `waitMs`.
+ * card; otherwise submits a new one (unless no paired phone is connected) and waits up to `waitMs`.
  */
 export async function requestOwnerFaceId(
   { ref, why }: { ref?: string; why?: string },

@@ -24,7 +24,7 @@ struct InlineFaces {
 
 extension NSMutableAttributedString {
     /// Sets one paragraph style over the whole string (keeping any the runs set): line spacing, the hanging indent of
-    /// a list item or quote, and the space before its first line.
+    /// a list item or quote, and the space before its first line. Its later lines hang under its words.
     @discardableResult
     func styled(lineSpacing: CGFloat, indent: CGFloat = 0, firstLine: CGFloat? = nil, before: CGFloat = 0)
         -> Self
@@ -36,6 +36,13 @@ extension NSMutableAttributedString {
         style.paragraphSpacingBefore = before
         if firstLine != nil { style.tabStops = [NSTextTab(textAlignment: .natural, location: indent)] }
         addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: length))
+        let first = (string as NSString).paragraphRange(for: NSRange(location: 0, length: 0))
+        if first.length < length, let later = style.mutableCopy() as? NSMutableParagraphStyle {
+            later.firstLineHeadIndent = indent
+            later.paragraphSpacingBefore = 0
+            addAttribute(
+                .paragraphStyle, value: later, range: NSRange(location: first.length, length: length - first.length))
+        }
         return self
     }
 

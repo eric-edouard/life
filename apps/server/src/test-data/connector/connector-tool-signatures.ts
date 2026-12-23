@@ -3,7 +3,7 @@ import "../only-in-tests";
 export const CONNECTOR_TOOL_SIGNATURES =
   `act_in_chat(act,chat,confirmed,key,message,typing)
 adapt_message_to_chat_language(chat,into,text)
-answer_request_for_owner(cardVersion,edit,name,note,options,ownerVerified,person,rate,ref,revise,stopRevise,undo,until)
+answer_request_for_owner(approvedEdit,cardVersion,edit,name,note,options,ownerVerified,person,rate,ref,revise,stopRevise,undo,until)
 apply_owner_instruction(about,alert,alsoReplaces,effect,home,replaces,restore,said,scope,text,times,understood,until,via)
 ask_life(catalog,closed,continues,files,matter,opened,phoneChanges,react,reminder,screen,siri,speechStart,stop,tap,wakeStart,words,wroteAt)
 ask_owner_to_unlock_host(ref,why)

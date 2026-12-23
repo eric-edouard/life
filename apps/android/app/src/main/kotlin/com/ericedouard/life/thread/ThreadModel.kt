@@ -219,6 +219,12 @@ class ThreadModel(
         flushed = null; lostAsks = 0; newestText = null; isRestored = false; lastPresence = null
     }
 
+    /** What the ask `entry`, not sent yet, waits for: Life itself, or only for Life to take the words before it. */
+    fun waitsFor(entry: ThreadEntry): String {
+        val isBehind = asks.takeWhile { it.id != entry.id }.any { it.phase == Phase.Sending && streams[it.id]?.isTaken != true }
+        return if (isBehind) "Goes after your message before it" else "Waiting for a connection"
+    }
+
     // Reading
 
     /** Reads the thread again; false when it could not. What was read last stays on screen, on a failure too. */

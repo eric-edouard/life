@@ -4,13 +4,21 @@ import Foundation
 /// screen link never closes the owner's open screens.
 public enum ScreenLink: Equatable, Sendable {
     case thread
+    /// The main chat, its field listening on his own tap ("Talk to Life" on the Lock Screen).
+    case talk
     /// The main chat, for what he shared from another app; an open draft edit or name keeps its page.
     case share
     case pendant
     case voices
+    /// Pairing a pendant (from outside the app, only the Pendant with its button), and what its light means.
+    case pendantPair, pendantLight
+    /// What his agents are doing now.
+    case agentWork
+    /// His computer's screen; from outside the app, only the Computer page with its button.
+    case computerScreen
     /// The Messaging tab's list.
     case messaging
-    /// Settings, at its root (nil) or a place in it: one of the phone's pages or a setting, by its key.
+    /// Settings, at its root (nil) or a place in it: a setting by its key, or a page by its name (`SettingsLinks`).
     case settings(String?)
     /// The thread, at one of Life's entries, by its id (`entry/<id>`): a "Hey Life" ask's answer or end.
     case entry(Int)
@@ -18,9 +26,14 @@ public enum ScreenLink: Equatable, Sendable {
     public init?(_ raw: String) {
         switch raw {
         case "thread": self = .thread
+        case "talk": self = .talk
         case "share": self = .share
         case "pendant": self = .pendant
+        case "pendant/pair": self = .pendantPair
+        case "pendant/light": self = .pendantLight
         case "voices": self = .voices
+        case "agent-work": self = .agentWork
+        case "computer-screen": self = .computerScreen
         case "messaging": self = .messaging
         case "settings": self = .settings(nil)
         default:

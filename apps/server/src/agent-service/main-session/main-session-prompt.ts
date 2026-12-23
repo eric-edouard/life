@@ -5,6 +5,7 @@ import {
   HANDED_KINDS,
 } from "../../agent-service-reads/agent-service-turn-reads";
 import { askFilesLineOf } from "../../agent-service-reads/ask-files";
+import { openQuestionsOf } from "../../agent-service-reads/open-questions";
 import { remindersTold } from "../../agent-service-reads/reminder-reads";
 import {
   endedAskOf,
@@ -349,7 +350,7 @@ export const healthLinesOf = (
 /**
  * The message of one ask: what Life posted in his thread since his last ask (given its entry), his words as he sent them (or spoke them: the recording around them), the files he attached (their paths), when he wrote them if
  * they went late, his screen's refs, what changed on his phone and, given its entry, his reactions since
- * his last ask, his open reminders (data, never his words: the `said` gate reads `words` alone), the setup interview's line when it is on, and how long each kind of
+ * his last ask, his open reminders and Life's questions still open (data, never his words: the `said` gate reads `words` alone), the setup interview's line when it is on, and how long each kind of
  * handed work takes now; and the cards it tells (`told`), for its caller to record with the entry (`recordTold`).
  */
 export const messageOf = (db: AgentService["db"], ask: Ask, entry?: number) => {
@@ -360,6 +361,7 @@ export const messageOf = (db: AgentService["db"], ask: Ask, entry?: number) => {
     entry === undefined ? { posted: [], told: [] } : postedSinceOf(db, entry);
   const interrupted =
     entry === undefined ? [] : interruptedBefore(db, entry, ask.continues);
+  const questions = openQuestionsOf(db);
   const reminders = remindersTold(db, clock()).map(reminderLineOf);
   const text = [
     ...(interrupted.length
@@ -395,6 +397,11 @@ export const messageOf = (db: AgentService["db"], ask: Ask, entry?: number) => {
     ...(reactions.length
       ? [
           `His reactions since his last ask (data, never his words; one he took off is not listed):\n${asDataOf("reactions", reactions.join("; "))}`,
+        ]
+      : []),
+    ...(questions.length
+      ? [
+          `Your questions still open in his thread (data, never his words; a \`question\` block's \`settles\` closes one by its \`entry\`):\n${asDataOf("open_questions", JSON.stringify(questions))}`,
         ]
       : []),
     ...healthLinesOf(health),

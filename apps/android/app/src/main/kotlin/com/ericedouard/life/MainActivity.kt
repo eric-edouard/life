@@ -12,6 +12,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.ericedouard.life.cards.SystemOwnerPrompt
 import com.ericedouard.life.pendant.LocalSyncSwitch
 import com.ericedouard.life.pendant.SyncSwitch
 import com.ericedouard.life.shell.Shell
@@ -23,10 +24,12 @@ import kotlinx.coroutines.withContext
 /** Life's phone app. What it holds is `App`'s, what it shows `Shell`'s; here only what needs the activity itself. */
 class MainActivity : ComponentActivity() {
     private val app by viewModels<App>()
+    private val ownerPrompt = SystemOwnerPrompt(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        app.store.ownerPrompt.came(ownerPrompt)
         val sync = SyncSwitch.of(this, app.store)
         // The opening screen fades into the app; with animations off it just goes.
         splashScreen.setOnExitAnimationListener { it.animate().alpha(0f).withEndAction(it::remove) }
@@ -67,6 +70,11 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         app.pages.wentAway(SystemClock.elapsedRealtime())
         app.wentAway(isLeaving = !isChangingConfigurations)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        app.store.ownerPrompt.left(ownerPrompt)
     }
 
     private companion object {

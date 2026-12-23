@@ -35,11 +35,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewModelScope
 import com.ericedouard.life.App
 import com.ericedouard.life.R
+import com.ericedouard.life.connection.ConnectionRows
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.sleepHost
+import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.ui.Brand
-import com.ericedouard.life.ui.CopyButton
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
@@ -66,8 +67,8 @@ private fun connectionWord(isReached: Boolean?) = when (isReached) { true -> "Co
 internal val App.computerState: ComputerState get() = ComputerState.of(store.settingsModel.view, isLifeReached, sleptComputer.isAsleep)
 
 /**
- * Whether his computer sleeps since his Sleep now: until Life answers again. It still answers while it goes to sleep, and
- * those answers don't count. `answers` is another number after each answer of Life's.
+ * Whether his computer sleeps since his Sleep now: until its settings are read again, so what is said next is how it woke. It
+ * still answers while it goes to sleep, and those answers don't count. `answers` is another number after each read.
  */
 class SleptComputer(private val scope: CoroutineScope, private val goingMillis: Long = 10_000, private val answers: () -> Int) {
     private var sleptAt by mutableStateOf<Int?>(null)
@@ -351,27 +352,19 @@ internal fun ConnectionContent(app: App) {
     PageFrame(app, "Connection", field = { AskForChange(app, SettingsAsk.of(SettingsArea.Computer)) }) { padding ->
         SettingsColumn(padding) {
             Said("How this phone reaches Life", isLarge = true)
-            val isReached = app.isLifeReached
-            PlainRow(app.connectionWord ?: "One moment", if (isReached == false) model.problem ?: app.thread.problem else null, isFlagged = true)
-            if (isReached == false) TryAgain(app, "Try again")
+            Half.entries.forEach { ConnectionRows(app, it) }
             SettingsRow("Pairing", "What this phone is paired with") { app.pages.open(PairPage) }
-            model.view?.let { ConnectionRows(app, it) }
+            model.view?.let { ConnectionSettings(app, it) }
         }
     }
 }
 
 @Composable
-private fun ConnectionRows(app: App, view: SettingsView) {
+private fun ConnectionSettings(app: App, view: SettingsView) {
     val (origin, connector) = SettingsMap.connection.map(view::setting)
     origin?.let { SettingLine(app, view, it) }
     connector?.let { SettingLine(app, view, it, "Turning it off disconnects this phone too") }
     view.macSteps.filter { it.section == "devicesAndPairing" }.forEach { StepRow(app, view, it) }
     SettingsHeading("Connect an assistant")
-    val address = view.connectorAddress
-    if (address == null) {
-        Said("Life has no web address yet, so assistants can’t reach it.")
-    } else {
-        Said("Add it as a connector in Claude, ChatGPT or any MCP app.")
-        PlainRow(address, trailing = { CopyButton(address) })
-    }
+    AssistantAddress(app, view)
 }

@@ -56,7 +56,17 @@ public struct TimelineSnapshot: Sendable {
 
     /// The audio in `range` uploads may carry (`SpeechPolicy.keptAudio`), quiet ranges left out.
     public func kept(in range: Range<CaptureInstant>) async throws -> [Range<CaptureInstant>] {
-        try await scanner.kept(in: range, frontier: frontier, band: band)
+        try await scanner.uploadAnalysis(in: range, frontier: frontier, band: band).kept
+    }
+
+    /// The fragment needs the same labels as the kept-audio policy, but only through its last whole page.
+    func uploadAnalysis(in range: Range<CaptureInstant>, wholeThrough end: CaptureInstant) async throws
+        -> (kept: [Range<CaptureInstant>], speech: [Range<CaptureInstant>])
+    {
+        guard !range.isEmpty else { return ([], []) }
+        let analysis = try await scanner.uploadAnalysis(in: range, frontier: frontier, band: band)
+        let whole = range.lowerBound..<end
+        return (analysis.kept, analysis.windows.filter { $0.interval.overlaps(whole) }.speech())
     }
 }
 
@@ -247,8 +257,8 @@ public actor TimelineScanner {
 
     /// `SpeechPolicy.keptAudio` of `range` alone. Speech is padded and short cuts are bridged, so it reads a margin
     /// around `range` wide enough that nothing outside can change what is kept inside.
-    func kept(in range: Range<CaptureInstant>, frontier: CaptureInstant?, band: Range<UInt64>? = nil) async throws
-        -> [Range<CaptureInstant>]
+    func uploadAnalysis(in range: Range<CaptureInstant>, frontier: CaptureInstant?, band: Range<UInt64>?) async throws
+        -> (kept: [Range<CaptureInstant>], windows: [ActivityWindow])
     {
         let margin = policy.minimumCutMillis + 2 * policy.paddingMillis
         let wide = range.lowerBound.advanced(by: -margin)..<range.upperBound.advanced(by: margin)
@@ -285,8 +295,9 @@ public actor TimelineScanner {
         let quiet = try await library.quietRanges(
             in: wide.lowerBound.advanced(by: -slack)..<wide.upperBound.advanced(by: slack))
         let widened = quiet.map { $0.lowerBound.advanced(by: -slack)..<$0.upperBound.advanced(by: slack) }
-        return policy.keptAudio(spans: placed, windows: windows, quietRanges: widened).map { $0.clamped(to: range) }
+        let kept = policy.keptAudio(spans: placed, windows: windows, quietRanges: widened).map { $0.clamped(to: range) }
             .filter { !$0.isEmpty }
+        return (kept, windows)
     }
 
     private func snapshot(cursor: UInt64? = nil) async throws -> TimelineSnapshot {
