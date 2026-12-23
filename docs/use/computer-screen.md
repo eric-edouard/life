@@ -1,8 +1,10 @@
 # See your computer from your iPhone
 
-How-to: open your Mac's screen on your paired iPhone, then tap and type on it. Mac only for now.
+How-to: open your computer's screen on your paired iPhone, then tap and type on it. On a Mac, macOS asks you once; a
+Windows PC needs only step 1.
 
-1. On your iPhone, open Life, then **Settings → Your Mac → See my computer → Open**.
+1. On your iPhone, open Life, then **Settings → Your Mac → See my computer → Open** (**Your computer** on
+   Windows).
 2. The first time, macOS asks on your Mac. In **System Settings → Privacy & Security**, turn on Life under **Screen &
    System Audio Recording** to see it, and under **Accessibility** to tap and type.
 3. Tap **Try again** on your iPhone.
@@ -14,10 +16,20 @@ How-to: open your Mac's screen on your paired iPhone, then tap and type on it. M
 | Hold, then move | Drag |
 | Move two fingers | Scroll |
 | Pinch, then move one finger | Nothing: it zooms your own view |
-| Type | Opens the keyboard; ⌘ ⌥ ⌃ ⇧ hold for the next key or click |
+| Type | Opens the keyboard; ⌘ ⌥ ⌃ ⇧ (Ctrl, Alt, Shift and ⊞ on Windows) hold for the next key or click |
 
-While your iPhone watches, an iPhone sign is in your Mac's menu bar. Choose **Stop** there to end it at once. It also ends
+While your iPhone watches, an iPhone sign is in your Mac's menu bar, or by the clock on Windows (under the **^** if you
+don't see it), where Windows also draws a border around the display. Choose **Stop** there to end it at once. It also ends
 when you close it, leave the app, lock your computer or open it on another phone.
 
 Life keeps nothing of what you see or type, only that you looked and for how long. The picture goes straight from your
-Mac to your iPhone, encrypted between the two.
+computer to your iPhone, encrypted between the two.
+
+## On Windows
+
+- **Locked:** unlock the PC at the PC. Your iPhone can't do it.
+- **An app running as administrator**, or Windows' own administrator prompt: Windows takes clicks and typing for it only
+  at the PC. Your iPhone says so.
+- **"This computer can't show its screen":** the PC has no graphics card with an HEVC video encoder. Most recent graphics from Intel, AMD and
+  NVIDIA have one: install the newest driver from its maker. On Windows N, install the **Media Feature
+  Pack** first (**Settings → System → Optional features**).

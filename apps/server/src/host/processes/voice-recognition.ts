@@ -1,5 +1,6 @@
 import { MIN, realTime } from "../../core/clock";
 import { isOwnLife } from "../../core/platform";
+import { usesLocalSpeech } from "../../core/settings";
 import { readVoiceSecrets } from "../../voice-server/voice-server-call";
 import { hostPlatformFor } from "../platform/host-platform";
 import type { SpeechServiceRecord } from "../platform/speech-install";
@@ -79,7 +80,7 @@ export async function voiceRecognitionOf(
     hostPlatformFor(v.windows).speech !== undefined &&
     v.recognizes &&
     !v.capable &&
-    v.transcriber === "local";
+    usesLocalSpeech(v.transcriber);
   const isUsed =
     isInstallingLocal ||
     (canRunVoiceServerOf(v) &&

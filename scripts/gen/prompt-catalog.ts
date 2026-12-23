@@ -168,6 +168,12 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Imports",
     when: "On `life import <file or folder>` of an assistant chat export (`importFolder`, `memory/intake/imports.ts`).",
   },
+  "life-first-message": {
+    input:
+      "Input: `now` with its weekday, `today`, his `situation`, the open `matters`, what he owes on none (`owed`), what was `noted` since yesterday on none of these, what Life `said` first before and what he did next, his last `asks` and today's, his standing `instructions`. Context: `me`, `areas`, Life's `voice`.",
+    subgroup: "Matters",
+    when: "Last in the day pass and the night, step `first message`, until Life spoke first today: when nothing is prepared, what is prepared no longer holds, or what the call is shown changed and two hours passed (`prepareFirstMessage`, `host/life-thread/first-message.ts`); also `life memory first-message`, a dry run.",
+  },
   "life-voice": {
     frame: "voice",
     subgroup: "Briefs",

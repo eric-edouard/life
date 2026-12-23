@@ -165,7 +165,8 @@ failure on that exact SHA vetoes it, while missing nightly results never delay a
 
 The Mac swap verifies the installed bundle version, archive, watch and agent service helpers and the first 90 seconds of crashes;
 a failure restores and checks the previous app. Each relay captures its running image and that image commit’s
-`fly.toml` before deployment, restores both on a deploy or health failure, then probes recovery. The phone feed
+`fly.toml` before deployment, restores both on a deploy or health failure, then probes recovery. The push relay sleeps between
+pushes, so its probe is repeated until the machine wakes, 8 times at most. The phone feed
 stages its IPA, manifest and build metadata together, keeps the prior set, and restores and verifies that download on
 failure. This never downgrades the app already installed on a phone. Two consecutive verified rollbacks produce one
 alert in that cycle; a healthy release resets the streak. Logs and failure messages pass through credential masking.
@@ -305,7 +306,7 @@ On Windows, the phone can approve an update, and every eligible update, also one
 * **Windows live rehearsal:** Run both Windows update jobs on a real Windows runner. The desktop job takes a feed that recovery can't cover and updates from the tray alone. The recovery job's new version stores data differently, as nearly every release does. It verifies the login entry, an abandoned recovery resumed by Life's own start, rollback before the write boundary with stored data unchanged, a refused command meanwhile, parking after it and clearing once the store can be read, preservation of pairing and data, an uninterrupted update, a corrupt backup and an unreadable journal. Verify that endpoint protection allows recovery without a user prompt.
 * **macOS live rehearsal:** Run [`mac-recovery.yml`](../.github/workflows/mac-recovery.yml) by hand on the branch to prove. It needs no secret. It builds three versions with phone updates switched on in that checkout alone, and a loopback phone pairs, reads the offer and taps Update while voice runs from Life.app. Four endings must hold: a version that stores data differently is kept (`update`), a failure before the first write (`before`) or a version that never stays healthy (`never`) brings the previous one back, and a failure after it (`after`) is never rolled back and clears once Life runs. Its builds have no signing team, so it can't show the team check or that Keychain and privacy grants survive.
 * **Signed macOS rehearsal:** From `production`, run [`release.yml`](../.github/workflows/release.yml) by hand with `rehearse_recovery` on. It signs the same versions with the release certificate, checks that each satisfies the other's signing requirement (what macOS ties permissions and Keychain items to), deletes the signing keychain, then runs `update` and `before` with the real team check. Nothing is notarized, uploaded or published. A tap on a real iPhone and a grant given on a Mac in use stay unproven.
-* A pin covers fresh installs. Existing Synapse installations keep their version.
+* A pin covers fresh installs, which take the Synapse wheel built into Life.app (`bundleSynapse`). Existing Synapse installations keep their version.
   Review installed version differences and any required security upgrade separately
   before enabling phone approval. Keep the host desktop-only if compatibility with
   the restored version cannot be established.
@@ -403,7 +404,7 @@ skipped. Each run's summary says hit, earlier tip or miss (the owner's "bounded 
 Residual risk: GitHub scopes caches by branch, not by workflow, and a key, once written, is never replaced. Any job
 running on `main` (where main may be red) could write a `release-*` key first, for example for a commit production is
 about to reach, or any newer `release-mac-build-` key at all, which the release's prefix fallback takes whenever its
-own commit has none (and which pushes the real key out of the prune). Downloaded pins are re-hashed, but built intermediates (the T3 build, git, the bridges) and the Windows
+own commit has none (and which pushes the real key out of the prune). Downloaded pins are re-hashed, but built intermediates (the T3 build, git, the bridges, Synapse) and the Windows
 T3, whose record only checks itself, are trusted as restored, then signed. Whoever can push to main can already change
 what a later promotion builds; this widens that to code that was never promoted. To rule a cache out, delete the
 `release-*` keys (`gh cache delete`) before the release: it then builds cold.

@@ -25,9 +25,9 @@ import { askRevision } from "../../memory/needs-owner/owner-request-revision";
 import { agentQuestionCheckOf } from "../../memory/needs-owner/submitted-request-summary";
 import { readVersionClosures } from "../../memory/needs-owner/submitted-request-version-reads";
 import { STEP } from "../../memory/owner-requests/draft-send-parts";
-import type { HeldNow } from "../../memory/owner-requests/owner-request-send";
 import { STALE_WORDS } from "../../memory/owner-requests/owner-request-version";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
+import type { HeldNow } from "../../memory/owner-requests/send-outcome";
 import type {
   Answered,
   SubmittedRequestForOwner,

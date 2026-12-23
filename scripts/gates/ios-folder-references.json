@@ -7,7 +7,6 @@
     "Connection",
     "Field",
     "Items",
-    "Messaging",
     "Pendant",
     "Root",
     "Settings",
@@ -33,6 +32,7 @@
     "Thread",
     "Toasts"
   ],
+  "LiveActivity": ["Pendant"],
   "Messaging": [
     "Connector",
     "Dictation",
@@ -74,6 +74,7 @@
     "Field",
     "Health",
     "Items",
+    "LiveActivity",
     "Messaging",
     "Onboarding",
     "Pendant",

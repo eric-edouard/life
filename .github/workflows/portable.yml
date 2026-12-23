@@ -567,11 +567,14 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/Library/Caches/app.life.build
-          key: mac-app-build-cache-${{ hashFiles('scripts/packaging/app.ts', 'scripts/packaging/bundled-tools.ts', 'scripts/packaging/embedded-t3-build.ts', 'scripts/packaging/embedded-t3-pin.ts', 'scripts/packaging/helper.ts', 'bun.lock') }}
+          key: mac-app-build-cache-${{ hashFiles('scripts/packaging/app.ts', 'scripts/packaging/bundled-tools.ts', 'scripts/packaging/embedded-t3-build.ts', 'scripts/packaging/embedded-t3-pin.ts', 'scripts/packaging/helper.ts', 'apps/server/src/core/pinned.ts', 'bun.lock') }}
           restore-keys: |
             mac-app-build-cache-
       - name: Build unsigned Life.app
         run: bun scripts/packaging/app.ts "$RUNNER_TEMP/dist"
+      - name: Install the messaging homeserver with the developer tools hidden
+        timeout-minutes: 10
+        run: bun scripts/e2e/packaged-homeserver.ts "$RUNNER_TEMP/dist/Life.app"
       - name: Run genuine packaged onboarding under hostile clean-env
         run: bun scripts/e2e/packaged-onboarding.ts "$RUNNER_TEMP/dist/Life.app/Contents/Helpers/life" --code-dir "$RUNNER_TEMP/dist/Life.app/Contents/Resources/life"
       - name: Verify macOS Codex trust, isolation and signed-out checks

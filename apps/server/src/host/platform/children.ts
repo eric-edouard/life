@@ -13,6 +13,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { selfCommandOf } from "../../core/paths";
 import { LOGS, WINDOWS } from "../../core/platform";
+import { powershellCommandOf } from "../../core/windows-powershell";
 import type { Containment } from "./job-object";
 import { supervisorJob } from "./job-object";
 import openPageScript from "./open-page.ps1" with { type: "file" };
@@ -54,16 +55,7 @@ export async function openInBrowser(
     return false;
   }
   try {
-    const code = await launch(
-      [
-        "powershell.exe",
-        "-NoProfile",
-        "-NonInteractive",
-        "-Command",
-        OPEN_PAGE,
-      ],
-      url
-    );
+    const code = await launch(powershellCommandOf(OPEN_PAGE), url);
     if (code === 0) {
       return true;
     }

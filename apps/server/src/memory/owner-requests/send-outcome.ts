@@ -15,6 +15,13 @@ export { MIN as ACT_GRACE } from "../../core/clock";
 /** Why a send waiting its turn in its chat went nowhere: the send ahead passed its own limit, or its turn never came. */
 export const TURN_NEVER_CAME = "another send into this chat didn't end";
 
+/** Why the message of a "Hey Life" request that closed, or may have, waits for his own Send (`sendHoldOf`). */
+export const TURNED_AWAY =
+  "he may have turned to something else right after he asked, so Life may have missed a change of mind: he confirms on the card.";
+
+/** Why a send on his ask waits for his own Send after all, else undefined. */
+export type HeldNow = () => string | undefined;
+
 /** Whether nothing went (`not sent:`): his answer is voided and the card open again; once it went, or may have, it stays answered. */
 export const isNothingSentOf = (l: Send): l is SendFailed =>
   l.kind === "send-failed" && refusalOfWords(l.error) === "not_sent";

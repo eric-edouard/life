@@ -10,7 +10,7 @@ import {
   putComputerHandoff,
 } from "../platform/computer-handoffs";
 import { removeRunKey } from "./launch-at-login";
-import { trayHandoffWritesOf, trayStepOf } from "./supervise";
+import { lifeUrlOf, trayHandoffWritesOf, trayStepOf } from "./supervise";
 import { answerWithin } from "./supervisor-loop";
 
 test("removeRunKey treats an already-absent value as removed across Windows locales while preserving genuine errors", () => {
@@ -75,6 +75,27 @@ describe("trayStepOf", () => {
     phonePaired: true,
     started: true,
   };
+  it("Open Life shows the window, and setup while something there is his to do first", () => {
+    const urlOf = (state: Partial<typeof done>) =>
+      lifeUrlOf("http://127.0.0.1:1/#key", () => ({ ...done, ...state }));
+    expect(urlOf({})).toBe("http://127.0.0.1:1/overview#key");
+    // Pairing can wait: his window says so on Phone.
+    expect(urlOf({ phonePaired: false })).toBe(
+      "http://127.0.0.1:1/overview#key"
+    );
+    expect(urlOf({ isBackupKeyUnsaved: true })).toBe(
+      "http://127.0.0.1:1/#key&step=backup"
+    );
+    expect(urlOf({ phonePaired: false, started: false })).toBe(
+      "http://127.0.0.1:1/#key"
+    );
+    expect(
+      lifeUrlOf("http://127.0.0.1:1/#key", () => {
+        throw new Error("settings");
+      })
+    ).toBe("http://127.0.0.1:1/#key");
+  });
+
   it("Set up Life opens where a start would: the unsaved key, then Pair, then the closing screen", () => {
     const stepOf = (state: Partial<typeof done>) =>
       trayStepOf("set-up-life", () => ({ ...done, ...state }));

@@ -223,7 +223,7 @@ test("an agent is told what a card's push does at his level now, on its instruct
   const before = settings();
   try {
     expect(readInForce("agent")).toContain(
-      "interruption level is Important: `now` pushes, `good_moment` pushes at the next good moment, `none` never pushes"
+      "interruption level is Life decides: `now` pushes, `good_moment` pushes at the next good moment, `none` never pushes"
     );
     // What the page's own words leave out: the deadline's margin, a follow-up.
     for (const said of [
@@ -240,6 +240,17 @@ test("an agent is told what a card's push does at his level now, on its instruct
     const urgentOnly = "`good_moment` pushes only once the deadline is near";
     expect(readInForce("agent")).toContain(urgentOnly);
     expect(readAskPage("ask/push")).toContain(urgentOnly);
+    writeSettings(SETTINGS, {
+      ...before,
+      preferences: { minInterruptImpact: "asked" },
+    });
+    for (const said of [
+      "Only what I ask: no `push` value pushes, not even near the deadline",
+      "names it in `answersAsk`",
+      "Near the deadline a push held for a good moment goes out",
+    ]) {
+      expect(readInForce("agent")).toContain(said);
+    }
     expect(readInForce("main")).not.toContain("interruption level");
   } finally {
     writeSettings(SETTINGS, before);

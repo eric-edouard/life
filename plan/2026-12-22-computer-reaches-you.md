@@ -147,6 +147,13 @@ to be seen. The lock is read by `readIsLocked` before a view and by the helper i
 process per check is too slow there. The sign and its Stop are the helper's own menu bar item, so they last exactly as
 long as the view. The permissions helper reports `screen_recording`; it joins the access checks in C2.
 
+C3's viewer as built (23 Dec 2026; the setup page and the card remain): `apps/windows-screen`, built and tested by the
+Windows jobs. HEVC comes from the graphics card's encoder, else one installed in software. A PC with neither, or with
+no graphics card at all, ends the view as `unsupported` and the phone says what it needs: no second codec for them.
+The helper also answers `lock`, behind the host platform's `readIsLocked`. One frame kind is new (6, what is in front
+is out of reach). What a hosted runner cannot show, a real graphics card (its HEVC and its video processor), a locked
+session and an administrator's prompt, waits for a real PC.
+
 ## Checks that would expose a wrong result
 
 - Routes: an agent, another paired app and an unpaired caller are each refused both routes; so is his

@@ -66,8 +66,7 @@ extension Setup {
     }
 
     /// The phone paired while this step shows (never when he opened it with a phone already paired): confirms pairing
-    /// immediately without waiting on web-address reads, ends setup reporting, and shows the calm `"You're connected"`
-    /// closing screen. Web-address and agent readiness load quietly in the background without blocking or closing.
+    /// at once and ends setup.
     public func watchPhone() {
         guard pairEntered, step == .pair, !pairedAtEntry, !paired, supervisor.info?.phonePaired == true else {
             return
@@ -76,22 +75,14 @@ extension Setup {
         pairCheckNote = nil
         hideCode()
         explicit = nil
-        host.defaults.removeObject(forKey: Self.keptStep)
-        host.defaults.removeObject(forKey: Self.keptTicked)
-        host.defaults.removeObject(forKey: Self.keptNeverSleep)
         // Without voice set up there is no sentence to hear: he meets the voice step once it is.
-        if needsTranscriptionSetup {
-            closingState = .connected
-        } else {
-            Task {
-                let isNeeded = await offersVoice()
-                guard step == .pair, closingState == nil else { return }
-                if isNeeded { jump(to: .voice) } else { closingState = .connected }
-            }
+        guard !needsTranscriptionSetup else { return end(.connected) }
+        forgetPlace()
+        Task {
+            let isNeeded = await offersVoice()
+            guard step == .pair, closingState == nil else { return }
+            if isNeeded { jump(to: .voice) } else { end(.connected) }
         }
-        Task { await host.progress.finish() }
-        Task { await address.read() }
-        Task { await readAgents() }
     }
 
     /// Re-read the host without creating a new pairing code or trusting a tap as evidence.
@@ -115,23 +106,22 @@ extension Setup {
         hideCode()
         pairCheckNote = nil
         keep(.pair)
-        closingState = .pairLater
+        end(.pairLater)
     }
 
-    /// Closes the window while keeping the saved onboarding step so reopening resumes pairing.
-    public func closeForNow() {
+    /// A page opened by itself is done: the window closes.
+    public func finish() {
+        explicit = nil
+        forgetPlace()
         host.closeWindow()
     }
 
-    /// Setup's end: its kept place and unsaved ticks cleared, setup reporting closed, and the window closed.
-    public func finish() {
-        explicit = nil
-        closingState = nil
+    /// Setup is over: its kept place and unsaved ticks go, and setup's reporting closes.
+    func forgetPlace() {
         host.defaults.removeObject(forKey: Self.keptStep)
         host.defaults.removeObject(forKey: Self.keptTicked)
         host.defaults.removeObject(forKey: Self.keptNeverSleep)
+        host.defaults.removeObject(forKey: Self.returningFromSettings)
         Task { await host.progress.finish() }
-        host.closeWindow()
     }
-
 }

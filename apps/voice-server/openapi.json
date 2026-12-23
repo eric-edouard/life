@@ -4251,9 +4251,9 @@
         "x-scope": "life"
       }
     },
-    "/notifications/hey-life": {
+    "/notifications/live-activity": {
       "post": {
-        "description": "Life's state of a Hey Life ask, for its Live Activity on the phone: answering (its step), the answer's first line, or its end, with the words he asked. The one push that carries words (the owner's ruling of 21 Dec 2026). Sent to the activity of the ask holding the wake that started at `wakeStart`, at priority 10, or kept until the phone hands its token over. `stored` is true once nothing more is owed here (sent, kept for the token, or the activity gone); false when Apple couldn't take it now, so Life tries again.",
+        "description": "What Life says of an ask, for its Live Activity on the phone: where it stands (answering and its step, the answer's first line, or its end), the words asked, what needs the owner and the agents at work. The one push that carries words (the owner's rulings of 21 and 22 Dec 2026). `ask` names one by voice by the start of a wake it holds, one typed in the app by the phone's id. Sent to the ask's activities, or kept until the phone hands a token over. `isEnd` ends it (one by voice once no follow-up can still join); `isNews` false lets Apple hold it. `stored` is true once nothing more is owed here (sent, kept for the token, or the activity gone); false when Apple couldn't take it now, so Life tries again.",
         "requestBody": {
           "required": true,
           "content": {
@@ -4261,36 +4261,106 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "asked": {
-                    "type": "string",
-                    "maxLength": 4000
+                  "around": {
+                    "type": "object",
+                    "properties": {
+                      "agentCount": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "agents": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "doing": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 80
+                            },
+                            "done": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "isSilent": {
+                              "type": "boolean"
+                            },
+                            "provider": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 40
+                            },
+                            "title": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 80
+                            },
+                            "total": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0
+                            }
+                          },
+                          "required": ["isSilent"],
+                          "additionalProperties": false
+                        },
+                        "maxItems": 3
+                      },
+                      "agentsLead": {
+                        "type": "boolean"
+                      },
+                      "needs": {
+                        "type": "string",
+                        "enum": ["faceID"]
+                      }
+                    },
+                    "required": ["agentCount", "agents", "agentsLead"],
+                    "additionalProperties": false
                   },
-                  "phase": {
+                  "ask": {
                     "anyOf": [
                       {
                         "type": "object",
                         "properties": {
-                          "listening": {
-                            "type": "object",
-                            "properties": {},
-                            "additionalProperties": false
+                          "wakeStart": {
+                            "type": "string",
+                            "format": "date-time"
                           }
                         },
-                        "required": ["listening"],
+                        "required": ["wakeStart"],
                         "additionalProperties": false
                       },
                       {
                         "type": "object",
                         "properties": {
-                          "transcribing": {
-                            "type": "object",
-                            "properties": {},
-                            "additionalProperties": false
+                          "askedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
                           }
                         },
-                        "required": ["transcribing"],
+                        "required": ["askedAt", "id"],
                         "additionalProperties": false
-                      },
+                      }
+                    ]
+                  },
+                  "asked": {
+                    "type": "string",
+                    "maxLength": 4000
+                  },
+                  "isDeleted": {
+                    "type": "boolean"
+                  },
+                  "isEnd": {
+                    "type": "boolean"
+                  },
+                  "isNews": {
+                    "type": "boolean"
+                  },
+                  "phase": {
+                    "anyOf": [
                       {
                         "type": "object",
                         "properties": {
@@ -4364,13 +4434,9 @@
                         "additionalProperties": false
                       }
                     ]
-                  },
-                  "wakeStart": {
-                    "type": "string",
-                    "format": "date-time"
                   }
                 },
-                "required": ["phase", "wakeStart"],
+                "required": ["around", "ask", "isEnd", "isNews", "phase"],
                 "additionalProperties": false
               }
             }

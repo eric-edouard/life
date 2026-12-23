@@ -1,15 +1,12 @@
 import { isDeepStrictEqual } from "node:util";
 
-import {
-  MAIN_ASK,
-  readCursor,
-} from "../../agent-service-reads/agent-service-read";
+import { readCursor } from "../../agent-service-reads/agent-service-read";
 import { lastTurnsOf } from "../../agent-service-reads/agent-service-turn-reads";
 import { clock, daysBefore, iso, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { readPreferences } from "../../core/settings";
-import { MAIN_QUESTION, SENT_BACK } from "../../events/events";
+import { SENT_BACK } from "../../events/events";
 import { ownerMomentNow } from "../../host/owner-requests/owner-state";
 import type { StoredDraft } from "../../memory/asks/draft";
 import { OWNER } from "../../memory/identity/read-truth";
@@ -43,11 +40,12 @@ import { dayNow, dayStart, zoneNow } from "../../memory/time/zone-store";
 import { clip } from "../../memory/units/units";
 import type { AgentService } from "../store/agent-service-writes";
 import { queue, saveCursor } from "../store/agent-service-writes";
+import { hisAskOf, settleCardResults } from "./answered-ask";
 import type { TickCards } from "./owner-request-asks";
-import { tickCardsOf } from "./owner-request-asks";
+import { FOLLOW_UP_CAUSES, tickCardsOf } from "./owner-request-asks";
 
 // Deterministic delivery gate on every agent's card, code alone. It decides one thing, when the card pushes: from its
-// asker's `push`, his interruption level (`minInterruptImpact`), his instructions (`interrupt`, `quiet`, `batch`) and his
+// asker's `push`, his interruption level (`minInterruptImpact`), the ask of his it answers, his instructions (`interrupt`, `quiet`, `batch`) and his
 // moment (`ownerMomentNow`). A hold delays the push only: the card is in his inbox from the first look (`deliveryOf`).
 
 /**
@@ -77,27 +75,26 @@ export function replyAtOf(
 
 // A held cursor can replay a pre-upgrade delivery. Its deduplication ID is permanent.
 const sentBackEventIdOf = (id: string): string => `${id}.decision.sent_back`;
-/** The turns whose cards follow what he just did (his answer, his question, his ask): his level and moment never hold them. */
-const FOLLOW_UP_CAUSES = new Set(["answer", MAIN_QUESTION, MAIN_ASK]);
-
 /** How many of each owner's last turns `followUpsOf` reads: enough to find the one running when its card was asked. */
 const FOLLOW_UP_TURNS = 20;
 
-/** The cards of `pending` asked in a turn that follows what he just did (their assignment's turn running when each was asked), from each owner's last turns read in one query. */
+/** The cards of `pending` asked in a turn that follows what he just did (their assignment's turn running when each was asked), from the last turns of the assignment that asked it (its matter may have another now), read in one query. */
 const followUpsOf = (
   db: AgentService["db"],
   pending: readonly SubmittedRequestForOwner[],
   owners: ReadonlyMap<string, string>
 ): Set<string> => {
+  const askedOn = (d: SubmittedRequestForOwner) =>
+    d.assignment ?? owners.get(d.id);
   const turns = lastTurnsOf(
     db,
-    pending.flatMap((d) => owners.get(d.id) ?? []),
+    pending.flatMap((d) => askedOn(d) ?? []),
     FOLLOW_UP_TURNS
   );
   return new Set(
     pending.flatMap((d) => {
       const turn = turns
-        .get(owners.get(d.id) ?? "")
+        .get(askedOn(d) ?? "")
         ?.find(
           (t) => t.started_at <= d.at && (!t.ended_at || t.ended_at >= d.at)
         );
@@ -175,9 +172,10 @@ const RETRY_AFTER = 15 * MIN;
 
 /** What every hold was last read on, by store: another reads the held cards again. */
 const heldReadOn = new WeakMap<AgentService["db"], string>();
-/** What his words and settings say now of every card: his instructions in force (one that ended leaves it), his level and his margin. */
-const standingStampOf = (now: Date) =>
+/** What his words and settings say now of every card: his instructions in force (one that ended leaves it), his level and his margin; and the cards finished work left to tell him (`settleCardResults`). */
+const standingStampOf = (now: Date, telling: readonly string[]) =>
   JSON.stringify([
+    telling,
     readPreferences().minInterruptImpact,
     readPreferences().cardDeadlineMarginHours,
     instructionsNow(now).map((i) => i.id),
@@ -197,6 +195,7 @@ export async function checkPendingOwnerRequests(
   const { db } = agentService;
   const cards = tickCardsOf(db, now);
   queueSentBacks(agentService, cards);
+  const telling = settleCardResults(agentService, now);
   const toCome = cards.all.filter(
     // His hand edit is his own answer to its moment: its push is never the gate's.
     (d) =>
@@ -205,7 +204,7 @@ export async function checkPendingOwnerRequests(
   if (toCome.length === 0) {
     return;
   }
-  const standing = standingStampOf(now);
+  const standing = standingStampOf(now, telling);
   const due =
     heldReadOn.get(db) === standing
       ? toCome.filter((d) => deliveryOf(d, now).state === "pending")
@@ -217,7 +216,10 @@ export async function checkPendingOwnerRequests(
     for (const d of due) {
       const isRecorded = await gateCardOrRetry(
         d,
-        followUps.has(d.id),
+        {
+          isFollowUp: followUps.has(d.id),
+          readHisAsk: () => hisAskOf(agentService, d),
+        },
         moment,
         now
       );
@@ -232,10 +234,10 @@ export async function checkPendingOwnerRequests(
 
 /** `gateCard`; one that fails never holds the others, nor loses its push: it shows, and is read again (`RETRY_AFTER`). False when even that could not be written. */
 async function gateCardOrRetry(
-  ...[d, isFollowUp, moment, now]: Parameters<typeof gateCard>
+  ...[d, asked, moment, now]: Parameters<typeof gateCard>
 ) {
   try {
-    await gateCard(d, isFollowUp, moment, now);
+    await gateCard(d, asked, moment, now);
     return true;
   } catch (error: unknown) {
     const onError = (e: unknown) =>
@@ -304,7 +306,10 @@ const isSameHold = (d: SubmittedRequestForOwner, v: GateVerdict, now: Date) =>
  */
 async function gateCard(
   d: SubmittedRequestForOwner,
-  isFollowUp: boolean,
+  asked: {
+    isFollowUp: boolean;
+    readHisAsk: () => ReturnType<typeof hisAskOf>;
+  },
   moment: Awaited<ReturnType<typeof ownerMomentNow>>,
   now: Date
 ) {
@@ -319,6 +324,8 @@ async function gateCard(
   const preferences = readPreferences();
   const askedAt = new Date(d.at);
   const replyAt = replyAtOf(d.draft, askedAt);
+  const hisAsk = asked.readHisAsk();
+  const isHisAsk = hisAsk === "owed";
   // An inline Face ID check he left: its asker waits in the turn, so it pushes as one asked outside Ask Life does.
   const v: GateVerdict = isFaceIdInlineHold(d.delivered)
     ? { rules: ["face id"], verdict: "deliver" }
@@ -329,7 +336,9 @@ async function gateCard(
           : { badSince: Date.parse(d.badMomentSince) }),
         ...(moment.badUntil === undefined ? {} : { badUntil: moment.badUntil }),
         deadline: d.deadline,
-        isFollowUp,
+        isFollowUp: asked.isFollowUp,
+        isAlreadyTold: hisAsk === "told",
+        isHisAsk,
         isNotUseful:
           d.matter !== undefined &&
           readMatterById(readMergedInto()(d.matter))?.feedback === "not_useful",
@@ -343,7 +352,7 @@ async function gateCard(
   if (isSameHold(d, v, now)) {
     return;
   }
-  await recordDeliveredIfPending(d.id, v, now);
+  await recordDeliveredIfPending(d.id, { ...v, isHisAsk }, now);
   log("agent-service.gate", {
     requestForOwner: d.id,
     rules: v.rules,

@@ -120,6 +120,7 @@ declare module "*/setup-agents.js" {
 }
 
 declare module "*/setup-steps.js" {
+  export function speechScopeOf(state: unknown): "local" | "hybrid" | "mai";
   export function speechStatusOf(job: {
     state: string;
     line: string;

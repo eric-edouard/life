@@ -15,9 +15,9 @@ import Timeline
         url: FileManager.default.temporaryDirectory.appending(path: "player-observation-\(UUID().uuidString)"))
     defer { try? FileManager.default.removeItem(at: directory.url) }
     let segment = try directory.writePlayback(
-        deviceID: "pendant-1", pages: 0...1, start: CaptureInstant(millis: 0), millis: 2_000
+        deviceID: "limitless-pendant", pages: 0...1, start: CaptureInstant(millis: 0), millis: 2_000
     ) { range in range.map { Float(sin(Double($0) * 0.1) * 0.2) } }
-    let item = AVPlayerItem.precise(url: directory.audioURL(file: segment.file, deviceID: "pendant-1"))
+    let item = AVPlayerItem.precise(url: directory.audioURL(file: segment.file, deviceID: "limitless-pendant"))
     let player = AVPlayer(playerItem: item)
     player.isMuted = true
 

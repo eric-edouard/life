@@ -27,6 +27,7 @@ test("local speech requires the bundled service and a single known model", () =>
     ["install-speech", "v3"],
     ["install-speech", "ultra"],
     ["setup-languages", '["English"]', "local"],
+    ["setup-languages", '["Thai"]', "hybrid"],
   ]) {
     expect(isSetupCommand(args, () => true)).toBe(true);
     expect(isSetupCommand(args, () => false)).toBe(false);
@@ -298,7 +299,7 @@ describe("voice recognition follows the choice of cloud transcription", () => {
     const { home } = speechPaths();
     clearSpeechRecord(home);
     const job = speechInstallation(
-      () => new Promise(() => undefined),
+      () => Promise.withResolvers<never>().promise,
       quietReporter(),
       undefined,
       () => true

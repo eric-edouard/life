@@ -31,7 +31,7 @@ and Life updates it itself where it can ("Vetting a new firmware" below). Checke
   - **Legacy ring firmware (`3.0.20–3.0.22` without `0x02`):** immediately after `INFO` (before/alongside draining any
     offline SD backlog, closing the connected-unsubscribed drop window), Life allocates a disjoint `omi-live-*`
     `FlashLife`, subscribes to `19B10001` + `23BA7925`, packs live frames losslessly into 444-byte `OmiRecord`s
-    (`OmiRecord.pack`), and persists them durably to `SourceStore` *before* handing them to `HeyLifeShadowDetector`
+    (`OmiRecord.pack`), and persists them durably to `SourceStore` *before* handing them to `HeyLifeDetector`
     (preventing false "On it" on write failure). Live records never trigger SD `ADVANCE`. Any storage write failure or
     subscribe failure immediately unsubscribes and falls back to `.resting` so the Omi resumes SD-ring recording.
     Physical limit: on `3.0.20–3.0.21` firmware without `0x02`, audio is not written to SD while subscribed, so a

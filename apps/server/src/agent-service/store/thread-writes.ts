@@ -158,6 +158,17 @@ export const insertNoticeEntry = (
     ).lastInsertRowid
   );
 
+/** Inserts Life's first message as the thread entry it is (`kind`; `words` and `follows` null), on the records it names. */
+export const insertFirstMessageEntry = (
+  db: Database,
+  e: { answer: string; at: string; refs: readonly string[] }
+) =>
+  runWrite(
+    db,
+    "insert into thread_entry (asked_at, answer, refs, answered_at, kind) values (?1, ?2, ?3, ?1, 'first_message')",
+    [e.at, e.answer, JSON.stringify(e.refs)]
+  );
+
 /** Links `thread_entry` `entryId` to running turn `turnId`. */
 export const linkThreadEntryTurn = (
   db: Database,
@@ -364,7 +375,7 @@ export const latestRootThreadEntryOf = (db: Database) =>
       },
       []
     >(
-      "select id, turn_id, answered_at, deleted_at from thread_entry where follows is null order by id desc limit 1"
+      "select id, turn_id, answered_at, deleted_at from thread_entry where follows is null and kind is null order by id desc limit 1"
     )
     .get();
 
@@ -409,36 +420,30 @@ export const threadEntriesAskedBetweenOf = (
     )
     .all(fromIso, toIso);
 
-/** Non-deleted `thread_entry` row for Hey Life Live Activity state, or null when absent/deleted. */
-export const heyLifeThreadEntryOf = (db: Database, id: number) =>
+/** What an ask's Live Activity reads of its entry `id` (not deleted). */
+export const liveActivityThreadEntryOf = (db: Database, id: number) =>
   db
     .query<
       {
         answer: string | null;
-        ask_key: string | null;
+        answered_at: string | null;
         asked_at: string;
         error: string | null;
         id: number;
-        wake_start: string | null;
+        refs: string;
+        turn_id: number | null;
         words: string | null;
       },
       [number]
     >(
-      "select id, ask_key, asked_at, words, answer, error, wake_start from thread_entry where id = ? and deleted_at is null"
+      "select id, asked_at, words, answer, answered_at, error, refs, turn_id from thread_entry where id = ? and deleted_at is null"
     )
     .get(id);
 
-/** Newer non-deleted root `thread_entry` rows after `id` (within `sinceIso`), to prevent an older entry from pushing over a newer continuation. */
-export const newerRootThreadEntriesAfterOf = (
-  db: Database,
-  id: number,
-  sinceIso: string
-) =>
+/** The stored rows of the live activities: the cursors named from `prefix` on. */
+export const liveActivityRowsOf = (db: Database, prefix: string) =>
   db
-    .query<
-      { askKey: string | null; id: number; wakeStart: string | null },
-      [number, string]
-    >(
-      "select id, ask_key as askKey, wake_start as wakeStart from thread_entry where id > ? and follows is null and deleted_at is null and asked_at >= ? order by id"
+    .query<{ name: string; value: string }, [string]>(
+      "select name, value from cursor where name glob ?1 || '*' order by name"
     )
-    .all(id, sinceIso);
+    .all(prefix);

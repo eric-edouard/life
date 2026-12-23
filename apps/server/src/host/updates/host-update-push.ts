@@ -5,6 +5,7 @@ import { z } from "zod";
 import { HOUR, realTime } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import { isOnlyWhatHeAsks } from "../../core/settings";
 import { notifyPhone } from "../../phone-push/voice-server-push";
 import { hasPairedPhone } from "../connector/oauth-store";
 import { isUpdateChecksAllowed } from "../health/update-checks-policy";
@@ -28,9 +29,9 @@ const local = {
   push: () => notifyPhone({ kind: "hostUpdate.available" }),
 };
 
-/** Pushes when an update waits on him and this version was not announced; a refused push is tried again an hour later. */
+/** Pushes when an update waits on him and this version was not announced; a refused push is tried again an hour later. Never under his Only what I ask: the offer stays in his app, and is announced once he leaves it. */
 export async function announceHostUpdate(host = local): Promise<boolean> {
-  if (!host.isEnabled() || !host.isPaired()) {
+  if (isOnlyWhatHeAsks() || !host.isEnabled() || !host.isPaired()) {
     return false;
   }
   const now = host.now();

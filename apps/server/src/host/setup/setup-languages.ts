@@ -93,10 +93,19 @@ export function parseSetupLanguages(text: string): string[] {
   return names;
 }
 
+/** Windows shows its scopes as explicit choices, even before the chosen model is ready. Local stays local whatever
+ * languages are ticked: only the mixed or the cloud choice sends any audio. */
+const windowsModeOf = (names: string[], displayedMode: string) =>
+  displayedMode === "mai"
+    ? "mai"
+    : displayedMode === "hybrid"
+      ? setupLanguageModeOf(names, true)
+      : "local";
+
 /**
  * Setup's explicit language and transcription choice: writes real language codes via the directory's one writer
- * (never Other), stores the explicit `voice.transcriber` choice (`local`, `hybrid` on capable Macs with non-local
- * languages, or `mai` on incapable computers) after requiring a configured OpenRouter key for cloud choices, then
+ * (never Other), stores the explicit `voice.transcriber` choice (`local`, `hybrid` with a language local speech doesn't
+ * cover, or `mai`; a Windows build with speech takes all three, before its model is installed too) after requiring a configured OpenRouter key for cloud choices, then
  * starts/refreshes voice and reconciles switches. Rolls back the stored choice if voice fails to start or answer.
  */
 export async function setupLanguages(
@@ -104,6 +113,7 @@ export async function setupLanguages(
   displayedMode: string,
   startVoice: () => Promise<number>,
   opts: {
+    bundled?: boolean;
     capable?: boolean;
     windows?: boolean;
     stopServer?: () => Promise<void>;
@@ -113,13 +123,10 @@ export async function setupLanguages(
   const names = parseSetupLanguages(text);
   const capable = opts.capable ?? hostPlatform.isCapableHere();
   const windows = opts.windows ?? hostPlatform.windows;
-  // Windows presents two explicit scopes even before the selected model is ready.
-  // Local never authorizes other languages for cloud processing.
+  const bundled = opts.bundled ?? hostPlatform.speech?.bundled() === true;
   const mode =
-    windows && hostPlatform.speech?.bundled() === true
-      ? displayedMode === "mai"
-        ? "mai"
-        : "local"
+    windows && bundled
+      ? windowsModeOf(names, displayedMode)
       : setupLanguageModeOf(names, capable);
   if (mode !== displayedMode) {
     throw new Error(
