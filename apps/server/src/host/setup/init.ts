@@ -150,6 +150,9 @@ const STAGE_ENTRIES = new Set([".git", "memory", "truth"]);
 /** Removes the half-made folders of `init`s that were killed. One whose process still runs stays, and one that can't be
  * removed waits for the next `init`: it never holds this one up. */
 function removeLeftovers(dir: string) {
+  if (!existsSync(dirname(dir))) {
+    return;
+  }
   const prefix = `${basename(dir)}.new-`;
   try {
     for (const name of readdirSync(dirname(dir))) {
