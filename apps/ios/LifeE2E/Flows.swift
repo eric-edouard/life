@@ -57,6 +57,18 @@ import XCTest
     }
 }
 
+/// SL1: what is broken is one line at the top of the chat, also when it was known before the line was on screen (#4994).
+@MainActor final class SL1BrokenSetupLineTests: FlowTest {
+    func testTheLineShowsAndIsThereAtTheNextLaunch() {
+        launch("OP1Broken")
+        appears(app.buttons["2 things need you"], "the line")
+        launch("OP1Broken", reset: false)
+        appears(app.buttons["2 things need you"], "the line, from the kept read")
+        tap(AID.setupLine)
+        vanishes(field, "the thread, under Settings")
+    }
+}
+
 /// MS2: a `msg:` link in an answer opens its chat page on the message, in Messaging (once its list is read, which names
 /// the sources with chat pages); a mail's is still evidence (one `fetch`), on Life, with no chat read.
 @MainActor final class MS2MessageLinkOpensItsChatTests: FlowTest {

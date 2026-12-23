@@ -67,7 +67,8 @@ struct PersonNowTests {
         #expect(ana.situation.map(\.markdown) == ["She bakes."])
     }
 
-    private static let picture = #""picture":{"title":"Where you sold jam","caption":"Higher is later","html":"<div>2024</div>"}"#
+    private static let picture =
+        #""picture":{"title":"Where you sold jam","caption":"Higher is later","html":"<div>2024</div>"}"#
     private static let about =
         #""about":{"title":"Turns up with the pan","lines":[{"title":"Lends her van","text":"Without being asked."}],"quote":{"text":"rich in eel, poor in sleep","by":"Test Ana","at":"2024-06-08"}}"#
     private static let years =

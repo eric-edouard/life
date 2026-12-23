@@ -39,6 +39,7 @@ import type { AgentService } from "../store/agent-service-writes";
 import { eventsDataOf } from "../wakes/wake-rule";
 import { firstTurnOf } from "./first-turns";
 import { forwardedWordsOf } from "./forwarded-ask";
+import { MAIN_BRIEF_PROMPT } from "./main-brief-prompt";
 import {
   handStepsTo,
   intentionLineOf,
@@ -69,13 +70,13 @@ function contractOf(id: string, isOwn: boolean) {
 const BLOCK_GUIDE = Object.keys(BLOCKS).join(", ");
 
 /**
- * The main session's brief (`prompts/main-session.v29.md`): what it is, how it answers and acts, read at each call so his
+ * The main session's brief (`main-brief-prompt.ts` names its file): what it is, how it answers and acts, read at each call so his
  * name stays current. His words come in each message after it. Its `answerFirst` (`prompts/answer-first.v3.md`) is how
  * an answer opens; regression (4 Dec 2026): asked who his usual taxi was, the answer drafted the card first, then
  * retold the draft at length instead of naming her.
  */
 export const readMainBrief = () =>
-  briefText("main-session.v29", [], {
+  briefText(MAIN_BRIEF_PROMPT, [], {
     answerFirst: briefText("answer-first.v3"),
     blockGuide: BLOCK_GUIDE,
     designHelper: JSON.stringify({

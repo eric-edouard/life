@@ -84,8 +84,10 @@ class FlowTest: XCTestCase {
 
     /// The field at the bottom of the thread: shown once the thread is.
     var field: XCUIElement {
-        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Ask Life or hold to talk"))
-            .firstMatch
+        app.descendants(matching: .any).matching(
+            NSPredicate(format: "label IN %@", ["Ask Life or hold to talk", "Ask Life…"])
+        )
+        .firstMatch
     }
 
     /// His words to Life, typed and sent; the fake Life answers with the scenario's `items` (or `text`).

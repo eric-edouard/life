@@ -216,6 +216,8 @@ import LifeTransport
         var items: [String] = []
         /// The answer's words before its block (`life:` links to open a page from); by default a line that counts the asks ("Five things wait on you:").
         var text: String?
+        /// Life's answers to what he says after his first words, in order; the last one stands for the rest.
+        internal var replies: [String]?
         /// Also paired to the fake voice server (`FakeLife.voiceHost`), which answers a cited turn and conversation from
         /// the server's wire fixtures (`turn-clip`, `conversation`).
         internal var voice: VoiceServer?
@@ -259,6 +261,8 @@ import LifeTransport
             var used: Set<Int> = []
             /// An answered ask's first result: a repeat of the same answer gets it, under any key.
             var answered: [String: String] = [:]
+            /// The keys of his asks so far, in order: a scenario's `replies` go by it.
+            var askKeys: [String] = []
             /// What Settings’ Messaging networks wrote and Life kept: each network's notify level (nil: the default) and each
             /// signal's per network, served by every later `read_chat_list` (`kept(in:)`).
             var notify: [String: String?] = [:]
@@ -615,6 +619,14 @@ import LifeTransport
             return text(E2EChatFilters.applied(to: list, caught: chats, filter: arguments["filter"] as? String))
         }
 
+        private static func order(ofAsk key: String) -> Int {
+            state.withLock { held in
+                if let at = held?.askKeys.firstIndex(of: key) { return at }
+                held?.askKeys.append(key)
+                return (held?.askKeys.count ?? 1) - 1
+            }
+        }
+
         private static func object(_ text: String) -> [String: Any]? {
             object(Data(text.utf8))
         }
@@ -798,9 +810,11 @@ import LifeTransport
                     ? ""
                     : "\n\n```life:items\n" + Self.text(held.scenario.items) + "\n```"
                 let lead = held.scenario.text ?? Self.lead(counting: held.scenario.items.count)
-                let text = lead + blocks
+                let nth = held.scenario.replies == nil ? 0 : Self.order(ofAsk: key ?? words)
+                let later = held.scenario.replies.flatMap { nth == 0 ? nil : $0.dropFirst(nth - 1).first ?? $0.last }
+                let text = later ?? lead + blocks
                 let reply: [String: Any] = [
-                    "kind": "reply", "entry": 901, "text": text, "refs": held.scenario.items, "acts": [],
+                    "kind": "reply", "entry": 901 + nth, "text": text, "refs": held.scenario.items, "acts": [],
                 ]
                 let spokenWords = lead.split(separator: " ").map(String.init)
                 let spoken: [[String: Any]] =

@@ -6,7 +6,7 @@ import { OPENROUTER_DEEPSEEK } from "../../core/prices";
 import type { OpenRouterSpeed, Settings } from "../../core/settings";
 import { settings } from "../../core/settings";
 import type { IntegrationTerms } from "../../wire/integration";
-import type { Provider, Tier } from "../model-call";
+import type { Provider, ProviderCheck, Tier } from "../model-call";
 import { AI_VALUE } from "../model-call";
 import type { Router } from "./api-routes";
 import {
@@ -128,10 +128,10 @@ const Credits = z.object({
   data: z.object({ total_credits: z.number(), total_usage: z.number() }),
 });
 
-/** OpenRouter's balance, or null with no key set or a call that failed; whether it refused the key. Only a 401 does: a 403 is a key that works and may not read the balance (an organisation's), and a failed call says nothing of it. Privacy: only that key goes to OpenRouter (SECURITY.md, "What leaves the Mac"); off with another engine, but while he is choosing OpenRouter (`waitForOpenRouterCredits`). */
+/** OpenRouter's balance, or null with no key set or a call that failed; whether it refused the key. Only a 401 does: a 403 is a key that works and may not read the balance (an organisation's), and a failed call says nothing (`isUnread`). Privacy: only that key goes to OpenRouter (SECURITY.md, "What leaves the Mac"); off with another engine, but while he is choosing OpenRouter (`waitForOpenRouterCredits`). */
 export async function readCredits(
   key: string | undefined = readRouterKey(ROUTERS.openrouter.key)
-): Promise<{ credits: number | null; isKeyRefused?: true }> {
+): Promise<Partial<ProviderCheck> & { credits: number | null }> {
   if (!key) {
     return { credits: null };
   }
@@ -144,12 +144,14 @@ export async function readCredits(
       return {
         credits: null,
         ...(res.status === 401 && { isKeyRefused: true as const }),
+        ...(res.status !== 401 &&
+          res.status !== 403 && { isUnread: true as const }),
       };
     }
     const { data } = Credits.parse(await res.json());
     return { credits: data.total_credits - data.total_usage };
   } catch {
-    return { credits: null };
+    return { credits: null, isUnread: true };
   }
 }
 

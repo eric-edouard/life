@@ -411,11 +411,14 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
     public let openQuestions: Set<Int>?
     /// Life's join gap for a spoken ask (`ASK_JOIN_GAP_MS`): more of his speech within it joins the same ask.
     public let askJoinGapMs: Int?
+    /// The broken setup he switched off himself, by ref: a line that ends this way was not fixed.
+    public let setupTurnedOff: Set<String>?
     private let byRef: [String: RequestThreadItem]
 
     private enum CodingKeys: String, CodingKey {
         case items, earlier, nextEntries, version, opening, matchedEntryId, deleted, promptSuggestion,
-            openQuestions, askJoinGapMs
+            openQuestions, askJoinGapMs,
+            setupTurnedOff
     }
     private enum OpeningKeys: String, CodingKey { case cards = "asks" }
     private struct Kind: Decodable { let kind: String }
@@ -431,6 +434,7 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
         promptSuggestion = try c.decodeIfPresent(PromptSuggestion.self, forKey: .promptSuggestion)
         openQuestions = try c.decodeIfPresent(Set<Int>.self, forKey: .openQuestions)
         askJoinGapMs = try c.decodeIfPresent(Int.self, forKey: .askJoinGapMs)
+        setupTurnedOff = try c.decodeIfPresent(Set<String>.self, forKey: .setupTurnedOff)
         var cards: [RequestThreadItem] = []
         var entries: [ThreadWireEntry] = []
         var items = try c.nestedUnkeyedContainer(forKey: .items)

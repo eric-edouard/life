@@ -98,6 +98,7 @@ enum AID {
     static let connectionAndSetup = "settings.connectionAndSetup"
 
     // The notices at the top of the thread (`Notices`)
+    static let setupLine = "thread.setupLine"
     static let noticeOutOfReach = "notice.outOfReach"
     static let noticeBack = "notice.back"
 

@@ -31,7 +31,7 @@
             "takes": null
           }
         ],
-        "question": "Sign in to LINE again?",
+        "question": "Its messages don’t reach Life.",
         "ref": "fix:signed-out/line",
         "ridesOn": {
           "matterIds": [],
@@ -42,7 +42,7 @@
         "said": null,
         "since": null,
         "subject": null,
-        "title": "Sign LINE back in",
+        "title": "LINE is signed out",
         "matter": null,
         "confirm": [],
         "networkIdentity": null,
@@ -86,7 +86,7 @@
             "takes": null
           }
         ],
-        "question": "Sign in to Messenger again?",
+        "question": "Its messages don’t reach Life.",
         "ref": "fix:signed-out/messenger",
         "ridesOn": {
           "matterIds": [],
@@ -97,7 +97,7 @@
         "said": null,
         "since": null,
         "subject": null,
-        "title": "Sign Messenger back in",
+        "title": "Messenger is signed out",
         "matter": null,
         "confirm": [],
         "networkIdentity": null,

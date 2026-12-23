@@ -67,7 +67,7 @@ public struct ThreadScrollState: Equatable, Sendable {
     /// The pinned turn of `timeline` (`pinnedTurnID(lastTurnID:jump:)`). A spoken wake at its end draws nothing, so it
     /// is no turn: his new words leave the pin (#6, #7).
     public func pinnedTurnID(in timeline: ThreadTimeline, jump: ThreadScroll.Target? = nil) -> UUID? {
-        pinnedTurnID(lastTurnID: timeline.latest, jump: jump)
+        pinnedTurnID(lastTurnID: timeline.lastRead.map { timeline.lines[$0].turnID }, jump: jump)
     }
 
     /// The pinned turn ID while it is the last turn, or until `jump` to Life's first message under it begins.

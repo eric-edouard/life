@@ -10,7 +10,13 @@ import { cliEnv } from "../../../core/cli-env";
 import { checkCodexHome, memoryCodexHome } from "../../../core/codex-login";
 import { isMac } from "../../../core/platform";
 import { exec, firstLine } from "../../../core/proc";
-import type { ModelCall, Provider, Quota, Tier } from "../../model-call";
+import type {
+  ModelCall,
+  Provider,
+  ProviderCheck,
+  Quota,
+  Tier,
+} from "../../model-call";
 import { AI_VALUE, failureOf, leftMs } from "../../model-call";
 import { CLI_CALLS_AT_ONCE, runModelCli } from "../cli-engines";
 import type { CodexResolveResult, StagedCodexBinary } from "./codex-binary";
@@ -502,10 +508,16 @@ export const signInCodex: (deps?: SignInCodexDeps) => Promise<0 | 1> = async (
 ): Promise<0 | 1> =>
   await duringCodexUse(CODEX_COMPONENT_ROOT, () => loginWithCodex(deps));
 
+/** What Codex's readiness says as a check: a probe that timed out or crashed never said he is signed out. Pure. */
+export const codexCheckOf = (ready: CodexReadiness): Partial<ProviderCheck> =>
+  ready.failure === "timed_out" || ready.failure === "cli_error"
+    ? { ...ready, isUnread: true }
+    : ready;
+
 // ponytail: Sol's 272k context is a guess, read it if codex runs Life.
 export const codex: Provider = {
   ask: askCodex,
-  check: async () => await readCodexReadiness(),
+  check: async () => codexCheckOf(await readCodexReadiness()),
   basis: "estimatedListPriceCost",
   callsAtOnce: CLI_CALLS_AT_ONCE,
   contextTokens: 272_000,

@@ -169,12 +169,16 @@ struct RootView: View {
             if new > old { dismissKeyboard() }
         }
         // Nor over the other tab: a focused Life field never keeps it up over the chat list.
-        .onChange(of: door.selectedTab) { dismissKeyboard() }
+        .onChange(of: door.selectedTab) { tab, _ in
+            dismissKeyboard()
+            if tab == .life { sendQuestionPicks() }
+        }
         // Back after 5 minutes away, the app is on Life again; sooner, on the tab he left; on a link's or push's tab.
         .onChange(of: scenePhase) { _, phase in
             if phase == .background {
                 door.wentAway(at: life.now())
                 thread.wentToBackground()
+                sendQuestionPicks()
                 life.uploads.left()
             } else if phase == .active {
                 door.cameBack(at: life.now())
@@ -374,7 +378,7 @@ struct RootView: View {
     /// On Life's and Inbox's stacks, so the thread, the Inbox and every page pushed on them take them.
     private func lifeEnvironment(_ stack: some View) -> some View {
         stack
-            .environment(\.fillAsk, FillAsk(fill: fillAsk, reply: replyToAnswer))
+            .environment(\.fillAsk, FillAsk(fill: fillAsk, reply: replyToAnswer, answer: answerInOwnWords))
             .environment(\.messageTranslationOwner, messaging.list.read.value?.owner)
             .environment(
                 \.draftFileOpening,
@@ -398,7 +402,15 @@ struct RootView: View {
     }
 
     @ViewBuilder private var topControls: some View {
-        if !hasControlsInSystemBar, !isPhraseShown { buttons }
+        if !isPhraseShown {
+            if hasControlsInSystemBar {
+                SetupLineView()
+                    .padding(.horizontal, Metrics.Spacing.l)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                buttons
+            }
+        }
     }
 
     private var activeOverlayContext: OverlayContext? {
@@ -594,7 +606,9 @@ struct RootView: View {
             canTakeShares: door.isTopLayer(nil, in: .life), startsTalking: $startsTalking,
             isWorking: thread.canStop && !isNaming,
             isFocused: $isAsking,
-            contextPrompt: isNaming ? "Type or say their name" : activeOverlayContext?.prompt,
+            contextPrompt: isNaming
+                ? "Type or say their name"
+                : activeOverlayContext?.prompt ?? (isAnsweringQuestion ? "Your answer" : nil),
             promptSuggestion: thread.offeredPromptSuggestion,
             pendant: pendantComposer,
             pendantNotice: activeDraftEdit == nil ? pendantNotice : nil,
@@ -629,7 +643,11 @@ struct RootView: View {
     /// The answer he replies to, over the thread's field alone; a pendant ask in that field is not the reply.
     private var replyBar: FieldBar.Kind? {
         guard door.topField == nil, !isFieldHeldByPendant, let target = thread.replyTarget else { return nil }
-        return .replying(to: "Life", quote: target.quote)
+        return target.question == nil ? .replying(to: "Life", quote: target.quote) : .answering(question: target.quote)
+    }
+
+    private var isAnsweringQuestion: Bool {
+        if case .answering = replyBar { true } else { false }
     }
 
     private var pendantComposer: PendantComposer? {
@@ -748,6 +766,30 @@ struct RootView: View {
         if !isFieldHeldByPendant { isAsking = true }
     }
 
+    private func answerInOwnWords(_ entry: ThreadEntry, _ question: Int) {
+        Motion.animate {
+            thread.replyTarget = .init(
+                entry: entry,
+                quote: thread.questionText(question, in: entry).map { AnswerPart.plainText(of: [.markdown($0)]) }
+                    ?? "Life’s question",
+                question: question)
+        }
+        if !isFieldHeldByPendant { isAsking = true }
+    }
+
+    /// He leaves the thread: the answers he gave Life's questions go, as one reply to each.
+    private func sendQuestionPicks() {
+        let deliveries = thread.sendQuestionPicks(screen: cards.threadScreen(onTop: door.askPages))
+        guard !deliveries.isEmpty else { return }
+        // Leaving the app does not stop them.
+        let awake = Awake()
+        awake.id = UIApplication.shared.beginBackgroundTask(withName: "question answers") { awake.end() }
+        Task {
+            for delivery in deliveries { await delivery.value }
+            awake.end()
+        }
+    }
+
     private func dismissKeyboard() {
         isAsking = false
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
@@ -776,6 +818,11 @@ struct RootView: View {
         replaceAll: Bool = false
     ) {
         dismissKeyboard()
+        if let request = cards.ask(ref)?.requestForOwner, request.isBrokenSetup {
+            if replaceAll { toThread(animated: false) }
+            door.openFix(of: request)
+            return
+        }
         let destination: OutsideThread
         switch LifeRefPage.forLink(ref, kind: kind, hasHeldAsk: cards.ask(ref) != nil) {
         case .artifact:
@@ -920,6 +967,15 @@ struct RootView: View {
         let screen = Onboarding.screen(
             cards.threadScreen(onTop: door.askPages), asking: onboarding.next,
             isOpeningShown: life.isPaired && isInterviewShown && door.lifePath.isEmpty && door.modals.isEmpty)
+        // Words alone answer the question on the bar; with files, or once it closed, they are a reply like any.
+        if about == nil, files.isEmpty, let target = thread.replyTarget, let question = target.question,
+            thread.answerQuestion(question, in: target.entry, with: words, screen: screen)
+        {
+            thread.replyTarget = nil
+            text = ""
+            isAsking = false
+            return
+        }
         let sent =
             if let about {
                 thread.tell(about: about.ref, titled: about.title, matter: about.matter, words, files: files)
@@ -960,6 +1016,7 @@ struct RootView: View {
     /// Never in a `GlassEffectContainer`: the system finds no zoom source in one, and the page grows from the screen's middle.
     private var buttons: some View {
         HStack(spacing: Metrics.Spacing.m) {
+            SetupLineView()
             Spacer(minLength: 0)
             if !hasOnlyPhone {
                 PendantButton(scope: Self.lifeScope)
@@ -999,6 +1056,12 @@ struct RootView: View {
             if card == nil {
                 let draft = DraftLandingPresentation.Subject.draft(pushId: pushId, name: name)
                 door.replace(with: .draftLanding(.init(subject: draft, life: origin, client: client)))
+            } else if let request = OwnerRequestNotification.decodeRequestForOwner(
+                card, pushId: pushId, life: origin, client: client, pairedWith: life.pairedLife?.target),
+                request.isBrokenSetup
+            {
+                toThread()
+                door.openFix(of: request)
             } else {
                 door.replace(with: .ask(.notification(pushId: pushId, kept: card, origin: origin, client: client)))
             }

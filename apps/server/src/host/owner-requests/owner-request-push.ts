@@ -44,7 +44,7 @@ import {
 } from "../messaging/chat-marks";
 
 // A push for each agent's card the gate delivers, once, the only push of cards (the v4 plan, bundle E; Life's own checks
-// wait in the list and push nothing, his yes of 25 Nov 2026, question 18): its kind (`requestForOwner.new`), its level
+// wait in the list and push nothing, his yes of 25 Nov 2026, question 18, except a broken setup, pushed by `look-for-broken-setup.ts` and removed here once fixed): its kind (`requestForOwner.new`), its level
 // (`pushLevelOf`) and its `pushId` (an HMAC of its ref under a key that never leaves the Mac). Never a word, a title, a
 // question, a name, a count or a ref: it goes through Apple (SECURITY.md). The
 // phone reads the card from `read_pending_owner_requests` and writes the notification's text. A card that left his inbox (answered

@@ -689,10 +689,7 @@ const deletionOf = (refs: string[]) => ({
 });
 
 /** The open requests' first read, with `act` landing just before it ends: what he does while a page is being read. */
-const whileOpenRequestsAreRead = async (
-  cards: never[],
-  act: () => unknown
-) => {
+const whileOpenRequestsAreRead = async (cards: never[], act: () => unknown) => {
   let isFirst = true;
   return spyOn(
     await import("../inbox/inbox"),
@@ -847,7 +844,11 @@ const askedCard = async (agent: string, text?: string) => {
       deadline: new Date(Date.now() + 2 * DAY).toISOString(),
       ...(isDraft ? { draft } : {}),
       options: [
-        { id: "send", label: "Send it", ...(isDraft ? { outgoing: true } : {}) },
+        {
+          id: "send",
+          label: "Send it",
+          ...(isDraft ? { outgoing: true } : {}),
+        },
         { id: "skip", label: "Skip" },
       ],
       question: "Send this?",

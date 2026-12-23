@@ -36,6 +36,7 @@ import { askDeepLinkOf } from "../../memory/refs/refs";
 import { readEventZone, zoneNow } from "../../memory/time/zone-store";
 import { readMessageById } from "../../memory/units/message-by-id";
 import { readFiles, showFiles } from "../../memory/units/read-files";
+import { readBroken } from "../health/broken-setup";
 import { readSignIns } from "../health/networks-to-sign-in";
 import { monthBudgetOf } from "../health/spending";
 import { withRequestChatFiles } from "./owner-request-chat-files";
@@ -83,7 +84,11 @@ function readHeld(): HeldRead | null {
   };
 }
 
-const hostChecksNow = () => ({ budget: monthBudgetOf(), readSignIns });
+const hostChecksNow = () => ({
+  budget: monthBudgetOf(),
+  readBroken,
+  readSignIns,
+});
 
 /**
  * Every open check now (`readRequestsForOwner`), of every kind, excluding agent payment cards whose cited evidence

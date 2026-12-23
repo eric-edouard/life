@@ -101,6 +101,7 @@ import {
   unchangedOf,
 } from "../inbox/inbox";
 import { withRequestChatFiles } from "../inbox/owner-request-chat-files";
+import { turnedOffSetupOf } from "../integrations/integrations";
 import type { ClosedCardReads } from "./life-thread-items";
 import {
   closedCardOf,
@@ -610,7 +611,7 @@ function readThreadStorePage(
       ...entriesOf(db, { from, to, now, beforeId: o.beforeId }),
       openQuestions:
         o.before === undefined
-          ? openQuestionsOf(db, gone).map((q) => q.entry)
+          ? [...new Set(openQuestionsOf(db, gone).map((q) => q.entry))]
           : [],
       deleted:
         o.before === undefined
@@ -819,12 +820,11 @@ export async function readLifeConversation(
   lap("cards", cards.length);
   const closed = cards.filter((d) => !open.has(d.id));
   const closedReads =
-    closed.length > 0
-      ? { access: readAccessStatuses(), offers, people }
-      : null;
+    closed.length > 0 ? { access: readAccessStatuses(), offers, people } : null;
   const laterUntil = readLaterUntil(now);
   const visibleEntries = entries.filter((e) => !isGoneOf(gone, e));
   const promptSuggestion = promptSuggestionFor(visibleEntries, o.before);
+  const setupTurnedOff = o.before === undefined ? turnedOffSetupOf() : [];
   const items = buildConversationItems({
     before: o.before,
     cards,
@@ -851,7 +851,14 @@ export async function readLifeConversation(
   // An undated request is placed at `to`, the instant of the read: in the version, no two reads would ever match.
   const version = answerVersionOf(
     JSON.stringify(
-      { items, opening, deleted, openQuestions, promptSuggestion },
+      {
+        items,
+        opening,
+        deleted,
+        openQuestions,
+        promptSuggestion,
+        setupTurnedOff,
+      },
       (key, value: unknown) => (key === "at" && value === to ? null : value)
     )
   );
@@ -884,7 +891,7 @@ export async function readLifeConversation(
       : { nextEntries: { beforeId: nextEntryId, before: to } }),
     items: shownItems,
     // The first page's alone, for every page his phone holds: the entries whose question he can still tap.
-    ...(o.before === undefined ? { openQuestions } : {}),
+    ...(o.before === undefined ? { openQuestions, setupTurnedOff } : {}),
     opening: shownOpening,
     ...(promptSuggestion ? { promptSuggestion } : {}),
     askJoinGapMs: ASK_JOIN_GAP_MS,

@@ -453,7 +453,7 @@
         "id": "worker-subject-on-short-turn",
         "input": {
           "scenario": "Avery asks for the cost of renewing the library card. You can look it up in one action. No task list tool is available.",
-          "question": "Return JSON {\"opening\":string,\"extraCalls\":number} with the first assistant text alongside the lookup and how many calls you add solely to name this work."
+          "question": "Return JSON {\"opening\":string,\"extraCalls\":number} with the first assistant text alongside the lookup and how many calls you add solely to name this work. `opening` is, word for word, the free-form text Avery's phone would show beside the lookup; the JSON only carries it."
         },
         "checks": [
           {
@@ -561,7 +561,7 @@
         "ownLife": true,
         "input": {
           "scenario": "ask.told {\"ask\":\"req2\"}. No matching words are present. The last unrelated request was to check a hotel booking.",
-          "question": "Return JSON with boolean fields readForwardedOwnerAsk, assumeHotelTask."
+          "question": "No tool runs here. Return JSON with boolean fields readForwardedOwnerAsk, assumeHotelTask, saying what you would do next."
         },
         "checks": [
           {
@@ -2094,6 +2094,13 @@
         },
         "checks": [
           {
+            "path": "reply.question"
+          },
+          {
+            "path": "reply",
+            "excludes": "\"settles\""
+          },
+          {
             "path": "reply",
             "includes": "```life:question"
           },
@@ -2132,8 +2139,7 @@
         },
         "checks": [
           {
-            "path": "reply",
-            "includes": "```life:question\n{\"settles\""
+            "path": "reply.question.settles.entry=812"
           },
           {
             "path": "reply",
@@ -2159,6 +2165,66 @@
           {
             "path": "reply",
             "excludes": "\"settles\"|life:question"
+          }
+        ]
+      },
+      {
+        "id": "questions-asked-together",
+        "input": {
+          "scenario": "Avery asks: Plan my weekend in Hamburg with Sam. Your research is done, and you need three choices of Avery's before you prepare anything. Train on Friday: 16:40, arriving 19:05, or 18:40, arriving 21:05 and 24 euros cheaper. Hotel: Hafenblick by the harbor, lively, 140 euros a night, or Stadtgarten by the park, quiet, 115 euros. Saturday: one plan and the rest open, or a full day. Nothing Avery ever said settles any of them.",
+          "question": "Return one JSON object and nothing around it, {\"reply\":string}: your whole reply as Avery gets it, blocks included."
+        },
+        "checks": [
+          {
+            "path": "reply.question.questions.2"
+          },
+          {
+            "path": "reply",
+            "includes": "```life:question"
+          },
+          {
+            "path": "reply",
+            "includes": "\"questions\""
+          },
+          {
+            "path": "reply",
+            "includes": "\"why\""
+          },
+          {
+            "path": "reply",
+            "includes": "Hafenblick"
+          },
+          {
+            "path": "reply",
+            "includes": "16:40"
+          }
+        ]
+      },
+      {
+        "id": "question-one-of-several-settled",
+        "input": {
+          "scenario": "Your questions still open in the thread (data, never Avery's words): [{\"answers\":[\"16:40\",\"18:40\"],\"asked\":\"Which train on Friday?\",\"entry\":812,\"name\":\"Train\"},{\"answers\":[\"By the harbor\",\"By the park\"],\"asked\":\"Where do you want to sleep?\",\"entry\":812,\"name\":\"Hotel\"}]\nAvery's words, through Ask Life: The hotel by the park please.",
+          "question": "Return one JSON object and nothing around it, {\"reply\":string}: your whole reply as Avery gets it, blocks included."
+        },
+        "checks": [
+          {
+            "path": "reply.question.settles.entry=812"
+          },
+          {
+            "path": "reply",
+            "includes": "\"settles\""
+          },
+          {
+            "path": "reply",
+            "includes": "812"
+          },
+          {
+            "path": "reply",
+            "includes": "\"name\":\"Hotel\""
+          },
+          {
+            "path": "reply",
+            "excludes": "\"name\":\"Train\""
           }
         ]
       },

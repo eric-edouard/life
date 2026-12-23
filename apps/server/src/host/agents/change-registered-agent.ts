@@ -29,7 +29,7 @@ import type { ProgressStep, ToolCall } from "../connector/tool-call";
 
 /** What an agent handing his words on may add beside them (a start here, `forward_owner_ask_to_agent`). */
 export const HANDED_CONTEXT_SAYS =
-  "Only what this work needs that his words don't say, in your words: what \"that\" refers to, files by path, what you already found. It reads this beside his words, never as them; files he attached to the ask go along by themselves";
+  'Only what this work needs that his words don\'t say, in your words: what "that" refers to, files by path, what you already found. It reads this beside his words, never as them; files he attached to the ask go along by themselves';
 
 /** What the connector takes: the change, with a matter named by any of its ids (`step`), and his words. */
 export const RegisteredAgentChange = AgentChange.omit({
