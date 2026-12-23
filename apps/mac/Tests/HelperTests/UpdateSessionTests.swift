@@ -83,7 +83,6 @@ import Testing
         let root = try isolated()
         defer { try? FileManager.default.removeItem(at: root) }
         let tx = Transaction(old: "1.0.0", target: "1.1.0", shape: String(repeating: "0", count: 64))
-        #expect(!tx.rehearsed)
         #expect(!tx.eligible(size: 123456))
         #expect(throws: (any Error).self) { try Files.team(root, app: true) }
         let session = UpdateSession(root: root)

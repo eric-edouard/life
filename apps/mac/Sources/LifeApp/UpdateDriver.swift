@@ -10,7 +10,7 @@ extension MacUpdates: SPUUserDriver {
         guard session.canPublish else { return }
         do { try Files.prepare(session.root) } catch { return }
         session.clearParked()
-        if let tx = Transaction.active, tx.rehearsed {
+        if let tx = Transaction.active {
             if !tx.phase.terminal, let workers = supervisor?.updateWorkers {
                 let health = Health(
                     attempt: tx.id, version: session.status.current, gateway: workers.gateway,
@@ -139,7 +139,7 @@ extension MacUpdates: SPUUserDriver {
     ) {
         let target = item.displayVersionString
         let current = session.status.current
-        let prior = Transaction.active.flatMap { $0.rehearsed && $0.target == target ? $0.phase : nil }
+        let prior = Transaction.active.flatMap { $0.target == target ? $0.phase : nil }
         let suppressed = Transaction.isSuppressed(
             prior: prior, refused: RefusedRelease.target(for: current, root: session.root) == target,
             userInitiated: state.userInitiated)
