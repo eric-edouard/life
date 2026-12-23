@@ -598,11 +598,12 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   removed; its stored details hold only the push id, a digest of the words shown, whether its Send applies and the pairing, never the chat, its
   handles or its messages, and the phone reads those again from the Mac when he taps or sends. Other cards'
   notifications keep the card, as before.
-- What his Home Screen widget shows, to his own phone only, over the same link: the first four cards waiting (title, who,
+- What his Home Screen widget shows, to his phone over the same link: the first four cards waiting (title, who,
   the first 200 characters of a draft), what his agents are on, and the next event of the calendar Life is given (title,
-  times, place; `read_next_calendar_event`, his own devices only, read from Google when asked). The phone keeps one copy in the app group's caches: out of
+  start, place; `read_next_calendar_event`, any app he paired, never a paired agent, read from Google when asked). The phone keeps two files in the app group's
+  caches, the latest copy (`home-glance.json`) and the one the widget last drew (`home-glance-drawn.json`): out of
   backups, readable only after the phone's first unlock, gone when it pairs with another Life. Anyone who sees the Home
-  Screen sees it. Off: remove the widget from the Home Screen, and unpair the phone to delete the copy.
+  Screen sees it. Off: remove the widget from the Home Screen, and unpair the phone to delete both.
 - To an assistant he connected, and to his agents: what they read through the connector or on the Mac; a wait's own
   coordinates (`near` in `wakesOn`) are in the reads `read_registered_agents` and `read_matter`. People's pictures, to any app he paired, never to a paired agent
   (`read_people_and_organization_pictures`; his word of 20 Nov 2026).

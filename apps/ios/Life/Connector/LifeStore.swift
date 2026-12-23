@@ -471,7 +471,10 @@ final class LifeStore {
             thread.setPromptSuggestion(read.promptSuggestion)
             publishHomeCards()
             let open = Set(read.cards.compactMap(\.openPushId))
-            await Self.removeNotifications(deliveredBefore: asked, sparingResults: sparingResults) {
+            // Nor does any read while he is out of the app: an answer from a notification or the widget reads the cards
+            // too, and he hasn't seen its result.
+            let isSparing = sparingResults || UIApplication.shared.applicationState == .background
+            await Self.removeNotifications(deliveredBefore: asked, sparingResults: isSparing) {
                 !open.contains($0)
             }
         }

@@ -83,7 +83,7 @@ struct HomeGlanceTests {
         "an event on the web, or nowhere, never leads",
         arguments: [
             nil, "", "https://meet.example.com/abc", "Join: https://meet.example.com/abc", "meet.example.com/abc",
-            "zoom.example",
+            "zoom.example", "Microsoft Teams Meeting", "Zoom", "google meet", " Zoom Meeting ",
         ])
     func onlyAPlaceLeads(location: String?) {
         let glance = copy(cards: [], event: event(in: 30, at: location))
@@ -94,7 +94,7 @@ struct HomeGlanceTests {
 
     @Test(
         "a place is one line, and the way to it opens in Maps",
-        arguments: ["12 Example Street\nSampleville", "St.Example"])
+        arguments: ["12 Example Street\nSampleville", "St.Example", "Zoom Café", "Room 4, Microsoft Teams Meeting"])
     func placeOnOneLine(location: String) throws {
         let event = event(in: 30, at: location)
         let place = try #require(event.place)

@@ -85,7 +85,7 @@ export const APPOINTMENT_TOOLS = [
     isHisOnly: true,
     name: "read_next_calendar_event",
     run: async () => ({ event: await readNextCalendarEvent() }),
-    says: "The next event of the owner's calendar, for his phone's Home Screen widget, JSON: `event`, null when none starts in the next 24 hours or no calendar is connected: `title`, `startsAt` and `endsAt` (instants), `location` (what the event says: a place or a link; null: none). One already under way, all-day events and those he declined are left out. A whole day: `read_day`.",
+    says: "The next event of the owner's calendar, for his phone's Home Screen widget, JSON: `event`, null when none starts in the next 24 hours or no calendar is connected: `title`, `startsAt` (an instant), `location` (what the event says: a place or a link; null: none). One already under way, all-day events and those he declined are left out. A whole day: `read_day`.",
     surfaces: ["connector"],
   }),
 ];

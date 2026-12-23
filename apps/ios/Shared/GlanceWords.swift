@@ -18,6 +18,7 @@ nonisolated public enum GlanceCopy {
     public static let deleted = "Deleted"
     public static let done = "Done"
     public static let draft = "Draft"
+    public static let draftReady = "Draft ready"
     public static let edit = "Edit"
     public static let edited = "Edited"
     public static let endToEndEncryptedNyourDataStaysOnYourComputer =
@@ -33,6 +34,7 @@ nonisolated public enum GlanceCopy {
     public static let inbox = "Inbox"
     public static let messaging = "Messaging"
     public static let no = "No"
+    public static let nothingWaitingOnYou = "Nothing’s waiting on you."
     public static let notNow = "Not now"
     public static let notSent = "Not sent"
     public static let off = "Off"

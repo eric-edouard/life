@@ -6,7 +6,6 @@ public struct NextCalendarEvent: Decodable, Sendable, Equatable, ParsedRead {
     public struct Event: Decodable, Sendable, Equatable {
         public let title: String
         public let startsAt: Date
-        public let endsAt: Date
         /// What the event says: a place, or a link.
         public let location: String?
     }

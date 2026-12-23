@@ -30,7 +30,6 @@
 	<key>UIAppFonts</key>
 	<array>
 		<string>DMSans.ttf</string>
-		<string>DMSans-Italic.ttf</string>
 	</array>
 </dict>
 </plist>

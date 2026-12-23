@@ -7,7 +7,6 @@ import { readCalendarEvents } from "../../sources/calendar/google-calendar-event
 
 /** An event as the widget shows it: its times are instants, `location` what the event says, a link included. */
 interface NextCalendarEvent {
-  endsAt: string;
   location: string | null;
   startsAt: string;
   title: string;
@@ -32,21 +31,14 @@ export async function readNextCalendarEvent(): Promise<NextCalendarEvent | null>
   let next: (NextCalendarEvent & { start: number }) | undefined;
   for (const event of events) {
     const { dateTime: startsAt } = event.start ?? {};
-    const { dateTime: endsAt } = event.end ?? {};
     const title = event.summary?.trim() ?? "";
-    if (
-      startsAt === undefined ||
-      endsAt === undefined ||
-      title === "" ||
-      isDeclined(event)
-    ) {
+    if (startsAt === undefined || title === "" || isDeclined(event)) {
       continue;
     }
     const start = Date.parse(startsAt);
     const location = event.location?.trim() ?? "";
     if (start > now && (next === undefined || start < next.start)) {
       next = {
-        endsAt: iso(Date.parse(endsAt)),
         location: location === "" ? null : location,
         start,
         startsAt: iso(start),

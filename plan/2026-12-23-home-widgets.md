@@ -70,7 +70,7 @@ sleeping computer from a phone with no network, so it never names a cause.
 
 | Drawn | Truth | Built |
 |---|---|---|
-| Next event | The server reads his Google calendar (`readCalendarEvents`), but no app read gives it | New read-only connector tool `read_next_calendar_event`, his token only: `title`, `startsAt`, `endsAt`, `location`, or none |
+| Next event | The server reads his Google calendar (`readCalendarEvents`), but no app read gives it | New read-only connector tool `read_next_calendar_event`, any app he paired, never a paired agent: `title`, `startsAt`, `location`, or none |
 | "Leave for", "By 14:20" | Life has no leave-by or travel time | Counts down to the **start**: the event's title, "At 14:20", its place |
 | "by bike" | Unknown | Left out |
 | "14 min" | A widget can't redraw each minute reliably (Apple: entries about 5 min apart) | The system's live text, minutes only, `textVariant(.sizeDependent)`. It rounds down, so it counts to 59 s past the start. Number and unit share one size, chosen per family so "14 min" fits and "14 minutes" doesn't |
@@ -147,10 +147,10 @@ The widget never sends, and no button of it answers a card but Later.
 
 **App**
 
-- `Life/Connector/HomeGlancePublisher.swift`: writes the snapshot, reloads on a change.
+- `LifeWire/…/Models/HomeGlanceStore.swift`: the two files, each read when needed, and whether a change is worth a reload.
+- `Life/Connector/HomeGlancePublisher.swift`: writes the snapshot, reloads on news. Work under way is never news.
 - `LifeStore.swift` (publish after a read, a queued answer, a discard; clear in `startOver`), `LifeApp.swift` (the two
-  pushes), `Shared/WidgetIntents.swift` (Later, the next event), `Shared/AppGroup.swift` (two files: the copy, and the
-  copy the widget last drew, so a reload is spent only on news).
+  pushes), `Shared/WidgetIntents.swift` (Later, the next event), `Shared/AppGroup.swift` (the group's caches).
 
 **Widget**
 
@@ -168,6 +168,8 @@ what the phone keeps), `docs/voice/architecture.md`.
 - `HomeGlanceTests`: Life's order kept, a queued or discarded card gone, "+N" the rest of the list; the event leading
   only with a physical place, exactly from an hour before to its start; every row of the age table at its boundary;
   parts ageing apart; another pairing's snapshot refused; Later absent when stale, without a return time, or about who.
+- `HomeGlanceStoreTests`: work alone never reloads; a copy past its last look does; a copy unreadable at the start keeps its
+  event; a widget that draws nothing keeps nothing.
 - `scripts/gates/home-glance.test.ts`, on the app's source, which has no unit tests: the background reads are sparing,
   run beside the sync and not while the app is active; no link of the widget's listens or leaves Life.
 - Server: the next event picked, a meeting under way, all-day and declined skipped, no calendar gives none, his token

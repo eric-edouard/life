@@ -117,6 +117,7 @@ extension LifeStore {
                 do { try await Task.sleep(for: .seconds(1)) } catch { /* cancelled */  }
             }
             cards.keepAnswered(shown, by: request, at: now(), pairing: pairing)
+            publishHomeCards()
         }
         await refreshItems()
         return outcome
@@ -344,6 +345,8 @@ extension LifeStore {
                 if why == nil { self.cards.forgetDraftEdit(ref) }
                 return why
             }
+            // Refused, it waits on him again.
+            self.publishHomeCards()
             awake.end()
         }
     }
@@ -351,7 +354,10 @@ extension LifeStore {
     /// Ends the Undo of a draft he discarded: he asks for another, so this one is gone for good.
     func endDiscardUndo(of ref: String) {
         toasts.withdraw(.notice("discard-\(ref)"))
-        Task { await DraftTaps.shared.endUndo(of: ref) }
+        Task {
+            await DraftTaps.shared.endUndo(of: ref)
+            publishHomeCards()
+        }
     }
 
     /// Undo's few seconds, over at once when he leaves the app.
@@ -481,6 +487,7 @@ extension LifeStore {
             return outcome
         }
         updateBadge()
+        publishHomeCards()
         await refreshItems()
         for page in pages { await messaging.rereadDrafts(in: page) }
     }

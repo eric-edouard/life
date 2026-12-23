@@ -31,14 +31,14 @@ nonisolated struct HomeProvider: TimelineProvider {
     func placeholder(in _: Context) -> HomeEntry { HomeEntry(date: .now, glance: nil) }
 
     func getSnapshot(in _: Context, completion: @escaping (HomeEntry) -> Void) {
-        let glance = HomeGlance.load()
+        let glance = HomeGlance.store.load()
         completion(HomeEntry(date: .now, glance: glance, pictures: Self.pictures(of: glance)))
     }
 
     func getTimeline(in _: Context, completion: @escaping (Timeline<HomeEntry>) -> Void) {
         let now = Date.now
-        let glance = HomeGlance.load()
-        glance?.saveDrawn()
+        let glance = HomeGlance.store.load()
+        HomeGlance.store.saveDrawn(glance)
         let pictures = Self.pictures(of: glance)
         let dates = [now] + (glance?.changes(after: now) ?? [])
         completion(
@@ -270,7 +270,7 @@ private struct HomeCalm: View {
         let shown = entry.shown
         if shown.lead == .catchUp { return "Open Life to catch up." }
         if let asOf = shown.asOf { return "Nothing was waiting at \(asOf.moment)." }
-        return words ?? "Nothing’s waiting on you."
+        return words ?? GlanceCopy.nothingWaitingOnYou
     }
 }
 
@@ -553,7 +553,8 @@ private enum HomeWords {
 
     /// The day a card is due, else that its draft is there.
     static func trailing(_ card: HomeGlance.Card, now: Date) -> String? {
-        card.deadline.map { capitalised(DeadlineWords.day($0, now: now)) } ?? (card.hasDraft ? "Draft ready" : nil)
+        card.deadline.map { capitalised(DeadlineWords.day($0, now: now)) }
+            ?? (card.hasDraft ? GlanceCopy.draftReady : nil)
     }
 
     static func capitalised(_ words: String) -> String { words.prefix(1).uppercased() + words.dropFirst() }

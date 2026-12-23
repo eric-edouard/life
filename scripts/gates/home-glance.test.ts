@@ -45,6 +45,41 @@ test("home-glance-sparing: every read of the cards behind a push spares the resu
   expect(readsOf("await life.refreshItems()")).toEqual([""]);
 });
 
+test("no read while he is out of the app takes down a result he hasn't seen, whoever asked for it", () => {
+  // His Later from the widget and his answer from a notification end in a plain read of the cards, as does the queue.
+  const actions = sourceOf("Life/Connector/LifeStore+Actions.swift");
+  expect(readsOf(bodyOf(actions, "answer("))).toEqual([""]);
+  expect(readsOf(bodyOf(actions, "flushQueued"))).toEqual([""]);
+  // So the one place that takes notifications down on a read decides it.
+  expect(
+    bodyOf(
+      sourceOf("Life/Connector/LifeStore.swift"),
+      "refreshItemsChecked(sparingResults"
+    )
+  ).toMatch(
+    /let isSparing = sparingResults \|\| UIApplication\.shared\.applicationState == \.background\n\s*await Self\.removeNotifications\(deliveredBefore: asked, sparingResults: isSparing\)/u
+  );
+});
+
+test("the widget hears of an accepted answer and a refused discard before any read", () => {
+  const actions = sourceOf("Life/Connector/LifeStore+Actions.swift");
+  expect(bodyOf(actions, "answer(")).toMatch(
+    /cards\.keepAnswered\([^\n]*\n\s*publishHomeCards\(\)/u
+  );
+  expect(bodyOf(actions, "discardDraft")).toMatch(
+    /return why\n\s*\}\n\s*self\.publishHomeCards\(\)/u
+  );
+  expect(bodyOf(actions, "endDiscardUndo")).toMatch(
+    /endUndo\(of: ref\)\n\s*publishHomeCards\(\)/u
+  );
+});
+
+test("the widget records what it drew, nothing included", () => {
+  expect(sourceOf("Widgets/HomeWidget.swift")).toContain(
+    "HomeGlance.store.saveDrawn(glance)"
+  );
+});
+
 test("the check-in reads the glance beside the sync, and no read behind a push runs while he is in the app", () => {
   const pushed = bodyOf(
     sourceOf("Life/Root/LifeApp.swift"),

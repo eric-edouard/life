@@ -79,9 +79,16 @@ public struct HomeGlance: Codable, Sendable, Equatable {
             self.place = place.flatMap { Self.isLink($0) ? nil : $0 }
         }
 
-        /// A meeting's address on the web, with or without its scheme ("https://…", "meet.example.com/abc").
+        /// What calendars write for a meeting online, in place of its address.
+        private static let onlineLabels: Set = [
+            "google meet", "microsoft teams", "microsoft teams meeting", "zoom", "zoom meeting",
+        ]
+
+        /// A meeting on the web: its address, with or without its scheme ("https://…", "meet.example.com/abc"), or a
+        /// calendar's own label for one.
         static func isLink(_ location: String) -> Bool {
-            location.contains("://") || location.wholeMatch(of: #/\S+\.[a-z]{2,}(/\S*)?/#) != nil
+            onlineLabels.contains(location.lowercased()) || location.contains("://")
+                || location.wholeMatch(of: #/\S+\.[a-z]{2,}(/\S*)?/#) != nil
         }
 
         /// Apple Calendar on its day: Calendar opens no event by another app's id.
@@ -156,6 +163,16 @@ public struct HomeGlance: Codable, Sendable, Equatable {
         }
         return isLater(cards?.readAt, kept.cards?.readAt) || isLater(nextEvent?.readAt, kept.nextEvent?.readAt)
             || isLater(work?.readAt, kept.work?.readAt)
+    }
+
+    /// Whether the widget, last drawn from `drawn`, is worth one of its few reloads: this shows something else now, or
+    /// that copy is about to age, or has, and this one isn't. Work under way changes by the minute and is no reason: it
+    /// comes along with the rest, or on the widget's own next look.
+    func isNews(over drawn: Self?, at now: Date) -> Bool {
+        guard let drawn else { return true }
+        var (new, old) = (shown(at: now), drawn.shown(at: now))
+        (new.work, old.work) = ([], [])
+        return new != old || (drawn.looksAgain(after: now) == nil && looksAgain(after: now) != nil)
     }
 
     // MARK: What shows

@@ -71,7 +71,6 @@ test("the next event is the first to start, compared as instants whatever offset
     }),
   ];
   expect(await readNextCalendarEvent()).toEqual({
-    endsAt: "2031-03-10T14:30:00.000Z",
     location: "12 Example Street",
     startsAt: "2031-03-10T13:30:00.000Z",
     title: "Piano lesson",
@@ -119,7 +118,7 @@ test("no calendar connected: no event, and Google is not asked", async () => {
   expect(listing).not.toHaveBeenCalled();
 });
 
-test("read_next_calendar_event answers his own token alone, and a failed read is an error, never no event", async () => {
+test("read_next_calendar_event refuses a paired agent, and a failed read is an error, never no event", async () => {
   listed = [
     event("2031-03-10T14:20:00Z", "2031-03-10T16:00:00Z", {
       location: "12 Example Street",
