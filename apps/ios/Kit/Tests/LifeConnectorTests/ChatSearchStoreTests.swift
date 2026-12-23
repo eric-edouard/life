@@ -46,7 +46,7 @@ import Testing
     // A name match opens the merged page by person, else its chat.
     let named = ChatSearch.Chat(
         ref: try #require(ChatRef("chat:whatsapp|33600000001@s.whatsapp.net")), name: "Ben", source: "whatsapp",
-        picture: nil)
+        partyKind: .person, picture: nil)
     #expect(search.opening(named) == .person("person:ben"))
     await store.list.show(by: .chat)
     #expect(search.opening(named) == .chat(named.ref))

@@ -6,7 +6,7 @@
 
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
-import { isComputer, isSettled, ownerEdits, people } from "@voice/db/schema";
+import { isOwnRecorder, isSettled, ownerEdits, people } from "@voice/db/schema";
 
 import { latestSummary, latestValid, rendererFor } from "../intelligence/index";
 import { placeName } from "../phone/index";
@@ -15,7 +15,7 @@ import type { ChangeKind } from "../store/index";
 import {
   assignmentsByJob,
   changePage,
-  computerJobs,
+  ownRecorderJobs,
   conversationsByIds,
   feedOwner,
   feedTurns,
@@ -263,12 +263,12 @@ function edgesOf(
   };
 }
 
-// The live conversation each turn starts in ([start, end), of its own computer or of none: `holdsTurn`), from one read
+// The live conversation each turn starts in ([start, end), of its own recorder or of none: `holdsTurn`), from one read
 // of those around them.
 function holdersOf(db: Db, turns: { jobId: string; startAt: Date }[]) {
   const instants = turns.map((t) => t.startAt.getTime());
   const rows = holdersAroundInstants(db, maxOf(instants), minOf(instants));
-  const computers = computerJobs(
+  const recorders = ownRecorderJobs(
     db,
     turns.map((t) => t.jobId)
   );
@@ -277,8 +277,8 @@ function holdersOf(db: Db, turns: { jobId: string; startAt: Date }[]) {
       (r) =>
         r.start <= t.startAt &&
         t.startAt < r.end &&
-        (isComputer(r.sourceId) ? r.sourceId : undefined) ===
-          computers.get(t.jobId)
+        (isOwnRecorder(r.sourceId) ? r.sourceId : undefined) ===
+          recorders.get(t.jobId)
     )?.id ?? null;
 }
 

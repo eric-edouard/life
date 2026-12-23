@@ -151,7 +151,7 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
   holding only the unsent bubbles; none when the next may have gone.
 - His notification's Send (phone or Watch) is the same `answer_request_for_owner`; a card that asks who its recipient is has none.
 - Nothing is sent when anyone wrote in the chat since the card was asked or his last failed attempt; his own message
-  there withdraws the card (life#731). Only his typed reaction or edit skips it (`isChatCheckedOf`); a reaction or edit, typed or an agent's, withdraws no
+  there withdraws the card (life#731). Only his typed reaction or any edit skips it (`isChatCheckedOf`); a reaction or edit, typed or an agent's, withdraws no
   other card and holds no chat (`isNewMessageDraft`).
 - His typed card (glossary): what he types in a chat page is his own card, asked and answered only from his phone (the
   `phone` claim) by the connector's `typed` part, delivered silent in the same append as its ask (never pushed, never
@@ -160,8 +160,8 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
   (`ownIdsOf`); one send per chat at a time (`oneAtATimePer`, the `send-started` line), until 5.5 minutes after the network took its
   last message (`TURN_AFTER_HANDED_MS`): a large file then waits for its own outcome while the next send goes. `bun life memory answer-request-for-owner`
   refuses a chat Send and any typed card.
-- An edit of his own sent message (`replacesMessage`, typed cards only, within `takes(chat).edit`) and a forward of a
-  message into another chat of his (`forwards`, its text and files copied and stamped at ask) are typed cards' drafts.
+- An edit of his own sent text (`replacesMessage`, within `takes(chat).edit`) requires his paired phone's approval every time. Agents may propose one, never send it directly. The original is shown and checked again at send. Only edits of that message compete.
+- A forward (`forwards`, its text and files copied and stamped at ask) remains a typed card's draft.
 - One draft per card: a batch card is not built (`docs/glossary.md`, "batch send"); a draft may be several bubbles into
   its one chat.
 - Agents keep one open draft per chat between them (`memory/owner-requests/draft-contest.ts`, `docs/tasks.md`). No agent withdraws another's

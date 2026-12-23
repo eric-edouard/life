@@ -20,6 +20,10 @@ on a push to main that touches the app or what it reads (its `paths`).
 Pictures of the screens, for a person to look at: `gh workflow run android-pictures.yml --ref <branch>` (GitHub's emulator, never the Mac), artifact `android-pictures`.
 Add one with a `picture(name, screen, shows) { the taps to it }` test in a class of `Pictures` (`app/src/androidTest`, as `ShellPictures`); what Life answers is `MadeUpLife(mapOf(tool to json))`, else its shared fixture.
 
+The release build is minified (`app/proguard-rules.pro`): a class reached by name, reflection or native code needs a keep rule there,
+and only `release/try.sh`, on the run's emulator, shows a missing one. Its version is Life's (`LIFE_VERSION`), and only GitHub signs it
+(`docs/releasing.md`, "The Android app").
+
 ## Where things go
 
 One package per feature under `com.ericedouard.life`, so a feature is added as files, not as edits to shared ones:
@@ -86,6 +90,25 @@ more case of `App.openRef`.
   `ConnectorTest` runs the sign-in and calls against a made-up Life on the loopback.
 - `answers/` ports the iPhone's `LifeActions`, `ActionRuns`, `AnswerRoute`, `AnswerTaps`, `QueuedAnswers` and the rules of
   `RequestForOwner` and `Need`; its tests are the iPhone's cases, on the same fixtures. Change both or say why not.
+- `thread/` ports the iPhone's `LifeThreadState` (`ThreadModel` is `LifeThread`): Life's record beside this phone's own asks, with
+  the iPhone's cases as its tests, run over the real client against a scripted Life (`ThreadKit`). Never test it on an error
+  the client cannot make.
+- An ask is on disk before it leaves (`PhoneSide`) and keeps one key through every repeat and restart; Life's word on it makes the
+  next try a new ask. From before its call leaves until Life's own result it may have gone (`ThreadEntry.mayHaveGone`), whatever a
+  later try meets: it keeps its key, and is stopped, never let go. One that never reached Life waits. All go through one door, in the
+  order he wrote them (`ThreadModel.sendWaiting`), each once the one before is Life's. Nothing is tried again while the app
+  is behind: the read of his coming back sends it. Life's record takes an ask over in the same row, matched by its key, never by
+  its words or its time.
+- What Life is at work on for another phone is seen only by reading again: every 10 seconds while `isFollowing`.
+- `ThreadScrollState` alone says how the thread scrolls (`docs/design/thread-scroll-acceptance.md`): its rows run oldest first, so
+  what grows below or is read above never moves what he reads. A streaming answer draws only its own row again, and the last row
+  is always the list's last item: what stands under it is drawn inside it. A row never changes for what comes in above it: the gap
+  and the day over the next row are drawn under it.
+- In a field each key keeps its own place, and what fills the field never moves one under his finger: a second tap never sends or stops.
+- `FieldWords` holds the words not sent of every Ask Life field, on disk as he leaves the app and as he sends. `PhoneNotes` tells Life the page he
+  opened and a permission that changed, with his next words only.
+- An answer that may have gone offers Check (`Answers.checked`): Life's read showing the card open with no answer held settles it,
+  and only that brings Send back.
 - An answer names the version of the card drawn. Its key is made at the tap and kept on disk until Life gives a result
   (`AnswerTaps`), so a retry, even after a restart, is the same tap, which Life answers once. A connection that broke
   repeats it; a silence once it left (`LifeError.TimedOut`) never does. A send that may have gone is never offered or sent
@@ -109,14 +132,16 @@ more case of `App.openRef`.
   porting it is a project of its own. Read `docs/voice/research/omi.md` first, as for any Omi work.
 - `Omi.kt` ports the ring commands and notifications of the iPhone's `Omi.swift`; both test suites read
   `fixtures/wire/omi-ring.json`, so a drift fails the Android run. The phone never reads inside a record; the server does.
-- The source id is `android-omi`, never the iPhone's `omi-pendant`. The server hears a source as one recorder in order: speech of two Omis
-  that overlaps, or comes older, may never be transcribed, though every page is stored (a source per Omi needs the server's part). Page indices are the flash life times 2^40 plus the
+- Each Omi is its own source, `android-omi-<its address>` (`Uploader.sourceOf`), whichever phone holds it: never the iPhone's
+  `omi-pendant`, never one per phone. The server hears a source as one recorder in order, and keeps each Omi's speech apart
+  (`isOwnRecorder`, `@voice/db`). A waiting file's name carries its source. What went to `android-omi`, once every Omi's, stays there (`PendantStore.sharedThrough`). Page indices are the flash life times 2^40 plus the
   ring number; a new ring id (custody firmware, 3.0.24) or a write number at or below the newest stored record starts
   a new life (`PendantStore.newLife`).
 - `RingDrain` copies window after window from the ring's oldest record, and frees (the ACK) only up to `DrainedRun.advanceTo`: one
   past the run of records the outbox fsync'd from the window's start, never across a hole, as ADVANCE_ID with the ring's id
   when INFO names one. The next window waits for the ACK. CLEAR is not representable. A ring without an id frees records on
-  delivery anyway (the owner accepted that risk); its windows stay as large, for each stop lengthens a copy during which it may drop audio. `FakeOmi` is the firmware's side in tests.
+  delivery anyway (the owner accepted that risk: if the phone dies in a copy, what came since the last flush, about a second, and what
+  Bluetooth still held is lost, never a whole window); its windows stay as large, for each stop lengthens a copy during which it may drop audio. `FakeOmi` is the firmware's side in tests.
 - INFO answered "storage not ready" is asked again, then said on screen: restarting the Omi is what fixes it (#4635).
 - `Outbox` (one per process, `Store.outbox`) knows every record it holds: one that comes again is not written twice, one that comes back with
   other bytes is a cleared ring, and `count` counts each page once. Its files hold one upload's worth and go once the
@@ -147,6 +172,11 @@ more case of `App.openRef`.
   Bluetooth controller. It holds the link when INFO says the ring is written meanwhile (`OmiRingInfo.recordsWhileHeld`), copying
   every 5 minutes; an older Omi drops its audio while a phone holds it, so it is let go of between copies. Never
   subscribe to live audio to keep a link: it wakes the phone 50 times a second. A wakelock lasts only while a copy moves.
+- `OmiCopies` is one Omi's copies around the ring: stored, settled and sent on before its battery and version are asked for. `pendantKeeper` joins the
+  link to the page and the alerts. Both are tested without Bluetooth (`OmiCopiesTest`).
+- `PendantStatus` holds facts, `PendantReading` turns them into one line and the problems (the iPhone's `CaptureCondition`), `PendantSheet` draws them. A new problem is
+  one case of `PendantProblem`, with what it means, what to do and its fix. Neither the page nor an alert says what only the pendant knows: that it records, or keeps what it recorded. While the page is in front, a held link is copied every 10 seconds (30 in battery saver);
+  an Omi that is let go of is never connected to more often, unless he taps Sync now (`NextCopy`).
 - `SyncService.start` is the one way in, from the app in front, `BootReceiver` (a reboot, an update) and `PendantPresence` (Android sees the paired Omi in range,
   even after it ended the app; its scan takes an address for a public one, an Omi's is random: not proved to see it). `UploadWorker` sends the outbox, whether or not the service lives.
 - `PendantAlerts` decides what he is told about his Omi (the iPhone's `IncidentReducer` and `PendantChangeReducer`): each alert once, cleared only on
@@ -168,9 +198,9 @@ more case of `App.openRef`.
 1. Enable USB debugging on the phone, plug it in, then `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
 2. Open Life, tap "Pair with Life", then "Scan the code" (or "Paste the link"), confirm "Pair this phone". The thread loads once Life is
    paired; an emulator reaches a Life on the Mac with `adb reverse` and a loopback link.
-3. Tap the pendant at the top, then "Start syncing" and grant Nearby devices and Notifications. Keep the Omi near the phone and away from any other
+3. Tap the pendant at the top, then "Pair a pendant", grant Nearby devices and Notifications, and pick yours. Keep the Omi near the phone and away from any other
    phone's Omi app.
-4. Record a minute on the Omi, wait for a copy (up to 5 minutes): the page says "Copied N records", Queue goes to 0
-   and Last upload shows the time.
-5. On the Mac, `GET /sources/android-omi/ingest` shows `highestPage`. Transcripts follow once the server processes page
+4. Record a minute on the Omi, wait for a copy (up to 5 minutes): the page says "Synced to this phone at" the time, Waiting to upload
+   goes to Nothing and Last upload shows the time.
+5. On the Mac, `GET /sources/android-omi-<the Omi's address, lower case, no colons>/ingest` shows `highestPage`. Transcripts follow once the server processes page
    sources (`docs/voice/processing.md`).

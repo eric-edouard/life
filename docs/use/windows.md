@@ -62,7 +62,7 @@ keyboard. There is nothing to set up. If it says it is off, tap **Turn it on**. 
 
 ## Remember your calls
 
-On your iPhone, open **Settings → Computer → More** and turn on **Listens to calls**. It is off until you do. Life then
+On your iPhone, open **Settings → Computer → Connection and setup** and turn on **Listens to calls**. It is off until you do. Life then
 remembers the calls you take on this PC, what you say and what they say. The people you talk to are not told: telling
 them is up to you.
 

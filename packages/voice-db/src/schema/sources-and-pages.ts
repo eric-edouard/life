@@ -122,9 +122,18 @@ export const isComputer = (sourceId: string | null | undefined) =>
 // `isComputer` of a source id column, in raw SQL; by range, so an index on it can seek.
 export const isComputerSql = (sourceId: string) =>
   `${sourceId} >= 'computer:' and ${sourceId} < 'computer;'`;
-// The computer a source id column names, else null.
-export const computerOfSql = (sourceId: string) =>
-  `case when ${isComputerSql(sourceId)} then ${sourceId} end`;
+
+// A recorder of its own: a computer, or one Omi an Android phone copies (`android-omi-<its address>`). It may record while
+// another does, so its audio, turns and conversations are its own: none covers, holds or joins another's. All other
+// sources share one timeline.
+export const isOwnRecorder = (sourceId: string | null | undefined) =>
+  isComputer(sourceId) || (sourceId?.startsWith("android-omi-") ?? false);
+// `isOwnRecorder` of a source id column, in raw SQL; by ranges, so an index on it can seek.
+export const isOwnRecorderSql = (sourceId: string) =>
+  `(${isComputerSql(sourceId)} or ${sourceId} >= 'android-omi-' and ${sourceId} < 'android-omi.')`;
+// The recorder of its own a source id column names, else null.
+export const ownRecorderOfSql = (sourceId: string) =>
+  `case when ${isOwnRecorderSql(sourceId)} then ${sourceId} end`;
 
 // A source that is a Pendant: not an old-app recording (`import:<id>`), nor a computer.
 export const isPendant = sql`(${sources.id} not like 'import:%' and ${sources.id} not like 'computer:%')`;

@@ -649,6 +649,11 @@ public final class LifeThread {
             .sorted { $0.at < $1.at }
         if let spoken = newSpokenEntry {
             scroll.go(.pin(stableRowID(for: spoken.id)))
+        } else if let last = wire.last, !existingIDs.contains(last.id), (last.words ?? "").isEmpty,
+            last.follows == nil, movesAtFirstMessage == scroll.moves, isAtBottom, !isWorking, !hasPendingExchangeReveal
+        {
+            // With the entry itself, so the thread moves once.
+            scroll.go(.firstMessage)
         }
         // A completed record can win the race with a disconnected stream. Never settle by words or time.
         for ask in pending where !flying.contains(ask.id) && (ask.phase == .sending || ask.phase == .waiting) {
@@ -1298,24 +1303,29 @@ public final class LifeThread {
     /// (Control Center, a system prompt, the app switcher) is no opening.
     @ObservationIgnored private var isOpening = true
     public func wentToBackground() { isOpening = true }
+    /// `scroll.moves` when he opened the app, while the message Life just said is being read.
+    @ObservationIgnored private var movesAtFirstMessage: Int?
 
     /// He opened the app on the thread: Life may have one thing to say first (`docs/glossary.md`, first message). Told
-    /// once an opening, and only while he does nothing here: `field` at rest, no ask running, the thread resting at its
-    /// bottom. A last ask pinned at the top is not that: a turn under it takes its room away and would move it
-    /// (`ThreadScrollState`). Otherwise nothing is sent, and Life keeps the day's message. The thread is read again only
-    /// when Life spoke. A failure is silent: the thread opens as usual.
+    /// once an opening, and only while he does nothing here: `field` at rest, no ask running, the end of the
+    /// thread in view. Otherwise nothing is sent, and Life keeps the day's message. Only when Life spoke is the thread
+    /// read again. Its message takes the thread to its bottom as it comes in (`adopt`), past an ask pinned at the top
+    /// (`docs/design/thread-scroll-acceptance.md` #7), unless he moved it or asked meanwhile. A failure is silent: the
+    /// thread opens as usual.
     public func opened(field: ComposerRest) async {
         struct Answer: Decodable { let spoke: Bool? }
         guard !Task.isCancelled, isOpening else { return }
         isOpening = false
-        let pairing = currentPairing
+        let (pairing, moves) = (currentPairing, scroll.moves)
         guard canReconnect, isOnMainThread, !isWorking, field.isAtRest,
-            isAtBottom, keepsBottomOnGrowth, !hasPendingExchangeReveal, scroll.jump == nil,
+            isAtBottom, !hasPendingExchangeReveal, scroll.jump == nil,
             let answer = try? await api.askLife(
                 .opened, answerKey: nil, onProgress: { _ in /* No turn starts, so nothing streams. */ }),
             pairing == currentPairing,
             (try? JSONDecoder().decode(Answer.self, from: Data(answer.utf8)))?.spoke == true
         else { return }
+        movesAtFirstMessage = moves
+        defer { movesAtFirstMessage = nil }
         await refreshConversation?()
     }
 

@@ -22,12 +22,13 @@ struct ChatPageHeading: ViewModifier {
                 return ChatPageHead(faces: [], name: name ?? "", subline: "", openInfo: openInfo)
             }
             return ChatPageHead(
-                faces: ChatFace.of(row.picture, name: row.name).faces, name: row.name,
+                faces: ChatFace.of(row.picture, name: row.name, kind: row.partyKind).faces, name: row.name,
                 subline: chatSublineOf(networks: row.networks, isGroup: row.isGroup, members: row.members),
                 opens: row.networkOpens, openInfo: openInfo)
         }
         return ChatPageHead(
-            faces: ChatFace.of(chat.picture, name: chat.name).faces, name: chat.name, subline: chat.subline,
+            faces: ChatFace.of(chat.picture, name: chat.name, kind: chat.partyKind).faces, name: chat.name,
+            subline: chat.subline,
             isTyping: !page.typing.isEmpty, typingNames: chat.isGroup ? page.typing : [], opens: chat.networkOpens,
             openInfo: openInfo)
     }

@@ -15,9 +15,10 @@ extension SettingsAsk {
 struct PendantPage: View {
     @Environment(LifeStore.self) private var life
     @Environment(SyncStore.self) private var sync
+    @Environment(CaptureStore.self) private var capture
 
     var body: some View {
-        PendantPageContent(isVoiceUnknown: sync.voiceChecks.hasProfile == false)
+        PendantPageContent(isVoiceUnknown: sync.voiceChecks.hasProfile == false, isFull: capture.isPendantFull)
             .task {
                 async let settings: Void = life.refreshSettings()
                 async let voice = sync.readVoice()
@@ -29,6 +30,8 @@ struct PendantPage: View {
 private struct PendantPageContent: View {
     /// His computer said it doesn't know his voice, so Hey Life can't open.
     var isVoiceUnknown = false
+    /// Its storage is full, heard from it now.
+    var isFull = false
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
     @State private var pending: SettingValue?
@@ -47,6 +50,8 @@ private struct PendantPageContent: View {
         } picture: {
             if let light { picture(light, isOff: view?.phone.isPendantLightOff == true) }
         } choices: {
+            if isFull { SettingsAlertCard(alert: .pendantFull, isOwn: true) }
+            RemindAgain(ids: ["pendantFull"], about: "When it’s full")
             if let view {
                 if let setting = view.setting(SettingsMap.transcriber) {
                     SettingsRowButton(

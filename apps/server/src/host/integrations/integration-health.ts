@@ -113,7 +113,7 @@ export type IntegrationFacts = {
         | { ok: false; error: string };
       now: number;
     }
-  | { kind: "ai"; online: boolean; host: string }
+  | { kind: "ai"; online: boolean; host: string; isKeyRefused?: boolean }
   | { kind: "voice"; answering: boolean; line: string }
   | { kind: "google" }
 );
@@ -188,6 +188,15 @@ export function integrationHealthOf(f: IntegrationFacts): IntegrationHealth {
       tone: "idle",
       why: f.missing,
       word: "not found",
+    };
+  }
+  // It had a key, and stopped: not one never added.
+  if (f.kind === "ai" && f.isKeyRefused === true) {
+    return {
+      state: "broken",
+      tone: "bad",
+      why: "OpenRouter no longer accepts your key. Sign in to OpenRouter again on your computer.",
+      word: "key refused",
     };
   }
   const unmetHealth = unmetRequirementHealthOf(f);

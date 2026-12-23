@@ -17,6 +17,8 @@ export interface StageCase {
     /** A pattern the text must not hold, letter case aside. */
     excludes?: string;
     includes?: string;
+    /** Several right wordings: the text holds at least one. */
+    includesOneOf?: string[];
     /** A value it must not be; left out passes. */
     not?: string;
     oneOf?: unknown[];

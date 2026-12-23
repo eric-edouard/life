@@ -4,7 +4,7 @@ Reference: the main pages, by what you want to do. Start with the [README](../RE
 
 Use Life:
 
-- Install Life on [Windows](use/windows.md), [Mac](use/install.md#on-your-mac) and [iPhone](use/install.md#on-your-iphone).
+- Install Life on [Windows](use/windows.md), [Mac](use/install.md#on-your-mac), [iPhone](use/install.md#on-your-iphone) and [Android](use/android.md).
 - [Examples](examples.md): questions to ask, with full answers.
 - [Connect your assistant](use/connect.md): ChatGPT, Claude, Claude Code and any MCP client.
 - [See your computer from your iPhone](use/computer-screen.md): its screen, your taps and your keyboard.

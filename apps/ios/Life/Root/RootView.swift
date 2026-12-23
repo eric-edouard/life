@@ -921,7 +921,7 @@ struct RootView: View {
     private static let lifeScope = "life"
 
     /// The thread's top bar where no vertical bar holds them (`PhoneControls`): the Pendant and Settings, in the order every tab
-    /// keeps, each its own glass circle (with no pendant, one: Settings). The component gallery lives in Settings → Computer → More → Developer, never here.
+    /// keeps, each its own glass circle (with no pendant, one: Settings). The component gallery lives in Settings → Computer → Connection and setup → Developer, never here.
     /// Never in a `GlassEffectContainer`: the system finds no zoom source in one, and the page grows from the screen's middle.
     private var buttons: some View {
         HStack(spacing: Metrics.Spacing.m) {

@@ -517,3 +517,16 @@ jobs:
             --title "Life $LIFE_VERSION" --notes-file dist/approved-notes.md \
             "${assets[@]}"
           echo "The signing Mac checks this published tag against the last confirmed internal Pilots delivery. Publication alone does not confirm TestFlight availability." >> "$GITHUB_STEP_SUMMARY"
+
+  android:
+    name: Android
+    # After the desktops are out, so nothing of Android's can hold them. A failed job can run again on its own.
+    needs: publish
+    if: "!cancelled() && needs.publish.result == 'success' && vars.LIFE_ANDROID_RELEASE == 'enabled'"
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/android-release.yml
+    # Without it a called workflow sees no secret, its own environment's included.
+    secrets: inherit

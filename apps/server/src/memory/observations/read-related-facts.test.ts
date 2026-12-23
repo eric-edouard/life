@@ -23,7 +23,7 @@ import { extract } from "./extract";
 const line = (x: object) => `${JSON.stringify(x)}\n`;
 
 // A booking's second mail said only "Dear Mr. Example": the fact naming its passenger was filed under a person that mail never names, so it was not shown and the flight was read as the owner's (23 Dec 2026).
-test("second-booking-mail-read-as-his: a call is shown the earlier facts its own words match, whoever they are about, and none deleted, replaced or later", async () => {
+test("second-booking-mail-read-as-his: a call is shown the earlier facts its own words match, whoever they are about, and none deleted, outdated, replaced or later", async () => {
   const { sources } = readSettings();
   const first = unit({
     date: "2031-07-01",
@@ -64,6 +64,7 @@ test("second-booking-mail-read-as-his: a call is shown the earlier facts its own
   const replaced = fact("obs_00000000fa03", "Ana may cancel QX7T2M.");
   const unrelated = fact("obs_00000000fa04", "Ana likes pears.");
   const after = fact("obs_00000000fa05", "QX7T2M has landed.", later);
+  const outdated = fact("obs_00000000fa06", "QX7T2M is on a waiting list.");
   const text = "Dear Mr. Example, your booking QX7T2M departs at 06:00.";
   const mail = unit({
     date: "2031-07-09",
@@ -72,7 +73,11 @@ test("second-booking-mail-read-as-his: a call is shown the earlier facts its own
     source: "gmail",
   });
   const llm = await import("../../models/llm");
-  const ask = spyOn(llm, "askOnce").mockResolvedValue({ observations: [] });
+  const shown: string[] = [];
+  const ask = spyOn(llm, "askOnce").mockImplementation((o: object) => {
+    shown.push(JSON.stringify("input" in o ? o.input : undefined));
+    return Promise.resolve("{}");
+  });
   try {
     setSettings({ sources: [] });
     mkdirSync(UNITS, { recursive: true });
@@ -82,7 +87,9 @@ test("second-booking-mail-read-as-his: a call is shown the earlier facts its own
     }
     writeFileSync(
       join(OBSERVATIONS, "2031-07.jsonl"),
-      [booking, deleted, replaced, unrelated, after].map(line).join("")
+      [booking, deleted, replaced, unrelated, after, outdated]
+        .map(line)
+        .join("")
     );
     writeFileSync(
       EXTRACTED,
@@ -113,20 +120,27 @@ test("second-booking-mail-read-as-his: a call is shown the earlier facts its own
       })
     );
     await reindex();
-    // After the index was built: a deletion holds at once, before any rebuild.
+    // After the index was built: a deletion and his word that one is over hold at once, before any rebuild.
     writeFileSync(
       CORRECTIONS,
       line({
         at: "2031-07-09T00:00:00.000Z",
-        cuts: [],
-        kind: "deleted",
-        oldHashes: [],
-        refs: [deleted.id],
-        said: "remove it",
+        kind: "outdated",
+        note: "It is confirmed.",
+        observations: [outdated.id],
         schemaVersion: 1,
-        shown: [],
-        withSources: false,
-      })
+      }) +
+        line({
+          at: "2031-07-09T00:00:00.000Z",
+          cuts: [],
+          kind: "deleted",
+          oldHashes: [],
+          refs: [deleted.id],
+          said: "remove it",
+          schemaVersion: 1,
+          shown: [],
+          withSources: false,
+        })
     );
     appendVerdicts([verdict(mail)]);
     const built = {
@@ -148,10 +162,8 @@ test("second-booking-mail-read-as-his: a call is shown the earlier facts its own
       },
       { endStepsOnRecords: () => [], mattersSince: () => [] }
     );
-    const { input } = ask.mock.calls[0]?.[0] as unknown as {
-      input: { prior: { id: string }[] };
-    };
-    expect(input.prior.map((p) => p.id)).toEqual([booking.id]);
+    expect(shown).toHaveLength(1);
+    expect(shown[0]?.match(/obs_\w+/gu)).toEqual([booking.id]);
   } finally {
     ask.mockRestore();
     setSettings({ sources });

@@ -38,7 +38,10 @@ import {
 } from "../../wire/settings/setting-definitions";
 import { SETTING_SECTIONS } from "../../wire/settings/setting-sections";
 import { UNKNOWN_ADD } from "../acts/change-todo-item";
-import { connectorOrigin, isLoopbackOrigin } from "../connector/connector-http";
+import {
+  connectorAddressOf,
+  connectorOrigin,
+} from "../connector/connector-http";
 import { readPairedApps } from "../connector/oauth-store";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import { readHostPower } from "../platform/never-sleep";
@@ -337,18 +340,6 @@ const overlayRowOf = (
   }
   return { caption: d.caption, choices: d.choices };
 };
-
-/**
- * Where an assistant (Claude, ChatGPT, any MCP client) adds Life: the connector's `/mcp` on the address a tunnel or the
- * web address gave it. None while the connector is off or only this Mac reaches it (its loopback origin).
- */
-export function connectorAddressOf(origin: string | undefined): {
-  connectorAddress?: string;
-} {
-  return origin !== undefined && origin !== "" && !isLoopbackOrigin(origin)
-    ? { connectorAddress: `${origin}/mcp` }
-    : {};
-}
 
 /** Probe only a requested destination, never all integrations when opening Settings. */
 async function readDestinationAccess(

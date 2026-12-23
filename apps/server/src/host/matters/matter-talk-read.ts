@@ -150,7 +150,8 @@ const matterWireOf = (m: MatterNow, work: MatterWork) => ({
       at: m.closed.at,
       ending: m.closed.ending,
       proof: m.closed.proof,
-      refs: m.closed.refs,
+      // A closing may cite one turn twice, by two quotes: each record is one link.
+      refs: [...new Map(m.closed.refs.map((r) => [r.ref, r])).values()],
       ...(m.closed.why && { why: m.closed.why }),
     },
   }),

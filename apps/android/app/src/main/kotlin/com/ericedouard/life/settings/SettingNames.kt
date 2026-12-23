@@ -29,7 +29,7 @@ internal object SettingNames {
     /** What Life keeps and this app does nothing with yet: each says so under its control. Whoever builds one takes it out. */
     val notOnAndroid: Set<String> = setOf(
         "host.screenOnPhone", "voice.heyLife", "voice.heyLifeThreshold", "voice.heyLifeTranscriber", "phone.dictation",
-        "agentService.promptSuggestions", "openAppAfterMinutes", "phone.pendantLight", "phone.pendantLightOff",
+        "openAppAfterMinutes", "phone.pendantLight", "phone.pendantLightOff",
         "phone.composerScreenCapture",
     )
 
