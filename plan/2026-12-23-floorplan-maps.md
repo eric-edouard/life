@@ -2,7 +2,6 @@
 
 Created: 2026-12-23
 Branch: t3/review-floorplan-map
-Worktree: /Users/ericedouard/.t3/worktrees/life/t3-547837df-5bc2dcd4f294adf7
 
 **After a compaction: read this file, then `git log`, `git status` and the task list. Continue at the first unchecked step.**
 
