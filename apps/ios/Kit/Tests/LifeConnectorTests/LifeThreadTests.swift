@@ -148,35 +148,51 @@ private let fieldAtRest = ComposerRest(text: "", isFocused: false, isDictating: 
     #expect(reads.withLock { $0 } == 1 && thread.entries.isEmpty)
 }
 
-/// His last ask is pinned at the top: Life's first message still shows, and only a message moves the thread.
+/// His last ask is pinned at the top: Life's first message still shows. The thread moves with the message, never before
+/// it, and stays where it is when Life has nothing to say or the read fails.
 @MainActor @Test func lifeSpeakingFirstTakesThePinnedAskOffTheTopOnce() async throws {
-    for spoke in [true, false] {
+    for (spoke, isRead) in [(true, true), (true, false), (false, true)] {
         let life = FakeLife()
         let thread = threadInFront(life, spoke: spoke)
         thread.keepsBottomOnGrowth = false
-        var jumpAtRead: ThreadScroll.Jump?
-        thread.refreshConversation = { jumpAtRead = thread.scroll.jump }
+        thread.adopt([try wireEntry(1, words: "Plan my week", answer: "Done.")])
+        let message = try wireEntry(2, words: "", answer: "Your train leaves at six.")
+        var jumpBeforeTheMessage: ThreadScroll.Jump?
+        thread.refreshConversation = {
+            jumpBeforeTheMessage = thread.scroll.jump
+            if isRead { thread.adopt([message]) }
+        }
         await thread.opened(field: fieldAtRest)
-        #expect(life.askedRequests.withLock { $0 } == [.opened])
-        #expect(thread.scroll.jump?.target == (spoke ? .bottom : nil) && jumpAtRead == thread.scroll.jump)
+        #expect(jumpBeforeTheMessage == nil)
+        #expect(thread.scroll.jump?.target == (spoke && isRead ? .firstMessage : nil))
+        // A later read is no first message.
+        thread.scroll = ThreadScroll()
+        thread.adopt([try wireEntry(3, words: "", answer: "Late.")])
+        #expect(thread.scroll.jump == nil)
     }
 }
 
 @MainActor @Test func lifeSpeakingFirstLeavesAThreadThatMovedMeanwhile() async throws {
-    let entry = UUID()
-    let moves: [(@MainActor @Sendable (LifeThread) -> Void, ThreadScroll.Target?)] = [
-        ({ $0.isAtBottom = false }, nil),
-        ({ $0.scroll.go(.entry(entry)) }, .entry(entry)),
+    let moves: [@MainActor @Sendable (LifeThread) -> Void] = [
+        { $0.isAtBottom = false },
+        { $0.scroll.dragged() },
+        { $0.ask("Is it Friday?", screen: MainSessionScreen()) },
+        {
+            // A notification's jump, over before the message is read.
+            $0.scroll.go(.entry(UUID()))
+            if let token = $0.scroll.jump?.token { $0.scroll.clear(token) }
+        },
     ]
-    for (move, target) in moves {
+    for move in moves {
         let life = FakeLife()
         let thread = threadInFront(life)
-        life.asked = { _ in
-            await move(thread)
-            return #"{"done":true,"spoke":true}"#
+        let message = try wireEntry(2, words: "", answer: "Your train leaves at six.")
+        thread.refreshConversation = {
+            move(thread)
+            thread.adopt([message])
         }
         await thread.opened(field: fieldAtRest)
-        #expect(thread.scroll.jump?.target == target)
+        #expect(thread.scroll.jump?.target != .firstMessage)
     }
 }
 

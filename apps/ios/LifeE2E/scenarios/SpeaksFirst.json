@@ -18,6 +18,9 @@
       }
     }
   ],
+  "slow": {
+    "read_life_conversation": 2
+  },
   "answers": [],
   "items": [],
   "text": "Tuesday is the full day. The rest is light."

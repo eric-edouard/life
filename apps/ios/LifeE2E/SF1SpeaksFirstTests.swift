@@ -7,6 +7,10 @@ import XCTest
         let pinned = askAndLeave()
         step(1)
         app.activate()
+        appears(question, "his question")
+        // The read is slow: until the message is there, nothing moves.
+        let stands = question.frame.minY
+        if !said.exists { XCTAssertEqual(stands, pinned, accuracy: 2, "still at the top") }
         poll("Life's message") { self.said.exists }
         Thread.sleep(forTimeInterval: 2)
         let room = field.frame.minY - said.frame.maxY
