@@ -9,7 +9,6 @@ import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.changeSetting
 import com.ericedouard.life.connector.readIntegrations
-import com.ericedouard.life.connector.readRegisteredAgents
 import com.ericedouard.life.connector.readSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -44,9 +43,6 @@ class SettingsModel(
         private set
     /** Why their last read failed; `integrations` may then be old. */
     var integrationsFailure by mutableStateOf<LifeError?>(null)
-        private set
-    /** Null until they were read. */
-    var agents by mutableStateOf<RegisteredAgents?>(null)
         private set
     /** Waiting for his yes or no (`answer`). */
     var question by mutableStateOf<SettingQuestion?>(null)
@@ -83,7 +79,6 @@ class SettingsModel(
             failure = null
             integrations = null
             integrationsFailure = null
-            agents = null
             question = null
             picked.clear()
             standing.clear()
@@ -145,17 +140,6 @@ class SettingsModel(
         // What is held stays, as old as it is.
         if (read != null) integrations = read
         integrationsFailure = why
-    }
-
-    /** His agents, for whom their work is shared with. */
-    suspend fun refreshAgents() {
-        val api = current() ?: return
-        try {
-            val read = api.readRegisteredAgents()
-            if (holds(api)) agents = read
-        } catch (_: LifeError) {
-            // What is held stays; never read, the data map says so.
-        }
     }
 
     private suspend fun read(api: LifeAPI): SettingsView? {

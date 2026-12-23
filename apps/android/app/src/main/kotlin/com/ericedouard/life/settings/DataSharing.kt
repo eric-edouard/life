@@ -71,11 +71,11 @@ internal fun DataSharing(app: App, view: SettingsView) {
     val model = app.store.settingsModel
     WhileInFront {
         model.refreshIntegrations()
-        model.refreshAgents()
+        app.store.agents.refresh()
     }
     val sources = DataSource.all(view, model.integrations, model::shown)
     val on = sources?.filter { it.isOn }.orEmpty()
-    val shared = DataRecipient.all(view, model.agents, model::shown)
+    val shared = DataRecipient.all(view, app.store.agents.view, model::shown)
     SettingsHeading("Data sharing")
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         // With nothing on: some it could read, grey and without a line.
@@ -211,8 +211,8 @@ private fun colorOf(product: Product?): Color =
 data class SharedWithPage(val id: String) : SettingsPlace {
     @Composable override fun Content(app: App) {
         val model = app.store.settingsModel
-        WhileInFront { model.refreshAgents() }
-        val recipient = model.view?.let { DataRecipient.all(it, model.agents, model::shown) }?.recipients?.firstOrNull { it.id == id }
+        WhileInFront { app.store.agents.refresh() }
+        val recipient = model.view?.let { DataRecipient.all(it, app.store.agents.view, model::shown) }?.recipients?.firstOrNull { it.id == id }
         SettingsFrame(app, recipient?.let { "Shared with ${it.name}" } ?: "Data sharing", ask = SettingsAsk.of(SettingsArea.Privacy)) { view ->
             when (recipient?.kind) {
                 DataRecipient.Kind.Ai -> SharedWithAi(app, view, recipient)

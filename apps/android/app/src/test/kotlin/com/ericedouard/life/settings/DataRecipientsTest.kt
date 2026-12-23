@@ -7,7 +7,7 @@ import org.junit.Test
 
 /** Who receives his data, by the iPhone's cases (`PrivacyFactsTests.swift`), with Google in Apple's place. */
 class DataRecipientsTest {
-    private val noAgents = RegisteredAgents(emptyList())
+    private val noAgents = RegisteredAgents(agents = emptyList())
     private fun view(vararg rows: String, overview: AiOverview? = null) =
         settingsOf("""{"sections":[],"settings":[${rows.joinToString(",")}]}""").copy(aiOverview = overview)
     private fun row(key: String, value: String, more: String = "") =
@@ -16,9 +16,9 @@ class DataRecipientsTest {
     private fun names(view: SettingsView) = all(view).recipients.map { it.name }
 
     /** The memory on `engine`; Ask Life and the agents on account "a", which `driver` runs and he calls `named`. */
-    private fun overview(engine: String, driver: String, named: String, askLife: String = "a", vararg more: AiOverview.Account) = AiOverview(
-        AiOverview.Memory("Memory’s", engine), AiOverview.Use("$named · big", askLife), AiOverview.Use("$named · big", "a"),
-        listOf(AiOverview.Account("a", driver, named)) + more,
+    private fun overview(engine: String, driver: String, named: String, askLife: String = "a", vararg more: AiAccount) = AiOverview(
+        AiOverview.Memory("Memory’s", engine), AiOverview.User("$named · big", askLife), AiOverview.User("$named · big", "a"),
+        accounts = listOf(AiAccount("a", driver, named)) + more,
     )
 
     @Test fun speechGoesToMicrosoftOnlyWhereHeChoseIt() {
@@ -59,7 +59,7 @@ class DataRecipientsTest {
             listOf("OpenRouter", "Claude", "ChatGPT", "Google"), names(view(scope, overview = overview("openrouter", "claudeAgent", "ChatGPT"))),
         )
         // Pi sends to whichever company he set, so two of its accounts stay two, by his names for them.
-        val pis = overview("claude", "pi", "Garden", askLife = "b", AiOverview.Account("b", "pi", "Pond"))
+        val pis = overview("claude", "pi", "Garden", askLife = "b", AiAccount("b", "pi", "Pond"))
         assertEquals(listOf("Claude", "Pond", "Garden", "Google"), names(view(overview = pis)))
     }
 
@@ -75,10 +75,10 @@ class DataRecipientsTest {
     }
 
     @Test fun anAgentsOwnAccountCountsWhileItWorks() {
-        fun agent(status: String) = RegisteredAgents(listOf(RegisteredAgents.Agent("grok", status)))
+        fun agent(status: RegisteredAgent.Status) = RegisteredAgents(agents = listOf(RegisteredAgent("g", "Garden", status = status, runtime = "grok")))
         val view = view(overview = overview("claude", "claudeAgent", "Work"))
-        assertTrue(all(view, agent("waiting")).recipients.any { it.name == "Grok" })
-        for (over in listOf("ended", "handed_over", "stopped")) assertFalse(over, all(view, agent(over)).recipients.any { it.name == "Grok" })
+        assertTrue(all(view, agent(RegisteredAgent.Status.Waiting)).recipients.any { it.name == "Grok" })
+        for (over in listOf(RegisteredAgent.Status.Ended, RegisteredAgent.Status.HandedOver, RegisteredAgent.Status.Stopped)) assertFalse("$over", all(view, agent(over)).recipients.any { it.name == "Grok" })
     }
 
     /** Older history and imports go to the AI he picked for them, else to the memory's (SECURITY.md). */

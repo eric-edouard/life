@@ -1,45 +1,12 @@
 package com.ericedouard.life.settings
 
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 
-/** Which AI Life runs on (`read_settings`' `aiOverview`), as far as this app reads it. */
-@Serializable data class AiOverview(val memory: Memory, val askLife: Use, val agents: Use, val accounts: List<Account>? = null) {
-    @Serializable data class Memory(val provider: String, val engine: String? = null, val usage: Usage? = null)
+private fun AiOverview.driver(id: String): String? = account(id)?.driver
 
-    /** Of the memory's own login; `resetsAt`: an instant. */
-    @Serializable data class Usage(val usedPercent: Double, val resetsAt: String? = null)
-
-    /** `effective`: the account's name, then its model, with a dot between. */
-    @Serializable data class Use(val effective: String, val instanceId: String? = null)
-
-    /** `driver`: what runs it. */
-    @Serializable data class Account(val instanceId: String, val driver: String, val label: String)
-
-    fun driver(id: String): String? = accounts?.firstOrNull { it.instanceId == id }?.driver
-
-    /** What runs an account, by its driver, else by its id: a signed-out one may not be listed. */
-    fun runner(id: String): Product? = Product.of(if (id == MEMORY) memory.engine else driver(id)) ?: Product.of(id)
-
-    companion object {
-        /** The memory's own account, never one of `accounts`. */
-        const val MEMORY = "memory"
-    }
-}
-
-/** His agents (`read_registered_agents`), as far as the data map reads them. */
-@Serializable data class RegisteredAgents(
-    val agents: List<Agent>, val choices: List<Choice> = emptyList(),
-    /** Where the next page starts; null on the last. */
-    val next: String? = null,
-) {
-    @Serializable data class Agent(val runtime: String, val status: String) {
-        val isWorking get() = status !in listOf("ended", "handed_over", "stopped")
-    }
-
-    @Serializable data class Choice(val instanceId: String, val label: String)
-}
+/** What runs an account, by its driver, else by its id: a signed-out one may not be listed. */
+private fun AiOverview.runner(id: String): Product? = Product.of(if (id == AccountShare.MEMORY) memory.engine else driver(id)) ?: Product.of(id)
 
 /** Someone outside his computer who receives some of his data now (SECURITY.md, "What leaves the Mac"). */
 data class DataRecipient(
@@ -160,8 +127,8 @@ data class DataRecipient(
         private fun usual(overview: AiOverview): List<DataRecipient> {
             val all = mutableListOf(
                 DataRecipient(
-                    AiOverview.MEMORY, company(AiOverview.MEMORY, overview)?.company ?: overview.memory.provider, Kind.Ai,
-                    "New messages, notes, talks", overview.runner(AiOverview.MEMORY), buildsMemory = true,
+                    AccountShare.MEMORY, company(AccountShare.MEMORY, overview)?.company ?: overview.memory.provider, Kind.Ai,
+                    "New messages, notes, talks", overview.runner(AccountShare.MEMORY), buildsMemory = true,
                 ),
             )
             for (use in listOf(overview.askLife, overview.agents)) {
@@ -182,7 +149,7 @@ data class DataRecipient(
         /** The accounts of agents and projects set apart from his usual one. */
         private fun others(scopes: JsonElement?, agents: RegisteredAgents?): List<String> {
             val ofProjects = scopes?.parts.orEmpty().toSortedMap().values.mapNotNull { it.parts["selection"]?.parts?.get("instanceId")?.text }
-            return (ofProjects + agents?.agents.orEmpty().filter { it.isWorking }.map { it.runtime }).filter { it.isNotEmpty() }.distinct()
+            return (ofProjects + agents?.agents.orEmpty().filter { !it.isOver && !it.isStopped }.map { it.runtime }).filter { it.isNotEmpty() }.distinct()
         }
 
         /** How long an account keeps what it reads, by what runs it. */
