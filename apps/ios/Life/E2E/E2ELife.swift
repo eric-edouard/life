@@ -184,6 +184,8 @@ import LifeTransport
             var reads: [String: String]?
             /// A write tool Life refuses from this step on, with its error text (`change_setting`, `change_local_chat_state`).
             var refuses: [String: String]?
+            /// The app opened on the thread: Life says its first message, and the next step begins.
+            var speaksFirst: Bool?
         }
         struct Answer: Decodable, Sendable {
             var ref: String
@@ -767,6 +769,10 @@ import LifeTransport
                 return ended(reply.text, isError: reply.isError, lines: reply.lines, pace: reply.pace)
             case "ask_life":
                 guard let words = arguments["words"] as? String else {
+                    if arguments["opened"] as? Bool == true, steps.last?.speaksFirst == true {
+                        Self.advance(from: step, in: held.dir)
+                        return ended(#"{"done":true,"spoke":true}"#)
+                    }
                     return ended(#"{"kind":"reply","entry":0,"text":"","refs":[],"acts":[]}"#)
                 }
                 let about = (arguments["screen"] as? [String: Any])?["title"] as? String
