@@ -46,6 +46,8 @@ fun SignInPart(
     // A login he taps ends the one he was typing.
     var taps by remember(card.ref) { mutableIntStateOf(0) }
     if (isChoosing) {
+        // Their names are his, offered before any form is open.
+        if (picks > 0 && flow == null) OutOfRecents()
         // The site, before a tap signs him in to it: the form says it below, once open.
         if (flow == null && picks > 0) {
             BasicText("Sign in to ${need.signInSite}", Modifier.semantics { heading() }, style = heading(Brand.current.ink))
