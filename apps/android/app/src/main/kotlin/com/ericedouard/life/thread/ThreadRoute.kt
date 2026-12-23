@@ -6,6 +6,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.ericedouard.life.pairing.PairingStatus
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -13,9 +14,9 @@ private const val REFRESH_MILLIS = 30_000L
 
 /** His thread, read again every 30 seconds while the app is in front. `cameForward` runs first each time it is. */
 @Composable
-fun ThreadRoute(model: ThreadModel, life: String?, cameForward: suspend () -> Unit, openPairing: () -> Unit, modifier: Modifier = Modifier) {
+fun ThreadRoute(model: ThreadModel, pairing: PairingStatus, cameForward: suspend () -> Unit, openPairing: () -> Unit, modifier: Modifier = Modifier) {
     val owner = LocalLifecycleOwner.current
-    LaunchedEffect(owner, life) {
+    LaunchedEffect(owner, pairing.life) {
         owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             launch { model.answers.settled.collect { model.refresh() } }
             cameForward()
@@ -25,5 +26,5 @@ fun ThreadRoute(model: ThreadModel, life: String?, cameForward: suspend () -> Un
             }
         }
     }
-    ThreadScreen(model, isPaired = life != null, openPairing, modifier)
+    ThreadScreen(model, pairing, openPairing, modifier)
 }

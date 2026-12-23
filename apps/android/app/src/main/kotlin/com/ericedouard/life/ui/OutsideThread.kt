@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,7 +33,7 @@ fun OutsideThread(close: () -> Unit, content: @Composable () -> Unit) {
             Modifier.fillMaxWidth()
                 .background(brand.page, RoundedCornerShape(topStart = Brand.panel, topEnd = Brand.panel))
                 .clickable(MutableInteractionSource(), indication = null) {}
-                .safeDrawingPadding().imePadding().padding(24.dp),
+                .safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) { content() }
     }

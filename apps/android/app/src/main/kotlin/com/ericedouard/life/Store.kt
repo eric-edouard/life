@@ -8,6 +8,7 @@ import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.answerRequestForOwner
 import com.ericedouard.life.maclink.AppMacLink
+import com.ericedouard.life.maclink.KeystoreSeal
 import com.ericedouard.life.pairing.PairingStore
 import com.ericedouard.life.pendant.PendantStore
 import com.ericedouard.life.settings.SettingsModel
@@ -26,7 +27,7 @@ class Store(context: Context) {
     private val prefs = context.getSharedPreferences("life", Context.MODE_PRIVATE)
 
     private val notices = SystemThreadNotices(context)
-    val pairing = PairingStore(prefs, left = notices::clear)
+    val pairing = PairingStore(prefs, KeystoreSeal("pairing"), left = notices::clear)
     val pendant = PendantStore(prefs)
     val told = ToldStore(prefs, pairing, notices)
     val settings = SettingsStore(prefs)

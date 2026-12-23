@@ -27,7 +27,7 @@ One package per feature under `com.ericedouard.life`, so a feature is added as f
 - `Store` only joins the features' parts, all over one preferences file. A value that ends with a pairing starts its
   name with a prefix listed in `PairingStore.OF_PAIRING`.
 - `connector/<Feature>API.kt`: a feature's calls, as extensions of `LifeAPI`, and the shapes it reads.
-- `MainActivity` makes the models and shows the routes, nothing else. A sheet is a value of `Sheet` (`Shell.kt`).
+- `App` holds the models, kept when Android makes the activity again; `MainActivity` shows the routes, nothing else. A sheet is a value of `Sheet` (`Shell.kt`).
 
 ## Worth knowing
 
@@ -42,6 +42,8 @@ One package per feature under `com.ericedouard.life`, so a feature is added as f
   network, and each minute unused, starts a new endpoint. The phone's key comes from `MacLinkSecret`, sealed by a
   Keystore key. Tests run both ends of real iroh in one process (`MadeUpComputer`), on JDK 21 as its classes ask;
   what only a phone shows is `docs/plans/2026-12-23-android-parity/mac-link-proof.md`.
+- Pairing is `PairOffer`, the iPhone's: nothing is asked before his yes; each half is tried, then kept; a half that failed
+  leaves the pairing he had, and trying again asks nothing of the half that worked and proves the code no second time.
 - `connector/` is Life's connector client, ported from the iPhone's `LifeConnector`: `LifeOAuth` (discovery,
   registration, PKCE, the pairing code as the approval, refresh), `MCPClient` (JSON-RPC tool calls over POST, JSON
   or SSE, one retry after a 401, refreshes one at a time), `LifeAPI` with its `…API.kt` files (the one place tool names appear: `read_life_conversation`,
@@ -60,9 +62,11 @@ One package per feature under `com.ericedouard.life`, so a feature is added as f
 - A send is offered only when the screen draws every field that goes out, verbatim (`DRAWN_DRAFT_FIELDS`, beside
   `DraftBlock`): a draft holding any other (files, mentions, several messages, a field added later) says "Review and send
   on iPhone or Mac". Add a field there only with its drawing.
-- Life's tokens live in app-private preferences beside the voice token (`PairingStore`, no backup), with a pairing id new on
+- Both pairings live in app-private preferences, sealed by a Keystore key (`PairingStore`, `Kept`, no backup). Life's has a pairing id new on
   each pairing: every call, refresh and clear is bound to the pairing it started under (`TokenStore.swap`), and
   pairing again drops the thread and what was under way.
+- What the Keystore cannot open now is `unread`, never "none": nothing is written, erased or called "Not paired" for it. A
+  key is dropped only as he pairs, when it fails and another key works (`Seal.renewIfBroken`).
 - `api/` is the voice server's client, generated at build time from `apps/voice-server/openapi.json` cut to the one call the
   phone makes, the page upload (`api/build.gradle.kts`, `trimSpec`): the whole contract doesn't compile in Kotlin.
   Nothing generated is committed: a contract change needs only a rebuild.
@@ -112,7 +116,7 @@ One package per feature under `com.ericedouard.life`, so a feature is added as f
 ## Hand check on a real phone
 
 1. Enable USB debugging on the phone, plug it in, then `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
-2. Open Life, tap "Pair", then "Scan the code" (or paste the link), confirm "Pair". The thread loads once Life is
+2. Open Life, tap "Pair", then "Scan the code" (or "Paste the link"), confirm "Pair this phone". The thread loads once Life is
    paired; an emulator reaches a Life on the Mac with `adb reverse` and a loopback link.
 3. Open "Recorder", tap "Start syncing" and grant Nearby devices and Notifications. Keep the Omi near the phone and away from any other
    phone's Omi app.

@@ -177,13 +177,14 @@ class Answers(
         }
     }
 
-    /** Another Life, or none, since: nothing of the last one's stays. */
+    /** Another Life, or none, since: only what is of the pairing held now stays. That is something when the app started
+     * while the phone could not read its pairing, and reads it now. */
     private fun follow() {
         val now = pairing()
         if (now == runs.pairing) return
         runs.startOver(now)
-        taps.startOver()
-        queue.startOver()
+        taps.startOver(now)
+        queue.startOver(now)
         given.clear()
         unsure.value = emptyMap()
     }
