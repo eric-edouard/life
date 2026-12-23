@@ -92,7 +92,7 @@ class SystemCardNotices(private val context: Context, private val pairing: () ->
     /** One per loudness, so each is his to change in Android's settings, Do Not Disturb included. */
     private fun channel(level: PushLevel): String {
         val (name, importance) = when (level) {
-            PushLevel.PASSIVE -> "Needs you, quietly" to NotificationManager.IMPORTANCE_LOW
+            PushLevel.NONE, PushLevel.PASSIVE -> "Needs you, quietly" to NotificationManager.IMPORTANCE_LOW
             PushLevel.ACTIVE -> "Needs you" to NotificationManager.IMPORTANCE_DEFAULT
             PushLevel.TIME_SENSITIVE -> "Needs you now" to NotificationManager.IMPORTANCE_HIGH
         }

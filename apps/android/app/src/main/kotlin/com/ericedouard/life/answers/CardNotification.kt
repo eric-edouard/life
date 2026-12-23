@@ -59,14 +59,14 @@ object CardNotification {
     // Its answers
 
     /** It checks him, signs him in or unlocks his computer: whichever way he answers, he does it on the card. */
-    private val RequestForOwner.isForTheCard get() = options.any { it.verifiesOwner || it.signsIn || it.unlocksHost }
+    private val RequestForOwner.isForTheCard get() = isSignIn || options.any { it.verifiesOwner || it.signsIn || it.unlocksHost }
 
     /** Needs nothing more than the tap, and acts on nothing outward. His word that a step is done waits for its Undo in
      * the app, a hand-over hands a goal only the card shows, and a check of him or of his bank runs in the app. */
     fun isOneTap(option: Option, card: RequestForOwner): Boolean =
         !card.isForTheCard && (!card.multiSelect || option.plainNo) && card.group != RequestForOwnerGroup.VOICE && option.takes == null &&
-            !option.outgoing && option.ends == null &&
-            !option.showsComputer && !option.adds && (!option.looks || card.doneSeenBy == DoneSeenBy.ACCESS) &&
+            !option.outgoing && option.ends == null && !option.showsComputer && !option.adds &&
+            (!option.looks || card.doneSeenBy == DoneSeenBy.ACCESS) &&
             !card.isHandOver(option) && !card.createsOrganizationBySheet(option)
 
     /** Sends the draft `body` shows, on the tap alone: one that needs a check of him, or shows less than it sends, waits for the card. */

@@ -2,6 +2,7 @@ package com.ericedouard.life.cards
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import com.ericedouard.life.answers.PushLevel
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.SaidOutcome
 import com.ericedouard.life.connector.ThreadPage
@@ -24,8 +25,8 @@ interface CardNotices {
     fun clear()
 }
 
-/** The cards he was already told, on disk among what belongs to the pairing (`PairingStore.OF_PAIRING`): refs, never words.
- * Under the pairing's lock, as `ToldStore`. Only a card Life marks with a `pushLevel` is told; one is told again once it was put off. */
+/** The cards this phone has seen decided, on disk among what belongs to the pairing (`PairingStore.OF_PAIRING`): refs, never
+ * words. Under the pairing's lock, as `ToldStore`. Each is told at most once, and only if Life then let it ring (`pushLevel`). */
 class CardsTold(private val prefs: SharedPreferences, private val pairing: PairingStore, private val notices: CardNotices) {
     /** The service read `page`. A first look notifies nothing. */
     fun notify(pairingId: String, page: ThreadPage) = tell(pairingId, page, isInFront = false)
@@ -39,17 +40,23 @@ class CardsTold(private val prefs: SharedPreferences, private val pairing: Pairi
         val asking = notices.asking()
         val open = page.everyCard.filter { it.isAnswerable }
         (asking.keys - open.map { it.ref }.toSet()).forEach(notices::remove)
-        // No level on a card still open is no news: Life may have failed to say it this once.
-        val ringing = open.filter { it.pushLevel != null }
+        // No level: Life has not decided it, or could not say so this once. It is neither told nor seen, and may ring later.
+        val decided = open.filter { it.pushLevel != null }
         // Posted before it is kept: a stop in between posts it again in the same place, never loses it.
-        for (ask in ringing) when (val version = asking[ask.ref]) {
-            null -> if (before != null && !isInFront && ask.ref !in before) notices.post(ask, isUpdate = false)
-            else -> if (version != ask.card?.cardVersion) notices.post(ask, isUpdate = true)
+        for (ask in decided) {
+            val version = asking[ask.ref]
+            when {
+                version == ask.card?.cardVersion -> {}
+                // Its words are old, and Life keeps the new ones quiet: he wrote them himself.
+                ask.pushLevel == PushLevel.NONE -> if (version != null) notices.remove(ask.ref)
+                version != null -> notices.post(ask, isUpdate = true)
+                before != null && !isInFront && ask.ref !in before -> notices.post(ask, isUpdate = false)
+            }
         }
-        // A first look counts every open card, marked or not: a computer updated later marks them all at once.
-        val told = if (before == null) open else ringing
-        val gone = page.everyCard.filter { !it.isAnswerable }.map { it.ref }.toSet()
-        val now = (before.orEmpty() - gone - told.map { it.ref }.toSet() + told.map { it.ref }).takeLast(KEPT)
+        // A first look counts every open card, decided or not: a computer updated later marks them all at once.
+        val seen = (if (before == null) open else decided).map { it.ref }
+        // Never forgotten as it closes or is put off: a card whose Later ends, or whose chat he unmutes, is not new.
+        val now = (before.orEmpty() - seen.toSet() + seen).takeLast(KEPT)
         if (now != before) prefs.edit(commit = true) { putString(NAME, Json.encodeToString(now)) }
     }
 

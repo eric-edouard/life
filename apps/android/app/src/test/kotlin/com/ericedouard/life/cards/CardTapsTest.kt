@@ -4,6 +4,7 @@ import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.HostUnlock
 import com.ericedouard.life.answers.MemoryRecords
+import com.ericedouard.life.answers.OwnerCheck
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.RequestThreadItem.State
 import com.ericedouard.life.answers.ScriptedCall
@@ -25,11 +26,12 @@ class CardTapsTest {
     private var pairing: String? = "mac"
     private val shade = Shade()
     private val call = ScriptedCall({ """{"ref":"dec_1","kind":"agent question"}""" })
-    private val options = """[{"id":"yes","label":"Yes"},{"id":"pay","label":"Pay","outgoing":true,"verifiesOwner":true}]"""
+    private val options = """[{"id":"yes","label":"Yes"},{"id":"no","label":"No"}]"""
+    private val checked = """[{"id":"confirm","label":"It's me","verifiesOwner":true},{"id":"decline","label":"Not me"}]"""
     private val open = ask("dec_1", options = options)
 
     private fun CoroutineScope.taps(read: suspend () -> ThreadPage) = CardTaps(
-        Answers(call, MemoryRecords(), { pairing }, this, { false }, { HostUnlock.Outcome.Cancelled }, now = { t0 }, pause = {}),
+        Answers(call, MemoryRecords(), { pairing }, this, { OwnerCheck.Outcome.NotPassed("Not asked here") }, { HostUnlock.Outcome.Cancelled }, now = { t0 }, pause = {}),
         { pairing }, read, shade, { clock24 },
     )
 
@@ -60,7 +62,9 @@ class CardTapsTest {
         assertTrue("no longer waits" in said(ask("dec_1", options = options, state = State.SETTLED), tap("option:yes")))
         assertTrue("no longer waits" in said(ask("dec_2"), tap("option:yes")))
         assertEquals("Not sent. Open Life to answer it.", said(open, tap("send")))
-        assertEquals("Not done Open Life to answer it.", said(open, tap("option:pay")))
+        for (action in listOf("option:confirm", "option:decline", "reply")) {
+            assertEquals(action, "Not done Open Life to answer it.", said(ask("dec_1", options = checked), tap(action)))
+        }
         assertTrue(call.requests.isEmpty())
     }
 
