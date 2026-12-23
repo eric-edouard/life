@@ -759,7 +759,8 @@ function chatAround(fold: ChatFoldNow, around: string) {
   const chat =
     idPartsOfSource(source, message)?.chat ??
     fold.messagingOf(source)?.chatOfMessage?.(message);
-  const member = chat ? memberOf(fold, chatRefOf(source, chat)) : undefined;
+  const member =
+    chat === undefined ? undefined : memberOf(fold, chatRefOf(source, chat));
   if (!member?.entry) {
     throw notDone(`no chat Messaging lists holds "${around}".`);
   }
@@ -777,8 +778,9 @@ export function chatPageReader(
     enabledSources().filter((d) => d.callsWith)
 ) {
   return async (asked: ChatPageRequest) => {
-    const isByMessage = !(asked.chat || asked.person) && Boolean(asked.around);
-    if (!isByMessage && Boolean(asked.chat) === Boolean(asked.person)) {
+    const named = [asked.chat, asked.person].filter(Boolean).length;
+    const isByMessage = named === 0 && Boolean(asked.around);
+    if (!isByMessage && named !== 1) {
       throw new Error("Not done: name exactly one of chat or person.");
     }
     const limit = Math.min(asked.limit ?? 50, LIMIT_MAX);
