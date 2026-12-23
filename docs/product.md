@@ -365,6 +365,11 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   waits in a queue. Later (one tap, with when it comes back) is on the card and matter page, "No reply needed" on the
   card. His edit anywhere is the draft everywhere, and takes back the
   notification that showed the old words.
+- When he opens the app, Life may say one thing first, once in his day. His day begins when he comes back after a rest
+  (3 hours without opening Life or asking it anything, and never before 4:00 where he is), so a look at 3 in the morning
+  leaves the morning's message for the morning. It can name a draft or decision that waits for his answer, never one he
+  put off or deleted, one on a matter he snoozed or dismissed, one about someone or something he marked sensitive, nor
+  one still waiting its turn.
 - Where a draft shows follows one rule (`DRAFT_READERS`): the chat page hides a card he put off; its matter's page
   keeps it and says when it comes back, its matter's row still counts it, and his conversation keeps it as put off;
   its notification leaves his phone and none comes while it is put off. A card he deleted, or one on a step he
@@ -383,7 +388,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
 - Above the composer, “<who> wrote since this draft. Life is redrafting…” appears when a new message stops an agent’s draft while Life prepares its replacement.
 - “Better wording” appears in the composer’s translation row when translation is on and ready; it asks his provider to improve the translated bubbles in his writing style, and is unavailable while Life is out of reach.
 - “Unsend for everyone” appears in his own message’s long-press menu while its network supports it and its allowed time remains; tapping it asks for confirmation before removing the message for everyone in that chat.
-- Settings → Automation → More → Draft my replies (`messaging.agentReplies`) starts off. When on, a reply matter opened when
+- Settings → Automation → More → Draft my replies (`messaging.agentReplies`) starts on in a fresh installation, at “Asks first”. When on, a reply matter opened when
   someone writes and a reply is owed goes to an agent on his default agent runtime (even while Only what I ask for is
   on) to draft a reply as a card shown on Home and in the chat; off, no drafts are made automatically. The agent can
   leave a conversation alone, use the current thread or check related conversations, memory and matters. Edit changes

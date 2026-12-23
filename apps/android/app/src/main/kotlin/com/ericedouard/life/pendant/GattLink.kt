@@ -25,6 +25,13 @@ class GattLink private constructor(private val gatt: BluetoothGatt, private val 
         gatt.writeCharacteristic(find(service, characteristic), bytes, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
     }
 
+    /** The value of `characteristic`; null when the pendant has none, or refuses. */
+    suspend fun read(service: UUID, characteristic: UUID): ByteArray? {
+        val found = gatt.getService(service)?.getCharacteristic(characteristic) ?: return null
+        events.forgetReads()
+        return if (gatt.readCharacteristic(found)) events.awaitRead() else null
+    }
+
     /** What `characteristic` notifies comes from `notification` from now on. */
     suspend fun subscribe(service: UUID, characteristic: UUID) {
         val found = find(service, characteristic)
@@ -96,6 +103,9 @@ class GattLink private constructor(private val gatt: BluetoothGatt, private val 
 
         override fun onCharacteristicWrite(gatt: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) = events.onWrite(status)
 
+        override fun onCharacteristicRead(gatt: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray, status: Int) =
+            events.onRead(value.takeIf { status == BluetoothGatt.GATT_SUCCESS })
+
         override fun onDescriptorWrite(gatt: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) = events.onWrite(status)
 
         override fun onCharacteristicChanged(gatt: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) =
@@ -110,6 +120,7 @@ class GattLink private constructor(private val gatt: BluetoothGatt, private val 
 internal class GattEvents(private val timeoutMillis: Long) {
     private val lifecycle = Channel<Event>(Channel.UNLIMITED)
     private val writes = Channel<Int>(Channel.UNLIMITED)
+    private val reads = Channel<ByteArray?>(Channel.UNLIMITED)
     private val notifications = Channel<ByteArray>(Channel.UNLIMITED)
     private val lost = CompletableDeferred<Nothing>()
 
@@ -129,6 +140,10 @@ internal class GattEvents(private val timeoutMillis: Long) {
         writes.trySend(status)
     }
 
+    fun onRead(value: ByteArray?) {
+        reads.trySend(value)
+    }
+
     fun onNotification(bytes: ByteArray) {
         notifications.trySend(bytes)
     }
@@ -136,6 +151,7 @@ internal class GattEvents(private val timeoutMillis: Long) {
     fun onLost() {
         lifecycle.close(LinkLost())
         writes.close(LinkLost())
+        reads.close(LinkLost())
         notifications.close(LinkLost())
         lost.completeExceptionally(LinkLost())
     }
@@ -152,6 +168,13 @@ internal class GattEvents(private val timeoutMillis: Long) {
     }
 
     suspend fun awaitWrite(): Int = withTimeout(timeoutMillis) { writes.receive() }
+
+    /** An answer that came too late for its read is never taken for the next one's. */
+    fun forgetReads() {
+        while (reads.tryReceive().isSuccess) Unit
+    }
+
+    suspend fun awaitRead(): ByteArray? = withTimeout(timeoutMillis) { reads.receive() }
 
     suspend fun awaitNotification(): ByteArray = withTimeout(timeoutMillis) { notifications.receive() }
 

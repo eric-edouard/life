@@ -138,6 +138,9 @@ more case of `App.openRef`.
   subscribe to live audio to keep a link: it wakes the phone 50 times a second. A wakelock lasts only while a copy moves.
 - `SyncService.start` is the one way in, from the app in front, `BootReceiver` (a reboot, an update) and `PendantPresence` (Android sees the paired Omi in range,
   even after it ended the app; its scan takes an address for a public one, an Omi's is random: not proved to see it). `UploadWorker` sends the outbox, whether or not the service lives.
+- `PendantAlerts` decides what he is told about his Omi (the iPhone's `IncidentReducer` and `PendantChangeReducer`): each alert once, cleared only on
+  proof that its problem is over. Those to come (10 minutes lost, a day without contact) wait in WorkManager and are said only if still
+  true. An Omi never says it paused or stopped: those alerts are the Limitless Pendant's.
 - The Limitless Pendant will be a second `serve` for `LinkKeeper` with its own codec, never a second service.
 - Android gets no push yet (Life's pushes go through Apple). Every few minutes the service reads his thread and posts one
   local notification per answer to his asks he was not told of (`Told`, `ToldStore`). Never a card or an agent's own

@@ -1,0 +1,286 @@
+{
+  "id": "private-connection",
+  "label": "Private connection",
+  "summary": "The phone reaches the owner’s computer from any network over an encrypted link that only a paired phone can open.",
+  "details": "After one scan of a QR code, the phone app reaches the host on the owner’s Mac or PC from home, another Wi-Fi network or mobile data. The owner needs no VPN, no Tailscale, no domain name and no open port on the router.\n\nA computer at home usually has no address that a phone can call. Life uses iroh, an open-source networking library: each device has a key, and the phone asks for the computer by its public key. A relay on the internet carries the encrypted bytes until the two devices reach each other directly. The relay cannot read them.\n\nThe key gives no access by itself. The computer accepts only the ids of phones that proved the secret in the QR code, and every request still needs an access token that the host checks.\n\nThe link is on by default and starts at the first pairing. It depends on a public relay whose address is fixed in the code. The Android app uses the same link.",
+  "product": [
+    "remote.connection",
+    "system.setup"
+  ],
+  "technical": [
+    "phone.connection.link",
+    "phone.connection",
+    "host.connectivity.remote",
+    "host.connectivity.pairing"
+  ],
+  "steps": [
+    {
+      "id": "computer-key",
+      "label": "The computer’s key",
+      "runs": "computer",
+      "summary": "At the first pairing, the host makes a secret key. Its public half becomes the computer’s id on the link.",
+      "details": "The key is stored in the host’s private state folder and never leaves the computer. The link starts within 5 seconds of the key being made. A computer that has never paired a phone has no key and sends nothing to the relay.\n\nOn Windows, the host first checks that the iroh component loads. If it does not, the QR code carries no key and the phone needs an HTTPS address instead.",
+      "code": [
+        "apps/server/src/host/http/mac-link.ts",
+        "apps/server/src/host/platform/phone-link.ts",
+        "apps/server/src/core/secret.ts"
+      ]
+    },
+    {
+      "id": "pairing-code",
+      "label": "Pairing QR code",
+      "runs": "computer",
+      "summary": "The computer shows a QR code with its public key, the relay’s address, a short code and a separate secret.",
+      "details": "The code has 6 characters, lasts 5 minutes and allows 5 wrong tries. The secret is 32 random bytes and appears only inside the QR code. The host keeps hashes of both.\n\nThe two are separate on purpose. The short code can be read aloud or typed, and it approves an ordinary app. Only the secret in the QR code gives a device the rights of the owner’s phone.\n\nThe same QR code also carries the phone’s token for the voice server, so one scan pairs both.",
+      "code": [
+        "apps/server/src/host/http/oauth.ts",
+        "apps/server/src/host/cli.ts",
+        "apps/server/src/host/processes/voice.ts"
+      ]
+    },
+    {
+      "id": "phone-keys",
+      "label": "The phone’s keys",
+      "runs": "phone",
+      "summary": "The phone makes one secret, keeps it in its protected storage, and derives its keys from it.",
+      "details": "An iPhone has two keys: one for the app, and one for the small extension that fetches a notification’s words. Each process has its own id, so both can be connected at the same time. An Android phone has one key.\n\nThe secret is made once per installation. It is kept in the iPhone’s Keychain, or sealed by a key of Android’s Keystore. If the Keychain is still locked after a restart, the phone waits instead of connecting under a new identity.",
+      "code": [
+        "apps/ios/Kit/Sources/MacLink/MacLinkSecret.swift",
+        "apps/ios/Kit/Sources/MacLink/MacLinkURLProtocol.swift",
+        "apps/android/app/src/main/kotlin/com/ericedouard/life/maclink/MacLinkSecret.kt"
+      ],
+      "see": "notification-privacy"
+    },
+    {
+      "id": "proof",
+      "label": "Proof of pairing",
+      "runs": "computer",
+      "summary": "The phone sends the code, the secret and its ids. If they are right, the host stores the ids as paired.",
+      "details": "This uses its own protocol, before the phone may send any request. The host answers only “ok” or “refused”. One proof may name at most 4 ids, and a second phone cannot reuse a code that another phone has proved.\n\nThe phone then signs in with the same code and receives its access tokens. If the pairing fails, the phone keeps its earlier pairing.",
+      "code": [
+        "apps/server/src/host/http/mac-link.ts",
+        "apps/server/src/host/http/oauth.ts",
+        "apps/ios/Life/Settings/PairingCard.swift"
+      ]
+    },
+    {
+      "id": "dial",
+      "label": "Finding the computer",
+      "runs": "phone",
+      "summary": "The phone asks the relay from the QR code for the computer’s public key. No public directory lists the computer.",
+      "details": "The phone stores a key and a relay, never the computer’s home address, so a new address at home changes nothing. Public discovery is off on both sides.\n\nThe phone tries for up to 10 seconds, with one second between tries. All requests of the app then share one connection.",
+      "code": [
+        "apps/ios/Kit/Sources/MacLink/MacLinkURLProtocol.swift",
+        "apps/ios/Kit/Sources/MacLink/MacLinkAddress.swift",
+        "apps/server/src/host/http/mac-link.ts"
+      ]
+    },
+    {
+      "id": "iroh-relay",
+      "label": "The iroh relay",
+      "runs": "outside",
+      "summary": "A public relay passes encrypted bytes between the two devices. It cannot read them.",
+      "details": "The relay is n0’s public iroh relay in Singapore. Life’s developer does not run it. It sees both devices’ IP addresses and ids, when they connect and how much data moves. The content is encrypted between the phone’s key and the computer’s key.\n\nIts address is a constant in the host’s code. There is no setting to choose another relay: that takes a changed build and a new pairing. This is not the web relay, which serves paired assistants.",
+      "code": [
+        "apps/server/src/host/http/mac-link.ts",
+        "SECURITY.md"
+      ],
+      "see": "assistant-access"
+    },
+    {
+      "id": "direct-path",
+      "label": "Direct path",
+      "runs": "phone",
+      "summary": "When iroh finds a way between the two devices, traffic moves from the relay to that direct path.",
+      "details": "The app asks for permission to use the local network so that a phone at home can connect to the computer without a detour. iroh makes the change under an open connection.\n\nSome networks allow no direct path. The relay then keeps carrying the traffic, still encrypted, and the only difference is a longer route.",
+      "code": [
+        "apps/ios/Kit/Sources/MacLink/MacLinkURLProtocol.swift",
+        "apps/ios/project.yml"
+      ]
+    },
+    {
+      "id": "admission",
+      "label": "Check of the phone’s id",
+      "runs": "computer",
+      "summary": "The host compares the caller’s id with its paired phones. An unknown id is closed before a request is read.",
+      "details": "iroh proves that the caller holds the key behind its id, so an id cannot be copied. If the host cannot read its list of paired phones, it also closes the connection.\n\nTwo exceptions exist: a phone that is proving a pairing code, and the web relay, recognised by its fixed id. Neither can use the phone’s protocol.",
+      "code": [
+        "apps/server/src/host/http/mac-link.ts",
+        "apps/server/src/host/connector/oauth-store.ts"
+      ],
+      "see": "security"
+    },
+    {
+      "id": "requests",
+      "label": "Requests over the link",
+      "runs": "computer",
+      "summary": "Each request gets its own stream to the host: tools, recordings, files, notification words and the screen.",
+      "details": "The host pipes each stream to its own port on the computer. Tools and files go to the gateway, which checks an access token on every request. Recordings go on to the voice server, which checks its own token.\n\nA stream is read only as fast as the other side takes it, so a large upload does not fill memory. An upload may last as long as needed, but it fails after 60 seconds without movement.",
+      "code": [
+        "apps/server/src/host/http/mac-link.ts",
+        "apps/server/src/host/http/voice-forward.ts",
+        "apps/ios/Kit/Sources/MacLink/MacLinkURLProtocol.swift",
+        "apps/server/src/host/http/auth.ts"
+      ],
+      "see": "screen-control"
+    },
+    {
+      "id": "reconnect",
+      "label": "Reconnection",
+      "runs": "phone",
+      "summary": "If a connection fails, the phone drops it, and the next request opens a new one by itself.",
+      "details": "After a change of network or a sleeping computer, an old connection can look open while nothing arrives. Ordinary reads therefore stop after 10 seconds and give that connection up. The app also reads again when the phone regains a network.\n\nThe host prevents most sleep: “Never sleep” is on by default, and a Mac needs the owner’s password once for it. The host lets the computer sleep when the battery reaches 10%, or when a Mac is too hot.",
+      "code": [
+        "apps/ios/Kit/Sources/MacLink/MacLinkURLProtocol.swift",
+        "apps/ios/Life/Root/RootView.swift",
+        "apps/ios/Kit/Sources/LifeTransport/MCPClient.swift",
+        "apps/server/src/host/platform/never-sleep.ts"
+      ]
+    },
+    {
+      "id": "silent",
+      "label": "Computer not answering",
+      "runs": "phone",
+      "summary": "The app says whether the phone is offline or the computer is silent, and since when.",
+      "details": "Pages already read stay visible. Actions that need the computer are blocked.\n\nThe phone sends a notification after two minutes without an answer while it has a network, and another when the computer is back. The phone must be the one to say so, because a computer that is off cannot. It can only judge while iOS lets the app run.",
+      "code": [
+        "apps/ios/Life/DesignSystem/OutOfReachNotice.swift",
+        "apps/ios/Kit/Sources/LifeReadState/LifeConnection.swift",
+        "apps/ios/Kit/Sources/ServerAPI/MacReach.swift",
+        "apps/ios/Life/Pendant/IncidentNotifier.swift"
+      ]
+    },
+    {
+      "id": "https-path",
+      "label": "Without the private link",
+      "runs": "phone",
+      "summary": "Phones paired before the link existed reach the computer at a web address instead.",
+      "details": "An older pairing holds no computer key, so its requests go to the address it was paired with. Scanning a new QR code moves the phone to the private link and replaces the old pairing.\n\nThe web address itself needs an iPhone to be created.",
+      "code": [
+        "apps/android/app/src/main/kotlin/com/ericedouard/life/Pairing.kt",
+        "apps/ios/Kit/Sources/LifeTransport/Credentials.swift",
+        "apps/ios/Kit/Sources/MacLink/PairLink.swift"
+      ],
+      "see": "assistant-access"
+    },
+    {
+      "id": "revoke",
+      "label": "Revocation and off switch",
+      "runs": "owner",
+      "summary": "The owner can revoke one phone, or turn off the connector, which cuts off every phone and assistant.",
+      "details": "Revoking a phone removes its sign-in and its ids from the host. Its access tokens are refused from the next call, and its id from the next connection. An open view of the computer’s screen ends within about a second.\n\nThe Connector switch stops the link, the relay traffic and the web address together. It is on by default. Turning it off from the phone disconnects that phone too, so it can only be turned on again at the computer.",
+      "code": [
+        "apps/server/src/host/connector/oauth-store.ts",
+        "apps/server/src/host/http/tools/pairing-tools.ts",
+        "apps/ios/Life/Settings/Areas/ComputerConnectionPage.swift",
+        "apps/server/src/host/http/server.ts"
+      ]
+    }
+  ],
+  "lines": [
+    {
+      "from": "computer-key",
+      "to": "pairing-code",
+      "label": "public key"
+    },
+    {
+      "from": "pairing-code",
+      "to": "proof",
+      "label": "code and secret, scanned"
+    },
+    {
+      "from": "phone-keys",
+      "to": "proof",
+      "label": "the phone’s ids"
+    },
+    {
+      "from": "proof",
+      "to": "dial",
+      "label": "phone accepted"
+    },
+    {
+      "from": "dial",
+      "to": "iroh-relay",
+      "label": "request for that key"
+    },
+    {
+      "from": "iroh-relay",
+      "to": "direct-path",
+      "label": "direct path found"
+    },
+    {
+      "from": "iroh-relay",
+      "to": "admission",
+      "label": "encrypted bytes"
+    },
+    {
+      "from": "direct-path",
+      "to": "admission",
+      "label": "encrypted bytes"
+    },
+    {
+      "from": "admission",
+      "to": "requests",
+      "label": "paired phone’s streams"
+    },
+    {
+      "from": "requests",
+      "to": "reconnect",
+      "label": "connection lost"
+    },
+    {
+      "from": "reconnect",
+      "to": "dial",
+      "label": "new connection"
+    },
+    {
+      "from": "reconnect",
+      "to": "silent",
+      "label": "no answer"
+    },
+    {
+      "from": "pairing-code",
+      "to": "https-path",
+      "label": "HTTPS address"
+    },
+    {
+      "from": "requests",
+      "to": "revoke",
+      "label": "phone lost or replaced"
+    }
+  ],
+  "walk": [
+    {
+      "step": "computer-key",
+      "note": "Mia installs Life on a PC and starts pairing. The host makes its key."
+    },
+    {
+      "step": "pairing-code",
+      "note": "The PC shows a QR code, and Mia scans it with an iPhone."
+    },
+    {
+      "step": "proof",
+      "note": "The iPhone proves the secret from the code. The PC stores the phone’s ids."
+    },
+    {
+      "step": "dial",
+      "note": "The next day Mia is on a train. The app asks the relay for the PC’s key."
+    },
+    {
+      "step": "iroh-relay",
+      "note": "The relay passes the first encrypted bytes. It sees two IP addresses, not the question."
+    },
+    {
+      "step": "admission",
+      "note": "The PC recognises the phone’s id and accepts the connection."
+    },
+    {
+      "step": "requests",
+      "note": "The question and a new recording travel as separate streams over that connection."
+    },
+    {
+      "step": "reconnect",
+      "note": "The train enters a tunnel. The read gives up, and the app connects again when the signal returns."
+    }
+  ]
+}

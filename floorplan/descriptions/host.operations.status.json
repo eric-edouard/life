@@ -123,6 +123,10 @@
     "apps/server/src/host/status/spoken-health.ts": {
       "name": "Spoken request alerts",
       "description": "Flags recordings, requests and receipts that stay stuck past their time limits."
+    },
+    "apps/server/src/host/status/setup-steps.ts": {
+      "name": "Setup step states",
+      "description": "Works out the state of every setup step from facts the host already reads."
     }
   }
 }

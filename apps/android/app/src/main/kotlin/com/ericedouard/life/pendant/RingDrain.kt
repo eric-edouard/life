@@ -28,8 +28,8 @@ class RingDrain(
     private val omi: String,
     private val store: PendantStore,
     private val outbox: Outbox,
-    /** After each window saved and freed: how many of the ring's records are left, as of INFO. */
-    private val onWindow: (left: Long) -> Unit = {},
+    /** On INFO and after each window saved and freed: how many of the ring's records are left, as of INFO, and how many it can hold. */
+    private val onWindow: (left: Long, capacity: Long) -> Unit = { _, _ -> },
 ) {
     data class Drained(val records: Int, val recordsWhileHeld: Boolean)
 
@@ -41,6 +41,7 @@ class RingDrain(
             if (isAnother || info.startsNewLife(store.lastSeq, store.ringId)) store.newLife(omi, info.ringId)
             else if (store.lifeOmi == null) store.lifeOmi = omi
         }
+        onWindow(info.write - info.read, info.capacity)
         var next = info.read
         var stored = 0
         try {
@@ -51,7 +52,7 @@ class RingDrain(
                 next = read.advanceTo ?: throw ProtocolException("nothing came from $next")
                 // Cleared since INFO: the next drain meets the new ring.
                 if (!isFreed(info.ringId, next)) break
-                onWindow(info.write - next)
+                onWindow(info.write - next, info.capacity)
             }
         } finally {
             outbox.close()

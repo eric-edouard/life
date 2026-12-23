@@ -19,6 +19,7 @@ import {
   ownerStepsAgain,
   readMatterRecords,
 } from "../matters/matters";
+import { ASK_VISUALS_DIR } from "../owner-requests/ask-visual-cache";
 import { OWNER_REQUESTS } from "../owner-requests/submitted-request-events";
 import { PROJECT_SITUATIONS } from "../pages/situation-parts";
 import { readAtOrganizationPairs } from "../people/at-organization";
@@ -56,6 +57,7 @@ export const POLL_SLICE_INPUTS = {
   exempt: ["memory/units/"],
   inbox: [
     ACCESS_STATUSES,
+    ASK_VISUALS_DIR,
     COMPUTER_HANDOFFS,
     OWNER_REQUESTS,
     ICON_PICKS,

@@ -21,6 +21,7 @@ import com.ericedouard.life.MainActivity
 import com.ericedouard.life.R
 import com.ericedouard.life.Store
 import com.ericedouard.life.connector.readLifeConversation
+import java.io.IOException
 import java.util.Date
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -41,6 +42,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeout
 
 /**
  * The one `connectedDevice` foreground service that owns the pendant's link, for as long as sync is on: it holds it
@@ -91,14 +93,16 @@ class SyncService : Service() {
         val awake = wakeLock()
         combine(isBluetoothOn(), store.pendant.chosen) { isOn, omi -> isOn to omi }.distinctUntilChanged()
             .collectLatest { (isOn, omi) ->
+                if (!isOn) store.pendantAlerts.phoneLetGo()
                 if (omi == null || !isOn) say(store, whyNoLink(isOn))
                 else {
                     LinkKeeper(
                         // Already as it connects: the phone may sleep again before the link is set up.
-                        open = { GattLink.open(this, omi, onConnected = { awake.acquire(AWAKE_MILLIS) }) },
+                        open = { store.pendantAlerts.whileLooking { GattLink.open(this, omi, onConnected = { awake.acquire(AWAKE_MILLIS) }) } },
                         serve = { link, settled -> serveOmi(store, link, omi, awake, settled) },
                         report = {
                             awake.release()
+                            if (it.isPhones()) store.pendantAlerts.saved(false)
                             say(store, it.words())
                         },
                     ).hold()
@@ -114,23 +118,45 @@ class SyncService : Service() {
             awake.acquire(AWAKE_MILLIS)
             omi.setClock(System.currentTimeMillis())
             var ready = 0
-            val drained = RingDrain(omi, address, store.pendant, store.outbox) {
+            var free: Double? = null
+            val alerts = store.pendantAlerts
+            val drain = RingDrain(omi, address, store.pendant, store.outbox) { left, capacity ->
+                alerts.answered(left)
+                if (capacity > 0) free = 1 - left.toDouble() / capacity
                 // A minute at a time: a copy that stalls lets the phone sleep.
                 awake.acquire(AWAKE_MILLIS)
                 store.pendant.status.update { it.copy(queued = store.outbox.count) }
                 val files = store.outbox.files().size
                 if (files > ready) UploadWorker.start(this, now = false)
                 ready = files
-            }.run()
+            }
+            val drained = try {
+                drain.run()
+            } catch (e: Exception) {
+                // What came before the link dropped is a file of its own: it never waits for the next copy.
+                UploadWorker.start(this, now = false)
+                tellStorage(store, free)
+                throw e
+            }
             settled()
             if (drained.records > 0) store.pendant.lastRecordAt = System.currentTimeMillis()
             store.pendant.status.update { it.copy(queued = store.outbox.count) }
             UploadWorker.start(this, now = drained.records > 0)
             say(store, copied(store, drained.records), isConnected = true)
+            // The recordings are on their way: what follows can fail without holding one back.
+            alerts.saved(true)
+            tellStorage(store, free)
+            // Briefly: an older Omi may drop its audio until it is let go of.
+            attempt { withTimeout(BATTERY_MILLIS) { omi.battery() } }.getOrNull()?.let { alerts.battery(it.percent, it.isCharging) }
             if (!drained.recordsWhileHeld) return
             awake.release()
             link.whileUp { delay(LinkKeeper.COPY_EVERY_MILLIS) }
         }
+    }
+
+    private fun tellStorage(store: Store, pendantFree: Double?) {
+        pendantFree?.let(store.pendantAlerts::pendantStorage)
+        store.pendantAlerts.phoneStorage(filesDir.usableSpace)
     }
 
     /** Connected is not the same as recording (#4635): a copy that brings nothing says since when. */
@@ -190,11 +216,12 @@ class SyncService : Service() {
     companion object {
         private val linkLock = Mutex()
         private const val AWAKE_MILLIS = 60_000L
+        private const val BATTERY_MILLIS = 2_000L
 
         /** The one way in, from the app, a restart, an update or the pendant coming in range: only while the owner left sync on and
          * Nearby devices is still granted. Started twice, it goes on as it was. */
         fun start(context: Context) {
-            if (!mayRun(Store.of(context).pendant.isSyncOn) { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) return
+            if (!mayRun(context)) return
             try {
                 context.startForegroundService(Intent(context, SyncService::class.java))
             } catch (_: ForegroundServiceStartNotAllowedException) {
@@ -202,10 +229,16 @@ class SyncService : Service() {
             }
         }
 
+        fun mayRun(context: Context) =
+            mayRun(Store.of(context).pendant.isSyncOn) { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+
         internal fun mayRun(isSyncOn: Boolean, isGranted: (String) -> Boolean) =
             isSyncOn && isGranted(Manifest.permission.BLUETOOTH_SCAN) && isGranted(Manifest.permission.BLUETOOTH_CONNECT)
     }
 }
+
+/** Whether the phone couldn't store what came, whatever the pendant did. */
+internal fun LinkState.isPhones() = this is LinkState.Failed && (cause is IOException || cause is PhoneFull)
 
 /** Null: what was copied stays said. */
 internal fun LinkState.words() = when (this) {

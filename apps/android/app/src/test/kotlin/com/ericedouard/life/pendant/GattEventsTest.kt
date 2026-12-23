@@ -49,4 +49,12 @@ class GattEventsTest {
         events.onLost()
         assertTrue(held.await().exceptionOrNull() is LinkLost)
     }
+
+    @Test fun aLateReadIsNeverTheNextOnes() = runBlocking {
+        val events = GattEvents(timeoutMillis = 1_000L)
+        events.onRead(byteArrayOf(1))
+        events.forgetReads()
+        events.onRead(byteArrayOf(87))
+        assertEquals(87.toByte(), events.awaitRead()?.single())
+    }
 }

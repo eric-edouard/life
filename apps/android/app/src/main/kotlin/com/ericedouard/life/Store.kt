@@ -12,7 +12,9 @@ import com.ericedouard.life.maclink.KeystoreSeal
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pairing.PairingStore
 import com.ericedouard.life.pendant.Outbox
+import com.ericedouard.life.pendant.PendantAlerts
 import com.ericedouard.life.pendant.PendantStore
+import com.ericedouard.life.pendant.SystemPendantNotices
 import com.ericedouard.life.pendant.UploadWorker
 import com.ericedouard.life.settings.SettingsModel
 import com.ericedouard.life.settings.SettingsStore
@@ -33,6 +35,7 @@ class Store(context: Context) {
     private val notices = SystemThreadNotices(context)
     val pairing = PairingStore(prefs, KeystoreSeal("pairing"), paired = { UploadWorker.start(context, now = true) }, left = notices::clear)
     val pendant = PendantStore(prefs)
+    val pendantAlerts = PendantAlerts(prefs, SystemPendantNotices(context), pendant::isSyncOn) { settings.phone.value }
     val outbox by lazy { Outbox(context.filesDir) }
     val reads = ReadCache(File(context.filesDir, "reads"), isUnread = { Half.Life in pairing.status.value.unread }) { pairing.load()?.pairingId }
     val told = ToldStore(prefs, pairing, notices)

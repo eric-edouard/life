@@ -1,0 +1,28 @@
+{
+  "files": {
+    "apps/ios/LifeWire/Sources/LifeWire/Messaging/ChatNetworkOpens.swift": {
+      "name": "Chat app links",
+      "description": "Lists which of a chat's networks can be opened in their own app, newest first."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/AISelection.swift": {
+      "name": "AI account and model choice",
+      "description": "Reads and writes the account, model and effort an AI setting picks, and words them."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/AutomationParts.swift": {
+      "name": "Automation level parts",
+      "description": "Compares the four settings behind an automation level and builds made-up examples of who does what."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/SettingNames.swift": {
+      "name": "Setting display names",
+      "description": "Gives the phone's names for settings and choices where the host's labels are longer or vaguer."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/KnownProduct.swift": {
+      "name": "Known product names",
+      "description": "Maps the ids and names of sources, AIs and apps to the mark the app draws."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Models/UsagePace.swift": {
+      "name": "AI plan usage pace",
+      "description": "Compares the use of a plan window with the time gone by and words whether it is ahead or under."
+    }
+  }
+}

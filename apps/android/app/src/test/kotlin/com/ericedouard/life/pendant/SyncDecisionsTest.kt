@@ -63,6 +63,12 @@ class SyncDecisionsTest {
         assertEquals("Copying failed", LinkState.Failed(IOException()).words())
     }
 
+    @Test fun onlyAFailedSaveIsThePhonesDoing() {
+        assertTrue(LinkState.Failed(PhoneFull()).isPhones())
+        assertTrue(LinkState.Failed(IOException()).isPhones())
+        for (other in listOf(LinkState.Waiting, LinkState.LetGo, LinkState.Failed(LinkLost()))) assertFalse(other.isPhones())
+    }
+
     @Test fun aCopyThatBringsNothingSaysSinceWhen() {
         assertEquals("Copied 12 records", copiedWords(12, "Dec 23, 9:00"))
         assertEquals("Nothing new since Dec 23, 9:00", copiedWords(0, "Dec 23, 9:00"))
