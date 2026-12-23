@@ -82,9 +82,9 @@ struct CardFullScreenView: View {
     @State private var inProgress = AskInProgressState()
     /// Going through guessed people: where he is in the list he opened.
     @State private var walk: CardWalk?
-    /// `cards.read.loadedAt` when the owner tapped a `show-on-computer` option: clears on the first refresh so a
+    /// `cards.readConfirmedAt` when the owner tapped a `show-on-computer` option: clears on the first refresh so a
     /// cleared wire handoff is never resurrected by a stale local answer result.
-    @State private var handoffTapLoadedAt: Date?
+    @State private var handoffTapConfirmedAt: Date?
 
     private var isEditingThisDraft: Bool {
         guard let ref = ask?.ref ?? activeRef else { return false }
@@ -181,13 +181,13 @@ struct CardFullScreenView: View {
                 .onChange(of: activeRef.map(cards.latestRef(from:)), initial: true) { _, latest in
                     guard let latest, latest != resolution.ref else { return }
                     tapped = nil
-                    handoffTapLoadedAt = nil
+                    handoffTapConfirmedAt = nil
                     inProgress = AskInProgressState()
                     open(latest)
                 }
-                .onChange(of: cards.read.loadedAt) { _, loadedAt in
-                    if let tapAt = handoffTapLoadedAt, tapAt != (loadedAt ?? .distantPast) {
-                        handoffTapLoadedAt = nil
+                .onChange(of: cards.readConfirmedAt) { _, confirmedAt in
+                    if let tapAt = handoffTapConfirmedAt, tapAt != (confirmedAt ?? .distantPast) {
+                        handoffTapConfirmedAt = nil
                     }
                 }
                 // A new draft on the same card or on the card that replaced it: the one before stays above it.
@@ -720,7 +720,7 @@ struct CardFullScreenView: View {
         }
         let isLater = option.role == .later || option.role == .putOff
         if option.role == .showOnComputer {
-            handoffTapLoadedAt = cards.read.loadedAt ?? .distantPast
+            handoffTapConfirmedAt = cards.readConfirmedAt ?? .distantPast
         }
         tap(
             AnswerRequest(
@@ -804,8 +804,8 @@ struct CardFullScreenView: View {
     }
 
     private var isBeforeFirstHandoffRefresh: Bool {
-        guard let tapAt = handoffTapLoadedAt else { return false }
-        return tapAt == (cards.read.loadedAt ?? .distantPast)
+        guard let tapAt = handoffTapConfirmedAt else { return false }
+        return tapAt == (cards.readConfirmedAt ?? .distantPast)
     }
 
     private func activeHandoff(for ask: RequestThreadItem, card: RequestForOwner?) -> RequestForOwner.ComputerHandoff? {
