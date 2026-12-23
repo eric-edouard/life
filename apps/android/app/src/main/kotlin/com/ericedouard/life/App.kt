@@ -12,6 +12,7 @@ import androidx.lifecycle.viewModelScope
 import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.readDesignCatalog
+import com.ericedouard.life.connector.readNewestVersion
 import com.ericedouard.life.evidence.EvidencePage
 import com.ericedouard.life.evidence.EvidenceReads
 import com.ericedouard.life.maclink.AppMacLink
@@ -30,6 +31,8 @@ import com.ericedouard.life.thread.ThreadModel
 import com.ericedouard.life.toasts.Toast
 import com.ericedouard.life.toasts.Toasts
 import com.ericedouard.life.ui.Design
+import com.ericedouard.life.update.installedVersion
+import com.ericedouard.life.update.isNewer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
@@ -79,6 +82,19 @@ class App(application: Application) : AndroidViewModel(application) {
                 store.reads.dropOthers()
                 store.api()?.let { store.reads.read(it.pairingId, DESIGN) }
             }?.let(Design::of)?.let { design = it }
+        }
+    }
+
+    /** A later version of this app than the one installed, as his computer knows it. */
+    var newVersion by mutableStateOf<String?>(null)
+        private set
+
+    /** Asked each time the app comes to the front. Out of reach, what was known stays. */
+    suspend fun readNewVersion() {
+        val api = store.api() ?: return
+        try {
+            newVersion = api.readNewestVersion()?.takeIf { isNewer(it, installedVersion(getApplication())) }
+        } catch (_: LifeError) {
         }
     }
 
