@@ -198,9 +198,9 @@ jobs:
         timeout-minutes: 10
         run: bun scripts/release/check-mac-dmg.ts "dist/Life-$LIFE_VERSION.dmg"
 
-      # Publishing waits for the publish job, after every platform built.
-      - if: github.event_name == 'push'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      # Publishing waits for the publish job, after every platform built. A manual run's app is what mac-recovery.yml
+      # upgrades the published versions to, before the tag.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mac-release
           path: |
