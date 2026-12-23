@@ -3,6 +3,7 @@ import { z } from "zod";
 import { clock } from "../../core/clock";
 import { withWhatsappArchive } from "../archive/archive-store";
 import { ARCHIVE } from "../archive/archived";
+import { isWhatsappBridgeWriting } from "./whatsapp-bridge";
 
 const person = /^\d+@(?:s\.whatsapp\.net|lid)$/u;
 const linked = z.object({
@@ -19,8 +20,12 @@ const linked = z.object({
   type: z.literal("message"),
 });
 
-// Only the archive process writes linked texts. No edits or media arrive from the Windows reader.
+// Only the archive process writes linked texts. No edits or media arrive from the Windows reader. Once the bridge writes
+// the archive this stores nothing: the two may name one chat differently, and a message would be kept twice.
 export function appendLinkedWhatsapp(value: unknown, archive = ARCHIVE) {
+  if (isWhatsappBridgeWriting(archive)) {
+    return false;
+  }
   const result = linked.safeParse(value);
   if (!result.success) {
     return false;

@@ -853,6 +853,11 @@ export async function superviseCommand(): Promise<number> {
     }
     updates.heartbeat();
     try {
+      whatsapp.retire();
+    } catch (error) {
+      log("run.error", { ...errorOf(error), step: "windows.whatsapp-retire" });
+    }
+    try {
       publishLinkFailure(whatsapp.failure());
     } catch {
       // Settings may be unavailable. A failed health observation must not interrupt supervision.

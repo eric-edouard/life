@@ -65,17 +65,25 @@ export function refreshMainSessionHealth(
   }
   try {
     const enabled = enabledSources(undefined, config.sources);
+    let old: Reach[] = [];
     if (windowsLink !== null) {
-      const source = enabled.find((s) => s.linked)?.name;
+      const source = enabled.find((s) => s.bridge?.hasOwnArchive)?.name;
       const failure = source && readLinkFailure(windowsLink);
-      messaging =
-        source && failure ? [{ source, ...failure, reads: null }] : [];
-      return;
+      if (source && failure) {
+        old = [{ source, ...failure, reads: null }];
+      }
     }
     const sources = enabled
       .filter((s) => s.messaging !== undefined && appHere(s))
       .map((s) => s.name);
-    messaging = readNetworkReachIssues(sources, path);
+    // The old link's failure stands for its network: that one's bridge isn't reading yet.
+    messaging = [
+      ...old,
+      ...readNetworkReachIssues(
+        sources.filter((name) => !old.some((o) => o.source === name)),
+        path
+      ),
+    ];
   } catch {
     messaging = [];
   }

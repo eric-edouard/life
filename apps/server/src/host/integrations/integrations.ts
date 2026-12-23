@@ -65,14 +65,8 @@ import type { NetworkSetup } from "./network-setup";
 import { networkSetupOf } from "./network-setup";
 import { pausedImportsNow } from "./paused-imports";
 
-/** Whether the host links the source's own device, with no bridge (WhatsApp on Windows). */
-const isLinkedDevice = (d: Descriptor) =>
-  d.linked !== undefined && d.bridge === undefined;
-
-/** The messaging network a source is: its bridge's, or its linked device's. */
-const networkOf = (d: Descriptor): Network | undefined =>
-  d.bridge ??
-  (isLinkedDevice(d) ? NETWORKS.find((n) => n.name === d.name) : undefined);
+/** Whether an import alone may have turned the source on, or an old link of its own reads it (WhatsApp on Windows). */
+const isLinkedDevice = (d: Descriptor) => d.linked !== undefined;
 
 /** What keeps a source from being read. A linked device's archive is made by its first message: none yet is no fault. */
 export const missingOf = (d: Descriptor) =>
@@ -182,7 +176,7 @@ export type FactReads = Omit<
 
 /** What a source takes as an integration: its own terms', then its bridge's (its keys, its sign-in). */
 export function requirementsOf(d: Descriptor): readonly Requirement[] {
-  const n = networkOf(d);
+  const n = d.bridge;
   return [
     ...(d.integration?.requirements ?? []),
     ...(n?.appKeys
@@ -289,7 +283,7 @@ const sourceFactsOf = (
   };
   const bridge = r.bridges.get(d.name);
   const failing = r.failingStores.get(d.name);
-  const hasOwnArchive = networkOf(d)?.hasOwnArchive === true;
+  const hasOwnArchive = d.bridge?.hasOwnArchive === true;
   const archiveError = archiveWhyOf(d.label);
   return {
     ...base,
@@ -654,7 +648,7 @@ export const uncopiedSourcesOf = (
   return sources
     .filter((d) => {
       const isWaiting =
-        networkOf(d) === undefined &&
+        d.bridge === undefined &&
         !hasFirstCopy(d) &&
         !reads.failingStores.has(d.name) &&
         requirementsOf(d).every((x) => isDoneOf(x, d.name, reads));
@@ -750,7 +744,7 @@ export const sourceIntegrationsOf = (
     holds?: string;
   } = () => ({})
 ) =>
-  SOURCES.filter((d) => d.integration && !networkOf(d) && appHere(d))
+  SOURCES.filter((d) => d.integration && !d.bridge && appHere(d))
     .map((d) => ({ d, lines: linesFor(d) }))
     // A retired source shows only while on or while it still holds something of his.
     .filter(
@@ -788,7 +782,7 @@ export const networkIntegrationsOf = (
 ) =>
   NETWORKS.flatMap((n: Network) =>
     host.sources
-      .filter((d) => networkOf(d) === n && appHere(d))
+      .filter((d) => d.bridge === n && appHere(d))
       .map((d) => ({
         canLink: host.bridges || isLinkedDevice(d),
         d,
@@ -805,7 +799,7 @@ export const networkIntegrationsOf = (
         ? networkSetupOf({
             check: b,
             hasMessages: lines.holds !== undefined,
-            isLinkedDevice: !host.bridges,
+            isLinkedDevice: isLinkedDevice(d) && b?.isAdded !== true,
             isOn: facts.on,
             takesOwnKeys: n.appKeys !== undefined,
           })

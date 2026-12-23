@@ -244,9 +244,12 @@ export type Descriptor = {
     idOfMessage: (message: string) => string | undefined;
     readSkipped: (ids: readonly string[]) => ReadonlySet<string>;
   };
-  /** Single implementer (WhatsApp): linked-device archive appender and text-upload import door (`host/platform/whatsapp-live.ts`, `host/windows/whatsapp-import.ts`, `host/windows/connect-whatsapp.ts`). */
+  /** Single implementer (WhatsApp on Windows): the old text-only link until the bridge replaces it (`append`, `isReplaced`), the account it asks about (`askedLogin`, `adopt`: his Yes) and the text-upload import door (`host/platform/whatsapp-live.ts`, `host/windows/whatsapp-import.ts`, `host/windows/connect-whatsapp.ts`). */
   linked?: {
+    adopt: (login: string) => boolean;
     append: (value: unknown, archive?: string) => boolean;
+    askedLogin: () => string | undefined;
+    isReplaced: () => boolean;
     keepExport: (path: string, ctx: ExportContext) => KeptExport;
   };
   /** Mail accounts owned by this source (`mail`, `gmail`), composed by `memory/units/sources.ts` for event filters and the send guard. */
