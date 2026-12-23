@@ -30,6 +30,10 @@ The macOS menu-bar app (SwiftUI, macOS 14+) that installs and runs Life.
   - `Supervisor.swift`: keeps the helper commands a host keeps running (`supervised`), starts the nightly tick at its
     interval, and reads `life app` and the integrations every minute. Failed commands use one capped exponential backoff, suspended during sleep and rechecked on wake; failures stay visible in the menu without clearing the last integrations read. Secondary failures can be dismissed; the same operation succeeding clears its status too. Setup read failures also clear when its window closes.
 - `Sources/LifeEventKit`: `life-eventkit`, the permissions helper: one-shot commands for an access card (`access status|ask`) and the Past calendar through EventKit.
+- `Sources/LifeScreen`: `life-screen`, his computer's screen on his phone and his hands on it, run by Life's server only while
+  his phone watches (`stream`; `release` lets go of a button a killed one left down). It draws the menu bar sign with Stop,
+  so the sign lasts exactly as long as the view. Its rules (frames, how much picture may be on its way, what his hand
+  holds) are `Sources/ScreenRules`, tested by `Tests/ScreenRulesTests`.
 - The app never reads Life's files: it asks the helper (`life app`, `life settings`, …).
 
 Build it from the repository root with `bun scripts/packaging/app.ts [out]` (it fetches the pinned Sparkle, compiles the helper

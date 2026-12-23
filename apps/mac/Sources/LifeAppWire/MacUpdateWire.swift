@@ -174,6 +174,12 @@ public struct MigrationProgress: Codable, Equatable, Sendable {
     }
 }
 
+/// The release that failed here, kept once its parked record is cleared (`clearParkedUpdate`, the server's).
+public struct RefusedRelease: Codable, Sendable {
+    public let old: String
+    public let target: String
+}
+
 /// Persisted Mac update recovery transaction journal shared by LifeApp and LifeRecovery.
 public struct Transaction: Codable, Sendable {
     public enum Phase: String, Sendable {

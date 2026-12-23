@@ -558,7 +558,11 @@ export async function runMatterArrival(
     opts.spoken ?? ((turns, convs) => turnLines(turns, convs, people.resolve))
   );
   // Voice first: it is read for two days only, chats have the night for a month (case voice-before-held-chats).
-  const items = [...voiceItems, ...chatItems];
+  // Never read before anything read under other instructions: a new instruction reopens a month, and what was just said
+  // must not wait behind it (case new-words-before-reread).
+  const items = [...voiceItems, ...chatItems].toSorted(
+    (a, b) => Number(a.ref in kept) - Number(b.ref in kept)
+  );
   if (items.length === 0 && candidates.length === 0) {
     return { applied: 0, appointmentReads: 0, items: 0, reviewed: false };
   }

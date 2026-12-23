@@ -708,6 +708,7 @@ def main():
         "publish_web_page",
         "read_agent_work",
         "read_hey_life_readiness",
+        "read_hey_life_request_end",
         "read_signed_in_site",
         "read_web_pages",
         "read_work_result",

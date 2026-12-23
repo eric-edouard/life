@@ -2,9 +2,9 @@ import { lifeProcessNamed } from "../../core/life-processes";
 import { log } from "../../core/log";
 import { TEST } from "../../core/paths";
 import { exec } from "../../core/proc";
-import { readProcessFootprint } from "../../core/process-footprint";
 import { NETWORKS } from "../../sources/shared/networks";
 import { hostPlatform } from "../platform/host-platform";
+import { readProcessFootprint } from "../platform/process-footprint";
 
 // What loads the Mac, once a minute: one `resource.sample` line (the watcher's minute, his own Life only). Per group
 // of Life's processes, CPU %, RSS and physical footprint; the system's load, memory, swap, disk, battery and heat. Metadata only.
