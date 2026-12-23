@@ -52,6 +52,8 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
   message on its card too: that tap sends his words to Life, not the message.
 - `closed` travels with the speech end: the phone's ask, the marked job, `hey_life_ask`, the feed, Life's voice store. Test
   that mark, never `windowClosed`: that one is also true when the listening time runs out.
+- An accepted wake loads the voice check's models at once, on the paired computer, while he still talks
+  (`warmVerifiedHeyLife`; `hey_life.warmed` says how long it took): idle ones would else load inside the 4 s his phone waits.
 - The voice check judges the packets up to the cut only (1 s more after quiet). The model never says whose words they are.
 - The request starts at the first greeting with Life's own name ("ey Life" counts). "Hey Life" said again is part of it.
   One rule, `core/wake-words.ts`.

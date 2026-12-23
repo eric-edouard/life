@@ -23,25 +23,24 @@ struct InterruptionsPage: View {
     var body: some View {
         let view = settingsRead.value
         let level = pending ?? .now(in: view)
-        SettingsPageScaffold(
-            title: SettingsArea.interruptions.title, question: "When can Life interrupt you?", ask: .interruptions
-        ) {
+        PicturePage(title: SettingsArea.interruptions.title, subtitle: "When can Life interrupt you?") {
             if let onboarding { NotificationsOffRow(permissions: onboarding.permissions) }
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                    let choices = InterruptionLevel.all(in: view)
-                    if choices.isEmpty {
-                        ReadWait(state: settingsRead[""])
-                    } else {
-                        ChoiceSelector(
-                            label: "When Life can interrupt you",
-                            choices: choices.map { ($0, $0.title) }, selection: level,
-                            choose: choose
-                        )
-                        .disabled(life.isOutOfReach)
-                    }
-                    SettingsFailure(text: failure)
+            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                let choices = InterruptionLevel.all(in: view)
+                if choices.isEmpty {
+                    ReadWait(state: settingsRead[""])
+                } else {
+                    ChoiceSelector(
+                        label: "When Life can interrupt you",
+                        choices: choices.map { ($0, $0.title) }, selection: level,
+                        choose: choose
+                    )
+                    .disabled(life.isOutOfReach)
                 }
+                SettingsFailure(text: failure)
+            }
+        } picture: {
+            Group {
                 if let yesterday, !yesterday.notifications.isEmpty {
                     let there = level.flatMap { YesterdayAtLevel(yesterday, at: $0) }
                     YesterdayFigure(
@@ -50,13 +49,15 @@ struct InterruptionsPage: View {
                 } else if let level, level.openness != nil {
                     InterruptionExample(level: level)
                 }
-                OwnWordsList(
-                    title: "Exceptions", addTitle: "Add exception", addID: AID.exceptionAdd,
-                    empty: "Nothing yet. Tell Life when to act differently.",
-                    lines: lines.filter(\.isException).sorted { $0.at > $1.at }, detail: detail
-                ) {
-                    door.open(.settingsAsk(.exception))
-                }
+            }
+            .padding(.bottom, Metrics.Spacing.s)
+        } choices: {
+            OwnWordsList(
+                title: "Exceptions", addTitle: "Add exception", addID: AID.exceptionAdd,
+                empty: "Nothing yet. Tell Life when to act differently.",
+                lines: lines.filter(\.isException).sorted { $0.at > $1.at }, detail: detail
+            ) {
+                door.open(.settingsAsk(.exception))
             }
             if let level { SettingsAside(text: level.rest) }
             SettingsRowButton(

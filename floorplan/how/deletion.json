@@ -112,13 +112,14 @@
       "label": "Message archive",
       "runs": "stored",
       "summary": "Every 5 seconds, copies new messages of connected chat networks to the owner's computer, with their later versions.",
-      "details": "A message that its sender deleted keeps its text. An edited message shows its last version. On a Mac, earlier versions of Apple Notes are kept as well.\n\nA message that was deleted before Life could copy it is lost, for example while the computer was off. iMessage is not copied: Life reads it where Apple stores it. Life's code never deletes this archive.",
+      "details": "A message that its sender deleted keeps its text. An edited message shows its last version. On a Mac, earlier versions of Apple Notes are kept as well.\n\nA message can be lost if it was deleted before it reached the computer, or if Life was off while more than 500 messages arrived in one chat. iMessage is not copied: Life reads it where Apple stores it. Life's code never deletes this archive.",
       "code": [
         "apps/server/src/host/processes/archive.ts",
         "apps/server/src/sources/archive/archive-store.ts",
         "apps/server/src/sources/bridges/bridged-reads.ts",
         "apps/server/src/sources/notes/notes.ts"
-      ]
+      ],
+      "see": "messages-in"
     },
     {
       "id": "reads",

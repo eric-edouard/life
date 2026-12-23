@@ -49,12 +49,13 @@ import { readVerdicts, verdictOf } from "../units/unit-verdicts";
 import { chatLines, spokenLines } from "../units/unit-words";
 import type { Built } from "../units/units";
 import { linesHashOf, MARKED, UNKNOWN } from "../units/units";
+import { readRelatedFacts } from "./read-related-facts";
 import { recordReading } from "./record-reading";
 
 // `bun life memory extract`: stage 2 of the memory cascade. For every unit kept (importance >= KEEP_AT, i.e. 2, episodes.ts),
 // the deep-tier model reads the episode it belongs to (episodes.ts: its units not read yet, from every channel and
 // day, the ones already read as earlier facts; groupsOf) with
-// the earlier facts about its people, and returns observations; a chat that grew is read again as text, but only
+// the earlier facts about its people and those most like its words, and returns observations; a chat that grew is read again as text, but only
 // the facts of its new lines are kept (`continuedFrom`); code checks each quote against the source and each
 // entity against the candidate list, then appends them to memory/observations/<yyyy-mm>.jsonl, and the earlier facts
 // the episode's lines show are no longer true to memory/supersessions.jsonl. Nothing is sent.
@@ -438,6 +439,7 @@ export async function extract(
     personallyClose(levels),
     contextPeopleBy(levels)
   );
+  const reads = peopleReadsOf(people);
   const written = readEpisodeLinesForUnits({
     extraIds: wrongIdsOf(corrections),
     unitIds: inWindow.map((b) => b.unit.id),
@@ -450,7 +452,7 @@ export async function extract(
     byUnit: unitOf,
     observations: known,
     statusInputs,
-  } = await readObservationsForExtract(peopleReadsOf(people), {
+  } = await readObservationsForExtract(reads, {
     priorFromDay: daysBefore(earliestDay, BOND_DAYS),
     priorSubjects: [...refs.close],
     recentFromDay: daysBefore(earliestDay, PRIOR_DAYS),
@@ -569,10 +571,11 @@ export async function extract(
         ...shown,
         ...observations.map((o) => ({ o })),
       ].filter(({ o }) => !gone.has(o.id));
+      const related = await readRelatedFacts(sources, reads);
       const prior = [
         ...new Map(
-          call
-            .flatMap((g) =>
+          [
+            ...call.flatMap((g) =>
               priorFor(
                 g,
                 standingNow,
@@ -582,8 +585,9 @@ export async function extract(
                 undefined,
                 ownContinued(g, continued)
               )
-            )
-            .map((o) => [o.id, o])
+            ),
+            ...related.filter((o) => !(gone.has(o.id) || reread.has(o.unit))),
+          ].map((o) => [o.id, o])
         ).values(),
       ];
       const input = {

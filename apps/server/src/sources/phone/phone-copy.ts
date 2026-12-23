@@ -90,6 +90,10 @@ function nextPhoneCheckpointOf(p: {
   };
 }
 
+/** Whether every call was copied once (`AppStore.hasFirstCopy`). */
+export const hasCopiedPhone = (dir = ARCHIVE) =>
+  readCopierCheckpoint<PhoneLap>("phone", dir).stamp !== undefined;
+
 /**
  * Copies the phone's calls, one bounded slice of each kind a pass: new rows first (`Z_PK` past the checkpoint's, so a
  * call synced late with an old date still lands), then a lap of the whole store when its stamp changed (a duration

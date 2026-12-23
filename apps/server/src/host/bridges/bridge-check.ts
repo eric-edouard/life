@@ -16,7 +16,7 @@ import { needsAppKeys } from "./app-keys";
  * sign-in (`needsSignIn`), whether it can reconnect from his phone (`canReconnectFromPhone`), and whether he is signed
  * in (its bridge has an active login); none when the check itself failed.
  */
-interface BridgeCheck {
+export interface BridgeCheck {
   canReconnectFromPhone?: true;
   command?: string;
   isAdded?: true;

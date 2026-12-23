@@ -18,6 +18,9 @@ data class ToastStack<C>(
 
     fun holds(subject: String) = entries.any { it.subject == subject }
 
+    /** Whether it stays until withdrawn. */
+    fun stands(subject: String) = entries.any { it.subject == subject && it.millis == null }
+
     fun post(content: C, about: String, millis: Long?): ToastStack<C> {
         if (millis == null && about in putAway) return this
         val posting = postings + 1

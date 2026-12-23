@@ -38,6 +38,7 @@ struct PendantScreen: View {
     @State private var recovered = RowState.known
     /// The row he reads at the top of the page, which stays put when new speech lands above it.
     @State private var readRow: String?
+    @State private var zoomScope: UUID = .init()
 
     var body: some View {
         TimelineView(.explicit(capture.boundaries(after: .now))) { timeline in
@@ -91,27 +92,35 @@ struct PendantScreen: View {
             .safeAreaBar(edge: .bottom) { if reading.state == .noPendant { pairButton } }
             .background(Palette.bg)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        door?.open(.settings(nil), zoomFrom: "toolbar.settings")
-                    } label: {
-                        Glyph(.settings, size: 24)
-                            .foregroundStyle(Palette.fg)
-                            .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
-                            .contentShape(.circle)
-                    }
-                    .buttonStyle(.plain)
-                    .glassEffect(.bar.interactive(), in: .circle)
-                    .pageZoomSource("toolbar.settings")
-                    .accessibilityLabel(GlanceCopy.settings)
-                    .accessibilityIdentifier("pendant.settings")
+                // On the item: the system finds no zoom source inside one.
+                if let pageZoom {
+                    settingsItem.matchedTransitionSource(id: zoomID(zoomScope, "settings"), in: pageZoom)
+                        .sharedBackgroundVisibility(.hidden)
+                        .prefersVerticalRail()
+                } else {
+                    settingsItem.sharedBackgroundVisibility(.hidden).prefersVerticalRail()
                 }
-                .sharedBackgroundVisibility(.hidden)
-                .prefersVerticalRail()
             }
         }
         .background(Palette.bg.ignoresSafeArea())
         .accessibilityIdentifier("pendant.sheet")
+    }
+
+    private var settingsItem: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Button {
+                door?.open(.settings(nil), zoomFrom: zoomID(zoomScope, "settings"))
+            } label: {
+                Glyph(.settings, size: 24)
+                    .foregroundStyle(Palette.fg)
+                    .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+                    .contentShape(.circle)
+            }
+            .buttonStyle(.plain)
+            .glassEffect(.bar.interactive(), in: .circle)
+            .accessibilityLabel(GlanceCopy.settings)
+            .accessibilityIdentifier("pendant.settings")
+        }
     }
 
     // MARK: Status
@@ -145,7 +154,7 @@ struct PendantScreen: View {
             }
             if reading.state != .noPendant {
                 Button {
-                    door?.open(.settingsPage(.area(.pendant)))
+                    door?.openSettings(.area(.pendant), zoomFrom: zoomID(zoomScope, "pendant"))
                 } label: {
                     HStack(spacing: Metrics.Spacing.xs) {
                         Glyph(.settings, size: 13)
@@ -159,6 +168,7 @@ struct PendantScreen: View {
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
+                .pageZoomSource(zoomID(zoomScope, "pendant"))
                 .accessibilityIdentifier("pendant.settings.section")
             }
             if capture.pairedKind == .omi, capture.status.completedBatchAt != nil, !reading.isFlag, !firmwareBusy {
@@ -183,7 +193,7 @@ struct PendantScreen: View {
                         }
                         if showsHeyLifeReady {
                             Button {
-                                door?.open(.settings(.ownerVoice))
+                                door?.openSettings(.ownerVoice, zoomFrom: zoomID(zoomScope, "voice"))
                             } label: {
                                 Row(title: "“Hey Life”") {
                                     HStack(spacing: Metrics.Spacing.xs) {
@@ -194,6 +204,7 @@ struct PendantScreen: View {
                                 }
                             }
                             .buttonStyle(.plain)
+                            .pageZoomSource(zoomID(zoomScope, "voice"))
                             .accessibilityIdentifier("heyLife.readiness.headline")
                         }
                     }
