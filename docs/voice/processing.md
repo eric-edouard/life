@@ -510,6 +510,14 @@ call in one track. They go through the next section's steps as a thin phone's do
   the call, and the computer may miss his (a muted headset, another microphone). Life hides the words heard twice.
 - **Quiet ranges are the source's own.** A range the phone or the Pendant opened cuts the Pendant's audio, never the call.
 
+## Several Omis
+
+An Android phone sends each Omi's pages as a source of its own, `android-omi-<its address>`. Several may record at once, so each
+is heard whole, as a computer is (`isOwnRecorder`): none's audio covers another's, a turn joins a conversation of the same
+Omi only, and the ids of two conversations that start on the same millisecond differ. An iPhone's pendants and what came
+before Android's Omis had their own source share one timeline. Two Omis that hear the same words give them twice: nothing
+hides that yet.
+
 ## Phones send pages, the server decides
 
 A thin phone (first the Android app) labels nothing and renders nothing. It sends its raw pages, byte
@@ -551,7 +559,9 @@ the Mac and on the 5-minute tick, one bounded pass per source (`page-processing.
    compare-and-set: a fragment the cutter withdraws, or a late page, moves it back meanwhile, and those pages are cut
    again (without the range).
 4. **Progress.** Heard-through is the labeled audio less 3 s (the record being written when the phone drained), or
-   all of it once every page is labeled and nothing came for 10 minutes; sent-through is where the first kept second
+   all of it and up to 5 minutes of silence after it (so the last conversation closes) once every page is labeled and nothing
+   came for 10 minutes: whatever the source, for an Omi put away or a computer between calls sends nothing more. Audio that
+   comes later still extends that conversation. Sent-through is where the first kept second
    not cut starts. The cutter closes blocks on them as on the iPhone's. `GET /sources/{id}/ingest` says where the labels
    reach (`labeledUntil`).
 

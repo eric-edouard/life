@@ -11,8 +11,6 @@ struct ComputerScreenNotice: View {
     let open: () -> Void
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
-    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
-    @State private var isUnlocking = false
     @State private var isTurningOn = false
     @State private var failure: String?
 
@@ -30,18 +28,7 @@ struct ComputerScreenNotice: View {
                     }
                 }
                 .multilineTextAlignment(.center)
-                if phase == .ended(.locked), let unlockTap {
-                    Button(unlockTap == .unlock ? "Unlock" : "Set up Unlock") {
-                        if unlockTap == .unlock { unlock() } else { door?.open(.computerUnlock) }
-                    }
-                    .buttonStyle(.pill(.filled, isBusy: isUnlocking))
-                    .accessibilityIdentifier(AID.computerScreenUnlock)
-                    // Unlocked at the computer meanwhile, its screen opens from here.
-                    if unlockTap == .openSheet {
-                        Button(PhoneCopy.tryAgain, action: open).buttonStyle(.pill(.quiet))
-                            .accessibilityIdentifier(AID.computerScreenOpen)
-                    }
-                } else if phase == .ended(.off) {
+                if phase == .ended(.off) {
                     Button("Turn it on", action: turnOn)
                         .buttonStyle(.pill(.filled, isBusy: isTurningOn))
                         .accessibilityIdentifier(AID.computerScreenOpen)
@@ -61,31 +48,9 @@ struct ComputerScreenNotice: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// What Unlock does on a locked computer; nil: only someone at the computer can.
-    private var unlockTap: UnlockState.Tap? {
-        let state = UnlockState.now(settings.value)
-        return state == .ready || !state.steps.isEmpty ? state.tap(isLocked: true) : nil
-    }
-
+    /// Nothing unlocks it from here (`UnlockState`).
     private var lockedLine: String? {
-        guard phase == .ended(.locked) else { return nil }
-        return switch unlockTap {
-        case .unlock: nil
-        case .openSheet: "Unlocking from this iPhone isn’t set up. Finish it once at the computer."
-        case nil: "Unlock it at the computer to see its screen."
-        }
-    }
-
-    private func unlock() {
-        (isUnlocking, failure) = (true, nil)
-        Task {
-            switch await life.unlockHostOutcome() {
-            case .unlocked: open()
-            case .cancelled: break
-            case .failed(let why): failure = why
-            }
-            isUnlocking = false
-        }
+        phase == .ended(.locked) ? "Unlock it at the computer to see its screen." : nil
     }
 
     /// The same switch as "Screen on your phone" on his computer's page.

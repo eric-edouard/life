@@ -1,3 +1,4 @@
+import LifeNavigation
 import LifeReadState
 import LifeWire
 import LifeUI
@@ -20,6 +21,7 @@ struct SettingValuePage: View {
             if let setting {
                 LiveSettingEditor(setting: setting, text: $text, day: $day)
             }
+            SkipSetupStep(place: .page(.value(key)))
         }
         .navigationTitle(setting?.label ?? "")
         .navigationBarTitleDisplayMode(.inline)

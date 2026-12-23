@@ -52,7 +52,7 @@ extension CatalogView {
                 }
             },
             Sample("ChatListRow", route: ("messaging", 2)) {
-                // New, pinned, a group someone types in, his draft, muted with news, marked unread, a refused mark.
+                // New, pinned, an organization, a group someone types in, his draft, muted with news, marked unread, a refused mark.
                 VStack(spacing: Metrics.Spacing.zero) {
                     ChatListRow(
                         faces: [ana], networks: ["whatsapp"], name: "Lena Moreau", time: "08:12",
@@ -61,6 +61,9 @@ extension CatalogView {
                     ChatListRow(
                         faces: [ana], networks: ["imessage"], name: "Lena Moreau", time: "07:40",
                         preview: "You: perfect", isPinned: true)
+                    ChatListRow(
+                        faces: [ChatFace(Self.organization)], networks: ["whatsapp"], name: "North Sails",
+                        time: "Tue", preview: "Your sail is ready")
                     ChatListRow(
                         faces: group, networks: ["telegram"], name: "Climbing Sundays", time: "Tue",
                         preview: "Sara: Photo", typing: "Sara is typing")
@@ -124,7 +127,7 @@ extension CatalogView {
             },
             Sample("TypingDots", route: ("messaging", 6)) {
                 HStack(alignment: .bottom, spacing: Metrics.Spacing.xs) {
-                    Face(name: ana.name, pictureID: ana.pictureID, size: Metrics.Chat.headFace)
+                    ana.drawn(size: Metrics.Chat.headFace)
                     MessageBubble(tone: .theirs, look: whatsapp) { TypingDots() }
                 }
             },

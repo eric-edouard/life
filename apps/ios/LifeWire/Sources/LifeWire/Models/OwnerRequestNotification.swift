@@ -226,6 +226,7 @@ public struct OwnerRequestNotification: Sendable, Equatable {
     /// while its draft is being redone.
     private static func isSend(_ option: RequestForOwner.Option, of requestForOwner: RequestForOwner) -> Bool {
         option.outgoing == true && option.takes == nil && requestForOwner.draft != nil
+            && requestForOwner.draft?.replacesMessage == nil
             && !requestForOwner.isRecipientGuessed
             && !requestForOwner.isRedoing
     }
@@ -321,6 +322,9 @@ public struct OwnerRequestNotification: Sendable, Equatable {
     /// he sees before Send.
     private static func drafted(_ draft: RequestForOwner.Draft) -> String {
         let to = "To \(draft.to)" + (draft.channel.map { " on \(NetworkName.name($0))" } ?? "")
+        if draft.replacesMessage != nil, let original = draft.quoted {
+            return "Edit · \(to)\nOriginal: \(original.text)\nReplacement: \(draft.text ?? "")"
+        }
         let reacts = draft.reaction.map { "Reaction \($0)" }
         // Each bubble whole on its own line, the first after who it goes to: never clipped, never "To Mai" alone.
         let words = draft.bubbleWords.map { "\"\($0)\"" }
@@ -364,8 +368,7 @@ public struct OwnerRequestNotification: Sendable, Equatable {
     /// Custom wording cannot displace the recipient from the start of a sendable preview.
     public func displayTitle(using wording: NotificationWording?) -> String {
         guard let draftRecipient, let wording else { return title }
-        let custom: String = wording.title(of: title)
-        return custom.hasPrefix(title) ? custom : "\(draftRecipient) · \(custom)"
+        return DraftReadyNotification.title(wording.title(of: title), over: title, to: draftRecipient)
     }
 }
 

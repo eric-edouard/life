@@ -23,6 +23,7 @@ import { SECRETS, writeSecret } from "../../core/secret";
 import { setSettings, settings } from "../../core/settings";
 import { OwnerChange } from "../../records/owner-change";
 import { expectWire } from "../../test-data/connector/wire-fixture";
+import { readBackup } from "../health/backup-status";
 import { OWNER_CHANGES } from "../health/owner-changes";
 import { readBackupTarget } from "../platform/backup-target";
 import {
@@ -36,7 +37,6 @@ import {
   isBackupReady,
   isLocalRepository,
   passwordOf,
-  readBackup,
   readUnsavedKey,
   saidKeySaved,
   startBackup,

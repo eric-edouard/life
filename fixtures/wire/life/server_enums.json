@@ -254,5 +254,79 @@
     "step",
     "thinking",
     "words"
+  ],
+  "setupSteps": [
+    {
+      "id": "full_disk_access",
+      "isSkippable": true
+    },
+    {
+      "id": "ai",
+      "isSkippable": false
+    },
+    {
+      "id": "power",
+      "isSkippable": true
+    },
+    {
+      "id": "unlock",
+      "isSkippable": true
+    },
+    {
+      "id": "reach",
+      "isSkippable": true
+    },
+    {
+      "id": "backup",
+      "isSkippable": true
+    },
+    {
+      "id": "how_far_back",
+      "isSkippable": true
+    },
+    {
+      "id": "agents",
+      "isSkippable": true
+    },
+    {
+      "id": "health",
+      "isSkippable": true
+    },
+    {
+      "id": "notifications",
+      "isSkippable": true
+    },
+    {
+      "id": "google",
+      "isSkippable": true
+    },
+    {
+      "id": "location",
+      "isSkippable": true
+    },
+    {
+      "id": "pendant",
+      "isSkippable": true
+    },
+    {
+      "id": "transcription",
+      "isSkippable": true
+    },
+    {
+      "id": "owner_voice",
+      "isSkippable": true
+    },
+    {
+      "id": "messaging",
+      "isSkippable": true
+    },
+    {
+      "id": "computer_screen",
+      "isSkippable": true
+    },
+    {
+      "id": "interview",
+      "isSkippable": true
+    }
   ]
 }

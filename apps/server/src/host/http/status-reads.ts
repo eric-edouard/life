@@ -10,19 +10,18 @@ import {
   readVoiceSecrets,
   secretOf,
 } from "../../voice-server/voice-server-call";
-import { readActiveAgentOf } from "../agents/registered-agents";
 import { NetworkSignIn, signInToNetwork } from "../bridges/network-sign-in";
 import { HEADERS, LOCAL_PORT, text } from "../connector/connector-http";
 import { localAdmission } from "../connector/local-key";
 import { isPairedPhoneClient } from "../connector/oauth-store";
 import { integrationsNow } from "../integrations/integrations";
-import { readMatterRowsNow } from "../matters/matter-rows";
 import {
   acknowledgeComputerHandoffs,
   clearComputerHandoff,
   readComputerHandoffsReply,
 } from "../platform/computer-handoffs";
 import { readEmbedderModelStatus } from "../processes/embedder-model";
+import { runningMattersInWorker } from "../search/search-in-worker";
 import { changeSetting } from "../settings/settings-gate";
 import { openComputerHandoffAction } from "../setup/open-computer-handoff";
 import { readSignedInSite } from "../site-sign-in/sign-in-by-his-word";
@@ -60,7 +59,8 @@ const EmbedderToggleBody = z.object({ enabled: z.boolean() }).strict();
 //   gateway holds the Mac link the relay is asked through.
 // - `POST /sign-in/use`: the agent tool server's use of a card's signed-in browser (`readSignedInSite`), which lives here;
 //   the card is checked again before each use.
-// - `GET /running-matters`: the agent service's read of the running matters (`callRunningMatters`), the app's own rows.
+// - `GET /running-matters`: the agent service's read of the running matters (`callRunningMatters`), in a worker
+//   (`runningMattersInWorker`): read cold on this thread they freeze every request of his phone for seconds.
 // - `GET /owner-situation`: its read of his situation (`callOwnerSituation`), as his own page shows it now.
 // Every route is admitted by `localAdmission` first: the loopback `Host`, no browser `Origin`, and the local key. Sign-in answers are never echoed in errors or logged.
 
@@ -291,10 +291,12 @@ export function createStatusReads(
         { headers: HEADERS }
       );
     })
-    .get("/running-matters", async () =>
-      Response.json(await readMatterRowsNow({}, readActiveAgentOf()), {
-        headers: HEADERS,
-      })
+    .get(
+      "/running-matters",
+      async () =>
+        new Response(await runningMattersInWorker(), {
+          headers: { ...HEADERS, "content-type": "application/json" },
+        })
     )
     .get("/owner-situation", () =>
       Response.json(readOwnerSituationNow(), { headers: HEADERS })

@@ -18,6 +18,7 @@
       "label": "Open in WhatsApp",
       "url": "whatsapp://send?phone=33600000001"
     },
+    "partyKind": "person",
     "personNotify": {
       "notify": null,
       "person": "person:ben"
@@ -80,6 +81,7 @@
       "replyTo": null,
       "sender": {
         "name": "Ben",
+        "partyKind": "person",
         "picture": {
           "id": "p_ben"
         },
@@ -113,6 +115,7 @@
       },
       "sender": {
         "name": "Ben",
+        "partyKind": "person",
         "picture": {
           "id": "p_ben"
         },
@@ -141,6 +144,7 @@
       "replyTo": null,
       "sender": {
         "name": "Ben",
+        "partyKind": "person",
         "picture": {
           "id": "p_ben"
         },
@@ -180,6 +184,7 @@
       "replyTo": null,
       "sender": {
         "name": "Ben",
+        "partyKind": "person",
         "picture": {
           "id": "p_ben"
         },
@@ -212,6 +217,7 @@
       "replyTo": null,
       "sender": {
         "name": "Ben",
+        "partyKind": "person",
         "picture": {
           "id": "p_ben"
         },
@@ -262,6 +268,7 @@
       },
       "sender": {
         "name": "Ben",
+        "partyKind": "person",
         "picture": {
           "id": "p_ben"
         },
@@ -292,6 +299,7 @@
       "replyTo": null,
       "sender": {
         "name": "Ben",
+        "partyKind": "person",
         "picture": {
           "id": "p_ben"
         },
@@ -324,6 +332,7 @@
       "replyTo": null,
       "sender": {
         "name": "Ben",
+        "partyKind": "person",
         "picture": {
           "id": "p_ben"
         },
@@ -359,6 +368,7 @@
       "replyTo": null,
       "sender": {
         "name": "Ben",
+        "partyKind": "person",
         "picture": {
           "id": "p_ben"
         },
@@ -399,6 +409,7 @@
       "replyTo": null,
       "sender": {
         "name": "Ben",
+        "partyKind": "person",
         "picture": {
           "id": "p_ben"
         },
@@ -439,6 +450,7 @@
       "replyTo": null,
       "sender": {
         "name": "Ben",
+        "partyKind": "person",
         "picture": {
           "id": "p_ben"
         },
@@ -479,6 +491,7 @@
       "replyTo": null,
       "sender": {
         "name": "Ben",
+        "partyKind": "person",
         "picture": {
           "id": "p_ben"
         },
@@ -512,6 +525,7 @@
       "replyTo": null,
       "sender": {
         "name": "Ben",
+        "partyKind": "person",
         "picture": {
           "id": "p_ben"
         },
@@ -558,6 +572,7 @@
       "replyTo": null,
       "sender": {
         "name": "Ben",
+        "partyKind": "person",
         "picture": {
           "id": "p_ben"
         },
@@ -615,6 +630,7 @@
       "replyTo": null,
       "sender": {
         "name": "Ben",
+        "partyKind": "person",
         "picture": {
           "id": "p_ben"
         },

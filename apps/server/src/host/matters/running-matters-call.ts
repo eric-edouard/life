@@ -3,10 +3,10 @@ import { z } from "zod";
 import { LOCAL_PORT } from "../connector/connector-http";
 import { localKey } from "../connector/local-key";
 
-// The agent service's one way to what it tells the main session ahead of his ask: the running matters, the gateway's own
-// rows, which his phone keeps read (`GET /running-matters`), and his situation (`GET /owner-situation`), over the local
-// routes behind the local key. Read cold the rows hold a process for seconds, with every agent's turn and every timer in
-// it, so the agent service never reads them, nor memory, itself.
+// The agent service's one way to what it tells the main session ahead of his ask: the running matters
+// (`GET /running-matters`), and his situation (`GET /owner-situation`), over the gateway's local routes behind the local
+// key. Read cold the rows hold a thread for seconds, with every turn, timer and request in it, so the agent service never
+// reads them, nor memory, itself, and the gateway reads them in a worker.
 
 const RunningMatters = z.object({
   matters: z.array(

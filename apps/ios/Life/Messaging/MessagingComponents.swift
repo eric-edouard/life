@@ -8,33 +8,39 @@ import UIKit
 // coloured by the network's `ChatLook`; nothing here writes a colour of its own.
 
 /// Someone a chat row or a chat's head shows: the name their initial comes from, and their picture's id when Life has
-/// one.
+/// one. What they are shapes it; nil: a group, or no one known.
 struct ChatFace: Hashable {
     let name: String
+    let kind: Party.Kind?
     var pictureID: String?
 
-    init(name: String, pictureID: String? = nil) { (self.name, self.pictureID) = (name, pictureID) }
-    init(_ party: Party) { (name, pictureID) = (party.name, party.picture?.id) }
+    init(name: String, kind: Party.Kind?, pictureID: String? = nil) {
+        (self.name, self.kind, self.pictureID) = (name, kind, pictureID)
+    }
+    init(_ party: Party) { (name, kind, pictureID) = (party.name, party.kind, party.picture?.id) }
+
+    func drawn(size: CGFloat) -> Face { Face(name: name, kind: kind, pictureID: pictureID, size: size) }
 
     /// A chat's faces: its own picture, a group's members stacked (with how many more), or its name's initial in its
-    /// hue (none for a bare number, which shows the no-one mark).
-    static func of(_ picture: ChatPicture?, name: String) -> (faces: [ChatFace], more: Int) {
+    /// hue (none for a bare number, which shows the no-one mark). `kind`: a 1:1's party's; Life sends no kind for a group.
+    static func of(_ picture: ChatPicture?, name: String, kind: Party.Kind?) -> (faces: [ChatFace], more: Int) {
         switch picture {
-        case .one(let id): ([ChatFace(name: name, pictureID: id)], 0)
-        case .stack(let ids, let more): (ids.map { ChatFace(name: name, pictureID: $0) }, more)
-        case nil: (name.contains(where: \.isLetter) ? [ChatFace(name: name)] : [], 0)
+        case .one(let id): ([ChatFace(name: name, kind: kind, pictureID: id)], 0)
+        case .stack(let ids, let more): (ids.map { ChatFace(name: name, kind: nil, pictureID: $0) }, more)
+        case nil: (name.contains(where: \.isLetter) ? [ChatFace(name: name, kind: kind)] : [], 0)
         }
     }
 }
 
 extension View {
-    /// Cuts out, with a thin gap, the disc of the same size that sits `offset` from this one: overlapping faces part
+    /// Cuts out, with a thin gap, the face of the same size (`kind`'s shape) that sits `offset` from this one: overlapping faces part
     /// without a stroke (the no-borders rule). Nil cuts nothing.
-    func cutUnder(size: CGFloat, at offset: CGSize?) -> some View {
+    func cutUnder(_ kind: Party.Kind?, size: CGFloat, at offset: CGSize?) -> some View {
         mask {
             Rectangle().overlay {
                 if let offset {
-                    Circle().frame(width: size * 1.16, height: size * 1.16).offset(offset).blendMode(.destinationOut)
+                    Face.outline(kind, size: size * 1.16).frame(width: size * 1.16, height: size * 1.16).offset(offset)
+                        .blendMode(.destinationOut)
                 }
             }
             .compositingGroup()

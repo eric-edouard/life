@@ -4,6 +4,32 @@ import Wire
 // The parts of `read_settings` beside its settings: the Mac steps of each section and the words their rows share, his
 // paired apps, his profile and the repos his agents may post to. Each absent from a read narrowed past it reads as none.
 
+/// One thing he sets up once, from Life's one list in its order (`setupSteps`, `host/status/setup-steps.ts`).
+public struct SetupStep: Decodable, Hashable, Sendable, Identifiable {
+    public enum State: String, UnknownTolerant, Sendable {
+        case needed, waiting, working, done, broken, skipped
+        case unknown
+    }
+
+    public let id: String
+    public let label: String
+    public let gain: String
+    public let state: State
+    public let isSkippable: Bool
+    /// The computer step that opens it there; nil: it has its own page here.
+    public let macStep: String?
+    /// Why it is needed or broken, when Life knows.
+    public let reason: String?
+
+    public init(
+        id: String, label: String, gain: String, state: State = .needed, isSkippable: Bool = true,
+        macStep: String? = nil, reason: String? = nil
+    ) {
+        (self.id, self.label, self.gain, self.state) = (id, label, gain, state)
+        (self.isSkippable, self.macStep, self.reason) = (isSkippable, macStep, reason)
+    }
+}
+
 /// A sign-in, key or permission only his Mac takes (`core/mac-step-catalog.ts`), opened there from his tap.
 public struct MacStep: Decodable, Hashable, Sendable, Identifiable {
     public enum Status: String, UnknownTolerant, Sendable {

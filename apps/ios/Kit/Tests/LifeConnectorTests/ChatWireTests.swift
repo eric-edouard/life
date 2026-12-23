@@ -17,6 +17,7 @@ private let ben = ChatRef(source: "whatsapp", key: "33600000001@s.whatsapp.net")
     let row = try #require(list.chats.first)
     #expect(row.ref == ben && row.last.kind == .sticker && row.unreadFrom == .network)
     #expect(row.open?.label == "Open in WhatsApp" && row.open?.url.scheme == "whatsapp")
+    #expect(row.partyKind == .person)
     #expect(row.picture == .one("p_ben") && row.network.archived == nil && row.marks.pinned == nil)
     #expect(list.networkReach.map(\.reach.state) == [.unknown] && list.networkReach.first?.label == "WhatsApp")
 
@@ -26,6 +27,7 @@ private let ben = ChatRef(source: "whatsapp", key: "33600000001@s.whatsapp.net")
     #expect(person.merged?.map(\.ref.source) == ["telegram", "whatsapp"])
     #expect(person.merged?.map(\.unread) == [0, 1] && person.unread == 1)
     let group = try #require(merged.chats.last)
+    #expect(person.partyKind == .person && group.partyKind == nil)
     #expect(group.isGroup && group.merged == nil && group.picture == .stack(["p_ben", "p_cleo"], more: 0))
     #expect(merged.unreadChats == 1)
 
@@ -49,6 +51,7 @@ private let ben = ChatRef(source: "whatsapp", key: "33600000001@s.whatsapp.net")
     let photo = page.messages[1]
     #expect(photo.link?.title == "Chez Made-up" && photo.link?.image == "cf_token")
     #expect(photo.files.map(\.kind) == [.photo] && photo.sender?.ref == "person:ben")
+    #expect(page.chat.partyKind == .person && photo.sender?.partyKind == .person)
     #expect(page.messages[2].fromMe && page.messages[2].sender == nil)
 
     let https = try read(ChatPage.self, "read_messaging_chat_page_https_open")

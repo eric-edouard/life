@@ -12,6 +12,7 @@ import type { Router } from "./api-routes";
 import {
   askRoutes,
   DYNAMIC_OPENROUTER_HOST,
+  readRouterKey,
   ROUTERS,
   routesOf,
 } from "./api-routes";
@@ -118,7 +119,7 @@ export const openrouter: Provider = {
     requirements: [{ kind: "credits", with: "openrouter" }],
     value: AI_VALUE,
   }),
-  check: async () => ({ credits: await creditsNow() }),
+  check: async () => await readCredits(),
   pricedAs: OPENROUTER_DEEPSEEK,
 };
 
@@ -127,12 +128,12 @@ const Credits = z.object({
   data: z.object({ total_credits: z.number(), total_usage: z.number() }),
 });
 
-/** OpenRouter's balance, or null with no key set or a call that failed. Privacy: only that key goes to OpenRouter (SECURITY.md, "What leaves the Mac"); off with another engine, but while he is choosing OpenRouter (`waitForOpenRouterCredits`). */
-export async function creditsNow(
-  key: string | undefined = process.env[ROUTERS.openrouter.key]
-) {
+/** OpenRouter's balance, or null with no key set or a call that failed; whether it refused the key. Only a 401 does: a 403 is a key that works and may not read the balance (an organisation's), and a failed call says nothing of it. Privacy: only that key goes to OpenRouter (SECURITY.md, "What leaves the Mac"); off with another engine, but while he is choosing OpenRouter (`waitForOpenRouterCredits`). */
+export async function readCredits(
+  key: string | undefined = readRouterKey(ROUTERS.openrouter.key)
+): Promise<{ credits: number | null; isKeyRefused?: true }> {
   if (!key) {
-    return null;
+    return { credits: null };
   }
   try {
     const res = await fetch("https://openrouter.ai/api/v1/credits", {
@@ -140,14 +141,21 @@ export async function creditsNow(
       signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) {
-      return null;
+      return {
+        credits: null,
+        ...(res.status === 401 && { isKeyRefused: true as const }),
+      };
     }
     const { data } = Credits.parse(await res.json());
-    return data.total_credits - data.total_usage;
+    return { credits: data.total_credits - data.total_usage };
   } catch {
-    return null;
+    return { credits: null };
   }
 }
+
+/** OpenRouter's balance alone. */
+export const creditsNow = async (key?: string) =>
+  (await readCredits(key)).credits;
 
 const CHAT_COMPLETIONS = /\/chat\/completions$/u;
 
@@ -218,7 +226,7 @@ export const piRouteOf = (
 };
 
 /**
- * The first route's router and the key this process lacks for it: an API engine skips that router and answers from the
+ * The first route's router and the key Life lacks for it: an API engine skips that router and answers from the
  * next. Undefined for an engine without routers (claude, codex) or when the key is set.
  */
 export const missingFirstRouteKeyOf = (
@@ -228,7 +236,7 @@ export const missingFirstRouteKeyOf = (
   const [first] = Object.hasOwn(ROUTERS, llm.engine)
     ? routesOf(llm.model, llm.engine)
     : [];
-  return first && !env[ROUTERS[first.router].key]?.trim()
+  return first && !readRouterKey(ROUTERS[first.router].key, env)
     ? { key: ROUTERS[first.router].key, router: first.router }
     : undefined;
 };

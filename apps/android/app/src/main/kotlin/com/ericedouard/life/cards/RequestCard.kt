@@ -77,14 +77,18 @@ fun RequestCard(ask: RequestThreadItem, answers: Answers) {
         if (isOutOfReach) oneTap.firstNotNullOfOrNull { SendTap.outOfReachReason(it, card) }?.let { Line(CardLine(it)) }
         val recommended = card.primaryOption?.takeIf { it in options }
         val tap = { option: Option ->
-            card.answer(option)?.let { answers.answer(it, card, DRAWN_DRAFT_FIELDS) }
+            card.answer(option)?.let {
+                val approval = if (option.outgoing) it.copy(approvedEdit = card.draft?.replacesMessage) else it
+                answers.answer(approval, card, DRAWN_DRAFT_FIELDS)
+            }
             Unit
         }
-        recommended?.let { Pill(it.label, primary = true, Modifier.fillMaxWidth()) { tap(it) } }
+        fun label(option: Option) = if (option.outgoing && card.draft?.replacesMessage != null) "Approve edit" else option.label
+        recommended?.let { Pill(label(it), primary = true, Modifier.fillMaxWidth()) { tap(it) } }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             options.filter { it != recommended }.forEach {
                 // As wide as its words: what doesn't fit beside the others goes under them, on one line.
-                Pill(it.label, primary = false) { tap(it) }
+                Pill(label(it), primary = false) { tap(it) }
             }
         }
     }

@@ -130,7 +130,11 @@
     },
     "tools/heavy.sh": {
       "name": "Heavy job queue",
-      "description": "Queues builds, simulators and checks so only one runs per lane on the Mac."
+      "description": "Queues builds, simulators and checks so only one heavy job runs at a time on the Mac."
+    },
+    "tools/heavy-guard.pl": {
+      "name": "Heavy job guard",
+      "description": "Refuses an agent's build or test command on the owner's Mac when it skips the queue."
     },
     "tools/life-naming.py": {
       "name": "Naming inventory report",

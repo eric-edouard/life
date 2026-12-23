@@ -14,7 +14,7 @@ import com.ericedouard.life.settings.SettingsModel
 import com.ericedouard.life.settings.isOn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -28,6 +28,9 @@ class SyncSwitch(
     private val askPermissions: () -> Unit,
 ) {
     private var isHisTap = true
+
+    /** He refused Nearby devices when asked: the page says how to allow it. */
+    val isRefused = MutableStateFlow(false)
 
     /** His tap on it in Settings asks for the permissions first, as his tap in Recorder does. Called, it ends that. */
     val release: () -> Unit = settings.carryOut(ANDROID_SYNC_ON) { set(it.isOn) }
@@ -65,6 +68,7 @@ class SyncSwitch(
     fun answered(isGranted: Boolean) {
         val isOwed = isHisTap || !isGranted
         isHisTap = true
+        isRefused.value = !isGranted
         pendant.setSync(isGranted, owed = isGranted.takeIf { isOwed })
         if (isGranted) start() else stop()
         if (isOwed) scope.launch { tellLife(isGranted) }
@@ -116,7 +120,7 @@ class SyncSwitch(
             SyncService.start(activity)
             UploadWorker.start(activity, now = true)
             store.scope.launch(Dispatchers.IO) {
-                store.pendant.status.update { it.copy(queued = store.outbox.count) }
+                store.pendant.change { it.copy(queued = store.outbox.count, phoneFree = activity.filesDir.usableSpace) }
                 if (!SyncService.mayRun(activity)) store.pendantAlerts.phoneLetGo()
                 store.pendantAlerts.phoneStorage(activity.filesDir.usableSpace)
                 if (store.outbox.hasRoom()) store.pendantAlerts.saved(true)

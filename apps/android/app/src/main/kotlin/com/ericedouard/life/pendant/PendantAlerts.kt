@@ -8,12 +8,13 @@ import com.ericedouard.life.settings.PhoneSettings
  * never says it paused or stopped, so those alerts of the iPhone's are the Limitless Pendant's alone. */
 enum class PendantAlert(val title: String, val body: String) {
     CantSave("Can’t save recordings on this phone", "Free some space on this phone, then open Life."),
-    PendantStorageLow("Pendant storage almost full", "Keep it near your phone so it can sync."),
+    PendantStorageLow("Pendant storage is low", "Keep it near your phone so it can sync."),
     PhoneStorageLow("Phone storage almost full", "Life needs space to save new recordings."),
-    NoContact("No sync with your Pendant for a day", "Recordings stay on the Pendant until it syncs. Open Life near your Pendant."),
+    StorageNotReady("Your Omi may not be recording", "Its storage didn’t answer. Turn the Omi off and on."),
+    NoContact("No sync with your Pendant for a day", "Open Life near your Pendant so it can sync."),
     BatteryLow("Pendant battery low", "Charge it soon. It stops recording when the battery runs out."),
-    Disconnected("Pendant not answering", "Away from your phone, it keeps recording. With you, turn it off and on. It keeps every recording."),
-    Reconnected("Pendant reconnected", "Everything it recorded is already on this phone."),
+    Disconnected("Pendant not answering", "If it’s with you, turn it off and on. If not, bring it near your phone."),
+    Reconnected("Pendant reconnected", "It had nothing new to copy."),
 }
 
 interface PendantNotices {
@@ -57,8 +58,11 @@ class PendantAlerts(
         get() = prefs.getBoolean("pendantMet", false)
         set(value) = prefs.edit(commit = true) { putBoolean("pendantMet", value) }
 
-    /** Whether the phone waits for it to connect right now. Never kept: a phone that restarted isn't looking yet. */
-    private var isLooking = false
+    /** Since when the phone waits for it to connect; null when it doesn't. Never kept: a phone that restarted isn't looking yet. */
+    private var lookingSince: Long? = null
+
+    /** Links in a row whose storage didn't answer. */
+    private var storageFailures = 0
 
     /** The pendant answers, with `left` records still on it. */
     @Synchronized fun answered(left: Long) {
@@ -70,10 +74,29 @@ class PendantAlerts(
             notices.schedule(PendantAlert.NoContact, NO_CONTACT_MILLIS)
         }
         if (!isMet) isMet = true
+        storageFailures = 0
+        clearIfTold(PendantAlert.StorageNotReady)
         if (PendantAlert.Disconnected.name !in told) return
         clear(PendantAlert.Disconnected)
-        // News, not a problem: nothing clears it but the next loss.
-        if (left > 0) notices.post(PendantAlert.Reconnected, "Copying $left records from it now.") else notices.post(PendantAlert.Reconnected)
+        // News, not a problem: nothing clears it but the next loss, or the end of the copy it speaks of.
+        if (left > 0) {
+            told += PendantAlert.Reconnected.name
+            notices.post(PendantAlert.Reconnected, "Copying what it recorded meanwhile.")
+        } else notices.post(PendantAlert.Reconnected)
+    }
+
+    /** A copy ended, whole or not. */
+    @Synchronized fun copyEnded() {
+        clearIfTold(PendantAlert.Reconnected)
+    }
+
+    /** It connected, and its storage didn't answer: just after a start its card may still be mounting, so said when it lasts. */
+    @Synchronized fun storageNotReady() {
+        if (++storageFailures < STORAGE_FAILURES) return
+        settle(PendantAlert.StorageNotReady, isActive = true, isOver = false)
+        // It is here, and this is what is wrong with it.
+        clearIfTold(PendantAlert.Disconnected)
+        clearIfTold(PendantAlert.NoContact)
     }
 
     /** `connect` waits for the pendant: 10 minutes of that is a pendant that doesn't answer. The phone's own pauses, a
@@ -89,13 +112,13 @@ class PendantAlerts(
 
     @Synchronized private fun look() {
         if (!mayTell() || !isMet || PendantAlert.Disconnected.name in told) return
-        isLooking = true
+        lookingSince = now()
         notices.schedule(PendantAlert.Disconnected, DISCONNECTED_MILLIS)
     }
 
     @Synchronized private fun stopLooking() {
-        if (!isLooking) return
-        isLooking = false
+        if (lookingSince == null) return
+        lookingSince = null
         notices.unschedule(PendantAlert.Disconnected)
     }
 
@@ -103,7 +126,7 @@ class PendantAlerts(
     @Synchronized fun phoneLetGo() {
         if (isMet) isMet = false
         stopLooking()
-        if (PendantAlert.Disconnected.name in told) clear(PendantAlert.Disconnected)
+        clearIfTold(PendantAlert.Disconnected)
     }
 
     /** He turned sync off: nothing here is his to fix any more. */
@@ -115,7 +138,8 @@ class PendantAlerts(
         told = emptySet()
         contactAt = 0
         isMet = false
-        isLooking = false
+        lookingSince = null
+        storageFailures = 0
     }
 
     /** A copy ended with `free` of the pendant's storage (0 to 1) left. Said after the copy: a full one just emptied is no problem. */
@@ -143,18 +167,32 @@ class PendantAlerts(
     @Synchronized fun due(alert: PendantAlert) {
         val isTrue = when (alert) {
             PendantAlert.NoContact -> contactAt > 0 && now() - contactAt >= NO_CONTACT_MILLIS - CONTACT_STEP_MILLIS
-            PendantAlert.Disconnected -> isLooking
+            // A job left by a process that died may run late, into a look that just began.
+            PendantAlert.Disconnected -> lookingSince?.let { now() - it >= DISCONNECTED_MILLIS - EARLY_MILLIS } == true
             else -> false
         }
-        if (isTrue) settle(alert, isActive = true, isOver = false)
+        // Its storage answers nothing: what it recorded since may not be on it.
+        val body = if (PendantAlert.StorageNotReady.name in told) PendantAlert.StorageNotReady.body else alert.body
+        if (isTrue) settle(alert, isActive = true, isOver = false, body)
     }
 
-    private fun settle(alert: PendantAlert, isActive: Boolean, isOver: Boolean) {
+    /** He turned a level off: its alert goes now. */
+    @Synchronized fun levelsChanged() {
+        val off = settings()
+        if (off.pendantBatteryWarning == 0) clearIfTold(PendantAlert.BatteryLow)
+        if (off.pendantStorageWarning == 0) clearIfTold(PendantAlert.PendantStorageLow)
+    }
+
+    private fun clearIfTold(alert: PendantAlert) {
+        if (alert.name in told) clear(alert)
+    }
+
+    private fun settle(alert: PendantAlert, isActive: Boolean, isOver: Boolean, body: String = alert.body) {
         if (!mayTell()) return
         if (isActive && alert.name !in told) {
             told += alert.name
-            if (alert == PendantAlert.Disconnected) notices.clear(PendantAlert.Reconnected)
-            notices.post(alert)
+            if (alert in ENDS_RETURN) clear(PendantAlert.Reconnected)
+            notices.post(alert, body)
         } else if (isOver && alert.name in told) clear(alert)
     }
 
@@ -166,10 +204,19 @@ class PendantAlerts(
     companion object {
         /** The levels until he picks his own in Settings, as on the iPhone. */
         private const val BATTERY_WARNING = 20
-        private const val STORAGE_WARNING = 90
+        const val STORAGE_WARNING = 90
 
         /** Points above a level that count as recovered, so a reading hovering on it warns once. */
         private const val REARM_MARGIN = 10
+
+        /** Once one is said, its return is old news. */
+        private val ENDS_RETURN = setOf(PendantAlert.Disconnected, PendantAlert.NoContact, PendantAlert.StorageNotReady)
+
+        /** Its card mounts within a few seconds of a start. */
+        private const val STORAGE_FAILURES = 3
+
+        /** How much before its time an alert's job may count as on time. */
+        private const val EARLY_MILLIS = 60_000L
 
         const val DISCONNECTED_MILLIS = 10 * 60_000L
         const val NO_CONTACT_MILLIS = 24 * 3_600_000L

@@ -59,6 +59,19 @@ test("a case's `not` refuses that value alone, and passes one left out", () => {
   ).toEqual([false, true, true]);
 });
 
+test("a spoken date passes as a number or in words, and never when it is missing", () => {
+  const item = STAGES["main-session"]?.cases.find(
+    (c) => c.id === "siri-answer-spoken-plainly"
+  );
+  const passes = (spoken: string) =>
+    item && casePasses(item, { hasRefOrMarkdown: false, spoken });
+  expect(passes("The plumber came yesterday, Thursday the 18th.")).toBe(true);
+  expect(passes("The plumber came yesterday, Thursday the eighteenth.")).toBe(
+    true
+  );
+  expect(passes("The plumber came yesterday, Thursday.")).toBe(false);
+});
+
 test("a case's `excludes` refuses a text its pattern finds: a link that repeats the words before it", () => {
   const pattern = STAGES["life-first-message"]?.cases
     .flatMap((c) => c.checks ?? [])
@@ -694,7 +707,9 @@ for (const [stage, fixture] of Object.entries(STAGES).filter(
         into[key] = Object.hasOwn(check, "equals")
           ? check.equals
           : (check.oneOf?.[0] ??
-            [into[key], check.includes].filter(Boolean).join(" "));
+            [into[key], check.includes, check.includesOneOf?.[0]]
+              .filter(Boolean)
+              .join(" "));
       }
       return Promise.resolve(result);
     });
