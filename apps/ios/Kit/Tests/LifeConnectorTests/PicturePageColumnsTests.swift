@@ -2,34 +2,44 @@ import CoreGraphics
 import LifeNavigation
 import Testing
 
-@Test func aPicturePageGivesThePictureTheWiderColumn() {
-    let open = PicturePageColumns.widths(in: 744, gap: 32, choicesMin: 320)
-    #expect(open.picture > open.choices)
-    #expect(open.choices >= 320)
-    #expect(open.picture + open.choices + 32 == 744)
-    // Too narrow for a phone's width of choices: even columns.
-    let narrow = PicturePageColumns.widths(in: 600, gap: 32, choicesMin: 320)
-    #expect(narrow.picture == narrow.choices)
+@Test func aPicturePageKeepsTheDesignsProportionsAtAnyWidth() {
+    let drawn = PicturePageColumns.widths(in: 722)
+    #expect(abs(drawn.picture - 396) < 0.01)
+    #expect(abs(drawn.choices - 304) < 0.01)
+    let wider = PicturePageColumns.widths(in: 1_444)
+    #expect(abs(wider.picture - 792) < 0.01)
+    #expect(abs(wider.choices - 608) < 0.01)
 }
 
-@Test func bothColumnsShareOneMiddle() {
-    let tops = PicturePageColumns.tops(header: 80, picture: 300, choices: 200, in: 680)
-    #expect(tops.picture + 150 == tops.choices + 100)
+@Test func thePictureIsCentredUnderTheTitleAndTheChoicesInTheScreen() {
+    let tops = PicturePageColumns.tops(header: 80, picture: 300, choices: 200, row: 58, in: 680)
+    #expect(tops.picture == 230)
+    #expect(tops.choices == 240)
     #expect(tops.height == 680)
 }
 
-@Test func aColumnTallerThanTheScreenStartsAtItsTopAndScrolls() {
-    let choices = PicturePageColumns.tops(header: 80, picture: 300, choices: 900, in: 680)
-    #expect(choices.choices == 0)
-    #expect(choices.height == 900)
-    let picture = PicturePageColumns.tops(header: 80, picture: 700, choices: 100, in: 680)
-    #expect(picture.picture == 80)
-    #expect(picture.height == 780)
+@Test func moreThanSevenRowsOfChoicesStartNearTheTop() {
+    let seven = PicturePageColumns.tops(header: 80, picture: 300, choices: 406, row: 58, in: 680)
+    #expect(seven.choices == 137)
+    let eight = PicturePageColumns.tops(header: 80, picture: 300, choices: 464, row: 58, in: 680)
+    #expect(eight.choices == 56)
+    let long = PicturePageColumns.tops(header: 80, picture: 300, choices: 900, row: 58, in: 680)
+    #expect(long.height == 956)
 }
 
-@Test func tallChoicesStayOnTheScreenBesideALowMiddle() {
-    // Centred on the picture they would end under the ask field.
-    let tops = PicturePageColumns.tops(header: 120, picture: 300, choices: 640, in: 680)
-    #expect(tops.choices == 40)
-    #expect(tops.height == 680)
+@Test func aPictureTallerThanItsRoomStartsUnderTheTitleAndScrolls() {
+    let tops = PicturePageColumns.tops(header: 80, picture: 700, choices: 100, row: 58, in: 680)
+    #expect(tops.picture == 80)
+    #expect(tops.height == 780)
+}
+
+@Test func rowsPairOnlyWhereBothHaveRoom() {
+    #expect(PicturePageColumns.pairWidth(in: 744) == 355)
+    // A phone, the choices beside a picture, and the reading column of an upright Duo.
+    for width: CGFloat in [353, 313, 500] { #expect(PicturePageColumns.pairWidth(in: width) == nil) }
+}
+
+@Test func choicesAloneAreCentredUntilTheyAreMany() {
+    #expect(PicturePageColumns.topWithoutPicture(header: 80, choices: 200, row: 58, in: 680) == 280)
+    #expect(PicturePageColumns.topWithoutPicture(header: 80, choices: 300, row: 58, in: 680) == 80)
 }

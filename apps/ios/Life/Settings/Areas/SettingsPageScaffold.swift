@@ -14,18 +14,9 @@ struct SettingsPageScaffold<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-                SettingsPageHeader(title: title, titleFont: titleFont, question: question)
-                    .padding(.bottom, Metrics.Spacing.l)
-                content
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, Metrics.gutter)
-            .padding(.bottom, Metrics.Spacing.xl)
-            .readingWidth()
-        }
-        .settingsPageChrome(title: title, bar: bar, ask: ask)
+        SettingsPageBody(
+            header: SettingsPageHeader(title: title, titleFont: titleFont, question: question), bar: bar, ask: ask,
+            lead: EmptyView(), picture: EmptyView(), choices: content)
     }
 }
 

@@ -52,22 +52,42 @@ private struct SpeechToTextContent: View {
 
     var body: some View {
         let view = settings.value
-        SettingsPageScaffold(
-            title: "Speech to text", question: "Where are recordings transcribed?", ask: .pendant
-        ) {
-            if let view {
-                if let setting = view.setting(SettingsMap.transcriber) { choice(setting, in: view) }
-                ForEach(SettingsMap.speechToText, id: \.self) { AreaSettingLine(key: $0) }
-            } else {
+        let setting = view?.setting(SettingsMap.transcriber)
+        let place = setting.flatMap { picked ?? Self.now($0) }.flatMap(SpeechPlace.init)
+        let setup = view?.macStep("transcription")
+        PicturePage(title: "Speech to text", subtitle: "Where are recordings transcribed?") {
+            if let setting {
+                choice(setting)
+            } else if view == nil {
                 ReadWait(state: settings[""])
+            }
+        } picture: {
+            if let place {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                    ExampleFigure(caption: "Example", spoken: SpeechPicture.spoken(place)) {
+                        SpeechPicture(place: place)
+                    }
+                    SettingsNoteLine(text: note(place, setup: setup))
+                }
+            }
+        } choices: {
+            if let view {
+                if let place, place != .computer, let setup, setup.status.needsHim, let words = view.macStepWords {
+                    MacStepRows(steps: [setup], words: words).padding(.bottom, Metrics.Spacing.l)
+                }
+                ForEach(SettingsMap.speechToText, id: \.self) { AreaSettingLine(key: $0) }
             }
         }
     }
 
-    private func choice(_ setting: Setting, in view: SettingsView) -> some View {
-        let now = setting.isUnavailable ? nil : SpeechPlace.choice(in: setting)?.value
+    /// The choice Life holds; nil when it couldn't be read.
+    private static func now(_ setting: Setting) -> SettingValue? {
+        setting.isUnavailable ? nil : SpeechPlace.choice(in: setting)?.value
+    }
+
+    private func choice(_ setting: Setting) -> some View {
+        let now = Self.now(setting)
         let shown = picked ?? now
-        let place = shown.flatMap(SpeechPlace.init)
         return VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             ChoiceSelector(
                 label: "Speech to text", choices: (setting.choices ?? []).map { ($0.value, $0.label) },
@@ -88,18 +108,7 @@ private struct SpeechToTextContent: View {
             if let failure {
                 Text(failure).font(.line).foregroundStyle(Palette.flag).fixedSize(horizontal: false, vertical: true)
             }
-            if let place {
-                let setup = view.macStep("transcription")
-                ExampleFigure(caption: "Example", spoken: SpeechPicture.spoken(place)) { SpeechPicture(place: place) }
-                Text(note(place, setup: setup)).font(.line).foregroundStyle(Palette.muted)
-                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity)
-                if place != .computer, let setup, setup.status.needsHim, let words = view.macStepWords {
-                    MacStepRows(steps: [setup], words: words)
-                }
-            }
         }
-        .padding(.bottom, Metrics.Spacing.l)
         .onChange(of: setting.value) { picked = nil }
     }
 
