@@ -2,6 +2,7 @@ package com.ericedouard.life.settings
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 
 /** Which AI Life runs on (`read_settings`' `aiOverview`), as far as this app reads it. */
 @Serializable data class AiOverview(val memory: Memory, val askLife: Use, val agents: Use, val accounts: List<Account>? = null) {
@@ -49,6 +50,8 @@ data class DataRecipient(
     val buildsMemory: Boolean = false, val runsAgents: Boolean = false,
     /** It runs some agents or projects only, not his usual ones. */
     val isForSome: Boolean = false,
+    /** It draws the portraits on people's pages. */
+    val drawsPortraits: Boolean = false,
 ) {
     enum class Kind { Ai, Microsoft, Google, Developer }
 
@@ -57,7 +60,9 @@ data class DataRecipient(
 
     companion object {
         const val SCOPES = "agentService.scopes"
-        val speechKeys = listOf("voice.transcriber", "phone.dictation", "voice.heyLifeTranscriber")
+        val speechKeys = listOf("voice.transcriber", "voice.heyLifeTranscriber")
+        /** Who draws the portraits where he picked one: only Claude does. Not picked, only a memory on Claude draws them. */
+        const val PORTRAITS = "portraitEngine"
 
         fun all(view: SettingsView, agents: RegisteredAgents?, shown: (Setting) -> JsonElement?): Everyone {
             fun held(key: String) = view.setting(key)?.let { setting -> shown(setting)?.takeIf(setting::isKnown) }
@@ -82,6 +87,13 @@ data class DataRecipient(
                     recipients[same] = recipients[same].copy(gets = "Messages, notes, some agents’ work", runsAgents = true, isForSome = true)
                 }
             }
+            if (view.setting(PORTRAITS) != null && held(PORTRAITS) == null) unknown += "AI for portraits"
+            // With no Histories none is drawn; unread, they count as on.
+            if ((held(PORTRAITS)?.text == "claude" || overview?.memory?.engine == "claude") && held("personal.histories") != JsonNull) {
+                val claude = recipients.indexOfFirst { company(it.id, overview) == Product.Claude }
+                if (claude >= 0) recipients[claude] = recipients[claude].copy(drawsPortraits = true)
+                else recipients += DataRecipient("claude", "Claude", Kind.Ai, "People, for their portraits", Product.Claude, drawsPortraits = true)
+            }
             val speech = speech(::held)
             if (speech.isNotEmpty()) {
                 recipients += DataRecipient("microsoft", "Microsoft", Kind.Microsoft, speech.singleOrNull() ?: "Some speech", Product.Microsoft)
@@ -105,7 +117,6 @@ data class DataRecipient(
                 "hybrid" -> "Recordings in some languages"
                 else -> null
             },
-            "Dictation".takeIf { held("phone.dictation")?.text == "remote" },
             "“Hey Life” questions".takeIf { held("voice.heyLifeTranscriber")?.text == "mai" },
         )
 
@@ -146,7 +157,7 @@ data class DataRecipient(
 
         /** How long an account keeps what it reads, by what runs it. */
         fun dataKept(recipient: DataRecipient, overview: AiOverview?): String =
-            when (if (recipient.buildsMemory) overview?.memory?.engine else overview?.driver(recipient.id)) {
+            when (if (recipient.buildsMemory) overview?.memory?.engine else if (recipient.runsAgents) overview?.driver(recipient.id) else recipient.id) {
                 // The memory runs only on hosts that keep no prompts (SECURITY.md, "What leaves the Mac").
                 "openrouter", "allmodels" -> "None"
                 "claude", "codex", "claudeAgent" -> "Set by your plan"

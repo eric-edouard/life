@@ -23,8 +23,8 @@ class DataRecipientsTest {
 
     @Test fun speechGoesToMicrosoftOnlyWhereHeChoseIt() {
         fun speech(view: SettingsView) = DataRecipient.speech { view.setting(it)?.value }
-        assertTrue(speech(view(row("voice.transcriber", "null"), row("phone.dictation", "\"host\""), row("voice.heyLifeTranscriber", "\"local\""))).isEmpty())
-        assertEquals(listOf("All recordings", "Dictation"), speech(view(row("voice.transcriber", "\"mai\""), row("phone.dictation", "\"remote\""))))
+        assertTrue(speech(view(row("voice.transcriber", "null"), row("voice.heyLifeTranscriber", "\"local\""))).isEmpty())
+        assertEquals(listOf("All recordings"), speech(view(row("voice.transcriber", "\"mai\""))))
         val some = all(view(row("voice.transcriber", "\"mai\"")))
         assertEquals("All recordings", some.recipients.first { it.id == "microsoft" }.gets)
         assertTrue("the rest isn't known", "some speech to text" in some.unknown)
@@ -79,6 +79,21 @@ class DataRecipientsTest {
         val view = view(overview = overview("claude", "claudeAgent", "Work"))
         assertTrue(all(view, agent("waiting")).recipients.any { it.name == "Grok" })
         for (over in listOf("ended", "handed_over", "stopped")) assertFalse(over, all(view, agent(over)).recipients.any { it.name == "Grok" })
+    }
+
+    /** Portraits go to Claude alone, on a memory of its own or where he picked it (SECURITY.md). */
+    @Test fun whoDrawsPortraitsIsNeverLeftOut() {
+        fun drawing(value: String, engine: String, driver: String) = all(view(row(DataRecipient.PORTRAITS, value), overview = overview(engine, driver, "Work")))
+            .recipients.filter { it.drawsPortraits }
+        assertTrue(drawing("null", "openrouter", "claudeAgent").isEmpty())
+        val alone = drawing("\"claude\"", "openrouter", "codex").single()
+        assertEquals("Claude" to false, alone.name to (alone.buildsMemory || alone.runsAgents))
+        assertEquals("Set by your plan", DataRecipient.dataKept(alone, overview("openrouter", "codex", "Work")))
+        assertTrue(drawing("\"claude\"", "openrouter", "claudeAgent").single().runsAgents)
+        assertTrue(drawing("null", "claude", "codex").single().buildsMemory)
+        val noHistories = view(row(DataRecipient.PORTRAITS, "\"claude\""), row("personal.histories", "null"), overview = overview("openrouter", "codex", "Work"))
+        assertFalse(all(noHistories).recipients.any { it.drawsPortraits })
+        assertTrue("AI for portraits" in all(view(row(DataRecipient.PORTRAITS, "null", ""","isUnavailable":true"""))).unknown)
     }
 
     @Test fun lifesOwnAnswerIsRead() {

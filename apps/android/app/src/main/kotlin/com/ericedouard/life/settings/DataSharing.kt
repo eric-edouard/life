@@ -175,7 +175,7 @@ private val DataRecipient.flow: Dp
         kind == DataRecipient.Kind.Microsoft -> 3.dp
         kind != DataRecipient.Kind.Ai -> 2.dp
         buildsMemory -> if (runsAgents) 12.dp else 10.dp
-        isForSome -> 4.dp
+        isForSome || !runsAgents -> 4.dp
         else -> 7.dp
     }
 
@@ -237,14 +237,18 @@ private fun SharedWithAi(app: App, view: SettingsView, recipient: DataRecipient)
         "New notes, mails and messages, with images and files in them", "Conversations near your pendant", "What you say after “Hey Life”",
     )
     val agents = listOf("Your questions and tasks", "What Life finds in your memory for them")
+    val portraits = listOf("Names, stories and monthly summaries of people, with short quotes, for their portraits")
     Received(
-        (if (recipient.buildsMemory) memory else emptyList()) + if (recipient.runsAgents) agents else emptyList(),
+        (if (recipient.buildsMemory) memory else emptyList()) + (if (recipient.runsAgents) agents else emptyList()) +
+            if (recipient.drawsPortraits) portraits else emptyList(),
         "Recordings, and the pictures in your photo library".takeIf { !recipient.runsAgents },
     )
-    Said(if (recipient.buildsMemory) "Example: “Dinner with Nadia on Friday”, “Rent is due”" else "Example: “When is my train?”, “Find a dentist”")
+    if (recipient.buildsMemory) Said("Example: “Dinner with Nadia on Friday”, “Rent is due”")
+    else if (recipient.runsAgents) Said("Example: “When is my train?”, “Find a dentist”")
     if (recipient.runsAgents) Said("An agent can read anything in your memory that its task needs.")
     PlainRow("Data kept", DataRecipient.dataKept(recipient, view.aiOverview))
     if (recipient.buildsMemory) AiRow(app, view, AiPage.Memory, SettingsMap.MEMORY_AI)
+    if (recipient.drawsPortraits) view.setting(DataRecipient.PORTRAITS)?.let { SettingLine(app, view, it) }
     if (recipient.isForSome) view.setting(DataRecipient.SCOPES)?.let { SettingLine(app, view, it) }
     else if (recipient.runsAgents) AiRow(app, view, AiPage.Agents, SettingsMap.AGENT_AI)
 }
