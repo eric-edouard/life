@@ -30,8 +30,7 @@ struct FinishAtComputer: View {
         let unlock = UnlockState.now(settings.value)
         let stage = FinishStage(step, view: settings.value, unlock: unlock, isOutOfReach: life.isOutOfReach)
         FinishStageLook(
-            stage: stage, code: unlock.waitingCode, isOpening: isOpening,
-            failure: stage.state == .noAnswer ? nil : failure
+            stage: stage, isOpening: isOpening, failure: stage.state == .noAnswer ? nil : failure
         ) { if stage.state == .done { onDone() } else { open() } }
         .onChange(of: stage.state) { _, now in
             failure = nil
@@ -109,15 +108,14 @@ struct ComputerStepButton: View {
 /// How the stage looks, whatever it finishes.
 struct FinishStageLook: View {
     let stage: FinishStage
-    var code: String?
     var isOpening = false
     var failure: String?
     let act: () -> Void
 
     var body: some View {
         SetupStage(
-            title: stage.title, lead: stage.lead, code: stage.state == .done ? nil : code, lines: stage.lines,
-            failure: failure, button: stage.button(isOpening: isOpening),
+            title: stage.title, lead: stage.lead, lines: stage.lines, failure: failure,
+            button: stage.button(isOpening: isOpening),
             isMain: ![.open, .locked].contains(stage.state), isBusy: isOpening, id: AID.finishAct, act: act
         ) {
             FinishPicture(state: stage.state, window: stage.window)
@@ -131,7 +129,6 @@ struct FinishStageLook: View {
 struct SetupStage<Picture: View>: View {
     let title: String
     let lead: String
-    var code: String?
     var lines: [FinishLine] = []
     var failure: String?
     let button: String?
@@ -151,16 +148,6 @@ struct SetupStage<Picture: View>: View {
             }
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
-            if let code {
-                VStack(spacing: Metrics.Spacing.xs) {
-                    Text(code).speechSpellsOutCharacters().font(.header).monospacedDigit()
-                        .foregroundStyle(Palette.fg)
-                    Text("Your computer shows this code when it asks for your password.").font(.line)
-                        .foregroundStyle(Palette.muted).multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .accessibilityElement(children: .combine)
-            }
             if !lines.isEmpty {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                     ForEach(lines, id: \.words) { FinishLineRow(line: $0) }
@@ -200,8 +187,11 @@ private struct FinishLineRow: View {
         .frame(minHeight: Metrics.Settings.stepRow, alignment: .top)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(line.words)
-        .accessibilityValue([spoken, line.note].compactMap(\.self).joined(separator: ". "))
+        .accessibilityValue([spoken, said].compactMap(\.self).joined(separator: ". "))
     }
+
+    /// A code read out digit by digit.
+    private var said: String? { line.note?.map { $0.isNumber ? "\($0) " : "\($0)" }.joined() }
 
     @ViewBuilder private var dot: some View {
         switch line.mark {
@@ -317,9 +307,10 @@ private struct FinishWindowPicture: View {
             isOpening: Bool = false, failure: String? = nil
         ) -> some View {
             FinishStageLook(
-                stage: FinishStage(step, state: state, hasAsked: hasAsked, isRepair: isRepair),
-                code: step == .unlock && hasAsked ? "4821-77" : nil, isOpening: isOpening, failure: failure,
-                act: { /* made up */  }
+                stage: FinishStage(
+                    step, state: state, hasAsked: hasAsked, isRepair: isRepair,
+                    code: step == .unlock && hasAsked ? "4821-77" : nil),
+                isOpening: isOpening, failure: failure, act: { /* made up */  }
             )
             .padding(Metrics.gutter)
             .background(Palette.raised)

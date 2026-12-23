@@ -54,9 +54,14 @@ public struct FinishStage: Hashable, Sendable {
     public let hasAsked: Bool
     /// A backup already set that stopped: another window opens for it.
     public let isRepair: Bool
+    /// Unlock's, the one its password prompt will show.
+    public let code: String?
 
-    public init(_ step: FinishStep, state: State, hasAsked: Bool = false, isRepair: Bool = false) {
+    public init(
+        _ step: FinishStep, state: State, hasAsked: Bool = false, isRepair: Bool = false, code: String? = nil
+    ) {
         (self.step, self.state, self.hasAsked, self.isRepair) = (step, state, hasAsked, isRepair)
+        self.code = code
     }
 
     /// Where `step` stands from what Life read (pure).
@@ -77,7 +82,8 @@ public struct FinishStage: Hashable, Sendable {
                     : isOpen
                         ? (view?.hostUnlock?.isLocked == true ? .locked : .open)
                         : status == nil || status == .unknown ? .unknown : .ask,
-            hasAsked: isOpen || step == .unlock && hasKey, isRepair: step == .backup && isOn)
+            hasAsked: isOpen || step == .unlock && hasKey, isRepair: step == .backup && isOn,
+            code: step == .unlock ? unlock.waitingCode : nil)
     }
 
     public var window: FinishWindow { .of(step, isRepair: isRepair) }
@@ -87,7 +93,8 @@ public struct FinishStage: Hashable, Sendable {
 
     public var title: String {
         switch state {
-        case .open, .locked: "Finish at your computer"
+        case .open: "Finish at your computer"
+        case .locked: "Unlock your computer there"
         case .noAnswer: "No answer"
         case .done:
             switch step {
@@ -110,7 +117,7 @@ public struct FinishStage: Hashable, Sendable {
         switch state {
         case .unknown: "Life couldn’t read this from your computer."
         case .open: "Look for this Life window. Another window may cover it."
-        case .locked: "It’s locked now. Life’s window is waiting behind the lock."
+        case .locked: "Life’s window is waiting behind the lock."
         case .noAnswer: "Your computer may be asleep or offline. Wake it there, then open the window again."
         case .done:
             switch step {
@@ -137,22 +144,17 @@ public struct FinishStage: Hashable, Sendable {
     }
 
     public var lines: [FinishLine] {
-        let press = isRepair ? "Check the folder it names" : pressed
-        let last = isRepair ? nil : atTheEnd
-        switch state {
-        case .unknown, .done: return []
-        case .open, .locked:
-            let note =
-                state == .locked
-                ? "Unlock your computer there first. This page updates by itself" : "This page updates by itself"
-            return Self.lines(FinishLine(first(isDone: true), .done), FinishLine(press, .now, note: note), last)
-        case .ask, .noAnswer:
-            // Out of reach, nothing is his to do here yet.
-            let now = state == .ask ? FinishLine.Mark.now : .next
-            return hasAsked
-                ? Self.lines(FinishLine(first(isDone: true), .done), FinishLine(press, now), last)
-                : Self.lines(FinishLine(first(isDone: false), now), FinishLine(press, .next), last)
-        }
+        guard state != .unknown, state != .done else { return [] }
+        // What is his to do now: nothing on the phone while the computer is locked or doesn't answer.
+        let now = state == .open || state == .ask && hasAsked ? 1 : state == .ask ? 0 : nil
+        let isFirstDone = hasAsked || state == .open || state == .locked
+        let press = state == .open ? "This page updates by itself" : state == .locked ? "After you unlock it" : nil
+        let lines = [
+            FinishLine(first(isDone: isFirstDone), isFirstDone ? .done : now == 0 ? .now : .next),
+            FinishLine(isRepair ? "Check the folder it names" : pressed, now == 1 ? .now : .next, note: press),
+        ]
+        return isRepair
+            ? lines : lines + [FinishLine(atTheEnd, .next, note: code.map { "The code will be \($0)" })]
     }
 
     /// Nil: there is nothing to tap.
@@ -168,10 +170,6 @@ public struct FinishStage: Hashable, Sendable {
             case .unlock, .neverSleep, .backup: isOpening ? "Opening it there" : "Open it on my computer"
             }
         }
-    }
-
-    private static func lines(_ first: FinishLine, _ press: FinishLine, _ last: String?) -> [FinishLine] {
-        [first, press] + (last.map { [FinishLine($0, .next)] } ?? [])
     }
 
     private func first(isDone: Bool) -> String {
