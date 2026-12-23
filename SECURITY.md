@@ -775,7 +775,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   bridge (with cookie steps running in a non-persistent `WKWebsiteDataStore` torn down on close); Life logs none and
   stores none but LINE's email and password (`SECRETS.networkForms`, mode 600, beside the bridges), with which it signs
   LINE back in itself on loopback once LINE signs it out, so he only confirms the PIN its card shows (his yes of 4 Dec 2026); the bridge keeps its session as when he links via the CLI (his yes of 26 Nov 2026; moved to host-only on
-  2 Dec 2026). From his phone's Life app alone (`reconnect_messaging_network`, the `phone` claim, his decisions of 17 & 19 Dec 2026): restarting sign-in for an already-added bridge that needs signing in over the end-to-end encrypted Mac link, supporting phone-number pairing code, QR code, one-time login code, Telegram 2FA password, LINE email/password + PIN (auto-submitting LINE's remembered Mac form when present, or remembering a newly entered form mode 600 on loopback), and isolated non-persistent WebView cookie sign-in for Instagram, Messenger, and LinkedIn (in memory only, never written to disk); never installs bridges, never swaps an active login, and refuses app keys (those stay a Mac step on `LOCAL_PORT`).
+  2 Dec 2026). From his phone's Life app alone (`reconnect_messaging_network`, the `phone` claim, his decisions of 17, 19 & 23 Dec 2026): signing in to a network that needs it, adding its bridge first where it isn't yet (the same install as at the Mac, only on his tap), over the end-to-end encrypted Mac link, supporting phone-number pairing code, QR code, one-time login code, Telegram 2FA password, LINE email/password + PIN (auto-submitting LINE's remembered Mac form when present, or remembering a newly entered form mode 600 on loopback), and isolated non-persistent WebView cookie sign-in for Instagram, Messenger, and LinkedIn (in memory only, never written to disk); never swaps an active login, and refuses app keys (those stay a Mac step on `LOCAL_PORT`).
 - From the maintainer's phone install page (`scripts/release/ota-server.ts`, a checkout's tool on his own tailnet, not
   part of Life.app), once he turns its notifications on from the Home Screen copy: a web push per new phone build to
   Apple's web push service (`web.push.apple.com`, the only one it accepts), encrypted end to end to that phone (RFC 8291) and signed with a key kept
@@ -956,9 +956,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   something is the site's, and its pages' own scripts run as they would for him.
 - Local messaging sign-in (`POST /network/sign-in`) is served only on `LOCAL_PORT` (`127.0.0.1`), gated by `Host`
   validation, no-`Origin` rejection, and `LIFE_STATE_DIR/local.key`, and only signs in a network that is signed out or
-  never linked. Browser cookie steps, app keys and password steps stay on `LOCAL_PORT` alone; only non-secret bridge
-  reconnects (`reconnect_messaging_network`: phone pairing code, QR, one-time login code, or LINE's remembered Mac form
-  PIN) are exposed on `/mcp`, gated to his verified phone token (`isHisPhone`, never agents or other apps).
+  never linked. App keys stay on `LOCAL_PORT` alone; the other sign-ins (`reconnect_messaging_network`, above)
+  are exposed on `/mcp`, gated to his verified phone token (`isHisPhone`, never agents or other apps).
 - A one-off project's backup carries its working files, not its git history (life#1607), and leaves out any file starting `.env`. A secret kept in another file is in the backup; no scan runs. A vault for project secrets is life#1601.
 - The Mac link's relay forwards the phone app's traffic, iPhone or Android, when a direct path fails. It is encrypted end to end between
   the Mac's and the phone's keys, so the relay can't read it. It sees metadata: the devices' IP addresses, when they

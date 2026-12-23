@@ -371,6 +371,8 @@ export interface Integration {
   backfill?: string;
   /** On a messaging integration: whether its bridge or linked device holds an active session; none where this host can link neither. */
   bridgeLinked?: boolean;
+  /** On a messaging integration: true when his phone can add it (`reconnect_messaging_network`), nothing being there yet. */
+  canAddFromPhone?: true;
   /** On a messaging integration: true when its added bridge needs signing in and can reconnect from his phone (`reconnect_messaging_network`). */
   canReconnectFromPhone?: true;
   group: "ai" | "voice" | "sources" | "messaging";
@@ -422,6 +424,7 @@ export function integrationOf(
   return {
     ...(o.backfill ? { backfill: o.backfill } : {}),
     ...(o.bridgeLinked === undefined ? {} : { bridgeLinked: o.bridgeLinked }),
+    ...(o.canAddFromPhone ? { canAddFromPhone: true } : {}),
     ...(o.facts.kind === "source" && o.facts.canReconnectFromPhone
       ? { canReconnectFromPhone: true }
       : {}),
@@ -798,8 +801,19 @@ export const networkIntegrationsOf = (
       const b = reads.bridges.get(n.name);
       const read = integrationFactsOf(d, reads);
       const facts = { ...read, on: read.on && canLink };
+      const setup = canLink
+        ? networkSetupOf({
+            check: b,
+            hasMessages: lines.holds !== undefined,
+            isLinkedDevice: !host.bridges,
+            isOn: facts.on,
+            takesOwnKeys: n.appKeys !== undefined,
+          })
+        : undefined;
       return integrationOf({
         ...lines,
+        // A device of its own (WhatsApp on Windows) is linked at the computer.
+        ...(setup === "offered" && host.bridges && { canAddFromPhone: true }),
         ...(canLink ? { bridgeLinked: b?.signedIn === true } : {}),
         facts,
         group: "messaging",
@@ -811,15 +825,7 @@ export const networkIntegrationsOf = (
         name: n.label,
         ...((facts.on || !n.hasOwnArchive) &&
           b?.needsSignIn && { needsSignIn: true }),
-        setup: canLink
-          ? networkSetupOf({
-              check: b,
-              hasMessages: lines.holds !== undefined,
-              isLinkedDevice: !host.bridges,
-              isOn: facts.on,
-              takesOwnKeys: n.appKeys !== undefined,
-            })
-          : undefined,
+        setup,
         source: d.name,
         terms: d.integration as IntegrationTerms,
       });
