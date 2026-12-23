@@ -28,6 +28,7 @@ import {
 } from "../../memory/needs-owner/voice-owner-requests";
 import { runMatterArrival } from "../../memory/observer/matter-arrival";
 import { backfillOpenAskVisuals } from "../../memory/owner-requests/ask-visual-backfill";
+import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import type { readPeople } from "../../memory/people/read-people";
 import { parseRef } from "../../memory/refs/refs";
 import {
@@ -275,6 +276,19 @@ const requestsPush = supervisedJob({
   run: pushNewRequestsIfChanged,
 });
 
+/** Draws each open card with no visual yet; a card already drawn or judged plain costs no call. */
+const cardVisuals = supervisedJob({
+  every: TODAY_EVERY,
+  name: "watch.card-visuals",
+  run: () =>
+    unlessOverReserve(() =>
+      backfillOpenAskVisuals(() => {
+        const reads = readsOnce();
+        return (ref) => findRef(ref, reads);
+      })
+    ),
+});
+
 const startIconPicks = supervisedJob({
   every: TODAY_EVERY,
   name: "watch.icons",
@@ -298,14 +312,6 @@ export async function watch(
   if (!isMeasuredCopy()) {
     installCodex("startup").catch((error: unknown) =>
       log("run.error", { ...errorOf(error), step: "watch.codex" })
-    );
-    unlessOverReserve(() =>
-      backfillOpenAskVisuals(() => {
-        const reads = readsOnce();
-        return (ref) => findRef(ref, reads);
-      })
-    ).catch((error: unknown) =>
-      log("run.error", { ...errorOf(error), step: "watch.ask-visual-backfill" })
     );
     const matterReads = readsOnce();
     unlessOverReserve(() =>
@@ -345,6 +351,20 @@ export async function watch(
         await requestsPush.run();
       },
     }),
+    // Drawn as the card is written (and at start), so it is there when he opens it.
+    ...(isMeasuredCopy()
+      ? []
+      : [
+          onFileChange({
+            debounceMs: OWNER_REQUESTS_SETTLE_MS,
+            fallbackMs: TODAY_EVERY,
+            job: cardVisuals.name,
+            ...fileAt(OWNER_REQUESTS),
+            run: async () => {
+              await cardVisuals.run();
+            },
+          }),
+        ]),
     stopTodoListRead,
     ...watchMessagesArrived(),
   ];

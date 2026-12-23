@@ -61,7 +61,7 @@ const VITAMINS = {
   action: "set",
   said: "remind me to take my vitamins every day at 9",
   when: { at: "2026-11-18T09:00", every: { n: 1, unit: "day" } },
-  words: "Take your vitamins",
+  title: "Take your vitamins",
 } satisfies ReminderChange;
 
 const change = (db: Db, c: ReminderChange, entry: number | null = null) =>
@@ -135,7 +135,7 @@ test("every minute, as long as he asked: no cap", () => {
     action: "set",
     said: "woof every minute",
     when: { every: { n: 1, unit: "minute" } },
-    words: "Woof",
+    title: "Woof",
   });
   for (let i = 0; i < 90; i += 1) {
     advance(MIN);
@@ -148,15 +148,15 @@ test("every minute, as long as he asked: no cap", () => {
 test("Done and Later on one ring: once each, safe to repeat, never on another ring", () => {
   const { agentService } = setup();
   const { db } = agentService;
-  const { id } = change(db, { ...VITAMINS, later: { minutes: 30 } });
+  const { id } = change(db, VITAMINS);
   at("2026-11-19T08:00:00Z");
   ringDueReminders(agentService);
 
-  expect(answer(db, id, "later")).toBeUndefined();
+  expect(answer(db, id, "later", { minutes: 30 })).toBeUndefined();
   const putOff = reminderById(db, id);
   advance(MIN);
   // The same tap again: the first one stands, its time too.
-  expect(answer(db, id, "later")).toBeUndefined();
+  expect(answer(db, id, "later", { minutes: 30 })).toBeUndefined();
   expect(reminderById(db, id)).toEqual(putOff);
   advance(29 * MIN - SECOND);
   ringDueReminders(agentService);
@@ -190,7 +190,7 @@ test("once: Done ends it; put back, its ring waits again", () => {
     action: "set",
     said: "remind me to call the bakery in 20 minutes",
     when: { inMinutes: 20 },
-    words: "Call the bakery",
+    title: "Call the bakery",
   });
   // His phone lands in another zone meanwhile: a duration does not move.
   zone = "Asia/Bangkok";
@@ -216,14 +216,14 @@ test("nobody answers: one rings again until he does, one that stopped mattering 
     ringAgainMinutes: 15,
     said: "don't let me forget the rent, in an hour",
     when: { inMinutes: 60 },
-    words: "Pay the rent",
+    title: "Pay the rent",
   });
   const beer = change(db, {
     action: "set",
     said: "tonight remind me not to drink beer",
     staleMinutes: 8 * 60,
     when: { at: "2026-11-18T20:00" },
-    words: "No beer tonight",
+    title: "No beer tonight",
   });
   advance(HOUR);
   ringDueReminders(agentService);
@@ -258,7 +258,7 @@ test("asleep: one late ring that says which time it was for, none for what no lo
     said: "tonight remind me not to drink beer",
     staleMinutes: 60,
     when: { at: "2026-11-18T20:00" },
-    words: "No beer tonight",
+    title: "No beer tonight",
   });
   // Off for three days, on again at 11:00.
   at("2026-11-21T10:00:00Z");
@@ -286,7 +286,7 @@ test("travel: nine is nine where he is, never twice the same day; a named place 
     action: "set",
     said: "remind me when check-in opens, 10:25 Paris time tomorrow",
     when: { at: "2026-11-19T10:25" },
-    words: "Check in",
+    title: "Check in",
     zone: "Europe/Paris",
   });
   at("2026-11-19T02:00:00Z");
@@ -305,7 +305,7 @@ test("travel: nine is nine where he is, never twice the same day; a named place 
   expect(reminderById(db, id)?.ring).toBe(2);
 });
 
-test("in his words: another time, not on weekends, skip, stop, and back", () => {
+test("in his words: another time, not on weekends, stop, and back", () => {
   const { agentService } = setup();
   const { db } = agentService;
   const { id } = change(db, VITAMINS);
@@ -325,13 +325,6 @@ test("in his words: another time, not on weekends, skip, stop, and back", () => 
   expect(ten.before?.schedule.at).toBe("2026-11-18T09:00");
   // The nine o'clock ring is left behind: its buttons on an old notification do nothing.
   expect(answer(db, id, "done", { revision: 1 })).toContain("changed since");
-  expect(
-    change(db, { action: "skip", reminder: id, said: "skip today" }).nextTimes[0]
-  ).toBe("2026-11-20T10:00+01:00[Europe/Paris]");
-  at("2026-11-19T09:00:00Z");
-  ringDueReminders(agentService);
-  expect(reminderById(db, id)?.ring).toBe(1);
-
   change(db, { action: "stop", reminder: id, said: "stop" });
   at("2026-11-20T09:00:00Z");
   ringDueReminders(agentService);
@@ -351,7 +344,7 @@ test("refused: a past time, an unknown reminder or zone, no words; asked twice i
   const { agentService } = setup();
   const { db } = agentService;
   const once = (when: ReminderChange["when"], more = {}) => () =>
-    change(db, { action: "set", said: "x", when, words: "X", ...more });
+    change(db, { action: "set", said: "x", when, title: "X", ...more });
   expect(once({ at: "2026-11-18T09:00" })).toThrow("never rings");
   expect(once({ at: "2026-11-19T09:00" }, { zone: "Mars/Base" })).toThrow(
     "no time zone"
@@ -364,7 +357,7 @@ test("refused: a past time, an unknown reminder or zone, no words; asked twice i
   ).toThrow("no reminder");
   expect(openRemindersOf(db)).toEqual([]);
 
-  const five = { action: "set", said: "x", when: { inMinutes: 5 }, words: "X" } as const;
+  const five = { action: "set", said: "x", when: { inMinutes: 5 }, title: "X" } as const;
   const first = change(db, five, 7).id;
   advance(2 * SECOND);
   expect(change(db, five, 7).id).toBe(first);
@@ -414,7 +407,7 @@ test("through the tool: only on his words, with a receipt; every open reminder i
       action: "set",
       said: `number ${i}`,
       when: { inMinutes: i + 1 },
-      words: `Made-up thing ${i}`,
+      title: `Made-up thing ${i}`,
     });
   }
   advance(HOUR);
@@ -449,7 +442,7 @@ test("on his phone: the ring with what its buttons send, opened by its push; del
   try {
     at("2026-11-18T09:00:00Z");
     const asked = ask(db, VITAMINS.said);
-    const kept = change(db, { ...VITAMINS, words: "Water the plants" });
+    const kept = change(db, { ...VITAMINS, title: "Water the plants" });
     const { id } = change(db, { ...VITAMINS, staleMinutes: 600 }, asked);
     at("2026-11-19T08:00:01Z");
     ringDueReminders({ db });
@@ -498,8 +491,8 @@ test("on his phone: the ring with what its buttons send, opened by its push; del
     at("2026-11-22T08:00:01Z");
     ringDueReminders({ db });
     expect(
-      db.query("select said, words, state from reminder where id = ?").get(id)
-    ).toEqual({ said: "", state: "stopped", words: "" });
+      db.query("select said, title, line, state from reminder where id = ?").get(id)
+    ).toEqual({ line: null, said: "", state: "stopped", title: "" });
     expect(rings(db).map((r) => r.answer)).toEqual(["Water the plants"]);
     expect(openRemindersOf(db).map((r) => r.id)).toEqual([kept.id]);
 
@@ -520,12 +513,19 @@ test("on his phone: the ring with what its buttons send, opened by its push; del
   }
 });
 
-test("his Later at an hour: the next time the clock shows it", () => {
+test("Later rings again at the moment he picks, in an hour without one, never at one that has passed", () => {
   const { agentService } = setup();
   const { db } = agentService;
-  const { id } = change(db, { ...VITAMINS, later: { at: "08:30" } });
+  const { id } = change(db, VITAMINS);
   at("2026-11-19T08:00:00Z");
   ringDueReminders(agentService);
   expect(answer(db, id, "later")).toBeUndefined();
-  expect(reminderById(db, id)?.again_at).toBe("2026-11-20T07:30:00Z");
+  expect(reminderById(db, id)?.again_at).toBe("2026-11-19T09:00:00.000Z");
+  // Another moment after that moves it; sent twice, it stands.
+  const evening = { at: "2026-11-19T18:30:00+01:00" };
+  expect(answer(db, id, "later", evening)).toBeUndefined();
+  expect(answer(db, id, "later", evening)).toBeUndefined();
+  expect(reminderById(db, id)?.again_at).toBe("2026-11-19T17:30:00.000Z");
+  expect(answer(db, id, "later", { at: "2026-11-19T07:00:00Z" })).toContain("passed");
+  expect(ReminderAnswer.safeParse({ answer: "done", id, minutes: 5, revision: 1, ring: 1 }).success).toBe(false);
 });

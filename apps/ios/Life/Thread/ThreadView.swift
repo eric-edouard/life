@@ -783,6 +783,7 @@ private struct EntryView: View {
                 }
             } else {
                 if entry.answer != nil {
+                    if let reminder = entry.reminder { ReminderAnswers(reminder: reminder, thread: thread) }
                     if let mine = entry.ownerReaction.flatMap(Reaction.init(rawValue:)) { ReactionMark(reaction: mine) }
                 } else if entry.phase == .failed {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {

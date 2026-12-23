@@ -633,12 +633,22 @@ export const isAskOf = (a: { files?: unknown[]; words?: string }) =>
 const Reaction = z.string().min(1).max(16);
 
 /** His Done or Later on one ring of a reminder: the ring as his phone showed it, so a repeat or a late tap changes nothing else. */
-export const ReminderAnswer = z.strictObject({
-  answer: z.enum(["done", "later"]),
-  id: z.string().min(1).max(40),
-  revision: z.number().int().min(1),
-  ring: z.number().int().min(1),
-});
+export const ReminderAnswer = z
+  .strictObject({
+    answer: z.enum(["done", "later"]),
+    /** When a Later rings again, or `minutes` from now; neither: an hour. */
+    at: z.iso.datetime({ offset: true }).optional(),
+    id: z.string().min(1).max(40),
+    minutes: z.number().int().min(1).optional(),
+    revision: z.number().int().min(1),
+    ring: z.number().int().min(1),
+  })
+  .refine(
+    (r) =>
+      (r.at === undefined && r.minutes === undefined) ||
+      (r.answer === "later" && (r.at === undefined || r.minutes === undefined)),
+    "`at` or `minutes`, one of them, goes with `later` alone"
+  );
 export type ReminderAnswer = z.infer<typeof ReminderAnswer>;
 
 /**

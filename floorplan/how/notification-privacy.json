@@ -1,0 +1,254 @@
+{
+  "id": "notification-privacy",
+  "label": "Private notifications",
+  "summary": "Apple and the push relay carry only a type and a random-looking number. The iPhone fetches the real words from the owner's computer.",
+  "details": "A useful notification shows the real question or the whole draft. But on an iPhone every notification from outside passes through Apple, and most installations of Life also use a small shared service, the push relay.\n\nSo Life sends no words. The push carries a type, a loudness and a number that means nothing outside the owner's computer. The iPhone starts a small part of the Life app, which connects to the computer over the encrypted link, asks for the request with that number, and writes the text on the phone. If the computer cannot be reached in time, a general text is shown.\n\nThere is one exception, chosen for its usefulness: the Live Activity. For a question the owner asked by “Hey Life” or typed in the app, its current state passes the relay and Apple as readable text. It can be turned off in iOS. This page describes the iPhone: the Android app creates its notifications on the phone, from what it reads from the computer, without a push service.",
+  "product": [
+    "decisions.notifications",
+    "decisions.live"
+  ],
+  "technical": [
+    "host.connectivity.notifications",
+    "voice.push",
+    "apple",
+    "phone.system"
+  ],
+  "steps": [
+    {
+      "id": "ready",
+      "label": "Notification decided",
+      "runs": "computer",
+      "summary": "The rules allowed a request to notify. Answers, new calendar events and failures use the same path.",
+      "details": "This path starts after the decision to notify. It accepts only a fixed list of notification types. The format has no field for a title, a name or a text, so a mistake elsewhere in the code cannot put words into an ordinary notification.",
+      "code": [
+        "apps/server/src/host/owner-requests/owner-request-push.ts",
+        "apps/server/src/agent-service/main-session/thread-pushes.ts",
+        "apps/push-relay/push.ts"
+      ],
+      "see": "notification-timing"
+    },
+    {
+      "id": "id",
+      "label": "Number without meaning",
+      "runs": "computer",
+      "summary": "Turns the request's internal id into 16 characters, using a secret key that stays on the computer.",
+      "details": "The number is a keyed hash (HMAC-SHA-256, shortened to 16 hexadecimal characters). Without the key, nobody can calculate which request it stands for, or test a guess. The same request always gives the same number, so a newer notification can replace the older one, and the phone can remove it later.",
+      "code": [
+        "apps/server/src/core/push-id.ts",
+        "apps/server/src/phone-push/voice-server-push.ts"
+      ]
+    },
+    {
+      "id": "token",
+      "label": "Phone address",
+      "runs": "phone",
+      "summary": "Gives the voice server the address that Apple assigned to the app on this iPhone, called a push token.",
+      "details": "iOS gives the app a push token. The app uploads it to the owner's own voice server and confirms it again about every 6 hours. The voice server stores the 10 most recent ones, so that several phones can be notified. When Apple reports a token as invalid, for example after the app was removed, it is deleted.",
+      "code": [
+        "apps/ios/Kit/Sources/ServerAPI/PushToken.swift",
+        "apps/voice-server/src/store/push-tokens.ts",
+        "apps/voice-server/src/routes/health.ts"
+      ]
+    },
+    {
+      "id": "deliver",
+      "label": "Notification delivery",
+      "runs": "voice",
+      "summary": "Sends type, loudness and number to each registered phone, through the push relay or directly to Apple.",
+      "details": "Apple accepts notifications for an app only when they are signed with the app developer's key. A normal installation does not have that key, and therefore uses the relay. An installation that has its own key signs and sends directly.\n\nThe answer is recorded without any words. For an answer in the conversation, a failed notification is tried again for up to a day. For a request, it is not repeated.",
+      "code": [
+        "apps/voice-server/src/push/apns.ts",
+        "apps/server/src/agent-service/main-session/thread-pushes.ts",
+        "apps/server/src/agent-service/store/thread-push-queue.ts"
+      ]
+    },
+    {
+      "id": "relay",
+      "label": "Push relay",
+      "runs": "outside",
+      "summary": "Checks the format, adds a fixed general text, signs with the app's key and forwards to Apple. It stores no notification.",
+      "details": "This service exists so that the signing key never has to be on a user's computer. It refuses every message that is not exactly in the allowed format or is larger than 4 KB. It allows 300 notifications an hour per phone and 3,000 per sender.\n\nIt sees the phone's token, the type, the number and the loudness, and the internet address of the sending computer. Its log contains the type and the first 8 characters of the token. Only counters, and which Apple server accepted a token, are kept in memory until it restarts.\n\nIts proof of identity towards Apple is a signed token, renewed every 30 minutes.",
+      "code": [
+        "apps/push-relay/relay.ts",
+        "apps/push-relay/apns-request.ts",
+        "apps/push-relay/WIRE.md"
+      ]
+    },
+    {
+      "id": "apple",
+      "label": "Apple's push service",
+      "runs": "outside",
+      "summary": "Delivers the notification to the iPhone with a general text, such as “Life needs your answer”.",
+      "details": "Apple sees which app is notified, when, the type and the general text, which is the same for every user of Life. The notification carries a mark that asks iOS to let the app rewrite it before showing it.",
+      "code": [
+        "apps/push-relay/apns-request.ts"
+      ]
+    },
+    {
+      "id": "extension",
+      "label": "Notification extension",
+      "runs": "phone",
+      "summary": "iOS starts a small part of the Life app, which has a limited time to replace the general text.",
+      "details": "The extension runs without the app being open. It first checks which computer this phone is paired with, and marks the notification with that pairing. So buttons on an old notification cannot act on another computer that was paired later.\n\nIf the phone is not paired, the general text is shown without any attempt to read. Exact alerts keep a general text too: they only say that something matched.",
+      "code": [
+        "apps/ios/NotificationService/NotificationService.swift"
+      ]
+    },
+    {
+      "id": "fetch",
+      "label": "Words from the computer",
+      "runs": "computer",
+      "summary": "Returns only the request that has this number, over the end-to-end encrypted link and with the phone's own access.",
+      "details": "The extension uses the same encrypted link as the app, with its own key. It sends the number and receives the request, or nothing if it was already answered. The same reading returns the number of open requests for the app icon.\n\nOne attempt may take 20 seconds, because a new connection to a computer at home can be slow. If the connection breaks, the extension tries once more.",
+      "code": [
+        "apps/server/src/host/inbox/inbox.ts",
+        "apps/server/src/host/http/tools/owner-request-tools.ts",
+        "apps/ios/NotificationService/NotificationService.swift"
+      ],
+      "see": "private-connection"
+    },
+    {
+      "id": "written",
+      "label": "Real words on the phone",
+      "runs": "phone",
+      "summary": "Shows the question, or the whole draft with its recipient, and adds the buttons that fit the request.",
+      "details": "A draft is never shortened by Life, because the owner may approve it from the notification. The notification remembers the version it showed. If the draft changed since, its Send button is refused.\n\niOS stores the visible text with the notification until it is removed. For a draft to a chat, Life adds only ids and a digest to it, and reads the request again when the owner taps.",
+      "code": [
+        "apps/ios/LifeWire/Sources/LifeWire/Models/OwnerRequestNotification.swift",
+        "apps/ios/NotificationService/NotificationService.swift"
+      ],
+      "see": "approved-send"
+    },
+    {
+      "id": "fallback",
+      "label": "General text",
+      "runs": "phone",
+      "summary": "If the computer is off, offline or too slow, the notification still appears: “Life needs your answer”.",
+      "details": "Nothing is lost, only the words are missing. The notification still carries the number, so a tap opens the right request once the computer can be reached. It carries no version of a draft, so nothing can be sent from it.\n\nThe owner can replace these general texts. That wording is stored on the phone and applied there, so the relay and Apple never receive it.",
+      "code": [
+        "apps/ios/NotificationService/NotificationService.swift",
+        "apps/ios/LifeWire/Sources/LifeWire/Models/NotificationWording.swift"
+      ]
+    },
+    {
+      "id": "live",
+      "label": "Live Activity in plain text",
+      "runs": "voice",
+      "summary": "The exception: the question, Life's current step and the first line of the answer pass the relay and Apple as readable text.",
+      "details": "iOS updates a Live Activity directly from the push. No part of the app runs in between that could fetch the words, so they have to be in the push. The owner of Life accepted this for their own questions.\n\nIt contains the question, the latest step, the first line of the answer or the reason it ended, and up to three working agents with task title, step and provider. Each text is cut at 300 characters, or 80 for an agent. Questions from Siri or from other apps are not included.\n\nUpdates are sent on changes and every 5 minutes as a sign of life. After about 11 minutes without news, the phone says “No news from your computer”. Before each push, the voice server checks that the phone is still paired; if it cannot check, it sends nothing. The iOS switch for Life's Live Activities stops these texts.",
+      "code": [
+        "apps/voice-server/src/push/life-activity.ts",
+        "apps/server/src/agent-service/main-session/live-activities.ts",
+        "apps/push-relay/push.ts",
+        "apps/ios/Widgets/LifeActivityWidget.swift"
+      ]
+    },
+    {
+      "id": "removal",
+      "label": "Removal after the answer",
+      "runs": "phone",
+      "summary": "When a request is answered elsewhere, a silent push with the same number removes its notification.",
+      "details": "The push again contains only numbers, up to 100 at once. iOS may delay silent pushes, so the app also removes old notifications whenever it reads the list of requests. If the removal cannot be sent, the computer tries again for up to a day.",
+      "code": [
+        "apps/server/src/host/owner-requests/owner-request-push.ts",
+        "apps/ios/Life/Connector/LifeStore.swift",
+        "apps/ios/LifeWire/Sources/LifeWire/Models/NotificationRoute.swift"
+      ]
+    }
+  ],
+  "lines": [
+    {
+      "from": "ready",
+      "to": "id",
+      "label": "the request's id"
+    },
+    {
+      "from": "id",
+      "to": "deliver",
+      "label": "type, loudness, number"
+    },
+    {
+      "from": "token",
+      "to": "deliver",
+      "label": "push token"
+    },
+    {
+      "from": "deliver",
+      "to": "relay",
+      "label": "token and number"
+    },
+    {
+      "from": "live",
+      "to": "relay",
+      "label": "readable text"
+    },
+    {
+      "from": "relay",
+      "to": "apple",
+      "label": "signed push"
+    },
+    {
+      "from": "apple",
+      "to": "extension",
+      "label": "general text and number"
+    },
+    {
+      "from": "extension",
+      "to": "fetch",
+      "label": "which request is this?"
+    },
+    {
+      "from": "fetch",
+      "to": "written",
+      "label": "the request's words"
+    },
+    {
+      "from": "extension",
+      "to": "fallback",
+      "label": "no answer in time"
+    },
+    {
+      "from": "written",
+      "to": "removal",
+      "label": "answered anywhere"
+    }
+  ],
+  "walk": [
+    {
+      "step": "ready",
+      "note": "Mia asked whether dinner on Saturday still stands. An agent prepared a reply, and the rules allow the phone to notify."
+    },
+    {
+      "step": "id",
+      "note": "The computer turns the request into a number such as 9f2c41d07ab35e68."
+    },
+    {
+      "step": "deliver",
+      "note": "The voice server sends that number, the type “new request” and a normal loudness. Mia's name is not in it."
+    },
+    {
+      "step": "relay",
+      "note": "The relay checks that there is nothing else in the message, signs it and forwards it."
+    },
+    {
+      "step": "apple",
+      "note": "Apple delivers “Life needs your answer” to the iPhone."
+    },
+    {
+      "step": "extension",
+      "note": "iOS starts the extension while the phone is still locked in a pocket."
+    },
+    {
+      "step": "fetch",
+      "note": "The extension connects to the computer at home and asks for the request with this number."
+    },
+    {
+      "step": "written",
+      "note": "The lock screen shows the draft for Mia: “Yes, Saturday at 7. I'll bring dessert.” With the computer switched off, it would show the general text instead."
+    },
+    {
+      "step": "removal",
+      "note": "The owner answers Mia directly in the chat app on the computer. Life sees that, withdraws the draft, and the notification on the iPhone disappears."
+    }
+  ]
+}

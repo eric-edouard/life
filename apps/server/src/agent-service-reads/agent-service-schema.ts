@@ -187,10 +187,10 @@ create table if not exists thread_entry (
 create table if not exists reminder (
   id text primary key,
   said text not null,
-  words text not null,
+  title text not null,
+  line text,
   schedule text not null,
   zone text,
-  later text not null,
   again_minutes integer,
   stale_minutes integer,
   state text not null,

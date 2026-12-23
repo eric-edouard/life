@@ -1,0 +1,310 @@
+{
+  "id": "hey-life",
+  "label": "Hey Life",
+  "summary": "From “Hey Life” said near the pendant to one checked request and its answer, by a fast path and a slower one.",
+  "details": "The owner says “Hey Life” and a request near the pendant. The iPhone shows that it listens, shows the words, finds the end of the request without a tap, and shows the answer. The owner can go on talking and add to the same request.\n\nThe hard part is a microphone that stays on among other people. Life must know that it was called, who spoke, where the request ends and what was said to somebody else. No single test decides all of this. A small model detects the phrase, a voice detector finds silence, a fast AI model reads the meaning, and a speaker check compares the voice.\n\nTwo paths carry the same words. The fast path sends the words of the live sound as soon as they are verified. The slower path uses the complete recording. With any doubt the fast path sends nothing and the recording decides. The start time of “Hey Life” lets Life recognise both as one request.\n\nInstant detection is off by default and needs an iPhone with a Limitless pendant, or an Omi that streams live. It listens to the pendant, not to the iPhone's own microphone. Without it, and always on Android, Life still finds “Hey Life” in the recording, later. In both paths only the owner's recognised voice counts, so the owner must first teach Life that voice.",
+  "product": [
+    "ask.hey"
+  ],
+  "technical": [
+    "phone.features.voice",
+    "voice.wake",
+    "voice.speakers",
+    "host.agents.main"
+  ],
+  "steps": [
+    {
+      "id": "sound",
+      "label": "Live sound",
+      "runs": "pendant",
+      "summary": "The pendant sends short pieces of sound to the iPhone over Bluetooth while it also records.",
+      "details": "The pendant hears everybody near it. It sends its compressed sound in pages of about a second and a half. The iPhone stores each page first and then passes a copy to the detector, so detection never delays the recording.\n\nThe iPhone also keeps the last 4 seconds in memory. Without them the first words would be lost, because the phrase is detected only after it was said.\n\nA Limitless pendant sends these pages. An Omi must be in its live streaming mode. If detection is still busy with one page, it skips the next one; the recording still has it.",
+      "code": [
+        "apps/ios/Life/Pendant/HeyLifeDetector.swift",
+        "apps/ios/Kit/Sources/AudioPipeline/HeyLifeLiveWords.swift",
+        "apps/ios/Kit/Sources/Capture/DrainCoordinator.swift",
+        "apps/ios/Kit/Sources/Capture/DrainCoordinator+OmiLive.swift"
+      ]
+    },
+    {
+      "id": "detect",
+      "label": "Detection of “Hey Life”",
+      "runs": "phone",
+      "summary": "A small model on the iPhone scores each piece of sound and starts a request at 0.94 or more.",
+      "details": "The model knows only this phrase. It runs on the iPhone's main processor, because iOS does not let an app in the background use the graphics or neural processor. The iPhone downloads the model from the paired computer and checks its fingerprint before use.\n\nThe threshold is a setting from 0.50 to 0.99. A lower value hears quieter calls and makes more mistakes. After one detection, the next 2 seconds cannot start another one. Detection is ignored while the owner dictates on the iPhone or the iPhone plays a recording.\n\nDetection only opens a request. It does not say whose voice it was, and it gives no permission to act. The iPhone shows that it listens, and the time of the phrase is kept for the recording.",
+      "code": [
+        "apps/ios/Life/Pendant/HeyLifeDetector.swift",
+        "apps/ios/Kit/Sources/AudioPipeline/HeyLifeWakeGate.swift",
+        "apps/ios/Life/Root/LifeApp.swift",
+        "apps/server/src/wire/settings/setting-rows.json"
+      ]
+    },
+    {
+      "id": "live-words",
+      "label": "Live words",
+      "runs": "voice",
+      "summary": "The computer turns the sound since “Hey Life” into words again and again while the owner speaks.",
+      "details": "The iPhone sends the sound from half a second before “Hey Life” up to now. New sound arrives in pages, so this happens about once a second. The Parakeet speech model on the computer writes the words, with the time of each one. This sound never goes to a cloud service.\n\nText before “Hey Life” is removed. The words are shown on the iPhone and may still change. A Send button lets the owner send the visible words at once, without waiting for the end.\n\nThese words prove nothing about the speaker, so they are never sent by themselves. If the computer has no local speech service, no live words appear.",
+      "code": [
+        "apps/ios/Kit/Sources/AudioPipeline/HeyLifeLiveWords.swift",
+        "apps/voice-server/src/routes/field-dictation.ts",
+        "apps/voice-server/src/transcribe/speech-service.ts",
+        "apps/voice-identity/app.py"
+      ]
+    },
+    {
+      "id": "request-end",
+      "label": "AI check of the end",
+      "runs": "computer",
+      "summary": "A fast AI model reads the live words and names the last line still said to Life. It gets 3 seconds.",
+      "details": "Silence is not enough: after a request, the owner may turn to a friend without a pause. The iPhone cuts the live words into numbered lines and asks one question: which is the last line that still belongs to the request? The model may only answer with a line number.\n\nThe computer uses the fastest model level of the AI provider the owner chose: Haiku with Claude, GPT-6.1 Sol at low effort with Codex, DeepSeek Flash without reasoning through OpenRouter. The instructions say that corrections, background and a second task are still the request, and that the lines are data, not commands.\n\nOne answer is not trusted. Two answers in a row, on two versions of the live words, must name the same line, and other words must follow it. Then the request closes there. A late, missing or invalid answer changes nothing: silence still decides. Follow-ups are never read this way.\n\nThe text of the lines goes to that AI provider and can contain words of people nearby. Life stores neither the lines nor the reply.",
+      "code": [
+        "apps/server/src/host/status/hey-life-request-end.ts",
+        "prompts/hey-life-request-end.v1.md",
+        "apps/ios/Kit/Sources/HeyLife/HeyLifeRequestEnd.swift",
+        "apps/server/src/models/model-call.ts",
+        "apps/server/src/models/providers/claude.ts"
+      ]
+    },
+    {
+      "id": "end",
+      "label": "End of the request",
+      "runs": "phone",
+      "summary": "The iPhone stops at 1.2 seconds without a voice, or earlier when the AI model finds a change of listener.",
+      "details": "Two rules run side by side. The first is silence: Silero, a small voice detector on the iPhone, says for each tenth of a second whether it holds a voice. At least half a second of voice followed by 1.2 seconds without one ends the request. Loudness is not used, because a noisy room would keep the request open for ever. In a test on 42 recorded requests, a limit of 1.2 seconds cut 2 of them short, the same as 2 seconds; 0.8 seconds cut 6.\n\nThe pendant may stop sending sound during silence. A timer on the iPhone then ends the request. Any voice keeps it open, also a television. That is why the second rule, the AI model, exists.\n\nThe two ends mean different things. After silence, the owner may go on and Life listens again. After the AI model's decision the request is closed: nothing said later joins it without a new “Hey Life”. Listening stops in any case 120 seconds after the first “Hey Life”. If Silero cannot load, loudness is used instead.",
+      "code": [
+        "apps/ios/Kit/Sources/HeyLife/HeyLifeRun.swift",
+        "apps/ios/Kit/Sources/Glance/HeyLifeSpeechEnd.swift",
+        "apps/ios/Kit/Sources/HeyLife/HeyLifeVoice.swift",
+        "apps/ios/Kit/Sources/Glance/HeyLife.swift"
+      ]
+    },
+    {
+      "id": "verify",
+      "label": "Check of the owner's voice",
+      "runs": "voice",
+      "summary": "The computer separates the speakers and compares each part with the owner's voice before anything is sent.",
+      "details": "The iPhone sends the sound up to the end once more. Local models split it into turns, one speaker each, and write the words. Another model turns the voice of each turn into 192 numbers, which are compared with the stored examples of the owner's voice.\n\nA turn is the owner's when the owner is the nearest known person with a likeness of 0.6 or more. For turns under 6 seconds 0.5 is enough, if the next known person is at least 0.1 behind. A turn needs about 1.5 seconds of clean speech. A voice that is more like known strangers is refused.\n\nFrom the first “Hey Life”, words that are clearly somebody else's are cut out. One uncertain part refuses the whole request, because it could contain a “don't”. A “Hey Life” by a guest starts nothing. So do missing sound, a language the local model does not know, or no taught voice.\n\nThe iPhone waits at most 4 seconds for the answer. A refusal is not an error: the recording still follows. When all transcription is set to the cloud, this check is not available and the recording always decides.",
+      "code": [
+        "apps/voice-server/src/naming/hey-life-verified.ts",
+        "apps/voice-server/src/speakers/decide.ts",
+        "apps/voice-server/src/speakers/recognition.ts",
+        "apps/voice-server/src/routes/field-dictation.ts",
+        "apps/voice-identity/app.py"
+      ],
+      "see": "speakers"
+    },
+    {
+      "id": "send",
+      "label": "Automatic send",
+      "runs": "phone",
+      "summary": "The iPhone sends the verified words with the time of “Hey Life”. In doubt it sends nothing.",
+      "details": "Only the words returned by the voice check are sent, not the live words on the screen. If the owner started to speak again during the check, the iPhone drops the result, listens on and checks the longer request at its new end.\n\nThe message carries the start of “Hey Life”, the start and end of the sound, and a mark if the AI model closed the request. These times are how the computer later recognises the same words in the recording.\n\nA tap on Send skips the voice check: the tap itself is the approval of the visible words. The × before that cancels the whole request, on the computer too. Once a request was sent, × only drops the words said after it.",
+      "code": [
+        "apps/ios/Kit/Sources/HeyLife/HeyLifeRun.swift",
+        "apps/ios/Kit/Sources/LifeThreadState/Thread/HeyLifeAsks.swift",
+        "apps/ios/Kit/Sources/LifeThreadState/Thread/LifeThread.swift"
+      ]
+    },
+    {
+      "id": "follow-up",
+      "label": "Follow-up",
+      "runs": "phone",
+      "summary": "Life keeps listening for 15 seconds after the last speech, so the owner can add to the request without “Hey Life”.",
+      "details": "When a request ended by silence, the iPhone keeps listening, also while Life already works or has answered. Two tenths of a second of new voice open a follow-up. Each new speech moves the 15 seconds forward, up to 120 seconds after the first “Hey Life”.\n\nA follow-up has its own end and its own voice check, this time from its very first word, because no “Hey Life” marks its start. It refers to the first request and carries its own start time. If Life is still working, the new words go into the running work instead of a queue.\n\nThere is no follow-up after a request closed by the AI model, after a cancelled one, or after one that ended in an error. A new “Hey Life” always starts a new request once the earlier one was sent.",
+      "code": [
+        "apps/ios/Kit/Sources/LifeThreadState/Thread/HeyLifeAsks.swift",
+        "apps/ios/Kit/Sources/HeyLife/HeyLifeRun.swift",
+        "apps/server/src/core/quiet.ts",
+        "apps/server/src/agent-service/main-session/main-session.ts"
+      ]
+    },
+    {
+      "id": "button",
+      "label": "Pendant button",
+      "runs": "pendant",
+      "summary": "A short press sends what the owner has just said, without “Hey Life”.",
+      "details": "The press works backwards: it comes after the request, not before it. It needs no detection on the iPhone, but it always uses the recording, so it is slower than the fast path.\n\nIt works with a short press on a Limitless pendant and with one tap on an Omi that streams live. A long press on a Limitless pendant is different: it pauses or resumes recording. The iPhone ignores presses that the pendant repeats after a reconnection.\n\nThe computer takes the last uninterrupted speech before the press, with pauses of at most 15 seconds, and only words that began before it. If another person spoke last, or the word times cannot separate before from after, Life says so and does nothing.",
+      "code": [
+        "apps/server/src/host/watcher/hear-press.ts",
+        "apps/ios/Kit/Sources/Capture/PressClock.swift",
+        "apps/ios/Kit/Sources/Capture/DrainCoordinator.swift",
+        "apps/voice-server/src/store/presses.ts"
+      ]
+    },
+    {
+      "id": "recording",
+      "label": "Slower path: the recording",
+      "runs": "voice",
+      "summary": "The complete recording reaches the voice server, which writes its words and names its speakers.",
+      "details": "The iPhone uploads the stored sound in any case. This path works when detection is off, the live sound had a gap, the voice check refused, or the owner uses the Android app.\n\nA “Hey Life” or a press speeds it up. The iPhone cuts the upload at the end of speech and sends without its usual pause. The voice server closes the recording there, or after a pause of 2 seconds, instead of waiting for 30 seconds of silence, and transcribes it first.\n\nBy default the words are written on the computer. A separate setting can send only the part from “Hey Life” to the end of its recording to Microsoft through OpenRouter. If no answer comes within 5 seconds, the local words are used.",
+      "code": [
+        "apps/voice-server/src/cut/cutter.ts",
+        "apps/ios/Kit/Sources/Upload/Uploader.swift",
+        "apps/voice-server/src/transcribe/jobs.ts",
+        "apps/voice-server/src/transcribe/hear-routed.ts"
+      ],
+      "see": "transcription"
+    },
+    {
+      "id": "find",
+      "label": "Request found in the recording",
+      "runs": "computer",
+      "summary": "The computer searches the text for “Hey Life” and collects the owner's words that follow it.",
+      "details": "No AI model is used here. The computer accepts common spellings of the greeting. “Hey live” is a likely mistake of the speech model: it counts only in the owner's voice, and only when the iPhone detected the phrase at that moment too.\n\nThe request takes the owner's turns until a pause of more than 15 seconds, a new “Hey Life”, another person's “Hey Life”, or the point where the AI model closed the request. Other people's words are left out.\n\nEvery turn must be recognised as the owner by voice. A name the owner corrected by hand is not enough. If a voice has no name yet, the computer waits up to 40 seconds, and then refuses. A detected “Hey Life” that leads to nothing still ends with a visible reason, such as “That didn't sound like you”.",
+      "code": [
+        "apps/server/src/host/watcher/hear-wake-words.ts",
+        "apps/server/src/core/wake-words.ts",
+        "apps/server/src/host/watcher/hearing-queue.ts",
+        "apps/server/src/host/watcher/marked-wake-ends.ts"
+      ]
+    },
+    {
+      "id": "entry",
+      "label": "One request",
+      "runs": "computer",
+      "summary": "The computer compares times and keeps one entry for the same words, whichever path came first.",
+      "details": "The fast request and the recording can both arrive. Their texts may differ, because the words were written twice. So the computer compares times, not text: the start of “Hey Life” and the stretch of speech already sent.\n\nIf the recording holds only the same words, it opens nothing. If the owner said more after the send, only that later part is asked, as a follow-up. If the recording was first, the fast request joins the existing entry. A cancelled request leaves a mark, so its recording cannot start it again.\n\nA request to send a message to somebody has one more rule. If it ended by silence, the message can be sent at once. If the AI model closed it, the message waits as a draft for a tap, because a “no, don't send it” said just afterwards would not have been heard.",
+      "code": [
+        "apps/server/src/agent-service/main-session/spoken-and-told-ask-intake.ts",
+        "apps/server/src/agent-service/main-session/thread-entries.ts",
+        "apps/server/src/agent-service/main-session/main-session-turn-state.ts",
+        "apps/server/src/voice-server/voice-server-speech.ts"
+      ]
+    },
+    {
+      "id": "answer",
+      "label": "Answer",
+      "runs": "phone",
+      "summary": "The answer appears in the conversation. The Lock Screen shows each state from listening to the first line.",
+      "details": "The request is an ordinary one from here: the same agent, tools and conversation as a typed question. The answer comes back as text.\n\nOn the iPhone a Live Activity on the Lock Screen follows the request: listening, writing the words, working, answered. If iOS does not let the app start one in the background, one notification takes its place and changes with the state.\n\nA request always ends with something visible: an answer, a refusal with its reason, or a delay such as no connection. If nothing arrives for 3 minutes after listening ended, the iPhone says so.",
+      "code": [
+        "apps/ios/Kit/Sources/Glance/HeyLifeOutside.swift",
+        "apps/ios/Life/LiveActivity/HeyLifeLiveActivity.swift",
+        "apps/ios/Kit/Sources/Glance/HeyLife.swift",
+        "apps/server/src/agent-service/main-session/live-activities.ts"
+      ],
+      "see": "answer"
+    }
+  ],
+  "lines": [
+    {
+      "from": "sound",
+      "to": "detect",
+      "label": "live sound"
+    },
+    {
+      "from": "sound",
+      "to": "recording",
+      "label": "complete stored sound"
+    },
+    {
+      "from": "button",
+      "to": "recording",
+      "label": "time of the press"
+    },
+    {
+      "from": "detect",
+      "to": "live-words",
+      "label": "sound since “Hey Life”"
+    },
+    {
+      "from": "detect",
+      "to": "end",
+      "label": "start of the request"
+    },
+    {
+      "from": "live-words",
+      "to": "request-end",
+      "label": "numbered lines of text"
+    },
+    {
+      "from": "request-end",
+      "to": "end",
+      "label": "last line said to Life"
+    },
+    {
+      "from": "end",
+      "to": "verify",
+      "label": "sound up to the end"
+    },
+    {
+      "from": "verify",
+      "to": "send",
+      "label": "owner's words"
+    },
+    {
+      "from": "verify",
+      "to": "recording",
+      "label": "in doubt: recording decides"
+    },
+    {
+      "from": "send",
+      "to": "entry",
+      "label": "words and times"
+    },
+    {
+      "from": "send",
+      "to": "follow-up",
+      "label": "still listening"
+    },
+    {
+      "from": "follow-up",
+      "to": "end",
+      "label": "new speech"
+    },
+    {
+      "from": "recording",
+      "to": "find",
+      "label": "words and speakers"
+    },
+    {
+      "from": "find",
+      "to": "entry",
+      "label": "request from the recording"
+    },
+    {
+      "from": "entry",
+      "to": "answer",
+      "label": "one request"
+    }
+  ],
+  "walk": [
+    {
+      "step": "sound",
+      "note": "Mia wears a pendant in a café and says: “Hey Life, when does my train leave tomorrow?” Then turns to Tom: “Do you want another coffee?”"
+    },
+    {
+      "step": "detect",
+      "note": "The model on the iPhone scores the phrase 0.97, above 0.94. The Lock Screen shows that Life is listening."
+    },
+    {
+      "step": "live-words",
+      "note": "The computer writes the words as they arrive: first the question about the train, then the sentence about coffee."
+    },
+    {
+      "step": "request-end",
+      "note": "The AI model names the train question as the last line for Life. On the next version of the text it names the same line again."
+    },
+    {
+      "step": "end",
+      "note": "The iPhone closes the request after “tomorrow”, although nobody has paused. The coffee is no part of it."
+    },
+    {
+      "step": "verify",
+      "note": "The computer hears one voice in that stretch. Its likeness to Mia's stored voice is 0.71, so the words are accepted."
+    },
+    {
+      "step": "send",
+      "note": "The iPhone sends the question with the time of “Hey Life”. Nobody has tapped anything."
+    },
+    {
+      "step": "entry",
+      "note": "Life opens one entry. When the recording arrives later, its “Hey Life” has the same start time and opens no second one."
+    },
+    {
+      "step": "answer",
+      "note": "The Lock Screen shows the first line of the answer: the train leaves at 9:12."
+    }
+  ]
+}

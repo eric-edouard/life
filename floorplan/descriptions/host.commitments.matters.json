@@ -127,6 +127,18 @@
     "apps/server/src/memory/needs-owner/matter-list.ts": {
       "name": "Matter list views",
       "description": "Shapes matter rows by project, area and open request for the app and connector."
+    },
+    "apps/server/src/memory/matters/matter-asleep.ts": {
+      "name": "Waiting matter period",
+      "description": "Works out until when an open matter leaves the running list while it waits on an event."
+    },
+    "apps/server/src/memory/matters/matter-look.ts": {
+      "name": "Matter look schedule",
+      "description": "Works out when a matter is next due for the night's review from its stored dates and waits."
+    },
+    "apps/server/src/memory/matters/matter-protection.ts": {
+      "name": "Protected matter rules",
+      "description": "Stops Life from closing a money, legal, health, promise or unjudged matter without proof or the owner's word."
     }
   }
 }

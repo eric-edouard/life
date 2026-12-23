@@ -172,6 +172,9 @@ DICTATION_WARM_SECONDS = 24 * 3600.0
 DICTATION_MODELS = ("parakeet", "voxlingua")
 # Its last use, across restarts: an empty file, only its time matters.
 DICTATED_AT = os.path.join(MODEL_DIR, ".dictated")
+# macOS takes an idle model's GPU memory back within seconds, and the next request waits about 600 ms for it: while
+# composer dictation is in use, a one-number sum this often keeps the wired model ready for his first words.
+READY_SECONDS = 1.0
 QUEUE_SIZE = int(os.environ.get("QUEUE_SIZE", "8"))
 RETRY_AFTER = "5"
 WAIT_SECONDS = 120
@@ -502,6 +505,18 @@ class Models:
                 _clear_mlx_cache()
         return unloaded
 
+    def stay_ready(self):
+        """Keeps a loaded Parakeet's GPU memory resident while composer dictation is in use. A busy one needs nothing."""
+        lock = self._locks.get("parakeet")
+        if lock is None or not dictates_lately() or not lock.acquire(blocking=False):
+            return
+        try:
+            stay = getattr(self._slots.get("parakeet"), "stay_ready", None)
+            if stay is not None:
+                stay()
+        finally:
+            lock.release()
+
 
 class OnnxParakeet:
     def __init__(self, path: str):
@@ -525,11 +540,24 @@ class OnnxParakeet:
         ]
 
 
+# Room beside the model for a short request's own buffers.
+MLX_WIRED_SPARE_BYTES = 256 * 1024 * 1024
+
+
 class MlxParakeet:
     def __init__(self, path: str):
+        import mlx.core as mx
         from mlx_audio.stt.utils import load_model
 
         self.model = load_model(path)
+        # Its memory may stay resident, and does while `stay_ready` runs. Neither is enough alone.
+        limit = mx.get_active_memory() + MLX_WIRED_SPARE_BYTES
+        mx.set_wired_limit(min(limit, mx.device_info()["max_recommended_working_set_size"]))
+
+    def stay_ready(self):
+        import mlx.core as mx
+
+        mx.eval(mx.array(1.0) + 1.0)
 
     def tokens(self, samples) -> list[tuple[str, float, float]]:
         import mlx.core as mx
@@ -1177,6 +1205,16 @@ def idle_reaper(
         drop_settled(SETTLED_KEPT_SECONDS)
 
 
+def keep_ready(models: Models):
+    while True:
+        time.sleep(READY_SECONDS)
+        try:
+            models.stay_ready()
+        except Exception as error:  # only a slower first preview
+            print(f"keeping dictation ready failed: {type(error).__name__}", flush=True)
+            return
+
+
 class Handler(BaseHTTPRequestHandler):
     secret = b""
     models: Models | None = None
@@ -1338,6 +1376,7 @@ def main():
     Handler.models = models
     threading.Thread(target=worker, args=(models,), daemon=True).start()
     threading.Thread(target=idle_reaper, args=(models,), daemon=True).start()
+    threading.Thread(target=keep_ready, args=(models,), daemon=True).start()
     host = os.environ.get("HOST", "::")
     # "::" is dual stack: IPv4 and IPv6 hosts both reach it. Life.app's voice job sets 127.0.0.1.
     Server.address_family = socket.AF_INET6 if ":" in host else socket.AF_INET

@@ -42,6 +42,20 @@ public struct PhoneChange: Codable, Sendable, Equatable {
     }
 }
 
+/// His Done or Later on one ring of a reminder, as the phone showed it (`ReminderAnswer`, `wire/main-session-wire.ts`):
+/// safe to send again, and a late one changes no newer ring.
+public struct ReminderAnswer: Codable, Sendable, Equatable {
+    public enum Word: String, Codable, Sendable { case done, later }
+    public let answer: Word
+    public let id: String
+    public let revision: Int
+    public let ring: Int
+
+    public init(_ answer: Word, to reminder: ThreadWireEntry.Reminder) {
+        (self.answer, id, revision, ring) = (answer, reminder.id, reminder.revision, reminder.ring)
+    }
+}
+
 /// One call to `ask_life`: his words, or his Stop, or his reaction to one of Life's entries, or (none of them)
 /// his presence on the screen; or that he opened the app on the thread.
 public struct MainSessionRequest: Encodable, Sendable, Equatable {
@@ -64,6 +78,8 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
     /// What changed on his phone since his last ask: only with his words.
     public var phoneChanges: [PhoneChange]?
     public var react: Reaction?
+    /// His Done or Later on one ring of a reminder, alone.
+    public var reminder: ReminderAnswer?
     public var screen: MainSessionScreen?
     /// Siri wrote the words down (`phone.siri`): his ask like any, its answer spoken.
     public var siri: Bool?
@@ -113,6 +129,7 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
             wroteAt: Self.instant(at))
     }
     public static func react(entry: Int, with: String) -> Self { Self(react: Reaction(entry: entry, with: with)) }
+    public static func reminder(_ answer: ReminderAnswer) -> Self { Self(reminder: answer) }
     public static let present = Self()
     public static let opened = Self(opened: true)
 }

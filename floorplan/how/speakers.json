@@ -1,0 +1,294 @@
+{
+  "id": "speakers",
+  "label": "Speaker recognition",
+  "summary": "How Life separates the voices in a recording, recognizes known people, and asks the owner about the rest.",
+  "details": "Transcripts show names instead of “speaker 1”, and a name given once is used in older and later recordings too.\n\nA voice sounds different in another room, on a phone or in a short sentence, and a wrong name is worse than none. So a name needs two things: enough likeness, and a clear lead over the next person. Everything else stays unnamed or becomes a question for the owner.\n\nOnly the owner's answers teach a voice. An automatic match never does, so one mistake cannot strengthen itself.\n\nRecognition is on by default and runs on the computer. Voice measurements are never sent to a cloud service. On a Mac it needs Apple silicon and macOS 14. The AI guesses are a separate setting, off by default.",
+  "product": [
+    "capture.speakers"
+  ],
+  "technical": [
+    "voice.speakers",
+    "voice.speech"
+  ],
+  "steps": [
+    {
+      "id": "teach",
+      "label": "Teaching the owner's voice",
+      "runs": "owner",
+      "summary": "The owner reads a sentence aloud, or confirms a clip already heard, so that Life knows this voice.",
+      "details": "There are two ways. The iPhone can record 8 to 20 seconds, which are checked for a single speaker. Or the owner speaks near the pendant, listens to the clip Life found and says yes; computer setup on Mac and Windows uses this way.\n\nA confirmed clip needs at least 3 seconds with nobody else speaking. Playing or finding a clip saves nothing: only the yes does. An AI agent cannot give it.\n\nA computer that only recognizes voices takes no direct recording, but a clip can still be confirmed.",
+      "code": [
+        "apps/ios/Life/Settings/OwnerVoicePage.swift",
+        "apps/voice-server/src/speakers/owner-voice.ts",
+        "apps/voice-server/src/naming/owner-voice-recovery.ts",
+        "apps/server/src/voice-server/teach-owner-voice.ts"
+      ]
+    },
+    {
+      "id": "separate",
+      "label": "Separation of voices",
+      "runs": "voice",
+      "summary": "Divides a block of speech into turns, each with a label such as speaker 0 or speaker 1.",
+      "details": "On the computer, the Nemotron 3 model says who speaks when. In the full cloud mode, the transcription service does it.\n\nThe labels only have a meaning inside one block of about two minutes: speaker 0 of the next block can be someone else. The model can also put two people under one label, or one person under two. The later steps are built for these errors.",
+      "code": [
+        "apps/voice-identity/app.py",
+        "apps/voice-server/src/transcribe/route-turns.ts",
+        "apps/voice-server/src/transcribe/turns.ts"
+      ],
+      "see": "transcription"
+    },
+    {
+      "id": "sample",
+      "label": "Choice of clean turns",
+      "runs": "voice",
+      "summary": "Picks turns of at least 1.5 seconds in which nobody else speaks, up to 200 per block.",
+      "details": "A sample with two voices would describe neither. Turns that overlap another speaker are left out. A word that seems to last more than 3 seconds is cut around, because it often hides speech that was not transcribed.\n\nThe longest turns come first, each at most 30 seconds. A block touched by a quiet range, such as a dictation, is not sampled at all.",
+      "code": [
+        "apps/voice-server/src/speakers/sample-quality.ts",
+        "apps/voice-server/src/naming/excerpts.ts",
+        "apps/voice-server/src/naming/excerpt-queue.ts"
+      ]
+    },
+    {
+      "id": "measure",
+      "label": "Voice measurement",
+      "runs": "voice",
+      "summary": "A local model turns each clean turn into 192 numbers. Similar voices give similar numbers.",
+      "details": "The model is MECT-B2. The numbers describe how a voice sounds, not what it says. They are stored in the voice server's database with the conversation, turn and model version. Numbers from different model versions are never compared.\n\nThe speech service keeps the sound in memory for one request and writes none of it.\n\nIf the service is busy or absent, the block waits and is tried again later.",
+      "code": [
+        "apps/voice-identity/app.py",
+        "apps/voice-server/src/transcribe/speech-service.ts",
+        "apps/voice-server/src/store/samples.ts"
+      ]
+    },
+    {
+      "id": "profiles",
+      "label": "Voice profiles",
+      "runs": "stored",
+      "summary": "Stores, for each person, one average voice per conversation, made only from what the owner confirmed.",
+      "details": "One average over everything would mix a phone voice with a voice in a room. Life therefore keeps one average per conversation and compares with the two most similar ones.\n\nOnly clips of at least 3 seconds count. Voices answered as “A stranger” are stored too, as examples of people who should get no name.",
+      "code": [
+        "apps/voice-server/src/speakers/profiles.ts",
+        "apps/voice-server/src/store/profiles.ts",
+        "apps/voice-server/src/speakers/decide.ts"
+      ]
+    },
+    {
+      "id": "compare",
+      "label": "Comparison with known people",
+      "runs": "voice",
+      "summary": "Gives a name if likeness is at least 0.6 and 0.1 ahead of the next person, with 8 seconds of clean speech.",
+      "details": "Likeness goes up to 1. With less than 8 seconds of speech the lead must be larger: likeness 0.5, but 0.2 ahead.\n\nThe owner's turns are also checked one by one, because the separation often puts the owner and someone else under one label. A turn nearest the owner's voice at 0.6 is the owner's; under 6 seconds, 0.5 with a clear lead is enough.\n\nA voice clearly more similar to known strangers gets no name. If one label holds groups of turns that sound very different, it is split. The limits were chosen by replaying the owner's own past answers. An owner's answer is never overwritten.",
+      "code": [
+        "apps/voice-server/src/speakers/decide.ts",
+        "apps/voice-server/src/speakers/recognition.ts",
+        "apps/voice-server/src/speakers/recognize.ts",
+        "apps/voice-server/src/speakers/recognized-rows.ts"
+      ]
+    },
+    {
+      "id": "nearby",
+      "label": "Help from the same conversation",
+      "runs": "voice",
+      "summary": "Tries an unclear voice again, against people already named with certainty in the same conversation.",
+      "details": "Two people with similar voices are rarely in the same room. If the most similar person was named in this conversation and leads the others there by 0.15, the voice takes that name. A voice 0.7 like a named one there can take its name too.\n\nOnly names from the owner, or direct matches of at least 0.65, may help. A name found this way never helps to name another voice, so an error does not travel.",
+      "code": [
+        "apps/voice-server/src/speakers/recognize.ts",
+        "apps/voice-server/src/speakers/decide.ts"
+      ]
+    },
+    {
+      "id": "group",
+      "label": "Groups of unnamed voices",
+      "runs": "voice",
+      "summary": "Every night, and after an answer, puts similar unnamed voices of all conversations into one group.",
+      "details": "The owner should be asked once about a person, not once per recording. Voices join a group when they are on average 0.6 alike.\n\nGroups are made again from the start each time, so a wrong group can come apart. No person is created by this step.",
+      "code": [
+        "apps/voice-server/src/speakers/upkeep.ts",
+        "apps/voice-server/src/speakers/voice-linkage.ts"
+      ]
+    },
+    {
+      "id": "guess",
+      "label": "Guess from context",
+      "runs": "computer",
+      "summary": "Off by default. An AI model suggests who a voice may be, from the words, calendar, messages and calls.",
+      "details": "When the owner turns on voice naming, the model reads the conversation and what surrounds it, and says how sure it is. It runs at night, and by day once an unnamed voice has said 150 words or the conversation has closed. There are at most 40 calls a night and 50 a day.\n\nA guess stays a guess. It creates no person, changes no transcript and teaches no voice. It can only appear as the first suggestion in the question.",
+      "code": [
+        "apps/server/src/memory/people/voice-naming.ts",
+        "apps/server/src/memory/intake/voice-naming-on-arrival.ts",
+        "apps/server/src/memory/people/voice-guesses.ts"
+      ]
+    },
+    {
+      "id": "ask",
+      "label": "Question about a voice",
+      "runs": "owner",
+      "summary": "Shows clips with their words and asks who it is. Brief voices and voices heard as media are not asked about.",
+      "details": "A question needs 300 words from that voice, or 10 exchanges with the owner and a minute of speech. Without this limit every waiter and passer-by would become a question.\n\nIt shows up to three clips, and the likely people if there are any. Clips play only on a tap. Clips from anything the owner deleted are left out.\n\nUnanswered, the voice simply stays unnamed.",
+      "code": [
+        "apps/voice-server/src/naming/naming-queue.ts",
+        "apps/voice-server/src/naming/naming-thresholds.ts",
+        "apps/server/src/memory/needs-owner/voice-owner-requests.ts",
+        "apps/ios/Life/Items/VoicesFullScreenContent.swift"
+      ]
+    },
+    {
+      "id": "answer",
+      "label": "The owner's answer",
+      "runs": "owner",
+      "summary": "Names the voice, or says it is a stranger, TV or video, or not worth asking about again.",
+      "details": "The answers are different on purpose. “A stranger” teaches Life to leave similar voices unnamed. “TV or video” removes that speech from the conversation. “Don't ask again” only ends the question.\n\nA wrong name can also be corrected later, for a whole voice or for a single turn. A correction moves the samples from the wrong person to the right one, so the mistake stops teaching.",
+      "code": [
+        "apps/voice-server/src/speakers/owner-actions.ts",
+        "apps/voice-server/src/naming/naming-queue.ts",
+        "apps/server/src/voice-server/voice-server-corrections.ts",
+        "apps/voice-server/src/routes/speakers.ts"
+      ]
+    },
+    {
+      "id": "sweep",
+      "label": "New comparison of all recordings",
+      "runs": "voice",
+      "summary": "One minute after an answer, compares every recording with stored samples again. Also runs each night.",
+      "details": "The voice measurements are already stored, so nothing is transcribed or measured again. Names appear in old conversations, and names that no longer fit disappear. Everything the owner answered stays.\n\nThe one-minute wait lets several answers in a row share one pass. The work is done one recording at a time, so other requests are still answered.",
+      "code": [
+        "apps/voice-server/src/speakers/upkeep.ts",
+        "apps/voice-server/src/speakers/recognize.ts",
+        "apps/voice-server/src/store/recognition.ts"
+      ]
+    },
+    {
+      "id": "memory",
+      "label": "Names in memory",
+      "runs": "computer",
+      "summary": "Receives the changed names, and marks the conversations concerned to be read again.",
+      "details": "Life stores who spoke each turn as a reference to a person. When this changes, the conversation's unit for that day gets a new fingerprint. The next processing reads it again, so facts are not left with the wrong speaker.",
+      "code": [
+        "apps/server/src/voice-server/voice-server-feed.ts",
+        "apps/server/src/memory/units/voice-units.ts",
+        "apps/server/src/memory/units/unit-writer.ts"
+      ],
+      "see": "facts"
+    }
+  ],
+  "lines": [
+    {
+      "from": "teach",
+      "to": "profiles",
+      "label": "confirmed voice"
+    },
+    {
+      "from": "separate",
+      "to": "sample",
+      "label": "labelled turns"
+    },
+    {
+      "from": "sample",
+      "to": "measure",
+      "label": "clean sound"
+    },
+    {
+      "from": "measure",
+      "to": "compare",
+      "label": "192 numbers per turn"
+    },
+    {
+      "from": "profiles",
+      "to": "compare",
+      "label": "known voices"
+    },
+    {
+      "from": "compare",
+      "to": "memory",
+      "label": "clear match: a name"
+    },
+    {
+      "from": "compare",
+      "to": "nearby",
+      "label": "no clear match"
+    },
+    {
+      "from": "nearby",
+      "to": "group",
+      "label": "still unnamed"
+    },
+    {
+      "from": "group",
+      "to": "guess",
+      "label": "unnamed voices"
+    },
+    {
+      "from": "group",
+      "to": "ask",
+      "label": "one group, one question"
+    },
+    {
+      "from": "guess",
+      "to": "ask",
+      "label": "a suggested name"
+    },
+    {
+      "from": "ask",
+      "to": "answer",
+      "label": "clips and likely people"
+    },
+    {
+      "from": "answer",
+      "to": "profiles",
+      "label": "new samples of a person"
+    },
+    {
+      "from": "answer",
+      "to": "sweep",
+      "label": "an answer was given"
+    },
+    {
+      "from": "sweep",
+      "to": "memory",
+      "label": "changed names"
+    }
+  ],
+  "walk": [
+    {
+      "step": "separate",
+      "note": "The owner had lunch with Mia and Tom. The recording has three labels. Life knows the owner's voice and Mia's, not Tom's."
+    },
+    {
+      "step": "sample",
+      "note": "From each label it takes the turns where only one person speaks."
+    },
+    {
+      "step": "measure",
+      "note": "Each of these turns becomes 192 numbers."
+    },
+    {
+      "step": "compare",
+      "note": "Mia's voice is 0.74 like her profile and far ahead of anyone else: the turn gets the name Mia. Tom's best match is 0.41, so that turn gets no name."
+    },
+    {
+      "step": "nearby",
+      "note": "Tom does not sound like anyone already named at the table either."
+    },
+    {
+      "step": "group",
+      "note": "At night Tom's voice joins an unnamed voice from last week. Together they are one unknown person."
+    },
+    {
+      "step": "ask",
+      "note": "Tom has said 500 words, so the app plays a clip and asks: “Who is this?”"
+    },
+    {
+      "step": "answer",
+      "note": "The owner chooses “Someone else…” and enters Tom."
+    },
+    {
+      "step": "sweep",
+      "note": "A minute later all recordings are compared again. A talk from the month before now shows Tom too."
+    },
+    {
+      "step": "memory",
+      "note": "The host receives the new names, and those conversations are read again with Tom as the speaker."
+    }
+  ]
+}

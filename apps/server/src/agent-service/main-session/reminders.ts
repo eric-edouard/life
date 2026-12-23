@@ -49,6 +49,10 @@ const lateLineOf = (due: Zoned, now: Zoned) => {
   return `Late: this was for ${day}${hm}.`;
 };
 
+/** What a ring says, in the thread and on his phone. */
+const wordsOf = (r: Reminder) =>
+  r.line === null ? r.title : `${r.title}\n\n${r.line}`;
+
 /** Moves reminder `r` on at `now`: rings it when due, once however many times passed, and ends it once nothing is left of it. */
 function advance(db: Database, r: Reminder, now: Date): number | undefined {
   const here = zonedAt(now, zoneOfReminder(r));
@@ -65,8 +69,8 @@ function advance(db: Database, r: Reminder, now: Date): number | undefined {
       (scheduled !== undefined || r.answered === "later");
     return ringReminder(db, r, {
       answer: isLate
-        ? `${r.words}\n\n${lateLineOf(zonedAt(dueAt, here.timeZoneId), here)}`
-        : r.words,
+        ? `${wordsOf(r)}\n\n${lateLineOf(zonedAt(dueAt, here.timeZoneId), here)}`
+        : wordsOf(r),
       next: {
         again_at:
           r.again_minutes === null
@@ -137,27 +141,11 @@ export const blankDeletedReminders = (db: Database) => {
   });
 };
 
-/** When his Later on `r` rings: so many minutes from `now`, or the next time the clock shows that hour. */
-const laterTimeOf = (r: Reminder, now: Date): string => {
-  if ("minutes" in r.later) {
-    return new Date(now.getTime() + r.later.minutes * MIN).toISOString();
-  }
-  const here = zonedAt(now, zoneOfReminder(r));
-  const today = here.withPlainTime(Temporal.PlainTime.from(r.later.at));
-  return (
-    today.epochMilliseconds > now.getTime() ? today : today.add({ days: 1 })
-  )
-    .toInstant()
-    .toString();
-};
+/** Later with no moment said: an hour. */
+export const LATER_MINUTES = 60;
 
-/** The ring standing now put off to `at` (his Later, or the time he said). */
-export const putOffRing = (
-  db: Database,
-  r: Reminder,
-  now: Date,
-  at = laterTimeOf(r, now)
-) =>
+/** The ring standing now put off to `at`. */
+export const putOffRing = (db: Database, r: Reminder, at: string) =>
   updateReminder(db, r.id, { again_at: at, answered: "later", due_at: at });
 
 /** The ring standing now done: a repeating reminder waits for its next time, another is over. */
@@ -172,22 +160,23 @@ export const finishRing = (db: Database, r: Reminder, now: Date) => {
 
 const GONE = "This reminder is gone.";
 const CHANGED = "This reminder changed since. Open Life to see it.";
+const PASSED = "That time has passed.";
 const RANG_AGAIN = "It rang again since. Answer the new one.";
 
 /**
  * His Done or Later on one ring, from his phone alone: why it was refused, or nothing once it stands. Safe to repeat: the
- * same answer to the same ring changes nothing the second time, and one to a ring since replaced by the next time's is over.
+ * same answer to the same ring changes nothing the second time (a Later naming another moment moves it), and one to a ring since replaced by the next time's is over.
  */
 export const answerReminder = (
   db: Database,
-  { answer, id, revision, ring }: ReminderAnswer
+  { answer, at, id, minutes, revision, ring }: ReminderAnswer
 ): string | undefined =>
   writing(db, () => {
     const r = reminderById(db, id);
     if (!r || ring > r.ring) {
       return GONE;
     }
-    if (ring < r.since_ring || (ring === r.ring && r.answered === answer)) {
+    if (ring < r.since_ring || (ring === r.ring && r.answered === answer && at === undefined)) {
       return undefined;
     }
     if (answer === "done" && (r.answered === "done" || r.state === "stopped")) {
@@ -200,10 +189,22 @@ export const answerReminder = (
       if (ring < r.ring) {
         return RANG_AGAIN;
       }
-      if (r.answered !== null || isRingOver(r, clock())) {
+      const now = clock();
+      if ((r.answered ?? "later") !== "later" || isRingOver(r, now)) {
         return CHANGED;
       }
-      putOffRing(db, r, clock());
+      if (at !== undefined && isPastDue(at, now)) {
+        return PASSED;
+      }
+      putOffRing(
+        db,
+        r,
+        new Date(
+          at === undefined
+            ? now.getTime() + (minutes ?? LATER_MINUTES) * MIN
+            : Date.parse(at)
+        ).toISOString()
+      );
       return undefined;
     }
     finishRing(db, r, clock());
@@ -217,11 +218,11 @@ export const reminderLineOf = (r: Reminder) => {
     `${z.toPlainDateTime().toString({ smallestUnit: "minute" }).replace("T", " ")} ${z.toLocaleString("en-GB", { weekday: "short" })} (${z.timeZoneId})`;
   return {
     id: r.id,
-    words: r.words,
+    title: r.title,
+    ...(r.line === null ? {} : { line: r.line }),
     said: r.said,
     schedule: r.schedule,
     zone: r.zone ?? "where he is",
-    later: r.later,
     ...(r.again_minutes === null ? {} : { ringsAgainEveryMinutes: r.again_minutes }),
     ...(r.stale_minutes === null ? {} : { stopsMatteringAfterMinutes: r.stale_minutes }),
     state: r.state,

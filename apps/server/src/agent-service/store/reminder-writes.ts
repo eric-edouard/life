@@ -37,24 +37,24 @@ export const insertReminder = (
     | "created_at"
     | "id"
     | "last"
-    | "later"
+    | "line"
     | "said"
     | "schedule"
     | "stale_minutes"
-    | "words"
+    | "title"
     | "zone"
   >
 ) =>
   runWrite(
     db,
-    "insert into reminder (id, said, words, schedule, zone, later, again_minutes, stale_minutes, asked_entry, last, created_at, state, revision) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', 1)",
+    "insert into reminder (id, said, title, line, schedule, zone, again_minutes, stale_minutes, asked_entry, last, created_at, state, revision) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', 1)",
     [
       r.id,
       r.said,
-      r.words,
+      r.title,
+      r.line,
       stored(r.schedule),
       r.zone,
-      stored(r.later),
       r.again_minutes,
       r.stale_minutes,
       r.asked_entry,
@@ -123,7 +123,7 @@ export const blankReminders = (
     ids.flatMap((id) => {
       const gone = db
         .query<{ entry: number | null }, [string, string]>(
-          "update reminder set said = '', words = '', state = 'stopped', again_at = null, ended_at = coalesce(ended_at, ?1), deleted_at = ?1 where id = ?2 and deleted_at is null returning entry_id as entry"
+          "update reminder set said = '', title = '', line = null, state = 'stopped', again_at = null, ended_at = coalesce(ended_at, ?1), deleted_at = ?1 where id = ?2 and deleted_at is null returning entry_id as entry"
         )
         .get(at, id);
       return gone ? [gone] : [];

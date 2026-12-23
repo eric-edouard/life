@@ -1,5 +1,4 @@
 import type { Database } from "bun:sqlite";
-import { z } from "zod";
 
 import { DAY, MIN } from "../core/clock";
 import { parseJsonWith } from "../core/json";
@@ -12,13 +11,6 @@ import { nextRingOf, ReminderSchedule } from "./reminder-schedule";
 
 // His reminders (docs/glossary.md, "reminder") as the agent service's store holds them. One a deletion names is hidden here
 // before the agent service blanks it (`blankDeletedReminders`).
-
-/** What Later means: so many minutes on, or the next time the clock shows that hour where the reminder is. */
-export const ReminderLater = z.union([
-  z.strictObject({ minutes: z.int().min(1) }),
-  z.strictObject({ at: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/u) }),
-]);
-export type ReminderLater = z.infer<typeof ReminderLater>;
 
 interface ReminderRow {
   /** When it rings again before its next time: his Later, or nobody answered (`again_minutes`). */
@@ -33,7 +25,8 @@ interface ReminderRow {
   entry_id: number | null;
   id: string;
   last: string;
-  later: string;
+  /** One useful fact under the title. */
+  line: string | null;
   revision: number;
   ring: number;
   said: string;
@@ -41,21 +34,20 @@ interface ReminderRow {
   since_ring: number;
   stale_minutes: number | null;
   state: "done" | "open" | "stopped";
-  words: string;
+  /** What to do, in his language. */
+  title: string;
   zone: string | null;
 }
 
 /** A reminder, its stored JSON read. */
-export type Reminder = Omit<ReminderRow, "last" | "later" | "schedule"> & {
+export type Reminder = Omit<ReminderRow, "last" | "schedule"> & {
   last: Temporal.ZonedDateTime;
-  later: ReminderLater;
   schedule: ReminderSchedule;
 };
 
 const reminderOf = (r: ReminderRow): Reminder => ({
   ...r,
   last: Temporal.ZonedDateTime.from(r.last),
-  later: parseJsonWith(r.later, ReminderLater, "reminder later"),
   schedule: parseJsonWith(r.schedule, ReminderSchedule, "reminder schedule"),
 });
 
@@ -147,10 +139,14 @@ export const reminderPushIdOf = (id: string) => pushIdOf(`reminder:${id}`);
 export interface ReminderRing {
   /** When it rings again after his Later. */
   again?: string;
+  /** The time it is for: earlier than the entry's own when it rang late or again. */
+  due?: string;
   id: string;
+  line?: string;
   revision: number;
   ring: number;
   state: "done" | "later" | "over" | "waiting";
+  title: string;
   /** Unanswered past this, it leaves the thread. */
   until?: string;
 }
@@ -178,6 +174,9 @@ export function reminderRingsByEntry(db: Database): Map<number, ReminderRing> {
           revision: r.revision,
           ring: r.ring,
           state,
+          title: r.title,
+          ...(r.due_at === null ? {} : { due: r.due_at }),
+          ...(r.line === null ? {} : { line: r.line }),
           ...(state === "later" && r.again_at !== null
             ? { again: r.again_at }
             : {}),

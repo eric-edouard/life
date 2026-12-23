@@ -955,7 +955,7 @@ export const threadEntriesHolding: DeletionThreadReads["holding"] = (holds) => {
     // A reminder goes with the ask that set it, and with any words it holds.
     ...reminders.flatMap((r): DeletionCopy[] =>
       holds(
-        [r.said, r.words],
+        [r.said, r.title, r.line ?? ""],
         [
           r.id,
           ...(r.asked_entry === null ? [] : [threadEntryRefOf(r.asked_entry)]),
@@ -983,7 +983,7 @@ export const deletionThreadReads: DeletionThreadReads = {
   holding: threadEntriesHolding,
   reminderWords: (id) => {
     const read = readAgentServiceStore(
-      (db) => reminderById(db, id)?.words,
+      (db) => reminderById(db, id)?.title,
       undefined,
       true
     );

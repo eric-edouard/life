@@ -135,8 +135,14 @@ or unreadable one is let go of without reconnecting until the owner updates it a
   records only as `replayConflict` incident evidence.
 - **Holes.** Records the ring overwrote when full, or freed before the phone stored them, never come: the timeline
   breaks there. ADVANCE never crosses them.
-- **Android.** `apps/android` drains an Omi the same way (clock, INFO, READ from the ring's oldest record, ADVANCE or
-  ADVANCE_ID past what it fsync'd, a new life on a new ring id) and sends each record raw to the server under its own source, `android-omi`.
+- **Android.** `apps/android` copies an Omi's ring the same way (clock, INFO, READ in windows from the oldest record, ADVANCE or
+  ADVANCE_ID past what it fsync'd, a new life on a new ring id) and sends each record raw to the server under its own source,
+  `android-omi`. It never subscribes to live audio. The firmware writes the ring for a connected phone that doesn't
+  (`transport.c`, `pusher`, the branch for no subscription) at 3.0.23, 3.0.24 and 3.0.26, so there the link is held; at 3.0.20 and
+  3.0.21 that audio is dropped, so the phone lets go between copies, and what is said during a copy is lost.
+- **INFO can be refused.** With the SD card not mounted 5 s after INFO, the firmware answers ACK status 9
+  (`STORAGE_NOT_READY`), not INFO (`storage.c`, 3.0.21 to 3.0.26). Android waited 15 s more for an INFO, the 20 s "Timed out"
+  of #4635; it now asks again and then asks him to restart the Omi.
 - **The light.** Pendant light and Developer tools' Pendant light off write the dim ratio (`19B10011`, one byte 0 to
   100, kept on the device; 0 is dark, `led.c`), checked at `Omi_CV1_v3.0.26` (19 Dec 2026).
 - **Charging.** Beside the standard battery level (`2A19`), the settings service exposes a read/notify charging bit
