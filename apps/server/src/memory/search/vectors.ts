@@ -50,8 +50,10 @@ export async function embedQuery(
 }
 
 const PARTITION_ROWS = 4096;
-/** Stored `vectors` blob format in `pragma user_version`: 2 = partitioned normalized float16. */
-const VECTOR_FORMAT = 2;
+/** Stored `vectors` blob format in `pragma user_version`: 3 = partitioned normalized float16, no float32 row left. */
+const VECTOR_FORMAT = 3;
+/** One of the model's 768-number vectors as v0.10 and older kept it: float32, noise when read as float16. */
+const FLOAT32_BYTES = 768 * 4;
 const SCHEMA =
   "create table if not exists vectors (hash text primary key, vector blob not null, partition integer not null)";
 
@@ -69,7 +71,11 @@ const normalizedOf = (vector: readonly number[]) => {
 function prepareVectors(db: Database) {
   db.run(SCHEMA);
   db.run("create index if not exists vectors_partition on vectors(partition)");
-  db.run(`pragma user_version = ${VECTOR_FORMAT}`);
+  if (readUserVersion(db) !== VECTOR_FORMAT) {
+    // Embedded again like any missing text.
+    db.run("delete from vectors where length(vector) = ?", [FLOAT32_BYTES]);
+    db.run(`pragma user_version = ${VECTOR_FORMAT}`);
+  }
 }
 
 /** How many texts it embeds before writing them. */

@@ -4,6 +4,7 @@
 import { Database } from "bun:sqlite";
 import { join } from "node:path";
 
+import { backUpDb } from "@life/server/src/core/sqlite";
 import type { SQL } from "drizzle-orm";
 import { count } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sqlite";
@@ -26,6 +27,7 @@ import {
   voiceProfiles,
   voiceSamples,
 } from "./schema";
+import { compressJsonText } from "./schema/columns";
 
 export const schema = {
   conversations,
@@ -84,5 +86,42 @@ export function holdArchive(file: string) {
 // own name beside every module (apps/server/scripts/build-server.ts).
 export const MIGRATIONS = join(import.meta.dir, "migrations");
 
-export const migrateDb = (db: ReturnType<typeof connect>) =>
+const CONVERT_BATCH = 50;
+
+// v0.10 and older stored a transcript as plain JSON text, which `compressedJson` can't read. By storage type, so rows an
+// update already left behind are found too; one snapshot beside the archive first, then all of them or none.
+function compressPlainTranscripts({ $client }: ReturnType<typeof connect>) {
+  const plain = $client.query<
+    { parsed: string | Uint8Array; raw: string | Uint8Array; rowid: number },
+    [number]
+  >(
+    "select rowid, raw, parsed from transcripts where typeof(raw) = 'text' or typeof(parsed) = 'text' limit ?"
+  );
+  if (plain.all(1).length === 0) {
+    return;
+  }
+  if ($client.filename !== ":memory:") {
+    backUpDb($client.filename, "archive.before-zstd-transcripts.");
+  }
+  const update = $client.query(
+    "update transcripts set raw = ?, parsed = ? where rowid = ?"
+  );
+  const compressed = (value: string | Uint8Array) =>
+    typeof value === "string" ? compressJsonText(value) : value;
+  $client
+    .transaction(() => {
+      let rows = plain.all(CONVERT_BATCH);
+      while (rows.length > 0) {
+        for (const { parsed, raw, rowid } of rows) {
+          update.run(compressed(raw), compressed(parsed), rowid);
+        }
+        rows = plain.all(CONVERT_BATCH);
+      }
+    })
+    .immediate();
+}
+
+export const migrateDb = (db: ReturnType<typeof connect>) => {
   migrate(db, { migrationsFolder: MIGRATIONS });
+  compressPlainTranscripts(db);
+};
