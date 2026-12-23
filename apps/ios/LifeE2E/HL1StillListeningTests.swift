@@ -32,8 +32,9 @@ import XCTest
         let step = text("Reading your asks")
         appears(step, "Life's step beside it")
         let request = text("Hey Life, plan my week")
-        let (place, stepPlace) = (request.frame, step.frame)
         keep("2 still listening")
+        // Read after the picture: the step has settled by then.
+        let (place, stepPlace) = (request.frame, step.frame)
         vanishes(line, "Still listening, once the window closed")
         XCTAssertEqual(step.frame, stepPlace)
         XCTAssertEqual(request.frame, place)
