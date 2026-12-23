@@ -8,6 +8,7 @@ import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.answerRequestForOwner
 import com.ericedouard.life.pairing.PairingStore
+import com.ericedouard.life.pendant.Outbox
 import com.ericedouard.life.pendant.PendantStore
 import com.ericedouard.life.thread.SystemThreadNotices
 import com.ericedouard.life.thread.ToldStore
@@ -25,6 +26,7 @@ class Store(context: Context) {
     private val notices = SystemThreadNotices(context)
     val pairing = PairingStore(prefs, left = notices::clear)
     val pendant = PendantStore(prefs)
+    val outbox by lazy { Outbox(context.filesDir) }
     val told = ToldStore(prefs, pairing, notices)
 
     private val client by lazy { MCPClient(pairing) }

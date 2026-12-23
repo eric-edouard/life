@@ -6,7 +6,7 @@ import java.util.UUID
 // `apps/ios/Kit/Sources/PendantProtocol/Omi.swift`. See `docs/research/omi.md`. Codec only: no I/O.
 
 object OmiGatt {
-    /** Advertised: how a scan finds an Omi. Its live audio is never subscribed to: while subscribed it streams instead of writing its ring. */
+    /** Advertised: how a scan finds an Omi. Its live audio is never subscribed to. */
     val audioService: UUID = UUID.fromString("19B10000-E8F2-537E-4F6C-D104768A1214")
     val storageService: UUID = UUID.fromString("30295780-4301-EABD-2904-2849ADFEAE43")
 
@@ -16,7 +16,6 @@ object OmiGatt {
 
     /** Epoch seconds, a little-endian UInt32. The ring writes nothing until the clock is set. */
     val timeWrite: UUID = UUID.fromString("19B10031-E8F2-537E-4F6C-D104768A1214")
-    val clientConfig: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
 }
 
 /** Ring commands, written with response to `OmiGatt.storageControl`. CLEAR (0x13) is deliberately not representable. */
@@ -27,9 +26,11 @@ sealed interface OmiCommand {
         override val bytes = byteArrayOf(0x10)
     }
 
-    /** Streams every record from `seq` to the write number. */
-    data class Read(val from: Long) : OmiCommand {
-        override val bytes get() = byteArrayOf(0x11) + bigEndian(from)
+    /** Streams up to `count` records from `from`; without one, every record to the write number. */
+    data class Read(val from: Long, val count: Int? = null) : OmiCommand {
+        override val bytes
+            get() = byteArrayOf(0x11) + bigEndian(from) +
+                (count?.let { n -> ByteArray(4) { (n shr (24 - 8 * it)).toByte() } } ?: byteArrayOf())
     }
 
     /** Frees every record below `seq`. Destructive. */
@@ -63,6 +64,10 @@ data class OmiRingInfo(
     /** The ring's id when the firmware vouches for it: ADVANCE_ID checks it, and a new one is a new flash life. */
     val ringId: Long? get() = custody?.takeIf { it.caps and OmiCustody.RING_ID_CAP != 0 }?.ringId
 
+    /** Whether the Omi goes on writing its ring while a phone holds the link without streaming. An older one drops
+     * that audio (`transport.c`, `pusher`, read at 3.0.20, 3.0.21, 3.0.23, 3.0.24 and 3.0.26). */
+    val recordsWhileHeld: Boolean get() = ringId != null && custody!!.caps and OmiCustody.LIVE_PERSIST_CAP != 0
+
     /** Whether this ring is not the one the phone's flash life holds (`lastSeq`, `ringId` from `PendantStore`): a new id, or
      * a write number at or below the newest record stored (a cleared ring restarts at 0). */
     fun startsNewLife(lastSeq: Long, storedRingId: Long?) =
@@ -73,6 +78,9 @@ data class OmiRingInfo(
  * whenever it is cleared. The id is unsigned on the wire; a Long keeps its bits. */
 data class OmiCustody(val caps: Int, val version: Int, val ringId: Long) {
     companion object {
+        /** `OMI_CAP_LIVE_PERSIST`: a connected phone no longer keeps audio out of the ring. */
+        const val LIVE_PERSIST_CAP = 0x02
+
         /** `OMI_CAP_RING_ID`: `ringId` is real and ADVANCE_ID checks it. */
         const val RING_ID_CAP = 0x08
     }
@@ -164,23 +172,14 @@ class OmiRecordStream {
     }
 }
 
-/**
- * Waits for an ADVANCE_ID's ACK among the notifications `next` gives: custody firmware queues ring commands and drops
- * them on disconnect, so the link stays up until it answers. True when it freed, false when the ring is no longer the
- * one named (status 11: cleared since the read; the next INFO's new id starts a new life). Throws on any other refusal.
- */
-inline fun advanceIdFreed(next: () -> OmiNotification): Boolean {
-    while (true) {
-        val ack = next() as? OmiNotification.Ack ?: continue
-        return when (ack.status) {
-            0 -> true
-            RING_ID_MISMATCH -> false
-            else -> throw ProtocolException("ADVANCE_ID refused: ${ack.status}")
-        }
-    }
-}
+/** The ring's statuses the drain tells apart (`storage.c`). */
+object OmiStatus {
+    /** The SD card isn't mounted, 5 s after it was asked. */
+    const val STORAGE_NOT_READY = 9
 
-const val RING_ID_MISMATCH = 11
+    /** ADVANCE_ID named another ring: it was cleared since the read, and nothing was freed. */
+    const val RING_ID_MISMATCH = 11
+}
 
 class ProtocolException(message: String) : Exception(message)
 

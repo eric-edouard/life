@@ -33,16 +33,16 @@ equivalents come from platform knowledge, not a docs check: confirm each API aga
 
 | Id | Feature | iOS source | Calls | Now | Android way | iPhone assumption |
 | --- | --- | --- | --- | --- | --- | --- |
-| C14 | Copies everything an Omi recorded, freeing only what is safely saved | `Kit/Capture/DrainCoordinator+Drain.swift`, `OmiWindow.swift` | `PUT /sources/{id}/pages/{firstPage}` | partial: #4635 open, drains can bring nothing | `OmiDrain.kt` | |
+| C14 | Copies everything an Omi recorded, freeing only what is safely saved | `Kit/Capture/DrainCoordinator+Drain.swift`, `OmiWindow.swift` | `PUT /sources/{id}/pages/{firstPage}` | present: stored, then freed, window by window; an Omi whose storage fails says so | `OmiDrain.kt` | |
 | C15 | Copies everything a Limitless Pendant recorded, freeing only what is safely saved | `Kit/Capture/DrainCoordinator*.swift`, `Kit/PendantProtocol/{Wire,Fragment,Message,Command}.swift` | pages or speech | missing | Port over `BluetoothGatt` with bonding | **S1** |
 | C16 | Limitless audio arrives by itself as it is recorded, no poll | `DrainCoordinator+Drain.swift` (`startTail`, `catchUp`) | | missing | Keep the link in the foreground service | S1 |
 | C17 | Audio saved before a crash or force stop is neither lost nor freed early | `Kit/SourceStore/SourceStore.swift` | | present for Omi | `Outbox.kt`, `FileChannel.force(true)` | |
 | C18 | A cleared or reset pendant starts a new life instead of mixing with old audio | `DrainCoordinator+Drain.swift` (`startNewFlashLife`) | | present for Omi, missing for Limitless | `Bands.kt` | |
 | C19 | An unreadable page becomes a known gap and does not block the rest | `Kit/SourceStore/StorageIncident.swift` | | partial: Omi records pass raw | Same rule for Limitless pages | |
 | C20 | Sets the pendant's clock on connect | `DrainCoordinator.swift`, `Kit/PendantProtocol/Omi.swift` | | present for Omi, missing for Limitless | Same | |
-| C21 | Keeps recording safe with the app closed, after a reboot and after coming back in range | `CaptureStore.swift`, `Kit/Capture/CoreBluetoothTransport.swift` | | partial: 5 min service cycle, boot receiver | `connectedDevice` foreground service plus Companion Device presence | |
-| C22 | "Sync now", and pull to refresh | `PendantScreen.swift`, `Life/Sync/SyncStore.swift` | uploads | partial: Start and Stop only | Button and pull to refresh | |
-| C23 | Lets an old Omi go after a drain so it keeps recording | `DrainCoordinator+Drain.swift` (`letGo`) | | present: always disconnects | Keep below 3.0.24, change for C24 | |
+| C21 | Keeps recording safe with the app closed, after a reboot and after coming back in range | `CaptureStore.swift`, `Kit/Capture/CoreBluetoothTransport.swift` | | present in code: one service holds the link; a phone with an Omi must show it | `connectedDevice` foreground service plus Companion Device presence | |
+| C22 | "Sync now", and pull to refresh | `PendantScreen.swift`, `Life/Sync/SyncStore.swift` | uploads | partial: Start and Stop only, a copy every 5 minutes | Button and pull to refresh | |
+| C23 | Lets an old Omi go after a drain so it keeps recording | `DrainCoordinator+Drain.swift` (`letGo`) | | present: only while the ring says it needs it | Keep below 3.0.24, change for C24 | |
 | C24 | Streams an Omi live on custody firmware, with its own card still the only saved copy | `Kit/Capture/DrainCoordinator+OmiLive.swift` | | missing | Subscribe after a granted `CUSTODY_ENABLE` | |
 | C25 | Streams an Omi live on 3.0.20 to 3.0.22, saved on the phone before anything hears it | same | pages, separate life | missing | Separate life in the outbox | |
 | C26 | A single press on the pendant sends what was just said at once | `Kit/Capture/PressClock.swift`, `DrainCoordinator+OmiLive.swift`, `SyncStore.swift` | `POST /sources/{id}/presses` | missing | Omi button characteristic, Limitless status | |

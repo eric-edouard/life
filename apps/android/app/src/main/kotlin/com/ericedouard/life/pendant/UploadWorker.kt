@@ -1,0 +1,57 @@
+package com.ericedouard.life.pendant
+
+import android.content.Context
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import com.ericedouard.life.Store
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/** Sends what waits in the outbox. Android runs it once there is a network, again after a failure, and still after a
+ * restart, whether or not the service lives. */
+class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
+    override suspend fun doWork(): Result = uploading.withLock {
+        val store = Store.of(applicationContext)
+        val pairing = store.pairing.pairing ?: return Result.success()
+        val upload = attempt {
+            Uploader(pairing, store.outbox, applicationContext.cacheDir, store.pendant::rebandFrom).upload()
+        }
+        if (upload.getOrNull() == true) store.pendant.lastUpload = System.currentTimeMillis()
+        store.pendant.status.update {
+            it.copy(
+                lastUpload = store.pendant.lastUpload.takeIf { t -> t > 0 },
+                uploadError = upload.exceptionOrNull()?.let { e -> e.message ?: "The upload failed" },
+                queued = store.outbox.count,
+            )
+        }
+        if (upload.isSuccess) Result.success() else Result.retry()
+    }
+
+    companion object {
+        private const val NAME = "pendant-upload"
+        private val uploading = Mutex()
+
+        /** Uploads what waits, if sync is on. `now`: a try that failed earlier isn't waited for; one under way goes on. */
+        fun start(context: Context, now: Boolean) {
+            if (!Store.of(context).pendant.isSyncOn) return
+            val work = OneTimeWorkRequestBuilder<UploadWorker>()
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.SECONDS)
+                .build()
+            val policy = if (now && !uploading.isLocked) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP
+            WorkManager.getInstance(context).enqueueUniqueWork(NAME, policy, work)
+        }
+
+        fun stop(context: Context) {
+            WorkManager.getInstance(context).cancelUniqueWork(NAME)
+        }
+    }
+}

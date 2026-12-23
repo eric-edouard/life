@@ -23,7 +23,8 @@ class SyncSwitch(private val activity: ComponentActivity, private val store: Sto
         val isGranted = it[Manifest.permission.BLUETOOTH_SCAN] == true && it[Manifest.permission.BLUETOOTH_CONNECT] == true
         if (isGranted) {
             store.pendant.isSyncOn = true
-            activity.startForegroundService(Intent(activity, SyncService::class.java))
+            SyncService.start(activity)
+            UploadWorker.start(activity, now = true)
         }
         // Life hears sync on only once it runs; Nearby devices refused, it is off there too, so no open asks again.
         if (SyncSetting.shouldNotifyLife(notifyLifeOnPermission, permissionRefused = !isGranted)) updateLife(isGranted)
@@ -33,6 +34,9 @@ class SyncSwitch(private val activity: ComponentActivity, private val store: Sto
     /** Life's `phone.androidSyncOn`, his switch kept on the Mac, followed whenever the app comes forward. The first time, a phone already syncing
      * tells Life so; a new or reinstalled one takes Life's. Unreachable, the phone keeps its own. */
     suspend fun follow() {
+        // Android may have ended the service, or held an upload back: the app in front is the surest moment for both.
+        SyncService.start(activity)
+        UploadWorker.start(activity, now = true)
         val api = store.api() ?: return
         try {
             val on = (api.readSetting(SYNC_ON) as? JsonPrimitive)?.booleanOrNull
@@ -57,6 +61,7 @@ class SyncSwitch(private val activity: ComponentActivity, private val store: Sto
         } else {
             store.pendant.isSyncOn = false
             activity.stopService(Intent(activity, SyncService::class.java))
+            UploadWorker.stop(activity)
             if (SyncSetting.shouldNotifyLife(notifyLife)) updateLife(false)
         }
     }

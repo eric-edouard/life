@@ -1,0 +1,164 @@
+package com.ericedouard.life.pendant
+
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothGatt
+import android.bluetooth.BluetoothGattCallback
+import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothGattDescriptor
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
+import android.bluetooth.BluetoothStatusCodes
+import android.content.Context
+import java.util.UUID
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+
+/** One Bluetooth connection to a pendant, its services known. Every call throws once the link is lost, or once the
+ * pendant leaves it unanswered. One caller at a time: Android runs one GATT operation at a time. */
+@SuppressLint("MissingPermission") // The service runs only once BLUETOOTH_SCAN and BLUETOOTH_CONNECT are granted.
+class GattLink private constructor(private val gatt: BluetoothGatt, private val events: GattEvents) : AutoCloseable {
+    suspend fun write(service: UUID, characteristic: UUID, bytes: ByteArray) = written {
+        gatt.writeCharacteristic(find(service, characteristic), bytes, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
+    }
+
+    /** What `characteristic` notifies comes from `notification` from now on. */
+    suspend fun subscribe(service: UUID, characteristic: UUID) {
+        val found = find(service, characteristic)
+        gatt.setCharacteristicNotification(found, true)
+        written { gatt.writeDescriptor(found.getDescriptor(CLIENT_CONFIG), BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) }
+    }
+
+    suspend fun notification(): ByteArray = events.awaitNotification()
+
+    /** Runs `block` while the link is up; throws as soon as it is lost. */
+    suspend fun <T> whileUp(block: suspend () -> T): T = events.whileUp(block)
+
+    override fun close() {
+        gatt.disconnect()
+        gatt.close()
+    }
+
+    private suspend fun written(start: () -> Int) {
+        val started = start()
+        check(started == BluetoothStatusCodes.SUCCESS) { "Bluetooth refused a write: $started" }
+        val status = events.awaitWrite()
+        check(status == BluetoothGatt.GATT_SUCCESS) { "a write failed: $status" }
+    }
+
+    private fun find(service: UUID, characteristic: UUID) = gatt.getService(service)?.getCharacteristic(characteristic)
+        ?: throw ProtocolException("the pendant has no $characteristic")
+
+    companion object {
+        private val CLIENT_CONFIG: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
+        private const val REPLY_MILLIS = 15_000L
+
+        /**
+         * Connects to the pendant at `address`, waiting as long as it is out of range. Nothing scans meanwhile: a
+         * pending connect (`autoConnect`) is the Bluetooth controller's own wait, and the phone sleeps through it.
+         */
+        suspend fun open(context: Context, address: String, onConnected: () -> Unit): GattLink {
+            val adapter = context.getSystemService(BluetoothManager::class.java).adapter
+            // The Omi's is a random static address. The stack must be told: it may have forgotten the device since.
+            val device = adapter.getRemoteLeDevice(address, BluetoothDevice.ADDRESS_TYPE_RANDOM)
+            val events = GattEvents(REPLY_MILLIS)
+            val gatt = device.connectGatt(context, true, Callback(events, onConnected), BluetoothDevice.TRANSPORT_LE)
+                ?: error("Bluetooth is off")
+            try {
+                events.awaitConnected()
+                gatt.requestMtu(517)
+                events.await<GattEvents.Event.Mtu>()
+                gatt.discoverServices()
+                events.await<GattEvents.Event.Discovered>()
+                return GattLink(gatt, events)
+            } catch (e: Throwable) {
+                gatt.disconnect()
+                gatt.close()
+                throw e
+            }
+        }
+    }
+
+    private class Callback(private val events: GattEvents, private val onConnected: () -> Unit) : BluetoothGattCallback() {
+        override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, state: Int) {
+            if (state == BluetoothProfile.STATE_CONNECTED) {
+                onConnected()
+                events.onEvent(GattEvents.Event.Connected)
+            } else if (state == BluetoothProfile.STATE_DISCONNECTED) events.onLost()
+        }
+
+        override fun onMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) = events.onEvent(GattEvents.Event.Mtu)
+
+        override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) = events.onEvent(GattEvents.Event.Discovered)
+
+        override fun onCharacteristicWrite(gatt: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) = events.onWrite(status)
+
+        override fun onDescriptorWrite(gatt: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) = events.onWrite(status)
+
+        override fun onCharacteristicChanged(gatt: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) =
+            events.onNotification(value)
+    }
+}
+
+/**
+ * Separates GATT write completions from characteristic notifications so an incoming notification arriving before
+ * `onCharacteristicWrite` is never discarded, while a disconnect closes every channel to unblock any active wait.
+ */
+internal class GattEvents(private val timeoutMillis: Long) {
+    private val lifecycle = Channel<Event>(Channel.UNLIMITED)
+    private val writes = Channel<Int>(Channel.UNLIMITED)
+    private val notifications = Channel<ByteArray>(Channel.UNLIMITED)
+    private val lost = CompletableDeferred<Nothing>()
+
+    sealed interface Event {
+        data object Connected : Event
+
+        data object Mtu : Event
+
+        data object Discovered : Event
+    }
+
+    fun onEvent(event: Event) {
+        lifecycle.trySend(event)
+    }
+
+    fun onWrite(status: Int) {
+        writes.trySend(status)
+    }
+
+    fun onNotification(bytes: ByteArray) {
+        notifications.trySend(bytes)
+    }
+
+    fun onLost() {
+        lifecycle.close(LinkLost())
+        writes.close(LinkLost())
+        notifications.close(LinkLost())
+        lost.completeExceptionally(LinkLost())
+    }
+
+    /** However long the pendant takes to come in range. */
+    suspend fun awaitConnected() {
+        while (lifecycle.receive() != Event.Connected) Unit
+    }
+
+    suspend inline fun <reified T : Event> await(): T = withTimeout(timeoutMillis) {
+        var event = lifecycle.receive()
+        while (event !is T) event = lifecycle.receive()
+        event
+    }
+
+    suspend fun awaitWrite(): Int = withTimeout(timeoutMillis) { writes.receive() }
+
+    suspend fun awaitNotification(): ByteArray = withTimeout(timeoutMillis) { notifications.receive() }
+
+    suspend fun <T> whileUp(block: suspend () -> T): T = coroutineScope {
+        val watch = launch { lost.await() }
+        block().also { watch.cancel() }
+    }
+}
+
+class LinkLost : Exception("the pendant disconnected")

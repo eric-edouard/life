@@ -1,17 +1,27 @@
 package com.ericedouard.life.pendant
 
+import android.Manifest
+import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.PowerManager
+import android.text.format.DateFormat
 import com.ericedouard.life.MainActivity
 import com.ericedouard.life.R
 import com.ericedouard.life.Store
 import com.ericedouard.life.connector.readLifeConversation
+import java.util.Date
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,19 +29,23 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * The `connectedDevice` foreground service that keeps the Omi drained: every `CYCLE_MILLIS`, one drain, then the
- * outbox goes up. A partial wakelock is held only while a cycle runs; between cycles the phone may sleep, and Doze may
- * stretch the wait, which only delays the next drain: the Omi keeps recording into its ring meanwhile.
+ * The one `connectedDevice` foreground service that owns the pendant's link, for as long as sync is on: it holds it
+ * while the pendant records all the same, else connects, copies and lets go (`RingDrain.Drained.recordsWhileHeld`).
+ * A partial wakelock is held only while a copy moves; between copies the phone may sleep.
  */
 class SyncService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -40,59 +54,136 @@ class SyncService : Service() {
     override fun onBind(intent: Intent?) = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startForeground(1, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
-        if (running == null) running = scope.launch { loop() }
+        try {
+            startForeground(1, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        } catch (_: SecurityException) { // Nearby devices was taken back.
+            return stop()
+        } catch (_: ForegroundServiceStartNotAllowedException) { // Restarted by Android out of the background.
+            return stop()
+        }
+        if (running == null) {
+            running = scope.launch {
+                val store = Store.of(this@SyncService)
+                store.pendant.status.update { it.copy(syncing = true, queued = store.outbox.count) }
+                launch { keepLink(store) }
+                launch { keepTelling(store) }
+            }
+        }
         return START_STICKY
     }
 
+    private fun stop(): Int {
+        stopSelf()
+        return START_NOT_STICKY
+    }
+
     override fun onDestroy() {
+        // What is held is let go within its minute.
         scope.cancel()
         Store.of(this).pendant.status.update { it.copy(syncing = false, recorderConnected = false) }
     }
 
-    private suspend fun loop() {
-        val store = Store.of(this)
-        val outbox = Outbox(filesDir)
-        // Not reference-counted: a cycle past the timeout releases nothing instead of throwing.
-        val lock = getSystemService(PowerManager::class.java)
-            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "life:drain").apply { setReferenceCounted(false) }
-        store.pendant.status.update { it.copy(syncing = true, queued = outbox.count) }
-        while (scope.isActive) {
-            // A service stopped and started again may still be finishing its last cycle: they never overlap.
-            cycleLock.withLock {
-                lock.acquire(CYCLE_TIMEOUT_MILLIS)
-                try {
-                    cycle(store, outbox)
-                    tell(store)
-                } finally {
-                    lock.release()
+    /** Bluetooth off, or another Omi chosen, ends what runs and starts over. A service stopped and started again may
+     * still be letting go: they never overlap. */
+    private suspend fun keepLink(store: Store) = linkLock.withLock {
+        val awake = wakeLock()
+        combine(isBluetoothOn(), store.pendant.chosen) { isOn, omi -> isOn to omi }.distinctUntilChanged()
+            .collectLatest { (isOn, omi) ->
+                when {
+                    omi == null -> say(store, "Choose your Omi below")
+                    !isOn -> say(store, "Bluetooth is off")
+                    else -> LinkKeeper(
+                        // Already as it connects: the phone may sleep again before the link is set up.
+                        open = { GattLink.open(this, omi, onConnected = { awake.acquire(AWAKE_MILLIS) }) },
+                        serve = { link, settled -> serveOmi(store, link, awake, settled) },
+                        report = {
+                            awake.release()
+                            say(store, it.words())
+                        },
+                    ).hold()
                 }
             }
-            delay(CYCLE_MILLIS)
+    }
+
+    private suspend fun serveOmi(store: Store, link: GattLink, awake: PowerManager.WakeLock, settled: () -> Unit) {
+        val omi = OmiLink(link)
+        omi.listen()
+        while (true) {
+            say(store, "Copying your recordings", isConnected = true)
+            awake.acquire(AWAKE_MILLIS)
+            omi.setClock(System.currentTimeMillis())
+            var ready = 0
+            val drained = RingDrain(omi, store.pendant, store.outbox) {
+                // A minute at a time: a copy that stalls lets the phone sleep.
+                awake.acquire(AWAKE_MILLIS)
+                store.pendant.status.update { it.copy(queued = store.outbox.count) }
+                val files = store.outbox.files().size
+                if (files > ready) UploadWorker.start(this, now = false)
+                ready = files
+            }.run()
+            settled()
+            if (drained.records > 0) store.pendant.lastRecordAt = System.currentTimeMillis()
+            store.pendant.status.update { it.copy(queued = store.outbox.count) }
+            UploadWorker.start(this, now = drained.records > 0)
+            say(store, copied(store, drained.records), isConnected = true)
+            if (!drained.recordsWhileHeld) return
+            awake.release()
+            link.whileUp { delay(LinkKeeper.COPY_EVERY_MILLIS) }
         }
     }
 
-    private suspend fun cycle(store: Store, outbox: Outbox) {
-        val recorder = attempt {
-            OmiDrain(this, store.pendant, outbox).run {
-                store.pendant.status.update { it.copy(recorder = "Draining", recorderConnected = true) }
+    /** Connected is not the same as recording (#4635): a copy that brings nothing says since when. */
+    private fun copied(store: Store, records: Int): String {
+        val last = store.pendant.lastRecordAt
+        return when {
+            records > 0 -> "Copied $records records"
+            last > 0 -> "Nothing new since ${DateFormat.getMediumDateFormat(this).format(Date(last))}, ${DateFormat.getTimeFormat(this).format(Date(last))}"
+            else -> "Nothing recorded yet"
+        }
+    }
+
+    private fun LinkState.words() = when (this) {
+        LinkState.Waiting -> "Looking for your Omi"
+        LinkState.LetGo -> null // What was copied stays said.
+        is LinkState.Failed -> when (cause) {
+            is LinkLost -> "Your Omi disconnected"
+            is TimeoutCancellationException -> "Your Omi didn’t answer"
+            else -> cause.message ?: "Copying failed"
+        }
+    }
+
+    private fun say(store: Store, words: String?, isConnected: Boolean = false) =
+        store.pendant.status.update { it.copy(recorder = words ?: it.recorder, recorderConnected = isConnected) }
+
+    private fun isBluetoothOn() = callbackFlow {
+        val adapter = getSystemService(BluetoothManager::class.java).adapter
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                trySend(adapter.isEnabled)
             }
-        }.fold({ "Drained $it records" }, { if (it is TimeoutCancellationException) "Timed out" else "Lost: ${it.message}" })
-        store.pendant.status.update { it.copy(recorder = recorder, recorderConnected = false, queued = outbox.count) }
-        val pairing = store.pairing.pairing ?: return
-        val upload = attempt { Uploader(pairing, outbox, cacheDir, store.pendant::rebandFrom).upload() }
-        if (upload.getOrNull() == true) store.pendant.lastUpload = System.currentTimeMillis()
-        store.pendant.status.update {
-            it.copy(lastUpload = store.pendant.lastUpload.takeIf { t -> t > 0 }, uploadError = upload.exceptionOrNull()?.message, queued = outbox.count)
+        }
+        registerReceiver(receiver, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED))
+        send(adapter.isEnabled)
+        awaitClose { unregisterReceiver(receiver) }
+    }
+
+    /** Android gets no push: this reads his thread every few minutes, and what he was not told yet is notified
+     * (`ToldStore`). Unreachable or unpaired, the next turn looks again. */
+    private suspend fun keepTelling(store: Store) {
+        val awake = wakeLock()
+        while (true) {
+            store.api()?.let { api ->
+                awake.acquire(AWAKE_MILLIS)
+                attempt { store.told.notify(api.pairingId, api.readLifeConversation()) }
+                awake.release()
+            }
+            delay(LinkKeeper.COPY_EVERY_MILLIS)
         }
     }
 
-    /** Android gets no push: each cycle reads his thread, and what he was not told yet is notified (`ToldStore`).
-     * Unreachable or unpaired, the next cycle looks again. */
-    private suspend fun tell(store: Store) {
-        val api = store.api() ?: return
-        attempt { store.told.notify(api.pairingId, api.readLifeConversation()) }
-    }
+    /** Not reference-counted: released once is released, held or past its time. */
+    private fun wakeLock() = getSystemService(PowerManager::class.java)
+        .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "life:pendant").apply { setReferenceCounted(false) }
 
     private fun notification(): Notification {
         val manager = getSystemService(NotificationManager::class.java)
@@ -103,16 +194,29 @@ class SyncService : Service() {
         return Notification.Builder(this, "sync")
             .setSmallIcon(R.drawable.ic_mark)
             .setContentTitle("Life")
-            .setContentText("Keeping the Omi drained")
+            .setContentText("Copying your Omi’s recordings")
             .setContentIntent(open)
             .setOngoing(true)
             .build()
     }
 
-    private companion object {
-        val cycleLock = Mutex()
-        const val CYCLE_MILLIS = 5 * 60_000L
-        const val CYCLE_TIMEOUT_MILLIS = 10 * 60_000L
+    companion object {
+        private val linkLock = Mutex()
+        private const val AWAKE_MILLIS = 60_000L
+
+        /** The one way in, from the app, a restart, an update or the pendant coming in range: only while the owner left sync on and
+         * Nearby devices is still granted. Started twice, it goes on as it was. */
+        fun start(context: Context) {
+            if (!Store.of(context).pendant.isSyncOn) return
+            val granted = listOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+                .all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+            if (!granted) return
+            try {
+                context.startForegroundService(Intent(context, SyncService::class.java))
+            } catch (_: ForegroundServiceStartNotAllowedException) {
+                // Out of the background without an exemption: opening the app starts it.
+            }
+        }
     }
 }
 

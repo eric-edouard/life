@@ -23,7 +23,7 @@ class OutboxTest {
 
     @Test fun onlyAConfirmedBatchLeavesTheOutbox() = runBlocking {
         val outbox = Outbox(folder.newFolder())
-        outbox.drain().append(listOf(page(3)))
+        outbox.put(page(3))
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         val responses = listOf(503 to 3, 202 to 3, 200 to 2, 200 to 3).iterator()
         server.createContext("/") { exchange ->
@@ -53,70 +53,86 @@ class OutboxTest {
 
     @Test fun eachDrainIsItsOwnFileInOrder() {
         val outbox = Outbox(folder.root)
-        outbox.drain().apply {
-            append((0L..2).map(::page))
-            append(listOf(page(3)))
-        }
-        Thread.sleep(2)
-        outbox.drain().append(listOf(page(9)))
-        val files = outbox.files()
-        assertEquals(listOf(listOf(0L, 1L, 2L, 3L), listOf(9L)), files.map { f -> Outbox.records(f).map { it.first }.toList() })
+        outbox.append((0L..2).map(::page))
+        assertEquals("not sent while it is written to", 0, outbox.files().size)
+        outbox.put(page(3))
+        outbox.put(page(9))
+        assertEquals(listOf(listOf(0L, 1L, 2L, 3L), listOf(9L)), pages(outbox))
         assertEquals(5L, outbox.count)
+        assertEquals("read again after a restart", 5L, Outbox(folder.root).count)
+    }
+
+    @Test fun aRecordIsStoredOnceAndOtherBytesAtItsPageAreRefused() {
+        val outbox = Outbox(folder.root)
+        assertEquals(2, outbox.append(listOf(page(1), page(2))))
+        assertEquals(3, outbox.append(listOf(page(1), page(2), page(3))))
+        assertEquals("up to the clash", 1, outbox.append(listOf(page(3), 2L to record(9), page(4))))
+        outbox.close()
+        assertEquals(listOf(listOf(1L, 2L, 3L)), pages(outbox))
+        assertEquals(3L, outbox.count)
+    }
+
+    /** Files written before records were checked: a drain that broke off left the same ones twice. */
+    @Test fun aRecordKeptTwiceCountsOnce() {
+        val outbox = Outbox(folder.root)
+        outbox.put(page(1), page(2), page(3))
+        outbox.files().single().run { appendBytes(readBytes()) }
+        assertEquals(3L, Outbox(folder.root).count)
     }
 
     @Test fun aTornTailEndsItsFile() {
         val outbox = Outbox(folder.root)
-        outbox.drain().append(listOf(page(0)))
+        outbox.put(page(0))
         val file = outbox.files().single()
         file.appendBytes(ByteArray(100))
         assertEquals(listOf(0L), Outbox.records(file).map { it.first }.toList())
     }
 
-    /** Records whose write stops partway, with some of its bytes already in the file, as on a full disk. */
-    private fun failing(atFailure: () -> Unit = {}) = object : AbstractList<Pair<Long, ByteArray>>() {
-        override val size = 200
-        override fun get(index: Int) = if (index < 100) page(1000L + index) else {
-            atFailure()
-            throw IOException("No space left")
-        }
+    private fun Outbox.put(vararg records: Pair<Long, ByteArray>) {
+        append(records.toList())
+        close()
     }
 
     private fun pages(outbox: Outbox) = outbox.files().map { file -> Outbox.records(file).map { it.first }.toList() }
 
-    @Test fun aWriteThatFailsPartwayKeepsItsWholeRecordsAndNoTornOne() {
-        val outbox = Outbox(folder.root)
-        val drain = outbox.drain()
-        drain.append(listOf(page(0)))
-        val file = outbox.files().single()
-        val entry = file.length()
-        // The disk stays full: the drain's last flush fails as its first one did, and then there is room again.
-        repeat(2) {
-            var torn = 0L
-            val partOfOne = ByteArray(100)
-            assertThrows(IOException::class.java) { drain.append(failing { file.appendBytes(partOfOne); torn = file.length() }) }
-            assertEquals("a record was torn", 100L, torn % entry)
+    @Test fun aWriteThatFailsPartwayKeepsItsWholeRecordsOnceAndNoTornOne() {
+        var failures = 0
+        val outbox = Outbox(folder.root) { file, _ ->
+            if (failures-- > 0) {
+                // The disk fills with one more record half written.
+                file.appendBytes(ByteArray(100))
+                throw IOException("No space left")
+            }
         }
-        drain.append(listOf(page(1)))
-        val kept = pages(outbox).single()
-        val landed = (kept.size - 2) / 2
-        assertTrue("whole records landed", landed > 0)
-        val run = List(landed) { 1000L + it }
-        assertEquals(listOf(0L) + run + run + 1L, kept)
-        // What was written twice goes to the server in batches it accepts: each one without a gap.
-        assertEquals(listOf(1, landed, landed, 1), Uploader.batches(Outbox.records(file)).map { it.size }.toList())
-        Outbox.records(file).forEach { (page, record) -> assertArrayEquals(record(page.toInt()), record) }
+        outbox.append(listOf(page(0)))
+        failures = 1
+        val run = (1000L until 1100).map(::page)
+        assertThrows(IOException::class.java) { outbox.append(run) }
+        assertEquals("whole records landed", 101L, outbox.count)
+        // The drain's last flush, or the next drain, brings them again.
+        assertEquals(100, outbox.append(run))
+        outbox.put(page(1))
+        assertEquals(listOf(listOf(0L) + run.map { it.first } + 1L), pages(outbox))
+        Outbox.records(outbox.files().single()).forEach { (page, record) -> assertArrayEquals(record(page.toInt()), record) }
     }
 
     @Test fun aFileThatCannotBeCutBackIsNeverWrittenAgain() {
-        val outbox = Outbox(folder.root)
-        val drain = outbox.drain()
-        drain.append(listOf(page(0)))
+        var isReadOnly = false
+        val outbox = Outbox(folder.root) { file, _ ->
+            if (isReadOnly) {
+                file.setReadOnly()
+                throw IOException("No space left")
+            }
+        }
+        outbox.append(listOf(page(0)))
+        isReadOnly = true
+        assertThrows(IOException::class.java) { outbox.append(listOf(page(5))) }
+        isReadOnly = false
         val file = outbox.files().single()
-        assertThrows(IOException::class.java) { drain.append(failing { file.setReadOnly() }) }
         // The superuser writes a read-only file all the same.
         assumeTrue(!file.canWrite())
         val left = file.length()
-        drain.append(listOf(page(1)))
+        outbox.put(page(1))
         assertEquals(left, file.length())
         assertEquals(listOf(1L), pages(outbox).last())
     }
@@ -150,9 +166,9 @@ class OutboxTest {
                 pairings.pairing = Pairing("http://127.0.0.1:${new.address.port}", "new-token")
             }
             // A gap: two batches of one upload.
-            outbox.drain().append(listOf(page(1), page(5)))
+            outbox.put(page(1), page(5))
             upload()
-            outbox.drain().append(listOf(page(6)))
+            outbox.put(page(6))
             upload()
             assertEquals(listOf("old Bearer old-token 1", "old Bearer old-token 5", "new Bearer new-token 6"), got)
         } finally {
@@ -177,7 +193,7 @@ class OutboxTest {
     @Test fun aClearedRingMovesTheConflictAndEverythingAfterItInItsBand() {
         val band = Band.base(1)
         val outbox = Outbox(folder.root)
-        outbox.drain().append(listOf(page(3), page(4), page(5), page(band + 2)))
+        outbox.put(page(3), page(4), page(5), page(band + 2))
         outbox.renumber { Uploader.rebanded(it, conflict = 4, base = 2 * band) }
         assertEquals(
             listOf(3L, 2 * band + 4, 2 * band + 5, band + 2),

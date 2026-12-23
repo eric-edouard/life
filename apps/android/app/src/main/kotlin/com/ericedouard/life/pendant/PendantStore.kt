@@ -20,10 +20,23 @@ class PendantStore(private val prefs: SharedPreferences) {
         get() = prefs.getBoolean("syncOnKept", false)
         set(value) = prefs.edit(commit = true) { putBoolean("syncOnKept", value) }
 
-    /** The Omi's Bluetooth address, confirmed in Recorder: later drains connect to it only. */
+    /** The Omi's Bluetooth address, confirmed in Recorder: the service connects to it only. Another Omi's ring is
+     * another life: their numbers must not meet in one band. */
     var recorder: String?
         get() = prefs.getString("confirmedRecorder", null)
-        set(value) = prefs.edit(commit = true) { putString("confirmedRecorder", value) }
+        set(value) {
+            if (recorder != null && value != recorder) newLife(null)
+            prefs.edit(commit = true) { putString("confirmedRecorder", value) }
+            chosen.value = value
+        }
+
+    /** `recorder`, as it changes. */
+    val chosen = MutableStateFlow(recorder)
+
+    /** When a copy last brought something new: connected alone doesn't mean the Omi records. 0 before the first. */
+    var lastRecordAt: Long
+        get() = prefs.getLong("lastRecordAt", 0)
+        set(value) = prefs.edit(commit = true) { putLong("lastRecordAt", value) }
 
     /** The ring number of the newest record stored in this flash life; -1 before the first. */
     var lastSeq: Long

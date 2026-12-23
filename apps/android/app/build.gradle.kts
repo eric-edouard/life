@@ -34,6 +34,7 @@ dependencies {
     implementation(libs.code.scanner)
     implementation(libs.coroutines.android)
     implementation(libs.coroutines.play)
+    implementation(libs.work)
     testImplementation(libs.junit)
 }
 

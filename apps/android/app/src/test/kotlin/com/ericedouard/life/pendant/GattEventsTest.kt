@@ -1,23 +1,14 @@
 package com.ericedouard.life.pendant
 
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class OmiDrainTest {
-    @Test fun onlyConfirmedRecorderCanDrain() {
-        fun match(saved: String?, vararg seen: String) = seen.firstOrNull { isConfirmedOmi(saved, it) }
-        assertEquals(null, match(null))
-        assertEquals(null, match(null, "a"))
-        assertEquals(null, match(null, "a", "b"))
-        assertEquals(null, match("b", "a"))
-        assertEquals("b", match("b", "a", "b"))
-        assertEquals(null, match(null, "b")) // Dismissed without choosing.
-    }
-
+class GattEventsTest {
     private fun readBeginBytes(start: Long, count: Int): ByteArray =
         byteArrayOf(0x05) + bigEndian(start) + ByteArray(4) { (count shr (24 - 8 * it)).toByte() }
 
@@ -46,7 +37,16 @@ class OmiDrainTest {
 
         val writeError = writeWait.await().exceptionOrNull()
         val notifyError = notifyWait.await().exceptionOrNull()
-        assertTrue(writeError is IllegalStateException && writeError.message == "the Omi disconnected")
-        assertTrue(notifyError is IllegalStateException && notifyError.message == "the Omi disconnected")
+        assertTrue(writeError is LinkLost)
+        assertTrue(notifyError is LinkLost)
+    }
+
+    @Test fun whatRunsWhileTheLinkIsUpEndsWithIt() = runBlocking {
+        val events = GattEvents(timeoutMillis = 1_000L)
+        assertEquals("done before the link drops", 3, events.whileUp { 3 })
+        val held = async { runCatching { events.whileUp { awaitCancellation() } } }
+        yield()
+        events.onLost()
+        assertTrue(held.await().exceptionOrNull() is LinkLost)
     }
 }
