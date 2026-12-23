@@ -59,8 +59,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
+import com.ericedouard.life.answers.isDiscarded
 import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.CardRow
 import com.ericedouard.life.shell.OnMore
@@ -158,6 +160,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
     val room = remember { mutableIntStateOf(0) }
     val bars = with(LocalDensity.current) { (padding.calculateTopPadding() + padding.calculateBottomPadding() + EDGE * 2).roundToPx() }
     val staleBecause = model.staleBecause
+    val gone by app.discards.gone.collectAsStateWithLifecycle()
     val pinned = scroll.pinned(lines.last().key)
     val lastAsk = remember(lines) { lines.lastOrNull { it is Line.Turn && it.origin == null }?.key }
     Box(
@@ -184,7 +187,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                 ) {
                     when (line) {
                         is Line.Turn -> Turn(line, app, isLatest = line.key == lastAsk, drawn = keepBottom)
-                        is Line.Card -> CardRow(line.card, model.answers) { app.pages.open(CardPage(line.card.ref)) }
+                        is Line.Card -> CardRow(line.card, model.answers, line.card.isDiscarded(gone)) { app.pages.open(CardPage(line.card.ref)) }
                     }
                     if (staleBecause != null && index == lines.lastIndex) Stale(staleBecause, Modifier.padding(top = turnGap), app::refresh)
                     // The gap and the day over the next row stand under this one: a row never changes for what comes in above it.

@@ -13,6 +13,14 @@ with full 1-1 parity fully autonomous, with intent verifier loop at the end only
 Success: every row of the inventory is on main and shown working, or is iOS-only with the reason Android cannot do it.
 An independent check against main agrees.
 
+## What is left, and how to do it
+
+Since 24 December the work goes by these three pages, not by the milestones below, which stay as the record of the first cut:
+
+- [The work orders](2026-12-23-android-parity/work-orders.md): what is left, in order, and its state
+- [How to work](2026-12-23-android-parity/finish.md): for whoever builds one
+- [Coordinating and reviewing](2026-12-23-android-parity/coordinate.md): for whoever hands them out, reviews and lands
+
 ## Inventory
 
 One file per area, one row per behaviour, each with its state on Android:

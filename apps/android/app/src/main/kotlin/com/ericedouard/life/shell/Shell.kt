@@ -50,6 +50,7 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.scene.SinglePaneSceneStrategy
 import androidx.navigation3.ui.NavDisplay
 import com.ericedouard.life.App
+import com.ericedouard.life.answers.isDiscarded
 import com.ericedouard.life.R
 import com.ericedouard.life.messaging.KeepChatsUpToDate
 import com.ericedouard.life.messaging.MessagingRoute
@@ -73,6 +74,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun Shell(app: App, cameForward: suspend () -> Unit) {
     val pairing by app.store.pairing.status.collectAsStateWithLifecycle()
+    val gone by app.discards.gone.collectAsStateWithLifecycle()
     KeepUpToDate(app, pairing.life, cameForward)
     KeepChatsUpToDate(app, pairing.life)
     FollowAppearance(app)
@@ -88,7 +90,7 @@ fun Shell(app: App, cameForward: suspend () -> Unit) {
             navigationItems = {
                 Tab.entries.forEach { tab ->
                     val (waiting, what) = when (tab) {
-                        Tab.Life -> (app.thread.page?.waiting?.size ?: 0) to "waiting on you"
+                        Tab.Life -> (app.thread.page?.waiting?.count { !it.isDiscarded(gone) } ?: 0) to "waiting on you"
                         Tab.Messaging -> app.chats.list.unreadChats to "unread"
                     }
                     NavigationSuiteItem(

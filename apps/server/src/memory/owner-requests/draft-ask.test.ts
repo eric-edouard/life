@@ -308,11 +308,13 @@ test("his card shows the chat's last 3 messages within 90 days before it was ask
 test("a mention is the name of the one it notifies: someone Life knows who wrote in the chat, by a name no other writer there has", async () => {
   const file = join(OWNER_DATA_DIR, "truth", "people.yaml");
   const was = readFileSync(file, "utf-8");
-  const [kit, nora, otherKit, guessed] = [
+  const [kit, nora, otherKit, guessed, marie, flower] = [
     "+15550000077",
     "+15550000078",
     "+15550000079",
     "+15550000080",
+    "+15550000081",
+    "+15550000082",
   ] as const;
   const person = (id: string, name: string, phone: string, more = "") =>
     `  - id: ${id}\n    name: ${name}\n    handles: { phone: ["${phone}"] }\n${more}`;
@@ -321,7 +323,9 @@ test("a mention is the name of the one it notifies: someone Life knows who wrote
     was +
       person("test-kit", "Kit Moreau", kit, "    aliases: [Skipper]\n") +
       person("test-nora", "Nora Lind", nora) +
-      person("test-kit-two", "Kit Varga", otherKit)
+      person("test-kit-two", "Kit Varga", otherKit, "    aliases: [Skipper]\n") +
+      person("test-marie", "Marie maman de Paul", marie) +
+      person("test-flower", '"🌸"', flower)
   );
   appendJsonl(INFERRED, InferredPerson, [
     {
@@ -364,14 +368,20 @@ test("a mention is the name of the one it notifies: someone Life knows who wrote
     }
     const refuses = (why: string, name: string, sender: string, net = all) =>
       expect(ask(name, sender, net)).rejects.toThrow(why);
-    await refuses("isn't a name of Nora Lind", "Kit", nora);
-    await refuses("isn't a name of Kit Moreau", "Ki", kit);
+    await refuses("isn't how Nora Lind's name starts", "Kit", nora);
+    await refuses("isn't how Kit Moreau's name starts", "Ki", kit);
+    // A contact's name may hold someone else's: only how it starts is theirs.
+    const family = crew(marie, flower);
+    await refuses("isn't how Marie maman de Paul's", "Paul", marie, family);
+    expect((await ask("Marie", marie, family)).mentions).toHaveLength(1);
+    expect((await ask("🌸", flower, family)).mentions).toHaveLength(1);
     await refuses("for sure who", "Idris", guessed);
     await refuses("for sure who", "Sam", "stranger-handle");
     await refuses("never wrote in", "Kit", "someone-else");
     await refuses("never wrote in", "Kit", "me");
     const twoKits = crew(kit, otherKit);
     await refuses("goes by Kit too", "Kit", kit, twoKits);
+    await refuses("goes by Skipper too", "Skipper", kit, twoKits);
     expect((await ask("Kit Moreau", kit, twoKits)).mentions).toHaveLength(1);
   } finally {
     writeFileSync(file, was);

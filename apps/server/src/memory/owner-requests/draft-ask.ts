@@ -29,10 +29,11 @@ import {
   isForeignChat,
   loadReadability,
 } from "../identity/message-readability";
-import { holdsName } from "../identity/unit-names";
+import { holdsName, nameKey } from "../identity/unit-names";
 import { directOf } from "../people/closeness";
 import type { People } from "../people/read-people";
-import { readPeople } from "../people/read-people";
+import { nameable, readPeople } from "../people/read-people";
+import { namedLike } from "../people/who";
 import { parseRef } from "../refs/refs";
 import { findMessageIn } from "../units/message-by-id";
 import { fileKindOf, messageWordsOf } from "../units/read-files";
@@ -261,8 +262,9 @@ async function resolveDraftChat(
 
 /**
  * Why a draft's mention may not go. Its `@name` is all his card shows of who the network notifies (its `sender`), so it
- * must be that writer's own name, as his word, his directory or his Contacts give it (never a guess), and no other
- * writer's of the chat (`there`). shortcut: a member who never wrote there is not known, so a namesake of theirs goes
+ * must be how that writer's own name starts ("Marie maman de Paul" is no @Paul) or another name of theirs, as his word,
+ * his directory or his Contacts give it (never a guess), and no part of another writer's of the chat (`there`).
+ * shortcut: a member who never wrote there, or whom Life can't place, has no name here, so a namesake among them goes
  * unsaid; read the network's member list if one bites.
  */
 function mentionProblemOf(
@@ -280,19 +282,35 @@ function mentionProblemOf(
     return `Life doesn't know for sure who ${sender} is, so his card can't show who @${name} notifies: write the name without the mention.`;
   }
   const named = people.readingNow(name);
-  const goesBy = (ref: string) =>
-    holdsName(people.nameOf(ref), [name]) ||
-    (named?.ref === ref && named.by !== "guess");
-  if (!goesBy(who.ref)) {
-    return `@${name} isn't a name of ${people.nameOf(who.ref)} (${sender}), whom that mention notifies: his card would show the wrong person.`;
+  /** Everyone it is a whole name or an alias of: a nickname two people share reads as no one (`readingNow`). */
+  const called = new Set(
+    namedLike(name, nameable(people)).map((p) => people.refOf(`person:${p.id}`))
+  );
+  if (named && named.by !== "guess") {
+    called.add(named.ref);
+  }
+  const own = people.nameOf(who.ref);
+  // An emoji alone has no key: only the very same name is theirs.
+  const isOwn =
+    own === name ||
+    (nameKey(name) !== "" &&
+      `${nameKey(own)} `.startsWith(`${nameKey(name)} `));
+  if (!(isOwn || called.has(who.ref))) {
+    return `@${name} isn't how ${own}'s name starts, nor another name of theirs (${sender} is whom that mention notifies): his card could show the wrong person.`;
   }
   const isShared = [
     ...new Map(theirs.map((e) => [`${e.source}|${e.sender}`, e])).values(),
   ]
     .map((e) => speakerOf(e.source, e, people.resolve))
-    .some((ref) => ref !== who.ref && goesBy(ref));
+    .some(
+      (ref) =>
+        ref !== who.ref &&
+        (called.has(ref) ||
+          people.nameOf(ref) === name ||
+          holdsName(people.nameOf(ref), [name]))
+    );
   return isShared
-    ? `someone else who writes in ${chatName} goes by ${name} too: mention ${people.nameOf(who.ref)} by a fuller name, or without the mention.`
+    ? `someone else who writes in ${chatName} goes by ${name} too: mention ${own} by a fuller name, or without the mention.`
     : undefined;
 }
 

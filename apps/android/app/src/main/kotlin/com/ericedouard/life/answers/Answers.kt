@@ -58,6 +58,9 @@ class Answers(
 
     fun answerGiven(ref: String): AnswerRequest? = given[ref]
 
+    /** The pairing an answer would leave under now; null when not paired. */
+    val pairingId: String? get() = pairing()
+
     /** His tap on `card`, exactly as the screen drew it; `drawn` are the draft fields that screen shows. Null, sending
      * nothing, when it may not leave: another card or version, a send he did not see whole, one that may already have
      * gone or went in part, an outward act while Life is out of reach, or a tap on this card still on its way. `cardNow`
@@ -126,6 +129,19 @@ class Answers(
         val last = given[ask.ref]?.copy(ownerVerified = null) ?: return null
         if (ask.card?.mayHaveGone(last, state, last, emptyMap()) != true) return null
         return scope.launch { fail(last, ActionFailure.neverCame) }
+    }
+
+    /** The cards as Life read them last. One closed by its record of his send or of his discard says so by itself: this
+     * phone's own copy goes, so an Undo from another device opens the card here too. */
+    fun saw(asks: Collection<RequestThreadItem>) {
+        for (ask in asks) {
+            val closed = ask.closed ?: continue
+            val last = given[ask.ref] ?: continue
+            if (runs[ask.ref] !is ActionState.Succeeded || ask.ref in leaving) continue
+            if (closed.sent == null && closed.options.none { it.isDiscard && last.options == listOf(it.id) }) continue
+            given -= ask.ref
+            runs.forget(ask.ref)
+        }
     }
 
     /** Whether Life itself said that his answer to this same card may have gone: reading the card again settles nothing. */

@@ -53,6 +53,26 @@ class DraftPictures : Pictures() {
         draft = THREE, answer = "not_sent",
     )
 
+    @Test fun answers() = drawn(
+        "draft-answers", "What he can do with a draft: Send, its other answers, Later with when it comes back, and three quick changes.", "Warmer", Light, Dark, LargeText,
+        draft = THREE, more = """"askAgainAt":"2026-12-18T09:00:00Z","edits":["Shorter","Warmer","Ask when"]""",
+    )
+
+    @Test fun changing() = drawn(
+        "draft-changing", "Life changes it on his words: the old draft stands, Send waits, and Stop.", "Stop", Light, LargeText,
+        draft = THREE, more = """"revision":{"at":"2026-12-17T09:40:00Z","words":"Shorter","state":"redoing"}""",
+    )
+
+    @Test fun discarded() = picture(
+        "draft-discarded", "A draft he discarded", "Its page closes at once, its row says it is discarded, and a toast offers Undo for five seconds.", Light, Dark,
+        life = { withDraft(THREE, null, null) },
+    ) {
+        tap(TITLE)
+        scrollTo("Discard")
+        tap("Discard")
+        see("Undo")
+    }
+
     /** `answer`: he sends it, and Life answers with that fixture. */
     private fun drawn(name: String, shows: String, sees: String, vararg looks: Look, draft: String, more: String? = null, answer: String? = null) =
         picture(name, "A card", shows, *looks, life = { withDraft(draft, more, answer) }) {

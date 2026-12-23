@@ -25,6 +25,7 @@ import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.UnsureSend
+import com.ericedouard.life.answers.isDiscarded
 import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.evidence.Evidence
 import com.ericedouard.life.shell.Page
@@ -32,6 +33,7 @@ import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
 import com.ericedouard.life.thread.AskField
 import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -52,6 +54,11 @@ data class CardPage(val ref: String) : Page {
                     Evidence(app, ref)
                     return@ScrollingColumn
                 }
+                val gone by app.discards.gone.collectAsStateWithLifecycle()
+                if (ask.isDiscarded(gone)) {
+                    QuietNote("Draft discarded")
+                    return@ScrollingColumn
+                }
                 val haptics = LocalHapticFeedback.current
                 LaunchedEffect(ref) {
                     // As his answer moves on, never for where it already stood when he opened the card.
@@ -64,6 +71,7 @@ data class CardPage(val ref: String) : Page {
                 }
                 RequestCard(
                     ask, app.store.answers, cardNow = { app.thread.page.cardToAnswer(ref) }, check = { app.check(ref) },
+                    discard = { option -> ask.card?.let { app.discard(option, it) } },
                 )
             }
         }
@@ -72,7 +80,7 @@ data class CardPage(val ref: String) : Page {
 
 /** A card in a list: its title, what it asks or what became of it. A tap opens it whole: nothing is answered from here. */
 @Composable
-fun CardRow(ask: RequestThreadItem, answers: Answers, onClick: () -> Unit) {
+fun CardRow(ask: RequestThreadItem, answers: Answers, isDiscarded: Boolean = false, onClick: () -> Unit) {
     val brand = Brand.current
     val states by answers.states.collectAsStateWithLifecycle()
     val unsure by answers.unsureSends.collectAsStateWithLifecycle()
@@ -83,7 +91,7 @@ fun CardRow(ask: RequestThreadItem, answers: Answers, onClick: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         BasicText(ask.title ?: ask.question ?: ask.ref, style = heading(brand.ink))
-        rowLine(ask, states[ask.ref], answers.answerGiven(ask.ref), queued.any { it.request.ref == ask.ref }, unsure, hisClock())?.let {
+        rowLine(ask, states[ask.ref], answers.answerGiven(ask.ref), queued.any { it.request.ref == ask.ref }, unsure, hisClock(), isDiscarded)?.let {
             BasicText(it.words, style = small(if (it.isProblem) brand.flag else brand.muted), maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -92,7 +100,9 @@ fun CardRow(ask: RequestThreadItem, answers: Answers, onClick: () -> Unit) {
 /** An open card's row says how his answer goes, else what the card asks; a closed one, what became of it. */
 internal fun rowLine(
     ask: RequestThreadItem, state: ActionState?, given: AnswerRequest?, isQueued: Boolean, unsureSends: Map<String, UnsureSend>, clock: HisClock,
+    isDiscarded: Boolean = false,
 ): CardLine? = when {
+    isDiscarded -> CardLine("Draft discarded")
     !ask.isAnswerable -> closedLine(ask, state, given, clock)
     isQueued -> CardLine("Goes when your computer is back.")
     else -> openLine(state, given, ask.card, unsureSends, clock) ?: ask.question?.takeIf { ask.title != null && it != ask.title }?.let { CardLine(it) }

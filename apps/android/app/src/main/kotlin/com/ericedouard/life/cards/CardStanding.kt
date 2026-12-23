@@ -3,6 +3,7 @@ package com.ericedouard.life.cards
 import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AnswerOutcome
 import com.ericedouard.life.answers.AnswerRequest
+import com.ericedouard.life.answers.DraftChange
 import com.ericedouard.life.answers.DraftDelivery
 import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.answers.NetworkName
@@ -13,9 +14,12 @@ import com.ericedouard.life.answers.RequestThreadItem.State
 import com.ericedouard.life.answers.SendTap
 import com.ericedouard.life.answers.UnsureSend
 import com.ericedouard.life.answers.answer
+import com.ericedouard.life.answers.canRevise
 import com.ericedouard.life.answers.canSend
+import com.ericedouard.life.answers.change
 import com.ericedouard.life.answers.createsOrganizationBySheet
 import com.ericedouard.life.answers.heldAnswerWords
+import com.ericedouard.life.answers.isRecipientGuessed
 import com.ericedouard.life.answers.isSend
 import com.ericedouard.life.answers.isSentInPart
 import com.ericedouard.life.answers.mayHaveGone
@@ -56,6 +60,11 @@ fun RequestForOwner.offered(
 fun RequestForOwner.isUnsure(state: ActionState?, given: AnswerRequest?, unsureSends: Map<String, UnsureSend>): Boolean =
     oneTapOptions.any { option -> answer(option)?.let { mayHaveGone(it, state, given, unsureSends) } == true }
 
+/** The web address of the chat this draft goes into, for him to look there: never a guessed one, nor an `sms:` one, which on Android
+ * is another chat than the computer's Messages. */
+val RequestForOwner.chatAddress: String?
+    get() = networkIdentity?.openUrl?.takeIf { draft != null && !isRecipientGuessed && it.startsWith("https://", ignoreCase = true) }
+
 /** `liveLine`, after what it no longer says once he answered something else: his send of this same card may have gone. */
 fun openLine(state: ActionState?, given: AnswerRequest?, card: RequestForOwner?, unsureSends: Map<String, UnsureSend>, clock: HisClock): CardLine? {
     val line = liveLine(state, given, card, clock)
@@ -95,6 +104,21 @@ fun deliveryOf(ask: RequestThreadItem, state: ActionState?, given: AnswerRequest
     return if (own == DraftDelivery.NotSent && send?.isRunning != true && isDoubted) DraftDelivery.MayHaveGone else own
 }
 
+/** What Life does with the change he asked of this draft: his words, still on their way or as Life has them; null: none
+ * under way. Until the new words come, nothing here is answered but Stop. */
+fun RequestForOwner.changeUnderWay(state: ActionState?, given: AnswerRequest?): CardLine? {
+    val sent = given?.takeIf { state?.isRunning == true && it.cardVersion == cardVersion }?.revise
+    val asked = change(sent)?.takeIf { it.state == DraftChange.State.REDOING } ?: return null
+    return CardLine(if (state?.isRunning == true && given?.stopRevise == true) "Stopping…" else "Life is changing it: “${asked.words}”. Send waits for the new words.")
+}
+
+/** The quick changes he may ask for now: never beside an answer that runs, may have gone, or went in part. */
+fun RequestForOwner.quickEdits(
+    state: ActionState?, given: AnswerRequest?, unsureSends: Map<String, UnsureSend>, isOutOfReach: Boolean,
+): List<String> =
+    if (!canRevise || isOutOfReach || state?.isRunning == true || isSentInPart(state, given) || isUnsure(state, given, unsureSends)) emptyList()
+    else edits.take(3)
+
 /** The word on the button of `option`: a send whose last try surely sent nothing is tried again. */
 fun RequestForOwner.buttonLabel(option: Option, state: ActionState?, given: AnswerRequest?): String = when {
     !option.outgoing -> option.label
@@ -107,7 +131,7 @@ fun RequestForOwner.buttonLabel(option: Option, state: ActionState?, given: Answ
 private fun partLine(state: ActionState?): CardLine? {
     val part = state?.let { DraftDelivery.of(it) } as? DraftDelivery.PartlySent ?: return null
     val why = (state as? ActionState.Failed)?.failure?.stopped?.why?.let { ": $it" }.orEmpty()
-    return CardLine("${part.word} The rest did not go$why. It waits on a card of its own.", isProblem = true)
+    return CardLine("${part.word} The rest did not go$why. Life asked it on a card of its own.", isProblem = true)
 }
 
 /** What a card he can no longer answer says. Life's own record of the send comes first: he may have sent it since from
@@ -115,6 +139,8 @@ private fun partLine(state: ActionState?): CardLine? {
  * tap did not do what he asked, then what Life saw come of it. */
 fun closedLine(ask: RequestThreadItem, state: ActionState?, given: AnswerRequest?, clock: HisClock): CardLine {
     if (ask.closed?.sent == null) partLine(state)?.let { return it }
+    // A read may land while his send runs: what runs speaks first.
+    if (ask.closed?.sent == null && state?.isRunning == true && given != null && (ask.card ?: ask.asked)?.isSend(given) == true) return CardLine("Sending…")
     if (ask.isSendUnconfirmed) return CardLine("Not confirmed as sent. Check the chat.", isProblem = true)
     if (ask.closed?.sent != null) return CardLine("Sent")
     val live = liveLine(state, given, ask.card ?: ask.asked, clock)

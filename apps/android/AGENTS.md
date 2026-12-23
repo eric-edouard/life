@@ -152,6 +152,9 @@ more case of `App.openRef`.
   asks for it, which shows exactly that. The iPhone's Try again (`retried`) answers that card from the first one instead.
 - Out of reach, only his word about himself waits (`AnswerQueue`); a send, a sign-in, a check of him or a draft's change is off
   (`SendTap`).
+- A draft he discards leaves every page at once, and `Discards` gives it to Life only once its Undo is over or he leaves the app: an
+  Undo reverses nothing. Then his answer's own state says whether it is gone. Life's record of an answer takes the phone's copy
+  away (`Answers.saw`), so a card he opens again from another device is open here.
 - `ownerVerified` goes only as an `OwnerProof`, which only a check that passed makes: a pass itself (`SaysItIsHim`) can't be made elsewhere without opting in. `OwnerPrompt` is that check: Android's own prompt over
   `MainActivity`, one at a time, each hearing only its own end. What passed counts for the card he tapped alone: `Answers` looks at the
   card as it stands (`cardNow`) before it sends. Unlocking his computer has no key yet, so no option that `unlocksHost` is offered.

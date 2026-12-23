@@ -250,6 +250,7 @@ class ThreadModel(
             // A read asked later already answered.
             if (turn < lastRead) return true
             lastRead = turn
+            answers.saw(newest.cards)
             // The same words change nothing, unless an ask of his still waits for its end.
             if (text != newestText || asks.isNotEmpty()) {
                 newestText = text
