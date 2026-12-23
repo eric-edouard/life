@@ -168,6 +168,7 @@ import LifeTransport
                     let step = FakeLife.step(in: dir)
                     guard step != seen else { continue }
                     seen = step
+                    if defaults.bool(forKey: "e2eHeyLife") { E2EHeyLife.reach(step, on: life.thread) }
                     await life.refresh()
                 }
             }

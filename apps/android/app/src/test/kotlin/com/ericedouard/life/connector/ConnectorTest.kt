@@ -2,6 +2,7 @@ package com.ericedouard.life.connector
 
 import com.ericedouard.life.PairLink
 import com.ericedouard.life.LifePairing
+import com.ericedouard.life.answers.ActionFailure
 import com.ericedouard.life.answers.CallError
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.FakeLife.Companion.cutOff
@@ -171,7 +172,9 @@ class ConnectorTest {
         life.token = { exchange, _ -> exchange.answer(500) }
         val error = failure { MCPClient(store).call(held.pairingId, "answer_request_for_owner", answerKey = "tap-1") }
         assertFalse((error as LifeError.Failed).hasGone)
-        assertEquals("the tap may go again", CallError.Unreachable, CallError.of(error))
+        val tap = CallError.of(error)
+        assertEquals("Life could not sign this phone in just now.", tap.reason)
+        assertTrue("the tap may go again", tap.isTransient && ActionFailure.of(tap).let { it.hasNeverLeft && it.isSameTap && it.canTryAgain })
         assertEquals(held, store.held)
         assertTrue(life.bodies.isEmpty())
     }

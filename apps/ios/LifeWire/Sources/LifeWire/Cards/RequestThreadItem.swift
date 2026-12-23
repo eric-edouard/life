@@ -326,6 +326,39 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
         }
     }
     public var spoken: Spoken?
+
+    /// One ring of a reminder he set (`ReminderRing`, `agent-service-reads/reminder-reads.ts`): Done and Later send its
+    /// `id`, `revision` and `ring` back. A reminder has one ring on the thread, its newest.
+    public struct Reminder: Codable, Sendable, Equatable {
+        public enum State: String, UnknownTolerant, Codable, Sendable {
+            case waiting, done, later
+            /// Stopped, or its time was changed: this ring takes no answer.
+            case over
+            case unknown
+        }
+        /// When it rings again after his Later.
+        public var again: Date?
+        /// The time it is for: earlier than the entry's own when it rang late or again.
+        public let due: Date?
+        public let id: String
+        /// One useful fact under the title.
+        public let line: String?
+        public let revision: Int
+        public let ring: Int
+        public var state: State
+        public let title: String
+        /// Unanswered past this, it no longer matters and leaves the thread.
+        public let until: Date?
+
+        /// Under his Later: when it comes back, with its day.
+        public func laterLine(now: Date, calendar: Calendar = .autoupdatingCurrent) -> String {
+            again.map { "Later, \(LaterWords.back($0, now: now, calendar: calendar))" } ?? "Later"
+        }
+
+        /// Whether it stopped mattering with no answer from him.
+        public func isOver(at now: Date) -> Bool { state == .waiting && until.map { $0 <= now } == true }
+    }
+    public var reminder: Reminder?
 }
 
 /// One page of `read_life_conversation`: its asks and its entries.

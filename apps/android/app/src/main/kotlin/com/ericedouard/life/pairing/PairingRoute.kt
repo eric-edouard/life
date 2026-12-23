@@ -29,5 +29,5 @@ private fun scan(activity: Activity, model: PairingModel, offer: (String) -> Boo
             Toast.makeText(activity, model.problem, Toast.LENGTH_SHORT).show()
             scan(activity, model, offer)
         }
-        .addOnFailureListener { model.problem = "The scanner did not open. Paste the pairing link instead." }
+        .addOnFailureListener { model.problem = "The scanner did not open. Point your phone’s camera app at the code, or paste the pairing link." }
 }

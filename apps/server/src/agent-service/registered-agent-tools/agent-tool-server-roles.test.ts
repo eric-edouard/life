@@ -262,6 +262,7 @@ const ROLE_TOOL_SERVERS: Record<
       "change_directory_entry",
       "change_local_chat_state",
       "change_registered_agent",
+      "change_reminder",
       "change_setting",
       "change_todo_item",
       "correct_memory",
@@ -284,8 +285,8 @@ const ROLE_TOOL_SERVERS: Record<
     ],
     // Each tool as its short line, its tool page beside the agent tool server (`readsServerOf`); +150 for
     // `request_owner_face_id` (#4269, Face ID checks on his ask); +150 for
-    // `publish_web_page` and `take_down_web_page`.
-    total: 8600,
+    // `publish_web_page` and `take_down_web_page`; +170 for `change_reminder` (23 Dec 2026).
+    total: 8770,
   },
   worker: {
     longest: 850,

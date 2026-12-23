@@ -1,0 +1,17 @@
+{
+  "name": "Hey Life sent, still listening",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "wire/life/read_life_conversation.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": [],
+  "text": "Here is a first look at your week. Monday is light, with one call in the morning and the afternoon free. Tuesday has the dentist at ten.",
+  "pace": 4
+}

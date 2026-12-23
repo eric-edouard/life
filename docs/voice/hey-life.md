@@ -28,6 +28,10 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
 - A follow-up is his speech after a wake whose words already went. It names that wake as `wakeStart` and its own start
   as `speechStart`. Life matches a first send by its wake, and a follow-up only by its own start and span, so one never
   passes for the other. A cancelled wake refuses its follow-ups too.
+- After his words went, the thread's working line says "Still listening" exactly while a follow-up is taken
+  (`LifeThread.isStillListening`, read from the ask itself, no timer of its own). It goes with that window, and at once on
+  ×, Stop, a close, a new "Hey Life", a lost pendant or Hey Life switched off; a dictation, sound this phone plays out loud or a paused pendant hides it.
+  The Live Activity never says it: iOS can suspend the app and draw the end late.
 - × while his phone shows no request sent yet cancels the whole wake. Once it shows one, sent by him or from the
   recording, × drops only the rest: what he said from the end of that request to the ×. The request keeps running and
   keeps its answer. The computer keeps a mark for that span alone, so neither a late follow-up nor a recording asks those

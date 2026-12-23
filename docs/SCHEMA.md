@@ -998,6 +998,15 @@ switch), `to_agent` and `to_runtime`, a switch's `from_*` (runtime, model, effor
 `turn.move` (the move a turn after the commit belongs to, until one begins), `runtime_block` (why each runtime
 could not run at the agent service's last look, `why` null when it could). Every `runtime` column holds a T3 instance id (`claudeAgent`, `codex`, `pi` or any other T3 offers; store step `selections-from-runtimes` mapped the old runtime names and sent pi's fallback agents home), never a provider name of Life's. `role_runtime_seen`: per standing role, the selection its setting named at the agent service's last look (`selectionKeyOf`, or `none`; `followRuntimeSettings`), so only a change of it switches the agent. `native_session` was dropped (store step `drop-native-session`): the send guard's hook names an act by T3's thread, the turn's own session, so the action log finds its turn by `turn.session` (`actTurnsOf`).
 
+`reminder` (store step `reminder`): what he asked to be reminded of, one row each. `id` (`rem_…`), `said` (his words), `title`, `line`
+(one useful fact, or null), `schedule` (JSON, `ReminderSchedule`: `at`, a wall time or an instant, with `every`, `days`, `monthDays`, `times`, `between`,
+`until`), `zone` (null: where he is), `again_minutes` (unanswered, it rings again after so many), `stale_minutes` (unanswered so
+long, it no longer matters), `state` `open`, `done` or `stopped`, `revision` (up on each change of his), `last` (the newest time
+considered, with its zone), `again_at` (when it rings before its next time), `entry_id` (its ring on the thread), `asked_entry` (the ask that
+set it), `ring` (how many times it rang), `since_ring` (the first ring for the time it is on), `due_at` (that time), `answered`
+`done`, `later` or `moved` (its time changed under the ring), `created_at`, `ended_at`, `deleted_at` (blanked by his deletion).
+A ring is a `thread_entry` of kind `reminder`.
+
 ## Screen words (`archive/screen.sqlite`, table `screen_words`)
 
 What the front window of his computer said (his yes of 23 Dec 2026), beside Screen Time's `events` and never made into a unit. Append-only.

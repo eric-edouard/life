@@ -1067,7 +1067,7 @@ describe("retired-answer-blocks", () => {
   ];
 
   it("turns each into Markdown that says the same, once, behind one copy, leaving every other row and column as it was", () => {
-    const { dir, path } = freshAt(STORE_VERSION - 1);
+    const { dir, path } = freshAt(24);
     const seed = openWritable(path, WAIT_MS, { strict: true });
     for (const answer of [
       `So far:\n${table}\nThat is all.`,
@@ -1142,4 +1142,21 @@ ${items}`,
       readdirSync(dir).filter((f) => f.startsWith("agent-service-before-"))
     ).toHaveLength(1);
   });
+});
+
+it("a store already at 25 gets the reminder table", () => {
+  const { dir, path } = freshAt(25);
+  const seed = openWritable(path, WAIT_MS, { strict: true });
+  seed.run("drop table reminder");
+  seed.close();
+  runStoreSteps(path, dir);
+  const db = openAgentServiceStore(path);
+  try {
+    expect(storeVersionOf(db)).toBe(STORE_VERSION);
+    expect(db.query("select count(*) as n from reminder").get()).toEqual({
+      n: 0,
+    });
+  } finally {
+    db.close();
+  }
 });

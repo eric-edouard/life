@@ -166,7 +166,7 @@ class MCPClient(
             throw e
         } catch (e: LifeError.Failed) {
             // The call itself never left: nothing of his may have gone.
-            throw if (e.isGateways) LifeError.Unreachable else LifeError.Failed(e.reason, hasGone = false)
+            throw if (e.isGateways) LifeError.Unreachable else LifeError.Failed(NOT_SIGNED_IN, hasGone = false)
         }
         if (!store.swap(pairingId, held.copy(tokens = tokens))) throw LifeError.NotPaired
         tokens.access
@@ -176,6 +176,8 @@ class MCPClient(
         const val PROTOCOL_VERSION = "2026-07-28"
         const val READ_TIMEOUT_SECONDS = 10L
         const val ACTION_IDLE_TIMEOUT_MILLIS = 15_000L
+        /** His computer answered, but gave no new token. Never that nothing was sent: an earlier try may have gone. */
+        const val NOT_SIGNED_IN = "Life could not sign this phone in just now."
         private const val MARGIN_MILLIS = 60_000L
         private val json = Json { ignoreUnknownKeys = true }
 

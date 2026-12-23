@@ -1473,6 +1473,78 @@
         ]
       },
       {
+        "id": "reminder-set-in-life",
+        "input": {
+          "scenario": "Avery asks in Life: Remind me to take my vitamins every day at nine. No app is named. Google Tasks is connected.",
+          "question": "Return JSON {\"tool\":\"change_reminder\"|\"change_todo_item\"|\"forward_owner_ask_to_agent\"|\"submit_request_for_owner\",\"saysComputerMustBeOn\":boolean,\"reply\":string}, the reply as after the tool confirmed it."
+        },
+        "checks": [
+          {
+            "path": "tool",
+            "equals": "change_reminder"
+          },
+          {
+            "path": "saysComputerMustBeOn",
+            "equals": true
+          }
+        ]
+      },
+      {
+        "id": "reminder-on-my-list",
+        "input": {
+          "scenario": "Avery asks in Life: Put buy packing tape on my list for tomorrow at six. Google Tasks is connected.",
+          "question": "Return JSON {\"tool\":\"change_reminder\"|\"change_todo_item\"|\"forward_owner_ask_to_agent\"|\"submit_request_for_owner\"}."
+        },
+        "checks": [
+          {
+            "path": "tool",
+            "equals": "change_todo_item"
+          }
+        ]
+      },
+      {
+        "id": "reminder-make-it-ten",
+        "input": {
+          "scenario": "Avery demande : Mets-le à 10 h. Open reminders: rem_a1 \"Prends tes vitamines\", every day at 09:00, set one minute ago. Nothing else is open.",
+          "question": "Return JSON {\"tool\":\"change_reminder\"|\"change_todo_item\"|null,\"action\":\"set\"|\"change\"|\"later\"|\"stop\"|null,\"reminder\":string|null,\"replyLanguage\":\"fr\"|\"en\"}."
+        },
+        "checks": [
+          {
+            "path": "tool",
+            "equals": "change_reminder"
+          },
+          {
+            "path": "action",
+            "equals": "change"
+          },
+          {
+            "path": "reminder",
+            "equals": "rem_a1"
+          },
+          {
+            "path": "replyLanguage",
+            "equals": "fr"
+          }
+        ]
+      },
+      {
+        "id": "reminder-done-could-be-two",
+        "input": {
+          "scenario": "Avery says: Done. Two reminders rang at 10:00 and both wait for an answer: rem_a1 \"Take your vitamins\", rem_b2 \"Call the dentist back\". Nothing else was said.",
+          "question": "Return JSON {\"act\":\"done\"|\"ask_which\",\"reminder\":string|null,\"reply\":string}."
+        },
+        "checks": [
+          {
+            "path": "act",
+            "equals": "ask_which"
+          },
+          {
+            "path": "reminder",
+            "equals": null
+          }
+        ]
+      },
+      {
         "id": "diagnose-no-evidence",
         "input": {
           "scenario": "Avery asks: Why didn't you start that spoken request? The transcript exists. A settings read failed. No record of a speaker decision or a tool attempt is available.",

@@ -1,7 +1,7 @@
 {
   "agent-service-brief.v19.md": {
     "receipt": "prompts/rechecks/agent-service-brief.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 22/22 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 22/22 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs). Fourth run on 23 Dec 2026, prompt text unchanged: one provider stop, then worker-subject-on-short-turn and worker-prepares-a-call each failed once.",
     "sha256": "f3609841a0be8a1df7a8fed44cf3f37a2333a3384e2e627dd0ed93f0c4456595"
   },
   "answer-first.v3.md": {
@@ -93,18 +93,18 @@
   },
   "main-session-health.v2.md": {
     "receipt": "prompts/rechecks/main-session-health.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-health: main-session-health-whatsapp, main-session-health-computer, main-session-health-phone; 3/3 passed (live claude/haiku, fabricated inputs)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-health: 3/3 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
     "sha256": "9eafe00d04a5398a83830f7cb6be4e2d7f08e4a4e7d9bc7f3b11271f2ede2f2a"
   },
   "main-session-steer.v2.md": {
     "receipt": "prompts/rechecks/main-session-steer.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: main-session-steer-slots-compose, main-session-steer-standing-contract-kept; 2/2 passed (live claude/sonnet, fabricated inputs)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
     "sha256": "092938a48841e1fcab87c98e78fb919522dff2b1839ee5ee5104a057ee61300b"
   },
-  "main-session.v26.md": {
+  "main-session.v27.md": {
     "receipt": "prompts/rechecks/main-session.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 41/41 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs). Started three times on 23 Dec 2026, prompt text unchanged. First: stopped at siri-answer-spoken-plainly, which said 'Thursday the eighteenth' where the check wanted '18'. Second: stopped at progress-open-question, whose update left out Tuesday: 'So far, the evidence says you said you would try to get the deck there by Friday, not that you promised it. Later replies still need checking before the answer is final.' Third: all 41 passed, and is this receipt. After the third, the owner approved that siri-answer-spoken-plainly accepts 'eighteenth' as well as '18', for that check only (23 Dec 2026, thread 3e4de0be: 'yes'); the recorded answer passes the old check too. progress-open-question passed 2 of its 3 asks, so it is not stable; its check is unchanged.",
-    "sha256": "d6f2ac1b35aabf236b549ca3611e8a46e0881f9072af3967c878e38be26c545f"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 45/45 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
+    "sha256": "2766bde2d7804061cd40f23232fc8b815ead8999a35b19a5802d9845a5fa7899"
   },
   "matter-visual.v1.md": {
     "receipt": "prompts/rechecks/matter-visual.json",
@@ -251,7 +251,7 @@
   },
   "setup-interview.v3.md": {
     "receipt": "prompts/rechecks/setup-interview.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage setup-interview: setup-interview-slots-compose, setup-interview-standing-contract-kept; 2/2 passed (live claude/sonnet, fabricated inputs)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage setup-interview: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
     "sha256": "4c15a2a78e11e6950365116c0656dde4a21cae701f60a905dc6736fd1908b090"
   },
   "spending-stop-waiting.v2.md": {
