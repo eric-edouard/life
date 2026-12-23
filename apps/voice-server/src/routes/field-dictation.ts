@@ -1,10 +1,14 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { wakeAnchoredTextOf } from "@life/server/src/core/wake-words";
 
-import { hearVerifiedHeyLife, NOT_VERIFIED } from "../naming/index";
+import {
+  hearVerifiedHeyLife,
+  NOT_VERIFIED,
+  prepareVerifiedHeyLife,
+} from "../naming/index";
 import type { Services } from "../services";
 import { OffsetInstant } from "../shared/index";
-import { quietIn, switches } from "../store/index";
+import { quietIn, reportError, switches } from "../store/index";
 import type { HeardWord, Said } from "../transcribe/index";
 import {
   composerDictation,
@@ -250,12 +254,10 @@ export function dictationRoutes({
     async (c) => {
       const { continuation, from, to } = c.req.valid("query");
       const bytes = new Uint8Array(await c.req.arrayBuffer());
+      const span: [number, number] = [Date.parse(from), Date.parse(to)];
+      const seconds = shortOggSecondsOf(bytes);
       const said =
-        heyLifePreviewHeld(
-          db,
-          [Date.parse(from), Date.parse(to)],
-          shortOggSecondsOf(bytes)
-        ) ??
+        heyLifePreviewHeld(db, span, seconds) ??
         (await handleDictation(composer, bytes, {
           isPreview: true,
           isResumable: false,
@@ -266,6 +268,12 @@ export function dictationRoutes({
           continuation === "1"
             ? said.text.trim()
             : (wakeAnchoredTextOf(said.text) ?? "");
+        // Only an ask of his wake: its voices are compared while he goes on.
+        if (text && seconds !== null) {
+          void prepareVerifiedHeyLife({ config, db }, bytes, span, seconds, {
+            continuation: continuation === "1",
+          }).catch((error: unknown) => reportError(db, "heyLife", error));
+        }
         return c.json(
           { text, words: wordsEnding(text, said.words ?? []) },
           HTTP_OK,

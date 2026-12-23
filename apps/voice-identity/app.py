@@ -746,6 +746,33 @@ def drop_settled(older_than: float = 0.0):
             settled = Settled()
 
 
+# Voices already compared, by their exact samples: a "Hey Life" check embeds his finished turns while he still talks,
+# and the same audio gives the same embedding. In memory only, dropped EMBEDDED_KEPT_SECONDS after its last use.
+EMBEDDED_KEPT_SECONDS = 60.0
+EMBEDDED_MOST = 32
+embedded: dict[bytes, tuple[float, list[float]]] = {}
+embedded_lock = threading.Lock()
+
+
+def drop_embedded(older_than: float = 0.0):
+    with embedded_lock:
+        for key in [k for k, (at, _) in embedded.items() if time.monotonic() - at >= older_than]:
+            del embedded[key]
+
+
+def embed_once(models: Models, clip) -> list[float]:
+    key = digest_of(clip)
+    drop_embedded(EMBEDDED_KEPT_SECONDS)
+    with embedded_lock:
+        found = embedded.pop(key, None)
+    vector = found[1] if found else embed(models, clip)
+    with embedded_lock:
+        embedded[key] = (time.monotonic(), vector)
+        while len(embedded) > EMBEDDED_MOST:
+            del embedded[next(iter(embedded))]
+    return vector
+
+
 def settle_at(words: list[dict], start: float, end: float) -> float | None:
     """The middle of the widest pause between two words of `start`..`end`, the latest of equals; None without one."""
     pauses = [
@@ -1229,6 +1256,7 @@ def idle_reaper(
             time.sleep(wait)
         models.unload_idle()
         drop_settled(SETTLED_KEPT_SECONDS)
+        drop_embedded(EMBEDDED_KEPT_SECONDS)
 
 
 def keep_ready(models: Models):
@@ -1340,7 +1368,7 @@ class Handler(BaseHTTPRequestHandler):
             out = []
             for c in kept:
                 wait_for_interactive_clear()
-                out.append(embed(models, c))
+                out.append(embed_once(models, c))
             return out
 
         self.run(embed_all, answer, priority)

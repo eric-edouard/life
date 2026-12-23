@@ -3,6 +3,7 @@ export { type ExcerptSampler, excerptSampler } from "./excerpts";
 export { cardsForJobs, type QueueCache, queueCache } from "./naming-cache";
 export {
   hearVerifiedHeyLife,
+  prepareVerifiedHeyLife,
   NOT_VERIFIED,
   warmVerifiedHeyLife,
 } from "./hey-life-verified";

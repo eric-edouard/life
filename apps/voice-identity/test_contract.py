@@ -776,6 +776,25 @@ class ResumedDictation(unittest.TestCase):
         self.assertEqual(after(("vary", 10.1), ("nice", 10.6)), ["nice"])
 
 
+class VoicesAlreadyCompared(unittest.TestCase):
+    def test_the_same_audio_is_compared_once_and_forgotten_after(self):
+        heard = []
+        app.drop_embedded()
+        with patch.object(app, "embed", lambda models, clip: heard.append(clip) or [float(len(heard))]):
+            self.assertEqual(app.embed_once(None, b"his turn so far.."), [1.0])
+            self.assertEqual(app.embed_once(None, b"his turn so far.."), [1.0])
+            # One more sample, anyone's: heard anew.
+            self.assertEqual(app.embed_once(None, b"his turn so far..!"), [2.0])
+            app.drop_embedded(app.EMBEDDED_KEPT_SECONDS)
+            self.assertEqual(len(app.embedded), 2)
+            app.drop_embedded()
+            self.assertEqual(app.embedded, {})
+            for i in range(app.EMBEDDED_MOST + 3):
+                app.embed_once(None, b"clip %d." % i + b"." * 20)
+            self.assertEqual(len(app.embedded), app.EMBEDDED_MOST)
+        app.drop_embedded()
+
+
 class IdleUnload(unittest.TestCase):
     def _fake_models(self, *, runtime="mlx"):
         loads = {"speaker": 0, "voxlingua": 0, "nemotron": 0, "parakeet": 0}
