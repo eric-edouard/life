@@ -96,13 +96,18 @@ const well: OverviewReads = {
   waiting: () => Promise.resolve(1),
   work: () => Promise.resolve({ ended: [], state: "on", today: 0, working: 0 }),
 };
+/** As the windows ask: again until there is an answer. */
+const answered = async (ask: () => Promise<unknown>): Promise<Overview> => {
+  const answer = await ask();
+  return answer === null ? await answered(ask) : Overview.parse(answer);
+};
 const read = async (own: Partial<OverviewReads> = {}, isWindows = false) =>
-  Overview.parse(
-    await createOverview(
+  await answered(
+    createOverview(
       ADDRESS,
       { ...well, ...own },
       { host: hostPlatformFor(isWindows), waitMs: 40 }
-    )()
+    )
   );
 const healthOf = (o: Overview, id: string) =>
   [...o.sources, ...o.life].find((n) => n.id === id)?.health;
@@ -130,6 +135,24 @@ test("a slow read of what is connected is waited for, never shown as not checked
     { host: hostPlatformFor(false), waitMs: 200 }
   );
   expect(healthOf(Overview.parse(await make()), "ai")).toBe("ok");
+});
+
+test("a first look longer than an answer may take is no answer yet, then the true one", async () => {
+  const looked = Promise.withResolvers<void>();
+  const ask = createOverview(
+    ADDRESS,
+    {
+      ...well,
+      integrations: async () => {
+        await looked.promise;
+        return await well.integrations();
+      },
+    },
+    { host: hostPlatformFor(false), waitMs: 100 }
+  );
+  expect(await ask()).toBeNull();
+  looked.resolve();
+  expect(healthOf(await answered(ask), "ai")).toBe("ok");
 });
 
 test.each(Object.keys(OVERVIEW_READS))(

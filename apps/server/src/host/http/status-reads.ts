@@ -174,9 +174,13 @@ export function createStatusReads(
         ? Response.json(found, { headers: HEADERS })
         : text("nothing to open by this id", 404);
     })
-    .get("/status/overview", async () =>
-      Response.json(await readOverview(), { headers: HEADERS })
-    )
+    .get("/status/overview", async () => {
+      const overview = await readOverview();
+      // Its windows stay on their starting page and ask again.
+      return overview === null
+        ? text("still reading", 503)
+        : Response.json(overview, { headers: HEADERS });
+    })
     .get("/status/overview/activity", async (c) => {
       const q = ActivityWordsQuery.safeParse(c.req.query());
       return q.success
