@@ -729,6 +729,10 @@ test("life-first-message-cards: an agent's open card reaches the call and can be
       title: "Answer the climbers",
     },
   ]);
+  // Its weekday first: a "tomorrow" in the card's words counts from it.
+  expect(JSON.stringify(shownInput().waitingForAnswer)).toMatch(
+    /"askedAt":"[A-Z][a-z]+day \d{4}-\d{2}-\d{2} \d{2}:\d{2}"/
+  );
   expect(JSON.stringify(shownInput())).not.toContain("Choose the paint");
   expect(Object.keys(readPreparedFirstMessage()?.refs ?? {})).toEqual([
     climbers,

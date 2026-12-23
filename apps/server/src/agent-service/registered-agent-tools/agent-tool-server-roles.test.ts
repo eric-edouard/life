@@ -350,9 +350,11 @@ test("main-told-every-wait: the main session's hand-over page names what an agen
   expect(pageWith(() => null)).toContain(
     "said out loud in a recorded conversation"
   );
+  expect(pageWith(() => null)).toContain("the end of a call (`call.ended`");
   const off = pageWith(() => "Voice is off");
   expect(off).toContain("wait for a message or mail, an arrival");
   expect(off).not.toContain("said out loud");
+  expect(off).not.toContain("call.ended");
 });
 
 test("thread-visual-his-alone: a drawn Ask Life answer opens for his app and his main session, never for a paired agent or a worker", async () => {

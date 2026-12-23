@@ -39,6 +39,7 @@ export function mainSessionToolsOf(
     ...(isOn(CONVERSATION_RECORDED)
       ? [
           "something said out loud in a recorded conversation (`conversation.recorded`: it wakes minutes after the conversation closes, and its words don't tell who said them)",
+          "the end of a call (`call.ended`, by person or chat, outside a Matter)",
         ]
       : []),
     "or a time",

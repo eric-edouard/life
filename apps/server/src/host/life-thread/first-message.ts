@@ -50,7 +50,12 @@ import { lifeRefsOf } from "../../memory/refs/refs";
 import { meContext } from "../../memory/runs/model-context";
 import { begin, inputsOf, isDue, readsOf } from "../../memory/runs/run";
 import { readIndex } from "../../memory/store/read-index";
-import { dayNow, dayStart, localTime } from "../../memory/time/zone-store";
+import {
+  dayNow,
+  dayStart,
+  localDate,
+  localTime,
+} from "../../memory/time/zone-store";
 import { when } from "../../memory/time/zone-time";
 import type { MatterNow } from "../../records/matter-event";
 import { activeWaitsOfMatter } from "../../records/matter-event";
@@ -183,7 +188,7 @@ const readOpenCards = (
 
 /** A card as the call is shown it. */
 const cardOf = (d: ReturnType<typeof readOpenCards>[number]) => ({
-  askedAt: localTime(d.at),
+  askedAt: `${when(localDate(d.at)).weekday} ${localTime(d.at)}`,
   context: d.context,
   draft: d.draft && {
     subject: d.draft.subject,
