@@ -57,6 +57,14 @@ class WordsTest {
         assertEquals("[bank](https://exa%mple)", wordPieces("\u202E[bank](https://\u202Eexa%mple)").joinToString("") { it.text })
     }
 
+    /** Drawn right to left, `bank.test` would come first. */
+    @Test fun anAddressWithARightToLeftLetterSaysItsHost() {
+        for (turn in listOf("א", "ب", "٣")) {
+            assertEquals(turn, "evil.test", wordPieces("https://evil.test/$turn/https://bank.test").single().goesTo)
+        }
+        assertEquals(null, wordPieces("https://a.test/é/日本").single().goesTo)
+    }
+
     @Test fun aMailSaysEveryAddressItGoesTo() {
         fun goesTo(address: String) = wordPieces("[Write to Ana]($address)").single().goesTo
         assertEquals("x@evil.test", goesTo("mailto:?to=x@evil.test"))
@@ -75,6 +83,7 @@ class WordsTest {
         assertEquals(listOf("https://a.test/B_(c)"), links("(see https://a.test/B_(c)), then").map { it.second })
         assertEquals(listOf("https://a.test/B_(c)"), links("[b](https://a.test/B_(c))").map { it.second })
         assertEquals(listOf("https://a.test/x?q=1"), links("https://a.test/x?q=1!").map { it.second })
+        assertEquals(listOf("https://a.test/x"), links("Open `https://a.test/x`.").map { it.second })
         assertEquals(listOf("https://a.test/x"), links("[b](https://a.test/x \"title\")").map { it.second })
     }
 

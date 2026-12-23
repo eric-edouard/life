@@ -34,6 +34,16 @@ class ShellPictures : Pictures() {
         see("Your chats")
     }
 
+    @Test fun outOfReachInInbox() = picture("out-of-reach-inbox", "Inbox", "The computer cannot be reached: the toast hides nothing of the page.") {
+        see(MadeUpDay.WORKING)
+        loseTheComputer()
+        tap("Inbox")
+        tap("Life")
+        see("Your computer isn’t answering")
+        tap("Inbox")
+        see("Waiting on you")
+    }
+
     @Test fun outOfReach() = picture("out-of-reach", "Life", "The computer cannot be reached: the toast over the thread read last.", Light, Dark) {
         see(MadeUpDay.WORKING)
         loseTheComputer()

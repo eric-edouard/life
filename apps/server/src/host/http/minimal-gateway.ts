@@ -123,6 +123,7 @@ export function minimalGatewayRoutes(
         enabled: () => isUpdateChecksAllowed(stateDir),
         now: realTime,
         paired: options.isPaired ?? isPairedClient,
+        android: () => undefined,
         pilot: () => undefined,
       })
     )

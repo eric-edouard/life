@@ -424,6 +424,10 @@
       "name": "Android permission button",
       "description": "Asks for one permission, or opens Android settings once it can no longer be asked."
     },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/onboarding/PermissionRefusals.kt": {
+      "name": "Android refused permissions",
+      "description": "Remembers which permissions were refused once, so a question closed unanswered is asked again."
+    },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/onboarding/OptionCard.kt": {
       "name": "Android choice cards",
       "description": "Shows a few choices, one of them picked."

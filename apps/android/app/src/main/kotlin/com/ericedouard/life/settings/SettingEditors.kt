@@ -29,7 +29,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
@@ -59,13 +58,14 @@ fun SettingEditorOf(app: App, view: SettingsView, setting: Setting, isNamed: Boo
     when {
         // Not known: it says so, never the old value, and asks Life again.
         shown == null -> {
-            Said(Setting.UNKNOWN)
+            Said(Setting.CANT_TELL)
             TryAgain(app, "Check again")
         }
-        !setting.isKnown(shown) -> Said(Setting.UNKNOWN)
+        !setting.isKnown(shown) -> Said(Setting.CANT_TELL)
         setting.key == SettingsMap.UNLOCK_FROM_PHONE && !shown.isOn -> Said("Android can’t unlock your computer yet.")
         else -> Control(app, setting, shown)
     }
+    setting.notYet?.let { Said(it) }
     Standing(app, view, setting)
     if (shown != null && setting.isKnown(shown)) Default(model, setting, shown)
     if (!isNamed) setting.about?.let { About(it) }
@@ -87,10 +87,16 @@ private fun Control(app: App, setting: Setting, shown: JsonElement) {
                     model.changePart(setting) { setting.withOption(it, option, isOn) }
                 }
             }
-            SettingControl.Kind.Page -> setting.control.editor?.let { Structured(model, setting, it, shown) } ?: Said(setting.now(shown))
-            SettingControl.Kind.Pills, SettingControl.Kind.Unknown -> Said(setting.now(shown))
+            SettingControl.Kind.Page -> setting.control.editor?.let { Structured(model, setting, it, shown) } ?: Now(setting, shown)
+            SettingControl.Kind.Pills, SettingControl.Kind.Unknown -> Now(setting, shown)
         }
     }
+}
+
+/** What it is, where nothing here changes it. */
+@Composable
+private fun Now(setting: Setting, shown: JsonElement) {
+    setting.now(shown)?.let { Said("Now: $it") }
 }
 
 @Composable
@@ -121,7 +127,7 @@ private fun About(info: Setting.Info) {
 private fun Choices(model: SettingsModel, setting: Setting, shown: JsonElement) {
     val choices = setting.choices.orEmpty()
     if (choices.any { it.agent != null }) return AgentChoices(model, setting, choices, shown)
-    if (choices.none { it.value == shown }) Said("Now: ${setting.now(shown)}")
+    if (choices.none { it.value == shown }) Now(setting, shown)
     Column(Modifier.selectableGroup()) {
         choices.forEach { ChoiceRow(it.label, it.value == shown) { model.change(setting, it.value) } }
     }
@@ -162,7 +168,7 @@ private fun AgentChoices(model: SettingsModel, setting: Setting, choices: List<S
 
 @Composable
 private fun Stepper(model: SettingsModel, setting: Setting, shown: JsonElement) {
-    val range = setting.numbers ?: return Said(setting.now(shown))
+    val range = setting.numbers ?: return Now(setting, shown)
     val number = shown.amount ?: 0.0
     StepperRow(setting.words(settingNumber(number)) ?: Setting.NOT_SET, null, setting.label, { number + it in range }) {
         model.change(setting, settingNumber(number + it))
@@ -236,7 +242,7 @@ fun SettingField(state: TextFieldState, label: String, isNumber: Boolean = false
     state, Modifier.fillMaxWidth().inset.padding(vertical = 4.dp), label = { Text(label) },
     lineLimits = if (isOneLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
     keyboardOptions = KeyboardOptions(keyboardType = if (isNumber) KeyboardType.Decimal else KeyboardType.Text),
-    shape = RoundedCornerShape(Brand.control), colors = fieldColors(),
+    shape = RoundedCornerShape(Brand.panel), colors = fieldColors(),
 )
 
 /** A quiet fill, no line under it. */

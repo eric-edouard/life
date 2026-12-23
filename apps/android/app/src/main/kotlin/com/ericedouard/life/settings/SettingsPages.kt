@@ -23,7 +23,7 @@ val SettingsPath.isBuilt: Boolean
 internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.Area(SettingsArea.Computer) -> ComputerArea(app)
     is SettingsPath.Area -> SettingsFrame(app, path.area.title, ask = SettingsAsk.of(path.area)) { AreaRows(app, it, path.area) }
-    is SettingsPath.More -> SettingsFrame(app, "More", path.area.title, SettingsAsk.of(path.area)) { MoreRows(app, it, path.area) }
+    is SettingsPath.More -> SettingsFrame(app, "${path.area.title}, more", ask = SettingsAsk.of(path.area)) { MoreRows(app, it, path.area) }
     is SettingsPath.Defaults -> SettingsFrame(app, "Defaults", path.area.title, SettingsAsk.of(path.area)) { view ->
         val changed = SettingsMap.changed(path.area, view)
         if (changed.isEmpty()) Said(view.unreadLine ?: "Everything here is as Life came.")
@@ -111,7 +111,7 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
             lines(except = SettingsMap.sleep + SettingsMap.connection)
         }
         SettingsArea.Interruptions -> lines(SettingsMap.INTERRUPTION_LEVEL)
-        SettingsArea.Automation -> Said("Now: ${view.automation?.title ?: Setting.UNKNOWN}", isLarge = true)
+        SettingsArea.Automation -> view.automation?.title?.let { Said("Now: $it", isLarge = true) }
         SettingsArea.Privacy -> PrivacyPage.entries.forEach {
             if (SettingsPath.Privacy(it).isBuilt) SettingsRow(app, SettingsPath.Privacy(it), it.title)
         }

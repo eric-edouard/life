@@ -46,10 +46,8 @@ data object PendantPage : Page {
     @Composable override fun Content(app: App) {
         val store = app.store.pendant
         val status by store.status.collectAsStateWithLifecycle()
-        val chosen by store.chosen.collectAsStateWithLifecycle()
         val isSyncOn by store.syncOn.collectAsStateWithLifecycle()
         val pairing by app.store.pairing.status.collectAsStateWithLifecycle()
-        val settings by app.store.settings.phone.collectAsStateWithLifecycle()
         val sync = LocalSyncSwitch.current
         val context = LocalContext.current
         LifecycleResumeEffect(Unit) {
@@ -57,7 +55,7 @@ data object PendantPage : Page {
             onPauseOrDispose { store.nextCopy.isWatched.value = false }
         }
         val now = tickingNow()
-        val reading = PendantReading.of(status, hasPendant = chosen != null, isSyncOn, sync.access, settings, now)
+        val reading = pendantReading(app, now)
         KeepScreenOn(status.catchUp != null || status.isUploading && status.queued >= CatchUp.BACKLOG)
 
         val syncNow = {
@@ -96,6 +94,26 @@ data object PendantPage : Page {
             }
         }
     }
+}
+
+/** How the pendant is at `now`, for every screen that says it. */
+@Composable
+private fun pendantReading(app: App, now: Long): PendantReading {
+    val store = app.store.pendant
+    val status by store.status.collectAsStateWithLifecycle()
+    val chosen by store.chosen.collectAsStateWithLifecycle()
+    val isSyncOn by store.syncOn.collectAsStateWithLifecycle()
+    val settings by app.store.settings.phone.collectAsStateWithLifecycle()
+    return PendantReading.of(status, hasPendant = chosen != null, isSyncOn, LocalSyncSwitch.current.access, settings, now)
+}
+
+/** The pendant's line on Settings' home. */
+@Composable
+internal fun pendantOnHome(app: App): PendantReading.OnHome {
+    val status by app.store.pendant.status.collectAsStateWithLifecycle()
+    val isSyncOn by app.store.pendant.syncOn.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    return pendantReading(app, tickingNow()).onHome(status.uploadError, isSyncOn) { moment(context, it) }
 }
 
 private const val BEGINS_MILLIS = 1_500L

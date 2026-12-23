@@ -22,6 +22,16 @@ data class PendantReading(val line: Line, val problems: List<PendantProblem>) {
         data object Full : Line
     }
 
+    /** On Settings' home: the page's own line, and what he can do about it, if anything. With sync off, how an earlier
+     * upload ended is no longer news. */
+    internal fun onHome(uploadError: String?, isSyncOn: Boolean, clock: (Long) -> String): OnHome {
+        val todo = problems.firstOrNull()?.todo ?: "The last upload failed.".takeIf { uploadError != null && isSyncOn }
+        val said = line.words(clock)
+        return OnHome(if (todo == null) said else "$said. $todo", needsHim = todo != null)
+    }
+
+    data class OnHome(val words: String, val needsHim: Boolean)
+
     companion object {
         /** A shorter loss stays quiet. */
         const val OUT_OF_RANGE_MILLIS = 2 * 60_000L

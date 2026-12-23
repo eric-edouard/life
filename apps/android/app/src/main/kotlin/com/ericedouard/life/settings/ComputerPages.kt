@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -45,6 +44,8 @@ import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
@@ -57,9 +58,43 @@ internal val App.isLifeReached: Boolean?
         else -> null
     }
 
-internal val App.connectionWord get() = when (isLifeReached) { true -> "Connected"; false -> "Not connected"; null -> Setting.UNKNOWN }
+internal val App.connectionWord: String? get() = connectionWord(isLifeReached)
 
-/** What the phone knows of his computer now. What no read says is `Unknown`, never guessed. */
+private fun connectionWord(isReached: Boolean?) = when (isReached) { true -> "Connected"; false -> "Not connected"; null -> null }
+
+/** His computer as every screen says it now. */
+internal val App.computerState: ComputerState get() = ComputerState.of(store.settingsModel.view, isLifeReached, sleptComputer.isAsleep)
+
+/**
+ * Whether his computer sleeps since his Sleep now: until Life answers again. It still answers while it goes to sleep, and
+ * those answers don't count. `answers` is another number after each answer of Life's.
+ */
+class SleptComputer(private val scope: CoroutineScope, private val goingMillis: Long = 10_000, private val answers: () -> Int) {
+    private var sleptAt by mutableStateOf<Int?>(null)
+    private var isGoing by mutableStateOf(false)
+    private var going: Job? = null
+
+    val isAsleep: Boolean get() = sleptAt != null && (isGoing || sleptAt == answers())
+
+    fun slept() {
+        forget()
+        sleptAt = answers()
+        isGoing = true
+        going = scope.launch {
+            delay(goingMillis)
+            sleptAt = answers()
+            isGoing = false
+        }
+    }
+
+    fun forget() {
+        going?.cancel()
+        sleptAt = null
+        isGoing = false
+    }
+}
+
+/** What the phone knows of his computer now, never guessed. */
 data class ComputerState(
     val power: Power = Power.Unknown,
     /** Null where Life can't tell: Windows, or nothing read yet. */
@@ -68,17 +103,22 @@ data class ComputerState(
 ) {
     enum class Power { Awake, Asleep, Unknown }
 
-    val words: String
+    /** Null when Life didn't say. */
+    val words: String?
         get() = when (power) {
             Power.Asleep -> "Asleep"
-            Power.Unknown -> "State unknown"
+            Power.Unknown -> null
             Power.Awake -> "Awake" + when (isLocked) { true -> " and locked"; false -> " and unlocked"; null -> "" } +
                 (battery?.let { ", $it% battery" } ?: "")
         }
 
+    /** Its line under its name: how it is, or else whether it answers. */
+    fun line(isReached: Boolean?): String? = words ?: connectionWord(isReached)
+
     companion object {
-        fun of(view: SettingsView?, isReached: Boolean?): ComputerState =
-            if (view == null || isReached != true) ComputerState()
+        fun of(view: SettingsView?, isReached: Boolean?, isAsleep: Boolean): ComputerState =
+            if (isAsleep) ComputerState(Power.Asleep)
+            else if (view == null || isReached != true) ComputerState()
             else ComputerState(Power.Awake, view.hostUnlock?.isLocked, view.hostPower?.battery)
     }
 }
@@ -86,15 +126,11 @@ data class ComputerState(
 /** His computer: how it is, putting it to sleep, then its settings. */
 @Composable
 internal fun ComputerArea(app: App) {
-    val model = app.store.settingsModel
-    // Each answer of Life's makes another number: until the next one after Sleep now, the computer sleeps.
-    val answers = model.landed + app.thread.pagesRead
-    var sleptAt by rememberSaveable { mutableStateOf<Int?>(null) }
-    val state = if (sleptAt == answers) ComputerState(ComputerState.Power.Asleep) else ComputerState.of(model.view, app.isLifeReached)
-    SettingsFrame(app, SettingsArea.Computer.title, state.words, SettingsAsk.of(SettingsArea.Computer)) { view ->
+    val state = app.computerState
+    SettingsFrame(app, SettingsArea.Computer.title, state.line(app.isLifeReached), SettingsAsk.of(SettingsArea.Computer)) { view ->
         LaptopPicture(state)
         when (state.power) {
-            ComputerState.Power.Awake -> SleepNow(app) { sleptAt = model.landed + app.thread.pagesRead }
+            ComputerState.Power.Awake -> SleepNow(app)
             ComputerState.Power.Asleep -> Said("Wake it at the computer.")
             ComputerState.Power.Unknown -> if (app.isLifeReached == false) Said("This phone can’t reach your computer.")
         }
@@ -104,7 +140,7 @@ internal fun ComputerArea(app: App) {
 
 /** Asked once more before it goes: only someone at the computer can wake it. */
 @Composable
-private fun SleepNow(app: App, slept: () -> Unit) {
+private fun SleepNow(app: App) {
     var isAsking by rememberSaveable { mutableStateOf(false) }
     var isSending by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
@@ -120,7 +156,7 @@ private fun SleepNow(app: App, slept: () -> Unit) {
         app.viewModelScope.launch {
             try {
                 api.sleepHost()
-                slept()
+                app.sleptComputer.slept()
             } catch (e: LifeError) {
                 failure = e.reason
             } finally {
@@ -180,7 +216,7 @@ data class ComputerSleep(
         System("System default", (0..6).toSet() + setOf(13, 14, 23)),
     }
 
-    val line: String get() = if (needsSetup) "Setup not finished" else choice?.title ?: Setting.UNKNOWN
+    val line: String? get() = if (needsSetup) "Setup not finished" else choice?.title
 
     /** What really holds: Never does nothing until its setup is done. */
     val inEffect: Choice? get() = if (needsSetup) (if (keepsAwake) Choice.WhenIdle else Choice.System) else choice
@@ -251,7 +287,7 @@ internal fun SleepRows(app: App, view: SettingsView) {
     val choices = app.store.sleepChoices
     val sleep = ComputerSleep.of(view, model::shown)
     if (sleep.choice == null) {
-        Said(Setting.UNKNOWN)
+        Said(Setting.CANT_TELL)
         TryAgain(app, "Check again")
     }
     Column(Modifier.selectableGroup()) {
@@ -316,7 +352,7 @@ internal fun ConnectionContent(app: App) {
         SettingsColumn(padding) {
             Said("How this phone reaches Life", isLarge = true)
             val isReached = app.isLifeReached
-            PlainRow(app.connectionWord, if (isReached == false) model.problem ?: app.thread.problem else null, isFlagged = true)
+            PlainRow(app.connectionWord ?: "One moment", if (isReached == false) model.problem ?: app.thread.problem else null, isFlagged = true)
             if (isReached == false) TryAgain(app, "Try again")
             SettingsRow("Pairing", "What this phone is paired with") { app.pages.open(PairPage) }
             model.view?.let { ConnectionRows(app, it) }

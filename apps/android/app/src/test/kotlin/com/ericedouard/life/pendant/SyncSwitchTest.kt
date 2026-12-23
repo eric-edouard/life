@@ -242,13 +242,65 @@ class SyncSwitchTest {
 
     @Test fun leavingBeforeAnOmiIsPickedTurnsTheLookingOffAlone() = runBlocking<Unit> {
         val app = app()
+        app.settings.refresh()
+        app.sync.look()
+        app.sync.answered(isGranted = true)
+        settled()
+        // The app was ended meanwhile.
+        val again = app()
+        again.sync.stopLooking()
+        settled()
+        assertFalse(isRunning || again.pendant.isSyncOn)
+        assertEquals(false, lifeOn)
+        // Twice, with Life not told yet of the first.
+        app.settings.refresh()
+        repeat(2) {
+            app.sync.look()
+            app.sync.answered(isGranted = true)
+            app.sync.stopLooking()
+            assertFalse(isRunning)
+        }
+        settled()
+        app.sync.look()
+        app.sync.answered(isGranted = true)
+        app.sync.pair("AA:BB:CC:DD:EE:FF")
+        app.sync.stopLooking()
+        settled()
+        assertTrue(isRunning && app.pendant.isSyncOn)
+    }
+
+    // Regression case: android-setup-back-keeps-sync-on.
+    @Test fun leavingNeverTurnsOffWhatLookingDidNotTurnOn() = runBlocking<Unit> {
+        // On in Life, waiting here for Nearby devices.
+        lifeOn = true
+        isGranted = false
+        val app = app()
+        app.sync.follow()
+        app.sync.look()
+        isGranted = true
         app.sync.answered(isGranted = true)
         app.sync.stopLooking()
         settled()
-        assertFalse(isRunning || app.pendant.isSyncOn)
-        assertEquals(false, lifeOn)
+        assertTrue(isRunning && app.pendant.isSyncOn && lifeOn == true)
+        // On here already.
+        app.sync.stopLooking()
+        // Turned on by his own switch, after a look he left.
+        lifeOn = false
+        app.sync.follow()
+        app.sync.look()
         app.sync.answered(isGranted = true)
-        app.sync.pair("AA:BB:CC:DD:EE:FF")
+        app.sync.set(true)
+        app.sync.answered(isGranted = true)
+        app.sync.stopLooking()
+        settled()
+        assertTrue(isRunning && app.pendant.isSyncOn && lifeOn == true)
+    }
+
+    /** What Life has was never read: nobody knows whether his switch was on there. */
+    @Test fun leavingChangesNothingWhileLifesSwitchIsUnknown() = runBlocking<Unit> {
+        val app = app()
+        app.sync.look()
+        app.sync.answered(isGranted = true)
         app.sync.stopLooking()
         settled()
         assertTrue(isRunning && app.pendant.isSyncOn)

@@ -881,6 +881,10 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   the host IP and fixed public path. No account, device version, Life content or token is sent.
   Turn off `updateChecks` to stop it. Only a build number and expiry are accepted. The file
   cannot change compatibility, select a package or supply a link. The phone opens TestFlight only on tap.
+  For a paired Android phone the computer instead asks `github.com` where the newest release's `Life.apk` is, at most hourly, under
+  the same switch: GitHub sees the host IP, that fixed public address and that release's own address, and only a version number reaches the phone
+  (`apps/server/src/host/status/android-version.ts`). The app itself never contacts GitHub: on his tap, the phone's browser opens
+  that address, and GitHub sees what it sees of any download. Android refuses a file signed with another key.
 - Paired computer updates (owner's instructions of 20 Dec 2026 and 22 Dec 2026). Only the owner's still-paired native phone can read
   `GET /host-update` and post capability-gated decisions: Update, Later or Skip bound to a fresh host-issued `offerId`;
   Retry or Skip bound to a fresh host-issued `recoveryOfferId` on a recoverable failure; or an explicit Check request
