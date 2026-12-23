@@ -1175,9 +1175,9 @@ internal func claudeSignInCancel() async throws {
 internal func aiChangeKeepsTheWorkingOne() async throws {
     let replay: Replay = try replayOnClaude()
     let (gate, release): (AsyncStream<Void>, AsyncStream<Void>.Continuation) = AsyncStream<Void>.makeStream()
-    var isHeld = true
+    // Held until `release` ends it, and never after.
     let stream: @MainActor ([String], @escaping @MainActor (String) -> Void) async -> Int32 = { args, _ in
-        if isHeld, args == ["sign-in", "codex"] { for await _ in gate { break } }
+        if args == ["sign-in", "codex"] { for await _ in gate { break } }
         return 0
     }
     let setup: Setup = replay.setup(step: .ai, streamHandler: stream)
@@ -1205,7 +1205,6 @@ internal func aiChangeKeepsTheWorkingOne() async throws {
     #expect(setup.aiCardStatus("claude") == .inUse && setup.aiCardStatus("codex") == .setUp)
 
     // Signed in, it is saved.
-    isHeld = false
     await setup.pick(.codexCLI)
     #expect(replay.ran.contains(["ai", "codex"]) && setup.configuredEngine == "codex" && !setup.needsAICommand)
     #expect(setup.flows["ai"]?.done == true && setup.aiAnswer == "Continue")
@@ -1247,9 +1246,9 @@ internal func aiChangeToBothWaitsForClaude() async throws {
             ["state": "working", "requirements": [["with": "openrouter", "kind": "credits", "done": true]]])
     ]
     let (gate, release): (AsyncStream<Void>, AsyncStream<Void>.Continuation) = AsyncStream<Void>.makeStream()
-    var isHeld = true
+    // Held until `release` ends it, and never after.
     let stream: @MainActor ([String], @escaping @MainActor (String) -> Void) async -> Int32 = { args, _ in
-        if isHeld, args == ["sign-in", "claude"] { for await _ in gate { break } }
+        if args == ["sign-in", "claude"] { for await _ in gate { break } }
         return 0
     }
     let setup: Setup = replay.setup(step: .ai, streamHandler: stream)
@@ -1267,7 +1266,6 @@ internal func aiChangeToBothWaitsForClaude() async throws {
     #expect(setup.flows["ai"]?.failed == true && setup.flows["ai"]?.done != true)
     #expect(!replay.ran.contains { $0.first == "ai" } && setup.configuredEngine == "openrouter")
 
-    isHeld = false
     await setup.runFlow("ai")
     #expect(replay.ran.contains(["ai", "both"]) && setup.flows["ai"]?.done == true)
 }

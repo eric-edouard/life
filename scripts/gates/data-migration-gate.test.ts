@@ -390,6 +390,29 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
     expect(mutatedProblem).toContain(".claude/rules/memory.md");
   });
 
+  test("settings.json as v0.12's init wrote it upgrades to the current schema", () => {
+    using dir = testWorkspace();
+    const path = join(dir.path, "settings.json");
+    const frozen = {
+      agentReportSenders: [],
+      agentService: { runtimes: {} },
+      budget: { monthlyUsd: 20 },
+      engine: "codex",
+      memoryLanguage: "English",
+      messaging: { agentReplies: false, readReceipts: {}, typing: {} },
+      sources: ["told-life", "agent"],
+    };
+    writeFileSync(path, JSON.stringify(frozen));
+    expect(() => readSettings(path)).toThrow();
+    expect(migrateSettingsFile(path, dir.path).changed).toBe(true);
+    expect(readSettings(path)).toEqual(
+      Settings.parse({
+        ...frozen,
+        agentService: { defaultSelection: { instanceId: "codex" } },
+      })
+    );
+  });
+
   test("frozen v0.14 watch/voice.sqlite v1 refolds cleanly while preserving Life-owned seen_at and marks", () => {
     using dir = testWorkspace();
     const voicePath = join(dir.path, "voice.sqlite");

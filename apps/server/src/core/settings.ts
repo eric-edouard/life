@@ -13,6 +13,7 @@ import {
   InstanceId,
   SelectedModel,
   PI_FLASH,
+  RETIRED_RUNTIME_INSTANCES,
   isOtherOpenRouterModel,
   SelectionOption,
   SettingSelection,
@@ -483,6 +484,82 @@ export type Settings = z.infer<typeof Settings>;
 export const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
+/**
+ * One-time: v0.12 and older kept agents by Life's runtime names; each becomes its T3 instance, with its model and effort.
+ * No default runtime meant the memory engine's own (Claude's, Codex's, else pi): said now, or his work could go to another AI.
+ * A choice made since stands.
+ * A name T3 has no instance for, a retired role, and v0.10's `claudeApp` and `webSearch` are left out: the backup keeps them.
+ */
+function convertRuntimes(raw: unknown) {
+  if (!(isObject(raw) && isObject(raw.agentService))) return false;
+  const {
+    claudeApp,
+    defaultRuntime,
+    roleRuntimes,
+    runtimes,
+    webSearch,
+    ...service
+  } = raw.agentService;
+  if (
+    [claudeApp, defaultRuntime, roleRuntimes, runtimes, webSearch].every(
+      (v) => v === undefined
+    )
+  ) {
+    return false;
+  }
+  const selectionOf = (name: unknown) => {
+    const known = Object.entries(RETIRED_RUNTIME_INSTANCES).find(
+      ([n]) => n === name
+    );
+    if (!known) return undefined;
+    const [runtime, { effort, instanceId }] = known;
+    const set = isObject(runtimes) ? runtimes[runtime] : undefined;
+    const { effort: value, model }: Record<string, unknown> = isObject(set)
+      ? set
+      : {};
+    return {
+      instanceId,
+      // pi ran on OpenRouter alone, whose one model is Flash now.
+      ...(typeof model === "string"
+        ? { model: runtime === "pi" ? PI_FLASH : model }
+        : {}),
+      ...(typeof value === "string"
+        ? { options: [{ id: effort, value }] }
+        : {}),
+    };
+  };
+  const instanceDefaults = Object.keys(isObject(runtimes) ? runtimes : {})
+    .map(selectionOf)
+    .filter((s) => s !== undefined)
+    .map(({ instanceId, ...preference }) => [instanceId, preference] as const)
+    .filter(([, preference]) => Object.keys(preference).length > 0);
+  const { engine } = raw;
+  const engineRuntime =
+    engine === "claude" || engine === "codex" ? engine : "pi";
+  const defaultSelection =
+    service.setupProvider === undefined
+      ? (selectionOf(defaultRuntime) ?? selectionOf(engineRuntime))
+      : undefined;
+  const main = isObject(roleRuntimes)
+    ? selectionOf(roleRuntimes.main)
+    : undefined;
+  const newer = (key: string) => (isObject(service[key]) ? service[key] : {});
+  raw.agentService = {
+    ...(defaultSelection ? { defaultSelection } : {}),
+    ...service,
+    ...(instanceDefaults.length > 0
+      ? {
+          instanceDefaults: {
+            ...Object.fromEntries(instanceDefaults),
+            ...newer("instanceDefaults"),
+          },
+        }
+      : {}),
+    ...(main ? { roleSelections: { main, ...newer("roleSelections") } } : {}),
+  };
+  return true;
+}
+
 /** One-time conversion. Only model fields are changed. Reject unrelated invalid data before writing. */
 function convertFlash(raw: unknown) {
   if (!isObject(raw)) return false;
@@ -557,7 +634,7 @@ function convertEverything(raw: unknown) {
 
 const convertSettings = (raw: unknown) =>
   // Each runs, whatever the others changed.
-  [convertFlash, dropRetiredNumbers, convertEverything]
+  [convertRuntimes, convertFlash, dropRetiredNumbers, convertEverything]
     .map((convert) => convert(raw))
     .includes(true);
 

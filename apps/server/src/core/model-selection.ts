@@ -83,3 +83,13 @@ export const optionsOf = (
     return undefined;
   }
 };
+
+/**
+ * The runtime names Life stored until v0.12, before agents ran on a T3 selection, and the T3 instance and effort option
+ * each ran on. Read by the settings converter and the store step `selections-from-runtimes` alone.
+ */
+export const RETIRED_RUNTIME_INSTANCES = {
+  claude: { effort: "effort", instanceId: "claudeAgent" },
+  codex: { effort: "reasoningEffort", instanceId: "codex" },
+  pi: { effort: "thinking", instanceId: "pi" },
+} as const;
