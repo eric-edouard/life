@@ -370,6 +370,8 @@ internal struct SetupRenderedUITests {
             RenderedSetupHarness.findButton(named: "Check again", in: hosting))
         #expect(secondCheck.accessibilityPerformPress?() == true)
         await RenderedSetupHarness.pump(hosting)
+        // Setup asks whether his voice is needed before it ends, which outlasts one pump on a busy machine.
+        for _ in 0..<50 where setup.closingState == nil { await RenderedSetupHarness.pump(hosting) }
         #expect(setup.paired)
         // Setup ends here: the last page is the overview's, `overview-setup-end`.
         #expect(setup.closingState == .connected)
