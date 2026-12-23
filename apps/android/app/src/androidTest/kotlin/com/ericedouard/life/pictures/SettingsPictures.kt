@@ -50,7 +50,21 @@ class SettingsPictures : Pictures() {
         see("How Life understands it")
     }
 
+    @Test fun automation() = at("settings-automation", "Settings, Automation", "The one choice, his parts in a sentence, then who does what of three example tasks.", "automation", Light, Dark, LargeText, Wide) { see("Part by part") }
+
+    @Test fun automationQuestion() = at("settings-automation-question", "Settings, Automation, before a change", "What the choice would set, before it is sent.", "automation") {
+        tap("Does small tasks")
+        see("This sets")
+    }
+
+    @Test fun addInstruction() = at("settings-add-instruction", "Add instruction", "A field for his own words.", "automation") {
+        scrollTo("Add instruction")
+        tap("Add instruction")
+        see("In your words")
+    }
+
     @Test fun earlier() = at("settings-earlier", "Earlier instructions", "What he replaced, with its way back and the question before it.", "automation", Light, Dark) {
+        scrollTo("More")
         tap("More")
         scrollTo("Earlier instructions")
         tap("Earlier instructions")

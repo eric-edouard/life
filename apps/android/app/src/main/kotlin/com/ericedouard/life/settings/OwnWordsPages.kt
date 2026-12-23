@@ -48,6 +48,9 @@ internal fun OwnWordsList(
 
 private const val SHOWN = 3
 
+/** Where a new one holds, in the words Life reads it with. */
+private const val EVERYTHING = "everything"
+
 /** His instructions were never read: why, or that they are being. */
 @Composable
 private fun NotReadYet(app: App) {
@@ -56,10 +59,15 @@ private fun NotReadYet(app: App) {
     if (model.problem != null) Pill("Try again", primary = false, Modifier.inset.padding(vertical = 4.dp)) { model.readAgain() }
 }
 
-/** One of his instructions, in his own words, to change or remove; and how Life understands it. */
-data class OwnWordsPage(val id: String) : SettingsPlace {
+/** One of his instructions, in his own words, to change or remove; and how Life understands it. Null `id`: a new one, on how
+ * Life works. */
+data class OwnWordsPage(val id: String?) : SettingsPlace {
+    /** What `InstructionsModel` knows a change made here by. */
+    private val subject: String get() = id ?: "instruction.new"
+
     @Composable override fun Content(app: App) {
         val model = app.store.instructions
+        if (id == null) return SettingsFrame(app, "Add instruction", ask = askOf(null)) { Words(app, null) }
         WhileInFront { model.refresh() }
         val line = model.view?.line(id)
         // The line as he opened it: Life's read may drop it as his change lands, before the page closes.
@@ -75,38 +83,43 @@ data class OwnWordsPage(val id: String) : SettingsPlace {
         }
     }
 
-    private fun askOf(line: Instruction?) = SettingsAsk.of(if (line?.isException == false) SettingsArea.Automation else SettingsArea.Interruptions)
+    private fun askOf(line: Instruction?) = SettingsAsk.of(if (line?.isException == true) SettingsArea.Interruptions else SettingsArea.Automation)
 
     @Composable
-    private fun Words(app: App, line: Instruction) {
+    private fun Words(app: App, line: Instruction?) {
         val model = app.store.instructions
-        val words = rememberSaveable(saver = TextFieldState.Saver) { TextFieldState(line.ownWords) }
+        val words = rememberSaveable(saver = TextFieldState.Saver) { TextFieldState(line?.ownWords.orEmpty()) }
         var isEmpty by remember { mutableStateOf(false) }
         var isAsking by rememberSaveable { mutableStateOf(false) }
-        line.status(Instant.now(), hisClock())?.let { Said(it, isLarge = true) }
+        // Why an earlier new one was not kept says nothing of this one.
+        var isTried by rememberSaveable { mutableStateOf(line != null) }
+        line?.status(Instant.now(), hisClock())?.let { Said(it, isLarge = true) }
         SettingField(words, "In your words")
-        line.understanding?.let {
+        line?.understanding?.let {
             SettingsHeading("How Life understands it")
             Said(it)
         }
         if (isEmpty) Said("Say what you want first.", isProblem = true)
-        model.refusal(id)?.let { Said(it, isProblem = true) }
+        if (isTried) model.refusal(subject)?.let { Said(it, isProblem = true) }
         // One change at a time, another line's too: a tap now would go nowhere.
         if (model.busy != null) return Said("Saving…")
         Save {
             val said = words.text.trim().toString()
             isEmpty = said.isEmpty()
+            isTried = true
             when {
                 isEmpty -> {}
+                line == null -> change(app, InstructionChange.Apply(InstructionRequest(EVERYTHING, said, said)))
                 said == line.ownWords -> close(app)
                 else -> line.rewritten(said)?.let { change(app, InstructionChange.Apply(it)) } ?: askLife(app, line, said)
             }
         }
+        if (line == null) return
         Pill("Remove", primary = false, Modifier.inset.padding(vertical = 4.dp)) { isAsking = true }
         if (!isAsking) return
         AreYouSure("Remove this?", "“${line.ownWords}”", "Remove", isDestructive = true) { isYes ->
             isAsking = false
-            if (isYes) change(app, InstructionChange.Remove(id, line.text))
+            if (isYes) change(app, InstructionChange.Remove(line.id, line.text))
         }
     }
 
@@ -116,7 +129,7 @@ data class OwnWordsPage(val id: String) : SettingsPlace {
         app.pages.closeAll(Tab.Life)
     }
 
-    private fun change(app: App, change: InstructionChange) = app.store.instructions.change(id, change) { why ->
+    private fun change(app: App, change: InstructionChange) = app.store.instructions.change(subject, change) { why ->
         if (why == null) close(app)
         // He left the page that would say so.
         else if (app.pages.top.page != this) app.toasts.say("Your instruction didn’t change. $why")
