@@ -6,7 +6,10 @@ import Foundation
 public struct ThreadScroll: Equatable, Sendable {
     public enum Target: Equatable, Sendable {
         case bottom
+        /// An ask that just came in: its bubble arrives at the top.
         case pin(UUID)
+        /// Back to an ask Life has not answered yet: the same pin, its bubble already in place.
+        case unanswered(UUID)
         case entry(UUID)
     }
 
@@ -90,7 +93,7 @@ public struct ThreadScrollState: Equatable, Sendable {
         switch target {
         case .bottom:
             mode = .bottom
-        case .pin(let id):
+        case .pin(let id), .unanswered(let id):
             mode = .pinned(id)
             hasUserScrolled = false
         case .entry:

@@ -446,8 +446,10 @@ struct ThreadView: View {
                 scrollToBottom(animated: viewportHeight > 0)
                 thread.scroll.clear(jump.token)
             case .pin(let id):
-                // Before the first layout it is an ask of an earlier launch: in its place, never sent again on screen.
-                if viewportHeight > 0 { sentBubbleID = id }
+                sentBubbleID = id
+                scrollToPinnedTurn(id, animated: true)
+                thread.scroll.clear(jump.token)
+            case .unanswered(let id):
                 scrollToPinnedTurn(id, animated: viewportHeight > 0)
                 thread.scroll.clear(jump.token)
             case .entry(let id):

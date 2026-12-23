@@ -58,6 +58,11 @@ import Testing
     #expect(state.anchorsBottomOnSizeChanges == false)
     #expect(state.pinnedTurnID(lastTurnID: firstTurn) == firstTurn)
 
+    // Back to it after a relaunch, still unanswered: the same pin.
+    var reopened = ThreadScrollState()
+    reopened.applyJump(.unanswered(firstTurn))
+    #expect(reopened.mode == .pinned(firstTurn) && !reopened.anchorsBottomOnSizeChanges)
+
     // Short answer touches bottom: geometry reports fact only, never breaks .pinned.
     state.applyGeometry(isAtBottom: true)
     #expect(state.mode == .pinned(firstTurn))
