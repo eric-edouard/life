@@ -699,10 +699,13 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   pinned code from GitHub, once, at the voice server's setup. Each pinned file is checked against its sha256. The
   bridges' homeserver, through uv (`homeserverInstallStepsOf`, `host/bridges/bridges.ts`), when he adds his first
   messaging network: uv's own Python, once, from releases.astral.sh (Astral's mirror of python-build-standalone),
-  falling back to its GitHub release (`github.com`) only when the mirror fails, and Synapse
-  with its packages from PyPI (`pypi.org`, `files.pythonhosted.org`) when missing, pinned for new installs. Existing homeservers keep their version, never the system's Python. Off: no messaging network added.
+  falling back to its GitHub release (`github.com`) only when the mirror fails, and the ready-built packages Synapse
+  needs from PyPI (`pypi.org`, `files.pythonhosted.org`) when missing. Synapse itself comes inside Life.app, pinned for new
+  installs: PyPI is asked about its name too, and serves none of it. Existing homeservers keep their version, never the system's Python. Off: no messaging network added.
   Building Life from source downloads its pinned tools from their GitHub releases and git's source from
-  `cdn.kernel.org`, each checked the same way.
+  `cdn.kernel.org`, each checked the same way. The bridges' homeserver is built from its source on
+  `files.pythonhosted.org` with Rust from `static.rust-lang.org`, checked the same way, and the Rust packages its
+  lock file names from `crates.io` (`index.crates.io`, `static.crates.io`), checked against that file.
   Building the embedded T3 server (`scripts/packaging/embedded-t3-build.ts`, a developer's build, never on his Mac
   at run time) downloads T3's pinned source from `codeload.github.com`, Node from `nodejs.org` and pnpm with T3's
   locked packages from `registry.npmjs.org`, each checked against its pinned digest; they see the build machine's IP

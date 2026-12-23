@@ -67,6 +67,11 @@ describe("the homeserver's install on a Mac without developer tools", () => {
       [undefined, undefined, false],
       [["uv", "pip"], "only-managed", true],
     ]);
+    // Ready builds only, Synapse's own from Life.app: PyPI has none for macOS, and a source one needs the tools.
+    for (const { pip } of [first, again]) {
+      expect(pip.cmd.join(" ")).toContain("--only-binary :all:");
+      expect(pip.env.UV_FIND_LINKS).toBe(join(LIFE_CODE_DIR, "synapse"));
+    }
     // No Synapse in the test's bridges folder: a first sign-in here would download it.
     expect(await isHomeserverInstalled()).toBe(false);
   });

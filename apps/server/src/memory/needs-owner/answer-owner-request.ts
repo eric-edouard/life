@@ -40,7 +40,6 @@ import {
   laterOnOf,
 } from "../owner-requests/later-time";
 import type { AddEventByHisWord } from "../owner-requests/owner-request-add";
-import type { HeldNow } from "../owner-requests/owner-request-send";
 import {
   isLaterOptions,
   STALE_WORDS,
@@ -49,6 +48,7 @@ import type {
   LIFE_OWNER_REQUESTS,
   RequestForOwner,
 } from "../owner-requests/requests-for-owner";
+import type { HeldNow } from "../owner-requests/send-outcome";
 import type { Answered } from "../owner-requests/submitted-request-events";
 import { readAll } from "../owner-requests/submitted-request-state";
 import {

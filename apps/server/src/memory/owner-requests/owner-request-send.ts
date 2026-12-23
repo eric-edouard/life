@@ -20,6 +20,7 @@ import {
   OWNER_REQUESTS_BUSY,
 } from "./owner-requests-lock";
 import { TYPED_DEADLINE_MS } from "./request-submission";
+import type { HeldNow } from "./send-outcome";
 import { ACT_GRACE, TURN_NEVER_CAME } from "./send-outcome";
 import type {
   Answered,
@@ -84,13 +85,6 @@ const running = new Map<string, number>();
  * sent sooner would wait there past its own confirmation and read `may have gone`.
  */
 const TURN_AFTER_HANDED_MS = 5.5 * MIN;
-
-/** Why the message of a "Hey Life" request that closed, or may have, waits for his own Send (`sendHoldOf`). */
-export const TURNED_AWAY =
-  "he may have turned to something else right after he asked, so Life may have missed a change of mind: he confirms on the card.";
-
-/** Why a send on his ask waits for his own Send after all, else undefined. */
-export type HeldNow = () => string | undefined;
 
 interface SendOptions {
   deliver: typeof sendDraft;

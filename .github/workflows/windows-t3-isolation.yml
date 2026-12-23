@@ -12,9 +12,9 @@ permissions:
 jobs:
   stage:
     name: Prepare Windows x64 runtime on macOS
-    # Shares main's Mac group.
+    # On main it shares main's Mac group. A branch takes the next free Mac, so it never holds main's place.
     concurrency:
-      group: mac-slot-main
+      group: ${{ github.ref == 'refs/heads/main' && 'mac-slot-main' || format('unbounded-{0}-windows-t3', github.run_id) }}
       queue: max
     runs-on: macos-15
     timeout-minutes: 45

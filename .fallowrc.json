@@ -85,7 +85,8 @@
           "apps/server/src/core/secret.ts",
           "apps/server/src/core/settings.ts",
           "apps/server/src/core/sqlite.ts",
-          "apps/server/src/core/trace.ts"
+          "apps/server/src/core/trace.ts",
+          "apps/server/src/core/windows-powershell.ts"
         ]
       },
       {

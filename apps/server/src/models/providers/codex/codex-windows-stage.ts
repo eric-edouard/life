@@ -1,11 +1,10 @@
 import { lstat, rename } from "node:fs/promises";
 import { dirname, win32 } from "node:path";
 
-import { WINDOWS } from "../../../core/platform";
+import { WINDOWS, WINDOWS_SYSTEM } from "../../../core/platform";
 import { exec } from "../../../core/proc";
 import {
   WINDOWS_POWERSHELL,
-  WINDOWS_SYSTEM,
   withWindowsModules,
 } from "../../../core/windows-powershell";
 

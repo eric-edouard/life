@@ -15,12 +15,18 @@ import { LIFE_STATE_DIR } from "../../core/paths";
 import { INDEX, OUT } from "../../memory/store/memory-paths";
 import { registeredSourcesOf } from "../../memory/units/source-registry";
 import { SOURCES, withArchive } from "../../memory/units/sources";
+import { providerOf } from "../../models/llm";
 import { archiveDb } from "../../sources/archive/archived";
 import type { OverviewAction } from "../../wire/overview";
 import { Overview } from "../../wire/overview";
 import { bridgeChecksNow } from "../bridges/bridge-check";
+import { integrationHealthOf } from "../integrations/integration-health";
 import type { IntegrationReads } from "../integrations/integrations";
-import { missingOf, networkIntegrationsOf } from "../integrations/integrations";
+import {
+  aiFactsOf,
+  missingOf,
+  networkIntegrationsOf,
+} from "../integrations/integrations";
 import { hostPlatformFor } from "../platform/host-platform";
 import {
   publishLinkFailure,
@@ -158,6 +164,39 @@ test("stores that can't be read are unknown, and the headline never says All goo
   } finally {
     logged.mockRestore();
   }
+});
+
+test("OpenRouter's balance that can't be read is not checked, never ready nor used up", async () => {
+  const { integration: terms } = providerOf("openrouter");
+  const facts = aiFactsOf(
+    {
+      credits: null,
+      host: "openrouter.ai",
+      installed: true,
+      keys: [
+        {
+          name: "OPENROUTER_API_KEY",
+          opens: "https://openrouter.ai",
+          set: true,
+        },
+      ],
+      online: true,
+      signedIn: true,
+    },
+    terms
+  );
+  const o = await read({
+    integrations: async () =>
+      (await well.integrations())?.map((i) => ({
+        ...i,
+        requirements: [...facts.requirements],
+        state: integrationHealthOf(facts).state,
+      })),
+  });
+  expect(o.life.find((n) => n.id === "ai")).toMatchObject({
+    health: "unknown",
+    line: "Not checked",
+  });
 });
 
 test("two broken nodes: counted, both red, the first one named", async () => {

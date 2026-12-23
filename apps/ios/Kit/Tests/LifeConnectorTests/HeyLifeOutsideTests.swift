@@ -67,6 +67,36 @@ private func ask(id: UUID = UUID(), _ phase: HeyLifeState.Phase, level: Double? 
     #expect(outside.expire(now: now.addingTimeInterval(3600)) == [])
 }
 
+@Test func cancellingANewerAskNeverStartsAnActivityForTheOldAnswer() {
+    var outside = HeyLifeOutside()
+    let newer = ask(.listening)
+    let answered = ask(.answered(entry: 4, firstLine: "Done."))
+    _ = outside.follow(newer, now: t0)
+    _ = outside.started(now: t0)
+    #expect(outside.follow(answered, now: t0) == [.endAll(except: answered.id)])
+    #expect(outside.mode == .idle)
+    // The notification standing in for the cancelled one goes too.
+    let next = ask(.listening)
+    _ = outside.follow(next, now: t0)
+    _ = outside.refused()
+    #expect(outside.follow(answered, now: t0) == [.clearNotification, .endAll(except: answered.id)])
+    // Speaking on after the old answer starts one again.
+    var spokeOn = answered
+    spokeOn.phase = .listening
+    #expect(outside.follow(spokeOn, now: t0) == [.endAll(except: nil), .start(spokeOn)])
+}
+
+@Test func cancellingANewerAskShowsTheOldOneAgainWhileItsWorkGoesOn() {
+    let answered = ask(.answered(entry: 4, firstLine: "On it."))
+    for isWorkRunning in [true, nil] {
+        var outside = HeyLifeOutside()
+        _ = outside.follow(ask(.listening), now: t0)
+        _ = outside.started(now: t0)
+        let commands = outside.follow(answered, sight: .init(isWorkRunning: isWorkRunning), now: t0)
+        #expect(commands == [.endAll(except: answered.id), .start(answered)])
+    }
+}
+
 @Test func refusedTheNotificationCarriesTheAskOnePhaseAtATime() {
     var outside = HeyLifeOutside()
     let id = UUID()
