@@ -41,10 +41,9 @@ import Testing
 
     @Test func onlyASleepSinceTheLastLookStartsTheCaptureAgain() {
         var watch = SleepWatch()
-        #expect(!watch.sleptSinceLast(asleep: .seconds(40)))
-        #expect(!watch.sleptSinceLast(asleep: .seconds(40)))
-        #expect(watch.sleptSinceLast(asleep: .seconds(3640)))
-        #expect(!watch.sleptSinceLast(asleep: .seconds(3640)))
+        // Each look changes the watch, which `#expect` can't do to a value it holds.
+        let slept: [Bool] = [40, 40, 3640, 3640].map { watch.sleptSinceLast(asleep: .seconds($0)) }
+        #expect(slept == [false, false, true, false])
     }
 
     @Test func bothSidesAreOneTrackPlacedByWhenTheyWereHeard() {
