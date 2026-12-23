@@ -101,7 +101,7 @@ struct ChatsPage: View {
     /// Its sign-in here, or its own step where only the computer can go on.
     private func open(_ app: Integration) {
         guard let network = app.network else { return }
-        if app.canReconnectFromPhone == true, !app.needsFullDiskAccess {
+        if app.canAddFromPhone == true || (app.canReconnectFromPhone == true && !app.needsFullDiskAccess) {
             door.open(.settings(.reconnectNetwork(network)))
         } else {
             door.open(.setupStep(.init(id: app.id, isRepair: false)))

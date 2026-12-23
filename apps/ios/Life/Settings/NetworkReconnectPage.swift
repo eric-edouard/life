@@ -94,7 +94,13 @@ internal struct NetworkReconnectPage: View {
     private var startingRow: some View {
         HStack(spacing: Metrics.Spacing.s) {
             Spinner()
-            Text("Starting \(label) sign-in…").font(.body15).foregroundStyle(Palette.muted)
+            // The first app added downloads its server.
+            Text(
+                life.integrations.value?.integration("network:\(source)")?.canAddFromPhone == true
+                    ? "Getting \(label) ready on your computer. The first app takes a few minutes."
+                    : "Starting \(label) sign-in…"
+            )
+            .font(.body15).foregroundStyle(Palette.muted)
         }
     }
 
