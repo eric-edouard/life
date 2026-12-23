@@ -48,3 +48,12 @@ test("nothing but a row named More opens a More page", () => {
   );
   expect(stray).toEqual([]);
 });
+
+test("no tap that opens a step on the computer drops why it didn't", () => {
+  const silent = [...new Glob("**/*.swift").scanSync(APP)].filter((file) =>
+    /_ = await \w+\.openMacSetupStep\(/.test(
+      swiftCodeOf(readFileSync(join(APP, file), "utf8"))
+    )
+  );
+  expect(silent).toEqual([]);
+});
