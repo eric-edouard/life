@@ -38,7 +38,7 @@ fun PhoneNotes(app: App) {
             // What the thread holds first: Life says nothing over an ask still under way.
             snapshotFlow { app.thread.page != null }.first { it }
             app.thread.opened(
-                isAtRest = app.pages.isThreadInFront && app.entryToShow == null && app.thread.isAtRest && app.draft("").text.isEmpty(),
+                isAtRest = app.pages.isThreadInFront && !app.setup.record.isOpen && app.entryToShow == null && app.thread.isAtRest && app.draft("").text.isEmpty(),
             )
         }
     }

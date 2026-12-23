@@ -55,6 +55,7 @@ abstract class Pictures {
                 set(look)
                 val pairing = Store.of(context).pairing
                 if (paired == null) pairing.forget(Half.Life) else pairing.save(paired.credentials)
+                pairing.pairing = paired?.voicePairing
                 // Waits for this screen: a tap never lands on the last picture's.
                 instrumentation.startActivitySync(
                     Intent(context, MainActivity::class.java).setData(link?.toUri())
@@ -68,6 +69,10 @@ abstract class Pictures {
         }
         missed.firstOrNull()?.let { throw it }
     }
+
+    /** At `place` in Settings, as a link to it opens it; empty is Settings' home. */
+    fun at(name: String, screen: String, shows: String, place: String, vararg looks: Look = arrayOf(Look.Light), life: () -> MadeUpLife? = { MadeUpLife() }, walk: Walk.() -> Unit) =
+        picture(name, screen, shows, *looks, life = life, link = "life://open?screen=settings" + if (place.isEmpty()) "" else "/$place", walk = walk)
 
     private fun keep(name: String, screen: String, shows: String, look: Look) {
         val shot = instrumentation.uiAutomation.takeScreenshot()
@@ -121,6 +126,15 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
 
     /** An icon, by its spoken name. */
     fun tapIcon(name: String) = click(By.desc(name), name)
+
+    /** Down the page, already on screen, until these words show. */
+    fun scrollTo(words: String) {
+        repeat(8) {
+            if (device.wait(Until.hasObject(By.textContains(words)), 1_000)) return
+            device.swipe(device.displayWidth * 3 / 4, device.displayHeight * 6 / 10, device.displayWidth * 3 / 4, device.displayHeight * 3 / 10, 40)
+        }
+        see(words)
+    }
 
     /** Twice, as fast as a finger can, on the place it was the first time. */
     fun tapTwice(words: String) = find(By.text(words), words).visibleCenter.let { device.click(it.x, it.y); device.click(it.x, it.y) }

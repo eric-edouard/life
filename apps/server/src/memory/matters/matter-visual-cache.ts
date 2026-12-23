@@ -153,6 +153,18 @@ export function isMatterRefVisibleSync(
   return true;
 }
 
+/** `isMatterRefVisibleSync` for many refs, what he deleted and hid read once: with a voice deletion, each read costs tens of milliseconds. */
+export function matterRefFilterOf(
+  d: Deletions = deletionsNow(),
+  hidden: readonly string[] = hiddenSourcesNow()
+) {
+  const isHidden = hiddenFilterOf(hidden);
+  const hasScope = hasVoiceDeletionScope(d);
+  const scope = hasScope ? voiceDeletionScopeOf(d) : undefined;
+  return (s: Parameters<typeof isMatterRefVisibleSync>[0]) =>
+    isMatterRefVisibleSync(s, d, hidden, isHidden, hasScope, scope);
+}
+
 /**
  * Synchronous privacy filter for Matter sources: enforces `isGone`, `isCut`, hidden-source filtering (including
  * channel-less voice turns when `voice` is hidden), and fails closed on voice-turn refs whenever `d` holds a
@@ -166,12 +178,7 @@ export function visibleRawSourcesSyncOf(
   if (!stored) {
     return [];
   }
-  const isHidden = hiddenFilterOf(hidden);
-  const hasScope = hasVoiceDeletionScope(d);
-  const scope = hasScope ? voiceDeletionScopeOf(d) : undefined;
-  return sourcesOfMatter(stored).filter((s) =>
-    isMatterRefVisibleSync(s, d, hidden, isHidden, hasScope, scope)
-  );
+  return sourcesOfMatter(stored).filter(matterRefFilterOf(d, hidden));
 }
 
 /**
@@ -372,13 +379,8 @@ function visibleStepsOf(
   d: Deletions,
   hidden: readonly string[] = hiddenSourcesNow()
 ) {
-  const isHidden = hiddenFilterOf(hidden);
-  const hasScope = hasVoiceDeletionScope(d);
-  const scope = hasScope ? voiceDeletionScopeOf(d) : undefined;
   return view.steps
-    .filter((s) =>
-      isMatterRefVisibleSync(s, d, hidden, isHidden, hasScope, scope)
-    )
+    .filter(matterRefFilterOf(d, hidden))
     .slice(-15)
     .map((s) => ({
       day: s.day,

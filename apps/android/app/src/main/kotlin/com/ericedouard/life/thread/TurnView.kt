@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.CircularProgressIndicator
@@ -120,7 +121,7 @@ private fun Question(entry: ThreadEntry, app: App, isLatest: Boolean) {
                     .pointerInput(Unit) { detectTapGestures(onLongPress = { openMenu() }) }
                     .semantics { onLongClick("Copy, or edit and ask again") { openMenu(); true } }
                     .padding(horizontal = design[DesignBasic.OwnerHorizontalPadding].dp, vertical = design[DesignBasic.OwnerVerticalPadding].dp),
-                style = body(brand.ink).sized(design[DesignBasic.OwnerSize], design[DesignBasic.OwnerLineSpacing]),
+                style = questionStyle(),
             )
             DropdownMenu(isMenuOpen, { isMenuOpen = false }) {
                 fun item(run: () -> Unit) = { isMenuOpen = false; run() }
@@ -187,7 +188,30 @@ private fun Answer(entry: ThreadEntry, app: App, isLatest: Boolean, drawn: () ->
 }
 
 @Composable
-private fun answerStyle() = LocalDesign.current.let { body(Brand.current.ink).sized(it[DesignBasic.AnswerSize], it[DesignBasic.AnswerLineSpacing]) }
+private fun questionStyle() = LocalDesign.current.let {
+    body(Brand.current.ink).sized(it[DesignBasic.OwnerSize], it[DesignBasic.OwnerLineSpacing], it[DesignBasic.OwnerWeight])
+}
+
+@Composable
+private fun answerStyle() = LocalDesign.current.let {
+    body(Brand.current.ink).sized(it[DesignBasic.AnswerSize], it[DesignBasic.AnswerLineSpacing], it[DesignBasic.AnswerWeight])
+}
+
+/** A question and its answer as the thread draws them, with nothing to tap: Settings' example of his text and spacing. */
+@Composable
+internal fun ExampleTurn(question: String, answer: String) {
+    val design = LocalDesign.current
+    Column(verticalArrangement = Arrangement.spacedBy(design[DesignBasic.SpeakerGap].dp)) {
+        BasicText(
+            question,
+            Modifier.fillMaxWidth().padding(start = design[DesignBasic.OwnerInset].dp).wrapContentWidth(Alignment.End)
+                .clip(RoundedCornerShape(Brand.block)).background(Brand.current.tint)
+                .padding(horizontal = design[DesignBasic.OwnerHorizontalPadding].dp, vertical = design[DesignBasic.OwnerVerticalPadding].dp),
+            style = questionStyle(),
+        )
+        BasicText(answer, style = answerStyle())
+    }
+}
 
 /** An answer that ended, with Copy and Reply under it. Life knows an answer by its number: one with none yet can't be named. */
 @Composable

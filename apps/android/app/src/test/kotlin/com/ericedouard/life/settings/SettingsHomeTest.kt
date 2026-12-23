@@ -51,9 +51,10 @@ class SettingsHomeTest {
     @Test fun aSwitchThatWaitsForTheComputerSaysItsStep() {
         val on = Setting(key = "voice.listensToCalls", given = "x", section = "host", value = JsonPrimitive(true), isChanged = true)
         val view = nothing.copy(settings = listOf(on), macSteps = listOf(step("computer_screen", MacStep.Status.Waiting)))
-        assertEquals("computer_screen", view.missingStep(on)?.id)
-        assertNull(view.missingStep(on.copy(value = JsonPrimitive(false))))
-        assertNull(view.copy(macSteps = listOf(step("computer_screen", MacStep.Status.Done))).missingStep(on))
+        assertEquals("computer_screen", view.missingStep(on, JsonPrimitive(true))?.id)
+        assertNull(view.missingStep(on, JsonPrimitive(false)))
+        assertNull("not known", view.missingStep(on, null))
+        assertNull(view.copy(macSteps = listOf(step("computer_screen", MacStep.Status.Done))).missingStep(on, JsonPrimitive(true)))
     }
 
     @Test fun aPendantsSettingsShowOnlyWithOne() {
@@ -68,12 +69,15 @@ class SettingsHomeTest {
 
     @Test fun severalReadAsOneSayWhatIsSet() {
         val view = wireSettings()
-        assertEquals("one Life can't tell", "Unknown", lineOf(SettingsMap.pendantAlerts.mapNotNull(view::setting)))
+        assertEquals("one Life can't tell", "Unknown", lineOf(asRead(SettingsMap.pendantAlerts.mapNotNull(view::setting))))
         val alerts = SettingsMap.pendantAlerts.mapNotNull(designSettings()::setting)
-        assertEquals("Low battery, full storage, upload", lineOf(alerts))
-        assertEquals("Off", lineOf(alerts.map { it.copy(value = JsonPrimitive(0)) }))
-        assertEquals("Not set", lineOf(listOf("appointmentsCalendar", "pastCalendar").mapNotNull(view::setting)))
+        assertEquals("Low battery, full storage, upload", lineOf(asRead(alerts)))
+        assertEquals("one whose change was lost", "Unknown", lineOf(asRead(alerts) + (alerts[0] to null)))
+        assertEquals("Off", lineOf(alerts.associateWith { JsonPrimitive(0) }))
+        assertEquals("Not set", lineOf(asRead(listOf("appointmentsCalendar", "pastCalendar").mapNotNull(view::setting))))
     }
+
+    private fun asRead(settings: List<Setting>) = settings.associateWith { it.value }
 
     @Test fun thePhonesOwnSettingsFollowLifeAndAMissingOneKeepsThePhones() {
         val read = PhoneSettings().followed(designSettings())
