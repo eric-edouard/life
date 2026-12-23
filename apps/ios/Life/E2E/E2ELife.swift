@@ -707,8 +707,9 @@ import LifeTransport
 
         /// A made-up read's `"@askKey"`: the key of the last ask Life got, an earlier launch's too, so its entry settles it.
         private static func withLastAskKey(_ text: String, in dir: URL) -> String {
-            guard text.contains("@askKey") else { return text }
-            let calls = String(decoding: contents(of: dir.appending(path: "calls.jsonl")) ?? Data(), as: UTF8.self)
+            guard text.contains("@askKey"), let log = contents(of: dir.appending(path: "calls.jsonl")),
+                let calls = String(bytes: log, encoding: .utf8)
+            else { return text }
             let ask = calls.split(separator: "\n").compactMap { object(String($0)) }
                 .last { $0["tool"] as? String == "ask_life" }
             return text.replacing("@askKey", with: ask?["key"] as? String ?? "")
