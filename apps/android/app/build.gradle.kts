@@ -104,6 +104,7 @@ tasks.withType<Test>().configureEach {
         rootDir.resolve("../../fixtures/design/read_settings.json"),
         rootDir.resolve("../server/src/wire/settings/setting-rows.json"),
         rootDir.resolve("../ios/Life/Pendant/OmiFirmware/omi-cv1-3.0.26.bin"),
+        file("src/main/AndroidManifest.xml"),
     ).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 

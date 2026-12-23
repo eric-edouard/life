@@ -119,12 +119,16 @@ class NetworkSignIn(private val api: () -> LifeAPI?, private val scope: Coroutin
         private set
 
     private var network: String? = null
+    /** The page it goes on for: the last one opened. */
+    private var visit: Any? = null
     private var job: Job? = null
 
-    /** Its page opened: it starts, or goes on after a turned screen. */
-    fun open(network: String) {
-        if (this.network == network && phase != Phase.Idle) return
-        stop()
+    /** Its page opened, `visit` this once: it starts, or goes on after a turned screen. */
+    fun open(network: String, visit: Any) {
+        val goesOn = this.network == network && phase != Phase.Idle
+        if (!goesOn) forget()
+        this.visit = visit
+        if (goesOn) return
         this.network = network
         start()
     }
@@ -149,11 +153,16 @@ class NetworkSignIn(private val api: () -> LifeAPI?, private val scope: Coroutin
         begin(Phase.Waiting(step)) { api, network -> api.answerNetworkSignIn(network, step, emptyMap()) }
     }
 
-    /** He left the page: nothing goes on, and nothing he typed stays. */
-    fun stop() {
+    /** He left the page: nothing goes on, and nothing he typed stays. A page that closes after another opened stops nothing. */
+    fun stop(visit: Any) {
+        if (this.visit === visit) forget()
+    }
+
+    private fun forget() {
         job?.cancel()
         job = null
         network = null
+        visit = null
         typed = emptyMap()
         phase = Phase.Idle
     }
@@ -190,7 +199,7 @@ class NetworkSignIn(private val api: () -> LifeAPI?, private val scope: Coroutin
             }
             hasRetried = false
             // Another Life is paired: this sign-in was not its own.
-            if (this.api()?.pairingId != api.pairingId) return stop()
+            if (this.api()?.pairingId != api.pairingId) return forget()
             val step = when (reply) {
                 SignInReply.Done -> {
                     phase = Phase.Done

@@ -22,6 +22,13 @@
     <!-- Android's own prompt that it is him (`OwnerPrompt`): the app hears yes or no, never a fingerprint or a face. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
+    <!-- The messengers a sign-in code is typed in (`appOf`): whether each is on this phone, to open it. It is told to nobody. -->
+    <queries>
+        <package android:name="com.whatsapp" />
+        <package android:name="org.telegram.messenger" />
+        <package android:name="jp.naver.line.android" />
+    </queries>
+
     <!-- The device token and the outbox stay on the phone: no cloud backup, no device transfer. -->
     <application
         android:allowBackup="false"
