@@ -1,28 +1,45 @@
 #!/bin/bash
-# Runs the proof in a throwaway VM (tart), never on this Mac: `host.sh up`, `host.sh prove` (both ways, every case, a
-# verdict each), `host.sh down`. One case: `host.sh ax plain`. Only when the Mac's owner gave the slot. Needs `tart` (not
-# installed today: `brew install cirruslabs/cli/tart`) and 55 GB free: the image downloads 34 GB and unpacks to 41.
-set -eu
+# The whole proof in one command, only when the Mac's owner gave the slot: `host.sh all`. It fetches tart and the image
+# into a folder of its own, runs every case, writes `results.txt` here, then shuts the VM down and deletes that folder,
+# also when it fails or is stopped. `host.sh all keep` keeps the image for another go; `host.sh down` deletes it then.
+# Disk: the image is 40.5 GB written straight into place, plus what the VM writes. It wants 48 GiB free and gives up,
+# deleting everything, when less than 6 are left.
+set -euo pipefail
 cd "$(dirname "$0")"
+export TART_HOME="$HOME/.life-unlock-proof" TART_NO_AUTO_PRUNE=1
+tart() { "$TART_HOME/tart.app/Contents/MacOS/tart" "$@"; }
 VM=unlock-proof
-IMAGE=ghcr.io/cirruslabs/macos-golden-gate-base:latest # macOS 27.3, 15 Dec 2026
+# macOS 27.3, 15 Dec 2026: `macos-golden-gate-base:latest` on 23 Dec.
+IMAGE=ghcr.io/cirruslabs/macos-golden-gate-base@sha256:c0d35e8553bbf76548ee27eaf7399b87520ce9774c21d1872cfac3c41dee79f6
+TART=https://github.com/openai/tart/releases/download/2.43.0/tart.tar.gz
+TART_SHA=5816bc7d7c292bea1255a0f6a394d3765b07fe776ed899cf8e8de4459a2c1411
 AT=/Users/admin/proof
 # A way ships only with PASS on every one of these. SKIP is not PASS.
-MUST="plain field-hidden question-mark help-open other-focus wrong half-typed ended-midway log display-asleep azerty caps-lock by-hand-halfway not-locked accents long"
-MORE="killed-midway wrong-twice"
+MUST="plain field-hidden question-mark help-open other-focus wrong half-typed ended-midway by-hand-filled stuck stdin-closed log display-asleep azerty caps-lock by-hand-halfway not-locked accents long"
+free() { df -g "$HOME" | awk 'NR==2 {print $4}'; }
 inside() { tart exec "$VM" "$@"; }
-one() { inside bash "$AT/guest.sh" "$@" || echo "FAIL $* | the script stopped"; }
-case ${1:-} in
-up)
-  if ! tart list --quiet | grep -qx "$VM"; then
-    FREE=$(df -g "$HOME" | awk 'NR==2 {print $4}')
-    [ "$FREE" -ge 55 ] || { echo "$FREE GB free, 55 needed"; exit 1; }
-    tart clone "$IMAGE" "$VM"
+# Four minutes at most: a case that hangs is a FAIL, not a stuck run.
+one() { inside perl -e 'alarm shift; exec @ARGV' 240 bash "$AT/guest.sh" "$@" || echo "FAIL $* | the script stopped"; }
+down() {
+  [ -d "$TART_HOME" ] || return 0
+  tart stop "$VM" 2>/dev/null || true
+  rm -rf "$TART_HOME"; echo "deleted, $(free) GiB free"
+}
+up() {
+  # A kept image needs room only for what a fresh VM writes.
+  NEED=48; [ ! -d "$TART_HOME" ] || NEED=12
+  [ "$(free)" -ge "$NEED" ] || { echo "$(free) GiB free, $NEED needed"; return 1; }
+  if [ ! -d "$TART_HOME/tart.app" ]; then
+    mkdir -p "$TART_HOME"
+    curl -fsSL "$TART" -o "$TART_HOME/tart.tar.gz"
+    echo "$TART_SHA  $TART_HOME/tart.tar.gz" | shasum -a 256 -c -
+    tar -xzf "$TART_HOME/tart.tar.gz" -C "$TART_HOME"
   fi
+  tart clone "$IMAGE" "$VM"
   tart run --no-graphics "$VM" >/dev/null 2>&1 &
-  for _ in {1..60}; do inside true 2>/dev/null && break; sleep 2; done
+  for _ in {1..120}; do inside true 2>/dev/null && break; sleep 2; done
   inside sw_vers; inside csrutil status
-  case $(inside sw_vers -productVersion) in 27.*) ;; *) echo "not macOS 27"; exit 1 ;; esac
+  case $(inside sw_vers -productVersion) in 27.*) ;; *) echo "not macOS 27"; return 1 ;; esac
   inside mkdir -p "$AT"
   for f in probe.swift guest.sh remove-old-install.sh removal-cases.sh; do tart exec -i "$VM" tee "$AT/$f" < "$f" >/dev/null; done
   inside swiftc -O "$AT/probe.swift" -o "$AT/probe"
@@ -32,23 +49,61 @@ up)
       "INSERT OR REPLACE INTO access (service,client,client_type,auth_value,auth_reason,auth_version,indirect_object_identifier) VALUES ('kTCCServiceAccessibility','$client',1,2,4,1,'UNUSED');"
   done
   inside sudo -n launchctl kickstart -k system/com.apple.tccd || true
-  inside "$AT/probe" state | grep "trusted=true" || { echo "the probe has no Accessibility"; exit 1; }
-  one ax prepare | tee /dev/stderr | grep -q "^PASS" || { echo "a locked VM doesn't ask for its password"; exit 1; }
-  ;;
-prove)
+  inside "$AT/probe" state | grep "trusted=true" || { echo "the probe has no Accessibility"; return 1; }
+  LINE=$(one ax prepare | tail -1); echo "$LINE"
+  case $LINE in PASS*) ;; *) echo "the locked VM isn't ready"; return 1 ;; esac
+}
+prove() {
+  REMOVAL=$(inside sudo -n bash "$AT/removal-cases.sh" || echo "FAIL removal | the script stopped"); echo "$REMOVAL"
+  SHIPS=none
   for way in ax keys; do
     MISSING=""
-    for name in $MUST $MORE; do
+    for name in $MUST; do
       LINE=$(one "$way" "$name" | tail -1); echo "$LINE"
-      case " $MUST " in *" $name "*) case $LINE in PASS*) ;; *) MISSING="$MISSING $name" ;; esac ;; esac
+      case $LINE in PASS*) ;; *) MISSING="$MISSING $name" ;; esac
     done
-    [ -z "$MISSING" ] && echo "== $way may ship" || echo "== $way may not ship:$MISSING"
+    if [ -z "$MISSING" ]; then SHIPS=$way; break; fi
+    echo "== $way may not ship:$MISSING"
   done
-  one ax verify; inside sudo -n bash "$AT/removal-cases.sh"
-  one ax waiting; one ax other-user # last: it leaves the VM at the login window
-  ;;
-down) tart stop "$VM" || true; tart delete "$VM" ;;
-removal) inside sudo -n bash "$AT/removal-cases.sh" ;;
+  WAY=$SHIPS; [ "$WAY" != none ] || WAY=ax
+  one "$WAY" waiting; one "$WAY" other-user # last: it leaves the VM at the login window
+  case $REMOVAL in *FAIL*) echo "== THE BUILD STOPS: the old install isn't removed cleanly"; return ;; esac
+  [ "$SHIPS" = none ] && echo "== THE BUILD STOPS: neither way passed everything" || echo "== $SHIPS SHIPS"
+}
+# Ends this script, and whatever it is waiting on, before the disk fills.
+watchDisk() {
+  local me child; me=$(sh -c 'echo $PPID')
+  while sleep 10; do
+    [ "$(free)" -ge 6 ] && continue
+    echo "only $(free) GiB free: stopping"; kill -TERM "$1"
+    for child in $(pgrep -P "$1"); do [ "$child" = "$me" ] || kill -TERM "$child" 2>/dev/null || true; done
+    return
+  done
+}
+leave() {
+  kill "$WATCH" 2>/dev/null || true
+  if [ "$KEEP" = keep ] && [ -d "$TART_HOME" ]; then
+    tart stop "$VM" 2>/dev/null || true; tart delete "$VM" 2>/dev/null || true
+    echo "image kept in $TART_HOME: host.sh down deletes it"
+  else
+    down
+  fi
+  date
+}
+steps() {
+  KEEP=$1 WATCH=
+  trap 'exit 1' INT TERM
+  trap leave EXIT
+  date; echo "$(free) GiB free"
+  watchDisk $$ & WATCH=$!
+  # A mistake in the probe shows here, before 34 GB of download.
+  swiftc -typecheck probe.swift
+  up; echo "$(free) GiB free with the VM up"; prove; echo "$(free) GiB free at the end"
+}
+case ${1:-} in
+all) "$BASH" "$PWD/host.sh" steps "${2:-delete}" 2>&1 | tee results.txt ;;
+steps) steps "$2" ;;
+up | prove | down) "$1" ;;
 ax | keys) one "$@" ;;
-*) echo "up | prove | <ax|keys> <case> | removal | down"; echo "must pass: $MUST" ;;
+*) echo "all [keep] | down | up | prove | <ax|keys> <case>"; echo "must pass: $MUST" ;;
 esac

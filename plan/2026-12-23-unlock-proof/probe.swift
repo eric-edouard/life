@@ -1,7 +1,7 @@
 // Throwaway proof for plan/2026-12-23-unlock-options.md, VM only. It never runs on a real Mac: it refuses outside a VM.
-// `probe unlock ax|keys [seconds before filling] [seconds between fill and submit]` is the planned order: check, wait
-// (Face ID), check, clear, fill, check, submit once. The password comes on stdin. `ax` writes it into the field; `keys`
-// sends it as key events to loginwindow's process alone. One of the two ships. `type` only plays the person there.
+// `probe unlock ax|keys [seconds between fill and submit]` is the planned order: check, show the field, wait for the
+// password on stdin (Face ID), check, clear, fill, check, submit once. `ax` writes it into the field; `keys` sends it
+// as key events to loginwindow's process alone. One of the two ships. `type` only plays the person there.
 import AppKit
 import ApplicationServices
 import Carbon
@@ -9,6 +9,7 @@ import IOKit
 import IOKit.hidsystem
 import IOKit.pwr_mgt
 import OpenDirectory
+import Security
 
 func say(_ pairs: [(String, Any)]) {
     print(pairs.map { "\($0.0)=\($0.1)" }.joined(separator: " "))
@@ -117,13 +118,14 @@ func refuse(_ why: String, _ more: [(String, Any)] = []) -> Never {
     exit(3)
 }
 
+func hasDisabledField() -> Bool { lockWindowElements().contains { isPasswordField($0) && isDisabled($0) } }
+
 /// Why nothing can be filled now, in the words the phone shows a screen for.
 func refuseWithoutField() -> Never {
     switch screen() {
     case .otherUser: refuse("other-user")
     case .open: refuse("not-locked")
-    case .locked:
-        refuse(lockWindowElements().contains { isPasswordField($0) && isDisabled($0) } ? "field-disabled" : "no-field")
+    case .locked: refuse(hasDisabledField() ? "field-disabled" : "no-field")
     }
 }
 
@@ -155,65 +157,98 @@ func write(_ text: String, to field: AXUIElement) -> AXError {
     AXUIElementSetAttributeValue(field, kAXValueAttribute as CFString, text as CFString)
 }
 
-func unlock(byKeys: Bool, hold: UInt32, holdFilled: UInt32) {
+/// The password, or nil when stdin closes, a signal ends the wait, or a minute passes.
+func waitForPassword() -> String? {
+    var input = pollfd(fd: 0, events: Int16(POLLIN), revents: 0)
+    for _ in 0..<60 where isEnded == 0 {
+        declareActivity()
+        if poll(&input, 1, 1000) > 0 {
+            guard let line = readLine(strippingNewline: true), !line.isEmpty else { return nil }
+            return line
+        }
+    }
+    return nil
+}
+
+func unlock(byKeys: Bool, holdFilled: UInt32) {
     for ending in [SIGTERM, SIGINT, SIGHUP] { signal(ending) { _ in isEnded = 1 } }
     signal(SIGPIPE, SIG_IGN)
-    guard var password = readLine(strippingNewline: true), !password.isEmpty else { refuse("no-password") }
+    // Whatever stalls, SIGALRM's own default ends the helper: here before anything is filled, below soon after.
+    alarm(120)
     guard AXIsProcessTrusted() else { refuse("no-accessibility") }
     guard screen() == .locked, let how = reveal() else { refuseWithoutField() }
-    // Face ID happens here.
-    for _ in 0..<hold where isEnded == 0 {
-        sleep(1)
-        declareActivity()
-    }
-    guard isEnded == 0 else { refuse("ended") }
+    guard var password = waitForPassword(), isEnded == 0 else { refuse("ended") }
+    alarm(33)
+    let limit = DispatchTime.now() + 30
     guard screen() == .locked, let field = settledField() else { refuseWithoutField() }
     var pid: pid_t = 0
     AXUIElementGetPid(field, &pid)
     let before = failedTries()
 
+    /// With keys this only says they were sent: macOS gives no receipt.
     func clear() -> Bool {
         let isWritten = write("", to: field) == .success
         // Command and Delete: the only other way to empty it, when macOS takes keys but no written value.
         return byKeys ? post(51, flags: .maskCommand, to: pid) || isWritten : isWritten
     }
-    func stop(_ why: String) -> Never { refuse(screen() == .open ? "not-locked" : why, [("cleared", clear())]) }
+    // Held for each step that touches the field, and for good by whoever leaves: nothing lands after the last clear.
+    let touching = NSLock()
+    func step<Result>(_ body: () -> Result) -> Result {
+        touching.lock()
+        defer { touching.unlock() }
+        return body()
+    }
+    /// Nobody leaves while it is locked without clearing. A clear macOS refused has its own word.
+    func stop(_ why: String) -> Never {
+        _ = touching.lock(before: Date() + 2)
+        let isCleared = clear()
+        refuse(screen() == .open ? "not-locked" : isCleared ? why : "not-cleared", [("cleared", isCleared)])
+    }
     func isStillThere() -> Bool { isLocked() && lockField().map { CFEqual($0, field) } == true }
 
-    guard clear() else { refuse("fill-refused") }
+    DispatchQueue.global().asyncAfter(deadline: limit) { stop("time-limit") }
+    guard step(clear) else { refuse("fill-refused") }
     if byKeys {
         for character in password {
             guard isEnded == 0 else { stop("ended") }
             guard isStillThere() else { stop("field-changed") }
-            guard post(0, Array(String(character).utf16), to: pid) else { stop("fill-refused") }
+            guard step({ post(0, Array(String(character).utf16), to: pid) }) else { stop("fill-refused") }
         }
     } else {
-        guard write(password, to: field) == .success else { stop("fill-refused") }
+        guard step({ write(password, to: field) == .success }) else { stop("fill-refused") }
     }
     password = ""
     if holdFilled > 0 {
         print("filled")
         fflush(stdout)
+        // Blind to everything but a signal, as a stalled call would be: case `stuck` leaves it to the time limit.
         for _ in 0..<(holdFilled * 10) where isEnded == 0 { usleep(100_000) }
     }
     guard isEnded == 0 else { stop("ended") }
     guard isStillThere() else { stop("field-changed") }
 
     let began = Date()
-    let sent: Any = byKeys ? post(36, to: pid) : AXUIElementPerformAction(field, kAXConfirmAction as CFString).rawValue
-    // Submitted: nothing ends it now but the answer. A count that rose says the password was wrong.
+    let sent: Any = step {
+        byKeys ? post(36, to: pid) : AXUIElementPerformAction(field, kAXConfirmAction as CFString).rawValue as Any
+    }
+    // Submitted: a signal ends nothing now, only the answer or the limit does. A count that rose says macOS counted a
+    // failed try.
     var isWrong = false
-    while isLocked(), !isWrong, Date().timeIntervalSince(began) < 10 {
+    while screen() != .open, !isWrong, Date().timeIntervalSince(began) < 10 {
         declareActivity()
         usleep(200_000)
         if let before, let now = failedTries() { isWrong = now > before }
     }
     let seconds = String(format: "%.1f", Date().timeIntervalSince(began))
-    let isOpen = !isLocked()
+    _ = touching.lock(before: Date() + 2)
+    // Only his own open session is a success: another user, or a list that can't be read, is not.
+    let isOpen = screen() == .open
+    let isCleared = isOpen || clear()
     say([
-        ("outcome", isOpen ? "unlocked" : isWrong ? "wrong" : "unknown"), ("revealedBy", how), ("submit", sent),
-        ("seconds", seconds), ("cleared", isOpen ? "not-needed" : String(clear())),
+        ("outcome", isOpen ? "unlocked" : !isCleared ? "not-cleared" : isWrong ? "wrong" : "unknown"),
+        ("revealedBy", how), ("submit", sent), ("seconds", seconds), ("cleared", isCleared),
     ])
+    exit(0)
 }
 
 func lockWindowElements() -> [AXUIElement] {
@@ -254,17 +289,21 @@ func useLayout(_ id: String) -> OSStatus {
     return TISSelectInputSource(source)
 }
 
-/// Whether macOS says the password on stdin is this user's, without the lock screen.
-func verify() {
-    let password = readLine(strippingNewline: true) ?? ""
-    do {
-        let node = try ODNode(session: ODSession.default(), type: ODNodeType(kODNodeTypeLocalNodes))
-        let me = try node.record(withRecordType: kODRecordTypeUsers, name: NSUserName(), attributes: nil)
-        try me.verifyPassword(password)
-        say([("password", "right")])
-    } catch {
-        say([("password", "refused"), ("code", (error as NSError).code)])
-    }
+func layoutInUse() -> String {
+    guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
+        let id = TISGetInputSourceProperty(source, kTISPropertyInputSourceID)
+    else { return "unknown" }
+    return Unmanaged<CFString>.fromOpaque(id).takeUnretainedValue() as String
+}
+
+/// Whether the login keychain is open, without reading anything from it: a read could wait on a prompt.
+func keychain() -> String {
+    var keychain: SecKeychain?
+    var status = SecKeychainStatus(0)
+    guard SecKeychainOpen(NSHomeDirectory() + "/Library/Keychains/login.keychain-db", &keychain) == errSecSuccess,
+        SecKeychainGetStatus(keychain, &status) == errSecSuccess
+    else { return "unknown" }
+    return status & SecKeychainStatus(kSecUnlockStateStatus) != 0 ? "open" : "LOCKED"
 }
 
 guard isVM else {
@@ -275,9 +314,7 @@ let words = Array(CommandLine.arguments.dropFirst())
 switch words.first {
 case "unlock":
     guard words.count > 1, ["ax", "keys"].contains(words[1]) else { exit(1) }
-    unlock(
-        byKeys: words[1] == "keys", hold: words.count > 2 ? UInt32(words[2]) ?? 0 : 0,
-        holdFilled: words.count > 3 ? UInt32(words[3]) ?? 0 : 0)
+    unlock(byKeys: words[1] == "keys", holdFilled: words.count > 2 ? UInt32(words[2]) ?? 0 : 0)
 case "state":
     let field = focused()
     say([
@@ -287,7 +324,9 @@ case "state":
         ("subrole", field.flatMap { value(kAXSubroleAttribute, of: $0) as? String } ?? "none"),
         ("length", field.flatMap { (value(kAXValueAttribute, of: $0) as? String)?.count } ?? -1),
         ("help", helpButton() != nil),
-        ("disabled", lockWindowElements().contains { isPasswordField($0) && isDisabled($0) }),
+        ("disabled", hasDisabledField()), ("elements", lockWindowElements().count),
+        ("caps", CGEventSource.flagsState(.hidSystemState).contains(.maskAlphaShift)),
+        ("asleep", CGDisplayIsAsleep(CGMainDisplayID()) != 0), ("layout", layoutInUse()),
     ])
 case "lock", "login-window":
     typealias Lock = @convention(c) () -> Int32
@@ -301,9 +340,8 @@ case "type": for character in words.dropFirst().joined(separator: " ") { key(7, 
 case "key": key(CGKeyCode(words.count > 1 ? UInt16(words[1]) ?? 56 : 56))
 case "caps": print(setCapsLock(words.last == "on"))
 case "layout": print(useLayout(words.last ?? ""))
-case "verify": verify()
+case "keychain": print(keychain())
 default:
-    print(
-        "probe unlock ax|keys [hold] [hold filled]|state|lock|login-window|help|type <text>|key <code>|caps on|off|layout <id>|verify"
-    )
+    print("probe unlock ax|keys [hold filled]|state|keychain|lock|login-window|help")
+    print("probe type <text>|key <code>|caps on|off|layout <id>")
 }
