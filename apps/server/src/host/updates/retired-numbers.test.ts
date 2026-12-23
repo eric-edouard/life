@@ -420,7 +420,7 @@ const FOLDERS = {
 
 for (const { kept, version, written } of PUBLIC_VERSIONS) {
   for (const [host, { agents, repos }] of Object.entries(FOLDERS)) {
-    test(`settings-from-a-public-version: ${version} on ${host} keeps every choice but the eight numbers and Everything, once`, async () => {
+    test(`settings-from-a-public-version: ${version} on ${host} keeps every choice but the eight numbers and Everything, dictation's under its new name, once`, async () => {
       const on = (whole: typeof written, preferences: object) => ({
         ...whole,
         agentService: { ...whole.agentService, agentsRepo: agents },
@@ -437,8 +437,8 @@ for (const { kept, version, written } of PUBLIC_VERSIONS) {
         expect((await life.admit()).settingsMigrated).toBe(true);
         expect(() => readSettings(life.settings)).not.toThrow();
         const after = text();
-        expect(JSON.parse(after)).toEqual(
-          on(kept, {
+        expect(JSON.parse(after)).toEqual({
+          ...on(kept, {
             calendarReminderMinutes: 10,
             callsPastSpendingStop: 2,
             cardDeadlineMarginHours: 4,
@@ -446,8 +446,10 @@ for (const { kept, version, written } of PUBLIC_VERSIONS) {
             minInterruptImpact: level === "high" ? "high" : "medium",
             pastMonthWakeDelayMinutes: 30,
             workSpendingStopPercent: 20,
-          })
-        );
+          }),
+          // The rename of 23 Dec 2026: the same choice, under its new name.
+          phone: { ...kept.phone, dictation: "phone" },
+        });
         const [line] = life.instructions();
         expect(line?.text).toContain("at most 5 to-dos a day");
         expect(life.backups()).toEqual([before]);

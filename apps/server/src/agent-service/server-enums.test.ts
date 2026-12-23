@@ -60,7 +60,6 @@ import {
 import { Project } from "../records/project";
 import { expectWire } from "../test-data/connector/wire-fixture";
 import type { ProjectedAgentStatus } from "../wire/agent-status";
-import type { TimelineBody } from "../wire/answer-blocks";
 import { BLOCKS } from "../wire/answer-blocks";
 import { ANSWER_ICONS } from "../wire/answer-icon";
 import type { ChatMessage } from "../wire/chat-message";
@@ -97,7 +96,6 @@ type AgentChangeState = Awaited<
 type SendState = NonNullable<
   Awaited<ReturnType<typeof readOwnerRequestResult>>["send"]
 >["state"];
-type TimelineItem = TimelineBody["items"][number];
 
 const ENUMS: Record<string, readonly string[]> = {
   "AIAccountChanged.Result": valuesOf<AIAccountChanged["result"]>({
@@ -193,16 +191,6 @@ const ENUMS: Record<string, readonly string[]> = {
   "LatestPage.Item.Said.By": valuesOf<LatestExchange["lines"][number]["by"]>({
     him: true,
     them: true,
-  }),
-  "LifeBlock.Timeline.State": valuesOf<NonNullable<TimelineItem["state"]>>({
-    cancelled: true,
-    failure: true,
-    success: true,
-    waiting: true,
-  }),
-  "LifeBlock.Timeline.Stretch": valuesOf<NonNullable<TimelineItem["stretch"]>>({
-    expected: true,
-    unclear: true,
   }),
   "MacStep.Status": MAC_STEP_STATUSES,
   MainSessionErrorCode: valuesOf<NonNullable<Failed["code"]>>({

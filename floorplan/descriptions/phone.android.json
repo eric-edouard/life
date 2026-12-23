@@ -408,6 +408,42 @@
       "name": "What refs said",
       "description": "Reads what a life: ref names each time it is opened, and keeps what it said last while the app runs."
     },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/onboarding/Setup.kt": {
+      "name": "Android setup flow",
+      "description": "Holds which setup steps are left and the way through them."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/onboarding/SetupRecord.kt": {
+      "name": "Android setup answers",
+      "description": "Keeps on the phone what the owner answered at setup."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/onboarding/SetupScreen.kt": {
+      "name": "Android setup screens",
+      "description": "Shows one setup step at a time, then the end with the developer reports switch."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/onboarding/AskPermission.kt": {
+      "name": "Android permission button",
+      "description": "Asks for one permission, or opens Android settings once it can no longer be asked."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/onboarding/OptionCard.kt": {
+      "name": "Android choice cards",
+      "description": "Shows a few choices, one of them picked."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/onboarding/SetupRow.kt": {
+      "name": "Android setup leftovers and first question",
+      "description": "Lists in Inbox what setup still has to ask, and asks the first question on an empty thread."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/thread/NotificationsStep.kt": {
+      "name": "Android notifications step",
+      "description": "Asks for notifications at setup."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/PendantStep.kt": {
+      "name": "Android pendant step",
+      "description": "Asks at setup which pendant the owner wears and pairs an Omi."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/OmiPicker.kt": {
+      "name": "Nearby Omi list",
+      "description": "Finds the Omis nearby for the owner to pick one, or says Bluetooth is off."
+    },
     "apps/android/app/src/androidTest/kotlin/com/ericedouard/life/pictures/MadeUpDay.kt": {
       "name": "Made-up day for pictures",
       "description": "Builds an invented morning of thread messages and cards for the Android screen pictures."
@@ -419,6 +455,10 @@
     "apps/android/app/src/androidTest/kotlin/com/ericedouard/life/pictures/Pictures.kt": {
       "name": "Android screen picture harness",
       "description": "Takes screenshots of the real Android app on an emulator, in chosen looks, against a stand-in host."
+    },
+    "apps/android/app/src/androidTest/kotlin/com/ericedouard/life/pictures/SetupPictures.kt": {
+      "name": "Android setup pictures",
+      "description": "Takes pictures of the setup screens shown after a first pairing."
     },
     "apps/android/app/src/androidTest/kotlin/com/ericedouard/life/pictures/ShellPictures.kt": {
       "name": "Android main screen pictures",

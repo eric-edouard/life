@@ -29,7 +29,7 @@ and only `release/try.sh`, on the run's emulator, shows a missing one. Its versi
 One package per feature under `com.ericedouard.life`, so a feature is added as files, not as edits to shared ones:
 
 - `<feature>/`: its `…Route.kt` (its pages, wired to `App`), its screen, its model, its `…Store.kt`. Today `thread`, `cards`,
-  `inbox`, `messaging`, `evidence` (what a `life:` ref names, in Life's words), `pairing`, `pendant` (with what drains
+  `inbox`, `messaging`, `onboarding`, `evidence` (what a `life:` ref names, in Life's words), `pairing`, `pendant` (with what drains
   and uploads its records) and `settings`. `Pairing.kt` stands beside `Store`, in no package of its own.
 - `answers/` decides what is sent in his name, and draws nothing: a card's shapes and rules, its answer, the queue, its words.
   Every screen and notification answers through `Answers` (`Store.answers`), the only caller of `answerRequestForOwner`.
@@ -67,6 +67,17 @@ more case of `App.openRef`.
   (`Brand`, checked against `assets/brand/tokens.css`); colours are never Material's own.
 - Every icon button has a spoken name, every heading is one, a gesture has a spoken action too, and what stands side by
   side stacks in large text (`isLargeText`). Haptics go through `LocalHapticFeedback`, which his switch turns off.
+
+## Setup
+
+- Setup opens once, at the first pairing, in place of the tabs (`onboarding/`): `Setup` holds which steps are left and the
+  way through them, `SetupRecord` what he answered, kept by the phone and not the pairing.
+  A phone paired before setup existed finds it in Inbox only.
+- A feature adds its step as a `SetupStep` in its own package, listed in `App.setup`. It says only what the app does
+  today, and uses `AskPermission` for a permission: Android asks twice, then only its Settings can allow it.
+- "Not now" leaves a step in Inbox's "Set up your phone"; "Not now" from there is for good, except on
+  the pendant's: only "I don't have one" ends it. A permission is asked by its step alone, never beside another.
+- On an empty thread Life asks its first question; words sent under it go from the screen `INTERVIEW_TAB`.
 
 ## Worth knowing
 
@@ -177,6 +188,7 @@ more case of `App.openRef`.
 - `PendantStatus` holds facts, `PendantReading` turns them into one line and the problems (the iPhone's `CaptureCondition`), `PendantSheet` draws them. A new problem is
   one case of `PendantProblem`, with what it means, what to do and its fix. Neither the page nor an alert says what only the pendant knows: that it records, or keeps what it recorded. While the page is in front, a held link is copied every 10 seconds (30 in battery saver);
   an Omi that is let go of is never connected to more often, unless he taps Sync now (`NextCopy`).
+- `SyncSwitch.access` is Nearby devices for the page and setup alike: refused once, Android still asks; refused for good, or taken back with sync on, only its Settings help (`NearbyAccess`).
 - `SyncService.start` is the one way in, from the app in front, `BootReceiver` (a reboot, an update) and `PendantPresence` (Android sees the paired Omi in range,
   even after it ended the app; its scan takes an address for a public one, an Omi's is random: not proved to see it). `UploadWorker` sends the outbox, whether or not the service lives.
 - `PendantAlerts` decides what he is told about his Omi (the iPhone's `IncidentReducer` and `PendantChangeReducer`): each alert once, cleared only on
@@ -196,9 +208,9 @@ more case of `App.openRef`.
 ## Hand check on a real phone
 
 1. Enable USB debugging on the phone, plug it in, then `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
-2. Open Life, tap "Pair with Life", then "Scan the code" (or "Paste the link"), confirm "Pair this phone". The thread loads once Life is
-   paired; an emulator reaches a Life on the Mac with `adb reverse` and a loopback link.
-3. Tap the pendant at the top, then "Pair a pendant", grant Nearby devices and Notifications, and pick yours. Keep the Omi near the phone and away from any other
+2. Open Life, tap "Pair with Life", then "Scan the code" (or "Paste the link"), confirm "Pair this phone". Setup opens once Life is
+   paired, then the thread; an emulator reaches a Life on the Mac with `adb reverse` and a loopback link.
+3. In setup allow Notifications, then pick Omi, "Look for my Omi", grant Nearby devices and pair yours (or later: the pendant at the top, "Pair a pendant"). Keep the Omi near the phone and away from any other
    phone's Omi app.
 4. Record a minute on the Omi, wait for a copy (up to 5 minutes): the page says "Synced to this phone at" the time, Waiting to upload
    goes to Nothing and Last upload shows the time.

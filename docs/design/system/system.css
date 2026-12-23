@@ -187,18 +187,6 @@ a.prim{text-decoration:none}
 .a-jfaces button[aria-pressed="false"]{opacity:.35}
 .a-jfaces b{font-size:var(--text-title);font-weight:650}.a-jfaces small{font-size:var(--text-meta);color:var(--muted);text-align:center;line-height:1.3}
 
-/* TableBlock */
-.xtable{width:100%;border-collapse:collapse;font-size:14.5px;font-variant-numeric:tabular-nums}
-.xtable th{text-align:left;font-size:12.5px;font-weight:600;color:var(--muted);padding:0 0 5px}
-.xtable td{padding:4px 0}.xtable td:last-child,.xtable th:last-child{text-align:right}
-.xtable .xtot td{font-weight:650;padding-top:8px}
-.xtable th.xg{padding-top:10px}
-.xnote{color:var(--muted);font-size:13px}
-
-/* DocumentBlock: a paper as it was sent */
-.xrc{color-scheme:light;border-radius:var(--block-radius);background:var(--paper);color:var(--fg);padding:12px 14px;font-size:var(--text-heading);line-height:1.5;font-family:var(--font-mono)}
-.xrc b{font-family:var(--sans);font-size:13px}.xsrc{float:right;margin-left:8px;font-family:var(--sans);font-size:11px;font-weight:650;color:var(--muted)}
-
 /* PhraseBlock: words for someone in front of him */
 .xsay{border-radius:20px;background:var(--tile);padding:16px 16px 14px;display:flex;flex-direction:column;gap:10px}
 .xsay-t{font-size:22px;line-height:1.45;font-weight:600}.xsay-m{font-size:13.5px;color:var(--muted);line-height:1.4}

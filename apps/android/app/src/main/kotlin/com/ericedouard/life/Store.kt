@@ -12,6 +12,7 @@ import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.answerRequestForOwner
 import com.ericedouard.life.maclink.AppMacLink
 import com.ericedouard.life.maclink.KeystoreSeal
+import com.ericedouard.life.onboarding.SetupStore
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pairing.PairingStore
 import com.ericedouard.life.pendant.Outbox
@@ -41,6 +42,7 @@ class Store(context: Context) {
     val pairing = PairingStore(prefs, KeystoreSeal("pairing"), paired = { UploadWorker.start(context, now = true, hasPaired = true) }, left = ::left)
     val network = PhoneNetwork(context)
     val pendant = PendantStore(prefs)
+    val setup = SetupStore(prefs)
     val reach = ReachStore(prefs, pairing, computerNotice, pendant::isSyncOn)
     val pendantAlerts = PendantAlerts(prefs, SystemPendantNotices(context), pendant::isSyncOn) { settings.phone.value }
     val outbox by lazy { Outbox(context.filesDir) }
