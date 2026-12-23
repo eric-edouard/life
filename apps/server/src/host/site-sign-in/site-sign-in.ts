@@ -6,10 +6,10 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
-import { attachToPage, pipeOf } from "../../core/browser-pipe";
-import type { Listen, Send } from "../../core/browser-pipe";
 import { chromeEnvOf, findChrome, verifyChrome } from "../../core/chrome";
 import { clock } from "../../core/clock";
+import { attachToPage, pipeOf } from "../platform/browser-pipe";
+import type { Listen, Send } from "../platform/browser-pipe";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import type { SignedInPage } from "./signed-in-page";
 

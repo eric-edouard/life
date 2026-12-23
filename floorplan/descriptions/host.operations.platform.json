@@ -16,6 +16,10 @@
       "name": "Windows cloud folders",
       "description": "Finds cloud drive folders on Windows that can hold backups."
     },
+    "apps/server/src/host/platform/browser-pipe.ts": {
+      "name": "Browser control pipe",
+      "description": "Sends DevTools commands to a sign-in browser over a private pipe with time limits."
+    },
     "apps/server/src/host/platform/children.ts": {
       "name": "Windows child processes",
       "description": "Starts, reads and stops the Windows host's child processes and opens pages in the browser."

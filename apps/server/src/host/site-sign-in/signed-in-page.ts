@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-import type { Send } from "../../core/browser-pipe";
 import { clock } from "../../core/clock";
+import type { Send } from "../platform/browser-pipe";
 
 // What a worker may do with his signed-in browser (PR C of the Vault plan): read the page it shows, open another page of
 // the card's exact origin by a GET, and save one file of that origin. Nothing types, clicks or submits; nothing hands
