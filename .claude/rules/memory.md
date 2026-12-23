@@ -79,11 +79,11 @@ What each writer is for, and a line is never rewritten:
   it). The writer alone, never the fold, refuses Life's drop of a protected matter without his word or proof, and lowering its `followedFor` (`isLettingGoProtected`); on a matter not judged yet, an arrival or an episode may only say one of the four, or `instruction` on a line of his own it cites (`isLiftingProtection`); what he asked for (`isAskedForMatter`: its `origin`, or an `owner-step:` key with no reason, a key no revision replaces) is never judged `instruction` or `none`, and `instruction` newly stored needs a reply owed or the id of an instruction shown in that run (`isInstructionUnfounded`). The night's look alone may judge an inferred one `none`, written with its mark (`lookedAt`, `lookMarkOf`). His tick or removal of a to-do item is his act and closes its matter, a closing one too, once no step is left (`closeOnTickOf`); an item a list only lost ends nothing, in the log or on screen (`isTickedOrRemoved`). A model's event rests on its run's reads (`evidence`: a raw read, no made-up long number). Delivery marks live
   outside memory in `LIFE_STATE_DIR/memory/matter-deliveries.json` (`recordMatterDelivered`, `matter-delivery.ts`; missing file
   baselines open matters as delivered now). The gate reads
-  indexed `MatterNow` (`readGateMatters`: arrivals, inbox marks, requests and automatic assignment), adding the hidden closure's
+  indexed `MatterNow` (`readGateMatters`: arrivals, open requests, assignments and automatic assignment), adding the hidden closure's
   mark at read (`HiddenClosure`: channels, people and close instant, never words) so a new matter echoing a deleted
   closure within 30 days reads `private`, unless strong, high impact and with a deadline. Life's reading (title,
   evidence, impact, delivery, deadline, areas, next step, unknowns, sources with quotes, key, policy, next look) is the
-  `opened` and `revised` events'; his feedback, rejected closures and new-matter dismissals are `control` events
+  `opened` and `revised` events'; his feedback, rejected closures and dismissals are `control` events
   (`feedback`, `reject_close`, `dismissed`; retired `notified`, `legacy` and `pin` kinds are removed). A matter is admitted
   only when Life owes a result (his ask, an agent on his words, or an obligation inferred from raw evidence with an
   identifiable ending); an owed observation
@@ -219,12 +219,12 @@ named: its send goes only while that answer stands and the stored draft still ha
 - An unplaced name is asked only while the person matters, never a description (`nameGroupsOf`, life#724). His "I
   don't care", tapped or said, is one `owner-request-dismissed` on that question's ref, never on a name. A sure guess (`INFERRED_SURE_AT`) or an organization (`isSettledGuess`) is never asked;
   another guessed person only while an open matter rides on it (his choice), else Life goes by its guess.
-- What needs him comes only from `openingPartOf` (`opening-part.ts`; his three parts: `now`, `questions`,
-  `done`, "Done, or still on?": ending checks, then every step of his not due). His inbox holds every open ask but an
-  ending check (`isInboxRequestForOwner`) and a your move card the matter gate hides (his snooze or Later); a quiet one
-  (private, uncertain, below his `minInterruptImpact`, or under Only what I ask one he neither opened nor asked to hear of: `matterGateOf`) comes last, never blocking, in `inboxOrderOf`'s order; the badge counts the `now` part (a your move card only when `askOfStep`
-  says so). `askOfStep` is the one rule for his steps: it blocks when
-  due within `ASK_WITHIN_DAYS` (3).
+- What waits on him is `isWaitingOnOwner` (`memory/asks/what-waits.ts`): an agent's question or broken setup, the
+  badge's only count (`waitingCountOf`). Every open ask is in one read, in `requestOrderOf`'s order, whole, so nothing he
+  has waiting is unreachable; only a your move card the matter gate hides (his snooze or Later) is on its matter alone
+  (`isListedRequest`). A quiet one (private, uncertain, below his `minInterruptImpact`: `matterGateOf`) comes last. No
+  screen lists them (the owner, 23 Dec 2026). A step of his no matter holds (`ownerStepsOf`) raises no card and counts
+  nowhere; `read_day`'s section `open` lists them (his ruling of 22 Dec 2026).
 - An agent's card pushes once, when the gate delivers it (`gateVerdictOf`, `memory/owner-requests/gate-verdict.ts`, run by `agent-service/owner-requests/gate.ts`: one pure rule over its `push`, his `minInterruptImpact`, the ask of his it answers (`answersAsk`, true only as `hisAskOf` finds it on the work that asked the card, never on the agent's word), his words and his moment); a hold delays that push, never the card (the owner's plan of 22 Dec 2026); Life's own requests push nothing, except a broken setup's one push (`lookForBrokenSetup`, `host/status/look-for-broken-setup.ts`). Time-sensitive only within 3 hours of its deadline, else per his `interrupt` instruction; his `quiet` makes it passive, near its deadline too
   (`pushLevelOf`, by the one precedence `effectOf`: by time, a later narrower line replacing a broader one, a
   refusal beating a grant), never for a sensitive subject. A card into a chat whose notifications are `off` (`chatNotifyOf`: chat over person over network, a

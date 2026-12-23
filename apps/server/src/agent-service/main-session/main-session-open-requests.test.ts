@@ -3,7 +3,7 @@ import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { agentInRole } from "../../agent-service-reads/agent-service-read";
 import { clock, DAY } from "../../core/clock";
 import { setSettings } from "../../core/settings";
-import * as inbox from "../../host/inbox/inbox";
+import * as openRequests from "../../host/open-requests/open-requests";
 import { readCorrections } from "../../memory/corrections/corrections";
 import type { TestAgentService } from "../test-support/test-agent-service";
 import {
@@ -13,7 +13,7 @@ import {
   setup,
 } from "../test-support/test-agent-service";
 
-// His words through Ask Life on a card or question of his inbox: Life puts it off (his Later) or dismisses it for good,
+// His words through Ask Life on a card or question of the open requests: Life puts it off (his Later) or dismisses it for good,
 // itself, never telling him to tap Later. Made-up words.
 
 let t: TestAgentService;
@@ -36,14 +36,16 @@ const simulateAgentToolServer =
     t.fake.hear(r, { kind: "words", text: "**On it**." });
   };
 
-// Regression case main-session-later-check: his "ask me tomorrow" on a question of his inbox is his Later on it,
+// Regression case main-session-later-check: his "ask me tomorrow" on a question of the open requests are his Later on it,
 // written by Life, never "tap Later".
-test("`correct_memory` `deferred` on a question of his inbox writes his Later on it, his words its note", async () => {
-  const open = spyOn(inbox, "readOpenRequestForOwner").mockResolvedValue({
-    group: "guessed person",
-    kind: "guessed person",
-    ref: "check:guessed-test",
-  } as never);
+test("`correct_memory` `deferred` on a question of the open requests writes his Later on it, his words its note", async () => {
+  const open = spyOn(openRequests, "readOpenRequestForOwner").mockResolvedValue(
+    {
+      group: "guessed person",
+      kind: "guessed person",
+      ref: "check:guessed-test",
+    } as never
+  );
   try {
     const later = await asked(
       "About Who's messaging you about the test matter?: ask me tomorrow",
@@ -94,11 +96,13 @@ test("`correct_memory` `deferred` on a question of his inbox writes his Later on
 // Regression case main-session-dismiss-check: his "I don't care" answering one of Life's own questions dismisses it
 // for good; an agent's card is answered with its own options, never dismissed.
 test("`correct_memory` `owner-request-dismissed` on one of Life's own questions writes it never asked again; an agent's card is refused", async () => {
-  const open = spyOn(inbox, "readOpenRequestForOwner").mockResolvedValue({
-    group: "guessed person",
-    kind: "guessed person",
-    ref: "check:guessed-test",
-  } as never);
+  const open = spyOn(openRequests, "readOpenRequestForOwner").mockResolvedValue(
+    {
+      group: "guessed person",
+      kind: "guessed person",
+      ref: "check:guessed-test",
+    } as never
+  );
   try {
     await asked(
       "About Who's messaging you about the test matter?: I don't care",

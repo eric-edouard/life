@@ -100,7 +100,7 @@ extension OutsideThreadDoor {
         switch fix {
         case .page(let path): openSettings(path)
         case .backup: open(.computerBackup)
-        case .card: openSignInCard(request.ref)
+        case .card: openAsk(.ref(request.ref))
         }
     }
 }

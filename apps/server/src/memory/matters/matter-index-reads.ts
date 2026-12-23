@@ -2,7 +2,7 @@ import type { SQLQueryBindings } from "bun:sqlite";
 
 import { DAY, iso } from "../../core/clock";
 import type { MatterNow } from "../../records/matter-event";
-import { ASK_WITHIN_DAYS } from "../asks/opening-part";
+import { ASK_WITHIN_DAYS } from "../asks/what-waits";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { MATTER_LOG } from "../store/memory-paths";
@@ -267,7 +267,7 @@ export function readMergedInto(
   }
   return resolve;
 }
-/** Ids of open matters he dismissed as new-matter cards (`control: dismissed`). */
+/** Ids of open matters he dismissed (`control: dismissed`). */
 export const readDismissedMatterIds = (
   d: Deletions = deletionsNow(),
   file = MATTER_LOG,

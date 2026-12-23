@@ -536,14 +536,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     }
 
     /// The server's silent push (`"voice": "processing"`): words or a summary landed, or blocks are wanted; or Life's
-    /// cards that left its inbox, whose notifications go; or a new card's alert, which wakes the app too. A push carries its kind and ids, never words: an alert's fixed
+    /// cards that closed, whose notifications go; or a new card's alert, which wakes the app too. A push carries its kind and ids, never words: an alert's fixed
     /// words per kind go through the notification center instead.
     func application(
         _ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any]
     ) async -> UIBackgroundFetchResult {
         if case .removed(let gone)? = NotificationRoute(userInfo: userInfo) {
             await LifeStore.removeNotifications(sparingResults: true) { gone.contains($0) }
-            // The badge follows the same read: what left the inbox no longer counts.
+            // The badge follows the same read: what closed no longer counts.
             await life.refreshItems(sparingResults: true)
             if !sync.feed.pushTokenRegistered { application.registerForRemoteNotifications() }
             return .newData

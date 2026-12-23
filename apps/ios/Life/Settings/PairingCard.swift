@@ -127,12 +127,12 @@ import SwiftUI
             guard !Task.isCancelled else { return }
             let half = half(for: connection)
             guard pending.contains(half) else {
-                // Life was already kept, but if its inbox check failed last time, re-check it without re-pairing.
+                // Life was already kept, but if its first read failed last time, re-check it without re-pairing.
                 if connection == .life, runs[.life]?.failedAt != nil {
                     runs[.life]?.failedAt = nil
                     runs[.life]?.reason = nil
                     await life.refresh()
-                    checkInbox(life: life)
+                    checkFirstRead(life: life)
                 }
                 continue
             }
@@ -151,7 +151,7 @@ import SwiftUI
                 runs[connection]?.passed = connection == .life ? 3 : 2
                 if connection == .life {
                     didPairLife = true
-                    checkInbox(life: life)
+                    checkFirstRead(life: life)
                     // The questions begin with a first pairing; a re-pairing never begins them again.
                     if !hadLife { onboarding.begin() }
                 } else if life.isPaired {
@@ -185,8 +185,8 @@ import SwiftUI
         return try await MacLinkDialer.shared.prove(code: code, phoneProof: phoneProof, to: macLink)
     }
 
-    /// Paired, but the inbox is the first proof: if it did not read, its line fails with why.
-    @MainActor private func checkInbox(life: LifeStore) {
+    /// Paired, but a read is the first proof: if it did not read, its line fails with why.
+    @MainActor private func checkFirstRead(life: LifeStore) {
         if life.cards.read.value == nil || life.outcome != .works {
             runs[.life]?.failedAt = 2
             runs[.life]?.reason = ConnectionCheck.reason(.life, life.outcome)

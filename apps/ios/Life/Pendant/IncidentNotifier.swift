@@ -290,7 +290,7 @@ final class IncidentNotifier: NSObject {
 }
 
 extension IncidentNotifier: UNUserNotificationCenterDelegate {
-    /// On the main actor, as `didReceive`: a card's push also has the inbox read again, and still presents as a native
+    /// On the main actor, as `didReceive`: a card's push also has the thread read again, and still presents as a native
     /// banner with sound and badge while Life is open; a thread push presents once the open thread shows it.
     func userNotificationCenter(
         _: UNUserNotificationCenter, willPresent notification: UNNotification

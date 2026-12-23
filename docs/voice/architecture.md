@@ -146,12 +146,12 @@ On the phone, each piece of state has one owner, and only that owner writes it:
 | `ReadCache`                   | `LifeStore`                       | `life-reads/` (Application Support)         | The last good answer of each of Life's reads, as the tool's JSON text, out of backups                                                                                                                     |
 | `PictureCache`                | `PartyBook` (`LifeStore.parties`) | `person-pictures/` (the app group's caches) | People's pictures by id (`read_people_and_organization_pictures`), kept for good                                                                                                                          |
 
-**Life.** `LifeStore` (built at launch, in the environment) is the phone's side of Life's connector: the inbox, the
+**Life.** `LifeStore` (built at launch, in the environment) is the phone's side of Life's connector: his open requests, the
 matters, a matter in full and the agents, each a `ReadState` (`LifeReadState`, in Kit). The phone is paired to Life by
 the code its Mac shows, through Life's own sign-in, and calls the connector like any app; the fixtures of what it reads
 are written by Life's server tests (`fixtures/wire/life/`). His actions (answer, agents, his edits of a matter) are
 `ActionState`s in `LifeStore.runs` (`ActionRuns`), their calls made by `LifeActions`; a push opens its card by `pushId` and carries no words or
-count, so the app writes the notification's text from the connector and sets the badge from its own inbox read.
+count, so the app writes the notification's text from the connector and sets the badge from its own read of what waits on him.
 Everyone a read names is a `Party`, kept by ref in `LifeStore.parties` (`PartyBook` in `apps/ios/Kit/Sources/LifeReadState/PartyBook.swift`): the newest read of each wins, and a read begun before a new pairing changes nothing. `PictureCache` batches their pictures, and the shared `Face` (`apps/ios/LifeUI/Face.swift`) draws them. Messaging cards and Settings open the same phone sign-in page for an added bridge.
 
 **Databases.** `source.sqlite` is the audio itself and gates ACK: losing a row there loses recordings.

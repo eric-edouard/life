@@ -15,8 +15,7 @@ import {
   readComputerHandoffs,
 } from "../asks/computer-handoff";
 import { needsShownOf } from "../asks/needs";
-import type { OpeningPart } from "../asks/opening-part";
-import { inboxOrderOf, openingPartOf } from "../asks/opening-part";
+import { isWaitingOnOwner, requestOrderOf } from "../asks/what-waits";
 import { deletionsNow, readCorrections } from "../corrections/corrections";
 import { readIconPicks, withIconPicks } from "../ledger/icon-picks";
 import { rankContextOf, rankedMattersOf } from "../lookups/read-open-items";
@@ -44,7 +43,7 @@ import {
   isOnMatter,
   readOpenSubmittedRequests,
 } from "../owner-requests/submitted-requests";
-import { guessedOf, plain } from "../pages/doubts";
+import { guessedOf } from "../pages/doubts";
 import { projectOf } from "../pages/situation-parts";
 import { atOrganizationAsksOf } from "../people/at-organization";
 import { withNetworkIdentities } from "../people/network-identity";
@@ -53,7 +52,6 @@ import { requestSubjectOf } from "../people/voice-guesses";
 import { shownCardOf } from "../refs/refs";
 import { isLocked } from "../store/memory-lock";
 import { dayNow, localDate } from "../time/zone-store";
-import { waitingIdsOf } from "./matter-list";
 import type {
   Ctx,
   MatterId,
@@ -77,7 +75,7 @@ import {
   readContactsScoped,
   readVoicesScoped,
 } from "./owner-request-poll-slices";
-import { literalOf, withQuoteOf } from "./owner-request-quotes";
+import { withQuoteOf } from "./owner-request-quotes";
 import {
   lineQuoteOf,
   saidOfLine,
@@ -100,8 +98,8 @@ export {
 } from "./owner-request-views";
 
 // Requests for the owner: everything waiting on his word, in one shape, with no limit: a guess of Life's his word would settle,
-// shown with its evidence while something rides on it (Life uses its guess meanwhile), a request an agent asks, or a
-// new matter Life offers an agent for. Derived when read, never stored: his answer (`answerRequestForOwner`) goes to its kind's own
+// shown with its evidence while something rides on it (Life uses its guess meanwhile), or a request an agent
+// asks. Derived when read, never stored: his answer (`answerRequestForOwner`) goes to its kind's own
 // store: a correction, a fact-check answer, the request's answer, the voice server's naming queue, or the agent service (a Start).
 
 /** Each kind of check, from what is stored. A new kind (a voice, a tie, an appointment, a line with a doubt of its own) is one more entry. */
@@ -195,7 +193,6 @@ const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
               by: closingSource?.by,
               channel: closingSource?.channel,
               day: localDate(closingSource?.at ?? m.lastEventAt),
-              isHeld: true,
               quote,
               ref: closingRef,
             },
@@ -252,54 +249,6 @@ const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
       };
     });
   },
-  /** Each new matter offer (`newMatterOffersOf`). No deadline: it never outranks an agent's request; on silence nothing starts and it leaves after its last day. */
-  "new matter": (c) =>
-    c.matters.flatMap((v) => {
-      const [first] = v.steps;
-      const { lastDay, next } = c.offered.get(v.id) ?? {};
-      const firstLine = first && c.byId.get(first.ref);
-      return first && lastDay && next && v.goal
-        ? [
-            {
-              check: {
-                ...NO_SAID,
-                about: [],
-                asker: LIFE_ASKER,
-                at: null,
-                clips: [],
-                context: `${LIFE_OWNER_REQUESTS["new matter"].context} Next step: ${literalOf(next.text)}. Asked until ${plain(lastDay)}.`,
-                deadline: null,
-                draft: null,
-                goal: v.goal.text,
-                group: "new matter",
-                kind: "new matter",
-                likelyPeople: [],
-                links: [],
-                notSent: null,
-                onMatters: [],
-                // Nothing starts on silence: no option is taken.
-                onSilence: null,
-                options: [...LIFE_OWNER_REQUESTS["new matter"].options],
-                question: "Start an agent on this?",
-                ref: v.id,
-                ridesOn: { ...ridingOf([v]), observations: 0, pages: 0 },
-                said: firstLine
-                  ? saidOfLine(firstLine, c.people, c.titles)
-                  : saidOfQuote(first.quote, first.day),
-                subject: null,
-                // The matter's own name, drawn as is: its group says it is a new one.
-                title: v.name,
-              },
-              day: first.day,
-              quote: stepQuoteOf(
-                { ...first, isHeld: true },
-                c.people,
-                firstLine
-              ),
-            },
-          ]
-        : [];
-    }),
   /** The asks about who someone is: a guessed person, a Contacts card or a name Life cannot place, a same person, an at organization. */
   person: (c) => {
     const { people } = c;
@@ -407,7 +356,7 @@ const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
     return [...guessed, ...cards, ...same, ...at, ...named];
   },
   voice: (c) => voiceConfirmationsOf(c.people, c.voices),
-  "your move": (c) => ownerStepRequestsOf(c, c.offered),
+  "your move": (c) => ownerStepRequestsOf(c),
 };
 
 /** The subjects (`requestSubjectOf`) of Life's own questions he said are not worth asking (`owner-request-dismissed`): never asked again, a voice group's after a new recording too. */
@@ -433,7 +382,7 @@ export const requestsForOwnerOf = (
   const now = clock();
   const cardMatterOf = (m?: MatterId): RequestMatterSummary | undefined =>
     m && { id: m.id, important: m.important || undefined, name: m.name };
-  const found = inboxOrderOf(
+  const found = requestOrderOf(
     Object.values(BUILDERS)
       .flatMap((build) => build(c))
       // One of Life's own questions he dismissed is never asked again.
@@ -526,9 +475,10 @@ export const requestsForOwnerOf = (
   return withDraftConfirms(found, c.people);
 };
 
-/** A check as the inbox lists it: with its `pushId` and its `openingPart`. */
-export type InboxRequestForOwner = RequestForOwner & {
-  openingPart: OpeningPart | null;
+/** A check as the open requests list it: with its `pushId` and whether it waits on him now. */
+export type OpenRequestForOwner = RequestForOwner & {
+  /** `isWaitingOnOwner`: counted on the app's badge. */
+  isWaitingOnOwner: boolean;
   pushId: string;
 };
 
@@ -536,22 +486,22 @@ const LOCKED_READ_MS = 5000;
 let lockedSeq = 0;
 
 // Both views use the same base. Retire both together on lock transitions, even if file stamps did not move.
-type InboxLists = BoundedCache<string, Promise<InboxRequestForOwner[]>>;
-const inboxViews = (
+type RequestLists = BoundedCache<string, Promise<OpenRequestForOwner[]>>;
+const requestViews = (
   lockedAt?: number
-): { full: InboxLists; lockedAt?: number; matters: InboxLists } => ({
-  full: new BoundedCache<string, Promise<InboxRequestForOwner[]>>(1),
+): { full: RequestLists; lockedAt?: number; matters: RequestLists } => ({
+  full: new BoundedCache<string, Promise<OpenRequestForOwner[]>>(1),
   lockedAt,
-  matters: new BoundedCache<string, Promise<InboxRequestForOwner[]>>(1),
+  matters: new BoundedCache<string, Promise<OpenRequestForOwner[]>>(1),
 });
-let views = inboxViews();
+let views = requestViews();
 
-const didRefreshInboxViews = (isWriting: boolean, now: number): boolean => {
+const didRefreshRequestViews = (isWriting: boolean, now: number): boolean => {
   const shouldRefresh = isWriting
     ? views.lockedAt === undefined || now - views.lockedAt >= LOCKED_READ_MS
     : views.lockedAt !== undefined;
   if (shouldRefresh) {
-    views = inboxViews(isWriting ? now : undefined);
+    views = requestViews(isWriting ? now : undefined);
     lockedSeq += 1;
   }
   return shouldRefresh;
@@ -598,7 +548,7 @@ export async function ownerRequestsAndKeyNow(
   );
   const isWriting = (options?.isLocked ?? isLocked)();
   const now = (options?.nowMs ?? realTime)();
-  const shouldRefresh = didRefreshInboxViews(isWriting, now);
+  const shouldRefresh = didRefreshRequestViews(isWriting, now);
   // Capture before awaiting. A slow pre-lock build can only populate its retired view.
   const generation = lockedSeq;
   const { full, matters } = views;
@@ -607,8 +557,6 @@ export async function ownerRequestsAndKeyNow(
   const base = await readBaseScoped(today, shouldRefresh);
   lap("requests.base");
   const nowAt = clock();
-  const waiting = waitingIdsOf(base.storedMatters, nowAt);
-  const waitingKey = [...waiting].sort((a, b) => a.localeCompare(b)).join(",");
   const askAgainKey = activeAskAgainKeyOf(
     base.storedMatters,
     requestsForOwner,
@@ -619,16 +567,13 @@ export async function ownerRequestsAndKeyNow(
     .filter((d) => isRevisingOf(d, nowAt))
     .map((d) => d.id)
     .join(",");
-  const dynamicSuffix = [waitingKey, askAgainKey, revisingKey]
-    .filter(Boolean)
-    .join("|");
+  const dynamicSuffix = [askAgainKey, revisingKey].filter(Boolean).join("|");
   const baseKey = dynamicSuffix ? `${key}#${dynamicSuffix}` : key;
   const viewKey = voices ? JSON.stringify([baseKey, voices]) : baseKey;
   let list = cache.get(viewKey);
   if (!list) {
     const task = readOpenOwnerRequests(
       base,
-      waiting,
       held,
       voices ?? [],
       requestsForOwner.map((d) => ({ ...d, ...holders[d.id] })),
@@ -669,14 +614,13 @@ export const readRequestsForOwner = async (
 
 async function readOpenOwnerRequests(
   base: BaseProjection,
-  waiting: ReadonlySet<string>,
   held: HeldRead | null,
   voices: RequestInputs["voices"],
   requestsForOwner: RequestInputs["requestsForOwner"],
   fixes: readonly Fix[],
   contactStores: readonly string[],
   isCountingMatters = false
-): Promise<InboxRequestForOwner[]> {
+): Promise<OpenRequestForOwner[]> {
   const {
     ask,
     forAutomaticAssignment,
@@ -685,7 +629,6 @@ async function readOpenOwnerRequests(
     matters,
     nameContexts,
     nameGroups,
-    owned,
     ownerSteps,
     paged,
     parked,
@@ -715,9 +658,7 @@ async function readOpenOwnerRequests(
         Boolean(m.closingAskedAt)
     ),
     isForAutomaticAssignment: (id) => forAutomaticAssignment.has(id),
-    isOwnerHolding: (id) => owned.has(id),
     isParked: (id) => parked.has(id),
-    isWaiting: (id) => waiting.has(id),
     kept,
     lines,
     matterRank: new Map(
@@ -741,24 +682,25 @@ async function readOpenOwnerRequests(
     places,
     samePersons,
     titles,
+    today,
     voices,
     where,
   });
   const picked = withIconPicks(openRequests, readIconPicks());
-  return inboxRequestsForOwnerOf(
+  return openRequestsForOwnerOf(
     isCountingMatters ? picked : await withNetworkIdentities(picked, people),
     key
   );
 }
 
-/** The inbox's cards as finally shown (their network identities attached): with their push ids and opening part. */
-export const inboxRequestsForOwnerOf = (
+/** The open requests' cards as finally shown (their network identities attached), each with its push id and whether it waits on him now. */
+export const openRequestsForOwnerOf = (
   identified: readonly RequestForOwner[],
   key: string
 ) =>
   identified.map((c) => ({
     ...c,
     contactsCard: c.contactsCard ?? null,
-    openingPart: openingPartOf(c),
+    isWaitingOnOwner: isWaitingOnOwner(c),
     pushId: pushIdOf(c.ref, key),
   }));

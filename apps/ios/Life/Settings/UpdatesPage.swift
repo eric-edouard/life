@@ -7,7 +7,7 @@ import StoreKit
 import SwiftUI
 import UIKit
 
-/// Single phone-first update stage shared by Inbox and Settings (`SettingsPath.updates`).
+/// Single phone-first update stage (`SettingsPath.updates`).
 /// Reuses existing navigation stack (zero modals/banners), remains reachable even when MCP reads fail,
 /// and guides single-device, two-device, live progress, restart/disconnect, and truthful recovery states.
 struct UpdatesPage: View {

@@ -12,7 +12,7 @@ import { SourceName } from "../../core/source-name";
 import type { StoredDraft } from "../../memory/asks/draft";
 import { readDraftShown } from "../../memory/lookups/draft-shown";
 import { effectOf } from "../../memory/matters/instructions";
-import type { InboxRequestForOwner } from "../../memory/needs-owner/owner-request-model";
+import type { OpenRequestForOwner } from "../../memory/needs-owner/owner-request-model";
 import { deliveryOf } from "../../memory/owner-requests/owner-request-delivery";
 import {
   requestInstructionsOf,
@@ -34,7 +34,6 @@ import {
 } from "../../phone-push/voice-server-push";
 import type { ChatNotify } from "../../records/chat-mark";
 import { WATCH } from "../../voice-server/voice-store";
-import { readInboxRequestsForOwner } from "../inbox/inbox";
 import { personOfChat } from "../messaging/chat-list";
 import {
   chatNotifyOf,
@@ -42,15 +41,16 @@ import {
   readChatMarks,
   readOnceEach,
 } from "../messaging/chat-marks";
+import { readListedRequests } from "../open-requests/open-requests";
 
 // A push for each agent's card the gate delivers, once, the only push of cards (the v4 plan, bundle E; Life's own checks
 // wait in the list and push nothing, his yes of 25 Nov 2026, question 18, except a broken setup, pushed by `look-for-broken-setup.ts` and removed here once fixed): its kind (`requestForOwner.new`), its level
 // (`pushLevelOf`) and its `pushId` (an HMAC of its ref under a key that never leaves the Mac). Never a word, a title, a
 // question, a name, a count or a ref: it goes through Apple (SECURITY.md). The
-// phone reads the card from `read_pending_owner_requests` and writes the notification's text. A card that left his inbox (answered
+// phone reads the card from `read_pending_owner_requests` and writes the notification's text. A card that left the open requests (answered
 // anywhere, withdrawn, lapsed) goes as its `pushId` in a background push, and the phone removes its notification. What
 // was seen is a small state file of the watcher's, outside `memory/`. A card notifies once per subject (`requestSubjectOf`):
-// one whose ref changes with its question (a voice card's suggested person) is new to the inbox, never to his phone.
+// one whose ref changes with its question (a voice card's suggested person) is new to the open requests, never to his phone.
 
 export const SEEN = join(WATCH, "seen-requests-for-owner.json");
 /** A card not open for this many days is forgotten, so one that returns is new again. */
@@ -70,7 +70,7 @@ interface Seen {
 }
 
 type Open = Pick<
-  InboxRequestForOwner,
+  OpenRequestForOwner,
   "deadline" | "group" | "pushId" | "ref"
 > & {
   draft?: StoredDraft | null;
@@ -287,7 +287,7 @@ const cardPushesOf = (
   });
 
 /**
- * Pushes what is new among `open` (in his inbox's order) since the last look, then remembers it; the first run (no
+ * Pushes what is new among `open` (in their order) since the last look, then remembers it; the first run (no
  * state) pushes nothing. A `whole` look holds every open card, and what was open at the last one and is not now is
  * removed from his phone; without it `open` holds only some kinds, and nothing is removed.
  */
@@ -362,7 +362,7 @@ async function pushNew(
 /**
  * How a card's chat notifies now (`chatNotifyOf`, spec §8.2), the chat marks and people read once: its chat's own mark,
  * its 1:1 person's (`personOfChat`), its network's, else `on`; `on` for a card with no chat draft. An `off` chat's card
- * is never pushed (it stays in his inbox, delivered silent); a `quiet` one's is passive.
+ * is never pushed (it stays in the open requests, delivered silent); a `quiet` one's is passive.
  */
 export async function cardNotifyNow(now: Date) {
   const marks = readChatMarks(now);
@@ -392,7 +392,7 @@ export async function cardNotifyNow(now: Date) {
 }
 
 /**
- * One at a time, in his inbox's order: the phone shows them as they come. Each one the voice server took is a
+ * One at a time, in their order: the phone shows them as they come. Each one the voice server took is a
  * `requestForOwner.push_accepted` line (the voice server may still skip Apple), by its push id, with its card's id (`ref`,
  * as its `requestForOwner.asked` line names it) and how long the voice server took (`ms`): a slow push reads from
  * `asked` to `push_accepted` to Apple's answer, its `apns.sent` event there (its host, attempts and `ms`).
@@ -414,12 +414,12 @@ async function pushInOrder(
   }
 }
 
-/** Pushes what is new in his inbox. */
+/** Pushes what is new in the open requests. */
 export async function pushNewRequestsForOwner(now = clock()) {
   // A card the gate has not delivered yet (`pending` or `held`) is neither seen nor pushed: it pushes once delivered.
   // Nor a card he put off: its notification goes at this whole look (`pendingRemovalsOf`), as from his screens.
   const gates = gateStatesOf(now);
-  const open = (await readInboxRequestsForOwner()).filter(
+  const open = (await readListedRequests()).filter(
     (c) => !(gates.notDelivered.has(c.ref) || gates.hidden.has(c.ref))
   );
   await pushNew(open, true, now, gates);
@@ -458,7 +458,7 @@ export const OWNER_REQUESTS_TRIGGER = {
 };
 
 /**
- * On a new request line or his correction (`OWNER_REQUESTS_TRIGGER`) and every minute: `pushNewRequestsForOwner`, whose inbox is read again only when what it is read from changed (`readRequestsForOwner`),
+ * On a new request line or his correction (`OWNER_REQUESTS_TRIGGER`) and every minute: `pushNewRequestsForOwner`, whose open requests are read again only when what it is read from changed (`readRequestsForOwner`),
  * a run's end, an agent service start and a new day included. A run holding the memory lock (a night's writes are half done) is not
  * read: only a new open request still pushes, from the requests' lines; the run's end shows as the next full look.
  */

@@ -11,7 +11,7 @@ import * as draftSend from "../../memory/owner-requests/draft-send";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { storedCardVersionNow } from "../../test-data/card-version";
-import * as inbox from "../inbox/inbox";
+import * as openRequests from "../open-requests/open-requests";
 import { sendCardOnHisAsk } from "./send-on-his-ask";
 
 // Made-up people, chats and ids throughout. Send on his ask (the owner's ruling of 21 Dec 2026): the main session's
@@ -57,9 +57,9 @@ const call = {
 
 // Nothing leaves in a test: the one draft send records each call instead.
 const sends = spyOn(draftSend, "sendDraft");
-// His inbox as his app reads it, as the other answer tests read it: the open card with its stored version.
-const readOpen = inbox.readOpenRequestForOwner;
-const open = spyOn(inbox, "readOpenRequestForOwner").mockImplementation(
+// The open requests as his app reads it, as the other answer tests read it: the open card with its stored version.
+const readOpen = openRequests.readOpenRequestForOwner;
+const open = spyOn(openRequests, "readOpenRequestForOwner").mockImplementation(
   async (ref) => ({
     ...(await readOpen(ref)),
     cardVersion: storedCardVersionNow(ref),

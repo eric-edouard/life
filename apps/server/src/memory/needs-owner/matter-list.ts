@@ -16,7 +16,7 @@ import { iconNow, readIconPicks } from "../ledger/icon-picks";
 import { readDraftShown } from "../lookups/draft-shown";
 import { rankContextOf, rankedMattersOf } from "../lookups/read-open-items";
 import type { AgentHold, StandingAgent } from "../matters/held-matters";
-import { isHeldOf, selectWorkerOf } from "../matters/held-matters";
+import { selectWorkerOf } from "../matters/held-matters";
 import { matterOverridesNow } from "../matters/instructions";
 import { isAsleepUntil } from "../matters/matter-asleep";
 import { nextLookOfMatter, workLevelOf } from "../matters/matter-attention";
@@ -53,7 +53,6 @@ import type { MatterView } from "../matters/matters";
 import {
   matterBookOf,
   nextStepNow,
-  offerEndOf,
   readMatterBook,
   readMatterRecords,
 } from "../matters/matters";
@@ -69,8 +68,7 @@ import type { People } from "../people/read-people";
 import { meant, readPeople } from "../people/read-people";
 import { MATTER_LOG } from "../store/memory-paths";
 import { dayNow, localDate } from "../time/zone-store";
-import type { MoveGate } from "./your-move";
-import { isMoveHiddenOf, isOwnerPayment, moveGateNow } from "./your-move";
+import { isMoveHiddenOf, moveGateNow } from "./your-move";
 
 // Shared matter reads for the app and connector.
 
@@ -409,7 +407,7 @@ export type AutomaticAssignmentCandidate = Pick<
   steps: readonly { at: string; ref: string }[];
 };
 
-/** What `automaticAssignmentBlockOf` reads besides the matter, all as data (by the matter's id, or `isHeld`: the hold that holds it, `isHeldOf`; `agentFor`: the agent that takes it, `agentForMatterOf`, absent for the new matter check, which waits on none). */
+/** What `automaticAssignmentBlockOf` reads besides the matter, all as data (by the matter's id, or `isHeld`: the hold that holds it, `isHeldOf`; `agentFor`: the agent that takes it, `agentForMatterOf`). */
 export interface AutomaticAssignmentFacts {
   agentFor?: (v: AutomaticAssignmentCandidate) => string | undefined;
   dismissed: ReadonlySet<string>;
@@ -510,11 +508,7 @@ export async function readMattersForAutomaticAssignment(
   const hidden = ids(
     ranked.filter(
       isMoveHiddenOf(
-        moveGateNow(
-          stored,
-          dayNow(),
-          workLevelOf(readPreferences().minInterruptImpact)
-        )
+        moveGateNow(stored, workLevelOf(readPreferences().minInterruptImpact))
       )
     )
   );
@@ -641,7 +635,6 @@ function stepsWithUndoOf(v: MatterView, people: People) {
   }));
 }
 
-/** Unanswered Start offers inside `NEW_MATTER_DAYS`, with actionable steps and all automatic assignment gates passed. None when Agent service is unavailable; own matters use automatic assignment instead. */
 /** Watches not yet due (excluding actionable `nextStep.kind === "do"` matters), including the look before his next owed step asks. */
 export const waitingIdsOf = (stored: readonly GateMatter[], now: Date) =>
   new Set(
@@ -657,57 +650,5 @@ export const waitingIdsOf = (stored: readonly GateMatter[], now: Date) =>
   );
 
 /** The ids of the matters he holds (`control === "owner"`): his "I'm handling it" or his own send, until his hand-back. */
-export const ownerHeldIdsOf = (
-  stored: readonly Pick<MatterNow, "id" | "control">[]
-) => new Set(stored.flatMap((m) => (m.control === "owner" ? [m.id] : [])));
-
-export function newMatterOffersOf(
-  c: MoveGate & {
-    requestsForOwner: AutomaticAssignmentFacts["requestsForOwner"];
-    dismissed: ReadonlySet<string>;
-    heldByAgents: readonly AgentHold[] | null;
-    isForAutomaticAssignment: (matter: string) => boolean;
-    isOwnerHolding?: (matter: string) => boolean;
-    isParked: (matter: string) => boolean;
-    isWaiting?: (matter: string) => boolean;
-    matters: readonly (AutomaticAssignmentCandidate &
-      Pick<MatterView, "goal" | "lifecycle" | "newestOpenStep" | "status"> & {
-        important?: boolean;
-        openSteps?: Parameters<
-          ReturnType<typeof isMoveHiddenOf>
-        >[0]["openSteps"];
-        steps: readonly { at: string; day: string; ref: string }[];
-      })[];
-  }
-) {
-  const hidden = ids(c.matters.filter(isMoveHiddenOf(c)));
-  const facts = {
-    requestsForOwner: c.requestsForOwner,
-    dismissed: c.dismissed,
-    isHeld: isHeldOf(c.heldByAgents ?? []),
-    isHis: () => true,
-    isMoveHidden: (id: string) => hidden.has(id),
-    isOwnerHolding: c.isOwnerHolding,
-    isParked: c.isParked,
-    isWaiting: c.isWaiting,
-  };
-  return new Map(
-    c.matters.flatMap((v) => {
-      const next = nextStepNow(v, c.requestsForOwner);
-      const lastDay = offerEndOf(v);
-      return c.heldByAgents &&
-        lastDay &&
-        c.today <= lastDay &&
-        v.newestOpenStep &&
-        v.status !== "stuck" &&
-        v.goal &&
-        next &&
-        isOpenAndNotDormant(v) &&
-        !isOwnerPayment(c, v) &&
-        automaticAssignmentBlockOf(v, facts) === null &&
-        !c.isForAutomaticAssignment(v.id)
-        ? [[v.id, { lastDay, next }] as const]
-        : [];
-    })
-  );
-}
+const ownerHeldIdsOf = (stored: readonly Pick<MatterNow, "id" | "control">[]) =>
+  new Set(stored.flatMap((m) => (m.control === "owner" ? [m.id] : [])));

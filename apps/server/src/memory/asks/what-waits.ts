@@ -1,76 +1,46 @@
-import { daysBefore } from "../../core/clock";
 import type { RequestForOwnerGroup } from "../../core/request-for-owner-group";
 import { wall } from "../time/zone-store";
 
 /**
- * Where an open check stands on his opening screen (his words of 4 Dec 2026), the one rule for what needs him: `now`
- * (what waits on him right now: the badge), `questions` (Life's own questions, for when he has a moment), `done`
- * (what Life reads as probably done, his word to confirm).
- */
-export type OpeningPart = "now" | "questions" | "done";
-
-/**
- * A your move card's key for how its step is asked (`askOfStep`): a symbol, so it rides with the check through every
- * copy (`{...c}`) but never reaches the wire (JSON drops symbol keys); `openingPart` says where it stands.
+ * A your move card's key for how its step is asked: a symbol, so it rides with the check through every
+ * copy (`{...c}`) but never reaches the wire (JSON drops symbol keys).
  */
 export const HOW_ASKED: unique symbol = Symbol("how asked");
 
 interface Rankable {
   deadline: string | null;
   group: RequestForOwnerGroup;
-  /** A your move card's: whether it is due (`now`) and whether it is on its matter's page only (`askOfStep`). */
   [HOW_ASKED]?: HowAsked;
+  ref: string;
 }
 
-/** What waits on him right now: something broken (`fix`), an agent's request, what Life cannot answer at all (a name with no person, an ambiguous Contacts card). */
-const NOW = new Set<RequestForOwnerGroup>([
-  "fix",
-  "agent question",
-  "name",
-  "contacts card",
-]);
+/** The fix asks of something that worked, stopped, and Life could not repair (`host/health/broken-setup.ts`); the phone's `isBrokenSetup` is its twin. */
+const BROKEN_SETUP = ["fix:broken/", "fix:signed-out/", "fix:phone-push/"];
+
+/**
+ * Whether a check waits on him now, the one rule behind every count and the app's badge (the owner, 23 Dec 2026): a
+ * decision an agent asked, or broken setup. Never a step of his, one of Life's own questions, or something that only
+ * works with less.
+ */
+export const isWaitingOnOwner = (c: Pick<Rankable, "group" | "ref">) =>
+  c.group === "agent question" ||
+  (c.group === "fix" && BROKEN_SETUP.some((r) => c.ref.startsWith(r)));
 
 const isMove = (c: Pick<Rankable, "group">) => c.group === "your move";
 
-/**
- * A check's part of his opening screen (`OpeningPart`), null when it is not on it: `now` for what `NOW` names and his
- * step `askOfStep` says is due; `done` ("Done, or still on?", his pick of 6 Dec 2026: his app is his inbox) for an
- * ending check (its step reads probably done until his word) and every other step of his, quiet ones included;
- * `questions` for the rest (a voice to name, a guess in use, a new matter's offer). Never there: a hidden step (on its
- * matter's page only).
- */
-export const openingPartOf = (c: Rankable): OpeningPart | null => {
-  if (isMove(c)) {
-    if (c[HOW_ASKED]?.isMoveHidden) {
-      return null;
-    }
-    return c[HOW_ASKED]?.isBlocking ? "now" : "done";
-  }
-  if (c.group === "ending") {
-    return "done";
-  }
-  return NOW.has(c.group) ? "now" : "questions";
-};
-
-/** A step he owes asks him (blocks his inbox) from this many days before its due day. */
+/** Life looks at a step he owes again from this many days before its due day (`askLookAtOf`). */
 export const ASK_WITHIN_DAYS = 3;
 
-/**
- * How his open step is asked (his words of 28 Nov 2026), pure: never hidden here (the matter gate hides, `askOf` in
- * `your-move.ts`); it blocks when its due day (`due`, a whole date) is within `ASK_WITHIN_DAYS`, passed included.
- */
-export const askOfStep = (due: string | undefined, today: string) => ({
-  isBlocking: due !== undefined && due <= daysBefore(today, -ASK_WITHIN_DAYS),
-  isMoveHidden: false,
-});
+/** How a matter's gate lets its your move card ask (`askOf` in `your-move.ts`): hidden, on its matter's page only; quiet, after every other. */
+export interface HowAsked {
+  isMoveHidden: boolean;
+  isQuiet?: boolean;
+}
 
-/** How a check is asked (`askOfStep`), quiet when its matter's gate says so (`askOf` in `your-move.ts`). */
-export type HowAsked = ReturnType<typeof askOfStep> & { isQuiet?: boolean };
-
-/** Whether a check shows in his inbox: every kind but an ending check, which his opening screen (`done`) and its matter's page ask (the cognitive-load rule of 22 Nov 2026), nor a your move card the matter gate hides (on its matter's page only). */
-export const isInboxRequestForOwner = (
+/** Whether a check is among the open requests, all that "what's waiting on me?" lists: every kind but a your move card the matter gate hides (on its matter's page only). */
+export const isListedRequest = (
   c: Pick<Rankable, "group" | typeof HOW_ASKED>
-) => c.group !== "ending" && !c[HOW_ASKED]?.isMoveHidden;
+) => !c[HOW_ASKED]?.isMoveHidden;
 
 /** Important: the gate read it high, or he marked its matter. */
 const isImportant = (c: Orderable) =>
@@ -118,12 +88,12 @@ const beforeAt = (now: number) => (a: Orderable, b: Orderable) => {
 const matterKeyOf = (c: Orderable) => c.matter?.id ?? c.ridesOn.matterIds[0];
 
 /**
- * His inbox's order, the one rule: what is broken first, then the requests his agents ask (his pick of 4 Dec 2026:
+ * The open requests' order, the one rule: what is broken first, then the requests his agents ask (his pick of 4 Dec 2026:
  * old steps of his own buried them), then his your move cards by his ranking of their matters (`matterRankOf`), then by
  * deadline still ahead, soonest first (a passed one ranks as none), then what is important (`isImportant`), then the longest waiting; a quiet your move card (a
  * private, uncertain or low impact matter's, `matterGateOf`) after all of those. Then a matter's asks follow its first one; an ask with no matter keeps its place.
  */
-export const inboxOrderOf = <C extends Orderable>(
+export const requestOrderOf = <C extends Orderable>(
   list: C[],
   now: Date
 ): C[] => {
@@ -143,12 +113,21 @@ export const inboxOrderOf = <C extends Orderable>(
   });
 };
 
-/** How many of `list` wait on him right now (`now`): the app's badge, and the one place to change what it counts. */
-export const nowCountOf = (list: Rankable[]) =>
-  list.filter((c) => openingPartOf(c) === "now").length;
+/** How many of `list` wait on him now: the app's badge, which skips what his Later holds (`laterUntil`, `readLaterUntil`), as the phone's does. */
+export const waitingCountOf = <C extends Pick<Rankable, "group" | "ref">>(
+  list: readonly C[],
+  laterUntil?: (c: C) => string | undefined
+) =>
+  list.filter((c) => isWaitingOnOwner(c) && laterUntil?.(c) === undefined)
+    .length;
 
-/** The inbox counts by group, for the badge, and for deadlines due by the end of the owner's current day. */
-export function inboxOf(list: Rankable[], now: Date, zone: string | undefined) {
+/** The open requests counted: by group, those waiting on him (`isWaitingOnOwner`, the badge), and those due by the end of the owner's current day. */
+export function requestCountsOf(
+  list: Rankable[],
+  now: Date,
+  zone: string | undefined,
+  laterUntil?: (c: Rankable) => string | undefined
+) {
   const today = wall(now.toISOString(), zone).day;
   return {
     counts: Object.fromEntries(
@@ -157,7 +136,7 @@ export function inboxOf(list: Rankable[], now: Date, zone: string | undefined) {
     deadlinesToday: list.filter(
       (c) => c.deadline && wall(c.deadline, zone).day <= today
     ).length,
-    now: nowCountOf(list),
     total: list.length,
+    waiting: waitingCountOf(list, laterUntil),
   };
 }

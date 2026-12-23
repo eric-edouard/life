@@ -142,12 +142,8 @@ import XCTest
 
     func testAChatLinkInACardOpensTheChat() {
         launch("MS3")
-        tap(AID.inboxTab)
-        let row = element(AID.askRow("dec_000000000019"))
-        if !row.waitForExistence(timeout: 2), app.buttons["Show 2 more"].exists {
-            app.buttons["Show 2 more"].tap()
-        }
-        tap(AID.askRow("dec_000000000019"))
+        appears(field, "the thread")
+        openCard("dec_000000000019")
         let source = app.buttons["Ben, WhatsApp, 9 Dec"]
         appears(source, "the quote's source, a button that opens the chat")
         source.tap()
@@ -280,8 +276,7 @@ import XCTest
         launch("C1")
         appears(field, "the thread")
         step(1)
-        tap(AID.inboxTab)
-        tap(AID.askRow(Self.ask))
+        openCard()
         let send = element(AID.askAnswer(Self.ask, "send"))
         appears(send, "Send")
         let row = [element(AID.draftEdit(Self.ask)), element(AID.draftChange(Self.ask)), send]
@@ -428,13 +423,8 @@ import XCTest
 @MainActor final class Q1QuoteSourceTests: FlowTest {
     func testAQuoteSaysWhereItCameFrom() {
         launch("Q1")
-        tap(AID.inboxTab)
-        let row = element(AID.askRow("dec_000000000019"))
-        if !row.waitForExistence(timeout: 2), app.buttons["Show 2 more"].exists {
-            app.buttons["Show 2 more"].tap()
-        }
-        appears(row, "the card in Inbox")
-        row.tap()
+        appears(field, "the thread")
+        openCard("dec_000000000019")
         let source = app.buttons["Relay Co, Mail, 7 Dec"]
         appears(source, "the quote's source, a button that opens the message")
         let fetches = { self.calls().filter { $0["tool"] as? String == "fetch" }.count }
@@ -449,10 +439,8 @@ import XCTest
 @MainActor final class C16OutdatedWhileOpenTests: FlowTest {
     func testOutdatedWhileOpen() {
         launch("C16")
-        tap(AID.inboxTab)
-        let row = element(AID.askRow(Self.ask))
-        appears(row, "the ask in Inbox")
-        row.tap()
+        appears(field, "the thread")
+        openCard()
         appears(element(AID.askAnswer(Self.ask, "send")), "Send")
         step(1)
         vanishes(element(AID.askAnswer(Self.ask, "send")), "Send gone once the ask is outdated")
@@ -609,8 +597,7 @@ import XCTest
         launch("U2")
         appears(field, "the thread")
         step(1)
-        tap(AID.inboxTab)
-        tap(AID.askRow(Self.ask))
+        openCard()
         let chip = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "made-up-quote.pdf")).firstMatch
         appears(chip, "the draft's file")
         chip.tap()
@@ -860,8 +847,8 @@ import XCTest
 @MainActor final class V1NamingAVoiceTests: FlowTest {
     func testNamingAVoice() {
         launch("V1")
-        tap(AID.inboxTab)
-        tap(AID.voicesRow)
+        appears(field, "the thread")
+        openLink("life://open?screen=voices")
         // The list: every waiting voice, nothing answered from it, and nothing auto-plays on appear (Rule 10).
         appears(element(AID.voicesListRow("dec_000000000042")), "the list of voices")
         appears(app.buttons["Play Clara Hart?"], "Play control on the voices list")

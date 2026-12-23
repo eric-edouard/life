@@ -620,7 +620,7 @@ index 1ef9f01..3bca796 100644
        if (probed._tag === "Failure") {
          return makeUnavailableUsageLimits({ checkedAt, reason: "probeFailed" });
 diff --git a/packages/contracts/src/server.ts b/packages/contracts/src/server.ts
-index 1ae449d..d211524 100644
+index 1ae449d..1cf969f 100644
 --- a/packages/contracts/src/server.ts
 +++ b/packages/contracts/src/server.ts
 @@ -301,10 +301,16 @@ export const ServerProvider = Schema.Struct({
@@ -629,8 +629,8 @@ index 1ae449d..d211524 100644
     * web search) that run at the provider;
 -   * `hostInstructions`, the host's per-thread instructions reach the model.
 +   * `hostInstructions`, the host's per-thread instructions reach the model; `personalConfigOff`,
-+   * with the settings' `personalConfig: false` none of the user's own hooks or plugins
-+   * load in this instance's sessions.
++   * with the settings' `personalConfig: false` none of the user's own provider setup
++   * loads in this instance's sessions.
     */
    hostHooks: Schema.optional(
 -    Schema.Struct({ toolHooks: Schema.Boolean, hostInstructions: Schema.Boolean }),
@@ -643,7 +643,7 @@ index 1ae449d..d211524 100644
    supportsConversationRollback: Schema.optional(Schema.Boolean),
    supportsTextGeneration: Schema.optional(Schema.Boolean),
 diff --git a/packages/contracts/src/settings.ts b/packages/contracts/src/settings.ts
-index 1e7fecf..a84fefd 100644
+index 1e7fecf..ad05546 100644
 --- a/packages/contracts/src/settings.ts
 +++ b/packages/contracts/src/settings.ts
 @@ -1761,6 +1761,20 @@ export const ServerSettings = Schema.Struct({
@@ -651,10 +651,10 @@ index 1e7fecf..a84fefd 100644
    /** Commands run around every tool call of every provider session (see ToolHook); edit in settings.json. */
    toolHooks: Schema.Array(ToolHook).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
 +  /**
-+   * Whether provider sessions load the user's own hooks and plugins (or Pi's extensions); false
-+   * keeps them out, and on Claude also instruction files, skills, settings, MCP servers and
-+   * claude.ai connectors, while T3's own tool hooks and MCP servers still load. Edit in
-+   * settings.json.
++   * Whether provider sessions load the user's own setup; false keeps it out: hooks and plugins (Pi's
++   * extensions), instruction and system prompt files, skills, prompt templates, settings files,
++   * MCP servers and claude.ai connectors, while T3's own tool hooks and MCP servers still load.
++   * Codex's home files are the host's to choose (patch 0009). Edit in settings.json.
 +   */
 +  personalConfig: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
 +  /**
@@ -668,14 +668,14 @@ index 1e7fecf..a84fefd 100644
      Schema.withDecodingDefault(Effect.succeed([])),
    ),
 diff --git a/packages/provider-core/src/server/ProviderAdapter.ts b/packages/provider-core/src/server/ProviderAdapter.ts
-index dc765c1..fc0d597 100644
+index dc765c1..1a2cd26 100644
 --- a/packages/provider-core/src/server/ProviderAdapter.ts
 +++ b/packages/provider-core/src/server/ProviderAdapter.ts
 @@ -600,6 +600,10 @@ export interface ProviderAdapterOpenSessionInput {
    readonly backgroundCompaction?: Effect.Effect<boolean>;
    /** The settings' tool hooks, run around every tool call in every mode (see ToolHook). */
    readonly toolHooks?: ReadonlyArray<ToolHook>;
-+  /** The settings' `personalConfig`: false keeps the user's own hooks and plugins out. */
++  /** The settings' `personalConfig`: false keeps the user's own provider setup out. */
 +  readonly personalConfig?: boolean;
 +  /** The settings' `hostedWebSearchOffThreads`: threads by id prefix with hosted web search off. */
 +  readonly hostedWebSearchOffThreads?: ReadonlyArray<string>;
@@ -683,43 +683,59 @@ index dc765c1..fc0d597 100644
    readonly initialNativeThreadId?: string;
    readonly initialProviderItemIdentityVersion?: 2;
 diff --git a/packages/provider-pi/src/server/adapter.ts b/packages/provider-pi/src/server/adapter.ts
-index c1306df..393ca9a 100644
+index c1306df..16875f0 100644
 --- a/packages/provider-pi/src/server/adapter.ts
 +++ b/packages/provider-pi/src/server/adapter.ts
 @@ -508,6 +508,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
              sessionPath,
              runtimeMode: input.runtimePolicy.runtimeMode,
              ...(input.toolHooks === undefined ? {} : { toolHooks: input.toolHooks }),
-+            personalExtensionsOff: input.personalConfig === false,
++            personalConfigOff: input.personalConfig === false,
            });
            const scopedLaunch = yield* agentScope.wrap({
              command: options.settings.binaryPath || "pi",
-@@ -3331,6 +3332,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
+@@ -3202,6 +3203,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
+           shortLived: true,
+           disableExtensions: true,
+           disableTools: true,
++          personalConfigOff: input.personalConfig === false,
+         });
+         return yield* Effect.scoped(
+           Effect.gen(function* () {
+@@ -3331,6 +3333,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
                  extensionPath,
                  // Approvals would wait on a user no one asks; the guard blocks every call instead.
                  runtimeMode: "full-access" as const,
-+                personalExtensionsOff: input.personalConfig === false,
++                personalConfigOff: input.personalConfig === false,
                }
              : {
                  environment: options.environment,
+@@ -3338,6 +3341,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
+                 extensionPath: undefined,
+                 disableExtensions: true,
+                 disableTools: true,
++                personalConfigOff: input.personalConfig === false,
+               }),
+         });
+         const copy = yield* makePiRpcConnection({
 diff --git a/packages/provider-pi/src/server/driver.ts b/packages/provider-pi/src/server/driver.ts
-index bb86d22..01d1ded 100644
+index bb86d22..9067786 100644
 --- a/packages/provider-pi/src/server/driver.ts
 +++ b/packages/provider-pi/src/server/driver.ts
 @@ -19,6 +19,7 @@ import { piUsageReader, type PiUsageReaderEnv } from "./usage.ts";
  import { PiMaintenanceResolver } from "./maintenance.ts";
  import type { PiAdapterDriverEnv } from "./adapter.ts";
  import { PiProviderCapabilities } from "./capabilities.ts";
-+import { PI_PERSONAL_EXTENSIONS_OFF_ARGS } from "./mcpInjection.ts";
++import { PI_PERSONAL_CONFIG_OFF_ARGS } from "./mcpInjection.ts";
  import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
  import {
    buildInitialPiProviderSnapshot,
-@@ -110,6 +111,22 @@ export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, PiUsageReaderEnv>
+@@ -110,6 +111,26 @@ export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, PiUsageReaderEnv>
        continuationGroupKey: continuationIdentity.continuationKey,
      });
      const effectiveConfig = { ...config, enabled } satisfies PiSettings;
-+    // Probes start Pi too: under the host's `personalConfig: false` they load none of the
-+    // user's extensions, like its sessions, so the catalog lists what a session can run.
++    // Probes and text generation start Pi too: under the host's `personalConfig: false` they load nothing of the
++    // user's own setup, like its sessions, so the catalog lists what a session can run.
 +    const probeConfig = host.settings.get.pipe(
 +      Effect.map((settings) => settings.personalConfig === false),
 +      Effect.orElseSucceed(() => true),
@@ -727,7 +743,11 @@ index bb86d22..01d1ded 100644
 +        off
 +          ? {
 +              ...effectiveConfig,
-+              launchArgs: [effectiveConfig.launchArgs, ...PI_PERSONAL_EXTENSIONS_OFF_ARGS]
++              launchArgs: [
++                effectiveConfig.launchArgs,
++                // Quoted, an empty value survives the split back into arguments.
++                ...PI_PERSONAL_CONFIG_OFF_ARGS.map((arg) => arg || '""'),
++              ]
 +                .join(" ")
 +                .trim(),
 +            }
@@ -737,7 +757,17 @@ index bb86d22..01d1ded 100644
      const resolveMaintenance = yield* makeCachedProviderMaintenanceResolution(
        resolveProviderMaintenanceCapabilitiesEffect(PiMaintenanceResolver, {
          binaryPath: effectiveConfig.binaryPath,
-@@ -148,16 +165,15 @@ export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, PiUsageReaderEnv>
+@@ -143,21 +164,24 @@ export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, PiUsageReaderEnv>
+       driver: DRIVER_KIND,
+       load: Effect.promise(() => import("./textGeneration.ts")).pipe(
+         Effect.flatMap(({ makePiTextGeneration }) =>
+-          makePiTextGeneration(effectiveConfig, processEnv, host.compatibility),
++          probeConfig.pipe(
++            Effect.flatMap((probed) =>
++              makePiTextGeneration(probed, processEnv, host.compatibility),
++            ),
++          ),
+         ),
        ),
      });
  
@@ -763,7 +793,7 @@ index bb86d22..01d1ded 100644
  
      const snapshotSettings = yield* makeProviderSnapshotSettingsSource(effectiveConfig);
      const snapshot = yield* makeManagedServerProvider<ProviderSnapshotSettings<PiSettings>>({
-@@ -207,7 +223,10 @@ export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, PiUsageReaderEnv>
+@@ -207,7 +231,10 @@ export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, PiUsageReaderEnv>
            ? snapshot.getSnapshot
            : Effect.all([
                snapshot.getSnapshot,
@@ -775,92 +805,187 @@ index bb86d22..01d1ded 100644
                  Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
                  Effect.mapError(
                    (cause) =>
+diff --git a/packages/provider-pi/src/server/mcpExtensionSource.ts b/packages/provider-pi/src/server/mcpExtensionSource.ts
+index f12950e..8e9214b 100644
+--- a/packages/provider-pi/src/server/mcpExtensionSource.ts
++++ b/packages/provider-pi/src/server/mcpExtensionSource.ts
+@@ -21,6 +21,8 @@ export const T3_PI_MCP_EXTENSION_PATH_ENV = "T3_PI_MCP_EXTENSION_PATH";
+ export const T3_TOOL_HOOKS_ENV = "T3_TOOL_HOOKS";
+ /** The settings' MCP servers as JSON, Pi `registerMcpServer` configs by name (`piMcpServersOf`). */
+ export const T3_MCP_SERVERS_ENV = "T3_MCP_SERVERS";
++/** "1" where Pi's built-in MCP support is off: the extension brings its own for the settings' servers. */
++export const T3_PI_OWN_MCP_ENV = "T3_PI_OWN_MCP";
+ export const PI_T3_SERVICE_TIER_COMMAND = "t3-service-tier";
+ /** Sets the hosting app's instructions for this thread; empty clears them. */
+ export const PI_T3_HOST_INSTRUCTIONS_COMMAND = "t3-host-instructions";
+@@ -127,6 +129,7 @@ const PULL_REQUEST_LINKING_INSTRUCTIONS = ${JSON.stringify(PULL_REQUEST_LINKING_
+ const SERVICE_TIER_COMMAND = ${JSON.stringify(PI_T3_SERVICE_TIER_COMMAND)};
+ const HOST_INSTRUCTIONS_COMMAND = ${JSON.stringify(PI_T3_HOST_INSTRUCTIONS_COMMAND)};
+ const SERVERS_ENV = ${JSON.stringify(T3_MCP_SERVERS_ENV)};
++const OWN_MCP_ENV = ${JSON.stringify(T3_PI_OWN_MCP_ENV)};
+ const PREPARED_COMPACTION_COMMAND = ${JSON.stringify(PI_T3_PREPARED_COMPACTION_COMMAND)};
+ const COMPACTION_POINT_STATUS = ${JSON.stringify(PI_T3_COMPACTION_POINT_STATUS)};
+ const COMPACTION_POINT_COMMAND = ${JSON.stringify(PI_T3_COMPACTION_POINT_COMMAND)};
+@@ -492,6 +495,11 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
+     // A failure here must not stop this extension: its tool hooks and permissions still apply.
+     const failures: string[] = [];
+     try {
++      // Pi's MCP support without its config files, so none of the user's \`mcp.json\` servers start.
++      if (env(OWN_MCP_ENV) === "1") {
++        const { createMcpExtension } = await import("@earendil-works/pi-coding-agent");
++        createMcpExtension({ loadConfig: () => ({ servers: [], errors: [] }) })(pi);
++      }
+       for (const [name, config] of Object.entries(JSON.parse(serversJson))) {
+         try {
+           pi.registerMcpServer(name, config);
 diff --git a/packages/provider-pi/src/server/mcpInjection.test.ts b/packages/provider-pi/src/server/mcpInjection.test.ts
-index 43e5c49..53f9261 100644
+index 43e5c49..07c13d9 100644
 --- a/packages/provider-pi/src/server/mcpInjection.test.ts
 +++ b/packages/provider-pi/src/server/mcpInjection.test.ts
-@@ -110,6 +110,33 @@ describe("pi T3 MCP injection", () => {
+@@ -17,6 +17,7 @@ import * as NodeFS from "effect/FileSystem";
+ import * as NodeServices from "@effect/platform-node/NodeServices";
+ import {
+   buildPiRpcLaunch,
++  PI_PERSONAL_CONFIG_OFF_ARGS,
+   materializePiT3McpExtension,
+   piMcpServersOf,
+   resolvePiLaunchArgs,
+@@ -110,6 +111,48 @@ describe("pi T3 MCP injection", () => {
      );
    });
  
-+  it("keeps the user's discovered extensions off while Pi's built-ins, T3's and launch-chosen ones load", () => {
++  it("keeps the user's own setup off while Pi's other built-ins, T3's and launch-chosen extensions load", () => {
 +    const launch = buildPiRpcLaunch({
 +      launchArgs: ["--extension", "/opt/chosen.ts"],
 +      environment: {},
 +      mcpSession,
 +      extensionPath: "/tmp/cache/pi-t3-mcp-extension.ts",
-+      personalExtensionsOff: true,
++      personalConfigOff: true,
 +    });
 +    assert.deepEqual(launch.args, [
 +      "--mode",
 +      "rpc",
 +      "--extension",
 +      "/opt/chosen.ts",
-+      "--no-extensions",
-+      "--extension",
-+      "builtin:llama.cpp",
-+      "--extension",
-+      "builtin:codemode",
-+      "--extension",
-+      "builtin:tool-search",
-+      "--extension",
-+      "builtin:mcp",
++      ...PI_PERSONAL_CONFIG_OFF_ARGS,
 +      "--extension",
 +      "/tmp/cache/pi-t3-mcp-extension.ts",
 +    ]);
++    assert.notInclude(launch.args, "builtin:mcp");
++    for (const flag of [
++      "--no-mcp",
++      "--no-skills",
++      "--no-prompt-templates",
++      "--no-context-files",
++      "--no-approve",
++    ]) {
++      assert.include(launch.args, flag);
++    }
++  });
++
++  it("keeps the user's files off an unattended launch too", () => {
++    const launch = buildPiRpcLaunch({
++      launchArgs: [],
++      environment: {},
++      mcpSession: undefined,
++      extensionPath: undefined,
++      disableExtensions: true,
++      personalConfigOff: true,
++    });
++    assert.include(launch.args, "--no-context-files");
++    assert.notInclude(launch.args, "--extension");
 +  });
 +
    it("forces tools and user extensions off for unattended text generation", () => {
      const launch = buildPiRpcLaunch({
        launchArgs: [
 diff --git a/packages/provider-pi/src/server/mcpInjection.ts b/packages/provider-pi/src/server/mcpInjection.ts
-index 031b41f..93dbc89 100644
+index 031b41f..ea09a65 100644
 --- a/packages/provider-pi/src/server/mcpInjection.ts
 +++ b/packages/provider-pi/src/server/mcpInjection.ts
-@@ -318,6 +318,19 @@ export const materializePiT3McpExtension = Effect.fn("materializePiT3McpExtensio
+@@ -15,6 +15,7 @@ import {
+   T3_MCP_BEARER_ENV,
+   T3_MCP_BROWSER_TOOLS_ENV,
+   T3_MCP_SERVERS_ENV,
++  T3_PI_OWN_MCP_ENV,
+   T3_MCP_URL_ENV,
+   T3_PI_RUNTIME_MODE_ENV,
+   T3_TOOL_HOOKS_ENV,
+@@ -318,6 +319,34 @@ export const materializePiT3McpExtension = Effect.fn("materializePiT3McpExtensio
    return dest;
  });
  
 +/**
-+ * Pi's launch under the host's `personalConfig: false`: no extension discovered from the user's home or the
-+ * project, and Pi's own built-ins (`pi-coding-agent` `src/extensions/index.ts`), which `--no-extensions` drops too,
-+ * loaded by name.
++ * Pi's launch under the host's `personalConfig: false`: nothing of the user's own setup, from their Pi home or the
++ * project, loads. Their sign-in and model list stay. `--no-extensions` drops Pi's own built-ins too
++ * (`pi-coding-agent` `src/extensions/index.ts`), so those are named, all but `mcp`: it reads the user's `mcp.json`.
 + */
-+export const PI_PERSONAL_EXTENSIONS_OFF_ARGS: ReadonlyArray<string> = [
++const PI_PERSONAL_EXTENSIONS_OFF_ARGS: ReadonlyArray<string> = [
 +  "--no-extensions",
-+  ...["llama.cpp", "codemode", "tool-search", "mcp"].flatMap((name) => [
-+    "--extension",
-+    `builtin:${name}`,
-+  ]),
++  ...["llama.cpp", "codemode", "tool-search"].flatMap((name) => ["--extension", `builtin:${name}`]),
++];
++const PI_PERSONAL_FILES_OFF_ARGS: ReadonlyArray<string> = [
++  "--no-mcp",
++  "--no-skills",
++  "--no-prompt-templates",
++  "--no-context-files",
++  // The project's `.pi`, trusted or not.
++  "--no-approve",
++  // No flag skips the home's SYSTEM.md and APPEND_SYSTEM.md: a given prompt is used in their place, and an empty
++  // one adds nothing.
++  "--system-prompt",
++  "",
++  "--append-system-prompt",
++  "",
++];
++export const PI_PERSONAL_CONFIG_OFF_ARGS: ReadonlyArray<string> = [
++  ...PI_PERSONAL_EXTENSIONS_OFF_ARGS,
++  ...PI_PERSONAL_FILES_OFF_ARGS,
 +];
 +
  export function buildPiRpcLaunch(input: {
    readonly launchArgs: ReadonlyArray<string>;
    readonly environment: NodeJS.ProcessEnv;
-@@ -329,6 +342,13 @@ export function buildPiRpcLaunch(input: {
+@@ -329,6 +358,11 @@ export function buildPiRpcLaunch(input: {
    // catalog refresh renews expired OAuth tokens, and a stop mid-request loses the rotated one.
    readonly shortLived?: boolean;
    readonly disableExtensions?: boolean;
 +  /**
-+   * The host's `personalConfig: false`: no extension Pi discovers from the user's home
-+   * or the project runs (Pi's hooks are extensions); explicit `--extension` paths, T3's own
-+   * included, and Pi's own built-ins (MCP among them) still load. Package skills and prompt
-+   * templates, and MCP servers, stay.
++   * The host's `personalConfig: false` (`PI_PERSONAL_CONFIG_OFF_ARGS`): explicit `--extension` paths, T3's own
++   * included, still load, and the settings' MCP servers still connect.
 +   */
-+  readonly personalExtensionsOff?: boolean;
++  readonly personalConfigOff?: boolean;
    readonly disableTools?: boolean;
    readonly runtimeMode?: "approval-required" | "auto-accept-edits" | "auto" | "full-access";
    /** The settings' tool hooks, run by T3's extension around every tool call. */
-@@ -358,6 +378,9 @@ export function buildPiRpcLaunch(input: {
+@@ -358,6 +392,11 @@ export function buildPiRpcLaunch(input: {
      // Restrictions must follow launch args so user flags cannot re-enable unattended tools/extensions.
      ...(input.disableExtensions === true ? ["--no-extensions"] : []),
      ...(input.disableTools === true ? ["--no-tools"] : []),
-+    ...(input.personalExtensionsOff === true && input.disableExtensions !== true
-+      ? PI_PERSONAL_EXTENSIONS_OFF_ARGS
-+      : []),
++    ...(input.personalConfigOff !== true
++      ? []
++      : input.disableExtensions === true
++        ? PI_PERSONAL_FILES_OFF_ARGS
++        : PI_PERSONAL_CONFIG_OFF_ARGS),
    ];
    if (
      hasT3Extension &&
+@@ -374,6 +413,7 @@ export function buildPiRpcLaunch(input: {
+   delete environment[T3_PI_MCP_EXTENSION_PATH_ENV];
+   delete environment[T3_TOOL_HOOKS_ENV];
+   delete environment[T3_MCP_SERVERS_ENV];
++  delete environment[T3_PI_OWN_MCP_ENV];
+   const userServers = input.mcpSession?.tools?.servers ?? [];
+ 
+   return {
+@@ -407,6 +447,7 @@ export function buildPiRpcLaunch(input: {
+             [T3_MCP_SERVERS_ENV]: JSON.stringify(
+               piMcpServersOf(userServers, input.mcpSession.threadId),
+             ),
++            ...(input.personalConfigOff === true ? { [T3_PI_OWN_MCP_ENV]: "1" } : {}),
+           }
+         : {}),
+     },
 diff --git a/packages/provider-pi/src/server/status.ts b/packages/provider-pi/src/server/status.ts
 index b5f5a69..9e408a7 100644
 --- a/packages/provider-pi/src/server/status.ts

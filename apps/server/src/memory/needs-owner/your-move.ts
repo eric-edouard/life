@@ -8,8 +8,8 @@ import { readStoredAppointments } from "../appointments/appointments";
 import { locationOf, mapUrlsOf } from "../appointments/calendar-events";
 import type { RequestNeed } from "../asks/needs";
 import { amountOf, needsShownOf, parseAmount } from "../asks/needs";
-import type { HowAsked } from "../asks/opening-part";
-import { askOfStep, HOW_ASKED } from "../asks/opening-part";
+import type { HowAsked } from "../asks/what-waits";
+import { HOW_ASKED } from "../asks/what-waits";
 import { isOpenableRef } from "../lookups/find-refs";
 import type { AgentHold } from "../matters/held-matters";
 import { isHeldOf } from "../matters/held-matters";
@@ -36,8 +36,8 @@ import {
 // "Action needed from you" (his yes of 21 Nov 2026): a matter's open step that is his stays asked, dormant or stuck, until it ended
 // (its evidence) or his word: done, dropped, his Later on it (`deferred`, any check's), or handed to an agent that can
 // work on it. Its age never hides it; only his words, or its being someone else's or his own work done elsewhere, put it
-// on its matter's page alone, and never a promise, a date or money without his words (`askOfStep`, his words of
-// 28 Nov 2026). A check of Life's like the others (`owner-request-model.ts`), worked out when read.
+// on its matter's page alone, and never a promise, a date or money without his words (his words of 28 Nov 2026). A step no matter holds (`ownerStepsOf`) is only noticed: no card, found when he asks (his ruling of
+// 22 Dec 2026). A check of Life's like the others (`owner-request-model.ts`), worked out when read.
 
 /** The day a step is due: its `when` as a whole date (never a yearly one), past or ahead; none otherwise. */
 const dueOf = (when?: string) =>
@@ -45,22 +45,19 @@ const dueOf = (when?: string) =>
 
 type MoveStep = Pick<MatterStepNow, "at" | "day" | "kind" | "when" | "with">;
 
-/** How your-move cards and automatic assignment gate open steps, with his day. */
+/** How your-move cards and automatic assignment gate open steps. */
 export interface MoveGate {
   /** Each matter's matter gate (`matterGatesOf`): `hidden` or `quiet`. */
   matterGateOf?: (matter: string) => "hidden" | "quiet" | undefined;
-  today: string;
 }
 
-/** His move gate today over the stored matters: each one's matter gate now, by his level read afresh, or `level`. */
+/** His move gate now over the stored matters: each one's matter gate now, by his level read afresh, or `level`. */
 export function moveGateNow(
   stored: readonly GateMatter[],
-  today: string,
   level = readPreferences().minInterruptImpact
 ): MoveGate {
   return {
     matterGateOf: matterGatesOf(stored, clock(), level),
-    today,
   };
 }
 
@@ -70,29 +67,24 @@ type AskedMatter = Pick<MatterView, "id"> & {
 };
 
 /**
- * How each of matter `v`'s steps is asked (`askOfStep`): on its page only (hidden, never blocking) when `c`'s attention
- * gate hides it or it waits on an event (someone else's move, a date: never his move; case wait-shown-as-his-move);
- * quiet (his inbox's bottom, never blocking) when its gate is `quiet`. Every path asks through it: the cards, the
- * automatic assignment's `move_hidden`, the sentences the checks read. Pure.
+ * How matter `v`'s step is asked: on its page only (hidden) when `c`'s attention gate hides it or it waits on an event
+ * (someone else's move, a date: never his move; case wait-shown-as-his-move); quiet (after every other card) when its
+ * gate is `quiet`. Every path asks through it: the cards, the automatic assignment's `move_hidden`, the sentences the
+ * checks read. Pure.
  */
-const askOf =
-  (c: MoveGate, v: AskedMatter) =>
-  (_s: Step & MoveStep, due: string | undefined) => {
-    const base = askOfStep(due, c.today);
-    const gate = c.matterGateOf?.(v.id);
-    if (v.nextStep?.kind === "wait_event" || gate === "hidden") {
-      return { ...base, isBlocking: false, isMoveHidden: true };
-    }
-    return gate === "quiet"
-      ? { ...base, isBlocking: false, isQuiet: true }
-      : base;
+const askOf = (c: MoveGate, v: AskedMatter): HowAsked => {
+  const gate = c.matterGateOf?.(v.id);
+  return {
+    isMoveHidden: v.nextStep?.kind === "wait_event" || gate === "hidden",
+    ...(gate === "quiet" ? { isQuiet: true } : {}),
   };
+};
 
 /**
  * Paying is his move even when the observer wrote "do": its next step marked `pays` by the observer (in any language),
  * with an amount on his step. An amount alone can also be a quote to investigate.
  */
-export const isOwnerPayment = (
+const isOwnerPayment = (
   c: MoveGate,
   v: Pick<MatterView, "id" | "nextStep"> & { openSteps?: readonly Step[] }
 ): boolean => {
@@ -104,32 +96,27 @@ export const isOwnerPayment = (
 };
 
 /**
- * His step on a matter, what its card shows: of its open steps he owes (`OWED_BY_HIM`), one asked before one hidden
- * (`ask`), then the one due first (`dueOf`: a missed day comes first), else the newest; none when nothing is his to do,
+ * His step on a matter, what its card shows: of its open steps he owes (`OWED_BY_HIM`), the one due first (`dueOf`: a missed day comes first), else the newest; none when nothing is his to do,
  * with how it is asked, `due` and `since` (the day of the oldest of them: how long the matter has waited on him). Pure.
  */
 export function yourMoveOf<S extends MoveStep>(
   v: { openSteps: readonly S[] },
-  ask: (s: S, due: string | undefined) => HowAsked
+  how: HowAsked
 ) {
   const his = v.openSteps
     .filter((s) => OWED_BY_HIM.includes(s.kind))
-    .map((step) => {
-      const due = dueOf(step.when);
-      return { ...ask(step, due), due, step };
-    });
+    .map((step) => ({ due: dueOf(step.when), step }));
   const [first] = his.toSorted(
     (a, b) =>
-      Number(a.isMoveHidden) - Number(b.isMoveHidden) ||
       Number(a.due === undefined) - Number(b.due === undefined) ||
       (a.due ?? "").localeCompare(b.due ?? "") ||
       b.step.at.localeCompare(a.step.at)
   );
   const [since] = his.map((h) => h.step.day).toSorted();
-  return first && since ? { ...first, since } : undefined;
+  return first && since ? { ...first, ...how, since } : undefined;
 }
 
-/** Whether the matter gate holds matter `v` back (hidden or quiet), or its card shows a hidden step (`yourMoveOf`: every step he owes on it is), whether or not a step is his: automatic assignment's `move_hidden`. Pure. */
+/** Whether the matter gate holds matter `v` back (hidden or quiet), or its card is hidden, whether or not a step is his: automatic assignment's `move_hidden`. Pure. */
 export const isMoveHiddenOf =
   (c: MoveGate) =>
   (v: AskedMatter & { openSteps?: readonly (Step & MoveStep)[] }) =>
@@ -197,10 +184,10 @@ type Step = Pick<
 
 /** What the cards are worked out from: a part of the checks' inputs (`RequestInputs`). */
 export interface YourMoveInputs extends MoveGate {
-  /** The ids of the matters he dismissed as new matter offers: no Start on their card either. */
+  /** The ids of the matters he said no agent should start on: no Start on their card. */
   dismissed: ReadonlySet<string>;
   heldByAgents: readonly AgentHold[] | null;
-  /** Whether automatic assignment takes a matter: then no Start on its card (as for the new matter offer). */
+  /** Whether automatic assignment takes a matter: then no Start on its card. */
   isForAutomaticAssignment: (matter: string) => boolean;
   isParked: (matter: string) => boolean;
   /** Each open matter's place in his ranking (`rankedMattersOf`, as `read_matters` orders), by id: the order of the cards. */
@@ -215,8 +202,6 @@ export interface YourMoveInputs extends MoveGate {
     openSteps?: Step[];
     steps: Pick<MatterStepNow, "at" | "day" | "ref">[];
   })[];
-  /** His owner steps (`ownerStepsOf`): each asked by a card of its own, on no matter and with no Start. */
-  ownerSteps?: YourMoveInputs["matters"];
   /** Who pays a matter's steps when not him: the project it shows under (`project:<id>`, `projectOf`), else none. */
   payerOf?: (matter: string) => string | undefined;
   /** The apps he pays with (`payments.payWith`): a step naming an amount shows his app for it (`needsShownOf`). */
@@ -235,15 +220,14 @@ export interface YourMoveInputs extends MoveGate {
  * already asks him), its project is not parked (his own word), and no active agent's open assignment holds it (one that
  * can work on it now: a stopped agent's, or any while the agent service is off, holds nothing here), or its agent waits on him
  * (`wait_owner`). A matter waiting on an event (`wait_event`) keeps its card on its page only. A closed try holds nothing here (`isHeldOf`'s rule for automatic assignment stays its own).
- * `held`: any open assignment holds it (then no Start); `isMoveHidden` and `isBlocking`: how its step is asked
- * (`askOfStep`, worked out here once per card). Pure.
+ * `held`: any open assignment holds it (then no Start); `isMoveHidden` and `isQuiet`: how its step is asked (`askOf`). Pure.
  */
 export function yourMovesOf(c: YourMoveInputs) {
   const open = (c.heldByAgents ?? []).filter((h) => h.closedAt === null);
   const isHeld = isHeldOf(open);
   const isWorkedOn = isHeldOf(open.filter((h) => h.status === "active"));
   return new Map(
-    [...c.matters, ...(c.ownerSteps ?? [])].flatMap((v) => {
+    c.matters.flatMap((v) => {
       const shown = isOpenMatter(v)
         ? yourMoveOf({ openSteps: v.openSteps ?? [] }, askOf(c, v))
         : undefined;
@@ -295,15 +279,14 @@ function lastMentionedOf(
   asked: Pick<MatterStepNow, "at">,
   newest: Pick<MatterStepNow, "at" | "day" | "ref"> | undefined,
   line: SaidLine | undefined,
-  titles: ReadonlyMap<string, string>,
-  isHeld: boolean
+  titles: ReadonlyMap<string, string>
 ) {
   if (!(newest && Date.parse(newest.at) > Date.parse(asked.at))) {
     return null;
   }
   const chat = line && titles.get(line.unit);
   const words = `${plain(newest.day)}${chat ? `, in your chat with ${literalOf(chat)}` : ""}`;
-  return `Last mentioned ${isOpenableRef(newest.ref, undefined, isHeld) ? `[${words}](life:${newest.ref})` : words}.`;
+  return `Last mentioned ${isOpenableRef(newest.ref, undefined, true) ? `[${words}](life:${newest.ref})` : words}.`;
 }
 
 type SaidLine = Parameters<typeof saidOfLine>[0];
@@ -361,49 +344,35 @@ const canStartMoveOf = (
   v: YourMoveInputs["matters"][number],
   move: NonNullable<
     ReturnType<typeof yourMovesOf> extends Map<string, infer M> ? M : never
-  >,
-  noStart: ReadonlySet<string>
+  >
 ): boolean =>
   // Automatic assignment takes only a running matter of his: a dormant one keeps its Start.
   !(move.isMoveHidden || move.isQuiet) &&
   c.heldByAgents !== null &&
   !move.held &&
-  !noStart.has(v.id) &&
+  !c.dismissed.has(v.id) &&
   !isOwnerPayment(c, v) &&
   !(c.isForAutomaticAssignment(v.id) && isOpenAndNotDormant(v));
 
 /**
- * The your move cards: one per matter whose step is his (`yourMovesOf`), unless it is offered as a new matter
- * (`offered`: that card asks first, until its offer ends) or his Not now hides it; a hidden one (`isMoveHidden`) shows on
- * its matter's page only, a quiet one (`isQuiet`) at his inbox's bottom, neither with a Start; its step
+ * The your move cards: one per matter whose step is his (`yourMovesOf`), unless his Not now hides it; a hidden one (`isMoveHidden`) shows on
+ * its matter's page only, a quiet one (`isQuiet`) at the open requests' bottom, neither with a Start; its step
  * as the question and `subject`, the matter's next step and what it waits on in its context, a `place` need from an
  * appointment read from its step, its `when` as the deadline; Mark step done closes the matter only after its last open step, Hand over starts one
  * on the matter (only while the agent service is readable, no agent holds it, he did not dismiss its offer and automatic assignment does
  * not take it), Not now hides it. Ranked by the matter's place in his ranking (`matterRank`), then `since`. Pure.
  */
-export function ownerStepRequestsOf(
-  c: OwnerStepCardInputs,
-  offered: ReadonlyMap<string, unknown>
-) {
+export function ownerStepRequestsOf(c: OwnerStepCardInputs) {
   const moves = yourMovesOf(c);
-  const ownerSteps = c.ownerSteps ?? [];
-  // No Start on an owner step's card either: no matter to start on.
-  const noStart = new Set([...c.dismissed, ...ownerSteps.map((v) => v.id)]);
-  return [
-    ...c.matters.map((v) => ({ matterIds: [v.id], v })),
-    // An owner step rides on no matter.
-    ...ownerSteps.map((v) => ({ matterIds: [], v })),
-  ].flatMap(({ matterIds, v }) => {
+  return c.matters.flatMap((v) => {
     const move = moves.get(v.id);
-    if (!move || offered.has(v.id)) {
+    if (!move) {
       return [];
     }
-    const { due, isBlocking, isMoveHidden, isQuiet, since, step } = move;
+    const { due, isMoveHidden, isQuiet, since, step } = move;
     const line = c.byId.get(step.ref);
-    // An owner step rides on no matter: its to-do keys open nothing (`isOpenableRef`).
-    const isHeld = matterIds.length > 0;
     const newest = newestStepOf(v.steps);
-    const canStart = canStartMoveOf(c, v, move, noStart);
+    const canStart = canStartMoveOf(c, v, move);
     const deadline = deadlineOf(due);
     const askAgainAt = effectiveAskAgainAtOf(
       step.askAgainAt ?? v.askAgainAt,
@@ -425,15 +394,14 @@ export function ownerStepRequestsOf(
           step,
           newest,
           newest && c.byId.get(newest.ref),
-          c.titles,
-          isHeld
+          c.titles
         )
       ),
       deadline,
       draft: null,
       goal: v.goal?.text ?? v.name,
       group: "your move",
-      [HOW_ASKED]: { isBlocking, isMoveHidden, isQuiet },
+      [HOW_ASKED]: { isMoveHidden, isQuiet },
       kind: "your move",
       likelyPeople: [],
       links: [],
@@ -447,8 +415,8 @@ export function ownerStepRequestsOf(
       question: step.text,
       ref: `move:${v.id}/${step.ref}`,
       ridesOn: {
-        matterIds,
-        matters: matterIds.length,
+        matterIds: [v.id],
+        matters: 1,
         observations: 0,
         pages: 0,
       },
@@ -459,12 +427,12 @@ export function ownerStepRequestsOf(
       subject: step.ref,
       title: step.text,
     };
-    const quote = stepQuoteOf({ ...step, isHeld }, c.people, line);
+    const quote = stepQuoteOf(step, c.people, line);
     return [
       {
         check,
         day: since,
-        matter: matterIds[0],
+        matter: v.id,
         matterRank: c.matterRank?.get(v.id),
         quote,
       },

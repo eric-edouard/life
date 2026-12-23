@@ -118,15 +118,24 @@ class FlowTest: XCTestCase {
         rows.element(boundBy: rows.count - 1).tap()
     }
 
-    /// A new draft arrives in Inbox (the scenario's step 1 adds it): opens Inbox, taps the ask, sends in one tap, and
-    /// verifies the settled row stays visible in Inbox so Undo/Rate remain reachable.
+    /// Opens a card in the running app by its link, as its notification does.
+    func openCard(_ ref: String = FlowTest.ask) { openLink("life://open?ref=\(ref)") }
+
+    func openLink(_ link: String) {
+        guard let url = URL(string: link) else {
+            XCTFail("no link: \(link)")
+            return
+        }
+        app.open(url)
+    }
+
+    /// A new draft arrives (the scenario's step 1 adds it): opens its card and sends in one tap.
     func sendTheBroughtDraft() {
         appears(field, "the thread")
         step(1)
-        tap(AID.inboxTab)
-        tap(AID.askRow(Self.ask))
+        openCard()
         tap(AID.askAnswer(Self.ask, "send"))
-        rowSays(Self.settled)
+        poll("the send, asked of Life") { !self.answers().isEmpty }
         vanishes(back, "the ask's page, closed once sent")
     }
 

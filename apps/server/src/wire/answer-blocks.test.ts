@@ -485,3 +485,51 @@ test("one answer written twice is no choice", () => {
     ).toHaveProperty("error");
   }
 });
+
+// Regression case question-named-plain-refused (23 Dec 2026): a live run wrote one plain question with its `name` and
+// `question`, which says exactly what it means; refusing it drew words where the taps belonged.
+test("an unambiguous spelling of a question is read into the shape the phone draws, and no looser", () => {
+  const read = (body: unknown) =>
+    parseBlock({ json: JSON.stringify(body), kind: "question" });
+  const asked = "Which one should I go with for Friday?";
+  const answers = ["Hafenblick, by the harbor", "Stadtgarten, by the park"];
+  const tappable = answers.map((answer) => ({ answer }));
+  expect(read({ answers, name: "Hotel", question: asked })).toEqual({
+    body: {
+      questions: [{ answers: tappable, name: "Hotel", question: asked }],
+    },
+    kind: "question",
+  });
+  expect(
+    read({
+      answers,
+      recommended: answers[1],
+      settles: [{ entry: 8 }],
+      several: true,
+    })
+  ).toEqual({
+    body: {
+      questions: [
+        { answers: tappable, recommended: answers[1], several: true },
+      ],
+      settles: [{ entry: 8 }],
+    },
+    kind: "question",
+  });
+  expect(
+    read({ questions: [{ answers: [answers[0], { answer: answers[1] }] }] })
+  ).toEqual({
+    body: { questions: [{ answers: tappable }] },
+    kind: "question",
+  });
+  for (const bad of [
+    { answers, name: "Hotel", questions: [{ answers }] },
+    { answers, name: "Hotel", recommended: "Neither" },
+    { answers, name: "Hotel", why: "x" },
+    { answers: answers.slice(1), question: asked },
+    { name: "Hotel", question: asked },
+    { questions: [{ answers: [1, 2] }] },
+  ]) {
+    expect(read(bad)).toHaveProperty("error");
+  }
+});

@@ -85,13 +85,56 @@ const AskedQuestion = z
     { message: "`recommended` is one of `answers`" }
   );
 
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+/**
+ * The two spellings of a question that say exactly one thing, read into the shape the phone draws before the checks: a
+ * plain question with its `name`, `question` or `several` beside `answers` is one of `questions`, and a bare string among
+ * a question's `answers` is its `answer`. Anything else is left for the strict shape to refuse.
+ */
+const questionShapeOf = (body: unknown): unknown => {
+  if (!isRecord(body)) {
+    return body;
+  }
+  let read = body;
+  const { answers, name, question, recommended, several, ...rest } = body;
+  if (
+    answers !== undefined &&
+    rest.questions === undefined &&
+    (name ?? question ?? several) !== undefined
+  ) {
+    read = {
+      ...rest,
+      questions: [{ answers, name, question, recommended, several }],
+    };
+  }
+  if (!Array.isArray(read.questions)) {
+    return read;
+  }
+  const questions: unknown[] = read.questions;
+  return {
+    ...read,
+    questions: questions.map((q) =>
+      isRecord(q) && Array.isArray(q.answers)
+        ? {
+            ...q,
+            answers: q.answers.map((a: unknown) =>
+              typeof a === "string" ? { answer: a } : a
+            ),
+          }
+        : q
+    ),
+  };
+};
+
 export const BLOCKS = {
-  /** Things that wait: asks, matters, their steps, drawn live in their states. */
+  /** Things that wait: asks, matters, their steps, his reminders, drawn live in their states. */
   items: {
     body: z.array(LifeRef).min(1).max(8),
     example: ["life:move:matter_0a1b2c3d4e5f/obs_0a1b2c3d4e5f"],
     guide:
-      "what waits on him (what he must answer, decide or do), drawn live with their answers: 1 to 8 refs, the most pressing first, each ask's `ref` exactly as `read_pending_owner_requests` gives it (its order is already the most pressing first: a small `limit` is enough), an ask (a step by its `move:` ref) or a matter; an ask his Later holds, a closed card, a unit or a message is never drawn. Each row shows its title, question and date: never list them again in words",
+      "what waits on him (what he must answer, decide or do), drawn live with their answers: 1 to 8 refs, the most pressing first, each ask's `ref` exactly as `read_pending_owner_requests` gives it (its order is already the most pressing first: a small `limit` is enough), an ask (a step by its `move:` ref) or a matter; an ask his Later holds, a closed card, a unit or a message is never drawn. Or the reminders he asks for, each `life:` and its id, a second block past 8. Each row shows its title, question and date: never list them again in words",
     since: 1,
   },
   /** Words for someone in front of him, in their language (`lang`), with his own (`mine`). */
@@ -143,58 +186,61 @@ export const BLOCKS = {
    * `<name>: <answer>` each (`answeredNamesOf`).
    */
   question: {
-    body: z
-      .object({
-        answers: z
-          .array(z.string().trim().min(1).max(80))
-          .min(2)
-          .max(4)
-          .refine((all) => new Set(all).size > 1, TWO_ANSWERS)
-          .optional(),
-        questions: z
-          .array(AskedQuestion)
-          .min(1)
-          .max(4)
-          .refine(
-            (all) =>
-              all.length === 1 ||
-              (all.every((q) => q.name && q.question) &&
-                new Set(all.map((q) => q.name?.toLowerCase())).size ===
-                  all.length),
-            {
-              message:
-                "several `questions` each have a `question` and a `name` of their own",
-            }
-          )
-          .optional(),
-        recommended: z.string().trim().min(1).max(80).optional(),
-        settles: z
-          .array(
-            z
-              .object({
-                entry: z.int().min(1),
-                how: z.string().trim().min(1).max(120).optional(),
-                name: QuestionName.optional(),
-              })
-              .strict()
-          )
-          .min(1)
-          .max(20)
-          .optional(),
-      })
-      .strict()
-      .refine(
-        (q) =>
-          !(q.answers && q.questions) &&
-          (q.answers ?? q.questions ?? q.settles) !== undefined,
-        {
-          message:
-            "a question has `answers` or `questions`, `settles`, or one of them with `settles`",
-        }
-      )
-      .refine((q) => !q.recommended || q.answers?.includes(q.recommended), {
-        message: "`recommended` is one of `answers`",
-      }),
+    body: z.preprocess(
+      questionShapeOf,
+      z
+        .object({
+          answers: z
+            .array(z.string().trim().min(1).max(80))
+            .min(2)
+            .max(4)
+            .refine((all) => new Set(all).size > 1, TWO_ANSWERS)
+            .optional(),
+          questions: z
+            .array(AskedQuestion)
+            .min(1)
+            .max(4)
+            .refine(
+              (all) =>
+                all.length === 1 ||
+                (all.every((q) => q.name && q.question) &&
+                  new Set(all.map((q) => q.name?.toLowerCase())).size ===
+                    all.length),
+              {
+                message:
+                  "several `questions` each have a `question` and a `name` of their own",
+              }
+            )
+            .optional(),
+          recommended: z.string().trim().min(1).max(80).optional(),
+          settles: z
+            .array(
+              z
+                .object({
+                  entry: z.int().min(1),
+                  how: z.string().trim().min(1).max(120).optional(),
+                  name: QuestionName.optional(),
+                })
+                .strict()
+            )
+            .min(1)
+            .max(20)
+            .optional(),
+        })
+        .strict()
+        .refine(
+          (q) =>
+            !(q.answers && q.questions) &&
+            (q.answers ?? q.questions ?? q.settles) !== undefined,
+          {
+            message:
+              "a question has `answers` or `questions`, `settles`, or one of them with `settles`",
+          }
+        )
+        .refine((q) => !q.recommended || q.answers?.includes(q.recommended), {
+          message: "`recommended` is one of `answers`",
+        })
+    ),
     example: { answers: ["Yes", "No"], recommended: "Yes" },
     guide:
       'a question he answers with a tap, right after the words that lead to it. A plain one: 2 to 4 short `answers`, optional `recommended`, one of them, the question itself in those words. Or `questions`, 1 to 4 of `{name, question, answers: [{answer, why}], recommended, several}`: `why` one short sentence on what that answer means for him, `several` true when more than one can be picked, `name` one or two words ("Train"). One alone needs no `name` or `question`, the words before it ask; several each need both. One block an answer. The phone always adds a way to answer in his own words, so no "Other". It stays tappable while the conversation goes on, and his answers come back as one reply, maybe not to every question. `settles`, `[{entry, name, how}]`: Life\'s open questions whose answer is now known, or that no longer matter, `name` only for one of several, `how` a few words on how Life knows, shown to him in its place; a block with `settles` alone shows nothing itself',

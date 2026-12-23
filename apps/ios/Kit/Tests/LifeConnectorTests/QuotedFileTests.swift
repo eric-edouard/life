@@ -8,7 +8,7 @@ import Testing
         #","draft":{"to":"Maya","channel":"whatsapp","reaction":"👍","quoted":{"sender":"Maya","text":"","file":{"kind":"photo","name":"boat.jpg"}}}"#
     let json = requestForOwnerJSON(pushId: "0123456789abcdef", extra: reaction)
     let note = try #require(
-        OwnerRequestNotification.of(pushId: "0123456789abcdef", inbox: inbox([json])))
+        OwnerRequestNotification.of(pushId: "0123456789abcdef", in: pendingRequests([json])))
     #expect(note.body.contains("Maya: \"boat.jpg\""))
     let card = try #require(OwnerRequestNotification.card(in: ["requestForOwner": note.card]))
     #expect(card.draft?.quoted?.file?.name == "boat.jpg")
@@ -25,7 +25,8 @@ internal func draftNotificationPreservesEveryLine() throws {
         """#
     let pushId: String = "0123456789abcdef"
     let json: String = requestForOwnerJSON(pushId: pushId, extra: draft)
-    let note: OwnerRequestNotification = try #require(OwnerRequestNotification.of(pushId: pushId, inbox: inbox([json])))
+    let note: OwnerRequestNotification = try #require(
+        OwnerRequestNotification.of(pushId: pushId, in: pendingRequests([json])))
     let size: String = 2048.formatted(.byteCount(style: .file))
     #expect(
         note.body == """

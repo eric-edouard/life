@@ -5,7 +5,7 @@ import UserNotifications
 /// A card's notification, written on the phone from the card Life sent (`read_pending_owner_requests`): Life's own words, clipped (a
 /// draft never: what he sends is what he read), never words of the phone's. The push carried none (`host/owner-request-push.ts`): only the card's `pushId`.
 public struct OwnerRequestNotification: Sendable, Equatable {
-    public enum InboxLookup {
+    public enum Search {
         case found(requestForOwner: RequestForOwner, card: String)
         case notFound
         case unreadableCard(String)
@@ -16,7 +16,7 @@ public struct OwnerRequestNotification: Sendable, Equatable {
     public enum Lookup: Sendable, Equatable {
         case found(RequestForOwner)
         case notFound
-        /// The inbox positively contained `pushId`, but this build could not decode its `RequestForOwner` payload.
+        /// The reply positively contained `pushId`, but this build could not decode its `RequestForOwner` payload.
         case unreadableCard(String)
         case unreachable
         case failed(String)
@@ -87,16 +87,16 @@ public struct OwnerRequestNotification: Sendable, Equatable {
     static let bodyLimit = 110
 
     /// The card `pushId` names in a `read_pending_owner_requests` reply, as its notification; nil when it is not open (or unreadable).
-    public static func of(pushId: String, inbox: String) -> Self? {
-        guard case .found(let requestForOwner, let card) = find(pushId: pushId, in: inbox) else { return nil }
+    public static func of(pushId: String, in reply: String) -> Self? {
+        guard case .found(let requestForOwner, let card) = find(pushId: pushId, in: reply) else { return nil }
         return of(requestForOwner, card: card)
     }
 
-    /// Distinguishes an authoritative absence (valid `requestsForOwner` array without `pushId`) from an unreadable inbox reply
+    /// Distinguishes an authoritative absence (valid `requestsForOwner` array without `pushId`) from an unreadable reply
     /// or a positively matched card this build cannot decode.
-    public static func find(pushId: String, in inbox: String) -> InboxLookup {
+    public static func find(pushId: String, in reply: String) -> Search {
         guard
-            let read = try? JSONSerialization.jsonObject(with: Data(inbox.utf8)) as? [String: Any],
+            let read = try? JSONSerialization.jsonObject(with: Data(reply.utf8)) as? [String: Any],
             let requests = read["requestsForOwner"] as? [[String: Any]]
         else { return .unreadable("Couldn’t read Life’s reply.") }
         guard let matched = requests.first(where: { $0["pushId"] as? String == pushId }) else { return .notFound }

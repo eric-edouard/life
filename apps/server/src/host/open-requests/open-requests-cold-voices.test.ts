@@ -8,7 +8,7 @@ import {
   readOpenRequestForOwner,
   readPendingOwnerRequests,
   SHOWN_NAMING_WAIT_MS,
-} from "./inbox";
+} from "./open-requests";
 
 // The first naming queue of a process is cold: the voice server can take many seconds to build it. Made-up voices.
 
@@ -26,7 +26,7 @@ const item = {
   words: 400,
 };
 
-test("inbox-cold-voices: a screen shows without the voices after its wait and with them once read; answering a voice waits for them", async () => {
+test("open-requests-cold-voices: a screen shows without the voices after its wait and with them once read; answering a voice waits for them", async () => {
   const queue = Promise.withResolvers<unknown>();
   const server = voiceServer({ "/naming-queue": () => queue.promise });
   try {
@@ -39,13 +39,13 @@ test("inbox-cold-voices: a screen shows without the voices after its wait and wi
       isAnswerable = true;
       return c;
     });
-    const [inbox, thread] = await Promise.all([
+    const [pending, thread] = await Promise.all([
       readPendingOwnerRequests(50),
       readLifeConversation(),
     ]);
     const waited = performance.now() - began;
     expect(waited).toBeGreaterThanOrEqual(SHOWN_NAMING_WAIT_MS - 50);
-    expect([voicesIn(inbox), voicesIn(thread), isAnswerable]).toEqual([
+    expect([voicesIn(pending), voicesIn(thread), isAnswerable]).toEqual([
       false,
       false,
       false,
@@ -55,7 +55,7 @@ test("inbox-cold-voices: a screen shows without the voices after its wait and wi
     expect((await answering).ref).toBe(ref);
     // The version he holds is stale now, so his next read brings the voice.
     expect(
-      voicesIn(await readPendingOwnerRequests(50, { ifNot: inbox.version }))
+      voicesIn(await readPendingOwnerRequests(50, { ifNot: pending.version }))
     ).toBe(true);
     expect(
       voicesIn(await readLifeConversation({ ifNot: thread.version }))

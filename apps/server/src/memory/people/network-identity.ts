@@ -21,7 +21,7 @@ import { samePersonPairOf } from "./same-person";
 
 // The network identity (docs/glossary.md): who a person check is about as their messaging network shows them, read from
 // their newest one-to-one chat Life holds. A person check asks "Is this <whole name>?" under it, and its context says in
-// one sentence why Life thinks so (the card's "Why X?"). Read when the inbox is read, never stored.
+// one sentence why Life thinks so (the card's "Why X?"). Read when the open requests are read, never stored.
 
 /** Who someone is on their network: their newest 1:1 chat's network, handle, the name it shows, the chat, its newest message and the network's own link to it. */
 export interface NetworkIdentity {
@@ -347,7 +347,7 @@ export function draftHeadOf(
   return { name: known && isHandleLike ? known : shown, network: source.label };
 }
 
-/** The checks as the inbox shows them: each with its network identity (`readNetworkIdentities`), null where none. */
+/** The checks as the open requests show them: each with its network identity (`readNetworkIdentities`), null where none. */
 export async function withNetworkIdentities<
   C extends PersonCheck & {
     confirm: C[];

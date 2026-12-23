@@ -215,7 +215,12 @@ export function mainSessionToolsOf(
           said,
           hisQuotedEntryOf(agentService, turn?.id, change.said) ?? null
         );
-        caller.acted({ kind: "done", what });
+        const isDrawn = change.action !== "done" && change.action !== "later";
+        caller.acted({
+          kind: "done",
+          ...(isDrawn ? { reminder: result.id } : {}),
+          what,
+        });
         return result;
       },
       says: [

@@ -576,7 +576,7 @@ export const isReplacedBySendOf = (
   (other.asker !== OWNER_ASKER && other.handEditedAt === undefined);
 
 /**
- * His card shown at once in the place of the card it revises (`revised`), when that one is in his inbox at `now`, its
+ * His card shown at once in the place of the card it revises (`revised`), when that one is in the open requests at `now`, its
  * push still to come or not: the new card is delivered with no push (he asked for the change, he is looking at it),
  * stamped when its line is written: it keeps the old card's `at`, so only this line says when it reached his thread.
  */

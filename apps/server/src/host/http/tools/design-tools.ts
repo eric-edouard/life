@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { DesignChange } from "../../design/design-basics";
 import { designCatalogAt } from "../../design/design-catalog-store";
-import { unchangedOf } from "../../inbox/inbox";
+import { unchangedOf } from "../../open-requests/open-requests";
 import { connectorTool, IfNot } from "../mcp-tool";
 import { sharedWrite, writeAuthorizationOf } from "./shared-write";
 
