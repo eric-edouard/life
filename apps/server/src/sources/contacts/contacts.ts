@@ -40,6 +40,8 @@ const YEAR_KNOWN_FROM = 1800;
 /** A label Contacts names itself ("_$!<Home>!$_"); one he typed is plain. */
 const BUILT_IN_LABEL = /^_\$!<(.*)>!\$_$/;
 const NEWLINES = /\n/g;
+/** A city field that may hold more than a city: a whole address, a street or a postcode typed there. */
+const MORE_THAN_CITY = /[\n,\d]/;
 /** A link to a site's front page alone ("Facebook: http://www.facebook.com/"): a profile with no one in it. */
 const SITE_ONLY = /: https?:\/\/[^/]+\/?$/;
 
@@ -231,18 +233,29 @@ function readFrom(file: string): Contact[] {
         return [];
       }
       const person = joined([r.first, r.last], " ");
+      const places = (placed.get(r.id) ?? []).flatMap((a) => {
+        const line = joined([
+          a.street?.replace(NEWLINES, ", "),
+          joined([a.zip, a.city], " "),
+          a.country,
+        ]);
+        const label = labelOf(a.label);
+        return line
+          ? [{ city: a.city, line: label ? `${line} (${label})` : line }]
+          : [];
+      });
       return [
         {
-          addresses: (placed.get(r.id) ?? []).flatMap((a) => {
-            const line = joined([
-              a.street?.replace(NEWLINES, ", "),
-              joined([a.zip, a.city], " "),
-              a.country,
-            ]);
-            const label = labelOf(a.label);
-            return line ? [label ? `${line} (${label})` : line] : [];
-          }),
+          addresses: places.map((p) => p.line),
           birthday: birthdayOf(r.birthday, r.year),
+          cities: Object.fromEntries(
+            places.flatMap(({ city, line }) => {
+              const plain = city?.trim() ?? "";
+              return plain === "" || MORE_THAN_CITY.test(plain)
+                ? []
+                : [[line, plain]];
+            })
+          ),
           company: person ? r.company : null,
           handles: own.map((h) => h.line),
           id: r.uid,

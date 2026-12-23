@@ -93,6 +93,18 @@ test("the historical engine is optional and strict, independent of the ordinary 
   ).toBe(false);
 });
 
+test("the engine of the portraits is optional and only one that can draw them", () => {
+  expect(
+    Settings.parse({ engine: "openrouter" }).portraitEngine
+  ).toBeUndefined();
+  expect(
+    Settings.parse({ engine: "openrouter", portraitEngine: "claude" })
+  ).toMatchObject({ engine: "openrouter", portraitEngine: "claude" });
+  for (const portraitEngine of ["codex", "openrouter", "unknown"]) {
+    expect(Settings.safeParse({ portraitEngine }).success).toBe(false);
+  }
+});
+
 test("the renamed settings parse, and the old names are refused", () => {
   const renamed = {
     appointmentsCalendar: { account: "a@example.com", calendar: "Life" },

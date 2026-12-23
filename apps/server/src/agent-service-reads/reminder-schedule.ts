@@ -100,8 +100,6 @@ const HORIZON_DAYS = 11 * 366;
 
 const compare = (a: Zoned, b: Zoned) =>
   Temporal.Instant.compare(a.toInstant(), b.toInstant());
-const compareWall = (a: Zoned, b: Zoned) =>
-  Temporal.PlainDateTime.compare(a.toPlainDateTime(), b.toPlainDateTime());
 const mondayOf = (d: Temporal.PlainDate) =>
   d.subtract({ days: d.dayOfWeek - 1 });
 
@@ -144,34 +142,78 @@ const isRepeatDay = (
   return true;
 };
 
-const startOf = (s: Fields, zone: string): Zoned =>
-  isWall(s.at)
-    ? Temporal.PlainDateTime.from(s.at).toZonedDateTime(zone)
-    : Temporal.Instant.from(s.at).toZonedDateTimeISO(zone);
+/** A ring, and the wall time asked for: in spring a skipped one rings an hour later than it says. */
+interface Ring {
+  asked: Temporal.PlainDateTime;
+  ring: Zoned;
+}
+
+/** When wall time `asked` comes in `zone`: the first of autumn's two, unless one of `after` stands between them. */
+const ringAt = (
+  asked: Temporal.PlainDateTime,
+  zone: string,
+  after: readonly Zoned[]
+): Ring => {
+  const ring = asked.toZonedDateTime(zone);
+  const isBehind = after.some(
+    (a) =>
+      a.timeZoneId === zone &&
+      compare(ring, a) <= 0 &&
+      Temporal.PlainDateTime.compare(asked, a.toPlainDateTime()) > 0
+  );
+  return {
+    asked,
+    ring: isBehind
+      ? asked.toZonedDateTime(zone, { disambiguation: "later" })
+      : ring,
+  };
+};
+
+/** Whether `r` is behind `a` by the wall clock: no second 9:00 on a day he travels, whatever a clock change made of it where he lands. */
+const isPastByWall = ({ asked, ring }: Ring, a: Zoned) =>
+  Temporal.PlainDateTime.compare(
+    a.timeZoneId === ring.timeZoneId ? ring.toPlainDateTime() : asked,
+    a.toPlainDateTime()
+  ) <= 0;
+
+const startOf = (s: Fields, zone: string, after: readonly Zoned[]): Ring => {
+  if (isWall(s.at)) {
+    // Minutes and hours count from one instant, never moved, or their steps would shift in autumn's repeated hour.
+    // shortcut: set in its second pass for a time still ahead in it, they count from the first; store an instant if that ever matters.
+    return ringAt(
+      Temporal.PlainDateTime.from(s.at),
+      zone,
+      isByTheClock(s) ? [] : after
+    );
+  }
+  const ring = Temporal.Instant.from(s.at).toZonedDateTimeISO(zone);
+  return { asked: ring.toPlainDateTime(), ring };
+};
 
 /** The rings of day `d`, in order: its `times`, or every step of its `between` hours. */
 const ringsOfDay = (
   s: Fields,
   stepMs: number,
   zone: string,
-  d: Temporal.PlainDate
-): Zoned[] => {
-  const at = (hm: string) =>
-    d.toZonedDateTime({
-      plainTime: Temporal.PlainTime.from(hm),
-      timeZone: zone,
-    });
+  d: Temporal.PlainDate,
+  after: readonly Zoned[]
+): Ring[] => {
+  const askedAt = (hm: string) =>
+    d.toPlainDateTime(Temporal.PlainTime.from(hm));
   if (s.between === undefined) {
-    const times = s.times ?? [s.at.slice(WALL_DATE)];
-    return times.map(at).toSorted(compare);
+    return (s.times ?? [s.at.slice(WALL_DATE)])
+      .map((hm) => ringAt(askedAt(hm), zone, after))
+      .toSorted((a, b) => compare(a.ring, b.ring));
   }
+  const at = (hm: string) => askedAt(hm).toZonedDateTime(zone);
   const [open, close] = [at(s.between.from), at(s.between.to)];
   const steps = Math.floor(
     (close.epochMilliseconds - open.epochMilliseconds) / stepMs
   );
-  return Array.from({ length: steps + 1 }, (_, i) =>
-    open.add({ milliseconds: i * stepMs })
-  );
+  return Array.from({ length: steps + 1 }, (_, i) => {
+    const ring = open.add({ milliseconds: i * stepMs });
+    return { asked: ring.toPlainDateTime(), ring };
+  });
 };
 
 const stepMsOf = (every: Fields["every"]) =>
@@ -211,10 +253,10 @@ function nextOnItsDays(
     .map((a) => a.toPlainDate())
     .toSorted((a, b) => Temporal.PlainDate.compare(a, b))
     .at(-1);
-  // A ring counts as past by the wall clock: no second 9:00 on a day he travels. Minutes and hours count real time.
-  const isPast = (ring: Zoned) =>
-    after.some(
-      (a) => (s.between === undefined ? compareWall : compare)(ring, a) <= 0
+  // Minutes and hours count real time, days the wall clock.
+  const isPast = (r: Ring) =>
+    after.some((a) =>
+      s.between === undefined ? isPastByWall(r, a) : compare(r.ring, a) <= 0
     );
   let day =
     latest !== undefined && Temporal.PlainDate.compare(latest, from) > 0
@@ -222,11 +264,11 @@ function nextOnItsDays(
       : from;
   for (let days = 0; days < HORIZON_DAYS; days += 1) {
     if (isRepeatDay(s, every, from, day)) {
-      const ring = ringsOfDay(s, stepMsOf(every), zone, day).find(
-        (r) => compare(r, first) >= 0 && !isPast(r)
+      const next = ringsOfDay(s, stepMsOf(every), zone, day, after).find(
+        (r) => compare(r.ring, first) >= 0 && !isPast(r)
       );
-      if (ring) {
-        return ring;
+      if (next) {
+        return next.ring;
       }
     }
     day = day.add({ days: 1 });
@@ -240,11 +282,12 @@ export function nextRingOf(
   zone: string,
   ...after: readonly Zoned[]
 ): Zoned | undefined {
-  const first = startOf(s, zone);
+  const start = startOf(s, zone, after);
+  const first = start.ring;
   let ring: Zoned | undefined;
   if (s.every === undefined) {
-    const isPast = after.some(
-      (a) => (isWall(s.at) ? compareWall : compare)(first, a) <= 0
+    const isPast = after.some((a) =>
+      isWall(s.at) ? isPastByWall(start, a) : compare(first, a) <= 0
     );
     ring = isPast ? undefined : first;
   } else if (isByTheClock(s) && s.between === undefined) {

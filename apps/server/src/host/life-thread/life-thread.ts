@@ -13,6 +13,7 @@ import {
   reminderById,
   reminderPushIdOf,
   reminderRingsByEntry,
+  remindersShown,
   undeletedReminders,
 } from "../../agent-service-reads/reminder-reads";
 import type { ThreadEntryRow } from "../../agent-service-reads/thread-reads";
@@ -38,6 +39,7 @@ import {
   undeletedThreadEntriesOf,
 } from "../../agent-service-reads/thread-reads";
 import { clock, DAY } from "../../core/clock";
+import { readChangeStamp } from "../../core/file-stamp";
 import { pushIdOf } from "../../core/push-id";
 import { ASK_JOIN_GAP_MS } from "../../core/quiet";
 import { settings } from "../../core/settings";
@@ -45,7 +47,7 @@ import { lap } from "../../core/trace";
 import { wakePartsOf } from "../../core/wake-words";
 import { requestAnswerEventMatchOf } from "../../events/events";
 import { readAccessStatuses } from "../../memory/asks/access";
-import { isInboxRequestForOwner } from "../../memory/asks/opening-part";
+import { isListedRequest } from "../../memory/asks/what-waits";
 import {
   deletionsNow,
   readCorrections,
@@ -62,18 +64,23 @@ import {
 import { readLedgerAsksByIds } from "../../memory/ledger/ledger-store";
 import { readDraftShown } from "../../memory/lookups/draft-shown";
 import type { MatterView } from "../../memory/matters/matters";
+import { readMatterBook } from "../../memory/matters/matters";
 import {
-  matterBookStampOf,
-  readMatterBook,
-} from "../../memory/matters/matters";
+  readRequestMatters,
+  requestMattersStampOf,
+} from "../../memory/needs-owner/owner-request-model";
 import { readLaterUntil } from "../../memory/owner-requests/defer-owner-request";
 import { rateOffersOf } from "../../memory/owner-requests/owner-request-after-answer";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
-import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
+import {
+  OWNER_REQUESTS,
+  type SubmittedRequestForOwner,
+} from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { readPeopleStamp } from "../../memory/people/people-stamp";
 import { readPeople } from "../../memory/people/read-people";
 import { isReminderRef, threadEntryRefOf } from "../../memory/refs/refs";
+import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { dayNow, readEventZone, zoneAt } from "../../memory/time/zone-store";
 import {
   isVoiceRefusalAsk,
@@ -85,7 +92,9 @@ import type { UsageStatusContext } from "../../wire/main-session-wire";
 import {
   presentThreadFailure,
   receiptOfStored,
+  remindersOfActs,
 } from "../../wire/main-session-wire";
+import { turnedOffSetupOf } from "../integrations/integrations";
 import {
   answerVersionOf,
   isSafePaymentCard,
@@ -93,15 +102,10 @@ import {
   requestWithEventZones,
   SHOWN_NAMING_WAIT_MS,
   unchangedOf,
-} from "../inbox/inbox";
-import { withRequestChatFiles } from "../inbox/owner-request-chat-files";
+} from "../open-requests/open-requests";
+import { withRequestChatFiles } from "../open-requests/owner-request-chat-files";
 import type { ClosedCardReads } from "./life-thread-items";
-import {
-  closedCardOf,
-  endedMoveItemsOf,
-  isLifeThreadRequest,
-  openingOf,
-} from "./life-thread-items";
+import { closedCardOf, endedMoveItemsOf } from "./life-thread-items";
 
 // The Life thread (`read_life_conversation`): his asks to Life and its answers (the agent service's `thread_entry` rows), the agents' cards
 // as they were delivered and answered (`requests-for-owner.jsonl`) and Life's own checks, merged by time, a few days a page. Never
@@ -214,8 +218,9 @@ function wireThreadEntryOf(
     progress: e.progress ?? undefined,
     replyEntry: isHisPhone === true ? (e.replyEntry ?? undefined) : undefined,
     reactions: JSON.parse(e.reactions) as unknown[],
-    refs: (JSON.parse(e.refs) as string[]).filter((r) => !isReminderRef(r)),
+    refs: storedRefsOf(e).filter((r) => !isReminderRef(r)),
     ...(e.reminder ? { reminder: e.reminder } : {}),
+    ...(e.reminders.length > 0 ? { reminders: e.reminders } : {}),
     ...(isHisPhone === true && e.speechEnd !== undefined
       ? { speechEnd: e.speechEnd }
       : {}),
@@ -344,7 +349,10 @@ export const threadErrorOf = (
     ? STALLED
     : null);
 
-/** Shapes raw thread_entry rows with files, handed work, grounded in-flight progress and the reminder each rings; a ring that stopped mattering is left out. */
+const storedRefsOf = (e: Pick<ThreadEntryRow, "refs">) =>
+  JSON.parse(e.refs) as string[];
+
+/** Shapes raw thread_entry rows with files, handed work, grounded in-flight progress, the reminder each rings and those its answer names, live; a ring that stopped mattering is left out. */
 function shapeEntries(db: Database, all: ThreadEntryRow[], now: Date) {
   const rings = reminderRingsByEntry(db);
   const rows = all.filter((e) => {
@@ -378,6 +386,19 @@ function shapeEntries(db: Database, all: ThreadEntryRow[], now: Date) {
       ...e,
       error,
       reminder: rings.get(e.id),
+      reminders:
+        rings.has(e.id) || e.answered_at === null
+          ? []
+          : remindersShown(
+              db,
+              [
+                ...remindersOfActs(e.acts),
+                ...storedRefsOf(e).filter(isReminderRef),
+              ],
+              e.answered_at,
+              now,
+              new Set(remindersOfActs(e.acts))
+            ),
       rootWakeStart: e.wakeStart ?? source?.rootWakeStart,
       speechEnd,
       speechStart,
@@ -488,8 +509,7 @@ interface MatterLook {
 }
 
 /** Each matter's status and its icon's key (`iconNow`). */
-async function readMatterLooks() {
-  const b = await readMatterBook(await readPeople(), dayNow());
+function readLooksOf(b: readonly MatterView[]) {
   const picks = readIconPicks();
   return new Map<string, MatterLook>(
     b.map((m) => [m.id, { icon: iconNow(m, picks)?.key, status: m.status }])
@@ -515,10 +535,17 @@ function readOnChange<T>(keyOf: () => string, read: () => Promise<T>) {
   };
 }
 
-/** Each matter's status and icon, read again only when what the book reads changed, his day did or an icon pick landed. */
-const matterLooks = readOnChange(
-  () => JSON.stringify([matterBookStampOf([ICON_PICKS]), dayNow()]),
-  readMatterLooks
+const looksKey = () =>
+  JSON.stringify([requestMattersStampOf([ICON_PICKS]), dayNow()]);
+
+/** Each matter's status and icon, read again only when what the book reads changed, his day did or an icon pick landed: from the open requests' own read of the matters, built again only when a file moved since. */
+const matterLooks = readOnChange(looksKey, async () =>
+  readLooksOf(await readRequestMatters(dayNow()))
+);
+
+/** The same for one pushed exchange, which reads no open requests: the matters alone. */
+const pushedLooks = readOnChange(looksKey, async () =>
+  readLooksOf(await readMatterBook(await readPeople(), dayNow()))
 );
 
 /** Who people are, read again only when what `readPeople` reads moved (the people stamp): a poll reads stats, not truth/. */
@@ -548,14 +575,15 @@ export const withMatterIcons = <
 async function readPushIdConversation(
   pushId: string,
   isHisPhone: boolean | undefined,
-  now: Date,
-  gone: ReadonlySet<string>
+  now: Date
 ) {
+  // The one wait: what he deleted and the exchange are read after it, together.
+  const looks = await pushedLooks();
+  const gone = deletionsNow().refs;
   const matched = readAgentServiceStore(
     (db) => entryByPushIdOf(db, pushId, now),
     null
   );
-  const looks = await matterLooks();
   const usageCtx = usageContextAt(now);
   const found = matched.state === "ok" ? matched.value : null;
   const entryItems = (found?.entries ?? [])
@@ -597,7 +625,7 @@ function readThreadStorePage(
       ...entriesOf(db, { from, to, now, beforeId: o.beforeId }),
       openQuestions:
         o.before === undefined
-          ? openQuestionsOf(db, gone).map((q) => q.entry)
+          ? [...new Set(openQuestionsOf(db, gone).map((q) => q.entry))]
           : [],
       deleted:
         o.before === undefined
@@ -648,6 +676,7 @@ function buildConversationItems({
   cards,
   closed,
   closedReads,
+  ended,
   isHisPhone,
   laterUntil,
   looks,
@@ -661,6 +690,7 @@ function buildConversationItems({
   cards: readonly SubmittedRequestForOwner[];
   closed: readonly SubmittedRequestForOwner[];
   closedReads: ClosedCardReads | null;
+  ended: ReturnType<typeof endedMoveItemsOf>;
   isHisPhone: boolean | undefined;
   laterUntil: ReturnType<typeof readLaterUntil>;
   looks: ReadonlyMap<string, MatterLook>;
@@ -708,25 +738,47 @@ function buildConversationItems({
     ...(closedReads
       ? closed.map((d) => askItemOf(d, closedCardOf(d, closedReads)))
       : []),
-    // Life's own requests for the owner, never asked at an instant: on the first page, as now (the phone places none by its `at`).
-    // His your move cards are on his opening screen only (his pick, 4 Dec 2026).
+    // Life's own requests for the owner, never asked at an instant, and the steps of his he ended: on the first page, as
+    // now. The phones draw none of his steps, "looks done" checks or broken setup as chat rows; every link, block and page that names one reads it here.
     ...(before
       ? []
       : [...open.values()]
-          .filter(isLifeThreadRequest)
+          .filter((c) => c.group !== "agent question")
           .map((c) =>
             lifeRequestThreadItemOf(c, c.at ?? to, laterUntil, looks)
           )),
+    ...ended,
   ].toSorted((a, b) => a.at.localeCompare(b.at));
+}
+
+/**
+ * What a page waits for: the open requests, the matters' looks and who people are. Read again when a correction of his
+ * (a deletion) or a line on a card (an answer, an Undo, one released) landed meanwhile: the cards are read after the
+ * waits, so the open ones must be as new as they are.
+ */
+async function readAwaitedParts() {
+  for (;;) {
+    const stamp = readChangeStamp([CORRECTIONS, OWNER_REQUESTS]);
+    // An ending check shows on its matter's page, never in the thread or its count (`isListedRequest`).
+    const allOpen = await readOpenRequests({
+      coldNamingWaitMs: SHOWN_NAMING_WAIT_MS,
+    });
+    const looks = await matterLooks();
+    lap("matter_looks", looks.size);
+    const people = await peopleNow();
+    lap("people");
+    if (readChangeStamp([CORRECTIONS, OWNER_REQUESTS]) === stamp) {
+      return { allOpen, looks, people };
+    }
+  }
 }
 
 /**
  * `read_life_conversation`: the thread's page of `PAGE_DAYS` days ending at `before` (none: now), oldest first: his entries (but
  * one whose answer cites what he deleted) and the cards delivered in it, each with its state (`itemStateOf`); the
- * first page also holds Life's own open checks, as now (`c.at` when one has it), never a your move card
- * (his pick of 4 Dec 2026: on his opening screen and its matter's page only) or a request. `earlier`: pass it as
- * `before` for the page before, null when there is none. The first page also holds `opening`, what his phone's opening
- * screen shows (`openingOf`), and `openQuestions`, the entries whose question still waits (`openQuestionsOf`). With `ifNot` its version, only `unchangedOf` it.
+ * first page also holds Life's own open checks, as now (`c.at` when one has it), the steps of his he ended that he
+ * can still undo, and `openQuestions`, the entries whose question still waits (`openQuestionsOf`). `earlier`: pass it as
+ * `before` for the page before, null when there is none. With `ifNot` its version, only `unchangedOf` it.
  */
 export async function readLifeConversation(
   o: {
@@ -738,24 +790,28 @@ export async function readLifeConversation(
   } = {}
 ) {
   const now = clock();
-  const gone = deletionsNow().refs;
   if (o.pushId) {
-    return readPushIdConversation(o.pushId, o.isHisPhone, now, gone);
+    return readPushIdConversation(o.pushId, o.isHisPhone, now);
   }
   const to = o.before ?? now.toISOString();
   const from = new Date(Date.parse(to) - PAGE_DAYS * DAY).toISOString();
+  // The page's one wait. Everything it draws is read after it, in one go: a pause lets his deletion or answer land.
+  const awaited = await readAwaitedParts();
+  const { looks, people } = awaited;
+  const gone = deletionsNow().refs;
   const { entries, isOlder, nextEntryId, openQuestions, deleted } =
     readThreadStorePage(from, to, now, gone, o);
   const all = agentQuestionsNow(now);
   const offers = rateOffersOf(all);
   lap("thread", entries.length);
-  // An ending check shows on its matter's page, never in the thread or its count (`isInboxRequestForOwner`).
-  const allOpen = (
-    await readOpenRequests({ coldNamingWaitMs: SHOWN_NAMING_WAIT_MS })
-  ).filter(isSafePaymentCard);
-  const open = new Map(
-    allOpen.filter(isInboxRequestForOwner).map((c) => [c.ref, c])
+  // A card he answered since the open requests were read is closed, with its answer.
+  const settled = new Set(
+    all.filter((d) => d.state !== "open").map((d) => d.id)
   );
+  const allOpen = awaited.allOpen.filter(
+    (c) => isSafePaymentCard(c) && !settled.has(c.ref)
+  );
+  const open = new Map(allOpen.filter(isListedRequest).map((c) => [c.ref, c]));
   // Every card still open belongs to the first page, however old: what waits on him is never a page away.
   // Filter unsafe open payment cards before splitting `open` vs `closed` so withheld cards never reappear via `closedCardOf`.
   // One visibility rule (`DRAFT_READERS.lifeThread`): his history shows, a card he put off stays as `later`; a card
@@ -776,23 +832,19 @@ export async function readLifeConversation(
   const running =
     runningRead.state === "ok" ? runningRead.value : new Set<string>();
   lap("cards", cards.length);
-  const looks = await matterLooks();
-  lap("matter_looks", looks.size);
   const closed = cards.filter((d) => !open.has(d.id));
-  // People and Mac access draw only a closed card: a page without one reads neither.
   const closedReads =
-    closed.length > 0
-      ? { access: readAccessStatuses(), offers, people: await peopleNow() }
-      : null;
-  lap("people");
+    closed.length > 0 ? { access: readAccessStatuses(), offers, people } : null;
   const laterUntil = readLaterUntil(now);
   const visibleEntries = entries.filter((e) => !isGoneOf(gone, e));
   const promptSuggestion = promptSuggestionFor(visibleEntries, o.before);
+  const setupTurnedOff = o.before === undefined ? turnedOffSetupOf() : [];
   const items = buildConversationItems({
     before: o.before,
     cards,
     closed,
     closedReads,
+    ended: o.before ? [] : endedMoveItemsOf(readCorrections(), now, gone),
     isHisPhone: o.isHisPhone,
     laterUntil,
     looks,
@@ -802,26 +854,18 @@ export async function readLifeConversation(
     usageCtx: usageContextAt(now),
     visibleEntries,
   });
-  const opening = o.before
-    ? undefined
-    : openingOf(
-        allOpen,
-        new Set(items.flatMap((i) => (i.kind === "ask" ? [i.ref] : []))),
-        (c) => !laterUntil(c.ref, c.deadline),
-        (c) => lifeRequestThreadItemOf(c, c.at ?? to, laterUntil, looks),
-        endedMoveItemsOf(readCorrections(), now, gone)
-      );
+  // An undated request is placed at `to`, the instant of the read: in the version, no two reads would ever match.
   const version = answerVersionOf(
-    JSON.stringify({ items, opening, deleted, openQuestions, promptSuggestion })
+    JSON.stringify(
+      { items, deleted, openQuestions, promptSuggestion, setupTurnedOff },
+      (key, value: unknown) => (key === "at" && value === to ? null : value)
+    )
   );
   lap("page", items.length);
   if (o.ifNot === version) {
     return unchangedOf(version);
   }
-  type Item =
-    | (typeof items)[number]
-    | NonNullable<typeof opening>["asks"][number];
-  const withFiles = (item: Item) =>
+  const withFiles = (item: (typeof items)[number]) =>
     item.kind === "ask"
       ? {
           ...item,
@@ -830,10 +874,6 @@ export async function readLifeConversation(
       : item;
   const isOlderCard = all.some((d) => d.at < from);
   const shownItems = items.map(withFiles);
-  const shownOpening = opening && {
-    ...opening,
-    asks: opening.asks.map(withFiles),
-  };
   lap("files");
   return {
     deleted: deleted.length ? deleted : undefined,
@@ -843,8 +883,7 @@ export async function readLifeConversation(
       : { nextEntries: { beforeId: nextEntryId, before: to } }),
     items: shownItems,
     // The first page's alone, for every page his phone holds: the entries whose question he can still tap.
-    ...(o.before === undefined ? { openQuestions } : {}),
-    opening: shownOpening,
+    ...(o.before === undefined ? { openQuestions, setupTurnedOff } : {}),
     ...(promptSuggestion ? { promptSuggestion } : {}),
     askJoinGapMs: ASK_JOIN_GAP_MS,
     version,
@@ -970,7 +1009,7 @@ export const threadEntriesHolding: DeletionThreadReads["holding"] = (holds) => {
     // A reminder goes with the ask that set it, and with any words it holds.
     ...reminders.flatMap((r): DeletionCopy[] =>
       holds(
-        [r.said, r.title, r.line ?? ""],
+        [r.said, r.title, r.line ?? "", r.before ?? ""],
         [
           r.id,
           ...(r.asked_entry === null ? [] : [threadEntryRefOf(r.asked_entry)]),

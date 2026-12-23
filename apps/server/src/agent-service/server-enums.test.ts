@@ -30,7 +30,6 @@ import {
 } from "../host/settings/ai-accounts-overview";
 import type { RequestNeed } from "../memory/asks/needs";
 import { NEED_KINDS } from "../memory/asks/needs";
-import type { OpeningPart } from "../memory/asks/opening-part";
 import { Party } from "../memory/identity/party";
 import type {
   MatterReading,
@@ -44,6 +43,7 @@ import type {
   RequestForOwner,
 } from "../memory/owner-requests/requests-for-owner";
 import { DoneSeen } from "../memory/owner-requests/submitted-request-events";
+import type { PersonNow } from "../memory/pages/person-now-pass";
 import type { DetailLine } from "../memory/people/details";
 import type { LatestExchange } from "../memory/reads/person-now";
 import type { RefKind } from "../memory/refs/refs";
@@ -233,11 +233,6 @@ const ENUMS: Record<string, readonly string[]> = {
     signed_out: true,
     unknown: true,
   }),
-  OpeningPart: valuesOf<OpeningPart>({
-    done: true,
-    now: true,
-    questions: true,
-  }),
   "Party.Kind": Party.shape.kind.options,
   "PersonNow.Detail.Kind": valuesOf<DetailLine["kind"]>({
     birthday: true,
@@ -245,6 +240,11 @@ const ENUMS: Record<string, readonly string[]> = {
     handles: true,
     home: true,
     work: true,
+  }),
+  "PersonNow.Top.Row.Kind": valuesOf<PersonNow["rows"][number]["kind"]>({
+    coming: true,
+    open: true,
+    todo: true,
   }),
   ProjectStatus: Project.shape.status.options,
   "RegisteredAgent.Role": AgentRole.options,

@@ -194,7 +194,7 @@ extension UNNotificationContent {
 
     /// Stamps a fallback notification with the receipt-time pairing `(life, client)` so a same-Mac re-pair never
     /// authorizes actions from an offline or timed-out push.
-    /// `badge`: the inbox's count when it was read but the card is gone, so an answered card's push still corrects it.
+    /// `badge`: the count waiting on him when it was read but the card is gone, so an answered card's push still corrects it.
     nonisolated fileprivate func stamped(life: URL?, client: String?, badge: Int? = nil) -> UNNotificationContent {
         guard life != nil || client != nil || badge != nil, let content = mutableCopy() as? UNMutableNotificationContent
         else {

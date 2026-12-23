@@ -55,11 +55,20 @@ export const Heard = z.object({
 });
 export type Heard = z.infer<typeof Heard>;
 
-// Fast composer dictation answer from POST /dictate: Parakeet Ultra words, plus on finals the top language of each stretch.
+const Phrase = z.object({
+  language: z.string(),
+  /** Its probability of each language. */
+  scores: z.record(z.string(), z.number()),
+  /** Whether Parakeet wrote words for it. */
+  worded: z.boolean(),
+});
+export type Phrase = z.infer<typeof Phrase>;
+
+// Fast composer dictation answer from POST /dictate: Parakeet Ultra words, plus on finals what VoxLingua107 says of each phrase.
 export const Dictated = z.object({
   durationSeconds: z.number().nonnegative(),
-  languages: z.array(z.string()),
   models: z.record(z.string(), z.string()),
+  phrases: z.array(Phrase),
   words: z.array(
     z.object({ end: z.number(), start: z.number(), text: z.string() })
   ),

@@ -7,19 +7,11 @@ public enum RequestForOwnerGroup: String, UnknownTolerant, Sendable {
     case agentQuestion = "agent question"
     case contactsCard = "contacts card"
     case guessedPerson = "guessed person"
-    case newMatter = "new matter"
     case samePerson = "same person"
     /// Someone of his directory whose Contacts card names an organization of it: "Is X at <organization>?"
     case atOrganization = "at organization"
-    /// A matter's open step that is his: it stays in his inbox until done, handed over or put off.
+    /// A matter's open step that is his: it stays open until done, handed over or put off.
     case yourMove = "your move"
-    case unknown
-}
-
-/// Where a check stands on his opening screen (`openingPartOf`, `memory/opening-part.ts`): waiting on him right now,
-/// one of Life's questions for when he has a moment, or what Life reads as probably done.
-public enum OpeningPart: String, UnknownTolerant, Encodable, Sendable {
-    case now, questions, done
     case unknown
 }
 
@@ -318,7 +310,7 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         /// Who Life holds the account to be: a person check's person, or whoever a draft's chat resolves to.
         public let party: Party?
 
-        /// Field by field: one Life sends in a shape this build doesn't know is nil, never a failed inbox.
+        /// Field by field: one Life sends in a shape this build doesn't know is nil, never a failed read.
         public init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             network = try? c.decodeIfPresent(String.self, forKey: .network)
@@ -357,9 +349,8 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
     /// An opaque id of this card that a push carries (never its `ref`).
     public let pushId: String?
     public let group: RequestForOwnerGroup
-    /// Nil when it is on no part of his opening screen (a step not due yet, a card being fixed), in a fixture, or a read
-    /// kept before Life sent it.
-    public let openingPart: OpeningPart?
+    /// Whether it waits on him now: an agent's question or broken setup. What the badge counts.
+    public let isWaitingOnOwner: Bool?
     public let title: String
     public let question: String
     public let asker: String
@@ -373,7 +364,7 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
     public let onSilence: String?
     /// Why it asks, in Markdown (the context sheet), with `life:` links to Life's own things (`lifeLinks`).
     public let context: String?
-    /// A new matter's goal, the one Start hands the agent.
+    /// The goal of his step's matter, the one Hand over hands the agent.
     public let goal: String?
     public let draft: Draft?
     /// A draft card's chat as the card heads it; nil for other cards.
@@ -653,7 +644,7 @@ extension RequestForOwner {
     public var isAboutWho: Bool {
         switch group {
         case .guessedPerson, .name, .voice, .contactsCard, .samePerson, .atOrganization: true
-        case .ending, .newMatter, .yourMove, .agentQuestion, .fix, .unknown: false
+        case .ending, .yourMove, .agentQuestion, .fix, .unknown: false
         }
     }
 
@@ -664,7 +655,7 @@ extension RequestForOwner {
         if draft != nil { return "Why this reply?" }
         switch group {
         case .ending: return "Why done?"
-        case .newMatter, .yourMove: return "What Life saw"
+        case .yourMove: return "What Life saw"
         case .guessedPerson, .name, .voice, .contactsCard, .samePerson, .atOrganization:
             let name = networkIdentity?.shownName ?? askedName ?? contactsCard?.name ?? suggestedParty?.name
             return name.map { "Why \($0)?" } ?? "Why this person?"
@@ -688,7 +679,7 @@ extension RequestForOwner {
     public var isNamingFilled: Bool { namingOption != nil && filled?.id == namingOption?.id }
 
     /// His answer by one tap on `option`: nil when that option needs more than the tap (a person, a name or his words).
-    /// A your move card's "Hand over" hands over the goal it shows, as a new matter's Start does.
+    /// A your move card's "Hand over" hands over the goal it shows, as the agent's goal.
     public func answer(_ option: Option) -> AnswerRequest? {
         guard option.takes == nil else { return nil }
         let goal = isHandOver(option) ? self.goal : nil
@@ -697,9 +688,9 @@ extension RequestForOwner {
             ref: ref, options: [option.id], note: goal, cardVersion: isLater ? nil : cardVersion)
     }
 
-    /// Whether `option` starts an agent on the card's matter: a new matter's Start, a your move's Hand over.
+    /// Whether `option` starts an agent on the card's matter: a your move's Hand over.
     public func isHandOver(_ option: Option) -> Bool {
-        option.role == .start && (group == .newMatter || group == .yourMove)
+        option.role == .start && group == .yourMove
     }
 
     /// His answer naming who it is, through the option that takes it: a person Life knows, or a typed name, which is a
@@ -770,8 +761,7 @@ extension RequestForOwner {
         }
     }
 
-    /// His own words: with the option he picked that takes them (`option`), else a request's note (no option); a new
-    /// matter's goal goes with its own option that takes them.
+    /// His own words: with the option he picked that takes them (`option`), else a request's note (no option).
     public func answer(words: String, option: String? = nil) -> AnswerRequest? {
         // A sign-in card takes no words of his, anywhere: a password typed as words would be an ordinary answer.
         guard !isSignIn else { return nil }

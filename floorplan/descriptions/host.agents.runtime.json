@@ -28,10 +28,6 @@
       "name": "In-turn spending stop",
       "description": "Prices a running turn from its token use and stops it when it reaches the spending limit."
     },
-    "apps/server/src/agent-service/runtimes/t3/default-skills.ts": {
-      "name": "Bundled skill installation",
-      "description": "Installs Life's bundled agent skills once and updates only the files the owner has not edited."
-    },
     "apps/server/src/agent-service/runtimes/t3/t3-catalog.ts": {
       "name": "Available models catalog",
       "description": "Reads T3's signed-in accounts and models and refuses a turn whose chosen one is no longer listed."

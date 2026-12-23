@@ -14,6 +14,7 @@ import {
   isComplaint,
   isTaskLine,
   LedgerEntry,
+  withoutHandedContext,
 } from "../../records/ledger-entry";
 import { Observation, ObservationId } from "../../records/observation";
 import { Supersession } from "../../records/supersession";
@@ -375,7 +376,7 @@ function itemOf(
       about: refs([taskRef(a)]),
       happenedAt: a.instruction?.at ?? a.at,
       id,
-      record: a,
+      record: withoutHandedContext(a),
       recordedAt: a.at,
       run,
       // An ask is handed to the agent, not done by Life, and its task's lines are the agent's or Life's chasing: no outcome of their own.

@@ -1,0 +1,32 @@
+{
+  "base": "e2e/long_thread.json",
+  "items": [
+    {
+      "answer": "I’ll remind you every weekday at 10:00, from tomorrow. Your computer must be on.",
+      "answeredAt": "2026-11-18T09:58:00.000Z",
+      "at": "2026-11-18T09:58:00.000Z",
+      "error": null,
+      "files": [],
+      "follows": null,
+      "handed": [],
+      "id": 901,
+      "kind": "entry",
+      "reactions": [],
+      "refs": [],
+      "timeZone": "UTC",
+      "words": "Remind me to post the stand-up notes every weekday at ten",
+      "reminders": [
+        {
+          "id": "rem_standup",
+          "revision": 1,
+          "ring": 0,
+          "state": "set",
+          "title": "Post the stand-up notes",
+          "when": "Weekdays at {10:00}",
+          "next": "2026-11-19T10:00:00.000Z"
+        }
+      ]
+    }
+  ],
+  "version": "reminder_set"
+}

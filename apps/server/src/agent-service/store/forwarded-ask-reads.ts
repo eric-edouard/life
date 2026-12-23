@@ -1,12 +1,14 @@
 import type { Database } from "bun:sqlite";
 
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
+import { askFilePathOf, askFilesOf } from "../../agent-service-reads/ask-files";
 import { isQuestionAskKey } from "../../agent-service-reads/open-questions";
 import { currentSubjectOf } from "../../agent-service-reads/requested-work";
 import { shownEntryOf } from "../../agent-service-reads/thread-reads";
 import { notDone } from "../../core/refused";
 import { ownerWorkSince } from "../../core/settings";
 import { ASK_TOLD } from "../../events/events";
+import { hasDeletedSince } from "../../memory/corrections/corrections";
 import { readLedgerAskById } from "../../memory/ledger/ledger-store";
 import type { LedgerEntry } from "../../records/ledger-entry";
 import { isSpokenOrForwardedOwnerAsk } from "../../records/ledger-entry";
@@ -97,7 +99,8 @@ const entryOfAsk = (db: AgentService["db"], a: LedgerEntry) =>
 /**
  * His words through Ask Life that the main session told an agent (`forward_owner_ask_to_agent`), as that agent reads them through its
  * agent tool server (`read_forwarded_owner_ask`): only one received on assignment `s` (its `ask.told` event there). Verbatim, as data,
- * with his thread entry they came from (`entry`, for `read_assignment_origin_conversation`) and his screen then (`screen`), when kept.
+ * with his thread entry they came from (`entry`, for `read_assignment_origin_conversation`) and his screen then (`screen`), when kept,
+ * the files he attached there (`files`, by path) and what Life added when it handed them on (`context`, its words, not his).
  */
 export function readForwardedOwnerAsk(
   { db }: AgentService,
@@ -125,12 +128,27 @@ export function readForwardedOwnerAsk(
     throw notDone(`no told ask ${ask} was received here.`);
   }
   const entry = entryOfAsk(db, a);
-  if (entry !== undefined && !shownEntryOf(db, entry)) {
+  const asked = entry === undefined ? undefined : shownEntryOf(db, entry);
+  if (entry !== undefined && !asked) {
     throw notDone(`no told ask ${ask} was received here.`);
   }
+  const files =
+    entry === undefined
+      ? []
+      : askFilesOf(db, entry).map(({ id, name, type }) => ({
+          name,
+          path: askFilePathOf(id),
+          type,
+        }));
   return {
     at: a.instruction.at,
+    // Life's note names no sources, so anything he deleted since he asked hides it (`memory.md`): it may restate it.
+    ...(typeof a.after.context === "string" &&
+      !hasDeletedSince(new Date(asked?.asked_at ?? a.instruction.at)) && {
+        context: a.after.context,
+      }),
     entry,
+    ...(files.length > 0 && { files }),
     // What was open on his screen as he asked: "it" or "this" in his words may be one of its refs.
     ...screenOf(
       entry === undefined ? undefined : threadEntryScreenOf(db, entry)

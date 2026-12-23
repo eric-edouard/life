@@ -106,6 +106,22 @@ public enum SettingsAlert: Hashable, Sendable, Identifiable {
         return alerts
     }
 
+    /// The requests for a fix that none of `alerts` already says, so Settings shows each problem once and misses none.
+    public static func unsaid(_ fixes: [RequestForOwner], by alerts: [SettingsAlert]) -> [RequestForOwner] {
+        let said = Set(alerts.map(\.id))
+        return fixes.filter { request in
+            let id: String =
+                switch request.ref {
+                case "fix:broken/ai": "memoryAI"
+                case "fix:broken/access": "access"
+                case "fix:broken/backup": "backup"
+                case let ref where ref.hasPrefix("fix:signed-out/"): "network:\(ref.dropFirst("fix:signed-out/".count))"
+                case let ref: "step:\(ref.dropFirst("fix:broken/".count))"
+                }
+            return !said.contains(id)
+        }
+    }
+
     static let fullDiskAccess = "permission:full_disk_access"
 
     /// Used up is read from its own account; the rest from what it still lacks, once it has worked before.

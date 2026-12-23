@@ -13,7 +13,7 @@ import {
   readAll,
 } from "../../memory/owner-requests/submitted-request-state";
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
-import { readOpenRequestForOwner } from "../inbox/inbox";
+import { readOpenRequestForOwner } from "../open-requests/open-requests";
 import type { OpRunner, SignInMatch } from "./one-password-op";
 import { defaultOpRunner, scrubOpText } from "./one-password-op";
 import type { OnePasswordStatus } from "./one-password-vault";

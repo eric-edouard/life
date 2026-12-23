@@ -21,6 +21,7 @@ const TOOL_DOMAINS: Record<string, readonly string[]> = {
   "appointment-tools.ts": [
     "remove_or_restore_life_appointment",
     "read_life_calendar_appointment",
+    "read_next_calendar_event",
   ],
   "owner-request-tools.ts": [
     "answer_request_for_owner",

@@ -178,7 +178,7 @@ struct SettingsAlertCard: View {
 
     var body: some View {
         let window = alert.windowWaiting(in: settings.value)
-        let words = alert.words(lastSeen: requests.read.loadedAt, window: window)
+        let words = alert.words(lastSeen: requests.readConfirmedAt, window: window)
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             HStack(alignment: .top, spacing: Metrics.Spacing.m) {
                 SettingsAlertMark(size: Metrics.Settings.alertMark)

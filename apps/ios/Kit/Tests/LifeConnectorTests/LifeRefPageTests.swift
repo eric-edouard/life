@@ -16,7 +16,8 @@ import Testing
     #expect(LifeRefPage.opensFullScreenFromAnswer(ref, hasHeldAsk: false))
 }
 
-/// Case `msg-ref-keeps-evidence`: a `msg:` ref keeps opening evidence, inline from an answer; a person keeps a profile.
+/// Case `msg-ref-keeps-evidence`: a `msg:` ref reads as evidence, inline from an answer, what it stays where no chat page
+/// shows its message (`MessagingStore.chatHolding`); a person keeps a profile.
 @Test func msgRefKeepsEvidence() {
     #expect(LifeRefPage("msg:whatsapp|x/1") == .evidence)
     #expect(!LifeRefPage.opensFullScreenFromAnswer("msg:whatsapp|x/1", hasHeldAsk: false))

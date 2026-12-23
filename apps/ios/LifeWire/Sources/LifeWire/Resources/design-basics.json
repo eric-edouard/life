@@ -1,18 +1,18 @@
 {
   "greeting.size": {
-    "description": "Opening greeting and level-one answer heading size in points",
+    "description": "Phrase block and level-one answer heading size in points",
     "default": "48",
     "min": 11,
     "max": 96
   },
   "greeting.weight": {
-    "description": "Opening greeting and level-one answer heading DM Sans weight",
+    "description": "Phrase block and level-one answer heading DM Sans weight",
     "default": "600",
     "min": 200,
     "max": 800
   },
   "greeting.lineSpacing": {
-    "description": "Opening greeting and level-one answer heading extra space between lines",
+    "description": "Phrase block and level-one answer heading extra space between lines",
     "default": "6",
     "min": 0,
     "max": 32

@@ -557,7 +557,7 @@ test("a voice card asks about the one person the group's sure or likely guesses 
     expect(card({ name: null, names: voiceNames, personId: "lf-new" })).toBe(
       "person:dana"
     );
-    // A month file torn mid-line: the read throws (the inbox keeps the voice server's suggestion, an answer refuses).
+    // A month file torn mid-line: the read throws (the open requests keeps the voice server's suggestion, an answer refuses).
     appendFileSync(join(folder, "2026-08.jsonl"), "{not json\n");
     await expect(withVoiceGuesses([item], folder, months)).rejects.toThrow();
   } finally {

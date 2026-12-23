@@ -33,7 +33,6 @@ public struct RequestCard<People: View, Link: View, Bank: View>: View {
         people
         ForEach(Array(requestForOwner.cardWords.enumerated()), id: \.offset) { _, word in
             switch word {
-            case .goal(let goal): MarkdownView(text: goal, paragraph: .body15, tone: Palette.fg)
             case .sentence(let markdown): AskSentence(markdown: markdown)
             case .said(let said): SaidMessage(text: said.text, line: said.line().nilIfEmpty)
             }

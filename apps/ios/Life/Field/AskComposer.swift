@@ -19,6 +19,8 @@ struct PendantComposer {
 /// as every field's (`FieldDictationRun`); its keys are Kit's rule (`Composer.keys`).
 struct AskComposer<Plus: View>: View {
     let prompt: String
+    /// `prompt` as VoiceOver says it, when it needs more words.
+    var spokenPrompt: String?
     /// Predicted follow-up prompt offered in place of `prompt` when empty and not dictating; Space fills it.
     var promptSuggestion: String?
     /// Active pendant wake-word request shown inside the composer pill while listening or confirming.
@@ -108,7 +110,7 @@ struct AskComposer<Plus: View>: View {
                     .transition(.identity)
                     .tint(Palette.fg)
                     .accessibilityLabel(
-                        offeredSuggestion.map { "\($0), Space to use" } ?? prompt
+                        offeredSuggestion.map { "\($0), Space to use" } ?? spokenPrompt ?? prompt
                     )
                     .focused(focused)
                     .lineLimit(

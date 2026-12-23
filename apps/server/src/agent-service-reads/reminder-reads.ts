@@ -1,5 +1,7 @@
 import type { Database } from "bun:sqlite";
 
+import { z } from "zod";
+
 import { DAY, MIN } from "../core/clock";
 import { parseJsonWith } from "../core/json";
 import { systemZone } from "../core/platform";
@@ -8,6 +10,7 @@ import { deletionsNow } from "../memory/corrections/corrections";
 import { zoneNow } from "../memory/time/zone-store";
 import { hasTable } from "./agent-service-shape";
 import { nextRingOf, ReminderSchedule } from "./reminder-schedule";
+import { repeatWordsOf } from "./reminder-words";
 
 // His reminders (docs/glossary.md, "reminder") as the agent service's store holds them. One a deletion names is hidden here
 // before the agent service blanks it (`blankDeletedReminders`).
@@ -18,7 +21,11 @@ interface ReminderRow {
   again_minutes: number | null;
   /** How the ring standing now ended: his Done or Later, or its time was changed under it (`moved`). */
   answered: "done" | "later" | "moved" | null;
+  /** When he said Done or Later. */
+  answered_at: string | null;
   asked_entry: number | null;
+  /** The row before his newest change or answer, as JSON: what Undo puts back, until it rings again. */
+  before: string | null;
   created_at: string;
   due_at: string | null;
   ended_at: string | null;
@@ -27,6 +34,8 @@ interface ReminderRow {
   last: string;
   /** One useful fact under the title. */
   line: string | null;
+  /** When its ring standing now rang. */
+  rang_at: string | null;
   revision: number;
   ring: number;
   said: string;
@@ -64,7 +73,7 @@ const readRows = (
   hasTable(db, "reminder")
     ? db
         .query<ReminderRow, (number | string)[]>(
-          `select * from reminder where deleted_at is null and ${where} order by created_at, id`
+          `select reminder.*, (select asked_at from thread_entry where thread_entry.id = entry_id) as rang_at from reminder where deleted_at is null and ${where} order by created_at, id`
         )
         .all(...values)
         .filter((r) => !isReminderGone(r))
@@ -89,6 +98,18 @@ export const reminderById = (db: Database, id: string) =>
 /** The reminder whose ring thread entry `entry` is now. */
 export const reminderOfEntry = (db: Database, entry: number) =>
   readRows(db, "entry_id = ?", entry).at(0);
+
+const Times = z.object({
+  last: z.string(),
+  schedule: z.string(),
+  zone: z.string().nullable(),
+});
+/** Reminder `r` at the times it had `before` his newest change or answer, those Undo puts back. */
+export const atTimesBefore = (
+  { last: _last, schedule: _schedule, ...r }: Reminder,
+  before: string
+): Reminder =>
+  reminderOf({ ...r, ...parseJsonWith(before, Times, "reminder before") });
 
 /** Every reminder not yet blanked, for a deletion's preview. */
 export const undeletedReminders = (db: Database) => readRows(db, "1");
@@ -138,26 +159,53 @@ export const isRingOver = (r: Reminder, now: Date) => {
   );
 };
 
+/** Past this, a ring says which time it was for: the computer was asleep or Life was off. */
+export const LATE_AFTER_MS = 2 * MIN;
+
+/** Whether the ring standing now came late, not again because nobody answered. */
+const isRungLate = (r: Reminder) =>
+  r.rang_at !== null &&
+  r.due_at !== null &&
+  (r.ring === r.since_ring || r.again_minutes === null) &&
+  Date.parse(r.rang_at) - Date.parse(r.due_at) > LATE_AFTER_MS;
+
 /** One push id per reminder, so each ring's notification replaces the last and an old one opens the ring standing now. */
 export const reminderPushIdOf = (id: string) => pushIdOf(`reminder:${id}`);
 
-/** What a thread entry says of the reminder it is a ring of: his phone's Done and Later send `id`, `revision` and `ring` back. */
-export interface ReminderRing {
+/**
+ * A reminder as his phone draws it, on the entry that is its ring or on an answer that names it: his taps (`ReminderAnswer`)
+ * send `id`, `revision` and `ring` back. Read live from the store, so an old answer never says an old time.
+ */
+export interface ShownReminder {
   /** When it rings again after his Later. */
   again?: string;
+  /** When he said Done or Later. */
+  answeredAt?: string;
   /** The time it is for: earlier than the entry's own when it rang late or again. */
   due?: string;
   id: string;
+  /** Its ring came late: its row says so beside `line`. */
+  late?: true;
   line?: string;
+  /** When it rings next. */
+  next?: string;
   revision: number;
   ring: number;
-  state: "done" | "later" | "over" | "waiting";
+  /** `set`: nothing to answer, it rings at `next`. `over`: a ring left behind by a new time. */
+  state: "done" | "later" | "over" | "set" | "stopped" | "waiting";
   title: string;
+  /** His newest change or answer can be taken back. */
+  undo?: true;
   /** Unanswered past this, it leaves the thread. */
   until?: string;
+  /** What a repeating one does, its hours in braces for his phone to write: "Weekdays at {10:00}". */
+  when?: string;
 }
 
-const ringStateOf = (r: Reminder): ReminderRing["state"] => {
+const ringStateOf = (r: Reminder): ShownReminder["state"] => {
+  if (r.state === "stopped") {
+    return "stopped";
+  }
   if (r.answered === "done") {
     return "done";
   }
@@ -167,28 +215,88 @@ const ringStateOf = (r: Reminder): ReminderRing["state"] => {
   return r.answered ?? "waiting";
 };
 
+/** How reminder `r` stands on an answer given at `since` that names it: a ring he answered before then is history, not news. None: never answered, with nothing left ahead, it is gone. */
+const rowStateOf = (
+  r: Reminder,
+  since: string,
+  now: Date
+): ShownReminder["state"] | undefined => {
+  if (r.state === "stopped") {
+    return "stopped";
+  }
+  const ring = ringStateOf(r);
+  if (r.entry_id !== null && ring === "waiting" && !isRingOver(r, now)) {
+    return "waiting";
+  }
+  if (isPutOff(r)) {
+    return "later";
+  }
+  const isNews = r.answered_at !== null && r.answered_at >= since;
+  if (ring === "done" && (isNews || r.state === "done")) {
+    return "done";
+  }
+  return r.state === "open" && nextRingOf(r.schedule, zoneOfReminder(r), r.last)
+    ? "set"
+    : undefined;
+};
+
+const shownReminderOf = (
+  r: Reminder,
+  state: ShownReminder["state"]
+): ShownReminder => {
+  const next = r.state === "open" ? nextTimeOf(r) : undefined;
+  const until = staleAtOf(r);
+  const when = repeatWordsOf(r.schedule, r.zone);
+  return {
+    id: r.id,
+    revision: r.revision,
+    ring: r.ring,
+    state,
+    title: r.title,
+    ...(r.answered_at === null ? {} : { answeredAt: r.answered_at }),
+    ...(r.before === null ? {} : { undo: true }),
+    ...(r.due_at === null ? {} : { due: r.due_at }),
+    ...(r.line === null ? {} : { line: r.line }),
+    ...(state === "waiting" && isRungLate(r) ? { late: true } : {}),
+    ...(next ? { next: next.toInstant().toString() } : {}),
+    ...(when === undefined ? {} : { when }),
+    ...(state === "later" && r.again_at !== null ? { again: r.again_at } : {}),
+    ...(state === "waiting" && until !== undefined ? { until } : {}),
+  };
+};
+
 /** The rings standing on the thread, by entry. */
-export function reminderRingsByEntry(db: Database): Map<number, ReminderRing> {
-  return new Map(
-    readRows(db, "entry_id is not null").map((r) => {
-      const state = ringStateOf(r);
-      const until = staleAtOf(r);
-      return [
-        r.entry_id ?? 0,
-        {
-          id: r.id,
-          revision: r.revision,
-          ring: r.ring,
-          state,
-          title: r.title,
-          ...(r.due_at === null ? {} : { due: r.due_at }),
-          ...(r.line === null ? {} : { line: r.line }),
-          ...(state === "later" && r.again_at !== null
-            ? { again: r.again_at }
-            : {}),
-          ...(state === "waiting" && until !== undefined ? { until } : {}),
-        },
-      ];
-    })
+export const reminderRingsByEntry = (
+  db: Database
+): Map<number, ShownReminder> =>
+  new Map(
+    readRows(db, "entry_id is not null").map((r) => [
+      r.entry_id ?? 0,
+      shownReminderOf(r, ringStateOf(r)),
+    ])
   );
-}
+
+/**
+ * The reminders `ids` that an answer given at `since` names, each once, one he deleted or that is gone left out. One
+ * the answer did not act on (`acted`) offers Undo only for what was done since: never for what stood before he asked.
+ */
+export const remindersShown = (
+  db: Database,
+  ids: readonly string[],
+  since: string,
+  now: Date,
+  acted: ReadonlySet<string> = new Set()
+): ShownReminder[] =>
+  [...new Set(ids)].flatMap((id) => {
+    const r = reminderById(db, id);
+    const state = r && rowStateOf(r, since, now);
+    if (!(r && state)) {
+      return [];
+    }
+    const { undo, ...shown } = shownReminderOf(r, state);
+    const isFresh =
+      acted.has(id) ||
+      (r.answered_at ?? "") >= since ||
+      (r.ended_at ?? "") >= since;
+    return [isFresh && undo ? { ...shown, undo } : shown];
+  });

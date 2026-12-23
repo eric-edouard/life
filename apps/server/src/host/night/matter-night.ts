@@ -3,7 +3,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";
 import { closeJunkedMatters } from "../../memory/matters/close-junked-matters";
-import { recordInboxDelivered } from "../../memory/matters/matter-delivery";
+import { recordShownWithoutAgents } from "../../memory/matters/matter-delivery";
 import { isOpenMatter } from "../../memory/matters/matter-events";
 import { readOpenMatters } from "../../memory/matters/matter-index-reads";
 import { liveMatterBook, readMatterBook } from "../../memory/matters/matters";
@@ -110,7 +110,7 @@ export const runNightlyMatterSweep = async (now: Date) => {
     log("run.error", { ...errorOf(e), step: "matter.sweep" })
   );
   if (!isOn("agentService")) {
-    recordInboxDelivered(now);
+    recordShownWithoutAgents(now);
   }
 };
 

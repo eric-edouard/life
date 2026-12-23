@@ -11,6 +11,7 @@ import {
   readGoogleAccounts,
   readGoogleConsentRevision,
 } from "../../core/gog";
+import { isOn } from "../../core/outputs";
 import { systemZone } from "../../core/platform";
 import { settings } from "../../core/settings";
 import { readMemoryHoldings } from "../../memory/reads/memory-holdings";
@@ -22,7 +23,12 @@ import {
   readySources,
   SOURCES,
 } from "../../memory/units/sources";
-import { providerOf, readEngine, readEngineCheck } from "../../models/llm";
+import {
+  providerOf,
+  readEngine,
+  readEngineCheck,
+  readPortraitEngine,
+} from "../../models/llm";
 import { payments } from "../../payments/backend";
 import { archiveDb } from "../../sources/archive/archived";
 import type {
@@ -41,6 +47,7 @@ import {
   latestBridgeChecks,
 } from "../bridges/bridge-check";
 import { isHomeserverInstalled } from "../bridges/bridges";
+import { wantsSignIn } from "../health/networks-to-sign-in";
 import { safe } from "../health/safe-read";
 import { readFullDiskAccess } from "../platform/mac-access";
 import { archiveFailing } from "../processes/archive";
@@ -488,7 +495,7 @@ const GOOGLE_TERMS: IntegrationTerms = {
 };
 
 /** Whether anything of Life's reads Google: the Gmail source, his appointments calendar, a Google past calendar or a Google to-do list. */
-function isGoogleSet(on: ReadonlySet<string>) {
+export function isGoogleSet(on: ReadonlySet<string>) {
   const s = settings();
   return (
     SOURCES.some((g) => g.googleAccount && on.has(g.name)) ||
@@ -496,6 +503,25 @@ function isGoogleSet(on: ReadonlySet<string>) {
     !!s.pastCalendar?.account ||
     s.todoList?.backend === "google"
   );
+}
+
+export const needsAccess = (d: Parameters<typeof requirementsOf>[0]) =>
+  requirementsOf(d).some((r) => r.kind === "permission");
+
+/** The broken setup he switched off himself, by the fix ask's ref: one that ends this way was not fixed. */
+export function turnedOffSetupOf(): string[] {
+  const on = enabledSources();
+  return [
+    ...NETWORKS.filter((n) => !wantsSignIn(n)).map(
+      (n) => `fix:signed-out/${n.name}`
+    ),
+    ...(on.some(needsAccess) ? [] : ["fix:broken/access"]),
+    ...(isOn("backup") ? [] : ["fix:broken/backup"]),
+    ...(isGoogleSet(new Set(on.map((d) => d.name)))
+      ? []
+      : ["fix:broken/google"]),
+    ...(on.some((d) => d.kind === "voice") ? [] : ["fix:broken/voice"]),
+  ];
 }
 
 const COUNT = new Intl.NumberFormat("en-US");
@@ -849,6 +875,25 @@ export interface IntegrationsDeps {
   voiceStatus?: typeof voiceStatus;
 }
 
+/** What the portraits' own provider still needs, and what it is sent, when it isn't memory's: both join the AI's row. */
+export function portraitTermsOf(
+  engine: Engine,
+  portraitEngine: Engine,
+  check: Awaited<ReturnType<typeof readEngineCheck>> | undefined
+) {
+  if (portraitEngine === engine || check === undefined) {
+    return undefined;
+  }
+  const { integration, label } = providerOf(portraitEngine);
+  return {
+    privacy: `For the portraits on people’s pages, the summaries, quotes and descriptions Life holds of each person go to ${label}.`,
+    // Only what is missing: memory works without it, so the AI's own state never waits on it.
+    requirements: aiFactsOf(check, integration).requirements.filter(
+      (r) => !r.done
+    ),
+  };
+}
+
 /** `target`'s check, asked at most once a minute whoever reads it. */
 export const readEngineCheckFor = (
   target: Engine,
@@ -874,13 +919,17 @@ export async function integrationsNow(
   deps: IntegrationsDeps = {}
 ): Promise<Integration[]> {
   const engine = readEngine();
+  const portraitEngine = readPortraitEngine();
   const { integration: aiTerms, label } = providerOf(engine);
   const today = localDate(now.toISOString());
   const from = settings().backfillFrom;
-  const [reads, engineCheck, state, paused, paymentsRead, v] =
+  const [reads, engineCheck, portraitCheck, state, paused, paymentsRead, v] =
     await Promise.all([
       readIntegrationReads(now),
       readEngineCheckFor(engine, deps),
+      portraitEngine === engine
+        ? undefined
+        : readEngineCheckFor(portraitEngine, deps),
       readBackfillState(),
       pausedImportsNow(),
       readPayments(now),
@@ -891,7 +940,7 @@ export async function integrationsNow(
   const { hasPendingHoldings, holdingSources } = holdingSourcesOf();
   const isStillCounting = hasPendingHoldings || isCopying;
   const facts = aiFactsOf(engineCheck, aiTerms);
-  const requirements = [...facts.requirements];
+  const portraits = portraitTermsOf(engine, portraitEngine, portraitCheck);
   const holding = new Map([
     ...offHoldingsOf(reads.on, deps.readMemoryHoldings),
     ...holdingSources.map((s) => [s.name, s.holding] as const),
@@ -902,7 +951,7 @@ export async function integrationsNow(
     const isPaused = pausedNames.has(d.name);
     return sourceLinesOf(held, isPaused);
   };
-  const ai: Integration = integrationOf({
+  const memoryAi = integrationOf({
     backfill: backfillLineOf({
       engine,
       from,
@@ -913,7 +962,7 @@ export async function integrationsNow(
       state,
       today,
     }),
-    facts: { ...facts, requirements },
+    facts,
     group: "ai",
     howFarBack: isStillCounting
       ? pickedAloneOf(from)
@@ -923,6 +972,13 @@ export async function integrationsNow(
     name: label,
     terms: aiTerms,
   });
+  const ai: Integration = portraits
+    ? {
+        ...memoryAi,
+        privacy: `${memoryAi.privacy} ${portraits.privacy}`,
+        requirements: [...memoryAi.requirements, ...portraits.requirements],
+      }
+    : memoryAi;
   const voiceSource = SOURCES.find((d) => d.kind === "voice");
   const voice = integrationOf({
     facts: {

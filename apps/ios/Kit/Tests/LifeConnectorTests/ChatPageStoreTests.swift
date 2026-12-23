@@ -1009,3 +1009,47 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     page.goToFoot()
     #expect(page.isAtNewest && page.footAsks == asks + 1)
 }
+
+/// Case `message-link-opens-chat`: a `msg:` ref opens the chat whose page shows it, asked by the message alone; one no
+/// page shows (another message, hidden, a refusal, no way to Life) opens none, so it stays evidence.
+@Test @MainActor func aMessageOpensOnlyAChatPageThatShowsIt() async throws {
+    let life = FakeLife()
+    life.paged = { _ in try pageText([1, 2, 3]) { n, m in m["hidden"] = n == 2 } }
+    let store = quietMessaging(life)
+    #expect(try await store.chatHolding(msg(3))?.chat == ben)
+    #expect(life.pageAsks.withLock { $0.last?.target } == nil)
+    #expect(life.pageAsks.withLock { $0.last?.around } == msg(3))
+    #expect(try await store.chatHolding(msg(2))?.chat == nil)
+    #expect(try await store.chatHolding(msg(9))?.chat == nil)
+    life.paged = { _ in throw MCPError.unreachable }
+    await #expect(throws: MCPError.self) { _ = try await store.chatHolding(msg(3)) }
+}
+
+/// Case `message-link-opens-chat`: only a source Messaging's list names may have a chat page, told with no read; mail,
+/// a list never read and no way to Life stay evidence at once.
+@Test @MainActor func onlyAListedSourceInReachHasAChatPage() async throws {
+    let life = FakeLife()
+    let store = quietMessaging(life)
+    #expect(!store.hasChatPage(for: msg(1)))
+    await store.list.refresh()
+    #expect(store.hasChatPage(for: msg(1)))
+    #expect(!store.hasChatPage(for: MessageRef("msg:mail|mail:made-up")!))
+    store.isOutOfReach = { true }
+    #expect(!store.hasChatPage(for: msg(1)))
+    #expect(life.pageAsks.withLock { $0.isEmpty })
+}
+
+/// A page opened around a message it can't show says so (the app puts its evidence there instead), and a jump to one
+/// keeps the messages he was reading.
+@Test @MainActor func aPageNeverStandsInForAMissingMessage() async throws {
+    let life = FakeLife()
+    life.paged = { _ in try pageText([1, 2, 3]) }
+    let page = quietMessaging(life).page(.chat(ben))
+    await page.open(around: msg(9))
+    #expect(page.isMissing(msg(9)))
+    #expect(!page.isMissing(msg(2)))
+    await page.open()
+    life.paged = { ask in ask.around == nil ? try pageText([1, 2, 3]) : try pageText([]) }
+    await page.open(around: msg(9), isJump: true)
+    #expect(page.messages.map(\.id) == [msg(1), msg(2), msg(3)])
+}

@@ -1,8 +1,8 @@
 import {
   HOW_ASKED,
-  isInboxRequestForOwner,
-  nowCountOf,
-} from "../../memory/asks/opening-part";
+  isListedRequest,
+  waitingCountOf,
+} from "../../memory/asks/what-waits";
 import { readMailStyleNow } from "../../memory/communication-styles/record-style-wants";
 import { hiddenSourcesNow } from "../../memory/corrections/hidden-sources";
 import { needsYouOf, openMatters } from "../../memory/needs-owner/matter-list";
@@ -16,24 +16,30 @@ import {
   readOpenRequestsAndKey,
   requestWithEventZones,
   SHOWN_NAMING_WAIT_MS,
-} from "../inbox/inbox";
+} from "../open-requests/open-requests";
 
 // A matter row as every reader gives it (`read_matters`, `read_matter`, the agent service's count, a person's read): the row with
-// how many of its open requests for the owner are in his `now` part and whether it needs him, over his open requests for the owner read once (`readOpenRequests`).
+// how many of its open requests for the owner wait on him now and whether it needs him, over his open requests for the owner read once (`readOpenRequests`).
 
-/** Each row with `pendingOwnerRequestCount` (its inbox requests for the owner in the `now` part, `requestsOnMatterOf`) and `needsYou` (`needsYouOf`, the one rule): a check on its page only (`isInboxRequestForOwner`) counts in neither. Pure. */
+/** Each row with `pendingOwnerRequestCount` (those of its open requests that wait on him now, `requestsOnMatterOf`) and `needsYou` (`needsYouOf`, the one rule): a check on its page only (`isListedRequest`) counts in neither. Pure. */
 export const matterRowsNowOf = <
   R extends { id: string; nextStep?: { kind: string }; status: string },
 >(
   rows: readonly R[],
   open: readonly Pick<
     RequestForOwner,
-    "deadline" | "group" | typeof HOW_ASKED | "matter" | "ridesOn" | "subject"
+    | "deadline"
+    | "group"
+    | typeof HOW_ASKED
+    | "matter"
+    | "ref"
+    | "ridesOn"
+    | "subject"
   >[]
 ) =>
   rows.map((m) => {
-    const on = requestsOnMatterOf(open.filter(isInboxRequestForOwner), m.id);
-    const pendingOwnerRequestCount = nowCountOf(on);
+    const on = requestsOnMatterOf(open.filter(isListedRequest), m.id);
+    const pendingOwnerRequestCount = waitingCountOf(on);
     const isYourMove = on.some(
       (c) => c.group === "your move" && !c[HOW_ASKED]?.isQuiet
     );

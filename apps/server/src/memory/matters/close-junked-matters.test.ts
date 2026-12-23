@@ -145,7 +145,7 @@ it("junked-mail-closes-matter: his reopen stays final", () => {
   expect(matters(file)[0]?.lifecycle).toBe("open");
 });
 
-it("junked-mail-closes-matter: a later reading's source counts, and one mail still in the inbox keeps it open", () => {
+it("junked-mail-closes-matter: a later reading's source counts, and one mail still in the open requests keeps it open", () => {
   const file = logWith({
     matter_00000000a004: [SCAM],
     matter_00000000a005: [SCAM, QUOTE],

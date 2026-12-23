@@ -13,7 +13,7 @@ import { listArtifactDrafts, readArtifactPreferences } from "./artifact-store";
 import type { ArtifactDraftSummary } from "./artifact-store";
 
 // What an agent reads before it makes an artifact: the owner's defaults, what this computer can do and what is public.
-// Design skills are not here: a session sees the owner's own and Life's default ones (`runtimes/t3/default-skills.ts`),
+// Design skills are not here: a full turn's instructions name Life's own (`instructionsOf`, `runtimes/t3/t3-runtime.ts`),
 // and his standing instructions reach every request.
 
 export interface ArtifactCapabilitiesSnapshot {

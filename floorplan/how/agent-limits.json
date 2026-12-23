@@ -106,7 +106,7 @@
       "details": "It refuses tools and commands that send, reply or forward, answers to invitations, and events with other people. It also refuses to open messaging sites or control messaging apps, and to write as the owner through Life's tools.\n\nIt sometimes refuses too much, for example a harmless call that names a messaging site. The refusal tells the agent how to ask the owner instead.",
       "code": [
         "apps/server/src/agent-service/runtimes/send-guard.ts",
-        "prompts/send-guard-t3-refusal.v1.md"
+        "prompts/send-guard-t3-refusal.v2.md"
       ]
     },
     {

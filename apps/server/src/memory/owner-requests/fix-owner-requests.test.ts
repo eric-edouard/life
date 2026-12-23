@@ -23,12 +23,12 @@ test("WhatsApp sign-in restores incoming messages and sending", () => {
     );
     expect(card).toMatchObject({
       title:
-        state === "signed-out" ? "Sign WhatsApp back in" : "Connect WhatsApp",
+        state === "signed-out" ? "WhatsApp is signed out" : "Connect WhatsApp",
       ref:
         state === "signed-out"
           ? "fix:signed-out/whatsapp"
           : "fix:not-linked/whatsapp",
-      options: ["later"],
+      options: state === "signed-out" ? [] : ["later"],
     });
   }
 });
@@ -40,17 +40,33 @@ test("the fix list: a bridge to sign in (signed out, or never linked) opens on t
   ];
   expect(fixesOf(signIns, undefined, "2026-11")).toMatchObject([
     {
-      context: "LINE signed Life out. Sign back in to receive new messages.",
-      options: ["later"],
-      question: "Sign LINE back in?",
+      context: "Sign in again to receive new messages.",
+      options: [],
+      question: "Its messages don’t reach Life.",
       ref: "fix:signed-out/line",
-      title: "Sign LINE back in",
+      title: "LINE is signed out",
     },
     {
       options: ["later"],
       question: "Connect Telegram?",
       ref: "fix:not-linked/telegram",
     },
+  ]);
+  // One notification stands for several signed-out networks: each one's words name the others.
+  expect(
+    fixesOf(
+      ["LINE", "WhatsApp", "Instagram"].map((label) => ({
+        label,
+        name: label.toLowerCase(),
+        state: "signed-out",
+      })),
+      undefined,
+      "2026-11"
+    ).map((f) => f.question)
+  ).toEqual([
+    "Its messages don’t reach Life. WhatsApp and Instagram are signed out too.",
+    "Its messages don’t reach Life. LINE and Instagram are signed out too.",
+    "Its messages don’t reach Life. LINE and WhatsApp are signed out too.",
   ]);
   expect(fixesOf([], budget(20, 60), "2026-11")).toMatchObject([
     {
@@ -71,9 +87,8 @@ test("a messaging sign-in fix card leaves sign-in to the phone and rejects unkno
     "2026-11"
   );
   const [card] = requestsForOwnerOf({ ...inputs([]), fixes });
-  expect(card?.options.map((o) => [o.id, o.label, o.role])).toEqual([
-    ["later", "Later", "later"],
-  ]);
+  // Broken setup takes no answer: only its fix takes it away.
+  expect(card?.options).toEqual([]);
   if (!card) {
     throw new Error("no sign-in card");
   }
@@ -328,7 +343,7 @@ test("fix-wire-fixture: fix cards emit desktopSurface from desktopSurfaceOf on s
   const whatsapp = cards.find((c) => c.ref === "fix:signed-out/whatsapp");
   expect(messenger?.desktopSurface).toBeUndefined();
   expect(messenger?.doneSeenBy).toBeUndefined();
-  expect(messenger?.options.map((o) => o.role)).toEqual(["later"]);
+  expect(messenger?.options).toEqual([]);
   const permission = cards.find(
     (c) =>
       c.ref.startsWith("fix:messages-automation/") &&

@@ -25,6 +25,7 @@ import {
   writeUpdateChecksPolicy,
 } from "../health/update-checks-policy";
 import { hostPlatform } from "../platform/host-platform";
+import { watchBrokenSetup } from "../status/look-for-broken-setup";
 import { syncEmbedderModel } from "../watcher/watch-jobs";
 import { artifactRoutes } from "./artifact-routes";
 import { askFileRoutes } from "./ask-files-routes";
@@ -32,6 +33,7 @@ import type { Admitted } from "./auth";
 import { admittedPort, ownerTokens } from "./auth";
 import { chatFileRoutes } from "./chat-files-routes";
 import { computerScreenRoutes } from "./computer-screen-routes";
+import { watchHolds } from "./gateway-holds";
 import { hostUpdateRoutes, watchServingConnector } from "./host-update-routes";
 import { liveActivityRoutes } from "./live-activity-routes";
 import { startMacLinkOnceKeyed } from "./mac-link";
@@ -149,7 +151,9 @@ export function serve(options: ServeOptions = {}): ServedGateway | undefined {
 
   let web: ReturnType<typeof Bun.serve> | undefined;
   let watcher: ReturnType<typeof watchServingConnector> | undefined;
+  let stopHolds: (() => void) | undefined;
   if (background) {
+    stopHolds = watchHolds();
     watcher = watchServingConnector(gw.port ?? publicPort);
     startMacLinkOnceKeyed();
     // The web address's TLS end forwards to the same promotable dispatcher, so promotion needs no TLS restart.
@@ -203,6 +207,7 @@ export function serve(options: ServeOptions = {}): ServedGateway | undefined {
         mirrorTrustedPolicy();
         // Off the start's own turn: the fold's whole read (~2 s) never holds the ports before they answer once.
         setTimeout(warmChatFold, 0);
+        watchBrokenSetup();
       }
       options.onPromoted?.();
       return true;
@@ -257,6 +262,7 @@ export function serve(options: ServeOptions = {}): ServedGateway | undefined {
     stop() {
       stopped = true;
       stopRetryTimer();
+      stopHolds?.();
       if (watcher) {
         clearInterval(watcher);
       }

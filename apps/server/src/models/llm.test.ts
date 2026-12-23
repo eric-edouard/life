@@ -28,6 +28,7 @@ import {
   quota,
   readEngine,
   readEngineCheck,
+  readPortraitEngine,
 } from "./llm";
 import type { CallReads } from "./model-call";
 import { extractJson, TIERS } from "./model-call";
@@ -747,7 +748,7 @@ const isUsingClaudeSdk = (text: string) =>
   text.includes("@anthropic-ai/claude-agent-sdk");
 
 // Life's own model calls are its providers' (`models/providers/`); the agent service's runtimes run inside the embedded T3, never a model CLI of their own;
-// voice-command.ts runs managed Codex's own sign-in (`codex login`, never a model call); voice.ts stopped spawning processes directly in #4193;
+// voice.ts stopped spawning processes directly in #4193;
 // host/setup/provider-sign-in.ts installs Claude Code and runs its own sign-in, never a model call.
 test("only Life's providers and voice start the model CLIs", async () => {
   const code = repoFiles(
@@ -766,7 +767,6 @@ test("only Life's providers and voice start the model CLIs", async () => {
           STARTS_MODEL.some((p) => p.test(texts[i] ?? "")))
     )
   ).toEqual([
-    "apps/server/src/host/commands/voice-command.ts",
     "apps/server/src/host/setup/provider-sign-in.ts",
     "apps/server/src/models/providers/claude.ts",
     "apps/server/src/models/providers/codex/codex-component.ts",
@@ -968,5 +968,29 @@ test("subscription memory runs on the cheapest level unless he picks another, wh
     }
   } finally {
     setSettings({ memoryTier: before ?? null });
+  }
+});
+
+test("a pinned level keeps its model past his pick of memory's level, and the portraits' engine follows his main one unless he picks", () => {
+  const before = settings();
+  try {
+    for (const memoryTier of [null, "fast", "main"] as const) {
+      setSettings({ memoryTier });
+      expect(llmFor("deep", "claude", { isTierPinned: true }).model).toBe(
+        "opus"
+      );
+      expect(llmFor("deep", "claude").model).not.toBe("opus");
+    }
+    setSettings({ engine: "openrouter", portraitEngine: null });
+    expect(readPortraitEngine()).toBe("openrouter");
+    setSettings({ portraitEngine: "claude" });
+    expect(readPortraitEngine()).toBe("claude");
+    expect(readEngine()).toBe("openrouter");
+  } finally {
+    setSettings({
+      engine: before.engine ?? null,
+      memoryTier: before.memoryTier ?? null,
+      portraitEngine: before.portraitEngine ?? null,
+    });
   }
 });

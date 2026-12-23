@@ -20,25 +20,17 @@ class ShellPictures : Pictures() {
         "thread", "Life", "His thread: two asks answered, two cards, and his newest ask still being worked on.", Light, Dark, LargeText, Wide,
     ) { see(MadeUpDay.WORKING) }
 
-    @Test fun inbox() = picture("inbox", "Inbox", "Two cards waiting on him and one question.", Light, Dark, LargeText) {
-        tap("Inbox")
-        see("Waiting on you")
-    }
-
-    @Test fun card() = picture("card", "A card, from Inbox", "A message Life drafted, whole, with its answers.", Light, Dark, LargeText) {
-        tap("Inbox")
+    @Test fun card() = picture("card", "A card", "A message Life drafted, whole, with its answers.", Light, Dark, LargeText) {
         tap(MadeUpDay.DRAFT_TITLE)
         see("Hi Inês")
     }
 
-    @Test fun confirm() = picture("card-confirm", "A card, from Inbox", "Life checks it is him: It's me at the full width, Not me.", Light, Dark, LargeText, life = ::checking) {
-        tap("Inbox")
+    @Test fun confirm() = picture("card-confirm", "A card", "Life checks it is him: It's me at the full width, Not me.", Light, Dark, LargeText, life = ::checking) {
         tap(CONFIRM)
         see("Not me")
     }
 
-    @Test fun confirmWithoutALock() = picture("card-confirm-no-lock", "A card, from Inbox", "It's me on a phone with no screen lock: why nothing was sent.", life = ::checking) {
-        tap("Inbox")
+    @Test fun confirmWithoutALock() = picture("card-confirm-no-lock", "A card", "It's me on a phone with no screen lock: why nothing was sent.", life = ::checking) {
         tap(CONFIRM)
         tap("It's me")
         see("Set a screen lock")
@@ -46,9 +38,8 @@ class ShellPictures : Pictures() {
     }
 
     /** Android's real prompt: it cannot be pictured, so what the computer got is checked. */
-    @Test fun confirmWithTheScreenLock() = picture("card-confirm-cancelled", "A card, from Inbox", "It's me, then Android's prompt cancelled: why nothing was sent.", life = ::checking) {
+    @Test fun confirmWithTheScreenLock() = picture("card-confirm-cancelled", "A card", "It's me, then Android's prompt cancelled: why nothing was sent.", life = ::checking) {
         withScreenLock {
-            tap("Inbox")
             tap(CONFIRM)
             tap("It's me")
             cancelPrompt()
@@ -57,9 +48,8 @@ class ShellPictures : Pictures() {
         }
     }
 
-    @Test fun confirmed() = picture("card-confirm-passed", "A card, from Inbox", "It's me, then the PIN in Android's prompt: the card with nothing gone wrong.", life = ::checking) {
+    @Test fun confirmed() = picture("card-confirm-passed", "A card", "It's me, then the PIN in Android's prompt: the card with nothing gone wrong.", life = ::checking) {
         withScreenLock {
-            tap("Inbox")
             tap(CONFIRM)
             tap("It's me")
             enterPin()
@@ -68,12 +58,13 @@ class ShellPictures : Pictures() {
         }
     }
 
-    @Test fun confirmOutOfReach() = picture("card-confirm-out-of-reach", "A card, from Inbox", "Out of reach: no It's me, and why.", life = ::checking) {
-        tap("Inbox")
+    @Test fun confirmOutOfReach() = picture("card-confirm-out-of-reach", "A card", "Out of reach: no It's me, and why.", life = ::checking) {
+        see(CONFIRM)
         loseTheComputer()
+        // The thread uncovered reads at once: no wait for its next half minute.
+        tap("Messaging")
         tap("Life")
         see("Your computer isn’t answering")
-        tap("Inbox")
         tap(CONFIRM)
         see("Confirming needs your computer.")
     }
@@ -83,21 +74,11 @@ class ShellPictures : Pictures() {
         see("Your chats")
     }
 
-    @Test fun outOfReachInInbox() = picture("out-of-reach-inbox", "Inbox", "The computer cannot be reached: the toast hides nothing of the page.") {
-        see(MadeUpDay.WORKING)
-        loseTheComputer()
-        tap("Inbox")
-        tap("Life")
-        see("Your computer isn’t answering")
-        tap("Inbox")
-        see("Waiting on you")
-    }
-
     @Test fun outOfReach() = picture("out-of-reach", "Life", "The computer cannot be reached: the toast over the thread read last.", Light, Dark) {
         see(MadeUpDay.WORKING)
         loseTheComputer()
         // The thread uncovered reads at once: no wait for its next half minute.
-        tap("Inbox")
+        tap("Messaging")
         tap("Life")
         see("Your computer isn’t answering")
     }
@@ -106,10 +87,10 @@ class ShellPictures : Pictures() {
         val confirm = MadeUpDay.option("confirm", "It's me") + ("verifiesOwner" to JsonPrimitive(true))
         val card = MadeUpDay.card(
             "dec_made_up_confirm", "09:30", CONFIRM, "Is it you asking for the alarm code?", "Asked from the kitchen tablet.",
-            options = listOf(JsonObject(confirm), MadeUpDay.option("decline", "Not me")), recommended = "confirm", part = "now",
+            options = listOf(JsonObject(confirm), MadeUpDay.option("decline", "Not me")), recommended = "confirm",
         )
         return MadeUpLife(mapOf(
-            "read_life_conversation" to MadeUpDay.thread(listOf(card), now = listOf("dec_made_up_confirm")),
+            "read_life_conversation" to MadeUpDay.thread(listOf(card)),
             "answer_request_for_owner" to """{"ref":"dec_made_up_confirm","kind":"agent question"}""",
         ))
     }

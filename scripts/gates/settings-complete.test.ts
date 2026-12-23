@@ -87,6 +87,7 @@ const MUST_LEAVE = [
   "mail",
   "openrouter.speed",
   "pastCalendar",
+  "portraitEngine",
   "reposFolder",
   "search.semanticModel",
   "sources",
@@ -260,6 +261,7 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   e2eClock: "debug end-to-end launch argument, not a production preference",
   e2eDir: "debug end-to-end launch argument, not a production preference",
   e2eFixtures: "debug end-to-end launch argument, not a production preference",
+  e2eHeyLife: "debug end-to-end launch argument, not a production preference",
   e2eKeepAnimations:
     "debug end-to-end launch argument, not a production preference",
   e2eOpenURL: "debug end-to-end launch argument, not a production preference",

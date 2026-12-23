@@ -5,7 +5,7 @@ import type { Word } from "@voice/db/schema";
 import type { CutSpan } from "../cut/index";
 import { unioned } from "../shared/index";
 import type { Switches } from "../store/index";
-import type { Heard } from "./speech-service";
+import type { Heard, Phrase } from "./speech-service";
 
 type HeardTurn = Heard["turns"][number];
 
@@ -87,6 +87,28 @@ export function routeIn(
       : [];
   return { kind: "turns", routed };
 }
+
+// VoxLingua107 often gives a short phrase of a local language to a neighbor of it (Occitan, Yiddish), but then leaves
+// the local ones a share: on public clips this keeps a third to over half of those here, and sends 99.7% of the others'.
+const LEAST_LOCAL_SHARE = 0.05;
+const shareOf = (phrase: Phrase) =>
+  Object.entries(phrase.scores).reduce(
+    (sum, [language, score]) => (OURS.has(language) ? sum + score : sum),
+    0
+  );
+/** Whether a dictated phrase is in a local language, or may be and has its words. */
+export const isLocalPhrase = (phrase: Phrase) =>
+  OURS.has(phrase.language) ||
+  (phrase.worded && shareOf(phrase) >= LEAST_LOCAL_SHARE);
+/** A dictation's phrases for its event, as in "oc 0.60 local 0.05, th 0.90 local 0.00 no words": never what was said. */
+export const phrasesField = (phrases: Phrase[]) => ({
+  phrases: phrases
+    .map(
+      (phrase) =>
+        `${phrase.language} ${(phrase.scores[phrase.language] ?? 0).toFixed(2)} local ${shareOf(phrase).toFixed(2)}${phrase.worded ? "" : " no words"}`
+    )
+    .join(", "),
+});
 
 // No padding. A gap between two identified turns may contain local speech.
 export function maiRanges(routed: HeardTurn[]): [number, number][] {

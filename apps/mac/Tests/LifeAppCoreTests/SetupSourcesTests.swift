@@ -312,18 +312,12 @@ import Testing
         #expect(setup.address.shown == "k3f9q2m7xa")
     }
 
-    @Test("Post-setup voice ChatGPT sign-in and agent OAuth return focus to Life")
+    @Test("Post-setup agent OAuth returns focus to Life")
     func postSetupOAuthActivatesLife() async throws {
         let r = try Replay(started: true, paired: true)
-        r.replies["sign-in codex scope"] = (0, #"{"scope":"separate"}"#, "")
         let setup = r.setup(step: .agents)
         defer { r.supervisor.stop(); setup.pause() }
         await setup.refresh()
-        setup.ai = .codexCLI
-        setup.flows["ai"] = Flow(lines: [])
-        await setup.signInForVoice()
-        #expect(r.activations == 1)
-
         // Agent account completing sign-in in poll also activates Life.
         let pendingRow =
             #"[{"instanceId":"claude","label":"Claude","enabled":true,"ready":false,"signedIn":false,"canAddAccount":false,"canInstall":false,"canRemove":false,"canSignIn":true,"canSignOut":false,"canUpdate":false}]"#
@@ -334,10 +328,10 @@ import Testing
         #expect(setup.agentSignIn?.instanceId == "claude")
         r.replies["agent-service providers"] = (0, pendingRow, "")
         await setup.readAgents(isPoll: true)
-        #expect(r.activations == 1)
+        #expect(r.activations == 0)
         r.replies["agent-service providers"] = (0, signedRow, "")
         await setup.readAgents(isPoll: true)
-        #expect(setup.agentSignIn == nil && r.activations == 2)
+        #expect(setup.agentSignIn == nil && r.activations == 1)
     }
 
     @Test("A delayed browser link from a previous sign-in cannot take over a new attempt")

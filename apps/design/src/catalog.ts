@@ -6,7 +6,7 @@ import type { Tokens } from "marked";
 import { lexer } from "marked";
 
 export const ROOT = "docs/design/";
-export const BRIEF_FILE = ".claude/skills/life-design/SKILL.md";
+export const BRIEF_FILE = ".claude/skills/life-ui-ux-design/SKILL.md";
 export const BRIEF = `../../${BRIEF_FILE}`;
 /** Where the designs app asks when each design file last changed (`readChangeStamps` in vite.config.ts). */
 export const STAMPS_URL = "/__design-stamps";

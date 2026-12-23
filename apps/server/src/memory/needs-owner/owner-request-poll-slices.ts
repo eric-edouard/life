@@ -4,6 +4,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";
 import { SETTINGS } from "../../core/settings";
+import { lap } from "../../core/trace";
 import { KEEP_AT } from "../../records/unit";
 import type { readNamingQueue } from "../../voice-server/voice-server-speakers";
 import { storeFiles } from "../../voice-server/voice-store";
@@ -25,9 +26,14 @@ import { PROJECT_SITUATIONS } from "../pages/situation-parts";
 import { readAtOrganizationPairs } from "../people/at-organization";
 import { pagedNow } from "../people/closeness";
 import { readPeopleStamp } from "../people/people-stamp";
-import { readPeople, readUnresolvedPeople } from "../people/read-people";
+import {
+  peopleStampOf,
+  readPeople,
+  readUnresolvedPeople,
+} from "../people/read-people";
 import { samePersonPairsOf } from "../people/same-person";
 import { withConversations, withVoiceGuesses } from "../people/voice-guesses";
+import { letWaitingRequestsRun } from "../store/event-loop";
 import {
   APPOINTMENTS,
   CLOSENESS,
@@ -37,13 +43,9 @@ import {
   ZONES,
 } from "../store/memory-paths";
 import { readUnitsWithHisWords } from "../units/read-units";
-import { isOneOfHis, isParkedMatterOf, ownerHeldIdsOf } from "./matter-list";
+import { isOneOfHis, isParkedMatterOf } from "./matter-list";
 import type { RequestInputs, Where } from "./owner-request-context";
-import {
-  nameGroupsOf,
-  readSentences,
-  shownStepsOf,
-} from "./owner-request-sentences";
+import { nameGroupsOf, readSentences } from "./owner-request-sentences";
 import { moveGateNow, readPlaces, yourMoveStepsOf } from "./your-move";
 
 /**
@@ -55,7 +57,7 @@ import { moveGateNow, readPlaces, yourMoveStepsOf } from "./your-move";
 export const POLL_SLICE_INPUTS = {
   base: [APPOINTMENTS, CLOSENESS, INSTRUCTIONS, PAGES, ZONES],
   exempt: ["memory/units/"],
-  inbox: [
+  openRequests: [
     ACCESS_STATUSES,
     ASK_VISUALS_DIR,
     COMPUTER_HANDOFFS,
@@ -69,7 +71,7 @@ export const POLL_SLICE_INPUTS = {
 
 export const CHECKS_READ = [
   ...POLL_SLICE_INPUTS.base,
-  ...POLL_SLICE_INPUTS.inbox,
+  ...POLL_SLICE_INPUTS.openRequests,
 ];
 
 export type BaseProjection = Awaited<ReturnType<typeof buildBaseProjection>>;
@@ -110,6 +112,7 @@ export function readVoicesScoped(
         log("run.error", { ...errorOf(e), step: "voice.guesses" });
         return queue;
       });
+    await letWaitingRequestsRun();
     return await withConversations(guessed).catch((e: unknown) => {
       log("run.error", { ...errorOf(e), step: "voice.conversations" });
       return guessed;
@@ -147,19 +150,25 @@ export function readBaseScoped(today: string, force = false) {
   return task;
 }
 
+/** Each step holds the process until it is done: one at a time, his live words let in between. */
 async function buildBaseProjection(today: string) {
   const people = await readPeople();
-  const [records, unresolved, paged] = await Promise.all([
-    readMatterRecords(people),
+  lap("requests.people");
+  await letWaitingRequestsRun();
+  const records = await readMatterRecords(people);
+  lap("requests.records");
+  await letWaitingRequestsRun();
+  const [unresolved, paged] = await Promise.all([
     readUnresolvedPeople(),
     pagedNow(people),
   ]);
+  await letWaitingRequestsRun();
   const storedMatters = readGateMatters(deletionsNow(), people.refOf);
+  await letWaitingRequestsRun();
   const matters = liveMatterBook(records, today);
   const ownerSteps = ownerStepsAgain(records, matters, today);
   const isParked = isParkedMatterOf(people.truth);
   const parked = new Set(matters.filter(isParked).map((v) => v.id));
-  const owned = ownerHeldIdsOf(storedMatters);
   const forAutomaticAssignment = new Set(
     isOn("agentService")
       ? matters.filter((v) => isOneOfHis(v, people)).map((v) => v.id)
@@ -178,16 +187,17 @@ async function buildBaseProjection(today: string) {
     people,
     unresolved,
   });
-  const ask = moveGateNow(storedMatters, today);
+  const ask = moveGateNow(storedMatters);
+  lap("requests.matters", matters.length);
+  await letWaitingRequestsRun();
   const { nameContexts, titles, where } = await readSentences({
     lines,
     names: nameGroups,
     people,
-    steps: new Set([
-      ...shownStepsOf({ matters, today }),
-      ...yourMoveStepsOf([...matters, ...ownerSteps], ask),
-    ]),
+    steps: new Set(yourMoveStepsOf(matters, ask)),
   });
+  // The last pause: from here to the cards nothing else runs, so a write never lands between a built base and its use.
+  await letWaitingRequestsRun();
   return {
     ask,
     forAutomaticAssignment,
@@ -196,7 +206,6 @@ async function buildBaseProjection(today: string) {
     matters,
     nameContexts,
     nameGroups,
-    owned,
     ownerSteps,
     paged,
     parked,
@@ -217,13 +226,13 @@ async function buildBaseProjection(today: string) {
   };
 }
 
-/** Scoped `contacts` projection (`readAtOrganizationPairs`): keyed strictly on people stamp + AddressBook SQLite stores. */
+/** Scoped `contacts` projection (`readAtOrganizationPairs`): keyed strictly on the stamp of the `people` it reads (never a newer one: his answer may land after they were read) + AddressBook SQLite stores. */
 export function readContactsScoped(
   people: BaseProjection["people"],
   contactStores: readonly string[]
 ) {
   const key = JSON.stringify([
-    readPeopleStamp(),
+    peopleStampOf(people) ?? readPeopleStamp(),
     readChangeStamp(contactStores),
   ]);
   const hit = contactsCache.get(key);

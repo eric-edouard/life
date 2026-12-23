@@ -9,7 +9,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { cliEnv } from "../core/cli-env";
-import { checkCodexHome, voiceCodexHome } from "../core/codex-login";
+import { checkCodexHome, memoryCodexHome } from "../core/codex-login";
 import { isThere } from "../core/files";
 import { exec } from "../core/proc";
 import { claudeEnvOf, readClaudeLoginDir } from "./providers/claude";
@@ -199,7 +199,7 @@ export async function runVoiceModelCall(
   call: VoiceModelCall,
   {
     claude = claudeForVoice(),
-    codexHome = voiceCodexHome(),
+    codexHome = memoryCodexHome,
     resolve = resolveManagedCodex,
     root = CODEX_COMPONENT_ROOT,
     verify = verifyCodexBinary,

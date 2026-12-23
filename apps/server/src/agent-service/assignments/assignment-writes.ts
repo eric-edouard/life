@@ -694,12 +694,14 @@ export function tellAssignment(
   place: string,
   said: string,
   {
+    context,
     entry,
     kind,
     matter,
     ref,
     reportsTo,
   }: {
+    context?: string;
     entry?: number;
     kind?: HandedKind;
     matter?: string;
@@ -714,6 +716,7 @@ export function tellAssignment(
       agent: AGENT_SERVICE_ID,
       to: place,
       ...(subjectRef !== undefined && { subjectRef }),
+      ...(context !== undefined && { context }),
       ...(entry !== undefined && { entry, kind }),
       ...(reportsTo !== undefined && { reportsTo }),
       ...(matter !== undefined && { matter }),

@@ -14,7 +14,7 @@ const LIFE_WIRE = join(import.meta.dir, "../../../../../fixtures/wire/life");
 function steady(value: unknown) {
   const seen = new Map<string, string>();
   const ids = (s: string) =>
-    s.replaceAll(/\b(dec|agt|entry|ins)_[0-9a-f]{12}\b/g, (m) => {
+    s.replaceAll(/\b(dec|agt|asg|entry|ins)_[0-9a-f]{12}\b/g, (m) => {
       if (!seen.has(m)) {
         seen.set(
           m,

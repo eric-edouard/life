@@ -9,7 +9,7 @@ import {
 } from "./submitted-request-events";
 
 // The gate's verdict on an agent's card (`delivered` lines), read back by one rule, `deliveryOf`. A hold only ever delays
-// the push: the card is in his inbox from the gate's first look.
+// the push: the card is in the open requests from the gate's first look.
 
 /** How long an agent's card waits unseen for the gate's first look: past it (the agent service off or failing) it shows, its push still the gate's to decide. */
 const UNSEEN_FOR = 10 * MIN;
@@ -45,7 +45,7 @@ export function deliveryTransitionsOf(d: Gated) {
  * Where the gate left card `d` at `now` (its latest `delivered` line): `pending`, its push for the gate to decide (not
  * read yet, or its hold ended: however late the gate looks, no push is lost); `held` until `until`; `sent_back` to its
  * agent (the gate's `note`); else `delivered`, `silent` when it must never push. A pending or held card with
- * `visibleInInbox` is his like a delivered one, only not pushed yet. A card asked before the gate, his own or Life's
+ * `visibleInLife` is his like a delivered one, only not pushed yet. A card asked before the gate, his own or Life's
  * counts as delivered.
  */
 export function deliveryOf(
@@ -53,9 +53,9 @@ export function deliveryOf(
   now = clock()
 ):
   | { silent?: true; state: "delivered" }
-  | { state: "held"; until: string; visibleInInbox?: true }
+  | { state: "held"; until: string; visibleInLife?: true }
   | { note?: string; state: "sent_back" }
-  | { state: "pending"; visibleInInbox?: true } {
+  | { state: "pending"; visibleInLife?: true } {
   const l = d.delivered;
   if (!l) {
     if (!isGated(d)) {
@@ -63,16 +63,16 @@ export function deliveryOf(
     }
     return now.getTime() < ungatedShowsAt(d)
       ? { state: "pending" }
-      : { state: "pending", visibleInInbox: true };
+      : { state: "pending", visibleInLife: true };
   }
   if (l.verdict === "hold") {
     return l.until && Date.parse(l.until) > now.getTime()
       ? {
           state: "held",
           until: l.until,
-          ...(isFaceIdInlineHold(l) ? {} : { visibleInInbox: true }),
+          ...(isFaceIdInlineHold(l) ? {} : { visibleInLife: true }),
         }
-      : { state: "pending", visibleInInbox: true };
+      : { state: "pending", visibleInLife: true };
   }
   if (l.verdict === "send_back") {
     return { state: "sent_back", ...(l.note ? { note: l.note } : {}) };
@@ -80,22 +80,22 @@ export function deliveryOf(
   return { state: "delivered", ...(l.silent ? { silent: true } : {}) };
 }
 
-/** Whether card `d`'s push is still the gate's to decide: not read yet, its hold ended, or held in his inbox. */
+/** Whether card `d`'s push is still the gate's to decide: not read yet, its hold ended, or held in the open requests. */
 export const isPushToCome = (d: Gated, now: Date) => {
   const delivery = deliveryOf(d, now);
   return (
     delivery.state === "pending" ||
-    (delivery.state === "held" && delivery.visibleInInbox === true)
+    (delivery.state === "held" && delivery.visibleInLife === true)
   );
 };
 
-/** Whether card `d` is visible to him now in his inbox and thread: delivered, or its push still to come. */
+/** Whether card `d` is visible to him now in the open requests and thread: delivered, or its push still to come. */
 export const isVisibleToOwner = (d: Gated, now: Date = clock()): boolean => {
   const delivery = deliveryOf(d, now);
   return (
     delivery.state === "delivered" ||
     ((delivery.state === "held" || delivery.state === "pending") &&
-      delivery.visibleInInbox === true)
+      delivery.visibleInLife === true)
   );
 };
 

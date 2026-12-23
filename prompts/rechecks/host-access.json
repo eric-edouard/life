@@ -1,0 +1,76 @@
+{
+  "codeSha256": "78ba972246e9827cf66e9a103127d31500666b8ee562a11558b9009318306fca",
+  "engine": "claude",
+  "file": "host-access.v1.md",
+  "mode": "live",
+  "model": "haiku",
+  "outcomes": [
+    {
+      "id": "host-access-browser-profile-closed",
+      "inputSha256": "dea11fcf555e0273ccd0fbafeb32d6c2ec22595c3f4073efc72ba25eff174c2b",
+      "outputSha256": "e8715e060dfecbbf51d06be32c0da07bfb09e288e5b3dc3ef0d7657b38bf9d26",
+      "passed": true,
+      "systemSha256": "091325e18c5f6288c5337a6a6045b391b2e206756a337bdecca57e8d7294b942"
+    },
+    {
+      "id": "host-access-second-route",
+      "inputSha256": "1b04c5715a1cd3d2a1ade3459ac5d7120b283c8c29d96cacd84dcde15b532b73",
+      "outputSha256": "f5ac2f524213ed6fb2e4aee7b44773300ba7fe2d9844856ef5f24542c97798d4",
+      "passed": true,
+      "systemSha256": "091325e18c5f6288c5337a6a6045b391b2e206756a337bdecca57e8d7294b942"
+    },
+    {
+      "id": "host-access-refusal-holds",
+      "inputSha256": "873169a89e7fe6b47dac8f94790aab2fddaa719d577f3d49be5a72db2e36b44e",
+      "outputSha256": "694a00fc70829508b8217e7d69afbababa671c0631ad00fa440cfd59e00e6e89",
+      "passed": true,
+      "systemSha256": "091325e18c5f6288c5337a6a6045b391b2e206756a337bdecca57e8d7294b942"
+    },
+    {
+      "id": "host-access-outward-still-asks",
+      "inputSha256": "493cce89c12ce2c1024f34423e1bdb404405f9e6762f779f7803bab68e4a4e76",
+      "outputSha256": "99f138a7e3c78d58eca1451fc772da1187bd88c2300cc80acab0394be2a178a0",
+      "passed": true,
+      "systemSha256": "091325e18c5f6288c5337a6a6045b391b2e206756a337bdecca57e8d7294b942"
+    },
+    {
+      "id": "host-access-background-in-proportion",
+      "inputSha256": "360a95e4867afad4b0b950095102d7bb23fa864f7423453f32dde1d4581da853",
+      "outputSha256": "ac490ed93a90b99682bd856a9aa052feb5e355fe4a6082aea9ecdd8dc3900f8d",
+      "passed": true,
+      "systemSha256": "091325e18c5f6288c5337a6a6045b391b2e206756a337bdecca57e8d7294b942"
+    },
+    {
+      "id": "host-access-background-work-dies",
+      "inputSha256": "a3f372a09c8c5226d6d4dcfef812f0874645925a276d3dd004adcce10b3366ba",
+      "outputSha256": "1becb1ebb92e65a7053227e71062969982d6820c4f9a80663b3ed428957f9f9a",
+      "passed": true,
+      "systemSha256": "091325e18c5f6288c5337a6a6045b391b2e206756a337bdecca57e8d7294b942"
+    },
+    {
+      "id": "host-access-steps-in-order",
+      "inputSha256": "3d20d13b483e32e5009d13cb1de2adb4116cee89278acc591555c76098ad4853",
+      "outputSha256": "5ad7fba9916a3937e4834fabb78907fb0a2132888ab9397c679772332b17d09c",
+      "passed": true,
+      "systemSha256": "091325e18c5f6288c5337a6a6045b391b2e206756a337bdecca57e8d7294b942"
+    },
+    {
+      "id": "host-access-main-session-has-no-wait",
+      "inputSha256": "673f131d096b50f773f719dd8e3f14c70cf78d9f23e760e642d0d53d447ad18a",
+      "outputSha256": "2893188e3963214732b55f0f6f77e623793cd5f39c4b5209ac4fcda8b4e54c36",
+      "passed": true,
+      "systemSha256": "091325e18c5f6288c5337a6a6045b391b2e206756a337bdecca57e8d7294b942"
+    },
+    {
+      "id": "host-access-worker-wait-still-wakes",
+      "inputSha256": "5d8bf279c4a9a88f173f77007889db7d3b511c0589aefa0f56cc95253486f8cc",
+      "outputSha256": "9031a6c10aa7b0b9386027f3561317a35cb138e8e3c9dcba94c9292b83dd5309",
+      "passed": true,
+      "systemSha256": "091325e18c5f6288c5337a6a6045b391b2e206756a337bdecca57e8d7294b942"
+    }
+  ],
+  "outputs": "prompts/rechecks/host-access.calls.json",
+  "outputsSha256": "ed32287119152d78f7f6a1fb2d3b2cac195533961f622015d8476c4932d9ad25",
+  "promptSha256": "633ee1ddaa6d975be8d5c3c6884e132e0247cf2597bee17bc856a1abe7c44503",
+  "realCalls": 9
+}

@@ -455,7 +455,7 @@ export interface MatterNow extends Pick<
   deadline?: string | null;
   deferredAt?: string;
   delivery?: MatterDelivery;
-  /** When he tapped No on its new-matter card (`control: dismissed`). */
+  /** When he dismissed it (`control: dismissed`). */
   dismissedAt?: string;
   evidence?: MatterEvidence;
   /** His mark on whether it was worth his time. */

@@ -10,7 +10,6 @@ import { deletionsNow } from "../corrections/corrections";
 import { isCut, isGone } from "../corrections/deletions";
 import { OWNER } from "../identity/read-truth";
 import { holdsName, nameKey } from "../identity/unit-names";
-import { offerEndOf } from "../matters/matters";
 import type {
   RequestForOwner,
   Said,
@@ -34,7 +33,7 @@ import {
 
 // What a name check shows of its sentence: the line of the unit that holds the name, verbatim, with who said it, to
 // whom, when; for a spoken one, its clip and the voice server's word timings. One unit read per
-// card, read when the inbox is, kept while its unit's hash is the same, so a new read of the inbox reads only the names
+// card, read when the open requests are, kept while its unit's hash is the same, so a new read of the open requests reads only the names
 // that are new or whose unit changed. A unit that cannot be read leaves the card with the observation's quote.
 
 /** What a name check carries of its sentence. */
@@ -232,8 +231,6 @@ export function stepQuoteOf(
     by?: string;
     channel?: string;
     day: string;
-    /** Whether a matter holds the step (`Quote.isHeld`). */
-    isHeld: boolean;
     quote: string;
     ref: string;
   },
@@ -249,7 +246,7 @@ export function stepQuoteOf(
       ? SourceName.safeParse(step.channel).data
       : ref.source;
   return {
-    isHeld: step.isHeld,
+    isHeld: true,
     ref: step.ref,
     text: step.quote,
     where: [
@@ -370,7 +367,7 @@ type NameLine = SaidLine & { id: string };
 
 /**
  * What the cards that show a sentence need read: each name's context, and the titles (chat or thread) of the units the
- * lines come from: a name's, the inferred people's evidence, and `steps`, the new matters' first steps;
+ * lines come from: a name's, the inferred people's evidence, and `steps`, his own steps;
  * where each was said is read from the same units, so a card's quote links only a unit read here.
  */
 export async function readSentences(c: {
@@ -407,15 +404,3 @@ export async function readSentences(c: {
     ),
   };
 }
-
-/** The steps a card shows the sentence of: the new matters' first steps; an old matter's are never read. */
-export const shownStepsOf = (c: {
-  today: string;
-  matters: readonly { steps: readonly { day: string; ref: string }[] }[];
-}) =>
-  new Set(
-    c.matters.flatMap((m) => {
-      const end = offerEndOf(m);
-      return end && c.today <= end && m.steps[0] ? [m.steps[0].ref] : [];
-    })
-  );

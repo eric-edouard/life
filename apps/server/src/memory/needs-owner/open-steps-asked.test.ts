@@ -2,16 +2,18 @@ import { expect, test } from "bun:test";
 
 import type { Observation } from "../../records/observation";
 import { holdOn, inputs } from "../../test-data/owner-requests-test-inputs";
-import { HOW_ASKED } from "../asks/opening-part";
+import { HOW_ASKED, requestCountsOf } from "../asks/what-waits";
 import { OWNER } from "../identity/read-truth";
+import { matterItems } from "../lookups/read-open-items";
 import { OWED_BY_HIM } from "../matters/matter-due";
 import type { MatterRecords } from "../matters/matter-steps";
 import { matterReadingsOf, ownerStepsOf } from "../matters/matter-steps";
 import { inheritEndings, succeedsOf } from "../observations/re-read-succession";
 import { requestsForOwnerOf } from "./owner-request-model";
 
-// The rule (his words of 27 and 28 Nov 2026): an open step of his stays asked until there is evidence it ended, or his
-// word; only his words, or its being someone else's or his own work elsewhere, move it to its matter's page alone.
+// The rule (his words of 27 and 28 Nov 2026): an open step of his on a matter stays asked until there is evidence it
+// ended, or his word; only his words, or its being someone else's or his own work elsewhere, move it to its matter's page
+// alone. A step no matter holds is only noticed: no card, found when he asks (his ruling of 22 Dec 2026).
 // One walk from the records to his matters' pages over every path that once hid one: a re-read, a to-do item in his
 // list, a reading of "over" citing nothing, a missed day, a quiet matter, a mailer's notice, a stopped agent, a step
 // read as someone else's. Made-up matters.
@@ -51,8 +53,8 @@ const quiet = step(4, { at: "2026-08-01T09:00:00.000Z", date: "2026-08-01" });
 const mailer = step(5, { speaker: "unknown:no-reply@shop.test" });
 const overNoProof = step(6);
 const byStopped = step(7, { type: "promise" });
-// A step of his no matter holds, at the lowest importance: an owner step, asked all the same (case owner-step-not-a-matter).
-const lone = step(8, { importance: 1 });
+// A step of his no matter holds, due today: an owner step, never asked however pressing (case owner-step-not-a-matter).
+const lone = step(8, { importance: 3, when: TODAY });
 const ITEM = "entry_000000000009";
 
 const records: MatterRecords = {
@@ -74,7 +76,7 @@ const records: MatterRecords = {
   ],
 };
 
-test("every open step of his is asked, or has a recorded ending; an owner step by a card on no matter, with no Start (case owner-step-not-a-matter)", () => {
+test("every open step of his on a matter is asked, or has a recorded ending; an owner step raises no card and is still read (case owner-step-not-a-matter)", () => {
   const readings = matterReadingsOf(
     [
       matter(1, [first.id]),
@@ -105,28 +107,33 @@ test("every open step of his is asked, or has a recorded ending; an owner step b
   expect(
     checks.find((c) => c.subject === quiet.id)?.[HOW_ASKED]?.isMoveHidden
   ).toBe(true);
-  // A matter's card rides on it; an owner step's card is on no matter and asks its step.
-  const asked = new Set(
-    checks.flatMap((c) => (c.matter ? c.ridesOn.matterIds : [c.subject ?? ""]))
-  );
-  const his = [...book, ...ownerSteps].flatMap((v) =>
+  const asked = new Set(checks.flatMap((c) => c.ridesOn.matterIds));
+  const his = book.flatMap((v) =>
     v.steps
       .filter((s) => OWED_BY_HIM.includes(s.kind) && !s.ending)
       .map((s) => [s.ref, asked.has(v.id)] as const)
   );
-  // Each step of his the records hold is open and asked: in the book by its matter, else as an owner step.
+  // Each step of his in the book is open and asked, by its matter.
   expect(his.toSorted()).toEqual(
-    [reread, missed, quiet, mailer, overNoProof, byStopped, lone]
+    [reread, missed, quiet, mailer, overNoProof, byStopped]
       .map((o) => [o.id, true] as const)
-      .concat([[ITEM, true]])
       .toSorted()
   );
+  // An owner step, due today or an open list item, is in no card and no count; his own steps never wait on him now.
+  expect(checks.every((c) => c.matter !== null)).toBe(true);
+  expect(
+    requestCountsOf(checks, new Date(`${TODAY}T09:00:00Z`), "UTC")
+  ).toMatchObject({
+    deadlinesToday: 1,
+    total: 6,
+    waiting: 0,
+  });
+  // It stays readable, by the reads that list what is open.
   expect(ownerSteps.map((v) => v.id)).toEqual([lone.id, ITEM]);
-  for (const id of [lone.id, ITEM]) {
-    const card = checks.find((c) => c.subject === id);
-    expect(card?.ridesOn.matterIds).toEqual([]);
-    expect(card?.options.some((o) => o.id === "start")).toBe(false);
-  }
+  expect(matterItems(ownerSteps, (r) => r, TODAY).map((i) => i.id)).toEqual([
+    lone.id,
+    ITEM,
+  ]);
   // A missed day asks with it as the deadline.
   expect(
     checks.find((c) => c.subject === missed.id)?.deadline?.slice(0, 10)

@@ -161,6 +161,33 @@ test("changes about task:<id> is one task's history: its ask, updates and replie
   }
 });
 
+// Regression case: handed-context-outlives-a-deletion, in the feed: the note may restate what he deleted.
+test("Life's note for a worker is never fed, on a forward or a start; the rest of the line is", async () => {
+  const context = "The made-up secret beacon";
+  const line = (id: string, after: object) =>
+    action({
+      after: { agent: "agent_service", ...after },
+      id,
+      kind: "ask",
+      target: AGENT_WORD,
+    });
+  try {
+    appendJsonl(LEDGER, LedgerEntry, [
+      line("entry_00000000000d", { context, to: "asg_1" }),
+      line("entry_00000000000e", {
+        agentChange: { action: "start", context, name: "Pages" },
+      }),
+    ]);
+    const { items } = await changeFeed({ types: ["ledger"] });
+    expect(items).toHaveLength(2);
+    expect(JSON.stringify(items)).not.toContain("beacon");
+    expect(JSON.stringify(items)).toContain("asg_1");
+    expect(JSON.stringify(items)).toContain("Pages");
+  } finally {
+    rmSync(LEDGER, { force: true });
+  }
+});
+
 test("a legacy complaint line is never fed, nor listed", async () => {
   const complaint = action({
     after: {

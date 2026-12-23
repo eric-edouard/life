@@ -31,14 +31,23 @@ export interface SignIn {
   state: "never-linked" | "signed-out";
 }
 
-/** What host checked and memory cannot: the month's spending, and the networks he must sign in, read when the asks are. */
+/** Something that worked, stopped, and Life's own repair did not bring back (`broken-setup.ts`): the phone's line until it works. */
+export interface BrokenSetup {
+  line: string;
+  ref: string;
+  title: string;
+}
+
+/** What host checked and memory cannot: the month's spending, what is broken, and the networks he must sign in, read when the asks are. */
 export interface HostChecks {
   budget?: MonthBudget;
+  readBroken?: () => readonly BrokenSetup[];
   readSignIns: () => readonly SignIn[];
 }
 
 /**
  * One fix ask: its ref (stable while the cause lasts), its words, and which of the fix's options it offers.
+ * Broken setup offers none: only its fix takes it away.
  * Messaging sign-in fixes point to Life on his phone and clear automatically once the bridge reconnects.
  */
 export interface Fix {
@@ -61,25 +70,38 @@ export interface Fix {
 
 const dollars = (n: number) => `$${n.toFixed(n < 10 ? 2 : 0)}`;
 
-/** A network's sign-in ask: signed out, or never linked since its bridge was added. */
-const signInFixOf = (n: SignIn): Fix => {
+const LIST = new Intl.ListFormat("en", { type: "conjunction" });
+
+/** The problems only his computer mends: Life starts them when it opens there. */
+const ON_COMPUTER = new Set(["fix:broken/voice", "fix:broken/watcher"]);
+
+/** A network's sign-in ask: signed out (with the `others` that are, since one notification stands for them all), or never linked since its bridge was added. */
+const signInFixOf = (n: SignIn, signIns: readonly SignIn[]): Fix => {
+  const others = signIns.filter((o) => o.state === "signed-out" && o !== n);
   if (n.state === "signed-out" && n.pin) {
     return {
       context: `${n.label} signed Life out. Life is signing back in with the email and password you gave it; confirm with this PIN in ${n.label}.`,
       needs: [{ copy: true, kind: "text", label: "PIN", text: n.pin }],
-      options: ["later"],
+      options: [],
       question: `Open ${n.label} on your phone and enter this PIN.`,
       ref: `fix:signed-out/${n.name}`,
-      title: `Sign ${n.label} back in`,
+      title: `${n.label} is signed out`,
     };
   }
   return n.state === "signed-out"
     ? {
-        context: `${n.label} signed Life out. Sign back in to receive new messages.`,
-        options: ["later"],
-        question: `Sign ${n.label} back in?`,
+        context: "Sign in again to receive new messages.",
+        options: [],
+        question: [
+          "Its messages don’t reach Life.",
+          ...(others.length > 0
+            ? [
+                `${LIST.format(others.map((o) => o.label))} ${others.length > 1 ? "are" : "is"} signed out too.`,
+              ]
+            : []),
+        ].join(" "),
         ref: `fix:signed-out/${n.name}`,
-        title: `Sign ${n.label} back in`,
+        title: `${n.label} is signed out`,
       }
     : {
         context: `Life can read your ${n.label} messages and draft replies. You decide what to send.`,
@@ -91,7 +113,7 @@ const signInFixOf = (n: SignIn): Fix => {
 };
 
 /**
- * The fix asks, the one list (pure): his phone getting no pushes (`phonePush`), each network he must sign in, the month's amount when its pace
+ * The fix asks, the one list (pure): what is broken (`broken`, most serious first), his phone getting no pushes (`phonePush`), each network he must sign in, the month's amount when its pace
  * would pass it before the month ends and it is not passed yet (asked once: his answer is a Later to the next month),
  * and iMessage automation to check again on this build (`automationBuild`, given only when its proof is another's).
  */
@@ -101,9 +123,19 @@ export function fixesOf(
   month: string,
   phonePush?: PhonePushFailing,
   automationBuild?: string,
-  isAutomationAccessReady = false
+  isAutomationAccessReady = false,
+  broken: readonly BrokenSetup[] = []
 ): Fix[] {
   return [
+    ...broken.map(({ line, ref, title }) => ({
+      context: ON_COMPUTER.has(ref)
+        ? "Life starts it again when it opens there."
+        : "Open Settings to fix it.",
+      options: [],
+      question: line,
+      ref,
+      title,
+    })),
     ...(automationBuild
       ? [
           {
@@ -124,14 +156,14 @@ export function fixesOf(
       ? [
           {
             context: `Since ${localDate(phonePush.since)}, none of Life's notifications reached your phone (${phonePush.reason}), so new cards came silently. Opening Life on your phone gives it a fresh address; this goes once one reaches it.`,
-            options: ["later"] as const,
+            options: [],
             question: "Open Life on your phone once.",
             ref: `fix:phone-push/${phonePush.since}`,
             title: "Notifications don't reach your phone",
           },
         ]
       : []),
-    ...signIns.map(signInFixOf),
+    ...signIns.map((n) => signInFixOf(n, signIns)),
     ...(budget && !budget.isPassed && budget.projected > budget.monthly
       ? [
           {
@@ -160,7 +192,8 @@ export const fixesNow = (checks: HostChecks | undefined, today: string) =>
     today.slice(0, 7),
     readPhonePushFailing(),
     staleAutomationBuild(),
-    isAutomationAccessReadyNow()
+    isAutomationAccessReadyNow(),
+    checks?.readBroken?.()
   );
 
 /** This Mac's build when iMessage automation was proven on another one (macOS or the tool changed); nothing re-tests on its own. */

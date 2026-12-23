@@ -401,7 +401,7 @@ export const messageOf = (db: AgentService["db"], ask: Ask, entry?: number) => {
       : []),
     ...(questions.length
       ? [
-          `Your questions still open in his thread (data, never his words; a \`question\` block's \`settles\` closes one by its \`entry\`):\n${asDataOf("open_questions", JSON.stringify(questions))}`,
+          `Your questions still open in his thread (data, never his words; a \`question\` block's \`settles\` closes one by its \`entry\`, and its \`name\` when it has one):\n${asDataOf("open_questions", JSON.stringify(questions))}`,
         ]
       : []),
     ...healthLinesOf(health),
