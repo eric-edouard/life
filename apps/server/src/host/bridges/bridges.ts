@@ -30,7 +30,7 @@ import {
   throwIfAborted,
   untilAnswers,
 } from "../../core/proc";
-import { notDone, Refused } from "../../core/refused";
+import { notDone } from "../../core/refused";
 import { SECRETS, writePrivate } from "../../core/secret";
 import { setSettings } from "../../core/settings";
 import type { SourceName } from "../../core/source-name";
@@ -44,6 +44,11 @@ import { hostPlatform } from "../platform/host-platform";
 import { configPath, needsAppKeys, pendingAppKeys } from "./app-keys";
 import { forgetBridgeChecks } from "./bridge-check";
 import { ensureOwnerHomeserverToken } from "./bridge-homeserver-token";
+import {
+  bridgeProgram,
+  HOMESERVER_PYTHON,
+  HOMESERVER_REGISTER,
+} from "./bridge-programs";
 import { logInstallRefusal } from "./homeserver-install-refusal";
 import type { PortalJoins } from "./portal-joins";
 import { isPortalJoinGateOpen, readPortalJoins } from "./portal-joins";
@@ -65,15 +70,14 @@ const { keepRunning } = hostPlatform.launchd;
 // `bun life bridge [status]|add|link|remove [network]` (docs/use/bridges.md): the one way to set up and remove a bridge;
 // linked by it or by the Mac app's local sign-in (`host/bridges/network-sign-in.ts`), both through the network's `loginFlow`. A network is added when its folder holds its config (`MACHINE_DIR/bridges/<network>`). The homeserver and each
 // bridge run in one job the Mac keeps running (`host/processes/launchd.ts`, `RUN_BRIDGES`), outside Life.app: the homeserver holds
-// deleted messages until the archive copies them, so it keeps running when Life is closed.
+// deleted messages until the archive copies them, so it keeps running when Life is closed. On Windows the supervisor
+// keeps them running through `life bridge run` (`run-bridges.ts`), and they stop with Life.
 
 export const inBridgeTurn = oneAtATimeAcross(
   join(LIFE_STATE_DIR, "bridges.lock")
 );
 
 const SYNAPSE_DIR = join(BRIDGES, "synapse");
-const VENV = join(SYNAPSE_DIR, ".venv", "bin");
-const PYTHON = join(VENV, "python");
 export const HOMESERVER_YAML = join(SYNAPSE_DIR, "homeserver.yaml");
 const PORT = Number(new URL(HOMESERVER_URL).port);
 
@@ -334,6 +338,17 @@ export function syncBundledBridge(built: string, bin: string): boolean {
 }
 
 /**
+ * `syncBundledBridge` while the bridge may run. Windows refuses to replace a running program, so there it only fills in a
+ * missing one: the runner puts a newer one in place before it starts any (`run-bridges.ts`).
+ */
+export const placeBridge = (
+  built: string,
+  bin: string,
+  { canReplaceRunning } = hostPlatform.bridgeFiles
+): boolean =>
+  !canReplaceRunning && existsSync(bin) ? false : syncBundledBridge(built, bin);
+
+/**
  * The daily heal, when the homeserver is set up: each added bridge updated from the app's bundled binary when it differs,
  * its config made what Life keeps (`bridgeConfigOf`), the one job restarted, then each added bridge answering with its
  * logins' states (`hasStates`). A restart makes each bridge check its login
@@ -341,7 +356,7 @@ export function syncBundledBridge(built: string, bin: string): boolean {
  * snapshot.
  */
 export async function healBridges(): Promise<void> {
-  if (!(hostPlatform.bridges && existsSync(HOMESERVER_YAML))) {
+  if (!existsSync(HOMESERVER_YAML)) {
     return;
   }
   await inBridgeTurn(async () => {
@@ -351,7 +366,7 @@ export async function healBridges(): Promise<void> {
     for (const n of NETWORKS.filter(isAdded)) {
       const built = bundledBridge(n.name);
       if (built && existsSync(built)) {
-        syncBundledBridge(built, join(BRIDGES, n.name, "bridge"));
+        placeBridge(built, bridgeProgram(n.name));
       }
       const config = readYaml(configPath(n));
       const kept = bridgeConfigOf(config, { asToken, gate, network: n.name });
@@ -401,7 +416,7 @@ export const homeserverInstallStepsOf = (
     "install",
     "-q",
     "-p",
-    PYTHON,
+    HOMESERVER_PYTHON,
     "--only-binary",
     ":all:",
     `matrix-synapse==${windows ? SYNAPSE_WINDOWS_VERSION : SYNAPSE_VERSION}`,
@@ -441,7 +456,7 @@ export async function runInstallStep(
  * (`isHomeserverMissing`), so the Mac's sign-in window says so.
  */
 export const isHomeserverInstalled = (): Promise<boolean> =>
-  Bun.file(join(VENV, "register_new_matrix_user")).exists();
+  Bun.file(HOMESERVER_REGISTER).exists();
 
 /**
  * Generates `homeserver.yaml` into a temporary staging path, applies Life's mandatory loopback/no-federation/retention
@@ -456,7 +471,7 @@ export async function generateHardenedHomeserverConfig(
   ) =>
     execOk(
       [
-        PYTHON,
+        HOMESERVER_PYTHON,
         "-m",
         "synapse.app.homeserver",
         "--server-name",
@@ -521,7 +536,7 @@ async function addHomeserver(
     throw abortError();
   }
   mkdirSync(SYNAPSE_DIR, { recursive: true });
-  const hasVenv = existsSync(PYTHON);
+  const hasVenv = existsSync(HOMESERVER_PYTHON);
   if (!hasVenv) {
     log("run.entered", { step: "bridge.homeserver" });
   }
@@ -667,13 +682,6 @@ async function ensureRegistration(
   setRegistration(join(BRIDGES, n.name, "registration.yaml"), true);
 }
 
-/** Refuses bridge work when this host cannot run it. */
-export function refuseBridges(platform = hostPlatform): void {
-  if (platform.bridgeProblem) {
-    throw new Refused("not_done", platform.bridgeProblem.refusal);
-  }
-}
-
 /**
  * Ensures the homeserver and `n`'s bundled bridge binary/config are installed and running, serialized across processes.
  * Propagates `options.signal` through installation subprocesses and readiness waits, keeping `bridges.lock` held until
@@ -686,7 +694,6 @@ export async function ensureBridgeAdded(
 ): Promise<{
   needsKeys: boolean;
 }> {
-  refuseBridges();
   const { deps, onStage, signal } = options;
   const runAddHomeserver = deps?.addHomeserver ?? addHomeserver;
   const resolveBuilt = deps?.bundledBridge ?? bundledBridge;
@@ -694,7 +701,7 @@ export async function ensureBridgeAdded(
   const checkKeys = deps?.needsAppKeys ?? needsAppKeys;
   const readBridgeLogins = deps?.readLogins ?? readLogins;
   const restart = deps?.restartBridges ?? restartBridges;
-  const syncBin = deps?.syncBundledBridge ?? syncBundledBridge;
+  const syncBin = deps?.syncBundledBridge ?? placeBridge;
   const writeBridge = deps?.writeConfig ?? writeConfig;
   const ensureReg = deps?.ensureRegistration ?? ensureRegistration;
   return await inBridgeTurn(async () => {
@@ -706,7 +713,7 @@ export async function ensureBridgeAdded(
     }
     await runAddHomeserver({ onStage, signal });
     const dir = join(BRIDGES, n.name);
-    const bin = join(dir, "bridge");
+    const bin = bridgeProgram(n.name);
     mkdirSync(dir, { recursive: true });
     syncBin(built, bin);
     if (!checkAdded(n)) {
@@ -776,7 +783,6 @@ export async function saveAppKeys(
     signal?: AbortSignal;
   } = {}
 ): Promise<void> {
-  refuseBridges();
   const { onStage, signal } = options;
   await inBridgeTurn(async () => {
     const pending = await pendingAppKeys(n);
@@ -786,8 +792,8 @@ export async function saveAppKeys(
     const values = parseAppKeyValues(n, pending, answers);
     writeYaml(configPath(n), withKeys(readYaml(configPath(n)), values));
     const dir = join(BRIDGES, n.name);
-    if (!hasCompleteBridgeSetup(n) && existsSync(join(dir, "bridge"))) {
-      await ensureRegistration(n, join(dir, "bridge"), dir, signal);
+    if (!hasCompleteBridgeSetup(n) && existsSync(bridgeProgram(n.name))) {
+      await ensureRegistration(n, bridgeProgram(n.name), dir, signal);
     }
     onStage?.("starting_server");
     await restartBridges(signal);

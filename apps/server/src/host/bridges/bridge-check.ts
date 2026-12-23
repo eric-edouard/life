@@ -7,7 +7,6 @@ import { matrixService } from "../../sources/matrix/matrix-service";
 import type { Descriptor } from "../../sources/shared/contract";
 import type { Network } from "../../sources/shared/networks";
 import { NETWORKS } from "../../sources/shared/networks";
-import { hostPlatform } from "../platform/host-platform";
 import { readWhatsappLink } from "../platform/whatsapp-link-health";
 import { needsAppKeys } from "./app-keys";
 
@@ -36,7 +35,7 @@ export async function readBridgeCheck(n: Network): Promise<BridgeCheck> {
       ok: false,
       signedIn: false,
       text: n.hasOwnArchive
-        ? `Link ${n.label} in Messaging on your Mac.`
+        ? `Link ${n.label} in Messaging on your computer.`
         : "no bridge",
     };
   }
@@ -79,13 +78,17 @@ export async function readBridgeCheck(n: Network): Promise<BridgeCheck> {
   }
 }
 
-/** The checks of a host that runs no bridge: its one linked device, once he linked it (`Descriptor.linked`). */
+/** Whether the host links the source's own device, with no bridge (WhatsApp on Windows). */
+export const isLinkedDevice = (d: Descriptor) =>
+  d.linked !== undefined && d.bridge === undefined;
+
+/** The check of the host's one linked device, once he linked it (`isLinkedDevice`). */
 function linkedDeviceChecksOf(
   sources: readonly Descriptor[],
   link: ReturnType<typeof readWhatsappLink>
 ) {
   const checks = new Map<string, BridgeCheck>();
-  const source = sources.find((s) => s.linked !== undefined);
+  const source = sources.find(isLinkedDevice);
   if (source === undefined || link === undefined) {
     return checks;
   }
@@ -104,20 +107,17 @@ function linkedDeviceChecksOf(
 
 /** Every network with something to check: its source is on, or its bridge is added. The options are a test's. */
 export async function bridgeChecksNow({
-  bridges: runsBridges = hostPlatform.bridges,
   enabled = enabledSources(),
   readLink = readWhatsappLink,
 }: {
-  bridges?: boolean;
   enabled?: readonly Descriptor[];
   readLink?: typeof readWhatsappLink;
 } = {}): Promise<Map<string, BridgeCheck>> {
-  if (!runsBridges) {
-    return linkedDeviceChecksOf(enabled, readLink());
-  }
   const on = new Set(enabled.map((d) => d.name as string));
   const networks = NETWORKS.filter(
-    (n) => on.has(n.name) || matrixService.isBridgeAdded(n.name)
+    (n) =>
+      !enabled.some((d) => isLinkedDevice(d) && d.name === n.name) &&
+      (on.has(n.name) || matrixService.isBridgeAdded(n.name))
   );
   const found = await Promise.all(
     networks.map(async (n) => ({
@@ -129,7 +129,10 @@ export async function bridgeChecksNow({
       name: n.name,
     }))
   );
-  return new Map(found.map(({ name, check }) => [name, check] as const));
+  return new Map([
+    ...linkedDeviceChecksOf(enabled, readLink()),
+    ...found.map(({ name, check }) => [name, check] as const),
+  ]);
 }
 
 let bridges = new Map<string, BridgeCheck>();

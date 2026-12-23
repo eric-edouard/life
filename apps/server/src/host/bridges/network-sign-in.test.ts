@@ -17,8 +17,7 @@ import { readSettings, setSettings } from "../../core/settings";
 import { BRIDGES, readYaml } from "../../sources/matrix/matrix-homeserver";
 import { readLogins } from "../../sources/matrix/matrix-login";
 import { expectWire } from "../../test-data/connector/wire-fixture";
-import { hostPlatformFor } from "../platform/host-platform";
-import { ensureBridgeAdded, HOMESERVER_YAML, refuseBridges } from "./bridges";
+import { ensureBridgeAdded, HOMESERVER_YAML } from "./bridges";
 import { HOLD, NetworkSignIn, signInToNetwork } from "./network-sign-in";
 
 // Local host messaging sign-in (`host/bridges/network-sign-in.ts`): auto-adds missing bridges, handles Telegram app_keys
@@ -469,13 +468,6 @@ test('a whoami JSON whose logins is not a list is a failed read, never "never li
   } finally {
     whoamiWithoutList = false;
   }
-});
-
-test("on Windows a sign-in is refused in one clear line, before any bridge is asked; on the Mac it goes on", (): void => {
-  expect(() => refuseBridges(hostPlatformFor(true))).toThrow(
-    "Not done: messaging bridges don't run on Windows yet."
-  );
-  expect(() => refuseBridges(hostPlatformFor(false))).not.toThrow();
 });
 
 test("Retry recovers when config already exists from an interrupted install before readiness finished", async (): Promise<void> => {

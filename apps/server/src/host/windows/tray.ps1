@@ -614,6 +614,7 @@ function Show($line) {
     [void]$menu.Items.Add($updateItem)
   }
   $quit = New-Object System.Windows.Forms.ToolStripMenuItem("Quit Life")
+  $quit.ToolTipText = "Messages stop arriving until Life is open again."
   $quit.add_Click({
     CloseUpdatePromptSilently
     Click "quit"

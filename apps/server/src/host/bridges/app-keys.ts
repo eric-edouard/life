@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { execOk } from "../../core/proc";
 import { matrixService } from "../../sources/matrix/matrix-service";
 import type { Network } from "../../sources/shared/networks";
+import { bridgeProgram } from "./bridge-programs";
 
 const { BRIDGES, readYaml } = matrixService;
 
@@ -41,7 +42,7 @@ export async function pendingAppKeys(n: Network) {
   const tmp = mkdtempSync(join(tmpdir(), "bridge-example-"));
   try {
     const example = join(tmp, "config.yaml");
-    await execOk([join(BRIDGES, n.name, "bridge"), "-c", example, "-e"], {
+    await execOk([bridgeProgram(n.name), "-c", example, "-e"], {
       cwd: tmp,
     });
     return pendingKeysOf(

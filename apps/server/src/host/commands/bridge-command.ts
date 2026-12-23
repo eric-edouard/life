@@ -14,6 +14,7 @@ import type { Network } from "../../sources/shared/networks";
 import { NETWORKS } from "../../sources/shared/networks";
 import { pendingAppKeys } from "../bridges/app-keys";
 import { forgetBridgeChecks } from "../bridges/bridge-check";
+import { HOMESERVER_PYTHON } from "../bridges/bridge-programs";
 import {
   afterLinked,
   changeBridgeSource,
@@ -25,6 +26,7 @@ import {
   saveAppKeys,
   setRegistration,
 } from "../bridges/bridges";
+import { runBridges } from "../bridges/run-bridges";
 import { hasSignInBrowser, signInWithChrome } from "../bridges/sign-in-browser";
 import { forgetSignIn } from "../health/networks-to-sign-in";
 import { hostPlatform } from "../platform/host-platform";
@@ -50,7 +52,7 @@ const {
 function drawQr(data: string) {
   return Bun.spawnSync(
     [
-      join(BRIDGES, "synapse", ".venv", "bin", "python"),
+      HOMESERVER_PYTHON,
       "-I",
       "-c",
       "import qrcode,sys;q=qrcode.QRCode(border=1);q.add_data(sys.argv[1]);q.print_ascii(invert=True)",
@@ -218,21 +220,11 @@ export function buildBridgeCommand(slot: ExitSlot): Command {
   const cmd = new Command("bridge").description(
     "Messaging bridges status and setup"
   );
-  const isBridgeUnavailable = (): boolean => {
-    if (hostPlatform.bridges) {
-      return false;
-    }
-    console.error(hostPlatform.bridgeProblem?.message);
-    return true;
-  };
   const runNetwork = async (
     verb: "add" | "link" | "remove",
     name: string,
     flow: string | undefined
   ): Promise<0 | 2> => {
-    if (isBridgeUnavailable()) {
-      return 2;
-    }
     const n = readNetworkArgument(name);
     if (!n) {
       return 2;
@@ -249,19 +241,14 @@ export function buildBridgeCommand(slot: ExitSlot): Command {
     return 0;
   };
 
-  addSub(
-    cmd,
-    "status",
-    slot,
-    () => (isBridgeUnavailable() ? 2 : messagingStatus()),
-    {
-      cmd: { isDefault: true },
-    }
-  );
+  addSub(cmd, "status", slot, () => messagingStatus(), {
+    cmd: { isDefault: true },
+  });
+  // The Windows supervisor's child. `stamp`: the restart it was started for.
+  addSub(cmd, "run [stamp]", slot, (stamp?: string) => runBridges(stamp), {
+    cmd: { hidden: true },
+  });
   addSub(cmd, "restart", slot, async (): Promise<0 | 2> => {
-    if (isBridgeUnavailable()) {
-      return 2;
-    }
     await inBridgeTurn(async (): Promise<void> => {
       await restartBridges();
       forgetBridgeChecks();

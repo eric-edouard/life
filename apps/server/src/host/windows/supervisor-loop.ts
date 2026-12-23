@@ -43,8 +43,8 @@ export interface SupervisorMachine {
   onFailures?: () => void;
   /** Now in ms, for how long a child ran: the wall clock, or a test's own. */
   now: () => number;
-  /** Starts `args` as the child `name`, as a child of this same program. */
-  start: (name: string, args: string[]) => Child;
+  /** Starts `args` as the child `name`, as a child of this same program; `fingerprint`: the launch it is started as. */
+  start: (name: string, args: string[], fingerprint?: string) => Child;
   /** Ends a child with everything it started. */
   stop: (child: Child) => void;
   /** Resolves after `ms`: the wall clock, or a test's own. */
@@ -151,7 +151,7 @@ export function supervisorOf(machine: SupervisorMachine) {
   /** Starts `args` as `name`, and again after its backoff (`restartDelaySecondsOf`) when it stops, while it is still wanted. */
   function keep(name: string, args: string[]) {
     const startedAt = machine.now();
-    const child = machine.start(name, args);
+    const child = machine.start(name, args, childFingerprints.get(name));
     children.set(name, child);
     startedAts.set(name, startedAt);
     void child.exited.then(async () => {
@@ -271,6 +271,11 @@ export function supervisorOf(machine: SupervisorMachine) {
     }
     for (const [name, args] of wanted) {
       if (backingOff.has(name)) {
+        // Its next start is the launch as it is now.
+        childFingerprints.set(
+          name,
+          nextFingerprints[name] ?? childFingerprints.get(name)
+        );
         continue;
       }
       if (!children.has(name)) {

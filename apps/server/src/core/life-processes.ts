@@ -49,6 +49,13 @@ export const LIFE_PROCESSES = [
     resourceGroup: "life.chat-sync",
   },
   {
+    // Windows' runner of the bridges and their homeserver (`host/bridges/run-bridges.ts`); a Mac's are a launchd job.
+    isService: true,
+    layer: "capture",
+    name: "bridge",
+    resourceGroup: "life.bridge",
+  },
+  {
     // The calls heard on this computer, while the owner listens to calls (`host/processes/call-sound.ts`).
     isService: true,
     layer: "capture",

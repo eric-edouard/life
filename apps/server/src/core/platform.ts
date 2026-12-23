@@ -197,11 +197,16 @@ export const notifyArgs = (title: string, body: string) =>
 export const llamaServer = () =>
   process.env.LIFE_LLAMA_SERVER ?? Bun.which("llama-server");
 
-/** A bridge's program built into the app (`LIFE_BRIDGES_DIR`, by `scripts/packaging/app.ts`); none in a checkout without it. */
-export const bundledBridge = (network: string) =>
-  process.env.LIFE_BRIDGES_DIR
-    ? join(process.env.LIFE_BRIDGES_DIR, network)
-    : undefined;
+/**
+ * A bridge's program built into the app: in `LIFE_BRIDGES_DIR` (the Mac app names it, `scripts/packaging/app.ts`; a
+ * checkout may), else `bridges\<network>.exe` beside Windows' `life.exe`; none in a Mac checkout without it.
+ */
+export const bundledBridge = (network: string) => {
+  const dir =
+    process.env.LIFE_BRIDGES_DIR ||
+    (WINDOWS ? join(dirname(process.execPath), "bridges") : undefined);
+  return dir ? join(dir, WINDOWS ? `${network}.exe` : network) : undefined;
+};
 
 /**
  * The embedded T3 server built into the app (`LIFE_EMBEDDED_T3_DIR`: `Contents/Resources/t3`, by `scripts/packaging/app.ts`),

@@ -9,6 +9,7 @@ import { writeJson } from "../../core/files";
 import { FLASH_MODEL } from "../../core/model-selection";
 import { SECRETS, writeSignInKey } from "../../core/secret";
 import { readsOf } from "../../memory/runs/run";
+import { registeredSourcesOf } from "../../memory/units/source-registry";
 import { appHere, SOURCES } from "../../memory/units/sources";
 import { askOnce, providerOf, readEngineCheck } from "../../models/llm";
 import { writeCopierCheckpoint } from "../../sources/archive/archive-checkpoints";
@@ -766,7 +767,7 @@ test("WhatsApp needs a link for both reading and sending, with phone recovery af
   try {
     addedSpy.mockReturnValue(false);
     expect(await readBridgeCheck(wa)).toMatchObject({
-      text: "Link WhatsApp in Messaging on your Mac.",
+      text: "Link WhatsApp in Messaging on your computer.",
       needsSignIn: true,
       signedIn: false,
     });
@@ -1027,12 +1028,13 @@ test("network-setup-served: each messaging row says what its setup asks next, an
   expect(setupOf(rows, "network:telegram")).toBeUndefined();
   const windows = networkIntegrationsOf(
     reads({ on: new Set() }),
-    () => ({ holds: "3 messages since 2026" }),
-    { bridges: false, sources: SOURCES }
+    undefined,
+    registeredSourcesOf(true)
   );
-  expect(setupOf(windows, "network:telegram")).toBeUndefined();
-  // WhatsApp there is a device of its own, linked at the computer.
-  expect(canAdd(windows)).toEqual([]);
+  // WhatsApp there is a device of its own, linked at the computer; the others are bridges, as on a Mac.
+  expect(canAdd(windows)).toEqual(
+    canAdd(rows).filter((id) => id !== "network:whatsapp")
+  );
 });
 
 describe("a first messaging sign-in", () => {

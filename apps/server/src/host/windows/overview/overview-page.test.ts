@@ -297,13 +297,17 @@ test("every action does what Windows already has for it, and refuses the rest in
   for (const does of [
     { kind: "permission", permission: "full_disk_access" },
     { kind: "import_recordings" },
-    { account: null, kind: "sign_in", with: "linkedin" },
     { integration: "network:telegram", kind: "turn_on" },
     { integration: "source:notes", kind: "turn_on" },
     { kind: "page", page: "messaging" },
   ]) {
     expect(await press(does)).toEqual(NOT_HERE);
   }
+  expect(
+    await press({ account: null, kind: "sign_in", with: "linkedin" })
+  ).toEqual({
+    why: "Connect it on your iPhone: Settings → Phone → More → Messaging networks.",
+  });
   expect(await press({ kind: "run", args: ["uninstall"] })).toBe(400);
   expect(host.ran).toHaveLength(ran);
 

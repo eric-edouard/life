@@ -746,7 +746,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   bridges' homeserver, through uv (`homeserverInstallStepsOf`, `host/bridges/bridges.ts`), when he adds his first
   messaging network: uv's own Python, once, from releases.astral.sh (Astral's mirror of python-build-standalone),
   falling back to its GitHub release (`github.com`) only when the mirror fails, and the ready-built packages Synapse
-  needs from PyPI (`pypi.org`, `files.pythonhosted.org`) when missing. Synapse itself comes inside Life.app, pinned for new
+  needs from PyPI (`pypi.org`, `files.pythonhosted.org`) when missing. Synapse itself comes inside Life (the Mac app and the Windows package), pinned for new
   installs: PyPI is asked about its name too, and serves none of it. Existing homeservers keep their version, never the system's Python. Off: no messaging network added.
   Building Life from source downloads its pinned tools from their GitHub releases and git's source from
   `cdn.kernel.org`, each checked the same way. The bridges' homeserver is built from its source on
@@ -777,7 +777,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
 - On Windows, the update check: `life.exe` reads `releases.win.json` and downloads its package from `github.com`, at
   start and every 6 hours, while `updateChecks` is on (Velopack's `Update.exe` applies it on this PC; no Velopack server
   is involved). The file's sha256 and size are checked against the feed before it is installed.
-- To a messaging network, through its bridge, on his sign-in from Life on his Mac (`POST /network/sign-in` on
+- On Windows the bridges and their homeserver run only while Life does (`life bridge run`, `host/bridges/run-bridges.ts`): messages
+  stop arriving when he quits Life. They listen on loopback alone, reach the same networks as on a Mac, and are started without Life's own keys in their environment.
+- To a messaging network, through its bridge, on his sign-in from Life on his computer (`POST /network/sign-in` on
   `LOCAL_PORT`, never `/mcp`): the cookies, password and codes he gives there, once, on loopback from `Life.app` to the
   bridge (with cookie steps running in a non-persistent `WKWebsiteDataStore` torn down on close); Life logs none and
   stores none but LINE's email and password (`SECRETS.networkForms`, mode 600, beside the bridges), with which it signs

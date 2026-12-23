@@ -115,9 +115,10 @@ export function overviewActions({
         ) {
           return { page: "sources" };
         }
-        // No bridge runs on Windows.
         if (does.with !== "google" || does.account === null) {
-          return NOT_HERE;
+          return {
+            why: "Connect it on your iPhone: Settings → Phone → More → Messaging networks.",
+          };
         }
         return GOOGLE_ACCOUNT.test(does.account)
           ? await setUp(
