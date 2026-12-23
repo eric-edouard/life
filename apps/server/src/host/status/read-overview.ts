@@ -453,9 +453,8 @@ const LOOK_WAITS = 6;
 /**
  * The whole answer, read anew at each ask, its facts kept between two. A read that fails or is slow is its own fact's
  * loss alone. `own`: a test's reads in place of these.
- */
-/**
- * The overview, or null while what is connected is still being read and nothing recent is known of it. That one read
+ *
+ * Null while what is connected is still being read and nothing recent is known of it. That one read
  * waits for the slowest part (the voice server, the to-do list): "not checked" on every source would not be true yet.
  */
 export function createOverview(
@@ -478,9 +477,8 @@ export function createOverview(
     ...(waitMs !== undefined && { waitMs }),
   });
   const wait = waitMs ?? WAIT_MS;
-  let isLooking = false;
-  /** Since when asks have been without what is connected. */
-  let blindSince: number | undefined;
+  /** When the look at what is connected that still runs began. */
+  let lookingSince: number | undefined;
   const facts = {
     accounts: factWithin("accounts", reads.accounts, kept(30 * S)),
     backup: factWithin("backup", reads.backup, kept(5 * S)),
@@ -494,11 +492,15 @@ export function createOverview(
     integrations: factWithin(
       "integrations",
       async () => {
-        isLooking = true;
+        const since = performance.now();
+        lookingSince = since;
         try {
           return await reads.integrations();
         } finally {
-          isLooking = false;
+          // One replaced because it hung never ends the newer one's.
+          if (lookingSince === since) {
+            lookingSince = undefined;
+          }
         }
       },
       { ...kept(5 * S), waitMs: 2 * wait }
@@ -514,7 +516,6 @@ export function createOverview(
     web: factWithin("web address", readWebAddress, kept(5 * S)),
   };
   return async () => {
-    const askedAt = performance.now();
     const [
       accounts,
       backup,
@@ -552,14 +553,13 @@ export function createOverview(
       facts.work(),
       facts.web(),
     ]);
-    if (integrations === undefined) {
-      blindSince ??= askedAt;
-      // One that hangs is said in the end: past this, the answer goes out without it.
-      if (isLooking && performance.now() - blindSince < LOOK_WAITS * wait) {
-        return null;
-      }
-    } else {
-      blindSince = undefined;
+    // One that hangs is said in the end: past this, the answer goes out without it.
+    if (
+      integrations === undefined &&
+      lookingSince !== undefined &&
+      performance.now() - lookingSince < LOOK_WAITS * wait
+    ) {
+      return null;
     }
     // Last and alone: its first read holds the process for seconds, and would cost every other fact its time.
     const waiting = await facts.waiting();

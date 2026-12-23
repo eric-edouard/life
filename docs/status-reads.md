@@ -308,7 +308,7 @@ What Life's own window shows, on a Mac and on Windows (`wire/overview.ts`, `host
 
 | Route | Answers |
 |---|---|
-| `GET /status/overview` | `Overview`: the headline and every node, each with its words, health, facts and one button. |
+| `GET /status/overview` | `Overview`: the headline and every node, each with its words, health, facts and one button. 503 while what is connected is still being read, 15 s at most: ask again. |
 | `GET /status/overview/activity?layer=&cursor=` | `ActivityPage`: the log in plain words, newest first. Upkeep is left out, and the same thing again is one line with `times`. `layer` is one of the four, or `full`: every line. Read on while `cursor` is set, even when a page is short. |
 | `GET /status/overview/words?id=&from=` | `ActivityText`: one saved conversation for reading, names in place of ids. `more` is where to read on `from`. |
 

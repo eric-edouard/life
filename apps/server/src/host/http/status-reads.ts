@@ -176,7 +176,7 @@ export function createStatusReads(
     })
     .get("/status/overview", async () => {
       const overview = await readOverview();
-      // Its windows stay on their starting page and ask again.
+      // Its windows ask again, on their starting page or on what they show.
       return overview === null
         ? text("still reading", 503)
         : Response.json(overview, { headers: HEADERS });

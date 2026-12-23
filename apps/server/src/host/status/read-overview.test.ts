@@ -97,9 +97,14 @@ const well: OverviewReads = {
   work: () => Promise.resolve({ ended: [], state: "on", today: 0, working: 0 }),
 };
 /** As the windows ask: again until there is an answer. */
-const answered = async (ask: () => Promise<unknown>): Promise<Overview> => {
+const answered = async (
+  ask: () => Promise<unknown>,
+  tries = 10
+): Promise<Overview> => {
   const answer = await ask();
-  return answer === null ? await answered(ask) : Overview.parse(answer);
+  return answer === null && tries > 1
+    ? await answered(ask, tries - 1)
+    : Overview.parse(answer);
 };
 const read = async (own: Partial<OverviewReads> = {}, isWindows = false) =>
   await answered(
@@ -152,14 +157,20 @@ test("a look at the sources still running is no answer yet, at the start or late
     { host: hostPlatformFor(false), waitMs: 100 }
   );
   try {
-    for (const minutesLater of [0, 10]) {
-      const real = Bun.nanoseconds.bind(Bun);
-      now.mockImplementation(() => real() / 1e6 + minutesLater * 60_000);
+    const real = Bun.nanoseconds.bind(Bun);
+    const lookAfter = async (minutes: number) => {
+      now.mockImplementation(() => real() / 1e6 + minutes * 60_000);
       looked = Promise.withResolvers<void>();
       expect(await ask()).toBeNull();
       looked.resolve();
-      expect(healthOf(await answered(ask), "ai")).toBe("ok");
-    }
+      await Bun.sleep(5);
+    };
+    await lookAfter(0);
+    expect(healthOf(await answered(ask), "ai")).toBe("ok");
+    // This one ends with nobody asking: the window was closed.
+    await lookAfter(10);
+    await lookAfter(20);
+    expect(healthOf(await answered(ask), "ai")).toBe("ok");
   } finally {
     now.mockRestore();
   }
@@ -615,15 +626,17 @@ test("on Windows a network only a bridge reads is absent, on or off, unless Life
 });
 
 test("on Windows, integrations that can't be read list WhatsApp unchecked and no bridged network", async () => {
-  const overview = await createOverview(
-    ADDRESS,
-    { ...well, integrations: () => undefined },
-    {
-      host: hostPlatformFor(true),
-      sources: registeredSourcesOf(true),
-      waitMs: 40,
-    }
-  )();
+  const overview = await answered(
+    createOverview(
+      ADDRESS,
+      { ...well, integrations: () => undefined },
+      {
+        host: hostPlatformFor(true),
+        sources: registeredSourcesOf(true),
+        waitMs: 40,
+      }
+    )
+  );
   const chats = overview.sources.filter((n) => n.group === 0);
   expect(chats.map((n) => [n.id, n.health])).toContainEqual([
     "whatsapp",
