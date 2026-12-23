@@ -567,7 +567,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   dialer), which then sees its address.
 - The Android app's notifications of his thread (the words of an answer to his ask or of a reminder he set, and a card Life marks as one that may
   notify: its title, who asks, its question or its draft whole) are made on the phone, from what it reads of Life itself:
-  no push service sees them. How an answer from a card's notification went takes its place, with the words he typed until
+  no push service sees them. A push only says that something came; when his computer doesn't answer the phone in time, a few fixed words
+  stand there ("Life needs your answer") until it does. How an answer from a card's notification went takes its place, with the words he typed until
   they went. Any app he gave Android's notification access (a watch's companion, a car's, an automation) can read them all
   whole and press their buttons as he would; Life marks a card's as not for other devices, which Android's own watch link follows and such
   an app need not. He sees and stops those apps in Android's Settings, Notifications, Device and app notifications. An answer tapped on a card's
@@ -575,7 +576,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   while the phone is unlocked, whoever pressed it. So does his Done or Later on a reminder, and a reply he types on an answer, sent as his words
   in the thread: only while the phone is unlocked too. Android keeps them until he opens or dismisses them, the card or the reminder is
   answered, the reminder's time is over or he pairs again;
-  what was notified is kept as entry and card ids, never words. Off: Android's notification settings for Life, or sync off.
+  what was notified is kept as entry and card ids, never words. Off: Android's notification settings for Life.
 - The Android app asks Android itself to check it is him (`BiometricPrompt`, the `USE_BIOMETRIC` permission) before it answers
   a Face ID check card. Android keeps his fingerprint, his face and his screen lock to itself: Life hears only that the check passed
   or why it did not, and sends only `ownerVerified: true` to his own computer.
@@ -691,8 +692,13 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   pushes as to Apple, ids only: a kind, a level and opaque push ids, never a word, a name, a title or a count, not even an
   alert's fixed words, and never the Live Activity's. They go through Life's push relay from every install, which alone
   holds the sending key, limited to sending messages; the relay sees the phone's Google push token as it sees Apple's.
-  Life's Android app gives no token yet, so nothing goes to Google until a version that does, which says here what Google
-  sees of the phone itself and how to turn it off.
+  The Android app asks Google for that token only once it is paired and he lets Life notify, and gives it to his own
+  computer (`apps/android/app/src/main/kotlin/com/ericedouard/life/push/PushToken.kt`). From that connection of the app's own
+  (`fcmregistrations.googleapis.com`, `firebaseinstallations.googleapis.com`, and Google Play services), Google also
+  sees the phone's IP address, an installation id it makes for the app, the app's version and where it was installed
+  from, the phone's model, brand, kind and Android version, and the versions of Firebase's code in the app. The app has no
+  Firebase Analytics or Crashlytics, and its delivery statistics are off. Off: turn off Life's notifications in Android's
+  settings, or end the pairing: the phone then has Google delete the token and the installation id, once it is online.
 - To Life's push relay (`life-push.fly.dev`, `apps/push-relay`), from any install without the app's
   own APNs key, and from every install for an Android phone: the same pushes, ids only, plus the phone's push token, which is where they go. It sees one push's
   kind, its ids and its level and the token, signs them with that key and sends them to Apple's push service (or Google's), keeping

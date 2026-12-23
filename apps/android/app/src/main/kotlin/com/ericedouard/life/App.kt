@@ -71,6 +71,10 @@ class App(application: Application) : AndroidViewModel(application) {
             store.cardsTold.shown(pairingId, page)
         }
     }
+    /** A push came: he reads it here, when his thread is in front. */
+    private val showInFront: suspend () -> Boolean = {
+        withContext(Dispatchers.Main) { thread.isInFront && thread.refresh() && pages.isThreadInFront && !setup.record.isOpen }
+    }
     val pairing = PairingModel(store.pairing, AppMacLink.of(application), viewModelScope, readThread = ::paired)
 
     /** Setup's steps, in the order they are asked: a feature adds its own here. */
@@ -150,6 +154,7 @@ class App(application: Application) : AndroidViewModel(application) {
     val look = LookChanges(store::api, viewModelScope, ::tookLook)
 
     init {
+        store.showInFront = showInFront
         if (store.pairing.status.value.let { it.life != null || Half.Life in it.unread }) setup.beginClosed()
         // Life no longer knows this phone: nothing of it stays, on screen or on disk.
         viewModelScope.launch {
@@ -177,6 +182,11 @@ class App(application: Application) : AndroidViewModel(application) {
                 store.api()?.let { store.reads.read(it.pairingId, DESIGN) }
             }?.let(Design::of)?.let { design = it }
         }
+    }
+
+    override fun onCleared() {
+        // Another one may have taken its place.
+        if (store.showInFront === showInFront) store.showInFront = null
     }
 
     /** Paired with Life, perhaps another: every page of the last one closes but the pairing page, which says how pairing goes.
