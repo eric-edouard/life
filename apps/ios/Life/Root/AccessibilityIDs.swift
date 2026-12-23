@@ -69,6 +69,7 @@ enum AID {
     // Unlock on the computer's page, and its sheet's one button
     static let unlockNow = "host.unlock.now"
     static let unlockSetUp = "host.unlock.setUp"
+    static let unlockSetUpAgain = "host.unlock.setUpAgain"
 
     // His computer's screen (`ComputerScreenPage`) and its row on the computer's settings
     static let computerScreenRow = "host.screen.open"
