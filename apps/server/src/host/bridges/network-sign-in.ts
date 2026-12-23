@@ -8,7 +8,7 @@ import type { MatrixLoginStep as LoginStep } from "../../sources/matrix/matrix-s
 import { matrixService } from "../../sources/matrix/matrix-service";
 import type { Network } from "../../sources/shared/networks";
 import { NETWORKS, networkNamed } from "../../sources/shared/networks";
-import { carriedAppKeys, pendingAppKeys } from "./app-keys";
+import { carriedAppKeys, carriedKeysFor, pendingAppKeys } from "./app-keys";
 import type { BridgeStage } from "./bridges";
 import {
   afterLinked,
@@ -423,9 +423,8 @@ const bringUpBridge = async (
     });
   }
   let pending = await pendingOf(n).catch(() => []);
-  const carried = (deps.carriedAppKeys ?? carriedAppKeys)(n);
-  // Life's own registration goes in whole, or not at all: never mixed with a key of his.
-  if (carried && pending.length === n.appKeys?.paths.length) {
+  const carried = carriedKeysFor(n, pending, deps.carriedAppKeys);
+  if (carried) {
     await (deps.saveAppKeys ?? saveAppKeys)(n, carried, {
       onStage,
       signal,

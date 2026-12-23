@@ -49,7 +49,7 @@ export function networkSetupOf({
     return "connected";
   }
   if (check?.needsKeys === true) {
-    return takesOwnKeys ? "needs_keys" : "finish";
+    return "needs_keys";
   }
   // Checked and neither linked nor signed out: the check itself failed.
   if (check !== undefined && check.needsSignIn !== true) {

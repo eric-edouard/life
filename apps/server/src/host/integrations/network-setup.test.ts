@@ -79,7 +79,6 @@ test("network-setup-own-keys: Telegram is never offered while it can't work, and
   expect(networkSetupOf({ ...telegram, check: NOT_LINKED })).toBe("finish");
   // A build that carries Life's own registration offers it like any other app.
   expect(networkSetupOf(facts)).toBe("offered");
-  expect(networkSetupOf({ ...facts, check: NO_KEYS })).toBe("finish");
   expect(networkSetupOf({ ...telegram, check: RUNNING, isOn: true })).toBe(
     "connected"
   );

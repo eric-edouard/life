@@ -9,7 +9,11 @@ import type {
 import { matrixService } from "../../sources/matrix/matrix-service";
 import type { Network } from "../../sources/shared/networks";
 import { NETWORKS } from "../../sources/shared/networks";
-import { carriedAppKeys, pendingAppKeys } from "../bridges/app-keys";
+import {
+  carriedKeysFor,
+  pendingAppKeys,
+  takesOwnKeys,
+} from "../bridges/app-keys";
 import { forgetBridgeChecks } from "../bridges/bridge-check";
 import { HOMESERVER_PYTHON } from "../bridges/bridge-programs";
 import {
@@ -67,7 +71,7 @@ async function add(n: Network): Promise<void> {
     console.log(`${n.label} is linked already.`);
   } else if (process.stdin.isTTY) {
     await link(n);
-  } else if (keys) {
+  } else if (keys && takesOwnKeys(n)) {
     console.log(
       `${n.label} needs your own keys first: bun life bridge link ${n.name}`
     );
@@ -155,8 +159,8 @@ async function readAnswers(step: LoginStep) {
 
 async function link(n: Network, flow?: string): Promise<void> {
   const pending = await pendingAppKeys(n);
-  const carried = carriedAppKeys(n);
-  if (carried && pending.length === n.appKeys?.paths.length) {
+  const carried = carriedKeysFor(n, pending);
+  if (carried) {
     await saveAppKeys(n, carried);
   } else if (pending.length > 0) {
     console.log(

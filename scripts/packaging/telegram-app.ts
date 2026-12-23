@@ -29,7 +29,6 @@ export async function copyTelegramApp(
       "Expected Telegram's registration: a whole api_id and a 32 character api_hash, nothing else"
     );
   }
-  await writeFile(join(dir, "telegram-app.json"), JSON.stringify(app), {
-    mode: 0o600,
-  });
+  // Readable by every account of the computer: it is no secret from who runs the app.
+  await writeFile(join(dir, "telegram-app.json"), JSON.stringify(app));
 }

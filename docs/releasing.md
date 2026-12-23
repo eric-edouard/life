@@ -298,6 +298,7 @@ the DMG and the appcast; `app.ts` for each concurrently built part (their times 
 `scripts/release/release.ts` carries the app's Google OAuth client from 1Password's document "Life Google OAuth client
 (life-oauth-261128)" in the Agents vault (the secret `LIFE_GOOGLE_CLIENT_JSON` on the runner); a day-to-day
 `bun scripts/packaging/app.ts` takes `LIFE_GOOGLE_CLIENT` as a file path and says "no Google client in this build" without it.
+Both carry Life's Telegram registration from `LIFE_TELEGRAM_APP_JSON`; a release by hand must set it, or it says "no Telegram registration in this build".
 
 ### Updates from a paired iPhone
 

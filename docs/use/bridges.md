@@ -68,7 +68,7 @@ choose the app's button to carry on. If a step fails, the page says why and offe
 
 During Mac setup ("Any messaging apps?") or later from Life's menu bar ("Sign back in"), Life signs a bridge in locally
 on your Mac (`POST /network/sign-in` on `LOCAL_PORT`), one step at a time: a QR code (with phone fallback for WhatsApp
-and Telegram), Telegram's API keys, a short form and phone PIN (LINE), or a non-persistent web window (Instagram,
+and Telegram), Telegram's API keys (only in a build without Life's registration), a short form and phone PIN (LINE), or a non-persistent web window (Instagram,
 Messenger, LinkedIn: password autofill and passkeys don't work there, so sign in with your password or a code; the
 session is never written to disk). The first sign-in downloads the Matrix server first and says so ("First time:
 downloading the messaging server, a few minutes…", from the integration's `isHomeserverMissing`); the window waits 30

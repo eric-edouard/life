@@ -81,10 +81,20 @@ export function carriedAppKeys(
   );
 }
 
+/** Life's own registration where `n` still waits for every one of its keys: whole or not at all, so it never mixes with a key of his. */
+export const carriedKeysFor = (
+  n: Network,
+  pending: readonly { path: string }[],
+  readCarried = carriedAppKeys
+): Record<string, string> | undefined =>
+  pending.length > 0 && pending.length === n.appKeys?.paths.length
+    ? readCarried(n)
+    : undefined;
+
 /** Whether he must make keys of his own on the network's site before it can be added. */
 export const takesOwnKeys = (n: Network) =>
   n.appKeys !== undefined && carriedAppKeys(n) === undefined;
 
-/** A bridge that exits until he fills in its keys: its login can't be waited for (the one job restarts it every 10 s). */
+/** A bridge that exits until its keys are filled in: its login can't be waited for (the one job restarts it every 10 s). */
 export const needsAppKeys = async (n: Network) =>
   (await pendingAppKeys(n)).length > 0;
