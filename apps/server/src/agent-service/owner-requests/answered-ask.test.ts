@@ -13,7 +13,7 @@ import {
   owedWorkOf,
 } from "../../agent-service-reads/handed-work-reads";
 import { threadEntriesAskedIn } from "../../agent-service-reads/thread-reads";
-import { clock, HOUR, iso, MIN } from "../../core/clock";
+import { clock, HOUR, MIN } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import type { Preferences } from "../../core/preferences";
 import { setSettings } from "../../core/settings";
@@ -47,7 +47,6 @@ import {
   flush,
   seeding,
   setup,
-  T0,
 } from "../test-support/test-agent-service";
 import { wakeDue } from "../wakes/wake-due";
 import { pollAnswers } from "./answer-poll";
@@ -99,7 +98,6 @@ const VISIT = "matter_00000000c0b1";
 const handed = async (isOnMatter = false, isRequestsOnly = false) => {
   setSettings({
     agentService: {
-      ...(isRequestsOnly && { requestedWorkSince: iso(T0) }),
       defaultSelection: { instanceId: "claude", model: "default" },
     },
   });
@@ -113,14 +111,38 @@ const handed = async (isOnMatter = false, isRequestsOnly = false) => {
       : 0,
     waiting: [],
   });
+  /** Every push owed so far: the queue itself drops one no phone took within a day. */
+  const owedPushes = new Map<number, string>();
+  const keepOwedPushes = () => {
+    for (const p of readUnsentThreadPushes(db)) {
+      owedPushes.set(p.entryId, p.kind);
+    }
+  };
   const tick = async () => {
+    keepOwedPushes();
     await receiveSpokenAndForwardedOwnerAsks(agentService);
     await wakeDue(agentService);
     await flush();
   };
+  const registered = (brief: string) =>
+    register(agentService, { brief, runtime: "claude" });
+  const before = new Map<string, string>();
+  if (isRequestsOnly) {
+    // Registered before it, so that their only work is his ask.
+    before.set(PLUMBER, registered(PLUMBER));
+    before.set(PAINTER, registered(PAINTER));
+    advance(MIN);
+    setSettings({
+      agentService: {
+        defaultSelection: { instanceId: "claude", model: "default" },
+        requestedWorkSince: ahead(0),
+      },
+    });
+    advance(MIN);
+  }
   const work = [];
   for (const words of [PLUMBER, PAINTER]) {
-    const agent = register(agentService, { brief: words, runtime: "claude" });
+    const agent = before.get(words) ?? registered(words);
     const end = askLife(agentService, { key: words, words }, () => undefined);
     await flush();
     const main =
@@ -160,8 +182,6 @@ const handed = async (isOnMatter = false, isRequestsOnly = false) => {
     work.push({ ...row, agent });
     advance(MIN);
   }
-  advance(60 * MIN);
-  await tick();
   const [plumber, painter] = work;
   if (!(plumber && painter)) {
     throw new Error("no work was handed over");
@@ -181,6 +201,8 @@ const handed = async (isOnMatter = false, isRequestsOnly = false) => {
       plumber.assignment,
     ]);
   }
+  advance(60 * MIN);
+  await tick();
   const rowOf = (id: string): AssignmentRow => {
     const s = assignmentOf(db, id);
     if (!s) {
@@ -196,9 +218,10 @@ const handed = async (isOnMatter = false, isRequestsOnly = false) => {
         .filter((e) => e.follows === plumber.entry)
         .map((e) => e.id)
     );
-    return readUnsentThreadPushes(db)
-      .filter((p) => replies.has(p.entryId))
-      .map((p) => p.kind);
+    keepOwedPushes();
+    return [...owedPushes]
+      .filter(([entry]) => replies.has(entry))
+      .map(([, kind]) => kind);
   };
   return {
     agentService,
@@ -237,9 +260,11 @@ const handed = async (isOnMatter = false, isRequestsOnly = false) => {
     t,
     threadPushes,
     tick,
-    /** The plumber's agent calls `tool`. */
-    works: (tool: string, args: object) =>
-      callAgentToolOf(t, plumber.agent, tool, args),
+    /** The plumber's agent calls `tool`, which is not refused. */
+    works: async (tool: string, args: object) => {
+      const said = await callAgentToolOf(t, plumber.agent, tool, args);
+      expect(said).toContain('"isError":false');
+    },
   };
 };
 
