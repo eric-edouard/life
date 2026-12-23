@@ -85,6 +85,20 @@ class DictationConsentTest {
         assertEquals(Computer, consent.mode(b))
     }
 
+    @Test fun `one computer replaced whole, Life then its voice server, needs no second yes`() {
+        consent.read(Computer, a)
+        consent.lifePaired("life-b", "voice-a")
+        consent.voiceChanged()
+        assertFalse(consent.read(Computer, b))
+        assertEquals(Computer, consent.mode(b))
+    }
+
+    @Test fun `a voice server paired by itself does, even where nothing was kept`() {
+        consent.voicePairedAlone("life-a")
+        assertTrue(consent.read(Computer, a))
+        isPhoneAlone(a)
+    }
+
     @Test fun `back to the phone holds at once, whatever Life still says`() {
         for (mode in listOf(Computer, Cloud)) {
             consent.read(mode, a)

@@ -86,7 +86,7 @@ class DictationConsent(private val prefs: SharedPreferences) {
             return false
         }
         if (pairing == null) {
-            now?.let { keep(Kept.Awaiting(lifeOf(it))) }
+            voiceChanged()
             return false
         }
         when (now) {
@@ -102,10 +102,18 @@ class DictationConsent(private val prefs: SharedPreferences) {
         return false
     }
 
-    /** The voice server was paired again or left: his yes was to the one before. */
+    /** The voice server is another one, or gone: his yes was to the one before. One already waiting goes on as it was. */
     fun voiceChanged() {
-        state.value?.let { keep(Kept.Awaiting(lifeOf(it))) }
+        val life = when (val now = state.value) {
+            is Kept.Given -> now.to.life
+            is Kept.ComputerNotCloud -> now.to.life
+            is Kept.Awaiting, null -> return
+        }
+        keep(Kept.Awaiting(life))
     }
+
+    /** A voice server was paired by itself, beside the `life` of before: what Life holds was never said of it. */
+    fun voicePairedAlone(life: String) = keep(Kept.Awaiting(life))
 
     /** Life was paired as `life` with the voice server `voice` of before still there: the two may be two computers. */
     fun lifePaired(life: String, voice: String) = keep(Kept.Awaiting(life, voice))
@@ -131,12 +139,6 @@ class DictationConsent(private val prefs: SharedPreferences) {
             is Kept.ComputerNotCloud -> DictationMode.Computer.takeIf { kept.to == pairing }
             is Kept.Awaiting, null -> null
         } ?: DictationMode.Phone
-
-        private fun lifeOf(kept: Kept) = when (kept) {
-            is Kept.Given -> kept.to.life
-            is Kept.ComputerNotCloud -> kept.to.life
-            is Kept.Awaiting -> kept.life
-        }
 
         /** One half the same, the other not. */
         private fun isHalfOf(was: DictationPairing, now: DictationPairing) = (was.life == now.life) != (was.voice == now.voice)
