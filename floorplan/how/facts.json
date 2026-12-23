@@ -59,7 +59,7 @@
       "label": "Episodes of the day",
       "runs": "outside",
       "summary": "A model reads one whole day, groups what belongs together, and rates each unit from 0 to 3.",
-      "details": "A chat about dinner, the recorded conversation at the restaurant and the booking email are three units, but one episode. Seeing them together lets the next step understand a sentence such as “he agreed”. The model reads one day across all sources, the oldest day first, and may continue an episode of the day before.\n\nA rating of 2 or 3 means that the unit is read for facts. A 1 stays searchable, and is read only if its episode contains a more important unit. A 0 is noise. The model runs at the AI provider the owner chose, and this step uses its most capable level.\n\nIf the answer rates none of the new units, it counts as a failure and the day waits. A day with an unreadable source also waits.",
+      "details": "A chat about dinner, the recorded conversation at the restaurant and the booking email are three units, but one episode. Seeing them together lets the next step understand a sentence such as “he agreed”. The model reads one day across all sources, the oldest day first, and may continue an episode of the day before.\n\nA rating of 2 or 3 means that the unit is read for facts. A 1 stays searchable, and is read only if its episode contains a more important unit. A 0 is noise. The model runs at the AI provider the owner chose. On a subscription, the default is its lightest level.\n\nIf the answer rates none of the new units, it counts as a failure and the day waits. A day with an unreadable source also waits.",
       "code": [
         "apps/server/src/memory/episodes/episodes.ts",
         "apps/server/src/memory/episodes/episode-reply.ts",

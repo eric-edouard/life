@@ -2,7 +2,7 @@
   "id": "ai-models",
   "label": "AI accounts and models",
   "summary": "Which AI company reads what, on whose account, and what happens at a limit or a failure.",
-  "details": "Life has no AI account of its own. The owner chooses who builds the memory: Claude or ChatGPT with an existing subscription, or OpenRouter or allmodels.io with the owner's own key. That company receives the text Life has to understand. Agents have a separate choice.\n\nTwo things must not go wrong. The text of a message must not be able to make a model act, so memory calls have no tools. And background work must not use up the subscription that the owner needs for questions, so it pauses at 75%.\n\nLife never changes the provider by itself for memory work. If the chosen one fails, the work waits and the failure is recorded.\n\nThe default is Claude at the lightest level. Setup does not spend money on a subscription. OpenRouter is billed by use, and setup then sets a limit of 20 dollars a month. Some small models run on the computer itself and send nothing.",
+  "details": "Life has no AI account of its own. The owner chooses who builds the memory: Claude or ChatGPT with an existing subscription, or OpenRouter or allmodels.io with the owner's own key. That company receives the text Life has to understand. Agents have a separate choice.\n\nTwo things must not go wrong. The text of a message must not be able to make a model act, so memory calls have no tools. And background work must not use up the subscription that the owner needs for questions, so it pauses at 75%.\n\nLife never changes the provider by itself for memory work. If the chosen one fails, the work waits and the failure is recorded.\n\nThe default is Claude at the lightest level. Memory work on a subscription adds no bill. OpenRouter is billed by use, and setup then sets a limit of 20 dollars a month. Some small models run on the computer itself and send nothing.",
   "product": ["agents.providers", "autonomy.spending"],
   "technical": ["host.foundations.models", "host.operations.status", "ai"],
   "steps": [
@@ -154,7 +154,7 @@
       "label": "Cost and monthly amount",
       "runs": "stored",
       "summary": "Billed dollars and the estimated value of subscription use are recorded apart. Only dollars count for the limit.",
-      "details": "Every call records its tokens and which sources it read, as counts. OpenRouter reports the price of each reply. For a subscription, Life calculates what the same use would cost at list prices. This is a comparison, not a bill, so the two are never added. If a price is missing, the sum is marked as incomplete instead of guessed.\n\nWhen the billed dollars reach the monthly amount, reading of older history and imports stop until the next month. Agents' background work starts 60 minutes later than usual. The owner's own questions do not wait.\n\nThere is no limit unless the owner sets one. Choosing OpenRouter in setup sets 20 dollars.",
+      "details": "Every call records its tokens and which sources it read, as counts. OpenRouter reports the price of each reply. For a subscription, Life calculates what the same use would cost at list prices. This is a comparison, not a bill, so the two are never added. If a price is missing, the sum is marked as incomplete instead of guessed.\n\nWhen the billed dollars reach the monthly amount, reading of older history and imports stop until the next month, or until the owner raises the amount. Agents' background work starts 60 minutes later than usual. The owner's own questions do not wait.\n\nThere is no limit unless the owner sets one. Choosing OpenRouter in setup sets 20 dollars.",
       "code": [
         "apps/server/src/host/health/spending.ts",
         "apps/server/src/memory/runs/spends.ts",
@@ -182,7 +182,7 @@
       "label": "Models on the computer",
       "runs": "computer",
       "summary": "Speech is written on the computer by default. On a Mac, photo descriptions and search by meaning are local too.",
-      "details": "Parakeet writes the words of recordings. On a Mac, Qwen3.5-9B describes photos from the photo library, so the photos themselves never leave, and EmbeddingGemma-300M compares meaning for the search. The resulting words are then text like any other, and can go to the chosen provider.\n\nModel files come from Hugging Face, which sees only the download. Life compares each file with a fixed fingerprint before use.\n\nCloud speech is off by default. If the owner turns it on, the sound goes to Microsoft's MAI model on Azure through OpenRouter, with the demand to keep nothing. That can be only the parts in a language Parakeet does not know, or everything.",
+      "details": "Parakeet writes the words of recordings. On a Mac, Qwen3.5-9B describes photos from the photo library, so the photos themselves never leave, and EmbeddingGemma-300M compares meaning for the search. The resulting words are then text like any other, and can go to the chosen provider.\n\nThe files of these two models come from Hugging Face, which sees only the download. Life compares each file with a fixed fingerprint before use.\n\nCloud speech is off by default. If the owner turns it on, the sound goes to Microsoft's MAI model on Azure through OpenRouter, with the demand to keep nothing. That can be only the parts in a language Parakeet does not know, or everything.",
       "code": [
         "apps/server/src/models/describer.ts",
         "apps/server/src/core/embedder.ts",
@@ -213,7 +213,7 @@
   ],
   "walk": [
     { "step": "choice", "note": "In setup, Mia chooses OpenRouter for the memory and Claude for the agents." },
-    { "step": "sign-in", "note": "Her browser opens OpenRouter. She allows Life, and the computer receives a key that can spend at most 20 dollars." },
+    { "step": "sign-in", "note": "The browser opens OpenRouter. Mia allows Life, and the computer receives a key that can spend at most 20 dollars." },
     { "step": "allowance", "note": "OpenRouter has no subscription window, so only the monthly amount of 20 dollars applies. Little of it is used." },
     { "step": "level", "note": "Life wants to find the facts in yesterday's chats. The task gets DeepSeek V4.1 Flash with little reasoning." },
     { "step": "call", "note": "A chat with Tom about a rental car is prepared. One line with a password is replaced by a note that it was removed." },
