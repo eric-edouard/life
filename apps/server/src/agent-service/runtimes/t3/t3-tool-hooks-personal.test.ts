@@ -125,7 +125,7 @@ async function hisClaudeHome(home: string, baseEnv: Record<string, string>) {
 }
 
 test.skipIf(BUILT === undefined || CLAUDE === null)(
-  "main-session-runs-his-hooks on real Claude Code through the embedded T3: Life's settings run none of his hooks or his plugin (its skill, hook and MCP server), while his CLAUDE.md, skill and user MCP server reach the session and Life's send guard still refuses a send",
+  "agents-start-fresh on real Claude Code through the embedded T3: nothing of his own setup reaches the session (his CLAUDE.md, skill, MCP server, hooks and plugin), while Life's send guard still refuses a send",
   async () => {
     freshWork();
     const home = join(dir, "his-claude");
@@ -135,13 +135,12 @@ test.skipIf(BUILT === undefined || CLAUDE === null)(
     // His home as his own sessions read it, every settings source on.
     const { heard, resultsOf } = await guardRun("claude", home);
     const sent = heard.map((h) => h.body).join("\n");
-    // His instruction file, his skill and his user-scope MCP server reach the session.
-    expect(sent).toContain("HIS_CLAUDE_MD_MARKER");
-    expect(sent).toContain("HIS_SKILL_MARKER");
-    expect(existsSync(marker("his-mcp"))).toBe(true);
-    // None of his hooks or his plugin: no hook ran, no plugin skill or server loaded.
+    expect(sent.length).toBeGreaterThan(0);
+    // The owner's ruling of 23 Dec 2026: "fresh context, only what they need from life".
+    expect(sent).not.toContain("HIS_CLAUDE_MD_MARKER");
+    expect(sent).not.toContain("HIS_SKILL_MARKER");
     expect(
-      ["his-hook", "plugin-hook", "plugin-mcp"].filter((m) =>
+      ["his-mcp", "his-hook", "plugin-hook", "plugin-mcp"].filter((m) =>
         existsSync(marker(m))
       )
     ).toEqual([]);

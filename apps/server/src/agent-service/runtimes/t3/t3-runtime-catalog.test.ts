@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 
 import { z } from "zod";
 
@@ -332,6 +332,10 @@ test.each(["Windows", "macOS"])(
     const words = instructionsOf({ power: "full" }, [], host);
     expect(words).toContain(`Current host: ${host}.`);
     expect(words).toContain("verify availability and account access");
+    // Life's skills are files an agent can open, on every provider.
+    const skills = [...words.matchAll(/`([^`]+SKILL\.md)`/gu)].map((m) => m[1]);
+    expect(skills).toHaveLength(2);
+    expect(skills.filter((file) => !existsSync(file ?? ""))).toEqual([]);
     const second = instructionsOf(
       { power: "full", rules: "You have your registered agent tools only." },
       ["agent_service"],

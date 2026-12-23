@@ -140,6 +140,8 @@ describe("the launch", () => {
     expect(launch.args.join(" ")).not.toContain(secrets.bootstrapSecret);
     const allowed = new Set<string>([
       ...T3_ENV_KEYS,
+      "CLAUDE_CODE_AUTO_COMPACT_WINDOW",
+      "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
       "CLAUDE_CODE_DISABLE_CRON",
       "DO_NOT_TRACK",
       "HOME",
@@ -156,7 +158,10 @@ describe("the launch", () => {
     expect(launch.env.PLAYWRITER_TELEMETRY).toBe("0");
     expect(launch.env.T3CODE_TELEMETRY_ENABLED).toBe("false");
     expect(launch.env.T3CODE_LAN).toBe("false");
-    // A resumed Claude session boots without waiting on his own MCP servers (T3 blocks on them unless told).
+    // His settings file is no longer read: the window it set is held here, and Claude keeps no memory of its own.
+    expect(launch.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe("400000");
+    expect(launch.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe("1");
+    // A resumed Claude session boots without waiting on MCP servers (T3 blocks on them unless told).
     expect(launch.env.MCP_CONNECTION_NONBLOCKING).toBe("1");
     // A kept Claude process holds no scheduled job of its own.
     expect(launch.env.CLAUDE_CODE_DISABLE_CRON).toBe("1");

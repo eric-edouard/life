@@ -31,7 +31,6 @@ import type { Agent, PlanStep, Runtime, Update } from "../contract";
 import { PrePromptCancelled, SessionLive } from "../contract";
 import { agentEnvOf, guardToolHooksOf } from "../send-guard-env";
 import { inTurnSpendingStop, runningUsdOf } from "../spending-in-turn";
-import { seedDefaultSkills } from "./default-skills";
 import {
   readClassifiedT3Refusal,
   refreshAgentChoices,
@@ -175,8 +174,6 @@ export const REAL_T3_RUNTIME_DEPS: T3RuntimeDeps = {
   prepare: prepareT3Settings,
   spendingStop: inTurnSpendingStop,
   start: (t3Settings) => {
-    // Best-effort one-time seeding of Life's default bundled skills on own Life; never blocks T3 startup.
-    seedDefaultSkills();
     return startT3Server(REAL_T3_SERVER_DEPS, {
       env: agentEnvOf(),
       settings: t3Settings,
@@ -193,10 +190,16 @@ export const readsLimitOf = (servers: string[]) =>
 const DELEGATED_TASKS =
   "Tasks you delegate with `delegate_task` live within this turn: it stays open until each has delivered its result to you, and Stop stops them with it.";
 
+const skillFileOf = (name: "frontend-design" | "web-automation") =>
+  join(LIFE_CODE_DIR, "assets", "default-skills", name, "SKILL.md");
+
+/** Life's own skills, named by file: no provider lists them, and none of the owner's own reaches an agent on Claude. */
+const LIFE_SKILLS = `Life's skills, each a file to read before that work: browsing or using a website, \`${skillFileOf("web-automation")}\`; writing a web page's \`html\`, \`${skillFileOf("frontend-design")}\`.`;
+
 /**
  * A turn's own instructions: the agent's standing rules, then what holds on every request (`Agent.inForce`: Life's
  * voice, his standing instructions), then a read-only turn's limit (`readsLimitOf` its
- * tool servers, `toolBridgesOf`'s) or, on a full turn, what holds for its delegated tasks, then which instances its
+ * tool servers, `toolBridgesOf`'s) or, on a full turn, what holds for its delegated tasks and where Life's skills are, then which instances its
  * scope lets see its work (`Agent.recipients`). All go at instruction priority,
  * never into the message as quoted text. Pure.
  */
@@ -210,7 +213,7 @@ export const instructionsOf = (
     agent.inForce?.trim(),
     agent.power === "reads"
       ? readsLimitOf(servers)
-      : `${DELEGATED_TASKS}\nCurrent host: ${host}. Within the tools permitted for this session, verify availability and account access as needed.`,
+      : `${DELEGATED_TASKS}\nCurrent host: ${host}. Within the tools permitted for this session, verify availability and account access as needed.\n${LIFE_SKILLS}`,
     agent.recipients &&
       `This work's scope lets only these agent programs see it: ${agent.recipients.join(", ")}. A task you delegate names one of them as \`target.providerInstanceId\`; any other is refused.`,
   ]
