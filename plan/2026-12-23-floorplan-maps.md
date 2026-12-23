@@ -1,0 +1,53 @@
+# Two linked Floorplan maps: Product and Technical [IN PROGRESS]
+
+Created: 2026-12-23
+Branch: t3/review-floorplan-map
+Worktree: /Users/ericedouard/.t3/worktrees/life/t3-547837df-5bc2dcd4f294adf7
+
+**After a compaction: read this file, then `git log`, `git status` and the task list. Continue at the first unchecked step.**
+
+## Done means
+
+On main, with an independent Opus reviewer 100% happy with BOTH maps. Zero open findings on:
+
+1. **Conceptual clarity.** Each box is one concept a newcomer understands. Same concept, same name on both maps.
+2. **Plain wording.** Labels name the concept. No metaphor, no prose, no slogan.
+   The owner's example: "What Life does without you" is wrong, "Proactivity & Autonomy" is right.
+3. **Architecture.** No duplicate or overlapping boxes, clear separation of concerns, one home per concept, true connections.
+
+Method: build all, then review all. Fix every finding, then a fresh full review of both maps. Repeat until clear.
+
+## The owner's decisions (23 Dec 2026, "go")
+
+- Two maps from one codebase, joined by a Product / Technical switch that opens the matching place.
+- The maps are documentation: tracked in the repo, easy to open from the README, no lint and no tests on them.
+- Sonnet 5.6 subagents write file descriptions only (exception to Opus for everything). Opus does structure, tracing and all reviews.
+- Token spend approved (estimate 5 to 8M). Publish on GitHub Pages. Land on main.
+- Delete the old custom map (`scripts/gen/product-view/`, and what only serves it). Turn on a weekly refresh.
+
+## Rules
+
+- The repo is public. Publish only exported maps: no Health, no local paths, no recent work. Run the privacy scan. Never print secret values.
+- Say what the code does today. Every claim must be checkable in the code. Use the glossary's names (`docs/glossary.md`).
+- Front page: about 6 to 9 boxes. Tests and build tools stay off the product map and out of the way on the technical one.
+- Floorplan cannot lay out an edge that starts at an external box and ends at another external box. Render after every build.
+- Floorplan finds only 3 endpoints here: phone to server, voice and tool links are written by hand.
+- About 5 agents at a time. No simulators, no local test suites. A stale map never blocks other work.
+- Deletion: check what each old file holds and who uses it. OpenSpec journeys and evidence are not part of the old map.
+
+## Steps
+
+- [ ] 1. Ground truth: read docs, trace about 8 journeys through the code
+- [ ] 2. Three layouts per map, compared with Brewline in screenshots; pick one each; freeze names in a naming guide
+- [ ] 3. Technical and product architecture files build and render
+- [ ] 4. Sonnet pilot batch, checked by Opus against the code; fix the brief
+- [ ] 5. Remaining description batches, sampled by Opus; bad batches redone
+- [ ] 6. Switch page linking both maps; exports; README screenshot and link; lint exemptions
+- [ ] 7. Old map removed; docs and references updated
+- [ ] 8. Review all (fresh Opus): both maps, all three criteria, plus 20 newcomer questions. Loop until clear
+- [ ] 9. PR, landed on main, GitHub Pages live and checked in a browser
+- [ ] 10. Weekly refresh scheduled; owner emailed
+
+## Log
+
+- 23 Dec: first draft (`floorplan/architecture.json`, ignored by Git) fails to render because of the T3 to AI models edge. Use it as raw material only.
