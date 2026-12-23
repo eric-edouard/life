@@ -35,7 +35,7 @@ import overviewCss from "./overview.css" with { type: "file" };
 const JS = "text/javascript; charset=utf-8";
 const FILES: Record<string, { file: string; type: string }> = {
   "/overview": {
-    file: pageHtml as unknown as string,
+    file: pageHtml,
     type: "text/html; charset=utf-8",
   },
   "/overview.css": { file: overviewCss, type: "text/css; charset=utf-8" },

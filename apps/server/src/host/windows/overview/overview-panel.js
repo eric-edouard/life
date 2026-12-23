@@ -195,7 +195,7 @@ export function importOf({ again, choose, close, name, stage, start }) {
       accept: ".zip",
       "aria-label": `Your ${name} export`,
       change: () => {
-        const [file] = input.files ?? [];
+        const file = input.files?.item(0);
         if (file) {
           choose(file);
         }
@@ -212,7 +212,7 @@ export function importOf({ again, choose, close, name, stage, start }) {
       dragenter: () => target.classList.add("over"),
       dragleave: () => target.classList.remove("over"),
       drop: (/** @type {DragEvent} */ event) => {
-        const [file] = event.dataTransfer?.files ?? [];
+        const file = event.dataTransfer?.files.item(0);
         if (file && !isLooking) {
           choose(file);
         }

@@ -161,11 +161,15 @@ export function overviewActions({
         ]);
         return end;
       }
-      default: {
+      case "activity":
+      case "import":
+      case "import_recordings":
+      case "permission": {
         // `activity` and `import` are the page's own. `permission` is macOS's. A browser gives no
         // recordings' folder: the tray's Imports asks for it.
-        return NOT_HERE;
+        break;
       }
     }
+    return NOT_HERE;
   };
 }

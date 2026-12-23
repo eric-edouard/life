@@ -491,10 +491,12 @@ test("on Windows a network only a bridge reads is absent, on or off, unless Life
     held: ["line", "telegram"],
     on: ["line", "instagram"],
   });
-  expect(nodes.map((n) => [n.id, n.health, n.status, n.action])).toEqual([
-    ["whatsapp", "off", "Not connected", expect.anything()],
-    ["line", "off", "Off. What it saved is still here.", null],
-    ["telegram", "off", "Off. What it saved is still here.", null],
+  expect(
+    nodes.map((n) => [n.id, n.health, n.status, n.action !== null])
+  ).toEqual([
+    ["whatsapp", "off", "Not connected", true],
+    ["line", "off", "Off. What it saved is still here.", false],
+    ["telegram", "off", "Off. What it saved is still here.", false],
   ]);
 });
 
