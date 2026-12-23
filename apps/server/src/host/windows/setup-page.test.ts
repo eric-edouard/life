@@ -4,6 +4,7 @@ import type { Browser, Page, Route } from "playwright-core";
 import { chromium } from "playwright-core";
 
 import { isObject } from "../../core/settings";
+import { newSetupPage } from "../../test-data/setup-page-browser";
 import { setupPageUrlOf } from "../platform/children";
 import { createSetupReporter } from "../setup/setup-reporting";
 import { serveSetup } from "./setup-server";
@@ -132,7 +133,7 @@ test.skipIf(browser === null)(
     if (browser === null) {
       return;
     }
-    const page = await browser.newPage();
+    const page = await newSetupPage(browser);
     const errors: string[] = [];
     page.on("pageerror", (error) => {
       errors.push(error.stack ?? error.message);
@@ -152,7 +153,7 @@ test.skipIf(!browser)(
     if (!browser) {
       return;
     }
-    const page = await browser.newPage();
+    const page = await newSetupPage(browser);
     let starts = 0;
     let finishes = 0;
     try {
@@ -229,7 +230,7 @@ test.skipIf(!browser)(
     if (!browser) {
       return;
     }
-    const page = await browser.newPage();
+    const page = await newSetupPage(browser);
     const computer = Promise.withResolvers<void>();
     let pairs = 0;
     let stall = false;
@@ -309,7 +310,7 @@ test.skipIf(!browser)(
     if (!browser) {
       return;
     }
-    const page = await browser.newPage();
+    const page = await newSetupPage(browser);
     let attempts = 0;
     let connected = false;
     const finish = Promise.withResolvers<void>();
@@ -409,7 +410,7 @@ for (const [how, email, reply] of [
       if (!browser) {
         return;
       }
-      const page = await browser.newPage();
+      const page = await newSetupPage(browser);
       const never = Promise.withResolvers<void>();
       let saved: string[] = ["voice"];
       let asks = 0;
@@ -480,7 +481,7 @@ for (const [how, email, reply] of [
 
 /** Setup's page over a made-up Life that can stop answering: refused outright, or a hang on his accounts alone. */
 const openOverLife = async (browserNow: Browser, step: string, app: object) => {
-  const page = await browserNow.newPage();
+  const page = await newSetupPage(browserNow);
   const life = { down: false };
   const hung = Promise.withResolvers<void>();
   page.setDefaultTimeout(8000);
@@ -535,7 +536,7 @@ const pressableOf = async (
 
 /** Sources with Google and Git off, over a helper whose Google sign-in and settings write wait on the test. */
 const openSources = async (browserNow: Browser) => {
-  const page = await browserNow.newPage();
+  const page = await newSetupPage(browserNow);
   const google: Route[] = [];
   const writes: Route[] = [];
   const seen = { apps: 0, saved: ["voice"] };
@@ -741,7 +742,7 @@ for (const [id, name] of [
       if (!browser) {
         return;
       }
-      const page = await browser.newPage();
+      const page = await newSetupPage(browser);
       let engine = "";
       let state = "waiting_on_user";
       const waiting = "Sample account needs its sign-in.";
@@ -965,7 +966,7 @@ test.skipIf(!browser)(
     if (!browser) {
       return;
     }
-    const page = await browser.newPage();
+    const page = await newSetupPage(browser);
     const picked = Promise.withResolvers<void>();
     let engine = "claude";
     let fails = true;
@@ -1058,7 +1059,7 @@ test.skipIf(!browser)(
     if (!browser) {
       return;
     }
-    const page = await browser.newPage();
+    const page = await newSetupPage(browser);
     let folders: object[] = [];
     const starts: string[][] = [];
     try {
@@ -1224,7 +1225,7 @@ test.skipIf(!browser)(
     if (!browser) {
       return;
     }
-    const page = await browser.newPage();
+    const page = await newSetupPage(browser);
     let state = "idle";
     const actions: string[] = [];
     try {
@@ -1287,7 +1288,7 @@ test.skipIf(!browser)(
     if (!browser) {
       return;
     }
-    const page = await browser.newPage();
+    const page = await newSetupPage(browser);
     let isReadable = false;
     let isRelayUp = true;
     let status: object = { name: "abcdef2345.hostedbyme.app" };
@@ -1423,7 +1424,7 @@ test.skipIf(!browser)(
       expect(await res.text()).toContain("<svg");
     }
 
-    const page = await browser.newPage();
+    const page = await newSetupPage(browser);
     let folderAttempt = 0;
     let codexFail = true;
     let paired = false;
@@ -1611,7 +1612,7 @@ test.skipIf(!browser)(
     if (!browser) {
       return;
     }
-    const page = await browser.newPage();
+    const page = await newSetupPage(browser);
     let backup: { instanceId: string; model: string } | null = null;
     const writes: AgentAsk[] = [];
     try {
@@ -1752,7 +1753,7 @@ test.skipIf(!browser)(
     if (!browser) {
       return;
     }
-    const page = await browser.newPage();
+    const page = await newSetupPage(browser);
     try {
       page.setDefaultTimeout(4000);
       await page.route("**/app", (route) =>
@@ -1844,7 +1845,7 @@ test.skipIf(!browser)(
     if (!browser) {
       return;
     }
-    const page = await browser.newPage();
+    const page = await newSetupPage(browser);
     const initCommands: string[][] = [];
     try {
       page.setDefaultTimeout(4000);
@@ -1923,7 +1924,7 @@ test.skipIf(!browser)(
 
       // Verify fresh `#<key>&step=pair` before init (and when `/app` fails) hides Back so users cannot walk backward into AI without YouStep.
       for (const failApp of [false, true]) {
-        const pairPage = await browser.newPage();
+        const pairPage = await newSetupPage(browser);
         try {
           pairPage.setDefaultTimeout(4000);
           await pairPage.route("**/app", (route) =>
@@ -1965,7 +1966,7 @@ test.skipIf(!browser)(
     if (!browser) {
       return;
     }
-    const page = await browser.newPage();
+    const page = await newSetupPage(browser);
     const ranCommands: string[][] = [];
     let claudeAgentReady = false;
     let claudeMemory = "working";
@@ -2165,7 +2166,7 @@ test.skipIf(!browser)(
       return;
     }
     const captureDir = process.env.LIFE_CAPTURE_D5_DIR;
-    const page = await browser.newPage({
+    const page = await newSetupPage(browser, {
       viewport: { height: 760, width: 920 },
     });
     let paired = false;
@@ -2310,7 +2311,7 @@ test.skipIf(!browser)(
     if (!browser) {
       return;
     }
-    const page = await browser.newPage();
+    const page = await newSetupPage(browser);
     const captureDir = process.env.LIFE_CAPTURE_D6_DIR;
     let backupReady = false;
     let backupChecks = 0;
@@ -2585,7 +2586,7 @@ test.skipIf(!browser)(
     if (!browser) {
       return;
     }
-    const page = await browser.newPage();
+    const page = await newSetupPage(browser);
     let origin = "";
     let pairCalls = 0;
     let qrCalls = 0;
@@ -2688,7 +2689,7 @@ test.skipIf(!browser)(
     if (!browser) {
       return;
     }
-    const page = await browser.newPage();
+    const page = await newSetupPage(browser);
     const reportWrites: string[] = [];
     let failFirstReport = true;
     let pairAttempts = 0;
@@ -2792,7 +2793,7 @@ const openOver = async (
   run: (args: string[], route: Route) => Promise<string | undefined>,
   limitMs?: number
 ) => {
-  const page = await browserNow.newPage();
+  const page = await newSetupPage(browserNow);
   page.setDefaultTimeout(8000);
   if (limitMs !== undefined) {
     // The page's two minutes, cut short.
