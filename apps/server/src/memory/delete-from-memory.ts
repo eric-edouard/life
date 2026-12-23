@@ -11,6 +11,7 @@ import { errorOf } from "../core/log-line";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { withReadOnlyDb } from "../core/sqlite";
 import type { Correction, Cut } from "../records/correction";
+import type { MatterEvent } from "../records/matter-event";
 import { sourcesOfMatter } from "../records/matter-event";
 import type { Unit } from "../records/unit";
 import { backendPrefix } from "../todo-list/backend";
@@ -30,6 +31,7 @@ import {
   sourceRefOf,
 } from "./corrections/deletions";
 import { recordCorrection } from "./corrections/record-corrections";
+import type { ResolvedTarget } from "./deletion-targets";
 import { extraUnitRefsOf, readResolvedTarget } from "./deletion-targets";
 import { loadTruth, OWNER } from "./identity/read-truth";
 import {
@@ -42,6 +44,7 @@ import { instructionsNow } from "./matters/instructions";
 import { matterEventsReachedOf } from "./matters/matter-events";
 import { readUnmergedMatters } from "./matters/matter-index-reads";
 import { withdrawRequestsForDeletedSources } from "./needs-owner/submit-owner-request";
+import { inOwnerRequestsTurn } from "./owner-requests/owner-requests-lock";
 import { readSubmittedRequestsForRefs } from "./owner-requests/submitted-requests";
 import { readShownSituations } from "./pages/situation-parts";
 import { pagedNow } from "./people/closeness";
@@ -54,9 +57,10 @@ import { localDate } from "./time/zone-store";
 import { contiguousDayWindows } from "./time/zone-time";
 import { PERIOD_CURSORS, readChatPersonsEver } from "./units/changed-periods";
 import { gather, readVoiceHashes } from "./units/gather";
-import { locate } from "./units/quote-check";
+import { holdsWholeWords, locate } from "./units/quote-check";
 import { readUnitDays } from "./units/read-units";
 import { isDirect, isWithPeople, kindOf } from "./units/sources";
+import { isSavedLineRef } from "./units/told-life";
 import { readTwinsOfDeleted } from "./units/twin-deletions";
 import { unitNow } from "./units/unit-now";
 import { publishUnits } from "./units/unit-writer";
@@ -80,11 +84,14 @@ export interface DeletionThreadReads {
   entryWords: (entry: number) => string | undefined;
   holding: (holds: HoldsDeleted) => DeletionCopy[];
   reminderWords: (id: string) => string | undefined;
+  /** Whether he said aloud the ask that saved line `ref`, and its own words hold `words`: a recording holds them too. */
+  saidAloud: (ref: string, words: string) => boolean;
 }
 const NO_THREAD: DeletionThreadReads = {
   entryWords: () => undefined,
   holding: () => [],
   reminderWords: () => undefined,
+  saidAloud: () => false,
 };
 
 /** Add-on derived reads that `units` could have been shown; required so deletions hide off add-ons' files too. */
@@ -95,6 +102,8 @@ export type ShownDerivedReader = (
 /** Host-layer reads memory cannot make itself (personal add-on derived files, agent service thread). */
 export interface DeletionHostReads {
   addOnShownDerivedOf: ShownDerivedReader;
+  /** His phone's app asks: the one caller that may remove a line he told Life. Never a field of the request, which callers fill in. */
+  mayRemoveSavedLine?: boolean;
   thread?: DeletionThreadReads;
 }
 
@@ -111,17 +120,16 @@ const isAloneOf = (kind: string) =>
   kind === "thread entry" ||
   kind === "screen words";
 
-/** `HoldsDeleted` for `words` (the deleted words) and `refs` (the deleted refs, a turn however it is spelled). Pure. */
+/** `HoldsDeleted` for `words` (the deleted words, found by `isIn`) and `refs` (the deleted refs, a turn however it is spelled). Pure. */
 export function copyMatchOf(
   words: readonly string[],
-  refs: readonly string[]
+  refs: readonly string[],
+  isIn = (text: string, w: string) => locate(w, [text]) !== null
 ): HoldsDeleted {
   const gone = { ...NO_DELETIONS, refs: new Set(refs.map(refKeyOf)) };
   return (texts, cited) =>
     cited.some((r) => isGone(r, gone)) ||
-    texts.some(
-      (t) => t !== null && t !== "" && words.some((w) => locate(w, [t]))
-    );
+    texts.some((t) => t !== null && t !== "" && words.some((w) => isIn(t, w)));
 }
 
 export const DeletionRequest = z
@@ -159,9 +167,20 @@ export const DeletionRequest = z
   .strict();
 export type DeletionRequest = z.infer<typeof DeletionRequest>;
 
-export function deletionProblemOf(ask: DeletionRequest) {
+export function deletionProblemOf(
+  ask: DeletionRequest,
+  mayRemoveSavedLine = false
+) {
   if (!ask.refs.length && !ask.cuts.length) {
     return "a deletion names refs or cuts";
+  }
+  if ([...ask.refs, ...ask.cuts.map((c) => c.ref)].some(isSavedLineRef)) {
+    if (!mayRemoveSavedLine) {
+      return "a line he told Life is removed in the iPhone app only";
+    }
+    if (ask.refs.length !== 1 || ask.cuts.length > 0) {
+      return "a line he told Life is removed alone and whole";
+    }
   }
   const whole = new Set(ask.refs.map(refKeyOf));
   return ask.cuts.some((c) => whole.has(refKeyOf(c.ref)))
@@ -247,9 +266,13 @@ async function readShownDerived(
  * `units` with everyone whose stored text their words could be in: who each names, as they are now (`unitNow`: a stored
  * unit names its people as its source does), and who its 1:1 chat or thread is or was with, which a day only he wrote
  * doesn't say. A chat the makers have not read yet could be anyone's with a page: hiding one too many costs its calls, one too
- * few shows words he deleted.
+ * few shows words he deleted. A `saved` line's day is told instead by the people of the facts that go with it: it is no
+ * one's chat, and a page's text rests on facts its situation does not list.
  */
-async function readUnitsWithWhom(units: readonly Unit[]) {
+async function readUnitsWithWhom(
+  units: readonly Unit[],
+  saved?: { people: readonly string[]; unit?: string }
+) {
   if (units.length === 0) {
     return [];
   }
@@ -262,6 +285,17 @@ async function readUnitsWithWhom(units: readonly Unit[]) {
   const paged = await pagedNow(people);
   return units.map((u) => {
     const now = unitNow(u, people.refOf);
+    if (u.id === saved?.unit) {
+      return {
+        ...now,
+        people: [
+          ...new Set([
+            ...now.people,
+            ...saved.people.map((p) => people.refOf(p)),
+          ]),
+        ],
+      };
+    }
     if (!isWithPeople(kindOf(u.source))) {
       return now;
     }
@@ -318,10 +352,23 @@ async function readHashesAfter(
   return readVoiceHashes(units, truth, after);
 }
 
+/** Whether `event` cites the day of the `saved` line by words only that line holds: all it can cite, as a saved line can't be linked by id. */
+const isUnitQuoteOf = (saved: ResolvedTarget, event: MatterEvent) =>
+  [
+    ...("refs" in event ? event.refs : []),
+    ...(event.kind === "opened" ? [event.primary] : []),
+  ].some(
+    ({ quote, ref }) =>
+      ref === saved.unit &&
+      quote !== undefined &&
+      locate(quote, saved.savedLine?.words ?? []) !== null &&
+      locate(quote, saved.savedLine?.others ?? []) === null
+  );
+
 /** What a deletion would reach: its refs read, its cuts made, the stored layers holding them, the days to read again. */
 async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
   const thread = host.thread ?? NO_THREAD;
-  const problem = deletionProblemOf(ask);
+  const problem = deletionProblemOf(ask, host.mayRemoveSavedLine);
   if (problem) {
     throw new Error(`Not done: ${problem}.`);
   }
@@ -335,6 +382,9 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
     wanted.map((id) => readResolvedTarget(id, thread))
   );
   const named = resolved.map((r) => r.named);
+  // One line he told Life goes alone (`deletionProblemOf`), with its question; its day's other lines share its unit, which stays.
+  const saved = resolved.find((r) => r.savedLine);
+  const questionRefs = saved?.holds ?? [];
   const cuts = ask.cuts.map(({ quote, ref }) => {
     const text = resolved.find((r) => r.named.id === ref)?.text;
     const cut = cutInLine(text ?? "", quote, ref);
@@ -351,7 +401,9 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
   const rules = new Set(
     named.flatMap((n) => (isAloneOf(n.kind) ? [n.id] : []))
   );
-  const asked = new Set(wanted.filter((r) => !rules.has(r)));
+  const asked = new Set(
+    [...wanted, ...questionRefs].filter((r) => !rules.has(r))
+  );
   // The layers the cascade is worked out over: the days' units, every fact (the ones he names or whose unit he does, it
   // picks), the matters' steps, the cards' subjects and his open to-do items. Interior messages and turns resolve to
   // their unit by deterministic unit id (or frozen chapter span) even though stored `Unit.refs` keeps only endpoints.
@@ -419,6 +471,9 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
       )
       .map((u) => u.id)
   );
+  if (saved?.unit !== undefined) {
+    staying.add(saved.unit);
+  }
   const reached = [
     ...asked,
     ...twinRefs,
@@ -447,11 +502,14 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
       ...readSubmittedRequestsForRefs(cardRefs, clock(), {
         includeOwnerComposedMessages: true,
       }),
-    ].map((d) => ({
-      id: d.id,
-      refs: lifeRefsOf(d.context ?? ""),
-      ...(d.subject === undefined ? {} : { subject: d.subject }),
-    })),
+    ]
+      // The sheet counts the cards it withdraws, and only an open one is.
+      .filter((d) => !saved || d.state === "open")
+      .map((d) => ({
+        id: d.id,
+        refs: lifeRefsOf(d.context ?? ""),
+        ...(d.subject === undefined ? {} : { subject: d.subject }),
+      })),
     matters,
     observations: observations.map((o) => ({
       id: o.id,
@@ -481,12 +539,21 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
   const told = new Set([
     ...reaches.units,
     ...holding.map((u) => u.id),
+    ...[saved?.unit ?? []].flat(),
     ...observations.flatMap((o) =>
       reaches.facts.includes(o.id) ? [o.unit] : []
     ),
   ]);
   const shown = await readShownDerived(
-    await readUnitsWithWhom(units.filter((u) => told.has(u.id))),
+    await readUnitsWithWhom(
+      units.filter((u) => told.has(u.id)),
+      saved && {
+        people: observations.flatMap((o) =>
+          reaches.facts.includes(o.id) ? [o.about ?? [], o.subjects].flat() : []
+        ),
+        unit: saved.unit,
+      }
+    ),
     host.addOnShownDerivedOf
   );
   const episodes = readEpisodeLinesForUnits({ unitIds: [...told] });
@@ -512,6 +579,9 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
       // His own page is shown everything; an episode's words are told from all its units at once.
       ...(told.size > 0 ? [shownKeyOf.situation(OWNER)] : []),
       ...episodes.map((m) => shownKeyOf.episode(m.id)),
+      ...layers.shown.flatMap((s) =>
+        saved?.unit !== undefined && s.units.includes(saved.unit) ? [s.id] : []
+      ),
       ...reaches.shown,
     ]),
   ];
@@ -526,8 +596,7 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
   );
   const related = [
     ...reachedRefs,
-    ...reaches.cards,
-    ...reaches.matters,
+    ...(saved ? [] : [...reaches.cards, ...reaches.matters]),
     ...resolved.flatMap((r) => r.holds ?? []),
   ];
   const copiesOf = (match: HoldsDeleted): DeletionCopy[] => [
@@ -537,7 +606,11 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
       kind: "instruction" as const,
     })),
   ];
-  const copies = copiesOf(copyMatchOf(words, related));
+  // A saved line's copies stay and are named, short words included: it takes only what was made from it.
+  const found = copiesOf(
+    copyMatchOf(words, related, saved ? holdsWholeWords : undefined)
+  );
+  const copies = saved ? [] : found;
 
   // Word-only copies of facts reached by cuts need selection, even in a mixed request.
   const wholeTargets = wholeRefs.filter((r) => asked.has(r));
@@ -560,10 +633,15 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
   const matchesPartial = copyMatchOf(partialWords, []);
   const candidates: { id: string; kind: string }[] = cuts.length
     ? copiesOf(copyMatchOf(partial, []))
-    : [];
-  const matterEvents = matterEventsReachedOf(
+    : saved
+      ? found
+      : [];
+  const reachedEvents = matterEventsReachedOf(
     (r) => reachedRefs.has(refKeyOf(r)),
     (texts, refs, event) => {
+      if (saved) {
+        return isUnitQuoteOf(saved, event);
+      }
       if (matchesWhole(texts, refs)) {
         return true;
       }
@@ -579,6 +657,16 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
       return false;
     }
   );
+  const matterEvents = reachedEvents.map((e) => e.id);
+  // A matter whose opening goes is hidden, and its open to-do items leave his list, as for one he names.
+  const opened = new Set(
+    reachedEvents.flatMap((e) => (e.kind === "opened" ? [e.matterId] : []))
+  );
+  const going = saved ? matters.filter((m) => opened.has(m.id)) : [];
+  if (going.length > 0) {
+    const steps = new Set(going.flatMap((m) => m.steps));
+    reaches.todoItems = layers.todoItems.filter((t) => steps.has(t));
+  }
   if (selectors.some((id) => !candidates.some((c) => c.id === id))) {
     throw new Error("Not done: select only matching copies from the preview.");
   }
@@ -588,6 +676,7 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
   const refs = [
     ...new Set([
       ...ask.refs,
+      ...questionRefs,
       ...copies.map((c) => c.id),
       ...matterEvents,
       ...twinFacts,
@@ -630,6 +719,10 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
           .map((c) => ({ ...c, day: null, line: c.id })),
       ],
       retained,
+      ...(saved && {
+        matters: going.map((m) => m.id),
+        saidAloud: thread.saidAloud(saved.named.id, saved.text ?? ""),
+      }),
     },
   };
 }
@@ -721,34 +814,37 @@ export async function deleteFromMemory(ask: unknown, host: DeletionHostReads) {
     return plan.preview;
   }
 
-  const { deleted, withdrawn } = await confirming(async () => {
-    const existing = findAlreadyDeleted(
-      plan.refs,
-      plan.cuts,
-      readCorrections()
-    );
-    // What goes whole is what he named: a cut's ref keeps its line, with only its own words blanked.
-    const written =
-      existing ??
-      (await recordCorrection({
-        at: clock().toISOString(),
-        cuts: plan.cuts,
-        kind: "deleted",
-        oldHashes: plan.oldHashes,
-        // An instruction line or a thread entry holding the words goes whole, applied at read (`instructionsFor`,
-        // `readLifeConversation`); the agent service blanks the entry on its tick, and the instructions' file is never rewritten.
-        refs: plan.refs,
-        // His words could quote what he deleted: the record keeps their digest, never them.
-        said: digest("sha256", request.said, 16),
-        schemaVersion: 1,
-        shown: plan.reaches.shown,
-        withSources: false,
-      }));
-    return {
-      deleted: written,
-      withdrawn: await withdrawRequestsForDeletedSources(plan.reaches.cards),
-    };
-  });
+  // The cards' turn is taken before the record: busy, it refuses with nothing written, and a retry finds the line still there.
+  const { deleted, withdrawn } = await confirming(() =>
+    inOwnerRequestsTurn(async () => {
+      const existing = findAlreadyDeleted(
+        plan.refs,
+        plan.cuts,
+        readCorrections()
+      );
+      // What goes whole is what he named: a cut's ref keeps its line, with only its own words blanked.
+      const written =
+        existing ??
+        (await recordCorrection({
+          at: clock().toISOString(),
+          cuts: plan.cuts,
+          kind: "deleted",
+          oldHashes: plan.oldHashes,
+          // An instruction line or a thread entry holding the words goes whole, applied at read (`instructionsFor`,
+          // `readLifeConversation`); the agent service blanks the entry on its tick, and the instructions' file is never rewritten.
+          refs: plan.refs,
+          // His words could quote what he deleted: the record keeps their digest, never them.
+          said: digest("sha256", request.said, 16),
+          schemaVersion: 1,
+          shown: plan.reaches.shown,
+          withSources: false,
+        }));
+      return {
+        deleted: written,
+        withdrawn: await withdrawRequestsForDeletedSources(plan.reaches.cards),
+      };
+    })
+  );
   // His instructions, thread entries and screen's words are in no day and no index: deleting only them reads nothing again.
   const rebuild: RebuildOutcome | null = plan.named.every((n) =>
     isAloneOf(n.kind)

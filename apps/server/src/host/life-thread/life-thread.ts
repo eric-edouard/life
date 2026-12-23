@@ -82,6 +82,8 @@ import { readPeople } from "../../memory/people/read-people";
 import { isReminderRef, threadEntryRefOf } from "../../memory/refs/refs";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { dayNow, readEventZone, zoneAt } from "../../memory/time/zone-store";
+import { holdsWholeWords, locate } from "../../memory/units/quote-check";
+import { isSavedLineRef } from "../../memory/units/told-life";
 import {
   isVoiceRefusalAsk,
   parseTurnRef,
@@ -945,7 +947,7 @@ export function conversationAroundOf(db: Database, entry: number) {
     }));
 }
 
-/** Every string an entry's stored acts hold, whatever their kind (a receipt's line, saved words, words told an agent). */
+/** Every string an entry's stored acts hold, whatever their kind (a receipt's line, saved words, words told an agent), but the refs. */
 const actTextsOf = (acts: string): string[] => {
   const texts: string[] = [];
   const walk = (v: unknown): void => {
@@ -956,14 +958,22 @@ const actTextsOf = (acts: string): string[] => {
         walk(item);
       }
     } else if (typeof v === "object" && v !== null) {
-      for (const item of Object.values(v)) {
-        walk(item);
+      for (const [key, item] of Object.entries(v)) {
+        if (key !== "ref") {
+          walk(item);
+        }
       }
     }
   };
   walk(JSON.parse(acts));
   return texts;
 };
+
+/** The lines he told Life that an entry saved: each one's own words are on it. */
+const savedLineRefsOf = (acts: string) =>
+  (receiptOfStored(acts)?.rows ?? []).flatMap(({ ref }) =>
+    ref !== undefined && isSavedLineRef(ref) ? [ref] : []
+  );
 
 /** Whether a deletion's `holds` finds its words in entry `e`: its words, answer, refs, and every text its acts hold, which can quote an earlier entry (saved words, words told an agent). */
 export const isEntryHolding = (
@@ -972,7 +982,7 @@ export const isEntryHolding = (
 ): boolean =>
   holds(
     [e.words, e.answer, ...actTextsOf(e.acts)],
-    JSON.parse(e.refs) as string[]
+    [...(JSON.parse(e.refs) as string[]), ...savedLineRefsOf(e.acts)]
   );
 
 /**
@@ -1042,5 +1052,24 @@ export const deletionThreadReads: DeletionThreadReads = {
       true
     );
     return read.state === "ok" ? read.value : undefined;
+  },
+  saidAloud: (ref, words) => {
+    const read = readAgentServiceStore(
+      (db) =>
+        undeletedThreadEntriesOf(db).some(
+          (e) =>
+            // Heard by the pendant, or sent from the "Hey Life" bubble, which has only its wake.
+            ((e.askKey !== null && SPOKEN_KEY.test(e.askKey)) ||
+              e.wakeStart !== null) &&
+            savedLineRefsOf(e.acts).includes(ref) &&
+            e.words !== null &&
+            // A saved quote may stop mid-word (`locate` took it); a short one needs whole words.
+            (locate(words, [e.words]) !== null ||
+              holdsWholeWords(e.words, words))
+        ),
+      false,
+      true
+    );
+    return read.state === "ok" && read.value;
   },
 };
