@@ -355,6 +355,24 @@ class Admission(unittest.TestCase):
         app.run_next(None)
         self.assertEqual(ran, [])
 
+    def test_dropped_work_keeps_no_samples(self):
+        class Samples:
+            pass
+
+        samples = Samples()
+        kept = weakref.ref(samples)
+
+        def dropped(models, samples=samples):
+            raise app.CallerGone
+
+        gc.disable()  # freed at once, not whenever the collector next runs
+        self.addCleanup(gc.enable)
+        future = self.submit("ordinary", dropped)
+        del samples, dropped
+        app.run_next(None)
+        self.assertIsNone(kept())
+        self.assertIsInstance(future.exception(0), app.CallerGone)
+
     def test_the_idle_worker_keeps_no_samples_and_no_answer(self):
         class Samples:
             pass

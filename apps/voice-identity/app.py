@@ -1256,8 +1256,8 @@ def run_next(models: Models):
     elif future.set_running_or_notify_cancel():
         try:
             future.set_result(work(models))
-        except Exception as error:  # reported to the waiting request
-            future.set_exception(error)
+        except Exception as error:  # reported to the waiting request, without its traceback's locals (the samples)
+            future.set_exception(error.with_traceback(None))
 
 
 def worker(models: Models):
