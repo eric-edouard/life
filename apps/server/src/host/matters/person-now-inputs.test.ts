@@ -8,7 +8,11 @@ import { writeJson } from "../../core/files";
 import { appendJsonl } from "../../core/jsonl";
 import { setSettings } from "../../core/settings";
 import { deleteFromMemory } from "../../memory/delete-from-memory";
-import { PERSON_VISUALS_DIR } from "../../memory/pages/person-visuals";
+import {
+  INSTRUCTIONS,
+  OwnerInstruction,
+} from "../../memory/matters/instructions";
+import { PERSON_NOW_DIR } from "../../memory/pages/person-now-pass";
 import { promptNameNow } from "../../memory/pages/situation-parts";
 import * as peopleReads from "../../memory/people/read-people";
 import {
@@ -26,13 +30,13 @@ import { Episode } from "../../records/episode";
 import { madeBy, unit } from "../../test-data/record-fixtures";
 import * as rows from "./matter-rows";
 import {
-  drawPersonVisualsNow,
-  personVisualInputNow,
+  writePersonNowPages,
+  personNowInputNow,
   withPhoneParts,
-} from "./person-visual-inputs";
+} from "./person-now-inputs";
 
-// What a page is drawn from, over test-data's Test Ana and Test Bakery and a stubbed model: the pass and the phone's
-// read agree, and words he deletes, hides or switches off take the drawing with them at once.
+// What the top of a page is written from, over test-data's Test Ana and Test Bakery and a stubbed model: the pass and the phone's
+// read agree, and words he deletes, hides or switches off take it with them at once.
 
 const ANA = "person:test-ana";
 const BAKERY = "person:test-bakery";
@@ -70,7 +74,7 @@ const story = (text: string) => {
     },
   });
 };
-const situation = () => {
+const situation = (more: { cites: string[]; markdown: string }[] = []) => {
   writeJson(situationPath(ANA), {
     built: "2026-10-20T03:00:00.000Z",
     inputs: "0123456789abcdef",
@@ -78,6 +82,7 @@ const situation = () => {
     parts: [
       { cites: [CHAT_EPISODE], markdown: "She asked about the beacon." },
       { cites: [CALL_EPISODE], markdown: "She opens the stall in spring." },
+      ...more,
     ],
     schemaVersion: 2,
     shown: [],
@@ -86,24 +91,48 @@ const situation = () => {
 };
 
 const people = await peopleReads.readPeople();
-const inputNow = (ref = ANA) => personVisualInputNow(ref, people);
+const inputNow = (ref = ANA) => personNowInputNow(ref, people);
 const Served = z.object({
-  visual: z.object({ html: z.string() }).optional(),
+  personNow: z
+    .object({
+      headline: z.string(),
+      rows: z.array(z.object({ title: z.string() })),
+    })
+    .optional(),
 });
 /** The parts `personNowOf` would send, and what his phone gets beside them. */
 const served = async (ref = ANA) => {
   const input = await inputNow(ref);
   const parts =
     input?.texts.find((t) => t.label === "situation")?.passages ?? [];
-  return Served.parse(
-    await withPhoneParts({ ref, situation: parts }, () => Promise.resolve(true))
-  );
+  return Served.parse(await withPhoneParts({ ref, situation: parts }));
+};
+const writeAll = () =>
+  writePersonNowPages({ mayAsk: () => Promise.resolve(true) });
+const instruct = (id: string, text: string, effect?: object) => {
+  appendJsonl(INSTRUCTIONS, OwnerInstruction, [
+    OwnerInstruction.parse({
+      at: "2026-10-01T08:00:00.000Z",
+      id: `ins_${id.repeat(12)}`,
+      said: text,
+      schemaVersion: 2,
+      scope: "everyone",
+      text,
+      ...(effect ? { effect } : {}),
+    }),
+  ]);
 };
 
 let ask = spyOn(models, "askOnce");
 beforeEach(async () => {
   ask = spyOn(models, "askOnce").mockResolvedValue({
-    visual: { fallback: "The stall", html: "<p>The stall</p>" },
+    headline: "The stall opens",
+    lately: [],
+    rows: [
+      { date: "2026-10-01", kind: "coming", text: "", title: "Long past" },
+      { date: null, kind: "open", text: "", title: "The keys" },
+    ],
+    text: "She opens it in spring.",
   });
   setSettings({ sources: ["whatsapp", "voice"] });
   await writeUnits(
@@ -140,7 +169,8 @@ afterEach(() => {
     EPISODES,
     HISTORIES,
     INDEX,
-    PERSON_VISUALS_DIR,
+    INSTRUCTIONS,
+    PERSON_NOW_DIR,
     situationPath(ANA),
     UNITS,
   ]) {
@@ -148,69 +178,100 @@ afterEach(() => {
   }
 });
 
-test("what the pass drew is what his phone is served, with nothing hidden, a source hidden, and a story shown", async () => {
-  expect((await drawPersonVisualsNow()).generated).toBe(1);
-  expect((await served()).visual?.html).toBe("<p>The stall</p>");
+test("what the pass wrote is what his phone is served, without what has passed, and a source newly hidden takes it at once", async () => {
+  expect((await writeAll()).written).toBe(1);
+  const { personNow } = await served();
+  expect(personNow?.headline).toBe("The stall opens");
+  expect(personNow?.rows.map((r) => r.title)).toEqual(["The keys"]);
+  await writeAll();
+  expect(ask).toHaveBeenCalledTimes(1);
 
   setSettings({ memory: { hiddenSources: ["whatsapp"] } });
-  expect((await served()).visual).toBeUndefined();
-  await drawPersonVisualsNow();
+  expect((await served()).personNow).toBeUndefined();
+  await writeAll();
   expect(JSON.stringify(ask.mock.calls.at(-1))).not.toContain("beacon");
-  expect((await served()).visual).toBeDefined();
-
-  setSettings({
-    memory: null,
-    personal: { histories: { from: "2024-01" } },
-  });
-  story("You met at a market.");
-  situation();
-  expect((await inputNow())?.texts.map((t) => t.label)).toEqual([
-    "situation",
-    "story",
-  ]);
-  await drawPersonVisualsNow();
-  expect((await served()).visual).toBeDefined();
-  expect(ask).toHaveBeenCalledTimes(3);
+  expect((await served()).personNow).toBeDefined();
 });
 
-test("a message he deletes takes the drawing made from it before any pass runs, and the next pass its file", async () => {
-  await drawPersonVisualsNow();
-  expect((await served()).visual).toBeDefined();
+test("his words alone and what to handle with care reach the page and write it again; an alert or a budget doesn't", async () => {
+  await writeAll();
+  instruct("a", "Tell me at once.", { about: "all", kind: "interrupt" });
+  instruct("b", "At most 5 dollars.", { about: "all", kind: "budget" });
+  instruct("c", "Alert me at once.", { about: ANA, kind: "alert" });
+  expect((await served()).personNow).toBeDefined();
+  await writeAll();
+  expect(ask).toHaveBeenCalledTimes(1);
+
+  instruct("d", "Leave the stall out of pages.");
+  expect((await served()).personNow).toBeUndefined();
+  await writeAll();
+  expect(ask).toHaveBeenCalledTimes(2);
+  const sent = JSON.stringify(ask.mock.calls.at(-1));
+  expect(sent).toContain("Leave the stall out of pages.");
+  expect(sent).not.toContain("5 dollars");
+  expect((await served()).personNow).toBeDefined();
+
+  instruct("e", "Her health.", { about: ANA, kind: "sensitive" });
+  expect((await served()).personNow).toBeUndefined();
+});
+
+test("a message he deletes takes what was written from it before any pass runs, and the next pass its file", async () => {
+  await writeAll();
+  expect((await served()).personNow).toBeDefined();
   const request = { refs: [CHAT_UNIT], said: "forget that chat" };
   const preview = await deleteFromMemory(request, { addOnShownDerivedOf });
   await deleteFromMemory(
     { ...request, confirm: "confirm" in preview ? preview.confirm : "" },
     { addOnShownDerivedOf }
   );
-  expect((await served()).visual).toBeUndefined();
+  expect((await served()).personNow).toBeUndefined();
   expect(JSON.stringify((await inputNow()) ?? {})).not.toContain("beacon");
 
-  ask.mockResolvedValue({ visual: null });
-  await drawPersonVisualsNow();
-  const file = join(PERSON_VISUALS_DIR, "test-ana.json");
+  ask.mockRejectedValue(new Error("no answer"));
+  await writeAll();
+  const file = join(PERSON_NOW_DIR, "test-ana.json");
   expect(existsSync(file) ? await Bun.file(file).text() : "").not.toContain(
-    "The stall"
+    "The stall opens"
   );
 });
 
-test("switching the histories add-on off takes the drawing that held the story", async () => {
+test("switching the histories add-on off takes what was written from a part resting on the story", async () => {
   setSettings({ personal: { histories: { from: "2024-01" } } });
   story("You met at a market.");
-  situation();
-  await drawPersonVisualsNow();
-  expect((await served()).visual).toBeDefined();
+  situation([{ cites: [`${ANA}/story`], markdown: "You met at a market." }]);
+  await writeAll();
+  expect(JSON.stringify(ask.mock.calls)).toContain("You met at a market.");
+  expect((await served()).personNow).toBeDefined();
   setSettings({ personal: null });
-  expect((await served()).visual).toBeUndefined();
+  expect((await served()).personNow).toBeUndefined();
 });
 
-test("nothing is drawn of him, of someone who reads as another now, or of someone with a story alone", async () => {
+test("folding her into someone else hides what was written of her before any pass", async () => {
+  await writeAll();
+  const parts = (await inputNow())?.texts[0]?.passages ?? [];
+  const folded = spyOn(peopleReads, "readPeople").mockResolvedValue({
+    ...people,
+    refOf: () => "person:test-ana-b",
+  });
+  try {
+    expect(
+      await withPhoneParts({ ref: ANA, situation: parts })
+    ).not.toHaveProperty("personNow");
+    await writeAll();
+    expect(existsSync(join(PERSON_NOW_DIR, "test-ana.json"))).toBe(false);
+  } finally {
+    folded.mockRestore();
+  }
+});
+
+test("nothing is written of him, of someone who reads as another now, or of someone with a story alone", async () => {
   expect(
-    await personVisualInputNow("person:me", people, [
+    await personNowInputNow("person:me", people, [
       { cites: [], markdown: "You are well." },
     ])
   ).toBeUndefined();
   expect(
-    await personVisualInputNow("person:old-ana", {
+    await personNowInputNow("person:old-ana", {
       ...people,
       refOf: () => ANA,
     })
@@ -221,7 +282,7 @@ test("nothing is drawn of him, of someone who reads as another now, or of someon
   expect(await inputNow()).toBeUndefined();
 });
 
-test("an organization with a project's text alone is drawn once, and again when that text changes", async () => {
+test("an organization with a project's text alone is written once, and again when that text changes", async () => {
   rmSync(situationPath(ANA));
   let markdown = "The shop is quoting the ovens.";
   const withProject = {
@@ -252,21 +313,18 @@ test("an organization with a project's text alone is drawn once, and again when 
   ];
   try {
     const bakery = async () =>
-      Served.parse(
-        await withPhoneParts({ ref: BAKERY, situation: [] }, () =>
-          Promise.resolve(true)
-        )
-      ).visual;
-    await drawPersonVisualsNow();
-    await drawPersonVisualsNow();
+      Served.parse(await withPhoneParts({ ref: BAKERY, situation: [] }))
+        .personNow;
+    await writeAll();
+    await writeAll();
     expect(ask).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(ask.mock.calls)).toContain("New ovens");
     expect(await bakery()).toBeDefined();
     markdown = "The ovens are in.";
     expect(await bakery()).toBeUndefined();
-    await drawPersonVisualsNow();
+    await writeAll();
     expect(await bakery()).toBeDefined();
-    // Every step he hid is out of the page's read: the drawing goes with them.
+    // Every step he hid is out of the page's read: the top of the page goes with them.
     markdown = "";
     expect(await bakery()).toBeUndefined();
   } finally {

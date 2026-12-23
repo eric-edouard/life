@@ -7,7 +7,7 @@ import { z } from "zod";
 import { readThreadVisualFromStore } from "../../../agent-service-reads/thread-reads";
 import { messageRefOf } from "../../../memory/corrections/deletions";
 import { PERSON_PICTURES, pictureFileOf } from "../../../memory/identity/party";
-import { canOpenRefWith, readsOnce } from "../../../memory/lookups/find-refs";
+import { readsOnce } from "../../../memory/lookups/find-refs";
 import { readChatsPage } from "../../../memory/lookups/words";
 import { standingInstructionsFor } from "../../../memory/matters/instructions";
 import { readPlacesVisited } from "../../../memory/people/places";
@@ -28,7 +28,7 @@ import {
   readExactAlerts,
 } from "../../matters/exact-alerts";
 import { readPeopleAndOrganizations } from "../../matters/matter-rows";
-import { withPhoneParts } from "../../matters/person-visual-inputs";
+import { withPhoneParts } from "../../matters/person-now-inputs";
 import { messagingNow } from "../../messaging/chat-marks";
 import { readPublishedMeeting } from "../../outputs/appointments-calendar";
 import { searchInWorker } from "../../search/search-in-worker";
@@ -104,8 +104,8 @@ const isPersonNow = (id: string) => {
 /**
  * Opens any `fetch` ref with per-request appointment calendar bounds, the server's tool pages among the ask pages. A
  * drawn answer of his Ask Life conversation (`visual:…`) is found for him and his main session alone, as the
- * conversation is (`read_life_conversation`): for any other agent there is none. A person's `now` carries its drawing and
- * its counts to his phone's app alone (`withPhoneParts`): everyone else reads the text.
+ * conversation is (`read_life_conversation`): for any other agent there is none. A person's `now` carries what its page
+ * starts with and its counts to his phone's app alone (`withPhoneParts`): everyone else reads the text.
  */
 const openFetched = async (
   { at, fromTurn, id, limit, until }: z.infer<typeof FetchArgs>,
@@ -126,21 +126,20 @@ const openFetched = async (
   if (screen !== undefined) {
     return screen;
   }
-  const reads = readsOnce(
-    readPublishedMeeting,
-    answersHim(caller) ? readThreadVisualFromStore : undefined
-  );
   const opened = await openById(
     id,
     fromTurn,
     limit,
     readPeopleAndOrganizations,
-    reads,
+    readsOnce(
+      readPublishedMeeting,
+      answersHim(caller) ? readThreadVisualFromStore : undefined
+    ),
     { at, until, spokenEvidence: server.spokenEvidence },
     server.pages
   );
   return caller.isHisPhone === true && isPersonNow(id)
-    ? await withPhoneParts(opened, canOpenRefWith(reads))
+    ? await withPhoneParts(opened)
     : opened;
 };
 

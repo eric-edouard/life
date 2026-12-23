@@ -78,12 +78,12 @@ const MODEL_STAGES: readonly Stage[] = [
     stage: "project-situations",
   },
   {
-    file: "memory/pages/person-visuals.ts",
-    key: "each page's digest: the prompt, name, kind and exactly the texts it shows",
-    prompts: ["person-visual.v1"],
+    file: "memory/pages/person-now-pass.ts",
+    key: "each page's digest: the prompt, name, kind, his instructions that reach a page and exactly the texts it shows",
+    prompts: ["person-now.v1"],
     rerun:
-      "memory/pages/person-visuals.test.ts::unchanged text asks nothing, a judged-plain page too, and changed text draws again",
-    stage: "person-visuals",
+      "memory/pages/person-now-pass.test.ts::unchanged text asks nothing, and changed text is written again",
+    stage: "person-now",
   },
   {
     file: "memory/people/conversation-summaries-writer.ts",

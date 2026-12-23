@@ -7,7 +7,7 @@ import { z } from "zod";
 import { writeJson } from "../../core/files";
 import * as party from "../../memory/identity/party";
 import * as requestsForOwner from "../../memory/needs-owner/owner-request-model";
-import { PERSON_VISUALS_DIR } from "../../memory/pages/person-visuals";
+import { PERSON_NOW_DIR } from "../../memory/pages/person-now-pass";
 import { promptNameNow } from "../../memory/pages/situation-parts";
 import { readPeople } from "../../memory/people/read-people";
 import { reindex } from "../../memory/search/index-writer";
@@ -23,7 +23,7 @@ import { madeUpInbox } from "../../test-data/connector/mcp-phone-reads-fixture";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { madeBy, unit } from "../../test-data/record-fixtures";
-import { drawPersonVisualsNow } from "../matters/person-visual-inputs";
+import { writePersonNowPages } from "../matters/person-now-inputs";
 
 // The phone's people reads, as real answers (`wire-fixture.ts`), over test-data's Test Ana and Test Bakery.
 
@@ -64,7 +64,7 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
     shown: [],
     subject: ANA,
   });
-  // Two days counted as last night counted them, and a drawing the pass made of her page (a stubbed model's).
+  // Two days counted as last night counted them, and the top of her page as the pass wrote it (a stubbed model's).
   const counted = (day: string) => ({
     days: [day],
     got: 1,
@@ -81,11 +81,35 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
     people: { [ANA]: [counted("2019-04-02"), counted("2026-11-17")] },
     sources: ["whatsapp"],
   });
-  const drawing = spyOn(models, "askOnce").mockResolvedValue({
-    visual: { fallback: "Her stall", html: "<p>Known since 2019</p>" },
-  });
-  await drawPersonVisualsNow(ANA);
-  drawing.mockRestore();
+  const top = {
+    headline: "Her stall opens in spring",
+    lately: [
+      {
+        date: "2026-11-16",
+        isPrivate: true,
+        text: "She showed you the plan.",
+        title: "The plan",
+      },
+    ],
+    rows: [
+      {
+        date: "2099-03-02",
+        kind: "coming",
+        text: "",
+        title: "The stall opens",
+      },
+      {
+        date: null,
+        kind: "todo",
+        text: "She asked twice.",
+        title: "Send the photos",
+      },
+    ],
+    text: "You wrote yesterday.",
+  };
+  const written = spyOn(models, "askOnce").mockResolvedValue(top);
+  await writePersonNowPages({ mayAsk: () => Promise.resolve(true), only: ANA });
+  written.mockRestore();
   const said = (minute: number, fromMe: boolean, text: string) => ({
     at: `2026-11-17T09:1${minute}:00.000Z`,
     chat: CHAT,
@@ -175,14 +199,13 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
       "read_people_and_organizations_now",
       await read("fetch", { id: `${ANA}/now` })
     );
-    // His phone's app alone gets the drawing and the counts; everyone else the same text without them.
+    // His phone's app alone gets the top of the page and the counts; everyone else the same text without them.
     const nowOf = async (id: string, claims?: object) =>
       z.looseObject({}).parse(JSON.parse(await read("fetch", { id }, claims)));
-    const { exchangeCounts, visual, ...text } = await nowOf(`life:${ANA}/now`);
-    expect(visual).toEqual({
-      fallback: "Her stall",
-      html: "<p>Known since 2019</p>",
-    });
+    const { exchangeCounts, personNow, ...text } = await nowOf(
+      `life:${ANA}/now`
+    );
+    expect(personNow).toEqual(top);
     expect(exchangeCounts).toEqual({
       daysByYear: [
         { days: 1, year: 2019 },
@@ -192,7 +215,7 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
     });
     expect(await nowOf(`${ANA}/now`, {})).toEqual(text);
     const agents = await nowOf(`${ANA}/now`, { agent: "coder", phone: true });
-    expect(agents).not.toHaveProperty("visual");
+    expect(agents).not.toHaveProperty("personNow");
     expect(agents).not.toHaveProperty("exchangeCounts");
     expect(agents.situation).toEqual(text.situation);
     expectWire(
@@ -210,7 +233,7 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
     rmSync(INDEX, { force: true });
     rmSync(UNITS, { force: true, recursive: true });
     rmSync(EXCHANGE_COUNTS, { force: true });
-    rmSync(PERSON_VISUALS_DIR, { force: true, recursive: true });
+    rmSync(PERSON_NOW_DIR, { force: true, recursive: true });
     rmSync(situationPath(ANA), { force: true });
   }
 });

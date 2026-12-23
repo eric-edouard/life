@@ -380,11 +380,11 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Briefs",
     when: "First in every model call, before the prompt (`promptText`, `models/prompt-parts.ts`).",
   },
-  "person-visual": {
+  "person-now": {
     input:
-      "Input: the page's `name`, `kind`, its shown `texts` (each labelled project, situation or story), `allowedRefs`, `today`.",
+      "Input: the page's `name`, `kind`, its shown `texts` (its situation, an organization's projects), `today`, and `instructions`, the owner's standing instructions that reach a page, when there are any.",
     subgroup: "People",
-    when: "Never yet: no job calls `drawPersonVisualsNow` (`host/matters/person-visual-inputs.ts`) until the page's design is settled.",
+    when: "The watcher's `watch.person-now`: at host start and every 5 minutes, only for a page whose shown texts or instructions changed (`writePersonNowPages`, `host/matters/person-now-inputs.ts`).",
   },
   "photo-description": {
     frame: "local",

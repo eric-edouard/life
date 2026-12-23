@@ -24,9 +24,9 @@
       "name": "Observer live context",
       "description": "Gives the matter observer local chat states and add-on situations when it runs on the host."
     },
-    "apps/server/src/host/matters/person-visual-inputs.ts": {
-      "name": "Person visual inputs",
-      "description": "Gathers what a person's page is drawn from now, and adds its drawing and counts to the phone's read."
+    "apps/server/src/host/matters/person-now-inputs.ts": {
+      "name": "Person page top inputs",
+      "description": "Gathers what the top of a person's page is written from, and adds it and the counts to the phone's read."
     },
     "apps/server/src/host/matters/running-matters-call.ts": {
       "name": "Running matters request",

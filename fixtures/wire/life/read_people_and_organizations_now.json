@@ -122,8 +122,30 @@
     ],
     "firstAt": "2019-04-02T09:14:00.000Z"
   },
-  "visual": {
-    "fallback": "Her stall",
-    "html": "<p>Known since 2019</p>"
+  "personNow": {
+    "headline": "Her stall opens in spring",
+    "lately": [
+      {
+        "date": "2026-11-16",
+        "isPrivate": true,
+        "text": "She showed you the plan.",
+        "title": "The plan"
+      }
+    ],
+    "rows": [
+      {
+        "date": "2099-03-02",
+        "kind": "coming",
+        "text": "",
+        "title": "The stall opens"
+      },
+      {
+        "date": null,
+        "kind": "todo",
+        "text": "She asked twice.",
+        "title": "Send the photos"
+      }
+    ],
+    "text": "You wrote yesterday."
   }
 }

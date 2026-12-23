@@ -23,7 +23,7 @@ Each prompt is sent inside one of these frames; its entry below names which, and
 |---|---|
 | Memory · Arrivals | [hey-life-request-end](#hey-life-request-end), [memory-arrival-appointment](#memory-arrival-appointment), [memory-matter-observer](#memory-matter-observer) |
 | Memory · Night reading | [memory-conversation-summary](#memory-conversation-summary), [memory-day-record](#memory-day-record), [memory-episodes](#memory-episodes), [memory-extract](#memory-extract), [memory-pages](#memory-pages), [memory-voice-naming](#memory-voice-naming) |
-| Memory · People | [memory-chat-style](#memory-chat-style), [memory-closeness](#memory-closeness), [memory-communication-style](#memory-communication-style), [memory-history-month](#memory-history-month), [memory-history-story](#memory-history-story), [memory-mentions](#memory-mentions), [memory-persona](#memory-persona), [memory-situation](#memory-situation), [person-visual](#person-visual) |
+| Memory · People | [memory-chat-style](#memory-chat-style), [memory-closeness](#memory-closeness), [memory-communication-style](#memory-communication-style), [memory-history-month](#memory-history-month), [memory-history-story](#memory-history-story), [memory-mentions](#memory-mentions), [memory-persona](#memory-persona), [memory-situation](#memory-situation), [person-now](#person-now) |
 | Memory · Matters | [life-first-message](#life-first-message), [matter-visual](#matter-visual), [memory-appointments](#memory-appointments), [memory-icons](#memory-icons), [memory-matters-behind](#memory-matters-behind), [memory-owner-step-look](#memory-owner-step-look), [memory-project-situation](#memory-project-situation), [memory-rule-matches](#memory-rule-matches) |
 | Memory · Files and photos | [message-file-description](#message-file-description), [photo-description](#photo-description) |
 | Memory · Imports | [import-keep](#import-keep) |
@@ -1204,7 +1204,7 @@ Leave a voice out when nothing shows who it is.
 | [memory-mentions](#memory-mentions) | v2 | Night step `exchange reads` (`memory/people/exchange-reads.ts`). |
 | [memory-persona](#memory-persona) | v3 | Night step `personas`, with the `personas` add-on; also `life memory personas`. |
 | [memory-situation](#memory-situation) | v6 | Day pass and night step `situations`; the owner's own is given to the main session with each ask. |
-| [person-visual](#person-visual) | v1 | Never yet: no job calls `drawPersonVisualsNow` (`host/matters/person-visual-inputs.ts`) until the page's design is settled. |
+| [person-now](#person-now) | v1 | The watcher's `watch.person-now`: at host start and every 5 minutes, only for a page whose shown texts or instructions changed (`writePersonNowPages`, `host/matters/person-now-inputs.ts`). |
 
 #### memory-chat-style
 
@@ -1840,33 +1840,36 @@ figure its cites don't hold.
 
 </details>
 
-#### person-visual
+#### person-now
 
 | | |
 |---|---|
-| File | [prompts/person-visual.v1.md](../prompts/person-visual.v1.md), v1 |
-| Used when | Never yet: no job calls `drawPersonVisualsNow` (`host/matters/person-visual-inputs.ts`) until the page's design is settled. |
-| Re-checked | none: a placeholder no job calls; its real text comes with the page's settled design (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
-| Called from | [apps/server/src/memory/pages/person-visuals.ts](../apps/server/src/memory/pages/person-visuals.ts) |
+| File | [prompts/person-now.v1.md](../prompts/person-now.v1.md), v1 |
+| Used when | The watcher's `watch.person-now`: at host start and every 5 minutes, only for a page whose shown texts or instructions changed (`writePersonNowPages`, `host/matters/person-now-inputs.ts`). |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage person-now: 3/3 passed (live claude/haiku, fabricated inputs, 23 Dec 2026) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Called from | [apps/server/src/memory/pages/person-now-pass.ts](../apps/server/src/memory/pages/person-now-pass.ts) |
 | Frame | [A model call](#ask-frame) |
-| Shown | Input: the page's `name`, `kind`, its shown `texts` (each labelled project, situation or story), `allowedRefs`, `today`. |
+| Shown | Input: the page's `name`, `kind`, its shown `texts` (its situation, an organization's projects), `today`, and `instructions`, the owner's standing instructions that reach a page, when there are any. |
 | Parts | none |
 | Params | `{{owner}}` |
 
 <details><summary>Full text</summary>
 
 ````md
-PLACEHOLDER: the design of these pages is being rethought, so this text is replaced before anything draws on real data.
+You write the top of one person's or organization's page in Life, {{owner}}'s private app, from `texts`: what Life already wrote about them for the last weeks. {{owner}} is the reader: call {{owner}} "you", never by name. Call the person by their first name; use a pronoun only when the texts do.
 
-You draw the scrolling part of {{owner}}'s page about one person or organization (`name`, `kind`), written to {{owner}} as "you", from `texts`: labelled readings Life already wrote.
+{{owner}} opens the page and must know in five seconds where things stand.
 
-Return JSON only: `{"visual": {"html": "...", "fallback": "...", "title": "...", "refs": ["life:..."]}}`, or `{"visual": null}` when two or three plain sentences say it better.
+Return JSON only:
+{"headline": "", "text": "", "rows": [{"kind": "coming", "date": "2026-12-26", "title": "", "text": ""}], "lately": [{"date": "2026-12-20", "title": "", "text": "", "isPrivate": false}]}
 
-- Open with where things stand, then give more detail further down. Draw only what the texts support. The first line is discreet: nothing intimate, medical or about money troubles.
-- The app draws the face, name, home, age, channels, open cards and matters, message counts and contact details around it: never repeat them.
-- State only facts found in `texts`. A text under a project's `name` may cover others: give an organization only what the text ties to it. Dates are absolute; `today` only tells you which are past.
-- `html` is a fragment of HTML, CSS and SVG with no script and no external address, 340 to 390 pt wide, in Life's CSS tokens (`--fg`, `--muted`, `--tile`, `--tint`) and helpers (`.stack`, `.row`, `.num`, `.muted`). Links are `life:` refs from `allowedRefs`, listed in `refs`.
-- `fallback` is a plain summary of at most 1,000 bytes.
+- `headline`: where things stand, at most 8 words, as a friend would say it.
+- The first screen is `headline`, `text` and `rows`, and someone beside {{owner}} may read it. In these three, leave out love, breakups, other partners, arguments, health and money: say what is planned, shared or being done instead. Those things belong in `lately`, further down, told gently.
+- `text`: one or two short sentences with the last real contact and what matters most.
+- `rows`: at most 3, only what is still ahead or unfinished at `today`, most useful first. `kind` is `coming` (has a day: give `date`), `todo` (you said you would do it) or `open` (undecided, or waiting on them). `title` at most 8 words, `text` at most 12 words or "". `date` is null when the texts give none. No row is better than a weak one.
+- `lately`: up to 5 days from the 14 days before `today` that you would want to remember before seeing them, newest first, one entry per day. `title` at most 5 words, `text` one short sentence about what happened between people, not a list of features. `isPrivate` is true when that day's words touch love, a breakup, another partner, an argument, health or money: the app covers it until {{owner}} taps. An organization's are the things that happened with it.
+
+A text under a project's `name` may cover others: give an organization only what the text ties to it. Everything you state is in `texts`, with dates and amounts exactly as given. A date in words is a day and a month, never "today", "tomorrow" or "now". Plain, warm, short words. No em-dashes, no advice, no judgement of the relationship.
 ````
 
 </details>
