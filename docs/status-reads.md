@@ -280,9 +280,9 @@ helper's commands (`init`, `ai`, `settings set`, `backup start`, `pair`, `connec
 - **The menu.** Each enabled integration has a dot and a status line, with problems first. Click the row for help or, when
   the permission check fails, to open Full Disk Access. Sign-in remains a separate button. A failed refresh hides stale rows.
   A missing Photos library has its own explanation. While WhatsApp awaits its first local copy, the menu and snapshot
-  show it waiting unless a permission, archive incident or bridge failure needs attention. Life’s L flags broken integrations. A Voice submenu (export and import recordings), Set up Life…, Pair an app… (the pairing QR
-  and the pairing code for any app), Quit Life.
-- **Setup.** Opens while Life is not started or no phone is paired; each step is skipped when its answer is known
+  show it waiting unless a permission, archive incident or bridge failure needs attention. Life’s L flags broken integrations. Open Life, a Voice submenu (export recordings), Set up Life…, Pair an app… (the pairing QR
+  and the pairing code for any app), Teach Life your voice… (once Life is set up), Quit Life.
+- **Setup.** Opens when a person opens Life while it is not started, before setup's last page was reached, or while a backup key waits to be saved; each step is skipped when its answer is known
   (`docs/design/2026-11-28-onboarding/`). The owner picks or keeps the web address before pairing the phone
   (`backup -> address -> pair`, shared with Windows), then scans the pairing QR to finish setup; when reopened after
   pairing, the web address step's Done closes the window.
@@ -315,3 +315,5 @@ What Life's own window shows, on a Mac and on Windows (`wire/overview.ts`, `host
 - Each fact has its own read, kept a few seconds to minutes and bounded in time (`fact-within.ts`). One that fails or hangs is "Unknown" or left out, and never an answer of 0 or "stopped".
 - Every `LogKind` has words or is marked `NOT_SHOWN` in `activity-words.ts`: a new one does not compile until someone decided.
 - A task, a question or a person is named as it may be shown now, through the readers that leave out what he deleted and hid. `words` and `detail` never hold an address, a number, a path, an id or an error's own words; `raw` is the log's line as written.
+- On Windows, the window is a page and can't call this port (no `Origin` passes): the setup server passes `/status/overview`, `/status/overview/activity` and `/status/overview/words` on to it, and nothing else (`host/windows/overview/overview-page.ts`).
+- A messaging network shows on Windows only as this PC can read it: WhatsApp by its linked device (not linked, linked, stopped answering or signed out, `readWhatsappLink`), and one only a bridge reads (`HostPlatform.bridges`) solely while it still holds something saved, off and with no button.

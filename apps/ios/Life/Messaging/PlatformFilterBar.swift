@@ -3,6 +3,12 @@ import LifeUI
 import SwiftUI
 import UIKit
 
+/// The list's filter (§10.2): All, then each network with its unread count, in one row of quiet pills running to the
+/// screen's edges; the chosen ones inverted (`on` on `fg`). A tap keeps one network on or off; a long press on a pill
+/// (lifting that pill alone), or the accessibility action, offers "Only <network>". An empty selection is All. Whenever
+/// the pick or the pills change, the row scrolls just enough to show the first one picked (or back to All), so what is
+/// on always shows and a row that fits never moves; a pill VoiceOver reaches scrolls to the middle, whole before it is pressed. The count is unread
+/// messages in chats neither muted nor archived.
 struct PlatformFilterBar: View {
     /// Each network the list reads, in Life's order (`networkReach`), with its unread count.
     let networks: [(network: String, unread: Int)]

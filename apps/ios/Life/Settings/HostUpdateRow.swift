@@ -10,10 +10,11 @@ import SwiftUI
 struct HostUpdateRow: View {
     let inSettings: Bool
     @Environment(LifeStore.self) private var life
+    @Environment(HostUpdates.self) private var hostUpdates
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
-        let updates = life.hostUpdates
+        let updates = hostUpdates
         if !inSettings, life.pairedLife != nil, life.hostExchange != nil, updates.showsInInbox {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 Button {
@@ -58,7 +59,7 @@ struct HostUpdateRow: View {
 
     private func choose(_ action: HostUpdate.Action, status: HostUpdate) {
         guard let paired = life.pairedLife, let exchange = life.hostExchange else { return }
-        Task { await life.hostUpdates.choose(action, status: status, for: paired, exchange: exchange) }
+        Task { await hostUpdates.choose(action, status: status, for: paired, exchange: exchange) }
     }
 
     private func headline(_ updates: HostUpdates) -> String {

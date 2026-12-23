@@ -14,6 +14,10 @@ import * as reads from "../../agent-service-reads/agent-service-read";
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import * as turns from "../../agent-service-reads/agent-service-turn-reads";
 import {
+  handedAsksOf,
+  hasMovedSince,
+} from "../../agent-service-reads/handed-work-reads";
+import {
   openAssignmentAgentsOf,
   requestAssignmentsOf,
 } from "../../agent-service-reads/owner-request-assignment-reads";
@@ -114,6 +118,10 @@ const readEveryAgentServiceRead = (
   );
   read("hasThreadEntryBefore", () =>
     threads.hasThreadEntryBefore(db, "2026-12-01")
+  );
+  read("handedAsksOf", () => handedAsksOf(db, "assignment"));
+  read("hasMovedSince", () =>
+    hasMovedSince(db, "assignment", "2026-12-01T00:00:00.000Z")
   );
   read("handedWorkOfEntry", () => threads.handedWorkOfEntry(db, 1));
   read("threadEntryOf", () => threads.threadEntryOf(db, 1));

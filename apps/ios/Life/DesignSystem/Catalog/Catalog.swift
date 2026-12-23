@@ -408,7 +408,8 @@ struct CatalogView: View {
             },
             Sample("ChoicePills") {
                 ChoicePills(
-                    choices: ["Everything", "Important", "Urgent only"], selection: .constant("Important"))
+                    choices: ["Only what I ask", "Urgent only", "Life decides"],
+                    selection: .constant("Life decides"))
             },
             Sample("SettingValueRow") {
                 SettingValueRow(
@@ -735,9 +736,9 @@ struct CatalogView: View {
         let json = #"""
             {"sections":[{"id":"general","title":"General"}],"settings":[
             {"key":"a","label":"Interrupt level","section":"general","control":{"kind":"pills"},"default":"medium",
-             "value":"high","isChanged":true,"rules":[],"choices":[{"label":"Everything","value":"low"},
-             {"label":"Important","value":"medium"},{"label":"Urgent only","value":"high"}],
-             "info":{"title":"Interrupt level","what":"What may push.","effect":"Fewer pushes.","default":"Important."}},
+             "value":"high","isChanged":true,"rules":[],"choices":[{"label":"Only what I ask","value":"asked"},
+             {"label":"Urgent only","value":"high"},{"label":"Life decides","value":"medium"}],
+             "info":{"title":"Interrupt level","what":"What may push.","effect":"Fewer pushes.","default":"Life decides."}},
             {"key":"b","label":"Deadline margin","caption":"Hours before a deadline","section":"general",
              "control":{"kind":"stepper","min":0,"max":48},"default":3,"value":3,"isChanged":false,"rules":[]},
             {"key":"c","label":"Update checks","section":"general","control":{"kind":"switch"},"default":true,

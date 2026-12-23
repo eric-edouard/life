@@ -11,13 +11,14 @@ struct ChatFilterPage: View {
     let id: String?
 
     @Environment(LifeStore.self) private var life
+    @Environment(MessagingStore.self) private var messaging
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.dismiss) private var dismiss
     @State private var words = ""
     @State private var isFilled = false
     @FocusState private var focused: Bool
 
-    private var list: ChatListStore { life.messaging.list }
+    private var list: ChatListStore { messaging.list }
     private var filter: ListedChatFilter? { id.flatMap { id in list.read.value?.filters.first { $0.id == id } } }
     private var key: ChatMarkKey { .filter(id) }
     private var typed: String { words.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -117,8 +118,9 @@ private struct ChatFilterCaught: View {
     let isOn: Bool
 
     @Environment(LifeStore.self) private var life
+    @Environment(MessagingStore.self) private var messaging
 
-    private var caught: ChatListStore { life.messaging.caught(by: filter.id) }
+    private var caught: ChatListStore { messaging.caught(by: filter.id) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
@@ -163,7 +165,7 @@ private struct ChatFilterCaught: View {
                 Text(why).font(.line).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
             }
             QuietChip("Keep in my list", isBusy: caught.markRuns[.row(row.target)]?.isRunning == true) {
-                Task { await life.messaging.keepInList(row, from: filter.id) }
+                Task { await messaging.keepInList(row, from: filter.id) }
             }
             .accessibilityLabel("Keep \(row.name) in my list")
             .accessibilityIdentifier(AID.chatFilterKeep)

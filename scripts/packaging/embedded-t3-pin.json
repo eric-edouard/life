@@ -43,7 +43,7 @@
     {
       "file": "0004-tool-hooks.patch",
       "purpose": "Run the settings' toolHooks (argv, driver-neutral stdin, exit 2 refuses, any failure refuses) before and after every tool call of Codex, Claude Code and Pi in every mode, subagents included, through one runner file named by its content; Codex's hosted web search runs at OpenAI outside them. Codex trusts each thread's hooks by the hash T3 computes, once its own hooks/list gives that hash for a never-trusted canary hook, or the session doesn't open. On Windows a Codex hook is one encoded PowerShell command every shell reads alike, refusing on any failure, and needs Codex 0.173.0 or newer. A session with hooks opens only on a driver that declares runsToolHooks, and each instance reports its hostHooks capability. Remove when upstream T3 runs host tool hooks on every driver.",
-      "sha256": "ab114466cf25de346173e6536048e441cdba413addf4a51cafee687c04b00f16"
+      "sha256": "c9e74ec411d37e40d966496fb88aaf510a81a787752019b1334d2ff93c9041c7"
     },
     {
       "file": "0005-pi-host-parity.patch",

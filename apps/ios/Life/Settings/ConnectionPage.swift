@@ -1,4 +1,5 @@
 import Library
+import LifeThreadState
 import LifeUI
 import MacLink
 import ServerAPI
@@ -14,6 +15,7 @@ struct ConnectionPage: View {
     var onPair: (() -> Void)?
     @Environment(SyncStore.self) private var sync
     @Environment(LifeStore.self) private var life
+    @Environment(ThreadRequests.self) private var cards
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var isChecking = false
     @State private var isChecked = false
@@ -21,7 +23,7 @@ struct ConnectionPage: View {
     private var address: URL? { connection == .life ? life.pairedOrigin : sync.server }
     private var link: LinkState { connection == .life ? life.link : sync.link }
     private var outcome: CheckOutcome { connection == .life ? life.outcome : sync.outcome }
-    private var checkedAt: Date? { connection == .life ? life.cards.read.loadedAt : sync.feed.pulledAt }
+    private var checkedAt: Date? { connection == .life ? cards.read.loadedAt : sync.feed.pulledAt }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {

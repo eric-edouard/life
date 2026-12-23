@@ -5,6 +5,7 @@ import { basename, parse } from "node:path";
 import { LOCAL_SPEECH_LANGUAGES } from "../../core/local-speech-languages";
 import { APP_DATA, WINDOWS } from "../../core/platform";
 import { exec } from "../../core/proc";
+import { powershellCommandOf } from "../../core/windows-powershell";
 import { computerLineOf, freeSpaceOf } from "./computer-facts";
 import {
   hasSpeechBundle,
@@ -114,13 +115,7 @@ export async function readWindowsDisplayName(
   }
 ): Promise<string | undefined> {
   try {
-    const res = await run([
-      "powershell.exe",
-      "-NoProfile",
-      "-NonInteractive",
-      "-Command",
-      WINDOWS_DISPLAY_NAME_SCRIPT,
-    ]);
+    const res = await run(powershellCommandOf(WINDOWS_DISPLAY_NAME_SCRIPT));
     if (res.code !== 0) {
       return undefined;
     }

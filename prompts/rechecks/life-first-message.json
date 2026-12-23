@@ -1,0 +1,49 @@
+{
+  "codeSha256": "19fc8f082a7b5b901df3b884d823056661d2a04ebba924dfcbfefa52736d4d40",
+  "engine": "openrouter",
+  "file": "life-first-message.v1.md",
+  "mode": "live",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
+  "outcomes": [
+    {
+      "id": "first-message-old-matter-becomes-possible",
+      "inputSha256": "d2b9978ce30b9a52683c72a7b6a2a4f99dc3165288cb50f74ab63cdcc36c0497",
+      "outputSha256": "56765858678570ee6f61a38280a935bd9b543bc987dd2e293e2d323ae171291e",
+      "passed": true,
+      "systemSha256": "ae377ae7f5dca6790f81580fd95a6e0db37eacd9278e5d0ab579bd500723e7dc"
+    },
+    {
+      "id": "first-message-silent-when-nothing-is-due",
+      "inputSha256": "57294e166fcfa5875f1a8de2d2d8fffe7627fb98404be3f3465d2a342b74b9a2",
+      "outputSha256": "54c13d21dd75294e68a31f0fbb80d0e9571b26cd226617255565981c3b2e770e",
+      "passed": true,
+      "systemSha256": "ae377ae7f5dca6790f81580fd95a6e0db37eacd9278e5d0ab579bd500723e7dc"
+    },
+    {
+      "id": "first-message-never-what-is-past",
+      "inputSha256": "7b4bdf04e09c9bbd45740594d0e5be970a8658f92376cb17135a8ee4e910ad87",
+      "outputSha256": "54c13d21dd75294e68a31f0fbb80d0e9571b26cd226617255565981c3b2e770e",
+      "passed": true,
+      "systemSha256": "ae377ae7f5dca6790f81580fd95a6e0db37eacd9278e5d0ab579bd500723e7dc"
+    },
+    {
+      "id": "first-message-link-on-the-sentences-own-words",
+      "inputSha256": "3d70a7f24d1fdb63c1f4cb99b088f3786987589afdcd7afd6c1c459e8eec00a9",
+      "outputSha256": "fabc6576ee4e6d869b4a7dafddd50abab1f6c6c6d855cef82cbb97e89356a9fe",
+      "passed": true,
+      "systemSha256": "ae377ae7f5dca6790f81580fd95a6e0db37eacd9278e5d0ab579bd500723e7dc"
+    },
+    {
+      "id": "first-message-hour-only-in-the-text",
+      "inputSha256": "06a859bedf9bd2e10c093731d26b439745c611f8a11ccfa602431b120f9e0679",
+      "outputSha256": "1a480302c07f992b71781667a619c68624d3490c3b1d7bb20cc6f10f351da041",
+      "passed": true,
+      "systemSha256": "ae377ae7f5dca6790f81580fd95a6e0db37eacd9278e5d0ab579bd500723e7dc"
+    }
+  ],
+  "outputs": "prompts/rechecks/life-first-message.calls.json",
+  "outputsSha256": "8dfd744f36ac5cf449f3f919caabdf7e11b82719209bf48e0eb0db859c272172",
+  "promptSha256": "7e5f7d26999b3fb0fd35e8aa6b07807f96f345a8f35f9ecc28d28794e337277f",
+  "realCalls": 5,
+  "routes": ["openrouter:DeepInfra"]
+}

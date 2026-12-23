@@ -6,9 +6,14 @@ import { parse, stringify } from "yaml";
 
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { Settings, setSettings, settings } from "../../core/settings";
-import { loadTruth, TRUTH } from "../../memory/identity/read-truth";
+import {
+  loadTruth,
+  readOwnerEntry,
+  TRUTH,
+} from "../../memory/identity/read-truth";
 import { file, setupDirectoryRepo } from "../../test-data/directory-repo";
 import { voiceServer } from "../../test-data/store-fixtures";
+import { isCloudVoiceAuthorized } from "../platform/computer";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import { setupLanguages } from "../setup/setup-languages";
 import {
@@ -251,7 +256,62 @@ describe("setup languages absent key", (): void => {
   });
 });
 
+describe("setup languages again", (): void => {
+  test("setup-languages-again: a saved language whose pill stays ticked keeps its own code", async (): Promise<void> => {
+    await withSetupVoiceFixture("sk-or-setup-test", async () => {
+      const start = () => Promise.resolve(0);
+      const opts = { capable: false, windows: true };
+      await changeDirectoryEntry({
+        action: "edit",
+        id: "me",
+        kind: "person",
+        languages: ["pt-BR", "sw"],
+        said,
+      });
+      await setupLanguages(
+        '["Portuguese","Other","French"]',
+        "mai",
+        start,
+        opts
+      );
+      expect(readOwnerEntry()?.languages).toEqual(["pt-BR", "sw", "fr"]);
+      await setupLanguages('["French"]', "mai", start, opts);
+      expect(readOwnerEntry()?.languages).toEqual(["fr"]);
+    });
+  });
+});
+
 describe("speech authorization on Windows", (): void => {
+  it("setup-windows-scopes: local stays local whatever is ticked, and the mixed choice needs its language and the key", async (): Promise<void> => {
+    await withSetupVoiceFixture("sk-or-setup-test", async () => {
+      const save = async (names: string, mode: string) => {
+        const code = await setupLanguages(
+          names,
+          mode,
+          () => Promise.resolve(0),
+          { bundled: true, capable: false, windows: true }
+        );
+        return [code, settings().voice?.transcriber];
+      };
+      expect(await save('["English","Thai"]', "local")).toEqual([0, "local"]);
+      expect(isCloudVoiceAuthorized("local", true)).toBe(false);
+      await expect(save('["English"]', "hybrid")).rejects.toThrow(
+        "Transcription settings changed"
+      );
+      expect(settings().voice?.transcriber).toBe("local");
+      expect(await save('["English","Thai"]', "hybrid")).toEqual([0, "hybrid"]);
+      // Nothing is sent until this PC's own speech is ready to hear what stays.
+      expect(isCloudVoiceAuthorized("hybrid", false)).toBe(false);
+      expect(isCloudVoiceAuthorized("hybrid", true)).toBe(true);
+      expect(await save('["English","Thai"]', "local")).toEqual([0, "local"]);
+      Bun.env.OPENROUTER_API_KEY = "";
+      await expect(save('["Thai"]', "hybrid")).rejects.toThrow(
+        "Connect OpenRouter"
+      );
+      expect(settings().voice?.transcriber).toBe("local");
+    });
+  });
+
   it("setup-windows-save-failure: a failed change log cannot leave an MAI grant for the supervisor", async (): Promise<void> => {
     await withSetupVoiceFixture("sk-or-setup-test", async () => {
       setSettings({ voice: {} });

@@ -69,7 +69,7 @@ func persistPages(_ range: Range<Int>, in store: SourceStore, shift: Int64 = 0) 
         }
         _ = try await store.persist(
             RawPage(
-                key: PageKey(deviceID: "pendant-1", index: UInt64(index)), session: 7, deviceTimeMillis: stamp,
+                key: PageKey(deviceID: "limitless-pendant", index: UInt64(index)), session: 7, deviceTimeMillis: stamp,
                 payload: buffer.data, receivedAt: .now))
     }
 }
@@ -78,7 +78,7 @@ extension ScannerFixture {
     /// Replaces the analyzers' labels: `speech` (seconds from `base`) is speech, the rest silence, in 1 s windows.
     func label(speech: [Range<Double>]) async throws {
         let scanner = try scanner()
-        for var segment in try derived.manifest(deviceID: "pendant-1").segments {
+        for var segment in try derived.manifest(deviceID: "limitless-pendant").segments {
             let end = segment.interval.upperBound.millis
             segment.windows = stride(from: segment.interval.lowerBound.millis, to: end, by: 1000).map { millis in
                 let isSpeech = speech.contains { $0.contains(Double(millis - base) / 1000) }
@@ -115,7 +115,7 @@ struct ScannerFixture {
     func scanner() throws -> TimelineScanner {
         try TimelineScanner(
             source: source, derived: derived, library: library, database: directory.appending(path: "timeline.sqlite"),
-            deviceID: "pendant-1", flushes: false)
+            deviceID: "limitless-pendant", flushes: false)
     }
 
     func store(_ pages: Range<Int>, shift: Int64 = 0) async throws {
@@ -177,7 +177,7 @@ func aDictationIsLeftOutWhereTheSkewedPendantClockPlacesItsSpeechAndShrinksAtIts
     // The Pendant's clock runs `skew` seconds off the phone's; the set closing the epoch reads by how much.
     try await fixture.source.recordClockSync(
         ClockSync(firstPageIndex: 30, phoneMillis: base + 30_000, deviceMillisBeforeSet: base + 30_000 + skew * 1000),
-        deviceID: "pendant-1")
+        deviceID: "limitless-pendant")
     try await fixture.store(0..<30, shift: skew)
     let scanner = try fixture.scanner()
     // Stored up to the cap before the microphone opens; at its end, cut to what was recorded (same start).
@@ -208,7 +208,8 @@ func aDictationIsLeftOutWhereTheSkewedPendantClockPlacesItsSpeechAndShrinksAtIts
     // Set 10 hours before, not read since: up to 3.6 s of drift either way, left out around the dictation too.
     let open = try ScannerFixture()
     try await open.source.recordClockSync(
-        ClockSync(firstPageIndex: 0, phoneMillis: base - 36_000_000, deviceMillisBeforeSet: nil), deviceID: "pendant-1")
+        ClockSync(firstPageIndex: 0, phoneMillis: base - 36_000_000, deviceMillisBeforeSet: nil),
+        deviceID: "limitless-pendant")
     try await open.store(0..<30)
     try await open.library.setQuiet(.dictation, at(10)..<at(14))
     #expect(try await open.scanner().scan().kept(in: at(0)..<at(30)) == [at(0)..<at(6.4), at(17.6)..<at(30)])
@@ -261,16 +262,20 @@ private final class AnsweringServer: URLProtocol {
     for first: UInt64 in stride(from: 0, through: 100, by: 10) {
         try await fixture.source.recordClockSync(
             ClockSync(firstPageIndex: first, phoneMillis: base + Int64(first) * 1000, deviceMillisBeforeSet: nil),
-            deviceID: "pendant-1")
+            deviceID: "limitless-pendant")
     }
     try await fixture.store(0..<5)
     try await fixture.scanner().scan()
     let store = try TimelineStore(
-        file: fixture.directory.appending(path: "timeline.sqlite"), derived: fixture.derived, deviceID: "pendant-1",
+        file: fixture.directory.appending(path: "timeline.sqlite"), derived: fixture.derived,
+        deviceID: "limitless-pendant",
         flushes: false)
-    #expect(try store.clock(deviceID: "pendant-1").count == 11)
+    #expect(try store.clock(deviceID: "limitless-pendant").count == 11)
     // The last sync at or below the first page, those inside, the first past the last.
-    #expect(try store.clock(deviceID: "pendant-1", bounding: 25...45).map(\.sync.firstPageIndex) == [20, 30, 40, 50])
-    #expect(try store.clock(deviceID: "pendant-1", bounding: 30...30).map(\.sync.firstPageIndex) == [30, 40])
-    #expect(try store.clock(deviceID: "pendant-1", bounding: 95...99).map(\.sync.firstPageIndex) == [90, 100])
+    #expect(
+        try store.clock(deviceID: "limitless-pendant", bounding: 25...45).map(\.sync.firstPageIndex) == [
+            20, 30, 40, 50,
+        ])
+    #expect(try store.clock(deviceID: "limitless-pendant", bounding: 30...30).map(\.sync.firstPageIndex) == [30, 40])
+    #expect(try store.clock(deviceID: "limitless-pendant", bounding: 95...99).map(\.sync.firstPageIndex) == [90, 100])
 }

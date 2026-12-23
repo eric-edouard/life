@@ -1,5 +1,7 @@
 // Async setup step actions (web address, sources, backup, AI/voice flows, phone pairing) for the Windows setup page (`setup.js`).
 
+import { createAddressActions } from "./setup-address.js";
+import { CANCELLED } from "./setup-agents.js";
 import {
   aiCommand,
   aiIntegration,
@@ -24,7 +26,7 @@ import {
  * @typedef {{
  *   address?: string | null,
  *   canChange?: boolean,
- *   customPick?: string | boolean | null,
+ *   customPick?: string | null,
  *   name?: string | null,
  *   pendingName?: string | null,
  *   refused?: string | null,
@@ -34,12 +36,13 @@ import {
  * @typedef {{
  *   ai: string | null,
  *   aiInterrupted: string,
- *   app: { started?: boolean } | null,
+ *   app: { backupKeyUnsaved?: boolean, started?: boolean } | null,
  *   backupKey: string | null,
+ *   isKeyReadFailed: boolean,
  *   backupWhy: string,
+ *   checkedBackup: boolean,
  *   busy: { abort: AbortController | null, label: string, since: number } | null,
  *   checkedFolders: boolean,
- *   checkedName: string,
  *   checkingComputer?: boolean,
  *   checkingFolders: boolean,
  *   checkingPair?: boolean,
@@ -53,7 +56,7 @@ import {
  *   email: string,
  *   explicitStep: string,
  *   extraGoogle: string,
- *   flows: Record<string, { at: number, cancellable?: boolean, done: boolean, lines: unknown[], running: boolean, why: string } | undefined>,
+ *   flows: Record<string, { at: number, cancellable?: boolean, cancelled?: boolean, done: boolean, lines: unknown[], running: boolean, why: string } | undefined>,
  *   folder: SetupFolder | null,
  *   folders: SetupFolder[],
  *   hasBackup: boolean,
@@ -62,6 +65,7 @@ import {
  *   loadingCode?: boolean,
  *   lost?: boolean,
  *   name: string,
+ *   keepsAI: boolean,
  *   needsAI: boolean,
  *   openedUrl: string,
  *   origin: string,
@@ -78,7 +82,6 @@ import {
  *   unloading?: boolean,
  *   voiceKeySet: boolean,
  *   web: SetupWeb | null,
- *   webMessage: string,
  *   webName: string,
  *   webState?: string,
  *   youReviewNotice?: string
@@ -92,14 +95,39 @@ import {
  *   go: (by: number) => void,
  *   isFinished: (app: unknown) => boolean,
  *   json: (text: string) => unknown,
+ *   leaveKey: () => void,
  *   readAgents?: (isPoll?: boolean) => Promise<void>,
+ *   readApp: () => Promise<void>,
  *   readState: (quick?: boolean) => Promise<void>
  * }} SetupActionsCtx
  */
 
-/** @param {string} name */
-const isValidWebName = (name) =>
-  /^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$/.test(name) && !name.includes("--");
+/** How long the page waits on a backup being made and on an address: past it he can go on, and try again. */
+const WAIT_LIMIT_MS = 120_000;
+/** How long one read of the unsaved key may take: a hung one must not hold up the next. */
+const KEY_READ_LIMIT_MS = 15_000;
+/** How often the page looks for a cloud folder again by itself. */
+const FOLDERS_AGAIN_MS = 5000;
+
+/** The helper's words for a Google sign-in that failed, in the sentences the Mac shows (`googleSignInWhy`,
+ * `SetupSources.swift`).
+ * @param {string} said */
+export function googleSignInWhy(said) {
+  if (
+    /Your Google Workspace admin blocked Life|admin_policy_enforced|org_internal|not authorized to access Google Workspace/i.test(
+      said
+    )
+  ) {
+    return "Your Google Workspace admin blocked Life. Ask your admin to allow it, or connect a personal Google account.";
+  }
+  if (said.includes("didn't grant everything")) {
+    return "Google needs all the requested permissions. Try again or skip for now.";
+  }
+  if (said.includes("Could not check Google permissions")) {
+    return "Life couldn’t verify Google access. Try again or skip for now.";
+  }
+  return "Sign-in wasn’t finished. If you use Google Workspace, your admin may have blocked Life. Try again or skip for now.";
+}
 
 /** @param {unknown} value
  * @returns {value is SetupFolder[]} */
@@ -117,33 +145,11 @@ export function createSetupActions(rawCtx) {
     go,
     isFinished,
     json,
+    leaveKey,
     readAgents,
+    readApp,
     readState,
   } = ctx;
-
-  async function readWebStatus() {
-    const hadPending =
-      typeof S.web?.pendingName === "string" && S.web.pendingName !== "";
-    S.webState = "checking";
-    const result = await command(["web-address", "status"]);
-    const parsed = result.code === 0 ? json(result.out) : null;
-    S.web =
-      typeof parsed === "object" && parsed !== null
-        ? /** @type {SetupWeb} */ (parsed)
-        : null;
-    S.webState = S.web !== null ? "loaded" : "failed";
-    if (S.web === null) {
-      S.webMessage =
-        "Life couldn’t read the address. Reopen setup to try again.";
-    } else if (
-      (hadPending &&
-        !(typeof S.web.pendingName === "string" && S.web.pendingName !== "")) ||
-      S.webMessage ===
-        "Life couldn’t read the address. Reopen setup to try again."
-    ) {
-      S.webMessage = "";
-    }
-  }
 
   function leaveAddress() {
     if (S.explicitStep === "address" && isFinished(S.app)) {
@@ -153,77 +159,20 @@ export function createSetupActions(rawCtx) {
     }
   }
 
-  /** @param {string} name
-   * @param {{ status?: string, suggestions?: string[] } | null} reply */
-  function applyWebCheckReply(name, reply) {
-    const status = reply?.status ?? "";
-    if (status === "free" && S.webName === name) {
-      S.checkedName = name;
-    }
-    const suggestions = reply?.suggestions?.join(", ") ?? "";
-    S.webMessage =
-      S.checkedName !== ""
-        ? "Available. Confirm to use this name."
-        : `Name unavailable (${status}). ${suggestions}`;
-  }
+  let backupWait = new AbortController();
+  let isReadingFolders = false;
+  let foldersReadAt = 0;
 
-  /** @param {{ done?: string | boolean, error?: string, refused?: string, waiting?: string | boolean } | null} reply */
-  function applyWebMutationReply(reply) {
-    if (Boolean(reply?.done) || Boolean(reply?.waiting)) {
-      S.webMessage = "";
-      if (stepNow() === "address") {
-        leaveAddress();
-      }
-      return;
-    }
-    const message = [reply?.refused, reply?.error].find(
-      (value) => typeof value === "string" && value !== ""
-    );
-    S.webMessage =
-      message ?? "Life couldn’t confirm this name. Try again later.";
-  }
-
-  /** @param {string} action */
-  async function webAction(action) {
-    const name = S.webName;
-    const random = action === "random";
-    if (!random && !isValidWebName(name)) {
-      S.webMessage =
-        "Use 3 to 30 lowercase letters or digits, with single hyphens between them.";
-      return;
-    }
-    if (action === "use" && S.checkedName !== name) {
-      return;
-    }
-    const hasAddress = (S.web?.address ?? "") !== "";
-    if (action === "save" && hasAddress) {
-      return;
-    }
-    const checking = action === "check";
-    const op = checking ? "check" : hasAddress ? "change" : "pick";
-    const result = await command([
-      "web-address",
-      op,
-      ...(random ? [] : [name]),
-    ]);
-    const lastLine = result.out.trim().split("\n").at(-1) ?? "";
-    const parsed = json(lastLine);
-    const reply =
-      typeof parsed === "object" && parsed !== null
-        ? /** @type {{ done?: string | boolean, error?: string, refused?: string, status?: string, suggestions?: string[], waiting?: string | boolean }} */ (
-            parsed
-          )
-        : null;
-    S.checkedName = "";
-    if (checking && (reply?.status ?? "") !== "") {
-      applyWebCheckReply(name, reply);
-      return;
-    }
-    if (!checking) {
-      await readWebStatus();
-    }
-    applyWebMutationReply(reply);
-  }
+  const { answerAddress, enterAddress, readWebStatus, typeWebName, webTap } =
+    createAddressActions({
+      command,
+      draw,
+      json,
+      leave: leaveAddress,
+      S: /** @type {Parameters<typeof createAddressActions>[0]["S"]} */ (
+        /** @type {unknown} */ (S)
+      ),
+    });
 
   /** One setting changed through the helper's gate, which keeps its defaults; what it said when it refused is kept for the step that asked.
    * @param {string} key
@@ -263,9 +212,8 @@ export function createSetupActions(rawCtx) {
     for (const x of on) {
       if (x.id === "google") {
         const email = S.email.trim();
-        if (email === "") {
-          S.rowWhy.google =
-            "Life needs your email address to sign in to Google.";
+        if (!email.includes("@")) {
+          S.rowWhy.google = "Enter your Google email address to sign in.";
           continue;
         }
         S.rowWhy.google = undefined;
@@ -276,18 +224,11 @@ export function createSetupActions(rawCtx) {
           undefined,
           signal
         );
-        if (signal?.reason === "left") {
-          return;
-        }
         if (signal?.aborted === true) {
           continue;
         }
         if (signedIn.code !== 0) {
-          const err = signedIn.error ?? "";
-          S.rowWhy.google =
-            err !== ""
-              ? err
-              : "Google sign-in didn’t finish. You can try again later.";
+          S.rowWhy.google = googleSignInWhy(signedIn.error ?? "");
           continue;
         }
         S.picked.google = false;
@@ -336,8 +277,7 @@ export function createSetupActions(rawCtx) {
       return;
     }
     if (signedIn.code !== 0) {
-      const err = signedIn.error ?? "";
-      S.rowWhy.google = err !== "" ? err : "Google sign-in didn't finish.";
+      S.rowWhy.google = googleSignInWhy(signedIn.error ?? "");
       draw();
       return;
     }
@@ -346,6 +286,20 @@ export function createSetupActions(rawCtx) {
     void readState()
       .then(draw)
       .catch(() => undefined);
+  }
+
+  /** Unticks a source he turned on that never finished, so a permission he skipped or an empty app never holds the step.
+   * @param {string} id */
+  async function disableSource(id) {
+    const name = id.slice("source:".length);
+    const kept = (S.settings.sources ?? []).filter((x) => x !== name);
+    if (!(await writeSetting("sources", kept))) {
+      // Said on its own row.
+      S.saveWhy = "";
+      S.rowWhy[id] = "Life couldn’t save that choice.";
+      return;
+    }
+    await readState();
   }
 
   /** "How far back" answered: the day he picked goes into the settings, which the night reads from there on. */
@@ -364,15 +318,25 @@ export function createSetupActions(rawCtx) {
     go(1);
   }
 
-  /** Where a cloud copy could go (`backup folders`). He picks one: none is picked for him. */
-  async function readFolders() {
-    if (S.checkingFolders) {
+  /** Where a cloud copy could go (`backup folders`). He picks one: none is picked for him.
+   * @param {boolean} [isQuiet] looked for again by itself: the page keeps what it says until a folder shows. */
+  async function readFolders(isQuiet = false) {
+    if (isQuiet && pageNow() - foldersReadAt < FOLDERS_AGAIN_MS) {
       return;
     }
-    S.checkingFolders = true;
-    S.backupWhy = "";
-    draw();
+    if (!isQuiet) {
+      S.checkingFolders = true;
+      S.backupWhy = "";
+      draw();
+    }
+    // One at a time: his ask while the page looks by itself is answered by that look.
+    if (isReadingFolders) {
+      return;
+    }
+    isReadingFolders = true;
     const out = await command(["backup", "folders"]);
+    isReadingFolders = false;
+    foldersReadAt = pageNow();
     S.checkingFolders = false;
     S.checkedFolders = true;
     if (out.code === 0) {
@@ -397,24 +361,90 @@ export function createSetupActions(rawCtx) {
       parsed !== null &&
       "ready" in parsed &&
       parsed.ready === true;
+    S.checkedBackup = parsed !== null;
   }
 
-  /** "Back up here": the helper mints the key and prints it once; that key is the page's whole body until he saved it. */
+  /** The key he hasn't said he saved (`/app` says there is one): fetched again after a reload or a restart, or when a
+   * backup he stopped waiting for lands. One that can't be read is asked for again at every poll, also behind the closing
+   * screen once he left it for later. */
+  async function readUnsavedKey() {
+    const isWanted = () => S.done === true || stepNow() === "backup";
+    if (
+      S.app?.backupKeyUnsaved !== true ||
+      S.backupKey !== null ||
+      !isWanted()
+    ) {
+      return;
+    }
+    const out = await command(
+      ["backup", "unsaved-key"],
+      undefined,
+      undefined,
+      AbortSignal.timeout(KEY_READ_LIMIT_MS)
+    );
+    const key = out.code === 0 ? out.out.trim() : "";
+    S.isKeyReadFailed = key === "";
+    if (key !== "" && isWanted()) {
+      S.saveWhy = "";
+      S.backupKey = key;
+    }
+  }
+
+  /** "I saved it": Life never shows the key again. The key stays on the page until that is written. */
+  async function savedKey() {
+    const saved = await command(
+      ["backup", "key-saved"],
+      undefined,
+      undefined,
+      AbortSignal.timeout(WAIT_LIMIT_MS)
+    );
+    if (saved.code !== 0) {
+      S.saveWhy = "Life couldn't save that. Try again.";
+      return;
+    }
+    S.saveWhy = "";
+    if (S.app !== null) {
+      S.app.backupKeyUnsaved = false;
+    }
+    S.backupKey = null;
+    leaveKey();
+  }
+
+  /** "Stop waiting", while a copy is being made: it goes on without the page. */
+  const stopBackup = () => backupWait.abort();
+
+  /** "Back up here": the helper mints the key; that key is the page's whole body until he saved it. */
   async function startBackup() {
     if (S.folder === null) {
       return;
     }
-    const made = await command(["backup", "start", S.folder.path]);
-    if (made.code !== 0) {
-      const err = made.error ?? "";
-      S.saveWhy = err !== "" ? err : "Life couldn't make its copy there.";
-      draw();
-      return;
+    backupWait = new AbortController();
+    const limit = AbortSignal.any([
+      backupWait.signal,
+      AbortSignal.timeout(WAIT_LIMIT_MS),
+    ]);
+    const made = await command(
+      ["backup", "start", S.folder.path],
+      undefined,
+      undefined,
+      limit
+    );
+    if (made.code === 0) {
+      S.saveWhy = "";
+      S.backupKey = made.out.trim();
+    } else {
+      S.saveWhy = limit.aborted
+        ? "Stopped waiting. Backup setup continues in the background, and Life will show your recovery key if it finishes."
+        : "Life couldn’t make a backup here. Check folder access or choose another drive.";
+      // It may have been made all the same (an answer lost on the way): then its key shows, not a failure.
+      await readApp();
+      await readUnsavedKey();
     }
-    S.saveWhy = "";
-    S.backupKey = made.out.trim();
-    await readBackupCheck();
     draw();
+    // Never waited on: it opens the copy itself, which a slow drive can hold for long.
+    void readBackupCheck()
+      .then(draw)
+      .catch(() => undefined);
   }
 
   /** Opens `page` in his browser: a flow's sign-in or payment, where his passwords and 1Password are.
@@ -462,6 +492,40 @@ export function createSetupActions(rawCtx) {
     return false;
   }
 
+  /** Makes the AI he picked Life's own: `init` on a new install, else `ai`. Returns why it couldn't, or nothing.
+   * @returns {Promise<string>} */
+  async function saveAiPick() {
+    const readArgs = () =>
+      /** @type {string[] | null} */ (/** @type {unknown} */ (aiCommand()));
+    let args = readArgs();
+    if (args === null) {
+      return "Life couldn’t read your setup choices. Choose a provider again.";
+    }
+    let begun = await command(args);
+    if (begun.code !== 0 && args[0] === "init") {
+      // A page reloaded during `init` asks for it twice: once the first one set Life up, the pick is all that is left.
+      await readState();
+      const now = readArgs();
+      if (now !== null && now[0] === "ai") {
+        args = now;
+        begun = await command(args);
+      }
+    }
+    if (begun.code !== 0) {
+      return args[0] === "init"
+        ? "Life couldn’t set up its local folder. Check that you have space and permission to save files."
+        : "Life couldn’t save your provider choice.";
+    }
+    S.needsAI = false;
+    if (args[0] === "init") {
+      sessionStorage.removeItem("keepsAwake");
+      S.confirmedDraft = null;
+      S.youReviewNotice = "";
+    }
+    await readState();
+    return "";
+  }
+
   /** Runs a flow from its current line: each line once, in order, and a failed line stops it until its fix runs it again.
    * @param {string} id */
   async function runFlow(id) {
@@ -474,30 +538,7 @@ export function createSetupActions(rawCtx) {
       S.aiInterrupted = "";
     }
     const ok = await runFlowSteps(flow, {
-      before:
-        id === "ai" && S.needsAI
-          ? async () => {
-              const args = /** @type {string[] | null} */ (
-                /** @type {unknown} */ (aiCommand())
-              );
-              const begun =
-                args !== null
-                  ? await command(args)
-                  : { code: -1, error: "", out: "" };
-              if (begun.code !== 0) {
-                const err = begun.error ?? "";
-                return err !== "" ? err : "Life couldn't start on this PC.";
-              }
-              S.needsAI = false;
-              if (args?.[0] === "init") {
-                sessionStorage.removeItem("keepsAwake");
-                S.confirmedDraft = null;
-                S.youReviewNotice = "";
-              }
-              await readState();
-              return "";
-            }
-          : undefined,
+      before: id === "ai" && S.needsAI && !S.keepsAI ? saveAiPick : undefined,
       draw,
       onStartLine: () => {
         S.openedUrl = "";
@@ -525,15 +566,14 @@ export function createSetupActions(rawCtx) {
     if (choice === "claude") {
       return createClaudeLines({ command, draw });
     }
-    const lines = [];
-    if (choice === "openrouter") {
+    const lines = choice === "both" ? createClaudeLines({ command, draw }) : [];
+    if (choice === "openrouter" || choice === "both") {
       const authLine = {
         /** @type {AbortController | undefined} */
         controller: undefined,
         fix: "Try again",
         run: async () => {
           const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort("timeout"), 180_000);
           authLine.controller = controller;
           draw();
           try {
@@ -546,10 +586,7 @@ export function createSetupActions(rawCtx) {
             if (controller.signal.aborted) {
               return {
                 ok: false,
-                why:
-                  controller.signal.reason === "timeout"
-                    ? "OpenRouter took too long. Try again or choose another account above."
-                    : "Cancelled. Try again or choose another account above.",
+                why: CANCELLED,
               };
             }
             return out.code === 0
@@ -562,7 +599,6 @@ export function createSetupActions(rawCtx) {
                       : authLine.why,
                 };
           } finally {
-            clearTimeout(timer);
             if (authLine.controller === controller) {
               authLine.controller = undefined;
             }
@@ -581,13 +617,23 @@ export function createSetupActions(rawCtx) {
           creditsLine.controller = controller;
           openPage(OPENROUTER_CREDITS);
           try {
-            const ok = await waitFor(
-              () => Boolean(creditsDone()),
-              600,
-              controller.signal
-            );
+            // Until OpenRouter is Life's AI, `/integrations` says nothing of its credits.
+            const ok = S.keepsAI
+              ? (
+                  await command(
+                    ["sign-in", "openrouter", "credits"],
+                    undefined,
+                    undefined,
+                    controller.signal
+                  )
+                ).code === 0
+              : await waitFor(
+                  () => Boolean(creditsDone()),
+                  600,
+                  controller.signal
+                );
             if (controller.signal.aborted) {
-              return { ok: false, why: "Cancelled." };
+              return { ok: false, why: CANCELLED };
             }
             return ok;
           } finally {
@@ -604,6 +650,7 @@ export function createSetupActions(rawCtx) {
         /** @type {AbortController | undefined} */
         controller: undefined,
         fix: "Try again",
+        needsSavedAI: true,
         run: async () => {
           const controller = new AbortController();
           firstWordLine.controller = controller;
@@ -614,13 +661,14 @@ export function createSetupActions(rawCtx) {
                 const aiInt = /** @type {{ state?: string } | undefined} */ (
                   /** @type {unknown} */ (aiIntegration())
                 );
-                return aiInt?.state === "working";
+                // Only OpenRouter has credits: never the word of the AI before it.
+                return aiInt?.state === "working" && Boolean(creditsDone());
               },
               120,
               controller.signal
             );
             if (controller.signal.aborted) {
-              return { ok: false, why: "Cancelled." };
+              return { ok: false, why: CANCELLED };
             }
             return ok;
           } finally {
@@ -634,6 +682,36 @@ export function createSetupActions(rawCtx) {
         why: "DeepSeek didn't answer yet.",
       };
       lines.push(authLine, creditsLine, firstWordLine);
+    }
+    return lines;
+  }
+
+  /** `lines` with the pick saved at the end of the last one that works without it: its sign-in, or OpenRouter's credits.
+   * @param {{ needsSavedAI?: boolean, run: () => Promise<unknown> }[]} lines */
+  function savingAfterSignIn(lines) {
+    const last = lines.filter((line) => line.needsSavedAI !== true).at(-1);
+    if (last !== undefined) {
+      const { run } = last;
+      last.run = async () => {
+        const outcome = await run();
+        const isOk =
+          typeof outcome === "object" && outcome !== null && "ok" in outcome
+            ? outcome.ok === true
+            : Boolean(outcome);
+        const flow = S.flows.ai;
+        if (!isOk || !S.needsAI || flow === undefined) {
+          return outcome;
+        }
+        if (flow.cancelled === true) {
+          return { ok: false, why: CANCELLED };
+        }
+        // He is signed in: from here there is nothing left to cancel.
+        flow.cancellable = false;
+        draw();
+        const why = await saveAiPick();
+        flow.cancellable = true;
+        return why === "" ? { ok: true } : { ok: false, why };
+      };
     }
     return lines;
   }
@@ -656,11 +734,20 @@ export function createSetupActions(rawCtx) {
     S.popupBlocked = false;
     S.ai = choice;
     S.needsAI = true;
+    const memoryAi = /** @type {{ state?: string } | undefined} */ (
+      /** @type {unknown} */ (aiIntegration())
+    );
+    // One that waits on him was never signed in: nothing to keep.
+    S.keepsAI =
+      S.app?.started === true &&
+      !["off", "waiting_on_user"].includes(memoryAi?.state ?? "") &&
+      S.settings.engine !== (choice === "both" ? "openrouter" : choice);
     S.flows.ai = {
       at: 0,
-      cancellable: choice === "codex" || choice === "openrouter",
+      cancellable: true,
+      cancelled: false,
       done: false,
-      lines: aiLines(choice),
+      lines: S.keepsAI ? savingAfterSignIn(aiLines(choice)) : aiLines(choice),
       running: false,
       why: "",
     };
@@ -929,8 +1016,7 @@ export function createSetupActions(rawCtx) {
     S.loadingCode = false;
     const link = out.out.trim();
     if (out.code !== 0 || link === "") {
-      const err = out.error ?? "";
-      S.saveWhy = err !== "" ? err : "Life couldn't make a code.";
+      S.saveWhy = "Could not create a pairing code.";
       draw();
       return;
     }
@@ -984,29 +1070,35 @@ export function createSetupActions(rawCtx) {
   }
 
   return {
+    answerAddress,
     cancelAiConfirm,
     changeAiAccount,
     checkPhone,
     confirmAi,
     connectAll,
     connectAnotherGoogle,
+    disableSource,
+    enterAddress,
     hideCode,
-    leaveAddress,
     maybeAutoShowCode,
     pickAi,
     readBackupCheck,
     readFolders,
     readFrom,
+    readUnsavedKey,
     readVoiceKey,
     readWebStatus,
     retryComputer,
     runFlow,
+    savedKey,
     saveOrigin,
     showCode,
     showQr,
     startBackup,
     startVoiceFlow,
-    webAction,
+    stopBackup,
+    typeWebName,
+    webTap,
     writeSetting,
   };
 }

@@ -1,0 +1,157 @@
+import AppKit
+import LifeAppCore
+import LifeAppWire
+import MacRecovery
+import Testing
+@testable import LifeApp
+
+/// Who opened Life and who ends it, on made-up Apple events: nothing here launches or quits an app.
+@MainActor
+@Suite("Launch and quit", .serialized)
+internal struct LaunchAndQuitTests {
+    private func event(_ id: AEEventID, prop: OSType? = nil, sender: pid_t? = nil) -> NSAppleEventDescriptor {
+        let event = NSAppleEventDescriptor(
+            eventClass: kCoreEventClass, eventID: id, targetDescriptor: nil,
+            returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+        if let prop { event.setParam(NSAppleEventDescriptor(enumCode: prop), forKeyword: keyAEPropData) }
+        if let sender { event.setAttribute(NSAppleEventDescriptor(int32: sender), forKeyword: keySenderPIDAttr) }
+        return event
+    }
+
+    private func origin(_ event: NSAppleEventDescriptor?, _ arguments: [String] = [], updated: Date? = nil)
+        -> LaunchOrigin
+    {
+        LaunchOrigin.of(event, arguments: ["Life"] + arguments, updated: updated)
+    }
+
+    @Test("launch-person: Finder, the Dock, Spotlight, Quit & Reopen and a move he agreed to open the window")
+    internal func aPersonOpensTheWindow() {
+        #expect(origin(event(kAEOpenApplication)) == .person)
+        #expect(origin(event(kAEOpenApplication), [MoveToApplications.relaunched]) == .person)
+        // An update that never came back does not swallow his own launch an hour later.
+        #expect(origin(event(kAEOpenApplication), updated: Date(timeIntervalSinceNow: -3_600)) == .person)
+    }
+
+    @Test("launch-machine: login, a release swapped in, a recovery and an update never open a window")
+    internal func aMachineOpensNothing() {
+        #expect(origin(event(kAEOpenApplication, prop: keyAELaunchedAsLogInItem)) == .machine)
+        #expect(origin(event(kAEOpenApplication), [LaunchArgument.byMachine]) == .machine)
+        #expect(origin(event(kAEOpenApplication), updated: Date(timeIntervalSinceNow: -20)) == .machine)
+    }
+
+    @Test("launch-link: a setup link opens its own page, not the map")
+    internal func aLinkOpensItsPage() {
+        #expect(origin(nil) == .link)
+        #expect(origin(event(kAEOpenDocuments)) == .link)
+    }
+
+    @Test("launch-update-mark: an update's mark is read once")
+    internal func theMarkIsReadOnce() throws {
+        let suite = "test.launch.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        #expect(LaunchOrigin.takeUpdate(in: defaults) == nil)
+        LaunchOrigin.markUpdate(in: defaults)
+        #expect(LaunchOrigin.takeUpdate(in: defaults) != nil)
+        #expect(LaunchOrigin.takeUpdate(in: defaults) == nil)
+        LaunchOrigin.markUpdate(in: defaults)
+        LaunchOrigin.forgetUpdate(in: defaults)
+        #expect(LaunchOrigin.takeUpdate(in: defaults) == nil)
+    }
+
+    @Test("setup-unfinished: never started or its last page never reached; a phone left for later is not unfinished")
+    internal func setupIsUnfinishedUntilItsEnd() throws {
+        let suite = "test.needs-setup.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let unpaired = try RenderedSetupHarness.makeInfo(started: true, paired: false)
+        #expect(Setup.needsSetup(try RenderedSetupHarness.makeInfo(started: false, paired: false), in: defaults))
+        #expect(Setup.needsSetup(unpaired, in: defaults))
+        // Set up before the map existed: paired says it.
+        #expect(!Setup.needsSetup(try RenderedSetupHarness.makeInfo(started: true, paired: true), in: defaults))
+
+        let supervisor = RenderedSetupHarness.makeSupervisor(info: unpaired, integrations: [])
+        let setup = Setup(
+            supervisor: supervisor, step: .pair,
+            host: RenderedSetupHarness.makeHost(defaults: defaults) { _, _ in (0, "{}", "") })
+        var ends: [Setup.ClosingState?] = []
+        setup.onEnd = { ends.append($0) }
+        setup.pairLater()
+        #expect(ends == [.pairLater])
+        #expect(!Setup.needsSetup(unpaired, in: defaults))
+        // Its place is kept: pairing goes on from there.
+        #expect(defaults.string(forKey: Setup.keptStep) == "pair")
+    }
+
+    // MARK: - Quitting
+
+    @MainActor private final class Record {
+        var steps: [String] = []
+        lazy var quitting = Quitting(
+            stop: { self.steps.append("stop") }, lift: { self.steps.append("lift") },
+            terminate: { self.steps.append("terminate") })
+    }
+
+    private let dock = "com.apple.dock"
+
+    @Test("quit-owner: his quit stops Life, lifts Never sleep, then ends, once")
+    internal func hisQuitLiftsNeverSleep() async {
+        let record = Record()
+        record.quitting.quit()
+        record.quitting.quit()
+        await FakeOverview.eventually("it ends") { record.steps.last == "terminate" }
+        #expect(record.steps == ["stop", "lift", "terminate"])
+        // The quit it asked for itself goes through.
+        #expect(record.quitting.reply(to: nil) == .terminateNow)
+        #expect(record.steps.count == 3)
+    }
+
+    @Test("quit-dock: the Dock's Quit is his too")
+    internal func theDockIsHis() async {
+        let record = Record()
+        let dock = dock
+        #expect(
+            record.quitting.reply(to: event(kAEQuitApplication, sender: 7), senderOf: { _ in dock }) == .terminateCancel
+        )
+        await FakeOverview.eventually("it ends") { record.steps == ["stop", "lift", "terminate"] }
+    }
+
+    @Test("quit-machine: a script, an update, a logout, a restart or a move ends Life at once and keeps Never sleep")
+    internal func othersKeepNeverSleep() async throws {
+        let record = Record()
+        // `osascript` and Sparkle's installer send a quit from a process that is not the Dock.
+        for sender in [nil, "org.sparkle-project.Sparkle.Autoupdate", "com.apple.loginwindow"] {
+            #expect(
+                record.quitting.reply(to: event(kAEQuitApplication, sender: 7), senderOf: { _ in sender })
+                    == .terminateNow)
+        }
+        // Life ending itself (a move to Applications) has no event.
+        #expect(record.quitting.reply(to: nil) == .terminateNow)
+        #expect(record.quitting.reply(to: event(kAEQuitApplication)) == .terminateNow)
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(record.steps.isEmpty)
+    }
+
+    @Test("quit-stuck: a helper that never answers does not keep Life open")
+    internal func aStuckLiftStillEnds() async {
+        var ended = 0
+        let quitting = Quitting(
+            stop: {
+                // nothing runs
+            },
+            lift: { try? await Task.sleep(for: .seconds(60)) }, terminate: { ended += 1 }, limit: .milliseconds(20))
+        quitting.quit()
+        await FakeOverview.eventually("it ends") { ended == 1 }
+        try? await Task.sleep(for: .milliseconds(30))
+        #expect(ended == 1)
+    }
+
+    @Test("quit-question: Return closes the window, and only Quit Life quits")
+    internal func theQuestionClosesByDefault() {
+        #expect(Quitting.choice(.alertFirstButtonReturn) == .close)
+        #expect(Quitting.choice(.alertSecondButtonReturn) == .quit)
+        #expect(Quitting.choice(.alertThirdButtonReturn) == .cancel)
+        #expect(Quitting.choice(.cancel) == .cancel)
+        #expect(Quitting.choice(.stop) == .cancel)
+    }
+}

@@ -6,11 +6,6 @@ import SwiftUI
 // Appearance's Text and spacing, Profile's editors and Agents' list before them; Devices and pairing's paired apps and
 // Agents' repos after. Their words are Gemini's (owner, 9 Dec 2026); a section's own words stay Life's.
 
-/// The parts of section `id` drawn before (`isBefore`) or after its settings.
-
-/// A section's Mac steps, each with its status as Life reads it: done calm, waiting subtle, needed or broken in `flag`
-/// with "On your Mac", which opens it there.
-
 /// A part's heading and its rows, or its empty line.
 struct Part<Content: View>: View {
     let title: String
@@ -30,11 +25,3 @@ struct Part<Content: View>: View {
         }
     }
 }
-
-/// His paired apps, each revoked after "Are you sure?".
-
-/// The repos his agents may post to, read-only: changed in his Mac's terminal.
-
-/// His registered agents, each opening its page; read when the page opens.
-
-/// Profile's editors, each pushing its page, from his directory as `read_settings` gives it.

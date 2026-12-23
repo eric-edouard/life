@@ -1,13 +1,15 @@
 import { lstat, rename } from "node:fs/promises";
-import { dirname } from "node:path";
+import { dirname, win32 } from "node:path";
 
 import { WINDOWS } from "../../../core/platform";
 import { exec } from "../../../core/proc";
+import {
+  WINDOWS_POWERSHELL,
+  WINDOWS_SYSTEM,
+  withWindowsModules,
+} from "../../../core/windows-powershell";
 
 const WINDOWS_VERIFY_TIMEOUT_MS = 45_000;
-const WINDOWS_DRIVE_ROOT_RE = /^[A-Za-z]:\\/u;
-const TRAILING_BACKSLASH_RE = /\\+$/u;
-const DEFAULT_WINDOWS_ROOT = "C:\\Windows";
 
 type SignatureExec = (
   cmd: string[],
@@ -19,53 +21,29 @@ type SignatureExec = (
   timedOut?: boolean;
 }>;
 
-const windowsSystemRootOf = (
-  env: Record<string, string | undefined>
-): string => {
-  const raw = (
-    env.SystemRoot ??
-    env.SYSTEMROOT ??
-    env.windir ??
-    env.WINDIR ??
-    ""
-  ).replace(TRAILING_BACKSLASH_RE, "");
-  return WINDOWS_DRIVE_ROOT_RE.test(raw) ? raw : DEFAULT_WINDOWS_ROOT;
-};
-
-const windowsPowerShellPathOf = (
-  env: Record<string, string | undefined>
-): string =>
-  `${windowsSystemRootOf(env)}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`;
-
 const runWindowsCheck = async (
   script: string,
   stagedPath: string,
-  env: Record<string, string | undefined>,
   runExec: SignatureExec
 ): ReturnType<SignatureExec> => {
-  const sysRoot = windowsSystemRootOf(env);
-  const psPath = windowsPowerShellPathOf(env);
+  const sysRoot = win32.dirname(WINDOWS_SYSTEM);
   return await runExec(
     [
-      psPath,
+      WINDOWS_POWERSHELL,
       "-NoLogo",
       "-NoProfile",
       "-NonInteractive",
       "-ExecutionPolicy",
       "Bypass",
       "-EncodedCommand",
-      Buffer.from(script, "utf16le").toString("base64"),
+      Buffer.from(withWindowsModules(script), "utf16le").toString("base64"),
     ],
     {
       env: Object.fromEntries([
         ["LIFE_VERIFY_PATH", stagedPath],
-        ["PATH", `${sysRoot}\\System32`],
+        ["PATH", WINDOWS_SYSTEM],
         ["SYSTEMROOT", sysRoot],
         ["WINDIR", sysRoot],
-        [
-          "PSModulePath",
-          `${sysRoot}\\System32\\WindowsPowerShell\\v1.0\\Modules`,
-        ],
       ]),
       timeout: WINDOWS_VERIFY_TIMEOUT_MS,
     }
@@ -102,7 +80,6 @@ const requirePrivateStage = async (...paths: string[]): Promise<void> => {
     paths
       .map((path) => Buffer.from(path, "utf16le").toString("base64"))
       .join(","),
-    Bun.env,
     exec
   );
   if (

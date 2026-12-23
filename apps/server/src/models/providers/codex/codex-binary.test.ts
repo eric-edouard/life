@@ -16,6 +16,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { isMac } from "../../../core/platform";
+import {
+  WINDOWS_POWERSHELL,
+  WINDOWS_SYSTEM,
+} from "../../../core/windows-powershell";
 import type {
   CodexBinaryOps,
   CodexRejectionCode,
@@ -621,47 +625,36 @@ describe("codex-binary rejects untrusted PATH executables", (): void => {
   });
 });
 
-const winPsExpected = (root: string): [string, string] => [
-  [root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"].join("\\"),
-  [root, "System32"].join("\\"),
-];
-
 describe("codex-binary Windows Authenticode verifier path", (): void => {
-  it("resolves Windows Authenticode verifier from SystemRoot and ignores attacker PATH", async (): Promise<void> => {
+  it("runs Windows' own PowerShell, whatever the environment says", async (): Promise<void> => {
     const seen: [string | undefined, string | undefined][] = [];
-    const okRes: { code: number; stderr: string; stdout: string } = {
-      code: 0,
-      stderr: "",
-      stdout: "verified\r\n",
-    };
-    const runExec = (
-      cmd: string[],
-      opts?: { env?: Record<string, string> }
-    ): Promise<{ code: number; stderr: string; stdout: string }> => {
-      seen.push([cmd[0], opts?.env?.PATH]);
-      return Promise.resolve(okRes);
-    };
-    const [customRoot, fallbackRoot] = await Promise.all([
-      verifyOsPublisherSignature("C:\\staged\\codex.exe", "win32", {
-        env: envOf([
-          ["PATH", "C:\\Attacker\\bin;C:\\Temp"],
-          ["SystemRoot", "D:\\Windows\\"],
-        ]),
-        runExec,
-      }),
-      verifyOsPublisherSignature("C:\\staged\\codex.exe", "win32", {
-        env: envOf([
-          ["PATH", "C:\\Evil\\powershell"],
-          ["SystemRoot", "relative\\bad"],
-        ]),
-        runExec,
-      }),
-    ]);
-    expect([customRoot.ok, fallbackRoot.ok]).toStrictEqual([true, true]);
-    expect(seen).toStrictEqual([
-      winPsExpected("D:\\Windows"),
-      winPsExpected("C:\\Windows"),
-    ]);
+    const before = process.env.SystemRoot;
+    process.env.SystemRoot = "D:\\Elsewhere";
+    try {
+      const result = await verifyOsPublisherSignature(
+        "C:\\staged\\codex.exe",
+        "win32",
+        {
+          runExec: (cmd, opts) => {
+            seen.push([cmd[0], opts?.env?.PATH]);
+            return Promise.resolve({
+              code: 0,
+              stderr: "",
+              stdout: "verified\r\n",
+            });
+          },
+        }
+      );
+      expect(result.ok).toBe(true);
+    } finally {
+      if (before === undefined) {
+        delete process.env.SystemRoot;
+      } else {
+        process.env.SystemRoot = before;
+      }
+    }
+    expect(seen).toStrictEqual([[WINDOWS_POWERSHELL, WINDOWS_SYSTEM]]);
+    expect(WINDOWS_SYSTEM.toLowerCase()).toBe("c:\\windows\\system32");
   });
 });
 

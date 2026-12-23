@@ -3,7 +3,7 @@ import LifeWire
 
 /// His computer's screen and his hands on it, over the Mac link alone (`GET /computer-screen`,
 /// `POST /computer-screen/input`, `computer-screen-routes.ts`): the frames `life-screen` writes (`ScreenFrame`,
-/// apps/mac) and the batches the server takes in order (`ScreenBatch`).
+/// apps/mac; `rules.rs`, apps/windows-screen) and the batches the server takes in order (`ScreenBatch`).
 public enum ComputerScreen {
     public struct Display: Decodable, Equatable, Sendable, Identifiable {
         public let id: UInt32
@@ -17,6 +17,9 @@ public enum ComputerScreen {
         public let width: Int
         public let height: Int
         public let canControl: Bool
+        /// `windows`, whose keys have other names; a Mac says nothing.
+        public let system: String?
+        public var isWindows: Bool { system == "windows" }
     }
 
     /// One HEVC picture, whole or a change from the last, as `AVSampleBufferDisplayLayer` takes it.
@@ -39,6 +42,8 @@ public enum ComputerScreen {
         /// The parameter sets every picture after it needs.
         case format([Data])
         case picture(Picture)
+        /// Whether Windows keeps his hands from what is in front: an app or prompt run as administrator.
+        case outOfReach(Bool)
         case ended(Ending)
     }
 
@@ -90,6 +95,7 @@ public enum ComputerScreen {
 
         private struct Format: Decodable { let sets: [Data] }
         private struct Ended: Decodable { let why: String }
+        private struct Reach: Decodable { let isOutOfReach: Bool }
 
         /// A kind of a later Life is skipped.
         private static func heard(_ kind: UInt8?, _ content: Data) throws -> Heard? {
@@ -102,6 +108,7 @@ public enum ComputerScreen {
                 return .picture(
                     Picture(seq: number(content), isKey: kind == 3, data: Data(content.dropFirst(4))))
             case 5: return .ended(Ending(rawValue: try json.decode(Ended.self, from: content).why) ?? .failed)
+            case 6: return .outOfReach(try json.decode(Reach.self, from: content).isOutOfReach)
             default: return nil
             }
         }

@@ -62,8 +62,8 @@ export interface Turn {
   ref: string;
   seen: string;
   text: string;
-  /** Matched on-device wake detector interval on this turn's job, when present. */
-  wake?: { end: string; start: string } | null;
+  /** Matched on-device wake detector interval on this turn's job, when present; `closedAt`, where his request ended for good. */
+  wake?: { closedAt?: string; end: string; start: string } | null;
   who: "me" | "unknown" | "other";
 }
 
@@ -112,8 +112,24 @@ const isOthersWake = (t: Turn, next: Turn | undefined): boolean =>
       LEADING_NAME.test(next.text)));
 
 /**
+ * Whether a request of his closed after `from` started and before `t` did: `t` is no more of it, whoever speaks. A turn
+ * that runs on past the end counts whole: nothing says which of its words came before.
+ */
+const isPastClose = (
+  turns: readonly Turn[],
+  from: Turn | undefined,
+  t: Turn | undefined
+): boolean =>
+  from !== undefined &&
+  t !== undefined &&
+  turns.some(({ wake }) => {
+    const closedAt = Date.parse(wake?.closedAt ?? "");
+    return Date.parse(from.at) <= closedAt && closedAt < Date.parse(t.at);
+  });
+
+/**
  * The span of an ask opened at turn `i`: his and unattributed turns after it, until one that `isCut`, another speaker's
- * wake or a pause over `ASK_JOIN_GAP_MS`. Someone else's turn in between is left out and ends nothing (`interjected`
+ * wake, one past where his request closed (`isPastClose`) or a pause over `ASK_JOIN_GAP_MS`. Someone else's turn in between is left out and ends nothing (`interjected`
  * once one came before a turn it took), but it freezes the pause's measure on his last turn before it (`anchor`): his
  * words after it join only within `ASK_JOIN_GAP_MS` of that turn, so a back-and-forth never keeps his ask open.
  * A continuation passes the `anchor` its ask already froze.
@@ -139,6 +155,7 @@ const spanFrom = (
       !n ||
       !last ||
       Date.parse(n.at) - Date.parse(last.end) > ASK_JOIN_GAP_MS ||
+      isPastClose(turns, first, n) ||
       isOthersWake(n, turns[k + 1])
     ) {
       break;
@@ -247,7 +264,13 @@ const continuationStart = (
   let rootWakeStart: string | undefined;
   for (let i = firstAtFrom - 1; i >= 0; i -= 1) {
     const prev = turns[i];
-    if (!prev || !next || !from || isOthersWake(prev, turns[i + 1])) {
+    if (
+      !prev ||
+      !next ||
+      !from ||
+      isPastClose(turns, prev, from) ||
+      isOthersWake(prev, turns[i + 1])
+    ) {
       if (covered) break;
       return undefined;
     }
@@ -313,6 +336,7 @@ const continuationStart = (
       !t ||
       !measured ||
       Date.parse(t.at) - Date.parse(measured.end) > ASK_JOIN_GAP_MS ||
+      isPastClose(turns, turns[latest], t) ||
       isOthersWake(t, turns[j + 1])
     )
       return undefined;
@@ -443,7 +467,7 @@ async function readHeardTurns(
     all.filter((t): boolean => t.at >= from).map((t) => t.jobId),
     readRequiredTranscript
   );
-  const wakeByJob = new Map<string, { end: string; start: string } | null>();
+  const wakeByJob = new Map<string, NonNullable<Turn["wake"]> | null>();
   const turns = all.map((t): Turn => {
     let wake = wakeByJob.get(t.jobId);
     if (wake === undefined) {

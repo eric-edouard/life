@@ -158,11 +158,16 @@ const Feed = z
         sourceId: z.string().nullable(),
         state: z.enum(jobStates),
         wakeRange: z
-          .object({ end: Instant, start: Instant })
+          .object({
+            closed: z.boolean(),
+            end: Instant,
+            speechEnd: Instant.nullable(),
+            start: Instant,
+          })
           .nullable()
           .optional()
           .describe(
-            "Matched on-device wake detector interval when a live wake mark covered this job"
+            "Matched on-device wake detector interval when a live wake mark covered this job; `speechEnd`, when his speech after it ended as his phone heard it; `closed`, that his request ended there: nothing starting later joins it"
           ),
       })
     ),

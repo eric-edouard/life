@@ -226,7 +226,7 @@ Capture, tool-free memory processing and the external Life connector must work w
 | Photos            | Qwen3.5-9B under llama.cpp, on the Mac, describes each photo when `describePhotos` is set (`models/describer.ts`).                                                                                                                                                                                                                                                                                                                                                                              |
 | Arrivals          | Cross-platform single-stage Attention pipeline (`memory/observer/matter-arrival.ts`): tool-free bounded read-request Observer (`memory/observer/matter-observer.ts`, max 3 rounds and one more ask on what code refused, zero native tools) writing validated matters to `memory/matter-log.jsonl`, alongside real-time `arrival_appointment` calendar sync and local exact alerts (`host/matters/exact-alerts.ts`).                                                                                                                    |
 | Server            | Bun, Hono and TypeScript; the connector is an MCP server with its own OAuth sign-in and pairing codes.                                                                                                                                                                                                                                                                                                                                                                                          |
-| Apps              | Life.app, a SwiftUI menu-bar app that keeps it all running, voice included; the phone app and its Watch app in Swift 6, and its Android capture app in Kotlin.                                                                                                                                                                                                                                                                                                                                  |
+| Apps              | Life.app, a SwiftUI app with a window, a Dock icon and a menu bar item that keeps it all running, voice included; the phone app and its Watch app in Swift 6, and its Android capture app in Kotlin.                                                                                                                                                                                                                                                                                                                                  |
 | Memory            | Plain text (Markdown and JSON lines) in a git repository with no remote; SQLite for the archive, the search index and the vectors.                                                                                                                                                                                                                                                                                                                                                              |
 | Bridges           | A local Matrix server (Synapse) with mautrix bridges, one background job, for the networks with no Mac app.                                                                                                                                                                                                                                                                                                                                                                                     |
 | Voice             | The pendant pipeline's processes (the voice server, speaker recognition, the embedder), each a launchd job Life's helper installs (`host/processes/voice.ts`): they outlive a Life crash, quit or update, since the server holds the only copy of the pendant's audio. Each job runs `life voice run <child>`, which works out the child's environment (token hashes, never tokens) and replaces itself with it; `life voice start` rewrites a job only when its plist changed. On Windows the supervisor keeps the server and speaker recognition instead, and there is no embedder. Where the cloud transcribes and the computer can't (Windows, a Mac under 16 GB), the speech service runs voice recognition alone (`speechModeOf`), told apart from being able to transcribe (`canRecognizeHere`, `isCapableHere`). |
@@ -299,6 +299,7 @@ The repo around it is a Bun workspace:
 | `apps/push-relay` | The push relay on Fly (`life-push`): holds the app's APNs key and forwards an install's ids-only pushes to Apple; its wire is `apps/push-relay/WIRE.md`. Also the home of the `Push` schema (`push.ts`) and the APNs request (`apns-request.ts`) that Life and the voice server import as `@life/push-relay/push` and `@life/push-relay/apns-request`, the only two it exports (`scripts/gates/relay-wire.test.ts`). Self-contained: it imports nothing outside its folder (deploy steps in `fly.toml`) |
 | `apps/web-relay` | The web relay on Fly: each install's web address (`<name>.hostedbyme.app`), routed by SNI to the Mac over iroh, TLS unopened; HTTP-01 challenges on port 80; sign-up proved by the iPhone app's App Attest; a CAA record per name naming the Mac's own ACME account. What it holds open (sign-up connections, visitors, writes, challenge asks) is counted per key and in all by one `slotsOf`, the idlest closed first at the total; its wire's shapes are `wire.ts`, its only export, which the Mac's `web-address.ts` reads. Self-contained: it imports nothing of the server (deploy steps in `fly.toml`, rollback `tools/relay-rollback.sh`) |
 | `apps/whatsapp-link` | The Windows WhatsApp linked device (Go, built into the Windows package): one supervised helper that links, syncs and unlinks his WhatsApp account and hands each message to the archive over stdin/stdout; no content logs, no history download ([its README](../apps/whatsapp-link/README.md)) |
+| `apps/windows-screen` | `life-screen` on Windows (Rust, built into the Windows package): his PC's screen on his phone and his hands on it, with the Mac helper's frames and lines ([its README](../apps/windows-screen/README.md)) |
 | `tools/` | The builders' shell tools on his Mac (`heavy.sh`, one default job at a time and one per other lane; `build-and-swap.sh` and `swap-life.sh`, Life.app rebuilt from main and swapped with rollback; `release-main.sh`, the two LaunchAgents that release main's merges to his Mac app and relays, and to his phone, its pure parts in `release-targets.zsh`; `sweep.sh`) |
 | `scripts/` | One folder per kind, none at the root: `packaging/` (the helper, the app, Windows, the bundled tools), `release/`, `gates/` (the check and its gates), `gen/` (generated docs and Swift), `evals/`, `bench/`, `e2e/`, `doors/` (the merge and close doors), `shared/`, `voice/` (Voice tools). Outside the zones; they import the server as the workspace package `@life/server/src/…` |
 | `prompts/`, `assets/` | The model prompts and what the pages, the app and the email show (Life's type, DM Sans, in `assets/fonts` for every app) (`LIFE_CODE_DIR`, `docs/operations.md`) |
@@ -355,6 +356,10 @@ Each row is something a check refuses. Main may be red, but production waits unt
 | Anything but `changeTodoItem` using an export that can write the to-do list, or a new export of `todo-list/backend.ts` nobody listed as reading or writing | `scripts/gates/todo-list-writers.test.ts` | The owner decides who writes; list a new reading export |
 | A host keeping a `life` command running that is not in the table, or a process with a field missing | the type check (`core/life-processes.ts`) | Add its row |
 | A new file asking which system Life runs on | `scripts/gates/platform-questions.test.ts` | Ask for a capability of `HostPlatform`; add one if none fits, and both hosts must answer it |
+| A shared view of the iPhone app naming a feature's type | `scripts/gates/ios-folders.test.ts` | Pass the view a value, or move it to the feature's folder |
+| A folder of the iPhone app using another that is not on its list, or a listed one it no longer uses | `scripts/gates/ios-folders.test.ts` | Edit its line in `scripts/gates/ios-folder-references.json` |
+| A view of the iPhone app reading a store through `LifeStore` (`life.cards`) | `scripts/gates/ios-life-store.test.ts` | Take the store from the environment: `@Environment(ThreadRequests.self)` |
+| A word the server sends that the iPhone app would not know | `scripts/gates/swift-enums.test.ts`, `apps/server/src/agent-service/server-enums.test.ts` | Add the word to the phone's enum |
 | A provider used from outside `models/` | `scripts/gates/provider-imports.test.ts` | Go through `llm.ts` or `runtime-auth.ts` |
 | A model called from a file nobody listed | `scripts/gates/imports.test.ts` | Add it to `MODEL_CALL_FILES` |
 | T3's files used from outside `runtimes/` | `scripts/gates/model-runtime-boundaries.test.ts` | Name the file in `T3_ENTRIES` |
@@ -377,7 +382,7 @@ rows in `scripts/gates/exemptions.json`, for the zones that already use it.
 
 ## The app
 
-`Life.app` (`apps/mac/`, SwiftUI, menu bar) is how Life is installed. It runs the compiled helper (`scripts/packaging/helper.ts`): the
+`Life.app` (`apps/mac/`, SwiftUI) is how Life is installed. It runs the compiled helper (`scripts/packaging/helper.ts`): the
 helper commands `life app` lists as supervised kept running, the nightly every 30 minutes, data and state under
 `~/Library/Application Support/Life`, secrets as the files `SECRETS` names there (`core/secret.ts`). The app never reads
 Life's files: it asks the helper (`app`, `computer`, `settings`, `init`, `ai`, `backup start`, `pair`, `sign-in`), so their
@@ -386,7 +391,14 @@ The supervisor applies changes from the helper’s `app` answer. A manual check 
 The pure `Wire` and `LifeWire` modules live in `apps/ios/LifeWire`, shared by the Mac and phone packages.
 They have no external dependencies and support macOS 14 independently of the phone runtime's Kit package.
 
-Its menu bar and setup window are native SwiftUI, reading the integrations and running local messaging bridge sign-ins
+It is in the Dock and in the menu bar. A person's launch opens its window: setup until its last page, then the
+[computer overview](glossary.md). A machine's launch (login, an update, a swap, a recovery) never opens one
+(`LaunchOrigin.swift`), and says so: `--by-machine` from a script, a mark left before Sparkle installs, macOS's own login
+event. The window reads `/status/overview` every 5 seconds while it can be seen and nothing once closed. Closing it leaves
+Life running. Never sleep is lifted only when the owner quits Life from its menu, Cmd-Q or the Dock (`Quitting.swift`),
+never by a script, an update or a restart.
+
+Its menu bar and windows are native SwiftUI, reading the integrations and running local messaging bridge sign-ins
 against the gateway's local port (`apps/server/src/host/http/status-reads.ts` on `LOCAL_PORT` (`connector-http.ts`), behind loopback
 `Host` checks, no-`Origin` rejection, and its local key (`keyRefusal`, `local-key.ts`; `LIFE_STATE_DIR/local.key`, mode 600);
 no tunnel ever points there): `docs/status-reads.md`.
@@ -426,6 +438,10 @@ One window on a page: on Windows, setup (`host/windows/setup-server.ts`, a Hono 
 `life.exe`, on `127.0.0.1` alone, every call but the page's files behind the local key and its own origin and `Host`
 checked (the owner's ruling of 28 Nov 2026). It reads `life app`, the settings and the integrations in its own process,
 and runs setup's allowlisted commands (`children.ts` starts them); nothing else of Life serves a page.
+Its second page is Life's window there, the [computer overview](glossary.md) (`/overview`, `host/windows/overview/`), which
+the tray's Open Life opens: the gateway's answer passed on, drawn by the page, its buttons run by the server. Nothing opens
+it at login, after an update or a restart. A backup key he hasn't saved comes first: while the window can be seen, one that
+is made sends its tab to setup's Backup page.
 
 The phone's component gallery (Settings › Developer tools) and named screenshot routes share one registry of made-up samples.
 The gallery ships its answer-block metadata from the server's catalog and model guide without a runtime server call.

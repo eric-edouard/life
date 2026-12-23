@@ -4,6 +4,7 @@ import {
   baseLanguageOf,
   languageCodeOf,
 } from "../../memory/identity/languages";
+import { SETUP_CATALOG } from "../../wire/settings/mac-step-catalog";
 import { hostPlatform } from "./host-platform";
 
 // What this computer is, for setup's first step: its name, chip, memory and free space, and whether it can hear his
@@ -74,5 +75,16 @@ export function setupLanguageModeOf(
 /** Setup labels resolved to real language codes; Other remains unspecified. */
 export const setupLanguageCodesOf = (names: readonly string[]) =>
   names.map(languageCodeOf);
+
+/** His saved languages as setup's pills name them: one with no pill of its own is Other. */
+export const setupLanguageNamesOf = (codes: readonly string[]): string[] => [
+  ...new Set(
+    codes.map(
+      (code) =>
+        SETUP_CATALOG.languages.find((l) => l.code === baseLanguageOf(code))
+          ?.name ?? "Other"
+    )
+  ),
+];
 
 export const readComputer = () => hostPlatform.readComputer();

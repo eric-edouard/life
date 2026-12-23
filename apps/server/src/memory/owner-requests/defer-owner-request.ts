@@ -156,7 +156,7 @@ const matterIdOfRef = (key: string, matterNow: (id: string) => string) => {
  */
 export const laterMatterOf = (ref: string, matterNow = readMergedInto()) => {
   const named = readRawCardLaters().latest.get(
-    ref.replace(MOVE_STEP, "$1")
+    requestSubjectOf(ref.replace(MOVE_STEP, "$1"))
   )?.matter;
   return named
     ? matterNow(named)

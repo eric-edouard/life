@@ -3,6 +3,7 @@ import Accessibility
 import AudioPipeline
 import FieldDictation
 import Library
+import LifeThreadState
 import LifeUI
 import ServerAPI
 import SwiftUI
@@ -21,6 +22,7 @@ struct Dictating: ViewModifier {
     @AppStorage(PhoneDictationMode.key) private var storedMode: String = ""
     @Environment(\.library) private var library
     @Environment(LifeStore.self) private var life: LifeStore?
+    @Environment(LifeThread.self) private var thread: LifeThread?
     @Environment(SyncStore.self) private var sync
 
     private var pairing: PhoneDictationMode.Pairing? {
@@ -86,10 +88,10 @@ struct Dictating: ViewModifier {
             }
             .onChange(of: dictation.landed) { _, landed in
                 if let landed {
-                    let asked = life?.thread.asksSent
+                    let asked = thread?.asksSent
                     run.land(landed, in: $text, target: effectiveTarget, send: send)
                     // Words sent to Life as they land are felt as the ask they became (`RootView`).
-                    if life?.thread.asksSent == asked { Haptics.play(.success) }
+                    if thread?.asksSent == asked { Haptics.play(.success) }
                 }
             }
     }

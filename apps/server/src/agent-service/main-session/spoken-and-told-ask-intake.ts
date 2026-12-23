@@ -2,7 +2,6 @@ import {
   assignmentOf,
   currentAssignmentOf,
 } from "../../agent-service-reads/agent-service-read";
-import { clock } from "../../core/clock";
 import { reportToDeveloper } from "../../core/developer-reporting";
 import { readLines } from "../../core/file-lines";
 import { log } from "../../core/log";
@@ -23,13 +22,8 @@ import {
 import type { LedgerEntry, MarkedWakeEnd } from "../../records/ledger-entry";
 import { isSpokenOrForwardedOwnerAsk } from "../../records/ledger-entry";
 import { hasHeardOwner } from "../../voice-server/voice-server-speakers";
+import { hasRequestClosedBetween } from "../../voice-server/voice-server-speech";
 import { parseTurnRef } from "../../voice-server/voice-turns";
-import type { MainSessionLine } from "../../wire/main-session-wire";
-import {
-  isSuperseded,
-  forwardedAskReceiptOf,
-  toldToOf,
-} from "../assignments/forwarded-ask";
 import { roleAssignmentOf, roleStartBlockOf } from "../assignments/role-agents";
 import type { AgentService } from "../store/agent-service-writes";
 import {
@@ -38,8 +32,13 @@ import {
   recordToldWork,
   saveSpokenAndForwardedOwnerAsksCursor,
 } from "../store/agent-service-writes";
+import {
+  isSuperseded,
+  forwardedAskReceiptOf,
+  toldToOf,
+} from "../store/forwarded-ask-reads";
 import { moveHandedWork } from "../store/handed-results";
-import { recordThreadEntryProgress } from "../store/thread-writes";
+import { postLiveActivities, trackLiveActivity } from "./live-activities";
 import { askLife, isAsking } from "./main-session";
 import {
   answerEntry,
@@ -48,11 +47,7 @@ import {
   openEntry,
   tappedEntryHolding,
 } from "./thread-entries";
-import {
-  pushHeyLifeState,
-  sendThreadReceipt,
-  startThreadPushRetries,
-} from "./thread-pushes";
+import { sendThreadReceipt, startThreadPushRetries } from "./thread-pushes";
 
 // The agent service's one intake of his asks of the agent service in the ledger, of two kinds (`isSpokenOrForwardedOwnerAsk` takes both), each tick:
 // his spoken asks ("hey Life", `host/watcher/hear.ts`) and the told asks (below). Its stored cursor keeps
@@ -115,40 +110,77 @@ const droppedOf = (db: AgentService["db"], a: LedgerEntry) => {
     : { entryId: held.id, why: "sent by tap" as const };
 };
 
+/** Each turn of ask `a` with words, when the hearing put several in it. */
+const turnsSaidOf = (a: LedgerEntry) =>
+  (Array.isArray(a.after.turnsSaid) ? a.after.turnsSaid : []).flatMap(
+    (t: unknown) =>
+      typeof t === "object" &&
+      t !== null &&
+      "at" in t &&
+      "quote" in t &&
+      typeof t.at === "string" &&
+      typeof t.quote === "string" &&
+      t.quote !== ""
+        ? [{ at: t.at, quote: t.quote }]
+        : []
+  );
+
 /**
  * The turns of spoken ask `a` he said after his tap or speech-end send went (`sentAt`, ms), when the send holds it and
  * one span held both (both recordings heard together): what he said after it is words of their own, asked as a
  * continuation, never dropped with the words the send already took — unless a later verified send or cancellation
- * already covers that turn (`tappedEntryHolding`).
+ * already covers that turn (`tappedEntryHolding`), or his request had closed before it (`hasRequestClosedBetween`).
  */
 const laterWordsOf = (
   db: AgentService["db"],
   a: LedgerEntry,
   sentAt: number
 ) => {
-  const said = Array.isArray(a.after.turnsSaid) ? a.after.turnsSaid : [];
-  const later = said.flatMap((t: unknown) =>
-    typeof t === "object" &&
-    t !== null &&
-    "at" in t &&
-    "quote" in t &&
-    typeof t.at === "string" &&
-    typeof t.quote === "string" &&
-    Date.parse(t.at) > sentAt &&
-    t.quote !== "" &&
-    tappedEntryHolding(db, { saidAt: t.at }) === undefined
-      ? [{ at: t.at, quote: t.quote }]
-      : []
+  const later = turnsSaidOf(a).filter(
+    (t) =>
+      Date.parse(t.at) > sentAt &&
+      tappedEntryHolding(db, { saidAt: t.at }) === undefined &&
+      !hasRequestClosedBetween(a.instruction?.at ?? a.at, t.at)
   );
   const first = later[0];
   return first && { at: first.at, words: later.map((t) => t.quote).join(" ") };
 };
 
-/** The later turns of ask `a` a send holds (`laterWordsOf`), or undefined when no send holds it. */
-const heldLaterWordsOf = (db: AgentService["db"], a: LedgerEntry) => {
+/**
+ * The turns of ask `a` left to ask when not all of them are: those after the send that holds it (`isLater`), or, when
+ * none holds it, those outside what he dropped with his × (`dropWakeRest`), a turn before its own "Hey Life" counting as
+ * said there. Undefined: it is asked whole.
+ */
+const turnsLeftOf = (db: AgentService["db"], a: LedgerEntry) => {
   const held = sentByTapOf(db, a);
-  return held && !held.isCancelled
-    ? laterWordsOf(db, a, held.sentAt)
+  if (held) {
+    const later = held.isCancelled
+      ? undefined
+      : laterWordsOf(db, a, held.sentAt);
+    return later && { ...later, isLater: true };
+  }
+  if (a.after.trigger === "press") {
+    return undefined;
+  }
+  const { wakeStart } = a.after;
+  const said = turnsSaidOf(a).map((t) => ({
+    ...t,
+    held: tappedEntryHolding(db, {
+      saidAt:
+        typeof wakeStart === "string" &&
+        Date.parse(t.at) < Date.parse(wakeStart)
+          ? wakeStart
+          : t.at,
+    }),
+  }));
+  const left = said.filter((t) => t.held === undefined);
+  const [first] = left;
+  return first && said.some((t) => t.held?.isCancelled === true)
+    ? {
+        at: first.at,
+        isLater: false,
+        words: left.map((t) => t.quote).join(" "),
+      }
     : undefined;
 };
 
@@ -295,27 +327,6 @@ const spokenRejectionOf = (a: LedgerEntry): string | undefined => {
   return a.after.confidence === "low" ? NOT_SURE : undefined;
 };
 
-/** Records grounded tool step progress on the spoken ask's thread entry while the turn runs. */
-const recordSpokenStepProgress = (
-  db: AgentService["db"],
-  askKey: string,
-  line: MainSessionLine
-): void => {
-  if (line.kind !== "step") {
-    return;
-  }
-  const entry = askEntryOf(db, askKey);
-  if (entry?.deleted_at === null && entry.answered_at === null) {
-    recordThreadEntryProgress(db, entry.id, {
-      at: clock().toISOString(),
-      verb: line.verb,
-      what: line.what,
-    });
-    // Each step moves the ask's Live Activity on; the outcome's own push makes sure it ends.
-    void pushHeyLifeState(db, entry.id);
-  }
-};
-
 /**
  * Spoken ask `a`, asked of the main session unless this process waits on it: one receipt push once the entry is
  * registered (`thread:<id>`), grounded step progress recorded as real tool steps arrive, then one outcome push with
@@ -334,8 +345,9 @@ function askSpoken(agentService: AgentService, a: LedgerEntry) {
     a.after.transcriptUnavailable !== true;
   const why = isEmptyPress ? undefined : spokenRejectionOf(a);
   if (isEmptyPress || why !== undefined) {
-    const id =
-      before?.id ?? openEntry(db, { key: a.id, words: a.instruction?.quote });
+    const asked = { key: a.id, words: a.instruction?.quote };
+    const id = before?.id ?? openEntry(db, asked);
+    trackLiveActivity(db, asked, id);
     // A refusal or empty press goes straight to its outcome, with no receipt due.
     log("spoken.direct", { askId: a.id, entryId: id });
     if (why === undefined) {
@@ -358,22 +370,23 @@ function askSpoken(agentService: AgentService, a: LedgerEntry) {
       }
     }
     startThreadPushRetries(db, id);
+    void postLiveActivities(db);
     return;
   }
   // Not waited for: a turn of minutes never holds the tick.
-  // Record only grounded tool steps so notification/thread reads show real progress, never fake activity.
-  // Held by a send that took its first turns: only what he said after it, as a continuation.
-  const later = heldLaterWordsOf(db, a);
+  // Held by a send that took its first turns: only what he said after it, as a continuation. Never what he dropped.
+  const left = turnsLeftOf(db, a);
   const answered = askLife(
     agentService,
     {
       key: a.id,
-      spoken: later
-        ? { ...spokenOf(a), at: localTime(later.at), trigger: "continuation" }
-        : spokenOf(a),
-      words: later?.words ?? a.instruction?.quote ?? "",
+      spoken:
+        left?.isLater === true
+          ? { ...spokenOf(a), at: localTime(left.at), trigger: "continuation" }
+          : spokenOf(a),
+      words: left?.words ?? a.instruction?.quote ?? "",
     },
-    (line) => recordSpokenStepProgress(db, a.id, line)
+    () => undefined
   );
   // Receipt push fires only once the thread entry is durably registered.
   // When the phone's on-device wake detector already showed instant local "On it." (`wakeStart`, its mark's start),
@@ -384,15 +397,8 @@ function askSpoken(agentService: AgentService, a: LedgerEntry) {
   if (!before && registeredId !== undefined) {
     if (typeof a.after.wakeStart === "string") {
       log("spoken.direct", { askId: a.id, entryId: registeredId });
-      // His marked wake's Live Activity moves to "Life is answering", with the words he asked.
-      void pushHeyLifeState(db, registeredId);
     } else {
       heard = sendThreadReceipt(db, registeredId);
-      // A continuation inherits root association without claiming wake ownership: keep normal receipt notification,
-      // and move the root wake's Live Activity onto the continuation entry.
-      if (typeof a.after.rootWakeStart === "string") {
-        void pushHeyLifeState(db, registeredId);
-      }
     }
   }
   Promise.all([answered, heard])

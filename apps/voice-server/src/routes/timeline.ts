@@ -15,7 +15,7 @@ import {
   saveTimeline,
   settlePendingPresses,
 } from "../store/index";
-import { json, router, SourceId, sizeLimit } from "./common";
+import { ActivityAskId, json, router, SourceId, sizeLimit } from "./common";
 
 // The longest "Hey Life" a wake mark may span, from the phrase's start to the detector firing.
 const WAKE_PHRASE_MAX_MS = 5000;
@@ -84,7 +84,7 @@ export function timelineRoutes({
                 schema: z
                   .object({
                     // The phone's ask this wake opened or joined (`HeyLifeState.id`): its Live Activity's key.
-                    ask: z.uuid().optional(),
+                    ask: ActivityAskId.optional(),
                     end: OffsetInstant,
                     // The phone already shows that ask's Live Activity (the app in front): no push-to-start.
                     hasActivity: z.boolean().optional(),
@@ -130,7 +130,8 @@ export function timelineRoutes({
         description:
           "His speech after the wake marked at `start` ended at `speechEnd`, as the phone's live loudness heard it: " +
           "the cut closes the wake's block at the fragment reaching it, without waiting for a pause the phone's " +
-          "sent-through proves. Only for a wake the server still holds (`start` as posted). Not accepted while " +
+          "sent-through proves. `closed`: his request ended there for good (he turned to something else), so nothing " +
+          "said later joins his ask. Only for a wake the server still holds (`start` as posted). Not accepted while " +
           "the `heyLife` switch is off.",
         method: "post",
         path: "/sources/{sourceId}/wakes/speech-end",
@@ -139,6 +140,7 @@ export function timelineRoutes({
             content: {
               "application/json": {
                 schema: z.object({
+                  closed: z.boolean().optional(),
                   speechEnd: OffsetInstant,
                   start: OffsetInstant,
                 }),
@@ -157,14 +159,18 @@ export function timelineRoutes({
       }),
       (c) => {
         const { sourceId } = c.req.valid("param");
-        const { speechEnd, start } = c.req.valid("json");
-        const accepted = worker.markSpeechEnd(
-          sourceId,
-          Date.parse(start),
-          Date.parse(speechEnd)
-        );
+        const { closed, speechEnd, start } = c.req.valid("json");
+        const [wakeStart, at] = [Date.parse(start), Date.parse(speechEnd)];
+        const accepted = worker.markSpeechEnd(sourceId, wakeStart, at, {
+          closed,
+        });
         if (accepted) {
           worker.poke();
+          if (closed === true) {
+            heyLife
+              .closed(wakeStart, at)
+              .catch((error: unknown) => reportError(db, "heyLife", error));
+          }
         }
         return c.json({ accepted }, 200);
       }

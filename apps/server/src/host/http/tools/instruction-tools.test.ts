@@ -186,6 +186,32 @@ it("what Life understood goes when only the expiry or the control changes, and s
   expect(understoodOf(again)).toBe("Quiet for a week more.");
 });
 
+it("what Life understood comes back with a line he ended and restores, unless it told of an expiry that is gone", async () => {
+  const restoredOf = async (until?: string) => {
+    const line = { effect: "quiet", scope: "all" };
+    const text = "Keep quiet";
+    const id = await writePreference(text, {
+      ...line,
+      understood: "Quiet while it stands.",
+      ...(until !== undefined && { until }),
+    });
+    const ended = await writePreference(text, {
+      ...line,
+      replaces: id,
+      until: "now",
+    });
+    const back = await writePreference(text, {
+      ...line,
+      replaces: ended,
+      restore: ended,
+      until: "never",
+    });
+    return readInstructions().find((i) => i.id === back)?.understood;
+  };
+  expect(await restoredOf()).toBe("Quiet while it stands.");
+  expect(await restoredOf("2099-12-04T22:00:00Z")).toBeUndefined();
+});
+
 it("the read lists his default on Everything; a pick replaces the line, the default's ends it with no model asked", async () => {
   interface Row {
     choices: { effect: string | null; label: string }[];

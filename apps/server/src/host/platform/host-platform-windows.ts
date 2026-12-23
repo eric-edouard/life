@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { LifeCommand } from "../../core/life-processes";
 import { SETUP_PAGE_FILE } from "../../core/platform";
 import { notDone } from "../../core/refused";
+import { powershellCommandOf } from "../../core/windows-powershell";
 import { windowsCloudFolders } from "./backup-windows";
 import { openInBrowser, setupPageUrlOf } from "./children";
 import {
@@ -15,6 +16,7 @@ import type { HostPlatform } from "./host-platform-contract";
 import { MAC_JOBS } from "./launchd-mac";
 import { hasPhoneLink } from "./phone-link";
 import { WINDOWS_POWER } from "./power-windows";
+import { readIsLockedOnWindows, screenHelperOnWindows } from "./screen-windows";
 import {
   hasSpeechBundle,
   installedSpeech,
@@ -32,26 +34,25 @@ const WINDOWS_PAGES = new Set([
   "sources",
   "backup",
   "pair",
+  "voice",
 ]);
 const NO_BRIDGES_ON_WINDOWS = "messaging bridges don't run on Windows yet";
 export const WINDOWS_HOST: HostPlatform = {
+  asksFullDiskAccess: false,
   bridgeProblem: {
     message: NO_BRIDGES_ON_WINDOWS,
     refusal: `Not done: ${NO_BRIDGES_ON_WINDOWS}.`,
   },
   bridges: false,
   cloudFolders: windowsCloudFolders,
+  computerWord: "PC",
   defaultArgs: (args) => (args.length === 0 ? ["supervise"] : args),
   claudeSignIn: {
     checksProgram: true,
-    installArgs: [
-      "powershell",
-      "-NoProfile",
-      "-ExecutionPolicy",
-      "Bypass",
-      "-Command",
+    installArgs: powershellCommandOf(
       "irm https://claude.ai/install.ps1 | iex",
-    ],
+      ["-ExecutionPolicy", "Bypass"]
+    ),
     isLoginDirNamed: true,
     isPageCaught: false,
     loginArgs: ["--claudeai"],
@@ -64,6 +65,7 @@ export const WINDOWS_HOST: HostPlatform = {
   hearsDictation: false,
   keepsVoice: "supervisor",
   localSpeechNeedsLanguages: true,
+  importsRecordings: false,
   phoneNeedsReachableAddress: true,
   runsEmbedder: false,
   signsInToSites: false,
@@ -99,6 +101,7 @@ export const WINDOWS_HOST: HostPlatform = {
   readBackupPassword: () => Promise.resolve(undefined),
   readClipboard: () => Promise.resolve(""),
   readComputer: readComputerOnWindows,
+  readIsLocked: readIsLockedOnWindows,
   resources: (helpers) => join(helpers, "resources"),
   resticPlatform: "win32",
   runChild: (binary, args, env) =>
@@ -109,6 +112,7 @@ export const WINDOWS_HOST: HostPlatform = {
       windowsHide: true,
     }).exited,
   sampleResources: false,
+  screenHelper: screenHelperOnWindows,
   sectionTitle: (id, title) => (id === "host" ? "Your computer" : title),
   // Bridges don't run on Windows (`bridges: false`): nothing asks it for a sign-in's paste.
   setTerminalEcho: () => undefined,
