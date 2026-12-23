@@ -26,7 +26,7 @@ struct LifeActivityWidget: Widget {
                     LifeActivityMark(shown, size: 28).padding(.leading, Self.inset)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    LifeActivityWords(shown: shown)
+                    LifeActivityWords(shown: shown, isIsland: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, Self.inset)
                         .padding(.bottom, Metrics.Spacing.xs)

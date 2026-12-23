@@ -7,7 +7,6 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { z } from "zod";
@@ -16,7 +15,31 @@ import { realTime } from "../../apps/server/src/core/clock";
 import { sha256Hasher } from "../../apps/server/src/core/hash";
 import type { PairedPhone } from "../e2e/pair-fixture";
 import { pairPhone, readGateway } from "../e2e/pair-fixture";
-import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
+import { parseScriptArgs } from "../shared/script-cli";
+import {
+  AGENTS,
+  answerOf,
+  APP,
+  assert,
+  cleanUp,
+  DATA,
+  HELPER,
+  installed,
+  life,
+  must,
+  pidsOf,
+  PUBLIC,
+  reportMac,
+  say,
+  setUp,
+  show,
+  STATE,
+  statusOf,
+  SUPPORT,
+  tell,
+  until,
+  voicePid,
+} from "./installed-mac";
 
 // A paired phone updates an installed Mac, on a disposable runner only:
 //   bun scripts/packaging/rehearse-mac-update.ts <feed|update|before|never|after> <the apps of mac-rehearsal-builds.sh>
@@ -39,102 +62,12 @@ const mode = z
   .parse(positionals[0]);
 const builds = z.string().min(1).parse(positionals[1]);
 
-const APP = "/Applications/Life.app";
-const HELPER = `${APP}/Contents/Helpers/life`;
-const SUPPORT = join(homedir(), "Library/Application Support/Life");
-const DATA = join(SUPPORT, "data");
-const STATE = join(SUPPORT, "state");
 const UPDATE = join(STATE, "host-update");
 const JOURNAL = join(UPDATE, "transaction.json");
 const FLAG = join(STATE, "rehearse-failure");
-const AGENTS = join(homedir(), "Library/LaunchAgents");
-const PUBLIC = "http://127.0.0.1:46200";
 const LOCAL = "http://127.0.0.1:46201";
-const VOICE = "http://127.0.0.1:47613";
 const OLD = "1.0.0";
 const target = mode === "never" ? "1.0.2" : "1.0.1";
-const started = realTime();
-
-if (
-  process.env.GITHUB_ACTIONS !== "true" ||
-  process.env.RUNNER_ENVIRONMENT !== "github-hosted" ||
-  process.platform !== "darwin" ||
-  existsSync(APP)
-) {
-  throw new Error("Only run on a clean, disposable Mac runner.");
-}
-
-const say = (what: string) => {
-  process.stdout.write(
-    `[${Math.round((realTime() - started) / 1000)}s] ${what}\n`
-  );
-};
-const run = (cmd: string[], timeout = 300_000) =>
-  execSyncResult(cmd, { timeout });
-const must = (cmd: string[], timeout?: number) => {
-  const done = run(cmd, timeout);
-  if (done.code !== 0) {
-    throw new Error(
-      `${cmd[0]} ${cmd[1] ?? ""} failed (${done.code}): ${done.stderr}`
-    );
-  }
-  return done.stdout;
-};
-const assert: (ok: boolean, what: string) => asserts ok = (ok, what) => {
-  if (!ok) {
-    throw new Error(what);
-  }
-};
-async function until<T>(
-  what: string,
-  seconds: number,
-  look: () =>
-    | Promise<T | false | null | undefined>
-    | T
-    | false
-    | null
-    | undefined
-): Promise<T> {
-  const end = realTime() + seconds * 1000;
-  for (;;) {
-    const found = await look();
-    if (found !== false && found !== null && found !== undefined) {
-      return found;
-    }
-    if (realTime() > end) {
-      throw new Error(`timed out after ${seconds}s waiting for ${what}`);
-    }
-    await Bun.sleep(1000);
-  }
-}
-
-const helperEnv = {
-  ...process.env,
-  GIT_TEMPLATE_DIR: "",
-  LIFE_CODE_DIR: `${APP}/Contents/Resources/life`,
-  LIFE_OWNER_DATA_DIR: DATA,
-  LIFE_STATE_DIR: STATE,
-  PATH: `${APP}/Contents/Helpers/tools/bin:${APP}/Contents/Helpers:${process.env.PATH}`,
-};
-/** To the run's log, for a failure only. */
-const tell = (text: string) => {
-  process.stderr.write(`${text}\n`);
-};
-const life = (args: string[]) =>
-  execSyncResult([HELPER, ...args], {
-    cwd: SUPPORT,
-    env: helperEnv,
-    timeout: 120_000,
-  });
-const answerOf = (args: string[]) => {
-  const done = life(args);
-  assert(
-    done.code === 0,
-    `life ${args[0]} failed (${done.code}): ${done.stderr}`
-  );
-  return done.stdout.trim();
-};
-
 const Journal = z.looseObject({
   id: z.string(),
   phase: z.string(),
@@ -164,33 +97,9 @@ const phaseOf = (seconds: number, ...phases: string[]) =>
     return undefined;
   });
 
-const installed = () =>
-  must([
-    "/usr/libexec/PlistBuddy",
-    "-c",
-    "Print :CFBundleShortVersionString",
-    `${APP}/Contents/Info.plist`,
-  ]).trim();
-const statusOf = async (url: string, init?: RequestInit) => {
-  try {
-    const answer = await fetch(url, {
-      ...init,
-      signal: AbortSignal.timeout(5000),
-    });
-    return { status: answer.status, text: await answer.text() };
-  } catch {
-    return undefined;
-  }
-};
 /** What an unpaired caller of the phone's own route is told: the gateway answers, not just listens. */
 const isServing = async () =>
   (await statusOf(`${PUBLIC}/host-update`))?.status === 401;
-const pidsOf = (pattern: string) =>
-  run(["pgrep", "-f", pattern]).stdout.split("\n").filter(Boolean).map(Number);
-const voicePid = async () =>
-  (await statusOf(VOICE))
-    ? pidsOf(`^${HELPER} .*/voice-server/index\\.js`)[0]
-    : undefined;
 const watcherOf = (id: string) => {
   try {
     const pid = Number(readFileSync(join(UPDATE, id, "watcher"), "utf8"));
@@ -348,13 +257,6 @@ const offerOf = async (phone: PairedPhone, version: string) => {
 
 function report(error: unknown) {
   tell(`FAILED: ${error instanceof Error ? error.message : String(error)}`);
-  const show = (file: string) => {
-    if (existsSync(file)) {
-      tell(
-        `--- ${file}\n${readFileSync(file, "utf8").split("\n").slice(-40).join("\n")}`
-      );
-    }
-  };
   show(JOURNAL);
   show(join(UPDATE, "status.json"));
   const id = readJournal()?.id;
@@ -364,64 +266,12 @@ function report(error: unknown) {
     }
   }
   show(join(UPDATE, "serving.json"));
-  tell(
-    run(["pgrep", "-fl", "Life.app|LifeRecovery|Autoupdate|Updater"]).stdout
-  );
-  tell(run(["df", "-h", "/"]).stdout);
-  tell(
-    run(["launchctl", "list"])
-      .stdout.split("\n")
-      .filter((line) => /life/iu.test(line))
-      .join("\n")
-  );
-  tell(
-    run(
-      [
-        "log",
-        "show",
-        "--last",
-        "10m",
-        "--style",
-        "compact",
-        "--predicate",
-        'subsystem BEGINSWITH "app.life" OR process == "LifeRecovery" OR process == "Autoupdate" OR (process == "Life" AND eventMessage CONTAINS[c] "sparkle") OR (process IN {"tccd", "syspolicyd", "launchd"} AND eventMessage CONTAINS[c] "life")',
-      ],
-      60_000
-    )
-      .stdout.split("\n")
-      .slice(-400)
-      .join("\n")
-  );
-  const logs = join(homedir(), "Library/Logs");
-  for (const name of readdirSync(logs).filter((file) =>
-    /^life.*\.log$/u.test(file)
-  )) {
-    show(join(logs, name));
-  }
+  reportMac();
 }
 
 async function rehearse() {
-  // 1. The previous version, set up, with voice running. A runner is too small for local speech, and the voice server
-  // then runs only for recordings that exist already.
-  must([
-    "ditto",
-    "-x",
-    "-k",
-    join(builds, OLD, `Life-${OLD}.zip`),
-    "/Applications",
-  ]);
-  mkdirSync(join(SUPPORT, "voice"), { recursive: true });
-  answerOf([
-    "init",
-    "--name",
-    "Avery Sample",
-    "--engine",
-    "codex",
-    "--language",
-    "English",
-  ]);
-  writeFileSync(join(SUPPORT, "voice/archive.sqlite"), "");
-  answerOf(["voice", "start"]);
+  // 1. The previous version, set up, with voice running.
+  setUp(join(builds, OLD, `Life-${OLD}.zip`));
   must(["open", APP]);
   await until(`${OLD} to serve`, 240, isServing);
   say(`${OLD} serves`);
@@ -642,35 +492,6 @@ async function rehearse() {
     say("it works again, and the next update is offered");
   }
   await phone.close();
-}
-
-/** The runner as it was, so the signed rehearsal can run a second mode where its builds must stay. */
-async function cleanUp() {
-  run(["osascript", "-e", 'quit app id "app.life.mac"']);
-  for (const name of readdirSync(AGENTS).filter((file) =>
-    /^(?:com\.ericedouard\.life|app\.life\.mac)\./u.test(file)
-  )) {
-    run([
-      "launchctl",
-      "bootout",
-      `gui/${process.getuid?.()}/${name.replace(/\.plist$/u, "")}`,
-    ]);
-    rmSync(join(AGENTS, name));
-  }
-  run(["pkill", "-f", `^${APP}/`]);
-  await until(
-    "Life to stop",
-    90,
-    () => pidsOf(`^${APP}/Contents/`).length === 0
-  );
-  for (const left of [
-    APP,
-    SUPPORT,
-    join(homedir(), "Library/Caches/app.life.mac"),
-  ]) {
-    rmSync(left, { force: true, recursive: true });
-  }
-  run(["defaults", "delete", "app.life.mac"]);
 }
 
 let server: Bun.Server<undefined> | undefined;

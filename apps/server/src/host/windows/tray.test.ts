@@ -153,7 +153,12 @@ const fixInWindow = (
     ),
     aiNodeOf({
       engine,
-      ...(ai && { integration: ai }),
+      ...(ai && {
+        integration: {
+          isOffline: ai.state === "broken",
+          isWaiting: ai.state === "waiting_on_user",
+        },
+      }),
       isNew: false,
       now,
       zone: "UTC",
@@ -182,7 +187,7 @@ const pressOnWindows = async (does: OverviewAction) => {
         return Promise.resolve(true);
       },
       hasArchive: () => true,
-      status: () => ({ qr: undefined, state: "starting" }),
+      status: () => ({ qr: "", state: "starting" }),
     },
   })(does, new AbortController().signal);
   return { pressed, started };

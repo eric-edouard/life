@@ -63,6 +63,13 @@ import { deleteFromMemoryAndTodoItems } from "./deletion-door";
 // with the copies in the source still there for a draft that must send exactly what he approved.
 
 const DAY = "2026-10-14";
+/** The day's record, and the three after it that were shown it (#4815). */
+const DAY_RECORDS = [
+  "day-record:2026-10-14",
+  "day-record:2026-10-15",
+  "day-record:2026-10-16",
+  "day-record:2026-10-17",
+];
 const AT = "2026-10-14T09:00:00.000Z";
 const AT2 = "2026-10-14T09:01:00.000Z";
 const JOB = "job-1";
@@ -291,11 +298,12 @@ test("a voice turn's words cut, then a message gone: gone from every read, the s
     expect("reaches" in preview && preview.reaches.units).toEqual([
       "unit_0000000000aa",
     ]);
-    // The persona, its history's month and its situation were shown the words, and his own page is shown everything: hidden until redone.
+    // The persona, its history's month and its situation were shown the words, the day's records may repeat them, and his own page is shown everything: hidden until redone.
     expect("reaches" in preview && preview.reaches.shown).toEqual([
       `history:${KIT}:2026-10`,
       `persona:${KIT}`,
       `situation:${KIT}`,
+      ...DAY_RECORDS,
       "situation:person:me",
     ]);
     expect(readCorrections().some((c) => c.kind === "deleted")).toBe(false);
@@ -334,6 +342,7 @@ test("a voice turn's words cut, then a message gone: gone from every read, the s
       `history:${KIT}:2026-10`,
       `persona:${KIT}`,
       `situation:${KIT}`,
+      ...DAY_RECORDS,
       "situation:person:me",
     ]);
     expect(line?.withSources).toBe(false);

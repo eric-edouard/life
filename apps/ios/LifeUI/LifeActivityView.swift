@@ -69,8 +69,20 @@ public struct LifeActivityRings: View {
 /// agents beside it. The thread's type, and its shimmer while Life works.
 public struct LifeActivityWords: View {
     let shown: LifeActivityPresentation
+    /// Whether they stand under the mark in the expanded island, which leaves them less height than the Lock Screen.
+    let isIsland: Bool
 
-    public init(shown: LifeActivityPresentation) { self.shown = shown }
+    public init(shown: LifeActivityPresentation, isIsland: Bool = false) {
+        (self.shown, self.isIsland) = (shown, isIsland)
+    }
+
+    // iOS may cut a Live Activity taller than 160 points, from the bottom: each limit below keeps the fullest card under
+    // it at the default text size.
+    // shortcut: larger Dynamic Type can still pass it, until a card is measured at those sizes.
+    private var hasAgents: Bool { shown.agentsLine != nil }
+    private var titleLines: Int { isIsland && hasAgents ? 1 : 2 }
+    private var answerLines: Int { isIsland || hasAgents ? 2 : 3 }
+    private var detailLines: Int { hasAgents ? 1 : isIsland ? 2 : 3 }
 
     /// The words' last two lines' worth: a long ask's older words cut at a word, so the head truncation
     /// (which cuts by line) can't leave his first lines showing.
@@ -92,7 +104,7 @@ public struct LifeActivityWords: View {
                 Text(answer)
                     .font(.body15)
                     .foregroundStyle(Palette.fg)
-                    .lineLimit(3)
+                    .lineLimit(answerLines)
                 Text("Tap to show more")
                     .font(.meta)
                     .foregroundStyle(Palette.ai)
@@ -101,7 +113,7 @@ public struct LifeActivityWords: View {
                 Text(shown.title)
                     .font(.threadStrong)
                     .foregroundStyle(Palette.fg)
-                    .lineLimit(2)
+                    .lineLimit(titleLines)
                     .modifier(SweepsOnce(step: shown.isWorking ? shown.title : nil))
                 if let words = shown.words {
                     // His newest words: the last two lines, older ones cut at the head.
@@ -120,13 +132,14 @@ public struct LifeActivityWords: View {
                     Text(detail)
                         .font(.threadCaption)
                         .foregroundStyle(Palette.muted)
-                        .lineLimit(3)
+                        .lineLimit(detailLines)
                 }
             }
-            if let agentsLine = shown.agentsLine {
+            // An answer takes the expanded island whole; the Lock Screen has room for both.
+            if let agentsLine = shown.agentsLine, !(isIsland && shown.answer != nil) {
                 HStack(spacing: Metrics.Spacing.s) {
                     LifeActivityRings(agents: shown.agents, size: 22)
-                    Text(agentsLine).font(.lineStrong).foregroundStyle(Palette.fg).lineLimit(2)
+                    Text(agentsLine).font(.lineStrong).foregroundStyle(Palette.fg).lineLimit(1)
                 }
                 .padding(.top, Metrics.Spacing.s)
             }

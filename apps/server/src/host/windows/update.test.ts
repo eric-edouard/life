@@ -2,6 +2,8 @@ import { expect, spyOn, test } from "bun:test";
 import {
   mkdirSync,
   mkdtempSync,
+  readdirSync,
+  readFileSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -9,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { sha256Of } from "../../core/hash";
+import { sha256Hex, sha256Of } from "../../core/hash";
 import type { FeedAsset } from "./feed-asset";
 import {
   applyUpdate,
@@ -557,6 +559,246 @@ test("readFeed checks res.ok and both readFeed and downloadUpdate pass an AbortS
     expect(seenSignals.every((s) => s instanceof AbortSignal)).toBe(true);
   } finally {
     rmSync(tmp, { force: true, recursive: true });
+  }
+});
+
+/** A server sending `chunks` pieces, one every `everyMs`, and then either ending or going quiet. */
+const slowServer = (chunks: number, everyMs: number, isEnding: boolean) =>
+  Bun.serve({
+    fetch: () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          async start(controller) {
+            for (let i = 0; i < chunks; i += 1) {
+              controller.enqueue(new Uint8Array(1024).fill(i));
+              await Bun.sleep(everyMs);
+            }
+            if (isEnding) {
+              controller.close();
+            }
+          },
+        })
+      ),
+    hostname: "127.0.0.1",
+    idleTimeout: 0,
+    port: 0,
+  });
+
+test("windows-update-slow-download: a slow but steady download finishes, however long the whole takes", async () => {
+  const packages = mkdtempSync(join(tmpdir(), "life-update-slow-"));
+  using server = slowServer(10, 300, true);
+  const bytes = Buffer.concat(
+    Array.from({ length: 10 }, (_, i) => new Uint8Array(1024).fill(i))
+  );
+  const good = asset({
+    SHA256: new Bun.CryptoHasher("sha256").update(bytes).digest("hex"),
+    Size: bytes.length,
+  });
+  try {
+    // 3 seconds in all, over the 2 allowed without a byte: a busy computer has room between two pieces.
+    const file = await downloadUpdate(
+      good,
+      server.url.href,
+      packages,
+      undefined,
+      2000
+    );
+    expect(readFileSync(file)).toEqual(bytes);
+  } finally {
+    rmSync(packages, { force: true, recursive: true });
+  }
+});
+
+test("windows-update-slow-download: one that goes quiet fails, says so, and leaves no file", async () => {
+  const packages = mkdtempSync(join(tmpdir(), "life-update-quiet-"));
+  using midway = slowServer(2, 1, false);
+  // Quiet from the start: not even an answer.
+  using mute = Bun.serve({
+    fetch: () => Promise.withResolvers<Response>().promise,
+    hostname: "127.0.0.1",
+    idleTimeout: 0,
+    port: 0,
+  });
+  const large = asset({ SHA256: "0".repeat(64), Size: 1024 * 1024 });
+  try {
+    for (const server of [midway, mute]) {
+      const errors: unknown[] = [];
+      const loop = updateLoopOf(
+        {
+          isIdle: () => true,
+          onError: (error) => {
+            errors.push(error);
+          },
+          quit: () => {
+            throw new Error("nothing to install");
+          },
+        },
+        {
+          check: () => Promise.resolve(large),
+          download: (wanted) =>
+            downloadUpdate(wanted, server.url.href, packages, undefined, 200),
+          handoffOf: () => undefined,
+        }
+      );
+      await loop.look();
+      await loop.accept(large.Version);
+      expect(String(errors[0])).toContain("nothing arrived for 200 ms");
+      expect(loop.trayUpdate()).toMatchObject({
+        error: UPDATE_DOWNLOAD_ERROR,
+        state: "error",
+      });
+      expect(readdirSync(packages)).toEqual([]);
+    }
+  } finally {
+    rmSync(packages, { force: true, recursive: true });
+  }
+});
+
+test("windows-update-slow-download: one larger than the feed says stops there and is refused", async () => {
+  const packages = mkdtempSync(join(tmpdir(), "life-update-large-"));
+  using server = slowServer(3, 1, false);
+  try {
+    await expect(
+      downloadUpdate(
+        asset({ SHA256: "0".repeat(64), Size: 1500 }),
+        server.url.href,
+        packages,
+        undefined,
+        5000
+      )
+    ).rejects.toThrow("is not the file the feed names");
+    expect(readdirSync(packages)).toEqual([]);
+  } finally {
+    rmSync(packages, { force: true, recursive: true });
+  }
+});
+
+/** A feed whose first download goes quiet after one piece, and whose later ones bring all of `bytes`. */
+const quietOnceServer = (bytes: string) => {
+  let asked = 0;
+  return Bun.serve({
+    fetch: () => {
+      asked += 1;
+      return asked > 1
+        ? new Response(bytes)
+        : new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                controller.enqueue(new Uint8Array(4));
+              },
+            })
+          );
+    },
+    hostname: "127.0.0.1",
+    idleTimeout: 0,
+    port: 0,
+  });
+};
+
+test("windows-update-one-download: checks turned off end the download, and Update again never shares its file", async () => {
+  const packages = mkdtempSync(join(tmpdir(), "life-update-again-"));
+  const bytes = "a package, made up";
+  using server = quietOnceServer(bytes);
+  const good = asset({ SHA256: sha256Hex(bytes), Size: bytes.length });
+  const partial = join(packages, "download.partial");
+  let isOn = true;
+  let running = 0;
+  let most = 0;
+  const ended: string[] = [];
+  const errors: unknown[] = [];
+  const loop = updateLoopOf(
+    {
+      isIdle: () => false,
+      onError: (error) => {
+        errors.push(error);
+      },
+      quit: () => undefined,
+    },
+    {
+      check: () => Promise.resolve(good),
+      download: async (wanted, cancelled) => {
+        running += 1;
+        most = Math.max(most, running);
+        try {
+          const file = await downloadUpdate(
+            wanted,
+            server.url.href,
+            packages,
+            cancelled
+          );
+          ended.push("ready");
+          return file;
+        } catch (error) {
+          ended.push("cancelled");
+          throw error;
+        } finally {
+          running -= 1;
+        }
+      },
+      handoffOf: () => undefined,
+      phone: {
+        arm: () => Promise.resolve(() => false),
+        eligible: () => false,
+        enabled: () => isOn,
+        publish: () => undefined,
+        refused: () => undefined,
+        result: () => undefined,
+        take: () => undefined,
+      },
+    }
+  );
+  try {
+    await loop.look();
+    const first = loop.accept(good.Version);
+    while ((statSync(partial, { throwIfNoEntry: false })?.size ?? 0) === 0) {
+      await Bun.sleep(5);
+    }
+    isOn = false;
+    loop.heartbeat();
+    expect(loop.trayUpdate()).toBeUndefined();
+    isOn = true;
+    await loop.look();
+    // At once, before the first has ended.
+    await loop.accept(good.Version);
+    await first;
+    expect(ended).toEqual(["cancelled", "ready"]);
+    expect(most).toBe(1);
+    expect(loop.trayUpdate()?.state).toBe("waiting_idle");
+    expect(readdirSync(packages)).toEqual([good.FileName]);
+    expect(readFileSync(join(packages, good.FileName), "utf-8")).toBe(bytes);
+    // He turned checks off: nothing failed.
+    expect(errors).toEqual([]);
+  } finally {
+    rmSync(packages, { force: true, recursive: true });
+  }
+});
+
+test("windows-update-one-download: only a checked package takes the final name, over an older one and past a crash's partial", async () => {
+  const feed = mkdtempSync(join(tmpdir(), "life-update-final-"));
+  const packages = join(feed, "packages");
+  const bytes = "a package, made up";
+  const good = asset({ SHA256: sha256Hex(bytes), Size: bytes.length });
+  const final = join(packages, good.FileName);
+  try {
+    mkdirSync(packages);
+    writeFileSync(join(feed, good.FileName), bytes);
+    writeFileSync(final, "ready before");
+    writeFileSync(join(packages, "download.partial"), "cut short by a crash");
+    // Neither a wrong file nor a cancelled download touches what is there.
+    await expect(
+      downloadUpdate({ ...good, SHA256: "0".repeat(64) }, feed, packages)
+    ).rejects.toThrow("is not the file the feed names");
+    await expect(
+      downloadUpdate(good, feed, packages, AbortSignal.abort())
+    ).rejects.toThrow();
+    expect(readFileSync(final, "utf-8")).toBe("ready before");
+    expect(readdirSync(packages)).toEqual([good.FileName]);
+    writeFileSync(join(packages, "download.partial"), "cut short by a crash");
+    expect(await downloadUpdate(good, feed, packages)).toBe(final);
+    expect(readFileSync(final, "utf-8")).toBe(bytes);
+    expect(readdirSync(packages)).toEqual([good.FileName]);
+  } finally {
+    rmSync(feed, { force: true, recursive: true });
   }
 });
 

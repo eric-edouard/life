@@ -126,7 +126,9 @@ struct SetupReplayGateway: WebAddressGateway {
                 defaults: defaults,
                 sleep: { wait in
                     // The 3 s after a pairing passes at once; the code's 5 minutes don't pass in a test.
-                    if wait > .seconds(10), wait != self.passedLimit { try await Task.sleep(for: wait) }
+                    if wait > .seconds(10), wait != self.passedLimit { return try await Task.sleep(for: wait) }
+                    // A poll whose wait never suspends would hold the main actor, and the test with it, for good.
+                    await Task.yield()
                 }, isWindowVisible: isWindowVisible, playClip: playClip),
             gateway: { gateway },
             pageID: pageID)
@@ -1997,9 +1999,9 @@ internal func d4AICapabilityProof() async throws {
             {"started":true,"phonePaired":false,"openAtLogin":true,"updateChecks":true,"restartAfterSeconds":5,\
             "nightlyEveryMinutes":60,"gatewayCommand":["gateway"],"nightlyCommand":["night"],"supervised":[],\
             "status":{"url":"http://127.0.0.1:1/","key":"k"},\
-            "aiOverview":{"at":"2026-12-21T22:30:00Z","memory":{"provider":"Claude"},\
+            "aiOverview":{"at":"2026-12-21T22:30:00Z","choicesAt":"2026-12-21T22:29:00Z","memory":{"provider":"Claude"},\
             "agents":{"configured":"Chosen by you","effective":"Codex"},\
-            "askLife":{"configured":"Chosen by you","effective":"Codex","source":"custom"}},\
+            "askLife":{"configured":"Chosen by you","effective":"Codex","instanceId":"codex","source":"custom"}},\
             "setup":{"firstRunPages":["computer","you","ai","pair"],"outsidePages":["ai","agents","pair"],\
             "languages":[{"code":"en","name":"English"}],"farAnswers":["a","b","c"],\
             "aiPicks":[{"id":"claude","name":"Claude","line":"l","fig":"f"}],\
@@ -2019,6 +2021,62 @@ internal func d4AICapabilityProof() async throws {
     setup.flows["ai"] = Flow(lines: [], cancellable: true)
     await setup.readAgents()
     #expect(setup.aiReadiness?.agents == .ready("Codex"))
+}
+
+@MainActor @Test("An agent account nobody has read yet is being checked, never ready")
+internal func unreadAgentAccountIsChecking() async throws {
+    let replay: Replay = try Replay(started: true)
+    let setup: Setup = replay.setup(step: .ai)
+    defer { replay.supervisor.stop(); setup.pause() }
+    let signedOut: String = """
+        [{"instanceId":"claudeAgent","label":"Claude","enabled":true,"ready":false,"signedIn":false,\
+        "canAddAccount":false,"canInstall":false,"canRemove":false,"canSignIn":true,"canSignOut":false,"canUpdate":false}]
+        """
+    for source: String in ["inherited_setup", "inherited_agents", "custom", "hand_over"] {
+        func info(choicesAt: String) throws -> Info {
+            try JSONDecoder().decode(
+                Info.self,
+                from: Data(
+                    """
+                    {"started":true,"phonePaired":false,"openAtLogin":true,"updateChecks":true,"restartAfterSeconds":5,\
+                    "nightlyEveryMinutes":60,"gatewayCommand":["gateway"],"nightlyCommand":["night"],"supervised":[],\
+                    "status":{"url":"http://127.0.0.1:1/","key":"k"},\
+                    "aiOverview":{"at":"2026-12-21T22:30:00Z",\(choicesAt)"memory":{"provider":"Claude"},\
+                    "agents":{"configured":"c","effective":"Claude","instanceId":"claudeAgent"},\
+                    "askLife":{"configured":"c","effective":"Claude","instanceId":"claudeAgent","source":"\(source)"}},\
+                    "setup":{"firstRunPages":["computer","you","ai","pair"],"outsidePages":["ai","agents","pair"],\
+                    "languages":[{"code":"en","name":"English"}],"farAnswers":["a","b","c"],\
+                    "aiPicks":[{"id":"claude","name":"Claude","line":"l","fig":"f"}],\
+                    "addressSuffix":".hostedbyme.app","automationActs":[]}}
+                    """.utf8))
+        }
+        setup.agents = nil
+        setup.agentsWhy = nil
+        setup.ai = .claude
+        replay.info = try info(choicesAt: "")
+        await setup.supervisor.refresh()
+        #expect(setup.aiReadiness?.agents == .checking("Checking agent account…"))
+
+        replay.info = try info(choicesAt: #""choicesAt":"2026-12-21T22:29:00Z","#)
+        await setup.supervisor.refresh()
+        #expect(setup.aiReadiness?.agents == .ready("Claude"))
+        // "Claude and DeepSeek": memory runs on OpenRouter, agents on Claude.
+        setup.ai = .openrouter
+        #expect(setup.aiReadiness?.agents == .ready("Claude"))
+        setup.ai = .claude
+
+        // A catalog saved before T3 stopped answering says nothing of now.
+        replay.info = try info(choicesAt: #""choicesAt":"2026-12-21T22:20:00Z","#)
+        await setup.supervisor.refresh()
+        #expect(setup.aiReadiness?.agents == .checking("Checking agent account…"))
+        replay.replies["agent-service providers"] = (1, "", "Life could not reach your agents.")
+        await setup.readAgents()
+        #expect(setup.aiReadiness?.agents == .notReady("Life could not reach your agents."))
+
+        replay.replies["agent-service providers"] = (0, signedOut, "")
+        await setup.readAgents()
+        #expect(setup.aiReadiness?.agents == .notReady("Sign in to Claude in AI accounts so Ask Life can run."))
+    }
 }
 
 @MainActor @Test("An AI never signed in says so after Life restarts, instead of checking forever")
