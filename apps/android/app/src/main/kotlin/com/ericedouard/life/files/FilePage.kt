@@ -151,8 +151,9 @@ private class HandedFile(private val context: Context, private val file: ThreadF
         folder.mkdirs()
         val named = File(folder, diskName(file.name))
         if (!named.exists()) copy.copyTo(named)
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", named).also { uri = it }
-        context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, file.type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        val address = FileProvider.getUriForFile(context, "${context.packageName}.files", named)
+        uri = address
+        context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(address, file.type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
         null
     } catch (_: ActivityNotFoundException) {
         "No app on this phone opens this file."
