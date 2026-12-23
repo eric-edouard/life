@@ -28,7 +28,11 @@ struct ConnectedAppsPage: View {
                     Text("Nothing is connected.").font(.titleLight).foregroundStyle(Palette.muted)
                 }
                 ForEach(apps, id: \.name) { app in
-                    SettingsRowButton(title: app.name, detail: detail(app.pairings), id: AID.connectedApp(app.name)) {
+                    SettingsRowButton(
+                        title: app.name, detail: detail(app.pairings),
+                        tile: ProductTile(product: KnownProduct(appName: app.name), name: app.name),
+                        id: AID.connectedApp(app.name)
+                    ) {
                         door.open(.privacySheet(.app(app.name)))
                     }
                 }
@@ -132,6 +136,6 @@ struct ConnectAppSheet: View {
     #Preview("Connected apps, long") { PrivacyPreview(.long) { ConnectedAppsPage() } }
     #Preview("Connected apps, none") { PrivacyPreview(.empty) { ConnectedAppsPage() } }
     #Preview("Connected apps, unknown") { PrivacyPreview(.unknown) { ConnectedAppsPage() } }
-    #Preview("One connected app") { PrivacyPreview { ConnectedAppSheet(name: "Life on iPhone") { /* made up */  } } }
+    #Preview("One connected app") { PrivacyPreview { ConnectedAppSheet(name: "Life for iPhone") { /* made up */  } } }
     #Preview("Connect an app") { PrivacyPreview { ConnectAppSheet { /* made up */  } } }
 #endif

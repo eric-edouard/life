@@ -1,11 +1,12 @@
 import LifeUI
+import LifeWire
 import SwiftUI
 
 /// What goes to an AI in a few made-up lines, dashes, then the AI: never moving, so it never reads as something being sent now.
 struct HandedToAIPicture: View {
     let words: [String]
+    let product: KnownProduct?
     let name: String
-    var color = Palette.ai
     let facts: [(name: String, value: String)]
     @Environment(\.dynamicTypeSize) private var size
 
@@ -26,7 +27,7 @@ struct HandedToAIPicture: View {
                     maxWidth: size.isAccessibilitySize ? .infinity : Metrics.Settings.flowWords, alignment: .leading)
                 if !size.isAccessibilitySize {
                     Dashes().stroke(
-                        color,
+                        ProductTile.color(product),
                         style: StrokeStyle(
                             lineWidth: Metrics.Spacing.xs, lineCap: .round,
                             dash: [Metrics.Spacing.s, Metrics.Spacing.m])
@@ -34,9 +35,7 @@ struct HandedToAIPicture: View {
                     .frame(minWidth: Metrics.Spacing.xxl, maxWidth: .infinity).frame(height: Metrics.Spacing.xs)
                 }
                 VStack(spacing: Metrics.Spacing.s) {
-                    Text(name.prefix(1)).font(.settingsFigure).foregroundStyle(Palette.on)
-                        .frame(width: Metrics.Settings.flowMark, height: Metrics.Settings.flowMark)
-                        .background(color, in: .circle)
+                    ProductTile(product: product, name: name, size: Metrics.Settings.flowMark, isRound: true)
                     Text(name).font(.rowTitle).foregroundStyle(Palette.fg).multilineTextAlignment(.center)
                         // A line a word at most, so a long one shrinks a little rather than break in two.
                         .lineLimit(name.split(separator: " ").count).minimumScaleFactor(0.6)

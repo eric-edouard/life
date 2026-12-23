@@ -244,6 +244,16 @@ public enum Metrics {
         public static let usageBar: CGFloat = 16
         public static let usageTileBar: CGFloat = 14
         public static let usageWindowBar: CGFloat = 12
+        /// The mark of an even pace across it, and the gap on each side.
+        public static let paceMark: CGFloat = 3
+        public static let paceGap: CGFloat = 2
+        /// How strong the stretch from what is left to that mark is, when he is ahead.
+        public static let paceTint = 0.32
+        /// A product's mark on its own, beside a name.
+        public static let nameMark: CGFloat = 20
+        /// The closed eye on a hidden source's tile, on the map and in the grid.
+        public static let hiddenBadge: CGFloat = 18
+        public static let hiddenBadgeLarge: CGFloat = 24
         /// A month's bars, and one bar.
         public static let monthBars: CGFloat = 96
         public static let monthBar: CGFloat = 20
@@ -264,11 +274,16 @@ public enum Metrics {
         /// What he shares: a source's tile and its column, a source and the computer on the map, the lines in and out.
         public static let sourceIcon: CGFloat = 58
         public static let sourceTile: CGFloat = 76
-        public static let mapIcon: CGFloat = 30
+        /// A product's tile in a row.
+        public static let rowTile: CGFloat = 32
+        public static let mapIcon: CGFloat = 34
         public static let mapDisc: CGFloat = 52
         public static let mapLaptop: CGFloat = 190
-        public static let mapInflow: CGFloat = 52
+        public static let mapInflow: CGFloat = 56
         public static let mapOutflow: CGFloat = 90
+        /// A line in, and the widest a recipient's words go under its disc when two rows share the map.
+        public static let mapLine: CGFloat = 2.5
+        public static let mapName: CGFloat = 108
         /// One column of switches.
         public static let switchColumn: CGFloat = 58
         /// Computer's page: the laptop, its round keys, the sleep sheet's laptop and the day in 24 bars.
