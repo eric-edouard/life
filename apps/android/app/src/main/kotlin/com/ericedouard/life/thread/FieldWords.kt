@@ -2,6 +2,7 @@ package com.ericedouard.life.thread
 
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import com.ericedouard.life.answers.AnswerRecords
 import com.ericedouard.life.answers.wireJson
 
@@ -31,4 +32,10 @@ class FieldWords(private val records: AnswerRecords) {
         records.read(NAME)?.let { runCatching { wireJson.decodeFromString<Map<String, String>>(it) }.getOrNull() }.orEmpty()
 
     private companion object { const val NAME = "words" }
+}
+
+/** Puts `words` in the field under what he already typed, which stays; there already, they are not doubled. */
+internal fun TextFieldState.add(words: String) {
+    if (text.toString() == words || text.endsWith("\n\n$words")) return
+    setTextAndPlaceCursorAtEnd(if (text.isBlank()) words else "$text\n\n$words")
 }

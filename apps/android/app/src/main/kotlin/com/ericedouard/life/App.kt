@@ -3,7 +3,6 @@ package com.ericedouard.life
 import android.app.Application
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -31,6 +30,7 @@ import com.ericedouard.life.thread.EntryToShow
 import com.ericedouard.life.thread.FieldWords
 import com.ericedouard.life.thread.ThreadEntry
 import com.ericedouard.life.thread.ThreadModel
+import com.ericedouard.life.thread.add
 import com.ericedouard.life.toasts.Toast
 import com.ericedouard.life.toasts.Toasts
 import com.ericedouard.life.ui.Design
@@ -61,9 +61,9 @@ class App(application: Application) : AndroidViewModel(application) {
     /** The thread's field is asked to take the keyboard, until it did. */
     var wantsField by mutableStateOf(false)
 
-    /** Puts `words` in the thread's field, for him to change and send. */
+    /** Puts `words` in the thread's field, after any he already typed, for him to change and send. */
     fun write(words: String) {
-        draft("").setTextAndPlaceCursorAtEnd(words)
+        draft("").add(words)
         wantsField = true
     }
 

@@ -34,9 +34,15 @@ internal data class PhoneSide(
         fun read(records: AnswerRecords, pairingId: String): PhoneSide {
             val kept = records.read(NAME)?.let { runCatching { wireJson.decodeFromString<PhoneSide>(it) }.getOrNull() }
                 ?.takeIf { it.pairingId == pairingId } ?: return PhoneSide(pairingId)
-            // The app ended before its call left: Life never got it.
             return kept.copy(asks = kept.asks.map {
-                if (it.phase == ThreadEntry.Phase.Sending && !it.mayHaveGone) it.copy(phase = ThreadEntry.Phase.Waiting) else it
+                when {
+                    it.phase != ThreadEntry.Phase.Sending -> it
+                    // His Stop holds: Life's record alone may still bring its answer.
+                    it.isStopping -> it.copy(phase = ThreadEntry.Phase.Stopped, isStopping = false)
+                    // The app ended before its call left: Life never got it.
+                    !it.mayHaveGone -> it.copy(phase = ThreadEntry.Phase.Waiting)
+                    else -> it
+                }
             })
         }
 

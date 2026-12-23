@@ -85,7 +85,8 @@ private fun AskNews(app: App) {
         val open = Toast.Action("Open") { app.pages.closeAll(Tab.Life) }
         app.toasts.post(Toast(title, detail = detail, action = open, tone = tone), ASK)
     }
-    OnMore(thread.asksSent) { say("Life is on it") }
+    OnMore(thread.asksHeld) { say("Waiting for a connection") }
+    OnMore(thread.asksTaken) { say("Life is on it") }
     OnMore(thread.answersBegun) { haptics.performHapticFeedback(HapticFeedbackType.ContextClick) }
     OnMore(thread.answersLanded) { say("Life answered", tone = Toast.Tone.Done) }
     OnMore(thread.asksFailed) {
@@ -96,7 +97,7 @@ private fun AskNews(app: App) {
 
 /** Runs `then` each time `count` grows: not for the count a screen made again finds, nor for one that starts over. */
 @Composable
-private fun OnMore(count: Int, then: () -> Unit) {
+internal fun OnMore(count: Int, then: () -> Unit) {
     var last by remember { mutableIntStateOf(count) }
     LaunchedEffect(count) {
         val isMore = count > last

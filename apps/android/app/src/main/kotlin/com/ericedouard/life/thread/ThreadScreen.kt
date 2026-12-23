@@ -63,6 +63,7 @@ import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.CardRow
+import com.ericedouard.life.shell.OnMore
 import com.ericedouard.life.shell.READING_WIDTH
 import com.ericedouard.life.thread.ThreadTimeline.Line
 import com.ericedouard.life.ui.Brand
@@ -70,6 +71,7 @@ import com.ericedouard.life.ui.DesignBasic
 import com.ericedouard.life.ui.LocalDesign
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 
@@ -196,8 +198,22 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
         if (model.isLoadingEarlier && list.firstVisibleItemIndex == 0) {
             Spinner("Reading earlier messages", Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding() + EDGE))
         }
+        AnswerNews(model, Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding()))
         ToBottom(list, Modifier.padding(bottom = padding.calculateBottomPadding() + 8.dp)) { model.go(Jump.Target.Bottom) }
     }
+}
+
+/** Tells TalkBack that an answer ended: its words come in unsaid, and the line of what Life does only goes away. */
+@Composable
+private fun AnswerNews(model: ThreadModel, modifier: Modifier) {
+    var said by remember { mutableStateOf("") }
+    OnMore(model.answersLanded) { said = "Life answered" }
+    LaunchedEffect(said) {
+        // Emptied, so the next answer is a change to say again.
+        delay(2_000)
+        said = ""
+    }
+    Box(modifier.size(1.dp).semantics { liveRegion = LiveRegionMode.Polite; contentDescription = said })
 }
 
 /** The newest page would not come: said under the last row, inside it, so the last row stays the list's end. */

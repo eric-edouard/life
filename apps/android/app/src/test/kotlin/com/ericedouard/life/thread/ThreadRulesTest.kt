@@ -1,5 +1,6 @@
 package com.ericedouard.life.thread
 
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import com.ericedouard.life.answers.MemoryRecords
@@ -104,7 +105,7 @@ class ThreadRulesTest {
         assertFalse(shows(ThreadEntry.Phase.Sending, live = LiveAnswer()))
         assertTrue(shows(ThreadEntry.Phase.Sending, isWorking = true))
         assertTrue(shows(ThreadEntry.Phase.Sending, live = LiveAnswer().apply { draw(MainSessionLine.Words("Hi")) }))
-        assertTrue(shows(ThreadEntry.Phase.Sending, live = LiveAnswer().apply { connection = LiveAnswer.Stage.OutOfReach }))
+        assertTrue(shows(ThreadEntry.Phase.Sending, live = LiveAnswer().apply { connection = LiveAnswer.Stage.Reconnecting }))
         assertTrue(shows(ThreadEntry.Phase.Failed))
         assertTrue(shows(ThreadEntry.Phase.Answered, handed = listOf(Handed("research", running = true))))
         // It came back as a reply of its own.
@@ -145,5 +146,15 @@ class ThreadRulesTest {
         again.clear()
         assertEquals("", again.of("").text.toString())
         assertEquals("", FieldWords(records).of("").text.toString())
+    }
+
+    /** "Edit and ask again" with words already in the field: both stay, and a second tap adds nothing. */
+    @Test fun wordsPutInTheFieldNeverReplaceHis() {
+        val field = TextFieldState()
+        repeat(2) { field.add("Book the plumber") }
+        assertEquals("Book the plumber", field.text.toString())
+        field.setTextAndPlaceCursorAtEnd("Tell Kit")
+        repeat(2) { field.add("Book the plumber") }
+        assertEquals("Tell Kit\n\nBook the plumber", field.text.toString())
     }
 }
