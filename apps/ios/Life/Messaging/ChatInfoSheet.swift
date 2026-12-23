@@ -43,7 +43,7 @@ struct ChatInfoSheet: View {
     }
 
     private func content(_ chat: ChatPageChat) -> some View {
-        let (faces, more) = ChatFace.of(chat.picture, name: chat.name)
+        let (faces, more) = ChatFace.of(chat.picture, name: chat.name, kind: chat.partyKind)
         let personDefault = networkNotify(chat.networks.first)
         let person = person(of: chat)
         return ChatInfoContent(

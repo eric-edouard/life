@@ -80,8 +80,8 @@
     },
     {
       "kind": "draft field: replacesMessage",
-      "lacks": ["fixture", "decode", "view"],
-      "reason": "the Messaging tab's phone side (PR D) decodes and shows it; no server test writes a fixture with it yet",
+      "lacks": ["fixture"],
+      "reason": "no server test writes a card's draft with it yet",
       "issue": 1411
     },
     {

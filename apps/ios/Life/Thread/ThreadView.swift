@@ -297,20 +297,8 @@ struct ThreadView: View {
                 PageLoadNotice.unreachable { Task { await life.refreshItems() } }
             default: EmptyView()
             }
-        } else if onboarding.record.isBegun, let step = onboarding.next, step == .setupInterview {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                MarkdownView(text: step.why + " **" + step.question + "**", isAnswer: true)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .onScrollVisibilityChange(threshold: 0.5) { isInterviewShown = $0 }
-                    .onDisappear { isInterviewShown = false }
-                AnswerPills(
-                    answers: [.init(UICopy.later)], hasLater: false, isOneRow: true, identify: AID.onboarding,
-                    say: { _ in
-                        isInterviewShown = false
-                        onboarding.answer(.setupInterview, isLeft: true)
-                    })
-            }
-            .appears(Motion.arrives)
+        } else if asksInterview(isThreadEmpty: true) {
+            interview
         } else {
             VStack(spacing: Metrics.Spacing.m) {
                 Glyph(.life, size: Metrics.tapTarget).foregroundStyle(Palette.muted)
@@ -321,6 +309,29 @@ struct ThreadView: View {
             .accessibilityElement(children: .combine)
             .appears(Motion.fade)
         }
+    }
+
+    private func asksInterview(isThreadEmpty: Bool) -> Bool {
+        onboarding.record.asksInterview(
+            isThreadEmpty: isThreadEmpty, isAskedFor: (door?.interviewAsks ?? 0) > 0)
+    }
+
+    private var interview: some View {
+        let step = OnboardingStep.setupInterview
+        return VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+            MarkdownView(text: step.why + " **" + step.question + "**", isAnswer: true)
+                .fixedSize(horizontal: false, vertical: true)
+                .onScrollVisibilityChange(threshold: 0.5) { isInterviewShown = $0 }
+                .onDisappear { isInterviewShown = false }
+            AnswerPills(
+                answers: [.init(UICopy.later)], hasLater: false, isOneRow: true, identify: AID.onboarding,
+                say: { _ in
+                    isInterviewShown = false
+                    door?.interviewAsks = 0
+                    onboarding.answer(step, isLeft: true)
+                })
+        }
+        .appears(Motion.arrives)
     }
 
     private final class ScrollOffset {
@@ -363,7 +374,8 @@ struct ThreadView: View {
         let hiddenIDs = hiddenUnverifiedRefusalIDs
         let timeline = thread.timeline(calendar: calendar, hiding: hiddenIDs)
         let latestVisibleEntryID = thread.entries.last { !hiddenIDs.contains($0.id) }?.id
-        let pinnedLastID = scrollState.pinnedTurnID(lastTurnID: timeline.lines.last?.turnID)
+        let pinnedLastID = scrollState.pinnedTurnID(
+            lastTurnID: timeline.lines.last?.turnID, jump: thread.scroll.jump?.target)
         let lines = timeline.lines
         let first = lines.firstIndex { $0.turnID == firstDrawnTurn } ?? max(0, lines.count - Self.drawnTurns)
         return ScrollView {
@@ -399,6 +411,7 @@ struct ThreadView: View {
                         }
                     )
                 }
+                if !lines.isEmpty, asksInterview(isThreadEmpty: false) { interview }
                 Notices()
             }
             .scrollTargetLayout()
@@ -466,6 +479,7 @@ struct ThreadView: View {
             if phase == .interacting {
                 if !thread.isLoadingEarlier { prependAnchorID = nil }
                 scrollState.beginUserDrag()
+                thread.scroll.dragged()
             } else {
                 if phase == .idle {
                     scrollState.settleScrollIdle()
@@ -487,16 +501,27 @@ struct ThreadView: View {
         .onChange(of: lines.count) {
             if first > 0 { showEarlierIfNeeded(lines, before: first) }
         }
+        .onChange(of: door?.interviewAsks ?? 0, initial: true) { _, asks in
+            if asks > 0 { thread.scroll.go(.bottom) }
+        }
+        // Whatever he sends, from here or a page, the question doesn't stay under it. A spoken ask is the pin below.
+        .onChange(of: thread.asksSent) { door?.interviewAsks = 0 }
         .onChange(of: thread.scroll.jump, initial: true) { _, jump in
             guard let jump else { return }
-            scrollState.applyJump(jump.target)
+            if jump.target == .bottom || jump.target == .firstMessage {
+                // A pinned turn gives up its room with the scroll, not in one cut.
+                Motion.animate(Motion.standard) { scrollState.applyJump(jump.target) }
+            } else {
+                scrollState.applyJump(jump.target)
+            }
             thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
             switch jump.target {
-            case .bottom:
+            case .bottom, .firstMessage:
                 scrollToBottom(animated: viewportHeight > 0)
                 thread.scroll.clear(jump.token)
             case .pin(let id):
                 sentBubbleID = id
+                door?.interviewAsks = 0
                 scrollToPinnedTurn(id)
                 thread.scroll.clear(jump.token)
             case .entry(let id):
@@ -886,7 +911,7 @@ private struct EntryView: View {
     private func runFailureAction(_ action: MainSessionFailureAction) {
         switch action {
         case .openAgentsSettings:
-            door?.open(.settings(.setting("agents")))
+            door?.openSettings(.area(.aiUsage))
         case .openAIAccounts, .signInOnComputer:
             stepFailure = nil
             Task {

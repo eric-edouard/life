@@ -116,7 +116,9 @@ struct MessageRow: View {
                 if hasGutter {
                     Group {
                         if item.place.opensRun, let sender = message.sender {
-                            Face(name: sender.name, pictureID: sender.picture?.oneID, size: Metrics.Chat.headFace)
+                            Face(
+                                name: sender.name, kind: sender.partyKind, pictureID: sender.picture?.oneID,
+                                size: Metrics.Chat.headFace)
                         } else {
                             Color.clear
                         }
@@ -398,7 +400,7 @@ struct MessageRow: View {
         }
         if messaging.isUnpairedToSend {
             acts.insert(
-                .init(title: PhoneCopy.pairAgainToSend) { door.open(.settings(.phone(.pair))) }, at: 0)
+                .init(title: PhoneCopy.pairAgainToSend) { door.openSettings(.phone(.pair)) }, at: 0)
         }
         if !message.text.isEmpty {
             acts.append(

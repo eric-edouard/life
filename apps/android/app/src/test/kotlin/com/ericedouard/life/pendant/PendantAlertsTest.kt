@@ -8,6 +8,7 @@ import com.ericedouard.life.pendant.PendantAlert.NoContact
 import com.ericedouard.life.pendant.PendantAlert.PendantStorageLow
 import com.ericedouard.life.pendant.PendantAlert.PhoneStorageLow
 import com.ericedouard.life.pendant.PendantAlert.Reconnected
+import com.ericedouard.life.pendant.PendantAlert.StorageNotReady
 import com.ericedouard.life.settings.PhoneSettings
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -16,7 +17,7 @@ import org.junit.Test
 
 /** The iPhone's `IncidentsTests` and `PendantChangesTests`, for what an Omi can say. */
 class PendantAlertsTest {
-    private class Shade : PendantNotices {
+    class Shade : PendantNotices {
         val shown = mutableMapOf<PendantAlert, String>()
         val posts = mutableListOf<PendantAlert>()
         val scheduled = mutableMapOf<PendantAlert, Long>()
@@ -121,9 +122,11 @@ class PendantAlertsTest {
         assertEquals(setOf(Disconnected), shade.shown.keys)
         alerts.whileLooking { assertNull("said already", shade.scheduled[Disconnected]) }
         alerts().answered(1200)
-        assertEquals(mapOf(Reconnected to "Copying 1200 records from it now."), shade.shown)
+        assertEquals(mapOf(Reconnected to "Copying what it recorded meanwhile."), shade.shown)
         alerts.answered(700)
         assertEquals("once", 2, shade.posts.size)
+        alerts.copyEnded()
+        assertEquals("it said a copy runs", emptySet<PendantAlert>(), shade.shown.keys)
         lose()
         assertEquals("lost again, its return is old news", setOf(Disconnected), shade.shown.keys)
         alerts.answered(0)
@@ -166,7 +169,65 @@ class PendantAlertsTest {
     }
 
     /** The phone waits 10 minutes for it. */
-    private suspend fun lose() = alerts.whileLooking { alerts.due(Disconnected) }
+    private suspend fun lose() = alerts.whileLooking {
+        pass(10)
+        alerts.due(Disconnected)
+    }
+
+    /** WorkManager may run a dead process's job late, just as the app looks again and before that look replaces it. */
+    @Test fun aLateJobSaysNothingOfALookThatJustBegan() = runBlocking {
+        alerts.answered(0)
+        alerts.whileLooking {
+            pass(1)
+            alerts.due(Disconnected)
+            assertEquals(emptyList<PendantAlert>(), shade.posts)
+            pass(9)
+            alerts.due(Disconnected)
+            assertEquals(listOf(Disconnected), shade.posts)
+        }
+    }
+
+    @Test fun storageThatKeepsSilentIsSaidAndNeverCalledSafe() = runBlocking {
+        alerts.answered(0)
+        repeat(2) { alerts.storageNotReady() }
+        assertEquals("its card may still be mounting", emptyList<PendantAlert>(), shade.posts)
+        repeat(2) { alerts.storageNotReady() }
+        assertEquals(listOf(StorageNotReady), shade.posts)
+        lose()
+        assertEquals("he walked off with it", StorageNotReady.body, shade.shown[Disconnected])
+        pass(24 * 60)
+        alerts.due(NoContact)
+        assertEquals("nothing says its recordings are on it", StorageNotReady.body, shade.shown[NoContact])
+        alerts.answered(0)
+        assertEquals(setOf(Reconnected), shade.shown.keys)
+    }
+
+    @Test fun backWithASilentStorageOnlyThatIsSaid() = runBlocking {
+        alerts.answered(0)
+        lose()
+        pass(24 * 60)
+        alerts.due(NoContact)
+        assertEquals(setOf(Disconnected, NoContact), shade.shown.keys)
+        repeat(3) { alerts.storageNotReady() }
+        assertEquals(setOf(StorageNotReady), shade.shown.keys)
+    }
+
+    @Test fun aReturnIsOldNewsOnceItsStorageIsSilent() = runBlocking {
+        alerts.answered(0)
+        lose()
+        alerts.answered(0)
+        assertEquals(setOf(Reconnected), shade.shown.keys)
+        repeat(3) { alerts.storageNotReady() }
+        assertEquals(setOf(StorageNotReady), shade.shown.keys)
+    }
+
+    @Test fun aLevelTurnedOffTakesItsAlertDownAtOnce() {
+        alerts.battery(5, false)
+        alerts.pendantStorage(0.01)
+        phone = PhoneSettings(pendantBatteryWarning = 0)
+        alerts.levelsChanged()
+        assertEquals(setOf(PendantStorageLow), shade.shown.keys)
+    }
 
     @Test fun aDayWithoutContactIsSaidAndContactEndsIt() {
         alerts.due(NoContact)
@@ -200,7 +261,7 @@ class PendantAlertsTest {
         alerts.battery(1, false)
         alerts.saved(false)
         alerts.answered(3)
-        alerts.whileLooking { alerts.due(Disconnected) }
+        lose()
         clock += 48 * 3_600_000L
         alerts.due(NoContact)
         assertEquals(listOf(BatteryLow), shade.posts)

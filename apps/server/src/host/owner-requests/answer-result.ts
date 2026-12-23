@@ -459,7 +459,7 @@ function createAnswerStepReporter(
 
 async function answer(
   ref: string,
-  a: OwnerAnswer,
+  a: OwnerAnswer & { approvedEdit?: string },
   call: AnswerCall,
   via: Extract<Answered["via"], "ask" | "connector">
 ) {
@@ -468,6 +468,21 @@ async function answer(
   // a newer answer's), even when it throws.
   const answerId = Symbol(ref);
   const known = questionOf(ref);
+  const proposed = known ?? readAll().get(ref);
+  if (
+    proposed?.draft?.replacesMessage !== undefined &&
+    !isOwnerComposedMessage(proposed) &&
+    proposed.options.some(
+      (o) => o.outgoing === true && a.options.includes(o.id)
+    ) &&
+    (via !== "connector" ||
+      call.isHisPhone !== true ||
+      a.approvedEdit !== proposed.draft.replacesMessage)
+  ) {
+    throw notDone(
+      "Review the original and approve this edit in Life on your phone."
+    );
+  }
   const repeated = repeatOf(known, ref, a, answerKey);
   if (repeated) {
     return await repeated;
@@ -689,7 +704,7 @@ export const forgetInFlight = (ref: string, except: string) => {
  */
 export const answerWithResult = (
   ref: string,
-  a: OwnerAnswer,
+  a: OwnerAnswer & { approvedEdit?: string },
   call: AnswerCall,
   // `ask`: the main session's own card sent at once on his explicit ask (`sendOnHisAsk`), its one caller.
   via: Extract<Answered["via"], "ask" | "connector"> = "connector"

@@ -1,0 +1,81 @@
+import AppKit
+import LifeAppCore
+import LifeAppWire
+import MacRecovery
+
+/// How a second launch and the Life that runs talk (`OneLife` decides): the later one asks, the running one comes forward
+/// and answers. Both messages stay on this Mac, and an ask can do no more than a `life-setup://` link.
+@MainActor internal enum RunningLife {
+    private static let lockFile: URL = Helper.support.appending(path: "app.lock")
+    private static let asked: Notification.Name = .init("app.life.mac.second-launch")
+    private static let answered: Notification.Name = .init("app.life.mac.second-launch-answered")
+    private static let center: DistributedNotificationCenter = .default()
+    private static let program: String = Bundle.main.executablePath ?? ""
+    /// Read as Life starts (`takeLock`), before anything can replace it.
+    private static let launchedFrom: OneLife.FileIdentity? = .init(at: program)
+    private static var observers: [any NSObjectProtocol] = []
+    private static var lastShown: SecondLaunchAsk?
+    private static var isAnswered: Bool = false
+
+    /// The app that holds the lock; nil for a number macOS gave to something else since.
+    private static var holder: NSRunningApplication? {
+        guard let pid = OneLife.holder(of: lockFile), pid != getpid(),
+            let app = NSRunningApplication(processIdentifier: pid),
+            app.bundleIdentifier == Bundle.main.bundleIdentifier
+        else { return nil }
+        return app
+    }
+
+    internal static func takeLock() -> OneLife.Lock {
+        _ = launchedFrom
+        return OneLife.takeLock(at: lockFile)
+    }
+
+    /// Another Life holds the lock: true once this one may run, false when it quits and leaves the other.
+    internal static func settle(showsLife: Bool, links: () -> [URL]) async -> Bool {
+        let asker: String = "\(getpid())"
+        let observer: any NSObjectProtocol = center.addObserver(forName: answered, object: asker, queue: .main) { _ in
+            MainActor.assumeIsolated { isAnswered = true }
+        }
+        defer { center.removeObserver(observer) }
+        let lock: OneLife.Lock? = await OneLife.settle(
+            takeLock: takeLock, isAnswered: { isAnswered },
+            ask: { ask(showsLife: showsLife, links: links()) },
+            endRunning: { if let holder { LifeProcesses.end(holder.processIdentifier) } },
+            rest: { do { try await Task.sleep(for: OneLife.pause) } catch { HelperRead.log(error) } })
+        return lock != nil
+    }
+
+    private static func ask(showsLife: Bool, links: [URL]) {
+        // macOS lets the running Life come to the front only if the active app gives way to it.
+        if showsLife, let holder { NSApp.yieldActivation(to: holder) }
+        do {
+            let json: String = try HelperRead.json(
+                SecondLaunchAsk(pid: getpid(), showsLife: showsLife, links: links))
+            center.postNotificationName(asked, object: json, userInfo: nil, deliverImmediately: true)
+        } catch { HelperRead.log(error) }
+    }
+
+    /// This Life runs: it answers later launches, and `show` brings it forward, once for the same ask.
+    internal static func listen(
+        isQuitting: @escaping @MainActor () -> Bool, show: @escaping @MainActor (SecondLaunchAsk) -> Void
+    ) {
+        observers.append(
+            center.addObserver(forName: asked, object: nil, queue: .main) { notification in
+                let json: String? = notification.object as? String
+                MainActor.assumeIsolated { hear(json, isQuitting: isQuitting(), show: show) }
+            })
+    }
+
+    private static func hear(_ json: String?, isQuitting: Bool, show: (SecondLaunchAsk) -> Void) {
+        guard let json else { return }
+        do {
+            let ask: SecondLaunchAsk = try HelperRead.decode(SecondLaunchAsk.self, from: Data(json.utf8))
+            guard OneLife.answers(isQuitting: isQuitting, launchedFrom: launchedFrom, now: .init(at: program))
+            else { return }
+            if lastShown != ask { show(ask) }
+            lastShown = ask
+            center.postNotificationName(answered, object: "\(ask.pid)", userInfo: nil, deliverImmediately: true)
+        } catch { HelperRead.log(error) }
+    }
+}

@@ -6,6 +6,8 @@ import Foundation
 public struct ThreadScroll: Equatable, Sendable {
     public enum Target: Equatable, Sendable {
         case bottom
+        /// Life's first message came in under a pinned turn, which keeps its room until this jump takes it.
+        case firstMessage
         case pin(UUID)
         case entry(UUID)
     }
@@ -21,11 +23,18 @@ public struct ThreadScroll: Equatable, Sendable {
     }
 
     public private(set) var jump: Jump?
+    /// How many jumps and drags of his began.
+    public private(set) var moves = 0
 
     public init() {}
 
     public mutating func go(_ target: Target) {
         jump = Jump(target: target)
+        moves += 1
+    }
+
+    public mutating func dragged() {
+        moves += 1
     }
 
     public mutating func clear(_ token: UUID) {
@@ -55,9 +64,9 @@ public struct ThreadScrollState: Equatable, Sendable {
     /// streaming text, late-rendering rich visuals) so the viewport never jumps.
     public var anchorsBottomOnSizeChanges: Bool { mode == .bottom }
 
-    /// The pinned turn ID if and only if `mode == .pinned(id)` and `lastTurnID == id`.
-    public func pinnedTurnID(lastTurnID: UUID?) -> UUID? {
-        guard case .pinned(let id) = mode, lastTurnID == id else { return nil }
+    /// The pinned turn ID while it is the last turn, or until `jump` to Life's first message under it begins.
+    public func pinnedTurnID(lastTurnID: UUID?, jump: ThreadScroll.Target? = nil) -> UUID? {
+        guard case .pinned(let id) = mode, lastTurnID == id || jump == .firstMessage else { return nil }
         return id
     }
 
@@ -88,7 +97,7 @@ public struct ThreadScrollState: Equatable, Sendable {
     /// Applies an explicit `ThreadScroll.Target` jump.
     public mutating func applyJump(_ target: ThreadScroll.Target) {
         switch target {
-        case .bottom:
+        case .bottom, .firstMessage:
             mode = .bottom
         case .pin(let id):
             mode = .pinned(id)

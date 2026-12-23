@@ -103,7 +103,7 @@
   },
   "main-session.v26.md": {
     "receipt": "prompts/rechecks/main-session.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 41/41 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 41/41 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs). Started three times on 23 Dec 2026, prompt text unchanged. First: stopped at siri-answer-spoken-plainly, which said 'Thursday the eighteenth' where the check wanted '18'. Second: stopped at progress-open-question, whose update left out Tuesday: 'So far, the evidence says you said you would try to get the deck there by Friday, not that you promised it. Later replies still need checking before the answer is final.' Third: all 41 passed, and is this receipt. After the third, the owner approved that siri-answer-spoken-plainly accepts 'eighteenth' as well as '18', for that check only (23 Dec 2026, thread 3e4de0be: 'yes'); the recorded answer passes the old check too. progress-open-question passed 2 of its 3 asks, so it is not stable; its check is unchanged.",
     "sha256": "d6f2ac1b35aabf236b549ca3611e8a46e0881f9072af3967c878e38be26c545f"
   },
   "matter-visual.v1.md": {

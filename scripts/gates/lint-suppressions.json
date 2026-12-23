@@ -4737,7 +4737,7 @@
       "count": 3
     },
     "typescript/strict-boolean-expressions": {
-      "count": 40
+      "count": 37
     }
   },
   "apps/server/src/memory/asks/needs.ts": {
@@ -9085,9 +9085,6 @@
     }
   },
   "apps/server/src/wire/settings/setting-definitions.ts": {
-    "typescript/consistent-return": {
-      "count": 1
-    },
     "typescript/no-unsafe-type-assertion": {
       "count": 1
     },

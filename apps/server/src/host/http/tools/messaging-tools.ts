@@ -35,6 +35,7 @@ import {
   chatListReader,
   chatPictureOf,
   chatSearchHeadsOf,
+  partyKindOf,
 } from "../../messaging/chat-list";
 import type { MessagingOf } from "../../messaging/chat-marks";
 import {
@@ -349,6 +350,7 @@ export function messagingToolsOf(
           const entry = fold.entries.get(ref);
           return {
             name: row?.name ?? name,
+            ...(entry ? partyKindOf(entry, fold.people) : {}),
             picture: entry ? chatPictureOf(entry, fold) : null,
             ref,
             source,
@@ -415,17 +417,16 @@ export function messagingToolsOf(
       ],
       surfaces: ["connector"],
     }),
-    // His phone's Life app only, on his tap: sign-in again for an added bridge, one non-secret step at a time. Never
-    // installs a bridge or takes app keys, browser cookies or passwords (`PhoneNetworkReconnect`).
+    // His phone's Life app only, on his tap: a network's sign-in, one step at a time, its bridge added first where it
+    // isn't yet. Never takes app keys (`PhoneNetworkReconnect`).
     connectorTool({
       access: "write",
       input: PhoneNetworkReconnect,
       isHisOnly: true,
-      isOffered,
       name: "reconnect_messaging_network",
       run: (a, caller) =>
         reconnect(a, { isHisPhone: caller.isHisPhone === true }, caller.report),
-      says: "Reconnects a bridge on his phone.",
+      says: "Connects a messaging app from his phone.",
       surfaces: ["connector"],
     }),
   ];

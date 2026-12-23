@@ -6,6 +6,7 @@ import type { SearchPhases } from "../../memory/search/search";
 import { search } from "../../memory/search/search";
 import type { DayRange } from "../../memory/time/zone-time";
 import { situationReadingsNow } from "../../personal/personal-add-ons";
+import { readMatterRowsNow } from "../matters/matter-rows";
 
 /** One search the worker answers: `words` over `range`, with what was seen on the owner's screen when `seesScreen`. */
 export const searchFor = async ({
@@ -36,24 +37,27 @@ export const searchFor = async ({
   }
 };
 
-// Only search reads run here; no watcher, connector, or memory writer.
+// Only search and the running matters are read here; no watcher, connector, or memory writer.
 parentPort?.on(
   "message",
   async (
     asked: Omit<Parameters<typeof searchFor>[0], "onPhases"> & {
       id: number;
+      isRunningMatters?: true;
       traceId?: string;
     }
   ) => {
     const started = performance.now();
     let phases: SearchPhases | undefined;
     try {
-      const result = await searchFor({
-        ...asked,
-        onPhases: (measured) => {
-          phases = measured;
-        },
-      });
+      const result = asked.isRunningMatters
+        ? JSON.stringify(await readMatterRowsNow())
+        : await searchFor({
+            ...asked,
+            onPhases: (measured) => {
+              phases = measured;
+            },
+          });
       parentPort?.postMessage({
         id: asked.id,
         phases,

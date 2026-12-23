@@ -12,6 +12,7 @@ import {
   migrateSettingsFile,
   readSettings,
   Settings,
+  writeSettings,
 } from "@life/server/src/core/settings";
 import {
   HOST_UPDATE_PHASES,
@@ -43,7 +44,11 @@ import { testWorkspace } from "../shared/test-workspace";
 // - Category B (derived SQLite user_version bumps): stale stores auto-rebuild cleanly -> passes with zero ceremony.
 // - Category C/D (breaking durable-shape changes without a forward migration step): fails loudly with one unified directive.
 
-const EVERYTHING = { preferences: { minInterruptImpact: "low" } };
+/** The choices shipped in v0.14 that convert: "Everything" (22 Dec 2026), and dictation on the phone (23 Dec 2026). */
+const CONVERTED_CHOICES = [
+  { preferences: { minInterruptImpact: "low" } },
+  { phone: { dictation: "apple" } },
+];
 const FIXTURE_DIR = join(LIFE_CODE_DIR, "fixtures/migrations/v0.14");
 
 const FrozenRecordsFixture = z.object({
@@ -303,8 +308,9 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
       const problem = checkFrozenRecord(
         `v0.14:settings.json(variant:${idx})`,
         Settings,
-        // "Everything" (`low`), retired on 22 Dec 2026, is the one choice that converts.
-        isDeepStrictEqual(variant, EVERYTHING) ? convertedOf(variant) : variant
+        CONVERTED_CHOICES.some((choice) => isDeepStrictEqual(variant, choice))
+          ? convertedOf(variant)
+          : variant
       );
       expect(problem).toBeUndefined();
     }
@@ -417,6 +423,51 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
         agentService: { defaultSelection: { instanceId: "codex" } },
       })
     );
+  });
+
+  // Regression case dictation-names-no-maker.
+  test("dictation on the phone as v0.14 stored it converts once, equals a fresh pick, and keeps a dated copy", () => {
+    using dir = testWorkspace();
+    const path = join(dir.path, "settings.json");
+    const frozen = z
+      .object({
+        settings: z.object({
+          withOptionalFields: z.looseObject({
+            phone: z.looseObject({ dictation: z.string() }),
+          }),
+        }),
+      })
+      .parse(
+        JSON.parse(readFileSync(join(FIXTURE_DIR, "records.json"), "utf8"))
+      ).settings.withOptionalFields;
+    expect(frozen.phone.dictation).toBe("apple");
+    const before = JSON.stringify(frozen);
+    writeFileSync(path, before);
+    expect(() => readSettings(path)).toThrow();
+    expect(migrateSettingsFile(path, dir.path).changed).toBe(true);
+    const once = readFileSync(path, "utf8");
+    // Nothing else of `phone` moved.
+    expect(readSettings(path).phone).toEqual(
+      Settings.parse({ phone: { ...frozen.phone, dictation: "phone" } }).phone
+    );
+    expect(migrateSettingsFile(path, dir.path).changed).toBe(false);
+    expect(readFileSync(path, "utf8")).toBe(once);
+    const copies = readdirSync(dir.path).filter((f) =>
+      /^settings\.json\.before-conversion-\d{4}-\d{2}-\d{2}-/u.test(f)
+    );
+    expect(copies).toHaveLength(1);
+    expect(readFileSync(join(dir.path, copies[0] ?? ""), "utf8")).toBe(before);
+    // Converted, the file is the one a fresh install writes for the same pick.
+    writeFileSync(path, '{"phone":{"dictation":"apple"}}');
+    expect(migrateSettingsFile(path, dir.path).changed).toBe(true);
+    const fresh = join(dir.path, "fresh.json");
+    writeSettings(fresh, { phone: { dictation: "phone" } });
+    expect(readFileSync(path, "utf8")).toBe(readFileSync(fresh, "utf8"));
+    // His other two choices, and no choice, are already as they should be.
+    for (const phone of [{ dictation: "host" }, { dictation: "remote" }, {}]) {
+      writeFileSync(path, JSON.stringify({ phone }));
+      expect(migrateSettingsFile(path, dir.path).changed).toBe(false);
+    }
   });
 
   test("frozen v0.14 watch/voice.sqlite v1 refolds cleanly while preserving Life-owned seen_at and marks", () => {

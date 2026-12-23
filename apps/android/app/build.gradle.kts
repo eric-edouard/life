@@ -4,6 +4,10 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+// Life's version, `x.y.z`: the release workflow sets it from the newest version tag. Without it, a build for development.
+val lifeVersion = providers.environmentVariable("LIFE_VERSION").getOrElse("0.0.0")
+val (major, minor, patch) = lifeVersion.split(".").map(String::toInt).also { require(it.size == 3 && it[1] < 1_000 && it[2] < 10_000) }
+
 android {
     namespace = "com.ericedouard.life"
     compileSdk { version = release(37) { minorApiLevel = 2 } }
@@ -13,9 +17,21 @@ android {
         // Android 13: the Bluetooth, notification and foreground-service rules this app follows, without older branches.
         minSdk = 33
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Android refuses an older version over a newer one.
+        versionCode = maxOf(1, major * 10_000_000 + minor * 10_000 + patch)
+        versionName = lifeVersion
+    }
+
+    // The file people install, minified. Gradle leaves it unsigned: `release/sign.sh` signs it, on GitHub alone.
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // The two kinds of real phones. 32-bit is not only old: the Galaxy A13 runs Android 13 and 14 on it.
+            ndk.abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
     }
 
     compileOptions {
@@ -36,6 +52,8 @@ android {
         }
     }
 
+    // Compressed in the file, as people download it by hand.
+    packaging.jniLibs.useLegacyPackaging = true
     // iroh's jar also carries its desktop libraries (65 MB): the phone's own come from its AAR.
     packaging.resources.excludes += listOf("darwin-*/**", "linux-*/**", "win32-*/**")
 }
@@ -53,6 +71,8 @@ dependencies {
     implementation(libs.activity.compose)
     implementation(libs.lifecycle.compose)
     implementation(libs.code.scanner)
+    // The scanner brings 1.1, too old for the way this app asks for permissions.
+    constraints { implementation(libs.fragment) }
     implementation(libs.iroh.android)
     implementation(libs.coroutines.android)
     implementation(libs.coroutines.play)

@@ -1,7 +1,11 @@
 // Public naming surface; other zones import only this entry. Workers use their narrow leaves.
 export { type ExcerptSampler, excerptSampler } from "./excerpts";
 export { cardsForJobs, type QueueCache, queueCache } from "./naming-cache";
-export { hearVerifiedHeyLife, NOT_VERIFIED } from "./hey-life-verified";
+export {
+  hearVerifiedHeyLife,
+  NOT_VERIFIED,
+  warmVerifiedHeyLife,
+} from "./hey-life-verified";
 export { readClip } from "./naming-clips";
 export { answerTranscriptSpeaker, answerVoices } from "./naming-queue";
 export {

@@ -34,6 +34,7 @@ import {
   routeIn,
   isSpeechServiceTranscribing,
   transcribeBlock,
+  warmSpeechService,
 } from "../transcribe/index";
 
 /** Why the words are not verified as his. Never his words: a reason, for his phone's event and the server's. */
@@ -513,6 +514,34 @@ function outsideStatsOf(heard: Pick<Heard, "turns" | "words">): {
   return { maxGapMs: Math.round(maxGapS * 1000), outsideCount };
 }
 
+/** Whether this computer can check whose words they are: its own speech service hears words, and he chose it over MAI. */
+const isVoiceCheckLocal = (
+  config: IdentityConfig & TranscriptionConfig
+): boolean =>
+  effectiveTranscriber(config) !== "mai" && isSpeechServiceTranscribing(config);
+
+/**
+ * At his wake: loads the models `hearVerifiedHeyLife` uses while he still talks. Unloaded after 5 idle minutes, they would
+ * else load once he stops, inside the few seconds his phone waits for the verdict. Logs how long it took.
+ */
+export async function warmVerifiedHeyLife({
+  config,
+  db,
+}: {
+  config: IdentityConfig & TranscriptionConfig;
+  db: Db;
+}): Promise<void> {
+  if (!isVoiceCheckLocal(config)) {
+    return;
+  }
+  const start = performance.now();
+  const said = await warmSpeechService(config);
+  record(db, "hey_life.warmed", {
+    ...("error" in said && { error: said.error }),
+    ms: Math.round(performance.now() - start),
+  });
+}
+
 /**
  * His words from the pendant's `from`..`to` (epoch ms), heard and checked on this computer alone, at interactive
  * priority; never MAI. `{ text }` only when verified as his. Quiet ranges are checked again before any voice
@@ -545,7 +574,7 @@ export async function hearVerifiedHeyLife(
     return answer;
   };
   const mode = effectiveTranscriber(config);
-  if (mode === "mai" || !isSpeechServiceTranscribing(config)) {
+  if (!isVoiceCheckLocal(config)) {
     return told({ why: "no_speech_service" }, 0);
   }
   const said = await transcribeBlock(config, bytes, signal, "interactive");

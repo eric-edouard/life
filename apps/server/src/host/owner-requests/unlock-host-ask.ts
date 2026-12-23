@@ -1,6 +1,5 @@
-import { settings } from "../../core/settings";
 import { hostPlatform } from "../platform/host-platform";
-import { readIsLocked, readUnlock } from "../platform/unlock-mac";
+import { readIsLocked, UNLOCK_PAUSED } from "../platform/unlock-mac";
 import {
   FACE_ID_DEADLINE_MS,
   type FaceIdCaller,
@@ -53,44 +52,20 @@ export const UNLOCK_ASK: VerifiedCard = {
 /** What `ask_owner_to_unlock_host` reads of the host: injectable for tests. */
 export interface UnlockHost {
   isMacHost?: boolean;
-  isSwitchOn?: () => boolean;
-  /** `isLocked` null: the lock screen couldn't be read. */
-  readLock?: () => Promise<{ isInstalled: boolean; isLocked: boolean | null }>;
+  /** Null: the lock screen couldn't be read. */
+  readIsLocked?: () => Promise<boolean | null>;
 }
 
-/** Whether Unlock from iPhone is installed, and the lock screen now (null: unreadable). */
-const readLockNow = async () => {
-  const [{ isInstalled }, isLocked] = await Promise.all([
-    readUnlock(),
-    readIsLocked(),
-  ]);
-  return { isInstalled, isLocked };
-};
-
-/** Why no unlock can be asked now (not macOS, his switch off, not installed, not locked), else undefined. */
-async function unavailableWhyOf({
+/** Why no unlock can be asked now: not macOS, or paused. */
+const unavailableWhyOf = ({
   isMacHost = hostPlatform.unlocksFromPhone,
-  isSwitchOn = () => settings().host?.unlockFromPhone === true,
-  readLock = readLockNow,
-}: UnlockHost): Promise<string | undefined> {
-  if (!isMacHost) {
-    return "Unlock from iPhone is macOS only: this host can't be unlocked from the owner's phone.";
-  }
-  if (!isSwitchOn()) {
-    return "The owner hasn't turned on Unlock from iPhone.";
-  }
-  const { isInstalled, isLocked } = await readLock();
-  if (!isInstalled) {
-    return "Unlock from iPhone isn't installed on this computer: its setup step on the computer waits.";
-  }
-  // An unreadable lock screen may still be locked: ask.
-  return isLocked === false
-    ? "The computer isn't locked now: nothing to unlock."
-    : undefined;
-}
+}: UnlockHost): string =>
+  isMacHost
+    ? UNLOCK_PAUSED
+    : "Unlock from iPhone is macOS only: this host can't be unlocked from the owner's phone.";
 
 /**
- * Runs `ask_owner_to_unlock_host`: a new ask only while it can unlock (`unavailableWhyOf`); with `ref`, keeps waiting.
+ * Runs `ask_owner_to_unlock_host`: no new ask while unlock is paused; with `ref`, one asked before is still waited for.
  * His verified answer reads `unlocked` or `still_locked` from the lock screen now.
  */
 export async function askOwnerToUnlockHost(
@@ -99,16 +74,13 @@ export async function askOwnerToUnlockHost(
   opts: FaceIdWaitOptions & UnlockHost = {}
 ): Promise<UnlockAskResult> {
   if (args.ref === undefined) {
-    const why = await unavailableWhyOf(opts);
-    if (why !== undefined) {
-      return { status: "unavailable", why };
-    }
+    return { status: "unavailable", why: unavailableWhyOf(opts) };
   }
   const outcome = await requestOwnerFaceId(args, caller, opts, UNLOCK_ASK);
   if (outcome.status !== "verified") {
     return outcome;
   }
-  const { isLocked } = await (opts.readLock ?? readLockNow)();
+  const isLocked = await (opts.readIsLocked ?? readIsLocked)();
   return {
     answeredAt: outcome.answeredAt,
     ref: outcome.ref,

@@ -88,8 +88,8 @@ export const usesLocalSpeech = (
   transcriber: VoiceTranscriber | undefined
 ): boolean => transcriber === "local" || transcriber === "hybrid";
 
-/** Explicit iPhone dictation mode stored in settings (`phone.dictation`). */
-export const PhoneDictation = z.enum(["apple", "host", "remote"]);
+/** Where his dictation is transcribed (`phone.dictation`): on the phone, on this computer, or in the cloud. */
+export const PhoneDictation = z.enum(["phone", "host", "remote"]);
 export type PhoneDictation = z.infer<typeof PhoneDictation>;
 
 /** Only for recognizing saved choices during the one-time Flash conversion. */
@@ -127,15 +127,20 @@ export const Settings = z
     /**
      * The daily restic snapshot (`backup.ts`): its repository, and `password`, the shell command an older setting stored
      * that prints it (a command needs a `sh`: the Mac only). Left out, restic reads Life's key file itself
-     * (`SECRETS.backupKey`). Without the setting there is no backup.
+     * (`SECRETS.backupKey`). Without the setting there is no backup; `off` alone, with no repository, is his choice to
+     * go without one he never set up.
      */
     backup: z
       .object({
         off: z.boolean().optional(),
         password: z.string().optional(),
-        repository: z.string(),
+        repository: z.string().optional(),
       })
       .strict()
+      .refine(
+        (backup) => backup.off === true || backup.repository !== undefined,
+        "a backup that is on needs its repository"
+      )
       .optional(),
     /**
      * What Life may spend in a month, in billed dollars (his subscriptions don't count), changed by his word
@@ -352,7 +357,7 @@ export const Settings = z
         /** Android only: the Omi sync runs, and starts again after a restart. */
         androidSyncOn: z.boolean().optional(),
         appearance: z.enum(["auto", "dark", "light"]).optional(),
-        /** How the iPhone transcribes dictation: Apple on-device Speech (`apple`, default, no streaming), Mac Parakeet Ultra (`host`, streaming), or Remote Microsoft MAI via OpenRouter (`remote`, chunked streaming). */
+        /** Where his dictation is transcribed: by the phone's own speech recognition (`phone`, default, no streaming), Mac Parakeet Ultra (`host`, streaming), or Remote Microsoft MAI via OpenRouter (`remote`, chunked streaming). */
         dictation: PhoneDictation.optional(),
         /** The app's taps and buzzes; on unless false. */
         haptics: z.boolean().optional(),
@@ -651,9 +656,27 @@ function convertEverything(raw: unknown) {
   return true;
 }
 
+/** One-time: dictation on the phone was stored as `apple`; an Android phone has its own recognizer. */
+function convertPhoneDictation(raw: unknown) {
+  if (
+    !(isObject(raw) && isObject(raw.phone)) ||
+    raw.phone.dictation !== "apple"
+  ) {
+    return false;
+  }
+  raw.phone.dictation = "phone";
+  return true;
+}
+
 const convertSettings = (raw: unknown) =>
   // Each runs, whatever the others changed.
-  [convertRuntimes, convertFlash, dropRetiredNumbers, convertEverything]
+  [
+    convertRuntimes,
+    convertFlash,
+    dropRetiredNumbers,
+    convertEverything,
+    convertPhoneDictation,
+  ]
     .map((convert) => convert(raw))
     .includes(true);
 
@@ -697,7 +720,7 @@ export function needsSettingsMigration(path = SETTINGS): boolean {
 /**
  * Explicit settings owner migration (called by host startup admission and staged restore, never inside `readSettings`).
  * Holds `settings.lock`, refuses checkout writes to Life.app's live state (`isAppState`), validates before writing,
- * and saves a backup before replacing `settings.json`.
+ * and saves a dated backup before replacing `settings.json`.
  */
 export function migrateSettingsFile(
   path = SETTINGS,
@@ -725,7 +748,7 @@ export function migrateSettingsFile(
     if (changed) {
       copyFileSync(
         path,
-        `${path}.before-conversion-${crypto.randomUUID()}`,
+        `${path}.before-conversion-${new Date().toISOString().slice(0, 10)}-${crypto.randomUUID()}`,
         constants.COPYFILE_EXCL
       );
       writeSettings(path, raw);

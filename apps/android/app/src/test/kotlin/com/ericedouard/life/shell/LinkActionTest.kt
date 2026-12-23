@@ -2,6 +2,8 @@ package com.ericedouard.life.shell
 
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeEndpoint
+import com.ericedouard.life.pairing.Half
+import com.ericedouard.life.pairing.PairingStatus
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
@@ -31,6 +33,33 @@ class LinkActionTest {
         for (link in listOf("life://open", "life://other", "https://open?ref=a", "life://open?ref=", "")) {
             assertEquals(link, LinkAction.Ignore, of(link))
         }
+    }
+
+    /** A notification tapped while the Keystore does not answer is followed once it does, and only once. */
+    @Test fun aLinkOpenedWhileThePairingIsUnreadWaitsForIt() {
+        val unread = PairingStatus(unread = setOf(Half.Life))
+        val paired = PairingStatus(life = "home.example")
+        var now = 0L
+        val waiting = WaitingLink { now }
+        waiting.keep(ScreenLink.THREAD_LINK, unread)
+        assertEquals(null, waiting.due(unread, isPairing = false))
+        assertEquals(ScreenLink.THREAD_LINK, waiting.due(paired, isPairing = false))
+        assertEquals(null, waiting.due(paired, isPairing = false))
+        // Forgotten meanwhile: a later pairing never opens it.
+        waiting.keep(ScreenLink.THREAD_LINK, unread)
+        assertEquals(null, waiting.due(PairingStatus(), isPairing = false))
+        assertEquals(null, waiting.due(paired, isPairing = false))
+        // Not paired at all: nothing waits.
+        waiting.keep(ScreenLink.THREAD_LINK, PairingStatus())
+        assertEquals(null, waiting.due(paired, isPairing = false))
+        // He pairs again, perhaps with another computer.
+        waiting.keep(ScreenLink.THREAD_LINK, unread)
+        assertEquals(null, waiting.due(paired, isPairing = true))
+        assertEquals(null, waiting.due(paired, isPairing = false))
+        // Long after his tap.
+        waiting.keep(ScreenLink.THREAD_LINK, unread)
+        now += 6 * 60_000
+        assertEquals(null, waiting.due(paired, isPairing = false))
     }
 
     /** Any page may send a link, and Life repeats a ref it does not know: words of its own would read as Life's. */

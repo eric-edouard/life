@@ -60,6 +60,42 @@ test("a sheet, alert or overlay is recognised wherever it is written", () => {
   expect(PRESENTS.test("let sheetHeight = 3")).toBe(false);
 });
 
+/** The blocks `opener` starts, each whole: from its opening brace to the one that closes it. */
+const blocksOf = (source: string, opener: RegExp) =>
+  [...source.matchAll(opener)].map((found) => {
+    const start = found.index + found[0].length;
+    let depth = 1;
+    let end = start;
+    for (; end < source.length && depth > 0; end++) {
+      if (source[end] === "{") depth++;
+      else if (source[end] === "}") depth--;
+    }
+    return source.slice(start, end);
+  });
+
+// The system finds no zoom source in either: the page grew from the middle of the screen, not out of the button
+// (Life's top icons and the Pendant's gear, 23 Dec 2026). In a toolbar, the source goes on the item.
+test("no zoom source sits in a glass container or inside a toolbar item", () => {
+  const holders =
+    /\b(?:GlassEffectContainer|ToolbarItem)\b(?:\([^{}]*\))?\s*\{/g;
+  const source = /\.(?:pageZoomSource|matchedTransitionSource)\(/;
+  const bad =
+    "GlassEffectContainer(spacing: 4) { Row { Disc() }.pageZoomSource(id) }";
+  const good =
+    "ToolbarItem(placement: .a) { Disc() }.matchedTransitionSource(id: id, in: zoom)";
+  expect(blocksOf(bad, holders).some((block) => source.test(block))).toBe(true);
+  expect(blocksOf(good, holders).some((block) => source.test(block))).toBe(
+    false
+  );
+  expect(
+    files.filter((file) =>
+      blocksOf(code(file).join("\n"), holders).some((block) =>
+        source.test(block)
+      )
+    )
+  ).toEqual([]);
+});
+
 test("only OutsideThread presents anything over the thread", () => {
   const presenting = files.filter((file) =>
     code(file).some((line) => PRESENTS.test(line))
@@ -197,7 +233,7 @@ const children = (file: string, after: string, start: string) => {
   return found;
 };
 
-test("the thread is only turns: its scroll content draws the turn list, pending wake, empty state and notices, nothing beside them", () => {
+test("the thread is only turns: its scroll content draws the turn list, pending wake, empty state, the interview he asked for from Settings and notices, nothing beside them", () => {
   const thread = "Thread/ThreadView.swift";
   expect(
     children(
@@ -209,6 +245,7 @@ test("the thread is only turns: its scroll content draws the turn list, pending 
     "if thread.hasEarlier {",
     "if timeline.lines.isEmpty { empty }",
     "ForEach(Array(lines.enumerated())[first...], id: \\.element.turnID) { index, item in",
+    "if !lines.isEmpty, asksInterview(isThreadEmpty: false) { interview }",
     "Notices()",
   ]);
   expect(code(thread).join("\n")).not.toContain("openingRows");

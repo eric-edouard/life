@@ -15,6 +15,7 @@ import type {
 import type { AIAccountChanged } from "../host/http/tools/ai-account-tools";
 import type { IntegrationState } from "../host/integrations/integration-health";
 import type { Integration } from "../host/integrations/integrations";
+import type { NetworkSetup } from "../host/integrations/network-setup";
 import type { ChatChange } from "../host/messaging/chat-changes";
 import type { UnreadFrom } from "../host/messaging/chat-fold";
 import type { ChatRow } from "../host/messaging/chat-list";
@@ -76,6 +77,7 @@ import type {
   controlOf,
   SettingRule,
 } from "../wire/settings/setting-definitions";
+import { SETUP_STEPS } from "../wire/settings/setup-step-catalog";
 import { SETUP_INTERVIEW } from "./main-session/main-session-prompt";
 
 // Every closed list of words his phone decodes, as the server's own code has it: one fixture, `server_enums.json`,
@@ -171,6 +173,15 @@ const ENUMS: Record<string, readonly string[]> = {
     messaging: true,
     sources: true,
     voice: true,
+  }),
+  "Integration.Setup": valuesOf<NetworkSetup>({
+    connected: true,
+    finish: true,
+    needs_keys: true,
+    off: true,
+    offered: true,
+    sign_in_again: true,
+    unknown: true,
   }),
   "Integration.State": valuesOf<IntegrationState>({
     broken: true,
@@ -375,5 +386,7 @@ test("the words his phone decodes are the server's", () => {
         ...valuesOf<MainSessionAnswer["kind"]>({ error: true, reply: true }),
       ]),
     ].toSorted(),
+    // Each step the phone must have a place for, and whether Life can do without it.
+    setupSteps: SETUP_STEPS.map(({ id, isSkippable }) => ({ id, isSkippable })),
   });
 });

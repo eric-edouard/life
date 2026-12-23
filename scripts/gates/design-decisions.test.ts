@@ -249,7 +249,7 @@ const checks: Record<string, () => void> = {
     expect(rootView).toContain(
       ".toolbarVisibility(systemTabBar, for: .tabBar)"
     );
-    // The gallery is in Settings → Computer → More → Developer, never in the thread's top bar.
+    // The gallery is in Settings → Computer → Connection and setup → Developer, never in the thread's top bar.
     expect(rootView).not.toContain("galleryButton");
     const bar = app("Root/CompactTabBar");
     // The system bar's own lens (flat at rest, glass in motion), bare: no glass of Life's behind or under the icons.
@@ -364,7 +364,7 @@ const checks: Record<string, () => void> = {
     const landing = app("Messaging/DraftLandingPage");
     expect(landing).toContain("PageLoading(since: began)");
     expect(landing).toContain(
-      "ChatPageHead(faces: ChatFace.of(nil, name: name).faces, name: name"
+      "ChatPageHead(faces: ChatFace.of(nil, name: name, kind: nil).faces, name: name"
     );
     expect(landing).toContain("door.replace(with: .chatPage(");
     expect(app("Root/RootView")).toContain(".draftLanding(");

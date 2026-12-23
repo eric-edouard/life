@@ -6,6 +6,8 @@ The macOS app (SwiftUI, macOS 14+) that installs and runs Life, in the Dock and 
   - `LifeApp.swift`: the app and its one scene (the menu bar item), its menus, Sparkle's updater, and which window a launch opens.
   - `LaunchOrigin.swift`: who launched Life: a person, whose window opens, or a machine, whose never does. `Quitting.swift`:
     the one way a person quits, and what a script's quit leaves alone.
+  - `RunningLife.swift`: how a second launch asks the running Life to come forward (`LifeAppCore/OneLife.swift` decides). A
+    `dist/` build shares the installed Life's data, so quit that one first.
   - `Overview/`: Life's window once it is set up (`OverviewWindow`), what it reads and does (`OverviewModel`, through
     `OverviewHost`), and its drawing.
   - `SetupWindow.swift`: the setup window, and the ports its model runs on this Mac (`SetupHost.mac`).
@@ -21,7 +23,7 @@ The macOS app (SwiftUI, macOS 14+) that installs and runs Life, in the Dock and 
     files there), and reads its `app` and `computer` answers.
 - `Sources/LifeAppWire`: what the app decodes: `life app` and `life computer`'s answers, the gateway's
   status reads (`Status`, with `LifeWire.Integration` shared with the phone and Mac-only projections) and a network sign-in's
-  request, step and reply. The pure wire package is `apps/ios/LifeWire`, with no external dependencies.
+  request, step and reply; also what a second launch asks the running Life (`SecondLaunchAsk`). The pure wire package is `apps/ios/LifeWire`, with no external dependencies.
   `Tests/LifeAppWireTests` decodes
   the fixtures the server's tests write (`fixtures/wire/life/`), so a shape changed on one side fails the gate.
 - `Sources/LifeAppCore`: the app's rules without its windows (SwiftUI only for `Layout`): `NetworkSignIn.swift` (a

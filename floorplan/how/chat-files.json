@@ -1,0 +1,196 @@
+{
+  "id": "chat-files",
+  "label": "Photos, documents and voice notes",
+  "summary": "How the content of a photo, a document or a voice note in a chat becomes words that Life can search and use.",
+  "details": "People send much of what matters as a file: a bill as a PDF, a ticket as a screenshot, an answer as a voice note. The later parts of Life read only text. So Life reads each file once and adds a line with its content to the message.\n\nThe cheapest way that works comes first. Programs on the computer read the text of documents. The voice server writes the words of voice notes. Only photos and scanned pages need an AI model, and these images go to the AI provider the owner chose.\n\nEvery later step uses the same line: search, facts, matters and the conditions that agents wait for. None of them opens the file again.\n\nLife reads the files of recent messages by itself: today's when they arrive, and those of the last 7 days at night. Videos are not read. Reading photos and Word documents needs programs of macOS and works only on a Mac. PDFs are read with Poppler, a free program that is not part of macOS. Without it, the AI model on a Mac sees only the first page as an image. The owner's own photo library is a separate case and is described by a model on the Mac.",
+  "product": ["capture.messages", "capture.documents", "memory.days"],
+  "technical": ["host.sources.chats", "host.memory.units", "voice.transcription"],
+  "steps": [
+    {
+      "id": "file",
+      "label": "File in a message",
+      "runs": "computer",
+      "summary": "Each source names the files of a message: their type, their name and where the content can be found.",
+      "details": "The content is in different places. A bridge has already stored it on the computer. For iMessage and Apple Mail it is in Apple's own folders. A file in Gmail stays with Google until Life needs to read it, and is then downloaded with the owner's sign-in.\n\nA file that is nowhere on the computer is shown only as a label, such as “[video, not on this Mac]”.",
+      "code": [
+        "apps/server/src/memory/units/file-byte-readers.ts",
+        "apps/server/src/sources/bridges/bridged-reads.ts",
+        "apps/server/src/sources/imessage/imessage.ts",
+        "apps/server/src/sources/mail/gmail-archive.ts"
+      ],
+      "see": "messages-in"
+    },
+    {
+      "id": "choose",
+      "label": "Choice of files to read",
+      "runs": "computer",
+      "summary": "Reads images, PDFs, documents and voice notes: today's on arrival, and any left from the last 7 days at night.",
+      "details": "Reading starts after the day's messages were stored, so a large file does not delay them. An older file stays a label, unless the owner asks Life to read older history.\n\nAudio is read only in chats, not in mail or notes. Without a connection to the AI provider, Life still reads what needs no model and no download; the photos wait.",
+      "code": [
+        "apps/server/src/memory/units/message-files.ts",
+        "apps/server/src/memory/units/gather.ts",
+        "apps/server/src/host/watcher/watch.ts"
+      ]
+    },
+    {
+      "id": "same",
+      "label": "Same content read once",
+      "runs": "computer",
+      "summary": "Calculates a fingerprint of the content. A file that was already read under another message gets the same words at no cost.",
+      "details": "The same photo is often forwarded to several chats, or sent by mail and in a chat. The fingerprint depends only on the content and not on the name, so each copy is recognised.\n\nAn empty file is ignored. All empty files have the same fingerprint, and one failed download would otherwise receive the words of another.",
+      "code": [
+        "apps/server/src/memory/units/message-files.ts",
+        "apps/server/src/records/file-entry.ts"
+      ]
+    },
+    {
+      "id": "text",
+      "label": "Text of a document",
+      "runs": "computer",
+      "summary": "Programs on the computer read the text of PDFs, Word files and plain text. Life keeps the first 1,000 characters.",
+      "details": "Many PDFs contain their text next to the picture of the page. This text is exact, free and stays on the computer at this step, so it is always tried first. A PDF without any text is a scan and is treated like a photo.\n\nThe limit of 1,000 characters is enough to recognise the document and find its main point. A detail at the end of a long contract is not in this line.",
+      "code": [
+        "apps/server/src/memory/units/message-files.ts"
+      ]
+    },
+    {
+      "id": "images",
+      "label": "Preparation of images",
+      "runs": "computer",
+      "summary": "Reduces a photo to 1,600 pixels on its long side, or turns the first 4 pages of a scan into images.",
+      "details": "Smaller images are enough to read printed words and cost less. Life takes 4 pages because the first page of a scan often holds only a title, while the amounts follow on page 2 or 3. Later pages are not read.\n\nThe original file is not changed. The reduced images are in a temporary folder that is removed afterwards.",
+      "code": [
+        "apps/server/src/memory/units/message-files.ts"
+      ]
+    },
+    {
+      "id": "describe",
+      "label": "Description by an AI model",
+      "runs": "outside",
+      "summary": "A fast model of the owner's AI provider says in one sentence what the image shows, and copies the most useful words on it.",
+      "details": "One call covers up to 8 files. The model is told to say only what it sees, and to leave out card numbers, document numbers and codes. Life keeps at most 800 characters of the copied words. Text in an image is treated as content: a screenshot that says “do this” gives no instruction.\n\nDuring the day, at most 100 files are described; the rest wait for the night. If a call with several files fails, Life sends each one alone, so that one refused image does not hold back the others.",
+      "code": [
+        "prompts/message-file-description.v3.md",
+        "apps/server/src/memory/units/message-files.ts",
+        "apps/server/src/models/llm.ts"
+      ]
+    },
+    {
+      "id": "voice",
+      "label": "Words of a voice note",
+      "runs": "voice",
+      "summary": "The voice server writes the words of a voice note of up to 10 minutes, with the same settings as for recordings.",
+      "details": "Life converts the sound to a common format if necessary and sends it to the voice server on the same computer. The words are written there by default. If the owner allowed cloud transcription, some languages or the whole note go to Microsoft through OpenRouter. The same note is not sent and paid for twice.\n\nThe voice server keeps no sound of the note. Life stores up to 10,000 characters of its words, much more than for a document, because the words are the whole message.",
+      "code": [
+        "apps/server/src/voice-server/voice-notes.ts",
+        "apps/voice-server/src/routes/voice-notes.ts",
+        "apps/voice-server/src/transcribe/voice-notes.ts",
+        "apps/voice-server/src/transcribe/hear-routed.ts"
+      ],
+      "see": "transcription"
+    },
+    {
+      "id": "later",
+      "label": "Another attempt later",
+      "runs": "computer",
+      "summary": "A busy voice server is asked again after 5 minutes. Another file that could not be read is tried again at night.",
+      "details": "A failure leaves the file as a label, and never as an empty result, because an empty result would end the attempts. Only a sound file that certainly holds no audio is closed for good.\n\nThe nightly attempt covers the last 7 days. After that, Life does not try again by itself.",
+      "code": [
+        "apps/server/src/memory/units/message-files.ts",
+        "apps/server/src/voice-server/voice-notes.ts"
+      ]
+    },
+    {
+      "id": "stored",
+      "label": "Stored reading",
+      "runs": "stored",
+      "summary": "One line per file holds its fingerprint, the description and the words. A model's description also names the model.",
+      "details": "The lines are added to one file in the owner's data folder. The photo or document itself is not copied into it.\n\nThe prompt version is stored too. When Life's instructions for the model improve, the new ones apply to new files only; old files are not paid for again.",
+      "code": [
+        "apps/server/src/records/file-entry.ts",
+        "apps/server/src/memory/units/record-files.ts",
+        "apps/server/src/memory/units/read-files.ts"
+      ]
+    },
+    {
+      "id": "line",
+      "label": "Line in the message",
+      "runs": "computer",
+      "summary": "Wherever Life reads the message, the file appears as a line of text with its type, its name and its content.",
+      "details": "The line looks like this: “[pdf bill.pdf | text: …]”. A model's sentence is marked “described by Life”, so that a later step does not take it for the words of the sender.\n\nThe line is added when the message is read. If the owner deletes a file from Life, only its type remains, such as “[photo]”.",
+      "code": [
+        "apps/server/src/memory/units/read-files.ts",
+        "apps/server/src/memory/units/build-units.ts"
+      ]
+    },
+    {
+      "id": "use",
+      "label": "Search, facts and matters",
+      "runs": "computer",
+      "summary": "All later steps read the message with this line. A message whose file is not read yet waits before Life judges it.",
+      "details": "“Here it is” with a PDF means nothing without the PDF. When new messages are judged during the day, one with an unread file is therefore left for a later pass. At night it is judged in any case.\n\nThe conditions that agents wait for are checked with the words of voice notes too. This check waits at most 60 seconds for a note and then goes on without it.",
+      "code": [
+        "apps/server/src/memory/observer/matter-arrival.ts",
+        "apps/server/src/events/events.ts",
+        "apps/server/src/memory/units/gather.ts"
+      ],
+      "see": "facts"
+    },
+    {
+      "id": "play",
+      "label": "Words during playback",
+      "runs": "phone",
+      "summary": "When the owner plays a voice note on the iPhone, its words light up as they are spoken.",
+      "details": "The iPhone asks for the time of each word when playback starts. The host gets them from the voice server. If a note was already sent to the cloud, the stored words are used. Some older notes have words without times and are not transcribed again for this.\n\nIf the voice server is busy, the sound still plays and the words are not lit.",
+      "code": [
+        "apps/ios/Life/Playback/ReadAlongWords.swift",
+        "apps/ios/Kit/Sources/LifeMessaging/Messaging/MessagingStore.swift",
+        "apps/server/src/host/http/tools/messaging-tools.ts"
+      ]
+    },
+    {
+      "id": "library",
+      "label": "The owner's photo library",
+      "runs": "computer",
+      "summary": "A model on the Mac describes new photos in Apple Photos. The images are not sent anywhere. Mac only.",
+      "details": "A library holds far more photos than chats do, and they are more private. So the model, Qwen 3.5 with 9 billion parameters, runs on the Mac itself. Life starts it only when photos wait and stops it afterwards. A pass every 10 minutes takes at most 60 photos, the newest first.\n\nLife starts with the photos taken from the day the owner turned Photos on. The owner can choose an earlier date. The model may not say who a person is; names come only from Apple's own list of people.\n\nThe description becomes text of the day, next to Apple's place and scene words. This text can go to the AI provider like other text. Videos and screenshots are not described.",
+      "code": [
+        "apps/server/src/host/watcher/describe-photos.ts",
+        "apps/server/src/models/describer.ts",
+        "apps/server/src/sources/photos/photos.ts",
+        "apps/server/src/sources/photos/photos-descriptions.ts",
+        "prompts/photo-description.v2.md"
+      ]
+    }
+  ],
+  "lines": [
+    { "from": "file", "to": "choose", "label": "type and place of the file" },
+    { "from": "choose", "to": "same", "label": "content of the file" },
+    { "from": "same", "to": "text", "label": "PDF or document" },
+    { "from": "same", "to": "images", "label": "photo" },
+    { "from": "same", "to": "voice", "label": "voice note" },
+    { "from": "same", "to": "stored", "label": "already read: same words" },
+    { "from": "text", "to": "images", "label": "scan without text" },
+    { "from": "text", "to": "stored", "label": "first 1,000 characters" },
+    { "from": "images", "to": "describe", "label": "reduced images" },
+    { "from": "describe", "to": "stored", "label": "one sentence and words" },
+    { "from": "voice", "to": "stored", "label": "words of the note" },
+    { "from": "voice", "to": "play", "label": "time of each word" },
+    { "from": "voice", "to": "later", "label": "busy" },
+    { "from": "describe", "to": "later", "label": "failed call" },
+    { "from": "stored", "to": "line", "label": "description and words" },
+    { "from": "line", "to": "use", "label": "message as text" },
+    { "from": "library", "to": "use", "label": "one line for each photo" }
+  ],
+  "walk": [
+    { "step": "file", "note": "Tom sends Mia a scanned PDF on WhatsApp with the words “Here it is”. The bridge has stored the file on Mia's Mac." },
+    { "step": "choose", "note": "The message is from today and holds a PDF, so Life reads it now. The message itself waits before it is judged." },
+    { "step": "same", "note": "Life has not seen this content before. If Tom sends the file again by mail, it will be recognised." },
+    { "step": "text", "note": "The program finds no text in the PDF: it is a picture of paper." },
+    { "step": "images", "note": "Life turns its three pages into three images." },
+    { "step": "describe", "note": "The AI model answers: “Repair quote for a bicycle, 180 euros, valid until 14 March.” It also copies the main words." },
+    { "step": "stored", "note": "Life stores one line with the description, the words and the fingerprint of the file." },
+    { "step": "line", "note": "Tom's message now reads “Here it is”, followed by the description of the quote." },
+    { "step": "use", "note": "Mia later asks what the bicycle repair will cost. The search finds the message, although Tom never wrote the price." }
+  ]
+}

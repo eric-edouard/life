@@ -145,7 +145,8 @@ A question like "what is my arc with this friend?" needs more than recent logist
   turning points), each line cited and attributed; a line with no new evidence in 12 months moves to History.
   Close means close personally now or once, so a dip never empties the section.
 - **Old facts can be corrected:** extraction also shows an episode the facts of the last year about the close people
-  (`priorFor`), so a newer fact can retire an older one.
+  (`priorFor`), so a newer fact can retire an older one, and the facts most like the lines' own words, whoever they are about
+  (`readRelatedFacts`): a booking's second mail never names whose it is.
 - **Arcs are assembled when asked** (the relationship section, History, paged evidence, episodes, a month timeline),
   never stored as a summary; the present is (the situation), and what keeps repeating is (the persona).
 - **Names:** misheard and other spellings resolve to the person, and the Mac's Contacts name handles Life can't place.
@@ -303,7 +304,7 @@ The repo around it is a Bun workspace:
 | `apps/web-relay` | The web relay on Fly: each install's web address (`<name>.hostedbyme.app`), routed by SNI to the Mac over iroh, TLS unopened; HTTP-01 challenges on port 80; sign-up proved by the iPhone app's App Attest; a CAA record per name naming the Mac's own ACME account. What it holds open (sign-up connections, visitors, writes, challenge asks) is counted per key and in all by one `slotsOf`, the idlest closed first at the total; its wire's shapes are `wire.ts`, its only export, which the Mac's `web-address.ts` reads. Self-contained: it imports nothing of the server (deploy steps in `fly.toml`, rollback `tools/relay-rollback.sh`) |
 | `apps/whatsapp-link` | The Windows WhatsApp linked device (Go, built into the Windows package): one supervised helper that links, syncs and unlinks his WhatsApp account and hands each message to the archive over stdin/stdout; no content logs, no history download ([its README](../apps/whatsapp-link/README.md)) |
 | `apps/windows-screen` | `life-screen` on Windows (Rust, built into the Windows package): his PC's screen on his phone and his hands on it, with the Mac helper's frames and lines; and `life-listen`, which hears his calls, with its Mac twin's frames ([its README](../apps/windows-screen/README.md)) |
-| `tools/` | The builders' shell tools on his Mac (`heavy.sh`, one default job at a time and one per other lane; `build-and-swap.sh` and `swap-life.sh`, Life.app rebuilt from main and swapped with rollback; `release-main.sh`, the two LaunchAgents that release main's merges to his Mac app and relays, and to his phone, its pure parts in `release-targets.zsh`; `sweep.sh`) |
+| `tools/` | The builders' shell tools on his Mac (`heavy.sh`, one heavy job at a time, and `heavy-guard.pl`, the hook that refuses one outside it; `build-and-swap.sh` and `swap-life.sh`, Life.app rebuilt from main and swapped with rollback; `release-main.sh`, the two LaunchAgents that release main's merges to his Mac app and relays, and to his phone, its pure parts in `release-targets.zsh`; `sweep.sh`) |
 | `scripts/` | One folder per kind, none at the root: `packaging/` (the helper, the app, Windows, the bundled tools), `release/`, `gates/` (the check and its gates), `gen/` (generated docs and Swift), `evals/`, `bench/`, `e2e/`, `doors/` (the merge and close doors), `shared/`, `voice/` (Voice tools). Outside the zones; they import the server as the workspace package `@life/server/src/…` |
 | `prompts/`, `assets/` | The model prompts and what the pages, the app and the email show (Life's type, DM Sans, in `assets/fonts` for every app) (`LIFE_CODE_DIR`, `docs/operations.md`) |
 | `rules/` | Life's own `bun lint` rules and fixtures (`rules/lint/`), Fallow effect/import/export policies (`rules/fallow/`), Swift ast-grep syntax rules and rejection fixtures (`sgconfig.yml`); gate and probe coverage is in `docs/health/gates.md` |
@@ -404,6 +405,14 @@ event. The window reads `/status/overview` every 5 seconds while it can be seen 
 Life running. Never sleep is lifted only when the owner quits Life from its menu, Cmd-Q or the Dock (`Quitting.swift`),
 never by a script, an update or a restart.
 
+At most one Life runs on a user's data, whichever copy is opened (`OneLife.swift`, `RunningLife.swift`). The running one
+holds a kernel lock on `app.lock` in Life's folder, freed however it ends. A later launch asks it to come forward, passes
+its `life-setup://` link on and quits, before it touches a job, the login item or a helper. While the running one quits,
+the later launch waits and then runs. One that gives no answer for 20 seconds (it hangs, or an update replaced its app and
+it did not quit) is ended with its helpers. A lock that can't be had never stops Life. Before
+any of this, `--version` prints the version, and a `--` word Life doesn't know (`LaunchArgument`) ends it. On Windows a second
+start opens the running supervisor's page and leaves (`activateExistingSupervisor`).
+
 Its menu bar and windows are native SwiftUI, reading the integrations and running local messaging bridge sign-ins
 against the gateway's local port (`apps/server/src/host/http/status-reads.ts` on `LOCAL_PORT` (`connector-http.ts`), behind loopback
 `Host` checks, no-`Origin` rejection, and its local key (`keyRefusal`, `local-key.ts`; `LIFE_STATE_DIR/local.key`, mode 600);
@@ -449,7 +458,7 @@ the tray's Open Life opens: the gateway's answer passed on, drawn by the page, i
 it at login, after an update or a restart. A backup key he hasn't saved comes first: while the window can be seen, one that
 is made sends its tab to setup's Backup page.
 
-The phone's component gallery (Settings → Computer → More → Developer) and named screenshot routes share one registry of made-up samples.
+The phone's component gallery (Settings → Computer → Connection and setup → Developer) and named screenshot routes share one registry of made-up samples.
 The gallery ships its answer-block metadata from the server's catalog and model guide without a runtime server call.
 
 His own apps (the iPhone app first) read Life as a client of the connector, never through a second API: paired like any

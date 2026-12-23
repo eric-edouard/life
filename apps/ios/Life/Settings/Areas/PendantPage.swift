@@ -15,9 +15,10 @@ extension SettingsAsk {
 struct PendantPage: View {
     @Environment(LifeStore.self) private var life
     @Environment(SyncStore.self) private var sync
+    @Environment(CaptureStore.self) private var capture
 
     var body: some View {
-        PendantPageContent(isVoiceUnknown: sync.voiceChecks.hasProfile == false)
+        PendantPageContent(isVoiceUnknown: sync.voiceChecks.hasProfile == false, isFull: capture.isPendantFull)
             .task {
                 async let settings: Void = life.refreshSettings()
                 async let voice = sync.readVoice()
@@ -29,18 +30,29 @@ struct PendantPage: View {
 private struct PendantPageContent: View {
     /// His computer said it doesn't know his voice, so Hey Life can't open.
     var isVoiceUnknown = false
+    /// Its storage is full, heard from it now.
+    var isFull = false
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
     @State private var pending: SettingValue?
 
     var body: some View {
         let view = settings.value
-        SettingsPageScaffold(title: SettingsArea.pendant.title, ask: .pendant) {
+        let light = view.flatMap { view in
+            view.setting(SettingsMap.light).flatMap { isVisibleSetting($0, view: view) ? $0 : nil }
+        }
+        PicturePage(title: SettingsArea.pendant.title) {
+            if let light {
+                AreaChoice(setting: light, pending: $pending)
+            } else if view == nil {
+                ReadWait(state: settings[""])
+            }
+        } picture: {
+            if let light { picture(light, isOff: view?.phone.isPendantLightOff == true) }
+        } choices: {
+            if isFull { SettingsAlertCard(alert: .pendantFull, isOwn: true) }
+            RemindAgain(ids: ["pendantFull"], about: "When it’s full")
             if let view {
-                if let setting = view.setting(SettingsMap.light), isVisibleSetting(setting, view: view) {
-                    light(setting, isOff: view.phone.isPendantLightOff == true)
-                        .padding(.bottom, Metrics.Spacing.l)
-                }
                 if let setting = view.setting(SettingsMap.transcriber) {
                     SettingsRowButton(
                         title: setting.label, detail: SpeechPlace.now(setting), id: AID.settingsRow(setting.key)
@@ -57,16 +69,13 @@ private struct PendantPageContent: View {
                     title: "More", detail: "Voice, names, custom words, alerts",
                     id: AID.settingsMore(SettingsArea.pendant.rawValue)
                 ) { door.openSettings(.more(.pendant)) }
-            } else {
-                ReadWait(state: settings[""])
             }
         }
     }
 
-    @ViewBuilder private func light(_ setting: Setting, isOff: Bool) -> some View {
+    @ViewBuilder private func picture(_ setting: Setting, isOff: Bool) -> some View {
         let value = pending ?? setting.value
         VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
-            AreaChoice(setting: setting, pending: $pending)
             if isOff || value.number != nil, !setting.isUnavailable {
                 ExampleFigure(
                     caption: "Example",

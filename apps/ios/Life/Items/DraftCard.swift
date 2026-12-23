@@ -253,7 +253,7 @@ struct DraftCard: View {
                 draft: draft, name: card.recipient.name, network: network, isGuessed: card.isGuessed),
             look: .of(draft.channel), state: state, step: step,
             // The matter page draws no head: only Send says who it goes to.
-            namesRecipient: card.isGuessed || context == .matter,
+            isMessageEdit: draft.replacesMessage != nil, namesRecipient: card.isGuessed || context == .matter,
             notice: taps.refusal(of: card.ref, cardVersion: card.cardVersion) ?? (isNotChanged ? "Not changed" : nil),
             whyNotSend: whyNotSend(draft), now: life.now(),
             pick: { pick($0) }, later: { later() }, edit: card.canHandEdit ? { beginEdit(0) } : nil,
@@ -291,7 +291,9 @@ struct DraftCard: View {
         answered?(option.id)
         let request = DraftAnswers.answer(option, ref: card.ref, cardVersion: card.cardVersion)
         if option.outgoing == true {
-            send(request.retried(after: action))
+            var approval = request.retried(after: action)
+            approval.approvedEdit = card.draft?.replacesMessage
+            send(approval)
             return
         }
         let (target, shown) = (life.pairedLife, card.request)

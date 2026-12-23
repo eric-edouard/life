@@ -14,13 +14,21 @@ private func row(_ key: String, _ value: String, _ more: String = "") -> String 
     #"{"key":"\#(key)","label":"\#(key)","section":"x","value":\#(value),"isChanged":true\#(more)}"#
 }
 
-private func overview(memory: String, agents: String) throws -> AIAccountsOverview {
+/// The memory on `engine`; Ask Life and the agents on account "a", which `driver` runs and he calls `named`.
+private func overview(
+    engine: String, driver: String, named: String, askLife: String = "a", more: String = ""
+) throws -> AIAccountsOverview {
     let text = """
-        {"at":"2026-12-21T22:30:00Z","memory":{"provider":"\(memory)"},
-         "askLife":{"effective":"\(agents) · big","configured":"","source":"custom","instanceId":"a"},
-         "agents":{"effective":"\(agents) · big","configured":"","instanceId":"a"}}
+        {"at":"2026-12-21T22:30:00Z","memory":{"provider":"Memory’s","engine":"\(engine)"},
+         "askLife":{"effective":"\(named) · big","configured":"","source":"custom","instanceId":"\(askLife)"},
+         "agents":{"effective":"\(named) · big","configured":"","instanceId":"a"},
+         "accounts":[\(account("a", driver, named))\(more)]}
         """
     return try JSONDecoder.wire.decode(AIAccountsOverview.self, from: Data(text.utf8))
+}
+
+private func account(_ id: String, _ driver: String, _ label: String) -> String {
+    #"{"instanceId":"\#(id)","driver":"\#(driver)","label":"\#(label)","checkedAt":"2026-12-21T22:30:00Z","windows":[]}"#
 }
 
 @Test func speechGoesToMicrosoftOnlyWhereHeChoseIt() throws {
@@ -49,20 +57,62 @@ private func overview(memory: String, agents: String) throws -> AIAccountsOvervi
         #"{"project:garden":{"selection":{"instanceId":"other","model":"m"}},"project:pond":{"selection":{"instanceId":"codex"}},"project:shed":{"selection":{"instanceId":"claude"}}}"#
     )
     let known = DataRecipient.all(
-        in: try view(reports + speech + [scope]), overview: try overview(memory: "OpenRouter", agents: "Claude"),
+        in: try view(reports + speech + [scope]),
+        overview: try overview(engine: "openrouter", driver: "claudeAgent", named: "Work"),
         agents: nil)
     #expect(known.unknown.isEmpty)
-    // An account by its product's name, once each, and never by its id.
+    // An account by its company's name, once each, and never by its id or his name for it.
     #expect(
         known.recipients.map(\.name) == ["OpenRouter", "Claude", "Another AI", "ChatGPT", "Apple", "Life’s developer"])
     #expect(known.recipients.last?.gets == "Some diagnostics")
 }
 
 @Test func oneCompanyWithBothJobsIsOneRecipient() throws {
-    let both = try overview(memory: "Claude", agents: "Claude")
+    let both = try overview(engine: "claude", driver: "claudeAgent", named: "Work")
     let all = DataRecipient.all(in: try view([]), overview: both, agents: nil)
     let claude = try #require(all.recipients.first)
     #expect(all.recipients.count == 2 && claude.buildsMemory && claude.runsAgents)
+}
+
+@Test func anAccountsNameNeverHidesWhoReceives() throws {
+    // A Codex account he calls "Claude", beside a real Claude.
+    let misnamed = try overview(engine: "claude", driver: "codex", named: "Claude")
+    let two = DataRecipient.all(in: try view([]), overview: misnamed, agents: nil).recipients
+    #expect(two.map(\.name) == ["Claude", "ChatGPT", "Apple"])
+    #expect(two.map(\.product) == [.claude, .chatgpt, .apple])
+
+    // The same for a project's own account, signed out and so not listed: its id says who it is.
+    let scope = row(
+        "agentService.scopes", #"{"project:garden":{"selection":{"instanceId":"codex_0123456789ab"}}}"#)
+    let onClaude = try overview(engine: "openrouter", driver: "claudeAgent", named: "ChatGPT")
+    let project = DataRecipient.all(in: try view([scope]), overview: onClaude, agents: nil).recipients
+    #expect(project.map(\.name) == ["OpenRouter", "Claude", "ChatGPT", "Apple"])
+
+    // Pi sends to whichever company he set, so two of its accounts stay two, by his names for them.
+    let onPi = try overview(
+        engine: "claude", driver: "pi", named: "Garden", askLife: "b", more: "," + account("b", "pi", "Pond"))
+    let pis = DataRecipient.all(in: try view([]), overview: onPi, agents: nil).recipients
+    #expect(pis.map(\.name) == ["Claude", "Pond", "Garden", "Apple"])
+}
+
+@Test func theMemorysAIThatAProjectRunsOnIsOneRecipientThatSaysBoth() throws {
+    let apart = try overview(engine: "claude", driver: "codex", named: "Work")
+    let scope = row(
+        "agentService.scopes",
+        #"{"project:garden":{"selection":{"instanceId":"claudeAgent"}},"project:pond":{"selection":{"instanceId":"claudeAgent_0123456789ab"}}}"#
+    )
+    let all = DataRecipient.all(in: try view([scope]), overview: apart, agents: nil).recipients
+    #expect(all.map(\.name) == ["Claude", "ChatGPT", "Apple"])
+    let claude = try #require(all.first)
+    #expect(claude.id == AccountShare.memoryID && claude.kind == .memoryAndSomeAgents)
+    #expect(claude.buildsMemory && claude.runsAgents && claude.gets == "Messages, notes, some agents’ work")
+}
+
+@Test func anAccountLifeHasNoNameForIsCalledByItsProduct() {
+    #expect(DataRecipient.product(ofAccount: "codex_0123456789ab") == "ChatGPT")
+    #expect(
+        DataRecipient.product(ofAccount: "claudeAgent") == "Claude" && DataRecipient.product(ofAccount: "pi") == "Pi")
+    #expect(DataRecipient.product(ofAccount: "someday_0123456789ab") == "Another AI")
 }
 
 @Test func aSourceSaysWhetherItIsReadHiddenOrOff() throws {

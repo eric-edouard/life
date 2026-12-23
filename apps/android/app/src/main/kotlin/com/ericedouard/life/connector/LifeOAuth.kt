@@ -174,7 +174,7 @@ class LifeOAuth(
             // Only Life's own word that the grant is dead ends the pairing; a proxy's 400 or a 502 changes nothing.
             val refusal = runCatching { json.decodeFromString<Refusal>(text).error }.getOrNull()
             if (code == 400 && refusal == "invalid_grant") throw LifeError.Refused(refusal)
-            throw LifeError.Failed("Life gave no tokens ($code).")
+            throw LifeError.Failed("Life gave no tokens ($code).", code)
         }
         return LifeTokens(issued.access, issued.refresh, now() + (issued.expiresIn * 1000).toLong())
     }
@@ -266,10 +266,14 @@ sealed class LifeError(val reason: String) : Exception(reason) {
     /** The phone's own key fails (`MacLinkKeyUnusable`): nothing left this phone. */
     data object KeyUnusable : LifeError("This phone cannot use its key for your computer. Try again, or pair again.")
     data object WrongCode : LifeError("That pairing code did not match, or it expired.")
-    /** Life answered `isError`: the text is why. */
-    class Refused(why: String) : LifeError(why)
-    /** A 5xx, a JSON-RPC error, an answer that is not what was asked. */
-    class Failed(why: String) : LifeError(why)
+    /** Life answered `isError`: the text is why. `isInvalid`: what the phone sent does not fit, so the text is technical. */
+    class Refused(why: String, val isInvalid: Boolean = false) : LifeError(why)
+    /** A 5xx (`status`), a JSON-RPC error, an answer that is not what was asked. `hasGone` false: the call itself never
+     * left this phone, so nothing ran. */
+    class Failed(why: String, status: Int? = null, val hasGone: Boolean = true) : LifeError(why) {
+        /** What a proxy or a tunnel answers for a computer it cannot reach (the iPhone's `MacReach`). */
+        val isGateways = status in setOf(502, 503, 504, 530)
+    }
     /** The stream ended with no result: the call may or may not have run. */
     data object StreamDropped : LifeError("The connection dropped before Life answered.")
     /** A tap of his left, then no byte in time: it may have run, so nothing repeats it by itself. */

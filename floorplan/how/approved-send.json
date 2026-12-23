@@ -21,7 +21,7 @@
       "label": "Draft for one chat",
       "runs": "computer",
       "summary": "Receives a draft from an agent or Ask Life, and finds the one chat it is for. Refuses if none or several match.",
-      "details": "The draft names a person or a chat. Code looks for the matching chat among the last 365 days and fixes the destination before anything is shown. If it finds no chat, or several possible ones, it stores nothing and explains why to the agent.\n\nA draft can be one text, 2 to 6 separate messages, or files. For a file, Life records the size and a SHA-256 digest, a code computed from the content that changes if the file changes.\n\nThe “Draft my replies” setting starts reply drafts without a request. Setup turns it on with the default level, “Asks first”. The level “Only when asked” turns it off.",
+      "details": "The draft names a person or a chat. Code looks for the matching chat among the last 365 days and fixes the destination before anything is shown. If it finds no chat, or several possible ones, it stores nothing and explains why to the agent.\n\nA draft can be one text, 2 to 6 separate messages, or files. For a file, Life records the size and a SHA-256 digest, a code computed from the content that changes if the file changes.\n\nThe “Draft my replies” setting starts reply drafts without a request. Setup turns it on with the default level, “Asks first”. The level “Only when asked” turns it off.\n\nHow the draft takes the owner's manner of writing is explained in “Style and language of a message”.",
       "code": [
         "apps/server/src/memory/owner-requests/draft-ask.ts",
         "apps/server/src/agent-service/runtimes/send-guard.ts",

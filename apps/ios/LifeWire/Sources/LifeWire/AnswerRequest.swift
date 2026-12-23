@@ -14,6 +14,7 @@ public struct AnswerRequest: Codable, Sendable, Equatable {
     /// Digest of the card's act-read fields (`RequestForOwner.cardVersion`), sent on acting answers, `edit` and `revise`
     /// (Life refuses a change to words he didn't see); nil on `later`, `undo`, `rate`.
     public var cardVersion: String?
+    public var approvedEdit: String?
     public var note: String?
     public var person: String?
     public var name: String?

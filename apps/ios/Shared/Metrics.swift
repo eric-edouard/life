@@ -19,6 +19,10 @@ public enum Metrics {
     public static let disc: CGFloat = 40
     /// A profile's face.
     public static let profileFace: CGFloat = 96
+    /// A way to reach someone on their page: its column, wide enough for an app's name.
+    public static let reachButton: CGFloat = 72
+    /// An organization's face: its corner's radius as a part of its side (`Face.outline`).
+    public static let organizationCorner: CGFloat = 0.29
     public static let reactionMark: CGFloat = 24
     /// The disc that opens an ask on its own.
     public static let askDisc: CGFloat = 48
@@ -286,10 +290,9 @@ public enum Metrics {
         /// A line in, and the widest a recipient's words go under its disc when two rows share the map.
         public static let mapLine: CGFloat = 2.5
         public static let mapName: CGFloat = 108
-        /// One column of switches.
-        public static let switchColumn: CGFloat = 58
-        /// Computer's page: the laptop, its round keys, the sleep sheet's laptop and the day in 24 bars.
-        public static let computer: CGFloat = 240
+        /// Computer's page: the laptop at its widest and the room beside it, its round keys, the sleep sheet's laptop and the day in 24 bars.
+        public static let computer: CGFloat = 400
+        public static let computerSide: CGFloat = 26
         public static let roundKey: CGFloat = 62
         /// A round key's line of what is missing.
         public static let roundKeyNote: CGFloat = 136
@@ -299,6 +302,42 @@ public enum Metrics {
         public static let pendantOnPage: CGFloat = 276
         public static let phoneOnPage: CGFloat = 230
         public static let speech: CGFloat = 420
+        /// The "!" of what needs him: on its card, and on the thing it is about.
+        public static let alertMark: CGFloat = 34
+        public static let alertBadge: CGFloat = 24
+        /// "Finish your setup"'s ring on its card, what waits behind the first one, and the list it opens.
+        public static let setupRing: CGFloat = 76
+        public static let waiting: CGFloat = 56
+        public static let waitingTile: CGFloat = 34
+        public static let waitingOverlap: CGFloat = 9
+        public static let waitingCut: CGFloat = 3
+        public static let waitingRow: CGFloat = 72
+        public static let waitingIcon: CGFloat = 40
+        /// A notification to rewrite on the lock screen, Life's mark in it and a field's corner; the fade at a picture's foot.
+        public static let noticeRadius: CGFloat = 18
+        public static let noticeMark: CGFloat = 28
+        public static let noticeMarkRadius: CGFloat = 8
+        public static let noticeField: CGFloat = 9
+        public static let phoneFade: CGFloat = 26
+        /// The other person's phone, and an app under it: its tile, its column and that column's corner.
+        public static let theirPhone: CGFloat = 248
+        public static let receiptTile: CGFloat = 38
+        public static let receiptColumn: CGFloat = 46
+        public static let receiptColumnMost: CGFloat = 64
+        public static let receiptColumnRadius: CGFloat = 16
+        /// Connection and setup: a picture tile, and the narrowest one.
+        public static let setupTile: CGFloat = 178
+        public static let setupTileMin: CGFloat = 130
+        /// "Finish at your computer": its laptop, the Life window drawn on it before it is scaled to the laptop's own
+        /// size, a step's mark and its column.
+        public static let finishLaptop: CGFloat = 276
+        public static let finishWindow = CGSize(width: 278, height: 192)
+        public static let finishDot: CGFloat = 5
+        /// Life's L at the head of Windows' setup page.
+        public static let finishMark: CGFloat = 20
+        public static let stepMark: CGFloat = 22
+        public static let stepColumn: CGFloat = 28
+        public static let stepRow: CGFloat = 34
     }
 
     /// Life's compact tab bar under the field.
@@ -409,4 +448,25 @@ public enum Metrics {
 
     /// An unknown host's mark on a link card.
     public static let linkHostMarkRadius: CGFloat = disc / 4
+
+    /// Voice recognition's picture: one ray for each sample, around its round key.
+    public enum VoiceRays {
+        nonisolated public static let picture: CGFloat = 270
+        /// How much larger the picture gets where the page gives it room.
+        public static let most: CGFloat = 1.5
+        public static let key: CGFloat = 84
+        public static let keyGlyph: CGFloat = 32
+        /// From the middle to where a ray starts, a ray's width, an empty place's length, a sample's at rest.
+        public static let inner: CGFloat = 56
+        public static let ray: CGFloat = 4
+        /// A ray's width when the rays stand close: its share of the room from one to the next.
+        public static let rayShare: CGFloat = 0.5
+        public static let place: CGFloat = 4
+        public static let sample: CGFloat = 34
+        /// The most a ray gains at rest from the samples past a full ring.
+        public static let laps: CGFloat = 28
+        /// The most a ray grows with the sound: a sample's, and an empty place's.
+        public static let sampleReach: CGFloat = 50
+        public static let placeReach: CGFloat = 26
+    }
 }

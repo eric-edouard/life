@@ -36,7 +36,8 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
   earlier is asked whole, dropped words and all.
 - Two rules end an ask, side by side. Quiet cuts it, and he may speak on: that is a follow-up. Two readings of the request
   end in a row, from two previews, that name the same line with words after it **close** it at that line's end. No answer,
-  null, a late one or no network closes nothing. A follow-up is never read this way.
+  null, a late one or no network closes nothing. A follow-up is never read this way: Life gets it whole
+  and is told it may hold words for someone near him (`ASIDE`), so nothing he said is dropped before Life judges it.
 - A line's borders are where earlier previews' audio ended, so a line heard twice is the same stretch of time even when its
   words were corrected.
 - Nothing said after a close is Life's: no follow-up, no live words, nothing from the recording. That includes a condition
@@ -52,6 +53,8 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
   message on its card too: that tap sends his words to Life, not the message.
 - `closed` travels with the speech end: the phone's ask, the marked job, `hey_life_ask`, the feed, Life's voice store. Test
   that mark, never `windowClosed`: that one is also true when the listening time runs out.
+- An accepted wake loads the voice check's models at once, on the paired computer, while he still talks
+  (`warmVerifiedHeyLife`; `hey_life.warmed` says how long it took): idle ones would else load inside the 4 s his phone waits.
 - The voice check judges the packets up to the cut only (1 s more after quiet). The model never says whose words they are.
 - The request starts at the first greeting with Life's own name ("ey Life" counts). "Hey Life" said again is part of it.
   One rule, `core/wake-words.ts`.

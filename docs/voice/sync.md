@@ -86,8 +86,10 @@ concatenated in index order, and `metadata`, a JSON `PageBatch` (`fixtures/wire/
 - A Limitless page's `startMs` is the capture time it opened at, corrected as Kit's `ClockModel` does from the phone's
   own clock sets. Send it whenever the phone can place the page: the first copy stored wins, and without it the server
   trusts the page's own stamp, or leaves out audio stamped before the clock was set.
-- A thin phone's source id is its own (`android-omi`), never the iPhone's: the server writes a raw-page source's
-  progress itself.
+- A thin phone's source id is its own (`android-omi-<the Omi's address>`), never the iPhone's: the server writes a
+  raw-page source's progress itself.
+- One Omi moved between an iPhone and an Android phone is two sources: what one phone stored and had not freed on the
+  Omi yet, the other copies too, so those words come twice. One window of the copy, about 50 seconds at most.
 - A bad hash, lengths that don't add up or a gap inside the batch: 400. The audio store down: 503 with `Retry-After`.
 - The bytes go to the audio store (`pages/<sourceId>/<firstPage>-<sha256>.bin`) before the one transaction that
   records the pages (`raw_pages`).

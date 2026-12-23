@@ -1,0 +1,27 @@
+{
+  "name": "Life speaks first over a pinned question",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/long_thread.json"
+      }
+    },
+    {
+      "speaksFirst": true
+    },
+    {
+      "reads": {
+        "read_life_conversation": "e2e/speaks_first_said.json"
+      }
+    }
+  ],
+  "slow": {
+    "read_life_conversation": 2
+  },
+  "answers": [],
+  "items": [],
+  "text": "Tuesday is the full day. The rest is light."
+}

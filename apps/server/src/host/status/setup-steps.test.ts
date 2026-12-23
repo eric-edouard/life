@@ -1,21 +1,28 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 
-import { Settings } from "../../core/settings";
+import {
+  readSettings,
+  SETTINGS,
+  Settings,
+  writeSettings,
+} from "../../core/settings";
 import { SETUP_STEPS } from "../../wire/settings/setup-step-catalog";
 import {
   GOOGLE_UNCHECKED_WHY,
   googleMissingOf,
 } from "../integrations/integration-health";
-import type { SetupStepFact, SetupStepFacts } from "./setup-steps";
+import * as unlockMac from "../platform/unlock-mac";
+import type { SetupStepFact } from "../setup/shared-setup-facts";
+import { backupStepOf } from "../setup/shared-setup-facts";
+import type { SetupStepFacts } from "./setup-steps";
 import {
   aiStepOf,
-  backupStepOf,
   googleStepOf,
   howFarBackStepOf,
   messagingStepOf,
   pendantStepsOf,
+  readSetupSteps,
   setupStepsOf,
-  unlockStepOf,
 } from "./setup-steps";
 
 // The setup steps: a stop is never told from a first try by guessing, and what couldn't be read is never "not set up".
@@ -54,6 +61,14 @@ test("setup-steps-skip: a skipped step carries its Undo, a done one stays done, 
   expect(only({ ai: needed }, { skipped })?.state).toBe("needed");
 });
 
+test("setup-steps-skip-broken: what worked and stopped is said, though he skipped it before", () => {
+  const broken: SetupStepFact = { reason: "Signed out.", state: "broken" };
+  expect(only({ google: broken }, { skipped: ["google"] })).toMatchObject({
+    reason: "Signed out.",
+    state: "broken",
+  });
+});
+
 test("setup-steps-waiting: a step open at the computer waits there; one that finished doesn't", () => {
   const opened = new Set(["google", "ai"]);
   expect(only({ google: needed }, { opened })?.state).toBe("waiting");
@@ -90,6 +105,10 @@ test("setup-steps-ai: set is not tested; offline or an unread balance is unknown
     aiStepOf({ requirements: [signIn], state: "waiting_on_user" }).state
   ).toBe("needed");
   expect(aiStepOf({ requirements: [], state: "broken" }).state).toBe("unknown");
+  // The key it had is refused.
+  expect(
+    aiStepOf({ requirements: [signIn], state: "broken", why: "Refused." })
+  ).toEqual({ reason: "Refused.", state: "broken" });
   expect(
     aiStepOf({
       requirements: [{ ...signIn, isUnread: true }],
@@ -136,7 +155,27 @@ test("setup-steps-backup: tested once one was made, broken when it stopped, neve
     backupStepOf(backup, a[0], a[1], NOW);
   expect(of(true, undefined)).toEqual({ isTested: false, state: "done" });
   expect(of(true, { okAt })).toEqual({ isTested: true, state: "done" });
-  expect(of(true, { error: "no space left", okAt }).state).toBe("broken");
+  expect(of(true, { error: "no space left", okAt })).toEqual({
+    reason:
+      "The disk for your backup is full. Free some space on it: Life tries again by itself.",
+    state: "broken",
+  });
+  // The computer's own disk, before any copy: nothing is said of the backup's.
+  expect(of(true, { error: "staging: no space left", okAt })).toEqual({
+    reason: "The last backup didn’t finish. Life tries again by itself.",
+    state: "broken",
+  });
+  // The copy was made, its check failed: the run's error is the check's own, whatever it says of the disk.
+  const check = "restic check --read-data-subset=5%: no such file or directory";
+  expect(of(true, { error: check, okAt, verifyError: "x" })).toEqual({
+    reason: "The last backup was made, but checking it failed.",
+    state: "broken",
+  });
+  expect(
+    JSON.stringify(
+      of(true, { error: `restic forget --tag: x; ${check}`, okAt })
+    )
+  ).not.toContain("checking it failed");
   expect(of(true, { okAt: "2026-12-15T03:10:00Z" }).state).toBe("broken");
   expect(of(true, { error: "no such disk" }).state).toBe("needed");
   expect(of(false, { okAt }).state).toBe("broken");
@@ -146,18 +185,25 @@ test("setup-steps-backup: tested once one was made, broken when it stopped, neve
   ).toEqual({ state: "skipped", undo: { key: "backup", value: true } });
 });
 
-test("setup-steps-unlock: turned off is not broken; half of it missing is", () => {
-  const whole = { hasRule: true, isInstalled: true, trustedCode: "A" };
-  const none = { hasRule: false, isInstalled: false };
-  expect(unlockStepOf(true, whole).state).toBe("done");
-  expect(unlockStepOf(false, none).state).toBe("needed");
-  expect(unlockStepOf(true, { ...none, hasRule: true }).state).toBe("broken");
-  expect(unlockStepOf(true, { ...whole, pendingCode: "B" }).state).toBe(
-    "needed"
-  );
+test("setup-steps-unlock-paused: with half of it in the lock screen and his switch on, it is no step and nothing broken", async () => {
+  const was = readSettings();
+  writeSettings(SETTINGS, { ...was, host: { unlockFromPhone: true } });
+  const read = spyOn(unlockMac, "readUnlock").mockResolvedValue({
+    hasRule: true,
+    isInstalled: false,
+    isLocked: false,
+  });
+  try {
+    const ids = (await readSetupSteps()).map((s) => s.id);
+    expect(ids).toContain("backup");
+    expect(ids).not.toContain("unlock");
+  } finally {
+    read.mockRestore();
+    writeSettings(SETTINGS, was);
+  }
 });
 
-test("setup-steps-pendant: no pendant hides its voice steps; a silent voice server is unknown", () => {
+test("setup-steps-pendant: the voice steps are there with or without a pendant; a silent voice server is unknown", () => {
   const base = {
     hasBeenHeard: false,
     hasPendant: true,
@@ -165,52 +211,72 @@ test("setup-steps-pendant: no pendant hides its voice steps; a silent voice serv
     isTranscriptionSet: true,
     ownerVoice: "needed",
   } as const;
-  expect(pendantStepsOf(base)).toEqual({
+  const voice = {
     owner_voice: { state: "needed" },
-    pendant: { isTested: false, state: "done" },
     transcription: { isTested: false, state: "done" },
+  } as const;
+  expect(pendantStepsOf(base)).toEqual({
+    ...voice,
+    pendant: { isTested: false, state: "done" },
   });
   expect(pendantStepsOf({ ...base, hasPendant: false })).toEqual({
+    ...voice,
     pendant: { state: "needed" },
   });
   expect(pendantStepsOf({ ...base, hasPendant: undefined })).toEqual({
+    ...voice,
     pendant: { state: "unknown" },
   });
-  // A computer with no speech of its own runs no voice server until it is set up.
-  expect(
-    pendantStepsOf({
-      ...base,
-      hasPendant: undefined,
-      isTranscriptionSet: false,
-    })
-  ).toEqual({
+  // A computer with no speech of its own runs no voice server until it is set up: no "unknown" that never ends.
+  const unset = {
+    ...base,
+    hasPendant: undefined,
+    isTranscriptionSet: false,
+  } as const;
+  expect(pendantStepsOf({ ...unset, ownerVoice: "down" })).toEqual({
+    transcription: { state: "needed" },
+  });
+  // One that runs and is slow to answer comes back.
+  expect(pendantStepsOf({ ...unset, ownerVoice: "unread" })).toEqual({
+    owner_voice: { state: "unknown" },
     pendant: { state: "unknown" },
     transcription: { state: "needed" },
   });
-  expect(pendantStepsOf({ ...base, isNoPendant: true })).toEqual({
+  expect(
+    pendantStepsOf({ ...base, isNoPendant: true, ownerVoice: "ready" })
+  ).toEqual({
+    owner_voice: { isTested: true, state: "done" },
     pendant: {
       state: "skipped",
       undo: { key: "phone.noPendant", value: false },
     },
+    transcription: { isTested: false, state: "done" },
   });
+  for (const ownerVoice of ["unread", "busy", "retry", "down"] as const) {
+    expect(pendantStepsOf({ ...base, ownerVoice }).owner_voice?.state).toBe(
+      "unknown"
+    );
+  }
+  // Without a pendant too: his iPhone or computer hears him.
   expect(
-    pendantStepsOf({ ...base, ownerVoice: "unread" }).owner_voice?.state
-  ).toBe("unknown");
+    pendantStepsOf({ ...unset, isNoPendant: true, ownerVoice: "down" })
+  ).toEqual({
+    pendant: {
+      state: "skipped",
+      undo: { key: "phone.noPendant", value: false },
+    },
+    transcription: { state: "needed" },
+  });
+  // Cloud speech, or Speaker recognition off: it never will be known, so it is no step.
+  expect(pendantStepsOf({ ...base, ownerVoice: "unavailable" })).toEqual({
+    pendant: { isTested: false, state: "done" },
+    transcription: { isTested: false, state: "done" },
+  });
 });
 
-test("setup-steps-how-far-back: a new Life is asked; one with a memory, or a day picked, is not", () => {
-  const holding = {
-    count: 3,
-    earliest: "2026-01-02",
-    noun: "items",
-  } as const;
-  expect(howFarBackStepOf(undefined, null).state).toBe("needed");
-  expect(howFarBackStepOf(undefined, new Map()).state).toBe("needed");
-  expect(howFarBackStepOf(undefined, undefined).state).toBe("unknown");
-  expect(howFarBackStepOf(undefined, new Map([["notes", holding]])).state).toBe(
-    "done"
-  );
-  expect(howFarBackStepOf("2026-01-02", null).state).toBe("done");
+test("setup-steps-how-far-back: only a day picked answers it, never what Life holds", () => {
+  expect(howFarBackStepOf(undefined).state).toBe("needed");
+  expect(howFarBackStepOf("2026-01-02").state).toBe("done");
 });
 
 test("setup-steps-google-offline: no network says nothing of his sign-in", () => {

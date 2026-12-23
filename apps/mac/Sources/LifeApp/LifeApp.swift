@@ -16,6 +16,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let updates = MacUpdates.release()
     /// The window opened before the helper said whether setup is finished: the first answer corrects it.
     private var isGuessing = false
+    /// This is the one Life that runs (`OneLife`). Until then nothing opens, and links wait.
+    private var isRunning = false
+    private var links: [URL] = []
     private(set) lazy var quitting = Quitting(
         stop: { [supervisor] in supervisor.stop() },
         lift: { _ = await Helper.run(["settings", "never-sleep", "lift"]) }, terminate: { NSApp.terminate(nil) })
@@ -36,16 +39,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let place = MoveToApplications.plan()
         guard place == .stay else {
             // One hop only: a Life this move already opened that still isn't in place asks him to move it by hand.
-            if ProcessInfo.processInfo.arguments.contains(MoveToApplications.relaunched) {
+            if ProcessInfo.processInfo.arguments.contains(LaunchArgument.relaunched) {
                 MoveToApplications.showMoveByHand()
             } else {
                 MoveToApplications.follow(place)
             }
             return
         }
+        let updated = LaunchOrigin.takeUpdate()
         let origin = LaunchOrigin.of(
             NSAppleEventManager.shared().currentAppleEvent, arguments: ProcessInfo.processInfo.arguments,
-            updated: LaunchOrigin.takeUpdate())
+            updated: updated)
+        guard RunningLife.takeLock() == .held else {
+            run(origin)
+            return
+        }
+        Task {
+            if await RunningLife.settle(showsLife: origin != .machine, links: { links }) {
+                run(origin)
+            } else {
+                // The mark belongs to the Life an update opens, not to this one.
+                if let updated { LaunchOrigin.markUpdate(now: updated) }
+                NSApp.terminate(nil)
+            }
+        }
+    }
+
+    /// The one Life on this Mac starts.
+    private func run(_ origin: LaunchOrigin) {
+        isRunning = true
+        RunningLife.listen(isQuitting: { [quitting] in quitting.isQuitting }) { [weak self] ask in
+            if !ask.links.isEmpty { self?.open(ask.links) } else if ask.showsLife { self?.showLife() }
+        }
         // macOS would open Life again by itself after a restart, unmarked; the login item starts it.
         NSApp.disableRelaunchOnLogin()
         // Apply launch settings after the first successful read, including a retry.
@@ -64,6 +89,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 showLife()
             }
         }
+        open(links)
+        links = []
         let center = NSWorkspace.shared.notificationCenter
         workspaceObservers = [
             center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
@@ -114,7 +141,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        showLife()
+        if isRunning { showLife() }
         return false
     }
 
@@ -196,6 +223,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// A Mac step opened from his phone, Ask Life or the terminal (`openMacSetupStep`, `host/setup/mac-steps.ts`):
     /// `life-setup://<page>` opens setup's window at that page, where he takes the key or sign-in.
     func application(_ application: NSApplication, open urls: [URL]) {
+        if isRunning { open(urls) } else { links += urls }
+    }
+
+    private func open(_ urls: [URL]) {
         for url in urls where url.scheme == "life-setup" {
             SetupWindow.show(supervisor: supervisor, step: url.host)
         }
@@ -211,7 +242,24 @@ private struct LifeMenuBarLabel: View {
     }
 }
 
+/// Where the program starts. Run from a shell with a word Life doesn't know, or to ask its version, it must never become
+/// a Life on his data: that is settled before the app, its lock or a helper exists.
 @main
+enum Launch {
+    @MainActor static func main() {
+        switch LaunchArgument.use(of: Array(CommandLine.arguments.dropFirst())) {
+        case .start:
+            LifeApp.main()
+        case .version:
+            print(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown")
+            exit(EXIT_SUCCESS)
+        case .refuse(let word):
+            fputs("Life doesn't know \(word), so it did not start.\n", stderr)
+            exit(EX_USAGE)
+        }
+    }
+}
+
 struct LifeApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     private var supervisor: Supervisor { delegate.supervisor }

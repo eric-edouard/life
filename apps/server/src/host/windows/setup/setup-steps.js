@@ -185,11 +185,11 @@ export const isKeyUnread = (S) => {
  * @param {unknown} S */
 export const isBackupSet = (S) => {
   const { backupKey, busy, settings } =
-    /** @type {{ backupKey: string | null, busy: unknown, settings?: { backup?: unknown } | null }} */ (
+    /** @type {{ backupKey: string | null, busy: unknown, settings?: { backup?: { repository?: string } } | null }} */ (
       S
     );
   return (
-    Boolean(settings?.backup) &&
+    settings?.backup?.repository !== undefined &&
     (backupKey ?? "") === "" &&
     busy === null &&
     !isKeyUnread(S)
@@ -765,10 +765,11 @@ export function createStepsUI(ctx) {
         /** @type {{ choices: { from: string, hours: number, label: string, pick?: boolean, usd?: number }[] } | undefined} */ (
           /** @type {unknown} */ (aiIntegration()?.howFarBack)
         );
-      if (far) {
+      const isCounted = far !== undefined && far.choices.length > 0;
+      if (isCounted) {
         S.farSince = undefined;
       }
-      if (!far) {
+      if (!isCounted) {
         S.farSince ??= pageNow();
         const isCheckingFar =
           /** @type {{ checkingFar?: boolean }} */ (S).checkingFar === true;

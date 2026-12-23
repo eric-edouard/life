@@ -29,13 +29,14 @@ import {
   changeRulesOf,
   settingDefinitionOf,
 } from "../../wire/settings/setting-definitions";
+import { connectorAddressOf } from "../connector/connector-http";
 import { OWNER_CHANGES } from "../health/owner-changes";
 import { effectiveVoiceTranscriberOf } from "../platform/computer";
 import { hostPlatform } from "../platform/host-platform";
 import * as neverSleep from "../platform/never-sleep";
 import * as unlockMac from "../platform/unlock-mac";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
-import { connectorAddressOf, readSettingsView } from "../setup/settings-view";
+import { readSettingsView } from "../setup/settings-view";
 import { changeSetting } from "./settings-gate";
 
 const BEFORE: Settings = readSettings();
@@ -758,6 +759,14 @@ test("settings-switches-preserve-config: pause/resume retains every configured s
   expect(isConnectorOn(SettingsSchema.parse({}))).toBe(true);
   setSettings({ backup: null });
   await expect(set("backup", true)).rejects.toThrow("Backup is set up");
+  // Going without a backup he never set up is his choice, kept; it still can't be turned on here, and Undo forgets it.
+  await set("backup", false);
+  expect(readSettings().backup).toStrictEqual({ off: true });
+  expect(isBackupOn(readSettings())).toBe(false);
+  await expect(set("backup", true)).rejects.toThrow("Backup is set up");
+  await set("backup", null);
+  expect(readSettings().backup).toBeUndefined();
+  expect(() => SettingsSchema.parse({ backup: {} })).toThrow("repository");
 });
 
 test("list and calendar access are checked independently on both hosts, only on a targeted read", async () => {
@@ -1062,5 +1071,23 @@ test("readSettingsView caches hostPower probes briefly, keeps unlock fresh, and 
     );
     probe.mockRestore();
     unlockProbe.mockRestore();
+  }
+});
+
+test("unlock-paused-switch: it can't be turned on, and still turns off", async () => {
+  const was = readSettings();
+  const set = (value: boolean | null) =>
+    changeSetting([{ key: "host.unlockFromPhone", value }], "his tap", "tap", {
+      by: "tap",
+    });
+  try {
+    writeSettings(SETTINGS, { ...was, host: { unlockFromPhone: true } });
+    await expect(set(true)).rejects.toThrow(unlockMac.UNLOCK_PAUSED);
+    await set(false);
+    expect(readSettings().host?.unlockFromPhone).not.toBe(true);
+    await expect(set(true)).rejects.toThrow(unlockMac.UNLOCK_PAUSED);
+    expect(readSettings().host?.unlockFromPhone).not.toBe(true);
+  } finally {
+    writeSettings(SETTINGS, was);
   }
 });
