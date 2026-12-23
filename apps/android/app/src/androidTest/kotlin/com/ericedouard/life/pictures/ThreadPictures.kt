@@ -59,6 +59,24 @@ class ThreadPictures : Pictures() {
         },
     ) { see("Not now") }
 
+    @Test fun list() = picture(
+        "thread-answer-list", "Life", "Cards and matters Life lists, then a record opened under the words that link to it.", Light, Dark, LargeText,
+        life = {
+            MadeUpLife(mapOf(
+                "read_life_conversation" to MadeUpDay.thread(listOf(MadeUpDay.turn(
+                    2, "08:31", "What is left for the party?",
+                    "Two things:\n```life:items\n[\"life:matter_aaaaaaaaaaaa\",\"life:matter_bbbbbbbbbbbb\"]\n```\n[What Inês wrote](life:msg:whatsapp|1)",
+                ))),
+                "read_matter" to """{"id":"matter_aaaaaaaaaaaa","name":"Theo’s birthday party","status":"moving"}""",
+                "fetch msg:whatsapp|1" to "Inês, WhatsApp, 14 Dec\nThe room is *4*4*1#, second floor.",
+            ))
+        },
+    ) {
+        see("Theo’s birthday party")
+        tap("What Inês wrote")
+        see("second floor")
+    }
+
     @Test fun phrase() = picture("thread-phrase-shown", "Life", "A phrase shown full screen, for someone else to read.", life = {
         life(MadeUpDay.thread(listOf(MadeUpDay.turn(2, "08:31", "Thanks?", "```life:phrase\n{\"lang\":\"th\",\"mine\":\"Thank you\",\"text\":\"ขอบคุณ\"}\n```"))))
     }) {

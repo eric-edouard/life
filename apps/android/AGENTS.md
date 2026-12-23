@@ -43,7 +43,7 @@ One package per feature under `com.ericedouard.life`, so a feature is added as f
 - `connector/<Feature>API.kt`: a feature's calls, as extensions of `LifeAPI`, and the shapes it reads.
 
 A new page is a class of `Page` in its feature, opened with `app.pages.open`; a `life:` kind with a page of its own is one
-more case of `App.openRef`.
+more case of `pageOf` (`App.kt`).
 
 ## The shell
 
