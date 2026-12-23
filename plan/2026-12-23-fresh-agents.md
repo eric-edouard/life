@@ -81,3 +81,11 @@ Reverting restores today's behaviour, and Codex threads hand off once more. No s
 - [ ] Life's skills read from its own bundle, briefs, rules and SECURITY updated · F2
 - [ ] First PR reviewed and landed, live turns and tokens checked · F3
 - [ ] Codex and Pi in homes of Life's own, reviewed and landed · F4
+
+## Next safe action (23 Dec 2026, paused for quota)
+
+- Done: first PR (#5076) written and reviewed clear at d2c24980fd; nothing merged.
+- Next: four small fixes, then land: `start` in `t3-runtime.ts` as an expression; the design skill's real path in
+  `create_web_page_draft`'s text (a delegated child has no instructions); `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` in `t3LaunchOf`; a live
+  check that no claude.ai connector loads. For the second PR: T3's `$name` skill match and its sign-in check read nothing personal.
+- Then: read the hosted real Claude Code proof (it must pass, not skip), write the review block, land, check live turns.
