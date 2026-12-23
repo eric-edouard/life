@@ -143,10 +143,7 @@ data class DraftDestination(val name: String, val network: String?, val people: 
 
 /** A chat's network as he knows it, from the source Life names it by. */
 object NetworkName {
-    private val names = mapOf(
-        "whatsapp" to "WhatsApp", "imessage" to "iMessage", "messenger" to "Messenger", "instagram" to "Instagram",
-        "linkedin" to "LinkedIn", "telegram" to "Telegram", "line" to "LINE", "gmail" to "Mail", "mail" to "Mail",
-    )
+    private val names = BridgedNetworks.names + mapOf("imessage" to "iMessage", "gmail" to "Mail", "mail" to "Mail")
 
     fun of(source: String?): String =
         if (source == null) "The chat" else names[source] ?: source.lowercase().replaceFirstChar(Char::uppercase)

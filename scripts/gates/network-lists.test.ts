@@ -38,6 +38,28 @@ test("network-lists-windows-release: the installed Windows release is checked fo
   expect(quoted(checked)).toEqual(names);
 });
 
+test("network-lists-iphone: the iPhone may open each network's app, and has its mark", () => {
+  for (const file of ["apps/ios/project.yml", "apps/ios/Life/Info.plist"]) {
+    const schemes =
+      /LSApplicationQueriesSchemes(?::|<\/key>)\s*(\[[^\]]+\]|<array>[\s\S]+?<\/array>)/
+        .exec(read(file))?.[1]
+        ?.match(/[a-z][a-z-]+(?=[,\]<])/g);
+    for (const { appOpenUrl } of NETWORKS) {
+      expect(schemes, file).toContain(appOpenUrl.split(":")[0] ?? "");
+    }
+  }
+  for (const name of names) {
+    expect(
+      existsSync(
+        join(
+          LIFE_CODE_DIR,
+          `apps/ios/Life/Marks.xcassets/network.${name}.imageset`
+        )
+      )
+    ).toBe(true);
+  }
+});
+
 test("network-lists-send-guard: the guard's hook loads the networks' entries and nothing they pull in", () => {
   // The hook refuses every call when it can't load, so the entries import types alone.
   const imports = [
