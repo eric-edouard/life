@@ -47,6 +47,9 @@ object SettingsMap {
     /** Turned on and finished in its own sheet, never by its switch alone. */
     const val UNLOCK_FROM_PHONE = "host.unlockFromPhone"
     const val TRANSCRIBER = "voice.transcriber"
+    const val HEY_LIFE = "voice.heyLife"
+    const val PENDANT_LIGHT = "phone.pendantLight"
+    const val PENDANT_LIGHT_OFF = "phone.pendantLightOff"
     const val CUSTOM_WORDS = "vocabulary"
     const val AGENT_AI = "agentService.defaultSelection"
     const val ASK_LIFE_AI = "agentService.roleSelections"
@@ -174,7 +177,7 @@ object SettingsMap {
 
     private val developer = listOf(
         Group("Agents and AI", one("agentService.claudeLogin", "openrouter.speed", "agentService.backgroundCompaction")),
-        Group("Pendant and voice", one("voice.heyLifeThreshold", "phone.pendantLightOff", "voice.ai", "voice.url")),
+        Group("Pendant and voice", one("voice.heyLifeThreshold", PENDANT_LIGHT_OFF, "voice.ai", "voice.url")),
         Group(
             "Files and screen",
             one("agentService.agentsRepo", "reposFolder", "githubRepos", "agentReportSenders", "phone.composerScreenCapture"),
@@ -188,7 +191,7 @@ object SettingsMap {
         // His default on card alerts, written as an instruction: about when Life notifies him.
         put("instruction.loudness", Home.More(SettingsArea.Interruptions))
         computerPages.keys.forEach { put(it, Home.Page(SettingsArea.Computer)) }
-        (listOf("phone.pendantLight", "voice.heyLife", TRANSCRIBER) + speechToText)
+        (listOf(PENDANT_LIGHT, HEY_LIFE, TRANSCRIBER) + speechToText)
             .forEach { put(it, Home.Page(SettingsArea.Pendant)) }
         listOf("phone.appearance", "phone.haptics").forEach { put(it, Home.Page(SettingsArea.Phone)) }
         more.forEach { (area, groups) -> groups.keys.forEach { put(it, Home.More(area)) } }

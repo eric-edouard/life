@@ -86,6 +86,7 @@ fun SettingsView.homeLine(area: SettingsArea, shown: (Setting) -> JsonElement?):
  * what its row shows (`SettingsModel.shown`). */
 fun lineOf(settings: Map<Setting, JsonElement?>): String {
     settings.entries.singleOrNull()?.let { (setting, shown) -> if (setting.key !in SettingsMap.pendantAlerts) return setting.now(shown) }
+    if (settings.keys.map { it.key } == SettingsMap.speakerNames) return speakerNames(settings)
     val known = settings.mapNotNull { (setting, shown) -> shown?.takeIf(setting::isKnown)?.let { setting to it } }
     if (settings.keys.any { it.key in SettingsMap.pendantAlerts }) {
         if (known.size < settings.size) return Setting.UNKNOWN
@@ -98,4 +99,15 @@ fun lineOf(settings: Map<Setting, JsonElement?>): String {
     return known.filter { (_, shown) -> shown != JsonNull && shown != JsonPrimitive(false) }
         .map { (setting, shown) -> if (setting.control.kind == SettingControl.Kind.Switch) setting.label else setting.now(shown) }
         .filter { it != Setting.NOT_SET }.joinToString(", ").ifEmpty { Setting.NOT_SET }
+}
+
+/** The usual sets by name; another mix, or one Life couldn't read, says so. */
+private fun speakerNames(settings: Map<Setting, JsonElement?>): String {
+    if (settings.any { (setting, shown) -> shown == null || !setting.isKnown(shown) }) return Setting.UNKNOWN
+    return when (settings.values.map { it!!.isOn }) {
+        listOf(false, false, false) -> "Off"
+        listOf(true, false, false) -> "People you named"
+        listOf(true, true, true) -> "Also suggestions"
+        else -> "Custom"
+    }
 }

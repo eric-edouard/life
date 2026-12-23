@@ -34,6 +34,7 @@ import com.ericedouard.life.thread.EntryToShow
 import com.ericedouard.life.thread.ThreadModel
 import com.ericedouard.life.toasts.Toasts
 import com.ericedouard.life.ui.Design
+import com.ericedouard.life.voice.OwnerVoice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
@@ -67,6 +68,7 @@ class App(application: Application) : AndroidViewModel(application) {
 
     var design by mutableStateOf(Design.builtIn)
         private set
+    val voice = OwnerVoice(store::ownerVoice, store::api, store.scope)
     val look = LookChanges(store::api, viewModelScope, ::tookLook)
 
     init {
@@ -108,6 +110,7 @@ class App(application: Application) : AndroidViewModel(application) {
         entryToShow = null
         design = Design.builtIn
         look.forget()
+        voice.forget()
         withContext(Dispatchers.IO) { store.reads.dropOthers() }
     }
 

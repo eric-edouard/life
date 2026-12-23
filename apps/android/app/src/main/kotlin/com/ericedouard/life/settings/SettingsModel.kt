@@ -153,14 +153,18 @@ class SettingsModel(
         return { carriedOut.remove(key, change) }
     }
 
-    /** His pick of `setting`'s whole value; `JsonNull` resets it to its default. */
-    fun change(setting: Setting, to: JsonElement) {
+    /** His pick of `setting`'s whole value; `JsonNull` resets it to its default. `isConfirmed` when the button he tapped said
+     * what it does, so nothing asks again. */
+    fun change(setting: Setting, to: JsonElement, isConfirmed: Boolean = false) {
         if (lifeOf(setting) == null) return
         val next = if (to == JsonNull) setting.default else to
         if (next == shown(setting) && (to != JsonNull || !setting.isChanged)) return
         carriedOut[setting.key]?.let { return it(next) }
         // At once: it shows before anything is sent.
-        asking(setting, to) { confirmed -> scope.launch(start = CoroutineStart.UNDISPATCHED) { sent(setting, to, confirmed) } }
+        fun write(confirmed: Boolean) {
+            scope.launch(start = CoroutineStart.UNDISPATCHED) { sent(setting, to, confirmed) }
+        }
+        if (isConfirmed) write(true) else asking(setting, to, ::write)
     }
 
     /** `write` with whether he confirmed: after his yes where the change needs one, never after a no. */

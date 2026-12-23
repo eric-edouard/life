@@ -118,6 +118,15 @@ class SettingsModelTest {
         assertEquals(JsonPrimitive("dark"), model.shown(model.setting("look")))
     }
 
+    @Test fun aButtonThatSaidWhatItDoesIsHisYes() = runBlocking<Unit> {
+        val model = model()
+        model.refresh()
+        model.change(model.setting("backup"), JsonPrimitive(false), isConfirmed = true)
+        assertNull(model.question)
+        settled()
+        assertEquals(listOf(Triple("backup", JsonPrimitive(false), true)), changes)
+    }
+
     @Test fun aChangeThatNeedsHisYesGoesOnlyWithIt() = runBlocking<Unit> {
         val model = model()
         model.refresh()

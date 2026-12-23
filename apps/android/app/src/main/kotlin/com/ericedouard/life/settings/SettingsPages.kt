@@ -15,7 +15,7 @@ val SettingsPath.isBuilt: Boolean
         is SettingsPath.Privacy -> page != PrivacyPage.ConnectedApps
         is SettingsPath.ReconnectNetwork, SettingsPath.Agents, SettingsPath.ChatFilters,
         SettingsPath.History, SettingsPath.MessagingNetworks, SettingsPath.OwnerVoice,
-        SettingsPath.Updates, SettingsPath.Vault, SettingsPath.VoiceRecognition -> false
+        SettingsPath.Updates, SettingsPath.Vault -> false
         else -> true
     }
 
@@ -39,8 +39,10 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
         SettingsFrame(app, title) { view -> view.listed.filter { it.section == path.id }.forEach { SettingLine(app, view, it) } }
     }
     SettingsPath.SpeechToText -> SettingsFrame(app, "Speech to text", "Where are recordings transcribed?", SettingsAsk.of(SettingsArea.Pendant)) {
-        Editors(app, it, listOf(SettingsMap.TRANSCRIBER) + SettingsMap.speechToText)
+        SpeechToTextRows(app, it)
     }
+    SettingsPath.VoiceRecognition ->
+        SettingsFrame(app, "Voice recognition", "Does Life know your voice?", SettingsAsk.of(SettingsArea.Pendant)) { VoiceRecognitionRows(app, it) }
     SettingsPath.ComputerSleep -> SettingsFrame(app, "Computer sleep", "When can it sleep?", SettingsAsk.of(SettingsArea.Computer)) { SleepRows(app, it) }
     SettingsPath.ComputerSetup ->
         SettingsFrame(app, "Computer setup", "These steps finish at the computer", SettingsAsk.of(SettingsArea.Computer)) { SetupRows(app, it) }
@@ -95,10 +97,7 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
         listed.filter { it.key !in inPlace && it.key !in except }.forEach { SettingLine(app, view, it) }
     }
     when (area) {
-        SettingsArea.Pendant -> {
-            lines("phone.pendantLight", except = SettingsMap.speechToText + SettingsMap.TRANSCRIBER)
-            page(SettingsPath.SpeechToText, "Speech to text", SettingsMap.TRANSCRIBER)
-        }
+        SettingsArea.Pendant -> PendantRows(app, view, listed)
         SettingsArea.Phone -> {
             listed.firstOrNull { it.key == PhoneSettings.APPEARANCE }?.let {
                 SettingEditorOf(app, view, it, isNamed = true)
@@ -127,6 +126,7 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
 
 @Composable
 private fun MoreRows(app: App, view: SettingsView, area: SettingsArea) {
+    if (area == SettingsArea.Pendant) PendantMoreRows(app, view)
     if (area == SettingsArea.Phone) {
         SettingsRow(app, SettingsPath.TextAndSpacing, TEXT_AND_SPACING, TextPart.summary(app.look.shown(app.design)))
         SettingsRow(app, SettingsPath.Phone(PhonePage.Permissions), "Permissions", permissionsSummary())
