@@ -17,6 +17,8 @@ import { exec, execOk, untilAnswers } from "../../core/proc";
 const AGENTS = join(HOME, "Library", "LaunchAgents");
 const labelOf = (job: string) => `com.ericedouard.life.${job}`;
 export const launchdDomain = () => `gui/${process.getuid?.()}`;
+/** The jobs he waits on: without a process type launchd throttles their processor and disk under any busy app. */
+const INTERACTIVE = new Set(["voice-server", "voice-identity"]);
 const xml = (s: string) =>
   s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
@@ -35,6 +37,10 @@ export const plistOf = (
   const schedule = options?.calendar
     ? `<key>StartCalendarInterval</key><dict><key>Hour</key><integer>${options.calendar.hour}</integer><key>Minute</key><integer>${options.calendar.minute}</integer></dict>`
     : "<key>RunAtLoad</key><true/><key>KeepAlive</key><true/><key>ThrottleInterval</key><integer>10</integer>";
+  const processType =
+    typeof job === "string" && INTERACTIVE.has(job)
+      ? "\n<key>ProcessType</key><string>Interactive</string>"
+      : "";
   return {
     path: join(AGENTS, `${label}.plist`),
     text: `<?xml version="1.0" encoding="UTF-8"?>
@@ -43,7 +49,7 @@ export const plistOf = (
 <key>Label</key><string>${xml(label)}</string>
 <key>ProgramArguments</key><array>${args.map((a) => `<string>${xml(a)}</string>`).join("")}</array>
 <key>WorkingDirectory</key><string>${xml(dir)}</string>
-${schedule}
+${schedule}${processType}
 <key>StandardOutPath</key><string>${xml(output)}</string><key>StandardErrorPath</key><string>${xml(output)}</string>
 </dict></plist>
 `,
