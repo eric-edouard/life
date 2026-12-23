@@ -168,10 +168,9 @@ export function withFailures(
 export const trayMessageOf = (menu: TrayMenu, diagnostics: Diagnostics) =>
   JSON.stringify({ ...menu, diagnostics });
 
-/** The steps a tray click can ask the supervisor for: the menu's own six, and a row's setup page. */
+/** The steps a tray click can ask the supervisor for: the menu's own five, and a row's setup page. */
 export type TrayClick =
   | "agent-accounts"
-  | "older-whatsapp-chats"
   | "pair-an-app"
   | "quit"
   | "set-up-life"
@@ -179,7 +178,7 @@ export type TrayClick =
   | `step:${NonNullable<TrayRow["step"]>}`;
 
 const CLICK =
-  /^\{"click":"(agent-accounts|older-whatsapp-chats|pair-an-app|quit|set-up-life|teach-your-voice|step:(?:ai|langs|sources))"\}$/;
+  /^\{"click":"(agent-accounts|pair-an-app|quit|set-up-life|teach-your-voice|step:(?:ai|langs|sources))"\}$/;
 
 /** The step a line from the tray asks for, or none when it is not a click of its own. */
 export function clickOf(line: string): TrayClick | undefined {

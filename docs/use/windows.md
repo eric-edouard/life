@@ -12,7 +12,7 @@ Life starts every time you sign in. It carries its own git, Google command line,
 nothing else.
 
 Click the **L** to see how Life is doing: its rows, with **Try again** under a failure of Life's own,
-**Imports** to add older WhatsApp chats or voice recordings exported from another Life,
+**Imports** to add voice recordings exported from another Life,
 **Voice** to export your recordings to a folder,
 **AI accounts…** to sign in the AI accounts your agents run on,
 **Set up Life…** to reopen setup,

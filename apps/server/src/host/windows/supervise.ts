@@ -401,8 +401,6 @@ export function trayStepOf(
   }
   const page = {
     "agent-accounts": "agents",
-    // An exported chat is imported there, linked or not: the Mac's older chats come through its link instead.
-    "older-whatsapp-chats": "sources",
     "pair-an-app": "pair",
     // A row's own setup page.
     "step:ai": "ai",

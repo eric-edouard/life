@@ -5,7 +5,7 @@ param([string]$Icon, [string]$BrokenIcon, [int]$SupervisorPid, [string]$Exe, [st
 # JSON line ("rows" of text, dot and line, whether anything is broken, and any pending "update" offer), draws it, shows
 # a nonblocking native update prompt when offered or reopened from the menu, and writes its clicks/decisions on stdout,
 # one JSON line each: {"click":"agent-accounts"}, {"click":"set-up-life"}, {"click":"pair-an-app"}, {"click":"quit"},
-# {"click":"teach-your-voice"}, {"click":"older-whatsapp-chats"}, {"click":"failure-retry:<id>"}, {"click":"failure-dismiss:<id>"},
+# {"click":"teach-your-voice"}, {"click":"failure-retry:<id>"}, {"click":"failure-dismiss:<id>"},
 # {"recordings":{"action":"export"|"import","path":"..."}} or {"update":{"action":"accept"|"later","version":"..."}}. Run by the supervisor, never by hand.
 # The supervisor writes its menu every minute; silent for three, it is frozen, and the menu offers "Restart Life" itself.
 # Its state goes to Logs\tray.log (started, menu, frozen, restart-clicked, diagnostics-copied or -failed, update-*), so
@@ -170,13 +170,8 @@ function SendRecordings($picked) {
 }
 
 # The Mac's Imports and Voice menus. Recordings under way: neither starts again until they end.
-# Frozen: nobody would read the click, so all of it is greyed out.
-function AddRecordings($running, $isFrozen = $false) {
+function AddRecordings($running) {
   $imports = New-Object System.Windows.Forms.ToolStripMenuItem("Imports")
-  $chats = New-Object System.Windows.Forms.ToolStripMenuItem("Older WhatsApp chats" + [char]0x2026)
-  $chats.Enabled = -not $isFrozen
-  $chats.add_Click({ Click "older-whatsapp-chats" })
-  [void]$imports.DropDownItems.Add($chats)
   $import = New-Object System.Windows.Forms.ToolStripMenuItem("Voice recordings" + [char]0x2026)
   $import.Enabled = -not $running
   $import.add_Click({ [LifeFolder]::Pick("import") })
@@ -500,7 +495,8 @@ function ShowFrozen {
   $restart = New-Object System.Windows.Forms.ToolStripMenuItem("Restart Life")
   $restart.add_Click({ Note "restart-clicked"; RestartLife })
   [void]$menu.Items.Add($restart)
-  AddRecordings $true $true
+  # Greyed out: nobody would read the click.
+  AddRecordings $true
   AddDiagnostics
   SetIcon $BrokenIcon
   $notify.Text = "Life isn" + [char]0x2019 + "t responding"

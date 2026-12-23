@@ -215,7 +215,6 @@ test("Imports and Voice sit before AI accounts in the Mac's words, off while rec
   );
   for (const label of [
     "Imports",
-    "Older WhatsApp chats",
     "Voice recordings",
     "Voice",
     "Export recordings",
@@ -229,10 +228,6 @@ test("Imports and Voice sit before AI accounts in the Mac's words, off while rec
     script.indexOf('("AI accounts"')
   );
   expect(script.match(/\.Enabled = -not \$running/gu)).toHaveLength(2);
-  expect(clickOf('{"click":"older-whatsapp-chats"}')).toBe(
-    "older-whatsapp-chats"
-  );
-  expect(trayStepOf("older-whatsapp-chats")).toBe("sources");
   // Windows never downloads the search model, so its tray shows no download of it.
   expect(script).not.toContain("semantic search");
 });
