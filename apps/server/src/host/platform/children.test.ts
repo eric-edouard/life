@@ -193,6 +193,28 @@ describe("stopChild", () => {
     expect(ending.at()).toBeGreaterThanOrEqual(700);
   });
 
+  it("never waits for itself when the refusal is about its own direct child", () => {
+    const direct = stop(
+      [
+        {
+          code: 255,
+          errors: `ERROR: The process with PID 9164 (child process of PID ${process.pid}) could not be terminated.`,
+        },
+        { code: 128 },
+      ],
+      { 9164: 200, [process.pid]: Number.POSITIVE_INFINITY }
+    );
+    direct.run();
+    expect(direct.at()).toBe(200);
+  });
+
+  it("refuses a survivor named by an answer that says the tree was gone", () => {
+    const survivor = stop([{ code: 128, errors: refusal }], {
+      5164: Number.POSITIVE_INFINITY,
+    });
+    expect(survivor.run).toThrow("5164");
+  });
+
   it("asks once when the tree ended or was gone already", () => {
     for (const code of [0, 128]) {
       const stopped = stop([{ code }]);

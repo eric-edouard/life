@@ -17,6 +17,7 @@ import { updateLoopOf } from "./update";
 import {
   isRecoverableFullAsset,
   mayOffer,
+  isRecoveryRunning,
   outcome,
   publishWindows,
   recoveryWatcherArgsOf,
@@ -528,6 +529,33 @@ test("an update that changes stored data can be offered", () => {
   expect(
     isRecoverableFullAsset({ ...full, RollbackShape: "b".repeat(64) }, shape)
   ).toBe(true);
+});
+
+test("the recovery script holds an update only while it runs: one that died leaves Life's restart to Life", () => {
+  const dir = mkdtempSync(join(tmpdir(), "test-win-recovery-holds-"));
+  const write = (phase: string, watcher: number) =>
+    writeFileSync(
+      join(dir, "transaction.json"),
+      JSON.stringify({
+        id: crypto.randomUUID(),
+        old: windowsVersion,
+        phase,
+        target: "99.0.0",
+        watcher,
+      })
+    );
+  try {
+    expect(isRecoveryRunning(dir)).toBe(false);
+    write("installing", process.pid);
+    expect(isRecoveryRunning(dir)).toBe(true);
+    write("failed", process.pid);
+    expect(isRecoveryRunning(dir)).toBe(false);
+    const ended = Bun.spawnSync([process.execPath, "-e", ""]).pid;
+    write("installing", ended);
+    expect(isRecoveryRunning(dir)).toBe(false);
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
 });
 
 test("Windows advertises only executable capabilities, omits unverified dataState on repairNeeded, and enforces bounded recovery retry and skip", async () => {

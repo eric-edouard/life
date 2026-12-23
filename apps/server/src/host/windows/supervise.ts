@@ -89,7 +89,7 @@ import trayIcon from "./tray.ico" with { type: "file" };
 import trayScript from "./tray.ps1" with { type: "file" };
 import { updateLoopOf } from "./update";
 import {
-  outcome,
+  isRecoveryRunning,
   reportHelpers,
   resumeRecovery,
   windowsVersion,
@@ -806,7 +806,7 @@ export async function superviseCommand(): Promise<number> {
   });
   /** This same Life again, after an update that didn't happen; one the recovery script holds is started by that script. */
   const restartUnchanged = () => {
-    if (outcome()?.phase === "checking") {
+    if (isRecoveryRunning()) {
       return;
     }
     Bun.spawn([process.execPath], {

@@ -302,16 +302,17 @@ export function stopChild(
   }
 ) {
   const until = machine.now() + STOP_CONFIRM_MS;
-  // The pids a refusal named: once the root is gone, `taskkill` finds no tree and says nothing of a survivor under it.
+  // The pids `taskkill`'s errors named: once the root is gone, it finds no tree and says nothing of a survivor under it.
+  // An error names the process' parent too, which is this very process for a direct child: never waited for.
   let named: number[] = [];
   for (;;) {
     const { code, errors } = machine.kill(child.pid);
     // 0 = terminated, 128 = already gone. Anything else (including timeout -> null) leaves the child unconfirmed.
     const isAnswered = code === 0 || code === 128;
-    if (!isAnswered) {
-      named.push(...(errors.match(/\d+/gu) ?? []).map(Number));
-    }
-    named = named.filter((pid) => pid > 0 && machine.isAlive(pid));
+    named.push(...(errors.match(/\d+/gu) ?? []).map(Number));
+    named = named.filter(
+      (pid) => pid > 0 && pid !== process.pid && machine.isAlive(pid)
+    );
     if (isAnswered && named.length === 0) {
       return;
     }

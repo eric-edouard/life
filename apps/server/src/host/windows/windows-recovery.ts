@@ -228,6 +228,17 @@ export function outcome(folder = dir) {
   }
 }
 
+/** Whether the recovery script holds an update now, and so starts Life itself: a journal whose script died doesn't. */
+export function isRecoveryRunning(folder = dir): boolean {
+  const t = transaction(folder);
+  return (
+    t !== undefined &&
+    "watcher" in t &&
+    outcome(folder)?.phase === "checking" &&
+    isProcessAlive(t.watcher)
+  );
+}
+
 let installedSize: number | undefined;
 /** The installed app's size on disk; one process runs one install. */
 const installedSizeOf = (): number =>
