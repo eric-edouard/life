@@ -26,7 +26,8 @@ internal struct OverviewParityTests {
         for node in state.sources + state.life {
             let row = try #require(drawn.part("node.\(node.id)"), "\(node.id) is not on the map")
             #expect(row.accessibilityLabel?() == "\(node.name), \(node.status)")
-            let value: String? = row.accessibilityValue?()
+            let raw: Any? = row.accessibilityValue?()
+            let value = raw as? String
             #expect(value == node.line)
         }
         for node in state.sources + state.life {

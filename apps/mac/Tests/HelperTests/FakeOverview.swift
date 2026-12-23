@@ -157,7 +157,9 @@ internal struct DrawnOverview {
     /// Everything said inside one part, and nowhere else.
     internal func words(in part: AnyObject) -> [String] {
         RenderedSetupHarness.accessibilityTree(of: part).flatMap { element -> [String] in
-            let value: String? = element.accessibilityValue?()
+            // Other elements' values can be numbers: read as they are, then only text kept.
+            let raw: Any? = element.accessibilityValue?()
+            let value = raw as? String
             return [element.accessibilityLabel?(), element.accessibilityTitle?(), value]
                 .compactMap(\.self).filter { !$0.isEmpty }
         }
