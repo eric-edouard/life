@@ -185,7 +185,8 @@ Each is one PR that lands alone.
   more later; "Ready" turns into "It's you" or "Life wasn't sure" when its count moves.
 - [x] Chats · D03 (branch `t3/telegram-for-everybody`): power 1's computer half landed (#4971, `d000fbf56d`); power 2 and the
   number filled in are here. Left: the owner registers Life with Telegram, then the secret `LIFE_TELEGRAM_APP_JSON`.
-- [ ] Fewer trips to the computer · D04: powers 3 and 6.
+- [x] Fewer trips to the computer · D04 (branch `t3/backup-from-phone`): powers 3 and 6. Decided while building: the test
+  notification goes to every phone this person paired, by itself once notifications are allowed.
 - [ ] Sign in on the phone · D05: power 5, after its proof.
 - [ ] Leftovers · D06: the `google` Mac step and the Mac window no longer ask to reconnect while offline; `readGoogle`'s
   offline mapping gets its test; the privacy link in the app; App Review's demo path (#1955) still reaches the thread.

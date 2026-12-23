@@ -13,7 +13,7 @@ struct BackupKeyRows: View {
             ForEach(kept) { backup in
                 if let shown, shown.id == backup.id {
                     HStack(spacing: Metrics.Spacing.s) {
-                        Text(shown.key).font(.line.monospaced()).foregroundStyle(Palette.fg)
+                        Text(shown.key).font(.line).fontDesign(.monospaced).foregroundStyle(Palette.fg)
                             .fixedSize(horizontal: false, vertical: true)
                             .privacySensitive()
                         Spacer(minLength: 0)
