@@ -45,7 +45,7 @@ class ShellPictures : Pictures() {
         // The thread uncovered reads at once: no wait for its next half minute.
         tap("Inbox")
         tap("Life")
-        see("Can’t reach your computer")
+        see("Your computer isn’t answering")
     }
 
     private companion object {

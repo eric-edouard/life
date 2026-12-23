@@ -117,6 +117,7 @@ class SyncSwitch(
                     activity.stopService(Intent(activity, SyncService::class.java))
                     UploadWorker.stop(activity)
                     store.pendantAlerts.forget()
+                    store.reach.forget()
                 },
                 isGranted = { nearbyDevices.all { activity.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED } },
                 askPermissions = {

@@ -86,13 +86,15 @@
       )),
     ].join("");
   });
-  map.on("ready", () => {
+  const start = () => {
     const params = new URLSearchParams(location.hash.slice(1));
     const item = params.get("s");
     // The first drawing still had the import lines, so the map is placed again, unless the address points at a box.
     map.render({ keepTransform: Boolean(item) });
-    document.title = `Life: ${links.label} map`;
+    document.title = `Life: ${links.maps.find(({ id }) => id === links.here).label}`;
     map.refreshPanel();
     if (params.get("reveal") && item && map.exists(item)) map.reveal(item);
-  });
+  };
+  // A small map can be drawn before this script listens.
+  if (map.state.layout) start(); else map.on("ready", start);
 })();

@@ -11,10 +11,10 @@ internal class Kept(private val prefs: SharedPreferences, private val seal: Seal
 
     private val held = HashMap<String, String>()
 
-    /** Stored, though `get` cannot open it: not the same as none. */
-    @Synchronized fun isUnread(name: String) = this[name] == null && prefs.contains(name)
+    /** Whether there is one, whether or not it can be read. */
+    @Synchronized operator fun contains(name: String) = name in held || prefs.contains(name)
 
-    /** Null when there is none, or it cannot be opened now (`isUnread`): what is stored stays. */
+    /** Null when there is none, or it cannot be opened now (`contains`): what is stored stays. */
     @Synchronized operator fun get(name: String): String? = held[name] ?: prefs.getString(name, null)?.let { sealed ->
         runCatching { seal.open(Base64.getDecoder().decode(sealed)).decodeToString() }.getOrNull()?.also { held[name] = it }
     }

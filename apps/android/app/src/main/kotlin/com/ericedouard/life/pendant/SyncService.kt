@@ -20,6 +20,7 @@ import android.text.format.DateFormat
 import com.ericedouard.life.MainActivity
 import com.ericedouard.life.R
 import com.ericedouard.life.Store
+import com.ericedouard.life.connection.ComputerReach
 import com.ericedouard.life.connector.readLifeConversation
 import java.io.IOException
 import java.util.Date
@@ -181,16 +182,20 @@ class SyncService : Service() {
     }
 
     /** Android gets no push: this reads his thread every few minutes, and what he was not told yet is notified
-     * (`ToldStore`). Unreachable or unpaired, the next turn looks again. */
+     * (`ToldStore`). Unreachable or unpaired, the next turn looks again; a computer silent for a while is told once (`ReachStore`). */
     private suspend fun keepTelling(store: Store) {
         val awake = wakeLock()
         while (true) {
+            var next = LinkKeeper.COPY_EVERY_MILLIS
             store.api()?.let { api ->
                 awake.acquire(AWAKE_MILLIS)
-                attempt { store.told.notify(api.pairingId, api.readLifeConversation()) }
+                val read = attempt { api.readLifeConversation() }
+                val isInDoubt = store.reach.heard(api.pairingId, read.exceptionOrNull(), store.network.isThere, System.currentTimeMillis())
+                if (isInDoubt) next = ComputerReach.DOWN_AFTER_MILLIS
+                read.onSuccess { page -> attempt { store.told.notify(api.pairingId, page) } }
                 awake.release()
             }
-            delay(LinkKeeper.COPY_EVERY_MILLIS)
+            delay(next)
         }
     }
 

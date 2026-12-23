@@ -242,6 +242,9 @@ extension LifeStore {
             if UnlockKey.codes.count != 1 || trustedUnlockKey == nil, !(await rereadUnlock()) {
                 return .failed("Your computer didn’t answer. Try again.")
             }
+            if case .paused = UnlockState.now(settings.value) {
+                return .failed("Unlock is paused. Life is making it safer.")
+            }
             guard let trusted = trustedUnlockKey else {
                 return .failed("Your computer doesn’t trust this iPhone’s key. Set up Unlock in Settings, Computer.")
             }

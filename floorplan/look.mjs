@@ -6,7 +6,7 @@ import { mainPathOf } from "./how.mjs";
 
 const here = import.meta.dirname;
 const LOOK = JSON.parse(fs.readFileSync(path.join(here, "look.json"), "utf8"));
-const font = () => fs.readFileSync(path.join(here, "DMSans.woff2")).toString("base64");
+const font = () => fs.readFileSync(path.join(here, "../assets/fonts/DMSans.ttf")).toString("base64");
 
 /** Life's own colours (assets/brand/tokens.css), for the dark and the light theme. */
 const COLOURS = {
@@ -85,7 +85,7 @@ export const iconsOf = (names, root) => {
 
 const theme = (index) => Object.entries(COLOURS).map(([name, pair]) => `--c-${name}: ${pair[index]};`).join(" ");
 export const css = () => `
-@font-face { font-family: "DM Sans"; font-weight: 400 700; src: url(data:font/woff2;base64,${font()}) format("woff2"); }
+@font-face { font-family: "DM Sans"; font-weight: 400 700; src: url(data:font/ttf;base64,${font()}) format("truetype"); }
 :root { ${theme(0)}
   --bg: #000; --bg-rgb: 0, 0, 0; --ink: 255, 248, 234; --text: #fff8ea; --text-2: #c9c3b7; --text-3: #a09b91; --text-4: #85817a;
   --surface: #131416; --surface-hover: #1a1c20; --raise: #16171a; --raise-2: #1f2024; --elev: rgba(16, 17, 19, .96); --on-c: #000; --mix: 15%; --mix-hover: 24%;
@@ -101,7 +101,7 @@ header { grid-template-columns: minmax(0, 1fr) auto auto; } #crumbs button { max
 @media (min-width: 701px) { #search-btn { width: min(300px, 22vw); } }
 @media (min-width: 1000px) { #context { max-width: min(760px, calc(100% - var(--pw) - 64px)); } }
 #context::before { display: none; }
-#context h1 { font: 600 40px/1.1 var(--display); letter-spacing: -.03em; margin: 8px 0 8px; }
+#context h1 { font: 600 40px/1.1 var(--display); letter-spacing: 0; margin: 8px 0 8px; }
 #context p { font-size: 15px; text-wrap: balance; }
 #context .k { font-size: 13px; }
 #context .k .ico { width: 34px; height: 34px; border-radius: 12px; background: var(--c); color: var(--on-c); }
@@ -141,7 +141,7 @@ header { grid-template-columns: minmax(0, 1fr) auto auto; } #crumbs button { max
 .card.connector .ico { background: none; } .card.connector .ico svg { width: 17px; height: 17px; }
 .card.dir, .card.module { background: var(--surface); }
 .node.sel .card, .node.sel .card.external { box-shadow: 0 0 0 4px var(--bg), 0 0 0 7px var(--text); }
-svg.dim .node:not(.hl) .card { opacity: .3; } svg.dim .node:not(.hl) .card > * { opacity: 1; }
+svg.dim .node:not(.hl) .card { opacity: .45; } svg.dim .node:not(.hl) .card:is(.main, .hero).look { background: color-mix(in srgb, var(--c) 30%, var(--bg)); color: var(--text); opacity: .6; } svg.dim .node:not(.hl) .card > * { opacity: 1; }
 svg.lod-low .look .title { font-size: 24px; } svg.lod-low :is(.main, .hero).look .title { font-size: 34px; } svg.lod-low .look.minor .title { font-size: 17px; }
 svg.lod-mid .look .desc { -webkit-line-clamp: 6 !important; max-height: none; }
 #ruler { position: absolute; left: 0; top: 0; visibility: hidden; pointer-events: none; } #ruler .card { height: auto; animation: none; }

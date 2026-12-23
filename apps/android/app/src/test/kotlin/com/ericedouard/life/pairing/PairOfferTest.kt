@@ -116,7 +116,7 @@ class PairOfferTest {
         assertEquals("Paired" to null, ending(Door()))
         assertEquals("Paired" to "Your thread hasn’t loaded yet. Life keeps trying.", ending(Door(thread = "No answer.")))
         assertEquals(
-            "Pairing did not finish" to "Life is paired, Voice server is not. Make a new link on your computer.",
+            "Pairing did not finish" to "Life is paired. Voice server did not pair. Make a new link on your computer.",
             ending(Door(voice = PairingFailed("The server answered 503."))),
         )
         assertEquals("Pairing did not finish", ending(Door(takes = false)).first)

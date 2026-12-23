@@ -49,7 +49,7 @@ class App(application: Application) : AndroidViewModel(application) {
     val store = Store.of(application)
     val pages = TabbedPages()
     val toasts = Toasts()
-    val thread = ThreadModel(store::api, store.answers, viewModelScope, store.reads) { pairingId, page ->
+    val thread = ThreadModel(store::api, store.answers, viewModelScope, store.reads, { store.network.isThere }) { pairingId, page ->
         // An ask may end after he left the app, or behind a page: only the thread in front tells him.
         if (pages.isThreadInFront && !setup.record.isOpen) withContext(Dispatchers.IO) { store.told.shown(pairingId, page) }
     }
@@ -89,7 +89,7 @@ class App(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             store.settings.phone.map { it.hasNoPendant }.distinctUntilChanged().collect { it?.let(setup::setNoPendant) }
         }
-        viewModelScope.launch { store.pairing.status.collect { status -> waitingLink.due(status)?.let(::openLink) } }
+        viewModelScope.launch { store.pairing.status.collect { status -> waitingLink.due(status, pairing.isUnderWay)?.let(::openLink) } }
         // A link nobody said yes to goes as Settings closes. One he did goes on, and says how it ended.
         viewModelScope.launch {
             var wasOnSettings = false
