@@ -531,11 +531,13 @@ export async function packSynapse(built: string, dest: string, sign?: Sign) {
   await rm(files, { force: true, recursive: true });
 }
 
-/** Each bridge's licence and where its source is. */
-export const bridgeNotices = () =>
+/** Each bridge's licence and where its source is; `changed` says what a target changed in one. */
+export const bridgeNotices = (
+  changed: Partial<Record<(typeof NETWORKS)[number]["name"], string>> = {}
+) =>
   NETWORKS.map(
     (n) =>
-      `${n.label} bridge ${n.ref}, AGPL v3 (mautrix) or its own licence: built unchanged from https://github.com/${n.repo}/tree/${n.ref}`
+      `${n.label} bridge ${n.ref}, AGPL v3 (mautrix) or its own licence: built ${changed[n.name] ?? "unchanged"} from https://github.com/${n.repo}/tree/${n.ref}`
   );
 
 /** The licences and sources a copy of these programs carries (GPL v2 for git, AGPL for the mautrix bridges and Synapse). */
