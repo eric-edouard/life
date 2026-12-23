@@ -115,23 +115,45 @@ that safe.
 
 ## The phone
 
+### What Life is doing, outside Life
+
+One Live Activity says what Life is doing about the newest thing he asked, spoken or typed in the app, on the Lock
+Screen and in the Dynamic Island, in the thread's own words and order (the owner's yes to each state, 22 Dec 2026). A
+newer ask takes its place; background work he didn't ask for never starts one; Siri's and other apps' asks don't either.
+
+| What is going on | It says | Island |
+| --- | --- | --- |
+| On its way | "Sending…", his question | Sending |
+| Life works | its step, with one sweep of the thread's shimmer each, his question under it; the agents at work beside it | Answering, or their rings |
+| It waits for Face ID | "Confirm with Face ID" | Needs you |
+| The computer, or the phone, is out of reach | "Your computer isn’t answering" ("You’re offline"), how many requests wait | Waiting |
+| The computer went quiet while Life worked | "No news from your computer", when it was last heard and what it did | No news |
+| No answer came | the thread's reason, what happened first | Stopped |
+| Answered | the answer's first line | Answered |
+| An agent still works on what he asked, 5 minutes after the answer | one: its step, its task and how far it is; several: a ring each, "3 agents working" | 3 of 5, or 3 |
+
+It ends when the answer lands in the open app. Away, an answer stays 5 minutes and a reason 15; work an agent still does
+on that ask keeps it, 8 hours at most. The phone asleep can't send: after two minutes "Your computer isn’t answering"
+becomes "Open Life to send it". A message he approved that still goes after 3 seconds shows too, when nothing else does:
+"Sending your message", then "Sent" for a minute, or why it wasn't.
+
 ### A "Hey Life" ask outside Life
 
-One Live Activity follows his newest ask on the Lock Screen (and the Dynamic Island where the phone has one), started
+The same Live Activity follows it, started
 by the phone itself while Life is in front, else by the Mac's push the moment his wake reaches it; the Mac pushes each
 later state to it, so it moves on with Life asleep. "Life is listening…" (after the owner's "Hey Life request heard"
 alert; the pendant's live level while Life is in front;
 "You can keep talking." only while Life would still join his speech, two minutes at most), Transcribing… (at once
 when the phone hears his speech end, two seconds of quiet after it), Life is
-answering (its latest step, else his words), Life answered you (the answer's first line), or ended with the reason in
+answering (as above), Life answered you (the answer's first line), or ended with the reason in
 full. One mark
-carries it, changing form: level bars, one writing line, Life's L breathing, a calm tick, or the flag. The whole
+carries it, changing form: level bars, one writing line, Life's L, a calm tick, or the flag. The whole
 activity is one tap: the answer's entry, the reason's screen (the pendant, transcription), or the thread. A reason
 that only delays the ask (the pendant dropped, offline, the computer not answering or behind, an upload failing)
 keeps it, and Life's entry moves it on once his words get through; an answer stays nonterminal while follow-up speech
 can still join (bounded by the join window and any in-flight transcription), then ends and stays 5 minutes, a final
 reason 15, or until he swipes it away (a deliberate dismissal is never revived for that ask). With no news it says so
-(before an entry after 3 minutes, while answering after 10).
+(before an entry after 3 minutes, while answering after 11).
 In the background (iOS refuses the phone a start there) one notification says the same at once, replaced in place,
 gone by itself 15 minutes after its last change, or as soon as the Mac's activity shows and the app is awake to see
 it; asleep, both stay until the app next runs. Offline, the Mac hears nothing: the notification stays and says why. In
@@ -188,6 +210,9 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   stops): each other change inline with a calm tick (folding past 3 behind "Show N more"), and "Saved to memory"
   collapsed below them (tap to read the exact words kept, in order; owner's pick of 17 Dec 2026). Receipts come from
   the writers, never model text, and persist with the turn across history reads.
+- When he opens the app on the thread (not a glance at Control Center, and not while he types, dictates or reads further up), Life may have put one short message there, at most once a day: the one to three
+  things that matter now, each a link to its record, as an ordinary message of Life's. Often there is none. It never
+  notifies, scrolls or covers the thread, and "yes, do that" answers it.
 - The thread is chat-first. Asks and matters in it are text links (`ChatLinkRow`), never cards. A tapped ask, matter
   or person opens full screen over the thread with a blurred backdrop, zoomed from the centre, swiped sideways to close,
   the thread's scroll kept.
@@ -460,4 +485,4 @@ Settings → Privacy → Connected apps lists what is paired with Life, one row 
 
 Turning Agent service, Backup or Connector off pauses the service and keeps its configuration. Turning it back on restores the same settings and connector origin. Open at login follows the next successful status read without restarting the app.
 
-Settings → AI usage shows how much is left of each AI in use as a bar, which account stops what when it is used up, and an account with room to switch to. Memory AI and Agent AI are two pages with one choice each: sliding shows what the AI is handed, what it keeps and its price, and nothing changes until "Use". An unknown share, price or retention reads Unknown, never zero or full. Spending limit is one step below, and More holds the limits, Models and effort, History AI, AI by project and the backup chosen in T3. Account emails never appear, memory quota stays separate from agent limits, and memory never falls back automatically. Agent accounts on Mac and Windows opens with the same overview in words. When Ask Life cannot start before calling a model, the thread shows fixed plain wording and one next action (AI usage, AI accounts on your computer, or Sign in on your computer); Continue is offered only for a usage limit or a temporary provider-check failure.
+Settings → AI usage shows how much is left of each AI in use as a bar, which account stops what when it is used up, and an account with room to switch to. Memory AI and Agent AI are two pages with one choice each: sliding shows what the AI is handed, what it keeps and its price, and nothing changes until "Use". An unknown share, price or retention reads Unknown, never zero or full. Spending limit is one step below, and More holds the limits, Models and effort, History AI, AI by project and the backup chosen in T3. Account emails never appear, memory quota stays separate from agent limits, and memory never falls back automatically. AI accounts on Mac and Windows opens with the same overview in words. When Ask Life cannot start before calling a model, the thread shows fixed plain wording and one next action (AI usage, AI accounts on your computer, or Sign in on your computer); Continue is offered only for a usage limit or a temporary provider-check failure.

@@ -349,6 +349,18 @@ export const STORE_STEPS: readonly StoreStep[] = [
     id: "handed-work-per-ask",
     isBefore: (db) => !hasColumn(db, "handed_work", "ask"),
   },
+  {
+    // Life's first message has a kind of its own. No entry before it is one, so every older row keeps null.
+    change: (db) => {
+      db.run("alter table thread_entry add column kind text");
+      db.run(
+        "create index if not exists thread_entry_by_kind on thread_entry (kind, asked_at) where kind is not null"
+      );
+    },
+    id: "thread-entry-kind",
+    isBefore: (db) =>
+      hasTable(db, "thread_entry") && !hasColumn(db, "thread_entry", "kind"),
+  },
 ];
 
 const MIN_STORE_VERSION = 1;

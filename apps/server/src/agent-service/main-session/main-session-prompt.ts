@@ -143,20 +143,35 @@ const postedSinceOf = (db: AgentService["db"], entry: number) => {
   // Late replies are written as they come: the ones since his last ask lie between its entry and this one.
   const replies = db
     .query<
-      { answer: string | null; asked_at: string; id: number; refs: string },
+      {
+        answer: string | null;
+        asked_at: string;
+        id: number;
+        kind: string | null;
+        refs: string;
+      },
       [number, number]
     >(
-      "select id, asked_at, answer, refs from thread_entry where id > ? and id < ? and words is null and answer is not null and deleted_at is null"
+      "select id, asked_at, answer, refs, kind from thread_entry where id > ? and id < ? and words is null and answer is not null and deleted_at is null"
     )
     .all(last?.id ?? 0, entry)
     .filter((e) => !isGoneOf(gone, e))
     .map((e) => ({
       at: e.asked_at,
-      reply: { entry: e.id, start: (e.answer ?? "").slice(0, 200) },
+      // What Life said first is what his "yes, do that" answers: whole, with its links.
+      ...(e.kind === null
+        ? { reply: { entry: e.id, start: (e.answer ?? "").slice(0, 200) } }
+        : { lifeSpokeFirst: { entry: e.id, said: e.answer } }),
     }));
+  const byTime = (a: { at: string }, b: { at: string }) =>
+    Date.parse(a.at) - Date.parse(b.at);
+  // The newest ones, and what Life said first however much came after it.
+  const newest = new Set(
+    [...cards, ...replies].toSorted(byTime).slice(-POSTED)
+  );
   const posted = [...cards, ...replies]
-    .toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at))
-    .slice(-POSTED);
+    .filter((p) => "lifeSpokeFirst" in p || newest.has(p))
+    .toSorted(byTime);
   return {
     posted: posted.map((p) => ({ ...p, at: localTime(p.at) })),
     told: posted.flatMap((p) => ("card" in p ? [p.card.ref] : [])),

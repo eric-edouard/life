@@ -229,8 +229,6 @@ import Testing
         await setup.checkPhone()
         #expect(setup.paired && setup.closingState == .connected && setup.qr == nil && setup.pairingCode.isEmpty)
         #expect(r.closed == 0)
-        setup.finish()
-        #expect(r.closed == 1)
         #expect(r.ran.filter { $0.first == "pair" }.count == 1)
     }
 
@@ -280,8 +278,8 @@ import Testing
         #expect(supervisor.integrations.first?.state == .working)
     }
 
-    @Test("D5: pre-pair setup does not couple to web-address reads; post-pair closing state refreshes address quietly")
-    func prePairDecoupledFromAddressReadsAndClosingRefreshesQuietly() async throws {
+    @Test("D5: setup does not couple to web-address reads, before or after pairing")
+    func pairingDoesNotReadTheAddress() async throws {
         let r = try Replay(started: false, paired: false)
         let reads = OSAllocatedUnfairLock(initialState: 0)
         let isReachable = OSAllocatedUnfairLock(initialState: true)
@@ -300,12 +298,12 @@ import Testing
         #expect(reads.withLock { $0 } == 0)
         #expect(!setup.live.contains(.address))
 
-        // Confirming pairing enters `.connected` immediately and reads address quietly in background.
+        // Confirming pairing ends setup at once.
         setup.enterPair()
         r.info = try answer(started: true, paired: true, wanted: [])
         await setup.refresh()
         #expect(setup.closingState == .connected)
-        #expect(reads.withLock { $0 } >= 1)
+        #expect(reads.withLock { $0 } == 0)
 
         // Settings-only AddressStep remains explicitly openable and reads on demand.
         setup.jump(to: .address)

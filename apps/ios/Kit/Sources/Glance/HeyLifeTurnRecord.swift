@@ -1,7 +1,7 @@
 import Foundation
 
-/// How one "Hey Life" wake's request ended, in numbers only, to tune `HeyLifeSpeechEnd` live: where and when its first
-/// end was heard, by what (`By`), and whether he spoke again within `resumeWithin` of it. Fed every live page of the
+/// How one "Hey Life" wake's request ended, in numbers only, to tune `HeyLifeSpeechEnd` live: where and when it first
+/// ended, or ended for good, by what (`By`), and whether he spoke again within `resumeWithin` of it. Fed every live page of the
 /// wake, whatever its ask's phase; logged once as `hey_life.turn_end` (`fields`). Never words or audio.
 public struct HeyLifeTurnRecord: Sendable, Equatable {
     /// Speech this soon after an end means he was not done.
@@ -14,10 +14,16 @@ public struct HeyLifeTurnRecord: Sendable, Equatable {
         var end: Date
     }
 
-    /// What ended his speech: `HeyLifeSpeechEnd.quiet` heard on live pages, or the Pendant sending no more of them.
+    /// What ended it: `HeyLifeSpeechEnd.quiet` heard on live pages, the Pendant sending no more of them, his turning to
+    /// something else (`HeyLifeRequestEnd`), or the listening time running out.
     public enum By: String, Sendable {
         case quiet
         case pagesStopped = "pages_stopped"
+        case over
+        case limit
+
+        /// Nothing he says later joins the ask.
+        var isFinal: Bool { self == .over || self == .limit }
     }
 
     /// The wake's end, from which every instant here is counted.
@@ -61,10 +67,10 @@ public struct HeyLifeTurnRecord: Sendable, Equatable {
         heardThrough = max(heardThrough ?? pageEnd, pageEnd)
     }
 
-    /// His speech ended at `speechEnd`, decided at `decidedAt`: only the first end is the ask's.
+    /// His speech ended at `speechEnd`, decided at `decidedAt`: the first end is the ask's, unless one for good follows.
     public mutating func ended(speechEnd: Date, decidedAt: Date, by: By) {
         ends += 1
-        guard self.speechEnd == nil else { return }
+        guard self.speechEnd == nil || by.isFinal else { return }
         self.speechEnd = speechEnd
         self.decidedAt = decidedAt
         self.by = by
@@ -82,7 +88,7 @@ public struct HeyLifeTurnRecord: Sendable, Equatable {
             out["by"] = by.rawValue
             out["end_ms"] = ms(speechEnd)
             out["decided_ms"] = ms(decidedAt)
-            out["quiet_ms"] = millis(decidedAt.timeIntervalSince(speechEnd))
+            if !by.isFinal { out["quiet_ms"] = millis(decidedAt.timeIntervalSince(speechEnd)) }
             if let resumed = loudStarts.filter({ $0 >= decidedAt }).min(),
                 resumed.timeIntervalSince(decidedAt) <= Self.resumeWithin
             {

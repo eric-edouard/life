@@ -10,7 +10,7 @@ public struct HeyLifeMark: View {
     let form: HeyLifePresentation.Glyph
     let level: Double?
     let size: CGFloat
-    /// Whether it moves on its own (the line writing, the L breathing): never on the Lock Screen, which draws stills.
+    /// Whether it moves on its own (the line writing, the L breathing): never in the Live Activity, which draws stills.
     let isAnimated: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -139,91 +139,5 @@ public struct HeyLifeMark: View {
     /// A symbol comes in small and grows to its place as the bars leave; Reduce Motion cross-fades.
     private var arrives: AnyTransition {
         reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.6))
-    }
-}
-
-/// The Lock Screen's: the mark beside the state's words.
-public struct HeyLifeLockScreen: View {
-    let shown: HeyLifePresentation
-
-    public init(shown: HeyLifePresentation) { self.shown = shown }
-
-    public var body: some View {
-        HStack(alignment: .top, spacing: Metrics.Spacing.m) {
-            HeyLifeMark(shown, size: 24, isAnimated: false)
-            HeyLifeWords(shown: shown)
-            Spacer(minLength: 0)
-        }
-        .padding(Metrics.Spacing.l)
-    }
-}
-
-/// The state's line, his live words while no entry has them, and what follows: a reason in full (the owner: "show anyways, human readable, extensive"),
-/// the answer's first line, Life's latest step, or "You can keep talking." only while that is true. No action: the
-/// whole activity is one link (`HeyLifePresentation.link`), so nothing here looks tappable on its own. The thread's
-/// type: a state strong, a reason at reading weight.
-public struct HeyLifeWords: View {
-    let shown: HeyLifePresentation
-
-    public init(shown: HeyLifePresentation) { self.shown = shown }
-
-    /// The words' last two lines' worth: a long ask's older words cut at a word, so the head truncation
-    /// (which cuts by line) can't leave his first lines showing.
-    // shortcut: 90 characters is about two lines at `.threadCaption` on a default-size phone; larger Dynamic Type
-    // or the narrower Dynamic Island view overflow it, and head truncation then leaves a gap mid-ask.
-    static func tail(_ words: String, keeping limit: Int = 90) -> String {
-        guard words.count > limit else { return words }
-        let cut = words.suffix(limit)
-        let start = cut.firstIndex(of: " ").map { cut.index(after: $0) } ?? cut.startIndex
-        return "…" + cut[start...]
-    }
-
-    public var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
-            if shown.glyph == .answered {
-                Text("Answered")
-                    .font(.metaStrong)
-                    .foregroundStyle(Palette.muted)
-                    .contentTransition(.opacity)
-                if let answer = shown.subline, !answer.isEmpty {
-                    Text(answer)
-                        .font(.body15)
-                        .foregroundStyle(Palette.fg)
-                        .lineLimit(3)
-                        .contentTransition(.opacity)
-                }
-                Text("Tap to show more")
-                    .font(.meta)
-                    .foregroundStyle(Palette.ai)
-                    .padding(.top, Metrics.Spacing.optical)
-            } else {
-                Text(shown.title)
-                    .font(shown.glyph == .ended ? TypeStep.threadSecondary : TypeStep.threadStrong)
-                    .foregroundStyle(Palette.fg)
-                    .lineLimit(shown.glyph == .ended ? 4 : 2)
-                    .contentTransition(.opacity)
-                if let words = shown.words {
-                    // His newest words: the last two lines, older ones cut at the head.
-                    Text(Self.tail(words))
-                        .font(.threadCaption)
-                        .foregroundStyle(Palette.fg)
-                        .lineLimit(2)
-                        .truncationMode(.head)
-                        // A Live Activity draws a snapshot per update, so the in-app sweep (`HeardWordsText`, a
-                        // `TimelineView` renderer) can't run here. Its closest: characters that changed blur in where
-                        // they stand while unchanged words hold, over the sweep's own length.
-                        .contentTransition(.numericText())
-                        .motion(.easeOut(duration: RevealInk.duration), value: words)
-                }
-                if let subline = shown.subline {
-                    Text(subline)
-                        .font(.threadCaption)
-                        .foregroundStyle(Palette.muted)
-                        .lineLimit(2)
-                        .contentTransition(.opacity)
-                }
-            }
-        }
-        .fixedSize(horizontal: false, vertical: true)
     }
 }

@@ -1,10 +1,12 @@
-# Separation of concerns: one-way folders, and locks that keep them [IMPLEMENTING]
+# Separation of concerns: one-way folders, and locks that keep them [DONE]
 
 Created: 2026-12-22
-Updated: 2026-12-22
+Updated: 2026-12-23
 Branch: t3/separation-of-concerns-audit
 Evidence: [the audit](../docs/plans/2026-12-22-separation-of-concerns/report.md)
-PRs: none yet
+PRs: #4681 #4683 #4684 #4693 #4706 #4716 #4718 #4710 #4721 #4732 #4736 #4739 #4742 (server and map), #4686 #4687
+#4694 #4763 (iPhone), and the repairs #4756 #4758 #4761 #4771.
+Open at closing: the first hosted Swift compile of #4763 (run 51207631181) was still queued
 
 ## Goal
 
@@ -272,19 +274,19 @@ change, no looser gate and no public release.
 
 ## Milestones
 
-- [ ] Bugs and dead-config gate · M1
-- [ ] Door understands a folder split · M1b
-- [ ] Memory order · M2
-- [ ] Host order · M3
-- [ ] Voice client, push, source doors · M4
-- [ ] Outgoing, cards, platform · M5
-- [ ] Agents and models · M6
-- [ ] Voice server app · M7
-- [ ] iPhone homes · I1
-- [ ] LifeStore split · I2
-- [ ] One bridge sign-in · I3
-- [ ] Pendants · I4
-- [ ] The map · M8
+- [x] Bugs and dead-config gate · M1
+- [x] Door understands a folder split · M1b
+- [x] Memory order · M2
+- [x] Host order · M3
+- [x] Voice client, push, source doors · M4
+- [x] Outgoing, cards, platform · M5
+- [x] Agents and models · M6
+- [x] Voice server app · M7
+- [x] iPhone homes · I1
+- [x] LifeStore split · I2
+- [x] One bridge sign-in · I3
+- [x] Pendants · I4
+- [x] The map · M8
 
 ## Review record
 

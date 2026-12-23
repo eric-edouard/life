@@ -689,7 +689,7 @@ async function followRoleRuntimeSetting(
     switchTo !== undefined
       ? await blockOf(agentService, switchTo.instanceId)
       : undefined;
-  // Setup saves the choice before browser sign-in. Wait for readiness before recording a move.
+  // The first setup saves the choice before browser sign-in. Wait for readiness before recording a move.
   if (
     blocked !== undefined &&
     blocked !== "" &&

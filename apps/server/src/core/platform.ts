@@ -18,6 +18,8 @@ import {
 
 export const WINDOWS = process.platform === "win32";
 export const isMac = process.platform === "darwin";
+/** Whether a file can be deleted while a process holds it open: Windows deletes none, so a store kept open would block its rebuild. */
+export const canDeleteOpenFiles = !WINDOWS;
 /** Path passed to SQLite `ATTACH`: Linux bun:sqlite builds without SQLITE_USE_URI reject `file:...?mode=ro`. */
 export const sqliteAttachPath = (path: string): string =>
   isMac ? `file:${path}?mode=ro` : path;

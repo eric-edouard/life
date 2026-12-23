@@ -3,13 +3,15 @@ import LifeWire
 import LifeUI
 import SwiftUI
 
+/// Compact inline preview for a non-matter, non-person, non-ask `life:` link.
 struct LinkUnfold: View {
     let ref: String
     /// Propagated from the enclosing consumer (`AnswerView.allowsVisual`); defaults `false` in fallback-only surfaces.
     var allowsVisual = false
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<LifeLinkRead>.self) private var links
 
-    private var read: ReadState<LifeLinkRead> { life.links[ref] ?? ReadState() }
+    private var read: ReadState<LifeLinkRead> { links[ref] }
 
     private var isFailed: Bool {
         if case .failed = read.phase { return true }

@@ -1,3 +1,5 @@
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { settings } from "../../core/settings";
 import { text } from "../../host/connector/connector-http";
 import type { MainSessionLine } from "../../wire/main-session-wire";
@@ -8,6 +10,7 @@ import {
 } from "../../wire/main-session-wire";
 import { admissionOf } from "../runtimes/agent-tool-port-requests";
 import type { AgentService } from "../store/agent-service-writes";
+import { speakFirstOnOpen } from "./first-message-on-open";
 import {
   askLife,
   cancelMainSessionWake,
@@ -25,7 +28,8 @@ const SIRI_OFF = "Siri is off in Life's settings.";
 /**
  * His words to the main session (`MAIN_SESSION_PATH`), from the connector, by the local key: a POST of `MainSessionAsk`.
  * With words, its lines as NDJSON, the last its `answer`, the request never timed out while it runs; with none, his
- * Stop, his reaction to an entry, or his presence (check the provider without a turn): `{done}` and why not.
+ * Stop, his reaction to an entry, or his presence (check the provider without a turn): `{done}` and why not; or his
+ * app opened on the thread: `{done, spoke}`, whether Life said its first message (`speakFirstOnOpen`).
  */
 export async function mainSessionFetch(
   agentService: AgentService,
@@ -44,7 +48,20 @@ export async function mainSessionFetch(
     return text("not an ask", 400);
   }
   if (!isAskOf(ask.data)) {
-    const { react, stop } = ask.data;
+    const { opened, react, stop } = ask.data;
+    if (opened) {
+      return Response.json({
+        done: true,
+        spoke: await speakFirstOnOpen(agentService).catch((error: unknown) => {
+          log("agent-service.turn", {
+            ok: false,
+            what: "first_message.on_open",
+            ...errorOf(error),
+          });
+          return false;
+        }),
+      });
+    }
     let why: string | undefined;
     if (stop) {
       if (ask.data.wakeStart !== undefined) {

@@ -2,6 +2,7 @@ import LifeUI
 import LifeWire
 import SwiftUI
 
+/// A place in an answer: its tile with a chip for each maps app on the phone, the same in its menu beside Copy address.
 struct PlaceAnswer: View {
     let place: LifeBlock.Place
     @Environment(\.openURL) private var openURL

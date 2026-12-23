@@ -128,10 +128,21 @@ const ChatChangedArguments = z
   .object({ chats: z.array(z.string().min(1)).max(200).optional() })
   .strict();
 
+/** What moved in a chat (`changes` of a fact). */
+export type ChatChange =
+  | "draft"
+  | "edit"
+  | "marks"
+  | "message"
+  | "networkReach"
+  | "receipt"
+  | "reread"
+  | "typing";
+
 /** One `chat.changed` fact as the poll hands it. */
 export interface ChatChangedFact {
   at: string;
-  changes: string[];
+  changes: ChatChange[];
   chat: string | null;
   newest?: { at: string; id: string };
   readThrough?: { delivered: string | null; theirs: string | null };
@@ -365,7 +376,7 @@ export function pollChatChanges(
     was.marks > marks.seq ||
     oldestMark > was.marks + 1;
   if (isGap) {
-    const reread = {
+    const reread: ChatChangedFact = {
       at: now.toISOString(),
       changes: ["reread"],
       chat: null,
@@ -380,7 +391,7 @@ export function pollChatChanges(
     ...rows.map(factOf),
     ...marks.changed
       .filter((c) => c.seq > was.marks)
-      .map((c) => ({
+      .map((c): ChatChangedFact => ({
         at,
         changes: ["marks"],
         chat: c.scope.startsWith("chat:") ? c.scope : null,
@@ -393,7 +404,7 @@ export function pollChatChanges(
           c.draft.channel &&
           isAfter(moved, was.requestsForOwner)
       )
-      .map(({ card: c, moved }) => ({
+      .map(({ card: c, moved }): ChatChangedFact => ({
         at: moved,
         changes: ["draft"],
         chat: reads.refOf(c.draft?.channel as string, c.draft?.chat as string),

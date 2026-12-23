@@ -8,23 +8,23 @@ import TipKit
 /// across every chat in its bar: while he has typed words, their answers stand in for the list (`ChatSearchResults`).
 struct MessagingTab: View {
     @Environment(OutsideThreadDoor.self) private var door
-    @Environment(LifeStore.self) private var life
+    @Environment(MessagingStore.self) private var messaging
     @State private var words = ""
 
     var body: some View {
         PageRouter(path: Bindable(door).messagingPath) {
             // One container, not a `Group`: the search field keeps the keyboard as its answers replace the list.
             ZStack {
-                if life.messaging.search.query.isEmpty {
-                    ChatListScreen(list: life.messaging.list)
+                if messaging.search.query.isEmpty {
+                    ChatListScreen(list: messaging.list)
                 } else {
-                    ChatSearchResults(search: life.messaging.search)
+                    ChatSearchResults(search: messaging.search)
                 }
             }
             .scrollDismissesKeyboard(.immediately)
             // Always in place: the large title and the pills rest at the same height on every visit.
             .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) { searchBar }
-            .onChange(of: words) { _, words in life.messaging.search.type(words) }
+            .onChange(of: words) { _, words in messaging.search.type(words) }
             .navigationTitle(GlanceCopy.messaging)
             // Large in every state: the title never jumps as the list fills or empties.
             .navigationBarTitleDisplayMode(.large)
@@ -41,14 +41,3 @@ struct MessagingTab: View {
             .padding(.horizontal, Metrics.Spacing.l).padding(.vertical, Metrics.Spacing.xs)
     }
 }
-
-/// A chat list (§10.2): Messaging's, or the archived one (`ArchivedChats`). The chats in Life's order, pinned first; the
-/// networks' filter and "Archived (N)" on Messaging's alone. Out of reach, the app's `ConnectionToast` says so at the
-/// top of the screen: the rows this session holds stay at full contrast, still read and opened, only their swipes and
-/// menus off. A network that can't send says so in the same place; its chats keep every
-/// mark, each Life's own.
-
-/// One chat row of a list: the row as he sees it, a tap opening its chat page out of it, its swipes and its menu
-/// (`ChatListStore.acts`), each a chat mark tap through `ChatListStore.mark` (one `change_local_chat_state`, its `ActionState`
-/// in `markRuns`). Out of reach the row reads as ever, at full contrast, and still opens; it doesn't swipe and its
-/// menu's entries, Mute's menu included, are off.

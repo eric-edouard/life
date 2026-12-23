@@ -9,8 +9,9 @@ import {
 } from "bun:test";
 
 import {
+  activityIdOf,
   apnsRequestOf,
-  heyLifeActivityPushOf,
+  lifeActivityPushOf,
 } from "@life/push-relay/apns-request";
 import { RelayPush } from "@life/push-relay/push";
 import { sha256Hex } from "@life/server/src/core/hash";
@@ -532,12 +533,32 @@ describe("apns-wire-fixtures-route", (): void => {
       { kind: "thread.heard", pushId: calendarId },
       { kind: "voice.ready" },
       { kind: "voice.waiting" },
-      // The phone decodes its `content-state` as `HeyLifeState` (Kit's `HeyLifePushContractTests`).
-      heyLifeActivityPushOf({
+      // The phone decodes its `content-state` as `LifeActivityState` (Kit's `LifeActivityPushContractTests`).
+      lifeActivityPushOf({
+        around: {
+          agentCount: 2,
+          agents: [
+            {
+              doing: "Comparing three quotes",
+              done: 3,
+              isSilent: false,
+              provider: "claudeAgent",
+              title: "Bike repair",
+              total: 5,
+            },
+            { isSilent: true, provider: "codex", title: "Trip to Lisbon" },
+          ],
+          agentsLead: false,
+          needs: "faceID",
+        },
+        ask: {
+          id: activityIdOf(1_798_000_000_000),
+          wake: { end: 1_798_000_002_500, start: 1_798_000_000_000 },
+        },
         asked: "What is on tomorrow",
+        event: "update",
         now: 1_798_000_005_000,
         phase: { answering: { entry: 4127, step: "Reading the calendar" } },
-        wake: { end: 1_798_000_002_500, start: 1_798_000_000_000 },
       }),
     ];
     const schemaKinds = RelayPush.options
@@ -556,6 +577,17 @@ describe("apns-wire-fixtures-route", (): void => {
       );
     }
     setSystemTime();
+    const typed = lifeActivityPushOf({
+      ask: { id: "0b8f6a52-5d0e-4c1a-9e1f-1c3a2b4d5e6f" },
+      asked: "Book the bike in",
+      event: "end",
+      now: 1_798_000_005_000,
+      phase: { answered: { entry: 4128, firstLine: "Booked for Friday." } },
+    });
+    RelayPush.parse(typed);
+    payloads["liveActivity.typed"] = {
+      aps: { "content-state": typed.state },
+    };
     await expectWire("apns-payloads", payloads);
   });
 });

@@ -63,65 +63,6 @@ struct SettingsScreen: View {
     }
 }
 
-/// One page of Settings, however it was opened.
-struct SettingsPageView: View {
-    let page: SettingsPath
-    @Environment(OutsideThreadDoor.self) private var door
-
-    var body: some View {
-        content.background(Palette.bg.ignoresSafeArea())
-    }
-
-    @ViewBuilder private var content: some View {
-        switch page {
-        case .area(.interruptions): InterruptionsPage()
-        case .area(.automation): AutomationPage()
-        case .area(.privacy): PrivacyPage()
-        case .area(.computer): ComputerPage()
-        case .area(.pendant): PendantPage()
-        case .area(.phone): PhoneAreaPage()
-        case .area(.aiUsage): AIUsagePage()
-        case .ai(.memory): MemoryAIPage()
-        case .ai(.agents): AgentAIPage()
-        case .ai(.spendingLimit): SpendingLimitPage()
-        case .ai(.limits): AILimitsPage()
-        case .ai(.models): AIModelsPage()
-        case .more(.pendant): PendantMorePage()
-        case .more(.phone): PhoneMorePage()
-        case .more(let area): SettingsMorePage(area: area)
-        case .defaults(let area): SettingsDefaultsPage(area: area)
-        case .all: AllSettingsPage()
-        case .developer: DeveloperPage()
-        case .section(let id): SettingsSectionPage(id: id)
-        case .value(SettingsMap.notificationWording): NotificationWordingPage()
-        case .value(let key): SettingValuePage(key: key)
-        case .phone(let phonePage): phonePage.view
-        case .history: InstructionsHistoryPage()
-        case .vault: SavedLoginsPage()
-        case .updates: UpdatesPage()
-        case .ownerVoice: OwnerVoicePage()
-        case .ownerVoiceRecording: OwnerVoicePage(recordsAtOnce: true)
-        case .voiceRecognition: VoiceRecognitionPage()
-        case .speechToText: SpeechToTextPage()
-        case .textAndSpacing: TextSizePage()
-        case .profile(let part): ProfilePage(part: part)
-        case .privacy(let part): PrivacyPartView(part: part)
-        case .agent(let id): AgentPage(id: id)
-        case .reconnectNetwork(let source, let label): NetworkReconnectPage(source: source, label: label)
-        case .chatFilter(let id): ChatFilterPage(id: id)
-        case .computerSleep: ComputerSleepPage()
-        case .computerSetup: ComputerSetupPage()
-        case .messagingNetworks: MessagingNetworksPage()
-        case .messagingNetwork(let source): MessagingNetworkPage(source: source)
-        case .chatFilters: ChatFiltersPage()
-        case .agents: AgentsPage()
-        #if DEBUG
-            case .captureDump: CaptureDump()
-        #endif
-        }
-    }
-}
-
 /// Pendant-only controls follow the same visibility in search and sections.
 func isVisibleSetting(_ setting: Setting, view: SettingsView?) -> Bool {
     setting.isVisible(hasPendant: view?.phone.hasNoPendant != true)

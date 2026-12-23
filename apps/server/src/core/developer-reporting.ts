@@ -10,7 +10,7 @@ declare const LIFE_POSTHOG_PROJECT: string;
 const PROJECT: string =
   typeof LIFE_POSTHOG_PROJECT === "string" ? LIFE_POSTHOG_PROJECT : "";
 declare const LIFE_RELEASE: string;
-const RELEASE: string =
+export const RELEASE: string =
   typeof LIFE_RELEASE === "string" ? LIFE_RELEASE : "development";
 // The start stays local so delayed phone uploads cannot cross consent periods. On unless `false` (his Off): Life
 // writes the random ID and start where none is stored at its start (`mintReportingConsents`).

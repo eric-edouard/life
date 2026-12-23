@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test as it } from "bun:test";
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -60,7 +61,9 @@ function swap({
   const calls = join(root, "calls");
   const functions: string[] = [];
   const stub = (name: string, body: string) => {
-    functions.push(`${name}() { ${body.replaceAll("exit ", "return ")}\n}`);
+    functions.push(
+      `${name}() { echo "${name} $*" >>'${calls}'\n${body.replaceAll("exit ", "return ")}\n}`
+    );
     writeFileSync(
       join(stubs, name),
       `#!/bin/sh\necho "${name} $*" >>'${calls}'\n${body}\n`
@@ -118,6 +121,10 @@ esac`
   );
   return {
     code: run.exitCode,
+    opens: (existsSync(calls) ? readFileSync(calls, "utf-8") : "")
+      .split("\n")
+      .filter((line) => line.startsWith("open "))
+      .map((line) => line.replace(apps, "APPS")),
     out: run.stdout.toString(),
     version: readFileSync(join(apps, "Life.app/version"), "utf-8"),
   };
@@ -130,6 +137,16 @@ describe("application switch", (): void => {
     expect(result.out).toContain("APP START CRASHED: rolling back");
     expect(result.code).toBe(1);
     expect(result.version).toBe("previous");
+  });
+
+  it("launch-by-machine: a swap and its rollback both start Life in the background, marked as no person's launch", () => {
+    // regression case: launch-by-machine (a window over the owner's work on every update)
+    const quiet = "open -g APPS/Life.app --args --by-machine";
+    expect(swap({ appCrash: false, helpersUp: true }).opens).toEqual([quiet]);
+    expect(swap({ appCrash: true, helpersUp: false }).opens).toEqual([
+      quiet,
+      quiet,
+    ]);
   });
 
   it("accepts a disabled agent service without waiting for it", (): void => {

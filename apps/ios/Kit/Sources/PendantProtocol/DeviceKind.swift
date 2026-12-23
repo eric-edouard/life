@@ -13,7 +13,12 @@ public enum DeviceKind: String, Sendable, Codable, CaseIterable {
     /// The store's slot and the server's source id. The server needs nothing per kind: any id is a Pendant's.
     public var deviceID: String { traits.deviceID }
 
-    public init(deviceID: String) { self = deviceID.hasPrefix("omi") ? .omi : .limitless }
+    /// The kind whose slot `deviceID` is, by exact match; `nil` for an id this build doesn't know. Its pages are kept as
+    /// stored, never read as another kind's.
+    public init?(deviceID: String) {
+        guard let kind = Self.allCases.first(where: { $0.deviceID == deviceID }) else { return nil }
+        self = kind
+    }
 
     /// The service a scan finds it by: an Omi advertises its audio service.
     public var advertisedService: String { traits.advertisedService }

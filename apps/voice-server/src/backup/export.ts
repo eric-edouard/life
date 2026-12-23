@@ -28,6 +28,7 @@ import {
   archivedAudioDigests,
   assertEmptyArchive,
   keyPath,
+  OccupiedError,
   readReferencedAudioKeys,
   rowsIn,
   settleArchive,
@@ -174,7 +175,7 @@ export async function exportArchive(
   afterSnapshot: () => Promise<void> | void = () => undefined
 ) {
   if (!resume && (await readdir(folder).catch(() => [])).length > 0) {
-    throw new Error(`${folder} is not empty`);
+    throw new OccupiedError(`${folder} is not empty`);
   }
   await mkdir(folder, { recursive: true });
   try {
@@ -304,11 +305,11 @@ async function audioThere(audioDir: string, m: Manifest) {
     there += 1;
     const want = m.files[AUDIO + key];
     if (!(want && (await matches(join(audioDir, key), want)))) {
-      throw new Error(`${audioDir} holds audio already`);
+      throw new OccupiedError(`${audioDir} holds audio already`);
     }
   }
   if (there > 0 && there !== wanted.length) {
-    throw new Error(`${audioDir} holds audio already`);
+    throw new OccupiedError(`${audioDir} holds audio already`);
   }
   return there > 0;
 }
@@ -377,7 +378,7 @@ export async function importArchive(
 }
 
 // `voice-server export|import <folder>` with DATABASE_PATH and AUDIO_DIR: one JSON line,
-// `{ ok, files, bytes }`, or `{ ok: false, error }` and exit code 1.
+// `{ ok, files, bytes }`, or `{ ok: false, error }` and exit code 1 (`occupied` when its place already holds something).
 export async function runCommand(
   [command, folder]: string[],
   env: Record<string, string | undefined>,
@@ -402,7 +403,15 @@ export async function runCommand(
     console.log(JSON.stringify({ ok: true, ...result }));
     return 0;
   } catch (error) {
-    console.log(JSON.stringify({ error: (error as Error).message, ok: false }));
+    const { cause, message } = error as Error;
+    const isOccupied = [error, cause].some((e) => e instanceof OccupiedError);
+    console.log(
+      JSON.stringify({
+        error: message,
+        ...(isOccupied && { occupied: true }),
+        ok: false,
+      })
+    );
     return 1;
   }
 }

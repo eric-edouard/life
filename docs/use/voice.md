@@ -40,6 +40,13 @@ transfer from the pendant to the phone.
 
 ## Help Life recognize your voice
 
+On your computer, once your phone is paired and voice is set up, setup shows **Teach Life your voice**. Read the
+sentence near your pendant, on your own. When it reaches the computer, usually in about a minute, play it and
+choose **That’s me**. **Not me** saves nothing and listens again. Open it later from **Teach Life your voice…** in
+Life's menu.
+
+You can also do it on your iPhone:
+
 On the last iPhone setup screen, tap **Set up** under **Help Life recognize your voice**.
 If your computer is still getting ready, tap **Open Life** and use **Settings → Pendant → More → Voice recognition** later.
 **Skip** hides the invitation for that computer. Pairing your first pendant can bring it back.
@@ -80,7 +87,7 @@ background speech), so an unprovisioned computer runs no training and downloads 
    If you choose cloud speech for other languages, Life uses OpenRouter and asks you to connect it if needed.
    Continue to start voice and turn on **Pendant**.
    Life.app runs voice on this Mac from then on, even while Life is closed. To bring recordings
-   from another Mac, choose **Imports** → **Voice recordings…** in Life’s menu.
+   from another Mac, open Life, choose **Pendant**, then **Import recordings**.
 2. Setup's last step shows a QR code (later: **Pair an app…** in Life's menu). Scan it with your iPhone's
    Camera: one scan pairs the phone with Life and with voice.
 

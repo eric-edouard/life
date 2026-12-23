@@ -1,6 +1,7 @@
 import { DAY, daysBefore, MIN } from "../../core/clock";
 import { wall, zoneNow } from "../../memory/time/zone-store";
 import type { OverviewNode } from "../../wire/overview";
+import type { HostPlatform } from "../platform/host-platform-contract";
 
 // How the overview says a number, an amount of time and a moment: once, so the map, the details and the headline agree.
 
@@ -104,8 +105,10 @@ export const listOf = (words: readonly string[]) =>
 const MAC = /\b(this|the|your) Mac\b/gi;
 
 /** Words written for a Mac, on the computer they are read on: "this PC" for "this Mac". */
-export const onThisComputer = (words: string, isWindows: boolean) =>
-  isWindows ? words.replace(MAC, "$1 PC") : words;
+export const onThisComputer = (
+  words: string,
+  computer: HostPlatform["computerWord"]
+) => (computer === "Mac" ? words : words.replace(MAC, `$1 ${computer}`));
 
 /** A node with nothing to say yet: each builder names only what it has. */
 export const overviewNodeOf = (
@@ -129,13 +132,13 @@ export const overviewNodeOf = (
 /** `node` in the words of the computer it is read on. */
 export const nodeOnThisComputer = (
   node: OverviewNode,
-  isWindows: boolean
+  computer: HostPlatform["computerWord"]
 ): OverviewNode => ({
   ...node,
-  about: onThisComputer(node.about, isWindows),
+  about: onThisComputer(node.about, computer),
   privacy:
-    node.privacy === null ? null : onThisComputer(node.privacy, isWindows),
-  status: onThisComputer(node.status, isWindows),
+    node.privacy === null ? null : onThisComputer(node.privacy, computer),
+  status: onThisComputer(node.status, computer),
 });
 
 const ADDRESS = /[^\s@<>()"“”]+@[^\s@<>()"“”]+\.[a-z]{2,}/gi;

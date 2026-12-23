@@ -186,7 +186,7 @@ let package = Package(
                 "BackgroundWork", "LifeActions", "LifeNavigation", "LifeReadState", "LifeCache", "LifeTransport",
                 .product(name: "LifeWire", package: "LifeWire"),
             ], swiftSettings: kSettings),
-        .target(name: "HeyLife", dependencies: ["AudioPipeline", "Glance"], swiftSettings: kSettings),
+        .target(name: "HeyLife", dependencies: ["AudioPipeline", "Glance", "Timeline"], swiftSettings: kSettings),
         .testTarget(
             name: "HeyLifeTests", dependencies: ["HeyLife", "AudioPipeline", "Glance", "LifeThreadState"],
             swiftSettings: kSettings),

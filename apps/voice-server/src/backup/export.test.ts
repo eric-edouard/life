@@ -314,11 +314,31 @@ test("an import waits for the server to stop; the command answers one JSON line"
     expect(
       await runCommand(["import", folder], vars, ARCHIVE_COPY_WORKER_URL)
     ).toBe(1);
+    expect(
+      await runCommand(["export", folder], vars, ARCHIVE_COPY_WORKER_URL)
+    ).toBe(1);
+    // A folder that isn't there is a failure, never "occupied".
+    expect(
+      await runCommand(
+        ["import", join(folder, "missing")],
+        { AUDIO_DIR: target().audio, DATABASE_PATH: target().db },
+        ARCHIVE_COPY_WORKER_URL
+      )
+    ).toBe(1);
   } finally {
     console.log = log;
   }
   expect(JSON.parse(lines[0] ?? "")).toMatchObject({ files: 2, ok: true });
-  expect(JSON.parse(lines[1] ?? "")).toMatchObject({ ok: false });
+  // This computer's recordings, then the export's own folder: both already hold something.
+  expect(JSON.parse(lines[1] ?? "")).toMatchObject({
+    occupied: true,
+    ok: false,
+  });
+  expect(JSON.parse(lines[2] ?? "")).toMatchObject({
+    occupied: true,
+    ok: false,
+  });
+  expect(JSON.parse(lines[3] ?? "")).not.toHaveProperty("occupied");
 });
 
 test("import refuses occupied non-conversation owner tables, WAL-only rows, unknown schemas, and corrupt DBs without touching destination", async () => {

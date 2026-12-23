@@ -116,7 +116,9 @@ extension Setup {
             languageWhy = error.why
             return
         }
-        advance()
+        // Before a phone is paired no pendant can reach Life: the voice step waits for it.
+        let isPaired = supervisor.info?.phonePaired == true
+        if isPaired, await offersVoice() { jump(to: .voice) } else { advance() }
     }
 
     /// Shown when an OpenRouter key is already configured and will be reused for cloud transcription.

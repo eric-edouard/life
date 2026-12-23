@@ -9,7 +9,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { publishLinkFailure, readLinkFailure } from "./whatsapp-link-health";
+import {
+  publishLinkFailure,
+  readLinkFailure,
+  readWhatsappLink,
+} from "./whatsapp-link-health";
 
 const at = 1_800_000_000_000;
 
@@ -68,5 +72,28 @@ test("publishes retrying down, stopped down and signed-out states without leakin
     expect(() => publishLinkFailure("down", dir, at)).not.toThrow();
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the link is what he chose, down only on a failure seen within a minute", () => {
+  const dir = mkdtempSync(join(tmpdir(), "wa-link-"));
+  const choice = join(dir, "live.json");
+  const health = join(dir, "health.json");
+  const linkAt = (now: number) => readWhatsappLink({ choice, health, now });
+  try {
+    expect(linkAt(at)).toBeUndefined();
+    writeFileSync(choice, JSON.stringify("sync"));
+    expect(linkAt(at)).toBe("linked");
+    publishLinkFailure("down", health, at);
+    expect(linkAt(at + 1000)).toBe("down");
+    expect(linkAt(at + 60_000)).toBe("linked");
+    writeFileSync(choice, JSON.stringify("lost"));
+    expect(linkAt(at)).toBe("signed_out");
+    for (const none of ["paused", "off"]) {
+      writeFileSync(choice, JSON.stringify(none));
+      expect(linkAt(at)).toBeUndefined();
+    }
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
   }
 });

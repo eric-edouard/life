@@ -1,3 +1,4 @@
+import LifeReadState
 import LifeWire
 import LifeUI
 import SwiftUI
@@ -8,6 +9,7 @@ import SwiftUI
 struct AgentPage: View {
     let id: String
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<RegisteredAgents>.self) private var agents
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var failure: String?
     /// Accepted `hand_over` ask receipt id bridging the tick before the agent service records its `move` row; never a local runtime copy.
@@ -19,11 +21,11 @@ struct AgentPage: View {
     /// Its status as Settings reads it.
     static func status(_ agent: RegisteredAgent) -> String { agent.isStopped ? stopped : active }
 
-    private var agent: RegisteredAgent? { life.agents.value?.agents.first { $0.id == id } }
+    private var agent: RegisteredAgent? { agents.value?.agents.first { $0.id == id } }
 
     /// Whether the agent service store is readable and its helper is running (a stopped helper cannot advance a switch).
     private var isAgentServiceAvailable: Bool {
-        guard let read = life.agents.value else { return true }
+        guard let read = agents.value else { return true }
         return read.agentServiceState == .ok && read.helper != .notRunning
     }
 
@@ -55,7 +57,7 @@ struct AgentPage: View {
                                 ) { send(.status(false, agent: current.id, said: picked)) }))
                     }
                 }
-                let choices = life.agents.value?.choices ?? []
+                let choices = agents.value?.choices ?? []
                 SettingPart("Runtime") {
                     pills(choices.map(\.label), choices.label(of: current.runtime)) { picked in
                         if let choice = choices.first(where: { $0.label == picked }) {
@@ -96,7 +98,7 @@ struct AgentPage: View {
                 }
                 if let failure { Text(failure).font(.line).foregroundStyle(Palette.flag) }
             } else {
-                ReadWait(state: life.agents)
+                ReadWait(state: agents[""])
             }
         }
         .disabled(life.isOutOfReach)

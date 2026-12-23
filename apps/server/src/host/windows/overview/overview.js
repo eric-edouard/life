@@ -1,0 +1,522 @@
+import { createActivity } from "./overview-activity.js";
+import { chip, h } from "./overview-draw.js";
+import { createMap } from "./overview-map.js";
+import { detailOf, importOf } from "./overview-panel.js";
+
+// Life's window on Windows: reads the host's answer every five seconds while it can be seen, draws it, and passes a
+// button's action back as the host named it. It decides no word, state or button of a node (`wire/overview.ts`).
+
+/** @typedef {import("../../../wire/overview").Overview} Overview */
+/** @typedef {import("../../../wire/overview").OverviewNode} OverviewNode */
+/** @typedef {import("../../../wire/overview").OverviewAction} OverviewAction */
+/** @typedef {import("./overview-panel.js").ImportStage} ImportStage */
+/** @typedef {import("./overview-panel.js").Work} Work */
+
+const READ_EVERY_MS = 5000;
+/** Reads in a row that fail before it is said: a gateway restarting is not news, and one that never answered yet may
+ * still be updating his memory. */
+const FAILURES_SHOWN = 4;
+const FAILURES_SHOWN_AT_START = 12;
+
+/** The local key: in the address the tray opened, kept for this tab alone, as setup's page does. */
+const given = location.hash.slice(1).split("&")[0];
+const key = given || (sessionStorage.getItem("key") ?? "");
+sessionStorage.setItem("key", key);
+history.replaceState(null, "", "/overview");
+addEventListener("hashchange", () => location.reload());
+
+/** @param {string} path @param {RequestInit} [init] */
+const call = (path, init = {}) =>
+  fetch(path, { ...init, headers: { authorization: `Bearer ${key}` } });
+/** @param {string} path @param {unknown} body @param {AbortSignal} [signal] */
+async function post(path, body, signal) {
+  const answer = await call(path, {
+    body: JSON.stringify(body),
+    method: "POST",
+    ...(signal && { signal }),
+  });
+  if (!answer.ok) {
+    throw new Error(String(answer.status));
+  }
+  return await answer.json();
+}
+const FAILED = "Life couldn’t do this. Try again.";
+
+const page = /** @type {HTMLElement} */ (document.querySelector("#page"));
+const headline = h("h1");
+const detail = h("p");
+const first = h("span", { class: "first" });
+const map = createMap(pick);
+const panel = h("aside", { "aria-labelledby": "panel-name", class: "panel" });
+panel.hidden = true;
+map.el.append(panel);
+const notice = h("section", { class: "notice", role: "status" });
+const activity = createActivity({
+  back: () => {
+    showActivity(undefined);
+    openActivity.focus();
+  },
+  read: call,
+});
+const openActivity = chip("Activity", () => showActivity(""));
+const home = h(
+  "section",
+  { class: "home" },
+  h(
+    "header",
+    {},
+    h("div", {}, headline, detail),
+    h("div", { class: "buttons" }, first, openActivity)
+  ),
+  map.el
+);
+page.append(home, activity.el, notice);
+activity.el.hidden = true;
+
+/** @type {Overview | undefined} */
+let overview;
+/** @type {string | undefined} */
+let selected;
+/** The source whose export panel stands in place of its node's. @type {string | undefined} */
+let importing;
+/** @type {Map<string, Work & { stop?: AbortController }>} */
+const works = new Map();
+/** @type {Map<string, ImportStage>} */
+const imports = new Map();
+let failures = 0;
+let isRefused = false;
+/** Whether the last answer is recent enough to tell what arrived since. */
+let isFollowing = false;
+
+const nodeOf = (/** @type {string | undefined} */ id) =>
+  [...(overview?.sources ?? []), ...(overview?.life ?? [])].find(
+    (n) => n.id === id
+  );
+
+/** What stands in the map's place while there is nothing to draw. */
+function noticeNow() {
+  if (isRefused) {
+    return {
+      detail: "Choose Open Life in the L menu, beside the clock.",
+      title: "This page is no longer connected",
+    };
+  }
+  if (failures >= (overview ? FAILURES_SHOWN : FAILURES_SHOWN_AT_START)) {
+    return {
+      detail:
+        "It may still be starting. Try again, or choose Open Life in the L menu, beside the clock.",
+      retry: true,
+      title: "Life isn’t answering",
+    };
+  }
+  return overview
+    ? undefined
+    : { detail: "This can take a minute.", title: "Starting Life…" };
+}
+
+/** What was drawn last, so a read that changed nothing touches nothing. */
+let panelSeen = "";
+let topSeen = "";
+let noticeSeen = "";
+
+function draw() {
+  const said = noticeNow();
+  const isActivity = !activity.el.hidden;
+  notice.hidden = said === undefined;
+  home.hidden = said !== undefined || isActivity;
+  if (JSON.stringify(said) !== noticeSeen) {
+    noticeSeen = JSON.stringify(said);
+    notice.replaceChildren(
+      ...(said
+        ? [
+            h("div", { class: "mark" }, h("span", { class: "l" })),
+            h("h1", {}, said.title),
+            h("p", {}, said.detail),
+            ...(said.retry
+              ? [
+                  h(
+                    "button",
+                    {
+                      class: "cream",
+                      click: () => {
+                        failures = 0;
+                        void read();
+                      },
+                      type: "button",
+                    },
+                    "Try again"
+                  ),
+                ]
+              : []),
+          ]
+        : [])
+    );
+  }
+  if (said || !overview) {
+    return;
+  }
+  document.title = `${overview.headline} · Life`;
+  headline.textContent = overview.headline;
+  detail.textContent = overview.detail;
+  // The first node that needs him has its button here, until its own panel shows it.
+  const needs = nodeOf(overview.needsHim ?? undefined);
+  const top = needs?.id === selected ? undefined : needs;
+  if (JSON.stringify([top?.id, top?.action]) !== topSeen) {
+    topSeen = JSON.stringify([top?.id, top?.action]);
+    first.replaceChildren(
+      ...(top?.action
+        ? [
+            h(
+              "button",
+              {
+                class: "cream",
+                click: () => {
+                  open(top.id);
+                  void press(top.id);
+                },
+                type: "button",
+              },
+              top.action.words
+            ),
+          ]
+        : [])
+    );
+  }
+  map.draw(overview, selected);
+  drawPanel();
+}
+
+function drawPanel() {
+  const node = nodeOf(selected);
+  panel.hidden = node === undefined;
+  if (!node) {
+    panelSeen = "";
+    return;
+  }
+  const { stop: _, ...work } = works.get(node.id) ?? {};
+  const stage = importing === undefined ? undefined : stageOf(node.id);
+  const seen = JSON.stringify([node, work, stage]);
+  if (seen === panelSeen) {
+    return;
+  }
+  panelSeen = seen;
+  const at = [...panel.querySelectorAll("button, input")].indexOf(
+    /** @type {HTMLElement} */ (document.activeElement)
+  );
+  const hadFocus = panel.contains(document.activeElement);
+  const scroll = panel.scrollTop;
+  panel.replaceChildren(
+    ...(stage
+      ? importOf({
+          again: () => setStage(node.id, { is: "choosing" }),
+          choose: (file) => {
+            void look(node.id, file);
+          },
+          close,
+          name: node.name,
+          stage,
+          start: () => {
+            void startImport(node.id);
+          },
+        })
+      : detailOf({
+          act: () => {
+            void press(node.id);
+          },
+          close,
+          node,
+          work,
+        })
+    ).filter((x) => x !== false && x !== null)
+  );
+  panel.scrollTop = scroll;
+  if (hadFocus) {
+    const controls = /** @type {NodeListOf<HTMLElement>} */ (
+      panel.querySelectorAll("button, input")
+    );
+    (controls[at] ?? controls[0])?.focus({ preventScroll: true });
+  }
+}
+
+/** Leaves the open node: what its last press came to has been read. One that ends while its node is closed waits for him. */
+function leave() {
+  if (selected !== undefined && works.get(selected)?.busy === undefined) {
+    works.delete(selected);
+  }
+  selected = undefined;
+  importing = undefined;
+}
+
+/** @param {string} id */
+function open(id) {
+  if (selected !== id) {
+    leave();
+    selected = id;
+  }
+  draw();
+  panel.scrollTop = 0;
+  /** @type {HTMLElement | null} */ (panel.querySelector(".close"))?.focus({
+    preventScroll: true,
+  });
+}
+
+function close() {
+  const was = selected;
+  leave();
+  draw();
+  if (was !== undefined) {
+    map.buttonOf(was)?.focus({ preventScroll: true });
+  }
+}
+
+/** @param {string} id */
+function pick(id) {
+  if (selected === id) {
+    close();
+  } else {
+    open(id);
+  }
+}
+
+/** @param {string | undefined} layer undefined for the map */
+function showActivity(layer) {
+  activity.el.hidden = layer === undefined;
+  if (layer !== undefined) {
+    leave();
+    activity.show(layer);
+  }
+  draw();
+}
+
+/** @param {OverviewAction} does */
+const busyWordsOf = (does) =>
+  does.kind === "retry"
+    ? "Starting again…"
+    : does.kind === "continue_import"
+      ? "Importing…"
+      : "Connecting…";
+
+/** Setup's own page, in this tab: it leaves back here. @param {string} step */
+function showSetup(step) {
+  location.assign(`/#${key}&step=${encodeURIComponent(step)}`);
+}
+
+/** Keeps what a press or an import came to on its node. @param {string} id @param {{ note?: string, why?: string }} end */
+function endWork(id, { note, why }) {
+  if (why !== undefined) {
+    works.set(id, { problem: why });
+  } else if (note === undefined) {
+    works.delete(id);
+  } else {
+    works.set(id, { note });
+  }
+}
+
+/** Does what the node's one button says. @param {string} id */
+async function press(id) {
+  const does = nodeOf(id)?.action?.does;
+  if (!does) {
+    return;
+  }
+  if (does.kind === "activity") {
+    showActivity(does.layer);
+    return;
+  }
+  if (does.kind === "import") {
+    importing = does.source;
+    draw();
+    return;
+  }
+  // A sign-in left unfinished in his browser never holds the next one up.
+  works.get(id)?.stop?.abort();
+  const stop = new AbortController();
+  works.set(id, {
+    busy: busyWordsOf(does),
+    canPressAgain: does.kind === "sign_in",
+    stop,
+  });
+  draw();
+  /** @type {{ note?: string, page?: string, why?: string }} */
+  let said;
+  try {
+    said = await post("/overview/press", does, stop.signal);
+  } catch {
+    said = { why: FAILED };
+  }
+  if (works.get(id)?.stop !== stop) {
+    return;
+  }
+  if (said.page !== undefined) {
+    showSetup(said.page);
+    return;
+  }
+  endWork(id, said);
+  draw();
+  void read();
+}
+
+/** @param {string} id @returns {ImportStage} */
+const stageOf = (id) => imports.get(id) ?? { is: "choosing" };
+/** @param {string} id @param {ImportStage} stage */
+function setStage(id, stage) {
+  imports.set(id, stage);
+  draw();
+}
+
+/** Says what is in his export. Nothing is read by a model, or kept, before he chooses Import. @param {string} id @param {File} file */
+async function look(id, file) {
+  const source = importing;
+  if (source === undefined) {
+    return;
+  }
+  setStage(id, { is: "looking" });
+  try {
+    const answer = await call(
+      `/overview/export?${new URLSearchParams({ source })}`,
+      { body: file, method: "POST" }
+    );
+    if (!answer.ok) {
+      throw new Error(String(answer.status));
+    }
+    const { id: upload, preview } = await answer.json();
+    setStage(
+      id,
+      preview.can === "import"
+        ? { file: file.name, found: preview, id: upload, is: "found" }
+        : { is: "choosing", why: preview.refused }
+    );
+  } catch {
+    setStage(id, {
+      is: "choosing",
+      why: "Life couldn’t read this file. Try again.",
+    });
+  }
+}
+
+/** @param {string} id */
+async function startImport(id) {
+  const stage = stageOf(id);
+  if (stage.is !== "found") {
+    return;
+  }
+  setStage(id, { ...stage, is: "reading" });
+  /** @type {{ isRefused?: boolean, note?: string, why?: string }} */
+  let end;
+  try {
+    end = await post("/overview/import", { id: stage.id });
+  } catch {
+    end = { why: "The import stopped. Try again." };
+  }
+  imports.delete(id);
+  if (end.isRefused) {
+    setStage(id, { is: "choosing", why: end.why ?? FAILED });
+    return;
+  }
+  // Done, or stopped partway: its node says which, with Continue.
+  if (selected === id) {
+    importing = undefined;
+  }
+  endWork(id, end);
+  draw();
+  void read();
+}
+
+let turn = 0;
+/** The read under way: the poll waits for it, or a host slower than the poll would never be heard. */
+let reading = 0;
+async function read() {
+  turn += 1;
+  reading = turn;
+  const mine = turn;
+  /** @type {Overview | undefined} */
+  let fresh;
+  try {
+    const answer = await call("/status/overview");
+    isRefused = answer.status === 401;
+    if (answer.ok) {
+      fresh = await answer.json();
+    }
+  } catch {
+    // Counted below.
+  }
+  if (mine !== turn) {
+    return;
+  }
+  reading = 0;
+  if (!fresh) {
+    failures += 1;
+    draw();
+    return;
+  }
+  failures = 0;
+  const before = new Map(
+    isFollowing ? overview?.sources.map((n) => [n.id, n.arrived]) : []
+  );
+  isFollowing = true;
+  overview = fresh;
+  if (!nodeOf(selected)) {
+    selected = undefined;
+    importing = undefined;
+  }
+  draw();
+  for (const { arrived, id } of fresh.sources) {
+    const was = before.get(id);
+    if (was !== undefined && arrived > was && !home.hidden) {
+      map.arrive(id);
+    }
+  }
+}
+
+/** A backup's key he hasn't saved comes before anything here: one can be made long after he left setup. */
+async function giveWayToKey() {
+  try {
+    const answer = await call("/overview/key-unsaved");
+    if (answer.ok && (await answer.json()).isKeyUnsaved === true) {
+      showSetup("backup");
+    }
+  } catch {
+    // Asked again at the next read.
+  }
+}
+
+/** @type {ReturnType<typeof setInterval> | undefined} */
+let polling;
+function follow() {
+  clearInterval(polling);
+  if (document.visibilityState === "hidden") {
+    // What arrives while nobody looks doesn't move all at once later.
+    isFollowing = false;
+    return;
+  }
+  const tick = () => {
+    void giveWayToKey();
+    if (reading === 0) {
+      void read();
+    }
+    if (!activity.el.hidden) {
+      void activity.refresh();
+    }
+  };
+  tick();
+  polling = setInterval(tick, READ_EVERY_MS);
+}
+document.addEventListener("visibilitychange", follow);
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") {
+    return;
+  }
+  if (!activity.el.hidden) {
+    showActivity(undefined);
+    openActivity.focus();
+  } else if (selected !== undefined) {
+    close();
+  }
+});
+// A file let go beside the target never opens in place of the page.
+for (const name of ["dragover", "drop"]) {
+  document.addEventListener(name, (event) => event.preventDefault());
+}
+draw();
+follow();
+
+export default null;

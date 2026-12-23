@@ -45,7 +45,10 @@ private struct Watch {
     func targetIdentity(_ url: URL) throws -> String { try identity(url, expectedShape: tx.effectiveTargetShape) }
 
     func launch() {
-        NSWorkspace.shared.openApplication(at: Files.app, configuration: .init()) { _, error in
+        let machine = NSWorkspace.OpenConfiguration()
+        machine.arguments = [LaunchArgument.byMachine]
+        machine.activates = false
+        NSWorkspace.shared.openApplication(at: Files.app, configuration: machine) { _, error in
             if let error { HelperRead.log(error) }
         }
     }

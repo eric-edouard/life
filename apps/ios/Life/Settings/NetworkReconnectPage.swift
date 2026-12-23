@@ -14,7 +14,7 @@ internal struct NetworkReconnectPage: View {
     @State private var store: NetworkReconnectStore?
     @State private var values: [String: String] = [:]
 
-    private var activeCookieStep: NetworkReconnectStep? {
+    private var activeCookieStep: BridgeSignInStep? {
         switch store?.phase {
         case .step(let step), .sending(let step):
             step.type == .cookies && step.cookies != nil ? step : nil
@@ -109,7 +109,7 @@ internal struct NetworkReconnectPage: View {
     }
 
     private func cookiesStage(
-        _ step: NetworkReconnectStep, cookies: NetworkReconnectStep.Cookies, isSending: Bool
+        _ step: BridgeSignInStep, cookies: BridgeSignInStep.Cookies, isSending: Bool
     ) -> some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             MessagingOutOfReach()
@@ -140,7 +140,7 @@ internal struct NetworkReconnectPage: View {
         .background(Palette.bg)
     }
 
-    private func inputStage(_ step: NetworkReconnectStep, isSending: Bool) -> some View {
+    private func inputStage(_ step: BridgeSignInStep, isSending: Bool) -> some View {
         let isFilled: Bool = step.fields.allSatisfy { field in
             !(values[field.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
@@ -163,7 +163,7 @@ internal struct NetworkReconnectPage: View {
         }
     }
 
-    private func fieldRow(_ field: NetworkReconnectStep.Field, isSending: Bool) -> some View {
+    private func fieldRow(_ field: BridgeSignInStep.Field, isSending: Bool) -> some View {
         let binding: Binding<String> = Binding(get: { values[field.id] ?? "" }, set: { values[field.id] = $0 })
         return VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             Caps(field.name)
@@ -184,7 +184,7 @@ internal struct NetworkReconnectPage: View {
         }
     }
 
-    private func waitingStage(_ step: NetworkReconnectStep) -> some View {
+    private func waitingStage(_ step: BridgeSignInStep) -> some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             if let instructions = NetworkReconnectWords.instructions(for: step, of: source), !instructions.isEmpty {
                 Text(instructions).font(.body15).foregroundStyle(Palette.muted)
@@ -201,7 +201,7 @@ internal struct NetworkReconnectPage: View {
         }
     }
 
-    @ViewBuilder private func waitingDisplay(_ display: NetworkReconnectStep.Display, data: String) -> some View {
+    @ViewBuilder private func waitingDisplay(_ display: BridgeSignInStep.Display, data: String) -> some View {
         if display.type == .qrCode {
             HStack {
                 Spacer(minLength: 0)

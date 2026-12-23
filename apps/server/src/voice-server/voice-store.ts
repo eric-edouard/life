@@ -47,6 +47,14 @@ export function openStore(dir = WATCH) {
       if (!jobCols.has("wake_end_at")) {
         db.run("alter table transcription_jobs add column wake_end_at text");
       }
+      if (!jobCols.has("wake_speech_end_at")) {
+        db.run(
+          "alter table transcription_jobs add column wake_speech_end_at text"
+        );
+      }
+      if (!jobCols.has("wake_closed")) {
+        db.run("alter table transcription_jobs add column wake_closed integer");
+      }
       const turnCols = new Set(
         db
           .query<{ name: string }, []>("pragma table_info(turns)")
@@ -89,7 +97,7 @@ export function openStore(dir = WATCH) {
         primary key (job_id, turn_index));
       create table transcription_jobs (id text primary key, ended_on_silence integer,
         state text, source_id text, first_page integer, last_page integer, capture_start text, capture_end text,
-        wake_start_at text, wake_end_at text);
+        wake_start_at text, wake_end_at text, wake_speech_end_at text, wake_closed integer);
       create table if not exists marks (
         job_id text not null, turn_index integer not null, refs text not null, primary key (job_id, turn_index));
       create table if not exists button_presses (

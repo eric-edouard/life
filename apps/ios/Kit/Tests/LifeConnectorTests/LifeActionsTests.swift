@@ -61,6 +61,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     var readinessRead: @Sendable () async throws -> String = {
         #"{"observedAt":"2026-12-21T12:00:00.000Z","missedWakeTurns":[],"wakes":{"verified":0,"refusedForVoice":0,"windowDays":7},"provider":{"lastAnswerAt":null,"lastFailureAt":null},"voiceServerReachable":true}"#
     }
+    func readHeyLifeRequestEnd(lines: [String]) async throws -> Int? { nil }
     func readHeyLifeReadiness() async throws -> HeyLifeReadiness {
         try HeyLifeReadiness.parsed(try await readinessRead())
     }
