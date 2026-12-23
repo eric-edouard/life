@@ -159,7 +159,7 @@ const runBundleWithStubs = async (
   const mod = join(import.meta.dir, "bundled-tools.ts");
   const out = await runWithStubs(
     stubs,
-    `import { bundleBridges } from ${JSON.stringify(mod)}; const signed = []; await bundleBridges(${JSON.stringify(dest)}, ${JSON.stringify(cache)}, async (f) => { signed.push(f); }); console.log(signed.sort().join("\\n"));`
+    `import { bundleBridges } from ${JSON.stringify(mod)}; const signed = []; await bundleBridges(${JSON.stringify(dest)}, ${JSON.stringify(cache)}, { sign: async (f) => { signed.push(f); } }); console.log(signed.sort().join("\\n"));`
   );
   return out.trim().split("\n").filter(Boolean);
 };

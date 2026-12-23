@@ -33,6 +33,7 @@ import { copyGoogleClient } from "./google-client";
 import { buildResources, COMPILE_FLAGS } from "./helper";
 import { REPORTING_FLAGS } from "./reporting-flags";
 import { writeRollbackShape } from "./rollback-shape";
+import { stageWindowsBridges } from "./windows-bridges";
 import { windowsFeedWith } from "./windows-feed";
 import { copyWindowsT3 } from "./windows-t3";
 import UV_WINDOWS from "./windows-uv.json" with { type: "json" };
@@ -399,7 +400,7 @@ async function build(version: string) {
   );
   if (!isWindows) {
     console.log(
-      "windows: built off Windows, so this life.exe gets no icon or version metadata (Setup.exe's icon comes from vpk), and neither life-screen.exe nor life-listen.exe: a phone can't see this computer's screen, and no call is heard"
+      "windows: built off Windows, so this life.exe gets no icon or version metadata (Setup.exe's icon comes from vpk), and neither life-screen.exe, life-listen.exe nor a messaging bridge: a phone can't see this computer's screen, no call is heard and no network connects"
     );
   }
   if (!feed) {
@@ -445,6 +446,7 @@ async function build(version: string) {
   await stageWhatsApp(APP);
   if (isWindows) {
     await stageScreen(APP);
+    await stageWindowsBridges(APP, join(OUT, "bridge-tools"), unpackArchive);
   }
   await buildServer(join(APP, "resources", "voice-server"));
 

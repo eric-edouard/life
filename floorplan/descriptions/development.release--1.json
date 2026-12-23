@@ -124,6 +124,10 @@
       "name": "Stored format fingerprint",
       "description": "Fingerprints every stored data format so an update knows whether rollback is safe."
     },
+    "scripts/packaging/windows-bridges.ts": {
+      "name": "Windows messaging bridges",
+      "description": "Builds the messaging bridges for Windows with pinned tools and adds their licences."
+    },
     "scripts/packaging/windows-feed.ts": {
       "name": "Windows update feed notes",
       "description": "Adds release notes to the Windows feed entry for the full package."
