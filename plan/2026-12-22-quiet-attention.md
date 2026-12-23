@@ -1,7 +1,7 @@
 # Quiet attention: Life follows less and speaks first [IMPLEMENTING]
 
 Created: 2026-12-22
-Updated: 2026-12-22
+Updated: 2026-12-23
 Branch: t3/rethink-proactive-life-thread
 Thread: 18421423-69a8-409d-9e6a-b3ad65a6acde
 
@@ -50,7 +50,7 @@ Three levels. A thing moves up only by his word or by consequence.
 
 **Followed starts only from:** his ask or "follow this"; his standing instruction covering it (`direct`, Draft my replies); or money, legal, health or a promise with a real consequence if missed. The model judges the consequence; code does not match words. Requests about building Life are not followed: they live where the work happens.
 
-**Why it is followed is stored:** one optional field, `followedFor`, in the readings `opened` and `revised` share: asked, instruction, money, legal, health, promise or none. Additive (category A), no migration; the PR assesses a rollback, since older strict readers refuse a new field.
+**Why it is followed is stored:** one optional field, `followedFor`, in the readings `opened` and `revised` share: instruction, money, legal, health, promise or none (`asked` was dropped on 23 Dec: overheard dictation counted as asking). Additive (category A), no migration; the PR assesses a rollback, since older strict readers refuse a new field.
 - The four win: something he asked for that is also legal is stored as legal. `origin` still says who opened it; this says why it is kept.
 - Absent means not judged yet, and is protected. The nightly judge may fill an absent one, with `none` when it is only optional. It never lowers one of the four.
 
@@ -116,11 +116,19 @@ Second review on `ea7fbcb1fd`: changes needed, four blocking (cards gone before 
 
 Third review on `fe6837e1a8`: one blocking, for PR 2 only (his own tick or removal must close a protected matter). Taken as written, with its smaller points.
 
+## Results, 23 Dec
+
+- **PR 2 on 102 real arrivals:** noise opened 6 of 66 (old prompt 29), important followed 27 of 36 (old 22). Held-back part: noise 0 of 19 (old 11), important 6 of 11 (old 5).
+- **Its bar was half met.** Noise passed. Three small held-back money items are still missed by both the prompt and the nightly look; the old prompt missed them too. Landed anyway, since every number improved.
+- **An instruction about everything is no reason to follow:** the model cited one for all his dictation.
+- **First nightly look on his Mac:** 104 only noticed, 40 already covered, 12 followed, 5 done, 13 left for another night. It followed 6 of the 8 important steps. One is retried nightly; one can't be read again, because its quote predates a deletion of his.
+- **PR 1b waits for the next version** (the owner, 23 Dec).
+
 ## Milestones
 
-- [ ] Nothing important slips · A06
-- [ ] No card for what is only noticed · A01
-- [ ] Follow less · A02
-- [ ] Stronger endings judge · A03
-- [ ] Life speaks first · A04
-- [ ] Inbox deleted · A05
+- [x] Nothing important slips · A06 (#4747)
+- [ ] No card for what is only noticed · A01 (#4735, next version)
+- [x] Follow less · A02 (#4745)
+- [x] Stronger endings judge · A03 (#4754)
+- [x] Life speaks first · A04 (#4751)
+- [ ] Inbox deleted · A05 (after a week of A04)
