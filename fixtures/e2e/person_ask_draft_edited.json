@@ -370,9 +370,9 @@
             "takes": null
           },
           {
-            "id": "take-over",
-            "label": "I'll handle it",
-            "takesOver": true,
+            "discards": true,
+            "id": "discard",
+            "label": "Discard",
             "takes": null
           },
           {

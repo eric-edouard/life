@@ -31,7 +31,7 @@ public struct AnswerResult: Decodable, Sendable, Equatable {
 
     /// Distinct semantic outcome of a draft card's non-sending answer (`draftReplyOutcomeOf`, `submitted-request-state.ts`).
     public enum ReplyOutcome: String, UnknownTolerant, Sendable {
-        case takeOver = "take_over"
+        case discarded
         case noReplyNeeded = "no_reply_needed"
         case unknown
     }
@@ -46,7 +46,7 @@ public struct AnswerResult: Decodable, Sendable, Equatable {
         public let ended: Ended?
         /// "Not yet" or Later on a card: the instant or local day (`YYYY-MM-DD`) it is back in his inbox. Any other answer: absent.
         public let until: String?
-        /// Draft card semantic outcome (`take_over` for "I'll handle it"; `no_reply_needed` for "No reply needed"). Absent on other answers.
+        /// Draft card semantic outcome (`discarded` for Discard; `no_reply_needed` for "No reply needed"). Absent on other answers.
         public let outcome: ReplyOutcome?
         /// An `adds` answer's calendar event: its id, or the error it failed with. No event written: absent.
         public let added: Outcome?

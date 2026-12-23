@@ -66,6 +66,8 @@ public struct AnswerRequest: Codable, Sendable, Equatable {
     public var isUndo: Bool { undo == true }
     /// Whether the card stays as it was or open after it: his Undo, Later, hand edit, rating or change.
     public var leavesOpen: Bool { isUndo || options == ["later"] || edit != nil || rate != nil || revise != nil }
+    /// His hand edit or change of a draft: of the words he sees now, so never kept to land on others later.
+    public var changesDraft: Bool { edit != nil || revise != nil }
     public static func undoing(_ ref: String) -> Self { Self(ref: ref, options: [], undo: true) }
     /// His hand edit of the draft card `ref`: one call carrying every bubble he changed.
     public static func editing(_ ref: String, bubbles: [Edit.Bubble], cardVersion: String? = nil) -> Self {

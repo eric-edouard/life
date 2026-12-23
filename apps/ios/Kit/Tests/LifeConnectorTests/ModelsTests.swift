@@ -740,7 +740,7 @@ private func asks(
     #expect(!old.isMultiSelect)
 }
 
-/// SHARED-RULES §2, §4, §11: effect lines come strictly from wire fields (`closes`, `role: take-over` / `takesOver`,
+/// SHARED-RULES §2, §4, §11: effect lines come strictly from wire fields (`closes`, `role: discard` / `discards`,
 /// `askAgainAt`) plus the invariant debt notice — never guessed from option labels.
 @Test func wireDrivenEffectLinesAndOverflowClassification() throws {
     let now = try #require(Date(wire: "2026-12-18T10:00:00Z"))
@@ -763,7 +763,7 @@ private func asks(
           "draft": { "to": "Jonas", "text": "Hi" },
           "options": [
             { "id": "send", "label": "Send to Jonas", "outgoing": true, "role": "send" },
-            { "id": "opaque-take", "label": "Custom label", "role": "take-over", "takesOver": true },
+            { "id": "opaque-discard", "label": "Custom label", "role": "discard", "discards": true },
             { "id": "label-only", "label": "I’ll handle it" },
             { "id": "label-only-no-reply", "label": "No reply needed" },
             {
@@ -838,7 +838,7 @@ private func asks(
                 "todoItems": []
               }
             },
-            { "id": "take-over", "label": "I’ll handle it", "role": "take-over", "takesOver": true },
+            { "id": "discard", "label": "I’ll handle it", "role": "discard", "discards": true },
             {
               "id": "no-reply-2",
               "label": "No reply needed",
@@ -891,7 +891,7 @@ private func asks(
     #expect(
         draftCard.options.map { draftCard.effect(for: $0, now: now) } == [
             nil,
-            "Nothing is sent. Life stops drafting.",
+            nil,
             nil,
             nil,
             "Closes Dinner with Jonas. Nothing is sent.",

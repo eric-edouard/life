@@ -564,7 +564,11 @@ struct CardFullScreenView: View {
                     requestForOwner: card, context: .card,
                     isAnswerable: (ask.isAnswerable || isAnswered) && !isQueued && !isEditingThisDraft,
                     isSent: ask.closed?.sent != nil
-                ) { tapped = $0 }
+                ) { picked in
+                    // Discarded, nothing is left here: on he goes, its Undo in the toast.
+                    let isDiscard: Bool = card.options.first { $0.id == picked }?.isDiscard == true
+                    if isDiscard { goOn() } else { tapped = picked }
+                }
                 if isShown {
                     askNoteField(ask: ask, requestForOwner: card, look: look)
                         .disabled(isAnswered || action.isRunning)

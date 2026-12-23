@@ -21,17 +21,6 @@ extension View {
     }
 }
 
-/// A draft's quick edits (the card's `edits`): up to three chips under the draft, at its trailing edge, muted, then
-/// `more` (the draft's own Change and Edit chips) in the same flow. A tapped edit's chip goes (`ItemRow`); the round
-/// back arrow that would undo it needs the server (the lab's #1429). Its frame is the capsules', not their tap areas,
-/// so the space around it is the space he sees.
-
-extension EditChips where More == EmptyView {
-    init(edits: [String], busy: String? = nil, pick: @escaping (String) -> Void = { _ in }) {
-        self.init(edits: edits, busy: busy, pick: pick) { EmptyView() }
-    }
-}
-
 /// Views in lines that wrap whole, each line flush right.
 struct RightFlow: Layout {
     var spacing: CGFloat

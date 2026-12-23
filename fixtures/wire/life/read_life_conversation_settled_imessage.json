@@ -68,11 +68,11 @@
             "role": "put-off"
           },
           {
-            "id": "take-over",
-            "label": "I'll handle it",
-            "takesOver": true,
+            "discards": true,
+            "id": "discard",
+            "label": "Discard",
             "takes": null,
-            "role": "take-over"
+            "role": "discard"
           },
           {
             "icon": "drop",

@@ -338,13 +338,8 @@ struct ChatPage: View {
         .motion(Motion.toast, value: isShown)
     }
 
-    /// A draft waits at the foot: not one he is sending, nor one open in the field.
-    private var hasDraft: Bool {
-        let sending = life.messaging.sends(presentation.target).activeDrafts.values
-            .flatMap { [$0.originalRef, $0.activeRef] }
-        let editing = life.cards.draftEdit(in: presentation.target)?.ref
-        return page.drafts.contains { !sending.contains($0.requestForOwner) && $0.requestForOwner != editing }
-    }
+    /// A draft waits at the foot: not one he discarded or is sending, nor one open in the field.
+    private var hasDraft: Bool { DraftReply(life: life, target: presentation.target).hasWaitingDraft }
 
     // MARK: Acts
 

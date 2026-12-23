@@ -35,18 +35,16 @@ import XCTest
         appears(element(AID.chatRow), "the chat list")
         app.descendants(matching: .any).matching(identifier: AID.chatRow).firstMatch.tap()
         appears(element(AID.chatPage), "the chat page")
-        appears(app.staticTexts["Life drafted this"], "Life's draft")
-        eachOnce("drafted")
-        // The draft's own Send, the same answer bar as on its card and its matter: "Send to Ben".
+        // The draft's own Send, in the row under it: the chat says who it goes to.
         let send: XCUIElement = element(AID.askAnswer("dec_000000000001", "send"))
         appears(send, "the draft's Send")
-        XCTAssertEqual(send.label, "Send to Ben", "Send names who it goes to")
-        appears(text("Goes to Ben on WhatsApp"), "where it goes, right above Send")
+        XCTAssertEqual(send.label, "Send", "one word: the chat is right there")
+        XCTAssertFalse(text("Goes to").exists, "no line about where it goes")
+        eachOnce("drafted")
         send.tap()
         // His tap is answered; Life's next read no longer has the draft, and nothing landed yet.
         step(1)
-        appears(text("Sending 1 of 3"), "the draft, sending in place")
-        XCTAssertTrue(app.staticTexts["Life drafted this"].exists, "its header stays")
+        vanishes(send, "the row under it, once it goes")
         eachOnce("the draft gone from Life's read")
         appears(sent(Self.bubbles[0]), "its first bubble sent, in place")
         eachOnce("its first part confirmed")
@@ -62,7 +60,6 @@ import XCTest
         step(4)
         poll("the last part's message stands for it") { !self.sent(Self.bubbles[2]).exists }
         eachOnce("every part landed")
-        vanishes(app.staticTexts["Life drafted this"], "the draft, handed off whole")
         XCTAssertEqual(sends().count, 1, "one answer, sent once")
     }
 

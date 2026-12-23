@@ -455,7 +455,7 @@ public struct QueuedAnswers: Codable, Sendable, Equatable {
             init(from decoder: any Decoder) { entry = try? Entry(from: decoder) }
         }
         entries = try decoder.container(keyedBy: CodingKeys.self).decode([Kept].self, forKey: .entries)
-            .compactMap(\.entry)
+            .compactMap(\.entry).filter { !$0.request.changesDraft }
     }
 
     private enum CodingKeys: String, CodingKey { case entries }
@@ -470,8 +470,9 @@ public struct QueuedAnswers: Codable, Sendable, Equatable {
         MainSessionScreen(open: open.flatMap { holds($0) ? nil : $0 }, tab: "thread")
     }
 
-    /// One answer per ask: a later one replaces the earlier.
+    /// One answer per ask: a later one replaces the earlier. Never an edit or a change of a draft.
     public mutating func add(_ request: AnswerRequest, key: String, origin: URL, clientID: String, at: Date) {
+        guard !request.changesDraft else { return }
         entries.removeAll { $0.request.ref == request.ref }
         entries.append(Entry(request: request, key: key, origin: origin, clientID: clientID, at: at))
     }
