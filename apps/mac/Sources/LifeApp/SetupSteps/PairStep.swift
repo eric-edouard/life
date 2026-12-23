@@ -99,6 +99,7 @@ struct PairStep: View {
                         setup.pairCheckNote
                             ?? "Open Life on your iPhone and scan this code. Once paired, Life sets up your web address in the background."
                     )
+                    if setup.isPairLate { late }
                 } else if mode == .firstPhone {
                     HStack {
                         Spacer()
@@ -109,6 +110,22 @@ struct PairStep: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// What to check once a code has shown for three minutes and no phone paired.
+    private var late: some View {
+        Tile {
+            Sentence(
+                Text("Not paired yet.").font(Brand.sans(Brand.TextSize.body, Brand.Weight.bold))
+                    + Text(" Check that:"))
+            Sentence("•  Life is open on your iPhone and you scanned this code from it")
+            Sentence("•  The app says it’s connected to this Mac")
+            Sentence("•  The code is less than 5 minutes old")
+            HStack(spacing: Brand.Spacing.s) {
+                Chip(words: "New code") { setup.showCode() }
+                Chip(words: "Skip, pair later from the menu bar") { setup.pairLater() }
+            }
+        }
     }
 
     /// The QR while a code shows, a spinner while one comes, else why there's none and the chip that shows one.

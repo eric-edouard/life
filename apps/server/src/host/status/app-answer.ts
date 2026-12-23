@@ -2,13 +2,15 @@ import { digest } from "../../core/hash";
 import { isOn } from "../../core/outputs";
 import { readOpenRouterKey } from "../../core/secret";
 import { settings } from "../../core/settings";
-import { readOwner } from "../../memory/identity/read-truth";
+import { readOwner, readOwnerEntry } from "../../memory/identity/read-truth";
 import { SETUP_CATALOG } from "../../wire/settings/mac-step-catalog";
+import { isBackupKeyUnsaved } from "../backups/backup";
 import { connectorOrigin, LOCAL_PORT } from "../connector/connector-http";
 import { localKey } from "../connector/local-key";
 import { hasPairedPhone } from "../connector/oauth-store";
 import { isUpdateChecksAllowed } from "../health/update-checks-policy";
 import { runningImport } from "../integrations/unfinished-imports";
+import { setupLanguageNamesOf } from "../platform/computer";
 import { speechModeOf } from "../platform/computer-facts";
 import { hostPlatform } from "../platform/host-platform";
 import { readFullDiskAccessBootstrap } from "../platform/mac-access";
@@ -57,10 +59,15 @@ export const readSupervisedVoice = () => {
   }
 };
 
-/** The owner's stored name, email and phone from truth/people.yaml; null when unset or unreadable. */
+/** The owner's stored name, email, phone and languages (as setup names them) from truth/people.yaml; null when unset or
+ * unreadable. */
 const ownerInfo = () => {
   try {
-    return readOwner() ?? null;
+    const owner = readOwner();
+    const languages = setupLanguageNamesOf(readOwnerEntry()?.languages ?? []);
+    return owner
+      ? { ...owner, ...(languages.length > 0 && { languages }) }
+      : null;
   } catch {
     return null;
   }
@@ -81,6 +88,8 @@ export function appAnswer() {
     aiOverview: readAIAccountsOverview({
       words: hostPlatform.words,
     }),
+    // Whether, never the key: setup alone fetches it (`backup unsaved-key`).
+    backupKeyUnsaved: isBackupKeyUnsaved(),
     connectorAddress:
       connectorAddressOf(connectorOrigin()).connectorAddress ?? null,
     fullDiskAccess: readFullDiskAccessBootstrap(),

@@ -1,0 +1,1020 @@
+import { afterAll, afterEach, expect, test } from "bun:test";
+import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import type { Browser, Locator, Page } from "playwright-core";
+import { chromium } from "playwright-core";
+
+import { settings } from "../../../core/settings";
+import type { OverviewAction } from "../../../wire/overview";
+import {
+  ActivityPage,
+  ActivityText,
+  ImportPreview,
+  Overview,
+} from "../../../wire/overview";
+import { localKey } from "../../connector/local-key";
+import type { SetupRunner } from "../../platform/children";
+import type { whatsappLive } from "../../platform/whatsapp-live";
+import { createSetupReporter } from "../../setup/setup-reporting";
+import { serveSetup } from "../setup-server";
+
+// Life's window on Windows over a made-up host: every answer of `fixtures/overview/` drawn, each of a node's words looked
+// for in that node's own part, every button's effect, an export's way in and out, and words that try to be markup. The
+// page's own half needs Chrome and is skipped without one.
+
+const FIXTURES = join(import.meta.dir, "../../../../../../fixtures/overview");
+const read = (name: string): unknown =>
+  JSON.parse(readFileSync(join(FIXTURES, `${name}.json`), "utf-8"));
+const STATES = [
+  "all-good",
+  "backup-stopped",
+  "everything",
+  "new",
+  "source-stopped",
+] as const;
+const stateOf = (name: (typeof STATES)[number]) => Overview.parse(read(name));
+const activityPage = ActivityPage.parse(read("activity"));
+const activityText = ActivityText.parse(read("activity-text"));
+const previews = ImportPreview.array().parse(read("import-previews"));
+
+const dir = mkdtempSync(join(tmpdir(), "life-export-uploads-"));
+/** The made-up host: what it answers, and what was asked of it. */
+const host = {
+  asked: [] as string[],
+  isKeyUnsaved: false,
+  /** What an answer waits for. */
+  held: Promise.resolve(),
+  lines: activityPage as unknown,
+  opened: [] as string[],
+  overview: stateOf("all-good") as Overview | undefined,
+  preview: previews[0],
+  ran: [] as string[][],
+  restarted: [] as string[],
+  run: undefined as SetupRunner | undefined,
+  text: activityText as ActivityText | undefined,
+  whatsapp: [] as string[],
+};
+const fresh = { ...host };
+afterEach(() => {
+  Object.assign(host, fresh, {
+    asked: [],
+    opened: [],
+    ran: [],
+    restarted: [],
+    whatsapp: [],
+  });
+});
+
+const setup = serveSetup(
+  async (args, input, onLine, signal) => {
+    host.ran.push(args);
+    if (host.run) {
+      return await host.run(args, input, onLine, signal);
+    }
+    if (args.includes("--dry")) {
+      onLine(JSON.stringify(host.preview));
+    }
+    return { code: 0 };
+  },
+  undefined,
+  createSetupReporter({
+    isFinished: () => true,
+    read: () => undefined,
+    send: () => undefined,
+    write: () => undefined,
+  }),
+  {
+    command: (action: string) => {
+      host.whatsapp.push(action);
+      return Promise.resolve(true);
+    },
+    hasArchive: () => true,
+  } as unknown as ReturnType<typeof whatsappLive>,
+  () => true,
+  {
+    isKeyUnsaved: () => host.isKeyUnsaved,
+    open: (url) => {
+      host.opened.push(url);
+      return Promise.resolve(true);
+    },
+    read: async (path) => {
+      host.asked.push(path);
+      await host.held;
+      const { pathname, searchParams } = new URL(path, "http://host");
+      if (pathname === "/status/overview") {
+        if (!host.overview) {
+          throw new Error("no gateway");
+        }
+        return Response.json(host.overview);
+      }
+      if (pathname === "/status/overview/words") {
+        return host.text
+          ? Response.json({
+              ...host.text,
+              ...(searchParams.has("from") && {
+                more: null,
+                text: "18:50 You: See you there",
+              }),
+            })
+          : new Response("nothing", { status: 404 });
+      }
+      return Response.json(host.lines);
+    },
+    retry: (part) => {
+      host.restarted.push(part);
+      return Promise.resolve(part !== "chat-sync");
+    },
+    uploads: { dir, most: 2000 },
+  }
+);
+const origin = new URL(setup.url).origin;
+const authorization = `Bearer ${localKey()}`;
+const browser: Browser | null = await chromium
+  .launch({ channel: "chrome", headless: true })
+  .catch(() => null);
+afterAll(async () => {
+  await browser?.close();
+  void setup.close();
+  await rm(dir, { force: true, recursive: true });
+  // Chrome can take over ten seconds to end on a busy Mac.
+}, 40_000);
+
+const post = (path: string, body: BodyInit, headers = {}) =>
+  fetch(`${origin}${path}`, {
+    body,
+    headers: { authorization, origin, ...headers },
+    method: "POST",
+  });
+const press = async (does: OverviewAction | object) => {
+  const answer = await post("/overview/press", JSON.stringify(does));
+  return answer.ok ? await answer.json() : answer.status;
+};
+const NOT_HERE = { why: "Life can’t do this on Windows." };
+
+test("the page runs its own files alone, and everything but its files wants the key", async () => {
+  const page = await fetch(`${origin}/overview`);
+  const policy = page.headers.get("content-security-policy") ?? "";
+  expect(policy).toContain("default-src 'none'");
+  expect(policy).toContain("script-src 'self';");
+  expect(policy).toContain("require-trusted-types-for 'script'");
+  expect(policy).not.toContain("unsafe");
+  expect(await page.text()).not.toMatch(/<script>|style=|onclick|https?:/);
+
+  for (const path of [
+    "/status/overview",
+    "/status/overview/activity",
+    "/status/overview/words?id=x",
+    "/overview/key-unsaved",
+  ]) {
+    expect((await fetch(`${origin}${path}`)).status).toBe(401);
+  }
+  // Nothing else of the gateway's is passed on.
+  expect(
+    (
+      await fetch(`${origin}/status/integrations`, {
+        headers: { authorization },
+      })
+    ).status
+  ).toBe(404);
+  for (const path of ["press", "export?source=chatgpt", "import"]) {
+    const url = `${origin}/overview/${path}`;
+    expect((await fetch(url, { method: "POST" })).status).toBe(401);
+    expect(
+      (
+        await fetch(url, {
+          headers: { authorization, origin: "http://evil.example" },
+          method: "POST",
+        })
+      ).status
+    ).toBe(403);
+  }
+  expect(host.ran).toEqual([]);
+});
+
+test("a request that holds more than 1 MiB is refused before it is read, told its size or not", async () => {
+  const body = "x".repeat(1024 * 1024 + 1);
+  for (const path of [
+    "/run",
+    "/event",
+    "/overview/press",
+    "/overview/import",
+  ]) {
+    expect((await post(path, body)).status).toBe(413);
+    expect(
+      (await fetch(`${origin}${path}`, { body, method: "POST" })).status
+    ).toBe(401);
+  }
+  // Sent in pieces, with no size: never run either.
+  const pieces = await post("/run", new Blob([body]).stream());
+  expect(pieces.ok).toBe(false);
+  expect(host.ran).toEqual([]);
+});
+
+test("a read passes on as it is, as JSON, and a host that doesn't answer is a 503", async () => {
+  const ask = (path: string) =>
+    fetch(`${origin}${path}`, { headers: { authorization } });
+  expect(await (await ask("/status/overview")).json()).toEqual(host.overview);
+  await ask("/status/overview/activity?layer=full&cursor=a%26b");
+  expect(host.asked.at(-1)).toBe(
+    "/status/overview/activity?layer=full&cursor=a%26b"
+  );
+  host.text = undefined;
+  const gone = await ask("/status/overview/words?id=unit_made_up_1");
+  expect(gone.status).toBe(404);
+  expect(gone.headers.get("content-type")).toBe("application/json");
+  host.overview = undefined;
+  expect((await ask("/status/overview")).status).toBe(503);
+});
+
+test("every action does what Windows already has for it, and refuses the rest in words", async () => {
+  expect(await press({ kind: "page", page: "backup" })).toEqual({
+    page: "backup",
+  });
+  expect(await press({ kind: "older_chats" })).toEqual({ page: "sources" });
+  expect(
+    await press({ account: null, kind: "sign_in", with: "google" })
+  ).toEqual({ page: "sources" });
+  expect(
+    await press({ account: null, kind: "sign_in", with: "whatsapp" })
+  ).toEqual({ page: "sources" });
+  expect(host.ran).toEqual([]);
+
+  // Google's own page opens from here, and only an https one.
+  host.run = (_args, _input, onLine) => {
+    onLine("open: file:///c:/windows");
+    onLine("open: https://accounts.google.com/x");
+    return Promise.resolve({ code: 0 });
+  };
+  expect(
+    await press({
+      account: "nadia@example.com",
+      kind: "sign_in",
+      with: "google",
+    })
+  ).toEqual({});
+  expect(host.ran).toEqual([["connect-google", "nadia@example.com"]]);
+  expect(host.opened).toEqual(["https://accounts.google.com/x"]);
+  // An address is never a flag of the command.
+  expect(
+    await press({ account: "--all@x", kind: "sign_in", with: "google" })
+  ).toEqual({ why: "This isn’t an email address." });
+  expect(host.ran).toHaveLength(1);
+
+  host.run = undefined;
+  expect(await press({ integration: "source:gmail", kind: "turn_on" })).toEqual(
+    {}
+  );
+  expect(host.ran.at(-1)).toEqual([
+    "settings",
+    "set",
+    "sources",
+    JSON.stringify([...new Set([...settings().sources, "gmail"])]),
+    "--setup",
+  ]);
+  expect(await press({ kind: "continue_import", source: "chatgpt" })).toEqual(
+    {}
+  );
+  expect(host.ran.at(-1)).toEqual(["import", "--continue", "chatgpt"]);
+
+  expect(await press({ kind: "retry", part: "voice run server" })).toEqual({});
+  expect(await press({ kind: "retry", part: "whatsapp" })).toEqual({});
+  expect(host.restarted).toEqual(["voice run server"]);
+  expect(host.whatsapp).toEqual(["sync"]);
+  expect(await press({ kind: "retry", part: "chat-sync" })).toEqual({
+    why: "Life couldn’t start this again.",
+  });
+
+  const ran = host.ran.length;
+  for (const does of [
+    { kind: "permission", permission: "full_disk_access" },
+    { kind: "import_recordings" },
+    { account: null, kind: "sign_in", with: "linkedin" },
+    { integration: "network:telegram", kind: "turn_on" },
+    { integration: "source:notes", kind: "turn_on" },
+    { kind: "page", page: "messaging" },
+  ]) {
+    expect(await press(does)).toEqual(NOT_HERE);
+  }
+  expect(await press({ kind: "run", args: ["uninstall"] })).toBe(400);
+  expect(host.ran).toHaveLength(ran);
+
+  host.run = () => Promise.resolve({ code: 1, error: "Google said no." });
+  expect(
+    await press({
+      account: "nadia@example.com",
+      kind: "sign_in",
+      with: "google",
+    })
+  ).toEqual({ why: "Google said no." });
+});
+
+/** The export files on disk now. */
+const files = () => (existsSync(dir) ? readdirSync(dir) : []);
+const upload = async (body: BodyInit, source = "chatgpt") => {
+  const answer = await post(`/overview/export?source=${source}`, body);
+  return answer.ok ? await answer.json() : answer.status;
+};
+
+test("an export waits under Life's own name until Import, and goes once it is imported", async () => {
+  const { id, preview } = await upload("made up");
+  expect(preview).toEqual(previews[0]);
+  const [name = ""] = files();
+  expect(files()).toHaveLength(1);
+  expect(name).toMatch(/^export-[0-9a-f]{24}\.zip$/);
+  const path = join(dir, name);
+  expect(host.ran).toEqual([["import", path, "--source", "chatgpt", "--dry"]]);
+
+  // A second look takes the first one's place.
+  const again = await upload("made up too");
+  expect(files()).toHaveLength(1);
+  const end = await post("/overview/import", JSON.stringify({ id }));
+  expect(await end.json()).toMatchObject({ isRefused: true });
+
+  let held = "";
+  host.run = ([, from = ""]) => {
+    held = readFileSync(from, "utf-8");
+    return Promise.resolve({ code: 0 });
+  };
+  const done = await post("/overview/import", JSON.stringify({ id: again.id }));
+  expect(await done.json()).toEqual({});
+  expect(held).toBe("made up too");
+  expect(host.ran.at(-1)).not.toContain("--dry");
+  expect(files()).toEqual([]);
+});
+
+test("an export that is refused, too large, unreadable or broken off leaves nothing behind", async () => {
+  host.preview = previews[3];
+  expect(await upload("a claude export")).toEqual({ preview: previews[3] });
+  expect(files()).toEqual([]);
+
+  host.preview = previews[0];
+  const ran = host.ran.length;
+  const large = {
+    preview: { can: "not", refused: "This file is too large to be an export." },
+  };
+  expect(await upload("x".repeat(2001))).toEqual(large);
+  // The same without a length to believe.
+  let left = 3;
+  expect(
+    await upload(
+      new ReadableStream({
+        pull(controller) {
+          left -= 1;
+          controller.enqueue(new Uint8Array(1500));
+          if (left === 0) {
+            controller.close();
+          }
+        },
+      })
+    )
+  ).toEqual(large);
+  expect(host.ran).toHaveLength(ran);
+  expect(files()).toEqual([]);
+
+  const unreadable = {
+    preview: {
+      can: "not",
+      refused: "Life couldn’t read this file. Try again.",
+    },
+  };
+  host.run = () => Promise.resolve({ code: 1, error: "at line 3 of parse.ts" });
+  expect(await upload("no zip")).toEqual(unreadable);
+  host.run = (_args, _input, onLine) => {
+    onLine("not json");
+    return Promise.resolve({ code: 0 });
+  };
+  expect(await upload("no answer")).toEqual(unreadable);
+  expect(files()).toEqual([]);
+  expect(await upload("x", "--dry")).toBe(400);
+
+  const stop = new AbortController();
+  const broken = fetch(`${origin}/overview/export?source=chatgpt`, {
+    body: new ReadableStream({
+      async pull(controller) {
+        controller.enqueue(new Uint8Array(100));
+        await Bun.sleep(30);
+      },
+    }),
+    headers: { authorization, origin },
+    method: "POST",
+    signal: stop.signal,
+  }).catch(() => "broken off");
+  await Bun.sleep(80);
+  stop.abort();
+  expect(await broken).toBe("broken off");
+  for (let i = 0; i < 40 && files().length > 0; i += 1) {
+    await Bun.sleep(25);
+  }
+  expect(files()).toEqual([]);
+});
+
+const captures = process.env.LIFE_CAPTURE_OVERVIEW_DIR;
+/** Saves the page in light and dark when `LIFE_CAPTURE_OVERVIEW_DIR` names a folder. */
+async function capture(page: Page, name: string) {
+  if (captures === undefined || captures === "") {
+    return;
+  }
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await page.mouse.move(2, 2);
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${captures}/${colorScheme}-${name}.png` });
+  }
+}
+
+const errors: string[] = [];
+/** The window, open on what the host answers now, with a quick poll. */
+async function windowOf(size = { height: 818, width: 1100 }): Promise<Page> {
+  if (!browser) {
+    throw new Error("no browser");
+  }
+  errors.length = 0;
+  const page = await browser.newPage({ viewport: size });
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (line) => {
+    if (line.type() === "error" && !line.text().includes("Failed to load")) {
+      errors.push(line.text());
+    }
+  });
+  await page.addInitScript(() => {
+    const every = globalThis.setInterval;
+    globalThis.setInterval = ((run: () => void) =>
+      every(run, 150)) as typeof setInterval;
+  });
+  await page.goto(setup.url.replace("/#", "/overview#"));
+  return page;
+}
+const drawn = async (page: Page) => {
+  await page.locator(".node").first().waitFor();
+  return page;
+};
+const nodeIn = (page: Page, id: string) => page.locator(`[data-node="${id}"]`);
+const wordsOf = async (part: Locator) =>
+  (await part.allInnerTexts()).map((t) => t.replaceAll(/\s+/g, " ").trim());
+
+/** Every row on the map with its line, as drawn: read in the page at once. */
+const rowsDrawn = () =>
+  [...document.querySelectorAll<HTMLElement>(".node")].map((row) => {
+    const partOf = (part: string) => row.querySelector(part)?.textContent;
+    const { health, node: id = "" } = row.dataset;
+    const flow = document.querySelector<SVGElement>(
+      `[data-flow="${CSS.escape(id)}"]`
+    );
+    return {
+      flow: flow?.dataset.health,
+      health,
+      id,
+      line: partOf(".line"),
+      name: partOf(".name"),
+      spoken: row.getAttribute("aria-label"),
+    };
+  });
+/** The open panel, part by part. */
+const panelDrawn = () => {
+  const all = (within: Element | null, part: string) =>
+    within ? [...within.querySelectorAll<HTMLElement>(part)] : [];
+  const panel = document.querySelector(".panel:not([hidden])");
+  const words = (part: string) => all(panel, part).map((el) => el.textContent);
+  return {
+    about: words(".about"),
+    accounts: all(panel, ".account").map((one) => ({
+      level:
+        one.querySelector("[role=meter]")?.getAttribute("aria-valuenow") ??
+        null,
+      words: all(one, ".pair > *").map((el) => el.textContent),
+    })),
+    action: words(".press button"),
+    facts: all(panel, ".fact").map((one) => [
+      one.querySelector("dt")?.textContent,
+      one.querySelector("dd")?.textContent,
+    ]),
+    isBad: words(".status.bad").length === 1,
+    name: words("h2").join("|"),
+    privacy: words(".privacy p"),
+    recent: all(panel, ".recent li").map((one) => [
+      one.querySelector("span")?.textContent,
+      one.querySelector("time")?.textContent,
+      one.classList.contains("bad"),
+    ]),
+    recentTitle: words(".recent h3"),
+    status: words(".status").join("|"),
+  };
+};
+
+const inBrowser = test.skipIf(browser === null);
+
+for (const name of STATES) {
+  inBrowser(
+    `${name}: each node says all of its own, in its own part`,
+    async () => {
+      const overview = stateOf(name);
+      host.overview = overview;
+      const page = await drawn(await windowOf());
+      expect(await page.locator("h1:visible").innerText()).toBe(
+        overview.headline
+      );
+      expect(await page.locator("header p:visible").innerText()).toBe(
+        overview.detail
+      );
+      expect(page.url()).toBe(`${origin}/overview`);
+      const nodes = [...overview.sources, ...overview.life];
+      expect(await page.locator(".node").count()).toBe(nodes.length);
+      const needs = nodes.find((n) => n.id === overview.needsHim);
+      expect(await wordsOf(page.locator(".first button"))).toEqual(
+        needs?.action ? [needs.action.words] : []
+      );
+      await capture(page, name);
+
+      expect(await page.evaluate(rowsDrawn)).toEqual(
+        nodes.map((n) => ({
+          flow: n.health,
+          health: n.health,
+          id: n.id,
+          line: n.line,
+          name: n.name,
+          spoken: `${n.name}${n.line === "" ? "" : `, ${n.line}`}. ${n.status}`,
+        }))
+      );
+      for (const node of nodes) {
+        await nodeIn(page, node.id).focus();
+        await page.keyboard.press("Enter");
+        const isRecent = node.recentTitle !== null && node.recent.length > 0;
+        expect(await page.evaluate(panelDrawn)).toEqual({
+          about: node.about === "" ? [] : [node.about],
+          accounts: node.accounts.map((one) => ({
+            level:
+              one.level === null ? null : String(Math.round(one.level * 100)),
+            words: [one.name, one.left, one.use, one.words],
+          })),
+          action: node.action ? [node.action.words] : [],
+          facts: node.facts.map((fact) => [fact.label, fact.value]),
+          isBad: node.health === "broken",
+          name: node.name,
+          privacy: node.privacy === null ? [] : [node.privacy],
+          recent: isRecent
+            ? node.recent.map((r) => [r.words, r.when, r.isFailure])
+            : [],
+          recentTitle: isRecent ? [node.recentTitle ?? ""] : [],
+          status: node.status,
+        });
+        // Back where he was.
+        await page.keyboard.press("Escape");
+        expect(
+          await page.evaluate(() => [
+            document.querySelector(".panel")?.checkVisibility(),
+            (document.activeElement as HTMLElement).dataset.node,
+          ])
+        ).toEqual([false, node.id]);
+      }
+      expect(errors).toEqual([]);
+      await page.close();
+    },
+    60_000
+  );
+}
+
+inBrowser(
+  "a dot moves only when something arrived between two reads, and never with Reduce Motion",
+  async () => {
+    const before = stateOf("all-good");
+    host.overview = before;
+    const page = await drawn(await windowOf());
+    await page.waitForTimeout(500);
+    expect(await page.locator(".head").count()).toBe(0);
+    const more = {
+      ...before,
+      sources: before.sources.map((n) =>
+        n.id === "whatsapp"
+          ? { ...n, arrived: n.arrived + 1, line: "65 messages" }
+          : n
+      ),
+    };
+    host.overview = more;
+    // In, then on to Memory.
+    await page.waitForFunction(
+      () => document.querySelectorAll(".head").length === 2
+    );
+    await nodeIn(page, "whatsapp").getByText("65 messages").waitFor();
+    await page.waitForFunction(() => !document.querySelector(".head"));
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    host.overview = before;
+    await nodeIn(page, "whatsapp").getByText("64 messages").waitFor();
+    host.overview = more;
+    await nodeIn(page, "whatsapp").getByText("65 messages").waitFor();
+    expect(await page.locator(".head").count()).toBe(0);
+    await page.close();
+  },
+  20_000
+);
+
+inBrowser(
+  "a button says what it is doing, then why it failed; a read in between takes nothing from him",
+  async () => {
+    host.overview = stateOf("source-stopped");
+    let end: (said: { code: number; error?: string }) => void = () => undefined;
+    host.run = () =>
+      new Promise((done) => {
+        end = done;
+      });
+    const page = await drawn(await windowOf());
+    await page.locator(".first button").click();
+    const panel = page.locator(".panel");
+    await panel.getByText("Connecting…").waitFor();
+    expect(host.ran).toEqual([["connect-google", expect.any(String)]]);
+    const asked = host.asked.length;
+    await page.waitForTimeout(400);
+    expect(host.asked.length).toBeGreaterThan(asked);
+    expect(
+      await panel.evaluate((el) => el.contains(document.activeElement))
+    ).toBe(true);
+    end({ code: 1, error: "Google said no." });
+    await panel.getByText("Google said no.").waitFor();
+    expect(await panel.locator(".status.bad").count()).toBe(1);
+    await capture(page, "source-stopped-gmail");
+
+    // Setup's own page, in the same tab, on its step.
+    host.overview = stateOf("backup-stopped");
+    await page.keyboard.press("Escape");
+    await page.locator("h1", { hasText: "Backup stopped" }).waitFor();
+    await nodeIn(page, "phone-app").click();
+    await page.locator(".panel .press button").click();
+    await page.waitForURL(`${origin}/`);
+    expect(await page.evaluate(() => sessionStorage.getItem("step"))).toBe(
+      "pair"
+    );
+    expect(errors).toEqual([]);
+    await page.close();
+  },
+  30_000
+);
+
+inBrowser(
+  "an export is dropped, looked at, and read only once he chooses Import",
+  async () => {
+    const overview = stateOf("all-good");
+    const chatgpt = overview.sources.find((n) => n.id === "chatgpt");
+    if (!chatgpt) {
+      throw new Error("no chatgpt");
+    }
+    chatgpt.action = {
+      does: { kind: "import", source: "chatgpt" },
+      words: "Import a new export",
+    };
+    host.overview = overview;
+    const page = await drawn(await windowOf());
+    await nodeIn(page, "chatgpt").click();
+    const panel = page.locator(".panel");
+    await panel.getByText("Import a new export").click();
+    await panel.getByText("Drop your export here").waitFor();
+    await capture(page, "import");
+    const choose = () =>
+      panel.locator("input").setInputFiles({
+        buffer: Buffer.from("made up"),
+        mimeType: "application/zip",
+        name: "my-export.zip",
+      });
+
+    for (const preview of previews) {
+      host.preview = preview;
+      await choose();
+      if (preview.can === "not") {
+        await panel.getByText(preview.refused).waitFor();
+        continue;
+      }
+      await panel.locator(".count").waitFor();
+      expect(await panel.locator(".count").innerText()).toBe(
+        String(preview.new)
+      );
+      // Its name on his own computer, not Life's.
+      expect(await wordsOf(panel.locator(".fact dd"))).toEqual([
+        String(preview.known),
+        preview.usage,
+        "my-export.zip",
+      ]);
+      if (preview.new === 0) {
+        expect(await panel.getByText("Import", { exact: true }).count()).toBe(
+          0
+        );
+        await panel.getByText("Choose another file").click();
+      } else {
+        if (preview === previews[0]) {
+          await capture(page, "import-found");
+        }
+        await page.reload();
+        await nodeIn(page, "chatgpt").click();
+        await panel.getByText("Import a new export").click();
+      }
+      await panel.getByText("Drop your export here").waitFor();
+    }
+    expect(host.ran.every((args) => args.includes("--dry"))).toBe(true);
+
+    host.preview = previews[0];
+    await choose();
+    await panel.locator(".count").waitFor();
+    let end: (said: { code: number; error?: string }) => void = () => undefined;
+    host.run = () =>
+      new Promise((done) => {
+        end = done;
+      });
+    await panel.getByText("Import", { exact: true }).click();
+    await panel.getByText("Reading. You can close this.").waitFor();
+    await page.keyboard.press("Escape");
+    await nodeIn(page, "chatgpt").click();
+    await panel.getByText("Import a new export").click();
+    await panel.getByText("Reading. You can close this.").waitFor();
+    end({ code: 1, error: "at line 3 of parse.ts" });
+    await panel.getByText("The import stopped before the end.").waitFor();
+    expect(await panel.locator(".status.bad").count()).toBe(1);
+    expect(host.ran.at(-1)).not.toContain("--dry");
+    expect(errors).toEqual([]);
+    await page.close();
+  },
+  30_000
+);
+
+inBrowser(
+  "what an import could not read stands on its node, not in red, once Import or Continue ends",
+  async () => {
+    const overview = stateOf("all-good");
+    const chatgpt = overview.sources.find((n) => n.id === "chatgpt");
+    if (!chatgpt) {
+      throw new Error("no chatgpt");
+    }
+    chatgpt.action = {
+      does: { kind: "import", source: "chatgpt" },
+      words: "Import a new export",
+    };
+    host.overview = overview;
+    const page = await drawn(await windowOf());
+    const panel = page.locator(".panel");
+    const note = panel.getByText("Life couldn’t read 3 conversations.");
+    /** Holds the next import: once it has begun, what ends it. */
+    const holdImport = () =>
+      new Promise<() => void>((begun) => {
+        host.run = (_args, _input, onLine) =>
+          new Promise((done) => {
+            begun(() => {
+              onLine(
+                JSON.stringify({
+                  failed: 0,
+                  note: "Life couldn’t read 3 conversations. Everything else is imported.",
+                })
+              );
+              done({ code: 0 });
+            });
+          });
+      });
+
+    await nodeIn(page, "chatgpt").click();
+    await panel.getByText("Import a new export").click();
+    await panel.locator("input").setInputFiles({
+      buffer: Buffer.from("made up"),
+      mimeType: "application/zip",
+      name: "my-export.zip",
+    });
+    await panel.locator(".count").waitFor();
+    const importing = holdImport();
+    await panel.getByText("Import", { exact: true }).click();
+    await panel.getByText("Reading. You can close this.").waitFor();
+    // It ends while he looks elsewhere, and is still there when he comes back.
+    await page.keyboard.press("Escape");
+    const ended = page.waitForResponse(`${origin}/overview/import`);
+    (await importing)();
+    await (await ended).finished();
+    await nodeIn(page, "chatgpt").click();
+    await note.waitFor();
+    expect(await panel.locator(".status.bad").count()).toBe(0);
+    expect(await panel.locator(".status").allInnerTexts()).toContain(
+      chatgpt.status
+    );
+    // Read once, it goes with the panel.
+    await page.keyboard.press("Escape");
+    await nodeIn(page, "chatgpt").click();
+    expect(await note.count()).toBe(0);
+    await page.keyboard.press("Escape");
+
+    chatgpt.action = {
+      does: { kind: "continue_import", source: "chatgpt" },
+      words: "Continue",
+    };
+    await nodeIn(page, "chatgpt").click();
+    const continuing = holdImport();
+    await panel.getByText("Continue", { exact: true }).click();
+    await panel.getByText("Importing…").waitFor();
+    (await continuing)();
+    await note.waitFor();
+    expect(await panel.locator(".status.bad").count()).toBe(0);
+    expect(host.ran.at(-1)).toEqual(["import", "--continue", "chatgpt"]);
+    expect(errors).toEqual([]);
+    await page.close();
+  },
+  20_000
+);
+
+inBrowser(
+  "a backup key that is made while the window is open takes him to setup, which shows it",
+  async () => {
+    const page = await drawn(await windowOf());
+    await page.waitForTimeout(400);
+    expect(page.url()).toBe(`${origin}/overview`);
+    host.isKeyUnsaved = true;
+    await page.waitForURL(`${origin}/`);
+    expect(await page.evaluate(() => sessionStorage.getItem("step"))).toBe(
+      "backup"
+    );
+    expect(errors).toEqual([]);
+    await page.close();
+  },
+  20_000
+);
+
+inBrowser(
+  "Activity says every line, asks for each layer, and opens down to the log's own line",
+  async () => {
+    const page = await drawn(await windowOf());
+    await page.getByRole("button", { name: "Activity" }).click();
+    const entries = page.locator(".entry");
+    await entries.first().waitFor();
+    expect(await entries.count()).toBe(activityPage.lines.length);
+    for (const [i, line] of activityPage.lines.entries()) {
+      const words = await wordsOf(entries.nth(i).locator("span"));
+      expect(words).toEqual([
+        line.words,
+        ...(line.detail === null ? [] : [line.detail]),
+        ...(line.times > 1 ? [`${line.times} times`] : []),
+      ]);
+      expect(await entries.nth(i).locator("span.bad").count()).toBe(
+        line.isFailure ? 1 : 0
+      );
+    }
+    await capture(page, "activity");
+    for (const [words, layer] of [
+      ["Sources", "capture"],
+      ["Memory", "memory"],
+      ["Agents", "agents"],
+      ["Full log", "full"],
+    ] as const) {
+      await page.locator(".layers").getByText(words, { exact: true }).click();
+      await entries.first().waitFor();
+      expect(host.asked).toContain(`/status/overview/activity?layer=${layer}`);
+    }
+
+    // A line with a conversation behind it: its words, then more of them, then the log.
+    host.text = { ...activityText, more: 40 };
+    const at = activityPage.lines.findIndex((line) => line.opens.length > 0);
+    const item = page.locator(".log > li").nth(at);
+    await item.locator(".entry").click();
+    await item.getByText("I’ll bring the tent").waitFor();
+    expect(host.asked.at(-1)).not.toContain("from=");
+    await item.getByText("Show more").click();
+    await item.getByText("See you there").waitFor();
+    expect(await item.locator("pre").isVisible()).toBe(false);
+    await item.getByText("Show log").click();
+    expect(JSON.parse(await item.locator("pre").innerText())).toEqual(
+      activityPage.lines[at]?.raw
+    );
+    await capture(page, "activity-opened");
+
+    // Reads in between leave it open; one with nothing behind it is the log at once.
+    await page.waitForTimeout(400);
+    expect(await item.locator("pre").isVisible()).toBe(true);
+    const plain = page.locator(".log > li").first();
+    await plain.locator(".entry").click();
+    expect(await plain.locator("pre").isVisible()).toBe(true);
+    host.text = undefined;
+    await item.locator(".entry").click();
+    await item.locator(".entry").click();
+    await item.getByText("Deleted since.").waitFor();
+    await page.keyboard.press("Escape");
+    await nodeIn(page, "memory").waitFor();
+    expect(errors).toEqual([]);
+    await page.close();
+  },
+  30_000
+);
+
+inBrowser(
+  "what a stranger wrote is words, wherever it stands",
+  async () => {
+    const evil = `<img src=x onerror="globalThis.owned=1"><script>globalThis.owned=1</script>`;
+    const overview = stateOf("all-good");
+    const [node] = overview.sources;
+    if (!node) {
+      throw new Error("no source");
+    }
+    Object.assign(node, {
+      about: evil,
+      action: { does: { kind: "older_chats" }, words: evil },
+      facts: [
+        { label: evil, value: evil },
+        { label: "Web address", value: `https://${evil}` },
+      ],
+      icon: `x") ${evil}`,
+      line: evil,
+      name: evil,
+      privacy: evil,
+      recent: [{ id: evil, isFailure: true, when: evil, words: evil }],
+      recentTitle: evil,
+      status: evil,
+    });
+    overview.headline = evil;
+    overview.detail = evil;
+    host.overview = overview;
+    host.text = { id: "u", more: null, text: evil, title: evil };
+    host.lines = {
+      cursor: null,
+      lines: [
+        {
+          ...activityPage.lines[0],
+          detail: evil,
+          id: evil,
+          opens: ["u"],
+          raw: { error: evil },
+          words: evil,
+        },
+      ],
+    };
+    const page = await drawn(await windowOf());
+    expect(await page.locator("h1:visible").innerText()).toBe(evil);
+    await nodeIn(page, node.id).click();
+    expect(await page.locator(".panel h2").innerText()).toBe(evil);
+    expect(await page.locator(".panel .fact dd").first().innerText()).toBe(
+      evil
+    );
+    // An address is whole and copied, never a link.
+    expect(await page.locator("a").count()).toBe(0);
+    await page.getByRole("button", { name: "Activity" }).click();
+    await page.locator(".entry").click();
+    await page.locator(".words h3").waitFor();
+    expect(await page.locator(".words p").innerText()).toBe(evil);
+    await page.getByText("Show log").click();
+    expect(JSON.parse(await page.locator("pre").innerText())).toEqual({
+      error: evil,
+    });
+    expect(
+      await page.evaluate(() => [
+        "owned" in globalThis,
+        document.querySelectorAll("img[src=x], #page script").length,
+      ])
+    ).toEqual([false, 0]);
+    expect(errors).toEqual([]);
+
+    // And were one ever drawn as markup, the policy runs none of it.
+    expect(
+      await page.evaluate(() => {
+        const script = document.createElement("script");
+        try {
+          script.textContent = "globalThis.owned = 1";
+          document.body.append(script);
+        } catch {
+          return "refused";
+        }
+        return "owned" in globalThis ? "ran" : "refused";
+      })
+    ).toBe("refused");
+    await page.close();
+  },
+  20_000
+);
+
+inBrowser(
+  "no answer is said in words, a lost key names the way back, and a narrow window keeps every node in reach",
+  async () => {
+    host.overview = undefined;
+    let answer: () => void = () => undefined;
+    const hold = () => {
+      host.held = new Promise((done) => {
+        answer = done;
+      });
+    };
+    hold();
+    const page = await windowOf({ height: 800, width: 480 });
+    await page.getByText("Starting Life…").waitFor();
+    // A host slower than the poll is waited for, never asked again and again.
+    await page.waitForTimeout(500);
+    expect(host.asked).toEqual(["/status/overview"]);
+    answer();
+    await page.getByText("Life isn’t answering").waitFor();
+    await page.getByText("or choose Open Life in the L menu").waitFor();
+    hold();
+    host.overview = stateOf("everything");
+    await page.getByRole("button", { name: "Try again" }).click();
+    answer();
+    await nodeIn(page, "backup").click();
+    await page.locator(".panel h2", { hasText: "Backup" }).waitFor();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth
+      )
+    ).toBe(true);
+    await page.evaluate(() => sessionStorage.setItem("key", "wrong"));
+    await page.reload();
+    await page.getByText("This page is no longer connected").waitFor();
+    expect(errors).toEqual([]);
+    await page.close();
+  },
+  20_000
+);

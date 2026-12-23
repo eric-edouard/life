@@ -355,6 +355,7 @@
     "release-phone-notes-dash-list",
     "release-phone-recovery-spares-mac",
     "release-recovery-failed-holds",
+    "release-relay-probe-waits-for-wake",
     "release-repeated-rollback-alert-once",
     "release-rollback-on-failed-probe",
     "reopen-rejects-completed-and-pending-refs",

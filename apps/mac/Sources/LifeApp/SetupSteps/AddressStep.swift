@@ -17,7 +17,9 @@ struct AddressStep: View {
 
     var body: some View {
         Group {
-            if showsPicking {
+            if picker.isUnread && picker.phase == .picking {
+                SetupPage(setup: setup, answer: "Done", act: { setup.finish() }) { unread }
+            } else if showsPicking {
                 SetupPage(
                     setup: setup,
                     answer: picker.currentAddress != nil && !picker.isOwn ? "Done" : picker.answer,
@@ -43,6 +45,49 @@ struct AddressStep: View {
         }
         .animation(Brand.Motion.standard, value: picker.phase)
         .task { await picker.read() }
+    }
+
+    /// The address isn't read yet, or couldn't be: said as it is, never "Ready".
+    @ViewBuilder private var unread: some View {
+        Part(at: 0) { Mark() }
+        Part(at: 1) { Question("Your Life’s web address") }
+        Part(at: 2) { Lead("You can close this window and choose an address later from setup.") }
+        Part(at: 3) {
+            Plate {
+                HStack(spacing: Brand.Spacing.row) {
+                    if picker.isReading {
+                        Spinner().foregroundStyle(Brand.muted)
+                        StatusLine(.quiet, "Checking…")
+                        Spacer()
+                    } else {
+                        StatusLine(.bad, "Life couldn’t read the address.")
+                        Spacer()
+                        Chip(words: "Try again") { Task { await picker.read() } }
+                    }
+                }
+                .frame(minHeight: Brand.Size.controlHeight)
+            }
+        }
+    }
+
+    /// The rename on its way, with the address that works now still at hand.
+    @ViewBuilder private func finishing(_ pending: String) -> some View {
+        Part(at: 1) { Question("Finishing your new address") }
+        Part(at: 2) {
+            Lead("Setting up \(pending)\(picker.suffix) in the background. Your existing address stays active.")
+        }
+        if let current = picker.currentAddress {
+            Part(at: 3) {
+                Plate {
+                    AddressLine(address: current, suffix: picker.suffix)
+                    HStack {
+                        StatusLine(.ok, "Current address.")
+                        Spacer()
+                        CopyChip(text: current)
+                    }
+                }
+            }
+        }
     }
 
     // MARK: - Picking
@@ -72,8 +117,6 @@ struct AddressStep: View {
                     symbol: "eye")
                 PrivacyLine(
                     "You pick it once. Changing it later means connecting Claude and ChatGPT again.", symbol: "link")
-                Text("Have a domain of your own? You can use it later, in Settings.")
-                    .font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.faint)
             }
             .frame(maxWidth: Brand.Size.readingWidth, alignment: .leading)
         }
@@ -101,6 +144,9 @@ struct AddressStep: View {
                         CopyChip(text: current)
                     }
                     Chip(words: "Pick my own") { picker.pickOwn() }
+                    if picker.canUseRandom {
+                        QuietChip(words: "Use random name") { Task { await picker.pickRandom() } }
+                    }
                 } else {
                     own
                 }
@@ -119,9 +165,7 @@ struct AddressStep: View {
         case .none:
             StatusLine(.quiet, "3 to 30 letters, numbers or hyphens.")
             Spacer()
-            QuietChip(words: picker.currentAddress != nil ? "Keep current address" : "Use random name") {
-                picker.keepShown()
-            }
+            QuietChip(words: picker.keepWords) { picker.keepShown() }
         case .checking:
             Spinner().foregroundStyle(Brand.muted)
             StatusLine(.quiet, "Checking…")
@@ -130,9 +174,7 @@ struct AddressStep: View {
         case .answered(.taken):
             StatusLine(.bad, "Someone has \(name).")
             Spacer()
-            QuietChip(words: picker.currentAddress != nil ? "Keep current address" : "Use random name") {
-                picker.keepShown()
-            }
+            QuietChip(words: picker.keepWords) { picker.keepShown() }
         case .answered(.retired): StatusLine(.bad, "\(name) was used before, so it stays retired.")
         case .answered(.blocked(let reason)): StatusLine(.bad, "Not allowed: \(Self.words(reason)).")
         case .answered(.malformed):
@@ -172,10 +214,7 @@ struct AddressStep: View {
             }
         case .later:
             if let pending = picker.pendingName {
-                Part(at: 1) { Question("Finishing your new address") }
-                Part(at: 2) {
-                    Lead("Setting up \(pending)\(picker.suffix) in the background. Your existing address stays active.")
-                }
+                finishing(pending)
             } else if picker.currentAddress != nil && picker.canChange {
                 Part(at: 1) { Question("Couldn’t finish the rename yet") }
                 Part(at: 2) {
@@ -194,12 +233,9 @@ struct AddressStep: View {
             }
         case .making, .picking:
             if let pending = picker.pendingName {
-                Part(at: 1) { Question("Finishing your new address") }
-                Part(at: 2) {
-                    Lead("Setting up \(pending)\(picker.suffix) in the background. Your existing address stays active.")
-                }
+                finishing(pending)
             } else if let address = picker.readyAddress {
-                Part(at: 1) { Question("Your Life’s web address") }
+                Part(at: 1) { Question("Your Life is online") }
                 Part(at: 2) { Lead("Add it to Claude or ChatGPT whenever you like; your phone shows how.") }
                 Part(at: 3) {
                     Plate {

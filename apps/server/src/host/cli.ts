@@ -10,7 +10,7 @@ import { log, tendHeap } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { off } from "../core/outputs";
 import { loadSignInKeys, writeSecret } from "../core/secret";
-import { settings } from "../core/settings";
+import { settings, usesLocalSpeech } from "../core/settings";
 import { OWNER_WRITES, UNDER_AGENT_ENV } from "../core/write-allowlists";
 import { PollParams } from "../events/events";
 import { integrity, loadTruth } from "../memory/identity/read-truth";
@@ -565,7 +565,10 @@ export function buildProgram(
         throw new Error("This computer has no local speech model to install.");
       }
       const isRecognition = model === "recognition";
-      if (settings().voice?.transcriber !== (isRecognition ? "mai" : "local")) {
+      const transcriber = settings().voice?.transcriber;
+      if (
+        !(isRecognition ? transcriber === "mai" : usesLocalSpeech(transcriber))
+      ) {
         throw new Error(
           `Choose ${isRecognition ? "cloud" : "local"} transcription first.`
         );

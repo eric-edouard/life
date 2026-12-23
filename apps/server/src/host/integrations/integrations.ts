@@ -30,13 +30,14 @@ import type {
   Newest,
 } from "../../sources/shared/contract";
 import type { Network } from "../../sources/shared/networks";
-import { NETWORKS } from "../../sources/shared/networks";
+import { NETWORKS, networkNamed } from "../../sources/shared/networks";
 import { readVoiceServerStatus } from "../../voice-server/voice-server-status";
 import { newestTurn } from "../../voice-server/voice-store";
 import type { IntegrationTerms, Requirement } from "../../wire/integration";
 import { latestBridgeChecks } from "../bridges/bridge-check";
 import { isHomeserverInstalled } from "../bridges/bridges";
 import { safe } from "../health/safe-read";
+import { hostPlatform } from "../platform/host-platform";
 import { readFullDiskAccess } from "../platform/mac-access";
 import { archiveFailing } from "../processes/archive";
 import { voiceStatus } from "../processes/voice";
@@ -52,6 +53,7 @@ import type {
   MetRequirement,
 } from "./integration-health";
 import {
+  archiveWhyOf,
   googleMissingOf,
   integrationHealthOf,
   PHONE_SILENT_MS,
@@ -59,6 +61,21 @@ import {
   wokeAt,
 } from "./integration-health";
 import { pausedImportsNow } from "./paused-imports";
+
+/** Whether the host links the source's own device, with no bridge (WhatsApp on Windows). */
+const isLinkedDevice = (d: Descriptor) =>
+  d.linked !== undefined && d.bridge === undefined;
+
+/** The messaging network a source is: its bridge's, or its linked device's. */
+const networkOf = (d: Descriptor): Network | undefined =>
+  d.bridge ??
+  (isLinkedDevice(d) ? networkNamed(d.name as Network["name"]) : undefined);
+
+/** What keeps a source from being read. A linked device's archive is made by its first message: none yet is no fault. */
+export const missingOf = (d: Descriptor) =>
+  isLinkedDevice(d) && !existsSync(archiveDb(d.name))
+    ? undefined
+    : d.missing?.();
 
 /** Every source's newest item (`Descriptor.newest`), each read by its own module. */
 const newestOf = async () =>
@@ -95,7 +112,7 @@ export async function readNetworkIntegrationReads(now: Date) {
       const on = new Set(enabledSources().map((d) => d.name as string));
       return {
         fullDiskAccess,
-        missing: new Map(SOURCES.map((d) => [d.name as string, d.missing?.()])),
+        missing: new Map(SOURCES.map((d) => [d.name as string, missingOf(d)])),
         on,
         storeAbsent: new Map(
           SOURCES.map((d) => [
@@ -149,7 +166,7 @@ export type FactReads = Omit<
 
 /** What a source takes as an integration: its own terms', then its bridge's (its keys, its sign-in). */
 export function requirementsOf(d: Descriptor): readonly Requirement[] {
-  const n = d.bridge;
+  const n = networkOf(d);
   return [
     ...(d.integration?.requirements ?? []),
     ...(n?.appKeys
@@ -256,8 +273,8 @@ const sourceFactsOf = (
   };
   const bridge = r.bridges.get(d.name);
   const failing = r.failingStores.get(d.name);
-  const hasOwnArchive = d.bridge?.hasOwnArchive === true;
-  const archiveError = `Life couldn’t read your ${d.label} archive. Life will try again.`;
+  const hasOwnArchive = networkOf(d)?.hasOwnArchive === true;
+  const archiveError = archiveWhyOf(d.label);
   return {
     ...base,
     bridgeDown:
@@ -296,7 +313,8 @@ export function integrationFactsOf(
 ): IntegrationFacts {
   const base: BaseFacts = {
     missing: r.missing.get(d.name),
-    on: r.on.has(d.name),
+    // A linked device has a check only while he has it linked: an imported chat alone turns its source on too.
+    on: r.on.has(d.name) && (!isLinkedDevice(d) || r.bridges.has(d.name)),
     requirements: requirementsOf(d).map((x) => ({
       ...x,
       done: isDoneOf(x, d.name, r),
@@ -332,7 +350,7 @@ export interface HowFarBack {
 export interface Integration {
   /** The backfill's line for a source: "reading 2019, about 3 hours left", or its paused import's. */
   backfill?: string;
-  /** On a messaging integration: whether its bridge holds an active linked session. */
+  /** On a messaging integration: whether its bridge or linked device holds an active session; none where this host can link neither. */
   bridgeLinked?: boolean;
   /** On a messaging integration: true when its added bridge needs signing in and can reconnect from his phone (`reconnect_messaging_network`). */
   canReconnectFromPhone?: true;
@@ -662,7 +680,7 @@ export const sourceIntegrationsOf = (
     holds?: string;
   } = () => ({})
 ) =>
-  SOURCES.filter((d) => d.integration && !d.bridge && appHere(d))
+  SOURCES.filter((d) => d.integration && !networkOf(d) && appHere(d))
     .map((d) => ({ d, lines: linesFor(d) }))
     // A retired source shows only while on or while it still holds something of his.
     .filter(
@@ -683,35 +701,53 @@ export const sourceIntegrationsOf = (
       })
     );
 
-/** Each messaging network as an integration: each bridged source, in NETWORKS order, its terms its network's. */
+/**
+ * Each messaging network as an integration, in NETWORKS order. On a host that runs no bridges, a bridged one shows only
+ * while it still holds something of his, off and with nothing to connect. `host`: a test's in place of this one.
+ */
 export const networkIntegrationsOf = (
   reads: IntegrationReads,
   linesFor: (d: Descriptor) => {
     backfill?: string;
     holds?: string;
-  } = () => ({})
+  } = () => ({}),
+  host: { bridges: boolean; sources: readonly Descriptor[] } = {
+    bridges: hostPlatform.bridges,
+    sources: SOURCES,
+  }
 ) =>
   NETWORKS.flatMap((n: Network) =>
-    SOURCES.filter((d) => d.bridge === n && appHere(d)).map((d) => ({ d, n }))
-  ).map(({ d, n }) => {
-    const b = reads.bridges.get(n.name);
-    const facts = integrationFactsOf(d, reads);
-    const lines = linesFor(d);
-    return integrationOf({
-      ...lines,
-      bridgeLinked: b?.signedIn === true,
-      facts,
-      group: "messaging",
-      icon: n.name,
-      id: `network:${n.name}`,
-      isHomeserverMissing: reads.isHomeserverMissing,
-      name: n.label,
-      ...((facts.on || !n.hasOwnArchive) &&
-        b?.needsSignIn && { needsSignIn: true }),
-      source: d.name,
-      terms: d.integration as IntegrationTerms,
+    host.sources
+      .filter((d) => networkOf(d) === n && appHere(d))
+      .map((d) => ({
+        canLink: host.bridges || isLinkedDevice(d),
+        d,
+        lines: linesFor(d),
+        n,
+      }))
+  )
+    .filter(({ canLink, lines }) => canLink || lines.holds !== undefined)
+    .map(({ canLink, d, lines, n }) => {
+      const b = reads.bridges.get(n.name);
+      const read = integrationFactsOf(d, reads);
+      const facts = { ...read, on: read.on && canLink };
+      return integrationOf({
+        ...lines,
+        ...(canLink ? { bridgeLinked: b?.signedIn === true } : {}),
+        facts,
+        group: "messaging",
+        icon: n.name,
+        id: `network:${n.name}`,
+        isHomeserverMissing: host.bridges
+          ? reads.isHomeserverMissing
+          : undefined,
+        name: n.label,
+        ...((facts.on || !n.hasOwnArchive) &&
+          b?.needsSignIn && { needsSignIn: true }),
+        source: d.name,
+        terms: d.integration as IntegrationTerms,
+      });
     });
-  });
 
 /** The AI's facts, from its engine check and terms: the keys he makes first, then what its terms ask. */
 export function aiFactsOf(

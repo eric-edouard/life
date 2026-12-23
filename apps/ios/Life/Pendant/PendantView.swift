@@ -33,6 +33,7 @@ struct PendantView: View {
     @Environment(CaptureStore.self) private var capture
     @Environment(SyncStore.self) private var sync
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<IntegrationList>.self) private var integrations
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.scenePhase) private var scenePhase
     /// The voice server's last answer, kept while a read fails.
@@ -55,7 +56,7 @@ struct PendantView: View {
             latest: latest ?? cachedLatest, journey: journey,
             readiness: readiness ?? cachedReadiness,
             isVoiceServerReachable: !health.hasFailed,
-            isAIAccountExpired: HeyLifeReadinessModel.isAIAccountExpired(integrations: life.integrations.value),
+            isAIAccountExpired: HeyLifeReadinessModel.isAIAccountExpired(integrations: integrations.value),
             isReadinessActionBusy: isReadinessActionBusy,
             onReadinessAction: triggerReadinessAction,
             actions: PendantActions(capture: capture, sync: sync), offersVoiceSetup: capture.hasKnownPendant,

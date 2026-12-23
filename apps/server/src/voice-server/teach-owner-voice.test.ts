@@ -46,7 +46,11 @@ function storeWith(turns: [number, number][], offset = "Z") {
 }
 
 /** The voice server's side: Life's asks for turns, and everything it was asked. */
-function serve(state = "needed", answer?: unknown) {
+function serve(
+  state = "needed",
+  answer?: unknown,
+  confirm: () => unknown = () => ({ reason: "answered", state: "refused" })
+) {
   const asked: z.infer<typeof Asked>["turns"][] = [];
   const server = voiceServer({
     "/owner-voice": () => ({ exemplars: 0, state }),
@@ -55,7 +59,7 @@ function serve(state = "needed", answer?: unknown) {
       return answer ?? { candidates: [], unavailable: [] };
     },
     "/owner-voice/clip": () => ({ wav: "UklGRg==" }),
-    "/owner-voice/confirm": () => ({ reason: "answered", state: "refused" }),
+    "/owner-voice/confirm": confirm,
   });
   close = () => server.close();
   return {
@@ -80,6 +84,7 @@ test("teach-voice-only-since-opened: a turn from before the page opened is never
   expect(found).toEqual({
     candidates: [],
     checking: 2,
+    checkingSince: OPENED + 6 * SECOND,
     state: "needed",
     unavailable: [],
   });
@@ -136,6 +141,7 @@ test("a found turn keeps its range and words, an unusable one its reason", async
       { end: 9, jobId: JOB, start: 1, text: "Hello there", turnIndex: 0 },
     ],
     checking: 0,
+    checkingSince: null,
     state: "needed",
     unavailable: [{ jobId: JOB, reason: "too_short", turnIndex: 1 }],
   });
@@ -158,6 +164,34 @@ test("a known voice, no answer or nothing heard asks about no turn; a computer t
   expect(await readOwnerVoiceState()).toEqual({ state: "down" });
 });
 
+test("teach-voice-unread-is-not-down: a voice server that answers badly is unread, never said to be stopped", async () => {
+  const server = voiceServer({ "/owner-voice": () => ({}) });
+  close = () => server.close();
+  expect(await readOwnerVoiceState()).toEqual({ state: "unread" });
+  expect((await findOwnerVoiceTurns(OPENED)).state).toBe("unread");
+});
+
+test("teach-voice-saved-but-unanswered: a confirm that failed, or was answered already, is a success once Life knows the voice, and only then", async () => {
+  const turn = { end: 9, jobId: JOB, start: 1, turnIndex: 0 };
+  const added = { reason: null, state: "added" } as const;
+  const answered = { reason: "answered", state: "refused" } as const;
+  serve("ready");
+  expect(await confirmOwnerVoice(turn)).toEqual(added);
+  close();
+  serve("needed");
+  expect(await confirmOwnerVoice(turn)).toEqual(answered);
+  close();
+  // The answer never came whole: what a timeout or a restart leaves.
+  serve("ready", undefined, () => ({}));
+  expect(await confirmOwnerVoice(turn)).toEqual(added);
+  close();
+  serve("needed", undefined, () => ({}));
+  await expect(confirmOwnerVoice(turn)).rejects.toThrow();
+  close();
+  serve("ready", undefined, () => ({ reason: "overlap", state: "refused" }));
+  expect((await confirmOwnerVoice(turn)).reason).toBe("overlap");
+});
+
 test("every request has a time limit, and only the confirm is a write", async () => {
   const limits = spyOn(AbortSignal, "timeout");
   try {
@@ -175,9 +209,10 @@ test("every request has a time limit, and only the confirm is a write", async ()
       "/owner-voice/candidates",
       "/owner-voice/clip",
       "/owner-voice/confirm",
+      "/owner-voice",
     ]);
     expect(limits.mock.calls.map(([ms]) => ms)).toEqual([
-      10_000, 30_000, 15_000, 30_000,
+      10_000, 30_000, 15_000, 30_000, 10_000,
     ]);
   } finally {
     limits.mockRestore();

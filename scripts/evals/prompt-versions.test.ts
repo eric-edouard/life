@@ -43,6 +43,21 @@ test("a case's `oneOf` takes any listed value and refuses the rest", () => {
   expect(casePasses(item, {})).toBe(false);
 });
 
+test("a case's `excludes` refuses a text its pattern finds: a link that repeats the words before it", () => {
+  const pattern = STAGES["life-first-message"]?.cases
+    .flatMap((c) => c.checks ?? [])
+    .find((c) => c.excludes !== undefined)?.excludes;
+  const item = { checks: [{ excludes: pattern, path: "m" }], id: "excludes" };
+  const link = "(life:obs_00000000000e)";
+  expect(
+    [
+      `The spare keys need to reach Dana [the spare keys]${link}.`,
+      `You said you would [bring Dana the spare keys]${link} today.`,
+      null,
+    ].map((m) => casePasses(item, { m }))
+  ).toEqual([false, true, false]);
+});
+
 test("every prompt file is frozen by its digest, with its re-check recorded", async (): Promise<void> => {
   expect(versionProblemsOf(filesNow(), readPromptVersions())).toEqual([]);
   const rendered = await Promise.all(

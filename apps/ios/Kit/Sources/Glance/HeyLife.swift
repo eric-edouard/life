@@ -155,10 +155,13 @@ public struct HeyLifeState: Codable, Hashable, Sendable, Identifiable {
     }
 
     /// Whether Life has an entry for it: that entry's own row then shows it in the thread.
-    public var hasEntry: Bool {
+    public var hasEntry: Bool { entry != nil }
+
+    /// Life's entry for it, once it has one.
+    public var entry: Int? {
         switch phase {
-        case .answering, .answered, .entryEnded: true
-        case .listening, .transcribing, .ended: false
+        case .answering(let entry, _), .answered(let entry, _), .entryEnded(let entry, _, _): entry
+        case .listening, .transcribing, .ended: nil
         }
     }
 

@@ -27,6 +27,12 @@ extension Setup {
         supervisor.integrations.first { $0.id == "google" }?.state == .working
     }
 
+    /// Whether Google was connected and needs signing in again.
+    public var needsGoogleReconnect: Bool {
+        let state = supervisor.integrations.first { $0.id == "google" }?.state
+        return state == .broken || state == .waitingOnUser
+    }
+
     /// The sources that need Full Disk Access, which macOS grants by hand in System Settings, and the rest.
     public var permissionSources: [Integration] { sourceIntegrations.filter(\.requiresFullDiskAccess) }
     public var otherSources: [Integration] { sourceIntegrations.filter { !$0.requiresFullDiskAccess } }
@@ -248,7 +254,7 @@ extension Setup {
     }
 
     /// One `connect-google` run, marked as running while it lasts; nil once signed in, else the words his row shows.
-    private func signInToGoogle(_ address: String) async -> String? {
+    public func signInToGoogle(_ address: String) async -> String? {
         isSigningInToGoogle = true
         sourceProgress = "Finish signing in to Google in your browser…"
         defer {
@@ -257,9 +263,16 @@ extension Setup {
             if step == .sources { host.activate() }
         }
         rowWhy["google"] = nil
-        let signedIn = await host.run(["connect-google", address])
+        let task = Task { await host.run(["connect-google", address]) }
+        googleTask = task
+        let signedIn = await task.value
+        googleTask = nil
+        if task.isCancelled && signedIn.code != 0 { return "Sign-in stopped. You can connect Google later." }
         return signedIn.code == 0 ? nil : Self.googleSignInWhy(signedIn.err)
     }
+
+    /// Cancel stops Google's sign-in alone: the other ticked sources are still saved.
+    public func cancelGoogleSignIn() { googleTask?.cancel() }
 
     /// The helper's words for a sign-in that failed (it already turns gog's timeout, cancel and `access_denied` into
     /// plain words, `connect-google.ts`); nothing said, as when the helper itself was stopped, reads the same way.
@@ -280,6 +293,15 @@ extension Setup {
         }
         return
             "Sign-in wasn’t finished. If you use Google Workspace, your admin may have blocked Life. Try again or skip for now."
+    }
+
+    /// One source turned on from the overview, `source:notes` or `network:telegram`: written the one way, then Life starts again to read it. Nil, or why not.
+    public func turnOn(_ integration: String) async -> String? {
+        let name = String(integration.drop { $0 != ":" }.dropFirst())
+        do {
+            if try await addSources([name]) { await supervisor.restart() }
+            return nil
+        } catch { return error.why }
     }
 
     /// macOS hasn't granted Full Disk Access to what he ticked: System Settings opens beside the window, and the page says

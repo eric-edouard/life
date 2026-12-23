@@ -2,6 +2,8 @@ import LifeWire
 import LifeUI
 import SwiftUI
 
+/// What a row gives him, made up (the design's small examples): a notification, a heard line, a conversation's place, a
+/// dictated line, a night and a run.
 struct PermissionPreviewCard: View {
     let access: PhoneAccess
 

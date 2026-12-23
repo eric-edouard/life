@@ -59,7 +59,10 @@ interface ReleaseFaultOptions {
   phoneCutOff?: "previous restored" | "no previous";
   /** The phone build itself fails. */
   phoneFails?: boolean;
+  /** The new push relay never answers its health probe; the restored one does. */
   probeFails?: boolean;
+  /** The new push relay's machine is still asleep for this many health probes. */
+  probesAsleep?: number;
   recoveryFails?: boolean;
 }
 
@@ -114,6 +117,7 @@ async function installReleaseStubs(
     | "phoneCutOff"
     | "phoneFails"
     | "probeFails"
+    | "probesAsleep"
     | "running"
     | "tailscaleOnline"
     | "whatsNew"
@@ -171,8 +175,8 @@ esac`
   await stub(
     "curl",
     opts.probeFails === true
-      ? `[ -f '${root}/probed' ] && exit 0; touch '${root}/probed'; exit 1`
-      : "exit 0"
+      ? `grep -q -- --rollback '${calls}'`
+      : `[ "$(grep -c '^curl ' '${calls}')" -gt ${opts.probesAsleep ?? 0} ]`
   );
   const launcher = join(root, "repair-agent");
   if (opts.hasRepairAgent === true) {
@@ -249,6 +253,7 @@ export async function release({
   running,
   deployFails = false,
   probeFails = false,
+  probesAsleep,
   recoveryFails = false,
   priorRollbacks = 0,
   checksFail = false,
@@ -297,6 +302,7 @@ export async function release({
     phoneCutOff,
     phoneFails,
     probeFails,
+    probesAsleep,
     running,
     tailscaleOnline,
     whatsNew,
