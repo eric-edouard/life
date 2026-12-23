@@ -19,6 +19,7 @@ import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MainSessionLine
 import com.ericedouard.life.connector.PhoneChange
 import com.ericedouard.life.connector.PromptSuggestion
+import com.ericedouard.life.connector.ThreadFile
 import com.ericedouard.life.connector.ThreadPage
 import com.ericedouard.life.connector.askLife
 import com.ericedouard.life.connector.parseThread
@@ -407,14 +408,17 @@ class ThreadModel(
 
     // Asking
 
-    /** His words to Life. About a thing open on screen (`from.title`), they say so, as on the iPhone. Null: nothing to send. */
-    fun ask(words: String, from: AskedFrom? = null, matter: String? = null, continues: Int? = null): String? {
+    /** His words to Life, the files he sent up with them, or files alone. About a thing open on screen (`from.title`), they say so,
+     * as on the iPhone. Null: nothing to send. */
+    fun ask(words: String, from: AskedFrom? = null, matter: String? = null, continues: Int? = null, files: List<ThreadFile> = emptyList()): String? {
         val api = current() ?: return null
-        val said = words.trim().ifEmpty { return null }
+        val said = words.trim()
+        if (said.isEmpty() && files.isEmpty()) return null
         val reply = replyingTo?.takeIf { from?.open == null }
         val entry = ThreadEntry(
             id = UUID.randomUUID().toString(), at = now().truncatedTo(ChronoUnit.MILLIS), phase = Phase.Sending, timeZone = ZoneId.systemDefault().id,
-            words = if (from?.open != null && from.title != null && matter == null) "About ${from.title}: $said" else said,
+            words = if (from?.open != null && from.title != null && matter == null) "About ${from.title}" + (if (said.isEmpty()) "" else ": $said") else said,
+            files = files,
             key = UUID.randomUUID().toString(), matter = matter, continues = continues,
             screen = if (reply?.entry == null) from else Composer.replying(from ?: AskedFrom(), reply.entry, reply.words, reply.answer.orEmpty()),
         )
@@ -432,7 +436,7 @@ class ThreadModel(
         if (asks.none { it.id == row }) {
             val entry = failed.entry ?: return
             change { it.copy(retiredEntries = it.retiredEntries + entry) }
-            ask(failed.words)
+            ask(failed.words, files = failed.files)
             return
         }
         if (!failed.mayHaveGone) change { it.copy(retiredKeys = it.retiredKeys + failed.key, retiredEntries = it.retiredEntries + setOfNotNull(failed.entry)) }
@@ -537,7 +541,8 @@ class ThreadModel(
         if (answer.connection != null) answer.connection = LiveAnswer.Stage.Reconnecting
         val sent = phone?.changes.orEmpty()
         val request = AskRequest(
-            words = ask.words, wroteAt = ask.at, screen = ask.screen, matter = ask.matter, continues = ask.continues, phoneChanges = sent.ifEmpty { null },
+            words = ask.words.ifEmpty { null }, files = ask.files.map { it.copy(size = null) }.ifEmpty { null },
+            wroteAt = ask.at, screen = ask.screen, matter = ask.matter, continues = ask.continues, phoneChanges = sent.ifEmpty { null },
         )
         val outcome: Result<AskResult> = coroutineScope {
             val lines = Channel<MainSessionLine>(Channel.UNLIMITED)

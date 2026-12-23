@@ -1,29 +1,23 @@
 package com.ericedouard.life.share
 
 import android.content.Intent
-import android.os.BadParcelableException
+import android.net.Uri
+import androidx.core.content.IntentCompat
 
-/** What a share from another app holds that Life takes, and why something of it stayed out. */
-class Shared(val words: String?, val leftOut: String?) {
+/** What a share from another app holds: words, files, or both. */
+class Shared(val words: String?, val files: List<Uri>) {
+    val isEmpty: Boolean get() = words == null && files.isEmpty()
+
     companion object {
-        /** Another app wrote it: extras that cannot be read hold nothing. */
-        fun of(intent: Intent) = try {
-            of(intent.getCharSequenceExtra(Intent.EXTRA_TEXT), hasFile = intent.hasExtra(Intent.EXTRA_STREAM))
-        } catch (_: BadParcelableException) {
-            of(null, hasFile = false)
-        }
+        fun isOne(intent: Intent) = intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE
 
-        /** A text file is shared under the same type as words, with no words. */
-        fun of(text: CharSequence?, hasFile: Boolean): Shared {
-            val words = text?.toString()?.trim()?.ifEmpty { null }
-            return Shared(
-                words,
-                when {
-                    hasFile -> "Life can’t take files on Android yet."
-                    words == null -> "There was nothing Life can take."
-                    else -> null
-                },
+        /** Another app wrote it: one that cannot be read holds nothing. */
+        fun of(intent: Intent): Shared = runCatching {
+            Shared(
+                intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim()?.ifEmpty { null },
+                if (intent.action == Intent.ACTION_SEND_MULTIPLE) IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty().filterNotNull()
+                else listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)),
             )
-        }
+        }.getOrElse { Shared(null, emptyList()) }
     }
 }

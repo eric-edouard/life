@@ -55,11 +55,13 @@ const LiveStatus = z
       .unknown()
       .describe("Whether model calls run on this computer now, and why not"),
     pendant: PendantStatus.nullable().describe(
-      "The Pendant as the phone last saw it; null before any heartbeat"
+      "The Pendant as the phone that last knew it saw it; null before any heartbeat"
     ),
-    phoneHeartbeat: Heartbeat.nullable().describe(
-      "The phone's last heartbeat, from whichever iPhone spoke last; null before any"
-    ),
+    phoneHeartbeats: z
+      .array(Heartbeat)
+      .describe(
+        "Each phone's last heartbeat of the last day, by model, newest first; none in a day, the last one there is"
+      ),
     phones: z
       .array(
         z.object({
@@ -76,7 +78,7 @@ const LiveStatus = z
         })
       )
       .describe(
-        "Each iPhone heard from in the last 30 days, by model, newest first"
+        "Each phone heard from in the last 30 days, by model, newest first"
       ),
     pipeline: Pipeline,
     switches: z.unknown().describe("The owner's switches"),

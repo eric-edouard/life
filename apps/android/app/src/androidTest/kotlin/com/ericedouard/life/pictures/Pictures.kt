@@ -1,7 +1,9 @@
 package com.ericedouard.life.pictures
 
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import androidx.core.net.toUri
@@ -43,12 +45,13 @@ abstract class Pictures {
     private val folder = File(InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: error("Run it with Gradle"))
 
     /**
-     * One picture per look: the app opened (by `link`, by words `shared` from another app, else from its icon), paired with `life` (null: not paired), after
+     * One picture per look: the app opened (by `link`, by words `shared` or `files` from another app, else from its icon), paired with `life` (null: not paired), after
      * `walk` got to the place. `shows` says in plain words what to look at.
      */
     fun picture(
         name: String, screen: String, shows: String, vararg looks: Look = arrayOf(Look.Light),
-        life: () -> MadeUpLife? = { MadeUpLife() }, link: String? = null, shared: String? = null, walk: Walk.() -> Unit,
+        life: () -> MadeUpLife? = { MadeUpLife() }, link: String? = null, shared: String? = null,
+        files: (Context) -> List<Uri> = { emptyList() }, walk: Walk.() -> Unit,
     ) {
         val missed = looks.mapNotNull { look ->
             life().use { paired ->
@@ -62,6 +65,10 @@ abstract class Pictures {
                 instrumentation.startActivitySync(
                     Intent(context, MainActivity::class.java).setData(link?.toUri())
                         .apply { shared?.let { setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, it) } }
+                        .apply {
+                            val uris = files(context)
+                            if (uris.isNotEmpty()) setAction(Intent.ACTION_SEND_MULTIPLE).setType("*/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+                        }
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
                 )
                 val miss = runCatching { Walk(device, paired).walk() }.exceptionOrNull()
@@ -164,6 +171,8 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
 
     fun seeNoKeyboard() = check("mInputShown=true" !in device.executeShellCommand("dumpsys input_method")) { "the keyboard is open" }
 
+    fun seeKeyboard() = waitFor("the keyboard") { "mInputShown=true" in device.executeShellCommand("dumpsys input_method") }
+
     fun loseTheComputer() = life!!.close()
 
     /** What he answered to cards, as the computer got it. */
@@ -188,6 +197,9 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
         // The first back may only have put the keyboard away.
         if (!device.wait(Until.gone(By.pkg(SYSTEM).clazz("android.widget.EditText")), 2_000)) device.pressBack()
     }
+
+    /** A row said in one breath has no words of its own on screen: what TalkBack reads of it. */
+    fun tapRow(words: String) = click(By.textStartsWith(words), words)
 
     /** Drawn again between found and tapped, it is found again. */
     private fun click(what: BySelector, words: String) {

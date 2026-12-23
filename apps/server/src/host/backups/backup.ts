@@ -112,6 +112,21 @@ const backupSettingsOf = (folder: string) => ({
   repository: join(folder, "Life backup", "restic"),
 });
 
+/**
+ * Where a phone may start the backup: a folder with no Life backup in it yet; while a key still waits to be saved, only
+ * the one that backup is in, for its key to be told again; none once a backup is set and its key saved.
+ */
+function foldersToOffer<F extends { path: string }>(folders: F[]): F[] {
+  const repository = settings().backup?.repository;
+  const repositoryIn = (f: F) => backupSettingsOf(resolve(f.path)).repository;
+  if (repository === undefined) {
+    return folders.filter((f) => !existsSync(repositoryIn(f)));
+  }
+  return isBackupKeyUnsaved()
+    ? folders.filter((f) => repositoryIn(f) === repository)
+    : [];
+}
+
 /** What restic is told of the password: the file, for a setting Life made; the command an older setting stored, elsewhere. */
 const passwordOf = (target: { password?: string }) =>
   typeof target.password === "string" && target.password.length > 0
@@ -122,7 +137,10 @@ const passwordOf = (target: { password?: string }) =>
  * `bun life backup start <folder>` (setup's Backups step): a new backup in `folder`, its password minted here and printed,
  * and voice's daily snapshot into it too (automatic). Setup shows the key until he says he saved it (`KEY_UNSAVED`).
  */
-function startBackup(folder: string): string {
+function startBackup(
+  folder: string,
+  from: "tap" | "terminal" = "terminal"
+): string {
   const dir = resolve(folder);
   const { repository } = backupSettingsOf(dir);
   const isFolder =
@@ -141,8 +159,8 @@ function startBackup(folder: string): string {
   setSettings({ backup: backupSettingsOf(dir) });
   recordOwnerChange({
     act: "setting",
-    allowedBy: `backup start ${folder}`,
-    from: "terminal",
+    allowedBy: from === "tap" ? "his tap in his app" : `backup start ${folder}`,
+    from,
     ref: "backup",
     what: `backup configured at ${repository}`,
   });
@@ -512,6 +530,7 @@ export {
   backupSettingsOf,
   backupSize,
   cloudFoldersOf,
+  foldersToOffer,
   isBackupKeyUnsaved,
   isBackupReady,
   isLocalRepository,

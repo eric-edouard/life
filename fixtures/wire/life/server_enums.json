@@ -99,6 +99,7 @@
       "agent_service_unreachable",
       "blocked",
       "interrupted",
+      "question_closed",
       "wake_already_asked"
     ],
     "MainSessionFailureAction": [

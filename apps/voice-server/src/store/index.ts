@@ -133,8 +133,9 @@ export {
   upsert,
 } from "./grouping";
 export {
-  latestHeartbeat,
   latestHeartbeatPerPhone,
+  latestHeartbeats,
+  pendantHeartbeat,
   pendantRecording,
   pendantRecords,
   refreshOwnerTimeZone,

@@ -468,6 +468,20 @@ import LifeTransport
                 guard request.httpMethod != "POST" else { return Reply(status: 202) }
                 guard let body = Self.contents(of: status) else { return Reply(status: 404) }
                 return Reply(headers: ["content-type": "application/json", "Life-Protocol": "1-1"], chunks: [body])
+            // Backup from the phone: the folders the server's test wrote, then a made-up key, never logged.
+            case "/backup":
+                return Self.contents(of: held.fixtures.appending(path: "wire/life/backup.json")).map {
+                    Reply(headers: ["content-type": "application/json"], chunks: [$0])
+                } ?? Reply(status: 404)
+            case "/backup/start":
+                log(["backup": "started"])
+                return Self.json(["key": "made-up-backup-key"])
+            case "/backup/key-saved":
+                log(["backup": "key_saved"])
+                return Self.json(["isKeyUnsaved": false])
+            case "/notifications-test":
+                log(["testNotification": true])
+                return Self.json(["sent": true])
             case "/sign-in/matches":
                 return Self.json(["matches": []])
             // His card's sign-in form: the password asks a code, the code signs him in and the card settles (the
@@ -524,6 +538,7 @@ import LifeTransport
                 return json(["state": state, "exemplars": state == "ready" ? 4 : 0])
             case "/owner-voice/wake-seeds":
                 return json(["state": "needed", "count": 0, "target": 3])
+            case "/notifications/push-token": return json([:])
             default: break
             }
             let file: String? =

@@ -58,11 +58,7 @@ data object PendantPage : Page {
         val reading = pendantReading(app, now)
         KeepScreenOn(status.catchUp != null || status.isUploading && status.queued >= CatchUp.BACKLOG)
 
-        val syncNow = {
-            SyncService.start(context)
-            store.nextCopy.ask()
-            UploadWorker.start(context, now = true)
-        }
+        val syncNow = { SyncService.syncNow(context) }
         var isRefreshing by remember { mutableStateOf(false) }
         LaunchedEffect(isRefreshing) {
             if (!isRefreshing) return@LaunchedEffect

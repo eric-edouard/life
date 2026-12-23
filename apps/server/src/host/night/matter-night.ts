@@ -1,4 +1,4 @@
-import { clock, daysBefore, MIN } from "../../core/clock";
+import { daysBefore } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";
@@ -7,10 +7,7 @@ import { recordShownWithoutAgents } from "../../memory/matters/matter-delivery";
 import { isOpenMatter } from "../../memory/matters/matter-events";
 import { readOpenMatters } from "../../memory/matters/matter-index-reads";
 import { liveMatterBook, readMatterBook } from "../../memory/matters/matters";
-import {
-  MAX_FAILED_TRIES,
-  runMatterArrival,
-} from "../../memory/observer/matter-arrival";
+import { runMatterArrival } from "../../memory/observer/matter-arrival";
 import { showEpisodesToMatters } from "../../memory/observer/matter-episodes";
 import { sweepMatters } from "../../memory/observer/matter-sweep";
 import { lookAtOwnerSteps } from "../../memory/observer/owner-step-look";
@@ -35,17 +32,14 @@ const HELD_PASSES = 25;
  */
 const UNREAD_CALLS = 4;
 
-export const nightGate = (
-  read = headroomEveryFiveMinutes(),
-  unreadCalls = UNREAD_CALLS
-) => {
+export const nightGate = (read = headroomEveryFiveMinutes()) => {
   let unread = 0;
   return async (): Promise<boolean> => {
     const headroom = await read();
     if (headroom === "unknown") {
       unread += 1;
     }
-    return headroom !== "over" && unread <= unreadCalls;
+    return headroom !== "over" && unread <= UNREAD_CALLS;
   };
 };
 
@@ -63,8 +57,7 @@ export const ownerStepGate = (read = headroomEveryFiveMinutes()) => {
 
 const screenHeldArrivals = async (
   now: Date,
-  mayStart: () => Promise<boolean>,
-  { onlyNew, stuckPasses }: { onlyNew: boolean; stuckPasses: number }
+  mayStart: () => Promise<boolean>
 ) => {
   const today = dayNow(now);
   const people = await readPeople();
@@ -74,46 +67,19 @@ const screenHeldArrivals = async (
     { files: false, log: quietly, voice: false }
   );
   let left = Number.POSITIVE_INFINITY;
-  let stuck = 0;
-  let hasRead = false;
   for (let pass = 0; pass < HELD_PASSES; pass += 1) {
     const { items } = await runMatterArrival(evidence, people, {
       mayStart,
       night: true,
       now,
-      onlyNew,
       readers: hostObserverReaders(now),
     });
-    hasRead ||= items < left && left !== Number.POSITIVE_INFINITY;
-    stuck = items < left ? 0 : stuck + 1;
-    if (items === 0 || stuck === stuckPasses) {
-      return hasRead;
+    if (items === 0 || items >= left) {
+      return;
     }
     left = items;
   }
-  return hasRead;
 };
-
-/** Short: an app update waits while a tick runs. */
-const REREAD_TURN_MS = 10 * MIN;
-
-/** `mayStart` until `ms` have passed from now. */
-export const turnGate = (mayStart: () => Promise<boolean>, ms: number) => {
-  const until = clock().getTime() + ms;
-  return async () => clock().getTime() < until && (await mayStart());
-};
-
-/**
- * A change to his standing instructions makes the last 30 days due again, hours of calls: read a turn a tick once the
- * night is done, never inside it (23 Dec 2026: 3,222 re-reads kept every night from finishing between two restarts).
- * One call a turn with no quota reading. A chunk that keeps failing is given up within the turn: the count of its tries
- * dies with the tick. Whether it read any.
- */
-export const rereadHeldArrivals = (now: Date) =>
-  screenHeldArrivals(now, turnGate(nightGate(undefined, 1), REREAD_TURN_MS), {
-    onlyNew: false,
-    stuckPasses: MAX_FAILED_TRIES,
-  });
 
 export const runNightlyMatterSweep = async (now: Date) => {
   // First, a bounded share on a gate of its own: held arrivals and the sweep can use up what the reserve leaves.
@@ -124,10 +90,7 @@ export const runNightlyMatterSweep = async (now: Date) => {
   }).catch((e: unknown) =>
     log("run.error", { ...errorOf(e), step: "owner-step-look" })
   );
-  await screenHeldArrivals(now, nightGate(), {
-    onlyNew: true,
-    stuckPasses: 1,
-  }).catch((e: unknown) =>
+  await screenHeldArrivals(now, nightGate()).catch((e: unknown) =>
     log("run.error", { ...errorOf(e), step: "matter.held" })
   );
   // A matter resting only on mail Mail since moved to junk or trash closes (case junked-mail-closes-matter).

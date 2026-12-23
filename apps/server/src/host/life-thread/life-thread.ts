@@ -40,6 +40,8 @@ import {
 } from "../../agent-service-reads/thread-reads";
 import { clock, DAY } from "../../core/clock";
 import { readChangeStamp } from "../../core/file-stamp";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { pushIdOf } from "../../core/push-id";
 import { ASK_JOIN_GAP_MS } from "../../core/quiet";
 import { settings } from "../../core/settings";
@@ -106,6 +108,7 @@ import {
   unchangedOf,
 } from "../open-requests/open-requests";
 import { withRequestChatFiles } from "../open-requests/owner-request-chat-files";
+import { cardPushLevelsNow } from "../owner-requests/owner-request-push";
 import type { ClosedCardReads } from "./life-thread-items";
 import { closedCardOf, endedMoveItemsOf } from "./life-thread-items";
 
@@ -683,6 +686,7 @@ function buildConversationItems({
   laterUntil,
   looks,
   open,
+  pushLevels,
   running,
   to,
   usageCtx,
@@ -697,6 +701,7 @@ function buildConversationItems({
   laterUntil: ReturnType<typeof readLaterUntil>;
   looks: ReadonlyMap<string, MatterLook>;
   open: ReadonlyMap<string, RequestForOwner>;
+  pushLevels: Awaited<ReturnType<typeof cardPushLevelsNow>>;
   running: ReadonlySet<string>;
   to: string;
   usageCtx: UsageStatusContext;
@@ -705,11 +710,13 @@ function buildConversationItems({
   const askItemOf = <D>(d: SubmittedRequestForOwner, requestForOwner: D) => {
     const isOpen = open.has(d.id);
     const later = laterUntil(d.id, d.deadline);
+    const pushLevel = isOpen ? pushLevels.get(d.id) : undefined;
     return {
       at: d.at,
       isOpen,
       kind: "ask" as const,
       later: later ?? null,
+      ...(pushLevel === undefined ? {} : { pushLevel }),
       ref: d.id,
       requestForOwner,
       state: itemStateOf({
@@ -753,12 +760,23 @@ function buildConversationItems({
   ].toSorted((a, b) => a.at.localeCompare(b.at));
 }
 
+/** How loud his phone may notify each open card (`cardPushLevelsNow`). Unread, none may: his thread still shows. */
+const readPushLevels = (
+  open: readonly RequestForOwner[],
+  now: Date
+): ReturnType<typeof cardPushLevelsNow> =>
+  cardPushLevelsNow(open, now).catch((e: unknown) => {
+    log("run.error", { ...errorOf(e), step: "thread.push-levels" });
+    return new Map();
+  });
+
 /**
- * What a page waits for: the open requests, the matters' looks and who people are. Read again when a correction of his
+ * What a page waits for: the open requests, the matters' looks, who people are and, with `isLeveled`, how loud each open
+ * card may notify. Read again when a correction of his
  * (a deletion) or a line on a card (an answer, an Undo, one released) landed meanwhile: the cards are read after the
  * waits, so the open ones must be as new as they are.
  */
-async function readAwaitedParts() {
+async function readAwaitedParts(now: Date, isLeveled: boolean) {
   for (;;) {
     const stamp = readChangeStamp([CORRECTIONS, OWNER_REQUESTS]);
     // An ending check shows on its matter's page, never in the thread or its count (`isListedRequest`).
@@ -769,8 +787,12 @@ async function readAwaitedParts() {
     lap("matter_looks", looks.size);
     const people = await peopleNow();
     lap("people");
+    const pushLevels = isLeveled
+      ? await readPushLevels(allOpen, now)
+      : new Map<string, never>();
+    lap("push_levels", pushLevels.size);
     if (readChangeStamp([CORRECTIONS, OWNER_REQUESTS]) === stamp) {
-      return { allOpen, looks, people };
+      return { allOpen, looks, people, pushLevels };
     }
   }
 }
@@ -779,8 +801,9 @@ async function readAwaitedParts() {
  * `read_life_conversation`: the thread's page of `PAGE_DAYS` days ending at `before` (none: now), oldest first: his entries (but
  * one whose answer cites what he deleted) and the cards delivered in it, each with its state (`itemStateOf`); the
  * first page also holds Life's own open checks, as now (`c.at` when one has it), the steps of his he ended that he
- * can still undo, and `openQuestions`, the entries whose question still waits (`openQuestionsOf`). `earlier`: pass it as
- * `before` for the page before, null when there is none. With `ifNot` its version, only `unchangedOf` it.
+ * can still undo, and `openQuestions`, the entries whose question still waits (`openQuestionsOf`). For his phone each open
+ * card whose loudness is decided carries it (`pushLevel`, `none` for quiet); one without it is not decided in this read.
+ * `earlier`: pass it as `before` for the page before, null when there is none. With `ifNot` its version, only `unchangedOf` it.
  */
 export async function readLifeConversation(
   o: {
@@ -798,8 +821,12 @@ export async function readLifeConversation(
   const to = o.before ?? now.toISOString();
   const from = new Date(Date.parse(to) - PAGE_DAYS * DAY).toISOString();
   // The page's one wait. Everything it draws is read after it, in one go: a pause lets his deletion or answer land.
-  const awaited = await readAwaitedParts();
-  const { looks, people } = awaited;
+  // Open cards are on the first page alone.
+  const awaited = await readAwaitedParts(
+    now,
+    o.isHisPhone === true && o.before === undefined
+  );
+  const { looks, people, pushLevels } = awaited;
   const gone = deletionsNow().refs;
   const { entries, isOlder, nextEntryId, openQuestions, deleted } =
     readThreadStorePage(from, to, now, gone, o);
@@ -851,6 +878,7 @@ export async function readLifeConversation(
     laterUntil,
     looks,
     open,
+    pushLevels,
     running,
     to,
     usageCtx: usageContextAt(now),

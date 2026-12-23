@@ -96,7 +96,7 @@ its words (`completed_at`). Beside it, the seconds from a chapter's end to its f
 ## The pipeline
 
 `GET /status/live` is the cheap part, for polling every 30 s (readers included): `pipeline`,
-`backup`, `mac`, `pendant`, `phoneHeartbeat`, `phones` (each iPhone's newest build), `switches`, a few small queries. `GET /status`
+`backup`, `mac`, `pendant`, `phoneHeartbeats` (each phone's newest), `phones` (each phone's build), `switches`, a few small queries. `GET /status`
 is the same, on demand, plus the scans of the last day (the archive's invariants, latency, chain steps, problems).
 `pipeline` holds:
 

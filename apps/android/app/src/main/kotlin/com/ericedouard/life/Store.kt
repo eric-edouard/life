@@ -11,6 +11,7 @@ import com.ericedouard.life.connection.SystemComputerNotice
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.answerRequestForOwner
+import com.ericedouard.life.files.PhoneFiles
 import com.ericedouard.life.maclink.AppMacLink
 import com.ericedouard.life.maclink.KeystoreSeal
 import com.ericedouard.life.onboarding.PermissionRefusals
@@ -24,6 +25,9 @@ import com.ericedouard.life.pendant.PendantWidget
 import com.ericedouard.life.pendant.SystemPendantNotices
 import com.ericedouard.life.pendant.UploadWorker
 import com.ericedouard.life.settings.PairedApps
+import com.ericedouard.life.settings.AutomationModel
+import com.ericedouard.life.settings.InstructionsModel
+import com.ericedouard.life.settings.AgentsModel
 import com.ericedouard.life.settings.SettingsModel
 import com.ericedouard.life.settings.SettingsStore
 import com.ericedouard.life.settings.SleepChoices
@@ -55,6 +59,9 @@ class Store(context: Context) {
     val pendantAlerts = PendantAlerts(prefs, SystemPendantNotices(context), pendant::isSyncOn) { settings.phone.value }
     val outbox by lazy { Outbox(context.filesDir) }
     val reads = ReadCache(File(context.filesDir, "reads"), isUnread = { Half.Life in pairing.status.value.unread }) { pairing.load()?.pairingId }
+    val files = PhoneFiles(
+        File(context.filesDir, "tray"), File(context.cacheDir, "files"), isUnread = { Half.Life in pairing.status.value.unread },
+    ) { pairing.load()?.pairingId }
     val shares = SharedInbox(File(context.filesDir, "shares"))
     val told = ToldStore(prefs, pairing, notices)
     val settings = SettingsStore(prefs)
@@ -68,6 +75,9 @@ class Store(context: Context) {
     }
 
     val settingsModel by lazy { SettingsModel(::api, scope, settings::follow) }
+    val instructions by lazy { InstructionsModel(::api, scope) }
+    val automation by lazy { AutomationModel(settingsModel, scope) }
+    val agents by lazy { AgentsModel(::api, scope) }
     val sleepChoices by lazy { SleepChoices(settingsModel, scope) }
     val pairedApps by lazy { PairedApps(settingsModel, scope) { pairing.load()?.endpoint?.clientId } }
 
@@ -79,6 +89,7 @@ class Store(context: Context) {
         notices.clear()
         computerNotice.clear()
         reads.dropOthers()
+        files.dropOthers()
     }
 
     /** Life's connector under the pairing held now; null when not paired. */

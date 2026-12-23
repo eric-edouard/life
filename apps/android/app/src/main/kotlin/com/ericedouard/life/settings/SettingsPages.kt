@@ -12,8 +12,7 @@ import com.ericedouard.life.App
 val SettingsPath.isBuilt: Boolean
     get() = when (this) {
         is SettingsPath.Phone -> page != PhonePage.Diagnostics && page != PhonePage.PhoneBackup
-        is SettingsPath.ReconnectNetwork, SettingsPath.Agents, SettingsPath.ChatFilters,
-        SettingsPath.History, SettingsPath.MessagingNetworks, SettingsPath.OwnerVoice,
+        is SettingsPath.ReconnectNetwork, SettingsPath.ChatFilters, SettingsPath.MessagingNetworks, SettingsPath.OwnerVoice,
         SettingsPath.Updates, SettingsPath.Vault -> false
         else -> true
     }
@@ -21,6 +20,8 @@ val SettingsPath.isBuilt: Boolean
 @Composable
 internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.Area(SettingsArea.Computer) -> ComputerArea(app)
+    SettingsPath.Area(SettingsArea.Interruptions) -> InterruptionsArea(app)
+    SettingsPath.Area(SettingsArea.Automation) -> AutomationArea(app)
     is SettingsPath.Area -> SettingsFrame(app, path.area.title, ask = SettingsAsk.of(path.area)) { AreaRows(app, it, path.area) }
     is SettingsPath.More -> SettingsFrame(app, "${path.area.title}, more", ask = SettingsAsk.of(path.area)) { MoreRows(app, it, path.area) }
     is SettingsPath.Defaults -> SettingsFrame(app, "Defaults", path.area.title, SettingsAsk.of(path.area)) { view ->
@@ -52,6 +53,8 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.Phone(PhonePage.Connection) -> ConnectionContent(app)
     SettingsPath.Phone(PhonePage.Permissions) -> PermissionsContent(app)
     SettingsPath.TextAndSpacing -> TextAndSpacingContent(app)
+    SettingsPath.History -> SettingsFrame(app, "Earlier instructions", "What you changed or ended", SettingsAsk.of(SettingsArea.Automation)) { EarlierInstructions(app) }
+    SettingsPath.Agents -> AgentsContent(app)
     SettingsPath.All -> SettingsFrame(app, "All settings", "A to Z") { AllRows(app, it) }
     SettingsPath.Developer -> SettingsFrame(app, "Developer", "For building and testing Life") { DeveloperRows(app, it) }
     else -> SettingsFrame(app, "Settings") { Said("This page isn’t on Android yet.", isLarge = true) }
@@ -113,8 +116,9 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
             SettingsRow("Computer sleep", sleep.line, isFlagged = sleep.needsSetup) { app.pages.open(SettingsPathPage(SettingsPath.ComputerSleep)) }
             lines(except = SettingsMap.sleep + SettingsMap.connection)
         }
-        SettingsArea.Interruptions -> lines(SettingsMap.INTERRUPTION_LEVEL)
-        SettingsArea.Automation -> view.automation?.title?.let { Said("Now: $it", isLarge = true) }
+        SettingsArea.Interruptions -> lines(except = listOf(SettingsMap.INTERRUPTION_LEVEL))
+        // Its choice, drawn by `AutomationArea`.
+        SettingsArea.Automation -> {}
         SettingsArea.Privacy -> PrivacyPage.entries.forEach {
             val line = when (it) {
                 PrivacyPage.Sources -> sourcesLine(view, model)
@@ -143,7 +147,10 @@ private fun MoreRows(app: App, view: SettingsView, area: SettingsArea) {
         SettingsRow(app, SettingsPath.Phone(PhonePage.Connection), "Connection", app.connectionWord, isFlagged = app.isLifeReached == false)
         SettingsRow(app, SettingsPath.ComputerSetup, "Computer setup", MacStep.summary(view.macSteps))
     }
+    if (area == SettingsArea.Automation) AgentsRow(app)
     SettingGroups(app, view, SettingsMap.groups(area, view))
+    InstructionDefaultRows(app, area)
+    if (area == SettingsArea.Automation) SettingsRow(app, SettingsPath.History, "Earlier instructions", "What you changed or ended")
     if (area == SettingsArea.AiUsage) SettingsRow(app, SettingsPath.Ai(AiPage.Limits), "Limits", "When Life slows down or stops")
     if (area == SettingsArea.Computer) {
         SettingsMap.newSections(view).forEach { SettingsRow(app, SettingsPath.Section(it.id), it.title) }

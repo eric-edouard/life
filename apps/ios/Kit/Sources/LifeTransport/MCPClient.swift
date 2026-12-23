@@ -334,6 +334,35 @@ public struct MCPClient: Sendable {
         return try JSONDecoder.json().decode(Answer.self, from: data)
     }
 
+    /// Backup from the phone (`GET /backup`, `backup-routes.ts`): his phone's app only.
+    func readHostBackup() async throws -> HostBackup {
+        try JSONDecoder.json().decode(
+            HostBackup.self, from: try await files(method: "GET", path: "backup", body: nil, type: nil))
+    }
+
+    func startHostBackup(_ folder: String) async throws -> String {
+        struct Started: Decodable { let key: String }
+        return try await post("backup/start", ["folder": folder], as: Started.self).key
+    }
+
+    func saidBackupKeyKept() async throws {
+        struct Kept: Decodable { let isKeyUnsaved: Bool }
+        _ = try await post("backup/key-saved", [:], as: Kept.self)
+    }
+
+    func sendTestNotification() async throws -> Bool {
+        struct Sent: Decodable { let sent: Bool }
+        return try await post("notifications-test", [:], as: Sent.self).sent
+    }
+
+    private func post<Answer: Decodable>(_ path: String, _ body: [String: String], as _: Answer.Type) async throws
+        -> Answer
+    {
+        let data = try await files(
+            method: "POST", path: path, body: try JSONEncoder().encode(body), type: "application/json", timeout: 30)
+        return try JSONDecoder.json().decode(Answer.self, from: data)
+    }
+
     /// One onboarding or pendant pairing step for Life's developer (`POST /reporting/phone`).
     func reportToDeveloper(_ report: PhoneReport) async throws {
         _ = try await files(
@@ -406,9 +435,11 @@ public struct MCPClient: Sendable {
                 guard attempt == 0 else { throw MCPError.notPaired }
                 bearer = try await session.refreshed(rejecting: bearer, of: pairing)
             // His sign-in, vault and unlock refusals are Life's own words (`sign-in-routes.ts`, `vault-routes.ts`,
-            // `unlock-routes.ts`): never secrets.
+            // `unlock-routes.ts`, `backup-routes.ts`): never secrets.
             case let status
-            where (path.hasPrefix("sign-in") || path.hasPrefix("vault/") || path.hasPrefix("unlock/"))
+            where
+                (path.hasPrefix("sign-in") || path.hasPrefix("vault/") || path.hasPrefix("unlock/")
+                || path.hasPrefix("backup"))
                 && [400, 403, 409, 413].contains(status):
                 throw MCPError.failed(words(data))
             // The Mac's disk is full, or his chat can't take the file, in Life's own words.

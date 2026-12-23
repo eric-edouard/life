@@ -396,6 +396,10 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   in the background. "I don't have one" is an answer; **Later** isn't.
 - Pages arrive part by part and leave the same way, reversed going back; within a page only the words change. Reduce
   Motion fades.
+- **Setup from the phone** (his "Yes, to all" of 23 Dec 2026): Backup's page starts it from the phone in a cloud folder his
+  computer offers. Its key goes into his Keychain by itself; "Show backup key", behind Face ID or his passcode, is in
+  Settings → Backup and in the pairing page's help, so it works with no computer. With no folder to offer, or on "Do it on
+  my computer", the computer's window does it. Once he allows notifications, one real one arrives: "Notifications work".
 - Once paired, the phone has two tabs, Life and Messaging (no tab bar during onboarding). There is no sidebar. On an iPhone and on the
   Duo open upright they are two small icons centred under the field, the chosen one on a flat quiet pill that turns
   to clear glass only while it moves, Messaging's with its count; they hide while he types and on a chat page. On the Duo open
