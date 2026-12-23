@@ -5,6 +5,9 @@ import path from "node:path";
 const folder = path.join(import.meta.dirname, "how");
 const root = path.dirname(import.meta.dirname);
 
+/** The main path of a page: the steps of its example, without the ones only some cases need (`aside`). */
+export const mainPathOf = (page) => page.numbers === false ? [] : page.walk.map(({ step }) => step).filter((step) => !page.aside?.includes(step));
+
 /** The front page, in order: each group is a column of pages. */
 export const GROUPS = JSON.parse(fs.readFileSync(path.join(folder, "groups.json"), "utf8"));
 

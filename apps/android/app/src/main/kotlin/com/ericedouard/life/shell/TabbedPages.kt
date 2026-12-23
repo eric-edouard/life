@@ -1,0 +1,111 @@
+package com.ericedouard.life.shell
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.ericedouard.life.App
+import java.util.UUID
+
+/** The app's three tabs: his thread with Life, what waits on him, and his chats. */
+enum class Tab { Life, Inbox, Messaging }
+
+/** A page opened over a tab's root. A feature adds one by writing its class, drawn by `Content`, in its own file. */
+interface Page {
+    /** The tab it always opens on; null: the tab it is opened from, and Life for a link. */
+    val tab: Tab? get() = null
+
+    /** It takes the whole height (a chat, its composer at the bottom): the tabs hide while it is on top. */
+    val hidesTabs: Boolean get() = false
+
+    @Composable fun Content(app: App)
+}
+
+/**
+ * What is open over each tab, ported from the iPhone's `TabbedPages`: each tab keeps its own stack, and every page is
+ * pushed (Android's Pendant and Settings are pages too, not sheets). `awaySince` runs on a clock that counts sleep.
+ */
+class TabbedPages {
+    /** One opening of a page: the same page opened twice is two, and so is one opened after the app was stopped. A tab's root has no page. */
+    data class Shown(val id: String, val tab: Tab, val page: Page?)
+
+    var selected by mutableStateOf(Tab.Life)
+        private set
+
+    private val stacks = Tab.entries.associateWith { mutableStateListOf(Shown("root-$it", it, null)) }
+    private var awaySince: Long? = null
+
+    /** The tab a link selected while the app was away: it wins over the clock when he comes back. */
+    private var linked: Tab? = null
+
+    /** `tab`'s root, then its pages, the last on top. */
+    fun stack(tab: Tab): List<Shown> = stacks.getValue(tab)
+
+    val top: Shown get() = stack(selected).last()
+
+    /** Whether `page` is open in any tab, on top or not. */
+    fun isOpen(page: Page): Boolean = stacks.values.any { stack -> stack.any { it.page == page } }
+
+    /** Whether nothing is open over the thread. */
+    val isThreadOnTop: Boolean get() = top.let { it.tab == Tab.Life && it.page == null }
+
+    /** Whether he has the thread itself before him, so what it shows he was told: not a page over it, another tab, or
+     * the app away. */
+    val isThreadInFront: Boolean get() = isThreadOnTop && awaySince == null
+
+    /** Opens `page` over what is open. The page already on top is not opened again: a double tap is one. */
+    fun open(page: Page) {
+        val tab = page.tab ?: selected
+        selected = tab
+        if (stack(tab).last().page != page) stacks.getValue(tab) += Shown(UUID.randomUUID().toString(), tab, page)
+    }
+
+    /** A link: its tab's pages close, then it opens there; the other tabs keep theirs. */
+    fun replace(page: Page) {
+        closeAll(page.tab ?: Tab.Life)
+        open(page)
+    }
+
+    /** Back to `tab`'s root. */
+    fun closeAll(tab: Tab) {
+        stacks.getValue(tab).run { removeRange(1, size) }
+        selected = tab
+        linked = tab
+    }
+
+    /** Another pairing, or none: nothing of the last one stays open. */
+    fun closeAll() {
+        Tab.entries.forEach(::closeAll)
+        selected = Tab.Life
+        linked = null
+    }
+
+    /** His tap on a tab: the one he is on closes its pages, another comes forward as he left it. */
+    fun tap(tab: Tab) = if (tab == selected) closeAll(tab) else selected = tab
+
+    /** Back: the page on top, then the Life tab; from Life's root the system leaves the app. */
+    fun back() {
+        val stack = stacks.getValue(selected)
+        if (stack.size > 1) stack.removeAt(stack.lastIndex) else selected = Tab.Life
+    }
+
+    fun wentAway(now: Long) {
+        awaySince = awaySince ?: now
+        linked = null
+    }
+
+    fun cameBack(now: Long) {
+        val away = awaySince ?: return
+        selected = launchTab(selected, away, now, linked)
+        awaySince = null
+        linked = null
+    }
+}
+
+/** How long away still comes back on the last tab. */
+const val AWAY_LIMIT_MILLIS = 5 * 60_000L
+
+/** The tab the app opens on: a link's, whatever was selected; else Life after `AWAY_LIMIT_MILLIS` away; else the last. */
+fun launchTab(last: Tab, awaySince: Long, now: Long, target: Tab?): Tab =
+    target ?: if (now - awaySince < AWAY_LIMIT_MILLIS) last else Tab.Life

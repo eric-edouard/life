@@ -19,7 +19,7 @@ function sizeOf(item, width) {
 /** How much a line matters: the main path, a normal line, a side branch, or one of many that shows when its box is pointed at. */
 function roleOf(e) {
   const a = e.a.slice(2), b = e.b.slice(2), ends = [weightOf(e.a), weightOf(e.b)];
-  if (AT[a]) return ORDER[a] ? (ORDER[b] === ORDER[a] + 1 ? 'path' : ends.includes('minor') ? 'side' : 'normal') : 'side';
+  if (AT[a]) return ORDER[a] ? (THICK.has(`${a}>${b}`) ? 'path' : ends.includes('minor') ? 'side' : 'normal') : 'side';
   if (state.container === 'n:host') return HOST_PATH.has(`${a}>${b}`) ? 'path' : 'quiet';
   if (ends.includes('minor')) return state.container !== 'root' && state.view?.edges.length > 14 ? 'quiet' : 'side';
   return ends.includes('main') || ends.includes('hero') ? 'path' : 'normal';

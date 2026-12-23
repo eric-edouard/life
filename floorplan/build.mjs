@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { architectureOf, GROUPS, problemsOf, readPages } from "./how.mjs";
+import { architectureOf, GROUPS, mainPathOf, problemsOf, readPages } from "./how.mjs";
 import { css, frontOf, iconsOf, lookOf } from "./look.mjs";
 import { placesOf } from "./place.mjs";
 import { viewerChanges } from "./viewer.mjs";
@@ -131,7 +131,8 @@ for (const page of pages) {
 }
 
 const places = Object.assign({}, ...pages.map(placesOf));
-const order = Object.fromEntries(pages.filter((page) => page.numbers !== false).flatMap((page) => [...new Set(page.walk.map(({ step }) => step))].map((step, index) => [`${page.id}.${step}`, index + 1])));
+const order = Object.fromEntries(pages.flatMap((page) => [...new Set(mainPathOf(page))].map((step, index) => [`${page.id}.${step}`, index + 1])));
+const thick = pages.flatMap((page) => mainPathOf(page).map((step, index, all) => index && `${page.id}.${all[index - 1]}>${page.id}.${step}`).filter(Boolean));
 const ui = read(path.join(here, "switch.js"));
 const commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
 for (const map of MAPS) {
@@ -144,7 +145,7 @@ for (const map of MAPS) {
   };
   const { boxes } = looks[map.id];
   const drawn = Object.fromEntries(Object.values(boxes).map(([icon]) => [icon, icons[icon]]));
-  const html = viewerChanges(map.id, { boxes, icons: drawn, front: frontOf(map.id, GROUPS), places: map.id === "how" ? places : {}, order: map.id === "how" ? order : {} })
+  const html = viewerChanges(map.id, { boxes, icons: drawn, front: frontOf(map.id, GROUPS), places: map.id === "how" ? places : {}, order: map.id === "how" ? order : {}, thick: map.id === "how" ? thick : [] })
     .reduce((text, [from, to]) => {
       if (!text.includes(from)) throw new Error(`Floorplan changed its viewer. Update this text in viewer.mjs: ${from}`);
       return text.replace(from, () => to);

@@ -1,0 +1,109 @@
+package com.ericedouard.life.shell
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ericedouard.life.App
+import com.ericedouard.life.R
+import com.ericedouard.life.pendant.PendantPage
+import com.ericedouard.life.pendant.recorderTone
+import com.ericedouard.life.settings.SettingsPage
+import com.ericedouard.life.ui.Brand
+
+/**
+ * Every page of the app: its title with the way back (a tab's root: Pendant and Settings), its content, and the field
+ * it keeps at the bottom. The content is given the room left inside the bars, the cutouts and the keyboard.
+ */
+@Composable
+fun PageFrame(
+    app: App, title: String, isRoot: Boolean = false, field: (@Composable () -> Unit)? = null,
+    content: @Composable (PaddingValues) -> Unit,
+) {
+    val brand = Brand.current
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(title, Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                navigationIcon = {
+                    if (!isRoot) {
+                        IconButton(app.pages::back) { Icon(painterResource(R.drawable.ic_back), contentDescription = "Back") }
+                    }
+                },
+                actions = { if (isRoot) PhoneActions(app) },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = brand.page, scrolledContainerColor = brand.page),
+            )
+        },
+        bottomBar = {
+            if (field != null) {
+                Box(
+                    Modifier.fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
+                    contentAlignment = Alignment.Center,
+                ) { Box(Modifier.widthIn(max = READING_WIDTH)) { field() } }
+            }
+        },
+        contentWindowInsets = WindowInsets.safeDrawing,
+    ) { padding -> Box(Modifier.fillMaxSize().consumeWindowInsets(padding)) { content(padding) } }
+}
+
+/** The recorder and Settings, one tap from every tab. The recorder's dot is said, not only drawn. */
+@Composable
+private fun PhoneActions(app: App) {
+    val brand = Brand.current
+    val pendant by app.store.pendant.status.collectAsStateWithLifecycle()
+    val state = when {
+        pendant.uploadError != null -> "Needs you"
+        pendant.syncing -> "Syncing"
+        else -> "Sync off"
+    }
+    IconButton({ app.pages.open(PendantPage) }, Modifier.semantics { stateDescription = state }) {
+        Icon(painterResource(R.drawable.ic_pendant), contentDescription = "Pendant", tint = recorderTone(pendant, brand))
+    }
+    IconButton({ app.pages.open(SettingsPage) }) {
+        Icon(painterResource(R.drawable.ic_settings), contentDescription = "Settings", tint = brand.ink)
+    }
+}
+
+/** A page's content in one scrolling column, no wider than reads well, centred on a wide screen. */
+@Composable
+fun ScrollingColumn(padding: PaddingValues, content: @Composable ColumnScope.() -> Unit) {
+    Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding), contentAlignment = Alignment.TopCenter) {
+        Column(
+            Modifier.widthIn(max = READING_WIDTH).fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp), content = content,
+        )
+    }
+}
+
+val READING_WIDTH = 640.dp

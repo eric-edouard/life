@@ -30,15 +30,17 @@ Follows: 2026-12-23-floorplan-maps.md
 
 ## Steps
 
-- [ ] 1. Month of commits read; feature list without outdated or repeated entries; gaps in both maps
-- [ ] 2. Mechanisms chosen; each traced in the code
-- [ ] 3. Third map built: engine, switch, links between the three maps
-- [ ] 4. Product map made clearer and gaps filled on both maps
-- [ ] 5. Every page looked at and corrected as a picture
-- [ ] 6. Independent Opus review: true, clear, literal, right hierarchy, beautiful. One full round, one recheck; stop if it goes back and forth
+- [x] 1. Month of commits read; feature list without outdated or repeated entries; gaps in both maps
+- [x] 2. Mechanisms chosen; each traced in the code
+- [x] 3. Third map built: engine, switch, links between the three maps
+- [x] 4. Product map made clearer and gaps filled on both maps
+- [x] 5. Every page looked at and corrected as a picture
+- [x] 6. Independent Opus review: true, clear, literal, right hierarchy, beautiful. One full round, one recheck; stop if it goes back and forth
 - [ ] 7. Landed on main, published, checked live; README names the three maps; weekly refresh covers the third
 
 ## Log
 
 **Owner, 23 Dec, second message:** judge loops again, "with a real emphasis on user experience": the diagrams should look "beautifully, disgustingly good". "Differentiate the different cards of each part of the diagram to give certain weight or importance to each." "Striking from a visual perspective, right now it still feels like a very technical thing, mostly because there is no visual hierarchy." "Apply to all of the maps."
 Answer: three weights (main, normal, minor), an icon per box, a colour per area, a thick main path. Pictures judged by a fresh reviewer.
+
+**Review, 23 Dec:** the truth review found 6 errors, all corrected. The second look at the pictures scored 7.5 to 9 on beauty and hierarchy and found 5 defects, all corrected: on three pages the thick line did not follow the usual path (`aside` in a page file now leaves out steps only some cases need). Phones show each front page as one column.

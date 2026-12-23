@@ -327,5 +327,6 @@
       "step": "read",
       "note": "The host makes one unit for that day, ready for the extraction of facts."
     }
-  ]
+  ],
+  "aside": ["cloud"]
 }

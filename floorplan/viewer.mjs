@@ -17,7 +17,8 @@ const rows = `  // Boxes without a line stand in rows under the others, the smal
   if (alone.length) {
     const inner = graph.children.filter((c) => !c.id.startsWith('x:'));
     const left = Math.min(...inner.map((c) => c.x)), right = Math.max(left + 1000, ...inner.map((c) => c.x + c.width));
-    stack(alone, left, right, graph.height + 16).forEach((c) => graph.children.push(c));
+    graph.heads = [{ x: left, y: graph.height + 12, label: 'Also here' }];
+    stack(alone, left, right, graph.height + 32).forEach((c) => graph.children.push(c));
     graph.height = Math.max(...graph.children.map((c) => c.y + c.height)) + 40;
     graph.width = Math.max(graph.width, ...graph.children.map((c) => c.x + c.width + 40));
   }
@@ -62,7 +63,7 @@ const lineLabels = `  for (const lab of res.labels || []) {
   // cards rise in left-to-right, a few ms apart`;
 
 const lookChanges = (map, look) => [
-  ["const icon = (k) =>", `Object.assign(P, ${JSON.stringify(look.icons)});\nconst LOOK = ${JSON.stringify(look.boxes)};\nconst FRONT = ${JSON.stringify(look.front)};\nconst PLACES = ${JSON.stringify(map === "how" ? Object.fromEntries(Object.values(PLACES).map((place) => [place.kind, place.label])) : {})};\nconst AT = ${JSON.stringify(look.places)};\nconst ORDER = ${JSON.stringify(look.order)};\nconst icon = (k) =>`],
+  ["const icon = (k) =>", `Object.assign(P, ${JSON.stringify(look.icons)});\nconst LOOK = ${JSON.stringify(look.boxes)};\nconst FRONT = ${JSON.stringify(look.front)};\nconst PLACES = ${JSON.stringify(map === "how" ? Object.fromEntries(Object.values(PLACES).map((place) => [place.kind, place.label])) : {})};\nconst AT = ${JSON.stringify(look.places)};\nconst ORDER = ${JSON.stringify(look.order)};\nconst THICK = new Set(${JSON.stringify(look.thick)});\nconst icon = (k) =>`],
   ["const colorOf = (i) => i.type === 'route' ? methodVar(i.r.m) : `var(--n-${i.type === 'node' ? i.kind : i.type === 'symbol' ? 'symbol' : i.type})`;",
     "const colorOf = (i) => { const own = LOOK[i.n?.id ?? i.f?.n ?? (state.container.startsWith('n:') ? state.container.slice(2) : '')]; return i.type === 'route' ? methodVar(i.r.m) : `var(--c-${own ? own[2] : 'silver'})`; };"],
   ["const iconKey = (i) => i.type === 'node' ? i.kind", "const iconKey = (i) => i.type === 'node' && LOOK[i.n.id] ? LOOK[i.n.id][0] : i.type === 'node' ? i.kind"],

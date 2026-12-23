@@ -6,7 +6,7 @@
 
 Click a box to open it, or to read its details. **Start here** gives a short tour and **Flows** follows one example from start to end.
 The switch at the top opens the matching place on another map.
-A large coloured box is a main part, a dark one is a normal part and a small one is a detail. On Product and Technical the colour is the area. On a How it works page the colour is where the step runs, and the numbers follow the main path.
+A large coloured box is a main part, a dark one is a normal part and a small one is a detail. On Product and Technical the colour is the area. On a How it works page the colour is where the step runs, and the numbers follow the main path: the steps of `walk`, without those listed in `aside`, which only some cases need.
 Between boxes, only written connections show. To add file imports between the boxes of a view, turn on **Uses** in the filter menu. The side panel lists the others.
 
 ## Files

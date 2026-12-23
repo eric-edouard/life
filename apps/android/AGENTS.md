@@ -1,7 +1,8 @@
 # apps/android
 
-The Android app: Life's phone, chat first. Its one screen is his thread with Life (read, ask, answer a card), with two
-sheets outside it: the recorder and pairing. Under it, it drains an Omi over Bluetooth, keeps each record on disk and
+The Android app: Life's phone, chat first. Three tabs once paired: Life (his thread: read, ask, open a card), Inbox (the
+cards waiting on him) and Messaging (not built yet, and it says so), with the pendant and Settings (pairing) one tap
+from each. Under it, it drains an Omi over Bluetooth, keeps each record on disk and
 sends it raw to the voice server, which decides what is speech and what gets transcribed (`docs/voice/sync.md`, "Raw pages
 from a thin phone"). Kotlin, Jetpack Compose, Android 13 (API 33) and later.
 
@@ -14,20 +15,48 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
 The SDK is found through `ANDROID_HOME`, else `~/Library/Android/sdk`. The gate (`bun run check`) never builds Android: the workflow does,
-on a push to main that touches the app, the shared fixtures or the voice server's contract.
+on a push to main that touches the app or what it reads (its `paths`).
 
 ## Where things go
 
 One package per feature under `com.ericedouard.life`, so a feature is added as files, not as edits to shared ones:
 
-- `<feature>/`: its `…Route.kt` (what `MainActivity` shows, wired to the store), its screen, its model, its `…Store.kt`.
-  Today `thread`, `cards` (a card and its draft, drawn), `pairing`, `pendant`, `settings` (its engine; screens to come). `ui` holds the brand and the shared parts.
+- `<feature>/`: its `…Route.kt` (its pages, wired to `App`), its screen, its model, its `…Store.kt`. Today `thread`, `cards`,
+  `inbox`, `messaging`, `evidence` (what a `life:` ref names, in Life's words), `pairing`, `pendant` and `settings`. What drains
+  and uploads the pendant's records (`SyncService`, `Omi`, `OmiDrain`, `Outbox`, `Uploader`, `Bands`, `BootReceiver`) and
+  `Pairing.kt` stand beside `Store`, in no package of their own.
 - `answers/` decides what is sent in his name, and draws nothing: a card's shapes and rules, its answer, the queue, its words.
   Every screen and notification answers through `Answers` (`Store.answers`), the only caller of `answerRequestForOwner`.
+- `shell/`: the tabs and the pages open over each (`TabbedPages`), a page's frame (`PageFrame`), the app's links
+  (`LinkAction`, `LifeRef`) and what it says over any page (`News`). `toasts/`: the toasts. `ui/`: the theme, the brand, the
+  look he set (`Design`) and the shared parts.
+- `App` holds what outlives a rotation: the models, the open pages, the toasts, the words in each Ask Life field.
+  `MainActivity` keeps only what needs an activity (permissions, links, coming to the front).
 - `Store` only joins the features' parts, all over one preferences file. A value that ends with a pairing starts its
   name with a prefix listed in `PairingStore.OF_PAIRING`.
 - `connector/<Feature>API.kt`: a feature's calls, as extensions of `LifeAPI`, and the shapes it reads.
-- `App` holds the models, kept when Android makes the activity again; `MainActivity` shows the routes, nothing else. A sheet is a value of `Sheet` (`Shell.kt`).
+
+A new page is a class of `Page` in its feature, opened with `app.pages.open`; a `life:` kind with a page of its own is one
+more case of `App.openRef`.
+
+## The shell
+
+- A page is pushed on its tab's stack, the pendant and Settings too: nothing draws over the thread but the toasts, and
+  `ToastHost` alone draws them. Any screen posts one through `app.toasts`.
+- Only the thread in front tells (`TabbedPages.isThreadInFront`): a page over it, another tab or the app away, and what
+  it reads still counts as untold. Uncovered, it reads again at once. A notification opens `ScreenLink.THREAD_LINK`.
+- A link navigates, never acts. One stamped for another pairing opens nothing, nor does a ref holding words or an address
+  (`LinkAction.isPlain`): Life repeats a ref it does not know, and any page can send one. In Life's words only web, mail, phone and
+  `life:` addresses are links, and a pairing link there does nothing.
+- One read that failed says nothing: the second in a row does, by a toast while Life is out of reach
+  (`ThreadModel.outOfReachSince`), else by a line over the page kept (`staleBecause`). Words about it never say which of
+  the phone and the computer is offline.
+- `ReadCache` keeps the last answer of a read worth showing before Life answers (the thread, the look), per pairing: another
+  pairing's is never read and goes as the pairing does. A pairing unread drops nothing. What waits to be sent never goes there.
+- The look follows his design catalog (`Design`, checked against the iPhone's `design-basics.json`) and the brand
+  (`Brand`, checked against `assets/brand/tokens.css`); colours are never Material's own.
+- Every icon button has a spoken name, every heading is one, a gesture has a spoken action too, and what stands side by
+  side stacks in large text (`isLargeText`). Haptics go through `LocalHapticFeedback`, which his switch turns off.
 
 ## Worth knowing
 
@@ -116,11 +145,11 @@ One package per feature under `com.ericedouard.life`, so a feature is added as f
 ## Hand check on a real phone
 
 1. Enable USB debugging on the phone, plug it in, then `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
-2. Open Life, tap "Pair", then "Scan the code" (or "Paste the link"), confirm "Pair this phone". The thread loads once Life is
+2. Open Life, tap "Pair with Life", then "Scan the code" (or "Paste the link"), confirm "Pair this phone". The thread loads once Life is
    paired; an emulator reaches a Life on the Mac with `adb reverse` and a loopback link.
-3. Open "Recorder", tap "Start syncing" and grant Nearby devices and Notifications. Keep the Omi near the phone and away from any other
+3. Tap the pendant at the top, then "Start syncing" and grant Nearby devices and Notifications. Keep the Omi near the phone and away from any other
    phone's Omi app.
-4. Record a minute on the Omi, wait for a cycle (up to 5 minutes): Recorder says "Drained N records", Queue goes to 0
+4. Record a minute on the Omi, wait for a cycle (up to 5 minutes): the page says "Drained N records", Queue goes to 0
    and Last upload shows the time.
 5. On the Mac, `GET /sources/android-omi/ingest` shows `highestPage`. Transcripts follow once the server processes page
    sources (`docs/voice/processing.md`).

@@ -1152,6 +1152,18 @@
       "label": "decisions made"
     },
     {
+      "from": "capture.transcription",
+      "to": "memory.days",
+      "kind": "data",
+      "label": "recorded conversations"
+    },
+    {
+      "from": "capture.messages",
+      "to": "memory.days",
+      "kind": "data",
+      "label": "messages"
+    },
+    {
       "from": "capture.pendant",
       "to": "capture.transcription",
       "kind": "data",

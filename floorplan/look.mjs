@@ -2,6 +2,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { mainPathOf } from "./how.mjs";
+
 const here = import.meta.dirname;
 const LOOK = JSON.parse(fs.readFileSync(path.join(here, "look.json"), "utf8"));
 const font = () => fs.readFileSync(path.join(here, "DMSans.woff2")).toString("base64");
@@ -60,7 +62,7 @@ export const lookOf = (map, ids, groups, pages) => {
   // On a numbered page the large tiles and the main path are the same steps: no number, no tile; a number, no pill.
   for (const page of map === "how" ? pages : [])
     for (const step of page.numbers === false ? [] : page.steps) {
-      const box = boxes[`${page.id}.${step.id}`], onPath = page.walk.some((one) => one.step === step.id);
+      const box = boxes[`${page.id}.${step.id}`], onPath = mainPathOf(page).includes(step.id);
       if (onPath ? box[1] === "minor" : box[1] === "main") box[1] = "normal";
     }
   for (const id of Object.keys(LOOK[map])) if (!ids.includes(id)) missing.push(`look.json: no ${map} box "${id}"`);

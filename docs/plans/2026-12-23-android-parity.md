@@ -102,7 +102,7 @@ Every inventory row has exactly one home. One PR each, or several where an area 
 - [ ] iroh proved on a real phone · P02a
 - [ ] The Mac link and pairing · P02b · B01-B20 B41-B44 B49 B54 C51 C56 C57
 - [ ] Connection states, offline reads and queued edits · P02c · B45-B48 B50-B53 B55 B56 C52-C55
-- [ ] Shell: tabs, routes, links, toasts, theme, accessibility · P03a · A001-A020 B211-B217 C157
+- [ ] Shell: tabs, routes, links, toasts, theme, accessibility · P03a · A001-A020 B211-B217 C157 (built; left: A016 with the first faces, A019 with P04e; partial: chat counts of A002 with P07a, A007 until a matter, a person and a loading page have the field, A008 until each kind has its page, A012 until P02c, A013 until each new read keeps its last answer)
 - [ ] Onboarding's frame, each later feature adding its own step · P03b · B21-B40
 - [ ] The answer machine, with biometric confirmation · P04a · A109-A125 A127-A146
 - [ ] The thread and asking · P04b · A021-A056 A066

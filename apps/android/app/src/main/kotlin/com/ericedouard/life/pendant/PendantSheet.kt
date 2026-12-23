@@ -28,7 +28,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 @Composable
 fun PendantSheet(status: PendantStatus, pairing: PairingStatus, store: PendantStore, sync: (Boolean) -> Unit) {
     val brand = Brand.current
-    BasicText("Recorder", style = title(brand.ink))
     BasicText(
         "Say “Hey Life” and make a request with your Omi. Life can reply after the recording syncs and is transcribed. Android doesn’t give instant feedback yet.",
         style = small(brand.muted),

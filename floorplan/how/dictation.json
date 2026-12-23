@@ -226,7 +226,7 @@
     {
       "from": "route",
       "to": "cloud",
-      "label": "only what the rule allows"
+      "label": "if allowed"
     },
     {
       "from": "route",
@@ -278,5 +278,6 @@
       "step": "insert",
       "note": "The French sentence appears at the cursor, exactly as spoken, and the saved sound is deleted."
     }
-  ]
+  ],
+  "aside": ["route"]
 }

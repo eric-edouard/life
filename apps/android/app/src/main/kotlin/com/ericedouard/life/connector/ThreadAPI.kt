@@ -8,18 +8,26 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 /** The newest page of his thread. */
-suspend fun LifeAPI.readLifeConversation(): ThreadPage = LifeAPI.parseThread(call("read_life_conversation"))
+suspend fun LifeAPI.readLifeConversation(): ThreadPage = LifeAPI.parseThread(readLifeConversationText())
+
+/** The same as Life wrote it, for a phone that keeps it to show before the next read. */
+suspend fun LifeAPI.readLifeConversationText(): String = call("read_life_conversation")
+
+/** Where he asked from: the tab, and the thing open with its title, which Life reads as "About <title>: ", never his words. */
+@Serializable data class AskedFrom(val open: String? = null, val tab: String? = null, val title: String? = null)
 
 /** Ask Life (`ask_life`): his words; each line it streams goes to `onLine`, the call ends on its answer. */
-suspend fun LifeAPI.askLife(words: String, answerKey: String, onLine: (MainSessionLine) -> Unit): AskResult {
+suspend fun LifeAPI.askLife(words: String, answerKey: String, from: AskedFrom? = null, onLine: (MainSessionLine) -> Unit): AskResult {
     val arguments = buildJsonObject {
         put("words", words)
         put("wroteAt", Instant.now().toString())
+        from?.let { put("screen", LifeAPI.json.encodeToJsonElement(it)) }
     }
     val text = call("ask_life", arguments, answerKey) { line ->
         MainSessionLine.parse(line)?.let(onLine)
@@ -40,12 +48,26 @@ fun LifeAPI.Companion.parseThread(text: String): ThreadPage = failingAsLifeError
         }.getOrNull()
     }
     val opening = (root["opening"] as? JsonObject)?.let { json.decodeFromJsonElement<Opening>(it) }
-    ThreadPage(items, opening)
+    // The cards the opening names that this page does not reach.
+    val further = ((root["opening"] as? JsonObject)?.get("asks") as? JsonArray).orEmpty()
+        .mapNotNull { (it as? JsonObject)?.let(RequestThreadItem::of) }
+    ThreadPage(items, opening, further)
 }
 
-data class ThreadPage(val items: List<ThreadItem>, val opening: Opening?)
+data class ThreadPage(val items: List<ThreadItem>, val opening: Opening?, private val further: List<RequestThreadItem> = emptyList()) {
+    private val cards = (further + items.filterIsInstance<ThreadItem.OwnerRequest>().map { it.item }).associateBy { it.ref }
 
-@Serializable data class Opening(val greeting: String = "", val subtitle: String? = null)
+    fun card(ref: String): RequestThreadItem? = cards[ref]
+
+    /** What waits on him right now, still answerable: Inbox's count, never every open card. */
+    val waiting: List<RequestThreadItem>
+        get() = opening?.parts?.firstOrNull { it.part == "now" }?.refs.orEmpty().mapNotNull(::card).filter { it.isAnswerable }
+}
+
+@Serializable data class Opening(val greeting: String = "", val subtitle: String? = null, val parts: List<Part> = emptyList()) {
+    /** What waits on him, by kind (`now`, `questions`, `done`), Life's order. */
+    @Serializable data class Part(val part: String = "", val refs: List<String> = emptyList(), val says: String = "")
+}
 
 sealed interface ThreadItem {
     val at: String
