@@ -72,6 +72,10 @@ val HostUpdates.turnOfTwo: String?
         else -> null
     }
 
+/** Under the headline of its row in Settings: whose update it is. */
+fun HostUpdates.rowDetail(headline: String): String? =
+    turnOfTwo ?: if (isPhonesTurn && !hasFailed) "On this phone" else "On your $device".takeIf { device !in headline }
+
 /** The clicks at the computer, for an update only it can accept. */
 fun clicksOn(platform: Platform): List<String> = when (platform) {
     Platform.Windows ->

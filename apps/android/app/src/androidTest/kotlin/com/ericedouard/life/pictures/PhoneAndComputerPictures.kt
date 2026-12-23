@@ -87,6 +87,13 @@ class PhoneAndComputerPictures : Pictures() {
         life = { MadeUpLife(plain = mapOf("/host-update" to """{"platform":"mac",$status}""")) }, walk = walk,
     )
 
+    @Test fun updateInSettings() = at(
+        "settings-update", "Settings", "A new version for the computer, with Update and Later, under what needs him and over the areas.", "", Light, LargeText,
+        life = {
+            MadeUpLife(plain = mapOf("/host-update" to """{"platform":"mac","phase":"available","current":"4.17.0","target":"4.18.0","offerId":"f57d44f6-5520-4556-b03b-b9f21cfe2b93"}"""))
+        },
+    ) { see("Life 4.18.0 is ready") }
+
     @Test fun setup() = at("settings-setup", "Settings, Computer setup", "The steps left at the computer.", "computer") {
         tap("More")
         tap("Computer setup")

@@ -40,14 +40,30 @@ class HostUpdates(
         val recoveryOffer: String? = null,
     )
 
-    /** Which of the two is updated next. The computer goes first, unless it already needs a newer phone: the phone he
-     * holds is never cut off. */
+    /** Which of the two is updated next. The computer goes first, unless it already needs a newer phone, or its own update
+     * failed or was put off: the phone he holds is never cut off, and nothing but this app shows him its new file. */
     enum class Next { Nothing, Computer, Phone, ComputerFirst, PhoneFirst }
 
     /** The steps of an update, in order. */
     enum class Step(val words: String) {
         Download("Download"), Install("Install and restart"), Data("Backup and data update"), Check("Final check"),
     }
+
+    /** An update he started ended well, and he has not opened its page since. */
+    var isNews by mutableStateOf(false)
+        private set
+
+    /** He sees how it ended. */
+    fun seen() { isNews = false }
+
+    /** The phone may be updated now. */
+    val isPhonesTurn: Boolean get() = !isUnderWay && (next == Next.Phone || next == Next.PhoneFirst)
+
+    private val isOffered: Boolean
+        get() = status?.let { it.phase in setOf(Phase.Available, Phase.Desktop) && !it.isDeferred && !isPuttingOff } == true
+
+    /** It has a row in Settings: one put off with Later has none. */
+    val hasRow: Boolean get() = isUnderWay || hasFailed || isNews || isOffered || phoneNeedsUpdate || isComputerTooOld
 
     /** How long the computer has been silent, as it matters: a restart in the middle of an update is no outage. */
     enum class Silence { Restarting, Reconnecting, Long, Endless }
@@ -84,7 +100,7 @@ class HostUpdates(
     fun forget() {
         turn++
         status = null; fit = null; attempt = null; sending = null; isRefused = false; isLooking = false; isUnconfirmed = false; notice = null
-        silentFor = null; silentSince = null; putOff = null; readFrom = null
+        silentFor = null; silentSince = null; putOff = null; readFrom = null; isNews = false
     }
 
     val version: String? get() = status?.current ?: attempt?.current
@@ -108,13 +124,13 @@ class HostUpdates(
     val isAcceptedThere: Boolean get() = !isUnderWay && status?.let { it.phase == Phase.Desktop && it.target != null } == true
 
     val computerHasUpdate: Boolean
-        get() = canAccept || status?.let { it.phase in setOf(Phase.Available, Phase.Desktop) && !it.isDeferred && !isPuttingOff } == true
+        get() = canAccept || isOffered
 
     val next: Next
         get() = when {
             fit == VersionFit.ComputerTooOld -> Next.Computer
             fit == VersionFit.PhoneTooOld -> if (computerHasUpdate) Next.PhoneFirst else Next.Phone
-            computerHasUpdate -> if (phoneNeedsUpdate) Next.ComputerFirst else Next.Computer
+            computerHasUpdate -> if (!phoneNeedsUpdate) Next.Computer else if (status?.isDeferred == true) Next.Phone else Next.ComputerFirst
             phoneNeedsUpdate -> Next.Phone
             else -> Next.Nothing
         }
@@ -218,7 +234,8 @@ class HostUpdates(
     }
 
     private fun silent() {
-        val since = silentSince ?: now().also { silentSince = it }
+        // From now on when this phone's clock was moved back.
+        val since = silentSince?.takeIf { it <= now() } ?: now().also { silentSince = it }
         silentFor = now() - since
         notice = null
     }
@@ -232,8 +249,6 @@ class HostUpdates(
             if (fresh.isDeferred || fresh.answerable != offer || until - now() !in 1..PUT_OFF_MILLIS) putOff = null
         }
         val asked = attempt ?: return
-        // A receipt lost for good must not hide a later offer: he may answer that one.
-        if (!fresh.isUnderWay && asked.isLost) return keep(null)
         val isIt = fresh.target == asked.version || fresh.attemptId != null && fresh.attemptId == asked.attemptId
         // The computer takes his Try again a moment later, and shows the failure he answered until then.
         val isAnswered = asked.recoveryOffer != null && fresh.recoveryOffer == asked.recoveryOffer
@@ -243,7 +258,11 @@ class HostUpdates(
             Phase.Failed, Phase.Manual -> isIt
             else -> false
         }
-        if (hasEnded) return keep(null)
+        // A receipt lost for good must not hide a later offer: he may answer that one.
+        if (hasEnded || !fresh.isUnderWay && asked.isLost) {
+            isNews = hasEnded && fresh.phase == Phase.Updated
+            return keep(null)
+        }
         if (isIt && fresh.attemptId != null && fresh.attemptId != asked.attemptId) keep(asked.copy(attemptId = fresh.attemptId))
         notice = when {
             isIt && fresh.isUnderWay -> null
@@ -274,7 +293,10 @@ class HostUpdates(
         when (reply) {
             HostUpdateReply.Received -> if (!action.starts) shown.answerable?.let { putOff = it to now() + PUT_OFF_MILLIS }
             // Nothing left this phone, so nothing started: he may tap again.
-            HostUpdateReply.NotSent -> keep(null)
+            is HostUpdateReply.NotSent -> {
+                keep(null)
+                notice = reply.why
+            }
             HostUpdateReply.Stale, HostUpdateReply.Unavailable -> {
                 keep(null)
                 status = null
@@ -313,7 +335,7 @@ class HostUpdates(
         // Stopped here, as he left the page: that says nothing of the computer.
         currentCoroutineContext().ensureActive()
         val hasStayed = e == LifeError.KeyUnusable || e == LifeError.UnknownPhone || e == LifeError.NotPaired || e is LifeError.Failed && !e.hasGone
-        if (answer != null && hasStayed) HostUpdateReply.NotSent else null
+        if (answer != null && hasStayed) HostUpdateReply.NotSent(e.reason) else null
     }
 
     private fun kept(): Attempt? = prefs.getString(NAME, null)?.let { runCatching { Json.decodeFromString<Attempt>(it) }.getOrNull() }

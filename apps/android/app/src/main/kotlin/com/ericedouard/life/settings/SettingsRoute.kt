@@ -33,7 +33,7 @@ import com.ericedouard.life.shell.Tab
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.title
-import com.ericedouard.life.update.NewVersion
+import com.ericedouard.life.update.UpdateRow
 import kotlinx.coroutines.awaitCancellation
 
 /** Settings' first page: what needs him, one card in place of the title, or whether all is well; then the areas. */
@@ -78,10 +78,10 @@ private fun Home(app: App) {
             isReading = true
         }
     }
+    WhileInFront { app.hostUpdates.follow() }
     val pendant = pendantInShort(app)
     PageFrame(app, "Settings", field = if (isAskBeside(app)) null else { { AskForChange(app, SettingsAsk.home) } }) { padding ->
         SettingsColumn(padding) {
-            if (app.laterVersion.offered != null) Box(Modifier.inset) { NewVersion(app) }
             val view = model.view
             val facts = settingsFacts(app)
             val needs = needsNow(app, facts)
@@ -90,11 +90,13 @@ private fun Home(app: App) {
             val broken = SettingsAlert.unsaid(page?.brokenSetup.orEmpty().map { it.ref }, needs.all).mapNotNull { page?.card(it) }
             if (needs.alerts.isNotEmpty() || needs.setup != null) {
                 NeedsHim(app, facts, needs)
-            } else if (broken.isEmpty()) {
+            } else if (broken.isEmpty() && !app.hostUpdates.hasFailed) {
                 val (calm, line) = facts.calm(needs, isReading)
                 BasicText(calm, Modifier.inset.padding(vertical = 8.dp).semantics { heading() }, style = title(Brand.current.ink))
                 line?.let { Said(it, isLarge = true) }
             }
+            // Under what needs him, which leads: an update stopped nothing that worked, so it is no `SettingsAlert`.
+            Box(Modifier.inset) { UpdateRow(app) }
             // The rest of what is broken, each opening its fix, and setup left to finish: the thread's one line leads here.
             Column(Modifier.inset, Arrangement.spacedBy(8.dp)) {
                 broken.forEach { CardRow(it, app.store.answers) { app.pages.open(CardPage(it.ref)) } }

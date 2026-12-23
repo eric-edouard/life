@@ -202,7 +202,7 @@ macOS only, on iPhone and Android alike.
 | B135 | Clicks still needed on the computer are shown, Mac or Windows | `Life/Settings/UpdatesPage.swift` | `capabilities`, `platform` | present | Steps | none |
 | B136 | Check for updates now, and switch checks off | `Life/Settings/UpdatesPage.swift` | `check`; `updateChecks` | present | Button, switch | none |
 | B137 | Agent programs update by themselves | `Life/Settings/UpdatesPage.swift` | `agentService.autoUpdateProviders` | present | Switch | none |
-| B138 | An update waits in the Inbox and counts in its badge | `Life/Settings/HostUpdateRow.swift`, `Kit/LifeReadState/HostUpdates.swift` | `GET /host-update` | missing | Same (Inbox: area A) | none |
+| B138 | An update waits in Settings, under what needs him, outside the badge | `Life/Settings/Areas/ComputerPage.swift`, `Kit/LifeReadState/HostUpdates.swift` | `GET /host-update` | present | Row in Settings | none |
 | B139 | A phone too old or too new for the computer is told which one to update first | `Kit/LifeTransport/PhoneVersionFit.swift`, `Life/Settings/UpdatesPage.swift` | `Life-Protocol` header | present | Port `PhoneVersionFit` | none: the range is platform-neutral |
 | B140 | A new phone build is offered, and its button opens where to get it | `Life/Settings/UpdatesPage.swift`, `Kit/LifeTransport/PhoneVersionFit.swift` | `Life-Pilot-Build` header | present: the computer passes the version, the browser downloads the file | `update/NewVersion.kt` | `GET /host-update?phone=android` |
 

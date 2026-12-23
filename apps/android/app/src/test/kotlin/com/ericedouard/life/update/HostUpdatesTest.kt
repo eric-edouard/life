@@ -181,6 +181,7 @@ class HostUpdatesTest {
             reply = { throw error }
             updates.choose(Action.Update, offer)
             assertTrue("$error", updates.canAccept)
+            assertEquals("he is told why", error.reason, updates.notice)
             assertFalse("$error", started().also { it.hear(offer) }.isUnderWay)
         }
     }
@@ -284,6 +285,91 @@ class HostUpdatesTest {
         updates.hear(HostUpdateReply.Inactive(VersionFit.ComputerTooOld))
         assertEquals(Next.Computer, updates.next)
         assertEquals("Open Life on your computer to update it.", updates.says().detail)
+    }
+
+    @Test fun oneRowForBothDevicesWhileThereIsSomethingToSee() = runBlocking {
+        updates.hear(status("current"))
+        assertFalse(updates.hasRow)
+        updates.hear(status("available"))
+        assertTrue(updates.hasRow)
+        assertEquals("On your PC", updates.rowDetail(updates.says().headline))
+        offered = "0.19.0"
+        assertFalse("the computer goes first", updates.isPhonesTurn)
+        assertEquals("Step 1 of 2", updates.rowDetail(updates.says().headline))
+        updates.hear(status("updated", "2.0.0"))
+        assertTrue(updates.isPhonesTurn)
+        offered = null
+        updates.hear(status("available", more = """"deferred":true"""))
+        assertFalse("put off", updates.hasRow)
+        for (phase in listOf("desktop", "downloading", "waiting", "installing", "checking", "rolledBack")) {
+            updates.hear(status(phase))
+            assertTrue(phase, updates.hasRow)
+        }
+        updates.hear(HostUpdateReply.Inactive(VersionFit.ComputerTooOld))
+        assertTrue(updates.hasRow)
+        updates.forget()
+        assertFalse(updates.hasRow)
+    }
+
+    @Test fun thePhonesFileIsNeverHiddenByAnUpdateThatFailed() = runBlocking {
+        offered = "0.19.0"
+        for (phase in listOf("rolledBack", "failed", "manual")) for (fit in listOf(VersionFit.Fits, VersionFit.PhoneTooOld)) {
+            updates.hear(status(phase), fit)
+            assertTrue("$phase $fit", updates.isPhonesTurn)
+            assertTrue("the failure keeps its row", updates.hasRow && updates.hasFailed)
+            assertEquals("On your PC", updates.rowDetail("The update stopped"))
+        }
+    }
+
+    @Test fun thePhonesFileIsNeverHiddenByAnUpdateHePutOff() = runBlocking {
+        offered = "0.19.0"
+        updates.hear(status("available", more = """"deferred":true"""))
+        assertTrue(updates.isPhonesTurn)
+        assertEquals("Update Life on this phone", updates.says().headline)
+        assertTrue("the computer's stays his to accept", updates.canAccept)
+    }
+
+    @Test fun aPhoneTooOldGoesFirst() = runBlocking {
+        offered = "0.19.0"
+        for (phase in listOf("available", "desktop", "current")) {
+            updates.hear(status(phase), VersionFit.PhoneTooOld)
+            assertTrue(phase, updates.isPhonesTurn)
+        }
+    }
+
+    @Test fun anUpdateOverTenMinutesStillSaysItEnded() = runBlocking {
+        val offer = status("available")
+        updates.hear(offer)
+        updates.choose(Action.Update, offer)
+        clock = 700_000
+        updates.hear(status("installing"))
+        updates.hear(status("updated", "2.0.0"))
+        assertTrue(updates.hasRow)
+        assertFalse(updates.isUnderWay)
+    }
+
+    @Test fun aClockMovedBackDuringASilenceCountsAnew() = runBlocking {
+        updates.hear(status("current"))
+        clock = 1_000_000
+        updates.hear(null)
+        clock = 0
+        updates.hear(null)
+        clock = 90_000
+        updates.hear(null)
+        assertEquals(90_000L, updates.silentFor)
+    }
+
+    @Test fun anUpdateHeStartedKeepsItsRowUntilHeSawHowItEnded() = runBlocking {
+        val offer = status("available")
+        updates.hear(offer)
+        updates.choose(Action.Update, offer)
+        updates.hear(status("updated", "2.0.0"))
+        updates.hear(status("updated", "2.0.0"))
+        assertTrue(updates.hasRow)
+        updates.seen()
+        assertFalse(updates.hasRow)
+        // One started at the computer says nothing here.
+        assertFalse(started().also { it.hear(status("updated", "2.0.0")) }.hasRow)
     }
 
     @Test fun theSpokenRangeSaysWhichIsTooOld() {

@@ -9,6 +9,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,7 +27,6 @@ import androidx.lifecycle.viewModelScope
 import com.ericedouard.life.App
 import com.ericedouard.life.connector.HostUpdate
 import com.ericedouard.life.connector.HostUpdate.Action
-import com.ericedouard.life.connector.HostUpdate.Platform
 import com.ericedouard.life.settings.AskForChange
 import com.ericedouard.life.settings.Said
 import com.ericedouard.life.settings.SettingLine
@@ -44,7 +44,6 @@ import com.ericedouard.life.ui.Line
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.title
-import com.ericedouard.life.update.HostUpdates.Next
 import kotlinx.coroutines.launch
 
 /** The computer's update and the phone's: where each is, and the one thing to do about it. It follows the computer while
@@ -73,15 +72,22 @@ internal fun UpdatesPage(app: App) {
 private fun Where(app: App) {
     val brand = Brand.current
     val updates = app.hostUpdates
-    val network by app.store.network.network.collectAsStateWithLifecycle()
-    val model = app.store.settingsModel
-    val areChecksOn = model.view?.setting(SettingsMap.UPDATE_CHECKS)?.let { setting -> model.shown(setting)?.takeIf(setting::isKnown)?.isOn }
-    val words = updates.words(hasNetwork = network != null, areChecksOn, app.laterVersion.offered)
+    val words = updateWords(app)
+    if (updates.isNews) LaunchedEffect(updates) { updates.seen() }
     updates.turnOfTwo?.let { Said(it) }
     BasicText(
         words.headline, Modifier.inset.padding(vertical = 6.dp).semantics { heading(); liveRegion = LiveRegionMode.Polite }, style = title(brand.ink),
     )
     Said(words.detail, isProblem = words.isProblem, isLarge = true)
+    if (!updates.isUnderWay && updates.hasAnswered) updates.notice?.let { Said(it, isProblem = true) }
+}
+
+@Composable
+internal fun updateWords(app: App): UpdateWords {
+    val network by app.store.network.network.collectAsStateWithLifecycle()
+    val model = app.store.settingsModel
+    val areChecksOn = model.view?.setting(SettingsMap.UPDATE_CHECKS)?.let { setting -> model.shown(setting)?.takeIf(setting::isKnown)?.isOn }
+    return app.hostUpdates.words(hasNetwork = network != null, areChecksOn, app.laterVersion.offered)
 }
 
 /** Every step in order, and a bar only when the computer said out of how much; or the clicks left at the computer. */
@@ -120,16 +126,17 @@ private fun Choices(app: App) {
             Pill(words, isPrimary, Modifier.inset.padding(vertical = 4.dp).fillMaxWidth()) { app.store.scope.launch { updates.choose(action, status) } }
         }
     }
+    if (app.hasNewVersion) Box(Modifier.inset.padding(vertical = 8.dp)) { NewVersion(app) }
     when {
         updates.isUnderWay -> {}
         updates.hasFailed -> {
             choice("Try again", Action.Retry, isPrimary = true)
             choice("Skip this version", Action.Skip, isPrimary = false)
         }
-        updates.next == Next.Phone || updates.next == Next.PhoneFirst ->
-            if (app.laterVersion.offered != null) Box(Modifier.inset.padding(vertical = 8.dp)) { NewVersion(app) }
+        // The computer's comes after the phone's, unless he put it off: then it waits for him beside it.
+        updates.isPhonesTurn && status?.isDeferred != true -> {}
         updates.canAccept -> {
-            choice(if (updates.next != Next.ComputerFirst) "Update" else if (status?.platform == Platform.Windows) "Update PC" else "Update computer", Action.Update, isPrimary = true)
+            choice(if (!updates.phoneNeedsUpdate) "Update" else "Update ${updates.device}", Action.Update, isPrimary = !updates.isPhonesTurn)
             if (status?.isDeferred == false) choice("Later", Action.Later, isPrimary = false)
         }
         status != null && !updates.isLooking && updates.allows(Action.Check, status) ->
