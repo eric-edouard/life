@@ -62,6 +62,11 @@ public enum NotificationFace {
         else { return nil }
         CGImageDestinationAddImage(destination, image, nil)
         guard CGImageDestinationFinalize(destination) else { return nil }
-        return try? UNNotificationAttachment(identifier: "face", url: file)
+        do {
+            return try UNNotificationAttachment(identifier: "face", url: file)
+        } catch {
+            // iOS refused the picture: the notification goes without one.
+            return nil
+        }
     }
 }

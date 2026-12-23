@@ -333,7 +333,12 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
             newest = try? c.decodeIfPresent(Newest.self, forKey: .newest)
             openUrl = (try? c.decodeIfPresent(String.self, forKey: .openUrl)).flatMap { $0.flatMap(URL.init(string:)) }
             party = try? c.decodeIfPresent(Party.self, forKey: .party)
-            isPartyGuessed = try? c.decodeIfPresent(Bool.self, forKey: .isPartyGuessed)
+            do {
+                isPartyGuessed = try c.decodeIfPresent(Bool.self, forKey: .isPartyGuessed)
+            } catch {
+                // Unreadable: a guess, so never a wrong face.
+                isPartyGuessed = true
+            }
         }
 
         private enum CodingKeys: String, CodingKey {
