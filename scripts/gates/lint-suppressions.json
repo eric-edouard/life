@@ -1124,13 +1124,13 @@
       "count": 3
     },
     "typescript/no-unsafe-argument": {
-      "count": 4
+      "count": 1
     },
     "typescript/no-unsafe-assignment": {
-      "count": 7
+      "count": 4
     },
     "typescript/no-unsafe-member-access": {
-      "count": 12
+      "count": 7
     },
     "typescript/strict-boolean-expressions": {
       "count": 4
