@@ -444,7 +444,7 @@ describe("mac-only-field-dictation", () => {
     speech.heard = {
       durationSeconds: duration,
       models: {},
-      turns: [spokenTurn(0, 1, "oc"), spokenTurn(1, duration, "fr")],
+      turns: [],
       words: [spokenWord(0, "Bonjour"), spokenWord(1, "Salut")],
     };
     speech.phrases = [
