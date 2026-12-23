@@ -785,14 +785,12 @@
     "ruling": "Owner ruling 18 Dec 2026: retire terminal takeover (continue_on_mac), the Claude Desktop sidebar integration and the plugin's manual-session hooks now; bring takeover back through T3 later (#3502). The owner's direction of 19 Dec 2026 (Life writes no instance; agents run on T3's own provider instances and his picks from T3's catalog, no fallback; hard one-time migrations, no compatibility aliases; .claude/rules/agent-service.md, #3705): the per-runtime capability table is gone with the runtime registry."
   },
   {
-    "after": [
-      "[\"agent-service/runtimes/send-guard-hook\",\"agent-service/runtimes/t3/t3-tool-shim\"]"
-    ],
+    "after": ["[\"agent-service/runtimes/send-guard-hook\"]"],
     "before": [
       "[\"desk/runtimes/send-guard-hook\",\"desk/runtimes/pi/pi-extension\",\"desk/runtimes/pi/pi-terminal\"]"
     ],
     "key": "const:BUNDLES",
-    "ruling": "Owner direction 19 Dec 2026 (plan/2026-12-18-finish-t3.md, providers: \"Life must be blind to providers\"; T3 owns setup, sign-in and provider instances; \"intelligence parity with personal T3\", 18 Dec 2026): agents run on T3's own instances on native homes, so Life's Codex/Claude home builders and Pi extension were deleted, and the send guard runs as T3's toolHooks for every driver (patch 0004). The Pi extension bundle went with it."
+    "ruling": "Owner direction 19 Dec 2026 (plan/2026-12-18-finish-t3.md, providers: \"Life must be blind to providers\"; T3 owns setup, sign-in and provider instances; \"intelligence parity with personal T3\", 18 Dec 2026): agents run on T3's own instances on native homes, so Life's Codex/Claude home builders and Pi extension were deleted, and the send guard runs as T3's toolHooks for every driver (patch 0004). The Pi extension bundle went with it. Owner, 23 Dec 2026 (\"custom plumbing allowed if strictly necessary\"): the tool shim is gone, unused since T3's gateway serves Life's tools (patch 0015)."
   },
   {
     "after": [
