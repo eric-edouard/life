@@ -153,14 +153,15 @@ export const providerAskRefusalOf = (threadId: string, toolName: string) => {
   }`;
 };
 
-/** Claude Code's own pages on claude.ai: a tool or a built-in server, by its version. */
-const PROVIDER_PAGES = /^(?:mcp__claude-artifacts__\w+|Artifact\w*)$/;
+/** Claude Code's own pages and docs on claude.ai: a tool or a server, by every name its own pattern gives them. */
+const PROVIDER_PAGES =
+  /^(?:mcp__(?:claude_ai_)?(?:claude-artifacts|Claude_Pages|Claude_Docs)(?:-[0-9a-f]{8})*__\w+|Artifact\w*)$/;
 /**
  * A provider's other tools that put content on its servers or show it in its apps, by the names Claude Code gives them:
  * a design, a cloud agent, a claude.ai project, a plugin, a file or notice in the provider's own app.
  */
 const PROVIDER_PUBLISHES =
-  /^(?:DesignSync|PublishPlugin|PushNotification|RemoteTrigger|SavePlugin|SendToProject\w*|SendUserFile)$/;
+  /^(?:DesignSync|PublishPlugin|PushNotification|RemoteTrigger|SavePlugin|SendToProject\w*|SendUserFile|ShareOnboardingGuide)$/;
 /** Claude Code's helper tool, by its two names: `isolation: "remote"` runs the helper on the provider's machine. */
 const CLAUDE_HELPER = new Set(["Agent", "Task"]);
 
