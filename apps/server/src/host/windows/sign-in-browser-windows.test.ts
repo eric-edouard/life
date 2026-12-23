@@ -1,4 +1,11 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  test,
+} from "bun:test";
 import {
   copyFileSync,
   existsSync,
@@ -14,7 +21,10 @@ import type { SignInBrowser } from "../../core/chrome";
 import { WINDOWS } from "../../core/platform";
 import { untilAnswers } from "../../core/proc";
 import { WINDOWS_POWERSHELL } from "../../core/windows-powershell";
-import { forgetLeftSignIns, signInWithChrome } from "../bridges/sign-in-browser";
+import {
+  forgetLeftSignIns,
+  signInWithChrome,
+} from "../bridges/sign-in-browser";
 
 // The real Chrome and Edge of GitHub's Windows, on a made-up site of this test's own. It opens windows, so only there.
 const SIGN_IN = join(import.meta.dir, "../bridges/sign-in-browser.ts");
@@ -33,10 +43,9 @@ const browserNamed = (name: SignInBrowser["name"]): SignInBrowser => {
   return found;
 };
 
-describe.skipIf(!(WINDOWS && process.env.CI === "true")).each([
-  "Chrome",
-  "Edge",
-] as const)("signing in with the real %s", (name) => {
+describe
+  .skipIf(!(WINDOWS && process.env.CI === "true"))
+  .each(["Chrome", "Edge"] as const)("signing in with the real %s", (name) => {
   let site: ReturnType<typeof Bun.serve>;
   let browser: SignInBrowser;
   let agent = "";
@@ -66,7 +75,11 @@ describe.skipIf(!(WINDOWS && process.env.CI === "true")).each([
   });
   const step = (cookie: string) => ({
     fields: [
-      { id: cookie, required: true, sources: [{ name: cookie, type: "cookie" }] },
+      {
+        id: cookie,
+        required: true,
+        sources: [{ name: cookie, type: "cookie" }],
+      },
     ],
     url: `${site.url.origin}/login`,
     user_agent: "Mozilla/5.0 (made up) Life test",
