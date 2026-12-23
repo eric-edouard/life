@@ -9,7 +9,6 @@ import {
 import { readArrivalAppointments } from "../../memory/appointments/arrival-appointments";
 import * as facts from "../../memory/index/memory-reads";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
-import * as messages from "../../memory/units/message-by-id";
 import type { Appointment } from "../../records/appointment";
 import { Correction } from "../../records/correction";
 import { Observation } from "../../records/observation";
@@ -40,24 +39,11 @@ const ofMessage = (id: string) => ({
   source: "whatsapp" as const,
 });
 
-/** The words each message still holds; one not listed can't be opened. */
-let words: Record<string, string>;
-let spies: { mockRestore: () => void }[];
+let observations: { mockRestore: () => void };
 
 beforeEach(() => {
-  words = {};
-  spies = [
-    spyOn(messages, "readMessageById").mockImplementation(({ message }) => {
-      const text = words[message];
-      return text === undefined
-        ? { found: false, why: "no such message" }
-        : {
-            event: { ...ofMessage(message), text },
-            found: true,
-            kind: "message",
-          };
-    }),
-    spyOn(facts, "readObservationsForRefs").mockImplementation(({ ids }) =>
+  observations = spyOn(facts, "readObservationsForRefs").mockImplementation(
+    ({ ids }) =>
       ids.map((id) =>
         Observation.parse({
           area: null,
@@ -82,13 +68,10 @@ beforeEach(() => {
           when: "2031-03-12",
         })
       )
-    ),
-  ];
+  );
 });
 afterEach(() => {
-  for (const spy of spies) {
-    spy.mockRestore();
-  }
+  observations.mockRestore();
   rmSync(CORRECTIONS, { force: true });
 });
 
@@ -100,7 +83,10 @@ const forget = (...ids: string[]) =>
       kind: "deleted",
       oldHashes: [],
       refs: ids.map((id) => `msg:whatsapp|${id}`),
+      said: "0123456789abcdef",
+      schemaVersion: 1,
       shown: [],
+      withSources: false,
     },
   ]);
 
@@ -120,9 +106,7 @@ test("the event of a deleted line goes, once, and its title is read no more", as
 
   expect(await syncAppointments(NOW)).toMatchObject({ removed: 1 });
   expect(events.size).toBe(0);
-  expect([...readAppointmentEvents().byAppointment.values()][0]?.op).toBe(
-    "removed"
-  );
+  expect(lastOp()).toBe("removed");
 
   expect(await syncAppointments(NOW)).toMatchObject({
     created: 0,
@@ -158,22 +142,50 @@ test("an event that isn't Life's stays", async () => {
   expect(events.size).toBe(1);
 });
 
-test("an agreed line's event stays while another message still holds its words", async () => {
+const lastOp = () => [...readAppointmentEvents().byAppointment.values()][0]?.op;
+
+test("an agreed line's event stays until every message it was read from is gone", async () => {
   await writeAgreed(["whatsapp|m1", "whatsapp|m2"]);
-  words = { m2: "see you then" };
+  forget("m1");
+  await syncAppointments(NOW);
+  expect(events.size).toBe(1);
+
+  forget("m2");
+  await syncAppointments(NOW);
+  expect(events.size).toBe(0);
+});
+
+test("another read of the meeting keeps its event, past the window too", async () => {
+  await writeAgreed();
+  agreed("2031-03-12 10:00", ["whatsapp|m2"]);
+  forget("m1");
+
+  await syncAppointments(new Date("2031-04-30T09:00:00Z"));
+  expect(events.size).toBe(1);
+});
+
+test("a time he moved, taken up by the sync, keeps the event", async () => {
+  await writeAgreed();
+  const event = written();
+  if (!event) {
+    throw new Error("no event");
+  }
+  event.from = "2031-03-12T14:00:00.000Z";
+  event.to = "2031-03-12T15:00:00.000Z";
+  await syncAppointments(NOW);
   forget("m1");
 
   await syncAppointments(NOW);
   expect(events.size).toBe(1);
 });
 
-test("an agreed line's event goes when the message with its words is the one deleted", async () => {
-  await writeAgreed(["whatsapp|m1", "whatsapp|m2"]);
-  words = { m2: "ok" };
+test("an event already gone is recorded as removed, never as his no", async () => {
+  await writeAgreed();
+  events.clear();
   forget("m1");
 
   await syncAppointments(NOW);
-  expect(events.size).toBe(0);
+  expect(lastOp()).toBe("removed");
 });
 
 const night: Appointment = {
@@ -201,4 +213,33 @@ test("a night's appointment with a fact left is read no more, but its event stay
   forget("m2");
   await syncAppointments(NOW);
   expect(events.size).toBe(0);
+});
+
+test("words cut from a fact's line hide the appointment but keep its event", async () => {
+  await writeNightAppointments([{ ...night, observations: [FIRST] }]);
+  await syncAppointments(NOW);
+  appendJsonl(CORRECTIONS, Correction, [
+    {
+      at: NOW.toISOString(),
+      cuts: [
+        {
+          digest: "0123456789abcdef",
+          from: 0,
+          ref: "msg:whatsapp|m1",
+          to: 3,
+        },
+      ],
+      kind: "deleted",
+      oldHashes: [],
+      refs: [],
+      said: "0123456789abcdef",
+      schemaVersion: 1,
+      shown: [],
+      withSources: false,
+    },
+  ]);
+  expect(readStoredAppointments()?.appointments).toEqual([]);
+
+  await syncAppointments(NOW);
+  expect(events.size).toBe(1);
 });

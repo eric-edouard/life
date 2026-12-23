@@ -11,7 +11,10 @@ import {
   ArrivalAppointmentReply,
 } from "../../records/model-analysis-result";
 import type { CalendarEvent } from "../../sources/calendar/google-calendar-events";
-import { isChatMessageTouched } from "../corrections/chat-deletions";
+import {
+  isChatMessageGone,
+  isChatMessageTouched,
+} from "../corrections/chat-deletions";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { isGone } from "../corrections/deletions";
@@ -307,6 +310,28 @@ const isReadFromDeleted = (l: ModelAnalysisResult, d: Deletions) =>
       const { id, source } = messageOfKey(key);
       return isChatMessageTouched(source, id, d);
     }));
+
+/** Whether any read of the arrival `id` since `from`, of any age after it, holds a message he has not deleted whole. */
+export const hasSurvivingArrivalRead = (
+  id: string,
+  from: string,
+  d: Deletions,
+  where = READ_REPLIES
+) =>
+  readRepliesSince(
+    iso(Date.parse(from) - 2 * DAY),
+    ARRIVAL_APPOINTMENT_READ,
+    where
+  ).some(
+    (l) =>
+      l.read === ARRIVAL_APPOINTMENT_READ &&
+      l.reply.agreed &&
+      arrivalIdOf(l.reply) === id &&
+      l.messages.some((key) => {
+        const message = messageOfKey(key);
+        return !isChatMessageGone(message.source, message.id, d);
+      })
+  );
 
 /** The arrival appointments read in the last `ARRIVAL_APPOINTMENT_DAYS` (a read is filed by its first line's month, at most two days before it). */
 export function readArrivalAppointments(

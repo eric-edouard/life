@@ -52,17 +52,19 @@ const asGoogleKeeps = (e: {
 }) => ({
   description: e.description,
   location: e.location ?? undefined,
+  // As gog gives them: a false `useDefault` is left out.
   reminders: {
     overrides: e.reminders?.map((r) => ({
       method: "popup",
       minutes: Number.parseInt(r.split(":")[1] ?? "", 10),
     })),
-    useDefault: false,
   },
   summary: e.summary,
   transparency: e.busy === true ? undefined : "transparent",
 });
-function fakeEvent(id: string) {
+function fakeEvent(
+  id: string
+): (sourceCalendar.CalendarEvent & { recurringEventId?: string }) | null {
   const e = events.get(id);
   return e
     ? {

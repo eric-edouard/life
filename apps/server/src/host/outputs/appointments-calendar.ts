@@ -30,6 +30,7 @@ import {
 import type { PublishedMeeting } from "../../memory/appointments/arrival-appointments";
 import {
   ARRIVAL_APPOINTMENT_DAYS,
+  hasSurvivingArrivalRead,
   isSameMeeting,
   meetingTimeOf,
   meetingTimingOf,
@@ -61,9 +62,6 @@ import {
   APPOINTMENTS,
 } from "../../memory/store/memory-paths";
 import { zoneNow } from "../../memory/time/zone-store";
-import { readMessageById } from "../../memory/units/message-by-id";
-import { locate } from "../../memory/units/quote-check";
-import { messageWordsOf } from "../../memory/units/read-files";
 import { clip } from "../../memory/units/units";
 import { notifyPhone } from "../../phone-push/voice-server-push";
 import { AppointmentEvent } from "../../records/appointment-event";
@@ -347,48 +345,16 @@ function isUntouched(e: CalendarEvent, d: AppointmentDraft) {
     !("recurrence" in e || "recurringEventId" in e) &&
     [e.attendees, e.attachments].every((added) => (added ?? []).length === 0) &&
     [e.colorId, e.conferenceData].every((added) => added === undefined) &&
-    published?.from === d.from &&
-    published.to === d.to &&
+    Date.parse(published?.from ?? "") === Date.parse(d.from) &&
+    Date.parse(published?.to ?? "") === Date.parse(d.to) &&
     e.summary === redact(f.summary) &&
     (e.location ?? "") === redact(f.location ?? "") &&
     e.description === f.description &&
     (e.transparency !== "transparent") === f.busy &&
-    e.reminders?.useDefault === false &&
+    // gog leaves a false `useDefault` out.
+    e.reminders?.useDefault !== true &&
     reminders.join(",") === f.reminders.join(",")
   );
-}
-
-/**
- * Whether no surviving message holds an agreed line's words. A message Life can't open, or one with files (their words
- * may be the quote), reads as surviving.
- */
-function isAgreedLineGone(
-  messages: readonly string[],
-  a: { quote: string; unit: string } | undefined,
-  d: Deletions
-) {
-  if (a && isGone(a.unit, d)) {
-    return true;
-  }
-  let isTouched = false;
-  let isEveryGone = true;
-  for (const key of messages) {
-    const { id, source } = messageOfKey(key);
-    isTouched ||= isChatMessageTouched(source, id, d);
-    if (isChatMessageGone(source, id, d)) {
-      continue;
-    }
-    isEveryGone = false;
-    const found = readMessageById({ message: id, source });
-    if (
-      !(a && found.found) ||
-      (found.event.files ?? []).length > 0 ||
-      locate(a.quote, [messageWordsOf(found.event.text)])
-    ) {
-      return false;
-    }
-  }
-  return isEveryGone || isTouched;
 }
 
 /**
@@ -424,43 +390,56 @@ function readDeletedEvents(now: Date, night: StoredNight) {
       })
   );
 
+  /** Whether every fact and every message went whole: a cut, or one he has not named, keeps the event. */
+  const isAllGone = (
+    observations: readonly string[],
+    messages: readonly string[]
+  ) => {
+    const { gone } = readDeletedFacts(observations, d);
+    return (
+      observations.every((f) => gone.has(f)) &&
+      messages.every((key) => {
+        const { id, source } = messageOfKey(key);
+        return isChatMessageGone(source, id, d);
+      })
+    );
+  };
+
   async function removeOne(
     line: AppointmentEvent,
     cal: GoogleCalendar,
     reminderMinutes: number
   ) {
     const id = line.appointment;
-    const first = created.get(id)?.first ?? line.at;
-    const arrivals = readArrivalAppointments(
-      now,
-      undefined,
-      iso(Date.parse(first) - ARRIVAL_APPOINTMENT_DAYS * DAY),
-      NO_DELETIONS
-    );
     const own = night.find((a) => a.id === id);
-    const arrival = arrivals.find((a) => a.id === id);
-    const cited = [...(line.observations ?? []), ...(own?.observations ?? [])];
+    const first = created.get(id)?.first ?? line.at;
+    const since = iso(Date.parse(first) - ARRIVAL_APPOINTMENT_DAYS * DAY);
     if (
-      !(
-        cited.every((f) => facts.gone.has(f)) &&
-        (!line.messages || isAgreedLineGone(line.messages, arrival, d))
-      )
+      !isAllGone(
+        [...(line.observations ?? []), ...(own?.observations ?? [])],
+        line.messages ?? []
+      ) ||
+      hasSurvivingArrivalRead(id, since, d)
     ) {
       return false;
     }
     const event = await cal.read(line.event);
-    if (event === null) {
-      // He removed it himself: his no, as the sync records it.
-      appendEvent("refused", line, now);
+    if (event && !isAppointmentEvent(event, line)) {
       return false;
     }
-    if (!isAppointmentEvent(event, line)) {
-      return false;
-    }
-    const props = event.extendedProperties?.private ?? {};
-    const published = publishedMeetingOf(event, line.messages ? id : undefined);
+    const arrivals = readArrivalAppointments(
+      now,
+      undefined,
+      since,
+      NO_DELETIONS
+    );
+    const props = event?.extendedProperties?.private ?? {};
+    const published = publishedMeetingOf(
+      event ?? undefined,
+      line.messages ? id : undefined
+    );
     // What the sync wrote, from the readings as they were before his deletion.
-    const planned =
+    const planned: Planned | undefined =
       plannedOf(
         night,
         arrivals,
@@ -484,13 +463,38 @@ function readDeletedEvents(now: Date, night: StoredNight) {
         new Map([[id, published]])
       ).find((a) => a.id === id) ??
       own ??
-      arrival;
+      arrivals.find((a) => a.id === id);
+    // The entry compared may rest on more than the event's line names (a night's entry joined with an agreed line).
+    if (
+      planned &&
+      !(isArrival(planned)
+        ? isAllGone([], planned.messages)
+        : isAllGone(planned.observations, planned.arrival?.messages ?? []))
+    ) {
+      return false;
+    }
+    const removed = () =>
+      appendEvent(
+        "removed",
+        {
+          ...line,
+          occurrence: line.occurrence ?? occurrenceFrom(published),
+        },
+        now
+      );
+    if (event === null) {
+      // Gone already, his words with it: a removal whose answer was lost, never taken as his no.
+      removed();
+      return false;
+    }
+    // Against the reading's own time, never the event's: a time he moved and the sync took up is still his edit.
     if (
       !(
+        event &&
         planned &&
         isUntouched(
           event,
-          appointmentDraft(planned, false, published, reminderMinutes)
+          appointmentDraft(planned, false, undefined, reminderMinutes)
         )
       )
     ) {
@@ -500,11 +504,7 @@ function readDeletedEvents(now: Date, night: StoredNight) {
       ...OUTPUT,
       lifeAppointment: id,
     });
-    appendEvent(
-      "removed",
-      { ...line, occurrence: line.occurrence ?? occurrenceFrom(published) },
-      now
-    );
+    removed();
     return true;
   }
 

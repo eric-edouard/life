@@ -9,7 +9,11 @@ import type { CalendarEvent } from "../../sources/calendar/google-calendar-event
 import { readCalendarEvents } from "../../sources/calendar/google-calendar-events";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
-import { isGone, isObservationDeleted } from "../corrections/deletions";
+import {
+  isGone,
+  isObservationDeleted,
+  sourceRefOf,
+} from "../corrections/deletions";
 import { readObservationsForRefs } from "../index/memory-reads";
 import { APPOINTMENT_EVENTS, APPOINTMENTS } from "../store/memory-paths";
 import { dayNow, dayStart, readEventZone, zoneNow } from "../time/zone-store";
@@ -28,7 +32,7 @@ export interface CitedReceipt {
 
 /**
  * Which facts of `ids` his deletions reach: `touched`, what was read from it holds no more (`isObservationDeleted`);
- * `gone`, its own words went (not only its day read again).
+ * `gone`, the fact, its message or its unit went whole (not a cut, nor only its day read again).
  */
 export function readDeletedFacts(ids: readonly string[], d: Deletions) {
   const touched = new Set<string>();
@@ -47,10 +51,10 @@ export function readDeletedFacts(ids: readonly string[], d: Deletions) {
     if (isGone(id, d) || (o && isObservationDeleted(o, d))) {
       touched.add(id);
     }
-    if (
-      isGone(id, d) ||
-      (o && isObservationDeleted({ ...o, madeBy: undefined }, d))
-    ) {
+    const whole = o
+      ? [id, o.unit, o.source.ref, sourceRefOf(o.source.channel, o.source.ref)]
+      : [id];
+    if (whole.some((ref) => isGone(ref, d))) {
       gone.add(id);
     }
   }
