@@ -251,7 +251,7 @@ test("signed out or over the reserve asks nothing, stops the pass and leaves no 
   mayAsk = () => Promise.resolve(isSignedIn);
   ask.mockImplementation(() => {
     isSignedIn = false;
-    return Promise.reject(new Error("signed out"));
+    return Promise.reject<never>(new Error("signed out"));
   });
   expect(await pass()).toEqual({ failed: 0, written: 0 });
   expect(ask.mock.calls.length).toBeLessThanOrEqual(2);
@@ -272,7 +272,9 @@ test("one failure stops no one else; three in a row end the pass, and every call
     [ANA, inputOf("Ana is away for now.")],
     [BEN, inputOf("Ben is moving.")],
   ]);
-  ask.mockImplementationOnce(() => Promise.reject(new Error("no answer")));
+  ask.mockImplementationOnce(() =>
+    Promise.reject<never>(new Error("no answer"))
+  );
   ask.mockResolvedValue(said({ text: "All is well." }));
   expect(await pass()).toEqual({ failed: 1, written: 1 });
   expect(ask.mock.calls[0]?.[0].timeoutMs).toBe(3 * MIN);

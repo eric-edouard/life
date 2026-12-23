@@ -72,7 +72,19 @@
       "pushId": "666b54da6e5315ad"
     }
   ],
-  "details": [],
+  "details": [
+    {
+      "from": "contacts",
+      "kind": "home",
+      "text": "12 rue Neuve, 44000 Nantes, France (Home)",
+      "city": "Nantes"
+    },
+    {
+      "from": "contacts",
+      "kind": "home",
+      "text": "7 rue Basse, France"
+    }
+  ],
   "episodes": [],
   "knows": [],
   "open": [],

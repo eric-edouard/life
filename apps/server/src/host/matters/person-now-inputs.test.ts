@@ -105,7 +105,9 @@ const served = async (ref = ANA) => {
   const input = await inputNow(ref);
   const parts =
     input?.texts.find((t) => t.label === "situation")?.passages ?? [];
-  return Served.parse(await withPhoneParts({ ref, situation: parts }));
+  return Served.parse(
+    await withPhoneParts({ details: [], ref, situation: parts })
+  );
 };
 const writeAll = () =>
   writePersonNowPages({ mayAsk: () => Promise.resolve(true) });
@@ -255,7 +257,7 @@ test("folding her into someone else hides what was written of her before any pas
   });
   try {
     expect(
-      await withPhoneParts({ ref: ANA, situation: parts })
+      await withPhoneParts({ details: [], ref: ANA, situation: parts })
     ).not.toHaveProperty("personNow");
     await writeAll();
     expect(existsSync(join(PERSON_NOW_DIR, "test-ana.json"))).toBe(false);
@@ -313,8 +315,9 @@ test("an organization with a project's text alone is written once, and again whe
   ];
   try {
     const bakery = async () =>
-      Served.parse(await withPhoneParts({ ref: BAKERY, situation: [] }))
-        .personNow;
+      Served.parse(
+        await withPhoneParts({ details: [], ref: BAKERY, situation: [] })
+      ).personNow;
     await writeAll();
     await writeAll();
     expect(ask).toHaveBeenCalledTimes(1);

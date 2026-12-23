@@ -143,6 +143,8 @@ public struct PersonNow: Decodable, Sendable, Equatable {
         }
         public let kind: Kind
         public let text: String
+        /// A home's city, as his Contacts hold it apart from the address (`text`); nil when they don't.
+        public let city: String?
         public let next: Next?
         /// Where it comes from: `reach` for an account `now` had no room for in reach.
         public let from: String?
@@ -365,25 +367,24 @@ public struct PersonNow: Decodable, Sendable, Equatable {
         exchangeCounts = try container.decodeIfPresent(Extra<ExchangeCounts>.self, forKey: .exchangeCounts)?.value
     }
 
-    /// The facts line under who they are, what of it Life knows: "Age 34, birthday 14 March · Lyon 3e · In touch since 2019".
+    /// The facts line under who they are, what of it Life knows. Of a home, its city alone, never the address: someone beside
+    /// him may read it. "Age 34, birthday 14 March · Nantes · In touch since 2019".
     public func facts(locale: Locale = .current, timeZone: TimeZone = .current) -> String? {
         let born = details.first { $0.kind == .birthday }.map { detail in
             let day = "irthday \(detail.shown(locale: locale).value)"
             return detail.next?.ageNow.map { "Age \($0), b\(day)" } ?? "B\(day)"
         }
+        let home = details.first { $0.kind == .home && $0.city != nil }?.city
         let since = exchangeCounts.map {
             "In touch since "
                 + $0.firstAt.formatted(Date.FormatStyle(locale: locale, timeZone: timeZone).year())
         }
-        let words = [born, details.first { $0.kind == .home }?.homeAlone, since].compactMap(\.self)
+        let words = [born, home, since].compactMap(\.self)
         return words.isEmpty ? nil : words.joined(separator: " · ")
     }
 
-    /// The details the facts line does not already say.
-    public var detailsBelow: [Detail] {
-        let home = details.firstIndex { $0.kind == .home }
-        return details.enumerated().filter { $0.element.kind != .birthday && $0.offset != home }.map(\.element)
-    }
+    /// The details the facts line does not already say: a home's whole address is one of them.
+    public var detailsBelow: [Detail] { details.filter { $0.kind != .birthday } }
 
     /// What his pick names now: the source of the picture they show, `none` when they show none. Read off the party
     /// Life sent, never decided here.
@@ -432,13 +433,6 @@ extension PersonNow.Detail.Next {
 }
 
 extension PersonNow.Detail {
-    /// A home on one line, without Contacts' own "(Home)" after the address.
-    fileprivate var homeAlone: String {
-        let label = " (Home)"
-        let place = text.hasSuffix(label) ? String(text.dropLast(label.count)) : text
-        return place.split(whereSeparator: \.isNewline).joined(separator: ", ")
-    }
-
     /// The detail as a row says it: its value, then what it is ("14 March" over "Birthday · turns 34 in 12 days").
     public func shown(locale: Locale = .current) -> (value: String, what: String) {
         switch kind {

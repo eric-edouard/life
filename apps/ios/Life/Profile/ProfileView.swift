@@ -123,7 +123,7 @@ struct ProfileView: View {
         }
     }
 
-    /// Their work, family, handles and any other home (`detailsBelow`: the facts line has the rest), as his directory and
+    /// Their work, family, handles and home's whole address (`detailsBelow`: the facts line has the rest), as his directory and
     /// Contacts give them.
     @ViewBuilder private func details(_ details: [PersonNow.Detail]) -> some View {
         if !details.isEmpty {

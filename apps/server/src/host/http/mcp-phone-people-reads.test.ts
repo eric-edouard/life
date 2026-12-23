@@ -9,6 +9,7 @@ import * as party from "../../memory/identity/party";
 import * as requestsForOwner from "../../memory/needs-owner/owner-request-model";
 import { PERSON_NOW_DIR } from "../../memory/pages/person-now-pass";
 import { promptNameNow } from "../../memory/pages/situation-parts";
+import * as details from "../../memory/people/details";
 import { readPeople } from "../../memory/people/read-people";
 import { reindex } from "../../memory/search/index-writer";
 import {
@@ -29,6 +30,8 @@ import { writePersonNowPages } from "../matters/person-now-inputs";
 
 const ANA = "person:test-ana";
 const CHAT = "33600000004@s.whatsapp.net";
+const HOME = "12 rue Neuve, 44000 Nantes, France (Home)";
+const SECOND_HOME = "7 rue Basse, France";
 
 test("the phone's people reads: the list, a person's now and latest, an organization's now answer what Kit's models decode", async () => {
   // One WhatsApp exchange with her, indexed as the watcher indexes it.
@@ -158,6 +161,26 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
           ],
         }) as never
     ),
+    // Her Contacts card: a home whose city he filled in, and one without.
+    spyOn(details, "readCards").mockReturnValue((ref) =>
+      ref === ANA
+        ? [
+            {
+              addresses: [HOME, SECOND_HOME],
+              birthday: null,
+              cities: { [HOME]: "Nantes" },
+              company: null,
+              handles: [],
+              id: "card-ana",
+              labels: {},
+              name: "Test Ana",
+              profiles: [],
+              related: [],
+              work: null,
+            },
+          ]
+        : []
+    ),
     spyOn(party, "readPictureIndex").mockReturnValue({
       [ANA]: [
         { id: "00000000000000000000000000000a01", source: "contacts" },
@@ -199,12 +222,19 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
       "read_people_and_organizations_now",
       await read("fetch", { id: `${ANA}/now` })
     );
-    // His phone's app alone gets the top of the page and the counts; everyone else the same text without them.
+    // His phone's app alone gets the top of the page, the counts and a home's city; everyone else the same read without them.
     const nowOf = async (id: string, claims?: object) =>
       z.looseObject({}).parse(JSON.parse(await read("fetch", { id }, claims)));
-    const { exchangeCounts, personNow, ...text } = await nowOf(
+    const { exchangeCounts, personNow, ...phone } = await nowOf(
       `life:${ANA}/now`
     );
+    const homes = [HOME, SECOND_HOME].map((line) => ({
+      from: "contacts",
+      kind: "home",
+      text: line,
+    }));
+    expect(phone.details).toEqual([{ ...homes[0], city: "Nantes" }, homes[1]]);
+    const text = { ...phone, details: homes };
     expect(personNow).toEqual(top);
     expect(exchangeCounts).toEqual({
       daysByYear: [
@@ -218,6 +248,7 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
     expect(agents).not.toHaveProperty("personNow");
     expect(agents).not.toHaveProperty("exchangeCounts");
     expect(agents.situation).toEqual(text.situation);
+    expect(agents.details).toEqual(homes);
     expectWire(
       "read_people_and_organizations_organization",
       await read("fetch", { id: "person:test-bakery/now" })

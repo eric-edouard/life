@@ -69,12 +69,19 @@ struct PersonNowTests {
 
     @Test func theFactsLineSaysWhatIsKnownAndTheDetailsDontRepeatIt() throws {
         let ana = try now(
-            #","details":[{"from":"truth","kind":"birthday","text":"1992-03-14","next":{"age":35,"day":"2027-03-14","left":81}},{"from":"contacts","kind":"home","text":"12 rue Neuve, Nantes (Home)"},{"from":"contacts","kind":"home","text":"Lyon"},{"from":"contacts","kind":"work","text":"Baker"}],"exchangeCounts":{"firstAt":"2019-04-02T08:00:00.000Z","daysByYear":[]}"#
+            #","details":[{"from":"truth","kind":"birthday","text":"1992-03-14","next":{"age":35,"day":"2027-03-14","left":81}},{"from":"contacts","kind":"home","text":"7 rue Basse, France"},{"from":"contacts","kind":"home","text":"12 rue Neuve, 44000 Nantes, France (Home)","city":"Nantes"},{"from":"contacts","kind":"work","text":"Baker"}],"exchangeCounts":{"firstAt":"2019-04-02T08:00:00.000Z","daysByYear":[]}"#
         )
         #expect(
             ana.facts(locale: english, timeZone: .gmt)
-                == "Age 34, birthday 14 March · 12 rue Neuve, Nantes · In touch since 2019")
-        #expect(ana.detailsBelow.map(\.text) == ["Lyon", "Baker"])
+                == "Age 34, birthday 14 March · Nantes · In touch since 2019")
+        #expect(
+            ana.detailsBelow.map(\.text) == [
+                "7 rue Basse, France", "12 rue Neuve, 44000 Nantes, France (Home)", "Baker",
+            ])
+        // No city known: no home there, and the address stays below.
+        let street = try now(#","details":[{"from":"contacts","kind":"home","text":"7 rue Basse, France"}]"#)
+        #expect(street.facts() == nil)
+        #expect(street.detailsBelow.map(\.text) == ["7 rue Basse, France"])
         // The day itself, then a birthday without its year.
         let today = try now(
             #","details":[{"from":"truth","kind":"birthday","text":"1992-03-14","next":{"age":35,"day":"2027-03-14","left":0}}]"#

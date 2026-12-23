@@ -20,6 +20,7 @@ import {
   readSituationNow,
   readSituationRefs,
 } from "../../memory/pages/situation-reads";
+import { readCards } from "../../memory/people/details";
 import {
   exchangeYearsOf,
   readExchangeCounts,
@@ -141,6 +142,7 @@ export async function writePersonNowPages({
 }
 
 const PersonRead = z.object({
+  details: z.array(z.looseObject({ kind: z.string(), text: z.string() })),
   ref: z.string(),
   situation: z.array(SituationPart),
 });
@@ -149,7 +151,9 @@ const PersonRead = z.object({
 async function personNowOfRead({
   ref,
   situation,
-}: z.infer<typeof PersonRead>): Promise<PersonNow | undefined> {
+}: Pick<z.infer<typeof PersonRead>, "ref" | "situation">): Promise<
+  PersonNow | undefined
+> {
   try {
     const input = await personNowInputNow(ref, await readPeople(), situation);
     const kept = input && readPersonNow(ref, input);
@@ -169,9 +173,29 @@ async function personNowOfRead({
   }
 }
 
+/** `details` with each home's city, as his Contacts hold it apart from the address; a home without one stays as it is. */
+async function withCities({
+  details,
+  ref,
+}: Pick<z.infer<typeof PersonRead>, "details" | "ref">) {
+  if (!details.some((d) => d.kind === "home")) {
+    return details;
+  }
+  const cities = new Map(
+    readCards(await readPeople())(ref).flatMap((c) =>
+      Object.entries(c.cities ?? {})
+    )
+  );
+  return details.map((d) => {
+    const city = d.kind === "home" ? cities.get(d.text) : undefined;
+    return city ? { ...d, city } : d;
+  });
+}
+
 /**
- * A person's `now` as his phone's app gets it: with their `personNow` and the days they wrote (`exchangeCounts`) beside
- * it, added once its lists are fitted, so they take none of their room. Any other read is given back as it is.
+ * A person's `now` as his phone's app gets it: with their `personNow`, the days they wrote (`exchangeCounts`) and each
+ * home's `city` beside it, added once its lists are fitted, so they take none of their room. Any other read is given
+ * back as it is.
  */
 export async function withPhoneParts(read: string | Record<string, unknown>) {
   const now = PersonRead.safeParse(read);
@@ -184,6 +208,7 @@ export async function withPhoneParts(read: string | Record<string, unknown>) {
   );
   return {
     ...read,
+    details: await withCities(now.data),
     ...(exchangeCounts ? { exchangeCounts } : {}),
     ...(personNow ? { personNow } : {}),
   };
