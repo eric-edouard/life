@@ -154,6 +154,8 @@ export interface AskOnceOptions {
 export interface ProviderCheck {
   credits: number | null;
   installed: boolean;
+  /** It answered that the key he set is not good, never that it couldn't be asked. */
+  isKeyRefused?: true;
   signedIn: boolean;
 }
 

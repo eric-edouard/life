@@ -7,7 +7,7 @@ extension Setup {
     /// The answer's words: what his tap does, as his phone's switch says.
     public var unlockAnswer: String {
         if changingUnlock { return "Waiting for your password…" }
-        return unlockWanted ? "Let my iPhone unlock this computer" : "Stop my iPhone unlocking this computer"
+        return unlockWanted ? "Let my iPhone unlock this Mac" : "Stop my iPhone unlocking this Mac"
     }
 
     /// His tap: macOS' own admin prompt installs (or removes) the plug-in, its helper and his phone's key

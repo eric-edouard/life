@@ -267,6 +267,7 @@ export async function readEngineCheck(engine = readEngine()) {
     credits: met?.credits ?? null,
     host,
     installed: met?.installed ?? true,
+    ...(met?.isKeyRefused === true && { isKeyRefused: true as const }),
     // Each key it takes, the page where it is made, and whether it is set.
     keys: PROVIDERS[engine].keys.map((k) => ({
       ...k,

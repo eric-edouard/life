@@ -118,7 +118,7 @@ export const openrouter: Provider = {
     requirements: [{ kind: "credits", with: "openrouter" }],
     value: AI_VALUE,
   }),
-  check: async () => ({ credits: await creditsNow() }),
+  check: async () => await readCredits(),
   pricedAs: OPENROUTER_DEEPSEEK,
 };
 
@@ -127,12 +127,12 @@ const Credits = z.object({
   data: z.object({ total_credits: z.number(), total_usage: z.number() }),
 });
 
-/** OpenRouter's balance, or null with no key set or a call that failed. Privacy: only that key goes to OpenRouter (SECURITY.md, "What leaves the Mac"); off with another engine, but while he is choosing OpenRouter (`waitForOpenRouterCredits`). */
-export async function creditsNow(
+/** OpenRouter's balance, or null with no key set or a call that failed; whether it refused the key. Only a 401 does: a 403 is a key that works and may not read the balance (an organisation's), and a failed call says nothing of it. Privacy: only that key goes to OpenRouter (SECURITY.md, "What leaves the Mac"); off with another engine, but while he is choosing OpenRouter (`waitForOpenRouterCredits`). */
+export async function readCredits(
   key: string | undefined = process.env[ROUTERS.openrouter.key]
-) {
+): Promise<{ credits: number | null; isKeyRefused?: true }> {
   if (!key) {
-    return null;
+    return { credits: null };
   }
   try {
     const res = await fetch("https://openrouter.ai/api/v1/credits", {
@@ -140,14 +140,21 @@ export async function creditsNow(
       signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) {
-      return null;
+      return {
+        credits: null,
+        ...(res.status === 401 && { isKeyRefused: true as const }),
+      };
     }
     const { data } = Credits.parse(await res.json());
-    return data.total_credits - data.total_usage;
+    return { credits: data.total_credits - data.total_usage };
   } catch {
-    return null;
+    return { credits: null };
   }
 }
+
+/** OpenRouter's balance alone. */
+export const creditsNow = async (key?: string) =>
+  (await readCredits(key)).credits;
 
 const CHAT_COMPLETIONS = /\/chat\/completions$/u;
 

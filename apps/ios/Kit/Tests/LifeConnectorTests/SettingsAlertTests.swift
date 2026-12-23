@@ -179,14 +179,13 @@ private func setup(
     let why = "Life couldn’t find the disk for your backup. Plug it in."
     let gone = try view(["backup": "broken"], ["backup": "true"], atComputer: ["backup": "done"], reason: why)
     #expect(alerts(gone) == [.backupStopped])
-    let page = FinishStage(.backup, view: gone, unlock: .off, isOutOfReach: false)
+    let page = FinishStage(.backup, view: gone, isOutOfReach: false)
     #expect(page.state == .ask && page.title == "Fix backup" && page.lead == why)
     let open = try view(["backup": "waiting"], ["backup": "true"], reason: why)
-    #expect(FinishStage(.backup, view: open, unlock: .off, isOutOfReach: false).lead == why)
+    #expect(FinishStage(.backup, view: open, isOutOfReach: false).lead == why)
     #expect(
         FinishStage(
-            .backup, view: try view(["backup": "done"], ["backup": "true"]), unlock: .off,
-            isOutOfReach: false
+            .backup, view: try view(["backup": "done"], ["backup": "true"]), isOutOfReach: false
         ).state == .done)
     let google = try view(["google": "broken"], atComputer: ["google": "done"])
     #expect(ComputerStepStage("google", view: google, isRepair: true, isOutOfReach: false).state == .ask)
@@ -213,13 +212,14 @@ private func setup(
         try calm(try view(["messaging": "done"]), fine, down) == "Unknown right now: Life can’t check network:signal.")
     // Never used: nothing of his is missing.
     #expect(try calm(try view(["messaging": "done"]), fine, integration("network:line", "broken")) == "All good")
-    // No voice server runs before speech is set up; with a pendant, or recordings, it is his loss.
+    // No voice server runs before speech is set up; once it is, or with a pendant or recordings, it is his loss.
     func voice(_ more: String = "") -> String {
         integration("voice", "broken", more).replacingOccurrences(of: #""group":"sources""#, with: #""group":"voice""#)
     }
     let heard = "Unknown right now: Life can’t check voice."
     #expect(try calm(try view(["transcription": "skipped"]), fine, voice()) == "All good")
     #expect(try calm(try view(["pendant": "done"]), fine, voice()) == heard)
+    #expect(try calm(try view(["transcription": "done"]), fine, voice()) == heard)
     #expect(try calm(try view(["transcription": "skipped"]), fine, voice(held)) == heard)
     let old = try JSONDecoder.json().decode(SettingsView.self, from: Data(#"{"sections":[],"settings":[]}"#.utf8))
     #expect(try calm(old, fine) == "Unknown right now")

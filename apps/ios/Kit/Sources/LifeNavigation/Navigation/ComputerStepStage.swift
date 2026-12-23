@@ -93,7 +93,7 @@ public struct ComputerStepStage: Hashable, Sendable {
             case .locked: "Unlock your computer there"
             case .noAnswer: "No answer"
             case .done: again?.done ?? "Done"
-            case .ask, .unknown, .check, .leftOff: name
+            case .ask, .unknown, .leftOff: name
             }
         lead =
             switch state {
@@ -105,7 +105,7 @@ public struct ComputerStepStage: Hashable, Sendable {
                     ? "Now sign in under Messaging networks, here."
                     : step.map(ComputerStepWords.gain) ?? ComputerStepWords.known[id]?.gain ?? ""
             case .unknown: "Life couldn’t read this from your computer."
-            case .ask, .check, .leftOff:
+            case .ask, .leftOff:
                 again?.lead ?? step.map(ComputerStepWords.gain) ?? ""
             }
         let isAsked = [.open, .locked].contains(state)
@@ -129,7 +129,7 @@ public struct ComputerStepStage: Hashable, Sendable {
         case .unknown: nil
         case .done, .leftOff: "Done"
         case .noAnswer: isOpening ? "Trying" : "Try again"
-        case .open, .check, .locked: isOpening ? "Opening it there" : "Open it again"
+        case .open, .locked: isOpening ? "Opening it there" : "Open it again"
         case .ask: isOpening ? "Opening it there" : "Open it on my computer"
         }
     }

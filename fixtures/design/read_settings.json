@@ -173,7 +173,7 @@
       "default": 15,
       "info": {
         "default": "15 min, catching stalled uploads early without nagging during short recordings.",
-        "effect": "If iOS pauses background uploads for longer than this window, you get a gentle nudge so recordings keep syncing.",
+        "effect": "If your phone pauses background uploads for longer than this window, you get a gentle nudge so recordings keep syncing.",
         "title": "Open Life reminder",
         "what": "Reminds you to open Life if pendant audio has been waiting to upload."
       },
@@ -370,7 +370,7 @@
       "default": true,
       "info": {
         "default": "On, so you feel what you start and when Life answers.",
-        "effect": "Turn it off and Life's screens stay still under your finger. Notifications and your iPhone's own controls keep following your phone's settings. Your choice is saved on your Mac so a new phone feels the same.",
+        "effect": "Turn it off and Life's screens stay still under your finger. Notifications and your phone's own controls keep following its settings. Your choice is saved on your Mac so a new phone feels the same.",
         "title": "Haptics",
         "what": "The small taps you feel from Life on this phone, like when you press the microphone or an answer starts."
       },
@@ -1391,7 +1391,7 @@
       },
       "default": true,
       "info": {
-        "default": "On, so your iPhone can reach Life whenever your Mac is awake.",
+        "default": "On, so your phone can reach Life whenever your Mac is awake.",
         "effect": "Turning it off immediately cuts off all phones and paired apps until you re-enable it directly on your Mac.",
         "title": "Connector",
         "what": "The server on your Mac that lets this phone and paired apps talk to Life."

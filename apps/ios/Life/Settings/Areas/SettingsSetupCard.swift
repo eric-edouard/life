@@ -235,8 +235,7 @@ struct SetupStepSheet: View {
 
     var body: some View {
         VStack(spacing: Metrics.Spacing.s) {
-            // Unlock is paused: its step only removes it, which is no stage of turning it on.
-            if let step = FinishStep(rawValue: opening.id), step != .unlock {
+            if let step = FinishStep(rawValue: opening.id) {
                 FinishAtComputer(step: step, onDone: close)
             } else {
                 ComputerStepView(id: opening.id, isRepair: opening.isRepair, onDone: close)

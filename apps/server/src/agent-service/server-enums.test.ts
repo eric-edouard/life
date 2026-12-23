@@ -15,6 +15,7 @@ import type {
 import type { AIAccountChanged } from "../host/http/tools/ai-account-tools";
 import type { IntegrationState } from "../host/integrations/integration-health";
 import type { Integration } from "../host/integrations/integrations";
+import type { NetworkSetup } from "../host/integrations/network-setup";
 import type { ChatChange } from "../host/messaging/chat-changes";
 import type { UnreadFrom } from "../host/messaging/chat-fold";
 import type { ChatRow } from "../host/messaging/chat-list";
@@ -171,6 +172,15 @@ const ENUMS: Record<string, readonly string[]> = {
     messaging: true,
     sources: true,
     voice: true,
+  }),
+  "Integration.Setup": valuesOf<NetworkSetup>({
+    connected: true,
+    finish: true,
+    needs_keys: true,
+    off: true,
+    offered: true,
+    sign_in_again: true,
+    unknown: true,
   }),
   "Integration.State": valuesOf<IntegrationState>({
     broken: true,

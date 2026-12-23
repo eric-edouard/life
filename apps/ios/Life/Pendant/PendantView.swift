@@ -36,6 +36,7 @@ struct PendantView: View {
     @Environment(ReadStore<IntegrationList>.self) private var integrations
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.pageID) private var pageID: UUID?
     /// The voice server's last answer, kept while a read fails.
     @State private var latest: LatestTurns?
     /// Local Hey Life readiness from `read_hey_life_readiness`; `nil` on older hosts without the tool.
@@ -109,7 +110,7 @@ struct PendantView: View {
             isReadinessActionBusy = true
             defer { isReadinessActionBusy = false }
             guard let client = sync.client else {
-                door?.open(.settings(.ownerVoice))
+                door?.openSettings(.ownerVoice, zoomFrom: HeyLifeReadinessCard.zoomID(pageID))
                 return
             }
             let turns = (readiness?.missedWakeTurns ?? []).map {
@@ -117,7 +118,7 @@ struct PendantView: View {
             }
             let clips = (try? await client.ownerVoiceCandidates(turns: turns)) ?? []
             guard !clips.isEmpty else {
-                door?.open(.settings(.ownerVoice))
+                door?.openSettings(.ownerVoice, zoomFrom: HeyLifeReadinessCard.zoomID(pageID))
                 return
             }
             let status = try? await client.readOwnerVoice()

@@ -7,7 +7,6 @@ import { errorOf } from "../../core/log-line";
 import { OUTPUTS } from "../../core/outputs";
 import type { Settings } from "../../core/settings";
 import { settings } from "../../core/settings";
-import { readMemoryHoldings } from "../../memory/reads/memory-holdings";
 import { readOwnerVoiceState } from "../../voice-server/teach-owner-voice";
 import type {
   SetupStepId,
@@ -71,10 +70,15 @@ export function aiStepOf(
   if (ai?.state === "working") {
     return done(false);
   }
-  return ai?.state === "waiting_on_user" &&
-    ai.requirements.some((r) => !r.done && r.isUnread !== true)
-    ? needed(ai.why)
-    : unknown;
+  if (!ai?.requirements.some((r) => !r.done && r.isUnread !== true)) {
+    return unknown;
+  }
+  // Broken with something missing: the key he had is refused. Offline, nothing is missing.
+  return ai.state === "broken"
+    ? { reason: ai.why, state: "broken" }
+    : ai.state === "waiting_on_user"
+      ? needed(ai.why)
+      : unknown;
 }
 
 /** The messaging apps as one step: one that works is enough. Pure. */
@@ -117,22 +121,12 @@ export function messagingStepOf(
   return networks.some((n) => n.state === "broken") ? unknown : needed();
 }
 
-/**
- * How far back: a memory with no day picked means he started from today, and is not asked again. No index yet (null) is
- * a new Life; undefined, one that couldn't be read. Pure.
- */
-export const howFarBackStepOf = (
-  picked: string | undefined,
-  holdings: ReturnType<typeof readMemoryHoldings> | undefined
-): SetupStepFact =>
-  picked !== undefined || (holdings?.size ?? 0) > 0
-    ? done(false)
-    : holdings === undefined
-      ? unknown
-      : needed();
+/** How far back: done once he picked a day, whatever Life holds: a first message of today never answers it. Pure. */
+export const howFarBackStepOf = (picked: string | undefined): SetupStepFact =>
+  picked === undefined ? needed() : done(false);
 
-/** The pendant and what only it needs: its two voice steps are listed once there is one. Pure. */
-export function pendantStepsOf({
+/** The pendant, and the two voice steps, which a person without one has too (their iPhone or computer hears them). Pure. */
+export const pendantStepsOf = ({
   hasBeenHeard,
   hasPendant,
   isNoPendant,
@@ -145,42 +139,33 @@ export function pendantStepsOf({
   isNoPendant: boolean;
   isTranscriptionSet: boolean;
   ownerVoice: Awaited<ReturnType<typeof readOwnerVoiceState>>["state"];
-}): SetupStepFacts {
-  if (isNoPendant) {
-    return {
-      pendant: {
-        state: "skipped",
-        undo: { key: "phone.noPendant", value: false },
-      },
-    };
-  }
-  if (hasPendant === undefined) {
-    // No voice server runs before speech is set up, where the computer has none of its own: that comes first, and
-    // nothing can tell of a pendant until then.
-    return {
-      ...(ownerVoice === "down" && !isTranscriptionSet
-        ? {}
-        : { pendant: unknown }),
-      ...(isTranscriptionSet ? {} : { transcription: needed() }),
-    };
-  }
-  if (!hasPendant) {
-    return { pendant: needed() };
-  }
+}): SetupStepFacts => {
+  // Before speech is set up, a computer with none of its own runs no voice server: that comes first, and nothing can
+  // tell of a pendant or his voice until then.
+  const hasNoServer =
+    hasPendant === undefined && ownerVoice === "down" && !isTranscriptionSet;
+  const pendant: SetupStepFact = isNoPendant
+    ? { state: "skipped", undo: { key: "phone.noPendant", value: false } }
+    : hasPendant === undefined
+      ? unknown
+      : hasPendant
+        ? done(hasBeenHeard)
+        : needed();
   return {
-    // This computer tells no voices apart (cloud speech, or Speaker recognition off): nothing to teach it.
-    ...(ownerVoice !== "unavailable" && {
-      owner_voice:
-        ownerVoice === "ready"
-          ? done(true)
-          : ownerVoice === "needed"
-            ? needed()
-            : unknown,
-    }),
-    pendant: done(hasBeenHeard),
+    // A computer that tells no voices apart (cloud speech, or Speaker recognition off) has nothing to be taught.
+    ...(ownerVoice !== "unavailable" &&
+      !hasNoServer && {
+        owner_voice:
+          ownerVoice === "ready"
+            ? done(true)
+            : ownerVoice === "needed"
+              ? needed()
+              : unknown,
+      }),
+    ...((isNoPendant || !hasNoServer) && { pendant }),
     transcription: isTranscriptionSet ? done(false) : needed(),
   };
-}
+};
 
 /** `read`, or undefined when it fails: one failed read leaves its own steps unknown, never the whole list unread. */
 const tried = async <T>(read: () => Promise<T> | T): Promise<T | undefined> => {
@@ -198,17 +183,14 @@ const readFacts = async (
 ): Promise<SetupStepFacts> => {
   const { asksFullDiskAccess } = hostPlatform;
   const isPhoneWithoutPendant = current.phone?.noPendant === true;
-  const [integrations, reads, access, power, backup, ownerVoice, holdings] =
+  const [integrations, reads, access, power, backup, ownerVoice] =
     await Promise.all([
       tried(() => integrationsNow(now)),
       tried(() => readIntegrationReads(now)),
       asksFullDiskAccess ? tried(readAccess) : undefined,
       tried(() => hostPlatform.power.read()),
       tried(() => readBackupStep(current, now)),
-      isPhoneWithoutPendant
-        ? undefined
-        : cached("owner voice state", 30_000, readOwnerVoiceState),
-      tried(readMemoryHoldings),
+      cached("owner voice state", 30_000, readOwnerVoiceState),
     ]);
   const integration = (id: string) => integrations?.find((i) => i.id === id);
   const permissionOf = (id: "full_disk_access" | "screen_recording") =>
@@ -236,7 +218,7 @@ const readFacts = async (
     // No `unlock`: it is paused, so nothing to set up and nothing broken.
     reach: readReachStep(),
     backup: backup ?? unknown,
-    how_far_back: howFarBackStepOf(current.backfillFrom, holdings),
+    how_far_back: howFarBackStepOf(current.backfillFrom),
     ...(OUTPUTS.agentService.on() && {
       agents: accountChoices
         ? accountChoices.instances.length > 0
@@ -255,7 +237,7 @@ const readFacts = async (
         reads?.life.ok === true ? Boolean(reads.life.value.pendant) : undefined,
       isNoPendant: isPhoneWithoutPendant,
       isTranscriptionSet: transcriptionStepStatus(current) === "done",
-      ownerVoice: ownerVoice?.state ?? "unread",
+      ownerVoice: ownerVoice.state,
     }),
     messaging: messagingStepOf(
       integrations?.filter((i) => i.bridgeLinked !== undefined)

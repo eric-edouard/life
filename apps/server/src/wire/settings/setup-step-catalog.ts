@@ -111,7 +111,7 @@ export const SETUP_STEPS = [
     "transcription",
     "computer",
     "Speech into words",
-    "What your pendant hears becomes text",
+    "What you say becomes text",
     { macStep: "transcription" }
   ),
   stepOf(

@@ -17,6 +17,7 @@ struct SettingsAnswerBlock: View {
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var isOffered = false
+    @State private var scope: UUID = .init()
 
     var body: some View {
         let places = (keys ?? []).map(SettingsPlace.init)
@@ -25,7 +26,11 @@ struct SettingsAnswerBlock: View {
                 switch place {
                 case .setting(let key):
                     if let setting = settings.value?.setting(key) {
-                        LiveSettingRow(setting: setting) { door?.open(.settings(place)) }
+                        let id: String = zoomID(scope, key)
+                        LiveSettingRow(setting: setting) {
+                            door?.openPage(place, in: settings.value, zoomFrom: id)
+                        }
+                        .pageZoomSource(id)
                     }
                 case .phone(let page):
                     opens(page.title, icon: page.symbol, place)
@@ -42,11 +47,17 @@ struct SettingsAnswerBlock: View {
     }
 
     private func opens(_ title: String, icon: String, _ place: SettingsPlace?) -> some View {
-        Button {
-            door?.open(.settings(place))
+        let id: String = zoomID(scope, title)
+        return Button {
+            if let place {
+                door?.openPage(place, in: settings.value, zoomFrom: id)
+            } else {
+                door?.open(.settings(nil), zoomFrom: id)
+            }
         } label: {
             Row(title: title, icon: icon) { RowValue() }.contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .pageZoomSource(id)
     }
 }

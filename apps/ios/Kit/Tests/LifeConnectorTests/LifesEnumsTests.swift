@@ -64,6 +64,7 @@ private struct ServerEnums: Decodable {
         "ClosenessLevel": words(ClosenessLevel.self),
         "FileKind": words(FileKind.self),
         "Integration.Group": words(Integration.Group.self),
+        "Integration.Setup": words(Integration.Setup.self),
         "Integration.State": words(Integration.State.self),
         "LatestPage.Item.Said.By": words(LatestPage.Item.Said.By.self),
         "LifeBlock.Timeline.State": Set(LifeBlock.Timeline.State.allCases.map(\.rawValue)),

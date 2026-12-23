@@ -514,7 +514,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   Turns under one second and unidentified speech stay local. Detection can make mistakes. Only cloud-only mode sends
   whole recordings. A missing local service never enables this. Choose local speech or turn transcription off to stop sends.
   A previous voice note transcript is reused even when it lacks word times. See [Voice security](docs/voice/SECURITY.md).
-- His calls on this Mac or PC, only while his `voice.listensToCalls` is on (Settings → Computer → More → Listens to calls; off until he
+- His calls on this Mac or PC, only while his `voice.listensToCalls` is on (Settings → Computer → Connection and setup → Listens to calls; off until he
   turns it on, and until then nothing records and no permission is asked): while another app uses the microphone and the
   speakers at once, `life-listen` hears the default microphone and everything the Mac plays, so what the other people on
   the call say, and any film or notification playing meanwhile. Life tells none of them. It starts about a second into

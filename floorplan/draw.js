@@ -173,8 +173,10 @@ function routeLines(lines, boxes, width, height) {
   for (const e of lines.slice().sort((a, b) => (roleOf(b) === "path") - (roleOf(a) === "path") || reach(a) - reach(b))) {
     const twin = lines.some((o) => o.a === e.b && o.b === e.a) ? 90 : 0;
     const goal = new Map(doors(boxes.get(e.b), twin).map(([x, y, side, cost]) => [(y + STEP[side][1]) * W + x + STEP[side][0], [x, y, side, cost]]));
-    const best = new Map(), from = new Map(), heap = [];
-    const push = (cost, cell, dir) => { heap.push([cost, cell, dir]); let i = heap.length - 1; while (i) { const up = (i - 1) >> 1; if (heap[up][0] <= heap[i][0]) break; [heap[up], heap[i]] = [heap[i], heap[up]]; i = up; } };
+    const best = new Map(), from = new Map(), heap = [], box = boxes.get(e.b);
+    const near = [box.x / CELL - 1, box.y / CELL - 1, (box.x + box.width) / CELL + 1, (box.y + box.height) / CELL + 1];
+    const ahead = (cell) => { const x = cell % W, y = (cell - x) / W; return Math.max(0, near[0] - x, x - near[2]) + Math.max(0, near[1] - y, y - near[3]); };
+    const push = (cost, cell, dir) => { heap.push([cost + ahead(cell), cell, dir, cost]); let i = heap.length - 1; while (i) { const up = (i - 1) >> 1; if (heap[up][0] <= heap[i][0]) break; [heap[up], heap[i]] = [heap[i], heap[up]]; i = up; } };
     const pop = () => { const top = heap[0], end = heap.pop(); if (heap.length) { heap[0] = end; let i = 0; for (;;) { let low = i; for (const k of [2 * i + 1, 2 * i + 2]) if (k < heap.length && heap[k][0] < heap[low][0]) low = k; if (low === i) break; [heap[low], heap[i]] = [heap[i], heap[low]]; i = low; } } return top; };
     for (const [x, y, side, cost] of doors(boxes.get(e.a), twin)) {
       const cell = (y + STEP[side][1]) * W + x + STEP[side][0], key = cell * 4 + side;
@@ -182,7 +184,7 @@ function routeLines(lines, boxes, width, height) {
     }
     let end;
     while (heap.length) {
-      const [cost, cell, dir] = pop(), key = cell * 4 + dir;
+      const [, cell, dir, cost] = pop(), key = cell * 4 + dir;
       if (cost > best.get(key)) continue;
       const door = goal.get(cell);
       if (door && (door[2] + 2) % 4 === dir) { end = [key, door]; break; }
@@ -194,8 +196,8 @@ function routeLines(lines, boxes, width, height) {
         const to = ny * W + nx;
         if (wall[to] === 2) continue;
         const flat = turn % 2 === 0, same = flat ? across : down, other = flat ? down : across;
-        const near = flat ? same[to - W] || same[to + W] : same[to - 1] || same[to + 1];
-        const price = cost + 1 + (turn === dir ? 0 : 7) + (same[to] ? 60 : 0) + (near ? 4 : 0) + (other[to] ? 9 : 0) + (wall[to] ? 1.5 : 0) + (goal.has(to) ? goal.get(to)[3] : 0) + (twin && flat && same[to - 2 * W] | same[to + 2 * W] ? 6 : 0);
+        const beside = flat ? same[to - W] || same[to + W] : same[to - 1] || same[to + 1];
+        const price = cost + 1 + (turn === dir ? 0 : 7) + (same[to] ? 60 : 0) + (beside ? 4 : 0) + (other[to] ? 9 : 0) + (wall[to] ? 1.5 : 0) + (goal.has(to) ? goal.get(to)[3] : 0) + (twin && flat && same[to - 2 * W] | same[to + 2 * W] ? 6 : 0);
         const next = to * 4 + turn;
         if (price < (best.get(next) ?? Infinity)) { best.set(next, price); from.set(next, key); push(price, to, turn); }
       }
@@ -233,3 +235,40 @@ function routeLines(lines, boxes, width, height) {
   }
   return { edges, labels };
 }
+
+/** Motion. The map moves as one finished picture, so nothing is laid out or painted again while it moves. */
+const STILL = matchMedia('(prefers-reduced-motion: reduce)');
+let moving;
+function move(frames, duration, easing, fill = 'none') {
+  moving?.cancel();
+  if (STILL.matches) return Promise.resolve();
+  moving = svg.animate(frames, { duration, easing, fill });
+  return moving.finished.catch(() => {});
+}
+const EASE = 'cubic-bezier(.2, .8, .2, 1)';
+/** From one position of the map to another: the new one is drawn at once, and the picture travels there. */
+function glide(from, to) {
+  const k = from.k / to.k;
+  return move([{ transformOrigin: '0 0', transform: `translate(${from.x - to.x * k}px, ${from.y - to.y * k}px) scale(${k})`, opacity: getComputedStyle(svg).opacity }, { transformOrigin: '0 0', transform: 'none', opacity: 1 }], 300, EASE);
+}
+/** Out of one page: toward the pressed card when going in, away when going back. */
+let turn = { point: '50% 50%', way: 0 };
+function leave(card, way) {
+  const { x, y, k } = state.t;
+  turn = { way, point: card ? `${x + (card.x + card.width / 2) * k}px ${y + (card.y + card.height / 2) * k}px` : '50% 50%' };
+  const transformOrigin = turn.point;
+  return move([{ transformOrigin, opacity: 1, transform: 'none' }, { transformOrigin, opacity: 0, transform: `scale(${1 + way * .1})` }], 110, 'ease-in', 'forwards');
+}
+/** Into the next page, which settles at its size. */
+function arrive() {
+  const transformOrigin = turn.point;
+  return move([{ transformOrigin, opacity: 0, transform: `scale(${1 - turn.way * .05})` }, { transformOrigin, opacity: 1, transform: 'none' }], 200, EASE);
+}
+/** The first pages are drawn in memory while nobody presses anything, so the first press is as quick as the others. */
+const idle = window.requestIdleCallback || ((run) => setTimeout(run, 200));
+async function rehearse(items) {
+  if (!items.length) return;
+  await layout(buildView(items[0])).catch(() => {});
+  idle(() => rehearse(items.slice(1)));
+}
+setTimeout(() => idle(() => rehearse(visibleKids('root').filter(drillable).slice(0, 6))), 900);

@@ -105,6 +105,10 @@ test("setup-steps-ai: set is not tested; offline or an unread balance is unknown
     aiStepOf({ requirements: [signIn], state: "waiting_on_user" }).state
   ).toBe("needed");
   expect(aiStepOf({ requirements: [], state: "broken" }).state).toBe("unknown");
+  // The key it had is refused.
+  expect(
+    aiStepOf({ requirements: [signIn], state: "broken", why: "Refused." })
+  ).toEqual({ reason: "Refused.", state: "broken" });
   expect(
     aiStepOf({
       requirements: [{ ...signIn, isUnread: true }],
@@ -197,7 +201,7 @@ test("setup-steps-unlock-paused: with half of it in the lock screen and his swit
   }
 });
 
-test("setup-steps-pendant: no pendant hides its voice steps; a silent voice server is unknown", () => {
+test("setup-steps-pendant: the voice steps are there with or without a pendant; a silent voice server is unknown", () => {
   const base = {
     hasBeenHeard: false,
     hasPendant: true,
@@ -205,15 +209,20 @@ test("setup-steps-pendant: no pendant hides its voice steps; a silent voice serv
     isTranscriptionSet: true,
     ownerVoice: "needed",
   } as const;
-  expect(pendantStepsOf(base)).toEqual({
+  const voice = {
     owner_voice: { state: "needed" },
-    pendant: { isTested: false, state: "done" },
     transcription: { isTested: false, state: "done" },
+  } as const;
+  expect(pendantStepsOf(base)).toEqual({
+    ...voice,
+    pendant: { isTested: false, state: "done" },
   });
   expect(pendantStepsOf({ ...base, hasPendant: false })).toEqual({
+    ...voice,
     pendant: { state: "needed" },
   });
   expect(pendantStepsOf({ ...base, hasPendant: undefined })).toEqual({
+    ...voice,
     pendant: { state: "unknown" },
   });
   // A computer with no speech of its own runs no voice server until it is set up: no "unknown" that never ends.
@@ -227,20 +236,35 @@ test("setup-steps-pendant: no pendant hides its voice steps; a silent voice serv
   });
   // One that runs and is slow to answer comes back.
   expect(pendantStepsOf({ ...unset, ownerVoice: "unread" })).toEqual({
+    owner_voice: { state: "unknown" },
     pendant: { state: "unknown" },
     transcription: { state: "needed" },
   });
-  expect(pendantStepsOf({ ...base, isNoPendant: true })).toEqual({
+  expect(
+    pendantStepsOf({ ...base, isNoPendant: true, ownerVoice: "ready" })
+  ).toEqual({
+    owner_voice: { isTested: true, state: "done" },
     pendant: {
       state: "skipped",
       undo: { key: "phone.noPendant", value: false },
     },
+    transcription: { isTested: false, state: "done" },
   });
   for (const ownerVoice of ["unread", "busy", "retry", "down"] as const) {
     expect(pendantStepsOf({ ...base, ownerVoice }).owner_voice?.state).toBe(
       "unknown"
     );
   }
+  // Without a pendant too: his iPhone or computer hears him.
+  expect(
+    pendantStepsOf({ ...unset, isNoPendant: true, ownerVoice: "down" })
+  ).toEqual({
+    pendant: {
+      state: "skipped",
+      undo: { key: "phone.noPendant", value: false },
+    },
+    transcription: { state: "needed" },
+  });
   // Cloud speech, or Speaker recognition off: it never will be known, so it is no step.
   expect(pendantStepsOf({ ...base, ownerVoice: "unavailable" })).toEqual({
     pendant: { isTested: false, state: "done" },
@@ -248,19 +272,9 @@ test("setup-steps-pendant: no pendant hides its voice steps; a silent voice serv
   });
 });
 
-test("setup-steps-how-far-back: a new Life is asked; one with a memory, or a day picked, is not", () => {
-  const holding = {
-    count: 3,
-    earliest: "2026-01-02",
-    noun: "items",
-  } as const;
-  expect(howFarBackStepOf(undefined, null).state).toBe("needed");
-  expect(howFarBackStepOf(undefined, new Map()).state).toBe("needed");
-  expect(howFarBackStepOf(undefined, undefined).state).toBe("unknown");
-  expect(howFarBackStepOf(undefined, new Map([["notes", holding]])).state).toBe(
-    "done"
-  );
-  expect(howFarBackStepOf("2026-01-02", null).state).toBe("done");
+test("setup-steps-how-far-back: only a day picked answers it, never what Life holds", () => {
+  expect(howFarBackStepOf(undefined).state).toBe("needed");
+  expect(howFarBackStepOf("2026-01-02").state).toBe("done");
 });
 
 test("setup-steps-google-offline: no network says nothing of his sign-in", () => {

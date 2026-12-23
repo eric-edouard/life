@@ -1,10 +1,6 @@
-import { afterEach, expect, test } from "bun:test";
-import { existsSync, rmSync } from "node:fs";
+import { expect, test } from "bun:test";
 
-import { realTime } from "../../core/clock";
-import { writeJson } from "../../core/files";
 import {
-  ASKING_FILE,
   adminOutcomeOf,
   grantAnswerOf,
   hasOurRuleOf,
@@ -12,11 +8,10 @@ import {
   installScriptOf,
   isLockedOf,
   publicKeyOf,
-  readIsAskingPassword,
   removeScriptOf,
+  UNLOCK_FILES,
   shortCodeOf,
   unlockSudoersOf,
-  whileAskingPassword,
 } from "./unlock-mac";
 
 const KEY = `04${"ab".repeat(64)}`;
@@ -205,57 +200,19 @@ test("unlock-admin-outcome: a declined prompt reads apart from a refused change"
   ).toEqual({ done: false, isDeclined: false });
 });
 
-afterEach(() => rmSync(ASKING_FILE(), { force: true }));
-
-const up = () => Promise.resolve(true);
-const gone = () => Promise.resolve(false);
-
-test("unlock-asking: said only while the prompt waits, gone when it ends, declined or failed", async () => {
-  expect(await readIsAskingPassword("4821-77", up)).toBe(false);
-  await whileAskingPassword(async () => {
-    expect(await readIsAskingPassword("4821-77", up)).toBe(true);
-    return adminOutcomeOf({ code: 1, stderr: "User canceled. (-128)" });
-  });
-  expect(existsSync(ASKING_FILE())).toBe(false);
-  await expect(
-    whileAskingPassword(() => Promise.reject(new Error("made up")))
-  ).rejects.toThrow("made up");
-  expect(existsSync(ASKING_FILE())).toBe(false);
-});
-
-test("unlock-asking-leftover: a crash's report, an old one or a broken one never says the prompt is open", async () => {
-  // Life stopped mid-prompt: its report is minutes old at most, and no prompt is there.
-  writeJson(ASKING_FILE(), { since: realTime() });
-  expect(await readIsAskingPassword("4821-77", gone)).toBe(false);
-  for (const since of [realTime() - 301_000, realTime() + 60_000, "now"]) {
-    writeJson(ASKING_FILE(), { since });
-    expect(await readIsAskingPassword("4821-77", up)).toBe(false);
-  }
-});
-
-test.skipIf(process.platform !== "darwin")(
-  "unlock-asking-process: this Mac finds its own prompt by its words, and only for that key's code",
-  async () => {
-    writeJson(ASKING_FILE(), { since: realTime() });
-    // No prompt opens: the words are a comment beside a wait, after a script as long as the real one.
-    const waiting = Bun.spawn([
-      "osascript",
-      "-e",
-      `-- ${"x".repeat(6000)}\ndelay 20 -- Life will let your iPhone unlock this computer. Your iPhone shows 0000-00 too. If it doesn’t, cancel.`,
-    ]);
-    try {
-      expect(await readIsAskingPassword("0000-00")).toBe(true);
-      expect(await readIsAskingPassword("1111-11")).toBe(false);
-    } finally {
-      waiting.kill();
-      await waiting.exited;
-    }
-    expect(await readIsAskingPassword("0000-00")).toBe(false);
-  }
-);
 test("unlock-to-remove: our rule, or any one file left without it; nothing of ours is nothing to remove", () => {
   const gone = "/made-up/not-there";
   expect(hasUnlockToRemove(false, [gone])).toBe(false);
   expect(hasUnlockToRemove(true, [gone])).toBe(true);
   expect(hasUnlockToRemove(false, [gone, import.meta.path])).toBe(true);
+});
+
+test("unlock-remove-all: the removal deletes every file that counts as something to remove", () => {
+  const deleted = removeScriptOf()
+    .split("\n")
+    .filter((line) => line.startsWith("/bin/rm "))
+    .flatMap((line) => line.split(" "));
+  for (const file of UNLOCK_FILES) {
+    expect(deleted).toContain(file);
+  }
 });

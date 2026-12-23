@@ -79,16 +79,16 @@ extension SettingsView {
 
     /// What Life can't tell now, by name, of what this phone doesn't answer itself: with any, nothing is "All good". Nil
     /// until both lists are read. One that needs him is an alert already; a messaging app he never used is no one's loss,
-    /// nor is the voice server before he has a pendant: on a computer with no speech of its own, none runs until then.
+    /// nor is the voice server before speech is set up: on a computer with none of its own, none runs until then.
     public func unknowns(_ integrations: IntegrationList?) -> [String]? {
         guard let unread = unreadSteps, let all = integrations?.all else { return nil }
-        let hasPendant = setupSteps?.contains { $0.id == "pendant" && $0.state == .done } == true
+        let hears = setupSteps?.contains { ["pendant", "transcription"].contains($0.id) && $0.state == .done } == true
         let down = all.filter { source in
             let isUsed =
                 source.holds != nil
                 || (source.network != nil
                     ? source.bridgeLinked == true
-                    : source.isHiddenInSetup != true && (source.group != .voice || hasPendant))
+                    : source.isHiddenInSetup != true && (source.group != .voice || hears))
             return isUsed && [.broken, .unknown].contains(source.state)
         }
         var seen: Set<String> = []

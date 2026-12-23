@@ -14,13 +14,12 @@ struct UnlockStep: View {
         ) {
             Part(at: 0) {
                 Question(
-                    setup.unlockWanted
-                        ? "Let your iPhone unlock this computer?" : "Stop your iPhone unlocking this computer?")
+                    setup.unlockWanted ? "Let your iPhone unlock this Mac?" : "Stop your iPhone unlocking this Mac?")
             }
             Part(at: 1) {
                 Lead(
                     setup.unlockWanted
-                        ? "Face ID on your phone will open this computer's lock screen. macOS asks for your password and shows the same number as your phone."
+                        ? "Face ID on your phone will open this Mac's lock screen. Check that the code macOS shows matches the one on your phone."
                         : "Your phone's key and Life's lock-screen part come off this Mac.")
             }
             Part(at: 2) {

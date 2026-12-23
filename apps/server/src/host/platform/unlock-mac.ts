@@ -4,17 +4,14 @@
 // calls, so nothing here is the boundary. One admin prompt installs a root helper, the plug-in and a sudoers rule for
 // exactly three verbs (`challenge`, `grant`, `repair`); a second removes them. macOS only.
 
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import { dirname, join } from "node:path";
 
 import { z } from "zod";
 
-import { realTime } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { sha256Hex } from "../../core/hash";
-import { log } from "../../core/log";
-import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { permissionsHelperPath } from "../../core/platform";
 import { exec } from "../../core/proc";
@@ -35,6 +32,13 @@ const UNLOCK_DIR = "/var/db/LifeUnlock";
 const TRUSTED_KEY = `${UNLOCK_DIR}/trusted.pub`;
 const BUNDLE = "/Library/Security/SecurityAgentPlugins/LifeUnlock.bundle";
 const RULE_FILE = "/etc/sudoers.d/life-unlock";
+/** Everything an install puts on this Mac's disk, and `removeScriptOf` deletes. */
+export const UNLOCK_FILES = [
+  UNLOCK_HELPER,
+  RULE_FILE,
+  BUNDLE,
+  UNLOCK_DIR,
+] as const;
 const RULE = "app.life.unlock";
 const RIGHT = "system.login.screensaver";
 /** The helper's verbs his user may run through sudo, listed literally. */
@@ -200,47 +204,6 @@ export const keepPendingKey = (keyHex: string) => {
 };
 const readPendingKey = () => readJson<{ key: string }>(PENDING_FILE())?.key;
 
-/** What macOS' install prompt says for a key's short code; its process carries these words while it waits. */
-const installPromptOf = (code: string) =>
-  `Life will let your iPhone unlock this computer. Your iPhone shows ${code} too. If it doesn’t, cancel.`;
-
-/** Since when macOS asks for his password to install unlock: that fact alone, there only while the prompt waits. */
-export const ASKING_FILE = () =>
-  join(LIFE_STATE_DIR, "unlock-asking-password.json");
-
-/** Runs `ask` with its report up, gone however it ends. A report that can't be written never stops the install. */
-export async function whileAskingPassword<T>(ask: () => Promise<T>) {
-  const report = (change: () => void) => {
-    try {
-      change();
-    } catch (error) {
-      log("run.error", { ...errorOf(error), step: "unlock.asking-password" });
-    }
-  };
-  report(() => writeJson(ASKING_FILE(), { since: realTime() }));
-  try {
-    return await ask();
-  } finally {
-    report(() => rmSync(ASKING_FILE(), { force: true }));
-  }
-}
-
-const isPromptUp = async (code: string) =>
-  (await run(["/usr/bin/pgrep", "-f", installPromptOf(code)])).code === 0;
-
-/**
- * Whether macOS asks for his password now, over the key with this short code. The report alone is never believed: a
- * crash can leave it behind, so the prompt's own process must be there too, and it counts for one prompt's wait at most.
- */
-export async function readIsAskingPassword(
-  code: string,
-  isUp: (code: string) => Promise<boolean> = isPromptUp
-) {
-  const since = readJson<{ since?: unknown }>(ASKING_FILE())?.since;
-  const age = typeof since === "number" ? realTime() - since : -1;
-  return age >= 0 && age <= ADMIN_PROMPT_MS && (await isUp(code));
-}
-
 /** Whether the screen is locked now (`CGSSessionScreenIsLocked`, readable without root). */
 export const isLockedOf = (ioreg: string | null) =>
   ioreg !== null && /CGSSessionScreenIsLocked["\s=]*(Yes|true|1)/.test(ioreg);
@@ -255,16 +218,8 @@ export const readIsLocked = async () => {
   return r.code === 0 ? isLockedOf(r.stdout) : null;
 };
 
-/**
- * What Your Mac's unlock row reads: installed, the trusted key's fingerprint, locked now,
- * the sudoers rule, and whether macOS asks for his password now.
- */
+/** What Your Mac's unlock row reads: installed, the trusted key's fingerprint, locked now, and the sudoers rule. */
 export async function readUnlock() {
-  const pending = readPendingKey();
-  const pendingCode = pending === undefined ? undefined : shortCodeOf(pending);
-  // Read first: an install that ends meanwhile then reads as installed below, never as half done with no prompt.
-  const isAskingPassword =
-    pendingCode !== undefined && (await readIsAskingPassword(pendingCode));
   const [right, ioreg] = await Promise.all([
     run(["/usr/bin/security", "authorizationdb", "read", RIGHT]).then((r) =>
       r.code === 0 ? r.stdout : null
@@ -276,6 +231,7 @@ export async function readUnlock() {
   const trusted = existsSync(TRUSTED_KEY)
     ? readFileSync(TRUSTED_KEY).toString("hex")
     : null;
+  const pending = readPendingKey();
   return {
     hasRule: hasOurRuleOf(right),
     isInstalled:
@@ -283,9 +239,8 @@ export async function readUnlock() {
       existsSync(BUNDLE) &&
       existsSync(UNLOCK_HELPER) &&
       existsSync(RULE_FILE),
-    isAskingPassword,
     isLocked: isLockedOf(ioreg),
-    ...(pendingCode === undefined ? {} : { pendingCode }),
+    ...(pending === undefined ? {} : { pendingCode: shortCodeOf(pending) }),
     ...(trusted === null ? {} : { trustedCode: shortCodeOf(trusted) }),
   };
 }
@@ -296,7 +251,7 @@ export async function readUnlock() {
  */
 export const hasUnlockToRemove = (
   hasRule: boolean,
-  files: readonly string[] = [UNLOCK_HELPER, RULE_FILE, BUNDLE, TRUSTED_KEY]
+  files: readonly string[] = UNLOCK_FILES
 ) => hasRule || files.some((file) => existsSync(file));
 
 /** Where Life.app keeps the helper and plug-in it installs (beside its permissions helper); none outside the app. */
@@ -317,14 +272,9 @@ export function installUnlock() {
     throw notDone("only Life.app can install unlock.");
   }
   const me = userInfo();
-  const script = installScriptOf({
-    helpers,
-    keyHex: key,
-    uid: me.uid,
-    user: me.username,
-  });
-  return whileAskingPassword(() =>
-    asAdmin(script, installPromptOf(shortCodeOf(key)))
+  return asAdmin(
+    installScriptOf({ helpers, keyHex: key, uid: me.uid, user: me.username }),
+    `Life will let your iPhone unlock this Mac. Your iPhone shows ${shortCodeOf(key)}: check it matches.`
   );
 }
 

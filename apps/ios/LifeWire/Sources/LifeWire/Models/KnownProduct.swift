@@ -11,13 +11,14 @@ public enum KnownProduct: String, CaseIterable, Sendable {
     /// Life's own: drawn by its glyphs, not an asset.
     case life, pendant = "voice", toldLife = "told-life", agentReports = "agent"
 
-    /// By Life's id: a source or network, a memory AI, T3's driver of an account.
+    /// By Life's id: a source or network, a memory AI, T3's driver of an account, or T3's id of an account added later,
+    /// `<driver>_<12 hex>`.
     public init?(id: String?) {
-        switch id {
+        guard let driver = id?.prefix(while: { $0 != "_" }) else { return nil }
+        switch driver {
         case "claudeAgent": self = .claude
         case "codex": self = .chatgpt
-        case let id?: self.init(rawValue: id)
-        case nil: return nil
+        default: self.init(rawValue: String(driver))
         }
     }
 

@@ -25,7 +25,7 @@ enum OutsideThread {
     case settingInfo(Setting.Info)
     /// Over Settings: one setting, or a few read as one, changed in place.
     case settingDetail(SettingDetail)
-    /// Over Computer: putting it to sleep, `slept` once it went; its backup; its updates; setting up Unlock.
+    /// Over Computer: putting it to sleep, `slept` once it went; its backup; its updates; why Unlock is paused.
     case computerSleepNow(slept: () -> Void)
     case computerBackup, computerUpdates, computerUnlock
     /// What only the computer can finish, its window opening there at once (`FinishAtComputer`).
@@ -84,7 +84,7 @@ enum OutsideThread {
     case forward(ForwardPresentation)
     /// Alternative pairing options sheet (iPhone Camera app or paste pairing link).
     case pairOtherOptions
-    /// The component gallery, as its own screen (Settings → Computer → More → Developer).
+    /// The component gallery, as its own screen (Settings → Computer → Connection and setup → Developer).
     case gallery
     /// "Working on": what his agents are doing now, zoomed out of the agents' pill (`AgentWorkPage`).
     case agentWork

@@ -407,6 +407,102 @@
     "apps/android/app/src/main/kotlin/com/ericedouard/life/evidence/EvidenceReads.kt": {
       "name": "What refs said",
       "description": "Reads what a life: ref names each time it is opened, and keeps what it said last while the app runs."
+    },
+    "apps/android/app/src/androidTest/kotlin/com/ericedouard/life/pictures/MadeUpDay.kt": {
+      "name": "Made-up day for pictures",
+      "description": "Builds an invented morning of thread messages and cards for the Android screen pictures."
+    },
+    "apps/android/app/src/androidTest/kotlin/com/ericedouard/life/pictures/MadeUpLife.kt": {
+      "name": "Made-up host for pictures",
+      "description": "Runs a local stand-in host on the Android test device, answering tool calls with invented data."
+    },
+    "apps/android/app/src/androidTest/kotlin/com/ericedouard/life/pictures/Pictures.kt": {
+      "name": "Android screen picture harness",
+      "description": "Takes screenshots of the real Android app on an emulator, in chosen looks, against a stand-in host."
+    },
+    "apps/android/app/src/androidTest/kotlin/com/ericedouard/life/pictures/ShellPictures.kt": {
+      "name": "Android main screen pictures",
+      "description": "Takes pictures of pairing, the thread, Inbox, Messaging, Settings and an unreachable computer."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/connection/ComputerReach.kt": {
+      "name": "Computer silence decision",
+      "description": "Decides when to tell the owner that the computer stopped answering an online phone, or is back."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/connection/PhoneNetwork.kt": {
+      "name": "Android internet presence",
+      "description": "Follows whether the phone has internet access, not counting a VPN that has no network under it."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/connection/ReachStore.kt": {
+      "name": "Stored computer silence state",
+      "description": "Keeps what the owner was told about the computer not answering, and clears it when sync stops."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/connection/SystemComputerNotice.kt": {
+      "name": "Computer unreachable notification",
+      "description": "Posts the Android notification saying that the computer is not answering or is back."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/Bands.kt": {
+      "name": "Android recording page numbering",
+      "description": "Gives each new life of an Omi recording store its own page numbers, so none is reused."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/BootReceiver.kt": {
+      "name": "Sync restart after reboot",
+      "description": "Starts Omi sync again after the phone restarts or the app updates, if sync was left on."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/DrainedRun.kt": {
+      "name": "Safe-to-free record tracking",
+      "description": "Stores one read of Omi records and works out how far the Omi may free them without a gap."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/GattLink.kt": {
+      "name": "Android Bluetooth pendant connection",
+      "description": "Connects to one pendant over Bluetooth and reads, writes and receives its notifications."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/LinkKeeper.kt": {
+      "name": "Pendant reconnect loop",
+      "description": "Keeps reconnecting to the Omi and copying, waiting longer after each failure."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/NearbyOmis.kt": {
+      "name": "Nearby Omi scan",
+      "description": "Scans for Omi pendants in range so the owner can choose one."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/Omi.kt": {
+      "name": "Android Omi message format",
+      "description": "Encodes commands to an Omi and reads its battery, storage status and stored records."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/OmiLink.kt": {
+      "name": "Omi storage commands",
+      "description": "Sets the Omi clock, reads its battery and exchanges storage commands over the connection."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/Outbox.kt": {
+      "name": "Android unsent recordings",
+      "description": "Saves copied Omi records on the phone until the voice server confirms it holds them."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/PendantAlerts.kt": {
+      "name": "Android Omi alert rules",
+      "description": "Decides when to warn about low battery, full storage, lost contact or unsaved recordings."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/PendantPresence.kt": {
+      "name": "Omi nearby wake-up",
+      "description": "Pairs the chosen Omi as a companion device so Android restarts sync when it is in range."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/RingDrain.kt": {
+      "name": "Android Omi recording copy",
+      "description": "Copies the recordings stored on an Omi to the phone and frees each part once saved."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/SyncService.kt": {
+      "name": "Android Omi sync service",
+      "description": "Runs Omi copying in the background, and checks the thread every few minutes to notify the owner."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/SystemPendantNotices.kt": {
+      "name": "Android Omi notifications",
+      "description": "Posts, clears and schedules the Android notifications for Omi alerts."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/UploadWorker.kt": {
+      "name": "Background recording upload",
+      "description": "Sends saved Omi records when the phone has a network, and tries again after a failure."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/Uploader.kt": {
+      "name": "Android recording upload",
+      "description": "Sends saved Omi records to the voice server in batches and renumbers pages that conflict."
     }
   }
 }
