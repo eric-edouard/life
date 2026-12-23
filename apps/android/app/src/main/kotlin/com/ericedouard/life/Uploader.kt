@@ -22,7 +22,7 @@ class Uploader(
     pairing: Pairing,
     private val outbox: Outbox,
     private val scratch: File,
-    /** A fresh band for the pages from a 409 at the given page on, and its base (`Store.rebandFrom`). */
+    /** A fresh band for the pages from a 409 at the given page on, and its base (`PendantStore.rebandFrom`). */
     private val rebandFrom: (Long) -> Long,
 ) {
     private val api = DefaultApi(pairing.server.trimEnd('/')).also { ApiClient.accessToken = pairing.token }

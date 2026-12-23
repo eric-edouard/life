@@ -149,4 +149,4 @@ Independent plan review, Opus 5.6 in a fresh session, on `cb8b3a93f8`: reshape, 
 - [x] Importing ChatGPT and Claude · P3 (#4724)
 - [x] The Windows page · P4 (#4748; not tried on a real PC)
 - [x] Life's memory use · P5 (#4728; the live effect is read in P6)
-- [ ] Live proof on the owner's Mac · P6
+- [ ] Live proof on the owner's Mac · P6 (seen live on 23 Dec: map, seven panels, Activity, dark; wording fixed in #4872 and #4874; open: Life keeps about 180 MB after its window closes)

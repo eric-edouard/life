@@ -116,7 +116,7 @@ class FakeLife : AutoCloseable {
 }
 
 /** Answer keys in memory, as `Store` keeps them on disk. */
-open class MemoryAnswerKeys : com.ericedouard.life.AnswerKeys {
+open class MemoryAnswerKeys : com.ericedouard.life.thread.AnswerKeys {
     val keys = mutableMapOf<String, String>()
     override fun keyOf(pairingId: String, ref: String, option: String) =
         keys.getOrPut("$pairingId/$ref/$option") { java.util.UUID.randomUUID().toString() }

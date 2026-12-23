@@ -55,10 +55,10 @@ export const Heard = z.object({
 });
 export type Heard = z.infer<typeof Heard>;
 
-// Fast composer dictation answer from POST /dictate: Parakeet Ultra words, plus clip-level language on finals.
+// Fast composer dictation answer from POST /dictate: Parakeet Ultra words, plus on finals the top language of each stretch.
 export const Dictated = z.object({
   durationSeconds: z.number().nonnegative(),
-  language: z.string().nullish(),
+  languages: z.array(z.string()),
   models: z.record(z.string(), z.string()),
   words: z.array(
     z.object({ end: z.number(), start: z.number(), text: z.string() })
@@ -281,14 +281,16 @@ export const isLocalSpeechService = (config: IdentityConfig): boolean =>
   );
 
 // Composer recordings may only reach the speech helper on this computer, even on a redirect.
-// Uses POST /dictate with full pipeline priority (Parakeet-only on previews; clip-level language on finals).
+// Uses POST /dictate with full pipeline priority (Parakeet-only on previews; languages on finals).
+// `isResumable`: the composer's own recording, so the service hears only what its earlier previews had not settled.
 export const transcribeComposer = async (
   config: IdentityConfig,
   ogg: Uint8Array,
   {
     isPreview = false,
+    isResumable = false,
     signal,
-  }: { isPreview?: boolean; signal?: AbortSignal } = {}
+  }: { isPreview?: boolean; isResumable?: boolean; signal?: AbortSignal } = {}
 ): Promise<{ answer: Dictated } | Unanswered> => {
   if (!isLocalSpeechService(config)) {
     return {
@@ -297,11 +299,13 @@ export const transcribeComposer = async (
     };
   }
   const previewHeader = "X-Preview";
+  const resumableHeader = "X-Resumable";
   return await withDictationPriority(() =>
     post(config, "/dictate", ogg, Dictated, {
       headers: {
         "X-Priority": "interactive",
         ...(isPreview ? { [previewHeader]: "1" } : {}),
+        ...(isResumable ? { [resumableHeader]: "1" } : {}),
       },
       redirect: "error",
       signal,

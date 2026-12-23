@@ -63,7 +63,7 @@ data class OmiRingInfo(
     /** The ring's id when the firmware vouches for it: ADVANCE_ID checks it, and a new one is a new flash life. */
     val ringId: Long? get() = custody?.takeIf { it.caps and OmiCustody.RING_ID_CAP != 0 }?.ringId
 
-    /** Whether this ring is not the one the phone's flash life holds (`lastSeq`, `ringId` from `Store`): a new id, or
+    /** Whether this ring is not the one the phone's flash life holds (`lastSeq`, `ringId` from `PendantStore`): a new id, or
      * a write number at or below the newest record stored (a cleared ring restarts at 0). */
     fun startsNewLife(lastSeq: Long, storedRingId: Long?) =
         (ringId != null && ringId != storedRingId) || write <= lastSeq

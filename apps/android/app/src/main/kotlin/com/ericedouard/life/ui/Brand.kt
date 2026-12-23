@@ -1,5 +1,6 @@
-package com.ericedouard.life
+package com.ericedouard.life.ui
 
+import com.ericedouard.life.R
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color

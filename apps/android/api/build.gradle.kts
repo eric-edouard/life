@@ -45,7 +45,7 @@ val trimSpec by tasks.registering {
 openApiGenerate {
     generatorName.set("kotlin")
     library.set("jvm-okhttp4")
-    inputSpec.set(phoneSpec.map { it.asFile.path })
+    inputSpec.set(phoneSpec.map { it.asFile.toURI().toString() })
     outputDir.set(generated.get().asFile.path)
     packageName.set("com.ericedouard.life.api")
     configOptions.set(mapOf("serializationLibrary" to "kotlinx_serialization", "omitGradleWrapper" to "true"))

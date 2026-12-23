@@ -398,7 +398,7 @@ private final class Recording: Sendable {
     #expect(run.preview.isEmpty && run.landed?.words == "final")
 }
 
-@MainActor @Test func macFinalWaitsForThePreviewToReleaseTheInteractiveSlot() async throws {
+@MainActor @Test func macFinalGoesAtOnceBesideAPreviewStillOut() async throws {
     let rig = Rig()
     let run = rig.dictation
     run.target = .composer
@@ -409,12 +409,11 @@ private final class Recording: Sendable {
     rig.begins[0].resume()
     try await until { rig.asks.count == 1 }
     run.send()
-    try await until { rig.finished == 1 }
-    try await Task.sleep(for: .milliseconds(30))
-    #expect(rig.asks.count == 1 && run.phase == .writing)
-    rig.asks[0].answer.resume(returning: .success("preview"))
     try await until { rig.asks.count == 2 }
-    #expect(run.preview.isEmpty && rig.asks[1].ogg == Data("run 1".utf8))
+    #expect(rig.asks[1].ogg == Data("run 1".utf8))
+    rig.asks[0].answer.resume(returning: .success("preview"))
+    try await Task.sleep(for: .milliseconds(30))
+    #expect(run.preview.isEmpty && run.phase == .writing)
     rig.asks[1].answer.resume(returning: .success("complete"))
     try await until { run.landed != nil }
     #expect(run.landed?.words == "complete" && run.landed?.sends == true)

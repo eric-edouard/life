@@ -1,7 +1,7 @@
 // Composer dictation has two explicit paths: host mode (`/dictation/composer`) with full
-// pipeline priority (local Parakeet Ultra for streaming previews; finals follow `hybrid` routing
-// when both `voice.transcriber` and `LIFE_CLOUD_SPEECH_SCOPE` are `hybrid`, otherwise local
-// Parakeet Ultra), and remote Microsoft MAI (`/dictation/composer/remote`) gated by
+// pipeline priority (local Parakeet Ultra for streaming previews and finals; under `hybrid`, a final
+// with a stretch in a language Parakeet doesn't have is heard again through the `hybrid` routing, when both
+// `voice.transcriber` and `LIFE_CLOUD_SPEECH_SCOPE` are `hybrid`), and remote Microsoft MAI (`/dictation/composer/remote`) gated by
 // `LIFE_REMOTE_DICTATION_GRANTED`. Other fields retain the configured language routing.
 // Final requests keep only successful non-empty results in separate in-memory retry caches;
 // previews, errors, and empty results are never cached. Nothing persists recordings or text.
@@ -18,11 +18,7 @@ import type { TranscriptionConfig } from "./config";
 import { hearFirst, hearRouted, textFrom } from "./hear-routed";
 import type { JobWorker } from "./jobs";
 import { transcribeComposerRemote } from "./mai";
-import {
-  isLocalSpeechService,
-  transcribeComposer,
-  withDictationPriority,
-} from "./speech-service";
+import { transcribeComposer, withDictationPriority } from "./speech-service";
 
 // The owner waits at the field: a MAI slot frees when any send ends, and dictation goes first.
 const SLOT_WAIT_MS = 60_000;
@@ -30,6 +26,8 @@ const SLOT_WAIT_MS = 60_000;
 const ANSWER_KEPT_MS = 10 * 60_000;
 interface DictationOptions {
   isPreview?: boolean;
+  /** The composer's own recording, heard on from its last preview; never the pendant's "Hey Life" words. */
+  isResumable?: boolean;
   signal?: AbortSignal;
 }
 type Hearing = (
@@ -62,7 +60,7 @@ function oncePerRecording(hear: Hearing): Hearing {
       bytes,
       seconds,
       since,
-      options ? { isPreview: false } : undefined
+      options ? { ...options, isPreview: false, signal: undefined } : undefined
     );
     hearings.set(key, hearing);
     const forget = (): void => {
@@ -193,23 +191,10 @@ export const composerDictation = ({
   return oncePerRecording(
     async (bytes, seconds, since, options): Promise<Said> => {
       const isPreview = options?.isPreview === true;
-      if (
-        !isPreview &&
-        hybridFinal &&
-        switches().transcriber === "hybrid" &&
-        config.LIFE_CLOUD_SPEECH_SCOPE === "hybrid"
-      ) {
-        if (!isLocalSpeechService(config)) {
-          return {
-            error: "identity_busy",
-            message: "local speech service unavailable",
-          };
-        }
-        return await hybridFinal(bytes, seconds, since, options);
-      }
       const start = performance.now();
       const result = await transcribeComposer(config, bytes, {
         isPreview,
+        isResumable: options?.isResumable === true,
         signal: options?.signal,
       });
       if ("error" in result) {
@@ -220,11 +205,19 @@ export const composerDictation = ({
               message: "local speech service unavailable",
             };
       }
-      const { language, words } = result.answer;
-      const isSupported =
-        isPreview ||
-        typeof language !== "string" ||
+      const { languages, words } = result.answer;
+      const isLocal = (language: string): boolean =>
         LOCAL_SPEECH_LANGUAGES.some(([code]) => code === language);
+      // One stretch in another language is enough for the turn by turn hearing, where MAI hears it.
+      if (
+        hybridFinal &&
+        !languages.every(isLocal) &&
+        switches().transcriber === "hybrid" &&
+        config.LIFE_CLOUD_SPEECH_SCOPE === "hybrid"
+      ) {
+        return await hybridFinal(bytes, seconds, since, options);
+      }
+      const isSupported = languages.length === 0 || languages.some(isLocal);
       record(db, "dictation.heard", {
         preview: isPreview,
         route: "local",

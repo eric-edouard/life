@@ -179,7 +179,7 @@ export function textVersionsOf<T extends { text: string }>(rows: T[]) {
   );
 }
 
-/** A file's kind on the chat page, from its type and what the network says it is (a GIF, a voice note). */
+/** A file's kind on the chat page, from its type and what the network says it is (a GIF); any audio in a chat is a voice note (glossary). */
 export function chatFileKindOf(
   mime: string,
   is: { gif?: boolean; sticker?: boolean; voice?: boolean } = {}
@@ -190,7 +190,7 @@ export function chatFileKindOf(
   if (is.gif || mime === "image/gif") {
     return "gif";
   }
-  if (is.voice) {
+  if (is.voice || mime.startsWith("audio/")) {
     return "voice";
   }
   if (mime.startsWith("image/")) {

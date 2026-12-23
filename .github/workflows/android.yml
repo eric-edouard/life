@@ -1,0 +1,42 @@
+name: Android
+run-name: "Android · ${{ github.ref_name }}"
+# The Android app's unit tests and debug build, on the runner's own JDK and Android SDK. Synthetic, secret-free, read-only.
+# It reads the shared fixtures and the voice server's contract, so a change there runs it too.
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - apps/android/**
+      - fixtures/wire/**
+      - apps/voice-server/openapi.json
+      - .github/workflows/android.yml
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  # A main run ends, so the commit that broke Android shows.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  check:
+    name: Unit tests and debug build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('apps/android/gradle/**', 'apps/android/**/*.gradle.kts', 'apps/android/gradle.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+      - name: Test and build
+        working-directory: apps/android
+        run: ./gradlew testDebugUnitTest assembleDebug --console=plain

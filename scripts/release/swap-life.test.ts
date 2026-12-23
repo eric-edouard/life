@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -120,6 +121,7 @@ esac`
     { env }
   );
   return {
+    apps: readdirSync(apps).filter((name) => name.endsWith(".app")),
     code: run.exitCode,
     opens: (existsSync(calls) ? readFileSync(calls, "utf-8") : "")
       .split("\n")
@@ -159,6 +161,13 @@ describe("application switch", (): void => {
     expect(result.out).toContain("SWAP_OK");
     expect(result.code).toBe(0);
     expect(result.version).toBe("new");
+  });
+
+  it("swap-life-one-app: the kept copy is no app macOS could start for a setup link", () => {
+    // regression case: swap-life-one-app (23 Dec 2026: a link started the kept copy on the live data)
+    expect(swap({ appCrash: false, helpersUp: true }).apps).toEqual([
+      "Life.app",
+    ]);
   });
 
   it("swap-life-rolls-back: a mismatched bundle version restores the previous app", () => {
