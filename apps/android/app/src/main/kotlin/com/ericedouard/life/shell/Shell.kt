@@ -138,7 +138,8 @@ private val Tab.icon
     }
 
 /** The pages of the tab he is on, over Life's: back from another tab's root is Life. On a wide window a tab's root
- * stays beside its page. Every tab keeps its pages' state (their scroll, a field's words) while another is shown. */
+ * stays beside its page. Every tab keeps its pages' state (their scroll, a field's words) while another is shown;
+ * only his chats come back no further down than the newest page of them. */
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
 private fun Pages(app: App) {

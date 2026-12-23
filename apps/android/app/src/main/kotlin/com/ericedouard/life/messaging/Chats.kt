@@ -8,14 +8,20 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import com.ericedouard.life.connector.ChatList
+import com.ericedouard.life.connector.ChatMessage
 import com.ericedouard.life.connector.ChatRow
 import com.ericedouard.life.connector.ChatTarget
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.PICTURES_AT_ONCE
+import com.ericedouard.life.connector.ReadReceipt
+import com.ericedouard.life.connector.ReadTo
+import com.ericedouard.life.connector.changeChatMarks
+import com.ericedouard.life.connector.changePersonNotify
 import com.ericedouard.life.connector.pollChatChanges
 import com.ericedouard.life.connector.readChatList
 import com.ericedouard.life.connector.readPictures
+import com.ericedouard.life.connector.target
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelChildren
@@ -25,9 +31,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
 
 /** His chats, in memory only: closing the app forgets them (`SECURITY.md` lists no chat among what this phone keeps). */
-class Chats(private val api: () -> LifeAPI?, private val pause: suspend (Long) -> Unit = { delay(it) }, private val keptByPerson: () -> Boolean) {
+class Chats(
+    private val api: () -> LifeAPI?, private val pause: suspend (Long) -> Unit = { delay(it) }, private val isOutOfReach: () -> Boolean = { false },
+    private val keptByPerson: () -> Boolean,
+) {
     /** Only these networks; null: all. Kept until he changes it, or the app closes. */
     var sources by mutableStateOf<List<String>?>(null)
         private set
@@ -48,6 +59,110 @@ class Chats(private val api: () -> LifeAPI?, private val pause: suspend (Long) -
         pages[target] = page
         pages.values.filterNot { it.isOpen || it === page }.dropLast(PAGES_KEPT).forEach { pages -= it.target }
         return page
+    }
+
+    /** The chats and messages a tap of his is on its way for: a second one meanwhile does nothing. */
+    private val marking = mutableSetOf<Any>()
+    /** Per chat, or person, why his last tap was not kept. */
+    private val refused = mutableStateMapOf<Any, NotSaved>()
+
+    fun notSaved(target: ChatTarget): NotSaved? = refused[target]
+    fun notSavedFor(person: String): NotSaved? = refused[person]
+
+    /** A phone paired by a typed code sends nothing for him: its read is Life's alone. */
+    fun sent(receipts: List<ReadReceipt>) = receipts.takeUnless { list.newest?.sendsFromHere == false }.orEmpty()
+
+    suspend fun mark(row: ChatRow, mark: ChatMark) {
+        put(row.target ?: return, row.readTo, row.receipts, mark)
+    }
+
+    suspend fun mark(page: ChatPageModel, mark: ChatMark) =
+        put(page.target, page.readTo.ifEmpty { page.chat?.chats.orEmpty().map { ReadTo(it, null) } }, page.receipts, mark)
+
+    /** His tap, shown at once wherever the chat is and taken back if Life refuses it. Out of reach nothing is asked, nor kept for later. */
+    private suspend fun put(target: ChatTarget, chats: List<ReadTo>, receipts: List<ReadReceipt>, mark: ChatMark) {
+        if (chats.isEmpty()) return
+        val isKept = once(target, mark) { api -> api.write(target, chats, receipts, mark) }
+        if (!isKept) return
+        list.refresh()
+        if (archived.newest != null) archived.refresh()
+    }
+
+    /** How drafts for this 1:1's person notify, in every chat with them. */
+    suspend fun notifyPerson(page: ChatPageModel, level: String?) {
+        val was = page.chat?.personNotify ?: return
+        val isKept = once(was.person, ChatMark.Notify(level)) { api ->
+            page.setPersonNotify(level)
+            try {
+                api.changePersonNotify(was.person, level)
+                null
+            } catch (e: LifeError) {
+                page.setPersonNotify(was.notify)
+                e
+            }
+        }
+        // It may be told of no one chat.
+        if (isKept) page.refresh()
+    }
+
+    /** One write at a time under `key`, its refusal kept with why. Whether Life took it. */
+    private suspend fun once(key: Any, mark: ChatMark, write: suspend (LifeAPI) -> LifeError?): Boolean {
+        if (!marking.add(key)) return false
+        try {
+            refused -= key
+            val api = api() ?: return false
+            if (isOutOfReach()) {
+                refused[key] = NotSaved(mark, OUT_OF_REACH)
+                return false
+            }
+            val error = write(api)
+            if (api()?.pairingId != api.pairingId) return false
+            if (error != null) refused[key] = NotSaved(mark, error.reason, error.isLost)
+            return error == null
+        } finally {
+            marking -= key
+        }
+    }
+
+    /** He sees the chat's newest message: read, with no word of it when that fails. Whether that is settled: a receipt
+     * that may have gone is never sent again by itself. */
+    suspend fun readAsSeen(page: ChatPageModel, chats: List<ReadTo>, receipts: List<ReadReceipt>): Boolean {
+        val api = api()
+        if (chats.isEmpty() || api == null || isOutOfReach()) return false
+        val error = api.write(page.target, chats, receipts, ChatMark.Read) ?: return true
+        return error.isLost && sent(receipts).isNotEmpty()
+    }
+
+    private suspend fun LifeAPI.write(target: ChatTarget, chats: List<ReadTo>, receipts: List<ReadReceipt>, mark: ChatMark): LifeError? {
+        val tap = Tap(mark)
+        // One never read has nothing to show it on, and no read of its own to drop it.
+        val shownBy = listOf(list, archived).filter { it.newest != null }.map { it.taps } + listOfNotNull(pages[target]?.taps)
+        shownBy.forEach { it.add(target, tap) }
+        return try {
+            record(mark, chats, sent(receipts))
+            tap.isSaved = true
+            null
+        } catch (e: LifeError) {
+            shownBy.forEach { it.remove(target, tap) }
+            e
+        }
+    }
+
+    /** "Hide in Life" or shown again, his messages and theirs: the network keeps it. Null: done; else why not. */
+    suspend fun hide(page: ChatPageModel, message: ChatMessage, isHidden: Boolean): String? {
+        val api = api() ?: return null
+        if (isOutOfReach()) return OUT_OF_REACH
+        if (!marking.add(message.id)) return null
+        page.setHidden(message.id, isHidden)
+        return try {
+            api.changeChatMarks(listOf(ReadTo(message.chat, null)), if (isHidden) "hide" else "unhide", JsonArray(listOf(JsonPrimitive(message.id))))
+            null
+        } catch (e: LifeError) {
+            page.setHidden(message.id, !isHidden)
+            e.reason
+        } finally {
+            marking -= message.id
+        }
     }
 
     /** Who is typing, by chat. */
@@ -146,6 +261,7 @@ class Chats(private val api: () -> LifeAPI?, private val pause: suspend (Long) -
         pages.values.forEach(ChatPageModel::close)
         pages.clear()
         typing.clear()
+        refused.clear()
         sources = null
         pickedByPerson = null
         cursor = null
@@ -155,6 +271,7 @@ class Chats(private val api: () -> LifeAPI?, private val pause: suspend (Long) -
         const val HELD_MILLIS = 50_000L
         const val RETRY_MILLIS = 5_000L
         const val TYPING_MILLIS = 15_000L
+        const val OUT_OF_REACH = "Chat changes are unavailable until your computer answers."
         private const val PAGES_KEPT = 8
     }
 }
@@ -178,13 +295,19 @@ class ChatListModel(private val api: () -> LifeAPI?, val isArchived: Boolean, pr
     /** The last pages read of every network. */
     private var every by mutableStateOf<List<ChatList>>(emptyList())
     private val reading = Mutex()
+    /** His taps on its rows. */
+    val taps = Taps()
 
     /** Whether Life has answered for the shape asked: only then is an empty list a fact. */
     val isShapeRead: Boolean get() = pages.isNotEmpty() && shapeRead == shape()
     val rows by derivedStateOf {
         val asked = shape()
         val held = if (shapeRead == asked) pages else every
-        held.flatMap { it.chats }.distinctBy { it.key }.filter(asked::takes)
+        val rows = held.flatMap { it.chats }.distinctBy { it.key }.filter(asked::takes).map { it to taps.shown(it) }
+            // One he just archived, or took back, is on the other list.
+            .filter { (row, shown) -> shown.marks.archived == row.marks.archived || shown.marks.archived == isArchived }
+        val (pinned, others) = rows.partition { (row, shown) -> row.marks.pinned == null && shown.marks.pinned != null }
+        (pinned + others).map { it.second }
     }
     /** The newest page, for the counts and the networks; null until one was read. */
     val newest: ChatList? get() = pages.firstOrNull()
@@ -207,6 +330,7 @@ class ChatListModel(private val api: () -> LifeAPI?, val isArchived: Boolean, pr
         val api = api() ?: return@withLock false
         val asked = shape()
         val held = pages.takeIf { asked == shapeRead }.orEmpty()
+        val saved = taps.saved()
         val read = attempt(api) {
             val newest = api.readChatList(isArchived, asked.isByPerson, asked.sources, held = held.firstOrNull())
             if (newest === held.firstOrNull()) return@attempt held
@@ -218,6 +342,7 @@ class ChatListModel(private val api: () -> LifeAPI?, val isArchived: Boolean, pr
         // He left the tab meanwhile (`keepNewest`).
         pages = if (pages.size < held.size) read.take(1) else read
         shapeRead = asked
+        taps.settle(saved)
         if (asked.sources == null) every = pages
         isEarlierMissing = false
         true
@@ -265,6 +390,7 @@ class ChatListModel(private val api: () -> LifeAPI?, val isArchived: Boolean, pr
         pages = emptyList()
         isEarlierMissing = false
         every = emptyList()
+        taps.forget()
         problem = null
         failuresInARow = 0
     }
