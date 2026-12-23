@@ -474,6 +474,16 @@ test("saved-line-short: a few letters said aloud keep both sentences, and nothin
   expect(deletedLine().refs.some((r) => r.startsWith("thread:"))).toBe(false);
 });
 
+test('saved-line-short-whole: a saved "tea" is no copy of "team"', async () => {
+  await day([{ at: B, said: "tea", schemaVersion: 1 }], []);
+  const add = (said: string) =>
+    appendOwnerInstruction({ said, scope: "all", text: said }).id;
+  add("Keep the team posted");
+  expect((await previewOf(B)).retained).toEqual([]);
+  const id = add("Tea, never coffee");
+  expect((await previewOf(B)).retained).toEqual([{ id, kind: "instruction" }]);
+});
+
 test("saved-line-alone-and-whole: two lines, a cut or another ref beside it are refused; so is every caller but his phone", async () => {
   const unit = await day();
   const refs = [savedLineRefOf(B)];

@@ -57,7 +57,7 @@ import { localDate } from "./time/zone-store";
 import { contiguousDayWindows } from "./time/zone-time";
 import { PERIOD_CURSORS, readChatPersonsEver } from "./units/changed-periods";
 import { gather, readVoiceHashes } from "./units/gather";
-import { holdsFolded, locate } from "./units/quote-check";
+import { holdsWholeWords, locate } from "./units/quote-check";
 import { readUnitDays } from "./units/read-units";
 import { isDirect, isWithPeople, kindOf } from "./units/sources";
 import { isSavedLineRef } from "./units/told-life";
@@ -608,7 +608,7 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
   ];
   // A saved line's copies stay and are named, short words included: it takes only what was made from it.
   const found = copiesOf(
-    copyMatchOf(words, related, saved ? holdsFolded : undefined)
+    copyMatchOf(words, related, saved ? holdsWholeWords : undefined)
   );
   const copies = saved ? [] : found;
 
