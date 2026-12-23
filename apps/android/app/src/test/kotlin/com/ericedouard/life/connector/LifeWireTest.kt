@@ -35,7 +35,7 @@ class LifeWireTest {
         val draft = card.draft!!
         assertEquals(listOf("whatsapp", "Kit Moreau", "Can you come Friday?"), listOf(draft.channel, draft.to, draft.text))
         assertTrue(draft.isShownWhole)
-        assertEquals(listOf("send", "wait", "drop"), card.oneTapOptions.map { it.id })
+        assertEquals(listOf("send", "wait", "discard", "no-reply"), card.oneTapOptions.map { it.id })
         assertTrue(card.options.first().outgoing)
         assertEquals("send", card.recommended)
     }
@@ -58,7 +58,7 @@ class LifeWireTest {
         for (name in names) assertTrue(name, LifeAPI.json.decodeFromString<AnswerResult>(fixture(name)).ref.isNotEmpty())
         assertNull(LifeAPI.json.decodeFromString<AnswerResult>(fixture("answer_request_for_owner_sent.json")).failure)
         assertEquals(
-            "not sent: someone wrote in Kit Moreau since this card was asked",
+            "someone wrote in Kit Moreau since this card was asked",
             LifeAPI.json.decodeFromString<AnswerResult>(fixture("answer_request_for_owner_not_sent.json")).failure,
         )
     }
