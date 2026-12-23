@@ -3,11 +3,13 @@ import { dirname } from "node:path";
 
 import { WINDOWS } from "../../../core/platform";
 import { exec } from "../../../core/proc";
+import {
+  windowsPowerShellOf,
+  windowsRootOf,
+  withWindowsModules,
+} from "../../../core/windows-powershell";
 
 const WINDOWS_VERIFY_TIMEOUT_MS = 45_000;
-const WINDOWS_DRIVE_ROOT_RE = /^[A-Za-z]:\\/u;
-const TRAILING_BACKSLASH_RE = /\\+$/u;
-const DEFAULT_WINDOWS_ROOT = "C:\\Windows";
 
 type SignatureExec = (
   cmd: string[],
@@ -19,42 +21,23 @@ type SignatureExec = (
   timedOut?: boolean;
 }>;
 
-const windowsSystemRootOf = (
-  env: Record<string, string | undefined>
-): string => {
-  const raw = (
-    env.SystemRoot ??
-    env.SYSTEMROOT ??
-    env.windir ??
-    env.WINDIR ??
-    ""
-  ).replace(TRAILING_BACKSLASH_RE, "");
-  return WINDOWS_DRIVE_ROOT_RE.test(raw) ? raw : DEFAULT_WINDOWS_ROOT;
-};
-
-const windowsPowerShellPathOf = (
-  env: Record<string, string | undefined>
-): string =>
-  `${windowsSystemRootOf(env)}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`;
-
 const runWindowsCheck = async (
   script: string,
   stagedPath: string,
   env: Record<string, string | undefined>,
   runExec: SignatureExec
 ): ReturnType<SignatureExec> => {
-  const sysRoot = windowsSystemRootOf(env);
-  const psPath = windowsPowerShellPathOf(env);
+  const sysRoot = windowsRootOf(env);
   return await runExec(
     [
-      psPath,
+      windowsPowerShellOf(env),
       "-NoLogo",
       "-NoProfile",
       "-NonInteractive",
       "-ExecutionPolicy",
       "Bypass",
       "-EncodedCommand",
-      Buffer.from(script, "utf16le").toString("base64"),
+      Buffer.from(withWindowsModules(script), "utf16le").toString("base64"),
     ],
     {
       env: Object.fromEntries([
@@ -62,10 +45,6 @@ const runWindowsCheck = async (
         ["PATH", `${sysRoot}\\System32`],
         ["SYSTEMROOT", sysRoot],
         ["WINDIR", sysRoot],
-        [
-          "PSModulePath",
-          `${sysRoot}\\System32\\WindowsPowerShell\\v1.0\\Modules`,
-        ],
       ]),
       timeout: WINDOWS_VERIFY_TIMEOUT_MS,
     }

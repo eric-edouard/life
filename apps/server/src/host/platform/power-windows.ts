@@ -8,6 +8,7 @@ import { readJson, writeJson } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { exec } from "../../core/proc";
 import { notDone } from "../../core/refused";
+import { powershellCommandOf } from "../../core/windows-powershell";
 import type { HostPower, PowerNow } from "./host-platform-contract";
 
 /** The plan values Life changes: `powercfg` subgroup and setting aliases. */
@@ -121,12 +122,11 @@ export const WINDOWS_POWER: HostPower = {
   read: async (): Promise<PowerNow> => {
     const [values, battery] = await Promise.all([
       readValues(),
-      run([
-        "powershell",
-        "-NoProfile",
-        "-Command",
-        '$b = Get-CimInstance Win32_Battery | Select-Object -First 1; if ($b) { "$($b.EstimatedChargeRemaining) $($b.BatteryStatus)" }',
-      ]).then((r) => (r.code === 0 ? batteryOf(r.stdout) : null)),
+      run(
+        powershellCommandOf(
+          '$b = Get-CimInstance Win32_Battery | Select-Object -First 1; if ($b) { "$($b.EstimatedChargeRemaining) $($b.BatteryStatus)" }'
+        )
+      ).then((r) => (r.code === 0 ? batteryOf(r.stdout) : null)),
     ]);
     return {
       battery: battery?.percent ?? null,
@@ -142,12 +142,11 @@ export const WINDOWS_POWER: HostPower = {
   },
   sleepNow: async () => {
     // rundll32's SetSuspendState ignores its arguments and hibernates when hibernation is on: suspend through .NET instead.
-    const r = await run([
-      "powershell",
-      "-NoProfile",
-      "-Command",
-      "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Application]::SetSuspendState('Suspend', $false, $false)",
-    ]);
+    const r = await run(
+      powershellCommandOf(
+        "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Application]::SetSuspendState('Suspend', $false, $false)"
+      )
+    );
     if (r.code !== 0) {
       throw notDone("Windows refused to sleep now.");
     }
