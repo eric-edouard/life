@@ -11,6 +11,8 @@ import type {
 } from "@number0/iroh";
 
 import { isMeasuredCopy } from "../../core/clock";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { SECRETS, secretIn } from "../../core/secret";
 import type { MacLinkAddress } from "../connector/connector-http";
 import { PUBLIC_PORT, WEB_PORT } from "../connector/connector-http";
@@ -106,16 +108,80 @@ export function macLinkEndpoint(): Promise<IrohEndpoint> {
 }
 
 async function startMacLink() {
-  bound = bindMacLink();
-  const endpoint = await bound;
-  while (true) {
-    const incoming = await endpoint.acceptNext();
-    if (!incoming) {
-      return;
+  // A missing addon turns the link off here, once: only a bound endpoint that later closes is bound again.
+  const iroh = await import("@number0/iroh");
+  await keepMacLinkBound({
+    bind: () => bindMacLink(iroh),
+    carry: carryConnection,
+    onBind: (binding) => {
+      bound = binding;
+    },
+  });
+}
+
+/** The first wait before the Mac link binds again after its endpoint closed; it doubles while binds keep failing. */
+export const REBIND_FIRST_MS = 1000;
+/** The longest wait between two binds. */
+export const REBIND_MAX_MS = 60_000;
+
+/** What `keepMacLinkBound` needs of an endpoint: its next caller, and closing it. */
+export interface AcceptingEndpoint<I> {
+  acceptNext: () => Promise<I | null>;
+  close: () => Promise<void>;
+}
+
+/**
+ * Keeps the Mac link bound for the life of the process. An endpoint that closes (`acceptNext` gives `null`, or throws)
+ * is closed for good, logged (`mac-link.closed`) and bound again with the same key, after a wait that doubles from
+ * `REBIND_FIRST_MS` to `REBIND_MAX_MS` until an endpoint carries a caller, which resets it. Without this, one closed
+ * endpoint left the phone and the web address unreachable until the gateway restarted (#3250).
+ */
+export async function keepMacLinkBound<I, E extends AcceptingEndpoint<I>>({
+  bind,
+  carry,
+  onBind,
+  wait = (ms) => Bun.sleep(ms),
+  isStopped = () => false,
+}: {
+  bind: () => Promise<E>;
+  carry: (incoming: I) => Promise<void>;
+  onBind: (binding: Promise<E>) => void;
+  wait?: (ms: number) => Promise<void>;
+  isStopped?: () => boolean;
+}) {
+  let delay = REBIND_FIRST_MS;
+  while (!isStopped()) {
+    const binding = bind();
+    onBind(binding);
+    let endpoint: E | undefined;
+    try {
+      endpoint = await binding;
+      for (
+        let incoming = await endpoint.acceptNext();
+        incoming !== null;
+        incoming = await endpoint.acceptNext()
+      ) {
+        // Only an endpoint that carried a caller resets the wait: one that dies at once keeps backing off.
+        delay = REBIND_FIRST_MS;
+        carry(incoming).catch(() => {
+          // The phone left mid-handshake or closed its connection: nothing to do.
+        });
+      }
+      log("run.error", {
+        error: "the endpoint closed",
+        errorType: "Closed",
+        step: "mac-link.closed",
+      });
+    } catch (error) {
+      log("run.error", { ...errorOf(error), step: "mac-link.closed" });
     }
-    carryConnection(incoming).catch(() => {
-      // The phone left mid-handshake or closed its connection: nothing to do.
-    });
+    await endpoint
+      ?.close()
+      .catch((error: unknown) =>
+        log("run.error", { ...errorOf(error), step: "mac-link.close" })
+      );
+    await wait(delay);
+    delay = Math.min(delay * 2, REBIND_MAX_MS);
   }
 }
 
@@ -125,8 +191,11 @@ export const macLinkRelayModeOf = <T>(
   measured = isMeasuredCopy()
 ): T => (measured ? relayMode.disabled() : relayMode.customFromUrls([RELAY]));
 
-async function bindMacLink() {
-  const { Endpoint, presetMinimal, RelayMode } = await import("@number0/iroh");
+async function bindMacLink({
+  Endpoint,
+  presetMinimal,
+  RelayMode,
+}: typeof import("@number0/iroh")) {
   const builder = Endpoint.builder();
   presetMinimal(builder);
   builder.relayMode(macLinkRelayModeOf(RelayMode));

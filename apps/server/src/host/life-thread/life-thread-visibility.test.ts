@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
+import { questionAskKeyOf } from "../../agent-service-reads/open-questions";
 import { clock, DAY } from "../../core/clock";
 import {
   AGENT_SERVICE_PROMPT_SUGGESTION,
@@ -158,6 +159,32 @@ it("a deletion outside the current page changes its version and only the phone g
   expect(next).toMatchObject({ deleted: [{ askKey: key, id: 1 }], items: [] });
   expect(next.version).not.toBe(first.version);
   expect(JSON.stringify(await readLifeConversation())).not.toContain(key);
+});
+
+it("openQuestions names the entries whose question waits, on the first page alone, and a tap or a settle changes the version", async () => {
+  const now = clock().toISOString();
+  const ask = (id: number, answer: string, key: string | null = null) =>
+    db.run(
+      "insert into thread_entry (id, ask_key, asked_at, words, answer, answered_at) values (?, ?, ?, 'Plan Saturday', ?, ?)",
+      [id, key, now, answer, now]
+    );
+  const fence = (body: unknown) =>
+    `Train or car?\n\n\`\`\`life:question\n${JSON.stringify(body)}\n\`\`\`\n`;
+  ask(1, fence({ answers: ["Train", "Car"] }));
+  ask(2, fence({ answers: ["Morning", "Evening"] }));
+  const both = await readLifeConversation({ isHisPhone: true });
+  expect(both).toMatchObject({ openQuestions: [1, 2] });
+  const older = await readLifeConversation({
+    before: new Date(clock().getTime() - DAY).toISOString(),
+  });
+  expect(older).not.toHaveProperty("openQuestions");
+  ask(3, "Noted.", questionAskKeyOf(1));
+  const one = await readLifeConversation({ ifNot: both.version });
+  expect(one).toMatchObject({ openQuestions: [2] });
+  ask(4, fence({ settles: [{ entry: 2 }] }));
+  expect(await readLifeConversation({ ifNot: one.version })).toMatchObject({
+    openQuestions: [],
+  });
 });
 
 it("promptSuggestion is included only for the latest answered reply entry (steered turns included), bumps version, and hides on older pages or deletions", async () => {

@@ -410,6 +410,7 @@ jobs:
           key: ${{ matrix.proofKey }}
 
   # Only spend base-runner minutes on groups that actually failed on this attempt.
+  # Macs are scarce: a failed Mac group never takes a second one to compare with its base.
   failed:
     needs: [plan, check]
     if: failure() && needs.check.result == 'failure' && needs.plan.outputs.base != ''
@@ -429,7 +430,8 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" |
             jq -rc --argjson matrix "$MATRIX" '
               [.jobs[] | select(.conclusion == "failure") | .name] as $failed |
-              "matrix=" + ([$matrix[] | select(.label as $name | $failed | index($name))] | tojson)
+              "matrix=" + ([$matrix[] | select(.runner | test("^(xcode|macos)-") | not) |
+                select(.label as $name | $failed | index($name))] | tojson)
             ' >> "$GITHUB_OUTPUT"
 
   baseline:
@@ -441,9 +443,6 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.failed.outputs.matrix) }}
-    concurrency:
-      group: ${{ matrix.concurrencyGroup || format('unbounded-{0}-baseline-{1}', github.run_id, matrix.group) }}
-      queue: max
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps: *checks
@@ -472,7 +471,8 @@ jobs:
           cd "$RUNNER_TEMP"
           api="repos/$GITHUB_REPOSITORY/actions"
           gh api "$api/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" > jobs.json
-          jq -r '.jobs[] | select(.conclusion == "failure" or (.name | startswith("Base / "))) | .id' jobs.json |
+          # A skipped base job is listed too, and has no log.
+          jq -r '.jobs[] | select(.conclusion == "failure" or (.conclusion != "skipped" and (.name | startswith("Base / ")))) | .id' jobs.json |
             while read -r job; do
               gh api --allow-escape-sequences "$api/jobs/$job/logs" > "$job.log" || { echo "::error::Failed to download job $job"; exit 1; }
               test -s "$job.log" || { echo "::error::Empty log for job $job"; exit 1; }

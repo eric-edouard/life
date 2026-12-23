@@ -4,13 +4,14 @@ import { randomUUID } from "node:crypto";
 import {
   conversations,
   sources,
+  timelineSpans,
   transcriptionJobs,
   turns,
 } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 
 import { seedTranscript, testDb } from "../test-support/testing";
-import { closeAndClassify, readGroupingWords } from "./grouping";
+import { closeAndClassify, groupingSpans, readGroupingWords } from "./grouping";
 
 const AT = Date.parse("2026-10-01T02:00:00Z");
 const PLACEHOLDER = /\?/gu;
@@ -81,7 +82,9 @@ const stepsOf = (run: () => unknown) => {
       .all(...Array.from(text.matchAll(PLACEHOLDER), () => "[]"))
       .map((row) => row.detail)
       .filter((d) =>
-        /^(?:SCAN|SEARCH) (?:transcription_jobs|turns|j|t)\b/u.test(d)
+        /^(?:SCAN|SEARCH) (?:transcription_jobs|turns|timeline_spans|j|t)\b/u.test(
+          d
+        )
       )
   );
 };
@@ -142,5 +145,59 @@ describe("grouping's reads of a source", () => {
     expect(words.length).toBeGreaterThan(0);
     expect(classified.length).toBeGreaterThan(0);
     expect([...words, ...classified].filter(isWholeSource)).toEqual([]);
+  });
+
+  // Regression case voice-regroup-walks-every-span (23 Dec 2026): each new span read every span the source ever sent, about 0.1 s of nobody answered.
+  test("voice-regroup-walks-every-span: a regroup reads the spans of its window alone, the same ones in the same order", () => {
+    const facts = {
+      audible: [],
+      breaks: [],
+      pauses: [],
+      speech: [],
+      unanalyzed: [],
+    };
+    // Long ones over short ones, equal starts, a first page sent late: by end is no order of start or page.
+    const stored = Array.from({ length: 200 }, (_, i) => {
+      const start = ((i * 37) % 100) * 10;
+      return {
+        endAt: at(start + 5 + ((i * 53) % 400)),
+        facts,
+        firstPage: i,
+        sourceId: i % 5 === 0 ? "b" : "a",
+        startAt: at(start),
+      };
+    });
+    env.db.insert(timelineSpans).values(stored).run();
+    const windows = [
+      [-FOREVER, FOREVER],
+      [ms(300), FOREVER],
+      [ms(305), ms(700)],
+      [-FOREVER, ms(400)],
+      [ms(1390), FOREVER],
+    ] as const;
+    for (const [cut, stop] of windows) {
+      expect(
+        groupingSpans(env.db, "a", { cut, stop }).map((s) => s.firstPage)
+      ).toEqual(
+        stored
+          .filter(
+            (s) =>
+              s.sourceId === "a" &&
+              s.endAt.getTime() > cut &&
+              s.startAt.getTime() < stop
+          )
+          .toSorted(
+            (a, b) =>
+              a.startAt.getTime() - b.startAt.getTime() ||
+              a.firstPage - b.firstPage
+          )
+          .map((s) => s.firstPage)
+      );
+    }
+    const steps = stepsOf(() =>
+      groupingSpans(env.db, "a", { cut: ms(300), stop: FOREVER })
+    );
+    expect(steps.length).toBeGreaterThan(0);
+    expect(steps.filter(isWholeSource)).toEqual([]);
   });
 });
