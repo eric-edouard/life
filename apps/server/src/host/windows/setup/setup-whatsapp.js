@@ -9,22 +9,16 @@ import { S } from "./setup-state.js";
 const button = (action, label) =>
   `<button class="chip" type="button" data-whatsapp="${action}">${label}</button>`;
 
-const link = button("link", "Link WhatsApp");
 const pause = button("pause", "Pause");
 const unlink = button("unlink", "Unlink");
-const cancel = button("cancel", "Cancel linking");
 
 /** @type {Record<string, [string, string]>} */
 const PANEL_COPY = {
   idle: [
-    "Read new text messages by linking this PC, or import a chat without linking.",
-    link,
+    "Connect WhatsApp in Messaging, or import a chat here without connecting.",
+    "",
   ],
   starting: ["Connecting to WhatsApp…", button("pause", "Stop")],
-  qr: [
-    "On your phone, open WhatsApp → Linked devices → Link a device. Scan this code.",
-    cancel,
-  ],
   connected: [
     "Linked. Life reads new text messages on this PC.",
     pause + unlink,
@@ -35,8 +29,8 @@ const PANEL_COPY = {
     button("sync", "Resume") + unlink,
   ],
   failed: [
-    "Life couldn’t connect. Check Linked devices on your phone and try again.",
-    link + unlink,
+    "The old link stopped. Connect WhatsApp in Messaging; your saved chats stay.",
+    button("sync", "Try again") + unlink,
   ],
   unlinking: ["Unlinking this PC…", ""],
   "unlink-failed": [
@@ -50,16 +44,12 @@ const PANEL_COPY = {
 };
 
 /**
- * @param {{ state: string, image?: string, message?: string, uploading?: boolean }} panel
+ * @param {{ state: string, message?: string, uploading?: boolean }} panel
  */
-export function whatsappPanel({ state, image, message, uploading }) {
+export function whatsappPanel({ state, message, uploading }) {
   const [detail, actions] = PANEL_COPY[state] ?? ["Checking WhatsApp…", ""];
-  const code =
-    typeof image === "string" && image !== "" && state === "qr"
-      ? `<img class="qr" alt="WhatsApp linking code" src="data:image/svg+xml,${encodeURIComponent(image)}">`
-      : "";
-  return `<section class="tile" id="whatsapp"><b class="wa-head"><span class="net-mark" style="background-image:url('/marks/networks/whatsapp.png')" aria-hidden="true"></span>WhatsApp</b><div class="say">${detail}</div>${code}
-    <div class="priv">Read only. Life keeps a copy and uses your chosen AI to build memories. Linking connects this PC to WhatsApp. Life never sends messages or marks them read.</div>
+  return `<section class="tile" id="whatsapp"><b class="wa-head"><span class="net-mark" style="background-image:url('/marks/networks/whatsapp.png')" aria-hidden="true"></span>WhatsApp</b><div class="say">${detail}</div>
+    <div class="priv">Life keeps a copy and uses your chosen AI to build memories.</div>
     <div class="chips">${actions}${uploading === true ? "Importing…" : button("import", "Import chat")}</div>
     <input hidden type="file" id="whatsapp-file" accept=".txt,text/plain">
     <div class="priv">For older messages, export a chat without media. Unzip it first and choose the .txt file.</div>
@@ -75,21 +65,20 @@ export function whatsappSetup(draw, visible) {
     /** @type {{ busy: unknown, key: string, settings: Record<string, unknown> }} */ (
       /** @type {unknown} */ (S)
     );
-  const view = { state: "", message: "", image: "", uploading: false };
+  const view = { state: "", message: "", uploading: false };
   let revision = 0;
   let polling = false;
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let timer;
   async function refresh() {
     const current = ++revision;
-    const answer = /** @type {{ state?: string, image?: string } | null} */ (
+    const answer = /** @type {{ state?: string } | null} */ (
       /** @type {unknown} */ (await readJson("/whatsapp", 5000))
     );
     if (current !== revision || !visible()) {
       return;
     }
     view.state = answer?.state ?? "unavailable";
-    view.image = answer?.image ?? "";
     draw();
   }
   async function poll() {
@@ -119,7 +108,6 @@ export function whatsappSetup(draw, visible) {
     }
     revision++;
     view.message = "";
-    view.image = "";
     draw();
     try {
       const result = await fetch(`/whatsapp/${action}`, {
@@ -144,10 +132,7 @@ export function whatsappSetup(draw, visible) {
         view.message =
           "Life couldn’t change the connection. Check its status and try again.";
       }
-      if (
-        result.ok &&
-        (file !== undefined || action === "link" || action === "sync")
-      ) {
+      if (result.ok && (file !== undefined || action === "sync")) {
         const settings = /** @type {Record<string, unknown> | null} */ (
           /** @type {unknown} */ (await readJson("/settings"))
         );

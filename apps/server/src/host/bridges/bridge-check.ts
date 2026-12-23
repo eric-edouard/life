@@ -78,11 +78,16 @@ export async function readBridgeCheck(n: Network): Promise<BridgeCheck> {
   }
 }
 
-/** Whether the host links the source's own device, with no bridge (WhatsApp on Windows). */
-export const isLinkedDevice = (d: Descriptor) =>
-  d.linked !== undefined && d.bridge === undefined;
+/** Whether the source has an old text-only link beside its bridge (WhatsApp on Windows). */
+export const isLinkedDevice = (d: Descriptor) => d.linked !== undefined;
 
-/** The check of the host's one linked device, once he linked it (`isLinkedDevice`). */
+/** Whether that old link still reads it: its check stands until its bridge is added and signed in. */
+export const isReadByOldLink = (
+  d: Descriptor,
+  found: BridgeCheck | undefined
+) => isLinkedDevice(d) && found !== undefined && found.isAdded !== true;
+
+/** The old text-only link's check, once he linked it (`isLinkedDevice`). */
 function linkedDeviceChecksOf(
   sources: readonly Descriptor[],
   link: ReturnType<typeof readWhatsappLink>
@@ -108,31 +113,44 @@ function linkedDeviceChecksOf(
 /** Every network with something to check: its source is on, or its bridge is added. The options are a test's. */
 export async function bridgeChecksNow({
   enabled = enabledSources(),
+  isAdded = matrixService.isBridgeAdded,
+  isLinked = matrixService.isBridgeLinked,
   readLink = readWhatsappLink,
 }: {
   enabled?: readonly Descriptor[];
+  isAdded?: (network: string) => boolean;
+  isLinked?: (network: string) => boolean;
   readLink?: typeof readWhatsappLink;
 } = {}): Promise<Map<string, BridgeCheck>> {
+  const link = readLink();
+  const linkChecks = linkedDeviceChecksOf(enabled, link);
+  // A network the old link still reads is that link's until its bridge is signed in. An import alone is no link to check.
+  const importedOnly = new Set<string>(
+    enabled
+      .filter((d) => isLinkedDevice(d) && !linkChecks.has(d.name))
+      .map((d) => d.name)
+  );
+  const oldCheckOf = (name: string) =>
+    isLinked(name) || (link === "signed_out" && isAdded(name))
+      ? undefined
+      : linkChecks.get(name);
   const on = new Set(enabled.map((d) => d.name as string));
   const networks = NETWORKS.filter(
-    (n) =>
-      !enabled.some((d) => isLinkedDevice(d) && d.name === n.name) &&
-      (on.has(n.name) || matrixService.isBridgeAdded(n.name))
+    (n) => isAdded(n.name) || (on.has(n.name) && !importedOnly.has(n.name))
   );
   const found = await Promise.all(
     networks.map(async (n) => ({
       // One network's failing check never freezes the others'.
-      check: await readBridgeCheck(n).catch((error: unknown): BridgeCheck => ({
-        ok: false,
-        text: error instanceof Error ? error.message : String(error),
-      })),
+      check:
+        oldCheckOf(n.name) ??
+        (await readBridgeCheck(n).catch((error: unknown): BridgeCheck => ({
+          ok: false,
+          text: error instanceof Error ? error.message : String(error),
+        }))),
       name: n.name,
     }))
   );
-  return new Map([
-    ...linkedDeviceChecksOf(enabled, readLink()),
-    ...found.map(({ name, check }) => [name, check] as const),
-  ]);
+  return new Map(found.map(({ name, check }) => [name, check] as const));
 }
 
 let bridges = new Map<string, BridgeCheck>();

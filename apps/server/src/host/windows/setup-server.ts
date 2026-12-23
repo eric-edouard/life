@@ -59,6 +59,7 @@ import setupWhatsappJs from "./setup/setup-whatsapp.js" with { type: "file" };
 import setupJs from "./setup/setup.js" with { type: "file" };
 import { speechInstallation } from "./speech-installation";
 import { importWhatsappUpload } from "./whatsapp-import";
+import { answerWhatsappAccount, readWhatsappSetup } from "./whatsapp-move";
 
 import tokensCss from "../../../../../assets/brand/tokens.css" with { type: "file" };
 import setupCss from "./setup/setup.css" with { type: "file" };
@@ -656,18 +657,38 @@ export function serveSetup(
     // What the page asks is small. An upload counts its own bytes (`whatsapp-import.ts`, `export-upload.ts`).
     .on(
       "POST",
-      ["/run", "/event", "/overview/press", "/overview/import"],
+      [
+        "/run",
+        "/event",
+        "/overview/press",
+        "/overview/import",
+        "/whatsapp/account",
+      ],
       bodyLimit({
         maxSize: 1024 * 1024,
         onError: () => text("too large", 413),
       })
     )
-    .get("/whatsapp", () => {
-      const { state, qr } = whatsapp?.status() ?? { state: "idle", qr: "" };
-      return Response.json(
-        { state, ...(qr && { image: renderSVG(qr) }) },
-        { headers: { "cache-control": "no-store" } }
+    .get("/whatsapp", () =>
+      Response.json(readWhatsappSetup(whatsapp), {
+        headers: { "cache-control": "no-store" },
+      })
+    )
+    .post("/whatsapp/account", async (c) => {
+      if (!isOwnOrigin(c.req.header("origin") ?? null, port)) {
+        return text("not this page", 403);
+      }
+      if (!whatsapp) {
+        return text("unavailable", 503);
+      }
+      const status = await answerWhatsappAccount(
+        await c.req.json().catch(() => undefined),
+        whatsapp
       );
+      if (status === 204) {
+        onMutate?.();
+      }
+      return new Response(null, { status });
     })
     .post("/whatsapp/:action", async (c) => {
       if (!isOwnOrigin(c.req.header("origin") ?? null, port)) {
@@ -685,7 +706,8 @@ export function serveSetup(
           }
           return result;
         }
-        if (!(await whatsapp.command(action))) {
+        // Messaging links the bridge: the old text-only link is never made anew.
+        if (action === "link" || !(await whatsapp.command(action))) {
           return text("not available", 409);
         }
         onMutate?.();

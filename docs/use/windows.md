@@ -83,18 +83,20 @@ Google is optional. If you change your mind, go back to Life and choose **Cancel
 Choose **Skip for now** to continue. Cancelling a second sign-in keeps your existing account.
 Google requires the desktop registration in your build or [your own client](google.md).
 
-Under **WhatsApp**, choose either or both options.
+Connect WhatsApp under **Messaging**. If you linked it before, scan one new code there: your saved chats stay, and
+Life can then also send messages, get files and see edits. The old link keeps reading until a message you send shows
+it is the same account, then Life removes it. If Life asks "Are your saved WhatsApp chats from this account?", check
+the number. **Yes** continues. **No** changes nothing you saved and signs that account out, so you can link the right one.
+If the old device still shows in WhatsApp under **Linked devices**, remove it there.
 
-* **Link WhatsApp** reads new text messages. On your phone, open WhatsApp, choose **Linked devices**,
-  then **Link a device**, and scan the WhatsApp code on this PC. Use **Pause** to stop reading or
-  **Unlink** to remove the device. If removal fails, remove it in WhatsApp on your phone.
+Under **WhatsApp** on this page:
+
 * **Import chat** saves an exported conversation without linking. In WhatsApp, export the chat without
   media. Unzip it and select the .txt file (up to 8 MiB). Reimporting the same file is safe.
   Use the same name in Life and WhatsApp so Life recognizes your messages in the export.
   A live message can also appear in an export when Life cannot reliably match the two.
 
-The Windows link doesn't send messages or mark them read. It doesn't load old conversations, attachments
-or calls. Pausing or unlinking keeps the archive. To revisit these options, choose **Set up Life…**
+An older link reads new texts only. Pausing or unlinking it keeps the archive. To revisit these options, choose **Set up Life…**
 in the tray and **Review setup**. Apple desktop sources are unavailable on Windows.
 
 ## Choose a web address
