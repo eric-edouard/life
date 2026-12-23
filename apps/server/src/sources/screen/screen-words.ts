@@ -1,5 +1,5 @@
 import { DAY } from "../../core/clock";
-import { redact } from "../../core/redact";
+import { redact, SECRET_LINE, SECRET_LINE_REMOVED } from "../../core/redact";
 import { withReadOnlyDb } from "../../core/sqlite";
 import type { ScreenWords } from "../archive/archive-store";
 import {
@@ -77,6 +77,41 @@ const isLeftOut = (look: ScreenLook, leftOut: readonly string[]) => {
   );
 };
 
+const KEY_NAMES = "(?:secret|access|private) key";
+/** `redact`'s own words for a secret, and more. */
+const NAMES_SECRET = new RegExp(
+  `${SECRET_LINE.source}|\\b(?:${KEY_NAMES}\\b|secret\\s*[=:])`,
+  "i"
+);
+/** A line that ends on a secret's name: its value is the line below. */
+const SECRET_LABEL = new RegExp(
+  `(?:${SECRET_LINE.source.replace(/\.\*\$$/, "")}|\\b(?:${KEY_NAMES}|secret))\\W*$`,
+  "i"
+);
+const AWS_KEY = /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/;
+/** A key block's own first and last line: `redact` takes the block whole by them. */
+const KEY_BLOCK_EDGE = /-----(?:BEGIN|END) /;
+const ONE_WORD = /^\s*\S+\s*$/;
+
+/**
+ * `text` without what looks like a secret. More than `redact` alone, which unit text is hashed after: a screen shows
+ * settings files and forms, so a name joined by `_` (`DB_PASSWORD=`), an AWS key id, and one word under a secret's label go too.
+ */
+function withoutSecrets(text: string) {
+  let isUnderLabel = false;
+  const lines = text.split("\n").map((line) => {
+    const words = line.replaceAll("_", " ");
+    const isSecret =
+      !KEY_BLOCK_EDGE.test(line) &&
+      (NAMES_SECRET.test(words) ||
+        AWS_KEY.test(line) ||
+        (isUnderLabel && ONE_WORD.test(line)));
+    isUnderLabel = SECRET_LABEL.test(words);
+    return isSecret ? SECRET_LINE_REMOVED : line;
+  });
+  return redact(lines.join("\n"));
+}
+
 /** A line as the same line read again: its letters and digits alone, since a second reading moves spaces and marks. */
 const keyOf = (line: string) =>
   line
@@ -125,8 +160,8 @@ export function keepScreenWords(
     return false;
   }
   const seen = {
-    lines: redact(look.lines.join("\n")).split("\n"),
-    title: redact(look.title).replaceAll(/\s+/g, " ").trim(),
+    lines: withoutSecrets(look.lines.join("\n")).split("\n"),
+    title: withoutSecrets(look.title).replaceAll(/\s+/g, " ").trim(),
   };
   return withScreenWordsArchive(dir, (a) => {
     const since = new Date(now.getTime() - DAY).toISOString();

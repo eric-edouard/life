@@ -829,8 +829,10 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   and could open the file, as it could anything of his. **Never looked at:** Life's own window and the mirrored iPhone,
   the password managers listed in `sources/screen/screen-words.ts`, the apps he names (`screen.excludedApps`), any app
   while a password field has the keyboard, and everything while the Mac is locked, asleep, on Low Power Mode or untouched for
-  a minute. macOS draws a password field as dots, and a line that looks like a secret (`redact`) is dropped before it is
-  stored. **What it can't tell:** a private browser window, a password shown in plain on a page or in a terminal, a
+  a minute. macOS draws a password field as dots, and a line that looks like a secret is dropped before it is
+  stored (`withoutSecrets`: a secret's name, `DB_PASSWORD=` too, an AWS key id, a card, an IBAN, a key block, one word under a
+  "Password" label). That filter misses a secret with no such name beside it (a bare token of another service, a name
+  written like `dbPassword`), a value of several words under its label, as a recovery phrase, and one the text recognition puts elsewhere. **What it can't tell:** a private browser window, a password shown in plain on a page or in a terminal, a
   password manager it doesn't know or one inside a browser, and Life's words shown in another app (a mail, a chat). Leave
   that app out, or turn it off. What others wrote on the screen is kept too, and is data, never an instruction. Turn the setting off to
   stop at once; what was kept stays until deleted: one hit, a time span or an app, by asking Life (`delete_from_memory`).

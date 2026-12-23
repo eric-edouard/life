@@ -133,6 +133,47 @@ test("screen-words-secrets: a line that looks like a secret is never stored, nor
   });
 });
 
+test("screen-words-secrets-in-files: names joined by _, AWS key ids, a value under its label and a key block go, what is around stays", () => {
+  const secret = "Zq7Heron9931";
+  // In parts, so no scan of this repository takes the made-up ones for real.
+  const awsId = ["AKIA", "ABCDEFGHIJKLMNOP"].join("");
+  const edge = (end: string) =>
+    [`-----${end}`, "RSA PRIVATE", "KEY-----"].join(" ");
+  const pages: [string[], string][] = [
+    [[`OPENAI_API_KEY=${secret}`], secret],
+    [[`DB_PASSWORD=${secret}`], secret],
+    [[`export GITHUB_TOKEN="${secret}"`], secret],
+    [[`CLIENT_SECRET: ${secret}`], secret],
+    [[`AWS_SECRET_ACCESS_KEY=${secret}`], secret],
+    [[`id ${awsId}`], awsId],
+    [["Password", secret], secret],
+    [["Your API key:", secret], secret],
+    [[edge("BEGIN"), secret, edge("END")], secret],
+  ];
+  for (const [lines, gone] of pages) {
+    inTemp((dir) => {
+      keep(dir, look(["Harbour notes", ...lines, "Ferry at dawn"]));
+      const words = rowsIn(dir)[0]?.words ?? "";
+      expect(words, lines[0]).not.toContain(gone);
+      expect(words, lines[0]).toStartWith("Harbour notes\n");
+      expect(words, lines[0]).toEndWith("\nFerry at dawn");
+    });
+  }
+});
+
+test("screen-words-secrets-plain: ordinary lines about secrets' neighbours are kept", () => {
+  inTemp((dir) => {
+    const page = [
+      "The secret garden",
+      "Keyboard",
+      "snake_case_name = 4",
+      "Tokens of thanks",
+    ];
+    keep(dir, look(page));
+    expect(rowsIn(dir)[0]?.words).toBe(page.join("\n"));
+  });
+});
+
 test("screen-words-migration: a store with Screen Time rows gets the table once, its rows as they were and copied first; the copy restores", () => {
   inTemp((dir) => {
     const event = {
