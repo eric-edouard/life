@@ -1,0 +1,120 @@
+{
+  "files": {
+    "apps/ios/Kit/Sources/FieldDictation/AppleDictationError.swift": {
+      "name": "On-device dictation errors",
+      "description": "Lists why Apple's on-device speech recognition could not produce words."
+    },
+    "apps/ios/Kit/Sources/FieldDictation/AppleSpeechDictation.swift": {
+      "name": "On-device dictation session",
+      "description": "Transcribes a recording with Apple's on-device speech models, returning the words and a confidence score."
+    },
+    "apps/ios/Kit/Sources/FieldDictation/AppleSpeechLiveBackend.swift": {
+      "name": "Apple speech model adapter",
+      "description": "Runs Apple's on-device transcribers and downloads the language models they need."
+    },
+    "apps/ios/Kit/Sources/FieldDictation/AppleThenHost.swift": {
+      "name": "Computer dictation fallback",
+      "description": "Sends a recording once to the paired computer when Apple's on-device recognition could not hear it."
+    },
+    "apps/ios/Kit/Sources/FieldDictation/DictatedText.swift": {
+      "name": "Dictated text insertion",
+      "description": "Inserts dictated words into a field at the cursor, as typing would."
+    },
+    "apps/ios/Kit/Sources/FieldDictation/Dictation.swift": {
+      "name": "Dictation recording controller",
+      "description": "Records one microphone run at a time, obtains its transcript and keeps the audio until the words are placed."
+    },
+    "apps/ios/Kit/Sources/FieldDictation/Dictation+Problem.swift": {
+      "name": "Dictation failure messages",
+      "description": "Describes why a dictation could not start or returned no words, and what would fix it."
+    },
+    "apps/ios/Kit/Sources/FieldDictation/Dictation+Streaming.swift": {
+      "name": "Live preview stabilizer",
+      "description": "Previews words while recording, committing each only once two successive transcriptions agree."
+    },
+    "apps/ios/Kit/Sources/FieldDictation/DictationDestination.swift": {
+      "name": "Dictation transcription target",
+      "description": "Defines where a field's audio is transcribed, for the final text and optional previews."
+    },
+    "apps/ios/Kit/Sources/FieldDictation/DictationPress.swift": {
+      "name": "Microphone gesture rules",
+      "description": "Turns a tap, hold or slide up on the microphone into start, stop or send."
+    },
+    "apps/ios/Kit/Sources/FieldDictation/DictationRecoveryStore.swift": {
+      "name": "Dictation crash recovery",
+      "description": "Writes audio to disk during recording and deletes it only after the words are confirmed."
+    },
+    "apps/ios/Kit/Sources/FieldDictation/PhoneDictationMode.swift": {
+      "name": "Dictation transcription setting",
+      "description": "Stores which transcription the phone uses: Apple on-device, the paired computer or a remote model."
+    },
+    "apps/ios/Kit/Sources/HeyLife/HeyLifeRequestEnd.swift": {
+      "name": "Spoken request end detection",
+      "description": "Asks the computer which heard lines still belong to the “Hey Life” request, and closes it when readings agree."
+    },
+    "apps/ios/Kit/Sources/HeyLife/HeyLifeRun.swift": {
+      "name": "Spoken question run",
+      "description": "Runs one “Hey Life” question from wake-up to sending, finding where speech ends and checking the words on the computer."
+    },
+    "apps/ios/Kit/Sources/HeyLife/HeyLifeVoice.swift": {
+      "name": "Live speech detection",
+      "description": "Marks which live Pendant audio frames contain speech, using a voice detection model instead of loudness."
+    },
+    "apps/ios/Life/Dictation/CardOrGlass.swift": {
+      "name": "Card or glass button backing",
+      "description": "Shows a button with a glass circle behind it unless it already sits inside a card."
+    },
+    "apps/ios/Life/Dictation/Dictating.swift": {
+      "name": "Dictation field modifier",
+      "description": "Connects dictation to a text field: picks the transcriber, restores unfinished recordings and inserts the words."
+    },
+    "apps/ios/Life/Dictation/DictationCapture.swift": {
+      "name": "Dictation recording",
+      "description": "Records dictation audio from the phone's microphone, keeping what is needed to recover it after a crash."
+    },
+    "apps/ios/Life/Dictation/DictationField.swift": {
+      "name": "Voice-enabled text field",
+      "description": "Shows a text field with typing and dictation, used by every free-text input except the question field."
+    },
+    "apps/ios/Life/Dictation/DictationKeys.swift": {
+      "name": "Microphone, send and stop buttons",
+      "description": "Shows the field's microphone and send buttons, or a single stop button while Life works."
+    },
+    "apps/ios/Life/Dictation/DictationMic.swift": {
+      "name": "Microphone button",
+      "description": "Shows the microphone button and reports press, upward slide, release and system cancellation."
+    },
+    "apps/ios/Life/Dictation/DictationStream.swift": {
+      "name": "Recording waveform",
+      "description": "Shows scrolling sound-level bars while dictating."
+    },
+    "apps/ios/Life/Dictation/Field.swift": {
+      "name": "One-line capsule field",
+      "description": "Shows a single-line capsule input with a microphone."
+    },
+    "apps/ios/Life/Dictation/ListeningLine.swift": {
+      "name": "Recording status line",
+      "description": "Shows the cancel button, elapsed time and waveform while dictating or transcribing."
+    },
+    "apps/ios/Life/Dictation/ProblemLine.swift": {
+      "name": "Field error and notice cards",
+      "description": "Shows dictation errors and dismissible Pendant or wake-word notices inside the text field."
+    },
+    "apps/ios/Life/Dictation/SendKey.swift": {
+      "name": "Send button",
+      "description": "Shows the send button, which also stops a dictation and sends it, with a spinner while sending."
+    },
+    "apps/ios/Life/Dictation/VoiceMark.swift": {
+      "name": "Voice level mark",
+      "description": "Shows five bars that rise with the sound level."
+    },
+    "apps/ios/Life/Pendant/HeyLifeDetector.swift": {
+      "name": "Wake phrase detector",
+      "description": "Detects “Hey Life” in live Pendant audio with a downloaded on-device model, when enabled."
+    },
+    "apps/ios/Life/Pendant/HeyLifeReadinessCard.swift": {
+      "name": "Wake phrase readiness card",
+      "description": "Shows whether “Hey Life” is ready, from the phone's and host's current state."
+    }
+  }
+}

@@ -1,0 +1,120 @@
+{
+  "files": {
+    "apps/server/src/agent-service/main-session/first-message-on-open.ts": {
+      "name": "First message on app open",
+      "description": "Adds Life's prepared first message to the thread when the owner opens the app, at most once a day."
+    },
+    "apps/server/src/agent-service/main-session/follow-up-answers.ts": {
+      "name": "Follow-up question answers",
+      "description": "Stores the answer to a follow-up asked during a running turn on that question's own thread entry, before the turn ends."
+    },
+    "apps/server/src/agent-service/main-session/handed-work-results.ts": {
+      "name": "Handed-work result reports",
+      "description": "Records an agent's result for work handed to it and lets the assignment responsible for the whole read such results."
+    },
+    "apps/server/src/agent-service/main-session/live-activities.ts": {
+      "name": "Phone Live Activity updates",
+      "description": "Composes the phone's Live Activity for the newest request and posts it on each change until it ends."
+    },
+    "apps/server/src/agent-service/main-session/main-questions.ts": {
+      "name": "Questions to matter agents",
+      "description": "Delivers the Ask Life session's question to the agent on a matter and returns the reply, giving up after a set wait."
+    },
+    "apps/server/src/agent-service/main-session/main-session-digest.ts": {
+      "name": "Situation and matters digest",
+      "description": "Adds the owner's situation and running matters to a request, whole for a fresh session and only changes afterwards."
+    },
+    "apps/server/src/agent-service/main-session/main-session-fresh.ts": {
+      "name": "Ask Life session restart",
+      "description": "Replaces the Ask Life session when it can no longer be trusted and gives the new one the earlier conversation as data."
+    },
+    "apps/server/src/agent-service/main-session/main-session-handed-work.ts": {
+      "name": "Request handoff to agents",
+      "description": "Forwards the owner's words or questions to an active agent's assignment and reads an assignment's record."
+    },
+    "apps/server/src/agent-service/main-session/main-session-health.ts": {
+      "name": "Outage and update notes",
+      "description": "Collects host updates, unreachable sources and signed-out model accounts for the Ask Life session to see."
+    },
+    "apps/server/src/agent-service/main-session/main-session-lines.ts": {
+      "name": "Tool steps and answer blocks",
+      "description": "Writes the progress line for each tool call and checks each answer block before the phone draws it."
+    },
+    "apps/server/src/agent-service/main-session/main-session-prompt.ts": {
+      "name": "Request prompt formatting",
+      "description": "Builds the text of each message to the Ask Life session, including the setup interview line."
+    },
+    "apps/server/src/agent-service/main-session/main-session-requests.ts": {
+      "name": "Ask Life request endpoint",
+      "description": "Receives the owner's typed and Siri requests from the connector on the agent tool server's port."
+    },
+    "apps/server/src/agent-service/main-session/main-session-turn-state.ts": {
+      "name": "Running turn record",
+      "description": "Tracks a running turn's words, actions, follow-ups and thread entry for the tools it calls."
+    },
+    "apps/server/src/agent-service/main-session/main-session.ts": {
+      "name": "Ask Life session turns",
+      "description": "Runs each request from the owner on one lasting session, steering a turn already running when a new one arrives."
+    },
+    "apps/server/src/agent-service/main-session/main-turn-end.ts": {
+      "name": "Turn endings and failures",
+      "description": "Ends an Ask Life turn that finished, was stopped or never began, and chooses the failure text the owner sees."
+    },
+    "apps/server/src/agent-service/main-session/spoken-and-told-ask-intake.ts": {
+      "name": "Spoken request intake",
+      "description": "Reads spoken and forwarded requests from the ledger each tick and sends each one to an agent exactly once."
+    },
+    "apps/server/src/agent-service/main-session/spoken-evidence.ts": {
+      "name": "Spoken request lookup",
+      "description": "Finds the thread request that started at a given recorded turn, matching only the original speech."
+    },
+    "apps/server/src/agent-service/main-session/stored-ask-answers.ts": {
+      "name": "Replayed request answers",
+      "description": "Returns the stored answer when a request is retried after a restart, or runs an unfinished one again."
+    },
+    "apps/server/src/agent-service/main-session/thread-deletions.ts": {
+      "name": "Deleted thread entry blanking",
+      "description": "Blanks the stored text of every thread entry that the owner has deleted."
+    },
+    "apps/server/src/agent-service/main-session/thread-entries.ts": {
+      "name": "Thread entry records",
+      "description": "Stores each request with its files, answer, reactions and later follow-ups as thread entries."
+    },
+    "apps/server/src/agent-service/main-session/thread-pushes.ts": {
+      "name": "Thread push notifications",
+      "description": "Sends wordless push notifications for a request's receipt and outcome, retrying those that fail."
+    },
+    "apps/server/src/host/acts/asks.ts": {
+      "name": "Spoken and agent request log",
+      "description": "Records each spoken request and each instruction about an agent as one ledger line for the agent service to read."
+    },
+    "apps/server/src/host/life-thread/first-message.ts": {
+      "name": "Opening message preparation",
+      "description": "Chooses with one model call what Life says first when the app opens, or nothing, and stores it."
+    },
+    "apps/server/src/host/life-thread/life-thread-items.ts": {
+      "name": "Closed owner request items",
+      "description": "Builds how a finished owner request appears in the thread, with the answer given and what came of it."
+    },
+    "apps/server/src/host/life-thread/life-thread.ts": {
+      "name": "Conversation thread reader",
+      "description": "Merges requests, answers, owner requests and checks by time into pages, hiding what the owner deleted."
+    },
+    "apps/server/src/host/watcher/hear-press.ts": {
+      "name": "Pendant button press requests",
+      "description": "Takes the words spoken just before a short press of the pendant button as a request."
+    },
+    "apps/server/src/host/watcher/hear-wake-words.ts": {
+      "name": "Wake word detection",
+      "description": "Finds “hey Life” in recorded speech, keeps the owner's words that follow and files them as a request."
+    },
+    "apps/server/src/host/watcher/hearing-queue.ts": {
+      "name": "Speech hearing retry queue",
+      "description": "Queues recorded conversations waiting to be checked for requests, waiting for speaker names and retrying failures."
+    },
+    "apps/server/src/host/watcher/marked-wake-ends.ts": {
+      "name": "Unheard wake endings",
+      "description": "Records a reason for a wake that the phone acknowledged but that produced no request, so the owner still gets a reply."
+    }
+  }
+}

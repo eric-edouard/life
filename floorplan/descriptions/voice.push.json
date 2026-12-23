@@ -1,0 +1,28 @@
+{
+  "files": {
+    "apps/voice-server/src/push/alert.ts": {
+      "name": "Owner alert email",
+      "description": "Sends one email to the owner when a key and addresses are configured."
+    },
+    "apps/voice-server/src/push/apns.ts": {
+      "name": "Phone push sending",
+      "description": "Sends background and alert pushes to registered phones, through the push relay unless the install has its own Apple key."
+    },
+    "apps/voice-server/src/push/config.ts": {
+      "name": "Push settings shape",
+      "description": "Defines the push and alert email settings and reads the app's bundle identifier."
+    },
+    "apps/voice-server/src/push/hey-life-activity.ts": {
+      "name": "Hey Life Live Activity pushes",
+      "description": "Starts and updates the Live Activity for a spoken request as it moves from listening to answered."
+    },
+    "apps/voice-server/src/push/index.ts": {
+      "name": "Push exports",
+      "description": "Exposes push sending, Live Activity delivery checks and alert email to the rest of the voice server."
+    },
+    "apps/voice-server/src/push/life-activity.ts": {
+      "name": "Live Activity delivery",
+      "description": "Sends, keeps and retries Live Activity states and checks that each phone is still paired with Life."
+    }
+  }
+}

@@ -97,6 +97,14 @@
       "status": "needed"
     },
     {
+      "label": "Let your computer reach you",
+      "caption": "Your screen on your phone, and your calls remembered",
+      "id": "computer_screen",
+      "section": "host",
+      "canOpen": true,
+      "status": "needed"
+    },
+    {
       "label": "Never sleep setup",
       "caption": "Lets Life keep your computer awake with its lid closed",
       "id": "power",
@@ -130,7 +138,7 @@
     },
     {
       "label": "Accessibility",
-      "caption": "Lets Life react, reply, and edit in Messages",
+      "caption": "Lets you click and type from your phone, and Life react in Messages",
       "id": "permission:accessibility",
       "section": "host",
       "canOpen": false,
@@ -156,6 +164,22 @@
       "label": "Photos",
       "caption": "Lets Life describe photos for your memory",
       "id": "permission:photos",
+      "section": "host",
+      "canOpen": false,
+      "status": "needed"
+    },
+    {
+      "label": "Screen and computer sound",
+      "caption": "Shows your screen on your phone and hears your calls",
+      "id": "permission:screen_recording",
+      "section": "host",
+      "canOpen": false,
+      "status": "needed"
+    },
+    {
+      "label": "Microphone",
+      "caption": "Remembers your side of a call",
+      "id": "permission:microphone",
       "section": "host",
       "canOpen": false,
       "status": "needed"
@@ -2898,6 +2922,50 @@
       "value": false
     },
     {
+      "caption": "See your computer from your phone, and click and type there",
+      "control": {
+        "kind": "switch"
+      },
+      "default": false,
+      "info": {
+        "default": "Off until you turn it on, here or in setup.",
+        "effect": "Only your phone can see it, only while you look, over the encrypted link between the two. Nothing you see or type is kept. When off, your phone can't open the screen.",
+        "note": "On a Mac, it also needs Screen & System Audio Recording and Accessibility for Life, in System Settings.",
+        "title": "Screen on your phone",
+        "what": "Shows your computer's screen on your phone when you open it, so you can click and type from there when something needs you."
+      },
+      "isChanged": false,
+      "key": "host.screenOnPhone",
+      "label": "Screen on your phone",
+      "macStep": {
+        "id": "computer_screen",
+        "status": "needed"
+      },
+      "rules": ["typed"],
+      "section": "host",
+      "value": false
+    },
+    {
+      "caption": "Remembers your calls on your computer, both sides",
+      "control": {
+        "kind": "switch"
+      },
+      "default": false,
+      "info": {
+        "default": "Off. Until you turn it on, Life records nothing and asks for no permission.",
+        "effect": "When on, Life listens only while another app uses your microphone and your speakers at once, as a call does. Films and music stay out. While a call lasts, everything your computer plays is heard with it. The sound is kept on your computer with your recordings and transcribed as they are: on your computer, or by the service you chose. The people you talk to are not told: telling them is up to you.",
+        "note": "A Mac asks once for Microphone and Screen Recording. Windows asks nothing: Life needs its microphone switch for desktop apps to be on. Life records the sound only, never the screen.",
+        "title": "Listens to calls",
+        "what": "Remembers the calls you take on your computer, what you say and what they say, like Life remembers what your Pendant hears."
+      },
+      "isChanged": false,
+      "key": "voice.listensToCalls",
+      "label": "Listens to calls",
+      "rules": ["leaves"],
+      "section": "host",
+      "value": false
+    },
+    {
       "caption": "Keeps the words on your computer's screen, never pictures",
       "control": {
         "kind": "switch"
@@ -2937,26 +3005,6 @@
         "word": "apps"
       },
       "value": null
-    },
-    {
-      "caption": "Remembers your calls on your computer, both sides",
-      "control": {
-        "kind": "switch"
-      },
-      "default": false,
-      "info": {
-        "default": "Off. Until you turn it on, Life records nothing and asks for no permission.",
-        "effect": "When on, Life listens only while another app uses your microphone and your speakers at once, as a call does. Films and music stay out. While a call lasts, everything your computer plays is heard with it. The sound is kept on your computer with your recordings and transcribed as they are: on your computer, or by the service you chose. The people you talk to are not told: telling them is up to you.",
-        "note": "A Mac asks once for Microphone and Screen Recording. Windows asks nothing: Life needs its microphone switch for desktop apps to be on. Life records the sound only, never the screen.",
-        "title": "Listens to calls",
-        "what": "Remembers the calls you take on your computer, what you say and what they say, like Life remembers what your Pendant hears."
-      },
-      "isChanged": false,
-      "key": "voice.listensToCalls",
-      "label": "Listens to calls",
-      "rules": ["leaves"],
-      "section": "host",
-      "value": false
     },
     {
       "control": {

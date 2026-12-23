@@ -24,6 +24,7 @@ export const SETUP_PAGES = [
   "agents",
   "ai",
   "backup",
+  "computer_screen",
   "langs",
   "messaging",
   "pair",
@@ -40,6 +41,7 @@ export type SetupPage = (typeof SETUP_PAGES)[number];
 const FIRST_RUN_PAGES = [
   "computer",
   "full_disk_access",
+  "computer_screen",
   "you",
   "ai",
   "pair",
@@ -130,6 +132,8 @@ export const PERMISSION_STEPS = [
   "calendars",
   "contacts",
   "photos",
+  "screen_recording",
+  "microphone",
 ] as const;
 export type PermissionStep = (typeof PERMISSION_STEPS)[number];
 
@@ -157,6 +161,7 @@ export const FIXED_MAC_STEPS: readonly MacStep[] = [
   stepOf("google", "sources", { page: "sources" }),
   stepOf("pair", "devicesAndPairing", { page: "pair" }),
   stepOf("reach", "devicesAndPairing", { page: "address" }),
+  stepOf("computer_screen", "host", { page: "computer_screen" }),
   stepOf("power", "host", { page: "power" }),
   stepOf("unlock", "host", { page: "unlock" }),
   stepOf("backup", "host", { page: "backup" }),

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { clock } from "../../core/clock";
 import { isOn } from "../../core/outputs";
 import { permissionsHelperPath } from "../../core/platform";
+import { isScreenOnPhone } from "../../core/settings";
 import type { MatterNow } from "../../records/matter-event";
 import { sourcesOfMatter } from "../../records/matter-event";
 import { isLifeActIcon } from "../../wire/answer-icon";
@@ -164,9 +165,13 @@ function optionRulesProblemsOf(part: OptionsPart): string[] {
     options.some(
       (o) =>
         o.icon !== undefined &&
-        (o.outgoing ?? o.adds ?? o.looks ?? o.verifiesOwner) === true
+        (o.outgoing ??
+          o.adds ??
+          o.looks ??
+          o.showsComputer ??
+          o.verifiesOwner) === true
     ) &&
-      'an `outgoing`, `adds`, `looks` or `verifiesOwner` option has no `icon`: Life draws its own (fetch("ask/options"))',
+      'an `outgoing`, `adds`, `looks`, `showsComputer` or `verifiesOwner` option has no `icon`: Life draws its own (fetch("ask/options"))',
   ].filter((p): p is string => typeof p === "string" && p !== "");
 }
 
@@ -185,6 +190,7 @@ export function requestSubmissionProblemsOf(
     signInReadyProblemOf(ask),
     optionNeedProblemOf(ask, silence, "signsIn", "signin", "signs in"),
     verifiesOwnerProblemOf(ask, silence),
+    showsComputerProblemOf(ask, silence),
     planProblemOf(ask),
     ...timeAndQuestionProblemsOf(ask, now),
     multiSelectProblemOf(ask),
@@ -294,13 +300,14 @@ function eventProblemOf(ask: z.infer<typeof Ask>) {
   );
 }
 
-/** How many action marks an option carries (`adds`, `ends`, `looks`, `outgoing`, `signsIn`, `takes`, `verifiesOwner`). */
+/** How many action marks an option carries (`adds`, `ends`, `looks`, `outgoing`, `showsComputer`, `signsIn`, `takes`, `verifiesOwner`). */
 const markCountOf = (o: z.infer<typeof Option>) =>
   [
     o.adds,
     o.ends,
     o.looks,
     o.outgoing,
+    o.showsComputer,
     o.signsIn,
     o.takes,
     o.verifiesOwner,
@@ -328,6 +335,28 @@ function verifiesOwnerProblemOf(
       "a `verifiesOwner` option has no other mark") ||
     (ask.draft !== undefined && "a `verifiesOwner` card has no `draft`")
   );
+}
+
+/** What breaks the rules of a `showsComputer` option: it answers nothing, so there is one at most, alone in its mark, never what silence or a send picks, and only while his screen is on. */
+function showsComputerProblemOf(
+  ask: z.infer<typeof Ask>,
+  silence: z.infer<typeof Option> | undefined
+) {
+  const marked = ask.options.filter((o) => o.showsComputer);
+  if (marked.length === 0) {
+    return false;
+  }
+  return [
+    !isScreenOnPhone() &&
+      "his computer's screen on his phone is off: no `showsComputer` option",
+    marked.length > 1 &&
+      "one `showsComputer` option at most: it only opens his computer's screen, and another answers the card",
+    silence?.showsComputer &&
+      "`onSilence` never takes a `showsComputer` option: it answers nothing",
+    marked.some((o) => markCountOf(o) > 1) &&
+      "a `showsComputer` option has no other mark",
+    ask.draft !== undefined && "a `showsComputer` card has no `draft`",
+  ].find((problem) => typeof problem === "string");
 }
 
 /** Shared rule for a 1:1 option mark (`adds`/`signsIn`) paired with one need (`event`/`signin`). */

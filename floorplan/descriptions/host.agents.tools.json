@@ -1,0 +1,68 @@
+{
+  "files": {
+    "apps/server/src/agent-service/agent-tool-port.ts": {
+      "name": "Agent tool server routes",
+      "description": "Listens on a local-only port and routes each path to agent tools, Ask Life or T3 handlers."
+    },
+    "apps/server/src/agent-service/owner-requests/answer-poll.ts": {
+      "name": "Owner answer delivery",
+      "description": "Queues the owner's answers, expired requests and withdrawals for the assignment that asked."
+    },
+    "apps/server/src/agent-service/owner-requests/answered-ask.ts": {
+      "name": "Request and owner question link",
+      "description": "Checks that an owner request answering one of the owner's requests belongs to that assignment's open work."
+    },
+    "apps/server/src/agent-service/owner-requests/later-home.ts": {
+      "name": "Arrival home for Later",
+      "description": "Records the newest arrival home while a postponed owner request waits for it."
+    },
+    "apps/server/src/agent-service/owner-requests/owner-request-asks.ts": {
+      "name": "Agent owner requests",
+      "description": "Creates, lists and withdraws an assignment's owner requests, and reads one that conflicts with its own."
+    },
+    "apps/server/src/agent-service/owner-requests/owner-request-home.ts": {
+      "name": "Owner request placement",
+      "description": "Picks which assignment an agent's new owner request belongs to, preferring the one on the same matter."
+    },
+    "apps/server/src/agent-service/registered-agent-tools/agent-tool-caller.ts": {
+      "name": "Tool caller identity",
+      "description": "Works out which agent, assignment and turn called a tool and checks quoted owner words."
+    },
+    "apps/server/src/agent-service/registered-agent-tools/agent-tool-mcp.ts": {
+      "name": "Per-agent tool server",
+      "description": "Builds each agent's MCP tool list according to its role, with help pages for each tool."
+    },
+    "apps/server/src/agent-service/registered-agent-tools/agent-tool-server.ts": {
+      "name": "Agent tool HTTP handler",
+      "description": "Authenticates each request by its turn token and serves tools, reads and spending checks."
+    },
+    "apps/server/src/agent-service/registered-agent-tools/artifact-tools.ts": {
+      "name": "Web page publishing tools",
+      "description": "Drafts, publishes and takes down web pages, and publishes only at the owner's explicit request."
+    },
+    "apps/server/src/agent-service/registered-agent-tools/create-matter.ts": {
+      "name": "Matter creation tool",
+      "description": "Opens a matter from the owner's exact words without starting an agent."
+    },
+    "apps/server/src/agent-service/registered-agent-tools/main-session-tools.ts": {
+      "name": "Ask Life session tools",
+      "description": "Offers the Ask Life session tools to forward words to an agent and read assignments."
+    },
+    "apps/server/src/agent-service/registered-agent-tools/outside-work-tools.ts": {
+      "name": "Outside website tools",
+      "description": "Offers workers reading of a site the owner signed into, only while that is set up."
+    },
+    "apps/server/src/agent-service/registered-agent-tools/registered-agent-tool.ts": {
+      "name": "Tool definition shape",
+      "description": "Defines how each agent tool declares its roles, turn rules and handler."
+    },
+    "apps/server/src/agent-service/registered-agent-tools/signed-in-site-read.ts": {
+      "name": "Signed-in website reading",
+      "description": "Reads pages from a site the owner signed into for this task, without exposing passwords or the browser."
+    },
+    "apps/server/src/agent-service/registered-agent-tools/work-tools.ts": {
+      "name": "Agent's own work tools",
+      "description": "Lets an agent set its wait, keep notes, read its briefing, report results and finish."
+    }
+  }
+}

@@ -11,6 +11,7 @@ import { asDataOf } from "../../core/data-tag";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { ownerWorkSince, requestedWorkSince } from "../../core/settings";
+import { lap } from "../../core/trace";
 import {
   callFilterOf,
   callMatchableOf,
@@ -139,13 +140,16 @@ export async function pollMessages(
     }
     return true;
   }
+  lap("assignments", assignments.length);
   const people = await readPeopleNow();
+  lap("people");
   const matchers = assignments.flatMap((a) =>
     filtersOf(a).flatMap((f) => {
       const isMatch = matcherOf(f, people);
       return isMatch ? [{ id: a.id, isMatch, since: a.opened_at }] : [];
     })
   );
+  lap("filters", matchers.length);
   const read = await readMessageEvents(
     readCursor(db, MESSAGE_RECEIVED),
     MAX_PAGE,
@@ -196,6 +200,7 @@ export async function pollMessages(
     queue(db, MESSAGE_RECEIVED, wakes);
     saveCursor(db, MESSAGE_RECEIVED, read.cursor);
   })();
+  lap("queue_messages", wakes.length);
   return !read.hasMore;
 }
 

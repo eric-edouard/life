@@ -1,0 +1,88 @@
+{
+  "files": {
+    "apps/server/src/memory/people/person-units.ts": {
+      "name": "Conversations with a person",
+      "description": "Lists the newest chat days and recordings involving given people, using the index before opening files."
+    },
+    "apps/server/src/memory/people/places.ts": {
+      "name": "Visited places",
+      "description": "Answers where the owner was at a time or place, with the conversations recorded during each stay."
+    },
+    "apps/server/src/memory/people/reach.ts": {
+      "name": "Ways to reach someone",
+      "description": "Lists a person's accounts on each messaging app, with links that open them."
+    },
+    "apps/server/src/memory/people/read-people.ts": {
+      "name": "Resolved people list",
+      "description": "Loads the directory, Contacts, inferred people and corrections into one cached list that resolves names."
+    },
+    "apps/server/src/memory/people/read-replies.ts": {
+      "name": "Model reply reads",
+      "description": "Reads saved model replies about exchanges and tells which have already been analyzed."
+    },
+    "apps/server/src/memory/people/read-waking-sender.ts": {
+      "name": "Sender of a waking message",
+      "description": "Looks up who sent or said what woke a matter, from the stored message or recorded turn."
+    },
+    "apps/server/src/memory/people/record-closeness.ts": {
+      "name": "Closeness log append",
+      "description": "Appends one model call's closeness levels to the closeness log."
+    },
+    "apps/server/src/memory/people/record-contact-people.ts": {
+      "name": "Contacts people append",
+      "description": "Appends new or changed Contacts people to their log."
+    },
+    "apps/server/src/memory/people/same-person.ts": {
+      "name": "Duplicate person questions",
+      "description": "Finds two entries that may be one person and words the question, without merging them."
+    },
+    "apps/server/src/memory/people/spoken-conversations.ts": {
+      "name": "Recorded conversation parts",
+      "description": "Groups recorded turns into finished conversations and cuts long ones into parts at the longest silence."
+    },
+    "apps/server/src/memory/people/store-reply.ts": {
+      "name": "Model reply writer",
+      "description": "Runs model calls a few at a time and appends each reply to its month file."
+    },
+    "apps/server/src/memory/people/titled-chats.ts": {
+      "name": "Chat title search",
+      "description": "Finds the newest chats whose title contains given words, in the index or directly in the sources."
+    },
+    "apps/server/src/memory/people/voice-card-parts.ts": {
+      "name": "Talk around unknown voices",
+      "description": "Collects the talk around recordings whose speaker question has no suggested name."
+    },
+    "apps/server/src/memory/people/voice-guesses.ts": {
+      "name": "Unconfirmed speaker names",
+      "description": "Reads stored guesses for unnamed voices and shows them as probable names, never as confirmed speakers."
+    },
+    "apps/server/src/memory/people/voice-naming.ts": {
+      "name": "Nightly voice naming",
+      "description": "Asks a model who each unnamed voice in a recorded conversation probably is, and stores checked guesses."
+    },
+    "apps/server/src/memory/people/who.ts": {
+      "name": "Identity resolution",
+      "description": "Resolves names, addresses and ids to one current person, merging aliases and applying the owner's corrections."
+    },
+    "apps/server/src/personal/histories.ts": {
+      "name": "Monthly relationship histories",
+      "description": "Summarizes each past month with a person once with a model, plus a story across the years."
+    },
+    "apps/server/src/personal/person-parts.ts": {
+      "name": "Optional person page parts",
+      "description": "Adds persona, story, year and month sections to a person's read when their add-on is on."
+    },
+    "apps/server/src/personal/persona-sampling.ts": {
+      "name": "Persona source sampling",
+      "description": "Picks which days of messages and recordings a persona reads within a size budget, and checks its quotes."
+    },
+    "apps/server/src/personal/personal-add-ons.ts": {
+      "name": "Personal add-on registry",
+      "description": "Registers the optional personal features with their nightly steps and read sections."
+    },
+    "apps/server/src/personal/personas.ts": {
+      "name": "Personas of close people",
+      "description": "Asks a model what each person is like and wants, from years of exchanges, with checked quotes."
+    }
+  }
+}

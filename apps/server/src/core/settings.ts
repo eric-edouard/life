@@ -264,6 +264,8 @@ export const Settings = z
       .object({
         /** Keep the host awake, lid closed included (`host/platform/never-sleep.ts`); on unless `false`. */
         neverSleep: z.boolean().optional(),
+        /** His computer's screen on his phone, to click and type there (`host/http/computer-screen.ts`); off unless `true`. */
+        screenOnPhone: z.boolean().optional(),
         /** Unlock this Mac from his iPhone with Face ID (`host/platform/unlock-mac.ts`); off unless `true`. */
         unlockFromPhone: z.boolean().optional(),
       })
@@ -814,6 +816,9 @@ export const isOnlyWhatHeAsks = (): boolean =>
 /** When enabled ("Draft my replies"), reply-owed matters get a worker on his default runtime even under requests-only. */
 export const isAgentRepliesOn = (): boolean =>
   settings().messaging.agentReplies;
+
+/** Whether his phone may show his computer's screen, and a card offer it: off until he turns it on. */
+export const isScreenOnPhone = () => settings().host?.screenOnPhone === true;
 
 /** His monthly amount as the file holds it now, read afresh: his `change_setting` reaches the agent service without a restart. */
 export const readMonthlyUsd = () => settings().budget?.monthlyUsd;

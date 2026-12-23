@@ -1,0 +1,28 @@
+{
+  "files": {
+    "apps/server/src/agent-service/owner-requests/gate.ts": {
+      "name": "Request delivery gate",
+      "description": "Decides when an agent's request sends a push, from urgency, instructions and the owner's moment."
+    },
+    "apps/server/src/host/matters/exact-alerts.ts": {
+      "name": "Exact match alerts",
+      "description": "Sends an alert when a new message matches an exact instruction, without any model."
+    },
+    "apps/server/src/host/owner-requests/owner-request-push.ts": {
+      "name": "Request push notifications",
+      "description": "Sends one content-free push for each delivered request and withdraws it once the request closes."
+    },
+    "apps/server/src/host/owner-requests/owner-state.ts": {
+      "name": "Owner's current activity",
+      "description": "Summarizes what the owner is doing now from calendar, phone focus, app use and speech."
+    },
+    "apps/server/src/memory/owner-requests/gate-verdict.ts": {
+      "name": "Delivery verdict rules",
+      "description": "Decides by code whether a push goes now, waits or stays silent."
+    },
+    "apps/server/src/memory/owner-requests/owner-request-delivery.ts": {
+      "name": "Request delivery timing",
+      "description": "Works out when a held request's delivery or visibility next changes."
+    }
+  }
+}

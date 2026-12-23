@@ -134,7 +134,7 @@ suggested. C5 also waits for his OK on the table, C2 for his OK on the page.
 ## Milestones
 
 - [ ] See and control from the phone, Mac · C1
-- [ ] Setup page and "See my computer" on a card, Mac · C2
+- [x] Setup page and "See my computer" on a card, Mac and Windows · C2 (23 Dec; Windows leaves out finding things on the screen until C5's Windows half)
 - [ ] The same two on Windows · C3
 - [ ] Call sound, Mac then Windows · C4
 - [ ] Screen words, Mac then Windows · C5

@@ -11,6 +11,7 @@ import {
   isAgentRows,
   parsedOf,
 } from "./setup-agents.js";
+import { createComputerScreen } from "./setup-computer-screen.js";
 import { createSetupHandlers } from "./setup-handlers.js";
 import {
   json,
@@ -366,13 +367,34 @@ const voice = voiceStep({
   },
   shown: () => String(shownStep()),
 });
-const STEPS_UI = createStepsUI({ ...stepContext, voicePage: voice.page });
+const computerScreen = createComputerScreen({
+  busy,
+  command: (args) => command(args),
+  draw,
+  finish,
+  go,
+  json,
+  writeSetting: (key, value) => actions.writeSetting(key, value),
+});
+const STEPS_UI = createStepsUI({
+  ...stepContext,
+  computerScreenPage: computerScreen.page,
+  voicePage: voice.page,
+});
 const whatsapp = whatsappSetup(draw, () => shownStep() === "sources");
 /** The one cream answer at the foot, or none while the step has nothing to answer. */
-const answer = () =>
+const answer = () => {
+  const quiet = quietStep();
+  return quiet ? quiet.answers().go : stepAnswerOf(shownStep(), stepContext);
+};
+/** The step whose quiet answer has words of its own, or none.
+ * @returns {{ answers: () => { go: string | null, skip: string | null } } | undefined} */
+const quietStep = () =>
   shownStep() === "voice"
-    ? voice.answers().go
-    : stepAnswerOf(shownStep(), stepContext);
+    ? voice
+    : shownStep() === "computer_screen"
+      ? computerScreen
+      : undefined;
 /** The page shown: the closing screen once setup is done, else the step he is on. */
 const shownStep = () => (S.done ? "done" : stepNow());
 
@@ -385,6 +407,8 @@ function enterDrawnStep(step) {
     void readAgents(true).then(draw);
   } else if (step === "backup") {
     void actions.readBackupCheck().then(draw);
+  } else if (step === "computer_screen") {
+    void computerScreen.enter();
   } else if (step === "done") {
     if (S.ints.length === 0) {
       void readState(false).then(draw);
@@ -473,11 +497,12 @@ function syncFooter() {
   cancel.hidden = S.busy === null || S.busy.abort === null;
   /** @type {HTMLButtonElement} */
   const skip = document.querySelector("#skip");
-  const isVoice = shownStep() === "voice";
-  const skipWords = isVoice ? voice.answers().skip : "Skip for now";
+  const quiet = quietStep();
+  const isQuiet = quiet !== undefined;
+  const skipWords = quiet ? quiet.answers().skip : "Skip for now";
   skip.textContent = skipWords;
-  skip.classList.toggle("quiet", isVoice);
-  skip.hidden = isVoice
+  skip.classList.toggle("quiet", isQuiet);
+  skip.hidden = isQuiet
     ? skipWords === null || Boolean(S.busy)
     : shownStep() !== "backup" || Boolean(S.backupKey) || isBackupSet(S);
   skip.disabled = S.busy !== null || S.lost === true;
@@ -820,6 +845,7 @@ const handlers = createSetupHandlers({
   closePage,
   codex,
   command,
+  computerScreen,
   draw,
   finish,
   go,
@@ -840,12 +866,19 @@ document.addEventListener("click", (event) => {
   if (shownStep() === "voice" && voice.tap(button)) {
     return;
   }
-  if (button.id === "go") {
+  const { screenAsk } = button.dataset;
+  if (screenAsk !== undefined) {
+    void computerScreen.ask(screenAsk);
+  } else if (button.id === "go") {
     handlers.answered();
   } else if (button.id === "back") {
     go(-1);
   } else if (button.id === "skip") {
-    go(1);
+    if (shownStep() === "computer_screen") {
+      void computerScreen.notNow();
+    } else {
+      go(1);
+    }
   } else if (button.id === "cancel") {
     handlers.cancelAnswer();
   } else if (button.dataset.retryConnection !== undefined) {
@@ -1099,6 +1132,9 @@ async function poll() {
     }
   } else {
     await readState(shownStep() === "pair");
+    if (shownStep() === "computer_screen" && !isBusyNow()) {
+      await computerScreen.read();
+    }
     if (
       shownStep() === "backup" &&
       S.folders.length === 0 &&

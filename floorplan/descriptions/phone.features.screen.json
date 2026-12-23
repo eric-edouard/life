@@ -1,0 +1,48 @@
+{
+  "files": {
+    "apps/ios/Kit/Sources/LifeTransport/ComputerScreen.swift": {
+      "name": "Computer screen protocol",
+      "description": "Parses the video frames received from the computer and defines the taps and keys sent back."
+    },
+    "apps/ios/Kit/Sources/LifeTransport/ComputerScreenView.swift": {
+      "name": "Screen viewing session state",
+      "description": "Tracks one screen viewing from open to end and sends touch and key input one batch at a time."
+    },
+    "apps/ios/Kit/Sources/LifeTransport/HostUnlock.swift": {
+      "name": "Computer unlock calls",
+      "description": "Registers the phone's key and sends a signed challenge to unlock the computer."
+    },
+    "apps/ios/Kit/Sources/LifeTransport/MCPClient+ComputerScreen.swift": {
+      "name": "Screen stream connection",
+      "description": "Streams the computer's screen and sends input over the encrypted link."
+    },
+    "apps/ios/Life/ComputerScreen/ComputerScreenHands.swift": {
+      "name": "Gesture to mouse translation",
+      "description": "Turns finger gestures and typed keys into mouse and keyboard actions on the computer."
+    },
+    "apps/ios/Life/ComputerScreen/ComputerScreenKeys.swift": {
+      "name": "Extra keys and display picker",
+      "description": "Shows the keyboard button, display choices and keys an iPhone keyboard lacks."
+    },
+    "apps/ios/Life/ComputerScreen/ComputerScreenNotice.swift": {
+      "name": "Screen unavailable notice",
+      "description": "Shows why the computer screen is not showing and what to do."
+    },
+    "apps/ios/Life/ComputerScreen/ComputerScreenPage.swift": {
+      "name": "Remote computer screen page",
+      "description": "Shows the computer's live screen full screen, controlled by touch and keyboard."
+    },
+    "apps/ios/Life/ComputerScreen/ComputerScreenPicture.swift": {
+      "name": "Screen video display",
+      "description": "Decodes and draws the computer's screen pictures as they arrive."
+    },
+    "apps/ios/Life/ComputerScreen/ComputerScreenSurface.swift": {
+      "name": "Screen touch surface",
+      "description": "Recognizes tap, drag, scroll and pinch on the screen picture and receives typed keys."
+    },
+    "apps/ios/Life/ComputerScreen/GlassKey.swift": {
+      "name": "Glass key button",
+      "description": "Shows one glass button over the computer screen."
+    }
+  }
+}

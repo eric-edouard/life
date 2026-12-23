@@ -12,7 +12,7 @@ import {
 } from "./computer-mac";
 import type { HostPlatform } from "./host-platform-contract";
 import { MAC_JOBS } from "./launchd-mac";
-import { showAccessStepOnMac } from "./mac-access";
+import { readAccessNow, showAccessStepOnMac } from "./mac-access";
 import { MAC_POWER } from "./power-mac";
 import { readIsLocked } from "./unlock-mac";
 
@@ -29,7 +29,7 @@ export const MAC_HOST: HostPlatform = {
   bridges: true,
   callListener: () => helperInApp("life-listen"),
   callsNotAllowed:
-    "Life can't hear calls: Microphone or Screen Recording is off for Life in System Settings",
+    "Life can't hear calls: Screen & System Audio Recording is off for Life in System Settings",
   canRecognizeHere,
   cloudFolders: macCloudFolders,
   computerWord: "Mac",
@@ -92,6 +92,22 @@ export const MAC_HOST: HostPlatform = {
     return Promise.resolve(1);
   },
   sampleResources: true,
+  screenAccess: {
+    ask: async (check) => {
+      const { statuses } = await readAccessNow();
+      await showAccessStepOnMac(check, statuses[check] ?? "missing");
+    },
+    read: async () => {
+      const {
+        statuses: {
+          accessibility = "missing",
+          microphone = "missing",
+          screen_recording = "missing",
+        },
+      } = await readAccessNow();
+      return { accessibility, microphone, screen_recording };
+    },
+  },
   screenHelper: () => helperInApp("life-screen"),
   sectionTitle: (_id, title) => title,
   setTerminalEcho: (isOn: boolean): void => {

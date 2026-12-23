@@ -1,0 +1,76 @@
+{
+  "files": {
+    "apps/ios/Life/Field/AttachmentTray.swift": {
+      "name": "Pending attachment tray",
+      "description": "Shows waiting attachments above the text field, each with its upload progress ring."
+    },
+    "apps/ios/Life/Field/DictationPreview.swift": {
+      "name": "Live dictation preview",
+      "description": "Shows the provisional words while the owner is still dictating."
+    },
+    "apps/ios/Life/Field/SentFiles.swift": {
+      "name": "Sent file strip",
+      "description": "Shows the files sent with a question as a horizontal row of tiles."
+    },
+    "apps/ios/Life/Intents/PendantIntents.swift": {
+      "name": "Pendant shortcuts",
+      "description": "Adds system shortcuts to ask whether the Pendant records, pause or resume it, and sync in the background."
+    },
+    "apps/ios/Life/Siri/LifePersonEntity.swift": {
+      "name": "Siri person entry",
+      "description": "Exposes close people to Siri, with a card showing face, name, closeness and last exchange."
+    },
+    "apps/ios/Life/Siri/SiriIntents.swift": {
+      "name": "Siri voice commands",
+      "description": "Adds Siri commands to ask Life, remember a fact, add a reminder and show or open a person."
+    },
+    "apps/ios/Life/Thread/AnswerActions.swift": {
+      "name": "Answer copy and reply",
+      "description": "Shows Copy and Reply buttons under an answer."
+    },
+    "apps/ios/Life/Thread/AnswerView.swift": {
+      "name": "Answer renderer",
+      "description": "Shows an answer's Markdown text interleaved with its structured blocks."
+    },
+    "apps/ios/Life/Thread/BlockView.swift": {
+      "name": "Answer block dispatcher",
+      "description": "Shows the matching view for each kind of answer block, including live items and pictures."
+    },
+    "apps/ios/Life/Thread/BlockViews.swift": {
+      "name": "Block action hooks",
+      "description": "Sets what a block may do, such as sending words, and checks whether a maps or other app is installed."
+    },
+    "apps/ios/Life/Thread/FetchedLinkBody.swift": {
+      "name": "Linked item content",
+      "description": "Shows what a Life link opens, with an audio player above recorded conversations."
+    },
+    "apps/ios/Life/Thread/InlineFaceIDRow.swift": {
+      "name": "Inline Face ID prompt",
+      "description": "Shows a Face ID check within a live answer, opening the system sheet at once while the app is active."
+    },
+    "apps/ios/Life/Thread/LinkUnfold.swift": {
+      "name": "Inline link preview",
+      "description": "Shows a compact preview under a Life link that is not a matter, person or request."
+    },
+    "apps/ios/Life/Thread/PlaceAnswer.swift": {
+      "name": "Place answer with menu",
+      "description": "Shows a place tile in an answer, with a menu to open maps or copy the address."
+    },
+    "apps/ios/Life/Thread/SituationView.swift": {
+      "name": "Situation summary",
+      "description": "Shows the stored situation of a person or matter, formatted like an answer."
+    },
+    "apps/ios/Life/Thread/ThreadTurnQuestion.swift": {
+      "name": "Question bubble",
+      "description": "Shows the owner's question as a bubble, with cancel and send buttons for a spoken one still being heard."
+    },
+    "apps/ios/Life/Thread/ThreadView.swift": {
+      "name": "Life conversation screen",
+      "description": "Shows the bottom-anchored conversation, loads older turns on scroll and animates new messages."
+    },
+    "apps/ios/Life/Thread/WriteReceiptRow.swift": {
+      "name": "Saved changes receipt",
+      "description": "Shows the changes a reply confirmed as written, and a collapsible row for words saved to memory."
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "files": {
+    "apps/server/src/sources/imessage/imessage-app-automation.ts": {
+      "name": "iMessage screen automation",
+      "description": "Runs a pinned tool that drives the Messages app through Accessibility to react, edit and unsend."
+    },
+    "apps/server/src/sources/imessage/imessage-app.ts": {
+      "name": "iMessage and SMS sending",
+      "description": "Sends approved messages through the Messages app, confirms them in its database and reads typing state."
+    },
+    "apps/server/src/sources/mail/gmail-send.ts": {
+      "name": "Email sending",
+      "description": "Sends an approved email through Gmail and confirms it."
+    },
+    "apps/server/src/sources/matrix/matrix-send.ts": {
+      "name": "Bridged network sending",
+      "description": "Sends approved messages, edits, reactions and receipts into a bridged chat, and confirms them."
+    }
+  }
+}

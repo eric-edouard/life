@@ -58,7 +58,7 @@ a new one. A build without the encrypted link needs a reachable HTTPS connector 
 ## See this PC from your iPhone
 
 Once paired, open **Settings → Your computer → See my computer → Open** on your iPhone to see this PC and use its mouse and
-keyboard. There is nothing to set up. [How it works, and what Windows keeps to itself](computer-screen.md#on-windows).
+keyboard. There is nothing to set up. If it says it is off, tap **Turn it on**. [How it works, and what Windows keeps to itself](computer-screen.md#on-windows).
 
 ## Remember your calls
 

@@ -100,6 +100,7 @@ function rig(change: Partial<ComputerScreenDeps> = {}) {
       };
     },
     isLocked: () => Promise.resolve(false),
+    isOn: () => true,
     isPaired: () => true,
     now: () => at.now,
     record: (what: string) => {
@@ -498,4 +499,19 @@ test("computer-screen-no-capture: a locked screen, one that can't be read, and a
     expect(r.helper()).toEqual([""]);
     expect(r.recorded).toEqual([]);
   }
+});
+
+test("computer-screen-off: turned off, nothing starts; turned off while he looks, the view ends", async () => {
+  let isOn = false;
+  const r = rig({ isOn: () => isOn });
+  expect(await (await r.view()).why()).toBe("off");
+  expect(r.helper()).toEqual([""]);
+  expect(r.recorded).toEqual([]);
+
+  isOn = true;
+  const view = await r.view();
+  isOn = false;
+  r.tick();
+  expect(await view.why()).toBe("off");
+  await helperGone(r);
 });

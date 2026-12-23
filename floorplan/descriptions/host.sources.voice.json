@@ -1,0 +1,76 @@
+{
+  "files": {
+    "apps/server/src/sources/voice/voice-source.ts": {
+      "name": "Pendant source entry",
+      "description": "Lists the pendant as a source that is expected to record during waking hours."
+    },
+    "apps/server/src/voice-server/teach-owner-voice.ts": {
+      "name": "Owner voice request",
+      "description": "Asks the voice server to learn the owner's voice, and turns each refusal into a readable reason."
+    },
+    "apps/server/src/voice-server/voice-notes.ts": {
+      "name": "Voice note request",
+      "description": "Sends a chat voice note to the voice server and returns its words."
+    },
+    "apps/server/src/voice-server/voice-server-call.ts": {
+      "name": "Host calls to the voice server",
+      "description": "Calls the voice server with its token, allowing only listed reads and writes."
+    },
+    "apps/server/src/voice-server/voice-server-conversations.ts": {
+      "name": "Recorded conversation queries",
+      "description": "Finds live conversations by time or speaker and reads their turns."
+    },
+    "apps/server/src/voice-server/voice-server-corrections.ts": {
+      "name": "Voice correction forwarding",
+      "description": "Sends the owner's speaker, name and title corrections to the voice server and logs them."
+    },
+    "apps/server/src/voice-server/voice-server-feed.ts": {
+      "name": "Voice server change feed",
+      "description": "Pulls new conversations and turns from the voice server into a local store without their text."
+    },
+    "apps/server/src/voice-server/voice-server-places.ts": {
+      "name": "Visited place queries",
+      "description": "Asks the voice server where the owner was at a time and which places the owner visited."
+    },
+    "apps/server/src/voice-server/voice-server-recorded.ts": {
+      "name": "Recorded time spans",
+      "description": "Reads which stretches of time the pendant recorded."
+    },
+    "apps/server/src/voice-server/voice-server-search.ts": {
+      "name": "Spoken word search",
+      "description": "Searches the exact spoken words on the voice server."
+    },
+    "apps/server/src/voice-server/voice-server-speakers.ts": {
+      "name": "Speaker identity reading",
+      "description": "Reads who the voice server says each recorded voice is and how it was heard."
+    },
+    "apps/server/src/voice-server/voice-server-speech.ts": {
+      "name": "Speech completion checks",
+      "description": "Uses the voice server's silence and closing signals to tell whether all words of a request have arrived."
+    },
+    "apps/server/src/voice-server/voice-server-spending.ts": {
+      "name": "Voice spending reading",
+      "description": "Reads what the voice server spent on AI over a date range."
+    },
+    "apps/server/src/voice-server/voice-server-status.ts": {
+      "name": "Pendant and phone status",
+      "description": "Reads the last reported state of the pendant and phones, and the phone's time zone."
+    },
+    "apps/server/src/voice-server/voice-server-transcript.ts": {
+      "name": "Recording transcript reading",
+      "description": "Fetches a recording's transcript turns with word timings."
+    },
+    "apps/server/src/voice-server/voice-store-db.ts": {
+      "name": "Voice store type",
+      "description": "Defines the type that callers hold for an open local voice database."
+    },
+    "apps/server/src/voice-server/voice-store.ts": {
+      "name": "Local voice database",
+      "description": "Creates and opens the local store of conversations and speaker turns, rebuilding it when its layout changes."
+    },
+    "apps/server/src/voice-server/voice-turns.ts": {
+      "name": "Recorded turn lookups",
+      "description": "Reads stored turns and conversations, their reference ids and the turns behind a refused voice request."
+    }
+  }
+}

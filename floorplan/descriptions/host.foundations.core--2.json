@@ -1,0 +1,160 @@
+{
+  "files": {
+    "apps/server/src/core/lock.ts": {
+      "name": "Process locks",
+      "description": "Takes, holds and releases lock files so one process runs each service, and serializes calls within a process."
+    },
+    "apps/server/src/core/log-line.ts": {
+      "name": "Log line format",
+      "description": "Formats structured log lines with levels, categories and errors stripped of model words."
+    },
+    "apps/server/src/core/log.ts": {
+      "name": "Event log",
+      "description": "Writes and reads the daily structured event logs, and records local model runs and memory use."
+    },
+    "apps/server/src/core/markdown-frontmatter.ts": {
+      "name": "Markdown header parsing",
+      "description": "Splits a Markdown file into its YAML header and body."
+    },
+    "apps/server/src/core/model-selection.ts": {
+      "name": "Agent model selection",
+      "description": "Defines a chosen model instance, model and options, and compares or parses stored choices."
+    },
+    "apps/server/src/core/outputs.ts": {
+      "name": "Output switches",
+      "description": "Defines the outputs that can be turned on or off and explains why one is off."
+    },
+    "apps/server/src/core/path-inside.ts": {
+      "name": "Path containment check",
+      "description": "Checks whether a path lies inside a folder and returns its relative form."
+    },
+    "apps/server/src/core/paths.ts": {
+      "name": "Data and state paths",
+      "description": "Defines where code, owner data, state and agent stores are, with separate copies for tests."
+    },
+    "apps/server/src/core/phone-digits.ts": {
+      "name": "Phone number digits",
+      "description": "Strips a phone number or account id down to its digits."
+    },
+    "apps/server/src/core/pinned.ts": {
+      "name": "Pinned tool releases",
+      "description": "Pins the versions and checksums of the third-party tools that Life downloads or builds."
+    },
+    "apps/server/src/core/platform.ts": {
+      "name": "Operating system paths",
+      "description": "Tells macOS from Windows and defines the folders and file rules that differ between them."
+    },
+    "apps/server/src/core/pre-prompt-refusal.ts": {
+      "name": "Pre-prompt refusal reasons",
+      "description": "Defines the reasons a turn can be refused before its prompt is sent."
+    },
+    "apps/server/src/core/preferences.ts": {
+      "name": "Preference defaults",
+      "description": "Defines the owner's preference settings and the default used when one is absent."
+    },
+    "apps/server/src/core/prices.ts": {
+      "name": "Model price table",
+      "description": "Stores dated token and transcription prices and computes what usage costs at list price."
+    },
+    "apps/server/src/core/proc.ts": {
+      "name": "Child process runner",
+      "description": "Runs other programs with timeouts and cancellation, ends process trees and finds command line tools."
+    },
+    "apps/server/src/core/process-start.ts": {
+      "name": "Process start time",
+      "description": "Reads when a process started, so a reused process id is not mistaken for a lock holder."
+    },
+    "apps/server/src/core/push-id.ts": {
+      "name": "Notification ids",
+      "description": "Derives the push id of an owner request or appointment from its reference with a secret key."
+    },
+    "apps/server/src/core/quiet.ts": {
+      "name": "Speech silence timings",
+      "description": "Defines the silence durations that close a conversation, a recording, a spoken ask or a repeated wake."
+    },
+    "apps/server/src/core/redact.ts": {
+      "name": "Sensitive text redaction",
+      "description": "Removes key blocks, card numbers, IBANs and password lines from text, and extracts a single valid IBAN."
+    },
+    "apps/server/src/core/refused.ts": {
+      "name": "Refusal errors",
+      "description": "Defines typed refusals whose message the asker reads and whose kind is logged."
+    },
+    "apps/server/src/core/replay-intent.ts": {
+      "name": "Replayed write record",
+      "description": "Defines the record of one write that an agent attempted in a replayed copy."
+    },
+    "apps/server/src/core/replay-wake.ts": {
+      "name": "Replayed wake record",
+      "description": "Defines the record of one agent wake during a replay, pointing to its session."
+    },
+    "apps/server/src/core/replay.ts": {
+      "name": "Replay write guard",
+      "description": "Records tool calls as intents and refuses sends, to-do and calendar changes in measured copies."
+    },
+    "apps/server/src/core/request-for-owner-group.ts": {
+      "name": "Owner request categories",
+      "description": "Defines the categories used to count the kinds of owner requests."
+    },
+    "apps/server/src/core/restic.ts": {
+      "name": "Restic backup arguments",
+      "description": "Builds restic backup, tagging and retention arguments and reads its exit codes for Life and voice backups."
+    },
+    "apps/server/src/core/secret.ts": {
+      "name": "Secret files",
+      "description": "Creates, writes and reads private key files such as sign-in keys, readable only by the owner account."
+    },
+    "apps/server/src/core/session-exchanges.ts": {
+      "name": "Agent session transcripts",
+      "description": "Parses agent session files into messages, replies and tool calls with changed files and commands."
+    },
+    "apps/server/src/core/settings.ts": {
+      "name": "Settings file schema",
+      "description": "Defines and reads the settings file that records what differs between installations."
+    },
+    "apps/server/src/core/shape-report.ts": {
+      "name": "Unknown export shape report",
+      "description": "Describes an unreadable export by file patterns, keys and counts, without any content."
+    },
+    "apps/server/src/core/size-words.ts": {
+      "name": "Readable file sizes",
+      "description": "Formats a byte count as kB, MB or GB."
+    },
+    "apps/server/src/core/source-name.ts": {
+      "name": "Source names",
+      "description": "Lists every source name and parses message and chat references that carry one."
+    },
+    "apps/server/src/core/sqlite.ts": {
+      "name": "SQLite access",
+      "description": "Opens SQLite stores read-only or writable, checks external table shapes and takes consistent copies."
+    },
+    "apps/server/src/core/thrown-error.ts": {
+      "name": "Caught value to error",
+      "description": "Turns any caught value into an error while keeping existing errors intact."
+    },
+    "apps/server/src/core/time-zone.ts": {
+      "name": "Time zone validation",
+      "description": "Checks that a text is a known IANA time zone name."
+    },
+    "apps/server/src/core/trace.ts": {
+      "name": "Latency tracing",
+      "description": "Creates trace ids and logs timing spans without any content."
+    },
+    "apps/server/src/core/usage-window.ts": {
+      "name": "Blocking usage limit",
+      "description": "Defines the AI usage limit window that is currently blocking work."
+    },
+    "apps/server/src/core/wake-words.ts": {
+      "name": "Wake phrase matching",
+      "description": "Finds where a “Hey Life” request starts in transcribed speech and cuts the words before it."
+    },
+    "apps/server/src/core/windows-powershell.ts": {
+      "name": "PowerShell command builder",
+      "description": "Builds PowerShell command lines limited to Windows' own modules."
+    },
+    "apps/server/src/core/write-allowlists.ts": {
+      "name": "Owner write allowlists",
+      "description": "Lists the commands and connector tools that write as the owner, for refusing them to agents."
+    }
+  }
+}

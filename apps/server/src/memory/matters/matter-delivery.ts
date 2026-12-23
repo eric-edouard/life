@@ -7,6 +7,7 @@ import { digest } from "../../core/hash";
 import { withSyncLock } from "../../core/lock";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import { readPreferences } from "../../core/settings";
+import { lap } from "../../core/trace";
 import type { MatterNow } from "../../records/matter-event";
 import { sourcesOfMatter } from "../../records/matter-event";
 import { deletionsNow } from "../corrections/corrections";
@@ -231,6 +232,7 @@ export function readGateMatters(
     storedMatters = readOpenMatters(d, file),
   }: { now?: Date; storedMatters?: readonly MatterNow[] } = {}
 ): GateMatter[] {
+  lap("open_matters", storedMatters.length);
   const resolve = (people: readonly string[]) => [
     ...new Set(people.map((p) => (refOf ? refOf(p) : p))),
   ];
@@ -238,6 +240,7 @@ export function readGateMatters(
     ...c,
     people: resolve(c.people),
   }));
+  lap("hidden_closures", closures.length);
   const marks = readMatterDeliveries(file);
   return storedMatters.map((stored) => {
     const resolved = refOf ? resolveMatterPeople(stored, refOf) : stored;

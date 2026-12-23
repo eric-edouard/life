@@ -1,0 +1,164 @@
+{
+  "files": {
+    "apps/ios/Kit/Sources/Export/Backup.swift": {
+      "name": "Full phone backup writer",
+      "description": "Copies the app's databases and recordings into a backup folder with sizes and checksums."
+    },
+    "apps/ios/Kit/Sources/Export/ExportPackage.swift": {
+      "name": "Backup manifest format",
+      "description": "Defines the backup's manifest, listed files and what could not be included."
+    },
+    "apps/ios/Kit/Sources/Export/Importer.swift": {
+      "name": "Backup verification",
+      "description": "Checks every file in a backup folder against its manifest size and checksum."
+    },
+    "apps/ios/Kit/Sources/Export/Restore.swift": {
+      "name": "Restored library switch",
+      "description": "Schedules a restored backup to replace the live library at the next launch."
+    },
+    "apps/ios/Kit/Sources/LifeOnboarding/OnboardingFlowMachine.swift": {
+      "name": "Onboarding step transitions",
+      "description": "Controls which onboarding stage shows and cancels delayed effects that are superseded."
+    },
+    "apps/ios/Kit/Sources/OwnerSettings/Settings.swift": {
+      "name": "Phone setting storage keys",
+      "description": "Defines where the owner's choices are stored on the phone."
+    },
+    "apps/ios/Life/Connection/ConnectionCheck.swift": {
+      "name": "Connection check wording",
+      "description": "Defines the two phone connections, their pairing progress and the lines a check shows."
+    },
+    "apps/ios/Life/Connection/ConnectionSummary.swift": {
+      "name": "Voice server status summary",
+      "description": "Reduces token, network and upload state to the one most pressing connection status."
+    },
+    "apps/ios/Life/Connection/NetworkPath.swift": {
+      "name": "Phone network watcher",
+      "description": "Watches the phone's network path once for the whole app."
+    },
+    "apps/ios/Life/Connection/PairingFlowBody.swift": {
+      "name": "Pairing progress view",
+      "description": "Shows confirmation, progress and failure while pairing."
+    },
+    "apps/ios/Life/Export/BackupStore.swift": {
+      "name": "Backup and restore state",
+      "description": "Runs backup and restore from the app and applies a scheduled library switch at launch."
+    },
+    "apps/ios/Life/Export/BackupView.swift": {
+      "name": "Backup and restore screen",
+      "description": "Shows the backup and restore actions with the system share and file pickers."
+    },
+    "apps/ios/Life/Onboarding/AllSetCelebrationMark.swift": {
+      "name": "Animated success checkmark",
+      "description": "Draws a checkmark with haptic feedback when setup completes."
+    },
+    "apps/ios/Life/Onboarding/AllSetInlineCard.swift": {
+      "name": "Setup complete card",
+      "description": "Shows the completion message inside the inline setup card."
+    },
+    "apps/ios/Life/Onboarding/CinematicStageElement.swift": {
+      "name": "Staggered stage animation",
+      "description": "Fades and slides onboarding elements in one after another, respecting Reduce Motion."
+    },
+    "apps/ios/Life/Onboarding/InlineScannerState.swift": {
+      "name": "QR scanner states",
+      "description": "Defines whether the camera for scanning is not yet asked, live or denied."
+    },
+    "apps/ios/Life/Onboarding/NumberedSteps.swift": {
+      "name": "Numbered instruction steps",
+      "description": "Shows the steps to tap, in order, on a tile."
+    },
+    "apps/ios/Life/Onboarding/OnboardingAmbientGlow.swift": {
+      "name": "Onboarding background glow",
+      "description": "Draws a soft radial color glow behind onboarding."
+    },
+    "apps/ios/Life/Onboarding/OnboardingFlowView.swift": {
+      "name": "Full-screen onboarding flow",
+      "description": "Shows the setup stages from Mac pairing through each permission to the finish."
+    },
+    "apps/ios/Life/Onboarding/OnboardingFlowView+Pair.swift": {
+      "name": "Onboarding pairing step",
+      "description": "Shows the first step, scanning the computer's pairing QR code."
+    },
+    "apps/ios/Life/Onboarding/OnboardingHeroMark.swift": {
+      "name": "Onboarding step icon",
+      "description": "Draws the large icon for each setup step."
+    },
+    "apps/ios/Life/Onboarding/OnboardingNoteCard.swift": {
+      "name": "Onboarding note card",
+      "description": "Shows an icon, title and message card, optionally as a warning."
+    },
+    "apps/ios/Life/Onboarding/OnboardingPairStage.swift": {
+      "name": "QR scanning viewfinder",
+      "description": "Shows the camera viewfinder and its status while scanning."
+    },
+    "apps/ios/Life/Onboarding/OnboardingProgressIndicator.swift": {
+      "name": "Onboarding progress dots",
+      "description": "Shows how far setup has advanced."
+    },
+    "apps/ios/Life/Onboarding/OnboardingReporter.swift": {
+      "name": "Onboarding step reports",
+      "description": "Sends each setup step and pendant connection change to the developer through the paired computer."
+    },
+    "apps/ios/Life/Onboarding/OnboardingStore.swift": {
+      "name": "First pairing answers",
+      "description": "Keeps the setup questions and fills their answers from granted permissions, pendant and integrations."
+    },
+    "apps/ios/Life/Onboarding/OnboardingView.swift": {
+      "name": "Setup cards in thread",
+      "description": "Shows the unfinished phone setup items and the setup interview in the thread."
+    },
+    "apps/ios/Life/Onboarding/OnboardingVisualKind.swift": {
+      "name": "Onboarding step kinds",
+      "description": "Defines the kinds of setup step that have a visual."
+    },
+    "apps/ios/Life/Onboarding/OpenAppSettings.swift": {
+      "name": "Open iOS app settings",
+      "description": "Opens the app's page in iOS Settings."
+    },
+    "apps/ios/Life/Onboarding/OptionCardGroup.swift": {
+      "name": "Option card choice",
+      "description": "Shows a single choice as cards, marking the first as Life's pick."
+    },
+    "apps/ios/Life/Onboarding/PairMenuBarInstruction.swift": {
+      "name": "Pairing menu instructions",
+      "description": "Tells the owner to open the computer's menu bar icon and pair an app."
+    },
+    "apps/ios/Life/Onboarding/PairOtherOptionsSheet.swift": {
+      "name": "Other pairing options sheet",
+      "description": "Shows other ways to pair, such as scanning with the Camera app."
+    },
+    "apps/ios/Life/Onboarding/PendantPairingBox.swift": {
+      "name": "Pendant pairing status",
+      "description": "Shows the pendant's name and live pairing progress."
+    },
+    "apps/ios/Life/Onboarding/PermissionPreviewCard.swift": {
+      "name": "Permission example previews",
+      "description": "Shows a made-up example of what each permission provides."
+    },
+    "apps/ios/Life/Onboarding/PhoneAccess+Onboarding.swift": {
+      "name": "Permission icons",
+      "description": "Chooses the icon for each phone permission."
+    },
+    "apps/ios/Life/Onboarding/QRScannerView.swift": {
+      "name": "Inline QR camera preview",
+      "description": "Shows a live camera preview that reads the pairing QR code."
+    },
+    "apps/ios/Life/Onboarding/Row+Setup.swift": {
+      "name": "Permission setup row",
+      "description": "Builds a list row for one permission with its flag and control."
+    },
+    "apps/ios/Life/Onboarding/SetupDismissButton.swift": {
+      "name": "Setup close button",
+      "description": "Shows a small close button with a full-size tap area."
+    },
+    "apps/ios/Life/Settings/AgentPage.swift": {
+      "name": "Registered agent settings",
+      "description": "Shows an agent's status and model and lets the owner stop, resume, move or change it."
+    },
+    "apps/ios/Life/Settings/AIAccountsOverviewRows.swift": {
+      "name": "AI accounts summary rows",
+      "description": "Shows which AI account serves memory, Ask Life, agents and backup."
+    }
+  }
+}

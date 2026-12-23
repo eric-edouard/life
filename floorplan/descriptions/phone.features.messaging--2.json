@@ -1,0 +1,112 @@
+{
+  "files": {
+    "apps/ios/Life/Messaging/FileBubble.swift": {
+      "name": "File and media bubble",
+      "description": "Shows a file, photo or video in a chat, with loading and failure states."
+    },
+    "apps/ios/Life/Messaging/ForwardPreview.swift": {
+      "name": "Forward confirmation",
+      "description": "Shows the target chat and exactly what will be forwarded before sending."
+    },
+    "apps/ios/Life/Messaging/ForwardSheet.swift": {
+      "name": "Forward message sheet",
+      "description": "Shows a searchable chat list to forward a message, then its preview."
+    },
+    "apps/ios/Life/Messaging/LoopingVideo.swift": {
+      "name": "GIF and video sticker playback",
+      "description": "Shows a GIF or video sticker looping, a still frame if animation is off, or a failure tile."
+    },
+    "apps/ios/Life/Messaging/MediaFailed.swift": {
+      "name": "Unplayable media tile",
+      "description": "Shows a tile for a photo or video that cannot be displayed, with the app that has it."
+    },
+    "apps/ios/Life/Messaging/MediaTime.swift": {
+      "name": "Time label on media",
+      "description": "Shows a message's time in a corner of its photo, video or sticker."
+    },
+    "apps/ios/Life/Messaging/MessageFocus.swift": {
+      "name": "Long-press message focus",
+      "description": "Shows a long-pressed message lifted over a blurred page with its reactions and menu."
+    },
+    "apps/ios/Life/Messaging/MessageRow.swift": {
+      "name": "Chat message row",
+      "description": "Shows one message with sender, reactions, swipe to reply and long press."
+    },
+    "apps/ios/Life/Messaging/MessageVersions.swift": {
+      "name": "Edit history sheet",
+      "description": "Shows every earlier text of an edited message with when it was seen."
+    },
+    "apps/ios/Life/Messaging/MessagingComponents.swift": {
+      "name": "Chat face data",
+      "description": "Defines who a chat row or header pictures, by name and picture."
+    },
+    "apps/ios/Life/Messaging/MessagingOutOfReach.swift": {
+      "name": "Offline notice in sheets",
+      "description": "Shows that the computer is out of reach at the top of a Messaging sheet."
+    },
+    "apps/ios/Life/Messaging/MessagingTab.swift": {
+      "name": "Messaging tab",
+      "description": "Shows the chat list and search in the Messaging tab."
+    },
+    "apps/ios/Life/Messaging/NewMessagesPill.swift": {
+      "name": "New messages button",
+      "description": "Shows how many messages arrived below and jumps to the newest."
+    },
+    "apps/ios/Life/Messaging/NotSentBubble.swift": {
+      "name": "Unsent message bubble",
+      "description": "Shows a message that failed to send, faded and flagged in its place."
+    },
+    "apps/ios/Life/Messaging/PlatformFilterBar.swift": {
+      "name": "Network filter chips",
+      "description": "Shows one filter per messaging network with its unread count."
+    },
+    "apps/ios/Life/Messaging/PlayDisc.swift": {
+      "name": "Video play badge",
+      "description": "Shows a play icon over a video's thumbnail."
+    },
+    "apps/ios/Life/Messaging/ReactionBar.swift": {
+      "name": "Emoji reaction bar",
+      "description": "Shows quick emoji reactions and opens the emoji keyboard for others."
+    },
+    "apps/ios/Life/Messaging/ReactionPills.swift": {
+      "name": "Message reaction counts",
+      "description": "Shows the reactions under a bubble with their counts."
+    },
+    "apps/ios/Life/Messaging/SenderName.swift": {
+      "name": "Group sender name",
+      "description": "Shows a group sender's colored name above their first bubble."
+    },
+    "apps/ios/Life/Messaging/StackedFaces.swift": {
+      "name": "Overlapping group pictures",
+      "description": "Shows a group's pictures overlapped, with a count of the rest."
+    },
+    "apps/ios/Life/Messaging/StickerView.swift": {
+      "name": "Sticker display",
+      "description": "Shows a sticker without a bubble, according to its image format."
+    },
+    "apps/ios/Life/Messaging/SwipeToReply.swift": {
+      "name": "Swipe to reply gesture",
+      "description": "Lets a message be dragged right to reply, with resistance and haptic feedback."
+    },
+    "apps/ios/Life/Messaging/TextBubble.swift": {
+      "name": "Text message bubble",
+      "description": "Shows a message's words with its quoted reply, attached media and links."
+    },
+    "apps/ios/Life/Messaging/TranslationRow.swift": {
+      "name": "Translation preview above composer",
+      "description": "Shows the translated messages that will actually be sent and allows editing them."
+    },
+    "apps/ios/Life/Messaging/TypingDots.swift": {
+      "name": "Typing indicator",
+      "description": "Shows three bobbing dots while someone types, fading under Reduce Motion."
+    },
+    "apps/ios/Life/Messaging/UnreadDivider.swift": {
+      "name": "Unread messages marker",
+      "description": "Shows where unread messages began when the chat was opened."
+    },
+    "apps/ios/Life/Messaging/VoiceNoteBubble.swift": {
+      "name": "Voice note bubble",
+      "description": "Shows a voice note with play, waveform and speed controls."
+    }
+  }
+}

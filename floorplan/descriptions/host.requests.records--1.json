@@ -1,0 +1,164 @@
+{
+  "files": {
+    "apps/server/src/host/inbox/inbox.ts": {
+      "name": "Open owner requests",
+      "description": "Lists the open owner requests with the agents holding them, for every reader."
+    },
+    "apps/server/src/host/inbox/owner-request-chat-files.ts": {
+      "name": "Request attachment links",
+      "description": "Adds tokens for archived chat files attached to a request and tidies their names."
+    },
+    "apps/server/src/memory/asks/access.ts": {
+      "name": "Permission statuses",
+      "description": "Defines and reads the last checked state of each Mac permission step."
+    },
+    "apps/server/src/memory/asks/computer-handoff.ts": {
+      "name": "Computer step records",
+      "description": "Defines the stored steps waiting at the computer and what each one opens."
+    },
+    "apps/server/src/memory/asks/draft.ts": {
+      "name": "Message draft format",
+      "description": "Defines the exact message the owner approves, with its chat, attachments and reactions."
+    },
+    "apps/server/src/memory/asks/needs.ts": {
+      "name": "Request need types",
+      "description": "Defines each kind of thing needed to finish a request, with its wording and help page."
+    },
+    "apps/server/src/memory/asks/opening-part.ts": {
+      "name": "Home screen grouping",
+      "description": "Decides whether an open request is urgent now, a question or probably done."
+    },
+    "apps/server/src/memory/asks/payment-card-prose.ts": {
+      "name": "Payment detail redaction",
+      "description": "Extracts and removes payment details from the text of closed requests."
+    },
+    "apps/server/src/memory/asks/payment-text.ts": {
+      "name": "Bank detail detection",
+      "description": "Finds bank account numbers in text and compares them after normalizing separators."
+    },
+    "apps/server/src/memory/asks/promptpay.ts": {
+      "name": "PromptPay code amount",
+      "description": "Reads the baht amount asked by a PromptPay payment code."
+    },
+    "apps/server/src/memory/asks/quoted-spans.ts": {
+      "name": "Quoted text masking",
+      "description": "Masks quoted passages so later text edits leave them unchanged."
+    },
+    "apps/server/src/memory/asks/sign-in-ready.ts": {
+      "name": "Sign-in availability",
+      "description": "Tells whether a website sign-in request can be answered on this computer."
+    },
+    "apps/server/src/memory/needs-owner/checked-background-writes.ts": {
+      "name": "Guarded delivery writes",
+      "description": "Writes a delivery result only while the request is still open and waiting."
+    },
+    "apps/server/src/memory/needs-owner/hand-edit.ts": {
+      "name": "Hand-edited drafts",
+      "description": "Saves the owner's own edits to a draft so that exactly that text is sent."
+    },
+    "apps/server/src/memory/needs-owner/owner-request-context.ts": {
+      "name": "Shared request lookups",
+      "description": "Looks up once what every request builder needs and ranks guesses by what depends on them."
+    },
+    "apps/server/src/memory/needs-owner/owner-request-model.ts": {
+      "name": "Requests waiting on owner",
+      "description": "Builds every request waiting for the owner, including guesses to confirm, in one shape."
+    },
+    "apps/server/src/memory/needs-owner/owner-request-poll-slices.ts": {
+      "name": "Request refresh inputs",
+      "description": "Lists the files each part of the request list depends on and rereads only that part."
+    },
+    "apps/server/src/memory/needs-owner/owner-request-quotes.ts": {
+      "name": "Request quote formatting",
+      "description": "Formats recorded words as literal quotes with their speaker and date."
+    },
+    "apps/server/src/memory/needs-owner/owner-request-revision.ts": {
+      "name": "Draft change requests",
+      "description": "Sends the owner's requested change back to the agent that wrote a draft."
+    },
+    "apps/server/src/memory/needs-owner/owner-request-sentences.ts": {
+      "name": "Name question sentences",
+      "description": "Finds the original sentence, speaker and audio clip behind a question about a name."
+    },
+    "apps/server/src/memory/needs-owner/owner-request-views.ts": {
+      "name": "Request sorting and grouping",
+      "description": "Sorts requests by ask time and groups them by matter or person."
+    },
+    "apps/server/src/memory/needs-owner/person-asks.ts": {
+      "name": "Person question wording",
+      "description": "Words the yes or no question that confirms who a guessed person is."
+    },
+    "apps/server/src/memory/needs-owner/submit-owner-request.ts": {
+      "name": "Owner request creation",
+      "description": "Checks and writes a new owner request, and withdraws requests that deleted data supported."
+    },
+    "apps/server/src/memory/needs-owner/submitted-request-summary.ts": {
+      "name": "Submitted request details",
+      "description": "Adds a submitted request's question, options, draft and needs to its displayed form."
+    },
+    "apps/server/src/memory/needs-owner/submitted-request-version-reads.ts": {
+      "name": "Request version check",
+      "description": "Reads a request's current version together with what its closing options would close."
+    },
+    "apps/server/src/memory/needs-owner/voice-owner-requests.ts": {
+      "name": "Voice naming requests",
+      "description": "Builds the requests that ask who a recorded voice is, with playable clips."
+    },
+    "apps/server/src/memory/needs-owner/your-move.ts": {
+      "name": "Owner action requests",
+      "description": "Raises a request for each open matter step that is the owner's to do."
+    },
+    "apps/server/src/memory/owner-requests/ask-visual-backfill.ts": {
+      "name": "Missing request visuals",
+      "description": "Asks a model for visuals for older open agent requests that have none."
+    },
+    "apps/server/src/memory/owner-requests/ask-visual-cache.ts": {
+      "name": "Request visual cache",
+      "description": "Stores the generated visual of each request and the prompt input it came from."
+    },
+    "apps/server/src/memory/owner-requests/defer-owner-request.ts": {
+      "name": "Postponed requests",
+      "description": "Records and reads Later and Not yet answers and when a request comes back."
+    },
+    "apps/server/src/memory/owner-requests/draft-ask.ts": {
+      "name": "Draft checking at creation",
+      "description": "Resolves which chat a new draft goes to and checks that the chat accepts it."
+    },
+    "apps/server/src/memory/owner-requests/draft-contest.ts": {
+      "name": "Competing drafts",
+      "description": "Makes a second agent's draft for the same chat wait for the first to yield, merge or keep."
+    },
+    "apps/server/src/memory/owner-requests/draft-visibility.ts": {
+      "name": "Draft hiding reasons",
+      "description": "Gives the reasons why a draft is not currently shown."
+    },
+    "apps/server/src/memory/owner-requests/fix-owner-requests.ts": {
+      "name": "Repair requests",
+      "description": "Creates requests for a signed-out network, a spending limit or unproven iMessage automation."
+    },
+    "apps/server/src/memory/owner-requests/later-time.ts": {
+      "name": "Later return time",
+      "description": "Works out when a postponed request comes back."
+    },
+    "apps/server/src/memory/owner-requests/owner-request-actions.ts": {
+      "name": "Past outside actions",
+      "description": "Lists messages sent and events added by answers, newest first."
+    },
+    "apps/server/src/memory/owner-requests/owner-request-add.ts": {
+      "name": "Calendar add contract",
+      "description": "Defines how an approved event is written to the calendar, with a time limit."
+    },
+    "apps/server/src/memory/owner-requests/owner-request-pages.ts": {
+      "name": "Request writing guidance",
+      "description": "Holds the short rules and help pages that tell agents how to submit a request."
+    },
+    "apps/server/src/memory/owner-requests/owner-request-preview.ts": {
+      "name": "Recent email warning",
+      "description": "Warns an agent before publishing a mail draft when the owner recently emailed those people."
+    },
+    "apps/server/src/memory/owner-requests/owner-request-problems.ts": {
+      "name": "Request rule validation",
+      "description": "Rejects a request that breaks a rule and says how the agent can fix it."
+    }
+  }
+}

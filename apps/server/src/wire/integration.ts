@@ -11,7 +11,9 @@ export const ACCESS_CHECKS = [
   "contacts",
   "disk_free",
   "full_disk_access",
+  "microphone",
   "photos",
+  "screen_recording",
 ] as const;
 export type AccessCheck = (typeof ACCESS_CHECKS)[number];
 

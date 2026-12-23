@@ -1,12 +1,17 @@
 import { describe, expect, it, test } from "bun:test";
+import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { HOUR } from "../../core/clock";
+import { LIFE_STATE_DIR } from "../../core/paths";
+import { HOME } from "../../core/platform";
 import {
   readSettings,
   SETTINGS,
   Settings,
   writeSettings,
 } from "../../core/settings";
+import { ACCESS_STATUSES } from "../../memory/asks/access";
 import {
   FIXED_MAC_STEPS,
   MAC_STEP_WORDS,
@@ -302,4 +307,49 @@ describe("transcription Mac step", () => {
       Bun.env.OPENROUTER_API_KEY = prev;
     }
   });
+});
+
+test("the computer's screen asks for the Mac only when it is on and can show nothing: off is his choice, and a refused hand or voice is too", async () => {
+  const steps = macStepsOf().filter((step) => step.id === "computer_screen");
+  const helper = join(LIFE_STATE_DIR, "fake-eventkit-screen");
+  const statusWith = async (
+    screenOnPhone: boolean | undefined,
+    screen: string,
+    on: Record<string, unknown> = {}
+  ) => {
+    writeFileSync(
+      helper,
+      `#!/bin/sh\necho '${JSON.stringify({ accessibility: "refused", automation: "done", calendars: "done", contacts: "done", microphone: "refused", photos: "done", screen_recording: screen })}'\n`
+    );
+    chmodSync(helper, 0o755);
+    rmSync(ACCESS_STATUSES, { force: true });
+    const statuses = await readMacStepStatuses(
+      steps,
+      Date.parse("2026-12-23T10:00:00Z"),
+      Settings.parse(
+        screenOnPhone === undefined ? on : { host: { screenOnPhone } }
+      )
+    );
+    return statuses.get("computer_screen");
+  };
+  mkdirSync(HOME, { recursive: true });
+  process.env.LIFE_EVENTKIT = helper;
+  try {
+    expect(steps).toHaveLength(1);
+    expect(await statusWith(undefined, "missing")).toBe("done");
+    expect(await statusWith(false, "missing")).toBe("done");
+    expect(await statusWith(true, "missing")).toBe("needed");
+    expect(await statusWith(true, "done")).toBe("done");
+    // Macs set up before the page: what he turned on in Settings needs the same permission.
+    for (const on of [
+      { screen: { remembersWords: true } },
+      { voice: { listensToCalls: true } },
+    ]) {
+      expect(await statusWith(undefined, "missing", on)).toBe("needed");
+    }
+  } finally {
+    delete process.env.LIFE_EVENTKIT;
+    rmSync(helper, { force: true });
+    rmSync(ACCESS_STATUSES, { force: true });
+  }
 });
