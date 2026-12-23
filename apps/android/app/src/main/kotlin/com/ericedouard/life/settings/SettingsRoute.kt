@@ -125,7 +125,6 @@ private fun isAskBeside(app: App): Boolean =
 data class SettingDetailPage(val title: String, val keys: List<String>) : SettingsPlace {
     @Composable override fun Content(app: App) = SettingsFrame(app, title, ask = askOf(app.store.settingsModel.view)) { view ->
         val settings = keys.mapNotNull(view::setting)
-        if ("backup" in keys) RemindAgain(app, "When backup stops", SettingsAlert.BackupStopped.id)
         settings.forEach { SettingEditorOf(app, view, it, isNamed = settings.size > 1) }
         if (settings.isEmpty()) Said("Your computer doesn’t have this setting.")
     }
@@ -153,7 +152,7 @@ fun App.openSettings(opening: SettingsOpening) {
     }
     when (val sheet = opening.sheet) {
         is SettingsSheet.Detail -> pages.open(SettingDetailPage(sheet.title, sheet.keys))
-        is SettingsSheet.Own -> pages.open(SettingDetailPage(store.settingsModel.view?.setting(sheet.key)?.label.orEmpty(), listOf(sheet.key)))
+        is SettingsSheet.Own -> pages.open(if (sheet.key == BACKUP) BackupPage else SettingDetailPage(store.settingsModel.view?.setting(sheet.key)?.label.orEmpty(), listOf(sheet.key)))
         null -> {}
     }
 }

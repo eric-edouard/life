@@ -210,7 +210,7 @@ macOS only, on iPhone and Android alike.
 
 | Id | Feature | iOS source | Calls and fixtures | Android today | On Android | Server assumes an iPhone |
 |---|---|---|---|---|---|---|
-| B141 | The computer's backup: on, off, not set up, waiting, broken, with its fix | `Life/Settings/Areas/BackupSheet.swift` | `backup`; `life_backup_check.json`, `life_backup_folders.json` | missing | Sheet | none |
+| B141 | The computer's backup: on, off, not set up, waiting, broken, with its fix | `Life/Settings/Areas/BackupSheet.swift` | `backup`; `life_backup_check.json`, `life_backup_folders.json` | present | Page | none |
 | B142 | Back up now what this phone holds | `Life/Settings/Areas/BackupSheet.swift` | voice server backup routes | missing | Button; today the outbox is the phone's only copy | none |
 | B143 | Export everything on the phone to one checked file and share it | `Life/Export/BackupView.swift`, `Life/Export/BackupStore.swift`, `Kit/Export/ExportPackage.swift` | local | missing | Storage Access Framework, share sheet | none |
 | B144 | Restore from a backup into a separate place, with a report of what could not be restored | `Life/Export/BackupView.swift`, `Kit/Export/Restore.swift`, `Kit/Export/Importer.swift` | local | missing | `OpenDocumentTree` | none |

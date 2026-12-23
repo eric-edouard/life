@@ -37,6 +37,14 @@ class SettingsPictures : Pictures() {
         see("Turn off backup?")
     }
 
+    @Test fun backup() = at("settings-backup", "Settings, Backup", "Whether copies are made, and the computer’s switch.", "backup", Light, LargeText, life = { withSetup("backup" to "done") }) {
+        see("Recordings stay on this phone")
+    }
+
+    @Test fun backupStopped() = at("settings-backup-stopped", "Settings, Backup, stopped", "What stopped, its fix, and the switch.", "backup", Light, Dark, life = ::withAlerts) {
+        see("Fix backup")
+    }
+
     @Test fun waiting() = at("settings-waiting", "Settings, Waiting for you", "Everything that needs him, each with its button.", "", Light, LargeText, life = ::withAlerts) {
         tap("2 more waiting")
         see("Google stopped working")
@@ -58,7 +66,13 @@ class SettingsPictures : Pictures() {
             buildJsonObject { put("id", id); put("label", words.getValue(id).first); put("gain", words.getValue(id).second); put("state", state); put("macStep", id) }
         }
         val settings = Json.parseToJsonElement(MadeUpLife.fixture("read_settings")!!).jsonObject
-        return MadeUpLife(mapOf("read_life_conversation" to MadeUpDay.thread, "read_settings" to JsonObject(settings + ("setupSteps" to JsonArray(steps))).toString()))
+        // The same step, as the computer's own list says it.
+        val atComputer = settings.getValue("macSteps").jsonArray.map { it.jsonObject }.map { step ->
+            val state = states.firstOrNull { JsonPrimitive(it.first) == step["id"] }?.second ?: return@map step
+            JsonObject(step + ("status" to JsonPrimitive(state)))
+        }
+        val changed = mapOf("setupSteps" to JsonArray(steps), "macSteps" to JsonArray(atComputer))
+        return MadeUpLife(mapOf("read_life_conversation" to MadeUpDay.thread, "read_settings" to JsonObject(settings + changed).toString()))
     }
 
     @Test fun ask() = at("settings-ask", "Settings, Ask for any change", "What he can ask, before he types.", "") {
