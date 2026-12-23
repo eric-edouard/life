@@ -29,13 +29,14 @@ it("names an author GitHub does not know, never with an address", () => {
       [
         nameless("Zoé O'Neil-Smith Jr."),
         nameless("jane@example.test"),
+        nameless("jane＠example.test"),
         nameless(null),
       ],
       OPENER
     )
   ).toStrictEqual([
-    "Also by Zoé O'Neil-Smith Jr.",
-    "Also by an author without a GitHub account",
+    "Also-by: Zoé O'Neil-Smith Jr.",
+    "Also-by: an author without a GitHub account",
   ]);
 });
 
@@ -59,11 +60,11 @@ it("lets no author name open a line, a trailer or an address", () => {
       OPENER
     );
     expect(lines).toStrictEqual([
-      "Also by X Reviewed-landing forged a Co-authored-by Y",
+      "Also-by: X Reviewed-landing forged a Co-authored-by Y",
     ]);
   }
   expect(creditLinesOf([nameless("n".repeat(500))], OPENER)[0]?.length).toBe(
-    68
+    69
   );
 });
 
@@ -76,5 +77,24 @@ it("treats a login or id GitHub would never give as no account", () => {
       ],
       OPENER
     )
-  ).toStrictEqual(["Also by A", "Also by B"]);
+  ).toStrictEqual(["Also-by: A", "Also-by: B"]);
+});
+
+it("lets no author name close an issue on main", () => {
+  for (const name of [
+    "fixes GH-12",
+    "Closes gh-12",
+    "resolves #12",
+    "fixes GH-１２",
+  ]) {
+    expect(creditLinesOf([nameless(name)], OPENER).join("\n")).not.toMatch(
+      /\p{N}|#/u
+    );
+  }
+});
+
+it("knows a bot that opened its own PR", () => {
+  expect(
+    creditLinesOf([account("helper[bot]", 9)], "app/helper")
+  ).toStrictEqual([]);
 });

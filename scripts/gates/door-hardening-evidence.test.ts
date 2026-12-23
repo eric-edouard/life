@@ -302,6 +302,39 @@ test("door-fetch-keeps-base: the doors' base fetch keeps and updates origin/<bas
 
 const MERGE_TIMEOUT_MS = 30_000;
 
+describe("credits", (): void => {
+  it(
+    "names the PR's other commit authors in the squash, not its opener",
+    async (): Promise<void> => {
+      const f = commandFixture();
+      try {
+        Object.assign(f.config, {
+          commitAuthors: [
+            { id: 1, login: "opener", name: "Opener" },
+            { id: 2, login: "someone", name: "Some One" },
+            { id: null, login: null, name: "No Account" },
+          ],
+        });
+        Object.assign(f.config.pr, { author: { login: "opener" } });
+        const result = await f.run("merge-pr.ts", ["7"]);
+        expect(result.exitCode).toBe(0);
+        const message = f
+          .calls()
+          .find(isDoorMerge)
+          ?.find((a) => a.startsWith("commit_message="));
+        expect(message?.split("\n").slice(-2)).toStrictEqual([
+          "Co-authored-by: someone <2+someone@users.noreply.github.com>",
+          "Also-by: No Account",
+        ]);
+        expect(message).not.toContain("opener");
+      } finally {
+        f.cleanup();
+      }
+    },
+    MERGE_TIMEOUT_MS
+  );
+});
+
 describe("post-merge lost-response CLI reconciliation", (): void => {
   it(
     "reconciles a lost response without blind retries even after main advances",
