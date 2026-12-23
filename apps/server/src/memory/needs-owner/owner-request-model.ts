@@ -452,10 +452,14 @@ const namedInStepOf = (
 
 /**
  * The one person or organization a matter is with, besides him; undefined when several, none, not known by Life, or
- * only a guess. A matter's roles keep one person a step, so everyone its current steps name counts too.
+ * only a guess. A matter's roles keep one person a step, so everyone its current steps name counts too (all its
+ * steps once each has ended, as on a closing matter).
  */
 const onlyPartyOf = (m: MatterId, { byId, people }: Ctx) => {
-  const named = currentStepsOf(m.steps).map((s) => namedInStepOf(s, byId));
+  const current = currentStepsOf(m.steps);
+  const named = (current.length > 0 ? current : m.steps).map((s) =>
+    namedInStepOf(s, byId)
+  );
   if (named.includes(undefined)) {
     return undefined;
   }

@@ -147,7 +147,8 @@ test("a card's matter names its one other party, never one of several, a strange
 test("a matter made from messages names its one other party by who wrote them, a stranger counting and the owner not", () => {
   const onlyPartyFrom = (
     senders: readonly (string | undefined)[],
-    people: string[]
+    people: string[],
+    isClosing = false
   ) => {
     const sources = senders.map((by, i) => ({
       at: `2026-12-01T09:0${i}:00.000Z`,
@@ -159,6 +160,7 @@ test("a matter made from messages names its one other party by who wrote them, a
     const matters = matterBookOf(
       [
         matterNowFixture({
+          ...(isClosing && primary ? { closingRefs: [primary] } : {}),
           goal: "The quote is sent",
           id: "matter_aaaaaaaaaaaa",
           people,
@@ -179,7 +181,7 @@ test("a matter made from messages names its one other party by who wrote them, a
       },
       "2026-12-02"
     );
-    expect(matters[0]?.openSteps).toHaveLength(senders.length);
+    expect(matters[0]?.openSteps).toHaveLength(isClosing ? 0 : senders.length);
     const card = requestsForOwnerOf(
       inputs([], {
         // A sender is kept as written, and read as who it is today.
@@ -206,6 +208,11 @@ test("a matter made from messages names its one other party by who wrote them, a
   expect(
     onlyPartyFrom([dana, "unknown:Camille"], ["person:dana"])
   ).toBeUndefined();
+  // A closing matter has no open step left: who wrote its ended ones still counts.
+  expect(
+    onlyPartyFrom(["unknown:Camille"], ["person:dana"], true)
+  ).toBeUndefined();
+  expect(onlyPartyFrom([dana], ["person:dana"], true)).toBe("person:dana");
   // The owner's own message to Dana.
   expect(onlyPartyFrom(["person:me"], ["person:dana"])).toBe("person:dana");
   // No sender kept: who else was there can't be told.
