@@ -1,7 +1,11 @@
 import type { Database } from "bun:sqlite";
 
+import { z } from "zod";
+
 import { SECOND } from "../core/clock";
+import { parseJsonWith } from "../core/json";
 import { deletionsNow } from "../memory/corrections/corrections";
+import { threadEntryRefOf } from "../memory/refs/refs";
 import type { VisualBody } from "../wire/answer-blocks";
 import { blockSplitter, parseBlock, visualOf } from "../wire/answer-blocks";
 import { isProviderFailure } from "../wire/main-session-wire";
@@ -458,6 +462,22 @@ export const threadEntryOf = (db: Database, entry: number) =>
       "select id, asked_at, words, refs from thread_entry where id = ? and deleted_at is null"
     )
     .get(entry);
+
+/** Whether a thread entry is hidden: a deletion (`gone`, its refs) names it, or its answer cites what one removed. */
+export const isGoneOf = (
+  gone: ReadonlySet<string>,
+  e: Pick<ThreadEntryRow, "id" | "refs">
+) =>
+  gone.has(threadEntryRefOf(e.id)) ||
+  parseJsonWith(e.refs, z.array(z.string()), "thread entry refs").some((r) =>
+    gone.has(r)
+  );
+
+/** His thread entry `entry` as he still sees it (its words and when), none when it was deleted (`isGoneOf`): what may leave the thread for an agent or his directory. */
+export function shownEntryOf(db: Database, entry: number) {
+  const e = threadEntryOf(db, entry);
+  return e && !isGoneOf(deletionsNow().refs, e) ? e : undefined;
+}
 
 /** Grounded live step recorded for an in-flight thread entry, or null when settled or none. */
 export function threadEntryProgressOf(

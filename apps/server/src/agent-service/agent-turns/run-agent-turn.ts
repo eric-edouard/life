@@ -36,7 +36,7 @@ import {
   recordSession,
   runAgentServiceTransaction,
 } from "../store/agent-service-writes";
-import { deliverHandedWork } from "../store/handed-results";
+import { deliverHandedWork, openCardsAtEndOf } from "../store/handed-results";
 import {
   claimTurn,
   recordTurnInputEvents,
@@ -373,6 +373,7 @@ async function settleOutOfScopeTurn(
     runAgentServiceTransaction(db, () => {
       const told = deliverHandedWork(db, held.id, {
         isFailure: true,
+        openCards: openCardsAtEndOf(held),
         refs: [],
         text: `Not done: ${outOfScope}.`,
       });

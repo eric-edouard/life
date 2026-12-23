@@ -71,6 +71,7 @@ const well: OverviewReads = {
     ]),
   jobs: () =>
     Promise.resolve({
+      isVoiceRead: true,
       nights: { failedAt: null, nextAt: ago(-9), okAt: ago(7) },
       phone: null,
       watcher: "ok",
@@ -170,6 +171,34 @@ test("two broken nodes: counted, both red, the first one named", async () => {
     healthOf(o, "agents"),
     healthOf(o, "backup"),
   ]).toEqual(["2 things need you", "agents", "broken", "broken"]);
+});
+
+test("one health check the voice server missed is not a stop while Life still reads from it", async () => {
+  const row = (id: string, state: "broken" | "working") => ({
+    group: "voice" as const,
+    icon: "voice",
+    id,
+    name: "Voice",
+    privacy: "",
+    requirements: [],
+    source: "voice",
+    state,
+    value: { answer: "", ask: "" },
+  });
+  const nights = { failedAt: null, nextAt: ago(-9), okAt: ago(7) };
+  const seen = async (isVoiceRead: boolean) => {
+    const o = await read({
+      integrations: () =>
+        Promise.resolve([row("pendant", "working"), row("voice", "broken")]),
+      jobs: () =>
+        Promise.resolve({ isVoiceRead, nights, phone: null, watcher: "ok" }),
+    });
+    return [healthOf(o, "voice"), o.needsHim];
+  };
+  expect([await seen(true), await seen(false)]).toEqual([
+    ["unknown", null],
+    ["broken", "voice"],
+  ]);
 });
 
 test("with the pendant off, a watcher that doesn't run has stopped", () => {
@@ -491,10 +520,12 @@ test("on Windows a network only a bridge reads is absent, on or off, unless Life
     held: ["line", "telegram"],
     on: ["line", "instagram"],
   });
-  expect(nodes.map((n) => [n.id, n.health, n.status, n.action])).toEqual([
-    ["whatsapp", "off", "Not connected", expect.anything()],
-    ["line", "off", "Off. What it saved is still here.", null],
-    ["telegram", "off", "Off. What it saved is still here.", null],
+  expect(
+    nodes.map((n) => [n.id, n.health, n.status, n.action !== null])
+  ).toEqual([
+    ["whatsapp", "off", "Not connected", true],
+    ["line", "off", "Off. What it saved is still here.", false],
+    ["telegram", "off", "Off. What it saved is still here.", false],
   ]);
 });
 

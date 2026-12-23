@@ -233,6 +233,8 @@ export const Delivered = z
     /** His instructions that decided it, since 22 Dec 2026: a record for Settings' "Yesterday" alone; none when none did, or on an older line. */
     decidedBy: z.array(InstructionId).min(1).optional(),
     id: SubmittedRequestId,
+    /** Whether the card answered an ask of his when the gate looked (`answeredAskProblemOf`), since 23 Dec 2026: a record for Settings' "Yesterday" alone; absent on an older line, where it isn't known. */
+    isHisAsk: z.boolean().optional(),
     kind: z.literal("delivered"),
     note: z.string().min(1).max(DELIVERED_NOTE_MAX).optional(),
     readings: z.looseObject({}).optional(),

@@ -39,6 +39,8 @@ export function createActivity({ back, read }) {
   /** Each layer asked for: an answer to an earlier one is dropped. */
   let turn = 0;
   let isReading = false;
+  /** Asked after a wait: another read may have begun meanwhile. */
+  const isBusy = () => isReading;
   let hasRead = false;
   let hasFailed = false;
   /** @type {Set<string>} */
@@ -136,7 +138,7 @@ export function createActivity({ back, read }) {
     const log = h("pre", { tabindex: "0" }, JSON.stringify(line.raw, null, 2));
     log.hidden = line.opens.length > 0;
     const button = chip(log.hidden ? "Show log" : "Hide log", () => {
-      log.hidden = !log.hidden;
+      log.hidden = log.hidden === false;
       button.textContent = log.hidden ? "Show log" : "Hide log";
     });
     return h(
@@ -213,7 +215,7 @@ export function createActivity({ back, read }) {
     if (!answer.ok) {
       throw new Error(String(answer.status));
     }
-    return await answer.json();
+    return /** @type {ActivityPage} */ (await answer.json());
   }
 
   /** The next lines, and on while the end is in sight: a page may hold few. */
@@ -250,7 +252,7 @@ export function createActivity({ back, read }) {
   let isEndSeen = false;
   new IntersectionObserver(
     ([entry]) => {
-      isEndSeen = entry?.isIntersecting === true;
+      isEndSeen = entry.isIntersecting;
       if (isEndSeen && hasRead && !hasFailed) {
         void readNext();
       }
@@ -294,7 +296,7 @@ export function createActivity({ back, read }) {
       }
       const mine = turn;
       const got = await page(null).catch(() => null);
-      if (!got || mine !== turn || isReading) {
+      if (!got || mine !== turn || isBusy()) {
         return;
       }
       const known = new Set(lines.map((line) => line.id));

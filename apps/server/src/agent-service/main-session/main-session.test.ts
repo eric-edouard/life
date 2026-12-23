@@ -44,12 +44,12 @@ import {
 import { endLostTurns } from "../agent-turns/recover-agent-turns";
 import { readMainBrief, rulesOf } from "../assignments/agent-packet";
 import { openAssignment, register } from "../assignments/assignment-writes";
-import { readForwardedOwnerAsk } from "../assignments/forwarded-ask";
 import { standingPlaceOf } from "../assignments/role-agents";
 import { applyAgentChanges } from "../moves/agent-changes";
 import { SessionLive } from "../runtimes/contract";
 import { NO_AGENT_CHOICE } from "../runtimes/runtime-for";
 import { openAgentServiceStore } from "../store/agent-service-writes";
+import { readForwardedOwnerAsk } from "../store/forwarded-ask-reads";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import type { TestAgentService } from "../test-support/test-agent-service";
 import {

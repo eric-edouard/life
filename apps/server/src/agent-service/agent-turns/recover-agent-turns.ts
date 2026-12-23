@@ -28,7 +28,7 @@ import {
   deleteStaleRequestAnswers,
   runAgentServiceTransaction,
 } from "../store/agent-service-writes";
-import { deliverHandedWork } from "../store/handed-results";
+import { deliverHandedWork, openCardsAtEndOf } from "../store/handed-results";
 import {
   BEGIN_WITHIN_MS,
   failuresOf,
@@ -123,6 +123,7 @@ export async function closeAssignment(
   await endAssignment(agentService, s, outcome, (db) =>
     deliverHandedWork(db, s.id, {
       isFailure: true,
+      openCards: openCardsAtEndOf(s),
       refs: [],
       text: "This stopped because its matter closed.",
     })

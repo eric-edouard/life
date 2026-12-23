@@ -24,11 +24,6 @@ import { isSpokenOrForwardedOwnerAsk } from "../../records/ledger-entry";
 import { hasHeardOwner } from "../../voice-server/voice-server-speakers";
 import { hasRequestClosedBetween } from "../../voice-server/voice-server-speech";
 import { parseTurnRef } from "../../voice-server/voice-turns";
-import {
-  isSuperseded,
-  forwardedAskReceiptOf,
-  toldToOf,
-} from "../assignments/forwarded-ask";
 import { roleAssignmentOf, roleStartBlockOf } from "../assignments/role-agents";
 import type { AgentService } from "../store/agent-service-writes";
 import {
@@ -37,6 +32,11 @@ import {
   recordToldWork,
   saveSpokenAndForwardedOwnerAsksCursor,
 } from "../store/agent-service-writes";
+import {
+  isSuperseded,
+  forwardedAskReceiptOf,
+  toldToOf,
+} from "../store/forwarded-ask-reads";
 import { moveHandedWork } from "../store/handed-results";
 import { postLiveActivities, trackLiveActivity } from "./live-activities";
 import { askLife, isAsking } from "./main-session";
