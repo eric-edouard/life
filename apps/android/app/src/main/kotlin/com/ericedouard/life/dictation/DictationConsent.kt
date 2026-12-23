@@ -118,6 +118,9 @@ class DictationConsent(private val prefs: SharedPreferences) {
     /** Life was paired as `life` with the voice server `voice` of before still there: the two may be two computers. */
     fun lifePaired(life: String, voice: String) = keep(Kept.Awaiting(life, voice))
 
+    /** Neither half is left. */
+    fun unpaired() = keep(null)
+
     /** Under the same Life, no voice server gets it by itself; a new Life waits only while the old voice server is there. */
     private fun await(was: DictationPairing, now: DictationPairing): Boolean {
         keep(Kept.Awaiting(now.life, now.voice.takeIf { was.life != now.life }))

@@ -72,6 +72,7 @@ class PairingStore(
             val before = pairing?.let(DictationPairing::voiceOf)
             put(VOICE, value?.let { Json.encodeToString(it) })
             if (value?.let(DictationPairing::voiceOf) != before) dictation.voiceChanged()
+            forgetConsentOfNone()
             look()
             if (value != null) paired()
         }
@@ -117,9 +118,15 @@ class PairingStore(
             prefs.all.keys.filter { name -> OF_PAIRING.any(name::startsWith) }.forEach(::remove)
         }
         pairing?.let { voice -> credentials?.let { dictation.lifePaired(it.pairingId, DictationPairing.voiceOf(voice)) } }
+        forgetConsentOfNone()
         // First: `left` asks where the pairing stands.
         look()
         left()
+    }
+
+    /** With neither half left there is no yes to hold or wait for: an unpaired phone keeps nothing of it. */
+    private fun forgetConsentOfNone() {
+        if (VOICE !in kept && LIFE !in kept) dictation.unpaired()
     }
 
     /** One half's write takes its unsealed values with it: left behind, the next start would seal them over this one. */

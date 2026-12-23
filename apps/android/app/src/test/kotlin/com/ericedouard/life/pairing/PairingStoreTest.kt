@@ -13,6 +13,7 @@ import com.ericedouard.life.connector.LifeEndpoint
 import com.ericedouard.life.connector.LifeTokens
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
+import com.ericedouard.life.dictation.DictationMode
 import com.ericedouard.life.maclink.Seal
 import com.ericedouard.life.thread.ToldStore
 import java.util.Base64
@@ -82,7 +83,8 @@ class PairingStoreTest {
         first.pairing = home
         assertEquals("the other half is not written yet", setOf("sealedVoicePairing", "lifeCredentials"), prefs.all.keys)
         first.save(credentials("new"))
-        assertEquals(setOf("sealedVoicePairing", "sealedLifePairing"), prefs.all.keys)
+        // Life paired beside a voice server already there: dictation waits for his yes to the two.
+        assertEquals(setOf("sealedVoicePairing", "sealedLifePairing", "dictationConsent"), prefs.all.keys)
         assertEquals(home, restarted().pairing)
         assertEquals("new", restarted().load()?.pairingId)
     }
@@ -208,6 +210,19 @@ class PairingStoreTest {
         assertNull(restarted().load())
         assertEquals(PairingStatus(), store.status.value)
         assertTrue(prefs.all.isEmpty())
+    }
+
+    @Test fun forgettingBothLeavesNoDictationChoiceWhicheverGoesFirst() {
+        for (order in listOf(Half.entries, Half.entries.reversed())) {
+            store.pairing = home
+            store.save(credentials())
+            store.dictation.accepted(DictationMode.Computer, store.dictationPairing)
+            store.forget(order.first())
+            assertEquals(DictationMode.Phone, store.dictation.mode(store.dictationPairing))
+            assertTrue("one half is left: what it waits for stays", "dictationConsent" in prefs.all)
+            store.forget(order.last())
+            assertTrue(prefs.all.isEmpty())
+        }
     }
 
     @Test fun whatBelongsToAPairingGoesWithIt() {
