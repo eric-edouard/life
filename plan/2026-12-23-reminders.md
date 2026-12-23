@@ -163,7 +163,7 @@ The rules change in the same PR as the power: `agent-service.md` (a saved meanin
 
 Each PR is something he can use.
 
-1. **Timed reminders.** The record; set, change, stop and list in the chat; rung by code; the entry in the thread; Done and Later. Replaces "remind me" going to a to-do app.
+1. **Timed reminders.** (landed 23 Dec, #4952) The record; set, change, stop and list in the chat; rung by code; the entry in the thread; Done and Later. Replaces "remind me" going to a to-do app.
 2. **The iPhone rings by itself**, computer off, as a notification or a real alarm. Before the judged ones: it is what keeps the promise.
 3. **Judged wakes.** Places, people, messages, payments, speech, "already done?", on the agents' existing waits. "Tell now" is one more outcome of the half-hourly pass that already prepares the first message, not a new pass.
 4. **Meaning waits**, through the observer: one field on the same wait, so his agents get it too.
