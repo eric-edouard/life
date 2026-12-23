@@ -51,8 +51,8 @@ struct ChatPage: View {
     @State private var hasScrolled = false
     /// Within a screen of the oldest message held: the page before it is due.
     @State private var isNearTop = false
-    /// The oldest message held as an earlier page was asked: it stays where he sees it as that page goes in over it.
-    @State private var prependAnchor: MessageRef?
+    /// Keeps what he reads where it is as an earlier page goes in over it.
+    @State private var place = ScrollPlace()
     /// The visible top, under the bar, in the content's space: where a pinned day pill sits.
     @State private var visibleTop = VisibleTop()
 
@@ -64,12 +64,6 @@ struct ChatPage: View {
     private var chat: ChatPageChat? { page.read.value?.chat }
     private var canDraw: Bool { page.canDraw(around: presentation.around, hasOpened: didOpen) }
 
-    /// His field under the page (§10.5), with transparent top room so iOS 26's `.soft` edge blur extends higher.
-    private var composer: some View {
-        ChatComposer(target: presentation.target)
-            .padding(.top, Metrics.Spacing.l)
-    }
-
     var body: some View {
         // Stacked, so only what is inside comes and goes: the page's own background and composer never fade with it.
         ZStack { content }
@@ -78,7 +72,7 @@ struct ChatPage: View {
             .toolbar(.hidden, for: .tabBar)
             .modifier(ChatPageHeading(target: presentation.target, name: presentation.name))
             .modifier(FollowsDraftReply(target: presentation.target))
-            .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { composer }
+            .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { ChatComposer(target: presentation.target) }
             .task {
                 // Back from another tab, or from another page of this chat: the store is still open.
                 guard !didOpen || !page.isOpen else { return }
@@ -135,7 +129,7 @@ struct ChatPage: View {
             Text("This chat opens when your computer answers").font(.line).foregroundStyle(Palette.muted)
                 .frame(maxWidth: .infinity)
         }
-        .padding(.horizontal, Metrics.Spacing.l).padding(.bottom, Metrics.Spacing.l)
+        .padding(.horizontal, Metrics.Spacing.l).padding(.bottom, Metrics.Spacing.xs)
     }
 
     /// Keep recovery in sight even when the history opens on the newest message.
@@ -168,11 +162,6 @@ struct ChatPage: View {
                                 isHighlighted: flashed == item.id
                             )
                             .id(item.id)
-                            .modifier(
-                                PrependAnchorTracker(
-                                    isAnchor: item.id == prependAnchor && !page.isAtNewest, space: DayPill.content,
-                                    onShift: keepPlace(grown:))
-                            )
                             // Read on open: every bubble reports, so an arrival off screen is never taken as seen.
                             .onScrollVisibilityChange(threshold: 0.5) { isShown in
                                 Task { await page.shows(item.id, isShown) }
@@ -194,10 +183,12 @@ struct ChatPage: View {
             }
             .scrollTargetLayout()
             .padding(.horizontal, Metrics.Spacing.l)
-            // The thread's own inset at its foot (`thread.gutter`), under the same room over the field.
-            .padding(.bottom, Metrics.Spacing.l)
+            // With the field's own room over it, the last message sits 12 pt from the field, as other chat apps' do (the
+            // owner, 23 Dec 2026).
+            .padding(.bottom, Metrics.Spacing.xs)
             .motion(Motion.standard, value: page.showsHidden)
             .coordinateSpace(.named(DayPill.content))
+            .background { ScrollPlaceReader(place: place) }
         }
         .contentMargins(.top, Metrics.Spacing.l, for: .scrollContent)
         .scrollDismissesKeyboard(.interactively)
@@ -217,7 +208,7 @@ struct ChatPage: View {
         .onScrollPhaseChange { _, phase in
             self.phase = phase
             if Self.isHis(phase) { isHeadedToFoot = false }
-            if phase == .interacting { grabbed() }
+            if phase == .interacting { hasScrolled = true }
             if phase == .idle { settle() }
             readEarlierIfDue()
         }
@@ -227,8 +218,10 @@ struct ChatPage: View {
             isNearTop = isNear
             readEarlierIfDue()
         }
-        // A page that added nothing to see leaves him near the top: the one before it is due at once.
-        .onChange(of: page.earlierCursor) { if page.shown.first?.message.id == prependAnchor { readEarlierIfDue() } }
+        // Before the page that went in over him is laid out: what he reads is still where he sees it.
+        .onChange(of: page.earlierCursor) {
+            if hasScrolled, !page.isAtNewest { place.hold() }
+        }
         // In the content's space: a short chat's bottom anchoring pads the top inset, which alone would hide its day pill.
         .onScrollGeometryChange(for: CGFloat.self) { geometry in
             geometry.contentOffset.y + geometry.contentInsets.top
@@ -258,7 +251,7 @@ struct ChatPage: View {
         .id(page.replacements)
         .onChange(of: page.replacements) {
             position = ScrollPosition(idType: MessageRef.self)
-            (hasScrolled, prependAnchor) = (false, nil)
+            hasScrolled = false
         }
         .scrollDisabled(focus != nil)
         .overlay(alignment: .bottom) { newPill }
@@ -291,7 +284,6 @@ struct ChatPage: View {
         isAtFoot = isInView
         if isInView {
             isHeadedToFoot = false
-            prependAnchor = nil
             page.isAtNewest = true
             Task { await page.readLater() }
         } else if Self.isHis(phase) {
@@ -309,23 +301,10 @@ struct ChatPage: View {
         showsTyping = isAtFoot
     }
 
-    /// His finger took the page.
-    private func grabbed() {
-        hasScrolled = true
-        if !page.isReadingEarlier { prependAnchor = nil }
-    }
-
     /// The page before the oldest held, by the thread's rule: only near the top, once he scrolled, never under his finger.
     private func readEarlierIfDue() {
         guard isNearTop, hasScrolled, phase != .interacting, page.hasEarlier, !page.isReadingEarlier else { return }
-        prependAnchor = page.shown.first?.message.id
         Task { await page.readEarlier() }
-    }
-
-    /// An earlier page went in over him, or its rows took their real heights: he stays on what he reads.
-    private func keepPlace(grown: CGFloat) {
-        visibleTop.minY = max(0, visibleTop.minY + grown)
-        position.scrollTo(y: visibleTop.minY)
     }
 
     /// The message his long press lifted, with its reaction bar and menu.

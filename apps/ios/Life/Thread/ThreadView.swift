@@ -355,9 +355,7 @@ struct ThreadView: View {
                     .frame(minHeight: isPinnedRow ? activeMinHeight : nil, alignment: .top)
                     .id(item.turnID)
                     .modifier(
-                        PrependAnchorTracker(
-                            isAnchor: item.turnID == prependAnchorID && !scrollState.isAtBottom, space: "threadStack"
-                        ) {
+                        PrependAnchorTracker(isAnchor: item.turnID == prependAnchorID && !scrollState.isAtBottom) {
                             delta in
                             let targetY = max(0, scrollOffset.top + delta)
                             scrollOffset.top = targetY
@@ -539,10 +537,8 @@ private struct SentBubbleArrival: ViewModifier {
     }
 }
 
-struct PrependAnchorTracker: ViewModifier {
+private struct PrependAnchorTracker: ViewModifier {
     let isAnchor: Bool
-    /// The stack's coordinate space its place is read in.
-    let space: String
     let onShift: (CGFloat) -> Void
 
     func body(content: Content) -> some View {
@@ -550,7 +546,7 @@ struct PrependAnchorTracker: ViewModifier {
         content.background {
             if isAnchor {
                 Color.clear.onGeometryChange(for: CGFloat.self) { proxy in
-                    proxy.frame(in: .named(space)).minY
+                    proxy.frame(in: .named("threadStack")).minY
                 } action: { previousY, currentY in
                     let delta = currentY - previousY
                     if delta > 0.5 { onShift(delta) }

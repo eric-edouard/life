@@ -11,6 +11,7 @@ struct MessagingTab: View {
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(LifeStore.self) private var life
     @State private var words = ""
+    @State private var pull = ListPull()
 
     var body: some View {
         PageRouter(path: Bindable(door).messagingPath) {
@@ -23,6 +24,11 @@ struct MessagingTab: View {
                 }
             }
             .scrollDismissesKeyboard(.immediately)
+            .onScrollGeometryChange(for: CGFloat.self) {
+                max(0, -($0.contentOffset.y + $0.contentInsets.top))
+            } action: { [pull] _, y in
+                pull.y = y
+            }
             // Always in place: the large title, the field and the pills rest at the same height on every visit.
             .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) {
                 VStack(spacing: Metrics.Spacing.zero) {
@@ -30,6 +36,7 @@ struct MessagingTab: View {
                     if hasFilter { filterRow.appears(Motion.fade) }
                 }
                 .motion(Motion.standard, value: hasFilter)
+                .modifier(MovesWithTitle(pull: pull))
             }
             .onChange(of: words) { _, words in life.messaging.search.type(words) }
             .navigationTitle(GlanceCopy.messaging)
@@ -54,19 +61,17 @@ struct MessagingTab: View {
     }
 
     private var filterRow: some View {
-        HStack(spacing: Metrics.Spacing.zero) {
-            PlatformFilterBar(
-                networks: networks.map { ($0.source, $0.unread) },
-                selection: Binding(
-                    get: { Set(list.sources ?? []) },
-                    set: { picked in
-                        let sources = networks.map(\.source).filter(picked.contains)
-                        Task { await list.filter(sources.isEmpty ? nil : sources) }
-                    }))
-            ChatRowsMenu(rows: list.rowsBy) { PhoneSettings.pickMessagingRows($0, life: life) }
-                .disabled(life.isOutOfReach)
-                .padding(.trailing, Metrics.Spacing.s)
-        }
+        PlatformFilterBar(
+            networks: networks.map { ($0.source, $0.unread) },
+            selection: Binding(
+                get: { Set(list.sources ?? []) },
+                set: { picked in
+                    let sources = networks.map(\.source).filter(picked.contains)
+                    Task { await list.filter(sources.isEmpty ? nil : sources) }
+                }),
+            rows: ChatRowsToggle(rows: list.rowsBy) { PhoneSettings.pickMessagingRows($0, life: life) },
+            isGroupingOff: life.isOutOfReach
+        )
         .padding(.bottom, Metrics.Spacing.xs)
     }
 
@@ -74,6 +79,16 @@ struct MessagingTab: View {
         BarSearchField(prompt: "Search chats and messages", words: $words)
             .padding(.horizontal, Metrics.Spacing.l).padding(.vertical, Metrics.Spacing.xs)
     }
+}
+
+/// How far he pulls the list past its top: new every frame, so only what moves with it reads it.
+@Observable private final class ListPull { var y: CGFloat = 0 }
+
+/// The large title comes down with a pulled list: what stands under it goes along, never crossed by it.
+private struct MovesWithTitle: ViewModifier {
+    let pull: ListPull
+
+    func body(content: Content) -> some View { content.offset(y: pull.y) }
 }
 
 /// A chat list (§10.2): Messaging's, or the archived one (`ArchivedChats`). The chats in Life's order, pinned first; the
