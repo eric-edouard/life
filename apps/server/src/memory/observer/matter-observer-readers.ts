@@ -53,8 +53,8 @@ export interface ObserverReaders {
   ) => Promise<ObserverReadResult>;
   /** One record a model cites, read again now, before a write may rest on it. */
   source: (cited: Pick<RawRef, "at" | "ref">) => Promise<FreshRead | undefined>;
-  /** The spoken turns around a cited one, to find which holds the words quoted from it. */
-  turnsNear?: (ref: string) => Promise<readonly SpokenTurn[]>;
+  /** The spoken turns around a cited one, to find which hold the words quoted from it. */
+  turnsNear: (ref: string) => Promise<readonly SpokenTurn[]>;
   unit: (
     req: Extract<ReadRequest, { kind: "unit" }>
   ) => Promise<ObserverReadResult>;

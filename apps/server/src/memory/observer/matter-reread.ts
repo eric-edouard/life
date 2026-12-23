@@ -380,18 +380,38 @@ export async function readTurnsNear(ref: string): Promise<SpokenTurn[]> {
 /** What a search passage puts between two turns, with the next one's speaker. */
 const BETWEEN_TURNS = /\s\/\s(?:[^\s/:][^/:]{0,40}:\s)?/gu;
 
+/** What each of `turns` holds of `words`, found running over them joined by a new line. */
+function partsOf(words: string, turns: readonly SpokenTurn[]): RawRef[] {
+  const start = turns
+    .map((l) => l.text)
+    .join("\n")
+    .indexOf(words);
+  let offset = 0;
+  return turns.flatMap((l) => {
+    const quote = l.text
+      .slice(Math.max(0, start - offset), start + words.length - offset)
+      .trim()
+      .slice(0, MOST_QUOTE);
+    offset += l.text.length + 1;
+    return quote ? [{ at: l.at, quote, ref: l.ref }] : [];
+  });
+}
+
 /**
- * Points a quote its cited turn does not hold at the turn beside it that does: a search shows several turns as one
- * passage under the first one's ref, and speech is cut mid-sentence. A quote running over several is kept as the
- * longest of them, so what is stored is always one turn's own words (`observer-quote-across-turns`).
+ * Points a quote its cited turn does not hold at the turns beside it that do: a search shows several turns as one
+ * passage under the first one's ref, and speech is cut mid-sentence. Each turn it runs over is cited with its own
+ * quoted words, so a short answer is never left out for its long question and deleting either reaches the write
+ * (`observer-quote-across-turns`). One list per ref given; past `most` in all, nothing moves and the quote is refused.
  */
 export async function citeTurnsNear(
   refs: readonly RawRef[],
   stored: ReadonlySet<string>,
   readInRun: Map<string, FreshRead>,
-  turnsNear: (ref: string) => Promise<readonly SpokenTurn[]>
-): Promise<RawRef[]> {
-  return await Promise.all(
+  turnsNear: (ref: string) => Promise<readonly SpokenTurn[]>,
+  most: number
+): Promise<RawRef[][]> {
+  const cited = new Set(refs.map((s) => s.ref));
+  const found = await Promise.all(
     refs.map(async (s) => {
       const read = readInRun.get(s.ref);
       if (
@@ -399,33 +419,41 @@ export async function citeTurnsNear(
         !parseTurnRef(s.ref) ||
         (read ? isQuoteFound(s.quote, read) : stored.has(s.ref))
       ) {
-        return s;
+        return { near: [], parts: [s] };
       }
       const near = await turnsNear(s.ref);
       const hit = locate(
         s.quote.replace(CUT_MARK, "").replaceAll(BETWEEN_TURNS, " "),
         near.map((l) => l.text)
       );
-      const held = hit
-        ? near
-            .slice(hit.line, hit.lastLine + 1)
-            .toSorted((a, b) => b.text.length - a.text.length)[0]
-        : undefined;
-      if (!(hit && held)) {
-        return s;
-      }
-      readInRun.set(held.ref, { at: held.at, text: held.text });
-      return {
-        ...s,
-        at: held.at,
-        quote: (hit.line === hit.lastLine ? hit.verbatim : held.text).slice(
-          0,
-          MOST_QUOTE
-        ),
-        ref: held.ref,
-      };
+      return hit
+        ? {
+            near,
+            parts: partsOf(hit.verbatim, near.slice(hit.line, hit.lastLine + 1))
+              // A turn he is shown under another of these refs keeps that one's quote.
+              .filter((part) => part.ref === s.ref || !cited.has(part.ref))
+              .map((part) => ({ ...s, ...part })),
+          }
+        : { near, parts: [s] };
     })
   );
+  if (found.flatMap((f) => f.parts).length > most) {
+    return refs.map((s) => [s]);
+  }
+  for (const { near, parts } of found) {
+    for (const part of parts) {
+      const turn = near.find((l) => l.ref === part.ref);
+      if (turn) {
+        readInRun.set(turn.ref, {
+          at: turn.at,
+          text: turn.text,
+          ...readInRun.get(turn.ref),
+          part: part.quote,
+        });
+      }
+    }
+  }
+  return found.map((f) => f.parts);
 }
 
 /** Strips any quote found only in Life's summary, marking the read `derived` (`summary-quote-not-raw`). */

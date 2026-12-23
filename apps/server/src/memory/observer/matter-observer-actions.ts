@@ -155,7 +155,8 @@ const sharedFields = {
   watch: MatterWatch.nullable().optional(),
 };
 
-const refsField = z.array(RawRef).min(1).max(6);
+const MOST_REFS = 6;
+const refsField = z.array(RawRef).min(1).max(MOST_REFS);
 export const ObserverAction = z.preprocess(
   withFormFixed,
   z.discriminatedUnion("action", [
@@ -707,7 +708,7 @@ export function buildObserverAction(
   return { drafts, matterId };
 }
 
-/** Resolves unit citations, re-reads unverified cited sources, points a quote at the turn that holds it, and strips Life-only summary quotes. */
+/** Resolves unit citations, re-reads unverified cited sources, points a quote at the turns that hold it, and strips Life-only summary quotes. */
 export async function rewriteActionRefs(
   actions: readonly ObserverAction[],
   byId: ReadonlyMap<string, MatterNow>,
@@ -764,15 +765,16 @@ export async function rewriteActionRefs(
         given,
         storedRefs,
         readInRun,
-        readers.turnsNear ?? (() => Promise.resolve([]))
+        readers.turnsNear,
+        MOST_REFS
       );
-      const clean = withoutLifeQuotesOn(held, readInRun);
+      const clean = withoutLifeQuotesOn(held.flat(), readInRun);
       if (!("sources" in a)) {
         return { ...a, refs: clean };
       }
       const primary =
         a.action === "open"
-          ? held[given.findIndex((s) => s.ref === a.primary)]?.ref
+          ? held[given.findIndex((s) => s.ref === a.primary)]?.[0]?.ref
           : undefined;
       return {
         ...a,

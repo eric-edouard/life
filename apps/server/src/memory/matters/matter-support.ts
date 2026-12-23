@@ -19,6 +19,8 @@ import { writtenLinesOfMatter } from "./matter-document";
 export interface FreshRead {
   /** The source's own instant, or its day when that is all it keeps (a payment): never one a model gives. */
   at?: string;
+  /** A spoken turn's own words of a quote found running over several turns (`citeTurnsNear`): it may be too short to be looked for alone ("Yes."). */
+  part?: string;
   /**
    * A record verified by its id, with no quote needed: `raw` for his own records (a payment, a to-do item), `derived`
    * for Life's reading (an episode, an appointment, a source whose quote was found only in Life's summary). Unknown is
@@ -38,8 +40,9 @@ export const CUT_MARK = /\s*(?:…|\.\.\.)$/u;
 export const isQuoteIn = (quote: string, text: string) =>
   Boolean(locate(quote.replace(CUT_MARK, ""), [text]));
 
-/** A quote found in a read's words or in Life's summary of them. */
+/** A quote found in a read's words or in Life's summary of them, or a turn's part of a longer one found there. */
 export const isQuoteFound = (quote: string, read: FreshRead) =>
+  quote === read.part ||
   [read.text, read.summary].some((t) => t !== undefined && isQuoteIn(quote, t));
 
 /**

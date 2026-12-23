@@ -20,6 +20,7 @@ const stubReaders = (over: Partial<ObserverReaders> = {}): ObserverReaders => ({
   projects: () => Promise.resolve([]),
   search: (req) => Promise.resolve(unavailable(req)),
   source: () => Promise.resolve(undefined),
+  turnsNear: () => Promise.resolve([]),
   unit: (req) => Promise.resolve(unavailable(req)),
   ...over,
 });
@@ -340,7 +341,7 @@ test("observer-cites-a-unit, observer-cites-what-it-searched, attention-closure-
   expect(fromUnit.applied[0]?.closingRefs?.[0]?.ref).toBe("msg:whatsapp|m9");
 });
 
-test("observer-quote-across-turns: a quote copied from joined turns is kept under the turn that holds it; words never said near it are refused", async () => {
+test("observer-quote-across-turns: a quote copied from joined turns is kept under each turn that holds it, a short answer with its long question; words never said near it are refused", async () => {
   const existing = matterNowFixture({
     at: "2026-12-01T10:00:00Z",
     goal: "The oven repair is paid and its receipt has come",
@@ -352,7 +353,12 @@ test("observer-quote-across-turns: a quote copied from joined turns is kept unde
   });
   const turn = (n: number) =>
     `00000000-0000-4000-8000-000000000001:${n}@2026-12-02T09:00:0${n}.000Z`;
-  const said = ["Yes, I", "gave him the money already.", "And the receipt?"];
+  const said = [
+    "Is the oven repair paid yet, or are they still waiting for the transfer?",
+    "Yes, I",
+    "gave him the money already.",
+    "And the receipt?",
+  ];
   const turns = said.map((text, n) => ({
     at: `2026-12-02T09:00:0${n}.000Z`,
     ref: turn(n),
@@ -375,22 +381,40 @@ test("observer-quote-across-turns: a quote copied from joined turns is kept unde
           }),
         now: NOW,
         readers: stubReaders({
-          source: () => Promise.resolve({ at: turns[0]?.at, text: "Yes, I" }),
+          source: () => Promise.resolve({ at: turns[0]?.at, text: said[0] }),
           turnsNear: () => Promise.resolve(turns),
         }),
       }
     );
-  for (const quote of [
-    "gave him the money already.",
-    "Yes, I gave him the money already.",
-    "Yes, I / Sam (Me): gave him the money already. / And the receipt?",
-  ]) {
+  const cases: [quote: string, kept: [n: number, words: string][]][] = [
+    ["gave him the money already.", [[2, "gave him the money already."]]],
+    [
+      "Yes, I gave him the money already.",
+      [
+        [1, "Yes, I"],
+        [2, "gave him the money already."],
+      ],
+    ],
+    [
+      "still waiting for the transfer? / Sam (Me): Yes, I / gave him the money",
+      [
+        [0, "still waiting for the transfer?"],
+        [1, "Yes, I"],
+        [2, "gave him the money"],
+      ],
+    ],
+  ];
+  for (const [quote, kept] of cases) {
     const res = await look(quote);
     expect(res.rejected).toStrictEqual([]);
-    expect(res.events[0]).toMatchObject({
-      kind: "closed",
-      refs: [{ at: turns[1]?.at, quote: turns[1]?.text, ref: turn(1) }],
-    });
+    const [event] = res.events;
+    expect(event?.kind === "closed" ? event.refs : []).toMatchObject(
+      kept.map(([n, words]) => ({
+        at: turns[n]?.at,
+        quote: words,
+        ref: turn(n),
+      }))
+    );
   }
   const never = await look("I paid him by card");
   expect(never.rejected[0]?.reason).toBe("unverified_sources");
