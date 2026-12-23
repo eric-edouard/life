@@ -1,8 +1,8 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { isThere, writeWhole } from "../../core/files";
-import { untilAnswers } from "../../core/proc";
+import { isThere, whileBusy, writeWhole } from "../../core/files";
+import { isAbortError, untilAnswers } from "../../core/proc";
 import { notDone } from "../../core/refused";
 import { matrixService } from "../../sources/matrix/matrix-service";
 
@@ -29,16 +29,21 @@ export function readRestartAsked(): string | undefined {
 
 /** The runner's own line: the programs it started are those of `stamp`. */
 export const writeRestartRunning = (stamp: string) =>
-  writeWhole(RUNNING, stamp);
+  whileBusy(() => writeWhole(RUNNING, stamp));
 
-/** Asks for a restart and waits for the runner it starts. A runner that comes later still picks the stamp up. */
+/** Asks for a restart and waits for the runner it starts, or until `signal` aborts. A runner that comes later still picks the stamp up. */
 export async function restartBridgeRunner({
   every = 500,
   ms = RESTART_MS,
+  signal,
+}: {
+  every?: number;
+  ms?: number;
+  signal?: AbortSignal;
 } = {}): Promise<void> {
   const stamp = crypto.randomUUID();
   mkdirSync(BRIDGES, { recursive: true });
-  writeWhole(ASKED, stamp);
+  whileBusy(() => writeWhole(ASKED, stamp));
   try {
     await untilAnswers(
       () =>
@@ -47,9 +52,13 @@ export async function restartBridgeRunner({
         ),
       "Life",
       ms,
-      every
+      every,
+      signal
     );
-  } catch {
+  } catch (error) {
+    if (isAbortError(error)) {
+      throw error;
+    }
     throw notDone(
       "Life isn't running its messaging server. Open Life and try again."
     );

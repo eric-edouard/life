@@ -5,7 +5,7 @@ import { z } from "zod";
 import { abortError, execOk } from "../../core/proc";
 import { writeSecret } from "../../core/secret";
 import { matrixService } from "../../sources/matrix/matrix-service";
-import { HOMESERVER_REGISTER } from "./bridge-programs";
+import { HOMESERVER_ENV, HOMESERVER_REGISTER } from "./bridge-programs";
 
 const { BRIDGES, HOMESERVER_URL } = matrixService;
 const SYNAPSE_DIR = join(BRIDGES, "synapse");
@@ -58,7 +58,12 @@ const registerOwnerOnHomeserver = (
       "-a",
       HOMESERVER_URL,
     ],
-    { cwd: SYNAPSE_DIR, group: true, signal }
+    {
+      cwd: SYNAPSE_DIR,
+      env: { ...process.env, ...HOMESERVER_ENV },
+      group: true,
+      signal,
+    }
   );
 
 /**

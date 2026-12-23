@@ -74,7 +74,13 @@ export function refreshMainSessionHealth(
       }
     }
     const sources = enabled
-      .filter((s) => s.messaging !== undefined && appHere(s))
+      .filter(
+        (s) =>
+          s.messaging !== undefined &&
+          appHere(s) &&
+          // Its own link's failure is already told below, never twice.
+          !(failure && s.name === linked)
+      )
       .map((s) => s.name);
     // The old link's failure stands for its network: that one's bridge isn't reading yet.
     messaging = [

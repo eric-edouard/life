@@ -824,11 +824,16 @@ test("a restart of the bridges starts their runner once, as the one asked for, e
   expect(stopped).toEqual([2]);
   expect(startedAs).toEqual(["never", "added-line"]);
 
-  // It crashed, and another network is added before it is back: one start, as the newest restart.
+  // It crashed, and another network is added before it is back: it starts at once, as the newest restart.
   children[2]?.ended(1);
   await later();
+  await supervisor.reconcile();
+  expect(startedAs).toHaveLength(2);
   stamp = "added-signal";
   await supervisor.reconcile();
+  expect(startedAs).toEqual(["never", "added-line", "added-signal"]);
+  expect(supervisor.failures()).toEqual([]);
+  // The old delay, ending late, starts no second one.
   waits.at(-1)?.();
   await later();
   await supervisor.reconcile();

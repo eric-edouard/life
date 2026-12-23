@@ -15,7 +15,11 @@ import {
 } from "../platform/bridge-restart";
 import type { Containment } from "../platform/job-object";
 import { windowsJob } from "../platform/job-object";
-import { bridgeProgram, HOMESERVER_PYTHON } from "./bridge-programs";
+import {
+  bridgeProgram,
+  HOMESERVER_ENV,
+  HOMESERVER_PYTHON,
+} from "./bridge-programs";
 import { isAdded, syncBundledBridge } from "./bridges";
 
 // `life bridge run`, a child of the Windows supervisor: the twin of the Mac's one job (`RUN_BRIDGES`). It runs the
@@ -44,7 +48,11 @@ const programsNow = (): Program[] => [
     ],
     cwd: join(BRIDGES, "synapse"),
     // Its version given, Synapse never asks git for one (`BRIDGES_JOB`).
-    env: { LIFE_BRIDGE: "synapse", SYNAPSE_VERSION_STRING: "life" },
+    env: {
+      ...HOMESERVER_ENV,
+      LIFE_BRIDGE: "synapse",
+      SYNAPSE_VERSION_STRING: "life",
+    },
     name: "synapse",
   },
   ...NETWORKS.filter(isAdded).map((n) => ({
@@ -60,7 +68,7 @@ function copyPackagedBridges() {
   for (const { name } of NETWORKS.filter(isAdded)) {
     const built = bundledBridge(name);
     try {
-      if (built && existsSync(built)) {
+      if (built !== undefined && existsSync(built)) {
         syncBundledBridge(built, bridgeProgram(name));
       }
     } catch (error) {

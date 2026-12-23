@@ -1,6 +1,3 @@
-import { existsSync, rmSync } from "node:fs";
-import { join } from "node:path";
-
 import { Command } from "commander";
 
 import { forgetCached } from "../../core/cached";
@@ -19,12 +16,11 @@ import {
   afterLinked,
   changeBridgeSource,
   ensureBridgeAdded,
-  HOMESERVER_YAML,
   inBridgeTurn,
   isAdded,
+  removeBridge,
   restartBridges,
   saveAppKeys,
-  setRegistration,
 } from "../bridges/bridges";
 import { runBridges } from "../bridges/run-bridges";
 import { hasSignInBrowser, signInWithChrome } from "../bridges/sign-in-browser";
@@ -37,7 +33,6 @@ import { messagingStatus } from "./messaging-status-command";
 const INTERRUPTED = 130;
 
 const {
-  BRIDGES,
   cookieValues,
   pastedValues,
   readBlock,
@@ -192,14 +187,11 @@ async function remove(n: Network): Promise<void> {
     await unlinkBridge(n.name).catch((e: unknown): void =>
       console.error(`logout: ${e instanceof Error ? e.message : String(e)}`)
     );
-    rmSync(join(BRIDGES, n.name), { force: true, recursive: true });
+    // What Life itself keeps of it goes first: a restart or a deletion that fails leaves no source on without its bridge.
     forgetForm(n.name);
-    if (existsSync(HOMESERVER_YAML)) {
-      setRegistration(join(BRIDGES, n.name, "registration.yaml"), false);
-      await restartBridges();
-    }
     changeBridgeSource(n, false);
     forgetSignIn(n.name);
+    await removeBridge(n);
     forgetBridgeChecks();
     forgetCached("integration mac");
   });
