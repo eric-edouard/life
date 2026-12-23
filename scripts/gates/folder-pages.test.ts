@@ -136,48 +136,78 @@ for (const page of PAGES) {
 
 /** The maps of the whole repo. */
 const MAPS = ["README.md", "docs/README.md", "docs/architecture.md"];
-const LINK = /\]\((?<path>[^)#\s:]*)(?:#(?<section>[^)\s]+))?\)/gu;
+const POINTER = /\s(?:href|src|srcset)="(?<to>[^"]*)"/gu;
+const HEADING = /<h[1-6][^>]*>(?<title>[\s\S]*?)<\/h[1-6]>/gu;
 const TABLE_ROW = /^\| `(?<folder>[\w-]+\/)`.*$/gmu;
-const BARE_FILE = /`(?<file>[\w.-]+\.ts)`/gu;
+const CODE_FILE = /`(?<file>[\w./+-]+\.(?:ts|swift))`/gu;
+const REPO_FILES = repoFiles(".", ["."], [""]);
 
-/** A heading's anchor, as GitHub makes it. */
-const anchorOf = (heading: string) =>
-  heading
-    .toLowerCase()
-    .replaceAll(/[^\p{L}\p{N}\s_-]/gu, "")
-    .trim()
-    .replaceAll(/\s/gu, "-");
-const anchorsIn = (text: string) =>
-  [...text.matchAll(/^#+ (?<heading>.+)$/gmu)].map(({ groups }) =>
-    anchorOf(groups?.heading ?? "")
-  );
+/** Each heading's anchor on the page `html`, as GitHub makes it: a repeated one is numbered. */
+const anchorsIn = (html: string) => {
+  const seen = new Map<string, number>();
+  return [...html.matchAll(HEADING)].map(({ groups }) => {
+    const anchor = (groups?.title ?? "")
+      .replaceAll(/<[^>]*>|&\w+;/gu, "")
+      .toLowerCase()
+      .replaceAll(/[^\p{L}\p{N}\s_-]/gu, "")
+      .trim()
+      .replaceAll(/\s/gu, "-");
+    const times = seen.get(anchor) ?? 0;
+    seen.set(anchor, times + 1);
+    return times === 0 ? anchor : `${anchor}-${times}`;
+  });
+};
 
-/** Each link of map `file` to a file or section that isn't there, and each file a server folder's row names wrongly. */
-const deadPointersOf = (file: string, text: string): string[] => [
-  ...[...text.matchAll(LINK)].flatMap(({ groups }) => {
-    const { path = "", section } = groups ?? {};
-    const target = path === "" ? file : join(dirname(file), path);
-    if (!existsSync(target)) {
-      return [`no file ${target}`];
-    }
-    return section !== undefined &&
-      target.endsWith(".md") &&
-      !anchorsIn(
-        target === file ? text : readFileSync(target, "utf8")
-      ).includes(section)
-      ? [`no section ${target}#${section}`]
-      : [];
-  }),
-  ...[...text.matchAll(TABLE_ROW)].flatMap(([row, folder = ""]) => {
-    const files = repoFiles(".", [`${SERVER}${folder}`], [".ts"]);
-    return files.length === 0
-      ? []
-      : [...row.matchAll(BARE_FILE)]
-          .map(({ groups }) => groups?.file ?? "")
-          .filter((name) => !files.some((path) => path.endsWith(`/${name}`)))
-          .map((name) => `no file ${name} in ${folder}`);
-  }),
-];
+/** Each link or picture of map `file` that reaches no file or section, and each code file it names that isn't there. */
+const deadPointersOf = (file: string, text: string): string[] => {
+  const html = Bun.markdown.html(text);
+  return [
+    ...[...html.matchAll(POINTER)].flatMap(({ groups }) => {
+      const to = groups?.to ?? "";
+      if (/^[a-z]+:/iu.test(to)) {
+        return [];
+      }
+      const [path = "", section] = to.split("#");
+      const target =
+        path === "" ? file : join(dirname(file), decodeURIComponent(path));
+      if (!existsSync(target)) {
+        return [`no file ${target}`];
+      }
+      if (section === undefined || !target.endsWith(".md")) {
+        return [];
+      }
+      const page =
+        target === file
+          ? html
+          : Bun.markdown.html(readFileSync(target, "utf8"));
+      return anchorsIn(page).includes(section)
+        ? []
+        : [`no section ${target}#${section}`];
+    }),
+    ...[...text.matchAll(CODE_FILE)]
+      .map(({ groups }) => groups?.file ?? "")
+      .filter(
+        (name) => !REPO_FILES.some((path) => `/${path}`.endsWith(`/${name}`))
+      )
+      .map((name) => `no file ${name}`),
+    // A bare name in a server folder's row is a file of that folder.
+    ...[...text.matchAll(TABLE_ROW)].flatMap(([row, folder = ""]) => {
+      const files = REPO_FILES.filter((path) =>
+        path.startsWith(`${SERVER}${folder}`)
+      );
+      return files.length === 0
+        ? []
+        : [...row.matchAll(CODE_FILE)]
+            .map(({ groups }) => groups?.file ?? "")
+            .filter(
+              (name) =>
+                !name.includes("/") &&
+                !files.some((path) => path.endsWith(`/${name}`))
+            )
+            .map((name) => `${name} is not in ${folder}`);
+    }),
+  ];
+};
 
 for (const map of MAPS) {
   test(`${map} points only at files and sections that exist`, () => {
@@ -185,18 +215,54 @@ for (const map of MAPS) {
   });
 }
 
-test("a map's dead file, dead section and misplaced file are each refused", () => {
-  const text = `# Here
-[a](#here) [b](../AGENTS.md#invariants) [c](https://example.com/x#y)
-[d](made-up.md) [e](../AGENTS.md#made-up) [f](#gone)
-| \`core/\` | \`clock.ts\`, \`made-up.ts\` |
-`;
-  expect(deadPointersOf("docs/README.md", text)).toEqual([
-    "no file docs/made-up.md",
-    "no section AGENTS.md#made-up",
-    "no section docs/README.md#gone",
-    "no file made-up.ts in core/",
+test("docs/README.md links every page of docs/ and docs/use/", () => {
+  const index = readFileSync("docs/README.md", "utf8");
+  expect(
+    REPO_FILES.filter((path) => /^docs\/(?:use\/)?[\w-]+\.md$/u.test(path))
+      .map((path) => path.slice("docs/".length))
+      .filter((path) => path !== "README.md" && !index.includes(`](${path}`))
+  ).toEqual([]);
+});
+
+test("a map's dead pointer is refused, in Markdown or HTML", () => {
+  const dead = (text: string) => deadPointersOf("docs/README.md", text);
+  expect(
+    dead(`[a](gone.md) [b](gone.md "title") <a href="gone.md">c</a> [d][r] ![e](gone.png)
+
+[r]: gone.md`)
+  ).toEqual([
+    "no file docs/gone.md",
+    "no file docs/gone.md",
+    "no file docs/gone.md",
+    "no file docs/gone.md",
+    "no file docs/gone.png",
   ]);
+  expect(dead("[a](../AGENTS.md#gone)\n\n```\n# b\n```\n[b](#b)")).toEqual([
+    "no section AGENTS.md#gone",
+    "no section docs/README.md#b",
+  ]);
+  expect(dead("`core/gone.ts`\n\n| `core/` | `life-thread.ts` |")).toEqual([
+    "no file core/gone.ts",
+    "life-thread.ts is not in core/",
+  ]);
+});
+
+test("a map's ordinary Markdown is no dead pointer", () => {
+  expect(
+    deadPointersOf(
+      "docs/README.md",
+      `# A
+# A
+# See [the doc](<../LICENSE>), What's foo's & bar?
+[a](#a-1) [b](#see-the-doc-whats-foos--bar) [c](https://example.com/x#y) [d](../AGENTS.md#invariants) \`[e](gone.md)\`
+
+\`\`\`
+[f](gone.md)
+\`\`\`
+| \`core/\` | \`clock.ts\` |
+`
+    )
+  ).toEqual([]);
 });
 
 test("a folder with no zone is listed only while it has none", () => {
