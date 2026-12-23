@@ -48,21 +48,25 @@ private struct Refreshes: ViewModifier {
                 self.pulled = pulled
             }
             .overlay {
-                // Only while he pulls or it runs: an idle page turns nothing.
-                if isRefreshing || pulled > 0 {
-                    GeometryReader { room in
-                        Spinner()
-                            .foregroundStyle(Palette.fg)
-                            .frame(maxWidth: .infinity)
-                            .padding(.top, Metrics.Spacing.m)
-                            .offset(y: underLargeTitle ? Self.statusBar - room.safeAreaInsets.top : 0)
+                ZStack {
+                    // Only while he pulls or it runs: an idle page turns nothing.
+                    if isRefreshing || pulled > 0 {
+                        GeometryReader { room in
+                            Spinner()
+                                .foregroundStyle(Palette.fg)
+                                .frame(maxWidth: .infinity)
+                                .padding(.top, Metrics.Spacing.m)
+                                .offset(y: underLargeTitle ? Self.statusBar - room.safeAreaInsets.top : 0)
+                        }
+                        .opacity(isRefreshing ? 1 : pulled)
+                        .accessibilityHidden(!isRefreshing)
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
                     }
-                    .opacity(isRefreshing ? 1 : pulled)
-                    .accessibilityHidden(!isRefreshing)
-                    .allowsHitTesting(false)
-                    .transition(.opacity)
                 }
+                // The spinner alone, never the page: a list whose frame animates while its safe area changes at once no
+                // longer reaches the screen's edges, and the system squeezes it under its bars until it lands.
+                .motion(Motion.standard, value: isRefreshing)
             }
-            .motion(Motion.standard, value: isRefreshing)
     }
 }

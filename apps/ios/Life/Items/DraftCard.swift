@@ -242,6 +242,8 @@ struct DraftCard: View {
             pick: { pick($0) }, later: { later() }, edit: card.canHandEdit ? { beginEdit(0) } : nil,
             change: card.canRevise ? { beginChange() } : nil,
             canEdit: editing == nil && !life.isOutOfReach,
+            // A discard names the version he sees: not while a save makes another.
+            canDiscard: !isSavingEdit && sends?.answeringDrafts.contains(card.ref) != true,
             // The change is asked of what is saved: not while a save runs, nor while his words still translate.
             canChange: !isAsking && !life.isOutOfReach && !action.isRunning
                 && sends?.answeringDrafts.contains(card.ref) != true
@@ -249,9 +251,10 @@ struct DraftCard: View {
             stop: { stop() }, check: opensNetworkApp,
             // Only his edit open here: one left in a chat never dims this card's Send on its card or matter page. One on
             // its way holds Send everywhere: what goes is what Life has.
-            isEditing: inField != nil
-                || cards.isSavingEdit(of: card.ref, cardVersion: card.cardVersion))
+            isEditing: inField != nil || isSavingEdit)
     }
+
+    private var isSavingEdit: Bool { cards.isSavingEdit(of: card.ref, cardVersion: card.cardVersion) }
 
     /// Send waits on the draft's own network (`canSendDraft`); mail only on Life. Off, it says why.
     private func whyNotSend(_ draft: RequestForOwner.Draft) -> String? {
@@ -263,7 +266,7 @@ struct DraftCard: View {
 
     private func pick(_ option: RequestForOwner.Option) {
         if option.isDiscard {
-            cards.forgetDraftEdit(card.ref)
+            cards.setAsideDraftEdit(card.ref)
             life.discardDraft(card.ref, cardVersion: card.cardVersion, option: option.id, in: card.chatTarget)
             answered?(option.id)
             return

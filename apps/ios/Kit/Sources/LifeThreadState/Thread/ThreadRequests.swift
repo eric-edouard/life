@@ -55,7 +55,7 @@ public final class ThreadRequests {
     public func changeOpenedAsk(id: UUID, _ change: CardViewResolution.OpenedAskChange) {
         let before = openedAsks.change(id, change)
         guard change == .clear || change == .unresolve, let ref = before else { return }
-        if change == .clear || draftEdits[ref]?.chat == nil { setAside(ref) }
+        if change == .clear || draftEdits[ref]?.chat == nil { setAsideDraftEdit(ref) }
         if naming == ref { (naming, namingWords) = (nil, "") }
     }
 
@@ -76,7 +76,7 @@ public final class ThreadRequests {
             self.naming = nil
             self.namingWords = ""
         }
-        if let edit = draftEdit(), !mountedRefs.contains(edit.ref) { setAside(edit.ref) }
+        if let edit = draftEdit(), !mountedRefs.contains(edit.ref) { setAsideDraftEdit(edit.ref) }
     }
 
     /// The resolved ref for a specific mounted Ask presentation `id`, or `nil` once settled, withdrawn, or closed.
@@ -231,8 +231,11 @@ public final class ThreadRequests {
     public func undoDraftBubble(in chat: ChatPageTarget? = nil) {
         guard var open = openDraftEdit(in: chat) else { return }
         open.restore(open.edit.bubble)
-        guard !open.submission.changed.isEmpty else { return cancelDraftEdit(in: chat) }
-        draftEdits[open.edit.ref] = open
+        if open.submission.changed.isEmpty {
+            cancelDraftEdit(in: chat)
+        } else {
+            draftEdits[open.edit.ref] = open
+        }
     }
 
     /// The words the draft `ref` shows in place of the ones read: his edit open in this place's field, as he types, then
@@ -642,7 +645,7 @@ public final class ThreadRequests {
     /// hold, on this card version and message. Any other edit in the destination is set aside, its words kept.
     /// Manual edits share one hold per matter until the last edit ends.
     public func beginDraftEdit(_ edit: DraftEdit, in chat: ChatPageTarget? = nil) {
-        if let other = draftEdit(in: chat), other.ref != edit.ref { setAside(other.ref) }
+        if let other = draftEdit(in: chat), other.ref != edit.ref { setAsideDraftEdit(other.ref) }
         var edit = edit
         // The page still shows the version his last Done replaced: this edit is of the one it made.
         if isSavingEdit(of: edit.ref, cardVersion: edit.cardVersion), let made = savedEdits[edit.ref]?.made {
@@ -655,7 +658,7 @@ public final class ThreadRequests {
             draftEdits[edit.ref] = open
             return
         }
-        setAside(edit.ref)
+        setAsideDraftEdit(edit.ref)
         let isHeld = edit.matter.map(isHolding) ?? false
         let bubbles =
             switch edit.kind {
@@ -687,8 +690,9 @@ public final class ThreadRequests {
         return submission
     }
 
-    /// The field leaves this edit for something else: his unsaved words wait until he comes back to it.
-    private func setAside(_ ref: String) {
+    /// The field leaves this edit for something else, or its draft for a discard he may undo: his unsaved words wait until
+    /// he comes back to it.
+    public func setAsideDraftEdit(_ ref: String) {
         guard var open = draftEdits[ref] else { return }
         open.restoreEmptied()
         if !open.edit.isByHand {
@@ -748,7 +752,7 @@ public final class ThreadRequests {
         endDraftEdit(ref)
     }
 
-    /// He discarded the draft `ref`: nothing he wrote in it comes back, even if a save on its way fails.
+    /// The draft `ref` is discarded, its Undo over: nothing he wrote in it comes back, even if a save on its way fails.
     public func forgetDraftEdit(_ ref: String) {
         (heldChanges[ref], keptEdits[ref], savedEdits[ref]) = (nil, nil, nil)
         if asked?.submission.edit.ref == ref { asked = nil }

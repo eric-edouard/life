@@ -257,8 +257,7 @@ extension LifeStore {
                 return
             }
             await commitDraftEdit(submission, for: target)
-            guard pairing == cards.pairing, cards.isEditingDraft(edit.ref),
-                case .failed(let failure, _) = state(of: .answer(ref: edit.ref)),
+            guard pairing == cards.pairing, case .failed(let failure, _) = state(of: .answer(ref: edit.ref)),
                 let version = cards.askOnAMatter(edit.ref)?.requestForOwner?.cardVersion ?? edit.cardVersion
             else { return }
             DraftTaps.shared.refused(edit.ref, cardVersion: version, why: failure.reason)
@@ -336,7 +335,10 @@ extension LifeStore {
                 await Self.undoTime()
                 toasts.withdraw(subject)
             } commit: {
-                await self.commitDiscard(request, for: paired, in: chat)
+                let why = await self.commitDiscard(request, for: paired, in: chat)
+                // Undone or refused, the draft is back and so are the words he had begun.
+                if why == nil { self.cards.forgetDraftEdit(ref) }
+                return why
             }
             awake.end()
         }

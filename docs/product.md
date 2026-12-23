@@ -359,7 +359,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
     saved first, so Life changes that.
   - Either opens straight from the other. Words he wrote and did not save are never dropped: leaving for another draft
     or page keeps them for when he writes in that draft again, and a save Life refuses gives them back with why. Only ✕
-    and the trash let them go.
+    and the trash let them go, once its Undo is over.
   While Life writes or changes one the row is Stop; one that didn't go
   says why and offers Try again. Away from his computer only Send is off ("Your computer is offline"), and a Send never
   waits in a queue. Later (one tap, with when it comes back) is on the card and matter page, "No reply needed" on the

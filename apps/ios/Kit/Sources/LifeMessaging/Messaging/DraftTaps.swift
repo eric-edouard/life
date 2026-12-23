@@ -6,6 +6,7 @@ import Observation
 /// page, its Inbox card, its matter): a Discard hides that version at once and goes to Life only once its Undo passed, so
 /// an Undo never has to reverse anything; any other answer is remembered, so where it stands shows wherever he looks and a
 /// Send that may have gone is never offered twice.
+@preconcurrency
 @MainActor @Observable
 public final class DraftTaps {
     public static let shared = DraftTaps()
@@ -34,6 +35,7 @@ public final class DraftTaps {
     // MARK: Discard
 
     /// Hides `cardVersion` of the card `ref` now and commits it once `undoTime` ends, unless he undid it meanwhile.
+    @preconcurrency
     public func discard(
         _ ref: String, cardVersion: String, undoTime: @MainActor () async -> Void,
         commit: @escaping @MainActor () async -> String?

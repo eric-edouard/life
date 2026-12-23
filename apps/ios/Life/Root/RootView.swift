@@ -851,7 +851,10 @@ struct RootView: View {
     /// ✕ over the field: the message is as it was; others he changed are saved, or, while they can't be, he goes to the
     /// first of them.
     private func cancelDraftEdit() {
-        guard cards.draftEdit()?.isByHand == true else { return cards.cancelDraftEdit() }
+        guard cards.draftEdit()?.isByHand == true else {
+            cards.cancelDraftEdit()
+            return
+        }
         cards.undoDraftBubble()
         guard let left = cards.captureDraftEditSubmission(), let first = left.changed.first else { return }
         if left.isComplete, !life.isOutOfReach, !life.state(of: .answer(ref: left.edit.ref)).isRunning {

@@ -228,6 +228,21 @@ private func byHand(_ ref: String, _ original: [String], bubble: Int = 0) -> Dra
     #expect(asks.draftEdit() == nil)
 }
 
+/// The trash closes the field; its Undo brings the draft back with the words he had begun, and only its end lets them go.
+@MainActor @Test func anUndoneDiscardKeepsHisWords() {
+    let asks = ThreadRequests(cache: nil)
+    asks.beginDraftEdit(byHand("dec_1", ["A"]))
+    asks.setDraftEditWords("A!")
+    asks.setAsideDraftEdit("dec_1")
+    #expect(asks.draftEdit() == nil)
+    asks.beginDraftEdit(byHand("dec_1", ["A"]))
+    #expect(asks.draftEditWords() == "A!")
+    asks.setAsideDraftEdit("dec_1")
+    asks.forgetDraftEdit("dec_1")
+    asks.beginDraftEdit(byHand("dec_1", ["A"]))
+    #expect(asks.draftEditWords() == "A")
+}
+
 /// The sparkle tapped while an answer runs saves nothing, and a later Done never opens it.
 @MainActor @Test func theSparkleOnABusyCardLeavesNothingBehind() async throws {
     let asks = ThreadRequests(cache: nil)

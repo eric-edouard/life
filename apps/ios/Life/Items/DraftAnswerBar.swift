@@ -30,6 +30,7 @@ struct DraftAnswerBar: View {
     var change: (() -> Void)?
     /// Off while he already does that, or while Life is out of reach.
     var canEdit = true
+    var canDiscard = true
     var canChange = true
     var stop: () -> Void = { /* nothing is being written */  }
     /// Opens the chat in its network's app, to look whether it went.
@@ -91,7 +92,7 @@ struct DraftAnswerBar: View {
                 .accessibilityIdentifier(AID.askAnswer(ref, "stop"))
         case .discard:
             if let discard = answers.discard {
-                mark(.trash, discard.label) { pick(discard) }.disabled(isBusy)
+                mark(.trash, discard.label) { pick(discard) }.disabled(isBusy || !canDiscard)
                     .accessibilityIdentifier(AID.askAnswer(ref, discard.id))
             }
         case .edit:
