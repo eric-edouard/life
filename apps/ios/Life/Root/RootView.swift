@@ -449,11 +449,11 @@ struct RootView: View {
 
     private var isResolvingOverlay: Bool { !ComposerOwner.current(door: door, life: life).canSend }
 
-    /// The Life tab's bottom bar, on the thread or under `page`: the field, the compact tabs under it. Nothing is drawn
-    /// behind them: content softens in the scroll's own edge and shows through their glass, as on a chat page (owner,
-    /// 17 Dec 2026). The floating scroll-to-bottom button lives in `lifeStack`'s `ZStack(alignment: .bottom)` so it
-    /// stays inside hit-testable bounds without ever changing `safeAreaBar`'s measured height
-    /// (`docs/design/thread-scroll-acceptance.md` #4).
+    /// The Life tab's bottom bar, on the thread or under `page`: the field, the compact tabs under it. Behind the
+    /// field content softens in the scroll's own edge, as on a chat page (owner, 17 Dec 2026); behind the bare tabs it
+    /// is blurred into the page (`CompactTabsSlot`, 23 Dec 2026). The floating scroll-to-bottom button lives in
+    /// `lifeStack`'s `ZStack(alignment: .bottom)` so it stays inside hit-testable bounds without ever changing
+    /// `safeAreaBar`'s measured height (`docs/design/thread-scroll-acceptance.md` #4).
     private func bottomBar(under page: OutsideThread? = nil) -> some View {
         let hasComposer: Bool =
             switch page {
