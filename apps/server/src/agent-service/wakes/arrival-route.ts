@@ -135,14 +135,13 @@ const rawWatchEventIdOf = (w: MatterWake) => {
 
 /** `read`, kept by id for one pass: every wake no agent took comes back each pass, many to a matter. */
 const readOncePerId = <T>(read: (id: string) => T) => {
-  const kept = new Map<string, T>();
+  const kept = new Map<string, { value: T }>();
   return {
     forget: (id: string) => kept.delete(id),
     of: (id: string): T => {
-      if (!kept.has(id)) {
-        kept.set(id, read(id));
-      }
-      return kept.get(id) as T;
+      const answer = kept.get(id) ?? { value: read(id) };
+      kept.set(id, answer);
+      return answer.value;
     },
   };
 };
