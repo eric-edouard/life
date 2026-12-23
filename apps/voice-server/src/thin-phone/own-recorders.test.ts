@@ -176,12 +176,9 @@ test.each([
     await copy(ONE, recording(0), from);
     expect(heardSeconds(ONE)).toBe(rest);
     // The source the app no longer sends to closes too.
-    expect(live().map((c) => [c.sourceId, c.closedAt !== null])).toEqual(
-      expect.arrayContaining([
-        [SHARED, true],
-        [ONE, true],
-      ])
-    );
+    const closedAt = new Map(live().map((c) => [c.sourceId, c.closedAt]));
+    expect(closedAt.get(SHARED)).toBeInstanceOf(Date);
+    expect(closedAt.get(ONE)).toBeInstanceOf(Date);
   }
 );
 
