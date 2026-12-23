@@ -224,7 +224,7 @@
       "parent": "phone",
       "label": "Host connection",
       "kind": "library",
-      "summary": "Carries every request from the phone to the host and the voice server."
+      "summary": "Carries every request from the iPhone app to the host and the voice server."
     },
     {
       "id": "phone.connection.tools",
@@ -318,7 +318,7 @@
       "label": "Host",
       "kind": "service",
       "summary": "Runs Life on the owner’s computer.",
-      "details": "It is the main program. It reads sources, builds memory, runs agents, and serves the phone and assistants. Data leaves the computer for the chosen AI provider, paired assistants, approved messages, calendar and to-do changes, phone notifications, encrypted remote access, web pages the owner publishes, websites the owner signs in to, and update checks. Optional features also send data: cloud transcription, backup, report emails and error reports. SECURITY.md has the full list. Everything else connects to the host. The voice server runs beside it as a separate process, and the desktop apps start and update it.",
+      "details": "It is the main program. It reads sources, builds memory, runs agents, and serves the phone and assistants. Data leaves the computer for the chosen AI provider, paired assistants, approved messages, calendar and to-do changes, phone notifications, encrypted remote access, web pages the owner publishes, websites the owner signs in to, and update checks. Optional features also send data: cloud transcription, backup, report emails and error reports. SECURITY.md has the full list.  The voice server runs beside it as a separate process, and the desktop apps start and update it.",
       "paths": [
         "apps/server"
       ],
@@ -1805,7 +1805,7 @@
       "from": "host.connectivity.gateway",
       "to": "host.connectivity.notifications",
       "kind": "call",
-      "label": "Live Activity updates"
+      "label": "Live Activity registration"
     },
     {
       "from": "host.connectivity.tools",
@@ -1882,12 +1882,6 @@
     {
       "from": "host.sources.contract",
       "to": "host.sources.voice",
-      "kind": "call",
-      "label": "rules every source follows"
-    },
-    {
-      "from": "host.sources.contract",
-      "to": "host.sources.context",
       "kind": "call",
       "label": "rules every source follows"
     },
@@ -2189,7 +2183,7 @@
       "from": "host.configuration.setup",
       "to": "host.configuration.integrations",
       "kind": "call",
-      "label": "apps to connect"
+      "label": "state of each app"
     },
     {
       "from": "host.connectivity.tools",
@@ -2219,7 +2213,7 @@
       "from": "host.configuration.integrations",
       "to": "host.messaging.networks",
       "kind": "call",
-      "label": "networks to connect"
+      "label": "state of each network"
     },
     {
       "from": "host.operations.commands",
@@ -2446,7 +2440,7 @@
     {
       "from": "voice.intake",
       "to": "voice.transcription",
-      "kind": "call",
+      "kind": "data",
       "label": "blocks to transcribe"
     },
     {

@@ -75,3 +75,5 @@ Method: build all, then review all. Fix every finding, then a fresh full review 
 
 
 **Owner, 23 Dec 03:12:** "dont fall into judge review rabbit hole though, use judgment and stop and consider finished if reviewer is doing yo-yo". Round 3 is the last full review: fix what is false or unclear, then land. No round 4.
+
+**Owner, 23 Dec 03:20:** "add this to review: layout of diagram must feel natural and good and beautiful". Fifth criterion. Judge every view on both maps by its picture; the layout is automatic, so shape it through connections and grouping.

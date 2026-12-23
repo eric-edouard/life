@@ -547,7 +547,7 @@
       "label": "Spending limits",
       "kind": "feature",
       "summary": "Pauses an agent for approval when its cost reaches the spending limit.",
-      "details": "There is no limit until an amount is set. Work that the owner asked for is exempt.",
+      "details": "There is no limit until a monthly amount or a budget instruction is set. Setup sets a monthly amount for OpenRouter. Work that the owner asked for is exempt.",
       "paths": [
         "apps/server/src/agent-service/owner-requests/spending-stop.ts",
         "apps/server/src/host/health/spending*.ts"
@@ -725,7 +725,7 @@
       "parent": "system",
       "label": "Settings",
       "kind": "feature",
-      "summary": "Changes every setting from the phone or the computer.",
+      "summary": "Changes settings from the phone or the computer. A few settings require the command line.",
       "paths": [
         "apps/ios/Life/Settings/**",
         "apps/server/src/host/settings/**",
@@ -1061,7 +1061,7 @@
       "from": "messaging.networks",
       "to": "messaging.inbox",
       "kind": "config",
-      "label": "permission to join bridged chats"
+      "label": "chats Life can join"
     },
     {
       "from": "messaging.inbox",
