@@ -78,14 +78,27 @@ class CardsToldTest {
         assertEquals(listOf("a"), shade.heard)
     }
 
-    @Test fun `a card back from Later is told again`() {
+    @Test fun `a card back from Later, or whose chat he unmutes, is not new`() {
         pair("A")
         read()
-        read(ask("a"))
-        read(ask("a", state = State.LATER, level = null))
+        read(ask("a"), ask("muted", level = PushLevel.NONE))
+        read(ask("a", state = State.LATER, level = null), ask("muted", level = PushLevel.NONE))
         assertEquals(emptyMap<String, String>(), shade.asks)
-        read(ask("a"))
-        assertEquals(listOf("a", "a"), shade.heard)
+        read(ask("a"), ask("muted"))
+        assertEquals(listOf("a"), shade.heard)
+    }
+
+    @Test fun `a card not decided yet rings once it is, and what he edited by hand leaves the shade`() {
+        pair("A")
+        read()
+        read(ask("held", level = null))
+        assertEquals(emptyList<String>(), shade.heard)
+        read(ask("held"))
+        assertEquals(listOf("held"), shade.heard)
+        read(ask("held", level = PushLevel.NONE))
+        assertEquals("muted since, its words are still right", setOf("held"), shade.asks.keys)
+        read(ask("held", "v2", level = PushLevel.NONE))
+        assertEquals(emptyMap<String, String>(), shade.asks)
     }
 
     @Test fun `the thread in front tells its cards, and those in the shade wait for their answer`() {
@@ -109,9 +122,10 @@ class CardsToldTest {
         assertEquals(listOf("a"), shade.heard)
     }
 
-    @Test fun `a level this app does not know, or none, notifies nothing`() {
+    @Test fun `a level this app does not know is no level`() {
         fun level(said: String) = LifeAPI.parseThread("""{"items":[{"kind":"ask","ref":"dec_1","state":"needs_you","isOpen":true$said}]}""").card("dec_1")!!.pushLevel
         assertEquals(PushLevel.TIME_SENSITIVE, level(""","pushLevel":"time-sensitive""""))
+        assertEquals(PushLevel.NONE, level(""","pushLevel":"none""""))
         assertNull(level(""","pushLevel":"critical""""))
         assertNull(level(""))
     }

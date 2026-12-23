@@ -5,8 +5,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import java.time.Instant
 
-/** How loud Life lets a card notify (`host/owner-requests/owner-request-push.ts`). A word this app does not know notifies nothing. */
-enum class PushLevel(val wire: String) { PASSIVE("passive"), ACTIVE("active"), TIME_SENSITIVE("time-sensitive") }
+/** How loud Life lets a card notify (`host/owner-requests/owner-request-push.ts`); `NONE`: decided, and quiet for good.
+ * No level is no decision in that read, as is a word this app does not know. */
+enum class PushLevel(val wire: String) { NONE("none"), PASSIVE("passive"), ACTIVE("active"), TIME_SENSITIVE("time-sensitive") }
 
 /** An ask in the thread (`host/life-thread.ts`): an open card, or one closed that his Undo may still reach. Life works
  * out its state; the phone adds only an answer it holds for later (`AnswerQueue`). */
@@ -22,7 +23,7 @@ data class RequestThreadItem(
     val closed: Closed? = null,
     /** A closed card as he was asked it, when Life still gives it whole. */
     val asked: RequestForOwner? = null,
-    /** How loud its notification may be; null: it may not notify. */
+    /** How loud its notification may be; null: not decided in this read. */
     val pushLevel: PushLevel? = null,
 ) {
     @Serializable(with = State.Reader::class)
