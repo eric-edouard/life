@@ -1,5 +1,6 @@
 package com.ericedouard.life
 
+import android.app.KeyguardManager
 import android.content.Context
 import com.ericedouard.life.answers.AnswerStore
 import com.ericedouard.life.answers.Answers
@@ -135,7 +136,10 @@ class Store(context: Context) {
 
     /** His taps on a card's notification. */
     val cardTaps by lazy {
-        CardTaps(answers, { pairing.load()?.pairingId }, { (api() ?: throw LifeError.NotPaired).readLifeConversation() }, cardNotices, cardNotices::clock)
+        CardTaps(
+            answers, { pairing.load()?.pairingId }, { (api() ?: throw LifeError.NotPaired).readLifeConversation() }, cardNotices, cardNotices::clock,
+            isLocked = { context.getSystemService(KeyguardManager::class.java).isDeviceLocked },
+        )
     }
 
     /** His asks to Life not answered yet, on disk like his answers. */

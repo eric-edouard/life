@@ -134,6 +134,7 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
     fun see(words: String, within: Long = WAIT_MILLIS) { find(By.textContains(words), words, within) }
     /** In what a row or a drawing says as one, when spoken. */
     fun seeSpoken(words: String) { find(By.descContains(words), words) }
+    fun seeNo(words: String) = check(!device.hasObject(By.text(words))) { "“$words” is on screen" }
     fun tap(words: String) = click(By.text(words), words)
 
     /** An icon, by its spoken name. */

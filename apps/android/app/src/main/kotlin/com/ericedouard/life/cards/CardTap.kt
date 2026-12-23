@@ -25,6 +25,7 @@ class CardTaps(
     private val read: suspend () -> ThreadPage,
     private val notices: CardNotices,
     private val clock: () -> HisClock,
+    private val isLocked: () -> Boolean,
 ) {
     /** Cards whose tap is under way: a second one does nothing. */
     private val busy = mutableSetOf<String>()
@@ -34,19 +35,21 @@ class CardTaps(
         if (pairing() != tap.pairingId || !busy.add(tap.ref)) return
         try {
             val isSend = tap.action == CardNotification.SEND
+            // His words are never lost with an answer that did not go.
+            val his = typed?.let { "\nYou wrote: “$it”" }.orEmpty()
             // Stands if the phone ends the app meanwhile, so it says where to look, never how it went.
-            notices.say(tap.ref, SaidOutcome(if (isSend) "Sending…" else "Answering…", "Open Life to see how it went."))
-            val outcome = outcome(tap, typed, notDone = if (isSend) "Not sent." else "Not done")
+            notices.say(tap.ref, SaidOutcome(if (isSend) "Sending…" else "Answering…", "Open Life to see how it went.$his"), isUnderWay = true)
+            val outcome = outcome(tap, typed, notDone = if (isSend) "Not sent." else "Not done", his)
             if (pairing() == tap.pairingId) notices.say(tap.ref, outcome)
         } finally {
             busy -= tap.ref
         }
     }
 
-    private suspend fun outcome(tap: CardTap, typed: String?, notDone: String): SaidOutcome {
-        // His words are never lost with an answer that did not go.
-        val his = typed?.let { "\nYou wrote: “$it”" }.orEmpty()
+    private suspend fun outcome(tap: CardTap, typed: String?, notDone: String, his: String): SaidOutcome {
         fun not(why: String) = SaidOutcome(notDone, why + his)
+        // Android's own shade asks for the unlocked phone; an app he lets read his notifications can press their buttons without it.
+        if (tap.action != CardNotification.LATER && isLocked()) return not("Unlock your phone, then open Life to answer it.")
         val page = attempt { read() }.getOrElse {
             return not("${(it as? LifeError)?.reason ?: "Your computer isn’t answering."} Open Life to try again.")
         }

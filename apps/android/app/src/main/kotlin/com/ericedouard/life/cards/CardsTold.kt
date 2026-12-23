@@ -11,22 +11,28 @@ import kotlinx.serialization.json.Json
 
 /** The cards' notifications on this phone (`SystemCardNotices`), one per card. */
 interface CardNotices {
-    /** `isUpdate`: it takes the place of the card's own, without a sound. */
-    fun post(ask: RequestThreadItem, isUpdate: Boolean)
+    /** The card as it is now, in its own place. `alerts`: it makes its sound, or pops up. */
+    fun post(ask: RequestThreadItem, alerts: Boolean)
 
-    /** What his answer from it did, quietly in its place: it answers nothing more. */
-    fun say(ref: String, outcome: SaidOutcome)
+    /** What his answer from it did, quietly in its place: it answers nothing more. `isUnderWay`: it says only that the answer left. */
+    fun say(ref: String, outcome: SaidOutcome, isUnderWay: Boolean = false)
 
-    /** The version of each card a notification still asks, by the card's ref: never one that says an outcome. */
+    /** The version of each card a notification still asks, by the card's ref, or `UNDER_WAY`: never one that says an outcome. */
     fun asking(): Map<String, String>
     fun remove(ref: String)
 
     /** Takes all of them down. */
     fun clear()
+
+    companion object {
+        /** In a version's place: his answer left, and the phone ended the app before it heard how it went. */
+        const val UNDER_WAY = ""
+    }
 }
 
 /** The cards this phone has seen decided, on disk among what belongs to the pairing (`PairingStore.OF_PAIRING`): refs, never
- * words. Under the pairing's lock, as `ToldStore`. Each is told at most once, and only if Life then let it ring (`pushLevel`). */
+ * words. Under the pairing's lock, as `ToldStore`. Each is told at most once, and only if Life then let it ring (`pushLevel`); of those
+ * that come together, after an outage or an update of his computer, only the loudest rings. */
 class CardsTold(private val prefs: SharedPreferences, private val pairing: PairingStore, private val notices: CardNotices) {
     /** The service read `page`. A first look notifies nothing. */
     fun notify(pairingId: String, page: ThreadPage) = tell(pairingId, page, isInFront = false)
@@ -42,19 +48,20 @@ class CardsTold(private val prefs: SharedPreferences, private val pairing: Pairi
         (asking.keys - open.map { it.ref }.toSet()).forEach(notices::remove)
         // No level: Life has not decided it, or could not say so this once. It is neither told nor seen, and may ring later.
         val decided = open.filter { it.pushLevel != null }
+        val new = decided.filter { before != null && !isInFront && it.ref !in before && it.ref !in asking && it.pushLevel != PushLevel.NONE }
+        val loudest = new.maxByOrNull { it.pushLevel!! }
         // Posted before it is kept: a stop in between posts it again in the same place, never loses it.
         for (ask in decided) {
             val version = asking[ask.ref]
             when {
-                version == ask.card?.cardVersion -> {}
+                version == ask.card?.cardVersion || version == CardNotices.UNDER_WAY -> {}
                 // Its words are old, and Life keeps the new ones quiet: he wrote them himself.
                 ask.pushLevel == PushLevel.NONE -> if (version != null) notices.remove(ask.ref)
-                version != null -> notices.post(ask, isUpdate = true)
-                before != null && !isInFront && ask.ref !in before -> notices.post(ask, isUpdate = false)
+                version != null || ask in new -> notices.post(ask, alerts = ask == loudest)
             }
         }
-        // A first look counts every open card, decided or not: a computer updated later marks them all at once.
-        val seen = (if (before == null) open else decided).map { it.ref }
+        // A first look at a computer that marks none, an older one, counts them all: updated later, it marks them all at once.
+        val seen = (if (before == null && decided.isEmpty()) open else decided).map { it.ref }
         // Never forgotten as it closes or is put off: a card whose Later ends, or whose chat he unmutes, is not new.
         val now = (before.orEmpty() - seen.toSet() + seen).takeLast(KEPT)
         if (now != before) prefs.edit(commit = true) { putString(NAME, Json.encodeToString(now)) }

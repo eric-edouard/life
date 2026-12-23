@@ -26,8 +26,14 @@ class NotificationPictures : Pictures() {
         see("Back tomorrow")
     }
 
-    private fun shade(name: String, shows: String, ref: String, walk: Walk.() -> Unit) {
-        val asks = marked(ref)
+    /** The banner itself, over the app: it cuts the message to one line, so it offers no answer. */
+    @Test fun banner() = shade("notification-banner", "An urgent draft pops up: one line of it, and no button at all.", "dec_made_up_lunch", "time-sensitive", opens = false) {
+        see("Draft for Inês")
+        for (button in listOf("Send", "Later")) seeNo(button)
+    }
+
+    private fun shade(name: String, shows: String, ref: String, level: String = "active", opens: Boolean = true, walk: Walk.() -> Unit) {
+        val asks = marked(ref, level)
         val later = """{"ref":"$ref","kind":"agent question","changed":{"answer":"later","until":"2026-12-18T09:00:00Z"}}"""
         shell("pm grant com.ericedouard.life android.permission.POST_NOTIFICATIONS")
         at(name, "Notifications", shows, "", life = { MadeUpLife(mapOf("read_life_conversation" to asks, "answer_request_for_owner" to later)) }) {
@@ -37,16 +43,16 @@ class NotificationPictures : Pictures() {
             // The first look is the baseline.
             store.cardsTold.notify(pairingId, ThreadPage(emptyList()))
             store.cardsTold.notify(pairingId, LifeAPI.parseThread(asks))
-            openShade()
+            if (opens) openShade()
             walk()
         }
     }
 
     /** The made-up thread, where Life lets the card `ref` notify. */
-    private fun marked(ref: String): String {
+    private fun marked(ref: String, level: String): String {
         val thread = Json.parseToJsonElement(MadeUpDay.thread).jsonObject
         val items = thread.getValue("items").jsonArray.map { it.jsonObject }
-            .map { if (it["ref"] == JsonPrimitive(ref)) JsonObject(it + ("pushLevel" to JsonPrimitive("active"))) else it }
+            .map { if (it["ref"] == JsonPrimitive(ref)) JsonObject(it + ("pushLevel" to JsonPrimitive(level))) else it }
         return JsonObject(thread + ("items" to JsonArray(items))).toString()
     }
 

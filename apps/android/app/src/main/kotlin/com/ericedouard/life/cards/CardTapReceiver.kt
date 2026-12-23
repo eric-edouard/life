@@ -4,6 +4,7 @@ import android.app.RemoteInput
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.PowerManager
 import com.ericedouard.life.Store
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -15,16 +16,20 @@ class CardTapReceiver : BroadcastReceiver() {
         val typed = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(SystemCardNotices.WORDS)?.toString()
         val store = Store.of(context)
         val pending = goAsync()
-        // The answer runs with the app, never cut off here: this only asks Android to keep the app awake for it.
+        val awake = context.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "life:card").apply { setReferenceCounted(false) }
+        awake.acquire(AWAKE_MILLIS)
+        // The answer runs with the app, never cut off here.
         val answering = store.scope.launch { store.cardTaps.answer(tap, typed) }
+        answering.invokeOnCompletion { awake.release() }
         store.scope.launch {
-            withTimeoutOrNull(AWAKE_MILLIS) { answering.join() }
+            withTimeoutOrNull(BROADCAST_MILLIS) { answering.join() }
             pending.finish()
         }
     }
 
     private companion object {
-        /** Under the minute Android gives a broadcast in the background. */
-        const val AWAKE_MILLIS = 50_000L
+        /** Under the 10 seconds Android gives a reply typed in the shade, past which it calls the app stuck. */
+        const val BROADCAST_MILLIS = 8_000L
+        const val AWAKE_MILLIS = 60_000L
     }
 }

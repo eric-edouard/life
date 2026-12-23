@@ -27,11 +27,14 @@ internal class Shade : CardNotices {
     val asks = linkedMapOf<String, String>()
     val said = mutableListOf<SaidOutcome>()
     val heard = mutableListOf<String>()
-    override fun post(ask: RequestThreadItem, isUpdate: Boolean) {
+    override fun post(ask: RequestThreadItem, alerts: Boolean) {
         asks[ask.ref] = ask.card!!.cardVersion
-        if (!isUpdate) heard += ask.ref
+        if (alerts) heard += ask.ref
     }
-    override fun say(ref: String, outcome: SaidOutcome) { asks -= ref; said += outcome }
+    override fun say(ref: String, outcome: SaidOutcome, isUnderWay: Boolean) {
+        if (isUnderWay) asks[ref] = CardNotices.UNDER_WAY else asks -= ref
+        said += outcome
+    }
     override fun asking() = asks.toMap()
     override fun remove(ref: String) { asks -= ref }
     override fun clear() = asks.clear()
@@ -51,11 +54,11 @@ class CardsToldTest {
 
     @Test fun `a first look is the baseline, then each marked card is told once`() {
         pair("A")
-        read(ask("old"), ask("unmarked", level = null))
-        read(ask("old"), ask("unmarked"), ask("new"), ask("quiet", level = null))
+        read(ask("old"))
+        read(ask("old"), ask("new"), ask("quiet", level = null))
         assertEquals(listOf("new"), shade.heard)
         shade.asks.clear() // He dismissed it.
-        read(ask("old"), ask("unmarked"), ask("new"), ask("quiet", level = null))
+        read(ask("old"), ask("new"), ask("quiet", level = null))
         assertEquals(listOf("new"), shade.heard)
     }
 
@@ -66,7 +69,46 @@ class CardsToldTest {
         read(ask("a", level = null), ask("b", state = State.SETTLED))
         assertEquals(setOf("a"), shade.asks.keys)
         read(ask("a"), ask("c"))
-        assertEquals(listOf("a", "b", "c"), shade.heard)
+        assertEquals(listOf("a"), shade.heard)
+    }
+
+    @Test fun `after an outage every card that came shows, and only the loudest rings`() {
+        pair("A")
+        read()
+        read(ask("one"), ask("quiet", level = PushLevel.PASSIVE), ask("urgent", level = PushLevel.TIME_SENSITIVE), ask("two"))
+        assertEquals(setOf("one", "quiet", "urgent", "two"), shade.asks.keys)
+        assertEquals(listOf("urgent"), shade.heard)
+        // The next to come rings by itself.
+        read(ask("one"), ask("quiet", level = PushLevel.PASSIVE), ask("urgent", level = PushLevel.TIME_SENSITIVE), ask("two"), ask("three"))
+        assertEquals(listOf("urgent", "three"), shade.heard)
+    }
+
+    @Test fun `after an update of the computer the cards it marks at last ring once together`() {
+        pair("A")
+        read(ask("first", level = null))
+        read(ask("first", level = null), ask("since", level = null), ask("later", level = null))
+        assertEquals(emptyList<String>(), shade.heard)
+        read(ask("first"), ask("since"), ask("later"))
+        assertEquals(setOf("since", "later"), shade.asks.keys)
+        assertEquals(1, shade.heard.size)
+    }
+
+    @Test fun `a card held at the first look rings once Life decides it`() {
+        pair("A")
+        read(ask("decided"), ask("held", level = null))
+        read(ask("decided"), ask("held"))
+        assertEquals(listOf("held"), shade.heard)
+    }
+
+    @Test fun `an answer the phone was stopped in stays said until its card closes`() {
+        pair("A")
+        read()
+        read(ask("a"))
+        shade.say("a", SaidOutcome("Sending…", ""), isUnderWay = true)
+        read(ask("a", "v2"))
+        assertEquals("its buttons never come back by themselves", mapOf("a" to CardNotices.UNDER_WAY), shade.asks)
+        read(ask("a", state = State.SETTLED))
+        assertEquals(emptyMap<String, String>(), shade.asks)
     }
 
     @Test fun `a card that changed is shown as it is now, without a sound`() {
