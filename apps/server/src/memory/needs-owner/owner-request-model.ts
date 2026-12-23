@@ -1,6 +1,5 @@
 import { BoundedCache } from "../../core/cached";
 import { clock, realTime } from "../../core/clock";
-import { letWaitingRequestsRun } from "../../core/event-loop";
 import { LIFE_ASKER } from "../../core/life-names";
 import { pushIdOf } from "../../core/push-id";
 import { secretIn } from "../../core/secret";
@@ -668,7 +667,6 @@ async function readOpenOwnerRequests(
   contactStores: readonly string[],
   isCountingMatters = false
 ): Promise<InboxRequestForOwner[]> {
-  await letWaitingRequestsRun();
   const {
     ask,
     forAutomaticAssignment,

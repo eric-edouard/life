@@ -7,7 +7,7 @@ import {
   test as it,
   spyOn,
 } from "bun:test";
-import { mkdirSync, rmSync } from "node:fs";
+import { appendFileSync, mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 
 import { z } from "zod";
@@ -29,6 +29,7 @@ import { rateSubmittedRequest } from "../../memory/owner-requests/owner-request-
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
+import { ICON_PICKS } from "../../memory/ledger/icon-picks";
 import { shownCardOf } from "../../memory/refs/refs";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
@@ -654,8 +655,155 @@ it("a due your move card opens his screen, never the thread", async () => {
 // Regression case thread-page-builds-matters-twice (23 Dec 2026): the page built the whole book again for its icons, holding his dictation meanwhile.
 it("thread-page-builds-matters-twice: a page takes its matters from the open requests' read, never a second one", async () => {
   const { readMatterBook } = await import("../../memory/matters/matters");
+  // A blank line moves the looks' key, so an earlier test's kept looks never answer.
+  appendFileSync(ICON_PICKS, "\n");
   await readLifeConversation();
   expect(readMatterBook).not.toHaveBeenCalled();
+});
+
+const deletionOf = (refs: string[]) => ({
+  at: new Date().toISOString(),
+  cuts: [],
+  kind: "deleted" as const,
+  oldHashes: [],
+  refs,
+  said: "0123456789abcdef",
+  schemaVersion: 1 as const,
+  shown: [],
+  withSources: false as const,
+});
+
+/** The open requests' first read, with `act` landing just before it ends: what he does while a page is being read. */
+const whileOpenRequestsAreRead = async (
+  cards: unknown[],
+  act: () => unknown
+) => {
+  let isFirst = true;
+  return spyOn(
+    await import("../inbox/inbox"),
+    "readOpenRequests"
+  ).mockImplementation(async () => {
+    if (isFirst) {
+      isFirst = false;
+      await act();
+      return cards as never;
+    }
+    return [];
+  });
+};
+
+// Regression case deleted-mid-read-still-sent (23 Dec 2026): a page held what it read before its waits, so a deletion landing in one still sent the words.
+describe("deleted-mid-read-still-sent", () => {
+  afterEach(() => rmSync(CORRECTIONS, { force: true }));
+
+  it("an entry he deletes while its page is read is not on it, by thread or by push", async () => {
+    entry("Where is the spare key?", []);
+    await whileOpenRequestsAreRead([], () =>
+      appendJsonl(CORRECTIONS, Correction, [deletionOf(["thread:1"])])
+    );
+    const page = JSON.stringify(await readLifeConversation());
+    expect(page).not.toContain("spare key");
+    rmSync(CORRECTIONS, { force: true });
+
+    appendFileSync(ICON_PICKS, "\n");
+    spyOn(
+      await import("../../memory/matters/matters"),
+      "readMatterBook"
+    ).mockImplementationOnce(async () => {
+      appendJsonl(CORRECTIONS, Correction, [deletionOf(["thread:1"])]);
+      return [];
+    });
+    const pushed = await readLifeConversation({ pushId: pushIdOf("thread:1") });
+    expect(JSON.stringify(pushed)).not.toContain("spare key");
+  });
+
+  it("Life's own card read before his deletion is read again", async () => {
+    const reads = await whileOpenRequestsAreRead(
+      [check("voice:v1", "voice", null)],
+      () => appendJsonl(CORRECTIONS, Correction, [deletionOf(["unit_a"])])
+    );
+    expect(JSON.stringify(await readLifeConversation())).not.toContain(
+      "voice:v1"
+    );
+    expect(reads).toHaveBeenCalledTimes(2);
+  });
+
+  it("a your move card he ended leaves the opening screen when he deletes it mid-read", async () => {
+    const controls = await import("../../memory/matters/matter-controls");
+    spies.push(spyOn(controls, "isMoveEndBack").mockReturnValue(true));
+    appendJsonl(CORRECTIONS, Correction, [
+      {
+        at: new Date().toISOString(),
+        items: [],
+        kind: "move-ended",
+        matter: "matter_gate",
+        ref: "move:matter_gate/step",
+        schemaVersion: 1,
+        steps: ["obs_gate"],
+        title: "Fix the gate",
+      },
+    ]);
+    expect(JSON.stringify(await readLifeConversation())).toContain(
+      "Fix the gate"
+    );
+    await whileOpenRequestsAreRead([], () =>
+      appendJsonl(CORRECTIONS, Correction, [deletionOf(["obs_gate"])])
+    );
+    expect(JSON.stringify(await readLifeConversation())).not.toContain(
+      "Fix the gate"
+    );
+  });
+});
+
+// Regression case answered-mid-read (23 Dec 2026): the cards were read before the open ones, so one he answered meanwhile showed closed with no answer.
+it("answered-mid-read: a card he answers and rates while the page is read shows closed, with his answer and his mark", async () => {
+  const now = new Date(Date.now() - 3_600_000);
+  const { id } = await submitOwnerRequest(
+    "agent_service",
+    {
+      agent: "agt_0123456789ab",
+      ask: "Pick a day for the plumber",
+      context: "A made-up reason to ask.",
+      deadline: new Date(Date.now() + 2 * DAY).toISOString(),
+      onSilence: null,
+      options: [
+        { id: "tue", label: "Tuesday" },
+        { id: "wed", label: "Wednesday" },
+      ],
+      question: "Which day suits you?",
+      title: "Book the plumber",
+    },
+    now
+  );
+  recordDelivered(id, { rules: ["good moment"], verdict: "deliver" }, now);
+  for (const cards of [
+    [],
+    [{ at: now.toISOString(), group: "agent question", matter: null, onMatters: [], ref: id }],
+  ]) {
+    await whileOpenRequestsAreRead(cards, async () => {
+      if (cards.length === 0) {
+        await answerSubmittedRequest(id, ["tue"], undefined, {
+          now,
+          via: "connector",
+        });
+        rateSubmittedRequest(id, "good", now);
+      }
+    });
+    const { items } = (await readLifeConversation()) as {
+      items: {
+        isOpen: boolean;
+        ref?: string;
+        requestForOwner: { answer: unknown; rate: unknown };
+      }[];
+    };
+    expect(items.find((i) => i.ref === id)).toMatchObject({
+      isOpen: false,
+      requestForOwner: {
+        answer: { options: ["tue"] },
+        rate: { mark: "good" },
+      },
+    });
+  }
 });
 
 // Regression case thread-never-unchanged (23 Dec 2026): each read stamped an undated request with its own instant, so his phone took the whole page every time.

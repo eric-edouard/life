@@ -38,6 +38,7 @@ import {
   undeletedThreadEntriesOf,
 } from "../../agent-service-reads/thread-reads";
 import { clock, DAY } from "../../core/clock";
+import { readChangeStamp } from "../../core/file-stamp";
 import { pushIdOf } from "../../core/push-id";
 import { ASK_JOIN_GAP_MS } from "../../core/quiet";
 import { settings } from "../../core/settings";
@@ -78,6 +79,7 @@ import { agentQuestionsNow } from "../../memory/owner-requests/submitted-request
 import { readPeopleStamp } from "../../memory/people/people-stamp";
 import { readPeople } from "../../memory/people/read-people";
 import { isReminderRef, threadEntryRefOf } from "../../memory/refs/refs";
+import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { dayNow, readEventZone, zoneAt } from "../../memory/time/zone-store";
 import {
   isVoiceRefusalAsk,
@@ -524,7 +526,7 @@ const looksKey = () =>
     dayNow(),
   ]);
 
-/** Each matter's status and icon, read again only when what the book reads changed, his day did or an icon pick landed: from the matters the page's own open requests were just read from. */
+/** Each matter's status and icon, read again only when what the book reads changed, his day did or an icon pick landed: from the open requests' own read of the matters, built again only when a file moved since. */
 const matterLooks = readOnChange(looksKey, async () =>
   readLooksOf((await readBaseScoped(dayNow())).matters)
 );
@@ -561,14 +563,15 @@ export const withMatterIcons = <
 async function readPushIdConversation(
   pushId: string,
   isHisPhone: boolean | undefined,
-  now: Date,
-  gone: ReadonlySet<string>
+  now: Date
 ) {
+  // The one wait: what he deleted and the exchange are read after it, together.
+  const looks = await pushedLooks();
+  const gone = deletionsNow().refs;
   const matched = readAgentServiceStore(
     (db) => entryByPushIdOf(db, pushId, now),
     null
   );
-  const looks = await pushedLooks();
   const usageCtx = usageContextAt(now);
   const found = matched.state === "ok" ? matched.value : null;
   const entryItems = (found?.entries ?? [])
@@ -734,6 +737,27 @@ function buildConversationItems({
 }
 
 /**
+ * What a page waits for: the open requests, the matters' looks and who people are. Read again when a correction of his
+ * (a deletion, an answer) landed meanwhile, so none holds what he just took away.
+ */
+async function readAwaitedParts() {
+  for (;;) {
+    const stamp = readChangeStamp([CORRECTIONS]);
+    // An ending check shows on its matter's page, never in the thread or its count (`isInboxRequestForOwner`).
+    const allOpen = await readOpenRequests({
+      coldNamingWaitMs: SHOWN_NAMING_WAIT_MS,
+    });
+    const looks = await matterLooks();
+    lap("matter_looks", looks.size);
+    const people = await peopleNow();
+    lap("people");
+    if (readChangeStamp([CORRECTIONS]) === stamp) {
+      return { allOpen, looks, people };
+    }
+  }
+}
+
+/**
  * `read_life_conversation`: the thread's page of `PAGE_DAYS` days ending at `before` (none: now), oldest first: his entries (but
  * one whose answer cites what he deleted) and the cards delivered in it, each with its state (`itemStateOf`); the
  * first page also holds Life's own open checks, as now (`c.at` when one has it), never a your move card
@@ -751,21 +775,27 @@ export async function readLifeConversation(
   } = {}
 ) {
   const now = clock();
-  const gone = deletionsNow().refs;
   if (o.pushId) {
-    return readPushIdConversation(o.pushId, o.isHisPhone, now, gone);
+    return readPushIdConversation(o.pushId, o.isHisPhone, now);
   }
   const to = o.before ?? now.toISOString();
   const from = new Date(Date.parse(to) - PAGE_DAYS * DAY).toISOString();
+  // The page's one wait. Everything it draws is read after it, in one go: a pause lets his deletion or answer land.
+  const awaited = await readAwaitedParts();
+  const { looks, people } = awaited;
+  const gone = deletionsNow().refs;
   const { entries, isOlder, nextEntryId, openQuestions, deleted } =
     readThreadStorePage(from, to, now, gone, o);
   const all = agentQuestionsNow(now);
   const offers = rateOffersOf(all);
   lap("thread", entries.length);
-  // An ending check shows on its matter's page, never in the thread or its count (`isInboxRequestForOwner`).
-  const allOpen = (
-    await readOpenRequests({ coldNamingWaitMs: SHOWN_NAMING_WAIT_MS })
-  ).filter(isSafePaymentCard);
+  // A card he answered since the open requests were read is closed, with its answer.
+  const settled = new Set(
+    all.filter((d) => d.state !== "open").map((d) => d.id)
+  );
+  const allOpen = awaited.allOpen.filter(
+    (c) => isSafePaymentCard(c) && !settled.has(c.ref)
+  );
   const open = new Map(
     allOpen.filter(isInboxRequestForOwner).map((c) => [c.ref, c])
   );
@@ -789,15 +819,11 @@ export async function readLifeConversation(
   const running =
     runningRead.state === "ok" ? runningRead.value : new Set<string>();
   lap("cards", cards.length);
-  const looks = await matterLooks();
-  lap("matter_looks", looks.size);
   const closed = cards.filter((d) => !open.has(d.id));
-  // People and Mac access draw only a closed card: a page without one reads neither.
   const closedReads =
     closed.length > 0
-      ? { access: readAccessStatuses(), offers, people: await peopleNow() }
+      ? { access: readAccessStatuses(), offers, people }
       : null;
-  lap("people");
   const laterUntil = readLaterUntil(now);
   const visibleEntries = entries.filter((e) => !isGoneOf(gone, e));
   const promptSuggestion = promptSuggestionFor(visibleEntries, o.before);

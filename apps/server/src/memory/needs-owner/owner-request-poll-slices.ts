@@ -27,7 +27,11 @@ import { PROJECT_SITUATIONS } from "../pages/situation-parts";
 import { readAtOrganizationPairs } from "../people/at-organization";
 import { pagedNow } from "../people/closeness";
 import { readPeopleStamp } from "../people/people-stamp";
-import { readPeople, readUnresolvedPeople } from "../people/read-people";
+import {
+  peopleStampOf,
+  readPeople,
+  readUnresolvedPeople,
+} from "../people/read-people";
 import { samePersonPairsOf } from "../people/same-person";
 import { withConversations, withVoiceGuesses } from "../people/voice-guesses";
 import {
@@ -200,6 +204,8 @@ async function buildBaseProjection(today: string) {
       ...yourMoveStepsOf([...matters, ...ownerSteps], ask),
     ]),
   });
+  // The last pause: from here to the cards nothing else runs, so a write never lands between a built base and its use.
+  await letWaitingRequestsRun();
   return {
     ask,
     forAutomaticAssignment,
@@ -229,13 +235,13 @@ async function buildBaseProjection(today: string) {
   };
 }
 
-/** Scoped `contacts` projection (`readAtOrganizationPairs`): keyed strictly on people stamp + AddressBook SQLite stores. */
+/** Scoped `contacts` projection (`readAtOrganizationPairs`): keyed strictly on the stamp of the `people` it reads (never a newer one: his answer may land after they were read) + AddressBook SQLite stores. */
 export function readContactsScoped(
   people: BaseProjection["people"],
   contactStores: readonly string[]
 ) {
   const key = JSON.stringify([
-    readPeopleStamp(),
+    peopleStampOf(people) ?? readPeopleStamp(),
     readChangeStamp(contactStores),
   ]);
   const hit = contactsCache.get(key);
