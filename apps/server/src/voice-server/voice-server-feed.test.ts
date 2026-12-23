@@ -545,39 +545,42 @@ test("a hearing replaces only the marks of turns holding a wake it knows: an old
 test("voice server's /status is read whatever its untyped objects hold: absent, null, or partly there", () => {
   expect(VoiceServerStatus.parse({})).toEqual({});
   expect(
-    VoiceServerStatus.parse({ other: 1, pendant: null, phoneHeartbeat: null })
+    VoiceServerStatus.parse({ other: 1, pendant: null, phoneHeartbeats: null })
   ).toEqual({
     pendant: null,
-    phoneHeartbeat: null,
+    phoneHeartbeats: null,
   });
   expect(
     VoiceServerStatus.parse({
       pendant: { batteryPercent: 0, connection: null, recording: "recording" },
-      phoneHeartbeat: { backlog: null },
+      phoneHeartbeats: [{ backlog: null }],
     }).pendant?.batteryPercent
   ).toBe(0);
 });
 
 test("voice-host-polls-status-live: the phone's zone reads /status/live (never /status): a zone Intl knows, none or offset -> null, down -> throws", async () => {
   // Days old still counts: the phone's latest zone is where he is.
-  let beat: unknown = {
-    observedAt: "2026-09-01T11:00:00.000Z",
-    timeZone: "Asia/Jakarta",
-  };
+  let beat: unknown = [
+    { observedAt: "2026-09-01T11:00:00.000Z", timeZone: "Asia/Jakarta" },
+    // Another phone, heard from before it: the newest says where he is.
+    { observedAt: "2026-08-31T11:00:00.000Z", timeZone: "Europe/Berlin" },
+  ];
   const server = voiceServer({
-    "/status/live": () => ({ phoneHeartbeat: beat }),
+    "/status/live": () => ({ phoneHeartbeats: beat }),
   });
   try {
     expect(await readPhoneZone()).toBe("Asia/Jakarta");
     expect(server.seen.every((r) => r.path === "/status/live")).toBe(true);
-    beat = { observedAt: "2026-10-21T11:00:00.000Z", timeZone: "+07:00" };
+    beat = [{ observedAt: "2026-10-21T11:00:00.000Z", timeZone: "+07:00" }];
     expect(await readPhoneZone()).toBeNull();
-    beat = { observedAt: "2026-10-21T11:00:00.000Z" };
+    beat = [{ observedAt: "2026-10-21T11:00:00.000Z" }];
     expect(await readPhoneZone()).toBeNull();
-    beat = null;
+    beat = [];
     expect(await readPhoneZone()).toBeNull();
     // An answer it can't read is the voice server unreadable: a throw, never a guess.
     beat = "not a heartbeat";
+    await expect(readPhoneZone()).rejects.toThrow();
+    beat = undefined;
     await expect(readPhoneZone()).rejects.toThrow();
   } finally {
     server.close();

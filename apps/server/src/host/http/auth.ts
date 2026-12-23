@@ -150,6 +150,10 @@ export const PUBLIC_PORT_ROUTES: Readonly<
     "/reporting/phone",
     "/live-activity-token",
     "/host-update",
+    "/notifications-test",
+    "/backup",
+    "/backup/start",
+    "/backup/key-saved",
   ],
   public: [
     "/voice/*",

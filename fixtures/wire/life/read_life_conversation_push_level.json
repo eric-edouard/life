@@ -1,0 +1,123 @@
+{
+  "earlier": null,
+  "items": [
+    {
+      "at": "2026-11-18T10:00:00.000Z",
+      "isOpen": true,
+      "kind": "ask",
+      "later": null,
+      "pushLevel": "active",
+      "ref": "dec_000000000001",
+      "requestForOwner": {
+        "about": [],
+        "agent": null,
+        "asker": "planner",
+        "at": "2026-11-18T10:00:00.000Z",
+        "cardVersion": "0000000000000001",
+        "clips": [],
+        "context": "A made-up reason to ask.",
+        "deadline": "2026-11-18T10:00:00.000Z",
+        "draft": {
+          "channel": "whatsapp",
+          "text": "Can you come Friday?",
+          "to": "Kit Moreau",
+          "chat": "155@s.whatsapp.net",
+          "recent": [
+            {
+              "at": "2026-11-18T10:00:00.000Z",
+              "sender": {
+                "kind": "person",
+                "name": "Kit Moreau",
+                "ref": "person:inf_kit"
+              },
+              "text": "Are you around this week?",
+              "timeZone": "Africa/Lagos"
+            }
+          ]
+        },
+        "group": "agent question",
+        "isPlan": false,
+        "kind": "agent question",
+        "likelyPeople": [],
+        "links": [],
+        "onMatters": [],
+        "onSilence": "wait",
+        "ask": null,
+        "changed": null,
+        "doneSeen": null,
+        "doneSeenBy": "tap",
+        "edits": null,
+        "gathered": null,
+        "needs": [],
+        "notSent": null,
+        "options": [
+          {
+            "id": "send",
+            "label": "Send it",
+            "outgoing": true,
+            "takes": null
+          },
+          {
+            "id": "wait",
+            "label": "Wait",
+            "takes": null
+          },
+          {
+            "discards": true,
+            "id": "discard",
+            "label": "Discard",
+            "takes": null
+          },
+          {
+            "icon": "drop",
+            "id": "no-reply",
+            "label": "No reply needed",
+            "role": "no-reply",
+            "takes": null
+          }
+        ],
+        "plan": null,
+        "recommended": "send",
+        "replaces": null,
+        "revised": null,
+        "revision": null,
+        "visual": null,
+        "confirm": [],
+        "isWaitingOnOwner": true,
+        "pushId": "push-dec_000000000001",
+        "question": "Send Kit the message?",
+        "ref": "dec_000000000001",
+        "title": "Ask Kit",
+        "head": {
+          "name": "Kit Moreau",
+          "network": "WhatsApp"
+        },
+        "networkIdentity": {
+          "chat": "155@s.whatsapp.net",
+          "handle": "+155",
+          "network": "WhatsApp",
+          "newest": null,
+          "openUrl": null,
+          "shownName": "Kit Moreau",
+          "party": {
+            "kind": "person",
+            "name": "Kit Moreau",
+            "ref": "person:inf_kit"
+          }
+        }
+      },
+      "state": "needs_you",
+      "timeZone": "Africa/Lagos"
+    }
+  ],
+  "openQuestions": [],
+  "setupTurnedOff": [
+    "fix:signed-out/instagram",
+    "fix:signed-out/messenger",
+    "fix:signed-out/telegram",
+    "fix:signed-out/linkedin",
+    "fix:broken/google"
+  ],
+  "askJoinGapMs": 15000,
+  "version": "fixed"
+}

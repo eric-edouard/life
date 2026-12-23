@@ -40,6 +40,8 @@ import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.connector.AskedFrom
+import com.ericedouard.life.files.AttachKey
+import com.ericedouard.life.files.AttachmentTray
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.isLargeText
@@ -54,7 +56,9 @@ fun AskField(app: App, from: AskedFrom, prompt: String = "Ask Life anything", se
     val haptics = LocalHapticFeedback.current
     val thread = app.thread
     val isThreads = from.open == null
-    val draft = app.draft(from.open.orEmpty())
+    val subject = from.open.orEmpty()
+    val draft = app.draft(subject)
+    val attached = app.tray.of(subject)
     val words = draft.text
     val replying = thread.replyingTo.takeIf { isThreads }
     val offered = if (isThreads && replying == null) Composer.offered(thread.offeredSuggestion, words) else null
@@ -86,7 +90,9 @@ fun AskField(app: App, from: AskedFrom, prompt: String = "Ask Life anything", se
         }
         Column(Modifier.fillMaxWidth().background(brand.tint, RoundedCornerShape(Brand.panel))) {
             if (replying != null) ReplyBar(replying) { thread.replyingTo = null }
-            Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 4.dp), Arrangement.spacedBy(4.dp), Alignment.Bottom) {
+            AttachmentTray(app.tray, subject)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), Arrangement.spacedBy(4.dp), Alignment.Bottom) {
+                AttachKey(app, subject)
                 Box(Modifier.weight(1f).padding(vertical = 14.dp)) {
                     if (words.isEmpty()) BasicText(shownPrompt, style = body(brand.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     BasicTextField(
@@ -99,9 +105,10 @@ fun AskField(app: App, from: AskedFrom, prompt: String = "Ask Life anything", se
                     haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                     thread.stop()
                 }
-                FieldKey(R.drawable.ic_send, "Send", isOn = words.isNotBlank()) {
+                FieldKey(R.drawable.ic_send, "Send", isOn = (words.isNotBlank() || attached.isNotEmpty()) && attached.all { it.sent != null }) {
                     haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                    if (thread.ask(draft.text.toString(), from) != null) {
+                    if (thread.ask(draft.text.toString(), from, files = attached.mapNotNull { it.sent }) != null) {
+                        app.tray.asked(subject)
                         app.sent(draft)
                         sent()
                     }

@@ -60,7 +60,7 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
         switch code {
         case .agentServiceOff: return "Life’s agents are off, so nothing can answer yet."
         case .agentServiceUnreachable: return "Life’s agents did not answer. Try again in a moment."
-        case .interrupted, .blocked, .wakeAlreadyAsked, .unknown, nil:
+        case .interrupted, .blocked, .questionClosed, .wakeAlreadyAsked, .unknown, nil:
             return why.flatMap { $0.isEmpty ? nil : $0 } ?? "I couldn’t answer that."
         }
     }

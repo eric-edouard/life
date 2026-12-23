@@ -23,7 +23,7 @@ class ThreadTimeline private constructor(val lines: List<Line>) {
         data class Turn(val entry: ThreadEntry, val origin: ThreadEntry?, val response: ThreadEntry?, override val day: LocalDate?) : Line {
             override val key get() = entry.id
             /** A late reply, or a notice of Life's own, has no words of his. */
-            val hasQuestion: Boolean get() = origin == null && entry.words.isNotEmpty()
+            val hasQuestion: Boolean get() = origin == null && entry.isAsked
 
             /** Whether anything of Life's stands under his words. With nothing there, his next words follow them closely. */
             fun showsLife(live: LiveAnswer?, isWorking: Boolean): Boolean = origin != null || response != null && (

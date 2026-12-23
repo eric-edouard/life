@@ -3,9 +3,11 @@ package com.ericedouard.life.thread
 import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.connector.FailureAction
 import com.ericedouard.life.connector.FakeLife.Companion.answer
+import com.ericedouard.life.connector.ThreadFile
 import com.ericedouard.life.thread.ThreadEntry.Phase
 import com.ericedouard.life.thread.ThreadKit.Companion.asked
 import com.ericedouard.life.thread.ThreadKit.Companion.at
+import com.ericedouard.life.thread.ThreadKit.Companion.entry
 import com.ericedouard.life.thread.ThreadKit.Companion.hold
 import com.ericedouard.life.thread.ThreadKit.Companion.pageOf
 import com.ericedouard.life.thread.ThreadKit.Companion.until
@@ -50,6 +52,35 @@ class AskingTest {
         assertEquals(1, keys.toSet().size)
         assertEquals(2, keys.size)
         assertEquals(listOf(1, 0, 1, 1, 0), listOf(thread.asksTaken, thread.asksHeld, thread.answersBegun, thread.answersLanded, thread.asksFailed))
+    }
+
+    /** The server takes a file's id, name and type and nothing more; with files, he may say nothing. */
+    @Test fun filesGoWithHisWordsOrAlone() = kit.run { thread ->
+        val file = ThreadFile("file_" + "a".repeat(64), "Boiler.jpg", "image/jpeg", size = 12)
+        then({ reply(4, "A boiler.") })
+        assertNull(thread.ask(" "))
+        thread.ask("", files = listOf(file))
+        until("its answer") { thread.phases == listOf(Phase.Answered) }
+        thread.ask("And this one?", files = listOf(file, file.copy(name = "Pipe.jpg")))
+        until("its answer") { thread.phases.last() == Phase.Answered && kit.asks.size == 2 }
+        val (alone, both) = kit.asks.map { it.arguments }
+        assertFalse("words" in alone)
+        assertEquals("""[{"id":"${file.id}","name":"Boiler.jpg","type":"image/jpeg"}]""", alone["files"].toString())
+        assertEquals("And this one?", both["words"]!!.jsonPrimitive.content)
+        assertEquals(2, both["files"]!!.jsonArray.size)
+        assertTrue((thread.timeline.lines.first() as ThreadTimeline.Line.Turn).hasQuestion)
+    }
+
+    /** Failed in Life's record, his files are asked again with it. */
+    @Test fun aRecordedAskOfFilesAloneIsAskedAgainWithThem() = kit.run { thread ->
+        val id = "file_" + "b".repeat(64)
+        kit.page = { pageOf(entry(4, more = """"words":"","files":[{"id":"$id","name":"Lease.pdf","type":"application/pdf","size":null}],"error":"It broke."""")) }
+        then({ reply(5, "Done.") })
+        thread.refresh()
+        assertTrue(thread.entries.single().canAskAgain)
+        thread.askAgain(thread.entries.single().id)
+        until("it went") { kit.asks.size == 1 }
+        assertEquals(id, kit.asks.single().arguments["files"]!!.jsonArray.single().jsonObject["id"]!!.jsonPrimitive.content)
     }
 
     /** Silence and a break both leave an ask Life may have: joined again under its key, each pause twice the last. */

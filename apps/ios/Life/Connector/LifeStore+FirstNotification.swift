@@ -1,0 +1,14 @@
+import ServerAPI
+
+extension LifeStore {
+    /// Right after he allowed notifications in setup: one real one, so he sees them arrive. iOS hands over the push
+    /// token and the computer hears it within seconds; without it nothing is asked, and nothing on screen waits for this.
+    func showFirstNotification() async {
+        for _ in 0..<10 where !PushToken.isSent(to: DeviceToken.app.paired) {
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+        }
+        guard PushToken.isSent(to: DeviceToken.app.paired), whyOutOfReach == nil else { return }
+        // Not shown is not an error of his: Settings → Notifications says when they don't arrive.
+        do { _ = try await api.sendTestNotification() } catch { _ = report(error) }
+    }
+}

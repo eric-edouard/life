@@ -283,6 +283,7 @@
     "pendant-scan-budget-retry",
     "pending-thread-survives-cache-pruning",
     "personas-due-same-with-cursor",
+    "phone-heartbeats-hide-each-other",
     "phone-ota-restores-previous-feed",
     "phone-push-state-write-never-throws",
     "phone-release-forwards-output",

@@ -74,21 +74,23 @@ internal struct AppleThenHostTests {
         }
     }
 
-    /// Refused, silent or without words, the phone's own words land: only the likely wrong ones are marked.
+    /// Refused, silent or without words, the phone's own doubtful words land marked, however mild the doubt.
     @Test
-    internal func withoutTheComputersWordsThePhonesLandAndOnlyStrongDoubtIsMarked() async throws {
+    internal func withoutTheComputersWordsThePhonesDoubtfulOnesLandMarked() async throws {
         let answers: [@Sendable () async throws -> ComposerWords] = [
             { throw URLError(.cannotConnectToHost) }, { .init(text: " ") }, Self.never,
         ]
         for answer in answers {
             let host: AppleThenHost.Host = Computer().host(answer)
-            #expect(try await said(.success(Self.mild), host, limits: Self.quick) == .init(text: Self.mild.text))
+            #expect(
+                try await said(.success(Self.mild), host, limits: Self.quick)
+                    == .init(text: Self.mild.text, isUnsure: true))
             #expect(
                 try await said(.success(Self.strong), host, limits: Self.quick)
                     == .init(text: Self.strong.text, isUnsure: true))
         }
         #expect(try await said(.success(Self.strong), nil) == .init(text: Self.strong.text, isUnsure: true))
-        #expect(try await said(.success(Self.mild), nil) == .init(text: Self.mild.text))
+        #expect(try await said(.success(Self.mild), nil) == .init(text: Self.mild.text, isUnsure: true))
     }
 
     @Test

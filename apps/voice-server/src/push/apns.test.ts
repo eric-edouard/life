@@ -421,6 +421,17 @@ test("every kind's push: the words, the category, and no id or word of ours besi
     },
     kind: "hostUpdate.available",
   });
+  expect(payload({ kind: "notifications.test" })).toEqual({
+    aps: {
+      alert: {
+        body: "This is how Life reaches you.",
+        title: "Notifications work",
+      },
+      "mutable-content": 1,
+      sound: "default",
+    },
+    kind: "notifications.test",
+  });
   // Local wording needs the kind, never an id for this alert.
   expect(payload({ kind: "voice.waiting" })).toEqual({
     aps: {

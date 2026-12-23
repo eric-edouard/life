@@ -40,6 +40,7 @@ export const openEntry = (db: AgentService["db"], ask: MainSessionAsk) =>
     return insertThreadEntryWithFiles(db, {
       askedAt,
       files: ask.files,
+      isFromNotification: ask.fromNotification === true,
       key: ask.key ?? null,
       screen: ask.screen ? JSON.stringify(ask.screen) : null,
       ...(ask.wakeStart !== undefined && {

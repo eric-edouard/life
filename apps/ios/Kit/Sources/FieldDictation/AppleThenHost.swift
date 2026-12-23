@@ -128,7 +128,7 @@ public actor AppleThenHost {
         }
         let isEmpty = heard.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         guard let host else {
-            return .init(text: heard.text, isUnsure: !isEmpty && Doubt.of(heard, pcm16kMono: pcm) == .strong)
+            return .init(text: heard.text, isUnsure: !isEmpty && Doubt.of(heard, pcm16kMono: pcm) != .sure)
         }
         if isEmpty {
             guard pcm.count >= limits.shortestAskedBytes, Doubt.hasVoice(pcm) else { return .init(text: heard.text) }
@@ -144,7 +144,7 @@ public actor AppleThenHost {
         } catch {
             Self.log.notice(
                 "dictation kept doubtful words of the phone: \(String(describing: error), privacy: .public)")
-            return .init(text: heard.text, isUnsure: doubt == .strong)
+            return .init(text: heard.text, isUnsure: true)
         }
     }
 

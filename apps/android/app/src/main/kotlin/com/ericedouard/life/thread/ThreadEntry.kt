@@ -11,6 +11,7 @@ import com.ericedouard.life.connector.AskCode
 import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.connector.Handed
 import com.ericedouard.life.connector.MainSessionLine
+import com.ericedouard.life.connector.ThreadFile
 import com.ericedouard.life.connector.WireEntry
 import kotlinx.serialization.Serializable
 
@@ -24,6 +25,7 @@ data class ThreadEntry(
     val phase: Phase,
     val timeZone: String? = null,
     val words: String = "",
+    val files: List<ThreadFile> = emptyList(),
     /** The key that makes a repeat of the ask one ask. Empty: read from Life's record. */
     val key: String = "",
     /** Life's number for it. */
@@ -59,8 +61,11 @@ data class ThreadEntry(
     /** Cut by a provider's limit: neither Continue nor the same words yet. */
     val isBlocked: Boolean get() = phase == Phase.Failed && code == AskCode.BLOCKED && entry != null
 
+    /** He asked it, with words, files or both. */
+    val isAsked: Boolean get() = words.isNotEmpty() || files.isNotEmpty()
+
     /** Whether its words may be asked again as they are. What the pendant heard is his to read first, in the field. */
-    val canAskAgain: Boolean get() = phase == Phase.Failed && follows == null && words.isNotEmpty() && !isInterrupted && !isBlocked && !isSpoken
+    val canAskAgain: Boolean get() = phase == Phase.Failed && follows == null && isAsked && !isInterrupted && !isBlocked && !isSpoken
 
     val failure: String
         get() = when (code) {
@@ -71,7 +76,7 @@ data class ThreadEntry(
 
     companion object {
         fun of(w: WireEntry, id: String) = ThreadEntry(
-            id = id, at = w.at, timeZone = w.timeZone, words = w.words.orEmpty(),
+            id = id, at = w.at, timeZone = w.timeZone, words = w.words.orEmpty(), files = w.files,
             phase = if (w.error != null) Phase.Failed else if (w.answer == null) Phase.Sending else Phase.Answered,
             entry = w.id, replyEntry = w.replyEntry, answer = w.answer, why = w.error,
             code = if (w.canContinue) AskCode.INTERRUPTED else if (w.isBlocked) AskCode.BLOCKED else null,

@@ -198,6 +198,7 @@ const ENUMS: Record<string, readonly string[]> = {
     agent_service_unreachable: true,
     blocked: true,
     interrupted: true,
+    question_closed: true,
     wake_already_asked: true,
   }),
   MainSessionFailureAction: FAILURE_ACTIONS,

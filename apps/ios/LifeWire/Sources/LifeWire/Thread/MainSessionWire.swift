@@ -204,6 +204,8 @@ public enum MainSessionErrorCode: String, Codable, Sendable, UnknownTolerant {
     case interrupted, blocked, unknown
     /// His tap on a "Hey Life" bubble's Send for a wake Life already has an entry for (an earlier tap, or the spoken ask).
     case wakeAlreadyAsked = "wake_already_asked"
+    /// His tap in a notification on an answer to a question of Life's that is no longer open.
+    case questionClosed = "question_closed"
 }
 
 /// Fixed next action for a classified Ask Life pre-prompt refusal (`FAILURE_ACTIONS`, `wire/main-session-wire.ts`).

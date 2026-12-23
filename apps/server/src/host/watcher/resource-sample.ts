@@ -1,3 +1,4 @@
+import { SECOND } from "../../core/clock";
 import { lifeProcessNamed } from "../../core/life-processes";
 import { log } from "../../core/log";
 import { TEST } from "../../core/paths";
@@ -11,14 +12,18 @@ import { readProcessFootprint } from "../platform/process-footprint";
 
 interface Proc {
   cmd: string;
+  /** Processor seconds since it started; after `cpuSince`, % of one core. */
   cpu: number;
   pid: number;
   ppid: number;
   rssKb: number;
 }
 
-const PS_LINE = /^\s*(\d+)\s+(\d+)\s+([\d.]+)\s+(\d+)\s+(.*)$/;
-/** `ps -axww -o pid=,ppid=,pcpu=,rss=,command=`'s lines: each process's command line. */
+const PS_LINE = /^\s*(\d+)\s+(\d+)\s+([\d.:]+)\s+(\d+)\s+(.*)$/;
+/** `ps`'s processor time (`461:36.80`, `7:41:36`) in seconds. */
+const cpuSecondsOf = (time: string) =>
+  time.split(":").reduce((sum, part) => sum * 60 + Number(part), 0);
+/** `ps -axww -o pid=,ppid=,time=,rss=,command=`'s lines: each process's command line. */
 export const parsePs = (out: string): Proc[] =>
   out.split("\n").flatMap((line) => {
     const m = PS_LINE.exec(line);
@@ -26,7 +31,7 @@ export const parsePs = (out: string): Proc[] =>
       ? [
           {
             cmd: m[5] ?? "",
-            cpu: Number(m[3]),
+            cpu: cpuSecondsOf(m[3] ?? ""),
             pid: Number(m[1]),
             ppid: Number(m[2]),
             rssKb: Number(m[4]),
@@ -34,6 +39,20 @@ export const parsePs = (out: string): Proc[] =>
         ]
       : [];
   });
+
+/**
+ * Each process's CPU as % of one core over the `seconds` since `before`. `ps`'s own `pcpu` weighs the last moments most,
+ * and this runs beside the watcher's other minute jobs, so it showed their burst as the whole minute's. A process not
+ * there before (or whose pid is another's now) used all its time since.
+ */
+export const cpuSince = (procs: Proc[], before: Proc[], seconds: number) => {
+  const was = new Map(before.map((p) => [p.pid, p]));
+  return procs.map((p) => {
+    const old = was.get(p.pid);
+    const spent = old && old.cpu <= p.cpu ? p.cpu - old.cpu : p.cpu;
+    return { ...p, cpu: (spent / seconds) * 100 };
+  });
+};
 
 // A process is known by the program it runs, at the start of its command line: an absolute path of whole folders,
 // where only the folders Life's programs live in hold a space ("Application Support"), so a program that only names
@@ -254,15 +273,20 @@ const read = (cmd: string[]) =>
   exec(cmd, { timeout: 20_000 }).then((r) => (r.code === 0 ? r.stdout : null));
 
 let isSampling = false;
-/** One `resource.sample` line (a Mac's tools); a sample still running skips this one. A test run reads none. */
+let last: { at: number; procs: Proc[] } | undefined;
+/**
+ * One `resource.sample` line (a Mac's tools); a sample still running skips this one. The first after a start only reads
+ * the processes, for the next to measure from. A test run reads none.
+ */
 export async function sampleResources() {
   if (TEST || !hostPlatform.sampleResources || isSampling) {
     return;
   }
   isSampling = true;
+  const at = performance.now();
   try {
     const [ps, load, pressure, swap, df, batt, therm] = await Promise.all([
-      read(["ps", "-axww", "-o", "pid=,ppid=,pcpu=,rss=,command="]),
+      read(["ps", "-axww", "-o", "pid=,ppid=,time=,rss=,command="]),
       read(["sysctl", "-n", "vm.loadavg"]),
       read(["memory_pressure", "-Q"]),
       read(["sysctl", "-n", "vm.swapusage"]),
@@ -270,7 +294,16 @@ export async function sampleResources() {
       read(["pmset", "-g", "batt"]),
       read(["pmset", "-g", "therm"]),
     ]);
-    const procs = ps === null ? null : parsePs(ps);
+    const now = ps === null ? undefined : { at, procs: parsePs(ps) };
+    const before = last;
+    last = now ?? last;
+    if (now && !before) {
+      return;
+    }
+    const procs =
+      now && before
+        ? cpuSince(now.procs, before.procs, (now.at - before.at) / SECOND)
+        : null;
     const envs = procs ? await readEnvs(envTargetsOf(procs)) : undefined;
     log("resource.sample", {
       footprintMb: procs && footprintGroupsOf(procs, envs),

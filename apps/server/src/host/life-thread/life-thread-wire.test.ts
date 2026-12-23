@@ -85,8 +85,8 @@ const PEOPLE = {
 let open: string[] = [];
 
 /** `read_life_conversation` with the cards of `open` as the open requests hold them (`submittedRequestOf`: the card's own part). */
-const thread = async () => {
-  const page = (await readLifeConversation()) as { items: unknown[] };
+const thread = async (o: { isHisPhone?: boolean } = {}) => {
+  const page = (await readLifeConversation(o)) as { items: unknown[] };
   return { ...page, version: "fixed" };
 };
 
@@ -204,6 +204,33 @@ test("an open draft card, a sent iMessage draft with no Undo and a card that wen
   const outdated = await thread();
   expect(JSON.stringify(outdated)).toContain('"outdated"');
   expectWire("read_life_conversation_outdated", outdated, true);
+});
+
+test("card-push-level: his phone alone reads how loud an open card may notify it; read unsuccessfully it has no level", async () => {
+  const id = await card("whatsapp", "Ask Kit");
+  open = [id];
+  const levelNow = async () =>
+    (
+      (await thread({ isHisPhone: true })).items as { pushLevel?: string }[]
+    ).map((i) => i.pushLevel);
+  expect(await levelNow()).toEqual(["active"]);
+  expectWire(
+    "read_life_conversation_push_level",
+    await thread({ isHisPhone: true }),
+    true
+  );
+  expect(JSON.stringify(await thread())).not.toContain("pushLevel");
+  // His thread still shows when the levels can't be read.
+  const marks = spyOn(
+    await import("../messaging/chat-marks"),
+    "readChatMarks"
+  ).mockImplementation(() => {
+    throw new Error("made up");
+  });
+  expect(await levelNow()).toEqual([undefined]);
+  marks.mockRestore();
+  recordDelivered(id, { silent: true, verdict: "deliver" });
+  expect(await levelNow()).toEqual(["none"]);
 });
 
 test("an open card his Later holds is later, with the day it comes back", async () => {

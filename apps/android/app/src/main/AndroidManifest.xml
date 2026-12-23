@@ -54,7 +54,26 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="life" android:host="open" />
             </intent-filter>
+            <!-- What another app shares, words and files: it lands in the thread's field, unsent (`App.share`). -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
+
+        <!-- The camera app writes the photo he takes for Life through this, and the app he opens a file in reads it: each on a
+             leave given for that one file. -->
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.files"
+            android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/shared_files" />
+        </provider>
+
+        <!-- "Sync now" on the app's icon (`Shortcuts`): it shows nothing. -->
+        <activity android:name=".shell.SyncNowActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
 
         <service android:name=".pendant.SyncService" android:exported="false"
             android:foregroundServiceType="connectedDevice" />
@@ -65,6 +84,14 @@
                 <action android:name="android.companion.CompanionDeviceService" />
             </intent-filter>
         </service>
+
+        <!-- The pendant on the home screen. -->
+        <receiver android:name=".pendant.PendantWidget" android:exported="false" android:label="Pendant">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/pendant_widget" />
+        </receiver>
 
         <!-- Starts sync again after a reboot or an update of the app, only when the owner left it on (`PendantStore.isSyncOn`). -->
         <receiver android:name=".pendant.BootReceiver" android:exported="true">

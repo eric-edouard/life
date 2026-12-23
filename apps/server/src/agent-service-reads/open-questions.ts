@@ -75,12 +75,14 @@ function questionsIn(answer: string) {
 
 /**
  * Life's open questions, oldest first, however long ago it asked: none he deleted. One entry asks once: his reply is keyed by
- * its entry, so its first block that asks stands, the one the phone draws (`AnswerPart.parts`).
+ * its entry, so its first block that asks stands, the one the phone draws (`AnswerPart.parts`). His reply under
+ * `ownKey` counts as none.
  * shortcut: reads every answer since `QUESTIONS_SINCE`; give the answers that ask an index once that takes over 20 ms.
  */
 export function openQuestionsOf(
   db: Database,
-  gone: ReadonlySet<string> = deletionsNow().refs
+  gone: ReadonlySet<string> = deletionsNow().refs,
+  ownKey?: string
 ): OpenQuestion[] {
   const rows = db
     .query<
@@ -104,7 +106,9 @@ export function openQuestionsOf(
   // A reply he deleted since still answered.
   const replies = rows.flatMap((e) => {
     const entry = repliedEntryOf(e.ask_key);
-    return entry === undefined ? [] : [{ entry, words: e.words }];
+    return entry === undefined || e.ask_key === ownKey
+      ? []
+      : [{ entry, words: e.words }];
   });
   const blocks = rows
     .filter((e) => e.deleted_at === null && !isGoneOf(gone, e))
@@ -151,4 +155,28 @@ export function openQuestionsOf(
     ]);
     return questions.filter((q) => q.name === undefined || !closed.has(q.name));
   });
+}
+
+/**
+ * Whether the question his reply under `key` answers no longer waits for it: an ended reply is outdated once a later one
+ * to that question came ("Not right?"); a new one, or one kept open for a retry, once the question isn't open without it.
+ */
+export function isQuestionClosedTo(db: Database, key: string | undefined) {
+  const entry = repliedEntryOf(key ?? null);
+  if (key === undefined || entry === undefined) {
+    return true;
+  }
+  const ended = db
+    .query<{ id: number }, [string]>(
+      "select id from thread_entry where ask_key = ? and answered_at is not null"
+    )
+    .get(key);
+  return ended
+    ? db
+        .query<{ askKey: string | null }, [number]>(
+          "select ask_key as askKey from thread_entry where id > ?"
+        )
+        .all(ended.id)
+        .some((e) => repliedEntryOf(e.askKey) === entry)
+    : !openQuestionsOf(db, undefined, key).some((q) => q.entry === entry);
 }
