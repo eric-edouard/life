@@ -147,7 +147,10 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
   channel, matter or everything (`effectOf`). It stays open too when the "Hey Life" request it quotes closed because he
   turned to something else (`sendHoldOf`): a "don't" said after a close never reaches Life. Read until `send-started`, so a
   late mark still holds it. A request that ended on quiet, and a new ask of his to send it, go at once. With neither line the model judges (the default he chose). Workers, readers,
-  paired apps and the connector have no `sendNow`; nothing proactive ever goes this way.
+  paired apps and the connector have no `sendNow`; nothing proactive ever goes this way. Words he only tapped
+  (a question's answer, an offer, a face) are Life's own: they carry no `sendNow`, no `delete_from_memory`, no published
+  page and no update of Life, in that turn or a later one, tapped again, continued or answered on another phone
+  (`isTapped`, `isQuestionAskKey`: the key says so for good). A deletion always quotes words he wrote or spoke (`consentIn`).
 - Draft bubbles go one by one, 1 s apart, the chat checked again (its archive freshened first) before each after the
   first (`sendBubbles`, `memory/owner-requests/draft-send-parts.ts`); each bubble its own send id. Stopped after some went, the card
   stays answered (`may have gone:`) and, when the rest surely did not go, `sendOnAnswer` asks a remainder card

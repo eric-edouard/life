@@ -253,6 +253,7 @@ final class LifeStore {
             cards.syncInbox(value)
             thread.seedCachedHistoryCursor(from: value)
             thread.setPromptSuggestion(value.promptSuggestion)
+            thread.setOpenQuestions(value.openQuestions)
         }
         thread.refreshConversation = { [weak self] in await self?.refreshItems() }
         thread.onSpokenWakeSettled = {
@@ -467,6 +468,7 @@ final class LifeStore {
             if let gap = read.askJoinGapMs { thread.askJoinGap = TimeInterval(gap) / 1000 }
             thread.adopt(read.entries)
             thread.setPromptSuggestion(read.promptSuggestion)
+            thread.setOpenQuestions(read.openQuestions)
             let open = Set(read.cards.compactMap(\.openPushId))
             await Self.removeNotifications(deliveredBefore: asked, sparingResults: sparingResults) {
                 !open.contains($0)

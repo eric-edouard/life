@@ -9,6 +9,7 @@ interface Job {
   name: string;
   steps: { name: string; conclusion: string }[];
 }
+const macRunner = /^(?:xcode|macos)-/u;
 const newline = /\r?\n/u;
 const timestamp = /^\uFEFF?\d{4}-\d\d-\d\dT[\d:.]+Z /u;
 const duration = /\[[\d.]+(?:ms|s)\]/gu;
@@ -186,21 +187,28 @@ if (import.meta.main) {
   const { jobs }: { jobs: Job[] } = await Bun.file(
     join(dir, "jobs.json")
   ).json();
-  const matrix: { group: string; label: string }[] = JSON.parse(MATRIX);
+  const matrix: { group: string; label: string; runner?: string }[] =
+    JSON.parse(MATRIX);
   process.stdout.write(`Comparing head ${head} with main base ${base}\n`);
   await Promise.all(
-    matrix.map(async ({ group, label }) => {
+    matrix.map(async ({ group, label, runner }) => {
       const job = jobs.find((j) => j.name === label);
       if (job?.conclusion === "success") {
         return;
       }
       const other = jobs.find((j) => j.name === `Base / ${label}`);
+      if (other === undefined && macRunner.test(runner ?? "")) {
+        process.stdout.write(
+          `not compared: ${label}: no base check ran (Mac groups never start one)\n`
+        );
+        return;
+      }
       const labels = labelsOf(
         group,
         head,
         base,
         await readLog(dir, job),
-        await readLog(dir, other)
+        other === undefined ? "" : await readLog(dir, other)
       );
       for (const line of labels) {
         process.stdout.write(`${line}\n`);
