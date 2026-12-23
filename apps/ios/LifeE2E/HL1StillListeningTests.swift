@@ -1,7 +1,8 @@
 import XCTest
 
 /// HL1: his "Hey Life" went; the working line says "Still listening" until the real window closes, and his new words
-/// move it to the composer. Nothing in the row moves. Keeps a picture of each state, light and dark.
+/// move it to the composer. His request and Life's step keep their place as the label leaves, and his request keeps it
+/// while he adds to it (`docs/design/thread-scroll-acceptance.md` #6, #7). Keeps a picture of each state, light and dark.
 @MainActor internal final class HL1StillListeningTests: FlowTest {
     private var line: XCUIElement { text("Still listening") }
 
@@ -27,12 +28,14 @@ import XCTest
 
     private func closes(in appearance: XCUIDevice.Appearance) {
         send(in: appearance)
-        appears(text("Reading your asks"), "Life's step beside it")
-        // Life's answer may start before the window closes, so his own words are what must not move.
+        // The scenario's pace: the step comes at 9 s, the window closes at 13 s, the answer starts at 18 s.
+        let step = text("Reading your asks")
+        appears(step, "Life's step beside it")
         let request = text("Hey Life, plan my week")
-        let place = request.frame
+        let (place, stepPlace) = (request.frame, step.frame)
         keep("2 still listening")
         vanishes(line, "Still listening, once the window closed")
+        XCTAssertEqual(step.frame, stepPlace)
         XCTAssertEqual(request.frame, place)
         keep("4 window closed")
     }
@@ -42,10 +45,13 @@ import XCTest
         step(2)
         Thread.sleep(forTimeInterval: 0.6)
         XCTAssertTrue(line.exists)
+        let request = text("Hey Life, plan my week")
+        let place = request.frame
         keep("3a speaking again")
         step(3)
         appears(text("and keep Friday free"), "his new words")
         vanishes(line, "Still listening, in the composer now")
+        XCTAssertEqual(request.frame, place)
         keep("3b his new words")
     }
 

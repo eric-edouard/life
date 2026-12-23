@@ -374,8 +374,7 @@ struct ThreadView: View {
         let hiddenIDs = hiddenUnverifiedRefusalIDs
         let timeline = thread.timeline(calendar: calendar, hiding: hiddenIDs)
         let latestVisibleEntryID = thread.entries.last { !hiddenIDs.contains($0.id) }?.id
-        let pinnedLastID = scrollState.pinnedTurnID(
-            lastTurnID: timeline.lines.last?.turnID, jump: thread.scroll.jump?.target)
+        let pinnedLastID = scrollState.pinnedTurnID(in: timeline, jump: thread.scroll.jump?.target)
         let lines = timeline.lines
         let first = lines.firstIndex { $0.turnID == firstDrawnTurn } ?? max(0, lines.count - Self.drawnTurns)
         return ScrollView {
