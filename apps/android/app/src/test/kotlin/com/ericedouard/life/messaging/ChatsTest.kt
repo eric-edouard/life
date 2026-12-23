@@ -227,7 +227,7 @@ class ChatsTest {
     }
 
     /** Runs `follow` over these polls, each once; the pairing ends after the last. */
-    private suspend fun Chats.follow(vararg polls: () -> String) {
+    private suspend fun Chats.followPolls(vararg polls: () -> String) {
         val left = ArrayDeque(polls.toList())
         life.answer = { name ->
             if (name != "chat.changed") page(0..0) else {
@@ -248,7 +248,7 @@ class ChatsTest {
         fun typing() = chats.typingIn(chats.list.rows.first().copy(ref = "chat:line|!a", merged = null))
         val onlyTyping = """{"cursor":"k4","events":[{"data":{"changes":["typing"],"chat":"chat:line|!a","typing":["Mai"]}}]}"""
         val seen = mutableListOf<List<String>>()
-        chats.follow(
+        chats.followPolls(
             { nothing("k1") }, { fixture("events_poll_chat_changed") }, { seen += typing(); fixture("events_poll_chat_changed_reread") },
             { onlyTyping },
             {
@@ -280,7 +280,7 @@ class ChatsTest {
         life.mcp = { exchange, body ->
             if ("events/poll" in body) exchange.answer(200, """{"jsonrpc":"2.0","id":1,"result":${nothing("k1")}}""") else exchange.answer(502)
         }
-        chats.follow({ nothing("k2") })
+        chats.followPolls({ nothing("k2") })
         assertEquals(listOf(Chats.RETRY_MILLIS), pauses)
         assertEquals("from now, not from k1", listOf("chat.changed", null, null), sent.last())
     }
