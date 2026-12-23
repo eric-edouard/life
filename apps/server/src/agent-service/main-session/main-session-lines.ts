@@ -1,3 +1,7 @@
+import {
+  isAskFileId,
+  keptPictureTypeOf,
+} from "../../agent-service-reads/ask-files";
 import { readThreadVisual } from "../../agent-service-reads/thread-reads";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -21,6 +25,7 @@ import {
 import type { MainSessionLine } from "../../wire/main-session-wire";
 import type { Update } from "../runtimes/contract";
 import type { AgentService } from "../store/agent-service-writes";
+import { holdThreadEntryRefs } from "../store/thread-writes";
 
 // What a main session's turn shows his phone beside its words (`main-session.ts`): a step for each tool call, written by
 // code from the tool and its arguments, and each block once it passed its checks.
@@ -129,6 +134,15 @@ async function readBlockCheck(
       return false;
     }
     const ref = parseRef(r);
+    // A made picture is a kept file, not a record of the memory: it opens while its image is kept.
+    if (
+      b.kind === "pictures" &&
+      !("error" in ref) &&
+      ref.kind === "file" &&
+      isAskFileId(ref.file)
+    ) {
+      return keptPictureTypeOf(ref.file) === undefined;
+    }
     const wrongKind =
       b.kind === "items"
         ? isOther(r)
@@ -157,6 +171,7 @@ async function readBlockCheck(
 
 /** Only categories cross this boundary. Even a name, path or query may contain private text. */
 const ACTIVITIES = new Map<string, [string, string]>([
+  ["keep_picture", ["Preparing", "your picture"]],
   ["remove_or_restore_life_appointment", ["Updating", "your calendar"]],
   ["answer_follow_up", ["Answering", "your other question"]],
   ["change_registered_agent", ["Arranging", "the work"]],
@@ -423,6 +438,9 @@ export function hearAnswer(
         const b = c.block;
         parts.push(`\`\`\`life:${b.kind}\n${JSON.stringify(b.body)}\n\`\`\`\n`);
         refs.push(...blockRefsOf(b));
+        if (b.kind === "pictures") {
+          holdThreadEntryRefs(agentService.db, entry, blockRefsOf(b));
+        }
         say({ block: b.body, kind: "block", type: b.kind });
       }),
     opening: (kind) =>
