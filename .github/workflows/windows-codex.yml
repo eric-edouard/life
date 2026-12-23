@@ -768,6 +768,64 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
+  # Messaging on the installed app (plan 2026-12-22-windows-messaging, W2 and W3): the server and every bridge, with
+  # made-up data and no developer tools, through kills, Quit and an update. One line a check; the job fails on any FAIL.
+  messaging:
+    name: Run the messaging server and bridges in the installed app
+    needs: [installer, published]
+    if: "!cancelled() && (needs.installer.result == 'success' || needs.published.result == 'success')"
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+          no-cache: true
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-cache-${{ runner.os }}-
+      - run: bun install --frozen-lockfile --ignore-scripts
+      # Velopack's tool packs N+1 from the installed app; Life itself never sees it.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.0.0
+        with:
+          dotnet-version: 9.0.x
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.dotnet/tools
+          key: dotnet-vpk-1.2.161-${{ runner.os }}
+      - shell: bash
+        run: command -v vpk >/dev/null || dotnet tool install -g vpk --version 1.2.161
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-installer
+          path: ${{ runner.temp }}/windows-installer
+      - name: Add every network, then faults, Quit and an update
+        timeout-minutes: 80
+        run: bun scripts/packaging/check-windows-messaging.ts --releases "$env:RUNNER_TEMP/windows-installer" --out "$env:RUNNER_TEMP/messaging"
+      # Logs only: the folders beside them hold keys, made up as they are.
+      - name: Gather the logs
+        if: always()
+        run: |
+          $life = Join-Path $env:RUNNER_TEMP 'Life Messaging Proof/Life'
+          foreach ($log in @(Get-ChildItem $life -Recurse -File -Include '*.log', '*.jsonl', '*.out', '*.err' -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match '\\(Logs|log|logs|bridges)\\' -and $_.FullName -notmatch '\\\.venv\\' })) {
+            $to = Join-Path $env:RUNNER_TEMP ('messaging' + $log.FullName.Substring($life.Length))
+            New-Item -ItemType Directory -Force -Path (Split-Path $to) | Out-Null
+            Copy-Item -Force $log.FullName $to
+          }
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-messaging
+          path: ${{ runner.temp }}/messaging
+          retention-days: 14
+          if-no-files-found: warn
+
   # Ask Life in the installed app (plan 2026-12-19-windows-device-free, M5, G5), once per provider: its CLI is installed
   # and set up the way its own users do (on PATH, its own config with an API key), except that the config's base URL is
   # a made-up model endpoint on loopback and the key is made up. Life's embedded T3 runs it as T3's own instance, picked
