@@ -66,6 +66,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         app.pages.wentAway(SystemClock.elapsedRealtime())
+        app.wentAway(isLeaving = !isChangingConfigurations)
     }
 
     private companion object {

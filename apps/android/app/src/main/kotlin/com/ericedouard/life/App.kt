@@ -3,6 +3,7 @@ package com.ericedouard.life
 import android.app.Application
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -11,6 +12,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.connector.openComputerSetup
 import com.ericedouard.life.connector.readDesignCatalog
 import com.ericedouard.life.evidence.EvidencePage
 import com.ericedouard.life.evidence.EvidenceReads
@@ -26,6 +28,8 @@ import com.ericedouard.life.shell.ScreenLink
 import com.ericedouard.life.shell.Tab
 import com.ericedouard.life.shell.TabbedPages
 import com.ericedouard.life.thread.EntryToShow
+import com.ericedouard.life.thread.FieldWords
+import com.ericedouard.life.thread.ThreadEntry
 import com.ericedouard.life.thread.ThreadModel
 import com.ericedouard.life.toasts.Toast
 import com.ericedouard.life.toasts.Toasts
@@ -42,16 +46,56 @@ class App(application: Application) : AndroidViewModel(application) {
     val store = Store.of(application)
     val pages = TabbedPages()
     val toasts = Toasts()
-    val thread = ThreadModel(store::api, store.answers, viewModelScope, store.reads) { pairingId, page ->
+    val thread = ThreadModel(store::api, store.answers, viewModelScope, store.askRecords, store.reads) { pairingId, page ->
         // An ask may end after he left the app, or behind a page: only the thread in front tells him.
         if (pages.isThreadInFront) withContext(Dispatchers.IO) { store.told.shown(pairingId, page) }
     }
     val pairing = PairingModel(store.pairing, AppMacLink.of(application), viewModelScope, readThread = ::paired)
 
-    private val drafts = mutableMapOf<String, TextFieldState>()
+    private val fields = FieldWords(store.askRecords)
 
-    /** The words in the Ask Life field that speaks to `subject` (a card's ref; empty: the thread): kept while he looks elsewhere. */
-    fun draft(subject: String): TextFieldState = drafts.getOrPut(subject) { TextFieldState() }
+    /** The words in the Ask Life field that speaks to `subject` (a card's ref; empty: the thread): kept while he looks
+     * elsewhere, and once he left the app too. */
+    fun draft(subject: String): TextFieldState = fields.of(subject)
+
+    /** The thread's field is asked to take the keyboard, until it did. */
+    var wantsField by mutableStateOf(false)
+
+    /** Puts `words` in the thread's field, for him to change and send. */
+    fun write(words: String) {
+        draft("").setTextAndPlaceCursorAtEnd(words)
+        wantsField = true
+    }
+
+    /** His next words answer this answer of Life's; the words already in the field stay. */
+    fun reply(entry: ThreadEntry) {
+        thread.replyingTo = entry
+        wantsField = true
+    }
+
+    /** The words of `field` are Life's or on disk as an ask: gone from it at once, there too, so no crash brings them back. */
+    fun sent(field: TextFieldState) {
+        field.clearText()
+        fields.keep()
+    }
+
+    /** He left the app, or it is made again (`isLeaving` false: a rotation, a fold). */
+    fun wentAway(isLeaving: Boolean) {
+        fields.keep()
+        if (isLeaving) thread.wentToBackground()
+    }
+
+    /** What a failed ask needs, on his computer: its page of AI accounts. */
+    fun openAccountsOnComputer() {
+        viewModelScope.launch {
+            try {
+                store.api()?.openComputerSetup("agents") ?: return@launch
+                toasts.say("Open on your computer")
+            } catch (e: LifeError) {
+                toasts.post(Toast("It didn’t open on your computer.", detail = e.reason, tone = Toast.Tone.Problem))
+            }
+        }
+    }
 
     val evidence = EvidenceReads(store::api)
 
@@ -108,7 +152,7 @@ class App(application: Application) : AndroidViewModel(application) {
     private suspend fun forget() {
         pages.closeAll()
         toasts.clear()
-        drafts.values.forEach { it.clearText() }
+        fields.clear()
         evidence.words.clear()
         entryToShow = null
         design = Design.builtIn
@@ -125,6 +169,16 @@ class App(application: Application) : AndroidViewModel(application) {
             design = Design.of(text) ?: return
             withContext(Dispatchers.IO) { store.reads.write(api.pairingId, DESIGN, text) }
         } catch (_: LifeError) {
+        }
+    }
+
+    /** Check, on the card `ref`: Life reads it again and says whether his answer came. */
+    fun check(ref: String) {
+        viewModelScope.launch {
+            if (!thread.refresh()) return@launch toasts.say("Life can’t say yet. Try again when your computer answers.")
+            val card = thread.page?.card(ref) ?: return@launch
+            if (store.answers.isLifesDoubt(card)) toasts.say("Life isn’t sure it went. Look for it before you answer again.")
+            else store.answers.checked(card)
         }
     }
 
