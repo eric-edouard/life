@@ -365,6 +365,8 @@ internal struct SetupRenderedUITests {
         #expect(!setup.paired)
         #expect(setup.pairCheckNote?.contains("hasn’t confirmed pairing") == true)
 
+        var ends: [Setup.ClosingState?] = []
+        setup.onEnd = { ends.append($0) }
         isPaired.withLock { $0 = true }
         let secondCheck: AnyObject = try #require(
             RenderedSetupHarness.findButton(named: "Check again", in: hosting))
@@ -374,16 +376,21 @@ internal struct SetupRenderedUITests {
         #expect(setup.closingState == .connected)
         #expect(setup.pairCheckNote == nil)
         let pairedText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
-        #expect(pairedText.contains("You’re connected"))
-        #expect(
-            pairedText.contains("Checking…")
-                || pairedText.contains("Couldn’t check")
-                || pairedText.contains("Setting up…")
-                || pairedText.contains("Not set up")
-        )
+        #expect(pairedText.contains("Your phone is in"))
         #expect(!pairedText.contains("hasn’t confirmed pairing"))
-        #expect(RenderedSetupHarness.findButton(named: "Done", in: hosting) != nil)
+        #expect(RenderedSetupHarness.findButton(named: "Check again", in: hosting) == nil)
         #expect(RenderedSetupHarness.findButton(named: "Continue", in: hosting) == nil)
+
+        // Setup says it ended once, as connected, and what he sees next is the overview's last page for that end.
+        #expect(ends == [.connected])
+        let end: Setup.ClosingState = try #require(setup.closingState)
+        let overview: FakeOverview = try .init("new", end: .ended(end))
+        await overview.model.read()
+        let lastPage: DrawnOverview = .init(overview.model)
+        defer { lastPage.close() }
+        await lastPage.settle()
+        #expect(lastPage.words(in: lastPage.view).contains("You’re connected"))
+        #expect(lastPage.button("Show Life", in: lastPage.view) != nil)
     }
 
     @Test("rendered-address-settings-only-finishes-with-done-across-waiting-later-and-ready")
@@ -1225,14 +1232,18 @@ internal struct SetupRenderedUITests {
         #expect(RenderedSetupHarness.findButton(named: "Skip to start from today", in: hosting) != nil)
         #expect(RenderedSetupHarness.findButton(named: "Check again", in: hosting) != nil)
 
-        // 6. LangsStep makes Try again primary and keeps Set up later + Skip visible on capability read failure.
+        // 6. LangsStep makes Try again primary on capability read failure, says why, and "Skip for now" leaves the page.
         setup.jump(to: .langs)
         await setup.readLanguageMode()
         await RenderedSetupHarness.pump(hosting)
         #expect(setup.languageReadFailure != nil)
         #expect(RenderedSetupHarness.findButton(named: "Try again", in: hosting) != nil)
-        #expect(RenderedSetupHarness.findButton(named: "Set up later", in: hosting) != nil)
-        #expect(RenderedSetupHarness.findButton(named: "Skip for now", in: hosting) != nil)
+        let langsText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(langsText.contains("Life couldn’t check local speech support on this Mac yet."))
+        let skipLangs: AnyObject = try #require(
+            RenderedSetupHarness.findButton(named: "Skip for now", in: hosting))
+        #expect(skipLangs.accessibilityPerformPress?() == true)
+        #expect(setup.step != .langs || setup.closingState != nil)
 
         // 7. BackupStep offers Stop waiting while startingBackup is in flight, View progress afterward, blocks overlapping retries, and preserves a late recovery key.
         setup.jump(to: .backup)
