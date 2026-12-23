@@ -34,9 +34,8 @@ import { z } from "zod";
 import { Engine } from "../../apps/server/src/core/engine";
 import { parseScriptArgs } from "../shared/script-cli";
 
-const AT_ONCE = 4;
+const AT_ONCE = 10;
 const MOST_FOUND = 20;
-const CALL_TIMEOUT_MS = 120_000;
 
 const instant = z.iso.datetime({ offset: true });
 const SampleItem = z.strictObject({
@@ -425,7 +424,6 @@ if (import.meta.main) {
             reads: readsOf([{ source: "memory", unit: job.item.id }]),
             run,
             system: systems[job.arm],
-            timeoutMs: CALL_TIMEOUT_MS,
           }),
         loggedTokensOf
       );
