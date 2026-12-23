@@ -522,7 +522,7 @@ export const HISTORICAL_DISCRIMINATED_LINES = [
   },
   {
     kind: "ran",
-    line: '{"at":"2026-10-09T10:00:00.000Z","id":"dec_0123456789ab","kind":"ran","schemaVersion":1,"exitCode":0,"lastLine":"Done.","output":"Done.","result":"done"}',
+    line: '{"at":"2026-10-09T10:00:00.000Z","id":"dec_0123456789ab","kind":"ran","schemaVersion":3,"exitCode":0,"lastLine":"Done.","output":"Done.","result":"done"}',
     schema: "OwnerRequestLine",
   },
   {

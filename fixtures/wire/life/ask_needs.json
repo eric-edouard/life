@@ -25,6 +25,12 @@
     "line": "Kasikornbank 012-3-45678-9, Blue Reef Diving Co., Ltd."
   },
   {
+    "affects": "Installs one system update",
+    "command": ["/usr/sbin/softwareupdate", "--install", "--all"],
+    "kind": "admin",
+    "line": "As administrator: /usr/sbin/softwareupdate --install --all\nThe agent says it affects: Installs one system update"
+  },
+  {
     "currency": "THB",
     "kind": "amount",
     "value": 4500,

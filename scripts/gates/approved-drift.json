@@ -2835,10 +2835,10 @@
     "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
   },
   {
-    "after": ["sha256:90be34144d888293"],
+    "after": ["sha256:b5981a80ec6e070b"],
     "before": ["sha256:ab83b268291ae344"],
     "key": "const:FIELD_OF",
-    "ruling": "Owner go 19 Dec 2026 on the ponytail and unhobble audits (T3 thread \"Map Code Areas for Ponytail Audits\", since renamed \"Audit and Simplify Life Code Areas\"): he answered \"start the queued leftovers in parallel, wdyt\", which started \"Owner requests: sign-in guessing and partial undo\". That is #3651 (owner-requests audit 6 and 7): his Undo of a several-message send records each deleted part as a new `parts-deleted` request line, so a retry deletes only what is left. Then the owner's nuke of Apify (19 Dec 2026): \"apify nuke, this is opiniontated, agents should anturally suggest if need\"; no `ran` line kind."
+    "ruling": "Owner go 19 Dec 2026 on the ponytail and unhobble audits (T3 thread \"Map Code Areas for Ponytail Audits\", since renamed \"Audit and Simplify Life Code Areas\"): he answered \"start the queued leftovers in parallel, wdyt\", which started \"Owner requests: sign-in guessing and partial undo\". That is #3651 (owner-requests audit 6 and 7): his Undo of a several-message send records each deleted part as a new `parts-deleted` request line, so a retry deletes only what is left. Then the owner's nuke of Apify (19 Dec 2026): \"apify nuke, this is opiniontated, agents should anturally suggest if need\"; no `ran` line kind. Then the Vault Administrator milestone (plan/2026-12-17-life-vault.md section 4, his yes of 23 Dec 2026 to the plan): a new `ran` request line holds how an approved admin command ended."
   },
   {
     "after": [

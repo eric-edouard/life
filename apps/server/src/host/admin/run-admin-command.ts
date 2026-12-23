@@ -10,7 +10,7 @@ import { randomBytes } from "node:crypto";
 /** The most bytes a password may be. */
 const PASSWORD_BYTES = 255;
 /** A newline or another control character would reach the command as what follows. */
-const CONTROL = /[\p{Cc}\p{Zl}\p{Zp}]/u;
+const PASSWORD_CONTROL = /[\p{Cc}\p{Zl}\p{Zp}]/u;
 /** How much of a command's output is kept. */
 const OUTPUT_KEPT = 4096;
 /** How long sudo has to ask; then its stdin closes, so nothing waits on it. */
@@ -32,7 +32,7 @@ export interface SudoOptions {
 /** Why `password` is never sent to anything; false when it may be. */
 export const passwordProblemOf = (password: string): string | false =>
   (password === "" ||
-    CONTROL.test(password) ||
+    PASSWORD_CONTROL.test(password) ||
     Buffer.byteLength(password) > PASSWORD_BYTES) &&
   "that password can't be used";
 
