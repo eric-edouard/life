@@ -371,7 +371,13 @@ test("refused-drop-backs-off: a drop refused as protected is looked at again aft
               action: "close",
               ending: "dropped",
               id: "matter_0000000000b1",
-              refs: [{ at: "2026-12-01T09:00:00Z", ref: "msg:whatsapp|m1" }],
+              refs: [
+                {
+                  at: "2026-12-01T09:00:00Z",
+                  quote: "Return deposit",
+                  ref: "msg:whatsapp|m1",
+                },
+              ],
             },
           ],
         });
