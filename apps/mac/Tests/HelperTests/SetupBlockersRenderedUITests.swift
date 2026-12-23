@@ -376,7 +376,7 @@ internal final class Page {
     private let suite: String = "test.rendered.blockers.\(UUID().uuidString)"
 
     init(
-        info: [String: Any], integrations: [Integration] = [], step: LifeAppCore.SetupStep,
+        info: [String: Any], integrations: [Integration] = [], step: SetupStep,
         progress: SetupProgress = SetupProgress { _ in (0, "", "") },
         stream: @escaping @MainActor ([String], @escaping @MainActor (String) -> Void) async -> Int32 = { _, _ in 0 },
         sleep: @escaping @MainActor (Duration) async throws -> Void = {

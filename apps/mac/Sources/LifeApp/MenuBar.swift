@@ -280,7 +280,7 @@ struct MenuBar: View {
         }
     }
 
-    private func setupButton(_ title: String, step: LifeAppCore.SetupStep?) -> some View {
+    private func setupButton(_ title: String, step: SetupStep?) -> some View {
         Button(title) { SetupWindow.show(supervisor: supervisor, step: step?.rawValue) }
             .buttonStyle(.plain)
             .menuRow()

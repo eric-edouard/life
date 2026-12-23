@@ -282,7 +282,7 @@ private func setup(
 @Test func theNextStepIsSaidInASentence() {
     func progress(_ gain: String, _ reason: String? = nil) -> SetupProgress {
         SetupProgress(
-            done: 0, left: [SetupStep(id: "x", label: "Unlock", gain: gain, macStep: "x", reason: reason)])
+            done: 0, left: [ListedSetupStep(id: "x", label: "Unlock", gain: gain, macStep: "x", reason: reason)])
     }
     #expect(progress("Your memory survives").nextWords == "Next: your memory survives.")
     #expect(progress("Life works at night").nextWords == "Next: Life works at night.")
@@ -358,7 +358,7 @@ private func everySetupStep() throws -> [(id: String, isSkippable: Bool)] {
         .page(.computerSetup), .pairPendant,
     ]
     for (id, isSkippable) in try everySetupStep() {
-        let step = SetupStep(id: id, label: id, gain: "x", isSkippable: isSkippable)
+        let step = ListedSetupStep(id: id, label: id, gain: "x", isSkippable: isSkippable)
         #expect(isSkippable == (id != "ai"), "\(id)")
         guard isSkippable else {
             #expect(step.skipPlace == nil, "\(id) can be skipped")
@@ -374,7 +374,7 @@ private func everySetupStep() throws -> [(id: String, isSkippable: Bool)] {
 
 @Test func onlyWhatIsStillNeededCanBeSkipped() throws {
     func ids(_ state: String, phone: [String: Bool] = [:]) throws -> [String] {
-        SetupStep.skippable(
+        ListedSetupStep.skippable(
             at: .page(.phone(.permissions)), in: try view(["health": state, "power": state]), phone: phone
         ).map(\.id)
     }
@@ -391,7 +391,7 @@ private func everySetupStep() throws -> [(id: String, isSkippable: Bool)] {
     #expect(ids.count == 18)
     let steps = Set(try everyStep())
     for id in ids {
-        switch SetupStep.landing(of: id, macStep: nil) {
+        switch ListedSetupStep.landing(of: id, macStep: nil) {
         case .computerStep(let step): #expect(steps.contains(step), "\(id) opens \(step), which is no step")
         case .page(let path):
             #expect(
@@ -400,9 +400,9 @@ private func everySetupStep() throws -> [(id: String, isSkippable: Bool)] {
         case .reach, .syncPendant, nil: Issue.record("\(id) has no place of its own")
         }
         // What opens on the computer opens there, whatever its id.
-        #expect(SetupStep.landing(of: id, macStep: "backup") == .computerStep("backup"))
+        #expect(ListedSetupStep.landing(of: id, macStep: "backup") == .computerStep("backup"))
     }
-    #expect(SetupStep.landing(of: "newer than this app", macStep: nil) == nil)
+    #expect(ListedSetupStep.landing(of: "newer than this app", macStep: nil) == nil)
 }
 
 @Test func everyStepSaysWhatItGivesAndWhatToDoInEveryState() throws {
