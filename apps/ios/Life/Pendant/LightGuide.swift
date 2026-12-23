@@ -278,6 +278,10 @@ private struct LightDot: View {
     }
 }
 
+extension DeviceKind {
+    fileprivate var modelName: String { self == .omi ? "Omi" : "Limitless" }
+}
+
 extension PendantLight.Colour {
     /// The LED's own colour, not the app's palette (the design-system gate exempts this file for it).
     var led: Color {

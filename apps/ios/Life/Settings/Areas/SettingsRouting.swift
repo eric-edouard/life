@@ -44,7 +44,11 @@ extension OutsideThreadDoor {
     /// One setting where it is changed: a sheet when its control is one tap, else its own page.
     func openSetting(_ setting: Setting, zoomFrom: String? = nil) {
         if openAISetting(setting.key) { return }
-        if let sheet = ComputerPage.cover(of: setting.key) {
+        if setting.key == SettingsMap.customWords {
+            open(.pendantSheet(.customWords))
+        } else if SettingsMap.speakerNames.contains(setting.key) {
+            open(.pendantSheet(.speakerNames))
+        } else if let sheet = ComputerPage.cover(of: setting.key) {
             open(sheet)
         } else if setting.changesInOneTap {
             open(.settingDetail(SettingDetail(title: setting.label, keys: [setting.key])))

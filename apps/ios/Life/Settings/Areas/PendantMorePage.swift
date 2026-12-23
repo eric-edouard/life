@@ -1,113 +1,236 @@
 import CaptureTypes
+import Incidents
 import LifeNavigation
 import LifeReadState
 import LifeUI
 import LifeWire
 import SwiftUI
 
-/// The pendant's settings one level down.
+/// The pendant's named place: how Life knows voices and words, its light, its alerts, and what stands in for it.
 struct PendantMorePage: View {
     @Environment(LifeStore.self) private var life
     @Environment(SyncStore.self) private var sync
 
     var body: some View {
-        PendantMoreContent(knowsVoice: sync.voiceChecks.hasProfile.map { $0 && !sync.voiceChecks.isThin })
-            .task {
-                async let settings: Void = life.refreshSettings()
-                async let voice = sync.readVoice()
-                _ = await (settings, voice)
-            }
+        // What his computer said before says nothing while it can't be reached.
+        PendantMoreContent(
+            knowsVoice: life.isOutOfReach
+                ? nil : sync.voiceChecks.hasProfile.map { $0 && !sync.voiceChecks.isThin }
+        )
+        .task(id: life.isOutOfReach) {
+            async let settings: Void = life.refreshSettings()
+            async let voice = sync.readVoice()
+            _ = await (settings, voice)
+        }
     }
 }
 
 private struct PendantMoreContent: View {
     /// Nil: his computer hasn't said.
     let knowsVoice: Bool?
-    @Environment(ReadStore<SettingsView>.self) private var settingsRead
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(CaptureStore.self) private var capture
     @Environment(OutsideThreadDoor.self) private var door
 
+    private static let androidSync = "phone.androidSyncOn"
+    private static let noPendant = "phone.noPendant"
+    private static let drawn = Set(
+        SettingsMap.speakerNames + SettingsMap.pendantAlerts + [SettingsMap.customWords, androidSync, noPendant])
+
+    private var wearsPendant: Bool { settings.value?.phone.hasNoPendant != true }
+
     var body: some View {
-        SettingsPageScaffold(title: SettingsArea.pendant.placeTitle, ask: .pendant) {
-            if let view = settingsRead.value {
+        NamedPlacePage(area: .pendant) {
+            PlaceTileGrid { tiles }
+        } rows: {
+            if wearsPendant, capture.hasKnownPendant {
                 SettingsRowButton(
-                    title: "Voice recognition",
-                    detail: knowsVoice.map { $0 ? "Knows your voice" : "Not confirmed" } ?? "Unknown"
-                ) { door.openSettings(.voiceRecognition) }
-                let names = SettingsMap.speakerNames.compactMap(view.setting)
-                if !names.isEmpty {
-                    SettingsRowButton(
-                        title: "Speaker names", detail: Self.speakerNames(names),
-                        id: AID.settingsRow(SettingsMap.speakerNames.joined(separator: "+"))
-                    ) {
-                        door.open(.settingDetail(SettingDetail(title: "Speaker names", keys: names.map(\.key))))
-                    }
-                }
-                if let words = view.setting(SettingsMap.customWords) {
-                    let count = words.value.items.count
-                    SettingsRowButton(
-                        title: words.label,
-                        detail: words.isUnavailable
-                            ? "Unknown" : count == 0 ? "None yet" : count == 1 ? "1 word" : "\(count) words",
-                        id: AID.settingsRow(words.key)
-                    ) { door.openSetting(words) }
-                }
-                let alerts = SettingsMap.pendantAlerts.compactMap(view.setting).filter {
-                    isVisibleSetting($0, view: view)
-                }
-                if !alerts.isEmpty {
-                    SettingsRowButton(
-                        title: "Pendant alerts", detail: SettingGroups.pendantAlerts(alerts),
-                        id: AID.settingsRow(SettingsMap.pendantAlerts.joined(separator: "+"))
-                    ) {
-                        door.open(.settingDetail(SettingDetail(title: "Pendant alerts", keys: alerts.map(\.key))))
-                    }
-                }
-                if view.phone.hasNoPendant != true {
-                    SettingsRowButton(
-                        title: "Light guide", detail: "What its light means", id: "pendant.settings.lightGuide"
-                    ) { door.open(.pendantLightGuide) }
-                    if capture.hasKnownPendant {
-                        SettingsRowButton(
-                            title: "Replace this pendant", detail: "Pair a different pendant", id: "pendant.replace"
-                        ) { door.open(.pendantReplace) }
-                    }
-                }
-                NamedPlaceFoot(area: .pendant, drawn: Set(SettingsMap.speakerNames + [SettingsMap.customWords]))
-            } else {
-                ReadWait(state: settingsRead[""])
+                    title: "Replace this pendant", detail: "Pair a different pendant", id: "pendant.replace"
+                ) { door.open(.pendantReplace) }
             }
+            NamedPlaceFoot(area: .pendant, drawn: Self.drawn)
+            if settings.value == nil { ReadWait(state: settings[""]) }
         }
     }
 
-    /// The usual sets by name; another mix, or one Life couldn't read, says so.
-    static func speakerNames(_ settings: [Setting]) -> String {
-        guard settings.count == SettingsMap.speakerNames.count, !settings.contains(where: \.isUnavailable) else {
-            return "Unknown"
+    @ViewBuilder private var tiles: some View {
+        PlaceTile(
+            title: "Voice recognition",
+            words: knowsVoice.map { $0 ? "Knows your voice" : "Not confirmed" } ?? "Unknown",
+            act: { door.openSettings(.voiceRecognition) }
+        ) { PendantPlacePicture(what: .voice(isKnown: knowsVoice == true)) }
+        if let view = settings.value {
+            speakerNames(SettingsMap.speakerNames.compactMap(view.setting))
+            if let words = view.setting(SettingsMap.customWords) { customWords(words) }
         }
-        return switch settings.map(\.value.isOn) {
-        case [false, false, false]: "Off"
-        case [true, false, false]: "People you named"
-        case [true, true, true]: "Also suggestions"
-        default: "Custom"
+        if wearsPendant {
+            PlaceTile(
+                title: LightGuide.title, words: "What each color says", act: { door.openSettings(.lightGuide) }
+            ) { PendantPlacePicture(what: .light) }
+            .accessibilityIdentifier("pendant.settings.lightGuide")
+        }
+        if let view = settings.value {
+            alerts(SettingsMap.pendantAlerts.compactMap(view.setting).filter { isVisibleSetting($0, view: view) })
+        }
+        PlaceSettingTile(key: Self.androidSync, words: "Android phones only") { value in
+            PendantPlacePicture(what: .androidSync(isOn: value.isOn))
+        }
+        PlaceSettingTile(key: Self.noPendant) { _ in
+            PendantPlacePicture(what: .phone).overlay { Glyph(.mic, size: 28).foregroundStyle(Palette.fg) }
+        }
+    }
+
+    @ViewBuilder private func speakerNames(_ held: [Setting]) -> some View {
+        if !held.isEmpty {
+            let names = SpeakerNames(held)
+            PlaceTile(
+                title: "Speaker names", words: names?.words ?? "Unknown",
+                act: { door.open(.pendantSheet(.speakerNames)) }
+            ) {
+                PendantPlacePicture(
+                    what: .speakers(isNamed: held.first?.value.isOn == true, isGuessed: names == .suggestions))
+            }
+            .accessibilityIdentifier(AID.settingsRow(SettingsMap.speakerNames.joined(separator: "+")))
+        }
+    }
+
+    private func customWords(_ setting: Setting) -> some View {
+        let words = setting.isUnavailable ? [] : setting.value.items
+        let count = words.count
+        return PlaceTile(
+            title: setting.label,
+            words: setting.isUnavailable
+                ? "Unknown" : count == 0 ? "None yet" : count == 1 ? "1 word" : "\(count) words",
+            act: { door.openSetting(setting) }
+        ) { SpelledWord(word: words.last.flatMap { Setting.words($0) }) }
+        .accessibilityIdentifier(AID.settingsRow(setting.key))
+    }
+
+    @ViewBuilder private func alerts(_ held: [Setting]) -> some View {
+        if !held.isEmpty {
+            let isUnknown = held.contains(where: \.isUnavailable)
+            let on = held.count { ($0.value.number ?? 0) > 0 }
+            let battery = held.first { $0.key == SettingsMap.pendantAlerts[0] }?.value.number ?? 0
+            PlaceTile(
+                title: "Pendant alerts",
+                words: isUnknown ? "Unknown" : on == 0 ? "Off" : "\(on) of \(held.count) on",
+                act: {
+                    door.open(.settingDetail(SettingDetail(title: "Pendant alerts", keys: held.map(\.key))))
+                }
+            ) {
+                PendantPlacePicture(what: .battery(threshold: battery)).overlay {
+                    Glyph(.bell, size: 24).foregroundStyle(Palette.fg).offset(x: 18, y: 1)
+                }
+            }
+            .accessibilityIdentifier(AID.settingsRow(SettingsMap.pendantAlerts.joined(separator: "+")))
         }
     }
 }
 
+/// His newest word over the line that says it is spelled right.
+private struct SpelledWord: View {
+    let word: String?
+
+    var body: some View {
+        VStack(spacing: Metrics.Spacing.s) {
+            Text(word ?? "Abc").font(.settingsFigure).foregroundStyle(Palette.fg).lineLimit(1).minimumScaleFactor(0.5)
+            Capsule().fill(Palette.ok).frame(width: 72, height: 4)
+        }
+        .dynamicTypeSize(.large)
+    }
+}
+
+/// The small drawings of Voice and alerts, on one 140 by 80 box.
+private struct PendantPlacePicture: View {
+    enum What: Equatable {
+        case voice(isKnown: Bool)
+        case speakers(isNamed: Bool, isGuessed: Bool)
+        case light
+        /// The battery at the level that warns him.
+        case battery(threshold: Double)
+        case androidSync(isOn: Bool)
+        case phone
+    }
+
+    private static let rays: [CGFloat] = [9, 16, 6, 18, 11, 14, 7]
+
+    let what: What
+
+    var body: some View {
+        PlacePicture { context in
+            switch what {
+            case .voice(let isKnown): Self.voice(isKnown ? Palette.fg : Palette.frame, in: context)
+            case .speakers(let isNamed, let isGuessed):
+                let guess = isGuessed ? Palette.ai.opacity(0.5) : Palette.frame
+                context.block(
+                    CGRect(x: 6, y: 10, width: 40, height: 10), radius: 5, isNamed ? Palette.ai : Palette.frame)
+                context.block(CGRect(x: 6, y: 25, width: 110, height: 9), radius: 4.5, Palette.frame)
+                context.block(CGRect(x: 6, y: 46, width: 28, height: 10), radius: 5, guess)
+                context.block(CGRect(x: 6, y: 61, width: 84, height: 9), radius: 4.5, Palette.frame)
+            case .light:
+                let blue = PendantLight.Colour.blue.led
+                Self.disc(34, blue.opacity(0.18), in: context)
+                Self.disc(25, Palette.frame, in: context)
+                Self.disc(21, Palette.line, in: context)
+                Self.disc(6, blue, in: context)
+            case .battery(let threshold):
+                context.block(CGRect(x: 20, y: 24, width: 86, height: 34), radius: 9, Palette.frame)
+                context.block(CGRect(x: 108, y: 34, width: 5, height: 14), radius: 2.5, Palette.frame)
+                let width: CGFloat = max(6, 76 * CGFloat(min(threshold, 100)) / 100)
+                context.block(CGRect(x: 25, y: 29, width: width, height: 24), radius: 5, Palette.flag)
+            case .androidSync(let isOn):
+                let ink = isOn ? Palette.fg : Palette.faint
+                Self.disc(18, Palette.frame, atX: 26, in: context)
+                Self.disc(5, Palette.fg, atX: 26, in: context)
+                context.block(CGRect(x: 98, y: 10, width: 34, height: 60), radius: 9, Palette.frame)
+                context.block(CGRect(x: 101, y: 13, width: 28, height: 54), radius: 7, Palette.line)
+                context.line([CGPoint(x: 52, y: 40), CGPoint(x: 86, y: 40)], width: 4, ink)
+                context.line(
+                    [CGPoint(x: 78, y: 32), CGPoint(x: 87, y: 40), CGPoint(x: 78, y: 48)], width: 4, ink)
+            case .phone:
+                context.block(CGRect(x: 51, y: 6, width: 38, height: 68), radius: 10, Palette.frame)
+                context.block(CGRect(x: 54, y: 9, width: 32, height: 62), radius: 8, Palette.line)
+            }
+        }
+    }
+
+    private static func voice(_ color: Color, in context: GraphicsContext) {
+        for ray in 0..<26 {
+            var turned = context
+            turned.translateBy(x: 70, y: 40)
+            turned.rotate(by: .degrees(Double(ray) / 26 * 360))
+            let end: CGFloat = 20 + rays[ray % rays.count]
+            turned.line([CGPoint(x: 0, y: -18), CGPoint(x: 0, y: -end)], width: 3, color)
+        }
+    }
+
+    private static func disc(_ radius: CGFloat, _ color: Color, atX x: CGFloat = 70, in context: GraphicsContext) {
+        context.block(
+            CGRect(x: x - radius, y: 40 - radius, width: radius * 2, height: radius * 2), radius: radius, color)
+    }
+}
+
 #if DEBUG
-    #Preview("More, pendant") { PendantMoreContent(knowsVoice: true).areaPreview() }
-    #Preview("More, pendant, long") {
+    #Preview("Voice and alerts") { PendantMoreContent(knowsVoice: true).areaPreview() }
+    #Preview("Voice and alerts, long") {
         PendantMoreContent(knowsVoice: false).areaPreview([
             "vocabulary": #"["Oakridge","Nok","Bellweather"]"#, "voiceNaming": "true", "voiceGuessesShown": "true",
         ])
     }
-    #Preview("More, pendant, all off") {
+    #Preview("Voice and alerts, all off") {
         PendantMoreContent(knowsVoice: false).areaPreview([
             "voice.speakers": "false", "phone.pendantBatteryWarning": "0", "phone.pendantStorageWarning": "0",
             "openAppAfterMinutes": "0", "phone.noPendant": "true",
         ])
     }
-    #Preview("More, pendant, unknown") {
+    #Preview("Voice and alerts, dark") {
+        PendantMoreContent(knowsVoice: true).areaPreview().preferredColorScheme(.dark)
+    }
+    #Preview("Voice and alerts, nothing read") { PendantMoreContent(knowsVoice: nil).areaPreview(isRead: false) }
+    #Preview("Voice and alerts, largest text") {
+        PendantMoreContent(knowsVoice: true).areaPreview().dynamicTypeSize(.accessibility5)
+    }
+    #Preview("Voice and alerts, unknown") {
         PendantMoreContent(knowsVoice: nil).areaPreview(
             unknown: ["vocabulary", "voice.speakers", "openAppAfterMinutes"])
     }
