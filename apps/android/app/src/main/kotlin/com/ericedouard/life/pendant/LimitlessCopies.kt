@@ -267,7 +267,7 @@ class LimitlessCopies(
         if (of.uptime == null) return
         if (store.pendantBoot != of.boot) store.pendantBoot = of.boot
         if (of.index < (clockFrom ?: return)) return
-        val anchor = LimitlessClock.anchor(page, of) ?: return
+        val anchor = LimitlessClock.anchor(page, of, now()) ?: return
         store.clockAnchors += anchor
         clockFrom = null
     }

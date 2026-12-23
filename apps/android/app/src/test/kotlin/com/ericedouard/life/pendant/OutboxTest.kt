@@ -75,7 +75,6 @@ class OutboxTest {
         assertEquals(3L, outbox.count)
     }
 
-    /** Files written before records were checked: a drain that broke off left the same ones twice. */
     /** Killed between writing and fsync, the app finds the file whole in the phone's memory: the pendant's copy may still be the only one. */
     @Test fun whatAKilledAppLeftIsForcedToDiskBeforeItCountsAsDurable() {
         Outbox(folder.root).put(page(1), page(2))
@@ -94,6 +93,7 @@ class OutboxTest {
         assertEquals("once", 1, forced.size)
     }
 
+    /** Files written before records were checked: a drain that broke off left the same ones twice. */
     @Test fun aRecordKeptTwiceCountsOnce() {
         val outbox = Outbox(folder.root)
         outbox.put(page(1), page(2), page(3))

@@ -23,7 +23,7 @@ class LimitlessClock(private val store: PendantStore, private val now: () -> Lon
     }
 
     /** The server refuses a date that can't be, and the pages it goes with: a corrupt one is left out, and the server reads the page's own clock. */
-    private fun isPlausible(millis: Long) = millis > EARLIEST_MILLIS && millis < now() + AHEAD_MILLIS
+    private fun isPlausible(millis: Long) = isPlausible(millis, now())
 
     /** Whether the anchor of the start `of` belongs to is still to come: the Pendant is in it now, as far as is known, and is
      * still this phone's. */
@@ -44,10 +44,12 @@ class LimitlessClock(private val store: PendantStore, private val now: () -> Lon
 
         private const val AHEAD_MILLIS = 86_400_000L
 
+        private fun isPlausible(millis: Long, now: Long) = millis > EARLIEST_MILLIS && millis < now + AHEAD_MILLIS
+
         /** The anchor `of` gives when it is the first page of a clock this phone set. */
-        fun anchor(page: Long, of: LimitlessPage): ClockAnchor? {
+        fun anchor(page: Long, of: LimitlessPage, now: Long): ClockAnchor? {
             val uptime = of.uptime ?: return null
-            return of.openedAt?.takeIf { it > EARLIEST_MILLIS }?.let { ClockAnchor(page, of.boot, uptime, it) }
+            return of.openedAt?.takeIf { isPlausible(it, now) }?.let { ClockAnchor(page, of.boot, uptime, it) }
         }
     }
 }
