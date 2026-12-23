@@ -1,0 +1,82 @@
+package com.ericedouard.life.messaging
+
+import com.ericedouard.life.answers.HisClock
+import com.ericedouard.life.connector.ChatList
+import com.ericedouard.life.connector.FakeLife
+import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.connector.ListedNetwork
+import com.ericedouard.life.connector.MCPClient
+import com.ericedouard.life.connector.readChatList
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.time.Instant
+import java.time.ZoneId
+
+/** What a row says, on Life's own answers: the iPhone's `ChatRowLinesTests`. */
+class ChatRowLinesTest {
+    // Wednesday 9 December, 16:00 in Paris.
+    private val now = Instant.parse("2026-12-09T15:00:00.000Z")
+    private val clock = HisClock(ZoneId.of("Europe/Paris"), is24Hour = true)
+
+    private fun read(name: String): ChatList = FakeLife().use { life ->
+        life.answer = { File("../../../fixtures/wire/life/$name.json").readText() }
+        val store = FakeLife.Memory(life.pair())
+        runBlocking { LifeAPI(MCPClient(store), store.held!!.pairingId).readChatList(isArchived = false, isByPerson = false) }
+    }
+
+    @Test fun aRowSaysWhoWroteItsNewestOnlyWhereThatTellsSomething() {
+        val one = read("read_chat_list").chats.single()
+        assertEquals("😊 Sticker", one.previewLine)
+        assertEquals("You: 😊 Sticker", one.copy(last = one.last.copy(fromMe = true)).previewLine)
+        val (ben, group) = read("read_chat_list_merged").chats
+        assertEquals("Cleo: Who's in for dinner?", group.previewLine)
+        assertEquals("newest first", listOf("telegram", "whatsapp"), ben.networks)
+        assertEquals(listOf("whatsapp"), group.networks)
+        assertEquals("person:ben", ben.key)
+        assertEquals("p_ben", ben.picture?.id)
+        assertEquals(listOf("p_ben", "p_cleo"), group.picture?.stack)
+    }
+
+    @Test fun itsTimeIsTheHourTodayTheWeekdayThisWeekThenTheDay() {
+        fun time(at: String) = clock.rowTime(Instant.parse(at), now)
+        assertEquals("08:12", time("2026-12-09T07:12:00.000Z"))
+        assertEquals("23:30 in Paris, yesterday", "Tue", time("2026-12-08T22:30:00.000Z"))
+        assertEquals("Thu", time("2026-12-03T10:00:00.000Z"))
+        assertEquals("2 Dec", time("2026-12-02T10:00:00.000Z"))
+        assertEquals("3 Dec 2025", time("2025-12-03T10:00:00.000Z"))
+    }
+
+    @Test fun aMuteEndsWhenItSays() {
+        val row = read("read_chat_list_archived").chats.single()
+        assertTrue(row.isMuted(now))
+        assertFalse(row.isMuted(Instant.parse("2026-12-10T09:00:00.000Z")))
+        assertTrue(row.copy(marks = row.marks.copy(mutedUntil = "always")).isMuted(now))
+        assertFalse(row.copy(marks = row.marks.copy(mutedUntil = null)).isMuted(now))
+    }
+
+    @Test fun talkBackReadsAWholeRow() {
+        val (ben, group) = read("read_chat_list_merged").chats
+        assertEquals("Ben, 10:20, On my way, 1 unread, Telegram and WhatsApp", ben.spoken("10:20", isMuted = false))
+        val marked = group.copy(marks = group.marks.copy(pinned = 1, markedUnread = true), picture = group.picture?.copy(more = 1))
+        assertEquals("Dinner club, 09:00, Cleo: Who's in for dinner?, 3 people, Pinned, Muted, Unread, WhatsApp", marked.spoken("09:00", isMuted = true))
+        val drafted = read("read_chat_list_draft_send").chats.single()
+        assertTrue(drafted.spoken("12:40", isMuted = false).startsWith("Ben, 12:40, Draft: Perfect, see you there"))
+    }
+
+    @Test fun aNetworkSaysOnlyWhatIsWrong() {
+        fun notice(state: String, reads: Boolean = false, source: String = "telegram", why: String? = null) =
+            ListedNetwork(source, networkName(source), state, why, reads).notice
+        assertNull(notice("ready"))
+        assertNull(notice("unknown"))
+        assertNull("a word added later", notice("resting"))
+        assertEquals("Telegram is signed out", notice("signed_out")?.first)
+        assertEquals("Telegram isn’t connected" to "New messages may be missing here", notice("down"))
+        assertEquals("Telegram is read only" to "You can still read your chats", notice("down", reads = true))
+        assertEquals("The WhatsApp bridge stopped.", notice("down", source = "whatsapp", why = "The WhatsApp bridge stopped.")?.second)
+    }
+}

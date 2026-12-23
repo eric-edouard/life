@@ -14,6 +14,7 @@ on:
       - apps/ios/LifeWire/Sources/LifeWire/Resources/design-basics.json
       - assets/brand/tokens.css
       - apps/ios/Life/Pendant/OmiFirmware/**
+      - assets/marks/networks/**
       - apps/voice-server/openapi.json
       - .github/workflows/android.yml
   workflow_dispatch: {}

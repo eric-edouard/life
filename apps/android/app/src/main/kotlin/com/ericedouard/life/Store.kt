@@ -20,12 +20,14 @@ import com.ericedouard.life.pairing.PairingStore
 import com.ericedouard.life.pendant.Outbox
 import com.ericedouard.life.pendant.PendantAlerts
 import com.ericedouard.life.pendant.PendantStore
+import com.ericedouard.life.pendant.PendantWidget
 import com.ericedouard.life.pendant.SystemPendantNotices
 import com.ericedouard.life.pendant.UploadWorker
 import com.ericedouard.life.settings.PairedApps
 import com.ericedouard.life.settings.SettingsModel
 import com.ericedouard.life.settings.SettingsStore
 import com.ericedouard.life.settings.SleepChoices
+import com.ericedouard.life.share.SharedInbox
 import com.ericedouard.life.thread.SystemThreadNotices
 import com.ericedouard.life.thread.ToldStore
 import com.ericedouard.life.voice.OwnerVoiceAPI
@@ -53,6 +55,7 @@ class Store(context: Context) {
     val pendantAlerts = PendantAlerts(prefs, SystemPendantNotices(context), pendant::isSyncOn) { settings.phone.value }
     val outbox by lazy { Outbox(context.filesDir) }
     val reads = ReadCache(File(context.filesDir, "reads"), isUnread = { Half.Life in pairing.status.value.unread }) { pairing.load()?.pairingId }
+    val shares = SharedInbox(File(context.filesDir, "shares"))
     val told = ToldStore(prefs, pairing, notices)
     val settings = SettingsStore(prefs)
 
@@ -61,6 +64,7 @@ class Store(context: Context) {
     init {
         // An alert whose level he turned off goes at once, not at the next copy.
         scope.launch(Dispatchers.IO) { settings.phone.collect { pendantAlerts.levelsChanged() } }
+        scope.launch(Dispatchers.Default) { PendantWidget.follow(context, this@Store) }
     }
 
     val settingsModel by lazy { SettingsModel(::api, scope, settings::follow) }

@@ -62,6 +62,22 @@ class ThreadPictures : Pictures() {
         seeIcon("Send")
     }
 
+    @Test fun shared() = picture(
+        "thread-shared", "Life", "A page shared from the browser: its link is in the field, not sent.", Light, Dark, shared = "https://example.com/boilers",
+    ) {
+        see("https://example.com/boilers")
+        seeIcon("Send")
+    }
+
+    /** 200,000 letters, near the most Android lets an app share as text. */
+    @Test fun sharedLong() = picture("thread-shared-long", "Life", "A very long text shared: the field scrolls, and he can still send or change it.", shared = "Boiler notes. ".repeat(14_286)) {
+        seeIcon("Send")
+    }
+
+    @Test fun sharedNotPaired() = picture(
+        "shared-not-paired", "Life", "A link shared to a phone paired with nothing yet: it waits, and he is told.", life = { null }, shared = "https://example.com/boilers",
+    ) { see("What you shared waits") }
+
     /** He is at the very top as older messages come in over it: what he reads does not move. */
     @Test fun long() = picture("thread-long", "Life", "A long thread, scrolled up while older messages came in: the button back to the newest words.", Light, Wide, life = {
         life(MadeUpDay.thread(day(11..22, "08")).with("nextEntries" to buildJsonObject {

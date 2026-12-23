@@ -69,11 +69,6 @@ class ShellPictures : Pictures() {
         see("Confirming needs your computer.")
     }
 
-    @Test fun messaging() = picture("messaging", "Messaging", "Not built on Android yet, and it says so.") {
-        tap("Messaging")
-        see("Your chats")
-    }
-
     @Test fun outOfReach() = picture("out-of-reach", "Life", "The computer cannot be reached: the toast over the thread read last.", Light, Dark) {
         see(MadeUpDay.WORKING)
         loseTheComputer()

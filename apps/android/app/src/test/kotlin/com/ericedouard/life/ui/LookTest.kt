@@ -22,6 +22,13 @@ class LookTest {
             assertEquals(name, token(name), listOf(light, dark).map { "%06x".format(colour(it).toArgb() and 0xFFFFFF) })
         }
         assertEquals(listOf(token("card")[0], token("raised")[1]), listOf(light, dark).map { "%06x".format(it.card.toArgb() and 0xFFFFFF) })
+        val hues = listOf("rose", "amber", "sand", "sage", "teal", "sky", "orchid", "silver").map { token("face-$it") }
+        assertEquals(hues, light.faces.zip(dark.faces) { l, d -> listOf(l, d).map { "%06x".format(it.toArgb() and 0xFFFFFF) } })
+    }
+
+    @Test fun aFaceWithNoPictureShowsAnInitialNeverADigit() {
+        assertEquals(listOf("M", "I", "É", null, null), listOf("Marc Delmas", "~ idris B.", "élodie", "+66 81 234 5678", "").map(::initialOf))
+        assertTrue(listOf("Ben", "Cleo", "東京").all { hueOf(it, 8) in 0..7 })
     }
 
     @Test fun everyBasicThisAppDrawsIsOneOfTheSharedOnes() {

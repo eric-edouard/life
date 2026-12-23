@@ -128,6 +128,7 @@ class SyncSwitch(
 
         /** For `activity`, made in its `onCreate`: a permission request is registered before the activity starts. */
         fun of(activity: ComponentActivity, store: Store): SyncSwitch {
+            var wasExplained = false
             lateinit var permissions: ActivityResultLauncher<Array<String>>
             // The activity's, not a page's: the page he picked on may be gone when Android asks.
             val confirm = activity.registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {}
@@ -146,7 +147,8 @@ class SyncSwitch(
                 isGranted = { nearbyDevices.all { activity.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED } },
                 askPermissions = {
                     // Notifications are setup's to ask (`NotificationsStep`): the service runs without its own showing.
-                    store.refusals.asking(ASKED, activity.shouldShowRequestPermissionRationale(ASKED))
+                    wasExplained = activity.shouldShowRequestPermissionRationale(ASKED)
+                    store.refusals.asking(ASKED, wasExplained)
                     permissions.launch(nearbyDevices)
                 },
                 watch = { address ->
@@ -159,8 +161,8 @@ class SyncSwitch(
                 val isGranted = nearbyDevices.all { name -> it[name] == true }
                 val isExplained = activity.shouldShowRequestPermissionRationale(ASKED)
                 val isForGood = store.refusals.isForGood(ASKED, isGranted, isExplained)
-                // Android explains after a refusal and never after a question he closed.
-                sync.answered(isGranted, isForGood, isClosed = !isGranted && !isForGood && !isExplained)
+                // Each refusal changes what Android would explain; a question he closed changes nothing.
+                sync.answered(isGranted, isForGood, isClosed = !isGranted && !isForGood && isExplained == wasExplained)
             }
             activity.lifecycle.addObserver(LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_START) cameForward(activity, store)

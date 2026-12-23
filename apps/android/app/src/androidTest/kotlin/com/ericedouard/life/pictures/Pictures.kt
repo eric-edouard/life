@@ -43,22 +43,25 @@ abstract class Pictures {
     private val folder = File(InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: error("Run it with Gradle"))
 
     /**
-     * One picture per look: the app opened (by `link`, else from its icon), paired with `life` (null: not paired), after
+     * One picture per look: the app opened (by `link`, by words `shared` from another app, else from its icon), paired with `life` (null: not paired), after
      * `walk` got to the place. `shows` says in plain words what to look at.
      */
     fun picture(
         name: String, screen: String, shows: String, vararg looks: Look = arrayOf(Look.Light),
-        life: () -> MadeUpLife? = { MadeUpLife() }, link: String? = null, walk: Walk.() -> Unit,
+        life: () -> MadeUpLife? = { MadeUpLife() }, link: String? = null, shared: String? = null, walk: Walk.() -> Unit,
     ) {
         val missed = looks.mapNotNull { look ->
             life().use { paired ->
                 set(look)
                 val pairing = Store.of(context).pairing
+                // What the last picture shared and nobody took.
+                File(context.filesDir, "shares").deleteRecursively()
                 if (paired == null) pairing.forget(Half.Life) else pairing.save(paired.credentials)
                 pairing.pairing = paired?.voicePairing
                 // Waits for this screen: a tap never lands on the last picture's.
                 instrumentation.startActivitySync(
                     Intent(context, MainActivity::class.java).setData(link?.toUri())
+                        .apply { shared?.let { setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, it) } }
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
                 )
                 val miss = runCatching { Walk(device, paired).walk() }.exceptionOrNull()
@@ -153,6 +156,7 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
         }
     }
 
+    fun waitUntilUnsaid(words: String) = check(device.wait(Until.gone(By.textContains(words)), WAIT_MILLIS)) { "“$words” never went" }
     fun waitUntilGone(name: String) = check(device.wait(Until.gone(By.desc(name)), WAIT_MILLIS)) { "“$name” never went" }
 
     /** How far down the screen these words are. */
