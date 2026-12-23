@@ -1033,6 +1033,7 @@ test("readSettingsView caches hostPower probes briefly, keeps unlock fresh, and 
   });
   const unlockProbe = spyOn(unlockMac, "readUnlock").mockResolvedValue({
     hasRule: false,
+    isAskingPassword: false,
     isInstalled: false,
     isLocked: false,
     trustedCode: undefined,

@@ -60,16 +60,22 @@ public struct FinishStage: Hashable, Sendable {
     public let isRepair: Bool
     /// Unlock's, the one its password prompt will show.
     public let code: String?
+    /// The computer it waits at: which window to look for.
+    public let system: ComputerSystem
 
     public init(
-        _ step: FinishStep, state: State, hasAsked: Bool = false, isRepair: Bool = false, code: String? = nil
+        _ step: FinishStep, state: State, hasAsked: Bool = false, isRepair: Bool = false, code: String? = nil,
+        system: ComputerSystem = .unknown
     ) {
         (self.step, self.state, self.hasAsked, self.isRepair) = (step, state, hasAsked, isRepair)
-        self.code = code
+        (self.code, self.system) = (code, system)
     }
 
     /// Where `step` stands from what Life read (pure).
-    public init(_ step: FinishStep, view: SettingsView?, unlock: UnlockState, isOutOfReach: Bool) {
+    public init(
+        _ step: FinishStep, view: SettingsView?, unlock: UnlockState, isOutOfReach: Bool,
+        system: ComputerSystem = .unknown
+    ) {
         let status = view?.macStep(step.rawValue)?.status
         let isOn = view?.setting(step.setting).flatMap { $0.isUnavailable ? nil : $0.value.isOn }
         // Never sleep's step is granted for good and a paused backup is set: neither says it is on.
@@ -96,13 +102,13 @@ public struct FinishStage: Hashable, Sendable {
             }
         self.init(
             step, state: state, hasAsked: isOpen || step == .unlock && hasKey,
-            isRepair: step == .backup && isOn == true, code: code)
+            isRepair: step == .backup && isOn == true, code: code, system: system)
     }
 
     /// The code at the size to compare it, only while the password prompt shows it too.
     public var codeToCheck: String? { state == .check ? code : nil }
 
-    public var window: FinishWindow { .of(step, isRepair: isRepair) }
+    public var window: FinishWindow? { .of(step, isRepair: isRepair, on: system) }
 
     /// The key went, but its window isn't open.
     private var isKeyWaiting: Bool { step == .unlock && hasAsked }
@@ -134,7 +140,10 @@ public struct FinishStage: Hashable, Sendable {
     public var lead: String {
         switch state {
         case .unknown: "Life couldn’t read this from your computer."
-        case .open: "Look for this Life window. Another window may cover it."
+        case .open:
+            system == .windows
+                ? "Look for this Life page in your browser there. Another window may cover it."
+                : "Look for this Life window. Another window may cover it."
         case .check: "Your computer must show the same one. Then enter its password there."
         case .locked: "Life’s window is waiting behind the lock."
         case .noAnswer: "Your computer may be asleep or offline. Wake it there, then open the window again."

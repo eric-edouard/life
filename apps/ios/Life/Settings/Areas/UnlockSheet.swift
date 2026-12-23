@@ -19,7 +19,7 @@ struct UnlockSheet: View {
         let shown = failure?.at == state ? failure?.why : nil
         VStack(spacing: Metrics.Spacing.l) {
             if isAtTheComputer(state) {
-                FinishAtComputer(step: .unlock, onDone: close)
+                FinishAtComputer(step: .unlock, isBusy: isBusy, onDone: close)
                 SettingsFailure(text: shown)
             } else {
                 UnlockSheetLook(

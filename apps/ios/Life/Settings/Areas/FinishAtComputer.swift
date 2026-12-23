@@ -1,5 +1,6 @@
 import LifeNavigation
 import LifeReadState
+import LifeTransport
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -10,36 +11,43 @@ struct FinishAtComputer: View {
     let step: FinishStep
     /// His tap that led here already asked for the window.
     let opensAtOnce: Bool
+    /// The page around it is already asking the computer.
+    let isBusy: Bool
     let onDone: () -> Void
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(HostUpdates.self) private var hostUpdates
     @State private var isOpening = false
     @State private var failure: String?
     /// How many times the window opened from here: each one starts the reading over.
     @State private var opened = 0
+    /// His tap opened it: an older computer can say "needed" for a while still.
+    @State private var hasOpened = false
 
     /// Close together while he is likely at the computer, then slower: an hour in all, as long as Life waits there.
     private static let soon = (looks: 120, gap: Duration.seconds(3))
     private static let later = (looks: 216, gap: Duration.seconds(15))
 
-    init(step: FinishStep, opensAtOnce: Bool = false, onDone: @escaping () -> Void) {
-        (self.step, self.opensAtOnce, self.onDone) = (step, opensAtOnce, onDone)
+    init(step: FinishStep, opensAtOnce: Bool = false, isBusy: Bool = false, onDone: @escaping () -> Void) {
+        (self.step, self.opensAtOnce, self.isBusy, self.onDone) = (step, opensAtOnce, isBusy, onDone)
     }
 
     var body: some View {
         let unlock = UnlockState.now(settings.value)
-        let stage = FinishStage(step, view: settings.value, unlock: unlock, isOutOfReach: life.isOutOfReach)
+        let stage = FinishStage(
+            step, view: settings.value, unlock: unlock, isOutOfReach: life.isOutOfReach,
+            system: ComputerSystem(hostUpdates.platform))
+        let isWatching = scenePhase == .active && (stage.state.isWaiting || hasOpened && stage.state == .ask)
         FinishStageLook(
-            stage: stage, isOpening: isOpening, failure: stage.state == .noAnswer ? nil : failure
+            stage: stage, isOpening: isOpening || isBusy, failure: stage.state == .noAnswer ? nil : failure
         ) { if [.done, .leftOff].contains(stage.state) { onDone() } else { open() } }
         .onChange(of: stage.state) { _, now in
             failure = nil
             if now == .done { Haptics.play(.success) }
         }
         .task { if opensAtOnce, stage.state == .ask { open() } }
-        .task(id: stage.state.isWaiting ? opened + 1 : 0) {
-            if stage.state.isWaiting { await watch() }
-        }
+        .task(id: isWatching ? opened + 1 : 0) { if isWatching { await watch() } }
     }
 
     /// The page closing, the step done or Life's own wait ending stops it.
@@ -52,12 +60,13 @@ struct FinishAtComputer: View {
     }
 
     private func open() {
-        guard !isOpening else { return }
+        guard !isOpening, !isBusy else { return }
         (isOpening, failure) = (true, nil)
         Task {
             // Back on the network since: only a read says so.
             if life.isOutOfReach { _ = await life.rereadUnlock() }
             failure = await askTheComputer()
+            hasOpened = failure == nil
             opened += 1
             isOpening = false
         }
@@ -71,6 +80,17 @@ struct FinishAtComputer: View {
             if settings.value?.macStep(step.rawValue)?.status == .done { return nil }
         }
         return await life.openMacSetupStep(step.rawValue)
+    }
+}
+
+extension ComputerSystem {
+    init(_ platform: HostUpdate.Platform?) {
+        self =
+            switch platform {
+            case .mac: .mac
+            case .windows: .windows
+            case nil: .unknown
+            }
     }
 }
 
@@ -118,7 +138,7 @@ struct FinishStageLook: View {
             button: stage.button(isOpening: isOpening),
             isMain: ![.open, .check, .locked].contains(stage.state), isBusy: isOpening, id: AID.finishAct, act: act
         ) {
-            FinishPicture(state: stage.state, window: stage.window, code: stage.codeToCheck)
+            FinishPicture(state: stage.state, window: stage.window, code: stage.codeToCheck, system: stage.system)
                 .frame(maxWidth: Metrics.Settings.finishLaptop)
         }
         .motion(Motion.standard, value: stage)
@@ -223,8 +243,9 @@ private struct FinishLineRow: View {
 /// its question on the left at the top, its answer at the right of its foot.
 struct FinishPicture: View {
     let state: FinishStage.State
-    let window: FinishWindow
+    let window: FinishWindow?
     var code: String?
+    var system = ComputerSystem.unknown
 
     var body: some View {
         LaptopPicture(screen: .dark)
@@ -263,9 +284,11 @@ struct FinishPicture: View {
             }
         case .open:
             wallpaper.overlay {
-                let drawn: CGFloat = 116 * scale / Metrics.Settings.finishWindow.width
-                FinishWindowPicture(window: window).scaleEffect(drawn)
-                    .transition(.opacity.combined(with: .offset(y: Metrics.Spacing.s)))
+                if let window {
+                    let drawn: CGFloat = 116 * scale / Metrics.Settings.finishWindow.width
+                    FinishWindowPicture(window: window, system: system).scaleEffect(drawn)
+                        .transition(.opacity.combined(with: .offset(y: Metrics.Spacing.s)))
+                }
             }
         }
     }
@@ -276,7 +299,8 @@ struct FinishPicture: View {
 
     private var spoken: String {
         switch state {
-        case .open: "Life’s window on your computer: \(window.title) Its button: \(window.button)"
+        case .open:
+            window.map { "Life’s window on your computer: \($0.title) Its button: \($0.button)" } ?? "Your computer"
         case .locked: "Your computer, locked"
         case .noAnswer: "Your computer, not answering"
         case .done: "Your computer, done"
@@ -286,30 +310,57 @@ struct FinishPicture: View {
     }
 }
 
-/// The Life window itself, at a size its words are set in.
+/// The Life window itself, at a size its words are set in: the Mac app's, or a browser's on Windows. A computer that
+/// hasn't said which it is gets neither's marks.
 private struct FinishWindowPicture: View {
     let window: FinishWindow
+    let system: ComputerSystem
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-            HStack(spacing: Metrics.Spacing.xs) {
-                ForEach(0..<3, id: \.self) { _ in
-                    Circle().fill(Palette.frame)
-                        .frame(width: Metrics.Settings.finishDot, height: Metrics.Settings.finishDot)
-                }
-            }
+            bar
+            if window.tab != nil { Glyph(.life, size: Metrics.Settings.finishMark).foregroundStyle(Palette.fg) }
             Text(window.title).font(.settingsFigure).foregroundStyle(Palette.fg)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             Text(window.button).font(.rowTitle).foregroundStyle(Palette.on)
+                .accessibleLineLimit().minimumScaleFactor(0.7)
                 .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.s)
                 .background(Palette.fg, in: .capsule)
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(Metrics.Spacing.m)
         .frame(width: Metrics.Settings.finishWindow.width, height: Metrics.Settings.finishWindow.height)
-        .background(Palette.bg, in: .rect(cornerRadius: Metrics.Radius.block, style: .continuous))
+        .background(
+            Palette.bg,
+            in: .rect(
+                cornerRadius: system == .windows ? Metrics.Spacing.s : Metrics.Radius.block, style: .continuous)
+        )
         .fixedSize()
+    }
+
+    /// macOS' three lights on the left, or the browser's tab and Windows' three buttons on the right.
+    @ViewBuilder private var bar: some View {
+        switch system {
+        case .mac:
+            HStack(spacing: Metrics.Spacing.xs) {
+                ForEach(0..<3, id: \.self) { _ in
+                    Circle().fill(Palette.frame)
+                        .frame(width: Metrics.Settings.finishDot, height: Metrics.Settings.finishDot)
+                }
+            }
+        case .windows:
+            HStack(spacing: Metrics.Spacing.m) {
+                Text(window.tab ?? "").font(.line).foregroundStyle(Palette.fg)
+                    .padding(.horizontal, Metrics.Spacing.s).padding(.vertical, Metrics.Spacing.xs)
+                    .background(Palette.tint, in: .rect(cornerRadius: Metrics.Spacing.xs, style: .continuous))
+                Spacer(minLength: 0)
+                ForEach(["minus", "square", "xmark"], id: \.self) {
+                    Image(systemName: $0).font(.line).foregroundStyle(Palette.muted).accessibilityHidden(true)
+                }
+            }
+        case .unknown: EmptyView()
+        }
     }
 }
 
@@ -340,12 +391,12 @@ private struct FinishPromptPicture: View {
     private enum FinishSample {
         static func stage(
             _ step: FinishStep, _ state: FinishStage.State, hasAsked: Bool = true, isRepair: Bool = false,
-            isOpening: Bool = false, failure: String? = nil
+            isOpening: Bool = false, failure: String? = nil, system: ComputerSystem = .mac
         ) -> some View {
             FinishStageLook(
                 stage: FinishStage(
                     step, state: state, hasAsked: hasAsked, isRepair: isRepair,
-                    code: step == .unlock && hasAsked ? "4821-77" : nil),
+                    code: step == .unlock && hasAsked ? "4821-77" : nil, system: system),
                 isOpening: isOpening, failure: failure, act: { /* made up */  }
             )
             .padding(Metrics.gutter)
@@ -376,6 +427,16 @@ private struct FinishPromptPicture: View {
     #Preview("Finish: Sleep as usual, picked there") { FinishSample.stage(.neverSleep, .leftOff) }
     #Preview("Finish: Backup") { FinishSample.all(.backup) }
     #Preview("Finish: the computer’s screen") { FinishSample.all(.screen) }
+    #Preview("Finish: Backup on Windows, then a computer not known yet") {
+        ScrollView {
+            FinishSample.stage(.backup, .open, system: .windows)
+            FinishSample.stage(.backup, .open, isRepair: true, system: .windows)
+            FinishSample.stage(.backup, .open, system: .unknown)
+        }
+    }
+    #Preview("Finish: Backup on Windows, dark") {
+        FinishSample.stage(.backup, .open, system: .windows).preferredColorScheme(.dark)
+    }
     #Preview("Finish: a stopped backup") {
         ScrollView {
             FinishSample.stage(.backup, .ask, hasAsked: false, isRepair: true)

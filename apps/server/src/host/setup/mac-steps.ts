@@ -37,6 +37,7 @@ import { effectiveVoiceTranscriberOf } from "../platform/computer";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import { readAccessNow } from "../platform/mac-access";
 import { readUnlock } from "../platform/unlock-mac";
+import { clearDisplayProbes } from "../settings/display-probes";
 
 // The Mac steps on this computer (`wire/settings/mac-step-catalog.ts`): each one's status, read live, and `openMacSetupStep`, the one way
 // his phone, Ask Life and the terminal open one: setup's page in Life.app (its `life-setup://<page>` link) or Windows'
@@ -319,5 +320,7 @@ export async function openMacSetupStep(
       was: was === "waiting" ? (opened[id]?.was ?? "needed") : was,
     },
   });
+  // Settings keeps the statuses a few seconds: the next read must already say it waits.
+  clearDisplayProbes();
   return { id, status: was === "done" ? "done" : "waiting" };
 }

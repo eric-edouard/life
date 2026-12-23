@@ -123,3 +123,18 @@ func aStepStandsWhereTheComputerSays(step: FinishStep) throws {
     #expect(stopped.isRepair && stopped.title == "Fix backup" && stopped.lines.count == 2)
     #expect(stopped.window != stage(.backup, try read(.backup, "needed", isOn: nil)).window)
 }
+
+@Test func theWindowIsTheOneThatComputerShows() {
+    for isRepair in [false, true] {
+        let windows = FinishStage(.backup, state: .open, isRepair: isRepair, system: .windows)
+        let mac = FinishStage(.backup, state: .open, isRepair: isRepair, system: .mac)
+        #expect(windows.window?.tab == "Set up Life" && windows.lead.contains("browser"))
+        #expect(mac.window?.tab == nil && !mac.lead.contains("browser"))
+        #expect(mac.window == FinishStage(.backup, state: .open, isRepair: isRepair).window)
+    }
+    // Windows opens none for these.
+    for step in [FinishStep.unlock, .neverSleep, .screen] {
+        #expect(FinishStage(step, state: .open, system: .windows).window == nil)
+        #expect(FinishStage(step, state: .open, system: .mac).window != nil)
+    }
+}
