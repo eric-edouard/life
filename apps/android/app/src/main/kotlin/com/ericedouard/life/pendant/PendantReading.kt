@@ -71,7 +71,7 @@ data class PendantReading(val line: Line, val problems: List<PendantProblem>) {
             }
             val problems = listOfNotNull(
                 link,
-                PendantProblem.RecordingUnconfirmed.takeIf { status.recording is RecordingState.Failed },
+                PendantProblem.RecordingUnconfirmed(isHere = status.link.isUp).takeIf { status.recording is RecordingState.Failed },
                 PendantProblem.PhoneStorageLow.takeIf { status.phoneFree?.let { it < PHONE_LOW_BYTES } == true && link != PendantProblem.Copy(CopyFailure.PhoneFull) },
                 when {
                     // How full it was is no news of a storage that doesn't answer.
@@ -124,8 +124,10 @@ sealed class PendantProblem(val means: String, val todo: String, val fix: Pendan
 
     data object OutOfRange : PendantProblem("Your phone can’t reach your pendant.", "Bring it within a few metres.")
 
-    data object RecordingUnconfirmed : PendantProblem(
-        "Your pendant never confirmed the change, so it may or may not have happened.", "Try the Recording switch again.",
+    /** `isHere`: its link is up, so the page has the Recording switch. */
+    data class RecordingUnconfirmed(val isHere: Boolean) : PendantProblem(
+        "Your pendant never confirmed that it paused or resumed.",
+        if (isHere) "Try the Recording switch again." else "Bring it near your phone, then try again.",
     )
 
     data object PhoneStorageLow : PendantProblem(

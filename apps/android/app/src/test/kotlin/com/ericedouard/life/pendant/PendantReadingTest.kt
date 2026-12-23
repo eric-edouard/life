@@ -113,6 +113,27 @@ class PendantReadingTest {
         assertEquals(emptyList<PendantProblem>(), read(full.copy(phoneFree = 8L shl 30)).problems)
     }
 
+    /** Each with every state of the link: the switch it points to is there only while the link is up. */
+    @Test fun aPauseNotConfirmedPointsToTheSwitchOnlyWhereItIs() {
+        val failed = copied.copy(recording = RecordingState.Failed(toRecord = false, NOW))
+        for (link in PendantLink.entries) {
+            val problem = read(failed.copy(link = link, apartSince = NOW - 3_600_000)).problems.last()
+            assertEquals("$link", link == PendantLink.Held || link == PendantLink.Copying, "switch" in problem.todo)
+            assertTrue("never confirmed" in problem.means)
+        }
+    }
+
+    @Test fun aPauseIsSaidUnlessSomethingElseStopsTheRecordings() {
+        val paused = copied.copy(recording = RecordingState.Paused(NOW - 5_000))
+        assertEquals(Line.Paused(NOW - 5_000), read(paused).line)
+        assertEquals("a routine copy", Line.Paused(NOW - 5_000), read(paused.copying(3, NOW)).line)
+        assertEquals(Line.Syncing(0), read(paused.copying(5_000, NOW)).line)
+        assertEquals(Line.NotConnected, read(paused.copy(link = PendantLink.BluetoothOff)).line)
+        assertEquals(Line.NotConnected, read(paused.copy(failure = CopyFailure.CantSave, failedAt = NOW)).line)
+        assertEquals(Line.Full, read(paused.copy(omi = paused.omi.copy(storageFree = 0.0))).line)
+        assertEquals(Line.SyncOff, read(paused, isSyncOn = false).line)
+    }
+
     @Test fun nothingSaysWhatOnlyThePendantKnows() {
         for (unknown in listOf("keeps", "stay on")) {
             for (alert in PendantAlert.entries) assertFalse(alert.body, unknown in alert.body)

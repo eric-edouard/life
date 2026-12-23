@@ -97,7 +97,7 @@ fun PendantSheet(
         if (status.awaitsNextPage) BasicText(AWAITS_NEXT_PAGE, style = small(brand.muted))
         Line("Voice server", if (pairing.server != null) brand.ok else brand.muted, pairing.words(Half.Voice))
     }
-    if (store.kind == PendantKind.Limitless && (status.link == PendantLink.Held || status.link == PendantLink.Copying)) {
+    if (store.kind == PendantKind.Limitless && status.link.isUp) {
         RecordingRow(status.recording) { store.recordingAsked.trySend(it) }
     }
     SwitchRow("Sync with this phone", isSyncOn, change = setSync)
@@ -120,6 +120,8 @@ private fun CatchUpLine(catchUp: CatchUp, now: Long, recordMillis: Long) {
 private fun RecordingRow(state: RecordingState, ask: (Boolean) -> Unit) = when (state) {
     is RecordingState.Asked -> SwitchRow(if (state.toRecord) "Resuming…" else "Pausing…", state.toRecord, isEnabled = false, change = ask)
     is RecordingState.Failed -> SwitchRow("Recording", !state.toRecord, change = ask)
+    // It hasn’t said since it connected.
+    RecordingState.Unknown -> SwitchRow("Recording, not confirmed", isOn = true, change = ask)
     else -> SwitchRow("Recording", state !is RecordingState.Paused, change = ask)
 }
 
@@ -172,7 +174,7 @@ internal fun PendantReading.Line.words(clock: (Long) -> String): String = when (
     PendantReading.Line.OutOfRange -> "Out of range"
     PendantReading.Line.NotConnected -> "Not connected"
     PendantReading.Line.Full -> "Full"
-    is PendantReading.Line.Paused -> "Paused at ${clock(at)}"
+    is PendantReading.Line.Paused -> "Paused at ${clock(at).keptTogether()}"
 }
 
 /** "9:41 AM" never leaves its AM alone on a line. */

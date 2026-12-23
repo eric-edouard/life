@@ -272,6 +272,30 @@ class PendantAlertsTest {
         for (alert in PendantAlert.entries.filter { it != StorageNotReady }) assertFalse(alert.body, "off and on" in alert.body)
     }
 
+    @Test fun aPauseAndALossNeverContradictEachOther() = runBlocking {
+        val paused = RecordingState.Paused(clock)
+        val recording = RecordingState.Recording(clock)
+        fun says(state: RecordingState, hasStopped: Boolean = false) = alerts.recording(state, isHis = false, hasStopped)
+        alerts.answered(0)
+        says(recording)
+        says(paused)
+        lose()
+        assertEquals("paused, its absence is no news", setOf(PendantAlert.RecordingPaused), shade.shown.keys)
+        says(RecordingState.Unknown)
+        assertEquals("a link that went says nothing", setOf(PendantAlert.RecordingPaused), shade.shown.keys)
+        says(recording)
+        assertEquals(setOf(PendantAlert.RecordingResumed), shade.shown.keys)
+        lose()
+        assertEquals("it said so before it went", setOf(PendantAlert.RecordingResumed, Disconnected), shade.shown.keys)
+        alerts.answered(0)
+        says(paused, hasStopped = true)
+        assertEquals(setOf(Reconnected, PendantAlert.RecordingStopped), shade.shown.keys)
+        says(RecordingState.Failed(toRecord = true, clock))
+        assertTrue(PendantAlert.RecordingUnconfirmed in shade.shown)
+        says(recording)
+        assertEquals(setOf(Reconnected, PendantAlert.RecordingResumed), shade.shown.keys)
+    }
+
     @Test fun syncOffTakesEverythingDownAndNothingSpeaksAfter() = runBlocking {
         alerts.answered(0)
         alerts.battery(5, false)
