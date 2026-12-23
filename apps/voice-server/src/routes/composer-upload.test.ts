@@ -132,6 +132,18 @@ describe("a composer recording sent in parts", (): void => {
     });
   });
 
+  it("hears a final sent whole at once after its first try didn't match", async (): Promise<void> => {
+    await withComputer(async (computer, speech): Promise<void> => {
+      const send = phone(computer());
+      await send(EARLY);
+      const refused = { isPreview: false, kept: LATER.length - 100 };
+      expect((await send(WHOLE, refused)).status).toBe(SEND_WHOLE);
+      const whole = await send(WHOLE, { isPreview: false, kept: 0 });
+      expect(whole.status).toBe(OK);
+      expect(speech.audio).toStrictEqual([EARLY, WHOLE]);
+    });
+  });
+
   it("is not cut back by a shorter preview that arrives late", async (): Promise<void> => {
     await withComputer(async (computer): Promise<void> => {
       const send = phone(computer());
