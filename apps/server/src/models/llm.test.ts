@@ -151,7 +151,7 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
       expect(Object.hasOwn(body, forbidden)).toBe(false);
     }
     asked.push({ body, url });
-    const [host] = body.provider.only;
+    const host = String(body.provider.only[0]);
     const isSilent = reply.silent?.includes(host) === true;
     const lastWords = reply.garbled?.includes(host) ? " 继续}" : " true}";
     // Each host serves its own reply, unless the test names another.
