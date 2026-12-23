@@ -632,7 +632,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   visual as its words) and the thread entries it came from, so it can be read whole held open; the push that brought it still carries
   ids only. It goes when he clears it, answers from it, or deletes the exchange: a push with its opaque id alone takes it off
   his phones, tried again for a day when Apple refuses it. An iPhone that doesn't get that push (off, or Life force-quit) takes it off at
-  Life's next read there; until then it stays. A card's notification about one person or organization also holds a copy of
+  Life's next read there; until then it stays. When he deletes a message an answer cites, Life hides that answer at once
+  and sends no push for it: its notification keeps it until Life's next successful read on that phone. A card's notification about one person or organization also holds a copy of
   their picture, made from the ones already on the phone (`NotificationFace`): the app fetches those ahead from the Mac, the notification itself fetches nothing, the push still
   carries ids only, and iOS deletes the copy with the notification.
 - What his Home Screen widget shows, to his phone over the same link: the first four cards waiting (title, who,

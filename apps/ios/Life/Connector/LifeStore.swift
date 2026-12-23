@@ -512,15 +512,18 @@ final class LifeStore {
     }
 
     /// On Life's push naming what left: cards, and what he deleted or answered on the thread (`NotificationRoute.isTaken`).
+    /// The answer kept for his tap goes with it.
     nonisolated static func removeNotifications(named gone: Set<String>) async {
+        ThreadNotificationCache.drop(pushIds: gone, in: AppGroup.defaults)
         await removeDelivered { notification, isResult in
             NotificationRoute.isTaken(notification.request.content.userInfo, by: gone, isResult: isResult)
         }
     }
 
-    /// The thread's notifications showing `entries`, which a read says he deleted.
+    /// The thread's notifications showing `entries`, which a read says he deleted, and the answers kept for his tap.
     nonisolated static func removeNotifications(ofDeleted entries: Set<Int>) async {
         guard !entries.isEmpty else { return }
+        ThreadNotificationCache.drop(entries: entries, in: AppGroup.defaults)
         await removeDelivered { notification, _ in
             ThreadNotification.shows(anyOf: entries, in: notification.request.content.userInfo)
         }

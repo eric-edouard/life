@@ -34,9 +34,12 @@ extension AnswerPart {
         var room = keptBytes - (asked + [restIsInLife]).reduce(0) { $0 + $1.utf8.count + 2 }
         var kept: [String] = []
         var isCut = false
+        var hasSaidRest = false
         for piece in pieces {
             if piece.isQuestion {
-                kept.append((isCut ? restIsInLife + "\n\n" : "") + piece.text)
+                if isCut { kept.append(restIsInLife) }
+                hasSaidRest = isCut
+                kept.append(piece.text)
                 continue
             }
             guard !isCut else { continue }
@@ -51,7 +54,7 @@ extension AnswerPart {
                 }
             }
         }
-        return (kept + (asked.isEmpty ? [restIsInLife] : [])).joined(separator: "\n\n")
+        return (kept + (isCut && !hasSaidRest ? [restIsInLife] : [])).joined(separator: "\n\n")
     }
 
     private static func fenced(_ kind: String, _ json: Data) -> String? {

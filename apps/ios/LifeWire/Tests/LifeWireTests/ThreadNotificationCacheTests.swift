@@ -76,6 +76,31 @@ struct ThreadNotificationCacheTests {
         #expect(recent.map(\.pushId) == ["p1", "p2"])
     }
 
+    /// Regression case `deleted-answer-stayed-in-the-cache`.
+    @Test("what he deleted leaves the disk, by its push id or by an entry it holds, expired or not")
+    func deletedExchangesLeaveTheDisk() throws {
+        let defaults = freshDefaults()
+        let now = Date(timeIntervalSince1970: 1_700_000_100)
+        // "shared" was answered in entry 1's reply; "alone" stands on its own.
+        for (pushId, ids) in [("own", [1]), ("shared", [1, 2]), ("alone", [3])] {
+            ThreadNotificationCache.keep(
+                CachedThreadExchange(
+                    pushId: pushId, origin: "https://a.example", clientID: "c1", savedAt: now,
+                    matchedEntryId: ids.last, entries: try ids.map { try sampleEntry(id: $0, answer: "Sunny") }),
+                in: defaults, now: now)
+        }
+        func onDisk() throws -> [String] {
+            let data = try #require(defaults.data(forKey: ThreadNotificationCache.exchangesKey))
+            return try JSONDecoder.json().decode([CachedThreadExchange].self, from: data).map(\.pushId)
+        }
+        ThreadNotificationCache.drop(pushIds: ["another"], entries: [9], in: defaults)
+        #expect(try onDisk() == ["own", "shared", "alone"])
+        ThreadNotificationCache.drop(entries: [1], in: defaults)
+        #expect(try onDisk() == ["alone"])
+        ThreadNotificationCache.drop(pushIds: ["alone"], in: defaults)
+        #expect(try onDisk().isEmpty)
+    }
+
     @Test("pending spoken wake record respects pairing scope and lasts as long as a wake waits for news")
     func pendingWakeScopeAndTTL() {
         let defaults = freshDefaults()

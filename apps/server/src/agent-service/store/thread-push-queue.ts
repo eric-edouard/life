@@ -160,6 +160,15 @@ export const oweRemovals = (
   }
 };
 
+/** Forgets the removal owed for notification `pushId`: a newer one shows under that id, in place of the deleted one. */
+export const dropOwedRemoval = (db: Database, pushId: string): void => {
+  const owed = readOwedRemovals(db);
+  const kept = owed.filter((r) => r.pushId !== pushId);
+  if (kept.length < owed.length) {
+    saveOwedRemovals(db, kept);
+  }
+};
+
 /** What came of sending `sent`: the `failed` ones wait for their next try, for a day. One owed again meanwhile is kept. */
 export const settleOwedRemovals = (
   db: Database,

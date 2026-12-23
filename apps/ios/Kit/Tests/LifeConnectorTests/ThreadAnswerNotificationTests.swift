@@ -79,6 +79,21 @@ private func kept(_ answer: String) throws -> String? {
     #expect(asked.first?.answers.map(\.answer) == ["9:12", "10:40"])
 }
 
+/// Regression case `cut-after-the-question-said-nothing`: cut below its question, the answer just stopped.
+@Test func anAnswerCutAfterItsQuestionSaysSoOnceAtTheEnd() throws {
+    let paragraph = String(repeating: "A word or two. ", count: 60).trimmingCharacters(in: .whitespaces)
+    let long = ([question] + Array(repeating: paragraph, count: 10)).joined(separator: "\n\n")
+    let text = try #require(try kept(long))
+    #expect(text.utf8.count <= 8_000)
+    let drawn = AnswerPart.parts(of: text)
+    guard case .block(.questions)? = drawn.first, case .markdown(let words)? = drawn.last else {
+        Issue.record("Expected the question, then the words")
+        return
+    }
+    #expect(words.components(separatedBy: "\n\n").last == "The rest is in Life.")
+    #expect(text.components(separatedBy: "The rest is in Life.").count == 2)
+}
+
 @Test(arguments: [
     // One table, one unbroken paragraph, a code block and a script of three bytes a letter: nowhere good to cut.
     "| A | B |\n|---|---|\n" + String(repeating: "| one | two |\n", count: 1_000),
