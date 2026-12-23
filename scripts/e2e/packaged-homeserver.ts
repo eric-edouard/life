@@ -61,6 +61,8 @@ try {
     homeserverInstallStepsOf,
     runInstallStep,
   } = await import("../../apps/server/src/host/bridges/bridges");
+  const { hostPlatform } =
+    await import("../../apps/server/src/host/platform/host-platform");
   const { execOk, untilAnswers } =
     await import("../../apps/server/src/core/proc");
   const dir = dirname(HOMESERVER_YAML);
@@ -68,7 +70,12 @@ try {
     throw new Error(`refusing to install into ${dir}`);
   }
   mkdirSync(dir, { recursive: true });
-  const { pip, venv } = homeserverInstallStepsOf(false, clean);
+  const { bridgeFiles } = hostPlatform;
+  const { pip, venv } = homeserverInstallStepsOf(false, clean, {
+    ...bridgeFiles,
+    // Life finds `uv.exe` beside `life.exe`; this check runs under Bun, so it names the package's own.
+    ...(isWindows && { uv: join(contents, "uv.exe") }),
+  });
   if (venv) {
     await runInstallStep(venv, dir);
   }
