@@ -48,11 +48,13 @@ const fileOf = (ref: string) =>
 
 let shown = new Map<string, PersonNowInput | Error>();
 let mayAsk = () => Promise.resolve(true);
+let onRead = () => {};
 const pass = (isEveryone = true) =>
   writePersonNow({
     isEveryone,
     mayAsk: () => mayAsk(),
     readInput: (ref) => {
+      onRead();
       const input = shown.get(ref);
       return input instanceof Error
         ? Promise.reject(input)
@@ -65,6 +67,7 @@ let ask = spyOn(models, "askOnce");
 beforeEach(() => {
   shown = new Map([[ANA, inputOf(TEXT)]]);
   mayAsk = () => Promise.resolve(true);
+  onRead = () => {};
   ask = spyOn(models, "askOnce").mockResolvedValue(said());
 });
 afterEach(() => {
@@ -285,10 +288,14 @@ test("the engine is read once for five minutes of calls, however many pages ther
   ]);
   reads = 0;
   const later = new Date(clock().getTime() + 6 * MIN);
-  ask.mockImplementation(() => {
-    setSystemTime(later);
-    return Promise.resolve(said({ text: "All is well." }) as never);
-  });
+  let inputs = 0;
+  // The first three reads find the pages due; the fourth is right before the first call.
+  onRead = () => {
+    inputs += 1;
+    if (inputs > 3) {
+      setSystemTime(later);
+    }
+  };
   expect((await pass()).written).toBe(3);
   expect(reads).toBe(2);
 });
@@ -328,6 +335,8 @@ test("one failure stops no one else; three in a row end the pass, and every call
   ask.mockResolvedValue(said({ text: "All is well." }));
   expect(await pass()).toEqual({ failed: 1, written: 1 });
   expect(ask.mock.calls[0]?.[0].timeoutMs).toBe(3 * MIN);
+  // A timeout is not asked again with the words it was first given.
+  expect(ask.mock.calls[0]?.[0].ephemeral).toBe(true);
 
   shown = new Map(
     Array.from({ length: 8 }, (_, i) => [

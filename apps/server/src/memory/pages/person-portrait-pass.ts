@@ -308,7 +308,11 @@ export const writePersonPortrait = ({
   return writePageParts<PersonPortraitInput, Portrait>("person-portrait", {
     ...given,
     begin: () =>
-      begin("person-portrait", "deep", {}, "claude", { isTierPinned: true }),
+      begin("person-portrait", "deep", {}, "claude", {
+        // Asked once: a timeout never sends the same words again unread.
+        ephemeral: true,
+        isTierPinned: true,
+      }),
     check: checkedPersonPortrait,
     dir,
     hashOf: personPortraitHashOf,

@@ -135,7 +135,9 @@ export const writePersonNow = ({
 > & { dir?: string }) =>
   writePageParts<PersonNowInput, PersonNow>("person-now", {
     ...given,
-    begin: () => begin("person-now", "fast", {}),
+    // Asked once: a timeout never sends the same words again unread.
+    begin: () =>
+      begin("person-now", "fast", {}, undefined, { ephemeral: true }),
     check: checkedPersonNow,
     dir,
     hashOf: personNowHashOf,

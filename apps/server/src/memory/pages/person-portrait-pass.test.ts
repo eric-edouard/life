@@ -116,12 +116,17 @@ const check =
 
 let input: PersonPortraitInput | Error | undefined;
 let standing: PortraitStanding;
+let onRead = () => {};
 const pass = () =>
   writePersonPortrait({
     isEveryone: true,
     mayAsk: () => Promise.resolve(true),
-    readInput: () =>
-      input instanceof Error ? Promise.reject(input) : Promise.resolve(input),
+    readInput: () => {
+      onRead();
+      return input instanceof Error
+        ? Promise.reject(input)
+        : Promise.resolve(input);
+    },
     standingOf: () => Promise.resolve(standing),
     subjects: [ANA],
   });
@@ -131,6 +136,7 @@ const isKept = () => existsSync(join(PERSON_PORTRAIT_DIR, "test-ana.json"));
 let ask = spyOn(models, "askOnce");
 beforeEach(() => {
   input = inputOf();
+  onRead = () => {};
   standing = { addOnsOn: ["one", "two", "three"] };
   ask = spyOn(models, "askOnce").mockResolvedValue(said());
 });
@@ -183,6 +189,8 @@ test("the call is shown who wrote each quote and never which add-ons it rests on
   ]);
   expect(JSON.stringify(sent?.input)).toContain('"writer":"owner"');
   expect(sent?.timeoutMs).toBe(10 * MIN);
+  // A timeout is not asked again with the words it was first given.
+  expect(sent?.ephemeral).toBe(true);
 });
 
 test("months before their first counted message are left out, with the story told from them", () => {
@@ -355,10 +363,12 @@ test("a deletion or a changed input during the call keeps nothing", async () => 
   expect(await pass()).toEqual({ failed: 0, written: 0 });
   deleted.mockRestore();
   expect(isKept()).toBe(false);
-  ask.mockImplementation(() => {
-    input = inputOf({ story: "You met at a fair." });
-    return Promise.resolve(said() as never);
-  });
+  const asked = ask.mock.calls.length;
+  onRead = () => {
+    if (ask.mock.calls.length > asked) {
+      input = inputOf({ story: "You met at a fair." });
+    }
+  };
   expect(await pass()).toEqual({ failed: 0, written: 0 });
   expect(isKept()).toBe(false);
 });
