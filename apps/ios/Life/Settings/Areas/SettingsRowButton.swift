@@ -5,19 +5,18 @@ import SwiftUI
 struct SettingsRowButton: View {
     let title: String
     var detail: String?
+    /// What it is now needs him.
+    var isFlagged = false
+    var network: String?
     var id: String?
     let open: () -> Void
 
     var body: some View {
         Button(action: open) {
             HStack(spacing: Metrics.Spacing.m) {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
-                    Text(title).font(.rowTitle).foregroundStyle(Palette.fg)
-                    if let detail { Text(detail).font(.line).foregroundStyle(Palette.muted).lineLimit(3) }
-                }
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                if let network { NetworkMark(network: network, size: Metrics.Chat.headFace) }
+                SettingsRowWords(title: title, detail: detail, isFlagged: isFlagged)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 RowValue()
             }
             .padding(.vertical, Metrics.Spacing.s)
@@ -46,8 +45,16 @@ struct SettingsAside: View {
     let text: String
 
     var body: some View {
+        SettingsNoteLine(text: text).padding(.vertical, Metrics.Spacing.l)
+    }
+}
+
+/// A quiet centred line inside a page.
+struct SettingsNoteLine: View {
+    let text: String
+
+    var body: some View {
         Text(text).font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity).padding(.vertical, Metrics.Spacing.l)
+            .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity)
     }
 }

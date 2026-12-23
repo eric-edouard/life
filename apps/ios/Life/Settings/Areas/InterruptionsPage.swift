@@ -32,12 +32,12 @@ struct InterruptionsPage: View {
                         )
                         .disabled(life.isOutOfReach)
                     }
-                    if let failure { Text(failure).font(.line).foregroundStyle(Palette.flag) }
+                    SettingsFailure(text: failure)
                 }
                 if let yesterday, !yesterday.notifications.isEmpty {
                     YesterdayFigure(
                         yesterday: yesterday, other: picked.flatMap { YesterdayAtLevel(yesterday, at: $0) },
-                        words: heldWords)
+                        hasPicked: picked != nil, words: heldWords)
                 } else if let level, level.openness != nil {
                     InterruptionExample(level: level)
                 }
@@ -57,7 +57,7 @@ struct InterruptionsPage: View {
                 door.openSettings(.more(.interruptions))
             }
         }
-        .onChange(of: InterruptionLevel.now(in: view)) { pending = nil }
+        .onChange(of: InterruptionLevel.now(in: view)) { _, now in if now == pending { pending = nil } }
         .task {
             async let settings: Void = life.refreshSettings()
             async let instructions: Void = life.refreshInstructions()
@@ -84,9 +84,11 @@ struct InterruptionsPage: View {
         else { return }
         (pending, picked, failure) = (level, level, nil)
         Task {
-            failure = await life.changeSetting(setting, to: .string(level.value), confirmed: false)
-            pending = nil
-            if failure != nil { picked = nil }
+            let refused = await life.changeSetting(setting, to: .string(level.value), confirmed: false)
+            // A newer pick is his answer now: this one's end says nothing about it.
+            guard picked == level else { return }
+            (pending, failure) = (nil, refused)
+            if refused != nil { picked = nil }
         }
     }
 }
@@ -96,6 +98,8 @@ struct InterruptionsPage: View {
 private struct YesterdayFigure: View {
     let yesterday: YesterdayNotifications
     let other: YesterdayAtLevel?
+    /// He chose a level: with no picture for it, the caption says this is yesterday as it was.
+    let hasPicked: Bool
     let words: (String) -> String?
 
     /// More than this and the lock screen stops being a picture: the newest show, the rest are counted.
@@ -111,7 +115,8 @@ private struct YesterdayFigure: View {
         // its place, dimmed, when the choice he slid to would keep it.
         let drawn = zip(notices, cards).filter { $0.isShown || $0.reason != nil || $1.result == .pushed }.map { $0.0 }
         ExampleFigure(
-            caption: other == nil ? "Yesterday" : "With this choice", figure: figure, side: side,
+            caption: other != nil ? "With this choice" : hasPicked ? "Yesterday, as it really was" : "Yesterday",
+            figure: figure, side: side,
             spoken: "\(figure)\(other == nil ? " from Life" : "")\(side.map { ", \($0)" } ?? "")."
         ) {
             LockScreenPicture(notices: Array(drawn.suffix(Self.drawn)), earlier: max(0, drawn.count - Self.drawn))

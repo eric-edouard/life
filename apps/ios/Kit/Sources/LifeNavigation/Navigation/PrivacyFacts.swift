@@ -43,8 +43,7 @@ public struct DataSource: Identifiable, Equatable, Sendable {
     private static func problem(_ integration: Integration) -> String? {
         if integration.network != nil, integration.needsSignIn == true { return "Signed out" }
         return switch integration.state {
-        case .broken: "Stopped"
-        case .waitingOnUser: "Needs you"
+        case .broken, .waitingOnUser: "Needs attention"
         case .off, .connecting, .working, .unknown: nil
         }
     }

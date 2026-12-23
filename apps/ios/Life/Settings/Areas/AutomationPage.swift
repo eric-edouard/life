@@ -8,6 +8,8 @@ struct AutomationPage: View {
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door
     @State private var pending: Automation.Level?
+    /// One change at a time, Undo included.
+    @State private var isWriting = false
     @State private var change: Change?
     @State private var failure: String?
 
@@ -46,7 +48,7 @@ struct AutomationPage: View {
                                 .fixedSize(horizontal: false, vertical: true)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             if let undo = change.undo {
-                                GlassKey(title: "Undo", isDisabled: pending != nil) {
+                                GlassKey(title: "Undo", isDisabled: isWriting) {
                                     write(.undoAutomation(undo), showing: nil)
                                 }
                                 .accessibilityIdentifier(AID.settingsUndo)
@@ -59,10 +61,7 @@ struct AutomationPage: View {
                             if let list = view?.setting("todoList") { door.openSetting(list) }
                         }
                     }
-                    if let failure {
-                        Text(failure).font(.line).foregroundStyle(Palette.flag)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                    SettingsFailure(text: failure)
                 }
                 if let parts = pending.flatMap({ view?.automationParts(at: $0) }) ?? view?.automationParts {
                     AutomationExample(parts: parts)
@@ -99,7 +98,7 @@ struct AutomationPage: View {
     }
 
     private func choose(_ level: Automation.Level, in automation: Automation) {
-        guard pending == nil, level != automation.level, let choice = automation.levels.first(where: { $0.id == level })
+        guard !isWriting, level != automation.level, let choice = automation.levels.first(where: { $0.id == level })
         else {
             return
         }
@@ -124,11 +123,12 @@ struct AutomationPage: View {
 
     /// Writes, then says what moved from what Life holds before and after.
     private func write(_ request: SettingChangeRequest, showing level: Automation.Level?) {
+        guard !isWriting else { return }
         let before = life.settings.value?.automationParts
-        (pending, failure) = (level, nil)
+        (isWriting, pending, failure) = (true, level, nil)
         Task {
             let result = await life.changeAutomation(request)
-            pending = nil
+            (isWriting, pending) = (false, nil)
             failure = result.failure
             guard let done = result.change else {
                 // A refused Undo would be refused again: Life's reason stays, the button goes.

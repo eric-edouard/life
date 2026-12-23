@@ -59,25 +59,25 @@ struct ComputerPage: View {
             ) {
                 door.open(.computerSleepNow { isAsleep = true })
             }
-            SettingsOpenRow(
+            SettingsRowButton(
                 title: "See my computer", detail: "Its screen, to tap and type from here", id: AID.computerScreenRow
             ) { door.open(.computerScreen) }
             .disabled(life.isOutOfReach)
             let sleep = ComputerSleep(view)
-            SettingsOpenRow(
+            SettingsRowButton(
                 title: "Computer sleep",
                 detail: sleep.needsSetup ? "Setup not finished" : sleep.choice?.title ?? "Unknown",
                 isFlagged: sleep.needsSetup, id: AID.settingsRow("host.neverSleep")
             ) { door.openSettings(.computerSleep) }
             let backup = ComputerBackup(view)
-            SettingsOpenRow(
+            SettingsRowButton(
                 title: "Backup", detail: backup.words, isFlagged: backup.needsHim, id: AID.settingsRow("backup")
             ) { door.open(.computerBackup) }
-            SettingsOpenRow(
+            SettingsRowButton(
                 title: "Updates", detail: life.hostUpdates.trailingSettingsSummary,
                 isFlagged: life.hostUpdates.needsRecoveryAttention, id: AID.settingsRow("updateChecks")
             ) { door.open(.computerUpdates) }
-            SettingsOpenRow(
+            SettingsRowButton(
                 title: "More", detail: "Connection, setup, open at login",
                 id: AID.settingsMore(SettingsArea.computer.rawValue)
             ) { door.openSettings(.more(.computer)) }
@@ -183,15 +183,15 @@ struct ComputerMoreRows: View {
 
     var body: some View {
         let mark = life.link.mark
-        SettingsOpenRow(
+        SettingsRowButton(
             title: "Connection", detail: mark.word, isFlagged: mark.glyph == .flag,
             id: AID.settingsSection("devicesAndPairing")
         ) { door.openSettings(.phone(.connection)) }
-        SettingsOpenRow(title: "Computer setup", detail: ComputerSetupPage.summary(of: view.macSteps)) {
+        SettingsRowButton(title: "Computer setup", detail: ComputerSetupPage.summary(of: view.macSteps)) {
             door.openSettings(.computerSetup)
         }
         ForEach(SettingsMap.newSections(in: view)) { section in
-            SettingsOpenRow(title: section.title, id: AID.settingsSection(section.id)) {
+            SettingsRowButton(title: section.title, id: AID.settingsSection(section.id)) {
                 door.openSettings(.section(section.id))
             }
         }
@@ -210,7 +210,7 @@ struct ComputerMoreEnd: View {
             UnlockSetup(unlock: unlock)
         }
         if isDeveloperShown {
-            SettingsOpenRow(title: "Developer", detail: "For building and testing Life") {
+            SettingsRowButton(title: "Developer", detail: "For building and testing Life") {
                 door.openSettings(.developer)
             }
         }

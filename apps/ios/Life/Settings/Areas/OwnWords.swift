@@ -55,9 +55,7 @@ struct OwnWordsSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            if let failure {
-                Text(failure).font(.line).foregroundStyle(Palette.flag).fixedSize(horizontal: false, vertical: true)
-            }
+            SettingsFailure(text: failure)
         }
         .disabled(isSaving)
         .sheetScroll {
@@ -96,10 +94,11 @@ struct OwnWordsSheet: View {
             door.closeAll(in: .life)
             return
         }
+        // New words may mean another time: the old end never carries over.
         let request = InstructionRequest(
             scope: own.scope?.scope ?? own.line?.scope ?? "everything",
             about: own.line?.about ?? own.scope?.scope ?? "all", text: said, said: said, effect: nil,
-            until: own.line?.until.map { .at($0) }, replaces: own.line?.id)
+            until: nil, replaces: own.line?.id)
         perform { await life.applyOwnerInstruction(request) }
     }
 

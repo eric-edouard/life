@@ -15,7 +15,7 @@ struct SettingsHome: View {
         let problem = SettingsProblem.first(in: life)
         let view = life.settings.value
         SettingsPageScaffold(
-            title: problem?.title ?? (view == nil ? "One moment" : "All good"),
+            title: problem?.title ?? calm(view),
             titleFont: (problem?.title.count ?? 0) > 18 ? .largeTitle : .settingsState, question: problem?.why,
             bar: GlanceCopy.settings, ask: .home
         ) {
@@ -43,6 +43,13 @@ struct SettingsHome: View {
             if let read = await shares { Motion.animate { accounts = read } }
             _ = await (settings, integrations)
         }
+    }
+
+    /// "All good" only once everything a problem is read from has been.
+    private func calm(_ view: SettingsView?) -> String {
+        if view != nil, life.integrations.value != nil { return "All good" }
+        return life.settings.isAwaitingFirstValue || life.integrations.isAwaitingFirstValue
+            ? "One moment" : "Unknown right now"
     }
 
     private func things(_ view: SettingsView?) -> some View {

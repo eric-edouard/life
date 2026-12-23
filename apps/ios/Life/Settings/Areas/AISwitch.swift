@@ -74,14 +74,6 @@ struct AISwitchResult: View {
             }
             .appears()
         }
-        if let failure = change.failure { AIFailureLine(text: failure) }
-    }
-}
-
-struct AIFailureLine: View {
-    let text: String
-
-    var body: some View {
-        Text(text).font(.line).foregroundStyle(Palette.flag).fixedSize(horizontal: false, vertical: true)
+        SettingsFailure(text: change.failure)
     }
 }

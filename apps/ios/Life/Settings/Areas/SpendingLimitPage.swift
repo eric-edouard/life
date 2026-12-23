@@ -42,7 +42,7 @@ struct SpendingLimitPage: View {
                             range: setting.numbers
                         ) { choose(.number($0), setting) }
                         .disabled(pending != nil || life.isOutOfReach)
-                        if let failure { AIFailureLine(text: failure) }
+                        SettingsFailure(text: failure)
                     }
                     picture(limit: limit?.amount)
                 } else {
@@ -116,7 +116,7 @@ struct AmountField: View {
                     field
                 }
             }
-            if let refusal { AIFailureLine(text: refusal) }
+            SettingsFailure(text: refusal)
         }
         .onChange(of: text) { refusal = nil }
     }

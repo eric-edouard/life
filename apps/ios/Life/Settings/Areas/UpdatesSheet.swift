@@ -26,7 +26,7 @@ struct UpdatesSheet: View {
             if let programs = life.settings.value?.setting("agentService.autoUpdateProviders") {
                 SettingsLiveSwitch(setting: programs, title: "Update agent programs")
             }
-            SettingsOpenRow(title: "Details", detail: "What’s new, check for updates", open: follow)
+            SettingsRowButton(title: "Details", detail: "What’s new, check for updates", open: follow)
         }
         .sheetScroll { SheetHeader(title: "Updates", close: close) }
         .fittedSheet()

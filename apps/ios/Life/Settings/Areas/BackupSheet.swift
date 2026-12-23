@@ -135,7 +135,7 @@ private struct BackupContent<Computer: View>: View {
                     }
                 }
                 SettingsFailure(text: failure)
-                SettingsOpenRow(
+                SettingsRowButton(
                     title: "Export and restore", detail: "A full copy of this phone’s recordings", open: openFull)
             }
         }

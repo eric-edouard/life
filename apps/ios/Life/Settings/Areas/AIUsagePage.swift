@@ -229,16 +229,6 @@ private struct UsedByLife: View {
     }
 }
 
-/// A quiet centred line inside a page.
-struct SettingsNoteLine: View {
-    let text: String
-
-    var body: some View {
-        Text(text).font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity)
-    }
-}
-
 #if DEBUG
     #Preview("Normal") {
         AIPreview.page(.normal) { AIUsagePage(spending: AIPreview.spending, earlier: AIPreview.earlier) }

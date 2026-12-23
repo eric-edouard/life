@@ -16,7 +16,7 @@ struct ComputerConnectionPage: View {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                     if let remote = view?.setting("connector.origin") {
-                        SettingsOpenRow(title: remote.label, detail: remote.now, id: AID.settingsRow(remote.key)) {
+                        SettingsRowButton(title: remote.label, detail: remote.now, id: AID.settingsRow(remote.key)) {
                             door.openSetting(remote)
                         }
                     }
@@ -34,7 +34,7 @@ struct ComputerConnectionPage: View {
                 if let view {
                     ConnectorAddress(address: view.connectorAddress)
                     let apps = ConnectedAppsPage.grouped(view.pairedApps).count
-                    SettingsOpenRow(
+                    SettingsRowButton(
                         title: "Connected apps", detail: apps == 0 ? "None" : apps == 1 ? "1 app" : "\(apps) apps",
                         id: AID.settingsSection("privacy.connectedApps")
                     ) { door.openSettings(.privacy(.connectedApps)) }

@@ -39,7 +39,7 @@ private struct ChatFilterRows: View {
                 .padding(.bottom, Metrics.Spacing.l)
         }
         ForEach(filters, id: \.filter.id) { item in
-            SettingsOpenRow(
+            SettingsRowButton(
                 title: item.filter.words, detail: Self.detail(item.filter, isOn: item.isOn),
                 id: AID.chatFilter(item.filter.id)
             ) { open(item.filter.id) }

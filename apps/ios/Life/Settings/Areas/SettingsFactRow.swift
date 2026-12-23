@@ -33,33 +33,8 @@ extension SettingsFactRow where Trailing == EmptyView {
     }
 }
 
-/// A row that opens something and can say it needs him, or lead with a network's mark.
-struct SettingsOpenRow: View {
-    let title: String
-    var detail: String?
-    var isFlagged = false
-    var network: String?
-    var id: String?
-    let open: () -> Void
-
-    var body: some View {
-        Button(action: open) {
-            HStack(spacing: Metrics.Spacing.m) {
-                if let network { NetworkMark(network: network, size: Metrics.Chat.headFace) }
-                SettingsRowWords(title: title, detail: detail, isFlagged: isFlagged)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                RowValue()
-            }
-            .padding(.vertical, Metrics.Spacing.s)
-            .frame(minHeight: Metrics.Settings.row)
-            .contentShape(.rect)
-        }
-        .buttonStyle(SpringPressStyle(pressedScale: 0.98))
-        .identified(id)
-    }
-}
-
-private struct SettingsRowWords: View {
+/// A row's name and what it is now.
+struct SettingsRowWords: View {
     let title: String
     let detail: String?
     let isFlagged: Bool
@@ -156,7 +131,7 @@ struct SettingsLiveSwitch: View {
                 title: "Keep awake while agents work", detail: "Already covered by Never sleep", isOn: true,
                 failure: "Your computer didn’t answer."
             ) { _ in }
-            SettingsOpenRow(title: "Telegram", detail: "Signed out", isFlagged: true, network: "telegram") {}
+            SettingsRowButton(title: "Telegram", detail: "Signed out", isFlagged: true, network: "telegram") {}
         }
         .padding(.horizontal, Metrics.gutter)
     }

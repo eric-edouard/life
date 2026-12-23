@@ -109,7 +109,7 @@ private struct NetworkRows: View {
 
     var body: some View {
         ForEach(networks) { network in
-            SettingsOpenRow(
+            SettingsRowButton(
                 title: network.label, detail: network.detail, isFlagged: network.isFlagged, network: network.source
             ) { open(network) }
         }

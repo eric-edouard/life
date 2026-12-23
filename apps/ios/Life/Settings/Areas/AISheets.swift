@@ -252,7 +252,7 @@ private struct AIActSaid: View {
         case .done: EmptyView()
         case .unsure(let note):
             Text(note).font(.titleLight).foregroundStyle(Palette.fg).fixedSize(horizontal: false, vertical: true)
-        case .failed(let why): AIFailureLine(text: why)
+        case .failed(let why): SettingsFailure(text: why)
         }
     }
 }
@@ -424,7 +424,7 @@ struct AILimitSheet: View {
                 } else {
                     Text("Unknown").font(.rowTitle).foregroundStyle(Palette.fg)
                 }
-                if let failure = writer.failure { AIFailureLine(text: failure) }
+                SettingsFailure(text: writer.failure)
                 Button {
                     door.open(.settingsAsk(.aiUsage))
                 } label: {
@@ -511,7 +511,7 @@ struct AIModelSheet: View {
                     }
                     .disabled(isSaving || life.isOutOfReach)
                 }
-                if let failure { AIFailureLine(text: failure) }
+                SettingsFailure(text: failure)
             } else if setting != nil {
                 Text("Unknown").font(.rowTitle).foregroundStyle(Palette.fg)
             } else {

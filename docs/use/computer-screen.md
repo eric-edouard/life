@@ -2,7 +2,7 @@
 
 How-to: open your Mac's screen on your paired iPhone, then tap and type on it. Mac only for now.
 
-1. On your iPhone, open Life, then **Settings → Your Mac → See my computer → Open**.
+1. On your iPhone, open Life, then **Settings → Computer → See my computer → Open**.
 2. The first time, macOS asks on your Mac. In **System Settings → Privacy & Security**, turn on Life under **Screen &
    System Audio Recording** to see it, and under **Accessibility** to tap and type.
 3. Tap **Try again** on your iPhone.

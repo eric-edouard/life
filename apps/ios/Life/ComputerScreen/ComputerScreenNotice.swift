@@ -40,13 +40,13 @@ struct ComputerScreenNotice: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// Unlock from iPhone is on and set up with this phone (`HostUnlockRows`).
+    /// Unlock from iPhone is on and set up with this phone (`UnlockState`).
     private var canUnlock: Bool {
         guard let unlock = life.settings.value?.hostUnlock,
             life.settings.value?.setting("host.unlockFromPhone")?.value == .bool(true)
         else { return false }
         let mine = UnlockKey.kept().map { HostUnlock.shortCodeOf(UnlockKey.publicKeyOf($0)) }
-        if case .ready = HostUnlockRows.stateOf(unlock, myCode: mine, hasEnclave: UnlockKey.isAvailable) { return true }
+        if case .ready = UnlockState.of(unlock, myCode: mine, hasEnclave: UnlockKey.isAvailable) { return true }
         return false
     }
 

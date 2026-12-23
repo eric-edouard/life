@@ -105,7 +105,7 @@ struct AIModelsPage: View {
                 }
                 .disabled(life.isOutOfReach)
                 .padding(.top, Metrics.Spacing.l)
-                if let failure { AIFailureLine(text: failure) }
+                SettingsFailure(text: failure)
             } else {
                 ReadWait(state: life.settings)
             }

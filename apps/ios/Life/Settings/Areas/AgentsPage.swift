@@ -59,7 +59,7 @@ private struct AgentRows: View {
             Text("None yet. Ask Life for one.").font(.titleLight).foregroundStyle(Palette.muted)
         }
         ForEach(agents) { agent in
-            SettingsOpenRow(title: agent.name, detail: agent.doing) { open(agent.id) }
+            SettingsRowButton(title: agent.name, detail: agent.doing) { open(agent.id) }
         }
     }
 }

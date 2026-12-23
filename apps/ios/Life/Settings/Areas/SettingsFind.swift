@@ -3,9 +3,9 @@ import LifeWire
 
 /// One line of All settings and of a search: a setting, or a page with no setting of its own.
 struct SettingsFind: Identifiable {
-    enum Target { case setting(String), path(SettingsPath) }
+    enum Target: Hashable { case setting(String), path(SettingsPath) }
 
-    var id: String { title + (detail ?? "") }
+    var id: Target { target }
     let title: String
     let detail: String?
     let target: Target
