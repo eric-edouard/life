@@ -61,6 +61,28 @@ import XCTest
         poll("the newest turn again") { self.isInView(self.kept) }
     }
 
+    /// Older turns drawn above a fling never throw him to their top (his report of 23 Dec 2026): one fling goes about as far
+    /// as the next, and a turn he reads stays where it is while the ones above are drawn.
+    internal func testOlderTurnsDrawnAboveAFlingNeverThrowHim() {
+        launch("LongAnswer")
+        poll("the thread read") { self.isInView(self.kept) }
+        let oldest = text("Where did I park?")
+        app.swipeDown(velocity: .fast)
+        Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertFalse(isInView(oldest), "one fling never crosses 40 turns")
+        // At rest, five screens are drawn above him: not a point of it shows.
+        let read = questionsInView()
+        XCTAssertFalse(read.isEmpty, "turns on the screen")
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertEqual(questionsInView(), read)
+        var flings = 1
+        while !isInView(oldest), flings < 25 {
+            app.swipeDown(velocity: .fast)
+            flings += 1
+        }
+        XCTAssertGreaterThan(flings, 4, "40 turns take several flings")
+    }
+
     /// A late reply takes him to the question it answers, far above every turn drawn at launch.
     internal func testALateReplyReachesItsOldQuestion() {
         launch("LongAnswer")
