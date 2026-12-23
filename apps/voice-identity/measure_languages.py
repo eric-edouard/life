@@ -1,5 +1,5 @@
 """One-off: how VoxLingua107 labels short public clips, cut as the composer cuts phrases and at set lengths."""
-import io, json, os, random, sys, tarfile, urllib.request
+import io, json, os, random, sys, tarfile, types, urllib.request
 import librosa, numpy as np, soundfile as sf
 import app
 
@@ -57,7 +57,8 @@ def judged(models, samples):
 
 
 app.download(("voxlingua", "parakeet"))
-models, rng = app.Models(), random.Random(7)
+loaders = app._default_loaders(app.RUNTIME)
+models, rng = types.SimpleNamespace(voxlingua=loaders["voxlingua"](), parakeet=loaders["parakeet"]()), random.Random(7)
 with open("rows.jsonl", "w") as out:
     for source in sys.argv[1:]:
         try:
