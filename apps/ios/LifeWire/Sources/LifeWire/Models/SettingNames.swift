@@ -6,6 +6,7 @@ enum SettingNames {
     static let choices: [String: [String: String]] = [
         "engine": ["Codex": "ChatGPT"],
         "backfillEngine": ["Codex": "ChatGPT", "Same as AI": "Same as Memory AI"],
+        "portraitEngine": ["Same as AI": "Same as Memory AI"],
         "openrouter.speed": ["Balanced (fp8)": "Balanced"],
         "agentService.roleSelections": ["Use Agents run on": "Same as agents"],
     ]
@@ -56,6 +57,7 @@ enum SettingNames {
         "preferences.pastMonthWakeDelayMinutes": ("Slowdown at the limit", []),
         "preferences.callsPastSpendingStop": ("Steps after the limit", []),
         "backfillEngine": ("History AI", []),
+        "portraitEngine": ("Portrait AI", ["Portraits"]),
         "memoryLanguage": ("Language", ["Life writes in"]),
         "search.semanticModel": ("Search by meaning", []),
         "agentService": ("Automatic work", ["Starts by itself"]),

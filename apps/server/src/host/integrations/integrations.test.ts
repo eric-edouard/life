@@ -8,6 +8,7 @@ import { Engine } from "../../core/engine";
 import { writeJson } from "../../core/files";
 import { FLASH_MODEL } from "../../core/model-selection";
 import { SECRETS, writeSignInKey } from "../../core/secret";
+import { readSettings, setSettings } from "../../core/settings";
 import { readsOf } from "../../memory/runs/run";
 import { appHere, SOURCES } from "../../memory/units/sources";
 import { askOnce, providerOf, readEngineCheck } from "../../models/llm";
@@ -480,6 +481,48 @@ test("OpenRouter works with its own key even when a separate optional key is mis
     })
   );
   expect(integrationHealthOf(facts).state).toBe("working");
+});
+
+test("portraits on Claude beside another engine: the AI's row says what goes there and what Claude still needs, and keeps its own state", async () => {
+  const before = readSettings();
+  let isClaudeReady = false;
+  const aiRow = async () => {
+    const rows = await integrationsNow(new Date("2026-12-14T00:00:00.000Z"), {
+      readEngineCheck: (engine) =>
+        Promise.resolve({
+          credits: 5,
+          host: "example.com",
+          installed: engine !== "claude" || isClaudeReady,
+          keys: [],
+          online: true,
+          signedIn: engine !== "claude" || isClaudeReady,
+        }),
+      voiceStatus: () => Promise.resolve({ line: "Off" }),
+    });
+    return rows.find((row) => row.group === "ai");
+  };
+  try {
+    setSettings({ engine: "openrouter", portraitEngine: null });
+    const alone = await aiRow();
+    expect(alone?.privacy).not.toContain("portraits");
+
+    setSettings({ portraitEngine: "claude" });
+    const both = await aiRow();
+    expect(both?.state).toBe(alone?.state);
+    expect(both?.privacy).toContain("portraits");
+    expect(both?.privacy).toContain(providerOf("claude").label);
+    const added = both?.requirements.slice(alone?.requirements.length) ?? [];
+    expect(added.length).toBeGreaterThan(0);
+    expect(added.every((r) => !r.done)).toBe(true);
+
+    isClaudeReady = true;
+    expect((await aiRow())?.requirements).toEqual(alone?.requirements ?? []);
+  } finally {
+    setSettings({
+      engine: before.engine ?? null,
+      portraitEngine: before.portraitEngine ?? null,
+    });
+  }
 });
 
 test("retired sources (git, github) are marked retired so new installs never see them in setup", () => {

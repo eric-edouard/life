@@ -798,7 +798,13 @@ struct RootView: View {
                 ProfilePresentation(
                     ref: LifeRefPage.profileRef(of: ref), name: name, origin: origin, client: client))
         case .ask: destination = .ask(.ref(ref, origin: origin, client: client))
-        case .evidence: destination = .ask(.evidence(ref, origin: origin, client: client))
+        case .evidence:
+            // A message opens on its chat page where there may be one (never under onboarding, which draws no tab bar).
+            if !showsDedicatedOnboarding, let message = MessageRef(ref), messaging.hasChatPage(for: message) {
+                destination = .draftLanding(.init(subject: .message(message), life: origin, client: client))
+            } else {
+                destination = .ask(.evidence(ref, origin: origin, client: client))
+            }
         case .chat:
             // Onboarding draws no tab bar and keeps Life the tab (spec §10.1): the link opens nothing under it.
             guard !showsDedicatedOnboarding, let target = ChatPageTarget(ref) else { return }
@@ -991,7 +997,8 @@ struct RootView: View {
         switch route {
         case let .requestForOwner(pushId, card, origin, client, name):
             if card == nil {
-                door.replace(with: .draftLanding(.init(pushId: pushId, name: name, life: origin, client: client)))
+                let draft = DraftLandingPresentation.Subject.draft(pushId: pushId, name: name)
+                door.replace(with: .draftLanding(.init(subject: draft, life: origin, client: client)))
             } else {
                 door.replace(with: .ask(.notification(pushId: pushId, kept: card, origin: origin, client: client)))
             }

@@ -86,7 +86,13 @@
     }
   ],
   "episodes": [],
-  "knows": [],
+  "knows": [
+    {
+      "first": "Past months between them and Test (Life's history: each closed month of their one-to-one chats and mail and the summaries of the conversations recorded in person where their voice was named, summarised by a model, quotes checked; not groups or what was said on calls)",
+      "part": "story",
+      "ref": "person:test-ana/story"
+    }
+  ],
   "open": [],
   "pictures": [
     {
@@ -159,5 +165,34 @@
       }
     ],
     "text": "You wrote yesterday."
+  },
+  "portrait": {
+    "about": {
+      "lines": [
+        {
+          "text": "Hers is above the oven.",
+          "title": "Hangs every ribbon"
+        }
+      ],
+      "quote": {
+        "at": "2026-10-14",
+        "by": "Test Ana",
+        "text": "the ribbon stays up until it rots"
+      },
+      "title": "Keeps what you win"
+    },
+    "picture": {
+      "caption": "Hung above the oven",
+      "html": "<svg><text>Jam</text></svg>",
+      "title": "Your ribbon"
+    },
+    "years": [
+      {
+        "from": 2026,
+        "text": "The fair, and the ribbon.",
+        "to": 2026
+      }
+    ],
+    "shownSince": "2026-11-17T04:00:00.000Z"
   }
 }

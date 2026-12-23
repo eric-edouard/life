@@ -12,9 +12,17 @@
       "name": "Person and area pages",
       "description": "Updates cited pages for people and areas from new observations."
     },
+    "apps/server/src/memory/pages/page-pass.ts": {
+      "name": "Person page shared pass",
+      "description": "Runs each part of a person's page: who is due, two calls at a time, retries, and never keeping deleted words."
+    },
     "apps/server/src/memory/pages/person-now-pass.ts": {
       "name": "Person page top pass",
       "description": "Writes where things stand and the last days from a page's shown text, refusing unsupported numbers and deleted words."
+    },
+    "apps/server/src/memory/pages/person-portrait-pass.ts": {
+      "name": "Person portrait pass",
+      "description": "Draws a person's picture, quote and years from their months, checks each reply, and hides it after any deletion."
     },
     "apps/server/src/memory/pages/project-situations.ts": {
       "name": "Project situation step",

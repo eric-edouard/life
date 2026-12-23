@@ -219,6 +219,25 @@ test("chat-ids-are-read-refs: a page's ids, readThrough, replyTo and around name
   ]);
 });
 
+test("message-link-opens-chat: `around` alone reads the chat holding the message, by its id or, for iMessage, its source's lookup", async (): Promise<void> => {
+  wa.add(WA, { at: at(3), id: waId(1), sender: "+33600000001" });
+  im.add(IM, { at: at(5), id: imId(1), sender: IM });
+  im.reads.chatOfMessage = (id) => (id === imId(1) ? IM : undefined);
+  const page = read();
+  for (const [source, chat, id] of [
+    ["whatsapp", WA, waId(1)],
+    ["imessage", IM, imId(1)],
+  ]) {
+    const around = `msg:${source}|${id}`;
+    const answer = await page({ around });
+    expect(answer.chat.ref).toBe(`chat:${source}|${chat}`);
+    expect(answer.messages.map((m) => m.id)).toStrictEqual([around]);
+  }
+  await expect(page({ around: `msg:imessage|${imId(2)}` })).rejects.toThrow(
+    "no chat Messaging lists"
+  );
+});
+
 test("chat-read-applies-deletions (page): gone messages leave, cuts blank, a reply to a gone one says so, a file goes alone, paging holds", async (): Promise<void> => {
   for (const n of [1, 2, 3, 4, 5]) {
     wa.add(WA, {

@@ -14,8 +14,9 @@ struct ProfilePresentation: Identifiable {
 }
 
 /// Someone's profile: their face and what they are to him; how to reach them (an organization with no way in shows its
-/// people there); pending requests about them; where things stand and the last days (`PersonNow.Top`), then their open
-/// matters; their details. With no top yet, their matters and Life's reading of them (their situation) as text.
+/// people there); pending requests about them; where things stand and the last days (`PersonNow.Top`), their portrait
+/// (`PersonNow.Portrait`), then their open matters; their details. With no top yet, their matters and Life's reading of
+/// them (their situation) as text, then the portrait.
 struct ProfileView: View {
     let ref: String
     var name: String? = nil
@@ -29,6 +30,7 @@ struct ProfileView: View {
     /// Whether this opening showed the situation as text: it then stays text, so a top written meanwhile never moves what
     /// he reads. A top no longer valid goes at once.
     @State private var opensOnText = false
+    @State private var portraits = PortraitOpening()
 
     private var read: PersonNow? { person[ref].value }
     private var hasNoTop: Bool { read.map { $0.top == nil } ?? false }
@@ -54,11 +56,13 @@ struct ProfileView: View {
                         VStack(alignment: .leading, spacing: Self.sectionRoom) {
                             WhereThingsStand(top: top)
                             RecentDays(top: top)
+                            portrait(read)
                             matters(read.openShown(isAll: false, all: nil))
                         }
                     } else {
                         matters(read.openShown(isAll: false, all: nil))
                         SituationView(parts: read.situation)
+                        portrait(read).padding(.top, Self.sectionRoom - Metrics.Spacing.l)
                     }
                 }
                 .arrivesAfterLoading(1)
@@ -78,9 +82,19 @@ struct ProfileView: View {
             }
         }
         .onChange(of: hasNoTop, initial: true) { if hasNoTop { opensOnText = true } }
+        // Doubly optional: a page read with no portrait is an opening too, a page not read yet is not.
+        .onChange(of: read.map(\.portrait), initial: true) { _, served in
+            if let served { portraits.take(served) }
+        }
         .task { await refresh() }
         .onChange(of: life.isOutOfReach) { _, isOutOfReach in
             if !isOutOfReach, read == nil { refreshProfile() }
+        }
+    }
+
+    @ViewBuilder private func portrait(_ read: PersonNow) -> some View {
+        if let shown = portraits.showing(read.portrait) {
+            PersonPortrait(portrait: shown, person: read, sectionRoom: Self.sectionRoom)
         }
     }
 

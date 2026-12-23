@@ -23,7 +23,7 @@ Each prompt is sent inside one of these frames; its entry below names which, and
 |---|---|
 | Memory · Arrivals | [hey-life-request-end](#hey-life-request-end), [memory-arrival-appointment](#memory-arrival-appointment), [memory-matter-observer](#memory-matter-observer) |
 | Memory · Night reading | [memory-conversation-summary](#memory-conversation-summary), [memory-day-record](#memory-day-record), [memory-episodes](#memory-episodes), [memory-extract](#memory-extract), [memory-pages](#memory-pages), [memory-voice-naming](#memory-voice-naming) |
-| Memory · People | [memory-chat-style](#memory-chat-style), [memory-closeness](#memory-closeness), [memory-communication-style](#memory-communication-style), [memory-history-month](#memory-history-month), [memory-history-story](#memory-history-story), [memory-mentions](#memory-mentions), [memory-persona](#memory-persona), [memory-situation](#memory-situation), [person-now](#person-now) |
+| Memory · People | [memory-chat-style](#memory-chat-style), [memory-closeness](#memory-closeness), [memory-communication-style](#memory-communication-style), [memory-history-month](#memory-history-month), [memory-history-story](#memory-history-story), [memory-mentions](#memory-mentions), [memory-persona](#memory-persona), [memory-situation](#memory-situation), [person-now](#person-now), [person-portrait](#person-portrait) |
 | Memory · Matters | [life-first-message](#life-first-message), [matter-visual](#matter-visual), [memory-appointments](#memory-appointments), [memory-icons](#memory-icons), [memory-matters-behind](#memory-matters-behind), [memory-owner-step-look](#memory-owner-step-look), [memory-project-situation](#memory-project-situation), [memory-rule-matches](#memory-rule-matches) |
 | Memory · Files and photos | [message-file-description](#message-file-description), [photo-description](#photo-description) |
 | Memory · Imports | [import-keep](#import-keep) |
@@ -1205,6 +1205,7 @@ Leave a voice out when nothing shows who it is.
 | [memory-persona](#memory-persona) | v3 | Night step `personas`, with the `personas` add-on; also `life memory personas`. |
 | [memory-situation](#memory-situation) | v6 | Day pass and night step `situations`; the owner's own is given to the main session with each ask. |
 | [person-now](#person-now) | v1 | The watcher's `watch.person-now`: at host start and every 5 minutes, only for a page whose shown texts or instructions changed (`writePersonNowPages`, `host/matters/person-now-inputs.ts`). |
+| [person-portrait](#person-portrait) | v1 | The watcher's `watch.person-portrait`: at host start and every 5 minutes, only for a person whose months, story, persona, counted days or instructions changed, and only on Claude (`writePersonPortraits`, `host/matters/person-portrait-inputs.ts`). |
 
 #### memory-chat-style
 
@@ -1870,6 +1871,52 @@ Return JSON only:
 - `lately`: up to 5 days from the 14 days before `today` that you would want to remember before seeing them, newest first, one entry per day. `title` at most 5 words, `text` one short sentence about what happened between people, not a list of features. `isPrivate` is true when that day's words touch love, a breakup, another partner, an argument, health or money: the app covers it until {{owner}} taps. An organization's are the things that happened with it.
 
 A text under a project's `name` may cover others: give an organization only what the text ties to it. Everything you state is in `texts`, with dates and amounts exactly as given. A date in words is a day and a month, never "today", "tomorrow" or "now". Plain, warm, short words. No em-dashes, no advice, no judgement of the relationship.
+````
+
+</details>
+
+#### person-portrait
+
+| | |
+|---|---|
+| File | [prompts/person-portrait.v1.md](../prompts/person-portrait.v1.md), v1 |
+| Used when | The watcher's `watch.person-portrait`: at host start and every 5 minutes, only for a person whose months, story, persona, counted days or instructions changed, and only on Claude (`writePersonPortraits`, `host/matters/person-portrait-inputs.ts`). |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage person-portrait: 2/2 passed (live claude/opus, fabricated inputs, 23 Dec 2026) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Called from | [apps/server/src/memory/pages/person-portrait-pass.ts](../apps/server/src/memory/pages/person-portrait-pass.ts) |
+| Frame | [A model call](#ask-frame) |
+| Shown | Input: the person's `name`, `material` (their closed `months` with quotes and who wrote each, `story`, `persona` and `daysByYear`), `today`, and `instructions`, the owner's standing instructions that reach a page, when there are any. |
+| Parts | none |
+| Params | `{{owner}}` |
+
+<details><summary>Full text</summary>
+
+````md
+You write one person's page in Life, {{owner}}'s private app, from the months and years Life holds about them (`material`). {{owner}} is the reader: call {{owner}} "you", never by name. Never give the other person a pronoun: use their first name.
+
+The page opens with their face, name, facts, ways to reach them, what is happening now and the last days. That part is already written. You write what comes under it: one picture, what this person is like with {{owner}}, and the years.
+
+If a reader needs to find something, it is a plain list. If they need to feel it, it is the picture.
+
+Return JSON only:
+{
+ "picture": {"title": "", "caption": "", "html": ""},
+ "about": {"title": "", "lines": [{"title": "", "text": ""}], "quote": {"text": "", "by": "", "at": "2026-12-11"}},
+ "years": [{"from": 2024, "to": 2024, "text": ""}]
+}
+
+**picture**: facts about these two, arranged so they are felt at a glance. Two things make it good, and it needs both.
+- It is full of real facts: 5 to 12 of them from different times, each one readable in it (a thing, a place, a year, a few words). Where each sits, how big it is or its colour means something: when it began, how often, whose it was, what is next.
+- It takes the shape of its subject, so it could only be about them. For two climbers: a wall, each hold a climb with its name, higher for each later year.
+Look for the thread that runs through years of the material and has the most concrete facts: what they do together, where they meet, what they have built, what they give each other, a turn in their story. Not one evening, not the newest news, which the page already has. The app shows how many days per year they were in touch beside the years, so a chart of those counts is right only when that shape is the story.
+It stays up for weeks: no "now", "next" or "soon". Draw nothing the material doesn't hold: no scenery, no screen with made-up contents, no rooms, scores or clock times. A drawing with no facts in it is decoration and is wrong.
+The title says what it shows as a plain sentence to {{owner}}. The caption, at most 12 words, says how to read it. No instructions, no game to play, no riddle. At most 420 pt tall. `null` when nothing honest is worth drawing.
+`html` is a fragment of HTML, CSS and SVG for a 350 pt wide phone screen: styles in a `<style>` inside it, no script, no outside address, no image file. In SVG, draw every shape where it stands with its own colour: no `<use>`, no `<defs>`. Touch works only through CSS (radio inputs with labels, `<details>`), and only when it reveals something worth it. Text at least 13px. Colours read in light and dark: use `var(--fg)`, `var(--muted)`, `var(--tile)`, `var(--bg)`, plus one or two colours of your own that suit the subject, set with `light-dark()`. No borders, shadows, gradients or title inside: the app draws the title and caption. Make it look designed: it fills the width, one strong idea, few words, nothing overlapping or cut at 350 pt.
+
+**about**: 2 or 3 things worth knowing about how this person is with {{owner}}, or how they work together, each a title of at most 7 words and one short sentence. `quote`: words this person really wrote, copied exactly from the material in their own language, that sound like them. `null` when there is none.
+
+**years**: the years the material tells something about, newest first, thin ones next to each other grouped. A year it says nothing about is left out, never called quiet: Life may simply not have it. One or two short sentences each, made of concrete things: places, projects, trips, events. No counts: the app adds them.
+
+Everything you state is in the material. Dates and numbers are exactly as it gives them. Plain, warm, short words: no em-dashes, no analysis of the relationship, no advice, no score of who gives more. Anything intimate, medical or about money is left out unless the page would be untrue without it, and is never in the picture.
 ````
 
 </details>

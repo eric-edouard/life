@@ -55,6 +55,7 @@ import { readWatcherHealth, WATCHER_HEALTH } from "../health/watcher-health";
 import { readOpenRequests } from "../inbox/inbox";
 import { hostObserverReaders } from "../matters/observer-readers";
 import { writePersonNowPages } from "../matters/person-now-inputs";
+import { writePersonPortraits } from "../matters/person-portrait-inputs";
 import {
   OWNER_REQUESTS_TRIGGER,
   pushNewRequestsIfChanged,
@@ -295,6 +296,14 @@ const personNow = supervisedJob({
   run: () => unlessOverReserve(writePersonNowPages),
 });
 
+/** Draws each person's portrait whose months, story or persona changed; its own engine's reserve is read by the pass. */
+const personPortraits = supervisedJob({
+  every: TODAY_EVERY,
+  isOn: () => !isMeasuredCopy(),
+  name: "watch.person-portrait",
+  run: () => writePersonPortraits(),
+});
+
 const startIconPicks = supervisedJob({
   every: TODAY_EVERY,
   name: "watch.icons",
@@ -337,9 +346,11 @@ export async function watch(
     job.start();
   }
   personNow.start();
+  personPortraits.start();
   const timers = [
     ...WATCH_JOBS.map((job) => setInterval(job.run, job.every)),
-    setInterval(personNow.run, personNow.every),
+    setInterval(personNow.start, personNow.every),
+    setInterval(personPortraits.start, personPortraits.every),
   ];
   // Never sleep is matched at once: an update's restart must not leave a lid-closed Mac a minute to fall asleep.
   void WATCH_JOBS.find((job) => job.name === "watch.never-sleep")?.run();

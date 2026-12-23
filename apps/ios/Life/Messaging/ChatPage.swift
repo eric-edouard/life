@@ -30,6 +30,7 @@ struct ChatPage: View {
     @Environment(MessagingStore.self) private var messaging
     @Environment(PartyBook.self) private var parties
     @Environment(OutsideThreadDoor.self) private var door
+    @Environment(\.pageID) private var pageID
     @State private var didOpen = false
     @State private var position = ScrollPosition(idType: MessageRef.self)
     /// The foot is in view above the field, as the geometry has it.
@@ -80,7 +81,9 @@ struct ChatPage: View {
                 guard !didOpen || !page.isOpen else { return }
                 didOpen = true
                 await page.open(around: presentation.around)
-                if let around = presentation.around { await land(on: around) }
+                guard let around = presentation.around else { return }
+                if page.isMissing(around) { return door.swap(pageID, for: .ask(.evidence(around.description))) }
+                await land(on: around)
             }
             .task(id: pictureIDs) {
                 await parties.pictures.want(pictureIDs)
