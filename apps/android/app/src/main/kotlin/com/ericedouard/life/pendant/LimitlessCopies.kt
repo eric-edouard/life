@@ -42,6 +42,8 @@ class LimitlessCopies(
     private val rest: () -> Unit,
     /** Sends what waits; `isNew`: some of it just came. */
     private val upload: (isNew: Boolean) -> Unit,
+    /** He pressed its button once; `isPaused`: it recorded nothing meanwhile. */
+    private val pressed: (Press, isPaused: Boolean) -> Unit,
     private val phoneFree: () -> Long,
     private val watchedMillis: () -> Long,
     private val now: () -> Long = System::currentTimeMillis,
@@ -97,6 +99,7 @@ class LimitlessCopies(
     suspend fun serve(device: LimitlessDevice, settled: () -> Unit): Nothing {
         try {
             stayAwake()
+            store.pressGate.linked()
             // Asked before this link was up, he may have changed his mind since.
             store.recordingAsked.tryReceive()
             // Set on each link: without it, a Pendant that started again would not record.
@@ -254,10 +257,13 @@ class LimitlessCopies(
                     tellRecording(isHis = asked != null && recording.asked == null)
                 }
             }
-            LimitlessMessage.HeldButton -> {
-                recording.toggled()
-                tellRecording()
-                device.send(LimitlessCommand.DeviceStatus)
+            is LimitlessMessage.Button -> {
+                store.pressGate.accept(message, Uploader.LIMITLESS_SOURCE, now())?.let { pressed(it, recording.state is RecordingState.Paused) }
+                if (message.isHeld) {
+                    recording.toggled()
+                    tellRecording()
+                    device.send(LimitlessCommand.DeviceStatus)
+                }
             }
             is LimitlessMessage.Info, LimitlessMessage.Other -> {}
         }

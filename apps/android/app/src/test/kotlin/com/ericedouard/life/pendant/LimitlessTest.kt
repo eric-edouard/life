@@ -123,8 +123,8 @@ class LimitlessTest {
         assertEquals(12L, reply.request)
         assertTrue(reply.isRefused)
         assertEquals("an empty state is 0", RecordingReport.NotRecording, (reply.content as LimitlessMessage.Status).status.recording)
-        assertEquals(LimitlessMessage.HeldButton, LimitlessMessage.of(ProtoWriter().message(8) { number(1, 2) }.bytes))
-        assertEquals("a short press", LimitlessMessage.Other, LimitlessMessage.of(ProtoWriter().message(8) { number(1, 1) }.bytes))
+        assertEquals(LimitlessMessage.Button(2, 0, null), LimitlessMessage.of(ProtoWriter().message(8) { number(1, 2) }.bytes))
+        assertEquals("a short press", LimitlessMessage.Button(1, 7, RECORDED_AT), LimitlessMessage.of(ProtoWriter().message(8) { number(1, 1); number(3, 7); number(6, RECORDED_AT) }.bytes))
     }
 
     @Test fun fragmentsJoinInOrderHoweverTheyCome() {

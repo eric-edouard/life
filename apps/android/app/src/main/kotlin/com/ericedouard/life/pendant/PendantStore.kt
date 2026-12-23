@@ -173,6 +173,11 @@ class PendantStore(private val prefs: SharedPreferences) {
 
     val nextCopy = NextCopy()
 
+    val presses = Presses(prefs)
+
+    /** Over its links: a Limitless Pendant says its last press again on each. */
+    val pressGate = PressGate()
+
     /** What is known of a Limitless Pendant's recording, over its links; another one's begins anew (`LimitlessCopies.beginLife`). */
     @Volatile var recording = RecordingControl()
 

@@ -39,7 +39,7 @@ class OutboxTest {
         }
         server.start()
         try {
-            val uploader = Uploader(Pairing("http://127.0.0.1:${server.address.port}", "test"), outbox, folder.root, LifeOAuth.defaultHttp, NO_CLOCK) {
+            val uploader = Uploader(Pairing("http://127.0.0.1:${server.address.port}", "test"), outbox, folder.root, LifeOAuth.defaultHttp, NO_CLOCK, Presses(FakePreferences())) {
                 error("Unexpected reband")
             }
             repeat(3) {
@@ -130,7 +130,7 @@ class OutboxTest {
         }
         server.start()
         try {
-            Uploader(Pairing("http://127.0.0.1:${server.address.port}", "test"), outbox, folder.root, LifeOAuth.defaultHttp, NO_CLOCK) { error("Unexpected reband") }.upload()
+            Uploader(Pairing("http://127.0.0.1:${server.address.port}", "test"), outbox, folder.root, LifeOAuth.defaultHttp, NO_CLOCK, Presses(FakePreferences())) { error("Unexpected reband") }.upload()
         } finally {
             server.stop(0)
         }
@@ -169,7 +169,7 @@ class OutboxTest {
         server.start()
         try {
             suspend fun upload() = Uploader(
-                Pairing("http://127.0.0.1:${server.address.port}", "test"), outbox, folder.root, LifeOAuth.defaultHttp, LimitlessClock(store),
+                Pairing("http://127.0.0.1:${server.address.port}", "test"), outbox, folder.root, LifeOAuth.defaultHttp, LimitlessClock(store), store.presses,
             ) { error("Unexpected reband") }.upload()
             store.pendantBoot = 3
             store.lifeOmi = "A"
@@ -258,7 +258,7 @@ class OutboxTest {
         val old = computer("old")
         val new = computer("new")
         try {
-            suspend fun upload() = Uploader(pairings.pairing!!, outbox, folder.root, LifeOAuth.defaultHttp, NO_CLOCK) { error("Unexpected reband") }.upload()
+            suspend fun upload() = Uploader(pairings.pairing!!, outbox, folder.root, LifeOAuth.defaultHttp, NO_CLOCK, Presses(FakePreferences())) { error("Unexpected reband") }.upload()
             pairings.pairing = Pairing("http://127.0.0.1:${old.address.port}", "old-token")
             asked = {
                 asked = {}

@@ -100,7 +100,15 @@ class SyncService : Service() {
             stayAwake = { awake.acquire(AWAKE_MILLIS) }, upload = { UploadWorker.start(this, now = it) }, phoneFree = filesDir::getUsableSpace,
         )
         omi.listen()
+        var hearsTaps = false
         while (copies.copy(omi, settled)) {
+            // Only of one that is held: another drops its audio while the phone holds it, so a tap could ask nothing.
+            if (!hearsTaps) omi.hearTaps {
+                val now = System.currentTimeMillis()
+                val source = Uploader.sourceOf(address)
+                pressed(store, Press("$source-$now", source, now), isPaused = false)
+            }
+            hearsTaps = true
             awake.release()
             link.whileUp { store.pendant.nextCopy.pause(LinkKeeper.COPY_EVERY_MILLIS, watchedMillis = watchedMillis()) }
         }
@@ -112,8 +120,25 @@ class SyncService : Service() {
         LimitlessCopies(
             address, store.pendant, store.outbox, store.pendantAlerts,
             stayAwake = { awake.acquire(AWAKE_MILLIS) }, rest = awake::release, upload = { UploadWorker.start(this, now = it) },
-            phoneFree = filesDir::getUsableSpace, watchedMillis = ::watchedMillis,
+            pressed = { press, isPaused -> pressed(store, press, isPaused) }, phoneFree = filesDir::getUsableSpace, watchedMillis = ::watchedMillis,
         ).serve(limitless, settled)
+    }
+
+    /** Said at once, sent at once, then what he said before it is copied as it lands on the pendant. Never waits: Android's own
+     * thread may call it. */
+    private fun pressed(store: Store, press: Press, isPaused: Boolean) {
+        // Its own: a copy that ends lets go of the link's.
+        wakeLock().acquire(PRESS_LOOKS.sum() + PRESS_REST_MILLIS)
+        scope.launch {
+            store.pendant.presses.add(press)
+            SystemPendantNotices(this@SyncService).pressed(press.at)
+            UploadWorker.start(this@SyncService, now = true)
+            // Paused, it recorded nothing to bring.
+            if (!isPaused) for (wait in PRESS_LOOKS) {
+                delay(wait)
+                store.pendant.nextCopy.ask()
+            }
+        }
     }
 
     /** What he looks at stays current, less often in battery saver. */
@@ -157,6 +182,13 @@ class SyncService : Service() {
     companion object {
         private val linkLock = Mutex()
         private const val AWAKE_MILLIS = 60_000L
+
+        /** The iPhone's looks after a press, and one more: the server hears a recording up to 3 s before its newest
+         * audio (`MARGIN_MS` in `apps/voice-server/src/thin-phone/page-processing.ts`). */
+        private val PRESS_LOOKS = listOf(0L, 1_800L, 1_600L, 2_600L)
+
+        /** For the last look's copy to begin: it keeps the phone awake itself. */
+        private const val PRESS_REST_MILLIS = 4_000L
         private const val WATCHED_MILLIS = 10_000L
         private const val WATCHED_SAVER_MILLIS = 30_000L
 

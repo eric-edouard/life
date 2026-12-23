@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.text.format.DateFormat
 import androidx.core.net.toUri
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
@@ -17,6 +18,7 @@ import com.ericedouard.life.MainActivity
 import com.ericedouard.life.R
 import com.ericedouard.life.Store
 import com.ericedouard.life.shell.ScreenLink
+import java.util.Date
 import java.util.concurrent.TimeUnit
 
 /** The pendant's alerts in Android's shade, each under its own tag, and those to come in WorkManager, which outlives the
@@ -35,6 +37,19 @@ class SystemPendantNotices(private val context: Context) : PendantNotices {
             .setAutoCancel(true)
             .build()
         manager.notify(tag(alert), 0, notification)
+    }
+
+    /** A receipt that he was heard pressing, never that a request was heard. Silent: he has the pendant in his hand. */
+    fun pressed(at: Long) {
+        manager.createNotificationChannel(NotificationChannel("press", "Pendant button", NotificationManager.IMPORTANCE_LOW))
+        val notification = Notification.Builder(context, "press")
+            .setSmallIcon(R.drawable.ic_mark)
+            .setContentTitle("Pendant press received")
+            .setContentText("Checking for speech before ${DateFormat.getTimeFormat(context).format(Date(at))}.")
+            .setContentIntent(pendantPage(context))
+            .setAutoCancel(true)
+            .build()
+        manager.notify("pendant-press", 0, notification)
     }
 
     override fun clear(alert: PendantAlert) = manager.cancel(tag(alert), 0)

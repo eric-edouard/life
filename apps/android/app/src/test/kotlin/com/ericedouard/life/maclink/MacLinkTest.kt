@@ -14,6 +14,7 @@ import com.ericedouard.life.maclink.MadeUpComputer.Companion.say
 import com.ericedouard.life.pendant.LimitlessClock
 import com.ericedouard.life.pendant.Outbox
 import com.ericedouard.life.pendant.PendantStore
+import com.ericedouard.life.pendant.Presses
 import com.ericedouard.life.pendant.Uploader
 import com.ericedouard.life.pendant.record
 import kotlinx.coroutines.CompletableDeferred
@@ -99,7 +100,7 @@ class MacLinkTest {
             stream.say("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ${body.length}\r\n\r\n$body")
             stream.send().finish()
         }
-        assertTrue(Uploader(voice, outbox, folder.newFolder(), client, LimitlessClock(PendantStore(FakePreferences()))) { error("Unexpected reband") }.upload())
+        assertTrue(Uploader(voice, outbox, folder.newFolder(), client, LimitlessClock(PendantStore(FakePreferences())), Presses(FakePreferences())) { error("Unexpected reband") }.upload())
         assertEquals(0L, outbox.count)
     }
 

@@ -7,6 +7,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.ericedouard.life.Store
@@ -31,7 +32,7 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
             attempt {
                 Uploader(
                     pairing, store.outbox, applicationContext.cacheDir, AppMacLink.of(applicationContext).client(pairing.macLink),
-                    clock, store.pendant::rebandFrom,
+                    clock, store.pendant.presses, store.pendant::rebandFrom,
                 ).upload()
             }
         } finally {
@@ -45,7 +46,7 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
                 queued = store.outbox.count, awaitsNextPage = upload.isSuccess && store.outbox.files().any(clock::holdsBack),
             )
         }
-        if (upload.isSuccess) Result.success() else Result.retry()
+        if (upload.isSuccess && store.pendant.presses.waiting.isEmpty()) Result.success() else Result.retry()
     }
 
     internal enum class Turn { Send, Later, Nothing }
@@ -55,14 +56,17 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
         private val uploading = Mutex()
 
         /** Uploads what waits, if sync is on. `now`: a try that failed earlier isn't waited for; one under way goes on. `hasPaired`:
-         * one under way may have found no pairing, so another follows it. */
+         * one under way may have found no pairing, so another follows it. So it does just after a press, and Android runs it at once. */
         fun start(context: Context, now: Boolean, hasPaired: Boolean = false) {
-            if (!Store.of(context).pendant.isSyncOn) return
+            val pendant = Store.of(context).pendant
+            if (!pendant.isSyncOn) return
+            val hasPressed = pendant.presses.isJustNow(System.currentTimeMillis())
             val work = OneTimeWorkRequestBuilder<UploadWorker>()
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.SECONDS)
+                .apply { if (hasPressed) setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST) }
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork(NAME, policy(now, uploading.isLocked, hasPaired), work)
+            WorkManager.getInstance(context).enqueueUniqueWork(NAME, policy(now || hasPressed, uploading.isLocked, mustFollow = hasPaired || hasPressed), work)
         }
 
         /** What a run does. Sync may have gone off since it was asked for: then nothing leaves. A pairing the phone can't read now is
@@ -75,8 +79,8 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
         }
 
         /** Replacing ends the wait after a failure, but would also break off an upload under way. */
-        internal fun policy(now: Boolean, isUploading: Boolean, hasPaired: Boolean = false) = when {
-            hasPaired && isUploading -> ExistingWorkPolicy.APPEND_OR_REPLACE
+        internal fun policy(now: Boolean, isUploading: Boolean, mustFollow: Boolean = false) = when {
+            mustFollow && isUploading -> ExistingWorkPolicy.APPEND_OR_REPLACE
             now && !isUploading -> ExistingWorkPolicy.REPLACE
             else -> ExistingWorkPolicy.KEEP
         }
