@@ -8,6 +8,7 @@ import {
   MARK_SCALE,
   markFilesOf,
   markPlacementOf,
+  PHONE_SYMBOL,
   pictureSourceHashOf,
   PICTURES_DRAWN_FROM,
   PLACEMENTS,
@@ -18,7 +19,7 @@ const GLYPH_PATH = /path: String = """\n(?<d>[^"]+?)\n\s*"""/u;
 /** A Swift multi-line string's line joins (`\\` then the next line's indent). */
 const SWIFT_LINE_JOIN = / \\\n\s*/gu;
 const FIRST_Y = /^M[\d.]+ (?<y>[\d.]+)/u;
-/** The SVG and Android drawings: all of the generated files but the phone's Swift. */
+/** The SVG and Android drawings: all of the generated files but the phone's Swift and its symbol, whose placement is in their numbers. */
 const DRAWINGS = 5;
 /** The outline's box centre, in its units. */
 const CENTRE = { x: 252, y: 312.5 };
@@ -41,7 +42,7 @@ describe("the L mark", () => {
 
   test("every SVG and Android L keeps the outline itself: only its placement is generated", () => {
     const drawings = Object.entries(markFilesOf()).filter(
-      ([path]) => !path.endsWith(".swift")
+      ([path]) => !path.endsWith(".swift") && path !== PHONE_SYMBOL
     );
     expect(drawings).toHaveLength(DRAWINGS);
     for (const [path, text] of drawings) {

@@ -1,7 +1,4 @@
 import AppIntents
-import AudioPipeline
-import AVFAudio
-import Incidents
 import LifeThreadState
 import LifeUI
 import LifeWire
@@ -158,23 +155,6 @@ import UIKit
                 await UIApplication.shared.open(url)
             }
             return .result()
-        }
-    }
-
-    /// Whether the Pendant would record what Siri says on this phone.
-    private enum SiriHearing {
-        /// A route that can't be read counts as aloud. A hands-free link is a car's as often as a headset's, so its name
-        /// decides, as for any Bluetooth speaker.
-        static func isHeard() -> Bool {
-            guard PendantSnapshot.load()?.mayBeRecording == true else { return false }
-            let outputs = AVAudioSession.sharedInstance().currentRoute.outputs.map { output in
-                (
-                    type: output.portType == .bluetoothHFP
-                        ? AVAudioSession.Port.bluetoothA2DP.rawValue : output.portType.rawValue,
-                    name: output.portName
-                )
-            }
-            return outputs.isEmpty || PlaybackQuiet.isOutLoud(outputs)
         }
     }
 #endif
