@@ -14,6 +14,7 @@ import android.os.Looper
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 import kotlin.math.sqrt
@@ -58,6 +59,7 @@ class PhoneMicrophone private constructor(private val audio: AudioManager, priva
     }
 
     private fun start(out: FileOutputStream) {
+        ours += record
         try {
             if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) throw DictationStartError(DictationProblem.Busy)
             record.registerAudioRecordingCallback({ main.post(it) }, silenced)
@@ -126,6 +128,7 @@ class PhoneMicrophone private constructor(private val audio: AudioManager, priva
         runCatching { record.stop() }
         runCatching { record.unregisterAudioRecordingCallback(silenced) }
         record.release()
+        ours -= record
         audio.abandonAudioFocusRequest(focus)
     }
 
@@ -155,6 +158,11 @@ class PhoneMicrophone private constructor(private val audio: AudioManager, priva
                 throw e
             }
         }
+
+        /** Life's own that are on, or opening. */
+        private val ours: MutableSet<AudioRecord> = ConcurrentHashMap.newKeySet()
+
+        val isOpen get() = ours.isNotEmpty()
 
         /** How many microphones are on in the whole phone, whoever holds them. */
         fun openNow(context: Context): Int = context.getSystemService(AudioManager::class.java).activeRecordingConfigurations.size

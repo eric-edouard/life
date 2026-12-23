@@ -301,7 +301,7 @@ class DictationTest {
         dictation.suspend()
         until { closed == 1 }
         val waiting = recordings!!.waiting().single()
-        dictation.offer(waiting)
+        dictation.offer(waiting, recordings.read(waiting.id)!!)
         assertEquals(DictationProblem.NotWrittenSaved, dictation.problem)
         assertTrue(dictation.hasRecording)
         assertTrue(asks.isEmpty())
@@ -321,7 +321,7 @@ class DictationTest {
         dictation.cancel()
         until { closed == 2 }
         assertEquals(listOf(earlier), recordings.waiting().filter { it.id == earlier.id })
-        dictation.offer(earlier)
+        dictation.offer(earlier, recordings.read(earlier.id)!!)
         dictation.cancel()
         assertNull(recordings.read(earlier.id))
         dictation.tryAgain()

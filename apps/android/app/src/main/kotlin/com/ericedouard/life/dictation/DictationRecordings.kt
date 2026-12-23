@@ -20,6 +20,16 @@ class DictationRecordings(private val dir: File, private val now: () -> Long = S
     ) {
         /** When it goes: never before he had a day to act. Null until he was told. */
         val goesAt get() = toldAt?.let { maxOf(createdAt + KEPT_FOR, it + NOTICE) }
+
+        /** Whether it may be tried under the pairing held now: the phone's own needs none. */
+        fun isFor(pairing: DictationPairing?) = mode == DictationMode.Phone || this.pairing == pairing
+
+        /** What he can still do about it. It never moves to another choice or another computer. */
+        fun stillPossible(now: DictationMode, pairing: DictationPairing?): String = when {
+            !isFor(pairing) -> "It was for a computer this phone isn’t paired with any more, so it can’t be tried again."
+            mode == now -> "To try it again, open the field you spoke it in."
+            else -> "To try it again, set Dictation back to ${mode.place} in Settings, then open the field you spoke it in."
+        }
     }
 
     /** A new recording, its record on disk first: a sound that says nothing of where it may go would be of no use. */
@@ -55,7 +65,7 @@ class DictationRecordings(private val dir: File, private val now: () -> Long = S
     /** The newest one of `target` that may be offered now: made under the same choice and, but for the phone's own, the
      * same computer. */
     fun latest(target: String, mode: DictationMode, pairing: DictationPairing?): Waiting? = waiting().firstOrNull {
-        it.target == target && it.mode == mode && (mode == DictationMode.Phone || it.pairing == pairing)
+        it.target == target && it.mode == mode && it.isFor(pairing)
     }
 
     /** All that wait and hold a sound, newest first. Those whose time is over go. */

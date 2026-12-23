@@ -28,7 +28,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 /**
  * Android's on-device recognizer, and never the ordinary one, which may send his voice to its maker. It hears a finished
  * recording, handed over as a pipe. Android lets a recognizer that can't read one open the microphone itself: that is seen
- * within moments, stopped, and such a phone's recognizer isn't used again until its system changes. All on the main thread.
+ * within moments, stopped, and one that did it twice isn't used again until its system changes (`OnlyLive`). All on the main thread.
  */
 class PhoneRecognizer(private val context: Context, private val prefs: SharedPreferences) {
     /** His language and the recognizer's name for it, once it was found on the phone. */
@@ -37,13 +37,15 @@ class PhoneRecognizer(private val context: Context, private val prefs: SharedPre
     /** Throws `PhoneSpeechError` when this phone can't write his language by itself. Nothing is downloaded. */
     suspend fun check() {
         if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) throw PhoneSpeechError(Why.NoRecognizer)
-        if (prefs.getString(ONLY_LIVE, null) == Build.FINGERPRINT) throw PhoneSpeechError(Why.OnlyLive)
+        if (isOnlyLive) throw PhoneSpeechError(Why.OnlyLive)
         language()
     }
 
+    private val isOnlyLive get() = OnlyLive.isKnown(prefs.getString(ONLY_LIVE, null), Build.FINGERPRINT)
+
     suspend fun hear(recording: Recording): Heard {
         if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) throw PhoneSpeechError(Why.NoRecognizer)
-        if (prefs.getString(ONLY_LIVE, null) == Build.FINGERPRINT) throw PhoneSpeechError(Why.OnlyLive)
+        if (isOnlyLive) throw PhoneSpeechError(Why.OnlyLive)
         if (recording.pcm.isEmpty()) return Heard("")
         val language = language()
         val recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
@@ -66,18 +68,17 @@ class PhoneRecognizer(private val context: Context, private val prefs: SharedPre
                     .putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_AUDIO_SOURCE)
                     .putExtra(RecognizerIntent.EXTRA_ENABLE_FORMATTING, RecognizerIntent.FORMATTING_OPTIMIZE_QUALITY),
             )
-            return words(listener, pipe, microphones)
-        } catch (e: PhoneSpeechError) {
-            if (e.why == Why.OnlyLive) {
-                recognizer.cancel()
-                recognizer.destroy()
-                // Nothing of Life's holds it any more. He is told if its microphone stays on all the same.
-                val isOff = withTimeoutOrNull(GOES_OFF_MILLIS) { while (PhoneMicrophone.openNow(context) > microphones) delay(LOOK_EVERY) }
-                if (isOff == null) throw PhoneSpeechError(Why.StillListening)
+            return words(listener, pipe, LiveWatch(microphones)).also {
+                // It read this one: a microphone seen before was another app's.
+                if (pipe.read > 0 && prefs.contains(ONLY_LIVE)) prefs.edit { remove(ONLY_LIVE) }
             }
+        } catch (e: PhoneSpeechError) {
             // Its languages may have changed since.
             known = null
-            throw e
+            if (e.why != Why.OnlyLive) throw e
+            recognizer.cancel()
+            recognizer.destroy()
+            throw PhoneSpeechError(whoseMicrophone(recording, microphones))
         } finally {
             recognizer.cancel()
             recognizer.destroy()
@@ -85,22 +86,27 @@ class PhoneRecognizer(private val context: Context, private val prefs: SharedPre
         }
     }
 
-    private suspend fun words(listener: Listener, pipe: Pipe, microphones: Int): Heard {
+    /** Life let go of the recognizer: a microphone that goes off with it was its own. One that stays on may be another app's. */
+    private suspend fun whoseMicrophone(recording: Recording, before: Int): Why {
+        val isOff = withTimeoutOrNull(GOES_OFF_MILLIS) {
+            while (!PhoneMicrophone.isOpen && PhoneMicrophone.openNow(context) > before) delay(LOOK_EVERY)
+        } != null
+        if (PhoneMicrophone.isOpen) return Why.Failed
+        if (!isOff) return Why.StillListening
+        prefs.edit { putString(ONLY_LIVE, OnlyLive.after(prefs.getString(ONLY_LIVE, null), Build.FINGERPRINT, recording.pcm.contentHashCode())) }
+        return Why.OnlyLive
+    }
+
+    private suspend fun words(listener: Listener, pipe: Pipe, watch: LiveWatch): Heard {
         var movedAt = SystemClock.elapsedRealtime()
         var seen = -1L
-        var liveLooks = 0
         while (true) {
             withTimeoutOrNull(LOOK_EVERY) { listener.done.await() }?.let { heard ->
                 // Ended at a pause with most of the recording unread: never half of what he said as if it were all.
                 if (!pipe.isReadToTheEnd) throw PhoneSpeechError(Why.Failed)
                 return heard
             }
-            // Another microphone on, and nothing read: it listens to the room.
-            liveLooks = if (pipe.read == 0L && PhoneMicrophone.openNow(context) > microphones) liveLooks + 1 else 0
-            if (liveLooks == LIVE_LOOKS) {
-                prefs.edit { putString(ONLY_LIVE, Build.FINGERPRINT) }
-                throw PhoneSpeechError(Why.OnlyLive)
-            }
+            if (watch.look(pipe.read, PhoneMicrophone.openNow(context), PhoneMicrophone.isOpen)) throw PhoneSpeechError(Why.OnlyLive)
             val moves = pipe.read + listener.heardSince
             val now = SystemClock.elapsedRealtime()
             if (moves != seen) {
@@ -147,11 +153,9 @@ class PhoneRecognizer(private val context: Context, private val prefs: SharedPre
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
 
     private companion object {
-        /** The build of Android whose recognizer opened the microphone. */
+        /** What `OnlyLive` keeps. */
         const val ONLY_LIVE = "dictationOnlyLive"
         const val LOOK_EVERY = 100L
-        /** 300 ms with a microphone on and nothing read. */
-        const val LIVE_LOOKS = 3
         const val SILENT_MILLIS = 15_000L
         const val GOES_OFF_MILLIS = 2_000L
         const val SUPPORT_MILLIS = 5_000L

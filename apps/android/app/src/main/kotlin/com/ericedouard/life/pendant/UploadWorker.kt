@@ -10,6 +10,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.ericedouard.life.Store
+import com.ericedouard.life.dictation.DictationPairing
 import com.ericedouard.life.maclink.AppMacLink
 import com.ericedouard.life.pairing.Half
 import java.util.concurrent.TimeUnit
@@ -32,7 +33,7 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
             attempt {
                 Uploader(
                     pairing, store.outbox, applicationContext.cacheDir, AppMacLink.of(applicationContext).client(pairing.macLink),
-                    isHeld = { store.quietRanges.isDictating }, rebandFrom = store.pendant::rebandFrom,
+                    isHeld = { store.quietRanges.isHeld(DictationPairing.voiceOf(pairing)) }, rebandFrom = store.pendant::rebandFrom,
                 ).upload()
             }
         } finally {

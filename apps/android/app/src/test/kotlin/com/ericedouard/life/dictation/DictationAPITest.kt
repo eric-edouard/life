@@ -34,7 +34,7 @@ class DictationAPITest {
     @After fun stop() = computer.stop(0)
 
     private val api = DictationAPI(Pairing("http://127.0.0.1:${computer.address.port}/voice/", "made-up-token-0001"), OkHttpClient())
-    private val range = QuietRange("6f1c1d0e-0000-4000-8000-000000000001", "2026-12-23T09:59:58Z", "2026-12-23T10:00:07Z", voice = "his")
+    private val range = QuietRange("6f1c1d0e-0000-4000-8000-000000000001", "2026-12-23T09:59:58Z", "2026-12-23T10:00:07Z")
 
     private fun failure(status: Int, body: String): ComputerSpeechError {
         says = status to body

@@ -55,8 +55,16 @@ class FieldDictations(
     /** The field is on screen: what it never wrote is offered again. */
     fun shown(target: String) {
         val dictation = of(target)
-        if (dictation.phase != Dictation.Phase.Rest || dictation.problem != null || dictation.landed != null) return
-        recordings.latest(target, mode, pairing.dictationPairing)?.let(dictation::offer)
+        if (!dictation.isFree) return
+        val mode = mode
+        val to = pairing.dictationPairing
+        scope.launch {
+            val (waiting, pcm) = withContext(Dispatchers.IO) {
+                recordings.latest(target, mode, to)?.let { one -> recordings.read(one.id)?.let { one to it } }
+            } ?: return@launch
+            // His choice or his computer may have changed as it was read.
+            if (this@FieldDictations.mode == mode && pairing.dictationPairing == to) dictation.offer(waiting, pcm)
+        }
     }
 
     /** The field left the screen, and the microphone closes with it. The recording waits, but for one his computer writes:
@@ -66,8 +74,16 @@ class FieldDictations(
         if (mode == DictationMode.Phone) dictation.suspend() else dictation.pause()
     }
 
-    /** What nobody wrote and goes within a day: he is told, once each, before it does. */
-    fun goingSoon(): Int = recordings.goingSoon().onEach(recordings::told).size
+    /** What nobody wrote and goes within a day: he is told, once each, before it does. `say`: what he may still do, and which it is about. */
+    fun remind(say: (detail: String, about: String) -> Unit) {
+        scope.launch {
+            val going = withContext(Dispatchers.IO) { recordings.goingSoon() }
+            val mode = mode
+            val to = pairing.dictationPairing
+            for ((detail, those) in going.groupBy { it.stillPossible(mode, to) }) say(detail, those.joinToString(" ", "dictation-goes ") { it.id })
+            withContext(Dispatchers.IO) { going.forEach(recordings::told) }
+        }
+    }
 
     private fun destination(target: String): DictationDestination {
         val mode = mode
@@ -96,7 +112,7 @@ class FieldDictations(
             try {
                 val startedAt = System.currentTimeMillis()
                 val since = SystemClock.elapsedRealtime()
-                val quiet = quietRanges.open(startedAt, to?.voice).also { range = it }
+                val quiet = quietRanges.open(startedAt).also { range = it }
                 if (!run.isWanted) throw DictationStartError(DictationProblem.NotStarted)
                 val microphone = PhoneMicrophone.open(context, recordings.sound(waiting.id), run::ended)
                 Opened(waiting, microphone, quiet, startedAt, since)

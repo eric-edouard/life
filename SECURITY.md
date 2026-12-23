@@ -579,14 +579,15 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
     phone's maker or Google, which Life does not control. Android requires it to work "without involving the network" (its Compatibility Definition, 9.8.6);
     the app can't check that itself. Life never uses Android's ordinary recognizer, which may send audio to its maker: a phone without the on-device one is told so.
     Life never downloads a language, nor asks Android to: without his, it says so and leads to Android's own settings, where he may add one, from its maker.
-    A recognizer that opens the microphone itself instead of reading the recording is stopped within moments and not used again.
+    A recognizer that opens the microphone itself instead of reading the recording is stopped within moments, and not used again once it did so for two recordings.
   - When it can't hear a recording (an error, nothing in a second or more, or words below 0.5 confidence), and only then, that one recording goes once to the paired
     computer's `POST /dictation/transcript`, which hears it as its own `transcriber` switch says, so in the cloud when he chose that there, as on the iPhone.
   - On his computer or in the cloud (`host`, `remote`): the whole recording after he stops, to the same routes as the iPhone's (`POST /dictation/composer`,
     `POST /dictation/composer/remote`). No live previews yet.
   - The recording waits in the app's own files, never backed up, until its words are in the field or he discards it. One never written goes after 7 days, a day after
     he was told at the earliest.
-  - With each dictation its start and end times go to his computer (`POST /quiet-ranges`), so the pendant's copy is left out; the pendant's pages wait for that.
+  - With each dictation its start and end times go to his computer (`POST /quiet-ranges`), so the pendant's copy is left out; the pendant's pages
+    wait for that. The phone keeps those times for about 30 days, to tell them to a computer he pairs with meanwhile.
   - Off: refuse the microphone in Android's settings.
 - When he chooses his Omi in the Android app, Android asks him to let Life use it as this phone's companion device: Android then watches for that Omi's Bluetooth
   address and wakes Life when it is near (`apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/PendantPresence.kt`).

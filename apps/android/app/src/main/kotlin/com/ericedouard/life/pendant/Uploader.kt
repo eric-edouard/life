@@ -28,7 +28,7 @@ class Uploader(
     private val scratch: File,
     /** The client of this pairing's Mac link, or the direct one (`MacLink.client`). */
     http: OkHttpClient,
-    /** He dictates to the phone: what the pendant hears of it waits until his computer knows (`QuietRanges`). */
+    /** He dictated to the phone, and this computer doesn't know when yet (`QuietRanges.isHeld`): what the pendant heard waits. */
     private val isHeld: () -> Boolean = { false },
     /** A fresh band for the pages from a 409 at the given page on, and its base (`PendantStore.rebandFrom`). */
     private val rebandFrom: (Long) -> Long,

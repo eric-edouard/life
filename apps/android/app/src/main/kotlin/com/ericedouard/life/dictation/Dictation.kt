@@ -221,10 +221,12 @@ class Dictation(
         if (this.landed === landed) this.landed = null
     }
 
-    /** Offers a recording left on disk. Nothing is sent before his "Try again". */
-    fun offer(waiting: DictationRecordings.Waiting) {
-        if (phase != Phase.Rest || problem != null) return
-        val pcm = recordings?.read(waiting.id) ?: return
+    /** At rest with nothing to say: a recording left on disk may be offered. */
+    val isFree get() = phase == Phase.Rest && problem == null && landed == null
+
+    /** Offers a recording left on disk, and its sound. Nothing is sent before his "Try again". */
+    fun offer(waiting: DictationRecordings.Waiting, pcm: ByteArray) {
+        if (!isFree) return
         held = Recording(pcm, waiting.pairing)
         heldId = waiting.id
         problem = DictationProblem.NotWrittenSaved

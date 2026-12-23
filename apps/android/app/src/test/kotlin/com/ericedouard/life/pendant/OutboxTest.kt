@@ -3,6 +3,7 @@ package com.ericedouard.life.pendant
 import com.ericedouard.life.FakePreferences
 import com.ericedouard.life.Pairing
 import com.ericedouard.life.connector.LifeOAuth
+import com.ericedouard.life.dictation.QuietRanges
 import com.ericedouard.life.pairing.FlipSeal
 import com.ericedouard.life.pairing.PairingStore
 import com.sun.net.httpserver.HttpServer
@@ -49,6 +50,41 @@ class OutboxTest {
             assertEquals(true, uploader.upload())
             assertEquals(0L, outbox.count)
             assertEquals(false, uploader.upload())
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    /** The computer paired now wasn't told when he dictated: nothing the pendant heard goes, and it all stays. */
+    @Test fun nothingGoesBeforeTheComputerKnowsWhenHeDictated() = runBlocking {
+        val outbox = Outbox(folder.newFolder())
+        val ranges = QuietRanges(FakePreferences())
+        val id = ranges.open(1_000_000)
+        ranges.close(id, 1_000_000, 2_000)
+        ranges.told(id, "old")
+        var asked = 0
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { exchange ->
+            exchange.requestBody.readBytes()
+            asked++
+            val body = """{"highestPage":3,"labeledUntil":null}""".toByteArray()
+            exchange.responseHeaders.add("Content-Type", "application/json")
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        try {
+            outbox.put(page(3))
+            val uploader = Uploader(
+                Pairing("http://127.0.0.1:${server.address.port}", "test"), outbox, folder.root, LifeOAuth.defaultHttp, isHeld = { ranges.isHeld("new") },
+            ) { error("Unexpected reband") }
+            assertEquals(false, uploader.upload())
+            assertEquals(0, asked)
+            assertEquals(1L, outbox.count)
+            ranges.told(id, "new")
+            assertEquals(true, uploader.upload())
+            assertEquals(1, asked)
+            assertEquals(0L, outbox.count)
         } finally {
             server.stop(0)
         }

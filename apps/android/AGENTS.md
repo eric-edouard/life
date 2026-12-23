@@ -183,13 +183,13 @@ more case of `App.openRef`.
   upload first is handed over with `carryOut`. A change whose answer was lost shows as not known (`shown` is null). A new row in `setting-rows.json` without a place fails `SettingsMapTest`.
 - `voice/` is what his computer knows of his voice: `OwnerVoiceAPI` calls the voice server's `/owner-voice` routes by hand, over
   the pairing's own way (`Store.ownerVoice`), `OwnerVoice` keeps the answers for every page, `ClipPlayer` plays a clip from
-  memory. Recording his voice needs the microphone, which this app doesn't ask for yet.
+  memory. Recording a sample of his voice isn't built yet.
 - `dictation/` ports the iPhone's `FieldDictation`, in Ask Life's field so far (`AskDictation`, over `FieldDictations`). `DictationConsent` holds his yes to sending sound off the phone, for one
   pairing only: anything unclear is the phone alone. `PairingStore` ends it as a half changes, `DictationChoice` joins it to Settings. `Dictation` is one field's run; its recording stays in `DictationRecordings` until its words are in the
   field, he discards it, or a day after he was told it goes. A recording names the pairing it was made under and goes to no other computer.
   It differs from the iPhone on purpose: a wider choice counts once Life took it, dropping a run leaves earlier recordings, and none goes unannounced.
   `PhoneRecognizer` is Android's on-device recognizer and never the ordinary one; it reads the finished recording through a pipe, and one that opens the microphone instead is
-  stopped and not used again. Life never downloads a language. `QuietRanges` tells his computer when he dictated; `UploadWorker` holds the pendant's pages until it knows.
+  stopped, and not used again after two recordings (`OnlyLive`). Life never downloads a language. `QuietRanges` tells whichever computer is paired when he dictated; `UploadWorker` holds the pendant's pages until it knows.
 - Sync on is his setting on the Mac (`phone.androidSyncOn`), read and changed through `SettingsModel`: the app follows
   Life's on every foreground resume without echoing the value back. What he sets here holds at once and is owed to Life
   (`PendantStore.syncOwed`) until Life has it, as is a sync already on before Life held the switch;

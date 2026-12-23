@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
 import android.provider.Settings
+import android.view.View
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
@@ -111,9 +112,11 @@ fun rememberAskDictation(app: App, target: String, draft: TextFieldState, send: 
     val dictation = remember(app, target, draft) { AskDictation(app, target, draft) }
     val sends by rememberUpdatedState(send)
     val haptics = LocalHapticFeedback.current
+    val view = LocalView.current
     LaunchedEffect(dictation, dictation.run.landed) {
         val landed = dictation.run.landed ?: return@LaunchedEffect
         dictation.land(landed)
+        view.readOut(landed.words)
         if (landed.shouldSend) sends() else haptics.performHapticFeedback(HapticFeedbackType.Confirm)
     }
     LaunchedEffect(dictation, dictation.run.problem) {
@@ -122,14 +125,17 @@ fun rememberAskDictation(app: App, target: String, draft: TextFieldState, send: 
     // Only on screen: as he leaves, the microphone closes.
     LifecycleStartEffect(dictation) {
         app.store.dictations.shown(target)
-        if (app.store.dictations.goingSoon() > 0) app.toasts.stand(
-            Toast("Something you dictated was never written. It goes tomorrow.", detail = "To try it again, open the field you spoke it in.", tone = Toast.Tone.Problem),
-            about = "dictation-goes",
-        )
+        app.store.dictations.remind { detail, about ->
+            app.toasts.stand(Toast("Something you dictated was never written. It goes tomorrow.", detail, tone = Toast.Tone.Problem), about)
+        }
         onStopOrDispose { app.store.dictations.left(target) }
     }
     return dictation
 }
+
+/** TalkBack reads what was written for him: the field changes without him typing. No part of the screen could say it for longer than a moment. */
+@Suppress("DEPRECATION")
+private fun View.readOut(words: String) = announceForAccessibility(words)
 
 /** The microphone: a tap talks until the next one, a hold while it is held, a hold slid up sends. */
 @Composable

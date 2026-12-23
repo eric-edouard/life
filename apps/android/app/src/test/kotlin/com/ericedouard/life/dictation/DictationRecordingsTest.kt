@@ -42,6 +42,15 @@ class DictationRecordingsTest {
         assertEquals(one, recordings.latest("ask", Phone, null))
     }
 
+    @Test fun `he is told what he can still do, and it never moves to another choice`() {
+        val one = recorded(Computer)
+        assertEquals("To try it again, open the field you spoke it in.", one.stillPossible(Computer, a))
+        assertTrue("set Dictation back to your computer" in one.stillPossible(Phone, a))
+        assertTrue("can’t be tried again" in one.stillPossible(Computer, b))
+        assertTrue("can’t be tried again" in one.stillPossible(Phone, null))
+        assertEquals("the phone's own needs no computer", "To try it again, open the field you spoke it in.", recorded(Phone).stillPossible(Phone, null))
+    }
+
     @Test fun `the newest first, and one without a sound is offered to no one`() {
         recorded()
         now += 1

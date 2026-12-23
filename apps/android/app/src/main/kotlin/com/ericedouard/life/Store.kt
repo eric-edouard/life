@@ -103,10 +103,11 @@ class Store(context: Context) {
 
     /** Tells his computer when he dictated. False: something still waits, for it or for the microphone to close. */
     suspend fun tellQuietRanges(): Boolean {
-        val api = dictationAPI() ?: return !quietRanges.isDictating
-        val voice = pairing.pairing?.let(DictationPairing::voiceOf) ?: return false
-        for (range in quietRanges.waiting(voice)) if (api.leaveOut(range)) quietRanges.drop(range.id) else return false
-        return !quietRanges.isDictating
+        val to = pairing.pairing ?: return !quietRanges.isDictating
+        val api = DictationAPI(to, macLink.client(to.macLink))
+        val voice = DictationPairing.voiceOf(to)
+        for (range in quietRanges.waiting(voice)) if (api.leaveOut(range)) quietRanges.told(range.id, voice) else return false
+        return !quietRanges.isHeld(voice)
     }
 
     /** Dictation in each Ask Life field. */
