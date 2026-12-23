@@ -196,7 +196,7 @@ class SavedLogins(
 }
 
 /** Says "Signed in to …" after a sign-in he typed, with Save or Update: what waits goes with the toast. */
-suspend fun SavedLogins.offerOn(toasts: Toasts, scope: CoroutineScope) = offered.collectLatest { offer ->
+suspend fun SavedLogins.offerOn(toasts: Toasts, scope: CoroutineScope): Nothing = offered.collectLatest { offer ->
     if (offer == null) return@collectLatest toasts.withdraw(OFFER)
     val action = offer.action?.let {
         Toast.Action(it.words) {
