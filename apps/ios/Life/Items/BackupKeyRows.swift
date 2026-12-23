@@ -8,7 +8,8 @@ struct BackupKeyRows: View {
     @State private var kept: [BackupKeys.Kept] = []
     @State private var shown: (id: String, key: String)?
     /// The one he tapped and iPhone didn't open: cancelled, or a phone with no passcode.
-    @State private var refused: String?
+    @State private var refused: (id: String, why: String)?
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
@@ -30,20 +31,24 @@ struct BackupKeyRows: View {
             }
         }
         .task { kept = BackupKeys().list() }
+        // Away from the app, or under the app switcher: asked again, never left showing.
+        .onChange(of: scenePhase) { _, phase in if phase != .active { shown = nil } }
     }
 
     private func detail(_ backup: BackupKeys.Kept) -> String {
-        if refused == backup.id { return "Needs Face ID or this iPhone’s passcode" }
+        if let refused, refused.id == backup.id { return refused.why }
         return [backup.place, backup.keptAt?.formatted(date: .abbreviated, time: .omitted)].compactMap(\.self)
             .joined(separator: ", ")
     }
 
     private func show(_ backup: BackupKeys.Kept) {
         Task {
-            guard await LifeStore.authenticateDeviceOwner(reason: "Show your backup key"),
-                let key = BackupKeys().read(backup.id)
-            else {
-                refused = backup.id
+            guard await LifeStore.authenticateDeviceOwner(reason: "Show your backup key") else {
+                refused = (backup.id, "Needs Face ID or this iPhone’s passcode")
+                return
+            }
+            guard let key = BackupKeys().read(backup.id) else {
+                refused = (backup.id, "This iPhone doesn’t have this key anymore")
                 return
             }
             Motion.animate(Motion.standard) { shown = (backup.id, key) }

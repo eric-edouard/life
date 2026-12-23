@@ -1,3 +1,4 @@
+import LifeTransport
 import LifeWire
 import MacLink
 
@@ -16,13 +17,15 @@ extension LifeStore {
         let life = pairedLife
         do {
             let key = try await api.startHostBackup(folder.path)
-            guard life?.generation == pairedLife?.generation else { return nil }
+            guard life?.generation == pairedLife?.generation else {
+                return "This iPhone is paired with another computer now. Try again."
+            }
             guard BackupKeys().keep(key, place: folder.name) else {
                 return
                     "Your backup is on, but this iPhone couldn’t keep its key. Try again, or save it on your computer."
             }
         } catch {
-            return report(error)
+            return MCPError.of(error).reason
         }
         // Not heard: the computer only shows the key once more.
         do { try await api.saidBackupKeyKept() } catch { _ = report(error) }

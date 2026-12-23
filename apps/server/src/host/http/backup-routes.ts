@@ -2,11 +2,10 @@ import type { Context } from "hono";
 import { Hono } from "hono";
 import { z } from "zod";
 
-import { notDone } from "../../core/refused";
 import {
   cloudFoldersOf,
+  foldersToOffer,
   isBackupKeyUnsaved,
-  isBackupReady,
   readUnsavedKey,
   saidKeySaved,
   startBackup,
@@ -48,13 +47,12 @@ const startFromPhone = (
   folder: string,
   folders: ReturnType<typeof cloudFoldersOf>
 ): string => {
-  if (isBackupKeyUnsaved()) {
-    return readUnsavedKey();
-  }
   if (!folders.some(({ path }) => path === folder)) {
-    throw notDone("Life can't keep a backup in that folder.");
+    throw new Error(
+      "Life can’t put a backup in that folder anymore. Try again."
+    );
   }
-  return startBackup(folder, "tap");
+  return isBackupKeyUnsaved() ? readUnsavedKey() : startBackup(folder, "tap");
 };
 
 /** `GET /backup`, `POST /backup/start` and `POST /backup/key-saved`. */
@@ -63,17 +61,13 @@ export const backupRoutes = (
 ): Hono<Admitted> => {
   const limit = signInBodyLimit();
   return new Hono<Admitted>()
-    .get("/backup", async (c) => {
+    .get("/backup", (c) => {
       const refused = refusalOf(c);
       if (refused) {
         return refused;
       }
       return Response.json(
-        {
-          folders: readFolders(),
-          isKeyUnsaved: isBackupKeyUnsaved(),
-          isOn: await isBackupReady(),
-        },
+        { folders: foldersToOffer(readFolders()) },
         { headers: HEADERS }
       );
     })
@@ -87,7 +81,10 @@ export const backupRoutes = (
         return text("not a folder", BAD_REQUEST);
       }
       try {
-        const key = startFromPhone(body.data.folder, readFolders());
+        const key = startFromPhone(
+          body.data.folder,
+          foldersToOffer(readFolders())
+        );
         return Response.json({ key }, { headers: HEADERS });
       } catch (error: unknown) {
         return signInRefusalOf(error);

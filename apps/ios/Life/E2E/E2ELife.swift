@@ -538,6 +538,7 @@ import LifeTransport
                 return json(["state": state, "exemplars": state == "ready" ? 4 : 0])
             case "/owner-voice/wake-seeds":
                 return json(["state": "needed", "count": 0, "target": 3])
+            case "/notifications/push-token": return json([:])
             default: break
             }
             let file: String? =

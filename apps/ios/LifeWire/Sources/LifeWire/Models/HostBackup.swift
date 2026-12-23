@@ -14,11 +14,8 @@ public struct HostBackup: Decodable, Equatable, Sendable {
         }
     }
 
+    /// None: a backup is set already, or there is nowhere to put it from here.
     public let folders: [Folder]
-    public let isKeyUnsaved: Bool
-    public let isOn: Bool
 
-    public init(folders: [Folder], isOn: Bool = false, isKeyUnsaved: Bool = false) {
-        (self.folders, self.isOn, self.isKeyUnsaved) = (folders, isOn, isKeyUnsaved)
-    }
+    public init(folders: [Folder]) { self.folders = folders }
 }

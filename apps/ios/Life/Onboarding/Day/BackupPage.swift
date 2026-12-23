@@ -98,7 +98,8 @@ struct BackupPage: View {
         (isSaving, failure) = (true, nil)
         Task {
             let refusal = await life.keepHostBackup(in: folder)
-            if refusal == nil { await life.refreshIntegrations() }
+            // Refused, the computer may offer other folders now: only the one it started in, for the same key.
+            if refusal == nil { await life.refreshSettings() } else { offer = await life.readHostBackup() ?? offer }
             Motion.animate(Motion.onboardingStep) { (isKept, failure, isSaving) = (refusal == nil, refusal, false) }
         }
     }

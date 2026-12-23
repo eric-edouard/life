@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -81,8 +87,6 @@ test("backup-routes-key: a lost answer is told again, the same; once saved, neve
     .parse(await (await call(PHONE, "/backup")).json());
   expect(offered).toEqual({
     folders: [{ free: "80 GB free", name: "iCloud Drive", path: folder }],
-    isKeyUnsaved: false,
-    isOn: false,
   });
   // The phone's `HostBackup` decodes this one.
   expectWire("backup", {
@@ -96,11 +100,10 @@ test("backup-routes-key: a lost answer is told again, the same; once saved, neve
   const { key } = z.object({ key: z.string() }).parse(await first.json());
   expect(key).toBe(readFileSync(SECRETS.backupKey, "utf8").trim());
   expect(await (await call(PHONE, START, { folder })).json()).toEqual({ key });
-  expect(await (await call(PHONE, "/backup")).json()).toMatchObject({
-    isKeyUnsaved: true,
-    isOn: true,
-  });
+  // Its key still waits: this folder alone is offered, for the same key again.
+  expect(await (await call(PHONE, "/backup")).json()).toEqual(offered);
   expect((await call(PHONE, "/backup/key-saved", {})).status).toBe(200);
+  expect(await (await call(PHONE, "/backup")).json()).toEqual({ folders: [] });
   const again = await call(PHONE, START, { folder });
   expect(again.status).toBe(409);
   expect(await again.text()).not.toContain(key);
@@ -110,11 +113,18 @@ test("backup-routes-key: a lost answer is told again, the same; once saved, neve
   expect(changes).not.toContain(key);
 });
 
+test("backup-routes-old-backup: a folder that holds an older Life backup is never offered, nor started in", async () => {
+  mkdirSync(join(folder, "Life backup", "restic"), { recursive: true });
+  expect(await (await call(PHONE, "/backup")).json()).toEqual({ folders: [] });
+  expect((await call(PHONE, START, { folder })).status).toBe(409);
+  expect(settings().backup?.repository).toBeUndefined();
+});
+
 test("backup-routes-folder: only a cloud folder this computer offers", async () => {
   const refused = await call(PHONE, START, { folder: tmpdir() });
   expect(refused.status).toBe(409);
   expect(await refused.text()).toBe(
-    "Not done: Life can't keep a backup in that folder."
+    "Life can’t put a backup in that folder anymore. Try again."
   );
   expect((await call(PHONE, START, {})).status).toBe(400);
   expect(settings().backup?.repository).toBeUndefined();
