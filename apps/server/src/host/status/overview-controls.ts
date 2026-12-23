@@ -5,6 +5,7 @@ import {
   selectionLabelOf,
 } from "../../agent-service-reads/agent-choices";
 import { selectionOf } from "../../agent-service-reads/agent-service-read";
+import { clock } from "../../core/clock";
 import type { Engine } from "../../core/engine";
 import { notDone } from "../../core/refused";
 import type { Settings } from "../../core/settings";
@@ -15,13 +16,14 @@ import {
 } from "../../core/settings";
 import { appHere, SOURCES } from "../../memory/units/sources";
 import { PROVIDERS, readEngine } from "../../models/llm";
+import { readRouterKey } from "../../models/providers/api-routes";
 import type {
   OverviewAction,
   OverviewControl,
   OverviewNode,
 } from "../../wire/overview";
 import type { SettingChange } from "../../wire/settings/setting-definitions";
-import { readPairedApps, revokePairedApp } from "../connector/oauth-store";
+import { readConnectedApps, revokePairedApp } from "../connector/oauth-store";
 import { hostPlatform } from "../platform/host-platform";
 import type {
   HostPlatform,
@@ -29,7 +31,7 @@ import type {
 } from "../platform/host-platform-contract";
 import { neverSleepOf } from "../platform/never-sleep";
 import { changeSetting } from "../settings/settings-gate";
-import { onThisComputer } from "./overview-words";
+import { dayWordsOf, onThisComputer } from "./overview-words";
 
 // The settings on the panels of Life's window (`plan/2026-12-23-overview-controls.md`): the phone controls how Life treats
 // the owner, the computer what Life reads and runs on. One table makes both what a panel shows and what a press saves, so
@@ -57,14 +59,16 @@ type Control = Omit<OverviewControl, "choices"> & {
 
 /** What the controls are made from. A read that failed is absent, and what it decides is left out. */
 export interface ControlsRead {
-  apps?: ReturnType<typeof readPairedApps>;
+  apps?: ReturnType<typeof readConnectedApps>;
   catalog?: AgentChoices;
-  /** The engines that would answer now: signed in, keyed, with credit. */
+  /** The engines set up here (`readReadyEngines`). */
   engines?: readonly Engine[];
   host: Pick<
     HostPlatform,
     "callListener" | "computerWord" | "readsScreenWords"
   >;
+  /** Whether what keeps it awake, if anything, is Life's own hold. */
+  isHeldByLife?: boolean;
   /** Whether macOS lets Life see the screen; always so on Windows. */
   isScreenAllowed?: boolean;
   power?: PowerNow;
@@ -75,7 +79,9 @@ const page = (id: string): OverviewAction => ({ kind: "page", page: id });
 const save = (key: string, value: unknown): Act => ({
   saves: [{ key, value }],
 });
-const plain = (control: Omit<Control, "detail" | "fix">): Control => ({
+const plain = (
+  control: Omit<Control, "detail" | "fix"> & Partial<Pick<Control, "detail">>
+): Control => ({
   detail: null,
   fix: null,
   ...control,
@@ -213,7 +219,11 @@ function switchOf({
   };
 }
 
-function sleepOf({ power, settings: now }: ControlsRead): Control[] {
+function sleepOf({
+  isHeldByLife,
+  power,
+  settings: now,
+}: ControlsRead): Control[] {
   // Unread, what holds now can't be said, nor what choosing Never needs.
   if (!power) {
     return [];
@@ -242,7 +252,11 @@ function sleepOf({ power, settings: now }: ControlsRead): Control[] {
     battery: "The battery is low, so it can sleep for now.",
     heat: "It’s too hot, so it can sleep for now.",
     needsGrant: "Never isn’t finished: this Mac still asks for your password.",
-    off: power.isHeld ? "Another app keeps it awake now." : null,
+    // Life lifts its own hold a moment after the choice: until then it is no other app's.
+    off:
+      power.isHeld && isHeldByLife === false
+        ? "Another app keeps it awake now."
+        : null,
     on: null,
   }[state];
   return [
@@ -495,21 +509,26 @@ export const backupControlsOf = ({
         }),
       ];
 
-/** The apps he connected: neither his phone nor an agent, which each end where they are managed. */
+/** The apps he connected (`readConnectedApps`): his phone and his agents each end where they are managed. */
 export const appControlsOf = ({
   apps = [],
 }: Pick<ControlsRead, "apps">): Control[] =>
-  apps
-    .filter((a) => !a.isPhone && a.agent === undefined)
-    .map(({ client, name }) =>
-      plain({
+  apps.map(({ client, name, usedAt }) => {
+    // Two under one name are told apart by when each was last used.
+    const isTwin = apps.some((a) => a.client !== client && a.name === name);
+    const day = dayWordsOf(usedAt.toISOString(), clock());
+    const used = /^(To|Yester)day$/u.test(day)
+      ? `Last used ${day.toLowerCase()}`
+      : `Last used ${day}`;
+    return {
+      ...plain({
         choices: [
           {
             act: { revokes: client },
             confirm: {
               button: "Disconnect",
               title: `Disconnect ${name}?`,
-              words: `${name} can’t read your memory any more. Pair it again to reconnect it.`,
+              words: `${isTwin ? `${used}. ` : ""}${name} can’t read your memory any more. Pair it again to reconnect it.`,
             },
             id: "disconnect",
             label: "Disconnect",
@@ -519,8 +538,10 @@ export const appControlsOf = ({
         label: name,
         look: "button",
         now: null,
-      })
-    );
+      }),
+      detail: isTwin ? `${used}.` : null,
+    };
+  });
 
 // ── drawn, and pressed ────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -549,18 +570,21 @@ export const drawn = (
 };
 
 const ENGINES = ["openrouter", "claude", "codex"] as const;
-/** The memory's AIs that are set up here: signed in, keyed, with credit. One he never set up is asked nothing. */
+/**
+ * The memory's AIs that are set up here: a program signed in, or a key kept. OpenRouter is never asked its balance for
+ * this: its key goes there only while it is his engine (SECURITY.md, "What leaves the Mac").
+ */
 export const readReadyEngines = async (): Promise<Engine[]> => {
   const ready = await Promise.all(
     ENGINES.map(async (engine) => {
       const { check, keys } = PROVIDERS[engine];
-      if (!keys.every((k) => Boolean(process.env[k.name]))) {
-        return [];
+      if (engine === "openrouter") {
+        return keys.every((k) => readRouterKey(k.name) !== undefined)
+          ? [engine]
+          : [];
       }
       const met = await check?.();
-      return met?.installed !== false &&
-        met?.signedIn !== false &&
-        (met?.credits === undefined || met.credits === null || met.credits > 0)
+      return met?.installed !== false && met?.signedIn !== false
         ? [engine]
         : [];
     })
@@ -585,7 +609,7 @@ async function readControl(id: string): Promise<Control | undefined> {
     );
   }
   const all = {
-    app: () => appControlsOf({ apps: readPairedApps() }),
+    app: () => appControlsOf({ apps: readConnectedApps() }),
     "agent-ai": () => aiControlsOf({ ...r, ...catalogNow() }),
     backup: () => backupControlsOf(r),
     limit: () => aiControlsOf(r),
@@ -614,26 +638,24 @@ export async function chooseOnOverview(
 ) {
   const control = await readControl(id);
   if (!control) {
-    throw notDone("this can’t be changed on this computer.");
+    throw notDone("This can’t be changed on this computer.");
   }
   const picked = control.choices.find((c) => c.id === choice);
   if (!picked) {
-    throw notDone("this choice isn’t there any more. Look again.");
+    throw notDone("This choice isn’t there any more. Look again.");
   }
   if (picked.confirm && !isConfirmed) {
-    throw notDone("this asks “Are you sure?” first.");
+    throw notDone("This asks “Are you sure?” first.");
   }
   const { act } = picked;
   if ("does" in act) {
-    throw notDone("this has to be finished in Life’s setup first.");
+    throw notDone("This has to be finished in Life’s setup first.");
   }
   if ("revokes" in act) {
     revokePairedApp(act.revokes, "his tap in Life's window", "tap");
     return { done: true };
   }
-  // The backup goes through even unchanged: a restart of the voice server that failed is made good.
-  const isSame = control.now === picked.id && id !== "backup";
-  if (act.saves.length > 0 && !isSame) {
+  if (act.saves.length > 0 && control.now !== picked.id) {
     await changeSetting(act.saves, "his tap in Life's window", "tap", {
       by: "tap",
     });

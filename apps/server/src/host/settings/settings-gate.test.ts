@@ -647,11 +647,38 @@ test("settings-backup-restarts-voice: pausing the backup and taking it up again 
     await save(true);
     expect(isBackupOn(readSettings())).toBe(true);
     expect(started).toHaveBeenCalledTimes(2);
+    await changeSetting([{ key: "backup", value: false }], "test", "setup", {
+      by: "tap",
+    });
+    expect(started).toHaveBeenCalledTimes(2);
+
+    // One that fails is said, after his change is saved and recorded.
+    const recorded = rowsOf(OWNER_CHANGES, OwnerChange).length;
+    started.mockRejectedValueOnce(new Error("launchctl: made up"));
+    await expect(save(true)).rejects.toThrow("Turn it off and on again");
+    expect(isBackupOn(readSettings())).toBe(true);
+    expect(rowsOf(OWNER_CHANGES, OwnerChange)).toHaveLength(recorded + 1);
   } finally {
     started.mockRestore();
     jobs.mockRestore();
     writeSettings(SETTINGS, before);
   }
+});
+
+test("settings-pair-is-one: when the second key of a pair is refused, neither is saved", async (): Promise<void> => {
+  const before = readSettings();
+  await expect(
+    changeSetting(
+      [
+        { key: "openAtLogin", value: before.openAtLogin === false },
+        { key: "budget.monthlyUsd", value: "a lot" },
+      ],
+      "test",
+      "tap",
+      { by: "tap" }
+    )
+  ).rejects.toThrow();
+  expect(readSettings()).toEqual(before);
 });
 
 test("structured-settings-editors: mail and every composite value exposes editable schema fields", async (): Promise<void> => {

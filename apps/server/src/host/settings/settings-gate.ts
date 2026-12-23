@@ -220,7 +220,14 @@ async function syncVoiceAfterSettings(
   }
   // The voice server makes its own copy into the same backup, from what it was started with.
   if (keys.has("backup") && from !== "setup" && hasVoiceJobs()) {
-    await voiceStart();
+    try {
+      await voiceStart();
+    } catch (error) {
+      throw notDone(
+        "It’s saved, but your recordings don’t follow it yet. Turn it off and on again.",
+        { cause: error }
+      );
+    }
   }
   if (keys.has("search.semanticModel")) {
     if (saved.search?.semanticModel === false) {
@@ -573,7 +580,13 @@ async function changePartsOf(
       );
     }
   }
-  await syncVoiceAfterSettings(checked, from, saved);
+  // Saved by now: his change is recorded even when the voice server fails to follow it, which is said after.
+  let failed: { error: unknown } | undefined;
+  try {
+    await syncVoiceAfterSettings(checked, from, saved);
+  } catch (error) {
+    failed = { error };
+  }
   const after = await readValuesNow(
     checked.map(({ def }) => def),
     saved
@@ -592,6 +605,9 @@ async function changePartsOf(
     });
   }
   clearDisplayProbes();
+  if (failed) {
+    throw failed.error;
+  }
   return checked.map(({ def }, i) => ({
     // Whether its value moved: a write receipt names only these.
     changed: shownOf(before[i]) !== shownOf(after[i]),

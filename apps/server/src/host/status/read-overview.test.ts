@@ -27,7 +27,10 @@ import type { OverviewAction } from "../../wire/overview";
 import { Overview } from "../../wire/overview";
 import { bridgeChecksNow } from "../bridges/bridge-check";
 import { integrationHealthOf } from "../integrations/integration-health";
-import type { IntegrationReads } from "../integrations/integrations";
+import type {
+  Integration,
+  IntegrationReads,
+} from "../integrations/integrations";
 import {
   aiFactsOf,
   missingOf,
@@ -90,7 +93,7 @@ const well: OverviewReads = {
       watcher: "ok",
     }),
   origin: () => ({ at: undefined }),
-  paired: () => [],
+  paired: () => ({ apps: [], hasPhone: false }),
   people: () => Promise.resolve(12),
   power: () =>
     Promise.resolve({
@@ -694,25 +697,28 @@ test("overview-press-then-read: a window already open shows what was just saved,
       openAtLogin: true,
       sources: ["gmail"],
     });
-    let apps = [{ client: "c1", isPhone: false, name: "Claude" }];
+    let canSee = true;
+    const gmail: Integration = {
+      group: "mail",
+      icon: "gmail",
+      id: "source:gmail",
+      name: "Gmail",
+      privacy: "",
+      requirements: [],
+      source: "gmail",
+      state: "working",
+    };
+    let apps = [{ client: "c1", name: "Claude", usedAt: new Date() }];
     const ask = createOverview(
       ADDRESS,
       {
         ...well,
         integrations: async () => [
           ...((await well.integrations()) ?? []),
-          {
-            group: "mail",
-            icon: "gmail",
-            id: "source:gmail",
-            name: "Gmail",
-            privacy: "",
-            requirements: [],
-            source: "gmail",
-            state: "working",
-          },
+          gmail,
         ],
-        paired: () => apps,
+        paired: () => ({ apps, hasPhone: false }),
+        screenAccess: () => canSee,
       },
       { host: hostPlatformFor(false), waitMs: 40 }
     );
@@ -721,6 +727,8 @@ test("overview-press-then-read: a window already open shows what was just saved,
       const nodes = [overview.computer, ...overview.sources, ...overview.life];
       return {
         backup: healthOf(overview, "backup"),
+        fix: overview.computer.controls.find((c) => c.id === "screen-on-phone")
+          ?.fix?.words,
         now: Object.fromEntries(
           nodes.flatMap((n) => n.controls.map((c) => [c.id, c.now]))
         ),
@@ -735,13 +743,16 @@ test("overview-press-then-read: a window already open shows what was just saved,
 
     setSettings({
       backup: { off: true, repository: "/Volumes/Made up" },
+      host: { screenOnPhone: true },
       memory: { hiddenSources: ["gmail"] },
       openAtLogin: false,
     });
     apps = [];
+    canSee = false;
     const after = await nowOf();
     expect(after).toMatchObject({
       backup: "off",
+      fix: "Allow",
       now: { backup: "off", login: "off", "source:gmail": "hidden" },
     });
     expect(after.now).not.toHaveProperty(["app:c1"]);

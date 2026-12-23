@@ -1,7 +1,10 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 
 import * as choices from "../../agent-service-reads/agent-choices";
+import { clock, DAY } from "../../core/clock";
 import { rowsOf } from "../../core/jsonl";
+import { SECRETS, writeSecret } from "../../core/secret";
 import type { Settings } from "../../core/settings";
 import {
   readSettings,
@@ -9,6 +12,7 @@ import {
   setSettings,
   writeSettings,
 } from "../../core/settings";
+import { PROVIDERS } from "../../models/llm";
 import { OwnerChange } from "../../records/owner-change";
 import { NETWORKS } from "../../sources/shared/networks";
 import { OverviewControl } from "../../wire/overview";
@@ -26,6 +30,7 @@ import {
   chooseOnOverview,
   computerControlsOf,
   drawn,
+  readReadyEngines,
   sourceControlOf,
 } from "./overview-controls";
 
@@ -86,7 +91,7 @@ test("every control the panels draw has the wire's shape, and a switch is on or 
     ),
     sourceControlOf(read(), { id: "mail", name: "Mail" }),
     ...appControlsOf({
-      apps: [{ client: "c1", isPhone: false, name: "Claude" }],
+      apps: [{ client: "c1", name: "Claude", usedAt: new Date() }],
     }),
   ];
   const controls = OverviewControl.array().parse(drawn(all, "PC"));
@@ -255,32 +260,120 @@ test("overview-agent-ai: no catalog, no choice; the account in use keeps its mod
   });
 });
 
-test("overview-disconnect: an app goes after a yes; a phone and an agent are not offered", async () => {
-  const revoked = spyOn(pairing, "revokePairedApp").mockReturnValue({
-    client: "app-1",
-    name: "Claude",
-    revoked: true,
+/** Made-up pairings: a phone, an agent, two apps under one name and one whose tokens all ran out. */
+const pairings = () => {
+  const now = clock().getTime();
+  const left = (days: number) => now + days * DAY;
+  const client = (name: string) => ({ name, redirects: [] });
+  return JSON.stringify({
+    clients: {
+      "agent-1": client("Claude"),
+      "app-1": client("Claude"),
+      "app-2": client("Claude"),
+      "app-3": client("Notes Helper"),
+      "idle-agent": client("Claude"),
+      "phone-1": { ...client("iPhone"), phone: true },
+    },
+    refresh: {
+      a: { client: "app-1", expires: left(90) },
+      b: { client: "app-2", expires: left(50) },
+      // Used a moment ago: its minute left says nothing of when it was made.
+      c: { client: "app-2", expires: now + 30_000, uses: 1 },
+      d: { client: "app-3", expires: left(80) },
+      e: { agent: "worker", client: "agent-1", expires: left(90) },
+      f: { agent: "worker", client: "idle-agent", expires: left(-1) },
+      g: { client: "phone-1", expires: left(90) },
+    },
   });
-  spies.push(
-    revoked,
-    spyOn(pairing, "readPairedApps").mockReturnValue([
-      { client: "app-1", isPhone: false, name: "Claude" },
-      { client: "phone-1", isPhone: true, name: "iPhone" },
-      { agent: "worker", client: "agent-1", isPhone: false, name: "Claude" },
-    ])
-  );
-  for (const [client, sure] of [
-    ["app-1", false],
-    ["phone-1", true],
-    ["agent-1", true],
-  ] as const) {
-    await expect(
-      chooseOnOverview(`app:${client}`, "disconnect", sure)
-    ).rejects.toThrow("Not done");
+};
+
+test("overview-disconnect: an app goes after a yes, told from its twin by its day; a phone, an agent and one long idle are not offered", async () => {
+  const kept = existsSync(SECRETS.oauth)
+    ? readFileSync(SECRETS.oauth, "utf8")
+    : undefined;
+  try {
+    writeSecret("oauth", pairings());
+    const shown = appControlsOf({ apps: pairing.readConnectedApps() });
+    expect(shown.map((c) => c.id)).toEqual([
+      "app:app-1",
+      "app:app-2",
+      "app:app-3",
+    ]);
+    const [first, second, alone] = shown;
+    expect(first?.detail).toBe("Last used today.");
+    expect(second?.detail).toMatch(/^Last used \d/u);
+    expect(second?.choices[0]?.confirm?.words).toStartWith("Last used ");
+    expect(alone?.detail).toBeNull();
+    for (const [client, sure] of [
+      ["app-1", false],
+      ["phone-1", true],
+      ["agent-1", true],
+      ["idle-agent", true],
+    ] as const) {
+      await expect(
+        chooseOnOverview(`app:${client}`, "disconnect", sure)
+      ).rejects.toThrow("Not done");
+    }
+    expect(pairing.readConnectedApps()).toHaveLength(3);
+    await chooseOnOverview("app:app-1", "disconnect", true);
+    expect(pairing.readConnectedApps().map((a) => a.client)).toEqual([
+      "app-2",
+      "app-3",
+    ]);
+  } finally {
+    if (kept === undefined) {
+      rmSync(SECRETS.oauth, { force: true });
+    } else {
+      writeSecret("oauth", kept);
+    }
   }
-  expect(revoked).not.toHaveBeenCalled();
-  await chooseOnOverview("app:app-1", "disconnect", true);
-  expect(revoked.mock.calls[0]?.[0]).toBe("app-1");
+});
+
+test("overview-memory-ai: OpenRouter is offered by its key alone, never asked its balance; a switch asks first", async () => {
+  const key = process.env.OPENROUTER_API_KEY;
+  const balance = spyOn(PROVIDERS.openrouter, "check").mockRejectedValue(
+    new Error("the balance was asked")
+  );
+  spies.push(balance);
+  for (const engine of ["claude", "codex"] as const) {
+    spies.push(
+      spyOn(PROVIDERS[engine], "check").mockResolvedValue({
+        installed: true,
+        signedIn: engine === "claude",
+      })
+    );
+  }
+  try {
+    process.env.OPENROUTER_API_KEY = "made-up";
+    setSettings({ engine: "claude" });
+    expect(await readReadyEngines()).toEqual(["openrouter", "claude"]);
+    await expect(
+      chooseOnOverview("memory-ai", "openrouter", false)
+    ).rejects.toThrow("Are you sure");
+    await expect(chooseOnOverview("memory-ai", "codex", true)).rejects.toThrow(
+      "Not done"
+    );
+    expect(readSettings().engine).toBe("claude");
+    await chooseOnOverview("memory-ai", "openrouter", true);
+    expect(readSettings().engine).toBe("openrouter");
+    expect(balance).not.toHaveBeenCalled();
+  } finally {
+    if (key === undefined) {
+      delete process.env.OPENROUTER_API_KEY;
+    } else {
+      process.env.OPENROUTER_API_KEY = key;
+    }
+  }
+});
+
+test("overview-sleep-own-hold: another app is named only when the hold isn't Life's", () => {
+  setSettings({ host: { neverSleep: false } });
+  const said = (isHeldByLife?: boolean) =>
+    computerControlsOf(
+      read({ ...(isHeldByLife !== undefined && { isHeldByLife }) })
+    )[0]?.detail;
+  expect([said(true), said()]).toEqual([null, null]);
+  expect(said(false)).toBe("Another app keeps it awake now.");
 });
 
 test("overview-windows-controls: what Windows can't do is left out", () => {

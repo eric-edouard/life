@@ -3,7 +3,7 @@ import { dirname } from "node:path";
 
 import { z } from "zod";
 
-import { clock } from "../../core/clock";
+import { clock, DAY } from "../../core/clock";
 import { withSyncLock } from "../../core/lock";
 import { notDone } from "../../core/refused";
 import { SECRETS, writeSecret } from "../../core/secret";
@@ -52,6 +52,9 @@ export const Stored = z.object({
   ),
 });
 export type Stored = z.infer<typeof Stored>;
+
+/** How long a refresh token lives unused: each use makes a new one, so an app stays paired while it is used. */
+export const REFRESH_MS = 90 * DAY;
 
 export const readOAuthState = (): Stored =>
   existsSync(SECRETS.oauth)
@@ -140,6 +143,32 @@ export function readPairedApps(now = clock().getTime()) {
       ...(agent ? { agent } : {}),
       isPhone: isPhoneClient(s, client),
     };
+  });
+}
+
+/**
+ * The apps he connected that can still read, neither his phone nor an agent, each with when it last came back for a new
+ * token. One whose tokens all ran out is left out: it can't read, and whether it was an agent is no longer known.
+ */
+export function readConnectedApps(now = clock().getTime()) {
+  const live = Object.values(readOAuthState().refresh).filter(
+    (r) => r.expires >= now
+  );
+  return readPairedApps(now).flatMap(({ agent, client, isPhone, name }) => {
+    const mine = live.filter((r) => r.client === client);
+    // One already used only lives out its minute: its end says nothing of when it was made.
+    const made = mine
+      .filter((r) => (r.uses ?? 0) === 0)
+      .map((r) => r.expires - REFRESH_MS);
+    return isPhone || agent !== undefined || mine.length === 0
+      ? []
+      : [
+          {
+            client,
+            name,
+            usedAt: new Date(made.length > 0 ? Math.max(...made) : now),
+          },
+        ];
   });
 }
 

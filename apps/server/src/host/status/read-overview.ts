@@ -45,7 +45,7 @@ import { conversationsHeldIn } from "../../voice-server/voice-turns";
 import type { Overview } from "../../wire/overview";
 import { latestBridgeChecks } from "../bridges/bridge-check";
 import { connectorOrigin } from "../connector/connector-http";
-import { readPairedApps } from "../connector/oauth-store";
+import { readConnectedApps, readPairedApps } from "../connector/oauth-store";
 import { readBackup } from "../health/backup-status";
 import { isWatcherPolling, readWatcherHealth } from "../health/watcher-health";
 import { readInboxRequestsForOwner } from "../inbox/inbox";
@@ -59,6 +59,7 @@ import {
   assistantImportNow,
 } from "../integrations/unfinished-imports";
 import { hostPlatform } from "../platform/host-platform";
+import { isHeldByLife } from "../platform/never-sleep";
 import { readAIAccountsOverview } from "../settings/ai-accounts-overview";
 import { factWithin, WAIT_MS } from "./fact-within";
 import { readItemsIn } from "./host-activity";
@@ -462,7 +463,10 @@ export const OVERVIEW_READS = {
   integrations: () => integrationsNow(),
   jobs: readJobs,
   origin: () => ({ at: connectorOrigin() }),
-  paired: () => readPairedApps(),
+  paired: () => ({
+    apps: readConnectedApps(),
+    hasPhone: readPairedApps().some((a) => a.isPhone),
+  }),
   people: async () => (await readPeople()).truth.people.length,
   spending: () => readPaidThisMonth(),
   today: readToday,
@@ -543,7 +547,8 @@ export function createOverview(
     paired: factWithin("paired", reads.paired, kept(0)),
     people: factWithin("people", reads.people, kept(5 * MIN)),
     power: factWithin("power", reads.power, kept(15 * S)),
-    screenAccess: factWithin("screen access", reads.screenAccess, kept(3 * S)),
+    // Read at each ask: a control just turned on says at once that macOS still has to allow it.
+    screenAccess: factWithin("screen access", reads.screenAccess, kept(0)),
     spending: factWithin("spending", reads.spending, kept(MIN, 10 * MIN)),
     today: factWithin("today", reads.today, kept(30 * S)),
     waiting: factWithin("waiting", reads.waiting, kept(15 * S)),
@@ -671,14 +676,10 @@ export function createOverview(
       }),
       phoneNodeOf({
         ...(paired && {
-          apps: [
-            ...new Set(
-              paired
-                .filter((a) => !a.isPhone && a.agent === undefined)
-                .map((a) => a.name)
-            ),
-          ].toSorted((a, b) => a.localeCompare(b)),
-          isPaired: paired.some((a) => a.isPhone),
+          apps: [...new Set(paired.apps.map((a) => a.name))].toSorted((a, b) =>
+            a.localeCompare(b)
+          ),
+          isPaired: paired.hasPhone,
         }),
         ...(phone === null
           ? { heardAt: null }
@@ -721,10 +722,11 @@ export function createOverview(
       }),
     ];
     const controls: ControlsRead = {
-      ...(paired && { apps: paired }),
+      ...(paired && { apps: paired.apps }),
       ...catalogNow(),
       ...(engines && { engines }),
       host,
+      isHeldByLife: isHeldByLife(),
       ...(isScreenAllowed !== undefined && { isScreenAllowed }),
       ...(power && { power }),
       settings: saved,
