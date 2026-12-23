@@ -600,3 +600,120 @@ test("file-name-is-no-words: a file's name is not its message's text, in the lis
     "look at this"
   );
 });
+
+test("bridged-unavailable-content: what only its own app can show is a person's message with a kind and a reason", () => {
+  const seen = (as: "line" | "instagram", body: string) => {
+    const { copy, notice, reads } = setUp(as);
+    notice(body);
+    copy();
+    const [m] = reads.page(ROOM, {}, 1);
+    return {
+      isText: m?.text === body,
+      kind: m?.kind,
+      sender: m?.sender !== "",
+      unavailable: m?.unavailable as object | undefined,
+    };
+  };
+  const person = (kind: string, reason: string) => ({
+    isText: true,
+    kind: "text" as const,
+    sender: true,
+    unavailable: { kind, reason },
+  });
+  for (const [body, kind, reason] of [
+    [
+      "This image can only be viewed once. Use the Instagram app to view.",
+      "photo",
+      "view-once",
+    ],
+    [
+      "This video can only be replayed once. Use the Instagram app to view.",
+      "video",
+      "view-once",
+    ],
+    [
+      "Unsupported message. Use the Instagram app to view.",
+      "message",
+      "unsupported",
+    ],
+    [
+      "Unrecognized generic attachment type\n\nOpen in Facebook: https://www.facebook.com/messages/t/1/",
+      "message",
+      "unsupported",
+    ],
+    ["Failed to transfer attachment", "message", "failed"],
+  ] as const) {
+    expect(seen("instagram", body)).toEqual(person(kind, reason));
+  }
+  expect(
+    seen(
+      "line",
+      "[Image unavailable — LINE media expired before it could be bridged]"
+    )
+  ).toEqual(person("photo", "expired"));
+  expect(
+    seen(
+      "line",
+      "[Audio unavailable — LINE media expired before it could be bridged]"
+    )
+  ).toEqual(person("voice", "expired"));
+  // Another network's sentence, and a line of the chat's own, stay system lines.
+  expect(
+    seen("line", "This image can only be viewed once. Use the app to view.")
+      .kind
+  ).toBe("system");
+  expect(seen("instagram", "Ana named the group Trip")).toEqual({
+    isText: true,
+    kind: "system",
+    sender: true,
+    unavailable: undefined,
+  });
+});
+
+test("instagram-shared-links: a bare link is titled from itself, and a post shared with its picture keeps its link and whole title", () => {
+  const { copy, event, reads, text } = setUp("instagram");
+  text("https://www.instagram.com/_u/made.up_name");
+  text("https://www.instagram.com/p/AbC123/");
+  text("look https://www.instagram.com/p/AbC123/");
+  const url = "https://www.instagram.com/reel/XyZ/";
+  const media = (extra: object) =>
+    event("m.room.message", ANA, {
+      body: `A long ti…\n\n${url}`,
+      filename: "reel.jpg",
+      info: { mimetype: "image/jpeg" },
+      msgtype: "m.image",
+      url: "mxc://life.local/reel1",
+      ...extra,
+    });
+  // As copied before the link was kept, then with it.
+  media({});
+  media({
+    "com.beeper.meta.full_post_title": "A long title, whole",
+    external_url: url,
+  });
+  copy();
+  const link = (title: string, at: string) => ({
+    description: null,
+    hasImage: false,
+    title,
+    url: at,
+  });
+  expect(
+    reads
+      .page(ROOM, {}, 5)
+      .toReversed()
+      .map((m) => [m.kind, m.link])
+  ).toEqual([
+    [
+      "link",
+      link(
+        "Instagram profile @made.up_name",
+        "https://www.instagram.com/_u/made.up_name"
+      ),
+    ],
+    ["link", link("Instagram post", "https://www.instagram.com/p/AbC123/")],
+    ["text", null],
+    ["photo", link("Instagram reel", url)],
+    ["photo", link("A long title, whole", url)],
+  ]);
+});

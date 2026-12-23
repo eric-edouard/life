@@ -29,7 +29,7 @@ the moment he picks it (`AskAttachment`: photos as JPEG 0.8, long edge at most 3
 held in memory), through the app's one queue (`LifeStore.uploads`, Kit's `Uploads`), so leaving a page stops nothing; its tile alone reads `Upload.share`. The phone's copy
 (`LifeStore.keptFile`) goes once no entry of `read_life_conversation` shows it.
 
-His computer's screen (`Life/ComputerScreen/`) is a cover: Kit's `ComputerScreenView` holds the view (its phase, numbered batches one at a time, acknowledgements), `ComputerScreenHands` turns gestures and keys into input, and both calls go straight on the Mac link (`MCPClient+ComputerScreen`), never through `URLSession`.
+His computer's screen (`Life/ComputerScreen/`) is a cover: Kit's `ComputerScreenView` holds the view (its phase, numbered batches one at a time, acknowledgements), `ComputerScreenHands` turns gestures and keys into input, and both calls go straight on the Mac link (`MCPClient+ComputerScreen`), never through `URLSession`. Settings > Computer's laptop shows stills of it (`ComputerStill`, Kit's `ComputerStills`): one request at a time, only while that page is in front, in memory only.
 
 A pill answers by its option's id, never its words (`AnswerPills.Answer`). A failure shows Kit's line as is
 (`ActionFailure.line(sends:checking:)`); what an answer did reads from Kit's `AnswerOutcome`. Life's own checks answered stay

@@ -36,6 +36,11 @@ struct ComputerScreenNotice: View {
                     }
                     .buttonStyle(.pill(.filled, isBusy: isUnlocking))
                     .accessibilityIdentifier(AID.computerScreenUnlock)
+                    // Unlocked at the computer meanwhile, its screen opens from here.
+                    if unlockTap == .openSheet {
+                        Button(PhoneCopy.tryAgain, action: open).buttonStyle(.pill(.quiet))
+                            .accessibilityIdentifier(AID.computerScreenOpen)
+                    }
                 } else if phase == .ended(.off) {
                     Button("Turn it on", action: turnOn)
                         .buttonStyle(.pill(.filled, isBusy: isTurningOn))
@@ -87,13 +92,8 @@ struct ComputerScreenNotice: View {
     private func turnOn() {
         (isTurningOn, failure) = (true, nil)
         Task {
-            if settings.value == nil { await life.refreshSettings() }
-            if let setting = settings.value?.setting("host.screenOnPhone") {
-                failure = await life.changeSetting(setting, to: .bool(true), confirmed: false).refusal
-                if failure == nil { open() }
-            } else {
-                failure = "Your computer didn’t answer. Try again."
-            }
+            failure = await life.turnOnScreenOnPhone()
+            if failure == nil { open() }
             isTurningOn = false
         }
     }

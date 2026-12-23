@@ -13,8 +13,8 @@ export const ChatCursor = z
 export type ChatCursor = z.infer<typeof ChatCursor>;
 
 /**
- * A message's file as the chat page serves it (glossary "chat file token"). `present: false`: the source keeps it
- * elsewhere (iCloud), not this Mac; `present` with no file at `path`: gone from disk. `path` never leaves the Mac.
+ * A message's file as the chat page serves it (glossary "chat file token"). `present: false`: Life does not hold it
+ * (iCloud keeps it, or WhatsApp's copy never had it); a bridged file's `present` is not checked. `path` never leaves the Mac.
  */
 export const ChatFile = z
   .object({
@@ -46,13 +46,42 @@ export const ChatMessageKind = z.enum([
 ]);
 export type ChatMessageKind = z.infer<typeof ChatMessageKind>;
 
+/**
+ * Content only its own app can show (glossary "unavailable content"): what it is, as far as the network says
+ * (`message` when it doesn't), and why. `view-once`: opened once, there. `expired`: the network dropped the file before
+ * Life got it. `undecryptable`: it came encrypted and could not be read. `withheld`: the network gives it to his phone
+ * alone. `unsupported`: a kind the bridge or Life can't read. `failed`: its file did not reach Life.
+ */
+export const UnavailableContent = z
+  .object({
+    kind: z.enum([
+      "photo",
+      "video",
+      "voice",
+      "sticker",
+      "file",
+      "location",
+      "message",
+    ]),
+    reason: z.enum([
+      "view-once",
+      "expired",
+      "undecryptable",
+      "withheld",
+      "unsupported",
+      "failed",
+    ]),
+  })
+  .strict();
+export type UnavailableContent = z.infer<typeof UnavailableContent>;
+
 /** How the phone renders a sticker (`form`, §4.4): a still or animated image, a WebM loop, or a Lottie. */
 export const StickerFormat = z.enum(["image", "video", "lottie", "unknown"]);
 export type StickerFormat = z.infer<typeof StickerFormat>;
 
-const LOTTIE = /\.(tgs|was)$/i;
+const LOTTIE = /\.(tgs|was|lottie)$/i;
 
-/** A sticker file's format, from its own type (never guessed on the phone): `.tgs`/`.was` Lottie, WebM video, else an image. */
+/** A sticker file's format, from its own type (never guessed on the phone): `.tgs`/`.was`/`.lottie` Lottie, WebM video, else an image. */
 export const stickerFormatOf = (
   mime: string | null | undefined,
   name: string | null | undefined
@@ -128,6 +157,8 @@ export const ChatMessage = z
       .nullable(),
     // `read`'s text for the same id, byte for byte (a deletion's cut is offsets on it).
     text: z.string(),
+    // Set when only its own app can show it: `text` is then the bridge's sentence or empty, never the sender's words.
+    unavailable: UnavailableContent.optional(),
   })
   .strict();
 export type ChatMessage = z.infer<typeof ChatMessage>;
