@@ -57,15 +57,16 @@ extension View {
     /// A bubble with its reactions over its bottom edge, the room under it kept: they read as the bubble's, not a
     /// message of their own.
     func reactions(_ reactions: [ReactionPills.Reaction], isOnMine: Bool = false) -> some View {
-        VStack(alignment: isOnMine ? .trailing : .leading, spacing: -Metrics.Spacing.compact) {
+        VStack(alignment: isOnMine ? .trailing : .leading, spacing: Metrics.Spacing.zero) {
             self
-            if !reactions.isEmpty {
-                ReactionPills(reactions: reactions, isOnMine: isOnMine)
-                    .appears(.scale(scale: 0.3, anchor: isOnMine ? .topTrailing : .topLeading).combined(with: .opacity))
-            }
+            ReactionPills(reactions: reactions, isOnMine: isOnMine)
+                // Over the bubble's edge, and clear of the message under it.
+                .padding(.top, -Metrics.Spacing.compact).padding(.bottom, Metrics.Spacing.xs)
+                .appears(
+                    .scale(scale: 0.3, anchor: isOnMine ? .topTrailing : .topLeading).combined(with: .opacity)
+                        .animation(Motion.react)
+                )
+                .opensRoom(!reactions.isEmpty)
         }
-        // Clear of the message under it.
-        .padding(.bottom, reactions.isEmpty ? Metrics.Spacing.zero : Metrics.Spacing.xs)
-        .motion(Motion.react, value: reactions)
     }
 }

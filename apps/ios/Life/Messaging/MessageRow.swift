@@ -100,6 +100,20 @@ struct MessageRow: View {
     private var open: ChatOpen? { chat.open(in: message.chat) }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+            content
+            MessageCaption(
+                status: isNewest && isMine && !isLine ? page.delivery(of: message).flatMap(MessageCaption.status) : nil,
+                openVersions: isEdited ? { door.open(.messageVersions(message.id)) } : nil, isMine: isMine
+            )
+            .padding(.leading, hasGutter ? Metrics.Chat.headFace + Metrics.Spacing.s : Metrics.Spacing.zero)
+        }
+        .padding(.top, opensRun ? Metrics.Spacing.row : Metrics.Spacing.optical)
+        .task(id: message.id) { await readThumbnails() }
+    }
+
+    /// The message over its caption: its network's mark and sender where they stand, its face, its kind's view.
+    private var content: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
             if changesNetwork {
                 HStack { NetworkMark(network: message.chat.source, size: kNetworkChangeMark) }
@@ -127,14 +141,7 @@ struct MessageRow: View {
                 }
                 shown
             }
-            MessageCaption(
-                status: isNewest && isMine && !isLine ? page.delivery(of: message).flatMap(MessageCaption.status) : nil,
-                openVersions: isEdited ? { door.open(.messageVersions(message.id)) } : nil, isMine: isMine
-            )
-            .padding(.leading, hasGutter ? Metrics.Chat.headFace + Metrics.Spacing.s : Metrics.Spacing.zero)
         }
-        .padding(.top, opensRun ? Metrics.Spacing.row : Metrics.Spacing.optical)
-        .task(id: message.id) { await readThumbnails() }
     }
 
     // MARK: Kinds

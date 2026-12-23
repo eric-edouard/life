@@ -22,12 +22,3 @@ struct BubbleTravel: ViewModifier {
                 y: isThere ? 0 : way == .fromField ? Self.lift : -Self.lift)
     }
 }
-
-/// A bubble he sends, up from the field.
-struct BubbleRise: Transition {
-    func body(content: Content, phase: TransitionPhase) -> some View {
-        content
-            .modifier(BubbleTravel(way: .fromField, isThere: phase.isIdentity))
-            .opacity(phase.isIdentity ? 1 : 0)
-    }
-}

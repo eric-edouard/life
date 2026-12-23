@@ -161,7 +161,10 @@ struct ChatPage: View {
         let pauses = page.pauses
         let side = Metrics.Spacing.l
         // What he is sending stands under it and says its own.
-        let newest = messaging.sends(presentation.target).outgoing.isEmpty ? page.shown.last?.message.id : nil
+        let last = page.shown.last?.message.id
+        let newest = messaging.sends(presentation.target).outgoing.isEmpty ? last : nil
+        // The newest message under a date line of its own, his too: the line opens its room, never all at once.
+        let dated = last.flatMap { pauses.contains($0) || days.last?.items.first?.id == $0 ? $0 : nil }
         return ScrollView {
             // The side room is each row's own: around them all, a scroll to the foot lines the rows up with the screen's
             // edge.
@@ -175,12 +178,18 @@ struct ChatPage: View {
                 }
                 ForEach(days) { day in
                     ForEach(day.items) { item in
+                        let arrives = page.arrivals.contains(item.id)
+                        let line: AnyTransition = arrives || item.id == last ? Self.lineArrival : .identity
                         if item.id == day.items.first?.id || pauses.contains(item.id) {
                             DateSeparator(
                                 day: chatDayOf(day.day, now: life.now(), calendar: .autoupdatingCurrent),
-                                time: chatTimeOf(item.message.at, calendar: .autoupdatingCurrent))
+                                time: chatTimeOf(item.message.at, calendar: .autoupdatingCurrent)
+                            )
+                            .appears(line, reduced: .identity)
                         }
-                        if dividers.contains(item.id) { UnreadDivider().padding(.horizontal, side) }
+                        if dividers.contains(item.id) {
+                            UnreadDivider().padding(.horizontal, side).appears(line, reduced: .identity)
+                        }
                         MessageRow(
                             page: page, item: item, chat: chat, isGroup: chat.isGroup, jump: jump(to:in:),
                             focus: { lift($0) }, isFocused: focus?.id == item.id,
@@ -199,13 +208,14 @@ struct ChatPage: View {
                         }
                         .modifier(PlaysInSight())
                         // Outermost, or the row would only fade in.
-                        .appears(page.arrivals.contains(item.id) ? Self.arrival : .identity, reduced: .identity)
+                        .appears(arrives ? Self.arrival : .identity, reduced: .identity)
                     }
                 }
                 if page.hasLater { reading(page.isReadingLater) }
                 // At the foot only while he is there: above, the dots coming and going would move what he reads (the
                 // head says who is typing).
-                if showsTyping { typing(in: chat).padding(.horizontal, side) }
+                let typer = showsTyping ? page.typing.first : nil
+                typing(typer, in: chat).padding(.horizontal, side).opensRoom(typer != nil, from: .bottom)
                 ChatPageSends(target: presentation.target, chat: chat)
                     .padding(.horizontal, side)
                     .onScrollVisibilityChange(threshold: 0.2) { showsSends = $0 }
@@ -217,6 +227,7 @@ struct ChatPage: View {
             .padding(.bottom, Metrics.Spacing.xs)
             .motion(Motion.standard, value: page.showsHidden)
             .motion(Motion.turn, value: page.arrivals)
+            .motion(Motion.turn, value: dated)
             .coordinateSpace(.named(ScrollPlace.content))
             .background { ScrollPlaceReader(place: place) }
         }
@@ -289,6 +300,9 @@ struct ChatPage: View {
     private static let arrival = AnyTransition.asymmetric(
         insertion: AnyTransition(MessageArrival()).animation(Motion.turn), removal: .identity)
 
+    private static let lineArrival = AnyTransition.asymmetric(
+        insertion: AnyTransition(LineArrival()).animation(Motion.turn), removal: .identity)
+
     /// The room kept at an edge with more to read, the same while it is read: a spinner never moves the messages.
     private func reading(_ isReading: Bool) -> some View {
         ZStack { if isReading { Spinner(size: .small) } }
@@ -359,8 +373,8 @@ struct ChatPage: View {
     }
 
     /// Who is typing, as a bubble of dots at the foot: with the typer's face in a group.
-    @ViewBuilder private func typing(in chat: ChatPageChat) -> some View {
-        if let typer = page.typing.first {
+    @ViewBuilder private func typing(_ typer: String?, in chat: ChatPageChat) -> some View {
+        if let typer {
             HStack(alignment: .bottom, spacing: Metrics.Spacing.s) {
                 if chat.isGroup { Face(name: typer, kind: nil, size: Metrics.Chat.headFace) }
                 MessageBubble(tone: .theirs, look: .of(chat.networks.first)) { TypingDots() }

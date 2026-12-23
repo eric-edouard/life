@@ -65,7 +65,7 @@ struct ChatPageSends: View {
     private static let launchThenGone = AnyTransition.asymmetric(insertion: rises, removal: .identity)
     /// The same under Reduce Motion: it fades in where it stands.
     private static let fadeThenGone = AnyTransition.asymmetric(insertion: Motion.fade, removal: .identity)
-    private static let rises = AnyTransition(BubbleRise()).animation(Motion.turn)
+    private static let rises = AnyTransition(MessageArrival(way: .fromField)).animation(Motion.turn)
 
     /// The drafts he sent from here that the page no longer lists, its open drafts in their order (each network's on a
     /// person's page), then the one being written until its draft takes its bubble.
@@ -139,16 +139,18 @@ struct ChatPageSends: View {
     private func bubbles(
         _ words: [String], look: ChatLook, pending: [Bool], landed: Int, joins: Bool
     ) -> some View {
-        VStack(alignment: .trailing, spacing: Metrics.Spacing.optical) {
-            ForEach(min(landed, words.count)..<words.count, id: \.self) { i in
-                let isPending = pending[i]
-                let isLast = i == words.count - 1
-                TextBubble(
-                    text: words[i], look: look, isMine: true, isFirstOfRun: i == 0 && !joins, isLastOfRun: isLast,
-                    isPending: isPending
-                ) { EmptyView() }
-                .sendingBubble(words[i], isPending: isPending)
-                .transition(.identity)
+        VStack(alignment: .trailing, spacing: Metrics.Spacing.zero) {
+            VStack(alignment: .trailing, spacing: Metrics.Spacing.optical) {
+                ForEach(min(landed, words.count)..<words.count, id: \.self) { i in
+                    let isPending = pending[i]
+                    let isLast = i == words.count - 1
+                    TextBubble(
+                        text: words[i], look: look, isMine: true, isFirstOfRun: i == 0 && !joins, isLastOfRun: isLast,
+                        isPending: isPending
+                    ) { EmptyView() }
+                    .sendingBubble(words[i], isPending: isPending)
+                    .transition(.identity)
+                }
             }
             MessageCaption(
                 status: pending.contains(true) ? UICopy.sending : MessageCaption.status(.sent), isMine: true)

@@ -46,6 +46,8 @@ extension View {
                 NetworkMark(network: network, size: Metrics.Chat.badge).id(network).transition(Motion.fade)
             }
             .offset(x: corner, y: corner)
+            // Send's own value says it.
+            .accessibilityHidden(true)
         }
         .motion(Motion.standard, value: network)
     }

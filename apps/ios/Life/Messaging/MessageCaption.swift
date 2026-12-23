@@ -21,18 +21,18 @@ struct MessageCaption: View {
     }
 
     var body: some View {
-        if status != nil || openVersions != nil {
-            HStack(spacing: Metrics.Spacing.xs) {
-                if let openVersions {
-                    Button(GlanceCopy.edited, action: openVersions).buttonStyle(.plain)
-                        .accessibilityHint("Shows every version")
-                }
-                if openVersions != nil, status != nil { Text(verbatim: "·").accessibilityHidden(true) }
-                if let status { Text(status).contentTransition(.opacity).motion(Motion.standard, value: status) }
+        HStack(spacing: Metrics.Spacing.xs) {
+            if let openVersions {
+                Button(GlanceCopy.edited, action: openVersions).buttonStyle(.plain)
+                    .accessibilityHint("Shows every version")
             }
-            .font(.meta).foregroundStyle(Palette.muted)
-            .padding(.horizontal, Metrics.Spacing.s)
-            .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
+            if openVersions != nil, status != nil { Text(verbatim: "·").accessibilityHidden(true) }
+            if let status { Text(status).contentTransition(.opacity).motion(Motion.standard, value: status) }
         }
+        .font(.meta).foregroundStyle(Palette.muted)
+        .padding(.horizontal, Metrics.Spacing.s).padding(.top, Metrics.Spacing.optical)
+        .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
+        .appears(Motion.fade)
+        .opensRoom(status != nil || openVersions != nil)
     }
 }
