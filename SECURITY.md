@@ -596,6 +596,11 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   the spot's short name. Apple sees the coordinates and the phone's IP address, nothing of Life's. Off: set Life's
   location to Never in the iPhone's Settings (Privacy & Security → Location Services), which records no place at all, or
   pause recording.
+- From the Android app, once he allows location: a fix every five minutes at most while sync runs, with its time and
+  accuracy, goes to his own computer (`POST /location-history`) and to nobody else
+  (`apps/android/app/src/main/kotlin/com/ericedouard/life/location/LocationRecorder.kt`). Until then it waits in the app's own
+  files, never backed up. No address lookup: the place's name stays blank. Android finds the position with the phone's own
+  location service, under his Android settings. Off: set Life's location to Don't allow in Android's Settings, or turn sync off.
 - From the Android app, a pairing QR is read by Google Play services' code scanner
   (`apps/android/app/src/main/kotlin/com/ericedouard/life/pairing/PairingRoute.kt`), which reads the code on the phone; Play
   services may send Google its own usage data about the scanner. Off: open or paste the pairing link instead of

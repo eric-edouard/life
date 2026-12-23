@@ -20,6 +20,7 @@ import com.ericedouard.life.connector.answerRequestForOwner
 import com.ericedouard.life.connector.hostUpdate
 import com.ericedouard.life.connector.readLifeConversation
 import com.ericedouard.life.files.PhoneFiles
+import com.ericedouard.life.location.FixStore
 import com.ericedouard.life.maclink.AppMacLink
 import com.ericedouard.life.maclink.KeystoreSeal
 import com.ericedouard.life.onboarding.PermissionRefusals
@@ -93,6 +94,7 @@ class Store(private val context: Context) {
     val reach = ReachStore(prefs, pairing, computerNotice, pendant::isSyncOn)
     val pendantAlerts = PendantAlerts(prefs, SystemPendantNotices(context), { pendant.isSyncOn && pendant.recorder != null }, pendant::kind) { settings.phone.value }
     val outbox by lazy { Outbox(context.filesDir) }
+    val fixes = FixStore(File(context.filesDir, "location-fixes"))
     val reads = ReadCache(File(context.filesDir, "reads"), isUnread = { Half.Life in pairing.status.value.unread }) { pairing.load()?.pairingId }
     val files = PhoneFiles(
         File(context.filesDir, "tray"), File(context.cacheDir, "files"), isUnread = { Half.Life in pairing.status.value.unread },

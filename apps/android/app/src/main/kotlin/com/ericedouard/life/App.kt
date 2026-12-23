@@ -27,6 +27,7 @@ import com.ericedouard.life.evidence.EvidenceReads
 import com.ericedouard.life.files.FileIntake
 import com.ericedouard.life.files.FileTray
 import com.ericedouard.life.files.OPENED
+import com.ericedouard.life.location.LocationStep
 import com.ericedouard.life.maclink.AppMacLink
 import com.ericedouard.life.matters.MatterPage
 import com.ericedouard.life.matters.Matters
@@ -110,7 +111,7 @@ class App(application: Application) : AndroidViewModel(application) {
 
     /** Setup's steps, in the order they are asked: a feature adds its own here. */
     val setup: Setup = Setup(
-        listOf(NotificationsStep, PendantStep), { store.setup.record }, { store.setup.record = it }, isDone = { it.isDone(this) },
+        listOf(NotificationsStep, PendantStep, LocationStep), { store.setup.record }, { store.setup.record = it }, isDone = { it.isDone(this) },
     )
 
     /** Setup fills the screen. A pairing link followed from it is answered on its own page instead. */

@@ -18,6 +18,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -39,6 +40,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
+import com.ericedouard.life.Store
+import com.ericedouard.life.location.mayAlwaysLocate
+import com.ericedouard.life.pendant.SyncService
 import com.ericedouard.life.settings.PhoneSettings.Appearance
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.ui.Brand
@@ -109,22 +113,35 @@ private fun DrawScope.handset(brand: Brand) {
 /** What Life asks this phone for, as Android groups it. */
 private enum class PhonePermission(val title: String, val why: String, val names: List<String>) {
     Nearby("Nearby devices", "Finds your pendant and gets its recordings", listOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)),
-    Notifications("Notifications", "Tells you when Life has answered", listOf(Manifest.permission.POST_NOTIFICATIONS));
+    Notifications("Notifications", "Tells you when Life has answered", listOf(Manifest.permission.POST_NOTIFICATIONS)),
+    Location("Location", "Notes where you were, for your days and conversations", listOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION));
 
     fun isAllowed(context: Context) = names.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+
+    fun state(context: Context) = when {
+        !isAllowed(context) -> "Off"
+        this == Location && !context.mayAlwaysLocate() -> "On while you use the app"
+        else -> "On"
+    }
+
+    companion object {
+        /** Location only once this phone has its pendant: before, Life has no use for it. */
+        fun asked(context: Context) = entries.filter { it != Location || Store.of(context).pendant.recorder != null }
+    }
 }
 
 /** What is allowed now, read again each time he comes back from Android's settings. */
 @Composable
 private fun rememberAllowed(): MutableState<List<PhonePermission>> {
     val context = LocalContext.current
-    val allowed = remember { mutableStateOf(PhonePermission.entries.filter { it.isAllowed(context) }) }
-    WhileInFront { allowed.value = PhonePermission.entries.filter { it.isAllowed(context) } }
+    // Drawn again though the list is the same: location may have gone from "while you use the app" to always.
+    val allowed = remember { mutableStateOf(PhonePermission.asked(context).filter { it.isAllowed(context) }, neverEqualPolicy()) }
+    WhileInFront { allowed.value = PhonePermission.asked(context).filter { it.isAllowed(context) } }
     return allowed
 }
 
 @Composable
-internal fun permissionsSummary(): String = "${rememberAllowed().value.size} of ${PhonePermission.entries.size} allowed"
+internal fun permissionsSummary(): String = "${rememberAllowed().value.size} of ${PhonePermission.asked(LocalContext.current).size} allowed"
 
 /** Each permission: a tap asks for it, or opens Android's settings where only they can change it. */
 @Composable
@@ -137,7 +154,9 @@ internal fun PermissionsContent(app: App) {
         context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri()))
     var wasExplained by remember { mutableStateOf(false) }
     val asking = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
-        allowed = PhonePermission.entries.filter { it.isAllowed(context) }
+        allowed = PhonePermission.asked(context).filter { it.isAllowed(context) }
+        // The service takes location up at once.
+        if (PhonePermission.Location in allowed) SyncService.start(context)
         val permission = PhonePermission.entries.firstOrNull { it.names.first() in answers } ?: return@rememberLauncherForActivityResult
         // Refused twice, Android asks no more and answers no by itself: only its settings can allow it.
         val isForGood = app.store.refusals.isForGood(permission.names.last(), permission in allowed, explains(permission))
@@ -146,9 +165,9 @@ internal fun PermissionsContent(app: App) {
     PageFrame(app, "Permissions", field = { AskForChange(app, SettingsAsk.of(SettingsArea.Phone)) }) { padding ->
         SettingsColumn(padding) {
             Said("What this phone lets Life do", isLarge = true)
-            for (permission in PhonePermission.entries) {
+            for (permission in PhonePermission.asked(context)) {
                 val isAllowed = permission in allowed
-                PlainRow(permission.title, "${if (isAllowed) "On" else "Off"}\n${permission.why}", trailing = {
+                PlainRow(permission.title, "${permission.state(context)}\n${permission.why}", trailing = {
                     RowButton(if (isAllowed) "Change" else "Allow", permission.title) {
                         if (isAllowed) {
                             openSettings()

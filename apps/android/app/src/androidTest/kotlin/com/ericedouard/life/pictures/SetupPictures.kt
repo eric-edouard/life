@@ -36,6 +36,21 @@ class SetupPictures : Pictures() {
         }
     }
 
+    /** Asked only once this phone has its pendant: a made-up one. */
+    @Test fun setupLocation() {
+        val pendant = Store.of(InstrumentationRegistry.getInstrumentation().targetContext).pendant
+        pendant.recorder = "C0:00:00:00:00:01"
+        try {
+            picture(
+                "setup-location", "Setup, location", "What location is for, that it goes on with the app closed, and Android's question behind one button.",
+                Look.Light, Look.Dark, Look.LargeText, life = at(SetupRecord(isBegun = true, isOpen = true, later = setOf("notifications"))),
+            ) { see("Allow location") }
+        } finally {
+            pendant.recorder = null
+            at(SetupRecord(isBegun = true))().close()
+        }
+    }
+
     @Test fun interview() = picture(
         "setup-interview", "Life", "A thread with nothing in it yet: Life's first question, answered in the field below, or left for later.",
         life = at(SetupRecord(isBegun = true)) { MadeUpLife(mapOf("read_life_conversation" to MadeUpDay.thread(emptyList()))) },

@@ -1,0 +1,129 @@
+package com.ericedouard.life.location
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationManager
+import android.location.LocationRequest
+import android.os.CancellationSignal
+import android.os.PowerManager
+import android.os.SystemClock
+import com.ericedouard.life.Pairing
+import com.ericedouard.life.Store
+import com.ericedouard.life.maclink.AppMacLink
+import com.ericedouard.life.pendant.attempt
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+
+/** Whether he allowed his exact location, at least while he uses the app. An approximate one records nothing. */
+fun Context.mayLocate() = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+/** Whether he allowed it all the time too: after a restart of the phone, without the app opened. */
+fun Context.mayAlwaysLocate() =
+    mayLocate() && checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+/** Notes where the phone is, sparingly, as the iPhone's `LocationRecorder`: one fix every five minutes while the service runs with
+ * Android's leave to locate (`isAllowed`), each sent to his own computer and kept until it is there. The computer finds the
+ * stays in them itself (`apps/voice-server/src/phone/location.ts`). */
+class LocationRecorder(
+    private val context: Context, private val store: Store, private val awake: PowerManager.WakeLock, private val isAllowed: () -> Boolean,
+) {
+    suspend fun run() {
+        while (true) {
+            val isLocating = isAllowed() && store.pendant.recorder != null
+            awake.acquire(AWAKE_MILLIS)
+            // Wi-Fi and cells first; the satellites only when those can't tell.
+            if (isLocating) attempt {
+                (fix(LocationRequest.QUALITY_BALANCED_POWER_ACCURACY) ?: fix(LocationRequest.QUALITY_HIGH_ACCURACY))?.let(store.fixes::add)
+            }
+            attempt { send() }
+            if (isLocating) sleep() else {
+                awake.release()
+                delay(EVERY_MILLIS)
+            }
+        }
+    }
+
+    /** One try, `TRY_MILLIS` at most; null when location is off, or the fix is too vague. */
+    @SuppressLint("MissingPermission")
+    private suspend fun fix(quality: Int): PlaceFix? {
+        val manager = context.getSystemService(LocationManager::class.java)
+        val provider = if (manager.hasProvider(LocationManager.FUSED_PROVIDER)) LocationManager.FUSED_PROVIDER else LocationManager.GPS_PROVIDER
+        val request = LocationRequest.Builder(0).setQuality(quality).setDurationMillis(TRY_MILLIS).build()
+        val found = suspendCancellableCoroutine<Location?> { turn ->
+            val stop = CancellationSignal()
+            turn.invokeOnCancellation { stop.cancel() }
+            manager.getCurrentLocation(provider, request, stop, context.mainExecutor) { turn.resume(it) }
+        } ?: return null
+        return PlaceFix.of(found.accuracy.takeIf { found.hasAccuracy() }, found.latitude, found.longitude, found.time)
+    }
+
+    private suspend fun send() {
+        val pairing = store.pairing.pairing ?: return
+        while (true) {
+            val batch = store.fixes.waiting().take(MAX_SENT)
+            if (batch.isEmpty()) return
+            post(pairing, Json.encodeToString(Sent(batch)))
+            store.fixes.sent(batch)
+        }
+    }
+
+    private suspend fun post(pairing: Pairing, body: String) = runInterruptible(Dispatchers.IO) {
+        val request = Request.Builder().url(pairing.server.toHttpUrl().newBuilder().addPathSegment("location-history").build())
+            .header("authorization", "Bearer ${pairing.token}")
+            .post(body.toRequestBody("application/json".toMediaType())).build()
+        AppMacLink.of(context).client(pairing.macLink).newBuilder().callTimeout(TRY_MILLIS, TimeUnit.MILLISECONDS).build()
+            .newCall(request).execute().use { if (!it.isSuccessful) throw IOException("The places were refused (HTTP ${it.code})") }
+    }
+
+    /** Lets the phone sleep until the next fix. A coroutine's `delay` stands still while it sleeps, and two hours without a fix end a
+     * stay: Android's alarm wakes it, about every ten minutes at worst on a phone long at rest. */
+    private suspend fun sleep() = suspendCancellableCoroutine<Unit> { turn ->
+        val alarms = context.getSystemService(AlarmManager::class.java)
+        val alarm = PendingIntent.getBroadcast(context, 0, Intent(NEXT_FIX).setPackage(context.packageName), PendingIntent.FLAG_IMMUTABLE)
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                awake.acquire(AWAKE_MILLIS)
+                this@LocationRecorder.context.unregisterReceiver(this)
+                turn.resume(Unit)
+            }
+        }
+        context.registerReceiver(receiver, IntentFilter(NEXT_FIX), Context.RECEIVER_NOT_EXPORTED)
+        turn.invokeOnCancellation {
+            alarms.cancel(alarm)
+            context.unregisterReceiver(receiver)
+        }
+        alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + EVERY_MILLIS, alarm)
+        awake.release()
+    }
+
+    @Serializable private class Sent(val fixes: List<PlaceFix>)
+
+    private companion object {
+        const val NEXT_FIX = "com.ericedouard.life.NEXT_FIX"
+        const val EVERY_MILLIS = 5 * 60_000L
+        const val TRY_MILLIS = 30_000L
+        const val AWAKE_MILLIS = 2 * 60_000L
+
+        /** What the server takes at once. */
+        const val MAX_SENT = 1000
+    }
+}
