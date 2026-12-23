@@ -41,7 +41,7 @@ const observe = (now = at) =>
     dir,
     path,
     {
-      sources: ["whatsapp", "telegram"],
+      sources: ["line", "telegram"],
     },
     null
   );
@@ -133,9 +133,9 @@ test("background evidence reaches ordinary asks, voice and steers as data only, 
   };
   let now = at;
   const reaches = new Map<string, NetworkReach>([
-    ["whatsapp", { state: "down", reads: true, why: "private" }],
+    ["line", { state: "down", reads: true, why: "private" }],
     ["telegram", { state: "connecting" }],
-    ["line", { state: "signed_out" }],
+    ["whatsapp", { state: "signed_out" }],
   ]);
   const check = () =>
     reachPass(chat, {
@@ -151,7 +151,7 @@ test("background evidence reaches ordinary asks, voice and steers as data only, 
     const health = mainSessionHealthAt(at);
     expect(health?.signIn).toEqual(["Claude Code"]);
     expect(health?.networks).toEqual([
-      { source: "whatsapp", state: "down", reads: true },
+      { source: "line", state: "down", reads: true },
     ]);
     for (const { text } of [
       messageOf(db, ask),
@@ -173,7 +173,7 @@ test("background evidence reaches ordinary asks, voice and steers as data only, 
     writeFileSync(file, "{");
     observe(now);
     expect(mainSessionHealthAt(now)?.networks).toEqual(health?.networks);
-    reaches.set("whatsapp", { state: "ready" });
+    reaches.set("line", { state: "ready" });
     await check();
     observe(now);
     expect(mainSessionHealthAt(now)).toBeUndefined();
