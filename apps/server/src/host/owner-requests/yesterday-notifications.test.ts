@@ -261,7 +261,9 @@ describe("yesterday's notifications", () => {
         schemaVersion: OWNER_REQUESTS_VERSION,
         state: "open",
       };
-      return withLevels([{ card: asked, own, row }], DAY)[0]?.atLevels;
+      return withLevels([{ card: asked, own, row }], DAY, {
+        resolve: () => null,
+      })[0]?.atLevels;
     };
     const before = "2026-12-21T07:00:00.000Z";
     try {

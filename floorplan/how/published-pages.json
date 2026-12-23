@@ -1,0 +1,288 @@
+{
+  "id": "published-pages",
+  "label": "Published pages",
+  "summary": "An agent makes a web page, the owner asks to publish it, and the owner's own computer serves it at a stable link.",
+  "details": "The owner can ask for a report, a game or a small tool and get a link that anyone can open. In the code these pages are called artifacts.\n\nTwo things make this delicate. A page written by an agent can contain any script, and its address belongs to the same computer that holds the owner's memory. Therefore the visitor's browser is told to treat the page as an isolated site that may load nothing from the network. And because an agent reads messages of strangers, its publishing tool demands a request that came from the owner.\n\nEvery page starts as a private draft. A public page is not listed anywhere, but it has no password: whoever has the link can open it. There is no copy on a hosting service, so the link works only while the owner's computer is on and online.\n\nPublishing needs the computer's web address and the connector to be on. The private preview needs the iPhone app.",
+  "product": [
+    "agents.pages"
+  ],
+  "technical": [
+    "host.agents.tools",
+    "host.connectivity.gateway",
+    "host.connectivity.remote"
+  ],
+  "steps": [
+    {
+      "id": "request",
+      "label": "Request for a page",
+      "runs": "owner",
+      "summary": "The owner asks for a page in the conversation, for example a game or a report to share.",
+      "details": "Asking for a page to share is also the approval to publish it: there is no second confirmation by default. If the page contains private details that the owner did not clearly mean to make public, the agent is told to show the preview and ask first. This is a judgment of the model, not a check in code.\n\nThe owner can also set defaults for all pages: Life's look or a neutral one, the footer, and a light and dark switch in the preview.",
+      "code": [
+        "apps/server/src/agent-service/registered-agent-tools/artifact-tools.ts",
+        "apps/server/src/wire/artifact-wire.ts"
+      ],
+      "see": "answer"
+    },
+    {
+      "id": "make",
+      "label": "Agent writes the page",
+      "runs": "computer",
+      "summary": "An agent writes the page as Markdown for a report, or as HTML with scripts for a game or a tool.",
+      "details": "Making a page takes minutes, so Ask Life usually passes it to another agent. Before writing HTML, the agent is told to load a design skill, unless the owner asked for another look.\n\nEverything must be inside the page: styles, scripts and pictures. The source can have 512 KB, with up to 16 pictures of 512 KB each, and 2 MB for the finished result. The page cannot remember anything between visits.",
+      "code": [
+        "apps/server/src/agent-service/registered-agent-tools/artifact-tools.ts",
+        "assets/default-skills/frontend-design/SKILL.md",
+        "apps/server/src/wire/artifact-wire.ts"
+      ],
+      "see": "agent-work"
+    },
+    {
+      "id": "check",
+      "label": "Check and assembly",
+      "runs": "computer",
+      "summary": "Code puts the pictures into the page, checks the sizes, and lists every file that will not load.",
+      "details": "Code places its own content policy before the agent's content, then the title and basic styles. It removes nothing from an HTML page. Filters for dangerous code can be bypassed, so the protection is the isolation in the browser.\n\nThe browser will block every file from the network. The check names those files in advance, for example a font from another website, so that the agent can put them inside the page. A page that is too large is refused.",
+      "code": [
+        "apps/server/src/host/artifacts/artifact-render.ts"
+      ]
+    },
+    {
+      "id": "revision",
+      "label": "Private revision",
+      "runs": "stored",
+      "summary": "Each draft is stored as a new version with SHA-256 fingerprints. Earlier versions are kept.",
+      "details": "A version is not rewritten after it is stored. Before it is shown, code calculates the fingerprints of the page, its pictures and its description again. If one differs, the page is not shown.\n\nDrafts are in Life's own folder on the computer, outside memory. A new draft does not change a page that is already public.",
+      "code": [
+        "apps/server/src/host/artifacts/artifact-store.ts"
+      ]
+    },
+    {
+      "id": "preview",
+      "label": "Preview on the iPhone",
+      "runs": "phone",
+      "summary": "The paired iPhone downloads one version over its private connection and shows it without network access.",
+      "details": "Only the owner's phone app may download a draft; assistants connected to Life are refused. The phone checks the fingerprint again before it opens the page.\n\nThe page runs in a separate web view that stores nothing and blocks all network requests. Scripts run only inside an inner frame, and links to other sites do not open. If a check or a barrier fails, the phone shows an error instead of the page.",
+      "code": [
+        "apps/ios/Life/Items/ArtifactPreviewPage.swift",
+        "apps/ios/Kit/Sources/LifeNavigation/Navigation/ArtifactPreviewWebKit.swift",
+        "apps/ios/LifeWire/Sources/LifeWire/Models/ArtifactPreview.swift",
+        "apps/server/src/host/http/artifact-routes.ts"
+      ],
+      "see": "private-connection"
+    },
+    {
+      "id": "permission",
+      "label": "Proof of the owner's request",
+      "runs": "computer",
+      "summary": "The publishing tool refuses unless the agent can point to words the owner said in the conversation.",
+      "details": "Ask Life must quote words of the owner from the current request, and code compares the quote. Another agent must name the request that was handed to it from the conversation. An agent with read-only access, which is what work started by a stranger's message gets at most, cannot publish.\n\nThe limit is stated in SECURITY.md: an agent with full access runs as the owner on the computer and could change the list of public pages without this tool. The check stops strangers' words and honest mistakes, not a hostile program.",
+      "code": [
+        "apps/server/src/agent-service/registered-agent-tools/artifact-tools.ts",
+        "apps/server/src/agent-service/store/forwarded-ask-reads.ts",
+        "SECURITY.md"
+      ],
+      "see": "agent-limits"
+    },
+    {
+      "id": "takedown",
+      "label": "Taking a page down",
+      "runs": "owner",
+      "summary": "The owner asks to take the page down. Its link stops at the next request and never works again.",
+      "details": "The same proof of the owner's words is needed. The entry is removed from the list, and the draft stays private on the computer. Publishing it again later creates a new link.\n\nTurning off the connector makes all public pages unreachable at once. Neither can recall a copy that a visitor saved.",
+      "code": [
+        "apps/server/src/host/artifacts/artifact-publication.ts",
+        "apps/server/src/agent-service/registered-agent-tools/artifact-tools.ts"
+      ]
+    },
+    {
+      "id": "publication",
+      "label": "List of public pages",
+      "runs": "stored",
+      "summary": "A small file connects each public link to one page and to the exact version it shows.",
+      "details": "The link ends in 128 random bits, so it cannot be guessed. Publishing the same page again keeps the link and changes the version behind it. A link sent last week then shows the corrected report.\n\nThe newest version is used unless the agent names an older one. If the list cannot be read, Life shows no page and refuses to overwrite the list.",
+      "code": [
+        "apps/server/src/host/artifacts/artifact-publication.ts"
+      ]
+    },
+    {
+      "id": "reach",
+      "label": "Test of the link",
+      "runs": "computer",
+      "summary": "The computer opens the new public link once and compares the fingerprint, waiting at most 10 seconds.",
+      "details": "The agent is told not to call the page live if the test fails. The page is published all the same, and can start to work when the connection returns.",
+      "code": [
+        "apps/server/src/agent-service/registered-agent-tools/artifact-tools.ts"
+      ]
+    },
+    {
+      "id": "visitor",
+      "label": "Visitor with the link",
+      "runs": "outside",
+      "summary": "Anyone with the link opens it in a normal browser, without an account.",
+      "details": "The visitor sees the page and its footer, “Hosted by me with Life” by default, which the owner can change or remove. The page itself gives no way into the owner's memory, drafts or conversation. The address contains the name the owner chose or was given.\n\nLife asks search engines not to index or archive the page. This is a request that they can ignore. Life shows the owner no visitor count.",
+      "code": [
+        "apps/server/src/host/http/artifact-routes.ts",
+        "apps/server/src/host/artifacts/artifact-render.ts"
+      ]
+    },
+    {
+      "id": "relay",
+      "label": "Web relay",
+      "runs": "outside",
+      "summary": "A relay finds the computer by the name in the address and passes on the encrypted connection unopened.",
+      "details": "A home computer usually cannot be reached directly from the internet. The relay, run by Life's developer, reads only the name of the requested address. The key for the encryption is on the owner's computer, so the relay sees neither the page nor the secret part of the link.\n\nIt does see IP addresses, times and amounts of data. It stores no page, so it cannot answer when the computer is off.",
+      "code": [
+        "apps/web-relay/relay.ts",
+        "apps/web-relay/sni.ts",
+        "apps/web-relay/WIRE.md"
+      ],
+      "see": "assistant-access"
+    },
+    {
+      "id": "serve",
+      "label": "Page served by the computer",
+      "runs": "computer",
+      "summary": "The host looks up the link, checks the stored version again and sends the page with strict browser rules.",
+      "details": "An unknown, wrong or removed link gets the same “not found” answer, so it reveals nothing. A damaged version does too. The browser is told not to keep a copy, so a new version or a removal takes effect at the next visit.",
+      "code": [
+        "apps/server/src/host/http/artifact-routes.ts",
+        "apps/server/src/host/artifacts/artifact-publication.ts",
+        "apps/server/src/host/artifacts/artifact-render.ts"
+      ]
+    },
+    {
+      "id": "isolation",
+      "label": "Isolation in the browser",
+      "runs": "outside",
+      "summary": "The visitor's browser gives the page an identity of its own, without storage, cookies or network requests.",
+      "details": "The page shares a web address with Life's connector. The sandbox rule makes the browser treat it as a different site all the same. A script in the page can draw, play sound and calculate, but it cannot call Life or load anything.\n\nIn a Markdown report, scripts do not run at all. Other websites cannot show the page inside a frame. The page can still contain links to other sites, as any web page can, so the isolation does not make its content trustworthy.",
+      "code": [
+        "apps/server/src/host/artifacts/artifact-render.ts"
+      ]
+    }
+  ],
+  "lines": [
+    {
+      "from": "request",
+      "to": "make",
+      "label": "what the page is for"
+    },
+    {
+      "from": "make",
+      "to": "check",
+      "label": "source and pictures"
+    },
+    {
+      "from": "check",
+      "to": "make",
+      "label": "what will not load"
+    },
+    {
+      "from": "check",
+      "to": "revision",
+      "label": "finished page"
+    },
+    {
+      "from": "revision",
+      "to": "preview",
+      "label": "one private version"
+    },
+    {
+      "from": "revision",
+      "to": "permission",
+      "label": "version to publish"
+    },
+    {
+      "from": "request",
+      "to": "permission",
+      "label": "the owner's words"
+    },
+    {
+      "from": "permission",
+      "to": "publication",
+      "label": "allowed"
+    },
+    {
+      "from": "takedown",
+      "to": "publication",
+      "label": "link removed"
+    },
+    {
+      "from": "publication",
+      "to": "reach",
+      "label": "new link"
+    },
+    {
+      "from": "reach",
+      "to": "visitor",
+      "label": "link the owner shares"
+    },
+    {
+      "from": "visitor",
+      "to": "relay",
+      "label": "encrypted request"
+    },
+    {
+      "from": "relay",
+      "to": "serve",
+      "label": "unopened bytes"
+    },
+    {
+      "from": "publication",
+      "to": "serve",
+      "label": "version to show"
+    },
+    {
+      "from": "serve",
+      "to": "isolation",
+      "label": "page and browser rules"
+    }
+  ],
+  "walk": [
+    {
+      "step": "request",
+      "note": "Mia says: “Make a quiz about birds that I can send to Tom.”"
+    },
+    {
+      "step": "make",
+      "note": "An agent writes the quiz as an HTML page with ten questions and a picture for each."
+    },
+    {
+      "step": "check",
+      "note": "Code reports that a font from another website will not load. The agent replaces it and stores a second version."
+    },
+    {
+      "step": "revision",
+      "note": "The second version is stored privately with its fingerprints."
+    },
+    {
+      "step": "permission",
+      "note": "The agent names Mia's request. It came from the conversation, so the tool allows publishing."
+    },
+    {
+      "step": "publication",
+      "note": "The page gets a random link that points to the second version."
+    },
+    {
+      "step": "reach",
+      "note": "The computer opens the link and receives that version. The agent gives the link to Mia."
+    },
+    {
+      "step": "visitor",
+      "note": "Mia sends the link to Tom, who opens it on a phone."
+    },
+    {
+      "step": "relay",
+      "note": "The relay reads the name in the address and passes the encrypted connection to Mia's computer."
+    },
+    {
+      "step": "serve",
+      "note": "The computer sends the quiz. When Mia later has a question corrected and the page published again, Tom's link shows the new version."
+    },
+    {
+      "step": "isolation",
+      "note": "Tom's browser shows the quiz as a page without access to other sites, storage or cookies."
+    }
+  ]
+}

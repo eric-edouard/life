@@ -180,6 +180,23 @@ class Http(unittest.TestCase):
             with self.subTest(content_length=bad_length):
                 self.assertEqual(self.raw_post("/transcribe", bad_length), 400)
 
+    def test_warming_answers_once_loaded_and_says_when_it_failed(self):
+        warmed = []
+
+        class Fakes:
+            def warm(self):
+                warmed.append(True)
+                if len(warmed) > 1:
+                    raise RuntimeError("no file")
+
+        self.assertEqual(self.status("/warm", secret="wrong"), 401)
+        with patch.object(app.Handler, "models", None):
+            self.assertEqual(self.status("/warm"), 503)
+        with patch.object(app.Handler, "models", Fakes()):
+            self.assertEqual(self.status("/warm"), 200)
+            self.assertEqual(self.status("/warm"), 500)
+        self.assertEqual(len(warmed), 2)
+
     def test_work_past_its_wait_is_a_failure_not_busy(self):
         replies, ran = [], []
         handler = waiting_handler(replies)
@@ -490,6 +507,8 @@ class DictatePriorityAndSlicing(unittest.TestCase):
         orig_lang = app.language
         app.language = lambda models, samples: (lang_calls.append(len(samples)) or "en", {"en": 0.99, "fr": 0.01, "th": 0.0})
         self.addCleanup(setattr, app, "language", orig_lang)
+        self.addCleanup(setattr, app, "levels_of", app.levels_of)
+        app.levels_of = lambda samples: [0.0] * int(len(samples) / app.SAMPLE_RATE / app.LEVEL_SECONDS)
 
         class FakeParakeet:
             def tokens(self, samples):
@@ -826,6 +845,48 @@ class IdleUnload(unittest.TestCase):
         _ = models.nemotron
         self.assertEqual(loads["nemotron"], 2)
 
+    def test_warming_loads_only_what_idling_unloaded_and_keeps_it(self):
+        models, loads, _refs, _locks = self._fake_models(runtime="onnx")
+        _ = models.parakeet
+        models._last_used["parakeet"] += 600.0  # the live words used it meanwhile
+        models.unload_idle(now=time.monotonic() + 305.0, idle_seconds=300.0)
+        self.assertEqual(models.loaded_names(), {"parakeet"})
+        models.warm()
+        self.assertEqual(loads, {"speaker": 2, "voxlingua": 2, "nemotron": 2, "parakeet": 1})
+        # A minute of talking later nothing is idle, so the voice check finds them loaded.
+        self.assertEqual(models.unload_idle(now=time.monotonic() + 120.0, idle_seconds=300.0), [])
+        models.warm()
+        self.assertEqual(loads, {"speaker": 2, "voxlingua": 2, "nemotron": 2, "parakeet": 1})
+
+    def test_live_words_are_heard_while_another_model_still_loads(self):
+        loading, loaded = threading.Event(), threading.Event()
+
+        class Parakeet:
+            def tokens(self, samples):
+                return [(" ok", 0.0, 0.3)]
+
+        def slow():
+            loading.set()
+            loaded.wait(10.0)
+            return (object(), object())
+
+        names = ("parakeet", "nemotron", "speaker", "voxlingua")
+        models = app.Models(
+            loaders={"parakeet": Parakeet, "nemotron": slow, "speaker": object, "voxlingua": object},
+            runtime="onnx", eager=False, locks={name: threading.RLock() for name in names},
+        )
+        warming = threading.Thread(target=models.warm)
+        warming.start()
+        self.assertTrue(loading.wait(10.0))
+        try:
+            heard = app.dictate(models, [0.0] * app.SAMPLE_RATE, preview=True)
+            self.assertEqual([w["text"] for w in heard["words"]], ["ok"])
+            self.assertTrue(warming.is_alive())
+        finally:
+            loaded.set()
+            warming.join(10.0)
+        self.assertEqual(models.loaded_names(), set(names))
+
     def test_composer_dictation_keeps_its_models_loaded_for_a_day(self):
         import os
         import tempfile
@@ -841,6 +902,39 @@ class IdleUnload(unittest.TestCase):
             yesterday = time.time() - app.DICTATION_WARM_SECONDS - 1
             os.utime(app.DICTATED_AT, (yesterday, yesterday))
             self.assertEqual(set(models.unload_idle(now=later, idle_seconds=300.0)), {"parakeet", "voxlingua"})
+
+    def test_parakeet_stays_ready_only_while_dictation_is_in_use_and_it_is_free(self):
+        import os
+        import tempfile
+
+        stays = []
+
+        class Parakeet:
+            def stay_ready(self):
+                stays.append(True)
+
+        locks = {"parakeet": threading.RLock()}
+        models = app.Models(loaders={"parakeet": Parakeet}, runtime="onnx", eager=False, locks=locks)
+        original = app.DICTATED_AT
+        self.addCleanup(setattr, app, "DICTATED_AT", original)
+        with tempfile.TemporaryDirectory() as folder:
+            app.DICTATED_AT = os.path.join(folder, ".dictated")
+            app.note_dictation()
+            models.stay_ready()
+            self.assertEqual((stays, models.loaded_names()), ([], set()))  # never loads it
+            _ = models.parakeet
+            used = dict(models._last_used)
+            models.stay_ready()
+            self.assertEqual((len(stays), models._last_used), (1, used))
+            with locks["parakeet"]:
+                other = threading.Thread(target=models.stay_ready)
+                other.start()
+                other.join(2.0)
+                self.assertFalse(other.is_alive())
+            self.assertEqual(len(stays), 1)
+            os.remove(app.DICTATED_AT)
+            models.stay_ready()
+            self.assertEqual(len(stays), 1)
 
     def test_active_slot_held_by_another_thread_is_not_unloaded(self):
         models, _loads, _refs, locks = self._fake_models(runtime="onnx")
@@ -1011,7 +1105,7 @@ class RecognitionOnly(unittest.TestCase):
             assert status("/health", None) == 200
             assert status("/owner-voice", None) == 200
             assert status("/embed-ranges") == 400  # its audio is read, so it is served
-            for path in ("/transcribe", "/dictate", "/owner-voice"):
+            for path in ("/transcribe", "/dictate", "/owner-voice", "/warm"):
                 assert status(path) == 409, path
                 assert status(path, secret="wrong") == 401, path
         """)

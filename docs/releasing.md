@@ -285,7 +285,8 @@ From a clean checkout of the release's tag, with no `dist/windows`, in the order
 2. Put them and the rollback marker in the update feed, then check both: `bun scripts/release/embed-release-notes.ts --version <version>
    --notes dist/approved-notes.md --appcast dist/updates/appcast.xml`, then `bun scripts/release/check-rollback-shape.ts` with the
    publish job's variables, `MAC_RESULT=success` and `WINDOWS_RESULT=skipped`.
-3. Run `scripts/release/check-mac-update.ts` and `scripts/release/check-mac-dmg.ts` on those files. A failure ends the release.
+3. Run `scripts/release/check-mac-update.ts` and `scripts/release/check-mac-dmg.ts` on those files. A failure ends the release. By hand on a Mac
+   where Life runs, quit it before `check-mac-dmg.ts`: the copy it opens would leave at once.
 4. `bun scripts/release/release-assets.ts carry` with the same variables, so the last Windows files stay in the release. Without them
    Windows loses its download and its updates.
 5. `gh release create v<version> --draft --verify-tag --title "Life <version>" --notes-file dist/approved-notes.md` with the nine files of

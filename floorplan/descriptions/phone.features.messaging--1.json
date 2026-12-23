@@ -152,10 +152,6 @@
       "name": "Deleted message bubble",
       "description": "Shows a message its sender deleted, with its words kept and marked as deleted."
     },
-    "apps/ios/Life/Messaging/DraftBubbleRows.swift": {
-      "name": "Edited draft bubble rows",
-      "description": "Shows each earlier bubble of a multi-message draft while it is edited."
-    },
     "apps/ios/Life/Messaging/DraftLandingPage.swift": {
       "name": "Draft notification landing page",
       "description": "Shows a waiting page while a draft notification tap resolves, then the chat or card."

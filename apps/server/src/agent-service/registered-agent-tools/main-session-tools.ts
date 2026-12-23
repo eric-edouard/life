@@ -3,6 +3,11 @@ import { z } from "zod";
 import { HANDED_KINDS } from "../../agent-service-reads/agent-service-turn-reads";
 import { SECOND } from "../../core/clock";
 import { notDone } from "../../core/refused";
+import {
+  CONVERSATION_RECORDED,
+  EVENT_CHANNELS,
+  PAYMENT_BOOKED,
+} from "../../events/event-channels";
 import { RegisteredAgentChange } from "../../host/agents/change-registered-agent";
 import { requestHostUpdate } from "../../host/updates/host-update-status";
 import { reminderGuidance } from "../../todo-list/backend";
@@ -24,6 +29,21 @@ import { registeredAgentTool } from "./registered-agent-tool";
 export function mainSessionToolsOf(
   agentService: AgentService
 ): RegisteredAgentTool<z.ZodObject>[] {
+  const channels = agentService.channels ?? EVENT_CHANNELS;
+  const isOn = (event: string) =>
+    channels.some((c) => c.event === event && c.block() === null);
+  const waits = [
+    "a message or mail",
+    ...(isOn(PAYMENT_BOOKED) ? ["a payment"] : []),
+    "an arrival (`stay.arrived`)",
+    ...(isOn(CONVERSATION_RECORDED)
+      ? [
+          "something said out loud in a recorded conversation (`conversation.recorded`: it wakes minutes after the conversation closes, and its words don't tell who said them)",
+          "the end of a call (`call.ended`, by person or chat, outside a Matter)",
+        ]
+      : []),
+    "or a time",
+  ].join(", ");
   return [
     registeredAgentTool({
       access: "write",
@@ -159,7 +179,7 @@ export function mainSessionToolsOf(
           "`kind`: research, lookup, booking, reply, redraft (his comment on its own draft; the receipt means no new card exists yet) or other; `question` asks the agent about its work, its answer back within `wait_seconds` (60 by default) or on his thread. With no active agent, ask `change_registered_agent` to start one on his word.",
           "On an existing Matter pass its open `matter` id: the work joins it, never a second Matter. `to`: an open assignment from an earlier receipt or answered question, to add to that work (`read_matter` and `read_registered_agents` show no assignment ids). With Only what I ask for on, omit `to` for distinct new work. `reports_to`: when several assignments make one answer, the one this reports to (corrections too).",
           "One forward per ask and destination: the same again returns the same receipt. The receipt says what happens `next` and where the `result` goes (his thread, with a push attempt): don't poll for it. When he asks how it is going, `read_assignment` or `read_matter` shows it. If nothing could take the work, tell him.",
-          "An agent can wait for an arrival (`stay.arrived`) or a time and follow up in Life while the host runs. Verify the wait in read_assignment. Assignment alone proves no schedule. Push depends on notifications and delivery.",
+          `An agent can wait for ${waits}, and follow up in Life while the host runs. Verify the wait in read_assignment. Assignment alone proves no schedule. Push depends on notifications and delivery.`,
           reminderGuidance(),
         ].join(" "),
       ],

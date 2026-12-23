@@ -1,14 +1,12 @@
 import AppKit
 import LifeAppCore
+import MacRecovery
 import os
 
 /// Life opened from its disk image or a translocated copy (`AppLocation.plan`): before anything starts, it opens the
 /// Life already at Applications when that one is its original or as new, else offers to copy itself there, opens that
 /// copy and quits. A copy that can't be made says how to do it by hand.
 @MainActor internal enum MoveToApplications {
-    /// Passed to the Life this launch opens: a launch that carries it and still isn't where it belongs moves no further.
-    internal static let relaunched: String = "--life-relaunched"
-
     private static let log: Logger = .init(subsystem: "app.life.mac", category: "move")
 
     /// This launch's plan, read from the bundle, macOS's translocation and what sits at Applications.
@@ -85,7 +83,7 @@ import os
         Task {
             let configuration: NSWorkspace.OpenConfiguration = .init()
             configuration.createsNewApplicationInstance = true
-            configuration.arguments = [relaunched]
+            configuration.arguments = [LaunchArgument.relaunched]
             do {
                 _ = try await NSWorkspace.shared.openApplication(at: app, configuration: configuration)
             } catch {

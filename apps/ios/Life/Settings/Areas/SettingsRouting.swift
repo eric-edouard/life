@@ -21,15 +21,35 @@ extension OutsideThreadDoor {
         }
     }
 
+    /// A place in Settings tapped elsewhere in the app: its page alone over the one shown, so back returns there. Settings
+    /// as a sheet stays for a link from outside, and here for a setting no read has placed yet.
+    internal func openPage(_ place: SettingsPlace, in view: SettingsView?, zoomFrom: String?) {
+        switch place {
+        case .ownerVoice: openSettings(.ownerVoice, zoomFrom: zoomFrom)
+        case .phone(let page): openSettings(.phone(page), zoomFrom: zoomFrom)
+        case .reconnectNetwork: open(.settings(place))
+        case .setting(let key):
+            guard let view, let found = SettingsMap.place(of: key, in: view), let page = found.path.last else {
+                open(.settings(place))
+                return
+            }
+            if let setting = found.setting.flatMap(view.setting) {
+                openSetting(setting, zoomFrom: zoomFrom)
+            } else {
+                openSettings(page, zoomFrom: zoomFrom)
+            }
+        }
+    }
+
     /// One setting where it is changed: a sheet when its control is one tap, else its own page.
-    func openSetting(_ setting: Setting) {
+    func openSetting(_ setting: Setting, zoomFrom: String? = nil) {
         if openAISetting(setting.key) { return }
         if let sheet = ComputerPage.cover(of: setting.key) {
             open(sheet)
         } else if setting.changesInOneTap {
             open(.settingDetail(SettingDetail(title: setting.label, keys: [setting.key])))
         } else {
-            openSettings(.value(setting.key))
+            openSettings(.value(setting.key), zoomFrom: zoomFrom)
         }
     }
 

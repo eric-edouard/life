@@ -2,9 +2,11 @@ package com.ericedouard.life.thread
 
 import android.content.SharedPreferences
 
-/** Android's preferences in memory, for a store's tests: strings only, which is all these stores keep. */
+/** Android's preferences in memory, for a store's tests: strings only, which is all these stores keep. On a full disk a
+ * commit says it failed and every later read sees it all the same, as on Android. */
 class MemoryPreferences : SharedPreferences {
     private val held = mutableMapOf<String, String>()
+    var isFull = false
 
     override fun getAll(): MutableMap<String, *> = held.toMutableMap()
     override fun getString(key: String, default: String?) = held[key] ?: default
@@ -31,7 +33,7 @@ class MemoryPreferences : SharedPreferences {
         override fun apply() { commit() }
         override fun commit(): Boolean {
             changes.forEach { (key, value) -> if (value == null) held.remove(key) else held[key] = value }
-            return true
+            return !isFull
         }
     }
 }
