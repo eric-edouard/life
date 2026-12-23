@@ -286,8 +286,9 @@ public enum Metrics {
         public static let mapName: CGFloat = 108
         /// One column of switches.
         public static let switchColumn: CGFloat = 58
-        /// Computer's page: the laptop, its round keys, the sleep sheet's laptop and the day in 24 bars.
-        public static let computer: CGFloat = 240
+        /// Computer's page: the laptop at its widest and the room beside it, its round keys, the sleep sheet's laptop and the day in 24 bars.
+        public static let computer: CGFloat = 400
+        public static let computerSide: CGFloat = 26
         public static let roundKey: CGFloat = 62
         /// A round key's line of what is missing.
         public static let roundKeyNote: CGFloat = 136
@@ -297,6 +298,19 @@ public enum Metrics {
         public static let pendantOnPage: CGFloat = 276
         public static let phoneOnPage: CGFloat = 230
         public static let speech: CGFloat = 420
+        /// Connection and setup: a picture tile, and the narrowest one.
+        public static let setupTile: CGFloat = 178
+        public static let setupTileMin: CGFloat = 130
+        /// "Finish at your computer": its laptop, the Life window drawn on it before it is scaled to the laptop's own
+        /// size, a step's mark and its column.
+        public static let finishLaptop: CGFloat = 276
+        public static let finishWindow = CGSize(width: 278, height: 192)
+        public static let finishDot: CGFloat = 5
+        /// Life's L at the head of Windows' setup page.
+        public static let finishMark: CGFloat = 20
+        public static let stepMark: CGFloat = 22
+        public static let stepColumn: CGFloat = 28
+        public static let stepRow: CGFloat = 34
     }
 
     /// Life's compact tab bar under the field.
@@ -415,4 +429,25 @@ public enum Metrics {
 
     /// An unknown host's mark on a link card.
     public static let linkHostMarkRadius: CGFloat = disc / 4
+
+    /// Voice recognition's picture: one ray for each sample, around its round key.
+    public enum VoiceRays {
+        nonisolated public static let picture: CGFloat = 270
+        /// How much larger the picture gets where the page gives it room.
+        public static let most: CGFloat = 1.5
+        public static let key: CGFloat = 84
+        public static let keyGlyph: CGFloat = 32
+        /// From the middle to where a ray starts, a ray's width, an empty place's length, a sample's at rest.
+        public static let inner: CGFloat = 56
+        public static let ray: CGFloat = 4
+        /// A ray's width when the rays stand close: its share of the room from one to the next.
+        public static let rayShare: CGFloat = 0.5
+        public static let place: CGFloat = 4
+        public static let sample: CGFloat = 34
+        /// The most a ray gains at rest from the samples past a full ring.
+        public static let laps: CGFloat = 28
+        /// The most a ray grows with the sound: a sample's, and an empty place's.
+        public static let sampleReach: CGFloat = 50
+        public static let placeReach: CGFloat = 26
+    }
 }

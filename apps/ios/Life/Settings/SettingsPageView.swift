@@ -48,6 +48,7 @@ struct SettingsPageView: View {
         case .reconnectNetwork(let source, let label): NetworkReconnectPage(source: source, label: label)
         case .chatFilter(let id): ChatFilterPage(id: id)
         case .computerSleep: ComputerSleepPage()
+        case .connectionAndSetup: ConnectionAndSetupPage()
         case .computerSetup: ComputerSetupPage()
         case .messagingNetworks: MessagingNetworksPage()
         case .messagingNetwork(let source): MessagingNetworkPage(source: source)
@@ -71,7 +72,7 @@ extension SettingsPath {
         case .ownerVoice, .ownerVoiceRecording, .voiceRecognition, .speechToText: .pendant
         case .phone, .textAndSpacing: .phone
         case .privacy, .profile, .vault: .privacy
-        case .computerSleep, .computerSetup, .updates, .developer: .computer
+        case .computerSleep, .computerSetup, .connectionAndSetup, .updates, .developer: .computer
         case .agents, .agent: .automation
         default: .home
         }

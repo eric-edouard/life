@@ -217,7 +217,7 @@ const fallbackFor = (n: Network, chosen: string) =>
     : undefined;
 
 /** Whether an added network must be signed in (signed out, or never linked); one not added is refused. */
-async function needsSignIn(n: Network, signal?: AbortSignal) {
+async function readNeedsSignIn(n: Network, signal?: AbortSignal) {
   if (!isBridgeAdded(n.name)) {
     throw notDone(`${n.label} isn't added to Life on your Mac.`);
   }
@@ -389,10 +389,13 @@ export interface SignInOptions {
 }
 
 /** Optional dependency hooks for tests; production uses the real bridge helpers. */
-export interface SignInDeps {
+interface BringUpDeps {
   ensureBridgeAdded?: typeof ensureBridgeAdded;
   hasCompleteBridgeSetup?: typeof hasCompleteBridgeSetup;
   pendingAppKeys?: typeof pendingAppKeys;
+}
+
+export interface SignInDeps extends BringUpDeps {
   saveAppKeys?: typeof saveAppKeys;
 }
 
@@ -405,17 +408,15 @@ const loginStepKey = (
   step_id: stepId,
 });
 
-const startInitialNetworkSignIn = async (
+/** Adds `n`'s bridge where it isn't yet: the keys it still waits for, else whether he must sign in. */
+const bringUpBridge = async (
   n: Network,
-  flow: string | undefined,
-  deps: SignInDeps,
-  options: SignInOptions
+  deps: BringUpDeps,
+  { onStage, signal }: SignInOptions
 ) => {
-  const { onStage, signal } = options;
   const ensure = deps.ensureBridgeAdded ?? ensureBridgeAdded;
   const isComplete = deps.hasCompleteBridgeSetup ?? hasCompleteBridgeSetup;
   const pendingOf = deps.pendingAppKeys ?? pendingAppKeys;
-  const chosen = flowOf(n, flow);
   const wasConfigured = isComplete(n);
   if (!wasConfigured) {
     await ensure(n, { onStage, signal }).catch((error: unknown) => {
@@ -424,14 +425,10 @@ const startInitialNetworkSignIn = async (
   }
   const pending = await pendingOf(n).catch(() => []);
   if (pending.length > 0) {
-    const step = appKeysStepOf(n, pending, chosen);
-    if (step) {
-      return step;
-    }
+    return { needsSignIn: true, pending };
   }
-  let signInNeeded: boolean;
   try {
-    signInNeeded = await needsSignIn(n, signal);
+    return { needsSignIn: await readNeedsSignIn(n, signal), pending };
   } catch (error) {
     if (isAbortError(error) || !wasConfigured) {
       throw error;
@@ -440,9 +437,25 @@ const startInitialNetworkSignIn = async (
     await ensure(n, { onStage, signal }).catch((ensureError: unknown) => {
       throw refusalOf(ensureError, n);
     });
-    signInNeeded = await needsSignIn(n, signal);
+    return { needsSignIn: await readNeedsSignIn(n, signal), pending };
   }
-  if (!signInNeeded) {
+};
+
+const startInitialNetworkSignIn = async (
+  n: Network,
+  flow: string | undefined,
+  deps: SignInDeps,
+  options: SignInOptions
+) => {
+  const { onStage, signal } = options;
+  const chosen = flowOf(n, flow);
+  const { needsSignIn, pending } = await bringUpBridge(n, deps, options);
+  const keysStep =
+    pending.length > 0 ? appKeysStepOf(n, pending, chosen) : undefined;
+  if (keysStep) {
+    return keysStep;
+  }
+  if (!needsSignIn) {
     return alreadyLinked(n);
   }
   onStage?.("starting_login");
@@ -467,7 +480,7 @@ const submitAppKeysSignInStep = async (
       throw refusalOf(error, n);
     }
   );
-  if (!(await needsSignIn(n, signal))) {
+  if (!(await readNeedsSignIn(n, signal))) {
     return alreadyLinked(n);
   }
   onStage?.("starting_login");
@@ -685,8 +698,7 @@ const phoneAnswerOf = (
 };
 
 /** Optional dependency hooks for phone reconnect tests. */
-export interface PhoneReconnectDeps {
-  pendingAppKeys?: typeof pendingAppKeys;
+export interface PhoneReconnectDeps extends BringUpDeps {
   submitRememberedForm?: typeof submitRememberedForm;
 }
 
@@ -714,20 +726,32 @@ const resolveRememberedStep = async (
   return first;
 };
 
-/** Starts a fresh phone reconnect flow after verifying app keys and signed-out state. */
+/** Starts a sign-in from the phone: adds the bridge first where it isn't yet, unless it waits for his own keys. */
 const startPhoneReconnect = async (
   n: Network,
   requestedFlow: string | undefined,
+  report: (step: { step: "waiting" }) => void,
   deps: PhoneReconnectDeps
 ): Promise<PhoneReconnectAnswer> => {
-  const pendingOf = deps.pendingAppKeys ?? pendingAppKeys;
   const submitSaved = deps.submitRememberedForm ?? submitRememberedForm;
-  const pending = await pendingOf(n).catch(() => []);
-  if (pending.length > 0) {
-    throw notDone(`${n.label} needs its setup keys on your computer first.`);
+  const isComplete = deps.hasCompleteBridgeSetup ?? hasCompleteBridgeSetup;
+  const needsKeys = notDone(
+    `${n.label} needs its setup keys on your computer first.`
+  );
+  // Nothing is installed for an app that could not go on from here.
+  if (n.appKeys !== undefined && !isComplete(n)) {
+    throw needsKeys;
   }
   const chosen = phoneFlowOf(n, requestedFlow);
-  if (!(await needsSignIn(n))) {
+  // The first app downloads its server: minutes, longer than the phone waits without a word.
+  const pings = setInterval(() => report({ step: "waiting" }), HOLD.pingMs);
+  const { needsSignIn, pending } = await bringUpBridge(n, deps, {}).finally(
+    () => clearInterval(pings)
+  );
+  if (pending.length > 0) {
+    throw needsKeys;
+  }
+  if (!needsSignIn) {
     return alreadyLinked(n);
   }
   const started = await linkedOf(n, startLogin(n.name, chosen));
@@ -762,9 +786,9 @@ const advancePhoneReconnect = async (
 };
 
 /**
- * Phone-only bridge reconnect (`reconnect_messaging_network`, his decisions of 17 & 19 Dec 2026): restarts sign-in
- * for an already-added bridge that needs signing in, from his phone's Life app alone (`isHisPhone`). Never installs
- * bridges, never accepts app keys or swaps a working login; answers live only in memory on loopback (except LINE's
+ * Phone-only messaging sign-in (`reconnect_messaging_network`, his decisions of 17, 19 & 23 Dec 2026): signs in to a
+ * network that needs it, adding its bridge first where it isn't yet, from his phone's Life app alone (`isHisPhone`).
+ * Never accepts app keys or swaps a working login; answers live only in memory on loopback (except LINE's
  * remembered form, kept mode 600 like local sign-in).
  */
 export const reconnectMessagingNetwork = async (
@@ -779,11 +803,6 @@ export const reconnectMessagingNetwork = async (
   refuseOutwardInCopy("reconnecting a messaging network");
   refuseBridges();
   const n = networkNamed(a.network);
-  if (!isBridgeAdded(n.name)) {
-    throw notDone(
-      `${n.label} isn't set up on your computer yet. Set it up in Life on your computer.`
-    );
-  }
   const hasStepFields =
     a.loginId !== undefined ||
     a.stepId !== undefined ||
@@ -791,5 +810,5 @@ export const reconnectMessagingNetwork = async (
     a.answers !== undefined;
   return hasStepFields
     ? await advancePhoneReconnect(n, a, report)
-    : await startPhoneReconnect(n, a.flow, deps);
+    : await startPhoneReconnect(n, a.flow, report, deps);
 };

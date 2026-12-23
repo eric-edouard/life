@@ -50,6 +50,7 @@ import { readPairedApps } from "../connector/oauth-store";
 import { isWatcherPolling, readWatcherHealth } from "../health/watcher-health";
 import { readInboxRequestsForOwner } from "../inbox/inbox";
 import {
+  holdingCacheOf,
   integrationsNow,
   readEngineCheckFor,
 } from "../integrations/integrations";
@@ -208,15 +209,17 @@ async function readOwnHolding(
         }
       : undefined;
   }
-  return d.holding === undefined
-    ? undefined
-    : await cached(
-        `holding:${d.name}`,
-        60 * MIN,
-        () => d.holding?.() ?? undefined,
-        undefined,
-        RECOUNT_MS
-      );
+  if (d.holding === undefined) {
+    return undefined;
+  }
+  const { key, ms } = holdingCacheOf(d);
+  return await cached(
+    key,
+    ms,
+    () => d.holding?.() ?? undefined,
+    undefined,
+    RECOUNT_MS
+  );
 }
 
 /** His Google accounts, unless the read failed: its empty answer is then no fact. */

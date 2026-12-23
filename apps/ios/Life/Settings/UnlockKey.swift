@@ -16,12 +16,10 @@ nonisolated enum UnlockKey {
     /// still agree to (`UnlockKeys`).
     private static let account = "app.life.unlock.key"
 
-    static var isAvailable: Bool { SecureEnclave.isAvailable }
-
     /// The short codes of the keys kept on this phone.
     static var codes: [String] { kept().map(codeOf) }
 
-    /// A re-enrolled face leaves a key loadable but unable to sign: Set up again makes a new one.
+    /// A re-enrolled face leaves a key loadable but unable to sign.
     private static func kept(context: LAContext? = nil) -> [SecureEnclave.P256.Signing.PrivateKey] {
         (Keychain.app.read(account) ?? "").split(separator: "\n").compactMap { line in
             guard let wrapped = Data(base64Encoded: String(line)) else { return nil }
@@ -37,19 +35,6 @@ nonisolated enum UnlockKey {
     private static func keep(_ keys: [SecureEnclave.P256.Signing.PrivateKey]) -> Bool {
         let lines = keys.map { $0.dataRepresentation.base64EncodedString() }
         return Keychain.app.save(lines.joined(separator: "\n"), account: account)
-    }
-
-    /// A new key, kept beside those that `held`, just read, says the Mac trusts or could still agree to.
-    static func make(held: SettingsView.HostUnlock?) throws -> SecureEnclave.P256.Signing.PrivateKey {
-        var error: Unmanaged<CFError>?
-        guard
-            let access = SecAccessControlCreateWithFlags(
-                nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, [.privateKeyUsage, .biometryCurrentSet], &error)
-        else { throw error.map { $0.takeRetainedValue() as Error } ?? CocoaError(.featureUnsupported) }
-        let key = try SecureEnclave.P256.Signing.PrivateKey(accessControl: access)
-        let stay = UnlockKeys.kept(codes, trusted: held?.trustedCode, pending: held?.pendingCode)
-        guard keep(kept().filter { stay.contains(codeOf($0)) } + [key]) else { throw CocoaError(.fileWriteUnknown) }
-        return key
     }
 
     /// Drops the keys older than the one the Mac trusts. A write that fails leaves them, to go another time.
@@ -74,15 +59,5 @@ nonisolated enum UnlockKey {
             throw CocoaError(.fileReadNoSuchFile)
         }
         return try key.signature(for: message).derRepresentation
-    }
-}
-
-extension UnlockState {
-    /// Where this iPhone stands with the computer `view` was read from.
-    static func now(_ view: SettingsView?) -> UnlockState {
-        of(view, myCodes: UnlockKey.codes, hasFaceID: UnlockKey.isAvailable)
-            .paused(
-                isOn: view?.setting(SettingsMap.unlockFromPhone)?.value.isOn == true,
-                isOnComputer: view?.macStep("unlock") != nil)
     }
 }

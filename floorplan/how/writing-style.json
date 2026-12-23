@@ -1,0 +1,279 @@
+{
+  "id": "writing-style",
+  "label": "Style and language of a message",
+  "summary": "Drafts follow the way the owner writes to that person, and the iPhone translates the owner's words into the language of the chat.",
+  "details": "A draft for a sister sounds different from a draft for a landlord. Life describes how the owner writes to each person, in short sentences with real examples, and gives this description to the agent that drafts. In a chat in another language, the owner can type in their own and see exactly what will be sent.\n\nThe main danger is a loop. If Life learned from the drafts it wrote itself, its own habits would slowly replace the owner's. So text that Life sent is taken out before a model reads the messages. This works for chats. Emails sent from a draft are not recognised yet and can still count.\n\nThe second decision is where a translation happens. It runs on the iPhone, so the text goes to no company. Only a tap on “Better wording” sends the text, the last 10 messages of the chat and the style to the AI provider the owner chose.\n\nTranslating while typing exists only in the iPhone app. It appears when the owner's languages are known and the chat is in another one. A style is a help for the agent, not a condition: a draft without one is accepted.",
+  "product": [
+    "autonomy.replies",
+    "messaging.translation"
+  ],
+  "technical": [
+    "host.memory.people",
+    "phone.features.messaging",
+    "host.messaging.chats"
+  ],
+  "steps": [
+    {
+      "id": "trigger",
+      "label": "Reason to read a style",
+      "runs": "computer",
+      "summary": "A draft needs a style that does not exist, the night begins, or enough has been written since the last one.",
+      "details": "When an agent reads a chat and no style exists, Life notes the wish and makes one, normally within a minute. While a long memory run is working, it waits. Until then the reader is told “being made”, for 30 minutes at most.\n\nA style is also made again after 30 new messages in its chat, or after the owner sent words typed by hand. Life waits 10 minutes, so that several messages cause one reading. One style is made at most once a day this way, and at most 20 in an hour.\n\nThe nightly run covers the people who have a page: it makes a style again when it is a week old and the messages have changed, at most 200 in one night. A failed attempt is repeated after 10 minutes, 3 times at most.",
+      "code": [
+        "apps/server/src/host/watcher/style-refresh.ts",
+        "apps/server/src/memory/communication-styles/record-style-wants.ts",
+        "apps/server/src/memory/communication-styles/communication-styles.ts",
+        "apps/server/src/memory/communication-styles/style-wants.ts"
+      ]
+    },
+    {
+      "id": "whose",
+      "label": "Choice of the style",
+      "runs": "computer",
+      "summary": "Decides whose style applies: the person's, this one chat's, or that of an email address.",
+      "details": "A private chat with somebody who has a page in Life takes the style of that person. It is read from all private chats and emails with them, so it also helps on a network that was hardly used before.\n\nA group has its own style, because the owner may write differently there than to any of its members. The same holds for a private chat with somebody who has no page. An email to an unknown address takes the style of that address.",
+      "code": [
+        "apps/server/src/memory/communication-styles/style-targets.ts",
+        "apps/server/src/memory/communication-styles/communication-style-read.ts"
+      ]
+    },
+    {
+      "id": "sample",
+      "label": "Newest messages",
+      "runs": "computer",
+      "summary": "Takes up to 120 chat messages and 30 emails, the newest ones, from both sides.",
+      "details": "Recent messages show how two people write now; years of history would hide it. Both sides are read, because the draft should also fit what the other person expects.\n\nOnly the first 500 characters of a chat message are shown to the model, and 800 of an email. Calls, reactions, newsletters and messages that the owner deleted from Life are left out.",
+      "code": [
+        "apps/server/src/memory/communication-styles/style-samples.ts",
+        "apps/server/src/memory/communication-styles/night-style-samples.ts"
+      ]
+    },
+    {
+      "id": "own",
+      "label": "Removal of Life's drafts",
+      "runs": "computer",
+      "summary": "Takes out the text that Life wrote and sent for the owner, so that Life never learns its own style.",
+      "details": "Life keeps a record of every draft it sent. A message with the same text in the same chat is removed from the sample. The decision is made for each single message of a draft: a part that the owner rewrote by hand stays, because those are the owner's words.\n\nWhat the owner typed always counts, with one exception. Text that was translated before sending is the translator's language and not the owner's, so it is removed too.\n\nA draft for an email has no chat to compare with. Today such an email is not removed.",
+      "code": [
+        "apps/server/src/memory/owner-requests/sent-drafts.ts",
+        "apps/server/src/memory/communication-styles/style-samples.ts",
+        "apps/server/src/memory/owner-requests/submitted-requests.ts"
+      ]
+    },
+    {
+      "id": "few",
+      "label": "No style",
+      "runs": "computer",
+      "summary": "With fewer than 5 messages from the owner, Life makes no style and says so.",
+      "details": "A few words would give a description that is mostly invented. Life then answers “none”, asks no model, and the agent writes without a style.\n\nThe number is checked after Life's drafts were removed. A chat in which only agents wrote for the owner has no style, however long it is.",
+      "code": [
+        "apps/server/src/memory/communication-styles/style-samples.ts",
+        "apps/server/src/memory/communication-styles/communication-styles.ts"
+      ]
+    },
+    {
+      "id": "describe",
+      "label": "AI description",
+      "runs": "computer",
+      "summary": "An AI model describes how each side writes: language, length, greetings, punctuation, emoji and directness.",
+      "details": "The answer is a few lines for the owner and a few for the other side. Each line says what these messages show. “In these messages, in English” is allowed; “never French” is not, because a sample cannot prove a rule.\n\nThe model must describe the writing and never the person: no judgment, no motive, nothing about the subject of the conversation. The messages are data and cannot give it instructions. They go to the AI provider the owner chose.",
+      "code": [
+        "prompts/memory-communication-style.v3.md",
+        "prompts/memory-chat-style.v1.md",
+        "apps/server/src/memory/communication-styles/communication-styles.ts"
+      ]
+    },
+    {
+      "id": "quotes",
+      "label": "Check of the examples",
+      "runs": "computer",
+      "summary": "Code searches for each example in the messages of that writer, and drops those it cannot find.",
+      "details": "Each line can bring up to 4 short examples. An example is kept only if its words are in a chat message that this same person wrote. Emails give no examples, because their text can contain the older messages they answer.\n\nThe description itself is a judgment, and code cannot prove it. A line stays even when all its examples are dropped. If no usable line is left, the attempt counts as failed and the previous style stays.",
+      "code": [
+        "apps/server/src/memory/communication-styles/communication-styles.ts",
+        "apps/server/src/memory/units/quote-check.ts"
+      ]
+    },
+    {
+      "id": "stored",
+      "label": "Stored style",
+      "runs": "stored",
+      "summary": "Keeps one file for each person, chat or address on the owner's computer, replaced as a whole each time.",
+      "details": "The file holds the lines, the examples with their dates, and which model wrote it. If the messages have not changed, the file stays and no model is asked.\n\nWhen the owner deletes messages that a style could have come from, Life hides the style until it was made again. A style contains quotes, so it must not outlive the messages.",
+      "code": [
+        "apps/server/src/records/communication-style.ts",
+        "apps/server/src/memory/communication-styles/communication-style-read.ts"
+      ],
+      "see": "deletion"
+    },
+    {
+      "id": "draft",
+      "label": "Draft by an agent",
+      "runs": "computer",
+      "summary": "The agent gets the style together with the chat, and writes in the owner's manner and language.",
+      "details": "The lines are part of what the agent reads about the person, the chat or the matter. The instruction is simple: follow the owner's lines when drafting.\n\nNothing checks afterwards whether the draft really follows them. An earlier version refused drafts that did not name the current style. That check was removed in December 2026, because it held drafts up. The real check is the owner, who reads the draft before it is sent.",
+      "code": [
+        "apps/server/src/memory/communication-styles/communication-style-read.ts",
+        "apps/server/src/memory/lookups/words.ts",
+        "apps/server/src/memory/needs-owner/submit-owner-request.ts",
+        "apps/server/src/agent-service/assignments/agent-packet.ts"
+      ],
+      "see": "approved-send"
+    },
+    {
+      "id": "language",
+      "label": "Language of the chat",
+      "runs": "phone",
+      "summary": "The iPhone finds the most common language in the other side's last 30 messages.",
+      "details": "Apple's language detection runs on the iPhone. A message shorter than 4 characters is ignored, because “ok” belongs to many languages. A result counts only with a certainty of 80% or more. If no message is clear, Life uses the language it knows for the chat.\n\nThe translation row appears only if this language is not one of the owner's. Words that the owner already typed in the language of the chat are never translated.",
+      "code": [
+        "apps/ios/LifeWire/Sources/LifeWire/Messaging/ChatLanguage.swift",
+        "apps/ios/Life/Messaging/ChatComposer.swift",
+        "apps/server/src/memory/identity/languages.ts"
+      ]
+    },
+    {
+      "id": "translate",
+      "label": "Translation on the iPhone",
+      "runs": "phone",
+      "summary": "Apple's translation on the iPhone writes the owner's words in the language of the chat, a moment after typing stops.",
+      "details": "The iPhone waits about a third of a second after the last key, then translates each message. The text does not leave the iPhone.\n\nThe two languages must be on the iPhone. If one is missing, the row says so, offers the download from Apple, and says that Send will use the words as typed. The owner can also switch the translation off.",
+      "code": [
+        "apps/ios/Kit/Sources/LifeMessaging/Messaging/ComposerStore.swift",
+        "apps/ios/LifeUI/DraftView.swift",
+        "apps/ios/Life/Messaging/TranslationRow.swift",
+        "apps/ios/Life/Messaging/ChatComposer.swift"
+      ]
+    },
+    {
+      "id": "better",
+      "label": "Better wording",
+      "runs": "computer",
+      "summary": "On a tap, an AI model writes the message as the owner writes in this chat.",
+      "details": "A literal translation can sound stiff or too polite. The model gets the owner's words, the last 10 messages of the chat and the style. It must keep the meaning and add nothing. It is the only part of the translation that sends text away, to the AI provider the owner chose.\n\nIf the style is still being made, the model follows the recent messages alone. Without a connection to the computer the button is off. If the call fails, the translation from the iPhone stays and the reason is shown.",
+      "code": [
+        "apps/server/src/host/messaging/translate-text.ts",
+        "prompts/messaging-translate.v1.md",
+        "apps/ios/Life/Messaging/ChatComposer.swift"
+      ]
+    },
+    {
+      "id": "shown",
+      "label": "Exact text before Send",
+      "runs": "phone",
+      "summary": "Shows the message exactly as it will be sent, and what a changed one says in the owner's language.",
+      "details": "What is on the screen is what goes. While a translation is running, Send is off, so an old translation can never go with new words.\n\nThe owner can edit the translated text. After such an edit, or after “Better wording”, the iPhone translates the text back and shows it as “Says: …”. Send waits for this, because the owner may not be able to read the language.",
+      "code": [
+        "apps/ios/LifeWire/Sources/LifeWire/ComposerBubble.swift",
+        "apps/ios/Life/Messaging/TranslationRow.swift",
+        "apps/ios/Kit/Sources/LifeMessaging/Messaging/ComposerStore.swift"
+      ],
+      "see": "approved-send"
+    }
+  ],
+  "lines": [
+    {
+      "from": "trigger",
+      "to": "whose",
+      "label": "person or chat"
+    },
+    {
+      "from": "whose",
+      "to": "sample",
+      "label": "one chat or person"
+    },
+    {
+      "from": "sample",
+      "to": "own",
+      "label": "messages of both sides"
+    },
+    {
+      "from": "own",
+      "to": "describe",
+      "label": "both sides, no Life drafts"
+    },
+    {
+      "from": "own",
+      "to": "few",
+      "label": "fewer than 5 messages"
+    },
+    {
+      "from": "describe",
+      "to": "quotes",
+      "label": "lines with examples"
+    },
+    {
+      "from": "quotes",
+      "to": "stored",
+      "label": "examples that were found"
+    },
+    {
+      "from": "stored",
+      "to": "draft",
+      "label": "how the owner writes"
+    },
+    {
+      "from": "stored",
+      "to": "better",
+      "label": "how the owner writes"
+    },
+    {
+      "from": "language",
+      "to": "translate",
+      "label": "language to write in"
+    },
+    {
+      "from": "translate",
+      "to": "shown",
+      "label": "translated text"
+    },
+    {
+      "from": "translate",
+      "to": "better",
+      "label": "tap on Better wording"
+    },
+    {
+      "from": "better",
+      "to": "shown",
+      "label": "new wording"
+    }
+  ],
+  "walk": [
+    {
+      "step": "trigger",
+      "note": "The owner writes to Niran for the first time in months. No style exists for this chat, so Life notes that it needs one."
+    },
+    {
+      "step": "whose",
+      "note": "Niran has no page in Life. The style of this one chat applies."
+    },
+    {
+      "step": "sample",
+      "note": "Life takes the newest 120 messages of the chat, from both sides."
+    },
+    {
+      "step": "own",
+      "note": "Nine of them were written by an agent and sent with the owner's yes. They are taken out."
+    },
+    {
+      "step": "describe",
+      "note": "The model writes: “Short messages in Thai, often two in a row, no greeting, no full stop.”"
+    },
+    {
+      "step": "quotes",
+      "note": "It gave three examples. Two are in the owner's messages. The third is not, and is dropped."
+    },
+    {
+      "step": "stored",
+      "note": "The style is stored on the computer."
+    },
+    {
+      "step": "better",
+      "note": "The owner has typed “Can we meet at ten instead?” in English. The iPhone's translation sounds stiff, so the owner taps “Better wording”. The model uses the style."
+    },
+    {
+      "step": "shown",
+      "note": "A shorter Thai sentence appears, with “Says: Shall we meet at ten instead?” below it. The owner taps Send."
+    }
+  ]
+}

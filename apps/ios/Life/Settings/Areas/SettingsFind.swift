@@ -3,7 +3,7 @@ import LifeWire
 
 /// One line of All settings and of a search: a setting, or a page with no setting of its own.
 struct SettingsFind: Identifiable {
-    enum Target: Hashable { case setting(String), path(SettingsPath) }
+    enum Target: Hashable { case setting(String), path(SettingsPath), computerScreen }
 
     var id: Target { target }
     let title: String
@@ -27,6 +27,11 @@ struct SettingsFind: Identifiable {
         page("Voice recognition", .pendant, .voiceRecognition, ["Your voice", "Hey Life"]),
         page("Practice “Hey Life”", .pendant, .ownerVoice, ["Instant feedback", "Voice setup"]),
         page("Pair with your computer", .computer, .phone(.pair), ["Pairing code"]),
+        SettingsFind(
+            title: "See my computer", detail: "Its screen, to tap and type from here", target: .computerScreen,
+            also: ["Remote control", "Computer’s screen"]),
+        page(
+            "Connection and setup", .computer, .connectionAndSetup, ["More"]),
         page("Computer sleep", .computer, .computerSleep, ["Sleep", "Stay awake"]),
         page(
             "Computer setup", .computer, .computerSetup, ["Steps on the computer", "macOS permissions"]),

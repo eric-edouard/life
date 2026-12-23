@@ -33,13 +33,14 @@
       "label": "Copy before erase",
       "runs": "phone",
       "summary": "Copies pages over Bluetooth, writes each to disk, and only then lets the pendant erase them.",
-      "details": "The pendant deletes every page up to the number the phone confirms. The phone therefore confirms only an unbroken run of pages: stored on disk, recorded as missing, or kept aside as raw bytes because they could not be read. If a copy arrives that differs from the stored one, confirmation stops there.\n\nAn unreadable page does not block the rest. If the app stops in the middle, the pendant still has what was not confirmed.\n\nException: Omi firmware 3.0.21 to 3.0.23 erases sound as soon as Bluetooth delivers it, before the phone has stored it. With those versions, a crash during a copy can lose sound.",
+      "details": "The pendant deletes every page up to the number the phone confirms. The phone therefore confirms only an unbroken run of pages: stored on disk, recorded as missing, or kept aside as raw bytes because they could not be read. If a different copy of a page arrives, the first one stays in use and copying goes on. Confirmation stops only if the stored copy is damaged.\n\nAn unreadable page does not block the rest. If the app stops in the middle, the pendant still has what was not confirmed.\n\nException: Omi firmware 3.0.21 to 3.0.23 erases sound as soon as Bluetooth delivers it, before the phone has stored it. With those versions, a crash during a copy can lose sound.",
       "code": [
         "apps/ios/Kit/Sources/SourceStore/PageSink.swift",
         "apps/ios/Kit/Sources/SourceStore/SourceStore.swift",
         "apps/ios/Kit/Sources/Capture/DrainCoordinator+Drain.swift",
         "apps/ios/Kit/Sources/PendantProtocol/Omi.swift"
-      ]
+      ],
+      "see": "pendant-link"
     },
     {
       "id": "first-words",
@@ -328,5 +329,7 @@
       "note": "The host makes one unit for that day, ready for the extraction of facts."
     }
   ],
-  "aside": ["cloud"]
+  "aside": [
+    "cloud"
+  ]
 }

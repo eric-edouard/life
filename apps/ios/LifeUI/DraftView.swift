@@ -473,7 +473,8 @@ public struct DraftView: View {
     private func quote(_ quoted: RequestForOwner.Draft.Quoted, onSent: Bool = false) -> some View {
         let accent = onSent ? look.bar : look.accent
         return VStack(alignment: .leading, spacing: Metrics.Spacing.hairlineGap) {
-            Text(quoted.sender).font(.heading).foregroundStyle(accent)
+            Text(draft.replacesMessage == nil ? quoted.sender : "Original message").font(.heading).foregroundStyle(
+                accent)
             if let file = quoted.file { receivedFile(file).font(.line) }
             if !quoted.text.isEmpty {
                 Text(quoted.text).font(.line).fixedSize(horizontal: false, vertical: true).opacity(

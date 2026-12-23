@@ -4,6 +4,8 @@
   "./scripts/gates/swift-toolchain.test.ts",
   "./scripts/gates/phone-views-render.test.ts",
   "./scripts/gates/settings-complete.test.ts",
+  "./scripts/gates/settings-more.test.ts",
+  "./scripts/gates/unlock-always-drawn.test.ts",
   "./scripts/gates/whole-reads.test.ts",
   "./scripts/gates/heard-turns.test.ts",
   "./scripts/gates/hidden-sources.test.ts",

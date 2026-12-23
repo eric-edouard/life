@@ -13,7 +13,7 @@ import java.nio.file.StandardOpenOption
 
 /**
  * The records drained from the pendant and not yet with the server: files of at most `SEGMENT` records,
- * `outbox/<started ms>.bin`, of `[page u64][record]` entries. A record is durable once `append` returns (fsync'd), and
+ * `outbox/<started ms>-<source>.bin`, of `[page u64][record]` entries. A record is durable once `append` returns (fsync'd), and
  * only then is it freed on the pendant. A file goes once the server holds its last page; a crash before that sends it
  * again, which the server accepts. A torn tail (a crash mid-append) ends its file's reading, so nothing is ever written
  * after one: a write that fails is cut back to its last whole record.
@@ -22,6 +22,12 @@ import java.nio.file.StandardOpenOption
  */
 class Outbox(dir: File, private val sync: (File, FileOutputStream) -> Unit = { _, out -> out.fd.sync() }) {
     private val dir = File(dir, "outbox").apply { mkdirs() }
+
+    init {
+        // Files from before each Omi had its source stay in the one they began in: part of one may be there already.
+        for (file in this.dir.listFiles { f -> f.extension == "bin" && '-' !in f.name }.orEmpty())
+            Files.move(file.toPath(), File(this.dir, "${file.nameWithoutExtension}-${Uploader.SHARED_SOURCE}.bin").toPath(), StandardCopyOption.ATOMIC_MOVE)
+    }
 
     /** `size` consecutive pages from `first`, from the entry `at` of `file` on. */
     private class Run(val file: File, val at: Long, val first: Long, var size: Long) {
@@ -71,11 +77,12 @@ class Outbox(dir: File, private val sync: (File, FileOutputStream) -> Unit = { _
     }
 
     /**
-     * Stores `records` in order and returns how many of them, from the first, are durable: all, or those before the
+     * Stores `records` of `source` in order and returns how many of them, from the first, are durable: all, or those before the
      * first whose page already holds other bytes, a ring cleared and numbered again. One stored already is not
      * written again: a drain that broke off, or a disk that filled, sends the same records twice.
      */
-    @Synchronized fun append(records: List<Pair<Long, ByteArray>>): Int {
+    @Synchronized fun append(source: String, records: List<Pair<Long, ByteArray>>): Int {
+        if (open?.let(::sourceOf) != source) open = null
         val fresh = mutableListOf<Pair<Long, ByteArray>>()
         var durable = 0
         for (entry in records) {
@@ -88,7 +95,7 @@ class Outbox(dir: File, private val sync: (File, FileOutputStream) -> Unit = { _
         while (next < fresh.size) {
             val room = SEGMENT - (open?.let { it.length() / ENTRY } ?: 0).toInt()
             val part = fresh.subList(next, minOf(next + room, fresh.size))
-            store(part)
+            store(source, part)
             next += part.size
         }
         return durable
@@ -99,8 +106,8 @@ class Outbox(dir: File, private val sync: (File, FileOutputStream) -> Unit = { _
         open = null
     }
 
-    private fun store(records: List<Pair<Long, ByteArray>>) {
-        val target = open ?: newFile().also {
+    private fun store(source: String, records: List<Pair<Long, ByteArray>>) {
+        val target = open ?: newFile(source).also {
             // The new file's entry is durable too before anything in it is freed on the pendant.
             FileChannel.open(dir.toPath(), StandardOpenOption.READ).use { d -> d.force(true) }
             open = it
@@ -128,7 +135,7 @@ class Outbox(dir: File, private val sync: (File, FileOutputStream) -> Unit = { _
     }
 
     private fun all(): List<File> =
-        dir.listFiles { f -> f.extension == "bin" }.orEmpty().sortedBy { it.nameWithoutExtension.toLong() }
+        dir.listFiles { f -> f.extension == "bin" }.orEmpty().sortedBy { it.name.substringBefore('-').toLong() }
 
     private fun runs(): MutableList<Run> = runs ?: mutableListOf<Run>().also {
         runs = it
@@ -157,7 +164,8 @@ class Outbox(dir: File, private val sync: (File, FileOutputStream) -> Unit = { _
     }
 
     /** Named by the time, and never a file that is there already. */
-    private fun newFile() = generateSequence(System.currentTimeMillis()) { it + 1 }.map { File(dir, "$it.bin") }.first { it.createNewFile() }
+    private fun newFile(source: String) =
+        generateSequence(System.currentTimeMillis()) { it + 1 }.map { File(dir, "$it-$source.bin") }.first { it.createNewFile() }
 
     private fun write(target: File, records: List<Pair<Long, ByteArray>>) =
         FileOutputStream(target, true).use { out ->
@@ -174,6 +182,9 @@ class Outbox(dir: File, private val sync: (File, FileOutputStream) -> Unit = { _
         const val SEGMENT = Uploader.MAX_PAGES
 
         private const val MIN_FREE_BYTES = 16L shl 20
+
+        /** The source `file`'s records go to. */
+        fun sourceOf(file: File) = file.nameWithoutExtension.substringAfter('-')
 
         /** A file's records, in order. */
         fun records(file: File) = sequence {

@@ -25,6 +25,7 @@ import {
   readMacStepStatuses,
   transcriptionStepStatus,
 } from "./mac-steps";
+import { readSettingsView } from "./settings-view";
 
 // Mac steps: the closed list, and "Waiting for your Mac" from the moment one opens until its status changes.
 
@@ -89,6 +90,20 @@ test("a Mac step opened reads waiting until its status changes, an hour at most;
     "no Mac step `password`"
   );
   expect(opened).toEqual(["pair"]);
+});
+
+test("a step just opened reads waiting in Settings at once, never the status kept from before the tap", async () => {
+  const readPair = async () =>
+    (await readSettingsView({ section: "devicesAndPairing" })).macSteps?.find(
+      (s) => s.id === "pair"
+    )?.status;
+  try {
+    expect(await readPair()).toBe("needed");
+    await openMacSetupStep("pair", undefined, () => Promise.resolve());
+    expect(await readPair()).toBe("waiting");
+  } finally {
+    rmSync(join(LIFE_STATE_DIR, "mac-steps-opened.json"), { force: true });
+  }
 });
 
 test("mac-step-unlock-paused: never offered to set up or called broken; whatever of it is on this Mac is offered its removal", async () => {

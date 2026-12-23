@@ -42,7 +42,7 @@ fun PendantSheet(status: PendantStatus, pairing: PairingStatus, store: PendantSt
                 ?: status.lastUpload?.let { DateUtils.getRelativeTimeSpanString(it).toString() }
                 ?: "None yet",
         )
-        Line("Queue", if (status.queued > 0) brand.ai else brand.ok, "${status.queued} records")
+        Line("Queue", if (status.queued > 0) brand.ai else brand.ok, "${status.queued} records", isCount = true)
         Line("Voice server", if (pairing.server != null) brand.ok else brand.muted, pairing.words(Half.Voice))
     }
     val context = LocalContext.current

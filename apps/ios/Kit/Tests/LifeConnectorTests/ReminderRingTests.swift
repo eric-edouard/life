@@ -5,6 +5,13 @@ import Testing
 
 @testable import LifeThreadState
 
+private final class TestClock: Sendable {
+    private let time: Mutex<Date>
+    init(_ now: Date) { time = Mutex(now) }
+    var now: Date { time.withLock { $0 } }
+    func set(_ now: Date) { time.withLock { $0 = now } }
+}
+
 private let start = Date(timeIntervalSince1970: 1_790_000_000)
 
 private func read(
@@ -85,13 +92,13 @@ private func ring(
 
 /// Regression case `reminder-over-ring-stayed-drawn`: with no read, a ring stayed until something refreshed.
 @MainActor @Test internal func aRingLeavesAtItsEndWithNoRead() throws {
-    let clock = Mutex(start)
+    let clock = TestClock(start)
     let end = start + 600
-    let thread = LifeThread(api: FakeLife()) { clock.withLock { $0 } }
+    let thread = LifeThread(api: FakeLife()) { clock.now }
     thread.adopt(try ring(50, 1, more: #","until":"\#(end.ISO8601Format())""#))
     #expect(thread.entries.count == 1)
     #expect(thread.nextRingEnd == end)
-    clock.withLock { $0 = end }
+    clock.set(end)
     thread.leaveOverRings()
     #expect(thread.entries.isEmpty)
     #expect(thread.nextRingEnd == nil)

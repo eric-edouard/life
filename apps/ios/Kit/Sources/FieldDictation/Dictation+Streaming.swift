@@ -153,7 +153,7 @@ extension Dictation {
     /// (`.measurement`, no gain control), so a quiet room sits near -60 dB and speech close to the phone near -20.
     /// A bar rises at once and falls by half a bar at most: each syllable a peak, a pause a short slope to the dots.
     // ponytail: -60 and -20 are set from the session's mode, not measured on his iPhone; move them if bars sit low.
-    nonisolated static func bar(_ level: Float, after last: Double) -> Double {
+    nonisolated public static func bar(_ level: Float, after last: Double) -> Double {
         let heard: Double = min(max((20 * log10(max(Double(level), 1e-6)) + 60) / 40, 0), 1)
         return max(heard, last / 2)
     }

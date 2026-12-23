@@ -41,6 +41,32 @@ private func snapshot(_ phase: String, _ current: String = "1.0.0", deferred: Bo
     }
 }
 
+@MainActor @Test func theComputersSystemIsKnownAcrossALaunchOutOfReach() async throws {
+    let name = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let paired = PairedLife(origin: testURL("https://example.invalid"), clientID: "one", generation: 1)
+    let updates = HostUpdates(defaults: defaults)
+    #expect(updates.platform == nil)
+    let windows = Data(#"{"platform":"windows","phase":"current","current":"1.0.0"}"#.utf8)
+    _ = await updates.refresh(paired) { _, _ in .status(try JSONDecoder().decode(HostUpdate.self, from: windows)) }
+    #expect(updates.platform == .windows)
+    // It reports no update: still the same computer.
+    _ = await updates.refresh(paired) { _, _ in .inactive() }
+    #expect(updates.status == nil && updates.platform == .windows)
+
+    let relaunched = HostUpdates(defaults: defaults)
+    _ = await relaunched.refresh(paired) { _, _ in throw URLError(.timedOut) }
+    #expect(relaunched.platform == .windows)
+    // Another computer is never taken for it.
+    let other = PairedLife(origin: testURL("https://other.invalid"), clientID: "two", generation: 1)
+    let elsewhere = HostUpdates(defaults: defaults)
+    _ = await elsewhere.refresh(other) { _, _ in throw URLError(.timedOut) }
+    #expect(elsewhere.platform == nil)
+    _ = await relaunched.refresh(other) { _, _ in throw URLError(.timedOut) }
+    #expect(relaunched.platform == nil)
+}
+
 @MainActor @Test func deferredOfferInSettingsAndVerifiedRollback() async throws {
     let name = UUID().uuidString
     let defaults = try #require(UserDefaults(suiteName: name))

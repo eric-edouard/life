@@ -411,6 +411,8 @@ const KNOWN_V0_14_0_TOOL_GAPS: Record<string, string> = {
 };
 
 const KNOWN_V0_14_0_ARG_GAPS: Record<string, string> = {
+  "answer_request_for_owner.approvedEdit":
+    "Only sent on approval of an edit proposal, which older hosts cannot create.",
   "answer_request_for_owner.ownerVerified":
     "v0.14.0 did not accept ownerVerified; sent only on verifiesOwner cards from host >= 0.14.x (omitted when nil).",
   "answer_request_for_owner.stopRevise":

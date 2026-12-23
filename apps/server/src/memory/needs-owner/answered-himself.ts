@@ -83,7 +83,9 @@ export async function withdrawDraftsAnsweredInChat(
     (d) => d.state === "open" || d.state === "held"
   );
   const inChats = candidates.flatMap((d) =>
-    d.draft?.chat ? [{ d, draft: d.draft }] : []
+    d.draft?.chat && d.draft.replacesMessage === undefined
+      ? [{ d, draft: d.draft }]
+      : []
   );
   // His sends of cards are no answer of his own in the chat: left out by id (`ownIdsOf`).
   const found = wrote(

@@ -163,8 +163,6 @@ public protocol LifeAPI: Sendable {
     func reportToDeveloper(_ report: PhoneReport) async throws
     /// A Live Activity push token (hex): push-to-start when `askId` is nil, else one ask's (`PUT /live-activity-token`).
     func setLiveActivityToken(_ hex: String, askId: UUID?) async throws
-    /// His phone's unlock key, kept pending until his Mac's admin prompt trusts it (`POST /unlock/key`).
-    func sendUnlockKey(_ key: HostUnlock.Key) async throws -> HostUnlock.KeyKept
     /// A fresh challenge from the locked Mac (`POST /unlock/challenge`).
     func readUnlockChallenge() async throws -> HostUnlock.Challenge
     /// His Face ID signature of it, handed to the lock screen (`POST /unlock/grant`).
@@ -381,7 +379,8 @@ public struct MCPLifeAPI: LifeAPI {
 
     public func answerReminder(_ answer: ReminderAnswer, for target: PairingTarget) async throws -> Bool {
         try Self.done(
-            await client.call("ask_life", MainSessionRequest.reminder(answer), answerKey: UUID().uuidString, for: target))
+            await client.call(
+                "ask_life", MainSessionRequest.reminder(answer), answerKey: UUID().uuidString, for: target))
     }
 
     private static func done(_ text: String) throws -> Bool {
@@ -538,10 +537,6 @@ public struct MCPLifeAPI: LifeAPI {
 
     public func disconnectOnePassword() async throws -> VaultOnePassword.Status {
         try await client.disconnectOnePassword()
-    }
-
-    public func sendUnlockKey(_ key: HostUnlock.Key) async throws -> HostUnlock.KeyKept {
-        try await client.unlock("key", body: key, as: HostUnlock.KeyKept.self)
     }
 
     public func readUnlockChallenge() async throws -> HostUnlock.Challenge {

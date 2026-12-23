@@ -16,6 +16,7 @@ struct DraftAnswerBar: View {
     var look: ChatLook = .of(nil)
     let state: DraftBarState
     /// Send names who it goes to: Life only guesses it, or nothing else on the page says it.
+    var isMessageEdit = false
     var namesRecipient = false
     /// Life did not take his last change or discard: why, the draft standing as it was.
     var notice: String?
@@ -105,7 +106,11 @@ struct DraftAnswerBar: View {
                 mark(.sparkle, "Ask Life to change it", act: change).disabled(isBusy || !canChange)
                     .accessibilityIdentifier(AID.draftChange(ref))
             }
-        case .send: send(namesRecipient ? destination.sendLabel : "Send")
+        case .send:
+            send(
+                isMessageEdit
+                    ? (namesRecipient ? "Approve edit · \(destination.name)" : "Approve edit")
+                    : (namesRecipient ? destination.sendLabel : "Send"))
         case .tryAgain: send(PhoneCopy.tryAgain)
         case .check:
             if let check {

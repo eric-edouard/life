@@ -309,7 +309,6 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func setLiveActivityToken(_: String, askId _: UUID?) {
         // Test double: live activity registration is verified separately.
     }
-    func sendUnlockKey(_: HostUnlock.Key) -> HostUnlock.KeyKept { HostUnlock.KeyKept(code: "4821-77") }
     func readUnlockChallenge() -> HostUnlock.Challenge {
         HostUnlock.Challenge(host: String(repeating: "ab", count: 16), nonce: String(repeating: "cd", count: 32))
     }

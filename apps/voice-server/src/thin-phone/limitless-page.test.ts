@@ -2,6 +2,7 @@
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 
 import { sha256Hex } from "@life/server/src/core/hash";
+import { CONVERSATION_ENDS_AFTER } from "@life/server/src/core/quiet";
 import {
   events,
   pagePieces,
@@ -441,7 +442,8 @@ test("a corrupt offset or clock never stops the source nor carries its heard-thr
   await pages.run();
   expect(pieces().map((p) => p.endAt.getTime())).toEqual([T + 1000, T + 7000]);
   expect(env.db.select().from(sources).get()?.heardThrough?.getTime()).toBe(
-    T + 7000
+    // The true end and the silence that closes a conversation: never the corrupt clock's days.
+    T + 7000 + CONVERSATION_ENDS_AFTER
   );
   expect(skipped()).toEqual([
     { count: 2, first: 1, source: SOURCE, why: "unreadable" },
