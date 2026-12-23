@@ -18,12 +18,12 @@ class RingDrainTest {
     private var diskFull = false
     private val outbox by lazy { Outbox(folder.root) { _, out -> if (diskFull) throw IOException("No space left") else out.fd.sync() } }
 
-    private fun drain(omi: FakeOmi) = runBlocking { omi.connect(); RingDrain(omi, store, outbox).run() }
+    private fun drain(omi: FakeOmi, source: String = "A") = runBlocking { omi.connect(); RingDrain(omi, source, store, outbox).run() }
 
-    private fun fails(omi: FakeOmi, dropAfter: Int = Int.MAX_VALUE): Throwable = runBlocking {
+    private fun fails(omi: FakeOmi, dropAfter: Int = Int.MAX_VALUE, source: String = "A"): Throwable = runBlocking {
         omi.connect()
         omi.dropAfter = dropAfter
-        runCatching { RingDrain(omi, store, outbox).run() }.exceptionOrNull() ?: error("the copy worked")
+        runCatching { RingDrain(omi, source, store, outbox).run() }.exceptionOrNull() ?: error("the copy worked")
     }
 
     /** What waits, by page, each once. */
@@ -116,7 +116,7 @@ class RingDrainTest {
         omi.clear()
         omi.record(4) { omiRecord(it, ring = 2) }
         drain(omi)
-        assertEquals(List(10) { it.toLong() } + List(4) { Band.base(1) + it }, waiting().map { it.first }.sorted())
+        assertEquals(List(10) { Band.base(1) + it } + List(4) { Band.base(2) + it }, waiting().map { it.first }.sorted())
     }
 
     /** Cleared, then recorded past what the phone holds: the numbers hide it, the bytes don't, and the Omi has already
@@ -128,8 +128,8 @@ class RingDrainTest {
         omi.record(6) { omiRecord(it, ring = 2) }
         assertEquals(6, drain(omi).records)
         assertHolds(
-            *Array(3) { it.toLong() to omiRecord(it.toLong()) },
-            *Array(6) { Band.base(1) + it to omiRecord(it.toLong(), ring = 2) },
+            *Array(3) { Band.base(1) + it to omiRecord(it.toLong()) },
+            *Array(6) { Band.base(2) + it to omiRecord(it.toLong(), ring = 2) },
         )
     }
 
@@ -143,13 +143,31 @@ class RingDrainTest {
     }
 
     @Test fun anotherOmiNeverSharesALife() {
+        val first = FakeOmi().apply { record(5) }
+        drain(first, "A")
+        // The other holds more than the first ever did: its numbers alone don't show it is another's.
+        val other = FakeOmi().apply { record(9) { omiRecord(it, ring = 2) } }
+        drain(other, "B")
+        assertHolds(
+            *Array(5) { Band.base(1) + it to omiRecord(it.toLong()) },
+            *Array(9) { Band.base(2) + it to omiRecord(it.toLong(), ring = 2) },
+        )
+        assertEquals(mapOf("A" to 5, "B" to 9), outbox.files().associate { Outbox.sourceOf(it) to Outbox.records(it).count() })
+        drain(other, "B")
+        assertEquals("copied again, it stays in its life", Band.base(2), store.lifeBase)
+    }
+
+    /** What the first Omi still brings as he chooses the other is freed on it already: it stays, under its own source. */
+    @Test fun anotherOmiChosenDuringACopyMixesNothing() {
         store.recorder = "AA"
-        drain(FakeOmi().apply { record(5) })
-        store.recorder = "BB"
-        drain(FakeOmi().apply { record(9) { omiRecord(it, ring = 2) } })
-        assertEquals(14, waiting().size)
-        store.recorder = "BB"
-        assertEquals("chosen again, it stays in its life", Band.base(1), store.lifeBase)
+        val first = FakeOmi().apply { record(36) }
+        first.before = { if (it is OmiCommand.Read) store.recorder = "BB" }
+        fails(first, dropAfter = 20, source = "A")
+        drain(FakeOmi().apply { record(50) { omiRecord(it, ring = 2) } }, "B")
+        assertHolds(
+            *Array(9) { Band.base(1) + it to omiRecord(it.toLong()) },
+            *Array(50) { Band.base(2) + it to omiRecord(it.toLong(), ring = 2) },
+        )
     }
 
     /** The field report (#4635): the Omi answered that its card wasn't ready, and the phone waited on in silence. */

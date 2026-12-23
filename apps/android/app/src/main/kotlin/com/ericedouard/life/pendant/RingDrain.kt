@@ -18,10 +18,13 @@ interface OmiRing {
  * ADVANCE_ID, which names the ring, and refuses if it was cleared since.
  *
  * Pages are `PendantStore.lifeBase` + the ring number. A new ring id, a write number at or below what the phone holds,
- * or a number that comes back with other bytes is a cleared ring: a new life.
+ * or a number that comes back with other bytes is a cleared ring: a new life. So is another Omi's ring. The drain alone
+ * begins one, so what an Omi let go of still brings stays in its own.
  */
 class RingDrain(
     private val ring: OmiRing,
+    /** Where this Omi's records go (`Uploader.sourceOf`). */
+    private val source: String,
     private val store: PendantStore,
     private val outbox: Outbox,
     /** After each window saved and freed: how many of the ring's records are left, as of INFO. */
@@ -31,7 +34,9 @@ class RingDrain(
 
     suspend fun run(): Drained {
         val info = info()
-        synchronized(outbox) { if (info.startsNewLife(store.lastSeq, store.ringId)) store.newLife(info.ringId) }
+        synchronized(outbox) {
+            if (store.source != source || info.startsNewLife(store.lastSeq, store.ringId)) store.newLife(source, info.ringId)
+        }
         val window = if (info.ringId != null) WINDOW else WINDOW_FREED_ON_DELIVERY
         var next = info.read
         var stored = 0
@@ -95,10 +100,10 @@ class RingDrain(
         var left = records
         while (left.isNotEmpty()) {
             val base = store.lifeBase
-            val durable = outbox.append(left.map { (seq, record) -> base + seq to record })
+            val durable = outbox.append(source, left.map { (seq, record) -> base + seq to record })
             if (durable > 0) store.lastSeq = maxOf(store.lastSeq, left.take(durable).maxOf { it.first })
             left = left.drop(durable)
-            if (left.isNotEmpty()) store.newLife(store.ringId)
+            if (left.isNotEmpty()) store.newLife(source, store.ringId)
         }
     }
 

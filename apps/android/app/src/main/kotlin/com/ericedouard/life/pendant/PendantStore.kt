@@ -20,12 +20,10 @@ class PendantStore(private val prefs: SharedPreferences) {
         get() = prefs.getBoolean("syncOnKept", false)
         set(value) = prefs.edit(commit = true) { putBoolean("syncOnKept", value) }
 
-    /** The Omi's Bluetooth address, confirmed in Recorder: the service connects to it only. Another Omi's ring is
-     * another life: their numbers must not meet in one band. */
+    /** The Omi's Bluetooth address, confirmed in Recorder: the service connects to it only. */
     var recorder: String?
         get() = prefs.getString("confirmedRecorder", null)
         set(value) {
-            if (recorder != null && value != recorder) newLife(null)
             prefs.edit(commit = true) { putString("confirmedRecorder", value) }
             chosen.value = value
         }
@@ -52,17 +50,21 @@ class PendantStore(private val prefs: SharedPreferences) {
             putLong("bands", value.highest)
         }
 
+    /** The source the flash life's records go to (`Uploader.sourceOf`); null before the first copy. */
+    val source: String? get() = prefs.getString("source", null)
+
     /** The ring id the flash life holds records of, on custody firmware (3.0.24); null before. */
     val ringId: Long? get() = if (prefs.contains("ringId")) prefs.getLong("ringId", 0) else null
 
     /** A cleared ring restarts its numbers at 0 (and, on custody firmware, takes a new `ringId`): its records go into
-     * the next band, so no index is reused. */
-    fun newLife(ringId: Long?) {
+     * the next band, so no index is reused. Another Omi's do too: `source` is the ring's. */
+    fun newLife(source: String, ringId: Long?) {
         val next = bands.newLife()
         prefs.edit(commit = true) {
             putLong("life", next.life)
             putLong("bands", next.highest)
             putLong("lastSeq", -1)
+            putString("source", source)
             if (ringId != null) putLong("ringId", ringId) else remove("ringId")
         }
     }

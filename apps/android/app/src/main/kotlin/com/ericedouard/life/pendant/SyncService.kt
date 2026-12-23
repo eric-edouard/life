@@ -95,7 +95,7 @@ class SyncService : Service() {
                     else -> LinkKeeper(
                         // Already as it connects: the phone may sleep again before the link is set up.
                         open = { GattLink.open(this, omi, onConnected = { awake.acquire(AWAKE_MILLIS) }) },
-                        serve = { link, settled -> serveOmi(store, link, awake, settled) },
+                        serve = { link, settled -> serveOmi(store, link, Uploader.sourceOf(omi), awake, settled) },
                         report = {
                             awake.release()
                             say(store, it.words())
@@ -105,7 +105,7 @@ class SyncService : Service() {
             }
     }
 
-    private suspend fun serveOmi(store: Store, link: GattLink, awake: PowerManager.WakeLock, settled: () -> Unit) {
+    private suspend fun serveOmi(store: Store, link: GattLink, source: String, awake: PowerManager.WakeLock, settled: () -> Unit) {
         val omi = OmiLink(link)
         omi.listen()
         while (true) {
@@ -113,7 +113,7 @@ class SyncService : Service() {
             awake.acquire(AWAKE_MILLIS)
             omi.setClock(System.currentTimeMillis())
             var ready = 0
-            val drained = RingDrain(omi, store.pendant, store.outbox) {
+            val drained = RingDrain(omi, source, store.pendant, store.outbox) {
                 // A minute at a time: a copy that stalls lets the phone sleep.
                 awake.acquire(AWAKE_MILLIS)
                 store.pendant.status.update { it.copy(queued = store.outbox.count) }
