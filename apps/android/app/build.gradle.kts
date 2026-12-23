@@ -48,4 +48,8 @@ tasks.withType<Test>().configureEach {
     // iroh's classes are Java 21's.
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
     inputs.dir(rootDir.resolve("../../fixtures/wire")).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files(
+        rootDir.resolve("../../fixtures/design/read_settings.json"),
+        rootDir.resolve("../server/src/wire/settings/setting-rows.json"),
+    ).withPathSensitivity(PathSensitivity.RELATIVE)
 }

@@ -1,0 +1,282 @@
+package com.ericedouard.life.settings
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.connector.changeSetting
+import com.ericedouard.life.connector.readIntegrations
+import com.ericedouard.life.connector.readSettings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+
+/** "Are you sure?" before a change that needs it, in words: `yes` sends the change, as confirmed. */
+class SettingQuestion(
+    val title: String, val message: String, val action: String, val isDestructive: Boolean, internal val yes: () -> Unit,
+)
+
+/**
+ * Settings, for every screen that draws one: what Life holds (`view`), and his changes on their way. A change shows at
+ * once (`shown`), goes through `change_setting` after "Are you sure?" when its rules ask, then Life's own read replaces
+ * it; a refusal puts the old value back and says why (`refusal`); a change whose answer was lost reads as not known until
+ * Life can be asked. Everything belongs to one pairing: a change goes to the Life its row was read from or nowhere, and
+ * pairing again drops the rest. The app holds one, so a turned screen loses no change under way. Used from the main thread.
+ *
+ * `follow` gets each read, for the settings the phone carries out itself.
+ */
+class SettingsModel(
+    private val api: () -> LifeAPI?, private val scope: CoroutineScope, private val follow: (SettingsView) -> Unit = {},
+) {
+    var view by mutableStateOf<SettingsView?>(null)
+        private set
+    /** Why the last read failed; `view` may then be old. */
+    var problem by mutableStateOf<String?>(null)
+        private set
+    var integrations by mutableStateOf<List<Integration>?>(null)
+        private set
+    /** Waiting for his yes or no (`answer`). */
+    var question by mutableStateOf<SettingQuestion?>(null)
+        private set
+
+    /** Each value he picked that Life's read doesn't show yet. */
+    private val picked = mutableStateMapOf<String, JsonElement>()
+    /** What already stands on this phone (`save`), until Life has it: shown over Life's own. */
+    private val standing = mutableStateMapOf<String, JsonElement>()
+    /** Each value sent whose answer was lost: whether Life holds it, only its next read tells. */
+    private val unknowns = mutableStateMapOf<String, JsonElement>()
+    private val refusals = mutableStateMapOf<String, String>()
+    private val newest = mutableMapOf<String, Int>()
+    private val carriedOut = mutableMapOf<String, (JsonElement) -> Unit>()
+    private var saves = SettingSaves()
+
+    /** The pairing what is held belongs to. */
+    private var pairingId: String? = null
+    private var asked = 0
+    private var landed = 0
+    /** The changes Life has answered, and how many of them `view` was read after. */
+    private var answered = 0
+    private var shownAfter = 0
+
+    private fun current(): LifeAPI? {
+        val api = api()
+        if (api?.pairingId != pairingId) {
+            pairingId = api?.pairingId
+            view = null
+            problem = null
+            integrations = null
+            question = null
+            picked.clear()
+            standing.clear()
+            unknowns.clear()
+            refusals.clear()
+            newest.clear()
+            saves = SettingSaves()
+        }
+        return api
+    }
+
+    private fun holds(api: LifeAPI) = current()?.pairingId == api.pairingId
+
+    /** What `setting`'s row shows: his pick while it is on its way, else Life's value. Null: not known, a change's answer
+     * was lost and Life can't be asked. It is said as such, never as the old value. */
+    fun shown(setting: Setting): JsonElement? =
+        picked[setting.key] ?: standing[setting.key] ?: setting.value.takeIf { setting.key !in unknowns }
+
+    /** Why his last change of `key` was not kept, until he changes it again or Settings is read afresh. */
+    fun refusal(key: String): String? = refusals[key]
+
+    fun isBusy(key: String): Boolean = saves.isBusy(key)
+
+    /** Reads the settings again: when a page opens, and when the app comes forward. What Life holds now, or null when it
+     * can't be told: Life didn't answer, or a change went meanwhile and its own read is still to come. */
+    suspend fun refresh(): SettingsView? {
+        val api = current() ?: return null
+        refusals.keys.removeAll { !saves.isBusy(it) && it !in unknowns }
+        read(api) ?: return null
+        return view.takeIf { shownAfter == answered }
+    }
+
+    /** What he connected, for the one problem on Settings' home. */
+    suspend fun refreshIntegrations() {
+        val api = current() ?: return
+        try {
+            val read = api.readIntegrations()
+            if (holds(api)) integrations = read
+        } catch (_: LifeError) {
+            // What is held stays; the home says "All good" only once this was read.
+        }
+    }
+
+    private suspend fun read(api: LifeAPI): SettingsView? {
+        val mine = ++asked
+        val after = answered
+        val held = view
+        val read = try {
+            api.readSettings(held)
+        } catch (e: LifeError) {
+            if (holds(api)) problem = e.reason
+            return null
+        }
+        if (!holds(api)) return null
+        // A read asked before a newer one landed, or before Life answered a change, may be older than what is shown.
+        if (mine > landed && after == answered) {
+            landed = mine
+            shownAfter = after
+            view = read
+            problem = null
+            picked.keys.removeAll { !saves.isBusy(it) }
+            for ((key, sent) in unknowns) {
+                val row = read.setting(key)
+                if (saves.isBusy(key) || row == null) continue
+                if (row.hasKept(sent)) refusals.remove(key) else refusals[key] = NOT_KEPT
+            }
+            unknowns.clear()
+            follow(read)
+        }
+        return read
+    }
+
+    /** Hands his taps on `key` to the part of the app that carries it out, as pendant sync asks for its permissions first:
+     * that part then saves what really stands (`save`). What it gives back ends that, unless another part took over. */
+    fun carryOut(key: String, change: (JsonElement) -> Unit): () -> Unit {
+        carriedOut[key] = change
+        return { carriedOut.remove(key, change) }
+    }
+
+    /** His pick of `setting`'s whole value; `JsonNull` resets it to its default. */
+    fun change(setting: Setting, to: JsonElement) {
+        val api = lifeOf(setting) ?: return
+        val key = setting.key
+        val next = if (to == JsonNull) setting.default else to
+        if (next == shown(setting) && (to != JsonNull || !setting.isChanged)) return
+        carriedOut[key]?.let { return it(next) }
+        confirming(api, setting, { to }) { confirmed ->
+            val mine = picks(key, next)
+            val saves = saves
+            scope.launch {
+                val save = saves.pick(key) { send(api, key, to, confirmed) }
+                // A newer pick is on its way: this one's end says nothing about it.
+                if (newest[key] == mine) end(api, key, mine, save)
+            }
+        }
+    }
+
+    /** His change of one part of a value that holds several (a source, a word, an account's start): `by` turns what Life
+     * holds when it is sent into what it should hold, so two quick ones never undo each other. `kept` runs once Life took
+     * it: what he typed stays in its field until then. */
+    fun changePart(setting: Setting, kept: () -> Unit = {}, by: (JsonElement) -> JsonElement) {
+        val api = lifeOf(setting) ?: return
+        val key = setting.key
+        confirming(api, setting, by) { confirmed ->
+            val mine = picks(key, by(shown(setting) ?: unknowns[key] ?: setting.value))
+            val saves = saves
+            scope.launch {
+                val save = saves.change(
+                    key, read = { read(api)?.setting(key)?.takeIf { !it.isUnavailable }?.value }, by = by,
+                    send = { send(api, key, it, confirmed) },
+                )
+                end(api, key, mine, save)
+                if (save == SettingSave.Saved) kept()
+            }
+        }
+    }
+
+    /** What already stands on this phone, found by it or set by him outside Settings: saved with no question, and shown
+     * whether Life has it yet or not. */
+    suspend fun save(key: String, value: JsonElement): SettingSave {
+        val api = current() ?: return SettingSave.Refused(LifeError.NotPaired.reason)
+        standing[key] = value
+        val mine = picks(key, value)
+        val save = saves.pick(key) { send(api, key, value, confirmed = false) }
+        if (newest[key] == mine) end(api, key, mine, save)
+        if (save == SettingSave.Saved && holds(api) && standing[key] == value) standing.remove(key)
+        return save
+    }
+
+    /** His answer to `question`: only a yes sends anything. */
+    fun answer(isYes: Boolean) {
+        val asked = question ?: return
+        question = null
+        if (isYes) asked.yes()
+    }
+
+    private fun picks(key: String, shown: JsonElement): Int {
+        picked[key] = shown
+        refusals.remove(key)
+        return ((newest[key] ?: 0) + 1).also { newest[key] = it }
+    }
+
+    private fun end(api: LifeAPI, key: String, mine: Int, save: SettingSave) {
+        if (!holds(api)) return
+        when (save) {
+            is SettingSave.Refused -> refusals[key] = save.why
+            is SettingSave.Unknown -> refusals[key] = save.why
+            SettingSave.Saved, SettingSave.Passed -> {}
+        }
+        // Kept, but not read back (out of reach since): his pick stays shown until the next read says.
+        val isKnown = save != SettingSave.Saved || shownAfter == answered
+        if (newest[key] == mine && isKnown) picked.remove(key)
+    }
+
+    /** Sends one value, then reads what Life holds, whatever came of it. A lost answer is settled by that read. */
+    private suspend fun send(api: LifeAPI, key: String, value: JsonElement, confirmed: Boolean): SettingSave {
+        val failure = try {
+            api.changeSetting(key, value, confirmed)
+            null
+        } catch (e: LifeError) {
+            e
+        }
+        val isLost = failure is LifeError.StreamDropped || failure is LifeError.TimedOut || failure is LifeError.Failed
+        if (!holds(api)) return failure?.let { SettingSave.Refused(it.reason) } ?: SettingSave.Saved
+        answered++
+        // Before the read: whatever lands from here on was asked after it.
+        if (isLost) unknowns[key] = value else if (failure == null) unknowns.remove(key)
+        val now = read(api)?.setting(key)?.takeIf { !it.isUnavailable }
+        return when {
+            failure == null -> SettingSave.Saved
+            !isLost -> SettingSave.Refused(failure.reason)
+            now == null -> SettingSave.Unknown(UNKNOWN)
+            now.hasKept(value) -> SettingSave.Saved
+            else -> SettingSave.Refused(NOT_KEPT)
+        }
+    }
+
+    /** The Life `setting` was read from, while it is still the one paired: a row of an earlier pairing changes nothing. */
+    private fun lifeOf(setting: Setting): LifeAPI? = current()?.takeIf { it.pairingId == setting.readFrom }
+
+    /** Asks first when the change needs it from anything Life may hold when it lands: what was read, a pick still on its
+     * way, a value whose answer was lost. */
+    private fun confirming(api: LifeAPI, held: Setting, by: (JsonElement) -> JsonElement, write: (Boolean) -> Unit) {
+        val (setting, to) = listOfNotNull(held.value, picked[held.key], unknowns[held.key])
+            .map { held.copy(value = it) to by(it) }.firstOrNull { (setting, to) -> setting.needsConfirm(to) }
+            ?: return write(false)
+        val change = setting.destructiveChange(to)
+        val effect = setting.info?.effect ?: setting.label
+        val shown = setting.words(if (to == JsonNull) setting.default else to) ?: Setting.NOT_SET
+        val (title, message, action) = when (change) {
+            Setting.Destructive.Reset -> Triple(
+                "Reset ${setting.label}?", "Clears your current value and puts back the default (${setting.defaultWords}).",
+                "Reset",
+            )
+            is Setting.Destructive.Remove ->
+                Triple("Remove ${change.what}?", "Removes this item from ${setting.label}.", "Remove")
+            Setting.Destructive.RemoveCap -> Triple(
+                "Remove spending cap?", "Life will no longer pause model calls at a monthly limit.", "Remove cap",
+            )
+            Setting.Destructive.TurnOff -> Triple("Turn off ${setting.label}?", effect, "Turn off")
+            null -> Triple("Are you sure?", effect, shown)
+        }
+        question = SettingQuestion(title, message, action, isDestructive = change != null) {
+            if (holds(api)) write(true)
+        }
+    }
+
+    companion object {
+        const val UNKNOWN = "Life didn’t answer, so nobody knows yet if this changed."
+        const val NOT_KEPT = "Life didn’t get this change. Try again."
+    }
+}

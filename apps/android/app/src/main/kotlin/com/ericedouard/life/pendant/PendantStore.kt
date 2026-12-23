@@ -13,14 +13,25 @@ import kotlinx.coroutines.flow.MutableStateFlow
 class PendantStore(private val prefs: SharedPreferences) {
     /** Whether the owner turned sync on: a reboot starts it again only then (`BootReceiver`). Life keeps it too
      * (`phone.androidSyncOn`); this is its copy for a reboot, with no network yet. */
-    var isSyncOn: Boolean
-        get() = prefs.getBoolean("syncOn", false)
-        set(value) = prefs.edit(commit = true) { putBoolean("syncOn", value) }
+    val isSyncOn: Boolean get() = prefs.getBoolean("syncOn", false)
 
-    /** Whether Life has this phone's sync switch: until then the phone's own goes up once, then Life's wins. */
-    var isSyncOnKept: Boolean
-        get() = prefs.getBoolean("syncOnKept", false)
-        set(value) = prefs.edit(commit = true) { putBoolean("syncOnKept", value) }
+    /** His switch as he last set it here, until Life has it; null when nothing is owed. */
+    val syncOwed: Boolean? get() = if (prefs.contains("syncOwed")) prefs.getBoolean("syncOwed", false) else null
+
+    /** Whether Life ever had this phone's sync switch: until then the phone's own goes up, then Life's wins. */
+    val isSyncOnKept: Boolean get() = prefs.getBoolean("syncOnKept", false)
+
+    /** The switch and what Life is owed of it, in one write; `owed` null leaves what is owed as it is. */
+    fun setSync(isOn: Boolean, owed: Boolean?) = prefs.edit(commit = true) {
+        putBoolean("syncOn", isOn)
+        owed?.let { putBoolean("syncOwed", it) }
+    }
+
+    /** Life has the switch at `isOn`: that is no longer owed, unless he set it otherwise since. */
+    fun syncKept(isOn: Boolean) = prefs.edit(commit = true) {
+        if (syncOwed == isOn) remove("syncOwed")
+        putBoolean("syncOnKept", true)
+    }
 
     /** The Omi's Bluetooth address, confirmed in Recorder: later drains connect to it only. */
     var recorder: String?

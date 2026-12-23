@@ -39,7 +39,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val store = app.store
-        val sync = SyncSwitch(this, store)
+        val sync = SyncSwitch.of(this, store)
         // The opening screen fades into the app; with animations off it just goes.
         splashScreen.setOnExitAnimationListener { it.animate().alpha(0f).withEndAction(it::remove) }
         // Made again, the activity still holds the link that first opened it: offered once.

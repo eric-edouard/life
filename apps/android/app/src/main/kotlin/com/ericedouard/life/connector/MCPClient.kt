@@ -60,13 +60,14 @@ class MCPClient(
      * The tool's answer text (JSON, as the tool wrote it), from pairing `pairingId` and no other: once the phone is
      * paired again, the call is refused, not sent. `onProgress` gets each progress message of the stream. `answerKey`
      * is the one key of one tap of his, the same on every repeat of it: Life answers a repeat with the first answer's
-     * result.
+     * result. `isChange`: once it went, no answer is `StreamDropped`, never proof that it did not run.
      */
     suspend fun call(
         pairingId: String,
         tool: String,
         arguments: JsonObject = JsonObject(emptyMap()),
         answerKey: String? = null,
+        isChange: Boolean = answerKey != null,
         onProgress: ((String) -> Unit)? = null,
     ): String = withContext(Dispatchers.IO) {
         failingAsLifeError {
@@ -100,12 +101,12 @@ class MCPClient(
                     } catch (e: IOException) {
                         // A phone the computer refused ran nothing, though its first bytes may have left before the refusal came.
                         val known = LifeError.of(e)
-                        throw if (hasGone && answerKey != null && known != LifeError.UnknownPhone) cut(e, isTap = true) else known
+                        throw if (hasGone && isChange && known != LifeError.UnknownPhone) cut(e, isTap = answerKey != null) else known
                     }
                     response.use { read(it, progressToken, isTap = answerKey != null, onProgress) }
                 }
-                // A read ends with the screen that asked; a tap of his goes on, so it is never cut half sent.
-                val result = if (answerKey == null) runInterruptible { exchange() } else exchange()
+                // A read ends with the screen that asked; a tap of his or a change goes on, so it is never cut half sent.
+                val result = if (isChange) exchange() else runInterruptible { exchange() }
                 if (result != null) return@failingAsLifeError result
                 if (attempt == 1) throw LifeError.NotPaired
                 bearer = bearer(pairingId, rejected = bearer)

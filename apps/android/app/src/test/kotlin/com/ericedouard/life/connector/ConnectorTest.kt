@@ -6,6 +6,7 @@ import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.FakeLife.Companion.cutOff
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -53,24 +54,27 @@ class ConnectorTest {
     }
 
     // android-sync-setting: the actual API and wire arguments against the loopback server.
-    @Test fun readsAndChangesSyncSetting() = runBlocking {
+    @Test fun readsAndChangesSettings() = runBlocking {
         val credentials = life.pair()
         val api = LifeAPI(MCPClient(FakeLife.Memory(credentials)), credentials.pairingId)
-        for (value in listOf("true", "false", "null")) {
-            life.answer = { """{"settings":[{"key":"phone.androidSyncOn","value":$value}]}""" }
-            assertEquals(Json.parseToJsonElement(value), api.readSetting("phone.androidSyncOn"))
-        }
-        life.answer = { """{"settings":[]}""" }
-        assertEquals(null, api.readSetting("phone.androidSyncOn"))
+        val row = """{"key":"phone.androidSyncOn","label":"Pendant sync","section":"pendant","value":true,"isChanged":true}"""
+        life.answer = { """{"version":"v1","sections":[],"settings":[$row]}""" }
+        val held = api.readSettings()
+        assertEquals(JsonPrimitive(true), held.setting("phone.androidSyncOn")!!.value)
+        life.answer = { """{"unchanged":true,"version":"v1"}""" }
+        assertTrue(held === api.readSettings(held))
         life.answer = { """{"ok":true}""" }
-        api.changeSetting("phone.androidSyncOn", JsonPrimitive(false))
+        api.changeSetting("phone.androidSyncOn", JsonPrimitive(false), confirmed = false)
+        api.changeSetting("a", JsonNull, confirmed = true)
         val params = life.bodies.map { Json.parseToJsonElement(it).jsonObject["params"]!!.jsonObject }
-        assertEquals("read_settings", params.first()["name"]!!.jsonPrimitive.content)
-        assertEquals(Json.parseToJsonElement("""{"key":"phone.androidSyncOn"}"""), params.first()["arguments"])
-        assertEquals("change_setting", params.last()["name"]!!.jsonPrimitive.content)
-        assertEquals(Json.parseToJsonElement("""{"changes":[{"key":"phone.androidSyncOn","value":false}]}"""), params.last()["arguments"])
+        assertEquals(listOf("read_settings", "read_settings", "change_setting", "change_setting"), params.map { it["name"]!!.jsonPrimitive.content })
+        val arguments = listOf(
+            "{}", """{"ifNot":"v1"}""", """{"changes":[{"key":"phone.androidSyncOn","value":false}]}""",
+            """{"changes":[{"key":"a","value":null}],"confirmed":true}""",
+        )
+        assertEquals(arguments.map(Json::parseToJsonElement), params.map { it["arguments"] })
         life.answer = { "not json" }
-        assertTrue(failure { api.readSetting("phone.androidSyncOn") } is LifeError.Failed)
+        assertTrue(failure { api.readSettings() } is LifeError.Failed)
     }
 
     @Test fun aWrongCodeIsSaid() {

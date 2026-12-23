@@ -21,7 +21,7 @@ on a push to main that touches the app, the shared fixtures or the voice server'
 One package per feature under `com.ericedouard.life`, so a feature is added as files, not as edits to shared ones:
 
 - `<feature>/`: its `…Route.kt` (what `MainActivity` shows, wired to the store), its screen, its model, its `…Store.kt`.
-  Today `thread`, `cards` (a card and its draft, drawn), `pairing`, `pendant`. `ui` holds the brand and the shared parts.
+  Today `thread`, `cards` (a card and its draft, drawn), `pairing`, `pendant`, `settings` (its engine; screens to come). `ui` holds the brand and the shared parts.
 - `answers/` decides what is sent in his name, and draws nothing: a card's shapes and rules, its answer, the queue, its words.
   Every screen and notification answers through `Answers` (`Store.answers`), the only caller of `answerRequestForOwner`.
 - `Store` only joins the features' parts, all over one preferences file. A value that ends with a pairing starts its
@@ -47,7 +47,7 @@ One package per feature under `com.ericedouard.life`, so a feature is added as f
 - `connector/` is Life's connector client, ported from the iPhone's `LifeConnector`: `LifeOAuth` (discovery,
   registration, PKCE, the pairing code as the approval, refresh), `MCPClient` (JSON-RPC tool calls over POST, JSON
   or SSE, one retry after a 401, refreshes one at a time), `LifeAPI` with its `…API.kt` files (the one place tool names appear: `read_life_conversation`,
-  `ask_life`, `answer_request_for_owner`, `read_settings`, `change_setting`). `LifeWireTest` decodes Life's real answers in `fixtures/wire/life/`;
+  `ask_life`, `answer_request_for_owner`, `read_settings`, `change_setting`, `read_integrations`). `LifeWireTest` decodes Life's real answers in `fixtures/wire/life/`;
   `ConnectorTest` runs the sign-in and calls against a made-up Life on the loopback.
 - `answers/` ports the iPhone's `LifeActions`, `ActionRuns`, `AnswerRoute`, `AnswerTaps`, `QueuedAnswers` and the rules of
   `RequestForOwner` and `Need`; its tests are the iPhone's cases, on the same fixtures. Change both or say why not.
@@ -92,8 +92,14 @@ One package per feature under `com.ericedouard.life`, so a feature is added as f
   ADVANCE, when the outbox is the only copy. Custody firmware's ring id makes the clash rare: only a reinstall. A
   re-band takes a fresh band (`Bands`); it moves the active life only when the clash is in it, so an older ring's
   pages never detach the active ring from its id.
-- Sync on is his setting on the Mac (`phone.androidSyncOn`): his switch goes to Life, the app follows Life's on every foreground resume without echoing the value back
-  (its own value goes up once, the first time), and `PendantStore.isSyncOn` is the copy a reboot reads. Sync starts again
+- `settings/` is the iPhone's Settings logic, one file per job: `SettingsModel` is the one path that reads and changes a
+  setting (asks first, shows the pick at once, puts it back with why), `SettingsMap` says where each is found,
+  `SettingsStore` keeps the `phone.*` values this phone uses out of reach. A setting that needs a permission or an
+  upload first is handed over with `carryOut`. A change whose answer was lost shows as not known (`shown` is null). A new row in `setting-rows.json` without a place fails `SettingsMapTest`.
+- Sync on is his setting on the Mac (`phone.androidSyncOn`), read and changed through `SettingsModel`: the app follows
+  Life's on every foreground resume without echoing the value back. What he sets here holds at once and is owed to Life
+  (`PendantStore.syncOwed`) until Life has it, as is a sync already on before Life held the switch;
+  `PendantStore.isSyncOn` is the copy a reboot reads. Sync starts again
   after a reboot or an update of the app only if it is on (`BootReceiver`) and Nearby devices is still granted.
 - The service connects only to drain, every 5 minutes: an Omi before 3.0.24 drops its audio while a phone holds the link without
   streaming. A wakelock is held only during a cycle.
