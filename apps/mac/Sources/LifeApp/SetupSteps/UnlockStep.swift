@@ -14,7 +14,8 @@ struct UnlockStep: View {
         ) {
             Part(at: 0) {
                 Question(
-                    setup.unlockWanted ? "Let your iPhone unlock this Mac?" : "Stop your iPhone unlocking this Mac?")
+                    setup.unlockWanted
+                        ? "Let your iPhone unlock this computer?" : "Stop your iPhone unlocking this computer?")
             }
             Part(at: 1) {
                 Lead(

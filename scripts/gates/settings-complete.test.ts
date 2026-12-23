@@ -278,6 +278,8 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   lastLibrarySwitch: "last library export/import result shown locally",
   lastPairedVoiceServerID:
     "last Voice server identity; preserves upload state when reconnecting",
+  "life.hostPlatform":
+    "whether the paired computer is a Mac or Windows, as it last said; pictures its own window while out of reach",
   "life.hostUpdateAttempt":
     "expected host version after an approved update tap so confirmation survives launch",
   "life.hostUpdatePhoneHandoff":

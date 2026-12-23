@@ -313,6 +313,8 @@ public enum Metrics {
         public static let finishLaptop: CGFloat = 276
         public static let finishWindow = CGSize(width: 278, height: 192)
         public static let finishDot: CGFloat = 5
+        /// Life's L at the head of Windows' setup page.
+        public static let finishMark: CGFloat = 20
         /// macOS' password prompt drawn on that laptop, and its field.
         public static let finishPrompt = CGSize(width: 96, height: 64)
         public static let finishField = CGSize(width: 76, height: 15)
