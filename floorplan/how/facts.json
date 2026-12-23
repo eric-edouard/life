@@ -22,7 +22,7 @@
       "label": "The day's material",
       "runs": "computer",
       "summary": "Lists each conversation, chat, email thread or note of one day as one unit. A unit refers to the words and does not copy them.",
-      "details": "A unit is one conversation, chat, email thread, note or code project on one local day. It stores the times, the people, a title, references to the original lines and a fingerprint of the content. When the content changes, the fingerprint changes, and Life knows that the unit must be read again.\n\nNew recordings are added every minute. Today's units from the other sources are rebuilt every 5 minutes. If a source cannot be read, its earlier units stay as they were.",
+      "details": "A unit is one conversation, chat, email thread, note or code project on one local day. It stores the times, the people, a title, references to the original lines and a fingerprint of the content. When the content changes, the fingerprint changes, and Life knows that the unit must be read again.\n\nNew recordings are added every minute. Today's units from the other sources are rebuilt about 5 seconds after a new message is copied, and otherwise every 5 minutes. If a source cannot be read, its earlier units stay as they were.",
       "code": [
         "apps/server/src/memory/units/units.ts",
         "apps/server/src/memory/units/build-units.ts",
@@ -104,14 +104,14 @@
       "label": "People in the fact",
       "runs": "computer",
       "summary": "Connects names, numbers and voices to a person. The owner's word comes first and a model's guess comes last.",
-      "details": "Life trusts, in this order: the owner's corrections, the owner's directory of people, the address book, then a guess. A guess must quote the words it rests on. It is used from a confidence of 0.5. A contact card that fits two people is given to neither.\n\nThe identity is worked out each time a fact is read. When the owner corrects who someone is, old facts follow at once, and no conversation needs to be read again.\n\nWhat a person says about somebody else in a recording gets a confidence of 0.6 at most, and Life shows it as unsure.",
+      "details": "Life trusts the owner's word first and a model's guess last. A guess must quote the words it rests on.\n\nThe identity is worked out each time a fact is read. When the owner corrects who someone is, old facts follow at once, and no conversation needs to be read again.\n\nWhat a person says about somebody else in a recording gets a confidence of 0.6 at most, and Life shows it as unsure.",
       "code": [
         "apps/server/src/memory/people/who.ts",
         "apps/server/src/memory/people/name-reading.ts",
         "apps/server/src/memory/episodes/episode-people.ts",
         "apps/server/src/memory/people/read-people.ts"
       ],
-      "see": "speakers"
+      "see": "identity"
     },
     {
       "id": "store",
