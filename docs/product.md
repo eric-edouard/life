@@ -368,7 +368,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
 - When he opens the app, Life may say one thing first, once in his day. His day begins when he comes back after a rest
   (3 hours without opening Life or asking it anything, and never before 4:00 where he is), so a look at 3 in the morning
   leaves the morning's message for the morning. It can name a draft or decision that waits for his answer, never one he
-  put off, deleted or marked sensitive, nor one still waiting its turn.
+  put off or deleted, one on a matter he snoozed or dismissed, one about someone or something he marked sensitive, nor
+  one still waiting its turn.
 - Where a draft shows follows one rule (`DRAFT_READERS`): the chat page hides a card he put off; its matter's page
   keeps it and says when it comes back, its matter's row still counts it, and his conversation keeps it as put off;
   its notification leaves his phone and none comes while it is put off. A card he deleted, or one on a step he

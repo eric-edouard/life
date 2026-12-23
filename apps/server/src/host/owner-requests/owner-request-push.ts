@@ -14,10 +14,14 @@ import { readDraftShown } from "../../memory/lookups/draft-shown";
 import { effectOf } from "../../memory/matters/instructions";
 import type { InboxRequestForOwner } from "../../memory/needs-owner/owner-request-model";
 import { deliveryOf } from "../../memory/owner-requests/owner-request-delivery";
-import { requestInstructionsOf } from "../../memory/owner-requests/owner-request-problems";
+import {
+  requestInstructionsOf,
+  withDraftPerson,
+} from "../../memory/owner-requests/owner-request-problems";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
+import type { People } from "../../memory/people/read-people";
 import { readPeople } from "../../memory/people/read-people";
 import { requestSubjectOf } from "../../memory/people/voice-guesses";
 import { chatRefOf } from "../../memory/refs/refs";
@@ -256,6 +260,7 @@ const cardPushesOf = (
   fresh: readonly Open[],
   notify: (draft: Open["draft"]) => "off" | "on" | "quiet",
   projects: ReadonlyMap<string, string>,
+  people: People,
   now: Date
 ): CardPush[] =>
   fresh.flatMap((c): CardPush[] => {
@@ -267,11 +272,13 @@ const cardPushesOf = (
             kind: "requestForOwner.new" as const,
             level: pushLevelOf(
               { deadline: c.deadline, notify: chat },
-              requestInstructionsOf({
-                draft: c.draft,
-                matter: c.matter?.id,
-                project: projects.get(c.ref),
-              }),
+              requestInstructionsOf(
+                withDraftPerson(people, {
+                  draft: c.draft,
+                  matter: c.matter?.id,
+                  project: projects.get(c.ref),
+                })
+              ),
               now
             ),
             pushId: c.pushId,
@@ -343,9 +350,11 @@ async function pushNew(
       !isSeen(c, before.seen) &&
       !silent.has(c.ref)
   );
-  const notify = fresh.length > 0 ? await notifyOf(now) : () => "on" as const;
+  if (fresh.length === 0) {
+    return;
+  }
   await pushInOrder(
-    cardPushesOf(fresh, notify, projects, now),
+    cardPushesOf(fresh, await notifyOf(now), projects, await readPeople(), now),
     new Map(fresh.map((c) => [c.pushId, c.ref]))
   );
 }

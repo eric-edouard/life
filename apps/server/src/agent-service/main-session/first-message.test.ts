@@ -14,7 +14,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 
 import { z } from "zod";
 
@@ -24,7 +24,11 @@ import {
   noticesOf,
 } from "../../agent-service-reads/thread-reads";
 import { appendJsonl } from "../../core/jsonl";
-import { AGENT_SERVICE_STORE, FIRST_MESSAGE_STATE } from "../../core/paths";
+import {
+  AGENT_SERVICE_STORE,
+  FIRST_MESSAGE_STATE,
+  OWNER_DATA_DIR,
+} from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { MAIN_SESSION_PATH } from "../../host/connector/connector-http";
 import { localKey } from "../../host/connector/local-key";
@@ -34,6 +38,8 @@ import {
   readPreparedFirstMessage,
 } from "../../host/life-thread/first-message";
 import { readLifeConversation } from "../../host/life-thread/life-thread";
+import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
+import { INSTRUCTIONS } from "../../memory/matters/instructions";
 import * as indexReads from "../../memory/matters/matter-index-reads";
 import type {
   MatterBookAndRecords,
@@ -42,7 +48,6 @@ import type {
 import * as mattersMod from "../../memory/matters/matters";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
-import * as requestProblems from "../../memory/owner-requests/owner-request-problems";
 import {
   CORRECTIONS,
   OWNER_REQUESTS,
@@ -657,35 +662,55 @@ test("life-first-message-zone-change: after a flight his day begins with the mor
   expect(await openedAtInstant("2026-12-17T01:00:00.000Z")).toBe(true);
 });
 
-test("life-first-message-cards: an agent's open card reaches the call and can be linked; one put off or sensitive does not", async () => {
-  onTestFinished(() => rmSync(OWNER_REQUESTS, { force: true }));
+/** An agent's open draft titled `title`, delivered, in the chat `chat`; on `matter` when it names one. */
+const card = async (
+  title: string,
+  o: { chat?: string; matter?: string } = {}
+) => {
   const draft = {
     channel: "whatsapp",
     styleDigest: "none",
     text: "See you at seven",
     to: "Climbing group",
   };
-  const card = async (title: string) => {
-    const { id } = await submitOwnerRequest(
-      "agent_service",
-      {
-        agent: "agt_0a0a",
-        context: `Made-up reason: ${title}.`,
-        deadline: "2026-12-18T09:00:00.000Z",
-        draft,
-        options: [
-          { id: "send", label: "Send it", outgoing: true },
-          { id: "skip", label: "Skip" },
-        ],
-        question: `${title}?`,
-        title,
-      },
-      undefined,
-      () => Promise.resolve({ ...draft, chat: `${title}@g.us` })
+  const chat = o.chat ?? `${title}@g.us`;
+  const { id } = await submitOwnerRequest(
+    "agent_service",
+    {
+      agent: "agt_0a0a",
+      context: `Made-up reason: ${title}.`,
+      deadline: "2026-12-18T09:00:00.000Z",
+      draft,
+      options: [
+        { id: "send", label: "Send it", outgoing: true },
+        { id: "skip", label: "Skip" },
+      ],
+      question: `${title}?`,
+      title,
+    },
+    undefined,
+    () => Promise.resolve({ ...draft, chat })
+  );
+  if (o.matter !== undefined) {
+    writeFileSync(
+      OWNER_REQUESTS,
+      readFileSync(OWNER_REQUESTS, "utf-8").replace(
+        `"id":"${id}",`,
+        `"id":"${id}","matter":"${o.matter}",`
+      )
     );
-    recordDelivered(id, { rules: ["good moment"], verdict: "deliver" });
-    return id;
-  };
+  }
+  recordDelivered(id, { rules: ["good moment"], verdict: "deliver" });
+  return id;
+};
+const cardsShown = () =>
+  z
+    .array(z.object({ ref: z.string() }))
+    .parse(shownInput().waitingForAnswer)
+    .map((c) => c.ref);
+
+test("life-first-message-cards: an agent's open card reaches the call and can be linked; one put off does not", async () => {
+  onTestFinished(() => rmSync(OWNER_REQUESTS, { force: true }));
   const climbers = await card("Answer the climbers");
   const paint = await card("Choose the paint");
   const putsOff = (ref: string) =>
@@ -709,30 +734,81 @@ test("life-first-message-cards: an agent's open card reaches the call and can be
     climbers,
   ]);
 
-  // His instruction keeps its subject from being brought up.
-  const sensitive = spyOn(
-    requestProblems,
-    "requestInstructionsOf"
-  ).mockReturnValue([
-    {
-      at: NOW.toISOString(),
-      effect: { about: "all", kind: "sensitive" },
-      id: "ins_0123456789ab",
-      said: "Never mention it",
-      schemaVersion: 2,
-      scope: "Everything",
-      text: "Never mention it.",
-    },
-  ]);
-  try {
-    await prepareFirstMessage(NOW, true);
-    expect(shownInput().waitingForAnswer).toEqual([]);
-  } finally {
-    sensitive.mockRestore();
-  }
-
   // Put off after it was prepared: the message that names it is not said.
   putsOff(climbers);
   expect(await opened()).toBe(false);
   expect(entries()).toEqual([]);
+});
+
+test("life-first-message-card-matter: a card on a matter he snoozed or dismissed is not shown, folded into it since or not; one on an open matter is", async () => {
+  onTestFinished(() => rmSync(OWNER_REQUESTS, { force: true }));
+  const FOLDED = "matter_0000000000c3";
+  function mergedInto(id: string): string;
+  function mergedInto(id: undefined): undefined;
+  function mergedInto(id: string | undefined): string | undefined;
+  function mergedInto(id: string | undefined) {
+    return id === FOLDED ? BOAT : id;
+  }
+  const merged = spyOn(indexReads, "readMergedInto").mockReturnValue(
+    mergedInto
+  );
+  try {
+    const onBoat = await card("Answer the yard", { matter: BOAT });
+    const onFolded = await card("Answer the sailmaker", { matter: FOLDED });
+    const onTax = await card("Answer the accountant", { matter: TAX });
+    const open = stored;
+    await prepareFirstMessage(NOW, true);
+    expect(cardsShown().toSorted()).toEqual(
+      [onBoat, onFolded, onTax].toSorted()
+    );
+    stored = open.map((m) =>
+      m.id === BOAT
+        ? matterNowFixture({
+            id: BOAT,
+            snoozedUntil: "2026-12-20T09:00:00.000Z",
+          })
+        : m
+    );
+    await prepareFirstMessage(NOW, true);
+    expect(cardsShown()).toEqual([onTax]);
+    stored = open.map((m) =>
+      m.id === BOAT
+        ? matterNowFixture({
+            dismissedAt: "2026-12-15T09:00:00.000Z",
+            id: BOAT,
+          })
+        : m
+    );
+    await prepareFirstMessage(NOW, true);
+    expect(cardsShown()).toEqual([onTax]);
+  } finally {
+    merged.mockRestore();
+  }
+});
+
+test("life-first-message-card-sensitive: his words on a person keep a draft into their chat out, though no matter holds it", async () => {
+  const PEOPLE = join(OWNER_DATA_DIR, "truth", "people.yaml");
+  const people = readFileSync(PEOPLE, "utf-8");
+  onTestFinished(() => {
+    writeFileSync(PEOPLE, people);
+    rmSync(OWNER_REQUESTS, { force: true });
+    rmSync(INSTRUCTIONS, { force: true });
+  });
+  writeFileSync(
+    PEOPLE,
+    `${people}    handles: { whatsapp: ["+10000000001"] }\n`
+  );
+  await card("Answer Ana", { chat: "10000000001@s.whatsapp.net" });
+  const other = await card("Answer the climbers");
+  await prepareFirstMessage(NOW, true);
+  expect(cardsShown()).toHaveLength(2);
+  appendOwnerInstruction({
+    about: "person:test-ana",
+    effect: "sensitive",
+    said: "made up",
+    scope: "made up",
+    text: "made up",
+  });
+  await prepareFirstMessage(NOW, true);
+  expect(cardsShown()).toEqual([other]);
 });

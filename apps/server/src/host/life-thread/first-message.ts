@@ -29,13 +29,19 @@ import {
 } from "../../memory/matters/instructions";
 import { isOpenMatter } from "../../memory/matters/matter-events";
 import { visibleMatterBookOf } from "../../memory/matters/matter-hidden-sources";
-import { readOpenMatters } from "../../memory/matters/matter-index-reads";
+import {
+  readMergedInto,
+  readOpenMatters,
+} from "../../memory/matters/matter-index-reads";
 import type { MatterStepNow } from "../../memory/matters/matter-steps";
 import {
   nextStepNow,
   readMatterBookAndRecords,
 } from "../../memory/matters/matters";
-import { requestInstructionsOf } from "../../memory/owner-requests/owner-request-problems";
+import {
+  requestInstructionsOf,
+  withDraftPerson,
+} from "../../memory/owner-requests/owner-request-problems";
 import { readOpenSubmittedRequests } from "../../memory/owner-requests/submitted-requests";
 import { readOwnerSituationNow } from "../../memory/pages/situation-reads";
 import type { People } from "../../memory/people/read-people";
@@ -55,7 +61,7 @@ import { isGoneOf } from "./life-thread";
 // `FIRST_MESSAGE_STATE` and becomes a thread entry only when his phone reports the app opened
 // (`agent-service/main-session/first-message-on-open.ts`), if every record it names still reads the same.
 
-export const FIRST_MESSAGE_PROMPT = "life-first-message.v1";
+export const FIRST_MESSAGE_PROMPT = "life-first-message.v2";
 
 /** The most records one message may name (the owner, 22 Dec 2026: "the one to three things that matter now"). */
 const MOST_REFS = 3;
@@ -146,14 +152,33 @@ const stepOf = (s: MatterStepNow, nameOf: People["nameOf"]) => ({
   with: s.with === undefined ? undefined : nameOf(s.with),
 });
 
-/** His agents' cards waiting for his answer that Life may bring up: by the one visibility rule, never one on a sensitive subject. */
-const readOpenCards = (now: Date) => {
+/** Whether he put `m` off to a later day or dismissed it: neither it nor its cards are brought up. */
+const isPutAside = (m: MatterNow, now: Date) =>
+  m.dismissedAt !== undefined ||
+  Date.parse(m.snoozedUntil ?? "") > now.getTime();
+
+/**
+ * His agents' cards waiting for his answer that Life may bring up: by the one visibility rule, never one on a sensitive
+ * subject nor on a matter he put aside. That last is the first message's alone: his screens keep such a card, since a
+ * matter's snooze hides the matter, never a draft waiting in a chat.
+ */
+const readOpenCards = (
+  people: People,
+  stored: ReadonlyMap<string, MatterNow>,
+  now: Date
+) => {
   const isShown = readDraftShown("firstMessage", now);
-  return readOpenSubmittedRequests(now).filter(
-    (d) =>
+  const mergedInto = readMergedInto();
+  return readOpenSubmittedRequests(now).filter((d) => {
+    const m = stored.get(mergedInto(d.matter) ?? "");
+    return (
       isShown(d) &&
-      !requestInstructionsOf(d, now).some((i) => i.effect.kind === "sensitive")
-  );
+      !(m && isPutAside(m, now)) &&
+      !requestInstructionsOf(withDraftPerson(people, d), now).some(
+        (i) => i.effect.kind === "sensitive"
+      )
+    );
+  });
 };
 
 /** A card as the call is shown it. */
@@ -185,16 +210,12 @@ async function readFirstMessageRecords(people: People, now: Date) {
     people,
     today
   );
-  const cards = readOpenCards(now);
   const stored = new Map(readOpenMatters().map((m) => [m.id, m]));
+  const cards = readOpenCards(people, stored, now);
   const matters = visibleMatterBookOf(book.filter(isOpenMatter)).flatMap(
     (v) => {
       const m = stored.get(v.id);
-      if (
-        m === undefined ||
-        m.dismissedAt !== undefined ||
-        Date.parse(m.snoozedUntil ?? "") > now.getTime()
-      ) {
+      if (m === undefined || isPutAside(m, now)) {
         return [];
       }
       const next = nextStepNow(v, cards);
