@@ -783,8 +783,8 @@ test.each([
   if (isRungAgain) {
     at("2026-11-18T16:00:00Z");
     ringDueReminders(agentService);
-    expect(reminderById(db, id)?.ring).toBe(2);
   }
+  expect(reminderById(db, id)?.ring).toBe(isRungAgain ? 2 : 1);
   answer(db, id, "done");
   // Eight in the evening comes a second time, in Paris.
   at("2026-11-18T19:00:00Z");
