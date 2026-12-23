@@ -25,10 +25,13 @@ enum class ComputerBackup(
             if (step == MacStep.Status.Needed) return NotSetUp
             if (step == MacStep.Status.Waiting) return Waiting
             val setting = view.setting(BACKUP)?.takeIf { !it.isUnavailable } ?: return Unknown
+            val listed = view.setupStep(BACKUP)?.state
             return when {
                 !setting.value.isOn -> Off
-                step == MacStep.Status.Broken || view.setupStep(BACKUP)?.state == ListedSetupStep.State.Broken -> Broken
-                else -> On
+                step == MacStep.Status.Broken || listed == ListedSetupStep.State.Broken -> Broken
+                // Switched on proves no copy: only both lists saying it works do.
+                step == MacStep.Status.Done && listed == ListedSetupStep.State.Done -> On
+                else -> Unknown
             }
         }
     }

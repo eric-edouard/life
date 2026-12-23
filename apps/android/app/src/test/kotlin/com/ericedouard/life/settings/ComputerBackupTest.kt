@@ -19,6 +19,10 @@ class ComputerBackupTest {
         assertEquals(ComputerBackup.Broken, of("true", "broken"))
         assertEquals("either list may know it stopped", ComputerBackup.Broken, of("true", "done", "broken"))
         assertEquals(ComputerBackup.Unknown, of(null))
+        assertEquals("no step says it works", ComputerBackup.Unknown, of("true"))
+        assertEquals(ComputerBackup.Unknown, of("true", "unknown", "done"))
+        assertEquals(ComputerBackup.Unknown, of("true", "done", "unknown"))
+        assertEquals(ComputerBackup.Unknown, of("true", "done"))
         assertEquals(ComputerBackup.Unknown, of("true", more = ""","isUnavailable":true"""))
     }
 }
