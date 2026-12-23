@@ -353,7 +353,7 @@ export function supervisorOf(machine: SupervisorMachine) {
     if (args !== undefined) {
       const running = children.get(id);
       if (running) {
-        machine.stop(running);
+        stopNamed(id, running);
         children.delete(id);
       }
       // The reconcile below notes the launch it runs with now.
@@ -376,7 +376,7 @@ export function supervisorOf(machine: SupervisorMachine) {
     try {
       const child = children.get(name);
       if (child) {
-        machine.stop(child);
+        stopNamed(name, child);
         children.delete(name);
         childFingerprints.delete(name);
         await Promise.race([child.exited, machine.wait(STOP_WAIT_MS)]);

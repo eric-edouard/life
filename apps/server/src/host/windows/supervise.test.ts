@@ -184,6 +184,22 @@ function waitingMachine(answer: SupervisorAnswer) {
   return { ...fake, told: () => told, waits };
 }
 
+test("Try again and a task that holds the gateway stopped let go of the screen after the stop, for that child alone", async () => {
+  const { letGo, machine, stopped } = fakeMachine(
+    answerOf({ supervised: [["gateway"], ["watch"]] })
+  );
+  const supervisor = supervisorOf(machine);
+  await supervisor.reconcile();
+  letGo.length = 0;
+  await supervisor.retry("watch");
+  expect(letGo).toEqual([]);
+  await supervisor.retry("gateway");
+  expect(stopped).toHaveLength(2);
+  expect(letGo).toEqual([2]);
+  await supervisor.whileStopped("gateway", () => Promise.resolve());
+  expect(letGo).toEqual([2, 3]);
+});
+
 test("a stopped helper is a failure until it starts again, and Try again starts it at once, once", async () => {
   const { children, machine, started, told, waits } = waitingMachine(
     answerOf({ supervised: [["gateway"], ["watch"]] })
