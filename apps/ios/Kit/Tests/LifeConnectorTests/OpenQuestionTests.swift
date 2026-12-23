@@ -92,7 +92,7 @@ private let questionKey = tapStart + "000000000004"
     other.adopt([try JSONDecoder.wire.decode(ThreadWireEntry.self, from: Data(kept.utf8))])
     other.askAgain(other.entries[0].id, screen: MainSessionScreen())
     try await until { life.askedKeys.withLock { $0.count } == 3 }
-    let keys = life.askedKeys.withLock { $0 }
+    let keys = life.askedKeys.withLock { $0.compactMap { $0 } }
     #expect(keys[0] == questionKey && Set(keys).count == 3)
     #expect(keys.allSatisfy { $0.hasPrefix(tapStart) && UUID(uuidString: $0) != nil })
     // His words still show as his.
@@ -108,7 +108,7 @@ private let questionKey = tapStart + "000000000004"
     let cut = try #require(thread.entries.first { $0.words == "Friday" })
     thread.continueAsk(cut.id, screen: MainSessionScreen())
     try await until { life.askedKeys.withLock { $0.count } == 2 }
-    #expect(life.askedKeys.withLock { $0 }.allSatisfy { $0.hasPrefix(tapStart) })
+    #expect(life.askedKeys.withLock { $0.allSatisfy { $0?.hasPrefix(tapStart) == true } })
     #expect(LifeThread.tapKey().hasPrefix(tapStart) && LifeThread.tapKey() != questionKey)
 }
 
@@ -128,8 +128,8 @@ private let questionKey = tapStart + "000000000004"
     life.asked = { _ in #"{"kind":"reply","entry":7,"text":"Moved.","refs":[],"acts":[]}"# }
     thread.askAgain(refused.id, screen: MainSessionScreen())
     try await until { thread.entries.first { $0.words == "Saturday" }?.phase == .answered }
-    let last = try #require(life.askedKeys.withLock { $0.last })
-    #expect(last?.hasPrefix(tapStart) == true && last != questionKey)
+    let last = try #require(life.askedKeys.withLock { $0.compactMap { $0 }.last })
+    #expect(last.hasPrefix(tapStart) && last != questionKey)
 }
 
 @Test func theReadNamesItsOpenQuestionsAndASettlingBlockDrawsNothing() throws {
