@@ -31,6 +31,8 @@ export let events: Map<
     to?: string;
     busy?: boolean;
     recurringEventId?: string;
+    /** Fields he changed that Life never writes, as Google returns them. */
+    changed?: Record<string, unknown>;
     props: Record<string, string>;
     summary?: string;
   }
@@ -72,6 +74,7 @@ function fakeEvent(
         extendedProperties: { private: e.props },
         id,
         ...asGoogleKeeps(e),
+        ...e.changed,
         ...(e.recurringEventId === undefined
           ? {}
           : { recurringEventId: e.recurringEventId }),
@@ -131,7 +134,8 @@ export const agreed = (
   messages: string[],
   at = ARRIVAL_AT,
   zone: string | null = null,
-  end = start.replace("10:00", "11:00")
+  end = start.replace("10:00", "11:00"),
+  unit = "unit_0000000000aa"
 ) =>
   storeReply(
     {
@@ -159,7 +163,7 @@ export const agreed = (
       },
       schemaVersion: 1,
       starts: [0],
-      unit: "unit_0000000000aa",
+      unit,
     },
     at
   );

@@ -139,6 +139,79 @@ test("an event that isn't Life's stays", async () => {
   expect(events.size).toBe(1);
 });
 
+/** Another agreed read of the same meeting, from another day's unit. */
+const agreedElsewhere = (key: string) =>
+  agreed(
+    "2031-03-12 10:00",
+    [key],
+    ARRIVAL_AT,
+    null,
+    "2031-03-12 11:00",
+    "unit_0000000000bb"
+  );
+
+const forgetUnit = () =>
+  appendJsonl(CORRECTIONS, Correction, [
+    {
+      at: NOW.toISOString(),
+      cuts: [],
+      kind: "deleted",
+      oldHashes: [],
+      refs: ["unit_0000000000aa"],
+      said: "0123456789abcdef",
+      schemaVersion: 1,
+      shown: [],
+      withSources: false,
+    },
+  ]);
+
+test("a whole day deleted takes its agreed event", async () => {
+  await writeAgreed();
+  forgetUnit();
+
+  await syncAppointments(NOW);
+  expect(events.size).toBe(0);
+});
+
+test("a whole day deleted leaves an event another day's read of the meeting holds", async () => {
+  await writeAgreed();
+  agreedElsewhere("whatsapp|m2");
+  forgetUnit();
+
+  await syncAppointments(NOW);
+  expect(events.size).toBe(1);
+});
+
+test.each<[string, Record<string, unknown>]>([
+  ["set to private", { visibility: "private" }],
+  ["closed to guests' invites", { guestsCanInviteOthers: false }],
+])("an event he %s stays", async (_, changed) => {
+  await writeAgreed();
+  const event = written();
+  if (!event) {
+    throw new Error("no event");
+  }
+  event.changed = changed;
+  forget("m1");
+
+  await syncAppointments(NOW);
+  expect(events.size).toBe(1);
+});
+
+test("an event he confirmed stays", async () => {
+  await writeAgreed();
+  const event = written();
+  if (!event) {
+    throw new Error("no event");
+  }
+  event.props.lifeConfirmed = "yes";
+  await syncAppointments(NOW);
+  forget("m1");
+
+  await syncAppointments(NOW);
+  expect(events.size).toBe(1);
+});
+
 const lastOp = () => [...readAppointmentEvents().byAppointment.values()][0]?.op;
 
 test("an agreed line's event stays until every message it was read from is gone", async () => {
@@ -239,4 +312,30 @@ test("words cut from a fact's line hide the appointment but keep its event", asy
 
   await syncAppointments(NOW);
   expect(events.size).toBe(1);
+});
+
+test("a night's event stays while another read of the same time survives under another id, ahead or past", async () => {
+  await writeNightAppointments([{ ...night, observations: [FIRST] }]);
+  await syncAppointments(NOW);
+  const [first] = events.keys();
+  agreed(
+    "2031-03-12 16:00",
+    ["whatsapp|m1"],
+    ARRIVAL_AT,
+    null,
+    "2031-03-12 17:00"
+  );
+  agreed(
+    "2031-03-12 16:00",
+    ["whatsapp|m2"],
+    ARRIVAL_AT,
+    null,
+    "2031-03-12 17:00"
+  );
+  forget("m1");
+
+  await syncAppointments(NOW);
+  expect(events.has(first ?? "")).toBe(true);
+  await syncAppointments(new Date("2031-04-30T09:00:00Z"));
+  expect(events.has(first ?? "")).toBe(true);
 });

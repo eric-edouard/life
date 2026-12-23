@@ -27,16 +27,20 @@ import {
   readDeletedFacts,
   readStoredAppointments,
 } from "../../memory/appointments/appointments";
-import type { PublishedMeeting } from "../../memory/appointments/arrival-appointments";
+import type {
+  Meeting,
+  PublishedMeeting,
+} from "../../memory/appointments/arrival-appointments";
 import {
   ARRIVAL_APPOINTMENT_DAYS,
-  hasSurvivingArrivalRead,
+  arrivalIdOf,
   isSameMeeting,
   meetingTimeOf,
   meetingTimingOf,
   messageOfKey,
   publishedMeetingOf,
   readArrivalAppointments,
+  readArrivalEvidence,
 } from "../../memory/appointments/arrival-appointments";
 import type { Draft } from "../../memory/appointments/calendar-events";
 import {
@@ -50,10 +54,7 @@ import {
   isArrival,
   plannedOf,
 } from "../../memory/appointments/planned-appointments";
-import {
-  isChatMessageGone,
-  isChatMessageTouched,
-} from "../../memory/corrections/chat-deletions";
+import { isChatMessageTouched } from "../../memory/corrections/chat-deletions";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { NO_DELETIONS } from "../../memory/corrections/deletions";
 import {
@@ -327,6 +328,36 @@ type StoredNight = NonNullable<
   ReturnType<typeof readStoredAppointments>
 >["appointments"];
 
+/** All that Google and gog return of an event Life wrote and nobody changed: any other field is a change of his. */
+const UNCHANGED_EVENT_FIELDS = new Set([
+  "created",
+  "creator",
+  "description",
+  "end",
+  "endDayOfWeek",
+  "endLocal",
+  "etag",
+  "eventTimezone",
+  "eventType",
+  "extendedProperties",
+  "htmlLink",
+  "iCalUID",
+  "id",
+  "kind",
+  "location",
+  "organizer",
+  "reminders",
+  "sequence",
+  "start",
+  "startDayOfWeek",
+  "startLocal",
+  "status",
+  "summary",
+  "timezone",
+  "transparency",
+  "updated",
+]);
+
 /**
  * Whether an event reads exactly as Life would write `d`, so he has not edited it: the hash Life wrote it with, and every
  * field it set, still as `d` has them; nothing added, never confirmed. Anything else reads as edited.
@@ -341,9 +372,7 @@ function isUntouched(e: CalendarEvent, d: AppointmentDraft) {
   return (
     props.lifeHash === d.hash &&
     props.lifeConfirmed !== "yes" &&
-    !("recurrence" in e || "recurringEventId" in e) &&
-    [e.attendees, e.attachments].every((added) => (added ?? []).length === 0) &&
-    [e.colorId, e.conferenceData].every((added) => added === undefined) &&
+    Object.keys(e).every((field) => UNCHANGED_EVENT_FIELDS.has(field)) &&
     Date.parse(published?.from ?? "") === Date.parse(d.from) &&
     Date.parse(published?.to ?? "") === Date.parse(d.to) &&
     e.summary === redact(f.summary) &&
@@ -379,13 +408,22 @@ function readDeletedEvents(now: Date, night: StoredNight) {
   const hidden = new Set(
     [...night, ...raw].flatMap((a) => (shown.has(a.id) ? [] : [a.id]))
   );
+  // Every read since the first event was written, its own window before that.
+  const since = iso(
+    Math.min(
+      now.getTime(),
+      ...lines.map((l) => Date.parse(created.get(l.appointment)?.first ?? l.at))
+    ) -
+      ARRIVAL_APPOINTMENT_DAYS * DAY
+  );
+  const evidence = readArrivalEvidence(since, d);
   const touched = lines.filter(
     (l) =>
       hidden.has(l.appointment) ||
       (l.observations ?? []).some((id) => facts.touched.has(id)) ||
       (l.messages ?? []).some((key) => {
         const { id, source } = messageOfKey(key);
-        return isChatMessageTouched(source, id, d);
+        return isChatMessageTouched(source, id, d) || evidence.isGoneWhole(key);
       })
   );
 
@@ -397,10 +435,7 @@ function readDeletedEvents(now: Date, night: StoredNight) {
     const { gone } = readDeletedFacts(observations, d);
     return (
       observations.every((f) => gone.has(f)) &&
-      messages.every((key) => {
-        const { id, source } = messageOfKey(key);
-        return isChatMessageGone(source, id, d);
-      })
+      messages.every(evidence.isGoneWhole)
     );
   };
 
@@ -411,14 +446,11 @@ function readDeletedEvents(now: Date, night: StoredNight) {
   ) {
     const id = line.appointment;
     const own = night.find((a) => a.id === id);
-    const first = created.get(id)?.first ?? line.at;
-    const since = iso(Date.parse(first) - ARRIVAL_APPOINTMENT_DAYS * DAY);
     if (
       !isAllGone(
         [...(line.observations ?? []), ...(own?.observations ?? [])],
         line.messages ?? []
-      ) ||
-      hasSurvivingArrivalRead(id, since, d)
+      )
     ) {
       return false;
     }
@@ -469,6 +501,16 @@ function readDeletedEvents(now: Date, night: StoredNight) {
       !(isArrival(planned)
         ? isAllGone([], planned.messages)
         : isAllGone(planned.observations, planned.arrival?.messages ?? []))
+    ) {
+      return false;
+    }
+    // Words that survive for the same meeting, under its id or another, past or ahead, keep it.
+    const meetings = [published, planned].filter((m) => m !== undefined);
+    const isSame = (other: Meeting) =>
+      meetings.some((m) => isSameMeeting(m, other));
+    if (
+      evidence.surviving.some((r) => arrivalIdOf(r) === id || isSame(r)) ||
+      (readStoredAppointments()?.appointments ?? []).some(isSame)
     ) {
       return false;
     }

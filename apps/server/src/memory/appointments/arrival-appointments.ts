@@ -311,27 +311,38 @@ const isReadFromDeleted = (l: ModelAnalysisResult, d: Deletions) =>
       return isChatMessageTouched(source, id, d);
     }));
 
-/** Whether any read of the arrival `id` since `from`, of any age after it, holds a message he has not deleted whole. */
-export const hasSurvivingArrivalRead = (
-  id: string,
+/**
+ * What every agreed read since `from`, past meetings too, says a removal rests on: whether a message went whole (itself,
+ * or the whole unit a read of it was made in), and the reads still holding a message that did not.
+ */
+export function readArrivalEvidence(
   from: string,
   d: Deletions,
   where = READ_REPLIES
-) =>
-  readRepliesSince(
+) {
+  const reads = readRepliesSince(
     iso(Date.parse(from) - 2 * DAY),
     ARRIVAL_APPOINTMENT_READ,
     where
-  ).some(
-    (l) =>
-      l.read === ARRIVAL_APPOINTMENT_READ &&
-      l.reply.agreed &&
-      arrivalIdOf(l.reply) === id &&
-      l.messages.some((key) => {
-        const message = messageOfKey(key);
-        return !isChatMessageGone(message.source, message.id, d);
-      })
+  ).flatMap((l) =>
+    l.read === ARRIVAL_APPOINTMENT_READ && l.reply.agreed
+      ? [{ messages: l.messages, reply: l.reply, unit: l.unit }]
+      : []
   );
+  const ofGoneUnits = new Set(
+    reads.flatMap((r) => (isGone(r.unit, d) ? r.messages : []))
+  );
+  const isGoneWhole = (key: string) => {
+    const { id, source } = messageOfKey(key);
+    return ofGoneUnits.has(key) || isChatMessageGone(source, id, d);
+  };
+  return {
+    isGoneWhole,
+    surviving: reads.flatMap((r) =>
+      r.messages.every(isGoneWhole) ? [] : [r.reply]
+    ),
+  };
+}
 
 /** The arrival appointments read in the last `ARRIVAL_APPOINTMENT_DAYS` (a read is filed by its first line's month, at most two days before it). */
 export function readArrivalAppointments(

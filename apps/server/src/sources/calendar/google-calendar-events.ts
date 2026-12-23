@@ -25,9 +25,6 @@ export interface CalendarEvent {
     responseStatus?: string;
     self?: boolean;
   }[];
-  attachments?: unknown[];
-  colorId?: string;
-  conferenceData?: unknown;
   description?: string;
   end?: { date?: string; dateTime?: string };
   extendedProperties?: { private?: Record<string, string> };

@@ -44,12 +44,12 @@ Models return JSON that zod validates; every quote is checked against its source
   (`docs/tasks.md`, "Appointments"). They are its reading, never an action on anyone's words: nothing is sent,
   accepted or booked; never guests or mail. One he deletes, or removes with `remove_or_restore_life_appointment` (his token, or the
   main session on his words), is never written again until his Undo. Its push carries an opaque id only.
-- His reminders are Life's own (23 Dec 2026): set, changed, stopped and answered by the main session on his words (`change_reminder`),
-  answered by his tap from his phone alone, rung by code (`agent-service.md`). An item goes to Apple Reminders or Google Tasks
-  only when he names that app or says "my list".
   An event written from words he deletes is removed only when every message or fact it rests on went whole (never a
   cut), no other read of the meeting holds, and it reads exactly as Life would write it at the reading's own time
   (`readDeletedEvents`; his decision of 24 Dec 2026): edited, moved, confirmed or unsure, it stays.
+- His reminders are Life's own (23 Dec 2026): set, changed, stopped and answered by the main session on his words (`change_reminder`),
+  answered by his tap from his phone alone, rung by code (`agent-service.md`). An item goes to Apple Reminders or Google Tasks
+  only when he names that app or says "my list".
 - An agent's calendar event: a card's one `event` need, written once when he picks its `adds` option
   alone (`answer_request_for_owner`, his token only: `addEventByHisWord`, `host/owner-requests/owner-request-event-calendar.ts`), never retried, marked
   `lifeOutput=decision` so no sync rewrites it. His Undo of that answer (his token only) removes it from the calendar its
