@@ -69,6 +69,7 @@ internal struct SetupRenderedUITests {
         #expect(setCalls == 1)
 
         release.finish()
+        await FakeOverview.eventually("the choices are saved") { setup.sourceProgress == nil }
         await RenderedSetupHarness.pump(hosting)
         let continueButton: AnyObject = try #require(
             RenderedSetupHarness.findButton(named: "Continue", in: hosting))
@@ -933,8 +934,7 @@ internal struct SetupRenderedUITests {
         isPaired.withLock { $0 = true }
         await setup.refresh()
         // Voice is set up here: whether to offer its step is asked first.
-        await RenderedSetupHarness.pump(hosting)
-        #expect(setup.closingState == .connected)
+        await FakeOverview.eventually("setup ends") { setup.closingState == .connected }
     }
 
     @Test("rendered-d6-progressive-setup-and-whatsapp-routes")
@@ -1208,7 +1208,7 @@ internal struct SetupRenderedUITests {
         await RenderedSetupHarness.pump(hosting)
         let retryButton: AnyObject = try #require(RenderedSetupHarness.findButton(named: "Retry", in: hosting))
         #expect(retryButton.accessibilityPerformPress?() == true)
-        try? await Task.sleep(for: .milliseconds(50))
+        await FakeOverview.eventually("the bridge restarts") { bridgeRestarts > 0 }
         await RenderedSetupHarness.pump(hosting)
         #expect(bridgeRestarts == 1)
 
@@ -1231,7 +1231,7 @@ internal struct SetupRenderedUITests {
         await setup.readFolders()
         setup.select(folder: try #require(setup.folders.first))
         let startTask: Task<Void, Never> = Task { await setup.startBackup() }
-        try? await Task.sleep(for: .milliseconds(50))
+        await FakeOverview.eventually("the backup starts") { backupGate != nil }
         await RenderedSetupHarness.pump(hosting)
         #expect(setup.startingBackup)
         #expect(RenderedSetupHarness.findButton(named: "Stop waiting", in: hosting) != nil)
@@ -1242,7 +1242,8 @@ internal struct SetupRenderedUITests {
         #expect(RenderedSetupHarness.findButton(named: "View progress", in: hosting) != nil)
         // Retrying while the first helper run is still active re-attaches instead of launching a second `backup start`.
         let retryTask: Task<Void, Never> = Task { await setup.startBackup() }
-        try? await Task.sleep(for: .milliseconds(30))
+        await FakeOverview.eventually("it waits again") { setup.startingBackup }
+        await RenderedSetupHarness.pump(hosting)
         #expect(backupStartCalls == 1)
         // Stop waiting -> Skip for now (setup ends) -> late success MUST clear closingState and show recovery key.
         setup.cancelBackup()

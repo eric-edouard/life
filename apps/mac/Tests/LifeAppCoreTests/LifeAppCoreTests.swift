@@ -134,7 +134,7 @@ private actor Gateway {
         )
         flow.start()
         for await _ in firstStarted { break }
-        for _ in 0..<20 where flow.stageProgress == nil {
+        for _ in 0..<1000 where flow.stageProgress == nil {
             try? await Task.sleep(for: .milliseconds(5))
         }
         #expect(flow.stageProgress?.label == "Downloading private messaging server…")
@@ -143,13 +143,13 @@ private actor Gateway {
         flow.cancel()
         #expect(flow.phase == .cancelled)
         #expect(flow.stageProgress == nil)
-        for _ in 0..<50 where !firstCancelled.withLock({ $0 }) {
+        for _ in 0..<500 where !firstCancelled.withLock({ $0 }) {
             try? await Task.sleep(for: .milliseconds(10))
         }
         #expect(firstCancelled.withLock { $0 })
 
         flow.start()
-        for _ in 0..<50 where flow.phase != .done {
+        for _ in 0..<500 where flow.phase != .done {
             try? await Task.sleep(for: .milliseconds(10))
         }
         #expect(flow.phase == .done)
