@@ -3,9 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { HOUR, iso } from "../../core/clock";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import type { GateFacts } from "../../memory/owner-requests/gate-verdict";
-import {
-  gateVerdictOf,
-} from "../../memory/owner-requests/gate-verdict";
+import { gateVerdictOf } from "../../memory/owner-requests/gate-verdict";
 import type { Delivered } from "../../memory/owner-requests/submitted-request-events";
 import type { AtLevel, Level, StoredFacts } from "./yesterday-at-levels";
 import { atLevelsOf } from "./yesterday-at-levels";

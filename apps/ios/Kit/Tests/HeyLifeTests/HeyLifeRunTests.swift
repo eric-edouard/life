@@ -21,10 +21,10 @@ private let silent = 0.0
     var sent: [String] = []
     var ended: [Date] = []
     var retained: [(start: Date, pcm: [Int16])] = []
-    var probability: Float? = 0
-    /// Holds the paired computer's or Smart Turn's answer until `release()`.
+    /// Loudness, as when Silero can't say; a test with real sound hears it.
+    var voice = HeyLifeVoice(load: { throw CocoaError(.fileNoSuchFile) }, failed: { _ in /* As meant. */ })
+    /// Holds the paired computer's answer until `release()`.
     var holdsCheck = false
-    var holdsSmartTurn = false
     var verdict = HeyLifeRun.Verdict(text: "Hey Life, call the bank", why: nil)
     var checks = 0
     var continuations: [Bool] = []
@@ -48,12 +48,8 @@ private let silent = 0.0
                 isQuiet: { [self] _ in isQuiet },
                 listen: { [self] in isListening = $0 },
                 retained: { [self] _ in retained },
+                frames: { [self] in voice.hear($0, start: $1).frames },
                 followWords: { _, _, _, _ in /* No live words here. */ },
-                keepSmartTurn: { _ in /* `probability` answers without audio. */ },
-                forgetSmartTurn: {
-                    // Nothing was kept.
-                },
-                smartTurn: { [self] _, _ in await smartTurnAnswer() },
                 verifiedWords: { ask, _, onSkip, verify in
                     guard let text = await verify(Data(), t0, t0) else {
                         onSkip("server_empty")
@@ -111,6 +107,20 @@ private let silent = 0.0
         await settle()
     }
 
+    /// The pendant's sound from `offset` on, page by page as the wake detector hands them over.
+    func sound(at offset: TimeInterval, _ pcm: [Int16]) async {
+        let page = PendantAudio.sampleRate * 3 / 2
+        for from in stride(from: 0, to: pcm.count, by: page) {
+            let piece = Array(pcm[from..<min(from + page, pcm.count)])
+            let start = t0.addingTimeInterval(offset + Double(from) / Double(PendantAudio.sampleRate))
+            let end = start.addingTimeInterval(Double(piece.count) / Double(PendantAudio.sampleRate))
+            now = max(now, end)
+            let heard = voice.hear(piece, start: start)
+            run.heardPage(level: heard.level, at: end, start: start, frames: heard.frames, pcm: piece)
+            await settle()
+        }
+    }
+
     /// He asks for 3 s from the wake, then 2 s of quiet.
     func askThenQuiet() async {
         wake()
@@ -149,12 +159,6 @@ private let silent = 0.0
         return answer
     }
 
-    private func smartTurnAnswer() async -> (probability: Float?, latency: TimeInterval) {
-        let answer = probability
-        if holdsSmartTurn { await withCheckedContinuation { held.append($0) } }
-        return (answer, 0.01)
-    }
-
     private func sleep(_ seconds: TimeInterval) async throws {
         let id = UUID()
         let until = now.addingTimeInterval(seconds)
@@ -190,7 +194,7 @@ private let silent = 0.0
         #expect(world.ended.isEmpty)
         await world.advance(1.8)
         #expect(world.ended.isEmpty)
-        await world.advance(1.6)
+        await world.advance(1.3)
         #expect(world.ended == [t0.addingTimeInterval(3)])
         #expect(world.sent.count == 1)
     }
@@ -246,29 +250,6 @@ private let silent = 0.0
         #expect(world.asks.shown?.phase == .transcribing)
     }
 
-    @Test func smartTurnEndsItAfterOneSecond() async {
-        let world = World()
-        world.probability = 0.9
-        world.wake()
-        await world.page(at: 0, .init(repeating: loud, count: 30))
-        await world.page(at: 3, .init(repeating: silent, count: 11))
-        #expect(world.ended == [t0.addingTimeInterval(3)])
-        #expect(world.sent.count == 1)
-    }
-
-    @Test func aLateSmartTurnAnswerForAnOlderWakeEndsNothing() async {
-        let world = World()
-        (world.probability, world.holdsSmartTurn) = (0.9, true)
-        world.wake()
-        await world.page(at: 0, .init(repeating: loud, count: 30))
-        await world.page(at: 3, .init(repeating: silent, count: 11))
-        world.wake(at: 4.2)
-        world.holdsSmartTurn = false
-        await world.release()
-        #expect(world.ended.isEmpty)
-        #expect(world.sent.isEmpty)
-    }
-
     @Test func aNewWakeIsHeardFromItsOwnStart() async {
         let world = World()
         world.wake()
@@ -322,5 +303,46 @@ private let silent = 0.0
         await world.settle()
         #expect(world.logged.filter { $0.event == "hey_life.turn_end" }.count == 1)
         #expect(!world.isListening)
+    }
+
+    // 22 Dec 2026: the room was louder than the level that counted as speech, so his request never ended.
+    @Test func aLoudRoomNeitherHoldsHisRequestOpenNorOpensItAgainButHisVoiceDoes() async throws {
+        let world = World()
+        world.voice = HeyLifeVoice { Issue.record($0) }
+        world.holdsCheck = true
+        let speech = try Sound.speech()
+        world.wake()
+        await world.sound(at: 0, Sound.over(speech, noise: 6))
+        let end = try #require(world.ended.first)
+        #expect(world.ended.count == 1)
+        #expect(abs(end.timeIntervalSince(t0) - Sound.speechSeconds) < 0.3)
+        // The noise went on for seconds after the end: still waiting for his words, not listening again.
+        #expect(world.asks.shown?.phase == .transcribing)
+        let resumed = Double(speech.count) / 16_000 + 6
+        await world.sound(at: resumed, Sound.over(speech, noise: 3))
+        #expect(world.ended.count == 2)
+        #expect(world.sent.isEmpty, "he spoke on before the first check answered")
+        await world.release()
+        #expect(world.sent.count == 1)
+    }
+
+    @Test func audioKeptInALoudRoomIsHeardByItsVoiceToo() async throws {
+        let world = World()
+        world.voice = HeyLifeVoice { Issue.record($0) }
+        world.retained = [(t0, Sound.over(try Sound.speech(), noise: 2))]
+        world.wake()
+        await world.settle()
+        #expect(world.ended.count == 1)
+    }
+
+    @Test func speechSoftUnderTheOldLevelIsHeardToItsEnd() async throws {
+        let world = World()
+        world.voice = HeyLifeVoice { Issue.record($0) }
+        let soft = try Sound.speech().map { $0 / 40 }
+        #expect((HeyLifeSpeechEnd.levels(of: soft, sampleRate: 16_000).max() ?? 1) < HeyLifeState.speechLevel)
+        world.wake()
+        await world.sound(at: 0, soft + .init(repeating: 0, count: 32_000))
+        #expect(world.ended.count == 1)
+        #expect(abs(try #require(world.ended.first).timeIntervalSince(t0) - Sound.speechSeconds) < 0.3)
     }
 }

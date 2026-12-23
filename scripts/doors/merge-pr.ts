@@ -18,6 +18,7 @@ import {
   baseFetchOf,
   blockersOf,
   execGhWithRetry,
+  fetchPastRefRace,
   findUntickedCheckboxes,
   focusedReviewSectionOf,
   isBaseInHead,
@@ -423,7 +424,9 @@ const fetchRemoteBase = (
   cwd: string,
   baseRef: string
 ): string | { oid: string } => {
-  const f = runGitProc(cwd, baseFetchOf(baseRef).slice(1));
+  const f = fetchPastRefRace(() =>
+    runGitProc(cwd, baseFetchOf(baseRef).slice(1))
+  );
   if (f.exitCode !== 0) {
     const err = f.stderr.toString().trim();
     return `failed to fetch origin/${baseRef} after merge: ${err.length > 0 ? err : String(f.exitCode)}`;

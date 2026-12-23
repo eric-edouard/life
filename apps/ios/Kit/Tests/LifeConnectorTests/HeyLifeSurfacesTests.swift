@@ -846,7 +846,7 @@ private func opens(_ url: URL) -> ScreenLink? {
     #expect(HeyLifePresentation(try #require(thread.heyLife.shown)).title == "Waiting for a connection")
 }
 
-// Two wakes joined, the first one sent: what follows, and its cancel, are of the wake that was sent.
+// Two wakes joined, the first one sent: what follows is of the wake that was sent, and its cancel is of the rest alone.
 @Test func aFollowUpAndItsCancelNameTheWakeThatWasSent() throws {
     var asks = HeyLifeAsks()
     asks.heard(wake(0), joinGap: 15)
@@ -859,5 +859,5 @@ private func opens(_ url: URL) -> ScreenLink? {
             audioEnd: t0.addingTimeInterval(8)) == true)
     asks.heard(level: 0.9, at: t0.addingTimeInterval(10), joinGap: 15)
     #expect(asks.shown?.isContinuation == true)
-    #expect(asks.cancel(ask: ask) == t0)
+    #expect(asks.cancel(ask: ask) == HeyLifeCancel(wakeStart: t0, rest: t0.addingTimeInterval(8)))
 }
