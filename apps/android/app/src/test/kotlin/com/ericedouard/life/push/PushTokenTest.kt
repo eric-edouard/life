@@ -63,6 +63,18 @@ class PushTokenTest {
         assertFalse(push().isDue())
     }
 
+    /** What the privacy page says Google gets (`DataRecipient.google`). */
+    @Test fun `Google brings notifications only while he is paired and lets Life notify`() {
+        assertFalse(push().isOn())
+        pair("home")
+        assertTrue(push().isOn())
+        isAllowed = false
+        assertFalse(push().isOn())
+        isAllowed = true
+        pairing.forget(Half.Life)
+        assertFalse(push().isOn())
+    }
+
     @Test fun `the token is deleted once he turns notifications off, or the pairing ends`() {
         pair("home")
         settle()

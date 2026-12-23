@@ -37,7 +37,8 @@ data class DataRecipient(
         /** Who draws the portraits where he picked one: only Claude does. Not picked, only a memory on Claude draws them. */
         const val PORTRAITS = "portraitEngine"
 
-        fun all(view: SettingsView, agents: RegisteredAgents?, shown: (Setting) -> JsonElement?): Everyone {
+        /** `isPushed`: Google brings this phone Life’s notifications (`PushToken.isOn`). */
+        fun all(view: SettingsView, agents: RegisteredAgents?, isPushed: Boolean = false, shown: (Setting) -> JsonElement?): Everyone {
             fun held(key: String) = view.setting(key)?.let { setting -> shown(setting)?.takeIf(setting::isKnown) }
             val overview = view.aiOverview
             val recipients = overview?.let(::usual).orEmpty().toMutableList()
@@ -78,7 +79,8 @@ data class DataRecipient(
                 recipients += DataRecipient("microsoft", "Microsoft", Kind.Microsoft, speech.singleOrNull() ?: "Some speech", Product.Microsoft)
             }
             if (speechKeys.any { held(it) == null }) unknown += if (speech.isEmpty()) "speech to text" else "some speech to text"
-            recipients += DataRecipient("google", "Google", Kind.Google, "Use of its code scanner", Product.Google)
+            val google = if (isPushed) "Notification ids, code scanner use" else "Use of its code scanner"
+            recipients += DataRecipient("google", "Google", Kind.Google, google, Product.Google)
             val reports = SettingsMap.reports.mapNotNull(::held)
             val on = reports.count { it.isOn }
             if (on > 0) {
@@ -125,6 +127,19 @@ data class DataRecipient(
             val hearsChats = held("voice.transcriber")?.text.let { it == "mai" || it == "hybrid" }
             val gets = speech(held) + listOfNotNull("Voice messages in your chats".takeIf { hearsChats }) + "Your custom words, so names are spelled right"
             return gets to if (hearsChats) "Your written messages and notes" else "Your messages and notes"
+        }
+
+        /** What Google gets, then what it never does. */
+        fun google(isPushed: Boolean): Pair<List<String>, String> {
+            val scanner = "How its code scanner is used, when you scan a pairing code"
+            val code = "The pairing code. The scanner reads it on this phone"
+            if (!isPushed) return listOf(scanner) to code
+            return listOf(
+                scanner,
+                "Each notification’s kind, level and ids, to bring it to this phone",
+                "This phone’s internet address, brand, model, kind and Android version",
+                "An id it makes for Life on this phone, Life’s version and where you installed it from, and the versions of Google’s notification code in it",
+            ) to "$code. Your words: no notification carries any"
         }
 
         /** What the memory's AI gets of the phone's health and photos, for the sources that are on: never an image. */

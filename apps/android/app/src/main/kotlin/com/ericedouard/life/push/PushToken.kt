@@ -64,6 +64,9 @@ class PushToken(
 
     private fun computer(): Pairing? = pairing.pairing?.takeIf { isAllowed() && pairing.load() != null }
 
+    /** Whether Google brings this phone Life's notifications: paired, he lets Life notify, and it has Play services. */
+    fun isOn() = computer() != null
+
     /** Whether there is something to send or delete. Sent again once a day: his computer may have lost it. */
     fun isDue(): Boolean {
         // A pairing the phone cannot read now is not one that ended.
