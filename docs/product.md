@@ -310,10 +310,21 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   ID signs the computer's challenge) and answers the card only once the computer unlocked; a cancel sends nothing, a
   failure shows its reason under the card and sends nothing. Out of reach it reads "Unlocking needs your computer."
 - A phrase shown to someone fills the screen while the field and the top controls fade.
-- The last iPhone onboarding screen offers [voice setup](use/voice.md#help-life-recognize-your-voice) when the
-  paired computer needs a profile. Closing it returns to onboarding and checks again. **Open Life** works throughout
-  the wait. Pendant setup and the final screen distinguish a remembered pairing, a live link and the last completed
-  pendant sync on this iPhone. **Cancel pairing and finish later** stops this attempt. Pair again in Settings.
+- **The phone's setup is one day** (owner's pick of 23 Dec 2026, `docs/design/2026-12-23-phone-onboarding/`): after
+  pairing, one page for each moment, from the night to the evening, with a sun on its way above. A page switches one
+  thing on. `SetupWalk` (Kit) picks the pages from what the computer and this iPhone say now: what is done, chosen off
+  or unreadable is never asked. Scanning the code pairs at once on a phone without Life; a link opened from elsewhere is
+  shown first.
+- **Later** leaves a page for the end, never for good. Closing the app comes back to the same page. The day plays once at
+  the end, each moment lit or dim, with **Set this up** on what is off. While the computer hasn't answered, setup can't
+  end: **Open Life, finish later** sets it aside until the next launch. A phone that finished setup never sees it
+  again, unless it is paired with another computer.
+- What only the computer can do opens there from the phone, which says what to do and moves on by itself. Once a phone
+  is paired, the computer's own setup ends on "Go on with your iPhone" and asks nothing more beside it.
+- The pendant's page looks only for the model he picked and never offers Next before it is paired; its first sync goes on
+  in the background. "I don't have one" is an answer; **Later** isn't.
+- Pages arrive part by part and leave the same way, reversed going back; within a page only the words change. Reduce
+  Motion fades.
 - Once paired, the phone has three tabs, Life, Inbox and Messaging (no tab bar during onboarding). There is no sidebar. On an iPhone and on the
   Duo open upright they are three small icons centred under the field, the chosen one on a flat quiet pill that turns
   to clear glass only while it moves, Inbox's and Messaging's with their counts; they hide while he types and on a chat page. On the Duo open
