@@ -300,6 +300,13 @@ test("every action does what Windows already has for it, and refuses the rest in
     why: "Life couldn’t start this again.",
   });
 
+  // A network switched off is turned on again as on a Mac.
+  expect(
+    await press({ integration: "network:telegram", kind: "turn_on" })
+  ).toEqual({});
+  expect(host.ran.at(-1)?.slice(0, 3)).toEqual(["settings", "set", "sources"]);
+  expect(JSON.parse(host.ran.at(-1)?.[3] ?? "[]")).toContain("telegram");
+
   // A choice goes by the host's own names; the yes to its question only when the page had one.
   const choice = { choice: "off", control: "updates", kind: "choose" };
   expect(await press(choice)).toEqual({});
@@ -316,7 +323,6 @@ test("every action does what Windows already has for it, and refuses the rest in
     { kind: "permission", permission: "full_disk_access" },
     { kind: "permission", permission: "screen_recording" },
     { kind: "import_recordings" },
-    { integration: "network:telegram", kind: "turn_on" },
     { integration: "source:notes", kind: "turn_on" },
   ]) {
     expect(await press(does)).toEqual(NOT_HERE);
