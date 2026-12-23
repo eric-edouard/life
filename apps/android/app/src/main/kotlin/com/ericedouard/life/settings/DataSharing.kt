@@ -240,10 +240,13 @@ private fun SharedWithAi(app: App, view: SettingsView, recipient: DataRecipient)
     val agents = listOf("Your questions and tasks", "What Life finds in your memory for them")
     val history = listOf("Your older messages, mails and notes, and the chats you import")
     val portraits = listOf("Names, stories and monthly summaries of people, with short quotes, for their portraits")
+    val held = held(app.store.settingsModel, view)
     Received(
-        (if (recipient.buildsMemory) memory else emptyList()) + (if (recipient.runsAgents) agents else emptyList()) +
+        (if (recipient.buildsMemory) memory + listOfNotNull(DataRecipient.fromPhone(held)) else emptyList()) +
+            (if (recipient.isAskLife) listOf("Other people’s messages in languages you don’t read, to translate them") else emptyList()) +
+            (if (recipient.runsAgents) agents else emptyList()) +
             (if (recipient.readsHistory) history else emptyList()) + if (recipient.drawsPortraits) portraits else emptyList(),
-        DataRecipient.notShared(recipient, held(app.store.settingsModel, view)),
+        DataRecipient.notShared(recipient, held),
     )
     if (recipient.buildsMemory) Said("Example: “Dinner with Nadia on Friday”, “Rent is due”")
     else if (recipient.runsAgents) Said("Example: “When is my train?”, “Find a dentist”")
@@ -267,8 +270,8 @@ private fun held(model: SettingsModel, view: SettingsView): (String) -> JsonElem
 
 @Composable
 private fun SharedWithMicrosoft(app: App, view: SettingsView) {
-    val speech = DataRecipient.speech(held(app.store.settingsModel, view))
-    Received(speech + "Your custom words, so names are spelled right", "Your messages and notes")
+    val (gets, never) = DataRecipient.microsoft(held(app.store.settingsModel, view))
+    Received(gets, never)
     Said("Microsoft keeps no recordings. They reach it through OpenRouter, which keeps none either.")
     DataRecipient.speechKeys.mapNotNull(view::setting).forEach { SettingLine(app, view, it) }
 }

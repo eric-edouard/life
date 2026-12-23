@@ -30,6 +30,35 @@ class DataRecipientsTest {
         assertTrue("the rest isn't known", "some speech to text" in some.unknown)
     }
 
+    @Test fun chatVoiceNotesGoToMicrosoftWithACloudTranscriber() {
+        fun microsoft(transcriber: String) = view(row("voice.transcriber", "\"$transcriber\"")).let { view -> DataRecipient.microsoft { view.setting(it)?.value } }
+        for (cloud in listOf("mai", "hybrid")) {
+            val (gets, never) = microsoft(cloud)
+            assertTrue(cloud, "Voice messages in your chats" in gets)
+            assertEquals("Your written messages and notes", never)
+        }
+        assertEquals(listOf("Your custom words, so names are spelled right") to "Your messages and notes", microsoft("local"))
+    }
+
+    @Test fun theMemorysAiGetsHealthAndPhotosOnlyWhereTheyAreOn() {
+        fun got(sources: String) = view(row("sources", sources)).let { view -> DataRecipient.fromPhone { view.setting(it)?.value } }
+        assertEquals("Sleep and workouts, and your photos’ places, dates, words and names", got("""["photos","apple-health"]"""))
+        assertEquals("Sleep and workouts", got("""["apple-health"]"""))
+        assertEquals("Your photos’ places, dates, words and names", got("""["photos"]"""))
+        assertEquals(null, got("""["notes"]"""))
+        // Ask Life's account is marked, in the memory's row where they share a company: it translates.
+        val apart = all(view(overview = overview("openrouter", "claudeAgent", "Work"))).recipients
+        assertEquals(listOf("Claude"), apart.filter { it.isAskLife }.map { it.name })
+        val shared = all(view(overview = overview("claude", "claudeAgent", "Work"))).recipients
+        assertEquals(listOf(true), shared.filter { it.isAskLife }.map { it.buildsMemory })
+    }
+
+    @Test fun agentsLifeCannotReadAreUnknownNotNone() {
+        fun unknown(service: RegisteredAgents.Service) = all(view(), RegisteredAgents(agents = emptyList(), agentService = service)).unknown
+        assertTrue("AI for some agents" in unknown(RegisteredAgents.Service.Unreadable))
+        assertFalse("AI for some agents" in unknown(RegisteredAgents.Service.Off))
+    }
+
     @Test fun aRecipientIsNeverLeftOutInSilence() {
         val nothing = all(view(), agents = null)
         assertEquals(listOf("google"), nothing.recipients.map { it.id })

@@ -21,6 +21,8 @@ data class DataRecipient(
     val readsHistory: Boolean = false,
     /** It draws the portraits on people's pages. */
     val drawsPortraits: Boolean = false,
+    /** Ask Life runs on it: it also translates what others write him. */
+    val isAskLife: Boolean = false,
 ) {
     enum class Kind { Ai, Microsoft, Google, Developer }
 
@@ -42,7 +44,8 @@ data class DataRecipient(
             val unknown = mutableListOf<String>()
             if (overview == null) unknown += "your AI"
             if (view.setting(SCOPES) != null && held(SCOPES) == null) unknown += "AI for some projects"
-            if (agents == null) unknown += "AI for some agents"
+            // Unreadable, its empty list says nothing about who they run on; off, there are none.
+            if (agents == null || agents.agentService == RegisteredAgents.Service.Unreadable) unknown += "AI for some agents"
             for (id in others(held(SCOPES), agents)) {
                 if (recipients.any { it.id == id } || id == overview?.askLife?.instanceId || id == overview?.agents?.instanceId) continue
                 val company = company(id, overview)
@@ -117,6 +120,21 @@ data class DataRecipient(
             "“Hey Life” questions".takeIf { held("voice.heyLifeTranscriber")?.text == "mai" },
         )
 
+        /** What Microsoft gets, then what it never does. A cloud choice for transcripts takes chat voice notes too. */
+        fun microsoft(held: (String) -> JsonElement?): Pair<List<String>, String> {
+            val hearsChats = held("voice.transcriber")?.text.let { it == "mai" || it == "hybrid" }
+            val gets = speech(held) + listOfNotNull("Voice messages in your chats".takeIf { hearsChats }) + "Your custom words, so names are spelled right"
+            return gets to if (hearsChats) "Your written messages and notes" else "Your messages and notes"
+        }
+
+        /** What the memory's AI gets of the phone's health and photos, for the sources that are on: never an image. */
+        fun fromPhone(held: (String) -> JsonElement?): String? {
+            val on = held("sources")?.items?.mapNotNull { it.text }.orEmpty()
+            val photos = "your photos’ places, dates, words and names".takeIf { "photos" in on }
+            if ("apple-health" !in on) return photos?.replaceFirstChar(Char::uppercase)
+            return listOfNotNull("Sleep and workouts", photos).joinToString(", and ")
+        }
+
         /** Who really receives what an account is sent, by what runs it and never by its name: he may call a Codex account
          * "Claude". Null when this app can't tell, and for OpenCode and Pi, which pass it on to any company he set: such an
          * account is a recipient of its own. */
@@ -142,6 +160,11 @@ data class DataRecipient(
                     val label = overview.accounts?.firstOrNull { it.instanceId == id }?.label ?: use.effective.substringBefore(" · ")
                     all += DataRecipient(id, company?.company ?: label, Kind.Ai, "Questions and tasks", overview.runner(id), runsAgents = true)
                 }
+            }
+            // Read first above, Ask Life's account is its own row or went into the memory's.
+            overview.askLife.instanceId?.let { id ->
+                val at = all.indexOfFirst { it.id == id }.coerceAtLeast(0)
+                all[at] = all[at].copy(isAskLife = true)
             }
             return all
         }
