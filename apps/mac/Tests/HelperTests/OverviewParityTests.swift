@@ -120,6 +120,8 @@ internal struct OverviewParityTests {
         let state = try #require(fake.model.state)
         let drawn = DrawnOverview(fake.model)
         defer { drawn.close() }
+        // A small screen's window: what falls outside it is read last, and never seen.
+        drawn.window.setContentSize(NSSize(width: 1100, height: 600))
         await drawn.settle()
         func rows() -> [String] {
             RenderedSetupHarness.accessibilityTree(of: drawn.view)
