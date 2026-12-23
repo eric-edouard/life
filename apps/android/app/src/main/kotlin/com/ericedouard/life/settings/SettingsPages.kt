@@ -134,7 +134,10 @@ private fun MoreRows(app: App, view: SettingsView, area: SettingsArea) {
     SettingGroups(app, view, SettingsMap.groups(area, view))
     InstructionDefaultRows(app, area)
     if (area == SettingsArea.Automation) SettingsRow(app, SettingsPath.History, "Earlier instructions", "What you changed or ended")
-    if (area == SettingsArea.AiUsage) SettingsRow(app, SettingsPath.Ai(AiPage.Limits), "Limits", limitsSummary(view))
+    if (area == SettingsArea.AiUsage) {
+        SettingsRow("AI accounts", view.aiOverview?.accounts?.let { "${it.size} signed in" }) { app.pages.open(AiAccountsPage) }
+        SettingsRow(app, SettingsPath.Ai(AiPage.Limits), "Limits", limitsSummary(view))
+    }
     if (area == SettingsArea.Computer) {
         SettingsMap.newSections(view).forEach { SettingsRow(app, SettingsPath.Section(it.id), it.title) }
         if (app.store.settings.isDeveloperShown) SettingsRow(app, SettingsPath.Developer, "Developer", "For building and testing Life")

@@ -42,6 +42,8 @@ import kotlinx.serialization.Serializable
     val label: String,
     val windows: List<Window> = emptyList(),
     val savedResets: SavedResets? = null,
+    /** When T3 last read it. */
+    val checkedAt: WireInstant? = null,
     /** T3 may not read this account's plan until he allows it. */
     val needsUsageAccess: Boolean = false,
 ) {
@@ -121,6 +123,9 @@ data class AccountShare(
 
     /** What is left: "62% left", "$14.20 left", "Used up", "Unknown". */
     val figure: String get() = if (isUsedUp) "Used up" else credit?.let { "${it.words} left" } ?: left?.let { "${percent(it)}% left" } ?: "Unknown"
+
+    /** Its row among all accounts: "Agents. 62% left". */
+    val summary: String get() = "$jobWords. ${if (needsAccess) "Permission needed" else if (left == null && credit == null) "Usage unknown" else figure}"
 
     fun foot(now: Instant, clock: HisClock): String? =
         if (credit != null) "Pay as you go" else if (needsAccess) "Permission needed" else clock.reset(resetsAt, now)

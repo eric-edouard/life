@@ -47,7 +47,7 @@ import kotlin.random.Random
 import kotlinx.serialization.json.JsonElement
 
 /** What Life's own reads say of his AI accounts, for a page. */
-private fun App.shares(view: SettingsView, all: Boolean = false): List<AccountShare> = view.aiOverview?.let {
+internal fun App.shares(view: SettingsView, all: Boolean = false): List<AccountShare> = view.aiOverview?.let {
     val choices = view.setting(SettingsMap.AGENT_AI)?.choices.orEmpty()
     if (all) AccountShare.all(it, store.spending.now, choices) else AccountShare.of(it, store.spending.now, choices)
 }.orEmpty()
@@ -208,7 +208,7 @@ internal fun UsageBar(left: Double?, color: Color, pace: UsagePace?) {
 
 /** The pace in words, centred under its mark and whole at both ends. */
 @Composable
-private fun PaceWords(pace: UsagePace) {
+internal fun PaceWords(pace: UsagePace) {
     val brand = Brand.current
     val isAhead = pace.state == UsagePace.State.Ahead
     Layout({
@@ -262,76 +262,6 @@ private fun MonthBars(months: List<AiMonth>) {
                 }
                 BasicText(name.getDisplayName(TextStyle.SHORT, Locale.ENGLISH), maxLines = 1, style = small(brand.muted))
             }
-        }
-    }
-}
-
-/** One account: each of its limits, and its saved resets. */
-data class AiAccountPage(val id: String) : SettingsPlace {
-    @Composable override fun Content(app: App) {
-        val spending = app.store.spending
-        WhileInFront { spending.refresh() }
-        val share = app.store.settingsModel.view?.let { app.shares(it, all = true) }?.firstOrNull { it.id == id }
-        SettingsFrame(app, share?.name ?: "AI account", ask = SettingsAsk.of(SettingsArea.AiUsage)) { view ->
-            val overview = view.aiOverview
-            val account = overview?.account(id)
-            val price = priceOf(if (id == AccountShare.MEMORY) view.setting(SettingsMap.MEMORY_AI)?.value?.text else account?.driver)
-            listOfNotNull(share?.jobWords, price).joinToString(" ") { "$it." }.ifEmpty { null }?.let { Said(it, isLarge = true) }
-            when {
-                overview == null -> Said("Usage unknown.", isLarge = true)
-                id == AccountShare.MEMORY -> MemoryUse(overview.memory, spending)
-                account != null -> Limits(account, ModelsInUse(id, overview, view.setting(SettingsMap.AGENT_AI)?.choices.orEmpty()))
-                else -> Said("Usage unknown.", isLarge = true)
-            }
-        }
-    }
-
-    @Composable
-    private fun MemoryUse(memory: AiOverview.Memory, spending: SpendingModel) {
-        val usage = memory.usage
-        if (memory.engine == "openrouter") {
-            val router = spending.now?.openRouter
-            val unknown = if (spending.hasRead) "Unknown" else "Reading"
-            PlainRow("Credit left", router?.creditLeft?.words ?: unknown)
-            PlainRow("Spent this month", router?.memoryAndVoice?.meteredUsageCost?.words ?: unknown)
-        } else if (usage != null) {
-            LimitUse("Plan", null, AccountShare.room(usage.usedPercent), usage.resetsAt, null, Brand.current.ink)
-        } else {
-            Said("Usage unknown.", isLarge = true)
-        }
-        memory.status?.let { Said(it) }
-    }
-
-    @Composable
-    private fun Limits(account: AiAccount, models: ModelsInUse) {
-        if (account.needsUsageAccess) Said("T3 needs your permission to read this account’s usage. You can give it on your computer.", isLarge = true)
-        else if (account.windows.isEmpty()) Said("Usage unknown.", isLarge = true)
-        else account.windows.forEach { window ->
-            val isInUse = models.isCounted(window) != false
-            val color = Brand.current.ai.let { if (isInUse) it else it.copy(alpha = 0.5f) }
-            LimitUse(window.label, "Not the model in use".takeIf { !isInUse }, window.left, window.resetsAt, window.pace(Instant.now()), color)
-        }
-        val saved = account.savedResets?.takeIf { it.count > 0 } ?: return
-        SettingsHeading("Saved resets")
-        val clock = hisClock()
-        val options = saved.options.orEmpty()
-        if (options.size > 1) {
-            options.forEach { PlainRow(if (it.count > 1) "${it.count} ${it.label}" else it.label, it.expiresAt?.let { end -> "Use before ${clock.wholeDay(end)}" } ?: it.description) }
-        } else {
-            PlainRow(if (saved.count == 1) "1 saved reset" else "${saved.count} saved resets", saved.nextExpiresAt?.let { "Use before ${clock.wholeDay(it)}" } ?: "Fills your limits again")
-        }
-    }
-
-    /** One limit: what is left, and when it is full again. */
-    @Composable
-    private fun LimitUse(name: String, under: String?, left: Double?, resetsAt: Instant?, pace: UsagePace?, color: Color) {
-        val figure = left?.let { "${AccountShare.percent(it)}% left" } ?: "Unknown"
-        val foot = hisClock().reset(resetsAt, Instant.now()) ?: "Reset time unknown"
-        val spoken = listOfNotNull(name, under, figure, foot, pace?.spoken).joinToString(", ")
-        Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = spoken }.inset.padding(vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
-            Beside(name, under, figure, foot, Brand.current.ink)
-            UsageBar(left, color, pace)
-            pace?.let { PaceWords(it) }
         }
     }
 }
