@@ -43,6 +43,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
@@ -55,6 +57,7 @@ import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.cards.hisClock
 import com.ericedouard.life.connector.ChatRow
+import com.ericedouard.life.connector.target
 import com.ericedouard.life.shell.READING_WIDTH
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.DesignBasic
@@ -126,8 +129,6 @@ internal fun ChatListScreen(
                     Column(line.padding(vertical = 6.dp), Arrangement.spacedBy(12.dp)) {
                         newest?.networks?.forEach { network -> network.notice?.let { (title, detail) -> Notice(title, detail) } }
                         list.staleBecause?.takeIf { app.thread.outOfReachSince == null }?.let { Notice("These chats may be old", it) }
-                        // shortcut: rows open nothing, until a chat has its page here (P07b).
-                        if (list.rows.isNotEmpty()) BasicText("Opening a chat isn’t on Android yet.", style = small(Brand.current.muted))
                     }
                 }
                 when {
@@ -147,7 +148,9 @@ internal fun ChatListScreen(
                     list.rows.isEmpty() -> item("empty") { Empty("No chats here yet", "Chats from your networks show here", line) }
                 }
                 items(list.rows, key = ChatRow::key, contentType = { CHAT }) { row ->
-                    ChatRowView(row, clock.rowTime(row.last.at, now), row.isMuted(now), row.typingLine(app.chats.typingIn(row)), app.chats.pictures, line.animateItem())
+                    ChatRowView(row, clock.rowTime(row.last.at, now), row.isMuted(now), row.typingLine(app.chats.typingIn(row)), app.chats.pictures, line.animateItem()) {
+                        row.target?.let { app.pages.open(ChatPage(it, row.name)) }
+                    }
                 }
                 if (list.isReadingEarlier) {
                     item("earlier") { CircularProgressIndicator(Modifier.padding(16.dp).size(24.dp), color = Brand.current.muted) }
@@ -184,7 +187,7 @@ private const val ROWS_AROUND = 10
 private val ChatRow.pictures: List<String> get() = picture?.run { listOfNotNull(id) + stack.take(2) }.orEmpty()
 
 @Composable
-private fun Notice(title: String, detail: String) = Panel {
+internal fun Notice(title: String, detail: String) = Panel {
     Column(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(2.dp)) {
         BasicText(title, style = heading(Brand.current.ink))
         BasicText(detail, style = small(Brand.current.muted))
@@ -213,14 +216,18 @@ private val MARK = 18.dp
 
 /** One chat: its face with its networks' marks, its name over its newest message, its time over what is unread. */
 @Composable
-private fun ChatRowView(row: ChatRow, time: String, isMuted: Boolean, typing: String?, pictures: ChatPictures, modifier: Modifier) {
+private fun ChatRowView(row: ChatRow, time: String, isMuted: Boolean, typing: String?, pictures: ChatPictures, modifier: Modifier, open: () -> Unit) {
     val brand = Brand.current
     val isLarge = isLargeText
     // A muted chat asks nothing of him.
     val new = if (isMuted) brand.muted else brand.ink
     val timeStyle = small(if (row.isUnread) new else brand.muted)
     Row(
-        modifier.clearAndSetSemantics { text = AnnotatedString(row.spoken(time, isMuted, typing)) }.padding(vertical = 10.dp),
+        modifier.clearAndSetSemantics {
+            text = AnnotatedString(row.spoken(time, isMuted, typing))
+            role = Role.Button
+            onClick { open(); true }
+        }.clickable(onClick = open).padding(vertical = 10.dp),
         Arrangement.spacedBy(12.dp),
     ) {
         ChatFace(row, pictures)

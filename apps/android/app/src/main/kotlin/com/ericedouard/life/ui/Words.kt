@@ -165,7 +165,7 @@ private fun reached(address: String): String? {
 }
 
 /** A bare address without the punctuation of its sentence: a closing parenthesis stays when the address opened it. */
-private fun withoutTail(address: String): String {
+internal fun withoutTail(address: String): String {
     var end = address
     while (end.last() in ".,;:!?'\"*_`”’" || (end.last() == ')' && end.count { it == ')' } > end.count { it == '(' })) end = end.dropLast(1)
     return end

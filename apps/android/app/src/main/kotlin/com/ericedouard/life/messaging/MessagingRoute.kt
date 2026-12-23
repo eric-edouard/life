@@ -66,7 +66,7 @@ private fun KeepRead(app: App, list: ChatListModel, millis: Long) = InFront(app,
 
 /** Runs `then` while the app is in front, again as it comes back, on another network and for other `keys`. */
 @Composable
-private fun InFront(app: App, vararg keys: Any?, then: suspend () -> Unit) {
+internal fun InFront(app: App, vararg keys: Any?, then: suspend () -> Unit) {
     val owner = LocalLifecycleOwner.current
     val network by app.store.network.network.collectAsStateWithLifecycle()
     LaunchedEffect(owner, network, *keys) { owner.repeatOnLifecycle(Lifecycle.State.STARTED) { then() } }

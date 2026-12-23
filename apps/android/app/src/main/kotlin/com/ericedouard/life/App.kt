@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.ericedouard.life.connector.ChatTarget
 import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
@@ -18,6 +19,7 @@ import com.ericedouard.life.connector.readDesignCatalog
 import com.ericedouard.life.evidence.EvidencePage
 import com.ericedouard.life.evidence.EvidenceReads
 import com.ericedouard.life.maclink.AppMacLink
+import com.ericedouard.life.messaging.ChatPage
 import com.ericedouard.life.messaging.Chats
 import com.ericedouard.life.onboarding.Setup
 import com.ericedouard.life.pairing.Half
@@ -339,7 +341,8 @@ class App(application: Application) : AndroidViewModel(application) {
 
     /** A `life:` ref tapped in Life's words, or linked. A kind with a page of its own is one more case here. */
     fun openRef(ref: String) {
-        pages.open(if (LifeRef.of(ref).kind == "requestForOwner") CardPage(ref) else EvidencePage(ref))
+        val kind = LifeRef.of(ref).kind
+        pages.open(if (kind == "requestForOwner") CardPage(ref) else if (kind == "chat") ChatPage(ChatTarget(chat = ref), name = null) else EvidencePage(ref))
     }
 
     private fun open(screen: ScreenLink) = when (screen) {

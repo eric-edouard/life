@@ -564,6 +564,38 @@
       "name": "Android chat lists",
       "description": "Holds the owner's chats page after page, in memory only, with the pictures of the ones on screen."
     },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/ChatPage.kt": {
+      "name": "Android chat page",
+      "description": "Opens one chat, or a person's chats as one, over the Messaging tab."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/ChatPageScreen.kt": {
+      "name": "Android chat page screen",
+      "description": "Draws a chat from its foot up, follows new messages, jumps to one, and lists an edited message's versions."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/ChatPageModel.kt": {
+      "name": "An open Android chat",
+      "description": "Holds a chat's pages in memory, folds changes in, and knows how far each side has read."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/ChatPageLines.kt": {
+      "name": "What an Android chat page says",
+      "description": "Words the days, calls, networks and quotes of a chat, and finds web links in messages."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/MessageRows.kt": {
+      "name": "Android message grouping",
+      "description": "Works out where a run of messages, a day, a network or what is new begins."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/MessageView.kt": {
+      "name": "Android message",
+      "description": "Draws one message: its bubble, quote, ticks, reactions and links."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/connector/ChatPageAPI.kt": {
+      "name": "Android chat page reads",
+      "description": "Reads a page of a chat and an edited message's versions from Life."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/ui/ChatColours.kt": {
+      "name": "Android chat colours",
+      "description": "Gives the owner's bubble each network's colours, light and dark."
+    },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/ChatListScreen.kt": {
       "name": "Android chat list screen",
       "description": "Draws the chats, what is wrong with a network, and the way to the archived ones."

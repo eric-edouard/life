@@ -189,6 +189,9 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
         if (!device.wait(Until.gone(By.pkg(SYSTEM).clazz("android.widget.EditText")), 2_000)) device.pressBack()
     }
 
+    /** A row said in one breath has no words of its own on screen: what TalkBack reads of it. */
+    fun tapRow(words: String) = click(By.textStartsWith(words), words)
+
     /** Drawn again between found and tapped, it is found again. */
     private fun click(what: BySelector, words: String) {
         repeat(TRIES) {
