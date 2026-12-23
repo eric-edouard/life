@@ -13,9 +13,15 @@ import Testing
         let freesAt: Int?
         let answersAt: Int?
         let diesWhenEnded: Bool
-        private var isFree: Bool { freesAt.map { looks >= $0 } == true || (ended > 0 && diesWhenEnded) }
+        let isReplacedByAnother: Bool
+        private var isFree: Bool {
+            freesAt.map { looks >= $0 } == true || (ended > 0 && diesWhenEnded && !isReplacedByAnother)
+        }
 
-        init(freesAt: Int? = nil, answersAt: Int? = nil, diesWhenEnded: Bool = true) {
+        init(
+            freesAt: Int? = nil, answersAt: Int? = nil, diesWhenEnded: Bool = true, isReplacedByAnother: Bool = false
+        ) {
+            self.isReplacedByAnother = isReplacedByAnother
             self.freesAt = freesAt
             self.answersAt = answersAt
             self.diesWhenEnded = diesWhenEnded
@@ -30,16 +36,6 @@ import Testing
         }
     }
 
-    private static func ask(_ path: String, _ version: String) -> OneLife.Ask {
-        .init(pid: 7, path: path, version: version, showsLife: true, links: [])
-    }
-
-    private static func isAnswered(
-        _ ask: OneLife.Ask, isQuitting: Bool = false, path: String = "/Applications/Life.app"
-    ) -> Bool {
-        OneLife.answers(ask, isQuitting: isQuitting, path: path, version: "0.18.0")
-    }
-
     private func temporaryLock() -> URL {
         FileManager.default.temporaryDirectory.appending(path: "one-life-\(UUID().uuidString)/app.lock")
     }
@@ -51,23 +47,20 @@ import Testing
     }
 
     @Test(
-        "one-life-second-copy: a copy in Downloads, a dist/ build or the disk image opened again leaves the running Life",
-        arguments: ["/Users/ana/Downloads/Life.app", "/Users/ana/code/life/dist/Life.app", "/Applications/Life.app"])
-    internal func aSecondCopyLeaves(path: String) async {
-        #expect(Self.isAnswered(Self.ask(path, "0.18.0")))
+        "one-life-second-copy: a second launch, from anywhere, leaves the Life that runs from the program it started from"
+    )
+    internal func aSecondCopyLeaves() async throws {
+        let program: OneLife.FileIdentity = try #require(.init(at: "/bin/sh"))
+        #expect(OneLife.answers(isQuitting: false, launchedFrom: program, now: .init(at: "/bin/sh")))
         let mac: Mac = .init(answersAt: 2)
         #expect(await !mac.launch())
         #expect(mac.ended == 0)
     }
 
-    @Test("one-life-other-version: a newer copy elsewhere leaves the running Life too")
-    internal func aNewerCopyElsewhereLeaves() {
-        #expect(Self.isAnswered(Self.ask("/Users/ana/Downloads/Life.app", "0.19.0")))
-    }
-
     @Test("one-life-quitting: an update, a swap, a move or Quit & Reopen waits for the old Life to go, then runs")
     internal func waitsForTheOldLife() async {
-        #expect(!Self.isAnswered(Self.ask("/Applications/Life.app", "0.18.0"), isQuitting: true))
+        let program: OneLife.FileIdentity? = .init(at: "/bin/sh")
+        #expect(!OneLife.answers(isQuitting: true, launchedFrom: program, now: program))
         for freesAt in [1, 10, 39] {
             let mac: Mac = .init(freesAt: freesAt)
             #expect(await mac.launch())
@@ -77,10 +70,36 @@ import Testing
     }
 
     @Test("one-life-replaced: an old Life that did not quit for its update gives no answer, and the new one takes over")
-    internal func theReplacedLifeIsTakenOver() async {
-        #expect(!Self.isAnswered(Self.ask("/Applications/Life.app", "0.19.0")))
+    internal func theReplacedLifeIsTakenOver() async throws {
+        let app: URL = temporaryLock().deletingLastPathComponent()
+        let previous: URL = app.appendingPathExtension("previous")
+        let program: String = app.appending(path: "Life").path
+        try makeApp(app)
+        let launchedFrom: OneLife.FileIdentity = try #require(.init(at: program))
+        // As `swap-life.sh` does: the old app moved aside, a build with the same version and bytes in its place.
+        try FileManager.default.moveItem(at: app, to: previous)
+        #expect(!OneLife.answers(isQuitting: false, launchedFrom: launchedFrom, now: .init(at: program)))
+        try makeApp(app)
+        #expect(!OneLife.answers(isQuitting: false, launchedFrom: launchedFrom, now: .init(at: program)))
+        // A rollback puts the running one's own program back.
+        try FileManager.default.removeItem(at: app)
+        try FileManager.default.moveItem(at: previous, to: app)
+        #expect(OneLife.answers(isQuitting: false, launchedFrom: launchedFrom, now: .init(at: program)))
+        try FileManager.default.removeItem(at: app)
         let mac: Mac = .init()
         #expect(await mac.launch())
+        #expect(mac.ended == 1)
+    }
+
+    private func makeApp(_ app: URL) throws {
+        try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+        try Data("0.1.0".utf8).write(to: app.appending(path: "Life"))
+    }
+
+    @Test("one-life-taken-over: a third launch that took the ended Life's place answers, and this one leaves")
+    internal func anotherTookTheLockFirst() async {
+        let mac: Mac = .init(answersAt: OneLife.looksBeforeEnding + 5, isReplacedByAnother: true)
+        #expect(await !mac.launch())
         #expect(mac.ended == 1)
     }
 
@@ -94,6 +113,7 @@ import Testing
         #expect(await stuck.launch())
         #expect(stuck.ended == 1)
         #expect(stuck.looks == OneLife.looksInAll + 1)
+        #expect(stuck.asks == OneLife.looksInAll - 1)
     }
 
     @Test("one-life-same-instant: of two launches at once one runs, and the other waits for its answer")

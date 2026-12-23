@@ -10,10 +10,11 @@ import MacRecovery
     private static let asked: Notification.Name = .init("app.life.mac.second-launch")
     private static let answered: Notification.Name = .init("app.life.mac.second-launch-answered")
     private static let center: DistributedNotificationCenter = .default()
-    private static let path: String = Bundle.main.bundlePath
-    private static let version: String? = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+    private static let program: String = Bundle.main.executablePath ?? ""
+    /// Read as Life starts (`takeLock`), before anything can replace it.
+    private static let launchedFrom: OneLife.FileIdentity? = .init(at: program)
     private static var observers: [any NSObjectProtocol] = []
-    private static var lastAsker: Int32?
+    private static var lastShown: OneLife.Ask?
     private static var isAnswered: Bool = false
 
     /// The app that holds the lock; nil for a number macOS gave to something else since.
@@ -25,7 +26,10 @@ import MacRecovery
         return app
     }
 
-    internal static func takeLock() -> OneLife.Lock { OneLife.takeLock(at: lockFile) }
+    internal static func takeLock() -> OneLife.Lock {
+        _ = launchedFrom
+        return OneLife.takeLock(at: lockFile)
+    }
 
     /// Another Life holds the lock: true once this one may run, false when it quits and leaves the other.
     internal static func settle(showsLife: Bool, links: () -> [URL]) async -> Bool {
@@ -47,12 +51,12 @@ import MacRecovery
         if showsLife, let holder { NSApp.yieldActivation(to: holder) }
         do {
             let json: String = try HelperRead.json(
-                OneLife.Ask(pid: getpid(), path: path, version: version, showsLife: showsLife, links: links))
+                OneLife.Ask(pid: getpid(), showsLife: showsLife, links: links))
             center.postNotificationName(asked, object: json, userInfo: nil, deliverImmediately: true)
         } catch { HelperRead.log(error) }
     }
 
-    /// This Life runs: it answers later launches, and `show` brings it forward, once for each.
+    /// This Life runs: it answers later launches, and `show` brings it forward, once for the same ask.
     internal static func listen(
         isQuitting: @escaping @MainActor () -> Bool, show: @escaping @MainActor (OneLife.Ask) -> Void
     ) {
@@ -67,9 +71,10 @@ import MacRecovery
         guard let json else { return }
         do {
             let ask: OneLife.Ask = try HelperRead.decode(OneLife.Ask.self, from: Data(json.utf8))
-            guard OneLife.answers(ask, isQuitting: isQuitting, path: path, version: version) else { return }
-            if lastAsker != ask.pid { show(ask) }
-            lastAsker = ask.pid
+            guard OneLife.answers(isQuitting: isQuitting, launchedFrom: launchedFrom, now: .init(at: program))
+            else { return }
+            if lastShown != ask { show(ask) }
+            lastShown = ask
             center.postNotificationName(answered, object: "\(ask.pid)", userInfo: nil, deliverImmediately: true)
         } catch { HelperRead.log(error) }
     }

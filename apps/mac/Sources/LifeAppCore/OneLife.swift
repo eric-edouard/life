@@ -14,23 +14,18 @@ public enum OneLife {
     }
 
     public enum Step: Equatable, Sendable {
-        case ask, endRunning, leave, run, wait
+        case ask, endRunning, leave, run
     }
 
     /// What a second launch asks the running Life, sent as JSON.
     public struct Ask: Codable, Equatable, Sendable {
         public let pid: Int32
-        /// The asking app's place and version.
-        public let path: String
-        public let version: String?
         /// A person opened it: Life's window shows. A machine's launch shows nothing.
         public let showsLife: Bool
         public let links: [URL]
 
-        public init(pid: Int32, path: String, version: String?, showsLife: Bool, links: [URL]) {
+        public init(pid: Int32, showsLife: Bool, links: [URL]) {
             self.pid = pid
-            self.path = path
-            self.version = version
             self.showsLife = showsLife
             self.links = links
         }
@@ -47,15 +42,29 @@ public enum OneLife {
     public static func step(lock: Lock, isAnswered: Bool, look: Int) -> Step {
         guard lock == .held else { return .run }
         if isAnswered { return .leave }
-        if look < looksBeforeEnding { return .ask }
         if look == looksBeforeEnding { return .endRunning }
-        return look < looksInAll ? .wait : .run
+        // Asked again once that one was ended: another launch may have taken its place, and answers.
+        return look < looksInAll ? .ask : .run
     }
 
-    /// Whether the running Life answers, which sends the asking one away. Not while it quits, nor once another version
-    /// was put in its place (an update it did not quit for): the new one waits, then takes over.
-    public static func answers(_ ask: Ask, isQuitting: Bool, path: String, version: String?) -> Bool {
-        !isQuitting && (ask.path != path || ask.version == version)
+    /// A file on the disk, whatever its name: a build put at the same path is another one, even with the same version.
+    public struct FileIdentity: Equatable, Sendable {
+        private let device: Int32
+        private let inode: UInt64
+
+        /// The file at `path` now, nil when there is none.
+        public init?(at path: String) {
+            var found: stat = .init()
+            guard stat(path, &found) == 0 else { return nil }
+            device = found.st_dev
+            inode = found.st_ino
+        }
+    }
+
+    /// Whether the running Life answers, which sends the asking one away. Not while it quits, nor once its own program is
+    /// no longer the one it started from (an update or a swap it did not quit for): the new one waits, then takes over.
+    public static func answers(isQuitting: Bool, launchedFrom: FileIdentity?, now: FileIdentity?) -> Bool {
+        !isQuitting && launchedFrom == now
     }
 
     /// A launch that found the lock held: the lock to run with, nil to quit.
@@ -74,7 +83,6 @@ public enum OneLife {
             case .leave: return nil
             case .ask: ask()
             case .endRunning: endRunning()
-            case .wait: break
             }
             look += 1
         }
