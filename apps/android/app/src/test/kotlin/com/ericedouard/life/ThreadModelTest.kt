@@ -40,15 +40,49 @@ class ThreadModelTest {
 
     @Test fun aRetryAfterTheScreenWasMadeAgainIsTheSameTap() {
         life.mcp = { exchange, _ -> exchange.answer(502) }
-        runBlocking { ThreadModel(api, store, this).answer("dec_000000000001", "send") }
+        runBlocking { ThreadModel(api, store, this).answer("dec_000000000001", "0000000000000001", "send") }
         // The activity is made again (a rotation, a restart): a new model, the keys kept where they were.
         life.mcp = null
         life.answer = { tool -> fixture(if (tool == "answer_request_for_owner") "answer_request_for_owner_sent.json" else "read_life_conversation.json") }
-        runBlocking { ThreadModel(api, store, this).answer("dec_000000000001", "send") }
+        runBlocking { ThreadModel(api, store, this).answer("dec_000000000001", "0000000000000001", "send") }
         val (first, retry) = answerKeys()
         assertEquals(first, retry)
         // Answered: the key goes, and his next tap is a new one.
         assertTrue(store.keys.isEmpty())
+    }
+
+    /** Life refuses an answer that does not name the card it was on: what he saw, never a newer read. */
+    @Test fun anAnswerNamesTheVersionOfTheCardHeSaw() {
+        life.answer = { tool -> fixture(if (tool == "answer_request_for_owner") "answer_request_for_owner_sent.json" else "read_life_conversation_draft.json") }
+        runBlocking { ThreadModel(api, store, this).answer("dec_000000000001", "seen-by-him", "send") }
+        val body = life.bodies.single { "\"answer_request_for_owner\"" in it }
+        val arguments = Json.parseToJsonElement(body).jsonObject["params"]!!.jsonObject["arguments"]
+        assertEquals(
+            Json.parseToJsonElement("""{"ref":"dec_000000000001","options":["send"],"cardVersion":"seen-by-him"}"""),
+            arguments,
+        )
+    }
+
+    /** Life may have run a call that got no answer: only a call that never left reads as not reached. */
+    @Test fun aCallThatWentAndGotNoAnswerMayHaveGone() {
+        life.mcp = { exchange, _ -> exchange.close() }
+        lateinit var model: ThreadModel
+        runBlocking {
+            model = ThreadModel(api, store, this)
+            model.answer("dec_000000000001", "v1", "send")
+        }
+        val said = (model.answering["dec_000000000001"] as ThreadModel.Answering.Failed).reason
+        assertTrue(said, said.startsWith("May have gone."))
+    }
+
+    @Test fun aCardThatChangedIsAnsweredUnderANewKey() {
+        life.mcp = { exchange, _ -> exchange.answer(502) }
+        for (version in listOf("v1", "v1", "v2")) {
+            runBlocking { ThreadModel(api, store, this).answer("dec_000000000001", version, "send") }
+        }
+        val (first, again, changed) = answerKeys()
+        assertEquals(first, again)
+        assertTrue(first != changed)
     }
 
     @Test fun pairingAgainDropsWhatTheLastPairingHad() {
@@ -64,7 +98,7 @@ class ThreadModelTest {
                 if (tool == "answer_request_for_owner") store.save(new)
                 fixture(if (tool == "answer_request_for_owner") "answer_request_for_owner_not_sent.json" else "read_life_conversation_draft.json")
             }
-            model.answer("dec_000000000001", "send")
+            model.answer("dec_000000000001", "0000000000000001", "send")
         }
         // Nothing of the old pairing shows under the new one: not its failure, not its thread.
         assertTrue(model.answering.isEmpty())

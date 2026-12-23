@@ -374,7 +374,6 @@ describe("mac-only-field-dictation", () => {
   const english = spokenTurn(0, 2, "en");
   it.each([
     { turns: [spokenTurn(0, duration, "th")] },
-    { turns: [english, spokenTurn(2, duration, "th")] },
     { turns: [{ ...english, language: "ja" }] },
     { turns: [{ ...english, language: "und" }] },
     { turns: [] },
@@ -402,6 +401,7 @@ describe("mac-only-field-dictation", () => {
     mai.respond = maiThai;
     const app = createApp(hybridServices());
     const audio = pendantOgg(60);
+    speech.resumables.length = 0;
     const preview = await app.request("/dictation/composer", {
       body: audio as BodyInit,
       headers: {
@@ -412,6 +412,7 @@ describe("mac-only-field-dictation", () => {
       method: "POST",
     });
     expect(preview.status).toBe(ok);
+    expect(speech.resumables).toStrictEqual([true]);
     expect(mai.calls).toHaveLength(0);
 
     const final = await dictate(app, audio, "/dictation/composer");
@@ -419,6 +420,31 @@ describe("mac-only-field-dictation", () => {
     expect(await final.json()).toStrictEqual({ text: "Hello สวัสดี Salut" });
     expect(sends()).toHaveLength(1);
     expect(speech.priorities).toContain("interactive");
+  });
+
+  it("hybrid composer final in local languages is heard once, by Parakeet alone", async () => {
+    speech.heard = {
+      durationSeconds: duration,
+      models: {},
+      turns: [spokenTurn(0, 1, "en"), spokenTurn(1, duration, "fr")],
+      words: [spokenWord(0, "Hello"), spokenWord(1, "Salut")],
+    };
+    const before = { blocks: speech.blocks, dictates: speech.dictates };
+    const final = await compose();
+    expect(await final.json()).toStrictEqual({ text: "Hello Salut" });
+    expect(speech.blocks).toBe(before.blocks + 1);
+    expect(speech.dictates).toBe(before.dictates + 1);
+    expect(mai.calls).toHaveLength(0);
+  });
+
+  it("the field route, where iPhone dictation falls back, never takes the composer's path", async () => {
+    speech.heard = MIXED_HEARD;
+    mai.respond = maiThai;
+    const before = speech.dictates;
+    const res = await dictate(createApp(hybridServices()), pendantOgg(60));
+    expect(res.status).toBe(ok);
+    expect(speech.dictates).toBe(before);
+    expect(sends()).toHaveLength(1);
   });
 
   it("hybrid composer refuses a remote speech service without calling MAI", async () => {

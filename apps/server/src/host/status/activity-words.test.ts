@@ -265,3 +265,44 @@ test("a title or question never brings an address, a number, a path or an id wit
     "Find the missing order #200012345",
   ]);
 });
+
+test("the full log names each piece of upkeep, and the other views leave it out", () => {
+  const upkeep: [Line, string][] = [
+    [line("run.end", { step: "watch.index" }), "Job done: update search"],
+    [line("run.end", { step: "archive.open-app" }), "Job done: open app"],
+    [
+      line("run.start", { step: "memory.extract" }),
+      "Job started: save new facts",
+    ],
+    [
+      line("run.entered", { entered: "episodes", step: "memory.day" }),
+      "Next step: summarize what happened",
+    ],
+    [
+      line("model.run", { prompt: "memory-extract.v11" }),
+      "Used AI to save new facts",
+    ],
+    [line("model.run", { prompt: "something-new.v1" }), "Used AI"],
+    [
+      line("model.run", { ok: false, prompt: "memory-extract.v11" }),
+      "Didn’t work: Used AI to save new facts",
+    ],
+    [
+      line("mcp.call", { reader: { kind: "app" }, tool: "read_chat_list" }),
+      "Your phone or an app asked: read chat list",
+    ],
+    [
+      line("mcp.call", { reader: { kind: "agent" }, tool: "search" }),
+      "An agent asked: search",
+    ],
+    [line("source.read", { ok: true, source: "gmail" }), "Checked Gmail"],
+    [
+      line("agent-service.turn", { phase: "begun" }),
+      "An agent started working",
+    ],
+  ];
+  for (const [raw, words] of upkeep) {
+    expect(wordsOfLine(raw, names(), true)?.words).toBe(words);
+    expect(wordsOfLine(raw, names())).toBeUndefined();
+  }
+});

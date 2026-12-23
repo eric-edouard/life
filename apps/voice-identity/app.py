@@ -14,11 +14,14 @@ POST /transcribe    body: one block's audio, as above. Header X-Identity-Secret.
                   "0", "1"…; language VoxLingua107's top code ("en", "th"…) and scores its
                   probabilities of en, fr and th, for a turn of a second or more, else null.
                   words: Parakeet Ultra's over the whole block. Routing them is the caller's.
-POST /dictate       body: one composer dictation's audio, as above. Header X-Identity-Secret, optional X-Preview: 1.
-              -> {durationSeconds, language, words: [{start, end, text}], models: {name: "id@revision"}}
+POST /dictate       body: one composer dictation's audio, as above. Header X-Identity-Secret, optional X-Preview: 1,
+              optional X-Resumable: 1 (the composer's own previews: the next request of the same recording goes on
+              from this one).
+              -> {durationSeconds, languages, words: [{start, end, text}], models: {name: "id@revision"}}
                   Runs directly on the HTTP handler thread with full priority over background /transcribe and
-                  /embed-ranges work: previews run Parakeet Ultra alone; finals add single-pass clip-level
-                  VoxLingua107 (no Nemotron diarization).
+                  /embed-ranges work: previews run Parakeet Ultra alone; finals add VoxLingua107's top code for
+                  each phrase (no Nemotron diarization). Of a resumable recording only the
+                  words settled so far and a digest of their audio wait in memory, about a minute at most, never audio.
 GET /owner-voice and POST /owner-voice: authenticated speaker pin and single-speaker setup embedding.
 GET  /health  -> {ok: true}
 
@@ -54,6 +57,7 @@ POST /owner-voice, whose one-speaker check is Nemotron's) answers 409. Unset run
 from __future__ import annotations
 
 import gc
+import hashlib
 import hmac
 import io
 import json
@@ -69,6 +73,7 @@ from concurrent.futures import CancelledError, Future
 from concurrent.futures import TimeoutError as FutureTimeout
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import NamedTuple
 
 MODEL_DIR = os.environ.get("MODEL_DIR", "/models")
 RUNTIME = os.environ.get("SPEECH_RUNTIME", "mlx" if sys.platform == "darwin" else "onnx")
@@ -142,8 +147,31 @@ PARAKEET_CHUNK_SECONDS = 600
 # Background /transcribe slices audio into bounded windows so interactive /dictate gets Parakeet within ~0.5 s.
 PARAKEET_SLICE_SECONDS = 30.0
 PARAKEET_OVERLAP_SECONDS = 2.0
-# Single-pass clip-level language check on /dictate finals caps at 30 s so long dictations stay fast.
-LANGUAGE_MAX_SECONDS = 30.0
+# A /dictate final's language checks: one per phrase, its sound up to JOIN_GAP_SECONDS of quiet, at most this much of
+# it at once. A phrase under PHRASE_MIN_SECONDS is judged with its neighbor: alone, the check mostly guesses wrong.
+# But one Parakeet wrote no words for is always judged: that is what it does with many languages it doesn't have.
+LANGUAGE_PIECE_SECONDS = 15.0
+PHRASE_MIN_SECONDS = 2.0
+# Loudness is read in frames this long; under this share of the way from the room's own noise (its quietest
+# NOISE_SHARE of frames) to his words' usual loudness is quiet.
+LEVEL_SECONDS = 0.1
+QUIET_LEVEL = 0.25
+NOISE_SHARE = 0.05
+# A resumable dictation settles its words once more than this is unsettled, at the widest pause that leaves at least
+# SETTLE_LEAST_SECONDS before it and SETTLE_TAIL_SECONDS after it; the next request hears SETTLE_CONTEXT_SECONDS before that pause again, for context.
+SETTLE_SECONDS = 20.0
+SETTLE_TAIL_SECONDS = 5.0
+SETTLE_LEAST_SECONDS = 8.0
+# How far a word's time may move between two hearings of it.
+WORD_DRIFT_SECONDS = 0.3
+SETTLE_CONTEXT_SECONDS = 2.0
+# How long an unfinished dictation's settled words wait for its next request.
+SETTLED_KEPT_SECONDS = 60.0
+# Composer dictation used within this long keeps its models loaded: a reload costs seconds as he starts speaking.
+DICTATION_WARM_SECONDS = 24 * 3600.0
+DICTATION_MODELS = ("parakeet", "voxlingua")
+# Its last use, across restarts: an empty file, only its time matters.
+DICTATED_AT = os.path.join(MODEL_DIR, ".dictated")
 QUEUE_SIZE = int(os.environ.get("QUEUE_SIZE", "8"))
 RETRY_AFTER = "5"
 WAIT_SECONDS = 120
@@ -383,6 +411,21 @@ def _default_loaders(runtime: str):
     }
 
 
+def note_dictation():
+    """Composer dictation is in use: its models stay loaded."""
+    try:
+        Path(DICTATED_AT).touch()
+    except OSError:
+        pass  # only a slower first dictation after an idle stretch
+
+
+def dictates_lately() -> bool:
+    try:
+        return time.time() - os.path.getmtime(DICTATED_AT) < DICTATION_WARM_SECONDS
+    except OSError:
+        return False
+
+
 class Models:
     """Every model, loaded at startup for self-check, unloaded after idle stretches, and reloaded on demand."""
 
@@ -440,7 +483,10 @@ class Models:
             return []
         at = time.monotonic() if now is None else now
         unloaded: list[str] = []
+        warm = DICTATION_MODELS if dictates_lately() else ()
         for name, lock in self._locks.items():
+            if name in warm:
+                continue
             if not lock.acquire(blocking=False):
                 continue
             try:
@@ -625,35 +671,168 @@ def parakeet_tokens_sliced(
     return stitched
 
 
-def dictate(models: Models, samples, *, preview: bool = False, gone=lambda: False) -> dict | None:
-    """Fast composer dictation: Parakeet Ultra directly under full priority, plus clip-level language on finals."""
+class Settled(NamedTuple):
+    """The start of one dictation whose words no longer change."""
+
+    samples: int = 0  # how much of its audio they cover
+    digest: bytes = b""  # of that audio: the next request goes on from here only if it starts with the same
+    words: tuple = ()
+    judged: int = 0  # how much of its audio `languages` covers: up to the last settled word, never into the pause
+    languages: tuple = ()  # VoxLingua107's top code of each phrase
+    at: float = 0.0
+
+
+# ponytail: one dictation at a time; a second one meanwhile only hears its whole recording again.
+settled = Settled()  # guarded by parakeet_lock
+
+
+def digest_of(samples) -> bytes:
+    return hashlib.sha256(memoryview(samples).cast("B")).digest()
+
+
+def settled_for(samples) -> Settled:
+    """What is settled of the dictation `samples` belongs to; nothing for any other recording."""
+    fresh = time.monotonic() - settled.at < SETTLED_KEPT_SECONDS
+    if fresh and 0 < settled.samples <= len(samples) and digest_of(samples[: settled.samples]) == settled.digest:
+        return settled
+    return Settled()
+
+
+def drop_settled(older_than: float = 0.0):
+    global settled
+    with parakeet_lock:
+        if time.monotonic() - settled.at >= older_than:
+            settled = Settled()
+
+
+def settle_at(words: list[dict], start: float, end: float) -> float | None:
+    """The middle of the widest pause between two words of `start`..`end`, the latest of equals; None without one."""
+    pauses = [
+        (after["start"] - before["end"], (before["end"] + after["start"]) / 2)
+        for before, after in zip(words, words[1:])
+        if start < before["end"] <= after["start"] <= end
+    ]
+    return max(pauses)[1] if pauses else None
+
+
+def words_after(before: Settled, heard: list[dict]) -> list[dict]:
+    """The words of `heard` after the settled ones: after the last of them, heard again in its context; when it isn't,
+    after its pause."""
+    spelling = lambda w: re.sub(r"\W", "", w["text"]).lower()
+    last = before.words[-1] if before.words else None
+    again = [
+        (abs(w["start"] - last["start"]), i)
+        for i, w in enumerate(heard)
+        if last and spelling(w) == spelling(last) and abs(w["start"] - last["start"]) <= WORD_DRIFT_SECONDS
+    ]
+    return heard[min(again)[1] + 1 :] if again else [w for w in heard if w["start"] >= before.samples / SAMPLE_RATE]
+
+
+def levels_of(samples) -> list[float]:
+    """The loudness (root mean square) of each whole LEVEL_SECONDS."""
+    import numpy as np
+
+    size = int(LEVEL_SECONDS * SAMPLE_RATE)
+    frames = np.asarray(samples[: len(samples) // size * size]).reshape(-1, size)
+    return np.sqrt((frames**2).mean(axis=1)).tolist()
+
+
+def phrases_of(samples, words: list[dict], start: float, end: float) -> list[list[float]]:
+    """The [start, end] of each phrase of `start`..`end`, by its sound: a word's time can run over a pause."""
+    levels = levels_of(samples[int(start * SAMPLE_RATE) : int(end * SAMPLE_RATE)])
+    at = lambda second: int((second - start) / LEVEL_SECONDS)
+    spoken = sorted(x for w in words for x in levels[at(w["start"]) : at(w["end"]) + 1])
+    noise = sorted(levels)[int(len(levels) * NOISE_SHARE)] if levels else 0.0
+    least = noise + (spoken[len(spoken) // 2] - noise) * QUIET_LEVEL if spoken else 0.0
+    sounds: list[list[float]] = []
+    for i, level in enumerate(levels):
+        a, b = start + i * LEVEL_SECONDS, start + (i + 1) * LEVEL_SECONDS
+        if level < least:
+            continue
+        if sounds and a - sounds[-1][1] < JOIN_GAP_SECONDS:
+            sounds[-1][1] = b
+        else:
+            sounds.append([a, b])
+    phrases: list[list[float]] = []
+    joins = alone = last_unheard = False  # the last phrase takes the next one; the one before it takes none
+    for a, b in sounds:
+        unheard = b - a >= LANGUAGE_MIN_SECONDS and not any(a <= w["start"] < b for w in words)
+        if joins and not unheard:
+            phrases[-1][1] = b
+        else:
+            phrases.append([a, b])
+            alone, last_unheard = last_unheard, unheard
+        joins = not unheard and phrases[-1][1] - phrases[-1][0] < PHRASE_MIN_SECONDS
+    if joins and len(phrases) > 1 and not alone:
+        last = phrases.pop()
+        phrases[-1][1] = last[1]
+    return phrases
+
+
+def languages_of(models: Models, samples, words: list[dict], start: int, end: int) -> list[str]:
+    """The top language of each phrase of `start`..`end`. Audio under LANGUAGE_MIN_SECONDS is not judged."""
+    size = int(LANGUAGE_PIECE_SECONDS * SAMPLE_RATE)
+    begins, ends = start / SAMPLE_RATE, end / SAMPLE_RATE
+    within = [w for w in words if begins <= w["start"] < ends]
+    pieces = []
+    for a, b in phrases_of(samples, within, begins, ends):
+        a, b = max(start, int(a * SAMPLE_RATE)), min(end, int(b * SAMPLE_RATE))
+        # A shorter last piece is heard with what came before it.
+        pieces += [samples[max(a, min(at, b - size)) : min(at + size, b)] for at in range(a, b, size)]
+    return [language(models, p)[0] for p in pieces if len(p) >= LANGUAGE_MIN_SECONDS * SAMPLE_RATE]
+
+
+def dictate(
+    models: Models, samples, *, preview: bool = False, resumable: bool = False, gone=lambda: False
+) -> dict | None:
+    """Fast composer dictation: Parakeet Ultra directly under full priority, plus the languages spoken on finals.
+    Only what follows the words already settled for this same recording is heard."""
+    global settled
     with interactive_gate(dictation=True):
         if gone():
             return None
         with parakeet_lock:
             if gone():
                 return None
-            tokens = models.parakeet.tokens(samples)
+            before = settled_for(samples) if resumable or not preview else Settled()
+            origin = max(0, before.samples - int(SETTLE_CONTEXT_SECONDS * SAMPLE_RATE))
+            tokens = models.parakeet.tokens(samples[origin:])
             _touch(models, "parakeet")
-        duration = len(samples) / SAMPLE_RATE
-        words = words_of(tokens)
-        if preview:
-            return {
-                "durationSeconds": duration,
-                "language": None,
-                "models": {"parakeet": provenance("parakeet")},
-                "words": words,
-            }
-        lang_code = None
-        if duration >= LANGUAGE_MIN_SECONDS:
+            offset, begins = origin / SAMPLE_RATE, before.samples / SAMPLE_RATE
+            heard = [{**w, "end": w["end"] + offset, "start": w["start"] + offset} for w in words_of(tokens)]
+            words = [*before.words, *words_after(before, heard)]
+            duration = len(samples) / SAMPLE_RATE
+            if not preview:
+                settled = Settled()
+            elif resumable:
+                pause = (
+                    settle_at(heard, begins + SETTLE_LEAST_SECONDS, duration - SETTLE_TAIL_SECONDS)
+                    if duration - begins > SETTLE_SECONDS
+                    else None
+                )
+                if pause is not None:
+                    upto = int(pause * SAMPLE_RATE)
+                    done = [w for w in words if w["start"] < pause]
+                    judged = int(done[-1]["end"] * SAMPLE_RATE)
+                    settled = Settled(
+                        samples=upto,
+                        digest=digest_of(samples[:upto]),
+                        words=tuple(done),
+                        judged=judged,
+                        languages=(*before.languages, *languages_of(models, samples, done, before.judged, judged)),
+                        at=time.monotonic(),
+                    )
+                elif before.samples:
+                    settled = before._replace(at=time.monotonic())
+        languages = []
+        if not preview:
             if gone():
                 return None
-            cap = int(LANGUAGE_MAX_SECONDS * SAMPLE_RATE)
-            lang_code, _ = language(models, samples[:cap])
+            languages = [*before.languages, *languages_of(models, samples, words, before.judged, len(samples))]
         return {
             "durationSeconds": duration,
-            "language": lang_code,
-            "models": {name: provenance(name) for name in ("parakeet", "voxlingua")},
+            "languages": languages,
+            "models": {name: provenance(name) for name in (("parakeet",) if preview else DICTATION_MODELS)},
             "words": words,
         }
 
@@ -985,10 +1164,9 @@ def idle_reaper(
     stop_event: threading.Event | None = None,
     interval: float | None = None,
 ):
-    """Periodically unloads idle models so quiet stretches don't keep GBs pinned in RAM."""
-    if IDLE_UNLOAD_SECONDS <= 0 and interval is None:
-        return
-    wait = min(30.0, max(1.0, IDLE_UNLOAD_SECONDS / 4.0)) if interval is None else interval
+    """Periodically unloads idle models so quiet stretches don't keep GBs pinned in RAM (IDLE_UNLOAD_SECONDS 0
+    keeps them), and drops an abandoned dictation's words."""
+    wait = min(30.0, max(1.0, IDLE_UNLOAD_SECONDS / 4.0) if IDLE_UNLOAD_SECONDS > 0 else 30.0) if interval is None else interval
     while True:
         if stop_event is not None:
             if stop_event.wait(wait):
@@ -996,6 +1174,7 @@ def idle_reaper(
         else:
             time.sleep(wait)
         models.unload_idle()
+        drop_settled(SETTLED_KEPT_SECONDS)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -1040,8 +1219,13 @@ class Handler(BaseHTTPRequestHandler):
                 if self.models is None:
                     return self.reply(503, {"error": "busy"}, {"Retry-After": RETRY_AFTER})
                 preview = self.headers.get("X-Preview") == "1"
+                resumable = self.headers.get("X-Resumable") == "1"
+                if resumable:
+                    note_dictation()
                 try:
-                    heard = dictate(self.models, samples, preview=preview, gone=self.caller_gone)
+                    heard = dictate(
+                        self.models, samples, preview=preview, resumable=resumable, gone=self.caller_gone
+                    )
                 except Exception as error:
                     return self.reply(500, {"error": type(error).__name__})
                 if heard is None:
@@ -1153,8 +1337,7 @@ def main():
     print(f"self-check passed ({RUNTIME if TRANSCRIBES else 'recognition only'})", flush=True)
     Handler.models = models
     threading.Thread(target=worker, args=(models,), daemon=True).start()
-    if IDLE_UNLOAD_SECONDS > 0:
-        threading.Thread(target=idle_reaper, args=(models,), daemon=True).start()
+    threading.Thread(target=idle_reaper, args=(models,), daemon=True).start()
     host = os.environ.get("HOST", "::")
     # "::" is dual stack: IPv4 and IPv6 hosts both reach it. Life.app's voice job sets 127.0.0.1.
     Server.address_family = socket.AF_INET6 if ":" in host else socket.AF_INET

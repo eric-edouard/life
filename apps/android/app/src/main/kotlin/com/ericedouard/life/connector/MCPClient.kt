@@ -15,6 +15,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
+import okhttp3.Call
+import okhttp3.EventListener
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -68,12 +70,18 @@ class MCPClient(
             val body = envelope(tool, arguments, progressToken, answerKey)
             val pairing = store.load()?.takeIf { it.pairingId == pairingId }?.endpoint ?: throw LifeError.NotPaired
             var bearer = bearer(pairingId, rejected = null)
+            // Whether Life may have the call: once its first byte is written, no answer is no proof that a tap of his did not run.
+            var hasGone = false
             // A read gives up after its silence; a call with progress after an idle stretch: its progress keeps it alive.
             val client = http.newBuilder()
                 .callTimeout(0, TimeUnit.SECONDS)
                 .readTimeout(if (onProgress == null) READ_TIMEOUT_SECONDS else ACTION_IDLE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                .eventListener(object : EventListener() {
+                    override fun requestHeadersStart(call: Call) { hasGone = true }
+                })
                 .build()
             for (attempt in 0..1) {
+                hasGone = false
                 val request = Request.Builder().url("${pairing.origin}/mcp")
                     .post(body.toRequestBody("application/json".toMediaType()))
                     .header("authorization", "Bearer $bearer")
@@ -85,7 +93,7 @@ class MCPClient(
                 val response = try {
                     client.newCall(request).execute()
                 } catch (e: IOException) {
-                    throw LifeError.Unreachable(e.message)
+                    throw if (hasGone && answerKey != null) LifeError.StreamDropped else LifeError.Unreachable(e.message)
                 }
                 val result = response.use { read(it, progressToken, onProgress) }
                 if (result != null) return@failingAsLifeError result
@@ -131,6 +139,9 @@ class MCPClient(
         } catch (e: LifeError.NotPaired) {
             store.swap(pairingId, null)
             throw e
+        } catch (e: LifeError.Failed) {
+            // The call itself never left: nothing of his may have gone.
+            throw LifeError.Unreachable(e.reason)
         }
         if (!store.swap(pairingId, held.copy(tokens = tokens))) throw LifeError.NotPaired
         tokens.access

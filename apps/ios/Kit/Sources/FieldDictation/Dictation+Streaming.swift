@@ -1,9 +1,9 @@
 import Foundation
 import ServerAPI
 
-/// Append-only stabilizer for accumulated dictation previews (LocalAgreement-2):
-/// words are only committed once two consecutive hypotheses agree on them, and once
-/// committed they never mutate or retract so displayed preview text never jumps.
+/// Stabilizer for accumulated dictation previews (LocalAgreement-2): words are committed once two consecutive
+/// hypotheses agree on them, and once committed they never mutate or retract, so earlier text never jumps; the words
+/// after them show at once (`shown`).
 public struct StablePreview: Equatable, Sendable {
     private static let trailingPausePunctuation = CharacterSet(charactersIn: ".,;:")
 
@@ -15,6 +15,16 @@ public struct StablePreview: Equatable, Sendable {
     public init() {}
 
     public var text: String { committed.joined(separator: " ") }
+
+    /// What he reads: the committed words, then the newest ones, shown at once and corrected in place until committed.
+    public var shown: String {
+        var tail: [String] = Array(previous.dropFirst(consumed))
+        if let last = tail.popLast() {
+            let cleaned: String = Self.stripTrailingPausePunctuation(last)
+            if !cleaned.isEmpty { tail.append(cleaned) }
+        }
+        return (committed + tail).joined(separator: " ")
+    }
 
     /// Feeds the next accumulated hypothesis and returns the committed preview text.
     @discardableResult
@@ -111,7 +121,7 @@ extension Dictation {
         previewWhileListening(audio, current: current)
     }
 
-    /// One preview at a time. Sample again only after the previous answer. Superseded recordings
+    /// One preview at a time, `previewEvery` apart, or as soon as a slower answer is in. Superseded recordings
     /// and late replies after Stop can never paint the next run or become its final words.
     func previewWhileListening(
         _ audio: @escaping @MainActor () throws -> Data?, current: Int
@@ -120,25 +130,21 @@ extension Dictation {
         let interval: Duration = previewEvery
         previewing = Task { [weak self] in
             var stabilizer = StablePreview()
+            var next: ContinuousClock.Instant = ContinuousClock.now.advanced(by: interval)
             while !Task.isCancelled {
-                let next: ContinuousClock.Instant = ContinuousClock.now.advanced(by: interval)
                 do { try await Task.sleep(until: next, clock: .continuous) } catch { return }
                 guard self?.run == current, self?.phase == .listening else { return }
+                next = ContinuousClock.now.advanced(by: interval)
                 let window: Data?
                 do { window = try audio() } catch { window = nil }
                 guard let window else { continue }
-                self?.hearingPreview = true
                 let text: String?
                 do { text = try await hear(window) } catch { text = nil }
-                guard self?.run == current else { return }
-                self?.hearingPreview = false
-                guard !Task.isCancelled, self?.phase == .listening else { return }
+                guard !Task.isCancelled, self?.run == current, self?.phase == .listening else { return }
                 let heard: String = (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !heard.isEmpty, let self else { continue }
-                let committed: String = stabilizer.ingest(heard)
-                if !committed.isEmpty, committed != preview {
-                    preview = committed
-                }
+                stabilizer.ingest(heard)
+                if preview != stabilizer.shown { preview = stabilizer.shown }
             }
         }
     }
