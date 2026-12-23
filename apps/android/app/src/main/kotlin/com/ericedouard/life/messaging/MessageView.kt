@@ -7,6 +7,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,20 +19,28 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -62,7 +71,7 @@ private val SENDER_FACE = 28.dp
 @Composable
 internal fun MessageView(
     row: MessageRow, isGroup: Boolean, delivery: String?, time: String, isFlashed: Boolean, pictures: ChatPictures,
-    jump: (String) -> Unit, openVersions: () -> Unit,
+    jump: (String) -> Unit, openVersions: () -> Unit, canHide: Boolean, hide: ((isHidden: Boolean) -> Unit)?,
 ) {
     val message = row.message
     if (message.isLine) return ChatLine(message.call?.line(time) ?: message.text.ifEmpty { wordOf(message.kind) }, isProblem = message.call?.missed == true)
@@ -86,14 +95,35 @@ internal fun MessageView(
                 val hues = Brand.current.faces
                 BasicText(sender.name, Modifier.padding(start = 4.dp, bottom = 2.dp), style = small(hues[hueOf(sender.name, hues.size)]).copy(fontWeight = FontWeight.SemiBold))
             }
-            Bubble(row, delivery, time, isFlashed, jump, openVersions)
+            if (message.hidden) BasicText("Hidden in Life", Modifier.padding(horizontal = 4.dp, vertical = 2.dp), style = small(Brand.current.muted).copy(fontWeight = FontWeight.SemiBold))
+            Box(if (message.hidden) Modifier.alpha(0.5f) else Modifier) {
+                var isMenuOpen by remember { mutableStateOf(false) }
+                Bubble(row, delivery, time, isFlashed, jump, openVersions, if (hide == null) Modifier else Modifier.longPress { isMenuOpen = true })
+                if (hide != null) DropdownMenu(isMenuOpen, { isMenuOpen = false }) {
+                    Choice(if (message.hidden) "Show in Life again" else "Hide in Life", canHide, note = if (canHide) "Only in Life" else Chats.OUT_OF_REACH) {
+                        isMenuOpen = false
+                        hide(!message.hidden)
+                    }
+                }
+            }
             if (message.reactions.isNotEmpty()) Reactions(message.reactions)
         }
     }
 }
 
 @Composable
-private fun Bubble(row: MessageRow, delivery: String?, time: String, isFlashed: Boolean, jump: (String) -> Unit, openVersions: () -> Unit) {
+private fun Modifier.longPress(openMenu: () -> Unit): Modifier {
+    val haptics = LocalHapticFeedback.current
+    val shown by rememberUpdatedState(openMenu)
+    fun open() {
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        shown()
+    }
+    return pointerInput(Unit) { detectTapGestures(onLongPress = { open() }) }.semantics { onLongClick("Message options") { open(); true } }
+}
+
+@Composable
+private fun Bubble(row: MessageRow, delivery: String?, time: String, isFlashed: Boolean, jump: (String) -> Unit, openVersions: () -> Unit, modifier: Modifier) {
     val message = row.message
     val brand = Brand.current
     val colours = chatColours(sourceOf(message.chat))
@@ -106,7 +136,7 @@ private fun Bubble(row: MessageRow, delivery: String?, time: String, isFlashed: 
     val bottom = if (row.closesRun) far else near
     val shape = if (message.fromMe) RoundedCornerShape(far, top, bottom, far) else RoundedCornerShape(top, far, far, bottom)
     Column(
-        Modifier.clip(shape).background(if (isLive) colours.sent else SolidColor(brand.card)).background(if (isFlashed) brand.ai.copy(alpha = 0.25f) else Color.Transparent)
+        modifier.clip(shape).background(if (isLive) colours.sent else SolidColor(brand.card)).background(if (isFlashed) brand.ai.copy(alpha = 0.25f) else Color.Transparent)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         Arrangement.spacedBy(4.dp),
     ) {

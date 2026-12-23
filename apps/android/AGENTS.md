@@ -68,8 +68,13 @@ more case of `App.openRef`.
   While Messaging is in front one held `events/poll` of `chat.changed` says when to read (`Chats.follow`): its cursor is asked before the list and kept only
   once the list was read. Elsewhere the list is read once a minute. Nobody says when typing stops, so it ends after 15 seconds.
 - An open chat (`messaging/ChatPageModel`) keeps every page read; a change reads its newest page whole and folds it in, and with nothing in
-  common that page stands alone, so there is never a hole. Opening one marks nothing read. Its list counts from the foot (`reverseLayout`, keyed by
+  common that page stands alone, so there is never a hole. Its list counts from the foot (`reverseLayout`, keyed by
   message), so older messages move nothing; only his finger, a jump, or a new message while he is at the newest does.
+- His marks (`messaging/ChatMarking`): one tap is one change in Life, shown at once and taken back with why; the taps lie over what Life said (`Taps`) until
+  a read begun after the save, each list and page dropping its own. Out of reach nothing is asked, nor kept for later.
+- A chat is read once its newest message is on screen with the app in front (`ChatPageModel.keepRead`), at most every 2 s. A read receipt goes only where his
+  switch for the network and the chat both allow it (`readReceipt` alone makes one), and is that chat's read in Life too: never both calls for one chat, and
+  one that may have gone is not sent again by itself.
 - A failed read is asked again only by a tap, a wait or a successful read: never by a layout change it caused itself. A poll waits 0 only while something is owed.
 - A face is `ui/Face`; a network's mark comes from `assets/marks/networks`, packed as the app's assets.
 - The look follows his design catalog (`Design`, checked against the iPhone's `design-basics.json`) and the brand

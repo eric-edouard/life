@@ -129,7 +129,7 @@ class App(application: Application) : AndroidViewModel(application) {
     private val waitingLink = WaitingLink()
 
     val evidence = EvidenceReads(store::api)
-    val chats = Chats(store::api) { store.settings.phone.value.messagingRows == PhoneSettings.MessagingRows.Person }
+    val chats = Chats(store::api, isOutOfReach = { thread.outOfReachSince != null }) { store.settings.phone.value.messagingRows == PhoneSettings.MessagingRows.Person }
     val laterVersion = LaterVersion(installedVersion(application), store::api)
 
     /** The entry a link asked for: the thread shows it once it holds it. */

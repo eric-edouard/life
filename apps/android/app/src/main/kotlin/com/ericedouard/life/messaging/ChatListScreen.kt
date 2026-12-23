@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListItemInfo
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -28,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -39,11 +42,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
@@ -56,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.cards.hisClock
+import com.ericedouard.life.connector.ChatPicture
 import com.ericedouard.life.connector.ChatRow
 import com.ericedouard.life.connector.target
 import com.ericedouard.life.shell.READING_WIDTH
@@ -86,6 +93,8 @@ internal fun ChatListScreen(
 ) {
     val scope = rememberCoroutineScope()
     val state = rememberLazyListState()
+    val rows = list.rows
+    KeepPlace(state, rows)
     var isPulled by remember { mutableStateOf(false) }
     val clock = hisClock()
     val now by produceState(Instant.now()) {
@@ -121,6 +130,7 @@ internal fun ChatListScreen(
         filters()
         PullToRefreshBox(isPulled, onRefresh = refresh) {
             val newest = list.newest
+            val canMark = app.thread.outOfReachSince == null
             val gutter = LocalDesign.current[DesignBasic.Gutter].dp
             LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(bottom = padding.calculateBottomPadding()), horizontalAlignment = Alignment.CenterHorizontally) {
                 val line = Modifier.widthIn(max = READING_WIDTH).fillMaxWidth().padding(horizontal = gutter)
@@ -139,17 +149,27 @@ internal fun ChatListScreen(
                         }
                     }
                     newest.networks.isEmpty() -> item("empty") { Empty("Connect your chats", "Add WhatsApp, Telegram and others in Life on your computer or iPhone.", line) }
-                    list.rows.isEmpty() && !list.isShapeRead -> item("nothing read") { Box(line.padding(vertical = 12.dp)) { QuietNote("Reading your chats…") } }
-                    list.rows.isEmpty() && list.isArchived -> item("empty") { Empty("Nothing archived", "Chats you archive in Life show here", line) }
-                    list.rows.isEmpty() && app.chats.sources?.size == 1 -> item("empty") {
+                    rows.isEmpty() && !list.isShapeRead -> item("nothing read") { Box(line.padding(vertical = 12.dp)) { QuietNote("Reading your chats…") } }
+                    rows.isEmpty() && list.isArchived -> item("empty") { Empty("Nothing archived", "Chats you archive in Life show here", line) }
+                    rows.isEmpty() && app.chats.sources?.size == 1 -> item("empty") {
                         val name = networkName(app.chats.sources.orEmpty().first())
                         Empty("No chats on $name yet", "Chats from $name show here", line)
                     }
-                    list.rows.isEmpty() -> item("empty") { Empty("No chats here yet", "Chats from your networks show here", line) }
+                    rows.isEmpty() -> item("empty") { Empty("No chats here yet", "Chats from your networks show here", line) }
                 }
-                items(list.rows, key = ChatRow::key, contentType = { CHAT }) { row ->
-                    ChatRowView(row, clock.rowTime(row.last.at, now), row.isMuted(now), row.typingLine(app.chats.typingIn(row)), app.chats.pictures, line.animateItem()) {
-                        row.target?.let { app.pages.open(ChatPage(it, row.name)) }
+                items(rows, key = ChatRow::key, contentType = { CHAT }) { row ->
+                    val isMuted = row.isMuted(now)
+                    val mark: (ChatMark) -> Unit = { app.store.scope.launch { app.chats.mark(row, it) } }
+                    var isMenuOpen by remember { mutableStateOf(false) }
+                    SwipeForMarks(row, canMark, line.animateItem(), mark) {
+                        // Opaque: what the swipe does stands under it.
+                        Box(Modifier.fillMaxWidth().background(Brand.current.page)) {
+                            ChatRowView(
+                                row, clock.rowTime(row.last.at, now), isMuted, row.typingLine(app.chats.typingIn(row)), row.target?.let { app.chats.notSaved(it) }?.words,
+                                app.chats.pictures, openMenu = { isMenuOpen = true },
+                            ) { row.target?.let { app.pages.open(ChatPage(it, row.name)) } }
+                            ChatMarksMenu(row, isMuted, canMark, receiptNote(app.chats.sent(row.receipts)), isMenuOpen, { isMenuOpen = false }, mark)
+                        }
                     }
                 }
                 if (list.isReadingEarlier) {
@@ -176,6 +196,29 @@ internal fun ChatListScreen(
     }
 }
 
+/** A list holds its first row on screen in place, and follows it when a message takes it to the top: here he stays where he reads. */
+@Composable
+private fun KeepPlace(state: LazyListState, rows: List<ChatRow>) {
+    val before = remember { arrayOf(rows) }
+    // Before the rows are laid out again, when the list still says where he was.
+    SideEffect {
+        val first = state.firstVisibleItemIndex - ITEMS_OVER_ROWS
+        if (before[0] !== rows && isTakenUp(before[0].map { it.key }, rows.map { it.key }, first)) {
+            state.requestScrollToItem(state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset)
+        }
+        before[0] = rows
+    }
+}
+
+/** Whether the row at `first` went over one that stood above it. */
+internal fun isTakenUp(before: List<String>, now: List<String>, first: Int): Boolean {
+    val place = before.getOrNull(first)?.let(now::indexOf)?.takeIf { it >= 0 } ?: return false
+    return before.take(first).any { now.indexOf(it) > place }
+}
+
+/** "head". */
+private const val ITEMS_OVER_ROWS = 1
+
 private const val CHAT = "chat"
 
 /** The last chat on screen. What stands under the chats comes and goes as they are read, and says nothing of where he is. */
@@ -184,7 +227,10 @@ internal val List<LazyListItemInfo>.lastChat: String? get() = lastOrNull { it.co
 /** How many rows past the first on screen have their pictures ready, and as many more under it as fill it. */
 private const val ROWS_AROUND = 10
 
-private val ChatRow.pictures: List<String> get() = picture?.run { listOfNotNull(id) + stack.take(2) }.orEmpty()
+private val ChatRow.pictures: List<String> get() = picture.ids
+
+/** Those a face draws. */
+internal val ChatPicture?.ids: List<String> get() = this?.run { listOfNotNull(id) + stack.take(2) }.orEmpty()
 
 @Composable
 internal fun Notice(title: String, detail: String) = Panel {
@@ -211,26 +257,35 @@ private fun Empty(title: String, detail: String, modifier: Modifier) {
 
 // The look of a row. What it says is `ChatRowLines`.
 
+private const val MENU = "Pin, mute, archive and more"
 private val FACE = 52.dp
 private val MARK = 18.dp
 
 /** One chat: its face with its networks' marks, its name over its newest message, its time over what is unread. */
 @Composable
-private fun ChatRowView(row: ChatRow, time: String, isMuted: Boolean, typing: String?, pictures: ChatPictures, modifier: Modifier, open: () -> Unit) {
+private fun ChatRowView(
+    row: ChatRow, time: String, isMuted: Boolean, typing: String?, notSaved: String?, pictures: ChatPictures, openMenu: () -> Unit, open: () -> Unit,
+) {
     val brand = Brand.current
+    val haptics = LocalHapticFeedback.current
+    fun openMenuByHand() {
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        openMenu()
+    }
     val isLarge = isLargeText
     // A muted chat asks nothing of him.
     val new = if (isMuted) brand.muted else brand.ink
     val timeStyle = small(if (row.isUnread) new else brand.muted)
     Row(
-        modifier.clearAndSetSemantics {
-            text = AnnotatedString(row.spoken(time, isMuted, typing))
+        Modifier.clearAndSetSemantics {
+            text = AnnotatedString(listOfNotNull(row.spoken(time, isMuted, typing), notSaved).joinToString(". "))
             role = Role.Button
             onClick { open(); true }
-        }.clickable(onClick = open).padding(vertical = 10.dp),
+            onLongClick(MENU) { openMenuByHand(); true }
+        }.combinedClickable(onLongClickLabel = MENU, onLongClick = ::openMenuByHand, onClick = open).padding(vertical = 10.dp),
         Arrangement.spacedBy(12.dp),
     ) {
-        ChatFace(row, pictures)
+        ChatFace(row.name, row.picture, row.partyKind, row.networks, pictures)
         Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // As wide as the time leaves, so the time keeps the edge however short the name.
@@ -263,6 +318,7 @@ private fun ChatRowView(row: ChatRow, time: String, isMuted: Boolean, typing: St
                     Box(Modifier.padding(top = 5.dp, end = 5.dp).size(10.dp).background(new, CircleShape))
                 }
             }
+            if (notSaved != null) BasicText(notSaved, style = small(brand.flag))
         }
     }
 }
@@ -300,22 +356,22 @@ private fun Mark(icon: Int, size: Dp, modifier: Modifier) =
 
 /** Its own picture, two of its people, or its name's initial; its networks' marks on the corner. */
 @Composable
-private fun ChatFace(row: ChatRow, pictures: ChatPictures) {
+internal fun ChatFace(name: String, picture: ChatPicture?, partyKind: String?, networks: List<String>, pictures: ChatPictures) {
     val brand = Brand.current
-    val stack = row.picture?.stack.orEmpty()
+    val stack = picture?.stack.orEmpty()
     Box(Modifier.size(FACE)) {
         if (stack.size > 1) {
             val small = FACE * 0.62f
-            Face(row.name, isOrganization = false, pictures[stack[0]], small)
+            Face(name, isOrganization = false, pictures[stack[0]], small)
             Face(
-                row.name, isOrganization = false, pictures[stack[1]], small,
+                name, isOrganization = false, pictures[stack[1]], small,
                 Modifier.align(Alignment.BottomEnd).background(brand.page, CircleShape).padding(2.dp),
             )
         } else {
-            Face(row.name, row.partyKind == "organization", pictures[row.picture?.id ?: stack.firstOrNull()], FACE)
+            Face(name, partyKind == "organization", pictures[picture?.id ?: stack.firstOrNull()], FACE)
         }
         Row(Modifier.align(Alignment.BottomEnd).offset(4.dp, 2.dp)) {
-            row.networks.forEach { NetworkMark(it, Modifier.background(brand.page, CircleShape).padding(2.dp).size(MARK)) }
+            networks.forEach { NetworkMark(it, Modifier.background(brand.page, CircleShape).padding(2.dp).size(MARK)) }
         }
     }
 }

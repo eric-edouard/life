@@ -189,6 +189,11 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
     /** A row said in one breath has no words of its own on screen: what TalkBack reads of it. */
     fun tapRow(words: String) = click(By.textStartsWith(words), words)
 
+    /** The same row, held until its menu opens. */
+    fun holdRow(words: String) = find(By.textStartsWith(words), words).longClick()
+
+    fun back() { device.pressBack() }
+
     /** Drawn again between found and tapped, it is found again. */
     private fun click(what: BySelector, words: String) {
         repeat(TRIES) {
