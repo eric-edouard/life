@@ -6,9 +6,8 @@ import Synchronization
 /// His computer's screen and his hands on it: straight on the Mac link, the only way Life gives them. `URLSession` would
 /// let the whole link go when he closes the viewer, and hears nothing while his computer wakes.
 extension MCPClient {
-    /// The computer draws at least once a second; before its first picture it may take 11 s to end the view before this
-    /// one, then 15 s to start.
-    private static let screenIdle = Duration.seconds(30)
+    /// The computer draws at least once a second; its first picture may wait for its display to wake.
+    private static let screenIdle = Duration.seconds(20)
     /// Under the 10 s of silence after which the computer ends the view itself.
     private static let inputIdle = Duration.seconds(8)
     /// Past the 8 s the computer gives a still.
