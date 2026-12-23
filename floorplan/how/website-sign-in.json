@@ -1,0 +1,120 @@
+{
+  "id": "website-sign-in",
+  "label": "Website sign-in",
+  "summary": "The owner signs in to a website for one task. The agent can then read that site and is never given the password.",
+  "details": "Some work needs a page behind a login, such as an invoice in a customer account. The agent asks with a card. The owner types the login on the iPhone or uses a saved one, and Life signs in on the computer in a separate Chrome.\n\nThe problem is to use a password without showing it to an AI model. The password therefore goes from the phone to a small piece of code, never into the conversation. That code types it only on the exact address of the card. The agent receives the text of the pages, but no password, cookie or control of the browser.\n\nThe access is read-only, lasts at most 30 minutes and is bound to one card. It needs a Mac with Google Chrome and the iPhone app. On Windows it is switched off for now.\n\nThese limits apply to this route. An agent with full access can also use other programs on the computer, as SECURITY.md states.",
+  "product": ["agents.sites", "privacy.logins"],
+  "technical": ["host.configuration.integrations", "host.requests.answers", "host.agents.tools"],
+  "steps": [
+    {
+      "id": "need", "label": "Agent needs a site", "runs": "computer",
+      "summary": "An agent names the sign-in page, which account it needs, and why, and never asks for the password in words.",
+      "details": "The agent first uses what it already has: the document may be in the mail. Only an agent working on an assignment can ask, because it alone can use the result. The Ask Life session has to pass the work to such an agent.",
+      "code": ["prompts/ask-sign-in-page.v2.md", "apps/server/src/memory/asks/needs.ts", "prompts/agent-service-brief.v19.md"],
+      "see": "agent-work"
+    },
+    {
+      "id": "allowed", "label": "Check before asking", "runs": "computer",
+      "summary": "Code refuses the card if the page's connection is not encrypted, Chrome is missing, or the owner already declined this site.",
+      "details": "The computer must be a Mac with desktop Google Chrome. An address that contains a user name or password is refused.\n\nA refusal by the owner is found in the earlier cards of the same task. It covers the whole domain, so an agent cannot ask again for a neighbouring address.",
+      "code": ["apps/server/src/memory/needs-owner/submit-owner-request.ts", "apps/server/src/memory/owner-requests/sign-in-refusals.ts", "apps/server/src/memory/asks/sign-in-ready.ts", "apps/server/src/memory/owner-requests/owner-request-problems.ts"]
+    },
+    {
+      "id": "card", "label": "Sign-in card", "runs": "phone",
+      "summary": "The iPhone shows the site and the task. The owner types a login, picks a saved one, or declines.",
+      "details": "The phone offers saved logins only when their address is exactly the one on the card, with no other subdomain. With several matches it recommends none.\n\nThe owner should read the name of the site: the agent chose it. Code guarantees that the login goes to the site on the card, but it cannot know whether this is the site the owner meant.",
+      "code": ["apps/ios/Life/Items/AskActionsSection.swift", "apps/ios/Life/Items/SignInForm.swift", "apps/ios/Kit/Sources/LifeTransport/SiteSignIn.swift"]
+    },
+    {
+      "id": "decline", "label": "Refusal", "runs": "owner",
+      "summary": "Any answer other than signing in blocks all further sign-in cards to that domain for this task.",
+      "details": "The block applies to every agent, every account of that site, and to codes or password resets through Life. Only the owner lifts it, by undoing the answer. A card that is not answered blocks nothing and allows nothing.\n\nThe agent is also instructed to take no other route to that login. Outside Life's tools this is an instruction, not a barrier.",
+      "code": ["apps/server/src/memory/owner-requests/sign-in-refusals.ts", "apps/server/src/memory/needs-owner/submit-owner-request.ts"]
+    },
+    {
+      "id": "typed", "label": "Typed login", "runs": "phone",
+      "summary": "The owner types or autofills the login. The phone sends it over its paired connection to the computer.",
+      "details": "Only the owner's phone app may use this route. The computer does not store the password, write it to a log or return it in an error.\n\nAfter a successful sign-in the phone offers for 8 seconds to save the login. Until then the password is only in the phone's memory, for 10 minutes at most, and it is dropped after a failure.",
+      "code": ["apps/ios/Life/Items/SignInForm.swift", "apps/server/src/host/http/sign-in-routes.ts", "apps/ios/Life/Connector/LifeStore+SignIn.swift", "apps/ios/Kit/Sources/MacLink/SavedLogins.swift"],
+      "see": "private-connection"
+    },
+    {
+      "id": "saved", "label": "Login saved on the iPhone", "runs": "phone",
+      "summary": "A saved login is in this iPhone's Keychain. Each use needs Face ID or the passcode.",
+      "details": "The entry is never copied to another device, and disappears if the owner removes the passcode. The computer never keeps it. After Face ID, the login takes the same way as a typed one.",
+      "code": ["apps/ios/Kit/Sources/MacLink/SavedLogins.swift", "apps/ios/Life/Settings/Areas/SavedLoginsPage.swift"]
+    },
+    {
+      "id": "vault", "label": "Login from 1Password", "runs": "outside",
+      "summary": "If the owner connected one 1Password vault, the computer fetches the chosen login at the moment of the tap.",
+      "details": "This is optional and off until the owner connects it. It needs the 1Password command-line program, version 2.18 or later, and an access token that can see exactly one vault. The token is stored on the computer. The owner should give it read-only access.\n\nThe card first receives only titles and user names. After the tap, code fetches that one login and checks its address again. Nothing is written to 1Password. Disconnecting it closes every browser that was opened with it.",
+      "code": ["apps/server/src/host/site-sign-in/one-password-vault.ts", "apps/server/src/host/site-sign-in/one-password-op.ts", "apps/server/src/host/site-sign-in/sign-in-by-his-word.ts"]
+    },
+    {
+      "id": "chrome", "label": "Separate Chrome", "runs": "computer",
+      "summary": "Life starts a new, invisible Chrome with an empty profile, controlled through a private pipe.",
+      "details": "Life first checks Google's signature on the program. The owner's normal Chrome, with its open accounts, is not used.\n\nPrograms often control Chrome through a network port, which any other program on the computer could try to use. A pipe exists only between Life and this Chrome. The profile is a temporary folder and is deleted when the browser closes.",
+      "code": ["apps/server/src/host/site-sign-in/site-sign-in.ts", "apps/server/src/host/site-sign-in/site-sign-in-cdp.ts", "apps/server/src/core/chrome.ts"]
+    },
+    {
+      "id": "fill", "label": "Exact address check", "runs": "computer",
+      "summary": "Just before typing, code checks that the page is on the card's exact address and the right field is selected.",
+      "details": "Scheme, host and port must all match. A similar name or another subdomain is not enough. For the whole life of the browser, Life also stops every page of another address and every HTTP request that would send data there. Pictures and scripts from other secure sites may still load.\n\nThis has a cost: a site that signs in through a second address, such as a separate login service, does not work. WebSocket connections are outside this guard, as SECURITY.md states: only the site's own scripts can open one.",
+      "code": ["apps/server/src/host/site-sign-in/site-sign-in.ts"]
+    },
+    {
+      "id": "result", "label": "Result of the attempt", "runs": "computer",
+      "summary": "Code reads the page for up to 8 seconds: signed in, code needed, refused or unclear.",
+      "details": "“Signed in” means that the sign-in form is gone and the site showed no error. It is not proof, so the agent is told to check the first page itself. Only then is the card marked as answered and the agent woken.\n\nIf the password form appears again, or the page is unclear, the browser closes. The card stays open and shows the reason, without any secret, so the owner can try again.",
+      "code": ["apps/server/src/host/site-sign-in/site-sign-in.ts", "apps/server/src/host/site-sign-in/sign-in-by-his-word.ts"]
+    },
+    {
+      "id": "code", "label": "Verification code", "runs": "phone",
+      "summary": "If the site asks for a one-time code, the owner types it on the same card. It is never stored.",
+      "details": "The browser waits on the code page, within the same 30 minutes. The code is typed under the same address check as the password. If the card has changed or closed in the meantime, the code is not used and the browser closes.",
+      "code": ["apps/ios/Life/Items/SignInForm.swift", "apps/server/src/host/http/sign-in-routes.ts", "apps/server/src/host/site-sign-in/sign-in-by-his-word.ts"]
+    },
+    {
+      "id": "read", "label": "Read-only access", "runs": "computer",
+      "summary": "The agent can read the visible text, open pages of that address, or save a file of at most 10 MB.",
+      "details": "There is no tool to type, click or submit. The agent gets up to 40,000 characters of a page and its links to the same site, but never the content of a form field.\n\nEach use is checked again: the agent must be in a running turn on the assignment that asked, with full access, and the card must still be answered with the sign-in. The page is given as data, because a website can also contain instructions meant to mislead an agent.\n\nOpening a page is a normal visit. If a site changes something when a page is merely opened, Life cannot prevent that.",
+      "code": ["apps/server/src/agent-service/registered-agent-tools/signed-in-site-read.ts", "apps/server/src/agent-service/registered-agent-tools/outside-work-tools.ts", "apps/server/src/host/site-sign-in/signed-in-page.ts", "apps/server/src/host/site-sign-in/signed-in-site-call.ts"],
+      "see": "agent-limits"
+    },
+    {
+      "id": "end", "label": "End of the session", "runs": "computer",
+      "summary": "The browser closes 30 minutes after it started, or at once when the owner undoes the sign-in.",
+      "details": "Closing deletes the browser profile with its cookies, and the files saved from the site. The agent must copy what the task needs before that. Leftover files are also deleted when Life starts.\n\nThe browser also closes if its page leaves the card's address. Life does not press “Sign out” on the website, so the site may list the session until it expires there.",
+      "code": ["apps/server/src/host/site-sign-in/sign-in-by-his-word.ts", "apps/server/src/host/site-sign-in/site-sign-in.ts", "apps/server/src/host/owner-requests/answer-undo.ts", "apps/server/src/host/gateway.ts"]
+    }
+  ],
+  "lines": [
+    { "from": "need", "to": "allowed", "label": "address and account name" },
+    { "from": "allowed", "to": "card", "label": "one request" },
+    { "from": "card", "to": "decline", "label": "any other answer" },
+    { "from": "card", "to": "typed", "label": "type a login" },
+    { "from": "card", "to": "saved", "label": "use a saved login" },
+    { "from": "card", "to": "vault", "label": "use 1Password" },
+    { "from": "typed", "to": "chrome", "label": "login, once" },
+    { "from": "saved", "to": "chrome", "label": "login after Face ID" },
+    { "from": "vault", "to": "chrome", "label": "one fetched login" },
+    { "from": "chrome", "to": "fill", "label": "opened sign-in page" },
+    { "from": "fill", "to": "result", "label": "submitted form" },
+    { "from": "result", "to": "code", "label": "code needed" },
+    { "from": "result", "to": "read", "label": "signed in" },
+    { "from": "code", "to": "read", "label": "signed in with the code" },
+    { "from": "read", "to": "end", "label": "time over or Undo" }
+  ],
+  "walk": [
+    { "step": "need", "note": "Tom asked for the November electricity invoice. It is not in the mail, so the agent needs the customer page of the electricity company." },
+    { "step": "allowed", "note": "The address is HTTPS, Chrome is installed, and Tom has not declined this site for the task." },
+    { "step": "card", "note": "Tom's iPhone shows the name of the site and the reason. One saved login matches exactly." },
+    { "step": "saved", "note": "Tom taps it and confirms with Face ID." },
+    { "step": "chrome", "note": "Tom's Mac starts an empty, invisible Chrome and opens the sign-in page." },
+    { "step": "fill", "note": "The page is on the exact address of the card, so the login is typed and submitted." },
+    { "step": "result", "note": "The site asks for a code that it sent by text message." },
+    { "step": "code", "note": "Tom enters the code on the card. The form disappears, and the card is marked as answered." },
+    { "step": "read", "note": "The agent opens the page with the invoices, saves the one for November and copies it to the task." },
+    { "step": "end", "note": "Half an hour after the start, Chrome closes and its profile is deleted." }
+  ]
+}

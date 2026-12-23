@@ -293,13 +293,5 @@
     "match": "voice-tests->voice-workers",
     "path": ".fallowrc.json",
     "reason": "B-VOICE review fix: root wiring and tests inject worker URLs; stages no longer import worker entry wiring"
-  },
-  {
-    "due": "2026-12-31",
-    "gate": "fallow",
-    "issue": 3005,
-    "match": "floorplan/**",
-    "path": ".fallowrc.json",
-    "reason": "the maps are documentation: no dead-code check (the owner's decision of 23 Dec 2026); keep the row until the main baseline records the pattern"
   }
 ]

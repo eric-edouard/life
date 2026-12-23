@@ -17,6 +17,7 @@ import com.ericedouard.life.connector.FakeLife.Companion.cutOff
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.answerRequestForOwner
+import com.ericedouard.life.pendant.Uploader
 import com.ericedouard.life.thread.ThreadModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

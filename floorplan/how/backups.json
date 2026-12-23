@@ -1,0 +1,284 @@
+{
+  "id": "backups",
+  "label": "Encrypted backups and restore",
+  "summary": "Encrypts a daily copy of Life on the computer, stores it in a folder the owner chose, and restores it elsewhere.",
+  "details": "The backup is optional and off until the owner chooses a folder during setup. The folder usually belongs to a cloud drive, such as iCloud Drive. Life encrypts everything before writing it there, so the cloud company stores files it cannot read.\n\nThe key is made on the computer and shown to the owner during setup. Life keeps a copy on that computer, and does not put it in the backup. If the computer is lost and the owner did not save the key, nobody can open the backup.\n\nThe memory and the voice recordings are saved by two separate runs into the same encrypted backup. Sign-in keys are left out, so a restored computer must sign in and pair again. Restoring is done with commands today: the desktop app has no Restore button.",
+  "product": [
+    "system.backup"
+  ],
+  "technical": [
+    "host.operations.backups",
+    "voice.storage"
+  ],
+  "steps": [
+    {
+      "id": "folder",
+      "label": "Folder choice",
+      "runs": "owner",
+      "summary": "Chooses a cloud folder during setup. Without a choice, there is no backup outside this computer.",
+      "details": "On a Mac, setup offers iCloud Drive, Google Drive and OneDrive when they are installed. On Windows, it offers OneDrive and Google Drive. The first one found is preselected. Another folder can be chosen with a command.\n\nThe cloud drive's own program uploads the files. Life only writes to the folder.",
+      "code": [
+        "apps/mac/Sources/LifeApp/SetupSteps/BackupStep.swift",
+        "apps/server/src/host/windows/setup-server.ts",
+        "apps/server/src/host/platform/backup-mac.ts",
+        "apps/server/src/host/platform/backup-windows.ts"
+      ]
+    },
+    {
+      "id": "key",
+      "label": "Backup key",
+      "runs": "stored",
+      "summary": "Creates a random key on the computer, and shows it until the owner confirms it is saved.",
+      "details": "The key is made from 32 random bytes. Life stores it in a file that only the owner's computer account may read, because the daily run needs it.\n\nSetup shows the key until the owner chooses “I saved it”, then no longer shows it. The key is not in the backup itself, and the developer has no copy. It should be saved somewhere other than this computer.",
+      "code": [
+        "apps/server/src/host/backups/backup.ts",
+        "apps/mac/Sources/LifeApp/SetupSteps/BackupStep.swift",
+        "apps/server/src/host/windows/setup-server.ts"
+      ]
+    },
+    {
+      "id": "staging",
+      "label": "Daily copy of the memory",
+      "runs": "computer",
+      "summary": "Copies the memory, settings, agent work and saved chats to a temporary folder, once a day.",
+      "details": "The run starts after the nightly work, or from 09:00 if there was none. It tries up to 3 times a day. The memory is copied under its lock, and each database as one consistent file, so that no half-written change is saved.\n\nThe copy includes the memory with its version history, the settings, the agent service, the project work folders, attached files, and the archive of chats, deleted messages and old notes.\n\nA list called the manifest records the size and SHA-256 digest of every file, and the number of lines and rows. The restore compares with this list.",
+      "code": [
+        "apps/server/src/host/backups/export.ts",
+        "apps/server/src/host/backups/backup.ts",
+        "apps/server/src/host/night/nightly.ts",
+        "apps/server/src/memory/runs/schedule.ts"
+      ]
+    },
+    {
+      "id": "leftout",
+      "label": "Items left out",
+      "runs": "computer",
+      "summary": "Leaves out sign-in keys, the backup key and anything that can be built again. Lists what is missing.",
+      "details": "The sign-ins of messaging networks, AI providers and paired devices are not saved. Neither are search indexes, caches, the embedded agent server's folder or the copies made before an update.\n\nIn project folders, files named “.env”, the Git history and downloaded packages are left out. A secret written in any other project file is included.\n\nA project file that cannot be read is left out and named in the manifest. It does not stop the rest.",
+      "code": [
+        "apps/server/src/host/backups/export.ts",
+        "SECURITY.md"
+      ]
+    },
+    {
+      "id": "phone",
+      "label": "Recordings from the iPhone",
+      "runs": "phone",
+      "summary": "Sends the original recording files and a daily copy of the app's database to the paired computer.",
+      "details": "The iPhone sends them only on Wi-Fi or while charging, and the digest of each file is checked. They are kept as a copy of the phone and do not go through transcription again.\n\nThe iPhone app can also create a ZIP file by hand. Restoring it creates a new library beside the current one, which is not changed.",
+      "code": [
+        "apps/ios/Kit/Sources/Upload/Uploader+Backup.swift",
+        "apps/ios/Life/Export/BackupStore.swift",
+        "apps/ios/Kit/Sources/Export/Backup.swift",
+        "apps/ios/Kit/Sources/Export/Restore.swift"
+      ]
+    },
+    {
+      "id": "voice",
+      "label": "Copy of the voice recordings",
+      "runs": "voice",
+      "summary": "Prepares the voice database and its audio in a separate daily run, and checks every audio file.",
+      "details": "The voice server is a separate program with its own data. It uses the same backup and the same key. Each audio file is compared with the digest recorded when it arrived.\n\nWithout a backup folder, the voice server still keeps the last 7 daily copies of its database. They are on the same disk as the originals, so they do not help if the computer is lost.",
+      "code": [
+        "apps/voice-server/src/backup/backup.ts",
+        "apps/voice-server/src/backup/export.ts",
+        "apps/voice-server/src/backup/export-hashes.ts",
+        "apps/voice-server/src/backup/archive-copy.ts"
+      ],
+      "see": "transcription"
+    },
+    {
+      "id": "encrypt",
+      "label": "Encryption on the computer",
+      "runs": "computer",
+      "summary": "Encrypts the copies with the backup key before anything is written to the chosen folder.",
+      "details": "Life uses restic, an open-source backup program included in the app. It splits the files into parts, stores only new parts, and encrypts them. A daily backup is therefore complete without storing everything again.\n\nIf restic could not read one of the files, the result is marked as partial. A partial backup is never counted as a good one.",
+      "code": [
+        "apps/server/src/host/backups/backup.ts",
+        "apps/voice-server/src/backup/restic.ts"
+      ]
+    },
+    {
+      "id": "snapshot",
+      "label": "Encrypted backup in the folder",
+      "runs": "outside",
+      "summary": "Stores dated snapshots that can only be opened with the key. The cloud drive uploads them.",
+      "details": "A snapshot is the state of Life on one day. The cloud company can see that files exist, their size and when they change, but not their content.\n\nWords the owner deletes from Life can remain in older snapshots until those are removed.",
+      "code": [
+        "apps/server/src/host/backups/backup.ts",
+        "apps/server/src/host/platform/backup-mac.ts",
+        "SECURITY.md"
+      ],
+      "see": "deletion"
+    },
+    {
+      "id": "check",
+      "label": "Check of the backup",
+      "runs": "computer",
+      "summary": "Reads back 5% of the stored data after each complete backup of the memory, and reports a problem.",
+      "details": "The check opens the backup with the key and verifies a part of the encrypted data. If it fails, the last backup that passed remains the known good one. The voice server makes this check on Sundays.\n\nThe daily report warns when there has been no good backup for 48 hours.",
+      "code": [
+        "apps/server/src/host/backups/backup.ts",
+        "apps/voice-server/src/backup/backup.ts"
+      ]
+    },
+    {
+      "id": "retention",
+      "label": "Old snapshots removed",
+      "runs": "computer",
+      "summary": "Keeps 14 daily, 8 weekly and 24 monthly snapshots, and removes the others on Sundays.",
+      "details": "The memory and the voice recordings are counted separately. Removal follows only a complete backup, so a series of failed runs does not remove the last good one.",
+      "code": [
+        "apps/server/src/host/backups/backup.ts",
+        "apps/voice-server/src/backup/restic.ts"
+      ]
+    },
+    {
+      "id": "tiering",
+      "label": "Older audio in the backup",
+      "runs": "voice",
+      "summary": "Makes older speech files smaller, and removes old raw audio from the computer after it is safely stored.",
+      "details": "Speech audio is compressed again after 30 days and after 90 days, if the program ffmpeg is on the computer. Raw audio older than 30 days first goes to a permanent snapshot.\n\nThe local raw files are removed only after that snapshot is found in the backup. It is never removed by the retention rule. Without a configured backup, the raw audio stays on the computer.",
+      "code": [
+        "apps/voice-server/src/backup/tiering.ts",
+        "apps/voice-server/src/backup/restic.ts"
+      ]
+    },
+    {
+      "id": "restore",
+      "label": "Restore on a new computer",
+      "runs": "computer",
+      "summary": "Opens a complete snapshot with the key, checks every file, and fills an empty installation.",
+      "details": "The restore uses commands: restic first extracts the snapshot, then Life imports it. Life refuses an installation that already contains data.\n\nIt compares every digest and count with the manifest, and converts old formats on a copy. Only then does it move everything into place. If one check fails, nothing is imported. The voice recordings are imported afterwards with their own command.",
+      "code": [
+        "apps/server/src/host/backups/restore.ts",
+        "apps/server/src/host/backups/import-data.ts",
+        "docs/use/backup.md",
+        "docs/use/move.md"
+      ],
+      "see": "updates"
+    },
+    {
+      "id": "signin",
+      "label": "Sign in and pair again",
+      "runs": "owner",
+      "summary": "Connects the AI provider, the messaging networks, the iPhone and other apps to the restored computer.",
+      "details": "These sign-ins were not in the backup, so the new computer has none. The web address used by connected apps is also new, and the backup must be set up with its key again.\n\nOnly one computer should run Life at a time. The old one must be stopped before the new one starts.",
+      "code": [
+        "docs/use/move.md",
+        "apps/server/src/host/backups/restore.ts"
+      ],
+      "see": "assistant-access"
+    }
+  ],
+  "lines": [
+    {
+      "from": "folder",
+      "to": "key",
+      "label": "a folder is chosen"
+    },
+    {
+      "from": "key",
+      "to": "staging",
+      "label": "daily run can start"
+    },
+    {
+      "from": "staging",
+      "to": "leftout",
+      "label": "files to save"
+    },
+    {
+      "from": "leftout",
+      "to": "encrypt",
+      "label": "memory without sign-ins"
+    },
+    {
+      "from": "phone",
+      "to": "voice",
+      "label": "recordings and database"
+    },
+    {
+      "from": "voice",
+      "to": "encrypt",
+      "label": "checked audio"
+    },
+    {
+      "from": "voice",
+      "to": "tiering",
+      "label": "audio older than 30 days"
+    },
+    {
+      "from": "tiering",
+      "to": "snapshot",
+      "label": "permanent snapshot"
+    },
+    {
+      "from": "encrypt",
+      "to": "snapshot",
+      "label": "encrypted parts only"
+    },
+    {
+      "from": "snapshot",
+      "to": "check",
+      "label": "part read back"
+    },
+    {
+      "from": "check",
+      "to": "retention",
+      "label": "complete, on Sundays"
+    },
+    {
+      "from": "check",
+      "to": "restore",
+      "label": "a complete snapshot"
+    },
+    {
+      "from": "key",
+      "to": "restore",
+      "label": "key saved by the owner"
+    },
+    {
+      "from": "restore",
+      "to": "signin",
+      "label": "data is in place"
+    }
+  ],
+  "walk": [
+    {
+      "step": "folder",
+      "note": "During setup, Mia chooses iCloud Drive as the backup folder."
+    },
+    {
+      "step": "key",
+      "note": "Life shows a key. Mia saves it in a password manager and confirms."
+    },
+    {
+      "step": "staging",
+      "note": "After the nightly work, Life copies the memory, settings, agent work and saved chats."
+    },
+    {
+      "step": "leftout",
+      "note": "Mia's sign-ins to WhatsApp and the AI provider are not in the copy. The manifest names what is missing."
+    },
+    {
+      "step": "encrypt",
+      "note": "The copy is encrypted on Mia's computer."
+    },
+    {
+      "step": "snapshot",
+      "note": "iCloud Drive uploads files that Apple cannot read without the key."
+    },
+    {
+      "step": "check",
+      "note": "Life reads back 5% of the data. The backup is good."
+    },
+    {
+      "step": "restore",
+      "note": "Months later, the computer breaks. Mia opens the last complete snapshot on a new one, with the saved key."
+    },
+    {
+      "step": "signin",
+      "note": "The memory is back. Mia signs in to the AI provider and pairs the iPhone again."
+    }
+  ]
+}

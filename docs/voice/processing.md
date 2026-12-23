@@ -512,7 +512,7 @@ call in one track. They go through the next section's steps as a thin phone's do
 
 ## Phones send pages, the server decides
 
-A thin phone (first the Android app, draining an Omi) labels nothing and renders nothing. It sends its raw pages, byte
+A thin phone (first the Android app) labels nothing and renders nothing. It sends its raw pages, byte
 for byte, as soon as they are durable (`raw_pages`, `pages.ts`; the contract is in `docs/voice/sync.md`), and the server
 does what the iPhone does on the phone (the rules ported in `page-rules.ts`; all of it in `apps/voice-server/src/thin-phone/`), after every stored batch, every word from
 the Mac and on the 5-minute tick, one bounded pass per source (`page-processing.ts`):
@@ -529,7 +529,16 @@ the Mac and on the 5-minute tick, one bounded pass per source (`page-processing.
    goes back to it (`pages.late`). A worker that ends (a crash, an exit) settles every call waiting on it; a piece it
    held open is labeled again from its first page, whose pages were never marked labeled. Apple's
    sound classifier has no portable equivalent: speech is Silero's alone, and what is audible the energy
-   detector's (each second's level). Limitless pages wait for their decoder.
+   detector's (each second's level).
+   **A Limitless page** (`limitless-page.ts`) is read as Kit reads it: Opus from field 4, else 5, each packet at its own
+   offset. It plays from the `startMs` the phone gave it, else from its own millisecond stamp. An encrypted page, one the
+   Pendant marked unreadable, or one that doesn't parse is a known gap (`recordedGap`): its bytes stay stored, nothing
+   of it is decoded or sent, and labeling goes on. Audio with no time at all (the Pendant's clock never set, no
+   `startMs`) stays out of the timeline (`untimedPage`). A page with an
+   impossible packet offset doesn't parse, and a time over a day past the server's clock is no time. Every page passed
+   without its audio, of any codec, is in a `pages.skipped` event, with why. Its break is kept in memory until audio
+   follows, over any number of uploads; after a restart those pages count as missing, never as quiet. A silence inside a page never splits its span, as it may on the iPhone: pieces are whole pages. The iPhone sends
+   no raw pages, so nothing it sends comes this way.
 2. **The server's VAD never hears a quiet range.** No packet one touches is
    decoded or given to Silero: it is silence there, never read. A range that comes later, over audio already
    labeled, withdraws the fragment as for the iPhone, and its audio is never decoded again: the cut reads the stored

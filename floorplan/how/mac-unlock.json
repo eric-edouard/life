@@ -1,0 +1,297 @@
+{
+  "id": "mac-unlock",
+  "label": "Unlocking the Mac from the iPhone",
+  "summary": "Face ID on the iPhone signs a one-time challenge, and the Mac's lock screen checks the signature.",
+  "details": "The owner can unlock a locked Mac from the iPhone. An agent that is stopped by the lock screen can ask for it, but only Face ID on the owner's iPhone unlocks.\n\nThe main problem is that agents run in the owner's account, so they could imitate any message inside Life. The decision is therefore made outside Life's normal programs. The iPhone holds a key that only Face ID can use, and a lock screen plug-in checks its signature against files that only the Mac's administrator can change. Life never receives the Mac password, and the password continues to work.\n\nThe feature is off by default. It needs an iPhone with Face ID and a Mac. A Windows PC can be unlocked only at the PC. The Mac must be awake and already logged in: it does not work while the Mac sleeps or just after a restart.",
+  "product": [
+    "remote.unlock"
+  ],
+  "technical": [
+    "host.connectivity.screen",
+    "desktop.helpers"
+  ],
+  "steps": [
+    {
+      "id": "switch",
+      "label": "Setup from the iPhone",
+      "runs": "phone",
+      "summary": "One tap turns the feature on, creates a key, sends its public half and opens the approval step on the Mac.",
+      "details": "The setting is off until the owner turns it on. While it is off, the Mac refuses every request about keys, challenges and unlocking.\n\nThese requests are accepted only from the owner's paired phone app, never from an agent or another assistant. This is an extra layer. The security of the unlock comes from the signature check.",
+      "code": [
+        "apps/ios/Life/Settings/Areas/UnlockSheet.swift",
+        "apps/ios/Kit/Sources/LifeNavigation/Navigation/UnlockSetUp.swift",
+        "apps/server/src/host/http/unlock-routes.ts"
+      ]
+    },
+    {
+      "id": "key",
+      "label": "Key in the Secure Enclave",
+      "runs": "phone",
+      "summary": "Creates a key that cannot leave this iPhone and works only after Face ID.",
+      "details": "The Secure Enclave is a separate, protected part of the iPhone's chip. It creates the private key and signs with it. Life stores only a wrapped reference in the Keychain, which is useless on another device.\n\nThe key is tied to the face data enrolled at that moment. The iPhone passcode cannot replace Face ID here. Only the 65-byte public half goes to the Mac.",
+      "code": [
+        "apps/ios/Life/Settings/UnlockKey.swift"
+      ]
+    },
+    {
+      "id": "code",
+      "label": "Comparison code",
+      "runs": "computer",
+      "summary": "Turns the public key into six digits, which the iPhone and the Mac's password prompt both show.",
+      "details": "The Mac first stores the key as waiting. A waiting key cannot unlock anything.\n\nBoth devices calculate the same short code from the SHA-256 hash of the key, for example 4821-77. A different code tells the owner that the Mac is about to trust another key, and the owner should cancel.",
+      "code": [
+        "apps/server/src/host/platform/unlock-mac.ts",
+        "apps/ios/Kit/Sources/LifeTransport/HostUnlock.swift"
+      ]
+    },
+    {
+      "id": "admin",
+      "label": "One administrator approval",
+      "runs": "owner",
+      "summary": "The owner compares the code and enters the Mac password once, in macOS' own prompt.",
+      "details": "macOS asks for the password, so Life does not see it. The prompt can wait five minutes. If the owner cancels it, the lock screen and its trusted key stay as they were.\n\nThe same approval is needed to trust a new key or to remove the feature.",
+      "code": [
+        "apps/server/src/host/platform/unlock-mac.ts",
+        "apps/mac/Sources/LifeApp/SetupSteps/UnlockStep.swift"
+      ]
+    },
+    {
+      "id": "install",
+      "label": "Installation on the Mac",
+      "runs": "computer",
+      "summary": "Checks the signatures of both parts, installs them for the administrator and adds the lock screen rule last.",
+      "details": "The script installs a small helper program, a lock screen plug-in and the trusted key. The owner's account may run exactly three helper commands without a password: create a challenge, check a signed answer, and repair.\n\nThe lock screen rule goes in last, after Apple's password rule. If the plug-in crashes, the password was already checked first. Life adds its rule only beside the password rule alone, or where one passing rule is already enough. If the Mac requires several rules together, as a managed Mac can, installation stops instead of weakening them.",
+      "code": [
+        "apps/server/src/host/platform/unlock-mac.ts",
+        "apps/mac/Sources/UnlockRules/UnlockRules.swift",
+        "apps/mac/Sources/LifeUnlock/main.swift"
+      ]
+    },
+    {
+      "id": "files",
+      "label": "Trusted key and user",
+      "runs": "stored",
+      "summary": "Store one trusted public key and the owner's user number in files that only the administrator can change.",
+      "details": "The Mac trusts one key at a time. The files can be read by programs on the Mac, because a public key is not secret. Changing them needs administrator rights.\n\nThe user number limits the plug-in to the owner's own session, so the iPhone cannot unlock another person's account on the same Mac.",
+      "code": [
+        "apps/server/src/host/platform/unlock-mac.ts",
+        "apps/mac/unlock/plugin.m"
+      ]
+    },
+    {
+      "id": "challenge",
+      "label": "New challenge",
+      "runs": "computer",
+      "summary": "Creates 32 random bytes for one unlock. The lock screen accepts them for at most 120 seconds.",
+      "details": "The iPhone asks for a new challenge at each tap. The helper writes the random bytes to a protected file and returns them with this Mac's own id.\n\nThe random bytes prevent an old signature from being used again. The Mac's id prevents a signature for one Mac from working on another. Only the Mac's clock counts, so a wrong time on the iPhone has no effect.",
+      "code": [
+        "apps/mac/Sources/LifeUnlock/main.swift",
+        "apps/server/src/host/platform/unlock-mac.ts"
+      ]
+    },
+    {
+      "id": "faceid",
+      "label": "Face ID and signature",
+      "runs": "phone",
+      "summary": "After Face ID, the Secure Enclave signs a fixed label, the Mac's id and the challenge.",
+      "details": "The iPhone uses the key that the Mac currently trusts. If it holds none, it says so without asking for Face ID.\n\nThe signature goes to the Mac and contains neither face data nor a password. If the owner cancels Face ID, nothing is sent.",
+      "code": [
+        "apps/ios/Life/Settings/UnlockKey.swift",
+        "apps/ios/Life/Connector/LifeStore+Settings.swift",
+        "apps/ios/Kit/Sources/LifeTransport/HostUnlock.swift"
+      ]
+    },
+    {
+      "id": "helper",
+      "label": "First check by the helper",
+      "runs": "computer",
+      "summary": "Confirms that the screen is locked and the signature is valid before it touches the lock screen.",
+      "details": "The helper runs with administrator rights but accepts only a signature, at most 128 bytes long. It checks it against the trusted key, this Mac's id and the current challenge. A wrong signature destroys the challenge.\n\nAfter a valid check, it wakes the display and presses Return on the empty password field. This makes macOS consult the plug-in. The check comes first because an empty attempt may count as a failed password.",
+      "code": [
+        "apps/mac/Sources/LifeUnlock/main.swift",
+        "apps/mac/Sources/UnlockRules/UnlockRules.swift"
+      ]
+    },
+    {
+      "id": "plugin",
+      "label": "Lock screen plug-in",
+      "runs": "computer",
+      "summary": "Checks files, age, user and signature again, and deletes the challenge before it answers.",
+      "details": "macOS runs Apple's password rule first and then this plug-in. The plug-in trusts nothing from the helper: it reads the protected files itself and repeats the signature check.\n\nIt deletes the challenge before checking the signature, so each challenge works for one attempt. It uses no network and does not wait. Any missing file, wrong owner, old challenge or other doubt gives a refusal.",
+      "code": [
+        "apps/mac/unlock/plugin.m"
+      ]
+    },
+    {
+      "id": "unlocked",
+      "label": "Unlocked Mac",
+      "runs": "computer",
+      "summary": "Confirms that the screen is open, tells the iPhone and records the attempt.",
+      "details": "The helper looks at the lock state for about six seconds, then deletes any remaining challenge and signature. The iPhone shows success only if the Mac reads as unlocked.\n\nThe host adds a line to its log of changes. When an agent asked for the unlock, Life reads the lock screen again and tells the agent whether the Mac is unlocked.",
+      "code": [
+        "apps/mac/Sources/LifeUnlock/main.swift",
+        "apps/server/src/host/http/unlock-routes.ts",
+        "apps/server/src/host/owner-requests/unlock-host-ask.ts"
+      ]
+    },
+    {
+      "id": "refused",
+      "label": "Mac stays locked",
+      "runs": "computer",
+      "summary": "Ends a failed attempt. A new tap needs a new challenge, and the password still works.",
+      "details": "An invalid, late or already used signature opens nothing. The iPhone shows the reason or says that the computer stayed locked.\n\nLife does not repeat the attempt by itself. The owner can try again or type the Mac password.",
+      "code": [
+        "apps/mac/Sources/LifeUnlock/main.swift",
+        "apps/mac/unlock/plugin.m",
+        "apps/ios/Life/Connector/LifeStore+Settings.swift"
+      ]
+    },
+    {
+      "id": "changed",
+      "label": "Changed Face ID",
+      "runs": "phone",
+      "summary": "Makes the old key unable to sign. The owner creates and approves a new key with Set up again.",
+      "details": "When the enrolled face changes, iOS no longer lets the old key sign. A person who adds a face to the iPhone therefore cannot use the existing key to open the Mac.\n\nThe iPhone cannot reliably tell this from a missed scan, so Life does not delete the key by itself. It tells the owner to unlock at the Mac and choose Set up again. This creates a new key, shows a new code and needs the Mac password again.\n\nUntil that approval, the Mac keeps trusting the old key. After it, the new key replaces it, and the iPhone removes keys older than the trusted one.",
+      "code": [
+        "apps/ios/Life/Settings/UnlockKey.swift",
+        "apps/ios/Kit/Sources/LifeNavigation/Navigation/UnlockState.swift",
+        "apps/ios/Life/Connector/LifeStore+Settings.swift"
+      ]
+    },
+    {
+      "id": "removal",
+      "label": "Repair and removal",
+      "runs": "computer",
+      "summary": "Checks the installation every minute, and removes every part after an administrator approval.",
+      "details": "A lock screen rule whose plug-in is missing could accept an empty password. So the host checks every minute, whatever the switch says. If the plug-in is missing or its signature is broken, the helper removes Life's rule. It also does so if another program changed the settings so that every rule must pass.\n\nTurning the switch off stops unlocking from the iPhone at once. The installed parts stay until the owner approves their removal on the Mac. Removal takes the rule out first, confirms it, and only then deletes the plug-in, helper, permission and trusted key.",
+      "code": [
+        "apps/server/src/host/platform/unlock-mac.ts",
+        "apps/mac/Sources/UnlockRules/UnlockRules.swift",
+        "apps/server/src/host/watcher/watch-jobs.ts"
+      ]
+    }
+  ],
+  "lines": [
+    {
+      "from": "switch",
+      "to": "key",
+      "label": "request for a key"
+    },
+    {
+      "from": "key",
+      "to": "code",
+      "label": "public half only"
+    },
+    {
+      "from": "code",
+      "to": "admin",
+      "label": "same code on both"
+    },
+    {
+      "from": "admin",
+      "to": "install",
+      "label": "administrator approval"
+    },
+    {
+      "from": "install",
+      "to": "files",
+      "label": "approved key and user"
+    },
+    {
+      "from": "install",
+      "to": "removal",
+      "label": "installed parts"
+    },
+    {
+      "from": "files",
+      "to": "challenge",
+      "label": "ready for a tap"
+    },
+    {
+      "from": "challenge",
+      "to": "faceid",
+      "label": "Mac id and random bytes"
+    },
+    {
+      "from": "faceid",
+      "to": "helper",
+      "label": "signature"
+    },
+    {
+      "from": "faceid",
+      "to": "changed",
+      "label": "key can no longer sign"
+    },
+    {
+      "from": "changed",
+      "to": "key",
+      "label": "Set up again"
+    },
+    {
+      "from": "helper",
+      "to": "plugin",
+      "label": "valid signature"
+    },
+    {
+      "from": "helper",
+      "to": "refused",
+      "label": "invalid signature"
+    },
+    {
+      "from": "plugin",
+      "to": "unlocked",
+      "label": "allow"
+    },
+    {
+      "from": "plugin",
+      "to": "refused",
+      "label": "any doubt"
+    }
+  ],
+  "walk": [
+    {
+      "step": "switch",
+      "note": "The owner opens Unlock in Life's settings on the iPhone and taps to set it up."
+    },
+    {
+      "step": "key",
+      "note": "The iPhone creates the key in its Secure Enclave and sends the public half to the Mac."
+    },
+    {
+      "step": "code",
+      "note": "The iPhone shows 4821-77. The Mac shows the same code in its password prompt."
+    },
+    {
+      "step": "admin",
+      "note": "The owner compares the codes and enters the Mac password."
+    },
+    {
+      "step": "install",
+      "note": "The Mac installs the helper and the plug-in and adds Life's rule after the password rule."
+    },
+    {
+      "step": "files",
+      "note": "The approved key is now the one trusted key, for the owner's user account only."
+    },
+    {
+      "step": "challenge",
+      "note": "The next day the Mac is locked in another room, and an agent asks for access. The owner taps Unlock, and the Mac creates 32 new random bytes."
+    },
+    {
+      "step": "faceid",
+      "note": "Face ID recognizes the owner, and the iPhone signs those bytes together with the Mac's id."
+    },
+    {
+      "step": "helper",
+      "note": "The helper finds the signature valid, wakes the display and submits the empty password field."
+    },
+    {
+      "step": "plugin",
+      "note": "The plug-in confirms that the challenge is only seconds old, deletes it and accepts the signature. The Mac opens, and the same signature cannot be used again."
+    },
+    {
+      "step": "unlocked",
+      "note": "Life sees that the screen is open, and the iPhone shows that the Mac is unlocked."
+    }
+  ]
+}

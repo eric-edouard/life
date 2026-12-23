@@ -1,0 +1,8 @@
+{
+  "files": {
+    "apps/ios/Life/Field/ComposerNetwork.swift": {
+      "name": "Composer network menu",
+      "description": "Shows in the message field which chat a send goes into and lets the owner switch."
+    }
+  }
+}

@@ -139,6 +139,14 @@
     "apps/ios/Life/Connector/LifeStore+WebAddress.swift": {
       "name": "Web address setup",
       "description": "Proves the app install to the computer once a day at most until the computer has its web address."
+    },
+    "apps/ios/Kit/Sources/LifeReadState/SettingSaves.swift": {
+      "name": "Setting save queue",
+      "description": "Sends changes of one setting in order, and skips a choice that a newer one replaced."
+    },
+    "apps/ios/Kit/Sources/LifeTransport/ComputerStills.swift": {
+      "name": "Computer screen stills",
+      "description": "Fetches the computer's latest screen picture repeatedly while its page is open, keeping it only in memory."
     }
   }
 }
