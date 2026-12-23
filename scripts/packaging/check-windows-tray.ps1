@@ -1,7 +1,7 @@
 param([Parameter(Mandatory = $true)][string]$Out)
 # The tray's desktop probe, on a disposable Windows runner: a screenshot proves the interactive desktop; tray.ps1, fed one
 # menu by a fake supervisor that then goes silent, must log `menu` then `frozen`; then UI Automation finds its icon in the
-# notification area, a real click opens its menu, Active Accessibility clicks "AI accounts..." on the live menu (its click on stdout), then "Copy diagnostics..." (a zip of Logs in Downloads) and "Restart Life" (the fake ends).
+# notification area, a real click opens its menu, Active Accessibility clicks "AI accounts..." on the live menu (its click on stdout), then "Save diagnostics" (the fixed summary zipped in Downloads, no log) and "Restart Life" (the fake ends).
 # Synthetic only: made-up rows, a sleeping process for the supervisor, a temporary Logs folder.
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows') {
@@ -60,8 +60,6 @@ public static class ProbeAcc {
 $logs = Join-Path $Out 'Logs'
 [void](New-Item -ItemType Directory -Force -Path $logs)
 $trayLog = Join-Path $logs 'tray.log'
-$checkLog = Join-Path $Out 'check.log'
-Set-Content -LiteralPath $checkLog -Value 'made-up speech check'
 $ellipsis = [char]0x2026
 
 function Shot([string]$name) {
@@ -89,15 +87,13 @@ function TrayStates { if (Test-Path -LiteralPath $trayLog) { @(Get-Content -Lite
 
 Shot 'desktop'
 
-# A child's log held open for writing, as Life's children keep theirs: "Copy diagnostics..." must still read it.
-$held = [System.IO.File]::Open((Join-Path $logs 'life-gateway.log'), 'Append', 'Write', 'ReadWrite')
-$heldBytes = [System.Text.Encoding]::UTF8.GetBytes("made-up gateway line`r`n")
-$held.Write($heldBytes, 0, $heldBytes.Length); $held.Flush()
+# A child's log, which "Save diagnostics" must never take.
+Set-Content -LiteralPath (Join-Path $logs 'life-gateway.log') -Value 'made-up gateway line'
 
 $fake = Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile -Command Start-Sleep -Seconds 900' -WindowStyle Hidden -PassThru
 $dir = Join-Path $PWD 'apps\server\src\host\windows'
 $psi = New-Object System.Diagnostics.ProcessStartInfo 'powershell.exe'
-$psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$dir\tray.ps1`" -Icon `"$dir\tray.ico`" -BrokenIcon `"$dir\tray-broken.ico`" -SupervisorPid $($fake.Id) -Exe `"$env:SystemRoot\System32\whoami.exe`" -Logs `"$logs`" -CheckLog `"$checkLog`" -FrozenAfterTicks 40"
+$psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$dir\tray.ps1`" -Icon `"$dir\tray.ico`" -BrokenIcon `"$dir\tray-broken.ico`" -SupervisorPid $($fake.Id) -Exe `"$env:SystemRoot\System32\whoami.exe`" -Logs `"$logs`" -FrozenAfterTicks 40"
 $psi.UseShellExecute = $false
 $psi.RedirectStandardInput = $true
 $psi.RedirectStandardOutput = $true
@@ -105,7 +101,7 @@ $tray = [System.Diagnostics.Process]::Start($psi)
 $clicks = $tray.StandardOutput.ReadToEndAsync()
 try {
   WaitFor 'the tray to start' 30 { (TrayStates) -contains 'started' } | Out-Null
-  $tray.StandardInput.WriteLine('{"broken":false,"rows":[{"dot":"ok","text":"Example source"}]}')
+  $tray.StandardInput.WriteLine('{"broken":false,"diagnostics":{"events":[{"at":"2026-01-01T00:00:00.000Z","operation":"minute","outcome":"failed","step":"supervisor"}],"summary":{"platform":"windows","schemaVersion":1}},"rows":[{"dot":"ok","text":"Example source"}]}')
   $tray.StandardInput.Flush()
   WaitFor 'menu in tray.log' 10 { (TrayStates) -contains 'menu' } | Out-Null
 
@@ -196,7 +192,7 @@ try {
   Write-Host "tray.log states: $($states -join ', ')"
   Shot 'frozen'
 
-  $copy = OpenMenu "Copy diagnostics$ellipsis"
+  $copy = OpenMenu "Save diagnostics"
   Shot 'menu-open'
   ClickItem $copy
   $downloads = Join-Path $env:USERPROFILE 'Downloads'
@@ -205,9 +201,13 @@ try {
   Add-Type -AssemblyName System.IO.Compression.FileSystem
   $zipped = [System.IO.Compression.ZipFile]::OpenRead($zip.FullName)
   $names = @($zipped.Entries | ForEach-Object Name)
+  $reader = New-Object System.IO.StreamReader($zipped.GetEntry('setup-summary.json').Open())
+  $summary = $reader.ReadToEnd() | ConvertFrom-Json
+  $reader.Dispose()
   $zipped.Dispose()
   Write-Host "Zipped: $($names -join ', ')"
-  foreach ($want in @('tray.log', 'life-gateway.log', 'check.log')) { if ($names -notcontains $want) { throw "The diagnostics zip has no $want" } }
+  if ((($names | Sort-Object) -join ',') -ne 'setup-events.json,setup-summary.json') { throw "The diagnostics zip holds something else than the fixed summary: $($names -join ', ')" }
+  if ($summary.supervisorFrozen -ne $true) { throw 'The summary does not say the supervisor is frozen' }
   Copy-Item -LiteralPath $zip.FullName -Destination $Out
 
   $restart = OpenMenu 'Restart Life'
@@ -217,7 +217,6 @@ try {
   Write-Host 'Restart Life ended the frozen supervisor'
   Shot 'after-restart'
 } finally {
-  $held.Dispose()
   if (-not $tray.HasExited) { $tray.Kill() }
   if (-not $fake.HasExited) { $fake.Kill() }
   Write-Host "Tray stdout: $($clicks.Result)"

@@ -133,8 +133,20 @@ export async function readJson(path, timeoutMs = READ_TIMEOUT_MS) {
   }
 }
 
-/** The step the page now shows, for setup's progress report (`POST /event`); the server drops it once he turned it off. */
-export function reportStep(step) {
+let lastReport = Promise.resolve();
+/** The step the page now shows, for setup's progress report (`POST /event`); the server drops it once he turned it off.
+ * The first screen is reported by its Start alone (`isStart`), and nothing before it: he can say no there first. One
+ * report after another, so Start's is always the first the server hears.
+ * @param {string} step
+ * @param {boolean} [isStart] */
+export function reportStep(step, isStart = false) {
+  if (step === "computer" && !isStart) {
+    return;
+  }
+  lastReport = lastReport.then(() => sendReport(step));
+}
+
+const sendReport = (step) =>
   fetch("/event", {
     body: JSON.stringify({ step }),
     headers: {
@@ -143,7 +155,7 @@ export function reportStep(step) {
     },
     method: "POST",
     signal: AbortSignal.timeout(READ_TIMEOUT_MS),
-  }).catch(() => {
-    // A lost report changes nothing on the page.
-  });
-}
+  }).then(
+    () => undefined,
+    () => undefined // A lost report changes nothing on the page.
+  );

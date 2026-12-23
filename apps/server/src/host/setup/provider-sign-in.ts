@@ -166,7 +166,7 @@ export async function signInOpenRouter(
     return { ok: false };
   }
   if (!code) {
-    return { error: "OpenRouter: no answer in 10 minutes.", ok: false };
+    return { error: "OpenRouter didn’t confirm your sign-in in 10 minutes. Try again.", ok: false };
   }
   const key = await exchangeSignInCode(code, verifier, signal);
   if (isAborted(signal)) {
@@ -352,7 +352,7 @@ export async function signInClaude(
         };
       }
     }
-    return { error: "Claude: no sign-in in 10 minutes.", ok: false };
+    return { error: "Claude didn’t confirm your sign-in in 10 minutes. Try again.", ok: false };
   } finally {
     isClosing = true;
     login.kill();

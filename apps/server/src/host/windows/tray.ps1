@@ -1,14 +1,14 @@
 # FrozenAfterTicks: the shipped bound is its default; only the tray's own CI probe passes a shorter one.
-param([string]$Icon, [string]$BrokenIcon, [int]$SupervisorPid, [string]$Exe, [string]$Logs, [string]$CheckLog, [int]$FrozenAfterTicks = 450)
+param([string]$Icon, [string]$BrokenIcon, [int]$SupervisorPid, [string]$Exe, [string]$Logs, [int]$FrozenAfterTicks = 450)
 
 # Life's tray: the Windows supervisor's menu (the Mac's menu bar here). It reads the supervisor's menu on its stdin, one
 # JSON line ("rows" of text, dot and line, whether anything is broken, and any pending "update" offer), draws it, shows
 # a nonblocking native update prompt when offered or reopened from the menu, and writes its clicks/decisions on stdout,
-# one JSON line each: {"click":"agent-accounts"}, {"click":"set-up-life"}, {"click":"pair-an-app"}, {"click":"quit"},
+# one JSON line each: {"click":"agent-accounts"}, {"click":"set-up-life"}, {"click":"pair-an-app"}, {"click":"teach-your-voice"}, {"click":"quit"},
 # or {"update":{"action":"accept"|"later","version":"..."}}. Run by the supervisor, never by hand.
 # The supervisor writes its menu every minute; silent for three, it is frozen, and the menu offers "Restart Life" itself.
 # Its state goes to Logs\tray.log (started, menu, frozen, restart-clicked, diagnostics-copied or -failed, update-*), so
-# a frozen supervisor is seen even once it is gone; "Copy diagnostics..." zips Logs to Downloads itself. Nothing is uploaded.
+# a frozen supervisor is seen even once it is gone; "Save diagnostics" zips the supervisor's last fixed summary to Downloads itself. Nothing is uploaded.
 
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 
@@ -67,39 +67,34 @@ function Note($state) {
   } catch { }
 }
 
-# Logs (and the speech check's log) zipped to Downloads, then shown in Explorer: done by the tray itself, so it works while
-# the supervisor is frozen. Downloads, not the Desktop: OneDrive backs the Desktop up by default, and the logs are his to
-# give. Each file is read shared, as Life's children keep theirs open for writing; one that can't be read is skipped.
+# The supervisor's last fixed summary (diagnostics.ts), zipped to Downloads and shown in Explorer: done by the tray itself,
+# so it works while the supervisor is frozen. Never a log. Downloads, not the Desktop: OneDrive backs the Desktop up by default.
 function CopyDiagnostics {
   $stage = Join-Path ([System.IO.Path]::GetTempPath()) ("life-diagnostics-" + [guid]::NewGuid().ToString('N'))
   try {
-    $files = @(Get-ChildItem -LiteralPath $Logs -File -ErrorAction SilentlyContinue)
-    if ($CheckLog -and (Test-Path -LiteralPath $CheckLog)) { $files += Get-Item -LiteralPath $CheckLog }
+    if ($null -eq $script:diagnostics) { throw "the supervisor has sent no summary" }
     [void][System.IO.Directory]::CreateDirectory($stage)
-    foreach ($f in $files) {
-      try {
-        $in = [System.IO.File]::Open($f.FullName, 'Open', 'Read', 'ReadWrite, Delete')
-        try {
-          $out = [System.IO.File]::Create((Join-Path $stage $f.Name))
-          try { $in.CopyTo($out) } finally { $out.Dispose() }
-        } finally { $in.Dispose() }
-      } catch { Note ("diagnostics-skipped " + $f.Name) }
-    }
+    $summary = $script:diagnostics.summary
+    $summary | Add-Member -NotePropertyName supervisorFrozen -NotePropertyValue $script:frozen -Force
+    [System.IO.File]::WriteAllText((Join-Path $stage 'setup-summary.json'), (ConvertTo-Json -InputObject $summary -Depth 5))
+    [System.IO.File]::WriteAllText((Join-Path $stage 'setup-events.json'), (ConvertTo-Json -InputObject @($script:diagnostics.events) -Depth 5))
     $downloads = Join-Path $env:USERPROFILE 'Downloads'
     [void][System.IO.Directory]::CreateDirectory($downloads)
     $zip = Join-Path $downloads ("Life diagnostics " + (Get-Date -Format 'yyyy-MM-dd HH.mm.ss') + ".zip")
-    Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -Force
+    Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -Force -ErrorAction Stop
     Note "diagnostics-copied"
-    Start-Process explorer.exe -ArgumentList "/select,`"$zip`""
+    try { Start-Process explorer.exe -ArgumentList "/select,`"$zip`"" } catch { }
   } catch {
     Note "diagnostics-failed"
+    $script:activeBalloonHandoffId = $null
+    $notify.ShowBalloonTip(8000, "Life", ("Life couldn" + [char]0x2019 + "t save diagnostics."), [System.Windows.Forms.ToolTipIcon]::Warning)
   } finally {
     Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
   }
 }
 
 function AddDiagnostics {
-  $item = New-Object System.Windows.Forms.ToolStripMenuItem("Copy diagnostics" + [char]0x2026)
+  $item = New-Object System.Windows.Forms.ToolStripMenuItem("Save diagnostics")
   $item.add_Click({ CopyDiagnostics })
   [void]$menu.Items.Add($item)
 }
@@ -166,6 +161,7 @@ $notify.Visible = $true
 # Counted in the pump's own ticks (400 ms), not the clock: they stop while the PC sleeps, so a wake never looks frozen.
 $script:silentTicks = 0
 $script:frozen = $false
+$script:diagnostics = $null
 $script:currentUpdate = $null
 $script:shownUpdatePrompt = 0
 $script:updateForm = $null
@@ -419,6 +415,7 @@ function ShowFrozen {
 function Show($line) {
   ClearMenu
   $state = $line | ConvertFrom-Json
+  $script:diagnostics = Prop $state 'diagnostics'
   $update = Prop $state 'update'
   $script:wasDeferred = $script:currentUpdate -and (Prop $script:currentUpdate 'deferred')
   $script:currentUpdate = $update
@@ -498,6 +495,9 @@ function Show($line) {
   $pair = New-Object System.Windows.Forms.ToolStripMenuItem("Pair an app" + [char]0x2026)
   $pair.add_Click({ Click "pair-an-app" })
   [void]$menu.Items.Add($pair)
+  $voice = New-Object System.Windows.Forms.ToolStripMenuItem("Teach Life your voice" + [char]0x2026)
+  $voice.add_Click({ Click "teach-your-voice" })
+  [void]$menu.Items.Add($voice)
   AddDiagnostics
   if ($update -and (Prop $update 'version')) {
     $updateItem = New-Object System.Windows.Forms.ToolStripMenuItem("Update Life to " + [string]$update.version + [char]0x2026)

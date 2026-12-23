@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { computerHandoffShownLine } from "../../memory/asks/computer-handoff";
 import type { IntegrationState } from "../integrations/integration-health";
 import type { Integration } from "../integrations/integrations";
+import { diagnosticsRecordOf } from "./diagnostics";
 import { dispatchTrayLine, handleWindowsHandoffClick } from "./supervise";
 import type { TrayUpdateAction } from "./tray";
 import {
@@ -17,6 +18,11 @@ import {
   trayRowsOf,
   updateActionOf,
 } from "./tray";
+
+const NO_DIAGNOSTICS = diagnosticsRecordOf().summary({
+  phonePaired: false,
+  started: false,
+});
 
 /** An integration as the tray sees it, with the parts a test changes. */
 const integration = (o: {
@@ -93,17 +99,19 @@ test("the icon carries the flag's dot while anything is broken, even one that is
   ).toBe(false);
 });
 
-test("the menu the tray reads is one JSON line, and its clicks are the four it knows", () => {
+test("the menu the tray reads is one JSON line, and its clicks are the ones it knows", () => {
   const menu = trayMenuOf([integration({ name: "Google", state: "working" })]);
-  expect(trayMessageOf(menu)).toBe(
-    '{"broken":false,"rows":[{"dot":"ok","text":"Google"}]}'
-  );
+  const message = trayMessageOf(menu, NO_DIAGNOSTICS);
+  expect(message).not.toContain("\n");
+  expect(JSON.parse(message)).toEqual({ ...menu, diagnostics: NO_DIAGNOSTICS });
   expect(clickOf('{"click":"pair-an-app"}')).toBe("pair-an-app");
   expect(clickOf('{"click":"set-up-life"}')).toBe("set-up-life");
   expect(clickOf('{"click":"quit"}')).toBe("quit");
   expect(clickOf('{"click":"agent-accounts"}')).toBe("agent-accounts");
+  expect(clickOf('{"click":"teach-your-voice"}')).toBe("teach-your-voice");
   // A step `tray.ps1` never writes is not one of its clicks.
   expect(clickOf('{"click":"setup"}')).toBeUndefined();
+  expect(clickOf('{"click":"step:langs"}')).toBeUndefined();
   // A child's own output is never a click.
   expect(clickOf("Compiling…")).toBeUndefined();
   expect(clickOf('{"click":"rm -rf"}')).toBeUndefined();
@@ -252,8 +260,9 @@ test("Windows tray update offer serializes cleanly and updateActionOf validates 
     }
   );
   expect(menu.broken).toBe(false);
-  expect(JSON.parse(trayMessageOf(menu))).toEqual({
+  expect(JSON.parse(trayMessageOf(menu, NO_DIAGNOSTICS))).toEqual({
     broken: false,
+    diagnostics: NO_DIAGNOSTICS,
     rows: [{ dot: "ok", text: "Google" }],
     update: {
       notes: "Faster startup\nSafer prompts",
@@ -340,6 +349,71 @@ test("tray.ps1 stays ASCII-safe, nonblocking, guards hidden-launch ShowWindow vi
   );
   expect(platform).not.toContain("ShowBalloonTip");
   expect(platform).not.toContain("handoff");
+});
+
+test("Save diagnostics saves the supervisor's last fixed summary itself, never a log, and says when it couldn't", () => {
+  const script = readFileSync(join(import.meta.dir, "tray.ps1"), "utf-8");
+  const copy = script.slice(
+    script.indexOf("function CopyDiagnostics"),
+    script.indexOf("function AddDiagnostics")
+  );
+  expect(copy).toContain("'setup-summary.json'");
+  expect(copy).toContain("'setup-events.json'");
+  expect(copy).toContain("supervisorFrozen");
+  expect(copy).toContain('"t save diagnostics."');
+  expect(copy).toContain("ShowBalloonTip(");
+  expect(copy).not.toContain("$Logs");
+  expect(copy).not.toContain("Get-ChildItem");
+  expect(script).not.toContain("CheckLog");
+});
+
+test("the diagnostics summary holds fixed words alone: no name, address, reason or error text", () => {
+  const record = diagnosticsRecordOf();
+  record.stage("started", "ok");
+  record.stage("minute", "failed");
+  record.integrations([
+    {
+      ...integration({
+        name: "Avery’s notes",
+        state: "broken",
+        why: "C:\\Users\\Avery is unreadable",
+      }),
+      id: "source:notes",
+    },
+    {
+      ...integration({ name: "Google", state: "working" }),
+      id: "google:avery@example.com",
+    },
+  ]);
+  const saved = record.summary({ phonePaired: false, started: true });
+  expect(saved.summary).toMatchObject({
+    activeFailureIds: ["minute"],
+    integrations: [
+      {
+        group: "sources",
+        id: "source:notes",
+        needsSignIn: false,
+        state: "broken",
+      },
+    ],
+    phonePaired: false,
+    platform: "windows",
+    schemaVersion: 1,
+    started: true,
+  });
+  expect(saved.events.map((e) => [e.operation, e.outcome])).toEqual([
+    ["started", "ok"],
+    ["minute", "failed"],
+  ]);
+  expect(JSON.stringify(saved)).not.toMatch(/avery|users|unreadable/iu);
+  // The next minute tries again: what failed before it is an event, no longer a failure now.
+  record.minute();
+  for (let i = 0; i < 150; i += 1) {
+    record.stage("menu_told", "ok");
+  }
+  const later = record.summary({ phonePaired: true, started: true });
+  expect(later.summary.activeFailureIds).toEqual([]);
+  expect(later.events).toHaveLength(100);
 });
 
 test("check-windows-update.ps1 preserves full real-UI consent proof and captures tray window and log diagnostics on failure", () => {

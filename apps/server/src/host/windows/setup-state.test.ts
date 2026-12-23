@@ -170,7 +170,7 @@ const sourceOf = (start: string, fn: string) => {
 test("a change on the agents page alone redraws it (its state is in the snapshot)", () => {
   const snapshot = vmValueOf(
     `(function () { ${sourceOf("function snapshot() {", "function snapshot")} return snapshot; })()`,
-    { AGENTS, S, whatsapp: { view: {} } },
+    { AGENTS, S, voice: { view: {} }, whatsapp: { view: {} } },
     (v): v is () => string => typeof v === "function"
   );
   const now = snapshot();
@@ -236,7 +236,7 @@ type StartVoiceFn = (
 const isStartVoiceFn = (v: unknown): v is StartVoiceFn =>
   typeof v === "function";
 
-const startVoice: StartVoiceFn = (() => {
+const startVoiceBody = (() => {
   const source = readFileSync(
     new URL("setup/setup.js", import.meta.url),
     "utf-8"
@@ -247,13 +247,14 @@ const startVoice: StartVoiceFn = (() => {
   if (body === undefined) {
     throw new Error("startVoice body missing from setup.js");
   }
-  return vmValueOf(
-    `async function startVoice(S, command, draw, writeSetting, go) { ${body} }
-    startVoice;`,
-    {},
-    isStartVoiceFn
-  );
+  return body;
 })();
+const startVoice: StartVoiceFn = vmValueOf(
+  `async function startVoice(S, command, draw, writeSetting, go) { ${startVoiceBody} }
+  startVoice;`,
+  { AbortSignal },
+  isStartVoiceFn
+);
 
 test("windows-setup-languages-errors: Other is offered and a refused language save shows its reason", async () => {
   expect(LANGS.at(-1)).toBe("Other");
@@ -282,6 +283,37 @@ test("windows-setup-languages-errors: Other is offered and a refused language sa
   expect(advanced).toBe(false);
 });
 
+test("windows-setup-languages-limit: a language save that hangs gives the page back and says so", async () => {
+  S.langs = { English: true };
+  let limitMs = 0;
+  const limited = vmValueOf(
+    `async function startVoice(S, command, draw, writeSetting, go) { ${startVoiceBody} }
+    startVoice;`,
+    {
+      AbortSignal: {
+        timeout: (ms: number) => {
+          limitMs = ms;
+          return AbortSignal.abort();
+        },
+      },
+    },
+    isStartVoiceFn
+  );
+  await limited(
+    S,
+    () => ({ code: -1, error: "Cancelled." }),
+    () => undefined,
+    () => {
+      throw new Error("must not write after a hang");
+    },
+    () => {
+      throw new Error("must not advance after a hang");
+    }
+  );
+  expect(S.saveWhy).toBe("Life took too long to save that.");
+  expect(limitMs).toBe(120_000);
+});
+
 test("windows-voice-sources-failure: a refused sources save redraws without advancing", async () => {
   S.settings = { sources: [] };
   let drawn = 0;
@@ -305,6 +337,25 @@ test("windows-voice-sources-failure: a refused sources save redraws without adva
 });
 
 describe("windows-setup-mai-disclosure", () => {
+  it("names the languages this PC's own transcription doesn't cover, and never says they are fine", () => {
+    S.computer = {
+      capable: true,
+      line: "Sample PC",
+      localLanguages: ["English", "French"],
+      speech: { model: "ultra", models: ["ultra", "v3"] },
+    };
+    const savedLangs = S.langs;
+    S.langs = { English: true, Thai: true };
+    S.speechChoice = "ultra";
+    const html = createStepsUI({ LANGS: ["English", "Thai"], S }).langs();
+    expect(html).toContain("Life transcribes English and French on this PC.");
+    expect(html).toContain("Thai and other languages aren’t supported here");
+    expect(html).toContain("may come out wrong or missing");
+    expect(html).toContain("No audio leaves this PC.");
+    S.langs = savedLangs;
+    S.speechChoice = "";
+  });
+
   it("discloses whole-audio cloud transcription on Microsoft Azure via OpenRouter and reuses or connects OpenRouter", () => {
     const ui = createStepsUI({ LANGS, S });
     S.computer = { capable: false, line: "PC · x64 · 16 GB · 100 GB free" };
@@ -481,24 +532,31 @@ describe("windows-setup-claude", (): void => {
     expect(stepAnswerOf("ai", claudeContext)).toBe("Continue");
   });
 
-  it("stops a silent login and offers a choice without switching accounts", async () => {
+  it("a failed login shows Life's own words and offers a choice without switching accounts", async () => {
     const { flow, render, run } = claudeFlow({
-      command: (args, _input, _onLine, signal): Promise<{ code: number }> =>
-        args.at(-1) === "install"
-          ? Promise.resolve({ code: 0 })
-          : awaitFakeAbort(() => undefined, signal),
+      command: (args): Promise<{ code: number; error?: string }> =>
+        Promise.resolve(
+          args.at(-1) === "install"
+            ? { code: 0 }
+            : {
+                code: 1,
+                error:
+                  "Claude didn’t confirm your sign-in in 10 minutes. Try again.",
+              }
+        ),
       draw: () => undefined,
-      timeoutMs: 1,
     });
     expect(await run()).toBe(false);
-    expect(flow.why).toContain("took too long");
+    expect(flow.why).toBe(
+      "Claude didn’t confirm your sign-in in 10 minutes. Try again."
+    );
     S.app = { started: true };
     S.needsAI = false;
     expect(render()).toContain("Set up Claude later");
     S.needsAI = true;
     expect(render()).not.toContain("Set up Claude later");
     S.needsAI = false;
-    expect(render()).toContain("choose another account");
+    expect(render()).toContain("Change account");
     expect(S.ai).toBe("claude");
     expect(stepAnswerOf("ai", claudeContext)).toBeNull();
   });
@@ -642,20 +700,22 @@ const prepareCodexInstallFlow = (
 };
 
 describe("windows-setup-codex-install", (): void => {
-  it("streams install progress, supports cancel and retry, and loads compatible models", async (): Promise<void> => {
-    const { codex, hasAborted, setFailSignIn, ui } = makeCodexHarness();
+  it("streams install progress, supports cancel and retry, and loads models only when asked", async (): Promise<void> => {
+    const { calls, codex, hasAborted, setFailSignIn, ui } = makeCodexHarness();
     const { aiFlow, line } = prepareCodexInstallFlow(codex);
     expect(ui.ai()).toContain('data-cancel="ai"');
     const cancelledRun = line.run();
     expect(line.wait).toBe("Installing Codex…");
     codex.cancelAiFlow();
     expect([await cancelledRun, hasAborted()]).toStrictEqual([
-      { ok: false, why: "Cancelled." },
+      { ok: false, why: "Cancelled. Try again, or press Change account." },
       true,
     ]);
     setFailSignIn(false);
     const retried = await line.run();
     Object.assign(aiFlow, { done: true, running: false });
+    expect(calls).not.toContainEqual(["sign-in", "codex", "models"]);
+    await codex.loadModels();
     expect([
       retried,
       line.wait,

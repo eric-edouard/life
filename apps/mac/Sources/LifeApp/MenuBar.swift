@@ -10,6 +10,7 @@ struct MenuBar: View {
     let supervisor: Supervisor
     let updates: MacUpdates?
     @State private var checked = false
+    @State private var didDiagnosticsFail = false
 
     private func retry(_ id: Supervisor.Failure.ID) { Task { await supervisor.retry(id) } }
 
@@ -251,12 +252,19 @@ struct MenuBar: View {
             }
             .menuRow()
             setupButton("AI accounts…", step: .agents)
-            setupButton("Set up Life…", step: supervisor.info?.started == true ? .sources : nil)
+            setupButton("Set up Life…", step: Setup.startPage(supervisor.info))
             setupButton("Pair an app…", step: .pair)
+            if supervisor.info?.started == true { setupButton("Teach Life your voice…", step: .voice) }
             if let updates { UpdateRow(updates: updates) }
             Button("Save diagnostics") { exportDiagnostics() }
                 .buttonStyle(.plain)
                 .menuRow()
+            if didDiagnosticsFail {
+                Text("Life couldn’t save diagnostics.")
+                    .font(Brand.sans(Brand.FontSize.small))
+                    .foregroundStyle(Brand.flag)
+                    .menuRow()
+            }
             Button("Quit Life") {
                 // Never sleep's guard (the watcher) stops with Life, so Life's own hold goes too: a closed Mac in a bag
                 // never stays awake unwatched. Lifted after the watcher stops, so no tick holds it again; an update's
@@ -284,8 +292,10 @@ struct MenuBar: View {
             let url: URL = try DiagnosticsExport.writeArchive(
                 to: downloads, summary: summary, events: SetupWindow.recentDiagnosticsEvents)
             NSWorkspace.shared.activateFileViewerSelecting([url])
+            didDiagnosticsFail = false
         } catch {
             HelperRead.log(error)
+            didDiagnosticsFail = true
         }
     }
 

@@ -85,7 +85,7 @@ func signInStepDecodes() throws {
         return
     }
     #expect(step.type == .appKeys)
-    #expect(step.fields?.map(\.name) == ["api_id", "api_hash"])
+    #expect(step.fields.map(\.name) == ["api_id", "api_hash"])
     #expect(step.opens?.host == "my.telegram.org")
     #expect(step.fallbackFlow == "phone")
 }
@@ -117,7 +117,7 @@ func signInDisplayStepDecodes() throws {
         return
     }
     #expect(step.type == .displayAndWait)
-    #expect(step.display?.type == .qr)
+    #expect(step.display?.type == .qrCode)
     #expect(step.display?.data?.hasPrefix("tg://login") == true)
     #expect(step.fallbackFlow == "phone")
 }
@@ -201,7 +201,8 @@ func helperReadFailures() throws {
     }
     let info = try HelperRead.decode(Info.self, from: fixture("life_app"))
     #expect(info.setup.firstRunPages == ["computer", "full_disk_access", "you", "ai", "pair"])
-    #expect(info.setup.outsidePages.count == 10)
+    #expect(info.setup.outsidePages.count == 11)
+    #expect(info.setup.teachVoice?.notices["not_set_up"]?.button == "Set up voice")
     #expect(info.fullDiskAccess == true)
 }
 

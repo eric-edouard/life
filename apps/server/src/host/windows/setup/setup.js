@@ -4,6 +4,7 @@
 // answer is one command, one settings write or one page in his browser.
 
 import { createSetupActions } from "./setup-actions.js";
+import { fillWebStatus, isWebAddressSettling } from "./setup-address.js";
 import {
   AGENTS,
   createCodexActions,
@@ -27,6 +28,7 @@ import {
   FAR,
   hasEnabledSources,
   integrationWithId,
+  isAlone,
   isAnswerOff,
   isFinished,
   isYouConfirmed,
@@ -49,30 +51,40 @@ import {
 import {
   createStepsUI,
   invalidPhone,
+  isBackupSet,
+  isKeyUnread,
   pageNow,
   speechStatusOf,
   stepAnswerOf,
 } from "./setup-steps.js";
+import { voiceStep } from "./setup-voice.js";
 import { whatsappPanel, whatsappSetup } from "./setup-whatsapp.js";
 
 /**
  * @typedef {{ path: string, name?: string }} SetupFolder
  * @typedef {{ abort: AbortController | null, label: string, since: number }} SetupBusy
  * @typedef {{ running?: boolean, at?: number, lines?: { controller?: AbortController }[], cancellable?: boolean, done?: boolean, why?: string }} SetupFlow
- * @typedef {{ speechJob?: {id:string, model:string, state:string, since:number, line:string}, owner?: { name?: string, email?: string, phone?: string }, phonePaired?: boolean, phonePairProblem?: string, started?: boolean, setup?: { aiPicks?: { id: string }[] } }} SetupApp
+ * @typedef {{ speechJob?: {id:string, model:string, state:string, since:number, line:string}, backupKeyUnsaved?: boolean, owner?: { name?: string, email?: string, languages?: string[], phone?: string }, phonePaired?: boolean, phonePairProblem?: string, started?: boolean, transcriptionStatus?: string, setup?: { aiPicks?: { id: string }[] } }} SetupApp
  * @typedef {{ speech?: boolean | { model?: string, recheck?: string }, model?: string, recheck?: string, suggestedName?: string }} SetupComputer
  * @typedef {{ id: string, state?: string, group?: string, isHiddenInSetup?: boolean }} SetupIntegration
- * @typedef {{ sources?: string[], backup?: unknown, voice?: { transcriber?: string }, connector?: { origin?: string } }} SetupSettings
- * @typedef {{ address?: string | null, name?: string | null, canChange?: boolean, pendingName?: string | null, refused?: string | null, customPick?: string | boolean | null, renewFailed?: string | null }} SetupWeb
+ * @typedef {{ sources?: string[], backup?: { repository: string } | null, voice?: { transcriber?: string }, connector?: { origin?: string } }} SetupSettings
+ * @typedef {{ address?: string | null, name?: string | null, canChange?: boolean, pendingName?: string | null, refused?: string | null, customPick?: string | null, expires?: string | null, renewFailed?: string | null }} SetupWeb
  * @typedef {Object} SetupPageState
  * @property {SetupWeb | null} web
  * @property {string} webName
- * @property {string} checkedName
- * @property {string} webMessage
+ * @property {{ reason?: string, status: string, suggestions?: string[] } | null} webCheck
+ * @property {boolean} webOwn
+ * @property {string[]} webPassed
+ * @property {"later" | "making" | "picking" | "waiting"} webPhase
+ * @property {string} webRefused
+ * @property {string} webState
  * @property {string | null} ai
  * @property {SetupApp | null} app
  * @property {string | null} backupKey
+ * @property {boolean} isKeyReadFailed
  * @property {string} backupWhy
+ * @property {boolean} checkedBackup
+ * @property {boolean} langsRead
  * @property {boolean} checkedFolders
  * @property {boolean} checkingFolders
  * @property {string} code
@@ -181,6 +193,27 @@ async function readState(quick = false) {
         }
       }),
   ]);
+  settleFailedAi();
+  await actions.readUnsavedKey();
+  if (S.done && S.backupKey !== null) {
+    // A backup he stopped waiting for was made, or its key can be read again: it comes first.
+    handlers.openExplicitStep("backup");
+  }
+}
+/** Memory works on the pick he saved: a sign-in or a payment that landed after its failure, whose old words must go. */
+function settleFailedAi() {
+  const flow = S.flows.ai;
+  const ai = /** @type {{ state?: string } | undefined} */ (aiIntegration());
+  if (
+    flow !== undefined &&
+    (flow.why ?? "") !== "" &&
+    flow.running !== true &&
+    S.needsAI !== true &&
+    S.app?.started === true &&
+    ai?.state === "working"
+  ) {
+    Object.assign(flow, { done: true, why: "" });
+  }
 }
 let appReads = 0;
 let appTaken = 0;
@@ -226,6 +259,13 @@ function takeApp(app) {
       }
       if (!S.phone && app.owner.phone) {
         S.phone = app.owner.phone;
+      }
+    }
+    if (!S.langsRead) {
+      S.langsRead = true;
+      const saved = /** @type {SetupApp} */ (app).owner?.languages ?? [];
+      if (saved.length > 0) {
+        S.langs = Object.fromEntries(saved.map((name) => [name, true]));
       }
     }
     watchPhone();
@@ -304,26 +344,33 @@ const stepContext = {
   S,
   sources,
 };
-const STEPS_UI = createStepsUI(stepContext);
+/** @type {ReturnType<typeof voiceStep>} */
+const voice = voiceStep({
+  busy,
+  command,
+  draw,
+  leave: finish,
+  open: (step) => {
+    handlers.openExplicitStep(step);
+    if (step === "langs") {
+      void actions.readVoiceKey().then(draw);
+    }
+  },
+  shown: () => String(shownStep()),
+});
+const STEPS_UI = createStepsUI({ ...stepContext, voicePage: voice.page });
 const whatsapp = whatsappSetup(draw, () => shownStep() === "sources");
 /** The one cream answer at the foot, or none while the step has nothing to answer. */
-const answer = () => stepAnswerOf(shownStep(), stepContext);
+const answer = () =>
+  shownStep() === "voice"
+    ? voice.answers().go
+    : stepAnswerOf(shownStep(), stepContext);
 /** The page shown: the closing screen once setup is done, else the step he is on. */
 const shownStep = () => (S.done ? "done" : stepNow());
 
 function enterDrawnStep(step) {
   if (step === "address") {
-    S.web = null;
-    S.webName = "";
-    S.webMessage = "";
-    S.checkedName = "";
-    actions
-      .readWebStatus()
-      .then(draw)
-      .catch(() => {
-        S.webMessage = "Life couldn’t read the address.";
-        draw();
-      });
+    actions.enterAddress();
   } else if (step === "agents") {
     void loadAccounts();
   } else if (step === "ai" && S.app?.started === true) {
@@ -348,6 +395,8 @@ function enterDrawnStep(step) {
     actions.maybeAutoShowCode();
   } else if (step === "sources") {
     void whatsapp.poll();
+  } else if (step === "voice") {
+    voice.enter();
   }
 }
 
@@ -389,16 +438,18 @@ function syncFooter() {
     S.flows.ai !== undefined &&
     S.flows.ai.running === true;
   back.hidden =
-    (S.current !== "far" && stepAt() <= 0) ||
+    (shownStep() !== "voice" &&
+      ((S.current !== "far" && stepAt() <= 0) || isAlone())) ||
     (S.app?.started !== true && S.explicitStep === "pair") ||
     claudeRunning ||
-    (Boolean(S.busy) && !handlers.canLeaveSources()) ||
+    Boolean(S.busy) ||
     S.done;
   /** @type {HTMLButtonElement} */
   const goButton = document.querySelector("#go");
   const label = answer();
   goButton.hidden = !(label || S.busy);
-  goButton.disabled = isAnswerOff();
+  goButton.disabled =
+    isAnswerOff() || (shownStep() === "voice" && voice.answers().isOff);
   if (S.busy) {
     // Built once per answer: a poll that rebuilt it would blank the clock and restart the spinner.
     const key = `${S.busy.since} ${S.busy.label}`;
@@ -414,7 +465,13 @@ function syncFooter() {
   cancel.hidden = S.busy === null || S.busy.abort === null;
   /** @type {HTMLButtonElement} */
   const skip = document.querySelector("#skip");
-  skip.hidden = shownStep() !== "backup" || Boolean(S.backupKey);
+  const isVoice = shownStep() === "voice";
+  const skipWords = isVoice ? voice.answers().skip : "Skip for now";
+  skip.textContent = skipWords;
+  skip.classList.toggle("quiet", isVoice);
+  skip.hidden = isVoice
+    ? skipWords === null || Boolean(S.busy)
+    : shownStep() !== "backup" || Boolean(S.backupKey) || isBackupSet(S);
   skip.disabled = S.busy !== null || S.lost === true;
   /** @type {HTMLElement} */
   const status = document.querySelector("#status");
@@ -463,6 +520,7 @@ function draw() {
   const entering = step !== drawnStep;
   drawnStep = step;
   if (entering) {
+    voice.stop();
     enterDrawnStep(step);
   }
   const chat = step === "sources" ? whatsappPanel(whatsapp.view) : "";
@@ -481,6 +539,7 @@ function draw() {
   if (drawnMark && !drawnMark.firstChild) {
     drawnMark.innerHTML = S.markSvg;
   }
+  fillWebStatus(body, S);
   handlers.wire();
   if (stepNow() === "pair" && S.link && !phoneOriginProblem()) {
     actions.showQr();
@@ -505,6 +564,20 @@ function patch(body, html, entering) {
   const next = [...template.content.children];
   const nextSources = next.map((el) => el.outerHTML);
   const drawn = drawnSources;
+  if (entering !== true) {
+    // A panel he opened stays open: what he pressed in it answers there.
+    const panels = [
+      .../** @type {HTMLElement} */ (body).querySelectorAll("details"),
+    ];
+    for (const [i, el] of template.content
+      .querySelectorAll("details")
+      .entries()) {
+      el.open ||=
+        i < panels.length &&
+        panels[i].open &&
+        panels[i].className === el.className;
+    }
+  }
   // The entrance is decoration only: it never plays in a hidden tab, and its class goes after 0.7 s whatever the
   // browser did with the animation, so a throttled or frozen timeline can never leave a step invisible.
   if (entering) {
@@ -548,13 +621,24 @@ async function busy(label, run, cancellable = false) {
 /** The state as one string: what a redraw depends on (the page's and the agents page's), so a poll that changed
  * nothing keeps his focus and his scroll. */
 function snapshot() {
-  return JSON.stringify([S, AGENTS, whatsapp.view], (key, value) =>
+  return JSON.stringify([S, AGENTS, whatsapp.view, voice.view], (key, value) =>
     key === "drawn" ||
     typeof value === "function" ||
     value instanceof AbortController
       ? undefined
       : value
   );
+}
+
+/** The key is saved: the page it came before (the tray's voice step), else the next step. */
+function leaveKey() {
+  const opened = sessionStorage.getItem("afterKey");
+  sessionStorage.removeItem("afterKey");
+  if (opened === "voice") {
+    handlers.openExplicitStep(opened);
+  } else {
+    go(1);
+  }
 }
 
 const actions = createSetupActions({
@@ -566,11 +650,23 @@ const actions = createSetupActions({
   go,
   isFinished,
   json,
+  leaveKey,
   readAgents,
+  readApp,
   readState,
 });
 
 const { writeSetting } = actions;
+
+/** The voice step when Life doesn't know his voice, else `otherwise`: never over a backup key he hasn't saved.
+ * @param {() => void} otherwise */
+async function offerVoiceOr(otherwise) {
+  if (S.app?.backupKeyUnsaved === true) {
+    otherwise();
+  } else {
+    await voice.offerOr(otherwise);
+  }
+}
 
 async function startVoice() {
   S.saveWhy = "";
@@ -583,13 +679,18 @@ async function startVoice() {
   const names = JSON.stringify(
     Object.keys(S.langs).filter((name) => S.langs[name])
   );
-  const saved = await command([
-    "setup-languages",
-    names,
-    local ? "local" : "mai",
-  ]);
+  // Nothing on the page can stop it, so one that hangs ends by itself (its twin in `setup-server.ts` ends the helper).
+  const limit = AbortSignal.timeout(120_000);
+  const saved = await command(
+    ["setup-languages", names, local ? "local" : "mai"],
+    undefined,
+    undefined,
+    limit
+  );
   if (saved.code !== 0) {
-    S.saveWhy = saved.error || "Life could not save that.";
+    S.saveWhy = limit.aborted
+      ? "Life took too long to save that."
+      : saved.error || "Life could not save that.";
     draw();
     return;
   }
@@ -611,7 +712,12 @@ async function startVoice() {
       return;
     }
   }
-  go(1);
+  // Before a phone is paired no pendant can reach Life: the step waits for it.
+  if (S.app?.phonePaired === true) {
+    await offerVoiceOr(() => go(1));
+  } else {
+    go(1);
+  }
 }
 
 // MARK: - Agent accounts
@@ -727,12 +833,12 @@ document.addEventListener("click", (event) => {
   if (button === null || button.hidden || button.disabled) {
     return;
   }
+  if (shownStep() === "voice" && voice.tap(button)) {
+    return;
+  }
   if (button.id === "go") {
     handlers.answered();
   } else if (button.id === "back") {
-    if (handlers.canLeaveSources()) {
-      handlers.cancelAnswer(true);
-    }
     go(-1);
   } else if (button.id === "skip") {
     go(1);
@@ -752,7 +858,12 @@ function watchPhone() {
     return;
   }
   if (notePhoneOnPairStep(S.app)) {
-    finish();
+    // Without voice set up there is no sentence to hear: he meets the step once it is.
+    if (S.app?.transcriptionStatus === "done") {
+      void offerVoiceOr(finish);
+    } else {
+      finish();
+    }
   }
 }
 
@@ -868,6 +979,18 @@ async function start() {
       .catch(() => undefined);
   }
   initSpeechChoice();
+  // "Teach Life your voice…" in the tray before Life is set up: setup itself goes on.
+  if (S.explicitStep === "voice" && S.app && S.app.started !== true) {
+    S.explicitStep = "";
+    S.current = "computer";
+    sessionStorage.removeItem("explicitStep");
+    sessionStorage.setItem("step", S.current);
+  } else if (S.explicitStep === "voice" && S.app?.backupKeyUnsaved === true) {
+    // The key he hasn't saved comes first, also after a reload, then the page he opened.
+    sessionStorage.setItem("afterKey", "voice");
+    handlers.openExplicitStep("backup");
+    await actions.readUnsavedKey();
+  }
   if (stepNow() === "backup") {
     await actions.readFolders();
   }
@@ -936,10 +1059,14 @@ async function poll() {
   } else {
     await readState(shownStep() === "pair");
     if (
-      shownStep() === "address" &&
-      typeof S.web?.pendingName === "string" &&
-      S.web.pendingName !== ""
+      shownStep() === "backup" &&
+      S.folders.length === 0 &&
+      !isBackupSet(S) &&
+      !isKeyUnread(S)
     ) {
+      void actions.readFolders(true);
+    }
+    if (shownStep() === "address" && isWebAddressSettling(S)) {
       void actions
         .readWebStatus()
         .then(draw)
