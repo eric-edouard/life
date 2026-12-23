@@ -52,7 +52,7 @@ class ChatListModel(private val api: () -> LifeAPI?, val isArchived: Boolean, pr
     /** The next page did not come. */
     var isEarlierMissing by mutableStateOf(false)
         private set
-    /** Why the last read failed. */
+    /** Why the last read of what is shown failed. */
     var problem by mutableStateOf<String?>(null)
         private set
     private var failuresInARow by mutableIntStateOf(0)
@@ -90,12 +90,14 @@ class ChatListModel(private val api: () -> LifeAPI?, val isArchived: Boolean, pr
         isReadingEarlier = true
         isEarlierMissing = false
         val read = try {
-            attempt(api) { api.readChatList(isArchived, isReadByPerson, before = cursor) }
+            api.readChatList(isArchived, isReadByPerson, before = cursor)
+        } catch (_: LifeError) {
+            null
         } finally {
             isReadingEarlier = false
         }
-        // He left the tab meanwhile (`keepNewest`): it would follow nothing.
-        if (pages.lastOrNull()?.earlier != cursor) return@withLock
+        // Paired again meanwhile, or he left the tab (`keepNewest`): it would follow nothing.
+        if (api()?.pairingId != api.pairingId || pages.lastOrNull()?.earlier != cursor) return@withLock
         if (read != null) pages += read else isEarlierMissing = true
     }
 
