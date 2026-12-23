@@ -62,7 +62,10 @@ import {
   whatsappChatKeyOf,
   whatsappChatKeysOf,
 } from "./whatsapp-lids";
-import { readWhatsappReactions } from "./whatsapp-reactions";
+import {
+  readWhatsappReactions,
+  withWhatsappReactionsToHim,
+} from "./whatsapp-reactions";
 import { readWhatsappTicks } from "./whatsapp-receipts";
 import type { WhatsappRow } from "./whatsapp-window";
 import {
@@ -456,10 +459,15 @@ function readChatList(
               : null,
             members: [...new Set(members)],
             name: shownChatNameOf(name),
+            reactionsToHim: [],
           },
         ];
       };
-      return chatListOf(chats, summaryOf);
+      return withWhatsappReactionsToHim(
+        chatListOf(chats, summaryOf),
+        ctx.whatsapp,
+        ctx
+      );
     },
     []
   );

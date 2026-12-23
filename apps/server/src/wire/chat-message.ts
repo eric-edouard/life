@@ -136,6 +136,17 @@ export type ChatMessage = z.infer<typeof ChatMessage>;
 export const voiceNoteOf = (m: ChatMessage) =>
   m.files.find((f) => f.kind === "voice");
 
+/** Someone else's chat reaction on a message of his, for the chat list: when it came, and `on`, his message's read id. */
+export const ReactionToHim = ChatReaction.omit({ fromMe: true })
+  .extend({
+    at: isoDateTime,
+    on: z.string(),
+    // The network's own name for who reacted; null where its reader has none.
+    senderName: z.string().nullable(),
+  })
+  .strict();
+export type ReactionToHim = z.infer<typeof ReactionToHim>;
+
 /** One chat for the chat list: its newest message, its newest from someone else (receipts from the list), who is in it. */
 export const ChatSummary = z
   .object({
@@ -146,6 +157,8 @@ export const ChatSummary = z
     // The other people's handles, as `read` gives senders.
     members: z.array(z.string()),
     name: z.string().nullable(),
+    // Those still standing that came after `last`, newest first.
+    reactionsToHim: z.array(ReactionToHim),
   })
   .strict();
 export type ChatSummary = z.infer<typeof ChatSummary>;

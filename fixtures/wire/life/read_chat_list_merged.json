@@ -75,6 +75,12 @@
       "picture": {
         "id": "p_ben"
       },
+      "reaction": {
+        "at": "2026-12-09T11:59:00.000Z",
+        "key": "❤️",
+        "onMessage": "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/1",
+        "senderName": "Ben"
+      },
       "ref": null,
       "source": "telegram",
       "unread": 1,
@@ -123,6 +129,7 @@
       "picture": {
         "stack": ["p_ben", "p_cleo"]
       },
+      "reaction": null,
       "ref": "chat:whatsapp|120360000000000001@g.us",
       "source": "whatsapp",
       "unread": 0,
@@ -187,5 +194,5 @@
     "translateInto": "en"
   },
   "unreadChats": 1,
-  "version": "v_fbecd2b46c5a"
+  "version": "v_590752dd7709"
 }

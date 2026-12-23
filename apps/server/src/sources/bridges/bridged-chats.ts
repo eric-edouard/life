@@ -10,6 +10,7 @@ import type {
   ChatFile,
   ChatMessage,
   ChatSummary,
+  ReactionToHim,
 } from "../../wire/chat-message";
 import { stickerFormatOf } from "../../wire/chat-message";
 import {
@@ -173,8 +174,8 @@ function chatFileOf(
   };
 }
 
-/** The read id of the event a reply or a reaction names: its message, else its sticker; none when the archive has neither. */
-function readMessageIdOfEvent(
+/** The event a reply or a reaction names, its read id and whose: its message, else its sticker; none when the archive has neither. */
+function readMessageOfEvent(
   ctx: Ctx,
   db: Database,
   chat: string,
@@ -185,16 +186,60 @@ function readMessageIdOfEvent(
   }
   const row =
     db
-      .query<{ id: number }, [string, string]>(
-        "select id from messages where chat = ? and eventId = ? limit 1"
+      .query<{ fromMe: number; id: number }, [string, string]>(
+        "select id, fromMe from messages where chat = ? and eventId = ? limit 1"
       )
       .get(chat, eventId) ??
     db
-      .query<{ id: number }, [string, string]>(
-        "select stream as id from stickers where chat = ? and eventId = ? limit 1"
+      .query<{ fromMe: number; id: number }, [string, string]>(
+        "select stream as id, fromMe from stickers where chat = ? and eventId = ? limit 1"
       )
       .get(chat, eventId);
-  return row ? archivedMessageId(ctx.source, chat, row.id) : null;
+  return row
+    ? {
+        fromMe: row.fromMe === 1,
+        id: archivedMessageId(ctx.source, chat, row.id),
+      }
+    : null;
+}
+
+const readMessageIdOfEvent = (
+  ...args: Parameters<typeof readMessageOfEvent>
+): string | null => readMessageOfEvent(...args)?.id ?? null;
+
+/** The reactions to him that came after `at` and still stand, newest first (`ChatSummary.reactionsToHim`). */
+function readReactionsToHim(
+  ctx: Ctx,
+  db: Database,
+  chat: string,
+  at: string
+): ReactionToHim[] {
+  const nameOf = db.query<{ name: string }, [string, string]>(
+    "select senderName as name from messages where chat = ? and sender = ? and senderName is not null order by at desc limit 1"
+  );
+  return db
+    .query<
+      { at: string; key: string; onEventId: string; sender: string },
+      [string, string]
+    >(
+      `select at, key, onEventId, sender from reactions
+        where chat = ?1 and at > ?2 and removed = 0 and fromMe = 0
+          and eventId not in (select eventId from reactions where chat = ?1 and removed = 1)
+        order by at desc`
+    )
+    .all(chat, at)
+    .flatMap(({ onEventId, ...r }) => {
+      const on = readMessageOfEvent(ctx, db, chat, onEventId);
+      return on?.fromMe === true
+        ? [
+            {
+              ...r,
+              on: on.id,
+              senderName: nameOf.get(chat, r.sender)?.name ?? null,
+            },
+          ]
+        : [];
+    });
 }
 
 /** A message's edit: its visible text versions counted, at its newest edit's own instant (approximate without one). */
@@ -724,6 +769,7 @@ export function bridgedMessaging(
                   : null,
                 members,
                 name: shownChatNameOf(name),
+                reactionsToHim: readReactionsToHim(ctx, db, chat, last.at),
               },
             ];
           };

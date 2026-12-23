@@ -683,6 +683,73 @@ test("whatsapp-single-tick: a linked 1:1 chat's read and delivered points come f
   ).toMatchObject({ delivered: id(BEN, "two"), theirs: id(BEN, "one") });
 });
 
+test("chat-row-reaction-to-him: the bridge's reaction of theirs on his message after the last one, while it stands", () => {
+  const { archive, bridges, add } = setUp();
+  add(BEN, "his", 1, "dinner at 8", { fromMe: 1 });
+  add(BEN, "theirs", 3, "ok");
+  using bridge = new Database(join(bridges, "whatsapp", "whatsapp.db"));
+  bridge.run(`create table user_login(bridge_id,user_mxid,id);
+ create table user_portal(bridge_id,user_mxid,login_id,portal_id,portal_receiver,last_read);
+ create table portal(bridge_id,id,receiver,mxid,avatar_mxc,other_user_id);
+ create table whatsmeow_lid_map(lid,pn);
+ create table message(bridge_id,room_id,room_receiver,id,part_id,sender_id);
+ create table reaction(bridge_id,room_id,room_receiver,message_id,message_part_id,sender_id,sender_mxid,emoji,mxid,timestamp);
+ create table whatsmeow_chat_settings(our_jid,chat_jid,muted_until,pinned,archived);
+ insert into user_login values ('','@owner:life.local','123');
+ insert into whatsmeow_lid_map values ('900000000001','33600000001'),('999','123');
+ insert into user_portal values ('','@owner:life.local','123','${BEN_LID}','123',null);
+ insert into portal values ('','${BEN_LID}','123','!dm','','lid-900000000001');
+ insert into message values ('','${BEN_LID}','123','${BEN}:123@s.whatsapp.net:his','',''),
+  ('','${BEN_LID}','123','${BEN}:${BEN}:theirs','','')`);
+  const reads = whatsappMessaging({
+    archive,
+    bridges,
+    now: () => T0 + 3_600_000,
+  });
+  const author = `${BEN}:123@s.whatsapp.net:his`;
+  /** The bridge keeps one row per person and message, its emoji the one that stands. */
+  const stands = (
+    rows: { by?: "me"; key: string; minutes: number; on?: string }[]
+  ) => {
+    bridge.run("delete from reaction");
+    for (const { by, key, minutes, on = author } of rows) {
+      const lid = by === "me" ? "lid-999" : "lid-900000000001";
+      bridge.run(
+        `insert into reaction values ('','${BEN_LID}','123',?,'',?,?,?,?,?)`,
+        [
+          on,
+          lid,
+          `@whatsapp_${lid}:life.local`,
+          key,
+          `$${minutes}`,
+          (T0 + minutes * 60_000) * 1e6,
+        ]
+      );
+    }
+    return reads
+      .chatList(new Date(0))
+      .find((c) => c.chat === BEN)
+      ?.reactionsToHim.map((r) => [r.at, r.key, r.on, r.sender]);
+  };
+  expect(stands([{ key: "👍", minutes: 2 }])).toEqual([]);
+  expect(
+    stands([
+      { by: "me", key: "👍", minutes: 4 },
+      { key: "👍", minutes: 5, on: `${BEN}:${BEN}:theirs` },
+    ])
+  ).toEqual([]);
+  const none = reads.inPlace?.().get(BEN);
+  expect(stands([{ key: "❤️", minutes: 6 }])).toEqual([
+    [at(6), "❤️", id(BEN, "his"), "+33600000001"],
+  ]);
+  // Its fingerprint moves, so `chat-sync` tells the list.
+  expect(reads.inPlace?.().get(BEN)).not.toBe(none);
+  expect(stands([{ key: "🔥", minutes: 7 }])).toEqual([
+    [at(7), "🔥", id(BEN, "his"), "+33600000001"],
+  ]);
+  expect(stands([])).toEqual([]);
+});
+
 test("linked rooms refresh active reactions, marks and local avatars without Desktop", () => {
   const { archive, bridges, add } = setUp();
   add(BEN, "target", 1, "hello");

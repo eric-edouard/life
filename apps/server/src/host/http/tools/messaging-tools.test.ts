@@ -248,6 +248,16 @@ function addOtherChats() {
 
 test("the chat list's wire: merged rows (one per person, a group never merged), and the archived rows", async () => {
   addOtherChats();
+  // Ben's reaction on a message of the owner's, since the last one.
+  wa.react(BEN, [
+    {
+      at: "2026-12-09T11:59:00.000Z",
+      key: "❤️",
+      on: id("1"),
+      sender: "+33600000001",
+      senderName: null,
+    },
+  ]);
   const merged = await toolAnswerOf("read_chat_list", { merged: true });
   expect(
     merged.chats.map((r: { name: string; ref: string | null }) => [

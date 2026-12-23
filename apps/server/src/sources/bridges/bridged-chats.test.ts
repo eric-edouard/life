@@ -168,6 +168,46 @@ test("reactions, a reply, a link, a GIF, a voice note and stickers by format", (
   });
 });
 
+test("chat-row-reaction-to-him: a reaction of theirs on his message or sticker after the last one, while it stands", () => {
+  const { copy, event, reads, text } = setUp();
+  const react = (sender: string, on: string, key: string) =>
+    event("m.reaction", sender, {
+      "m.relates_to": { event_id: on, key, rel_type: "m.annotation" },
+    });
+  const toHim = () => {
+    copy();
+    return reads
+      .chatList(new Date(0))[0]
+      ?.reactionsToHim.map((r) => [r.key, r.on, r.sender]);
+  };
+  const his = text("dinner at 8", ME);
+  const sticker = event("m.sticker", ME, {
+    body: "😺",
+    info: { mimetype: "image/webp" },
+    url: "mxc://life.local/s",
+  });
+  react(ANA, his, "👍");
+  const theirs = text("ok");
+  // Older than the last message.
+  expect(toHim()).toEqual([]);
+  react(ME, theirs, "👍");
+  react(ANA, theirs, "👍");
+  // His own; on someone else's message.
+  expect(toHim()).toEqual([]);
+  const love = react(ANA, his, "❤️");
+  const sender = reads.page(ROOM, {}, 1)[0]?.sender as string;
+  expect(toHim()).toEqual([["❤️", idOf(streamOf(his)), sender]]);
+  // Replaced by another emoji: the bridge redacts the first.
+  event("m.room.redaction", ANA, {}, { redacts: love });
+  const fire = react(ANA, his, "🔥");
+  expect(toHim()).toEqual([["🔥", idOf(streamOf(his)), sender]]);
+  // Taken back.
+  event("m.room.redaction", ANA, {}, { redacts: fire });
+  expect(toHim()).toEqual([]);
+  react(ANA, sticker, "😂");
+  expect(toHim()).toEqual([["😂", idOf(streamOf(sticker)), sender]]);
+});
+
 test("versions: an edit A→B→A is 3 texts oldest first, each at its own edit's instant; a redaction by its sender is deleted, its text kept", () => {
   const { copy, event, reads, text } = setUp();
   const hi = text("A", ANA, {}, T0 + 1000);
