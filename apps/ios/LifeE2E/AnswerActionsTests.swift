@@ -3,6 +3,11 @@ import XCTest
 /// Acceptance `#15`: Copy, Reply and Share sit under a settled answer, and Reply names that answer to Life. An answer with
 /// a visual has them under the visual, for its picture.
 @MainActor internal final class AnswerActionsTests: FlowTest {
+    override internal func tearDown() async throws {
+        XCUIDevice.shared.appearance = .dark
+        try await super.tearDown()
+    }
+
     internal func testReplyNamesTheAnswerAndTheRowWaitsForAWholeAnswer() {
         launch("AnswerActions")
         let reply: XCUIElement = element("thread.answer.reply")
@@ -34,7 +39,11 @@ import XCTest
         XCTAssertEqual(ask?["about"] as? String, "Reply to #2 · Ask: When is the dentist? · Life: An answer.")
     }
 
-    internal func testAVisualIsCopiedSharedAndRepliedToAsItsPicture() {
+    internal func testAVisualIsCopiedSharedAndRepliedToAsItsPictureDark() { visualAsItsPicture(in: .dark) }
+    internal func testAVisualIsCopiedSharedAndRepliedToAsItsPictureLight() { visualAsItsPicture(in: .light) }
+
+    private func visualAsItsPicture(in appearance: XCUIDevice.Appearance) {
+        XCUIDevice.shared.appearance = appearance
         launch("TL1")
         askLife("How did the watch repair go?")
         let link: XCUIElement = app.webViews.links["Shop quoted the repair"]
@@ -56,6 +65,7 @@ import XCTest
         tapAtRest(app.buttons["Reply to this picture"])
         appears(app.staticTexts["Replying to Life"], "the composer's reply bar")
         appears(app.descendants(matching: .any)["Remove Watch repair.jpg"], "the picture in the tray")
+        poll("its upload begins at the tap") { self.calls().contains { $0["blocked_upload"] as? String == "/files" } }
         photograph("reply")
     }
 
