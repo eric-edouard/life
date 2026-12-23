@@ -26,7 +26,7 @@ class ToldStore(private val prefs: SharedPreferences, private val pairing: Pairi
     /** The screen in front shows `page`: he was told all of it. */
     fun shown(pairingId: String, page: ThreadPage) = tell(pairingId, page) { notices.clear() }
 
-    private fun tell(pairingId: String, page: ThreadPage, act: (Told?) -> Unit) = synchronized(prefs) {
+    private fun tell(pairingId: String, page: ThreadPage, act: (Told?) -> Unit): Unit = synchronized(prefs) {
         if (pairing.load()?.pairingId != pairingId) return
         val before = prefs.getString(NAME, null)?.let { runCatching { Json.decodeFromString<Told>(it) }.getOrNull() }
         act(before)

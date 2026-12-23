@@ -16,7 +16,8 @@ import kotlinx.serialization.json.Json
  * `left` runs as a pairing with Life ends, for what it shows outside the app. */
 class PairingStore(private val prefs: SharedPreferences, private val left: () -> Unit) : TokenStore {
     var pairing: Pairing?
-        get() = prefs.getString("server", null)?.let { Pairing(it, prefs.getString("token", null)!!) }
+        // One snapshot: read one by one around a new pairing, the old address could take the new token.
+        get() = prefs.all.let { all -> (all["server"] as? String)?.let { Pairing(it, all["token"] as String) } }
         set(value) = prefs.edit(commit = true) {
             putString("server", value?.server)
             putString("token", value?.token)

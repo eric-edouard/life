@@ -26,6 +26,15 @@ public struct DataSource: Identifiable, Equatable, Sendable {
     /// Under its name; nil when Life reads it as it should.
     public var word: String? { problem ?? (!isOn ? "Off" : isHidden ? "Hidden" : nil) }
 
+    /// How many icons each row of the map takes, 8 at most: as even as they go, a shorter row on top, so the lines
+    /// leave from a full one.
+    public static func mapRows(_ count: Int) -> [Int] {
+        guard count > 0 else { return [] }
+        let rows = (count + 7) / 8
+        let across = (count + rows - 1) / rows
+        return [count - across * (rows - 1)] + Array(repeating: across, count: rows - 1)
+    }
+
     /// Every source Life offers, in its order; nil when Life couldn't say which are on.
     public static func all(in view: SettingsView?, integrations: IntegrationList?) -> [DataSource]? {
         guard let setting = view?.setting("sources"), !setting.isUnavailable, let choices = setting.choices else {
