@@ -296,7 +296,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   visible element: its options (`It's me`, `Not me`) render like any card. `It's me` (`verifiesOwner`) is never a
   notification one-tap and never queues offline; tapping it in the iPhone app runs Face ID (passcode fallback) and
   answers with `ownerVerified: true`, while cancelling or failing sends nothing. Android carries no biometric code and
-  gets the server's refusal ("Confirm on your iPhone.").
+  gets the server's refusal ("Confirm on your phone.").
 - Asked during his own Ask Life ask typed on his phone (not spoken, not Siri, not a worker's), the check is confirmed in
   place on the live answer instead (his pick of 21 Dec 2026, auto-prompt): Life streams a `face_id` line with the card's
   `ref` and `cardVersion`, and the row reads "Confirming it's you" beside the device's own glyph (Face ID, Touch ID or
