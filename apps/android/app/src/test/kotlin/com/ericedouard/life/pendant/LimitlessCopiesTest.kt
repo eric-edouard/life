@@ -221,6 +221,14 @@ class LimitlessCopiesTest {
         assertEquals(setOf(PendantAlert.RecordingUnconfirmed), shade.shown.keys)
     }
 
+    @Test fun aPauseItRefusesIsSaidAtOnce() {
+        link(FakeLimitless().apply { seal(3); refusesPause = true }) {
+            until { settled == 1 }
+            store.recordingAsked.send(false)
+            until { state is RecordingState.Failed }
+        }
+    }
+
     /** A pause he asked for while it was away would surprise him later. */
     @Test fun aSwitchTouchedBeforeTheLinkIsNotCarriedOver() {
         store.recordingAsked.trySend(false)

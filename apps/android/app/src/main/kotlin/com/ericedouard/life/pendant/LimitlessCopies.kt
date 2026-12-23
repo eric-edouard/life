@@ -229,7 +229,10 @@ class LimitlessCopies(
     }
 
     private suspend fun take(device: LimitlessDevice, reply: LimitlessReply, pages: Pages?) {
-        if (reply.isRefused && reply.request != null && reply.request == confirming?.command) recording.failed(now())
+        if (reply.isRefused && reply.request != null && reply.request == confirming?.command) {
+            recording.failed(now())
+            tellRecording()
+        }
         when (val message = reply.content) {
             // Before its status said where its pages begin, one is left: it comes again.
             is LimitlessMessage.Page -> if (pages != null) waiting += message.page

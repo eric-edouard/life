@@ -174,7 +174,7 @@ internal fun PendantReading.Line.words(clock: (Long) -> String): String = when (
     PendantReading.Line.OutOfRange -> "Out of range"
     PendantReading.Line.NotConnected -> "Not connected"
     PendantReading.Line.Full -> "Full"
-    is PendantReading.Line.Paused -> "Paused at ${clock(at).keptTogether()}"
+    PendantReading.Line.Paused -> "Paused"
 }
 
 /** "9:41 AM" never leaves its AM alone on a line. */
