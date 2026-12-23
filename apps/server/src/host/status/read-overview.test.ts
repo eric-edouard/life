@@ -502,7 +502,11 @@ test("on Windows, integrations that can't be read list WhatsApp unchecked and no
   const overview = await createOverview(
     ADDRESS,
     { ...well, integrations: () => undefined },
-    { host: hostPlatformFor(true), sources: registeredSourcesOf(true), waitMs: 40 }
+    {
+      host: hostPlatformFor(true),
+      sources: registeredSourcesOf(true),
+      waitMs: 40,
+    }
   )();
   const chats = overview.sources.filter((n) => n.group === 0);
   expect(chats.map((n) => [n.id, n.health])).toContainEqual([
