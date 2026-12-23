@@ -172,6 +172,15 @@ private let fieldAtRest = ComposerRest(text: "", isFocused: false, isDictating: 
         await thread.opened(field: fieldAtRest)
         #expect(thread.scroll.jump?.target == target)
     }
+    // A tap on the status bar while Life is asked: no drag, but the end left the view.
+    let life = FakeLife()
+    let thread = threadInFront(life)
+    life.asked = { _ in
+        await MainActor.run { thread.isAtBottom = false }
+        return #"{"done":true,"spoke":true}"#
+    }
+    await thread.opened(field: fieldAtRest)
+    #expect(thread.scroll.jump == nil)
 }
 
 @MainActor @Test func onlyALaunchOrAReturnFromTheBackgroundIsAnOpening() async throws {

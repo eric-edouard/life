@@ -30,8 +30,14 @@ import XCTest
     private func askAndLeave() -> CGFloat {
         launch("SpeaksFirst")
         poll("the thread") { self.text("What should I pack?").exists }
-        askLife("Plan my week")
+        // Not `askLife`: its drag puts the keyboard away and takes the question off the top.
+        field.tap()
+        appears(app.keyboards.firstMatch, "the keyboard")
+        field.typeText("Plan my week")
+        app.buttons["Send"].tap()
         appears(text("Tuesday is the full day"), "the answer")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.4)).tap()
+        vanishes(app.keyboards.firstMatch, "the keyboard put away")
         Thread.sleep(forTimeInterval: 2)
         let pinned = question.frame.minY
         XCTAssertLessThan(pinned, app.frame.height / 4, "his question at the top")

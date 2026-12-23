@@ -1309,8 +1309,12 @@ public final class LifeThread {
             pairing == currentPairing,
             (try? JSONDecoder().decode(Answer.self, from: Data(answer.utf8)))?.spoke == true
         else { return }
+        // Asked before the read: what Life said can itself put the end out of view. A tap on the status bar is no drag.
+        let isStillAtBottom = isAtBottom
         await refreshConversation?()
-        guard pairing == currentPairing, scroll.moves == moves, !hasPendingExchangeReveal else { return }
+        guard pairing == currentPairing, isStillAtBottom, scroll.moves == moves, !hasPendingExchangeReveal else {
+            return
+        }
         scroll.go(.bottom)
     }
 

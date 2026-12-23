@@ -21,7 +21,7 @@ public struct ThreadScroll: Equatable, Sendable {
     }
 
     public private(set) var jump: Jump?
-    /// How often the thread was moved: by a jump or by his finger. Unchanged, nobody moved it since.
+    /// How many jumps and drags of his began. A tap on the status bar or VoiceOver's scroll is not counted.
     public private(set) var moves = 0
 
     public init() {}

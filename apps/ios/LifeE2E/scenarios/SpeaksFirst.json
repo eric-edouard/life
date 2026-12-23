@@ -10,9 +10,6 @@
       }
     },
     {
-      "reads": {
-        "read_life_conversation": "e2e/speaks_first_asked.json"
-      },
       "speaksFirst": true
     },
     {
