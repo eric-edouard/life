@@ -171,7 +171,7 @@ final class PermissionsStore {
             _ = report(error)
             return .refused("iOS didn’t ask. Try again, or allow it in iOS Settings.")
         }
-        await refresh()
+        if kind == .appleHealth { await refresh() } else { await refreshAllButHealth() }
         let status =
             switch kind {
             case .notifications: notifications
