@@ -989,7 +989,6 @@ test("iMessage's own states: Messages never set up, Full Disk Access missing, no
     ["connecting", undefined],
     ["working", undefined],
   ]);
-  console.log(`WIRE_IMESSAGE ${JSON.stringify(states)}`);
   expectWire("read_integrations_imessage", states);
 });
 

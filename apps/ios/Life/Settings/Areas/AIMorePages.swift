@@ -117,7 +117,7 @@ private struct AIPlaceTiles: View {
         }
         return HStack(spacing: Metrics.Spacing.content) {
             mark(backup?.usual).opacity(Metrics.Opacity.faded)
-            Image(systemName: "arrow.right").font(.rowTitle).foregroundStyle(Palette.fg)
+            Glyph(.send, size: Metrics.Spacing.l).foregroundStyle(Palette.fg).rotationEffect(.degrees(90))
             if backup?.account == nil || backup?.unused != nil {
                 Glyph(.pause, size: Metrics.Settings.aiPlaceMark).foregroundStyle(Palette.faint)
             } else {

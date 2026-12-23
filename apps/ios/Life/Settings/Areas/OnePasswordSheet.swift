@@ -44,7 +44,7 @@ struct OnePasswordSheet: View {
     private func act(_ stage: OnePasswordStage) {
         switch stage.state {
         case .reading, .checking: break
-        case .unknown, .noTool, .oldTool: Task { await read() }
+        case .unknown, .noTool, .toolTooOld: Task { await read() }
         case .start: Motion.animate { hasToken = true }
         case .paste: connect()
         case .connected: confirmDisconnect()
@@ -110,7 +110,7 @@ struct OnePasswordLook: View {
     private static let guides: [OnePasswordStage.State: (words: String, link: String)] = [
         .start: ("1Password’s guide", "https://developer.1password.com/docs/service-accounts/get-started/"),
         .noTool: ("How to install it", "https://developer.1password.com/docs/cli/get-started/"),
-        .oldTool: ("How to update it", "https://developer.1password.com/docs/cli/get-started/"),
+        .toolTooOld: ("How to update it", "https://developer.1password.com/docs/cli/get-started/"),
     ]
 
     var body: some View {

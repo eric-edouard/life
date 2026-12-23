@@ -291,7 +291,7 @@ private struct TextPickMenu<Choice: Hashable>: View {
                     Text(name).font(.rowTitle).foregroundStyle(Palette.fg)
                         .multilineTextAlignment(.leading)
                     Spacer(minLength: Metrics.Spacing.s)
-                    Image(systemName: "chevron.down").font(.heading).foregroundStyle(Palette.muted)
+                    Glyph(.fold, size: Metrics.Spacing.l).foregroundStyle(Palette.muted).rotationEffect(.degrees(180))
                 }
                 .padding(.horizontal, Metrics.Spacing.l).padding(.vertical, Metrics.Spacing.m)
                 .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget)

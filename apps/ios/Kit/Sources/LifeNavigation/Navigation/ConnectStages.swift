@@ -117,7 +117,7 @@ public struct OnePasswordStage: Hashable, Sendable {
     public enum State: Hashable, Sendable {
         case reading, unknown
         /// 1Password's tool isn't on his computer, or is too old.
-        case noTool, oldTool
+        case noTool, toolTooOld
         case start, paste, checking, connected
     }
 
@@ -145,7 +145,7 @@ public struct OnePasswordStage: Hashable, Sendable {
             if isChecking { .checking } else if let facts {
                 facts.isConnected
                     ? .connected
-                    : !facts.hasTool ? .noTool : !facts.isToolSupported ? .oldTool : hasToken ? .paste : .start
+                    : !facts.hasTool ? .noTool : !facts.isToolSupported ? .toolTooOld : hasToken ? .paste : .start
             } else { isReading ? .reading : .unknown }
     }
 
@@ -153,14 +153,14 @@ public struct OnePasswordStage: Hashable, Sendable {
         switch state {
         case .checking: .trying
         case .connected: .joined
-        case .reading, .unknown, .noTool, .oldTool, .start, .paste: .apart
+        case .reading, .unknown, .noTool, .toolTooOld, .start, .paste: .apart
         }
     }
 
     public var title: String {
         switch state {
         case .reading, .unknown: "1Password"
-        case .noTool, .oldTool: "One thing is missing"
+        case .noTool, .toolTooOld: "One thing is missing"
         case .start: "Connect 1Password"
         case .paste: "Paste the token"
         case .checking: "Checking the token"
@@ -173,7 +173,7 @@ public struct OnePasswordStage: Hashable, Sendable {
         case .reading: "Asking your computer."
         case .unknown: "Your computer didn’t say if it is connected."
         case .noTool: "Your computer needs 1Password’s command line tool first."
-        case .oldTool: "Your computer needs a newer 1Password command line tool."
+        case .toolTooOld: "Your computer needs a newer 1Password command line tool."
         case .start: "Life can sign in for you, and asks before it uses a login."
         case .paste: "It is kept on your computer, never on this iPhone."
         case .checking: "Your computer asks 1Password."
@@ -184,7 +184,7 @@ public struct OnePasswordStage: Hashable, Sendable {
 
     public var lines: [FinishLine] {
         switch state {
-        case .noTool, .oldTool:
+        case .noTool, .toolTooOld:
             [
                 FinishLine(
                     state == .noTool ? "Install “op” 2.18 or later" : "Update “op” to 2.18 or later", .now,
@@ -206,7 +206,7 @@ public struct OnePasswordStage: Hashable, Sendable {
         switch state {
         case .reading: nil
         case .unknown: "Try again"
-        case .noTool, .oldTool: "Check again"
+        case .noTool, .toolTooOld: "Check again"
         case .start: "I have the token"
         case .paste: "Connect"
         case .checking: "Checking"

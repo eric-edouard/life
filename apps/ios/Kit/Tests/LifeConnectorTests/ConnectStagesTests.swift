@@ -86,7 +86,7 @@ private func state(_ view: SettingsView, after seconds: TimeInterval = 60) -> Co
     #expect(stage(nil, isReading: true).state == .reading)
     #expect(stage(nil).state == .unknown)
     #expect(stage(facts(false, false, false), hasToken: true).state == .noTool)
-    #expect(stage(facts(false, true, false)).state == .oldTool)
+    #expect(stage(facts(false, true, false)).state == .toolTooOld)
     #expect(stage(facts(false, true, true)).state == .start)
     #expect(stage(facts(false, true, true), hasToken: true).state == .paste)
     #expect(stage(facts(false, true, true), hasToken: true, isChecking: true).state == .checking)
