@@ -3,11 +3,6 @@ import XCTest
 /// Acceptance `#15`: Copy, Reply and Share sit under a settled answer, and Reply names that answer to Life. An answer with
 /// a visual has them under the visual, for its picture.
 @MainActor internal final class AnswerActionsTests: FlowTest {
-    override internal func tearDown() async throws {
-        XCUIDevice.shared.appearance = .dark
-        try await super.tearDown()
-    }
-
     internal func testReplyNamesTheAnswerAndTheRowWaitsForAWholeAnswer() {
         launch("AnswerActions")
         let reply: XCUIElement = element("thread.answer.reply")
@@ -63,12 +58,11 @@ import XCTest
         photograph("two visuals")
     }
 
-    internal func testAVisualIsCopiedSharedAndRepliedToAsItsPictureDark() { visualAsItsPicture(in: .dark) }
-    internal func testAVisualIsCopiedSharedAndRepliedToAsItsPictureLight() { visualAsItsPicture(in: .light) }
+    internal func testAVisualIsCopiedSharedAndRepliedToAsItsPictureDark() { visualAsItsPicture(in: "Dark") }
+    internal func testAVisualIsCopiedSharedAndRepliedToAsItsPictureLight() { visualAsItsPicture(in: "Light") }
 
-    private func visualAsItsPicture(in appearance: XCUIDevice.Appearance) {
-        XCUIDevice.shared.appearance = appearance
-        launch("TL1")
+    private func visualAsItsPicture(in appearance: String) {
+        launch("TL1", extraArguments: ["-appearance", appearance])
         askLife("How did the watch repair go?")
         let link: XCUIElement = app.webViews.links["Shop quoted the repair"]
         appears(link, "the visual")
@@ -89,7 +83,9 @@ import XCTest
         tapAtRest(app.buttons["Reply to this picture"])
         appears(app.staticTexts["Replying to Life"], "the composer's reply bar")
         appears(app.descendants(matching: .any)["Remove Watch repair.jpg"], "the picture in the tray")
-        poll("its upload begins at the tap") { self.calls().contains { $0["blocked_upload"] as? String == "/files" } }
+        // The fake Life refuses every upload, so a tile that offers to try again is one whose upload began at the tap.
+        let refused = NSPredicate(format: "label BEGINSWITH 'Try again:'")
+        appears(app.buttons.matching(refused).firstMatch, "its upload, begun at the tap")
         photograph("reply")
     }
 
