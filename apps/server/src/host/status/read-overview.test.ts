@@ -16,6 +16,7 @@ import { INDEX, OUT } from "../../memory/store/memory-paths";
 import { registeredSourcesOf } from "../../memory/units/source-registry";
 import { SOURCES, withArchive } from "../../memory/units/sources";
 import { archiveDb } from "../../sources/archive/archived";
+import type { OverviewAction } from "../../wire/overview";
 import { Overview } from "../../wire/overview";
 import { bridgeChecksNow } from "../bridges/bridge-check";
 import type { IntegrationReads } from "../integrations/integrations";
@@ -387,13 +388,17 @@ async function windowsOverview({
     rmSync(dir, { force: true, recursive: true });
   }
 }
-const CONNECT = { account: null, kind: "sign_in", with: "whatsapp" };
+const CONNECT: OverviewAction = {
+  account: null,
+  kind: "sign_in",
+  with: "whatsapp",
+};
 
 test.each<
   [
     string,
     Parameters<typeof windowsOverview>[0],
-    [string, string, string | undefined, object | undefined],
+    [string, string, string | undefined, OverviewAction | undefined],
   ]
 >([
   ["never linked", { on: [] }, ["off", "Not connected", "Connect", CONNECT]],

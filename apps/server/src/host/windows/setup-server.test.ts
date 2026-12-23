@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it, test } from "bun:test";
+import { afterAll, describe, expect, it, spyOn, test } from "bun:test";
 import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -212,7 +212,6 @@ test("setup runs these commands and no others", () => {
     ["sign-in", "claude"],
     ["sign-in", "openrouter"],
     ["voice", "status"],
-    ["voice", "start"],
     ["setup-languages", JSON.stringify(["English", "Thai"]), "mai"],
     ["connect-google", "sam@example.com"],
     ["backup", "folders"],
@@ -421,10 +420,12 @@ test("setup serves setup.js and every module it imports as JavaScript", async ()
   const results = await Promise.all(
     [
       "/setup.js",
+      "/setup-address.js",
       "/setup-agents.js",
       "/setup-actions.js",
       "/setup-handlers.js",
       "/setup-run.js",
+      "/setup-voice.js",
       "/setup-whatsapp.js",
       "/setup-state.js",
       "/setup-steps.js",
@@ -619,8 +620,61 @@ describe("setup POST /run cancellation", (): void => {
 describe("setup commands that change something", (): void => {
   it.each([
     ["init", "--name", "Sample"],
+    ["ai", "codex"],
+  ])("a hung %s %s ends, and the next try runs", async (...args) => {
+    const asked: number[] = [];
+    const timeout = spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      asked.push(ms);
+      return AbortSignal.abort();
+    });
+    let runs = 0;
+    const local = serveSetup(
+      (_args, _input, onLine, signal) => {
+        runs += 1;
+        if (runs > 1) {
+          onLine("made-up answer");
+          return Promise.resolve({ code: 0 });
+        }
+        // Hung: only its limit ends it.
+        return new Promise((resolve) => {
+          const end = () => resolve({ code: 1 });
+          if (signal?.aborted === true) {
+            end();
+          } else {
+            signal?.addEventListener("abort", end);
+          }
+        });
+      },
+      undefined,
+      quietReporter()
+    );
+    const localUrl = new URL(local.url);
+    const post = async () => {
+      const answer = await fetch(new URL("/run", localUrl), {
+        body: JSON.stringify({ args }),
+        headers: {
+          authorization: `Bearer ${localUrl.hash.slice(1)}`,
+          origin: localUrl.origin,
+        },
+        method: "POST",
+      });
+      return await answer.text();
+    };
+    try {
+      expect(await post()).toContain("exit: 1");
+      expect(await post()).toContain("made-up answer");
+      expect(asked).toContain(300_000);
+    } finally {
+      timeout.mockRestore();
+      local.close();
+    }
+  });
+
+  it.each([
+    ["init", "--name", "Sample"],
     ["backup", "start", "C:\\OneDrive"],
     ["settings", "set", "sources", "[]", "--setup"],
+    ["voice", "owner-confirm", "{}"],
   ])(
     "%s %s outlives a closed tab, and the reloaded page's next one waits for it",
     async (...args): Promise<void> => {
@@ -677,6 +731,48 @@ describe("setup commands that change something", (): void => {
       }
     }
   );
+});
+
+test("teach-voice-tab-closed: the voice step's reads stop with the page", async () => {
+  const started = Promise.withResolvers<void>();
+  const stopped = Promise.withResolvers<void>();
+  const local = serveSetup(
+    (_args, _input, _onLine, signal) => {
+      started.resolve();
+      return new Promise((resolve) => {
+        signal?.addEventListener("abort", () => {
+          stopped.resolve();
+          resolve({ code: 1 });
+        });
+      });
+    },
+    undefined,
+    quietReporter()
+  );
+  const localUrl = new URL(local.url);
+  const tab = new AbortController();
+  try {
+    const read = fetch(new URL("/run", localUrl), {
+      body: JSON.stringify({
+        args: ["voice", "owner-turns", "2026-12-22T10:00:00.000Z"],
+      }),
+      headers: {
+        authorization: `Bearer ${localUrl.hash.slice(1)}`,
+        origin: localUrl.origin,
+      },
+      method: "POST",
+      signal: tab.signal,
+    }).then(
+      (r) => r.text(),
+      () => "tab closed"
+    );
+    await started.promise;
+    tab.abort();
+    expect(await read).toBe("tab closed");
+    await stopped.promise;
+  } finally {
+    local.close();
+  }
 });
 
 test("Windows setup flow sets flow.done on completion and unlocks AI Continue, voice key field, and step answers", async () => {

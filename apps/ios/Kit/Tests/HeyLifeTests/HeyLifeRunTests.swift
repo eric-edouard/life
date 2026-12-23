@@ -10,6 +10,8 @@ import Testing
 private let t0 = Date(timeIntervalSinceReferenceDate: 787_924_900)
 private let loud = 0.8
 private let silent = 0.0
+/// His request, said up to 2.8 s.
+private let request: [(String, TimeInterval, TimeInterval)] = [("Hey Life,", 0.1, 0.9), ("call the bank", 1.2, 2.8)]
 
 @MainActor private final class World {
     var now = t0
@@ -28,6 +30,14 @@ private let silent = 0.0
     var verdict = HeyLifeRun.Verdict(text: "Hey Life, call the bank", why: nil)
     var checks = 0
     var continuations: [Bool] = []
+    /// Where the audio each check may hear ends.
+    var checkedThrough: [Date] = []
+    /// The paired computer's answers on where his request ends, one a question (none left: no answer), and the lines
+    /// each question held.
+    var requestEnds: [Int?] = []
+    var questions: [[String]] = []
+    var holdsRequestEnd = false
+    var quietFrom: Date?
     private var held: [CheckedContinuation<Void, Never>] = []
     private struct Sleeper {
         let until: Date
@@ -45,12 +55,14 @@ private let silent = 0.0
                 log: { [self] in logged.append(($0, $1)) },
                 shown: { [self] in asks.shown },
                 isDictating: { [self] in isDictating },
-                isQuiet: { [self] _ in isQuiet },
+                isQuiet: { [self] span in isQuiet || quietFrom.map { span.upperBound > $0 } == true },
                 listen: { [self] in isListening = $0 },
                 retained: { [self] _ in retained },
                 frames: { [self] in voice.hear($0, start: $1).frames },
                 followWords: { _, _, _, _ in /* No live words here. */ },
-                verifiedWords: { ask, _, onSkip, verify in
+                requestEnd: { [self] in await requestEndAnswer($0) },
+                verifiedWords: { [self] _, through, _, onSkip, verify in
+                    await MainActor.run { checkedThrough.append(through) }
                     guard let text = await verify(Data(), t0, t0) else {
                         onSkip("server_empty")
                         return nil
@@ -67,9 +79,9 @@ private let silent = 0.0
                             words: preview.words, start: preview.audioStart, end: preview.audioEnd, ask: preview.ask)
                     }
                 },
-                speechEnded: { [self] wakeStart, end in
+                speechEnded: { [self] wakeStart, end, request in
                     ended.append(end)
-                    change { $0.speechEnded(wakeStart: wakeStart, at: end) }
+                    change { $0.speechEnded(wakeStart: wakeStart, at: end, request: request) }
                 },
                 dismissHeld: { [self] ask in change { $0.dismissHeld(ask: ask) } },
                 send: { [self] words, ask, speechEnd in
@@ -129,6 +141,32 @@ private let silent = 0.0
         await page(at: 3, .init(repeating: silent, count: 20))
     }
 
+    /// The live words so far, each `(text, start, end)` in seconds, heard in the audio from the wake to `end`.
+    func preview(_ words: [(String, TimeInterval, TimeInterval)], to end: TimeInterval) async {
+        guard let ask = asks.shown?.id else { return }
+        run.heardLiveWords(
+            .init(
+                ask: ask, words: words.map(\.0).joined(separator: " "),
+                timed: words.map {
+                    .init(text: $0.0, start: t0.addingTimeInterval($0.1), end: t0.addingTimeInterval($0.2))
+                },
+                audioStart: t0, audioEnd: t0.addingTimeInterval(end)))
+        await settle()
+    }
+
+    /// He asks for 3 s from the wake, then talks to someone in the room for 3 s more, with no pause: two previews hold
+    /// words after his request.
+    func askThenTurnAway() async {
+        wake()
+        for start in 0..<6 { await page(at: Double(start), .init(repeating: loud, count: 10)) }
+        await preview(request, to: 3)
+        await preview(request + [("are you", 3.2, 3.8), ("coming", 3.9, 4.4)], to: 4.5)
+        await preview(request + [("are you", 3.2, 3.8), ("coming", 3.9, 4.4), ("to dinner", 4.6, 5.8)], to: 6)
+    }
+
+    /// What the one line each finished wake logs says ended it.
+    func endedBy() -> [String] { logged.filter { $0.event == "hey_life.turn_end" }.compactMap { $0.fields["by"] } }
+
     func advance(_ seconds: TimeInterval) async {
         now = now.addingTimeInterval(seconds)
         for (id, sleeper) in sleepers where sleeper.until <= now {
@@ -156,6 +194,13 @@ private let silent = 0.0
         continuations.append(isContinuation)
         let answer = verdict
         if holdsCheck { await withCheckedContinuation { held.append($0) } }
+        return answer
+    }
+
+    private func requestEndAnswer(_ lines: [String]) async -> Int? {
+        questions.append(lines)
+        let answer = requestEnds.isEmpty ? nil : requestEnds.removeFirst()
+        if holdsRequestEnd { await withCheckedContinuation { held.append($0) } }
         return answer
     }
 
@@ -344,5 +389,218 @@ private let silent = 0.0
         await world.sound(at: 0, soft + .init(repeating: 0, count: 32_000))
         #expect(world.ended.count == 1)
         #expect(abs(try #require(world.ended.first).timeIntervalSince(t0) - Sound.speechSeconds) < 0.3)
+    }
+
+    // MARK: He turned to something else (`HeyLifeRequestEnd`)
+
+    @Test func twoEqualAnswersCloseItWhereThatLineEndsAndOnlyThatIsChecked() async {
+        let world = World()
+        world.requestEnds = [1, 1]
+        await world.askThenTurnAway()
+        #expect(
+            world.questions == [
+                ["Hey Life, call the bank", "are you coming"],
+                [
+                    "Hey Life, call the bank", "are you coming", "to dinner",
+                ],
+            ])
+        #expect(world.ended == [t0.addingTimeInterval(2.8)])
+        #expect(world.checkedThrough == [t0.addingTimeInterval(2.8)])
+        #expect(world.sent == ["Hey Life, call the bank"])
+        #expect(world.endedBy() == ["over"])
+        // The words shown are the request's, none of what came after.
+        #expect(world.asks.shown?.words == "Hey Life, call the bank")
+        // What he says next opens no follow-up.
+        await world.page(at: 6, .init(repeating: loud, count: 20))
+        #expect(world.asks.shown?.phase == .transcribing && world.asks.shown?.isContinuation == nil)
+        #expect(world.ended.count == 1)
+    }
+
+    @Test(
+        arguments: [
+            [1], [1, 2], [2, 1], [1, nil], [nil, 1], [3, 3], [2, 3], [0, 0], [9, 9], [],
+        ] as [[Int?]])
+    func anythingButTheSameLineTwiceInARowClosesNothing(answers: [Int?]) async {
+        let world = World()
+        world.requestEnds = answers
+        await world.askThenTurnAway()
+        #expect(world.questions.count == 2)
+        #expect(world.ended.isEmpty)
+        #expect(world.asks.shown?.phase == .listening)
+        // The quiet ends it all as if nothing had been asked.
+        await world.page(at: 6, .init(repeating: silent, count: 20))
+        #expect(world.ended == [t0.addingTimeInterval(6)])
+        #expect(world.sent.count == 1)
+    }
+
+    @Test func aMissingAnswerBetweenTwoEqualOnesStartsTheCountOver() async {
+        let world = World()
+        world.requestEnds = [1, nil, 1]
+        await world.askThenTurnAway()
+        let talk = request + [("are you", 3.2, 3.8), ("coming", 3.9, 4.4), ("to dinner", 4.6, 5.8)]
+        await world.preview(talk + [("tonight", 6.1, 6.6)], to: 7)
+        #expect(world.questions.count == 3)
+        #expect(world.ended.isEmpty)
+        world.requestEnds = [1]
+        await world.preview(talk + [("tonight", 6.1, 6.6), ("or not", 7.1, 7.6)], to: 8)
+        #expect(world.ended == [t0.addingTimeInterval(2.8)])
+    }
+
+    @Test func aRewordedLongerOrShorterPreviewMovesNoBorder() async {
+        let world = World()
+        world.requestEnds = [1, 1]
+        world.wake()
+        await world.page(at: 0, .init(repeating: loud, count: 60))
+        await world.preview(request, to: 3)
+        await world.preview([("Hey Life,", 0.1, 0.9), ("caught the bank", 1.2, 2.8), ("are", 3.2, 3.8)], to: 4.5)
+        // Said as more, shorter words, the request is still the first line; the last word moved, so the cut moves with it.
+        await world.preview(
+            [
+                ("Hey", 0.1, 0.4), ("Life,", 0.5, 0.9), ("call", 1.2, 1.6), ("the", 1.7, 1.8), ("bank", 1.9, 2.7),
+                ("are you coming", 3.1, 4.4), ("to dinner", 4.6, 5.8),
+            ], to: 6)
+        #expect(
+            world.questions == [
+                ["Hey Life, caught the bank", "are"], ["Hey Life, call the bank", "are you coming", "to dinner"],
+            ])
+        #expect(world.ended == [t0.addingTimeInterval(2.7)])
+        // A shorter one that lost its first words: the same stretch is still the same line.
+        let other = World()
+        other.requestEnds = [2, 2]
+        other.wake()
+        await other.page(at: 0, .init(repeating: loud, count: 60))
+        await other.preview([("Hey Life,", 0.1, 0.9)], to: 1)
+        await other.preview(request, to: 3)
+        await other.preview(request + [("are you", 3.2, 3.8)], to: 4.5)
+        #expect(other.questions.last == ["Hey Life,", "call the bank", "are you"])
+        #expect(other.ended.isEmpty)
+        other.requestEnds = [1]
+        await other.preview([("call the bank", 1.2, 2.8), ("are you coming", 3.2, 4.4)], to: 6)
+        #expect(other.ended == [t0.addingTimeInterval(2.8)])
+    }
+
+    @Test func thePreviewWaitingForAnAnswerIsTheNewestAndTheSameWordsAreNotAskedAboutAgain() async {
+        let world = World()
+        world.holdsRequestEnd = true
+        await world.askThenTurnAway()
+        let talk = request + [("are you", 3.2, 3.8), ("coming", 3.9, 4.4), ("to dinner", 4.6, 5.8)]
+        await world.preview(talk + [("tonight", 6.1, 6.6)], to: 7)
+        #expect(world.questions.count == 1)
+        await world.release()
+        #expect(world.questions.count == 2)
+        #expect(world.questions.last?.last == "tonight")
+        await world.release()
+        await world.preview(talk + [("tonight", 6.1, 6.6)], to: 8)
+        #expect(world.questions.count == 2)
+    }
+
+    /// Two equal answers, the second held while `meanwhile` happens.
+    private func heldAnswer(_ meanwhile: (World) async -> Void) async -> World {
+        let world = World()
+        world.requestEnds = [1, 1, 1]
+        world.wake()
+        await world.page(at: 0, .init(repeating: loud, count: 60))
+        await world.preview(request, to: 3)
+        await world.preview(request + [("are you", 3.2, 3.8)], to: 4.5)
+        world.holdsRequestEnd = true
+        await world.preview(request + [("are you", 3.2, 3.8), ("coming", 4.6, 5.8)], to: 6)
+        #expect(world.questions.count == 2 && world.ended.isEmpty)
+        await meanwhile(world)
+        await world.release()
+        return world
+    }
+
+    @Test func anAnswerAfterACancelANewWakeADictationOrAQuietRangeChangesNothing() async throws {
+        let cancelled = await heldAnswer { world in
+            world.change { asks in asks.shown.map { _ = asks.cancel(ask: $0.id) } }
+        }
+        #expect(cancelled.ended.isEmpty && cancelled.sent.isEmpty)
+        let woken = await heldAnswer { $0.wake(at: 6.2) }
+        #expect(woken.ended.isEmpty && woken.asks.shown?.phase == .listening)
+        let dictated = await heldAnswer { $0.isDictating = true }
+        #expect(dictated.ended.isEmpty)
+        let covered = await heldAnswer { $0.quietFrom = t0.addingTimeInterval(5) }
+        #expect(covered.ended.isEmpty)
+        // Nothing in the way: that same answer closes it.
+        let plain = await heldAnswer { #expect($0.sent.isEmpty) }
+        #expect(plain.ended == [t0.addingTimeInterval(2.8)])
+    }
+
+    @Test func aSlowAnswerNeverDelaysTheQuietCutAndComesTooLateAfterIt() async {
+        let world = await heldAnswer { world in
+            await world.page(at: 6, .init(repeating: silent, count: 20))
+            #expect(world.ended == [t0.addingTimeInterval(6)])
+            #expect(world.sent.count == 1)
+        }
+        #expect(world.ended == [t0.addingTimeInterval(6)])
+        // The quiet left the ask open for a follow-up, checked with the padding its recording keeps.
+        #expect(world.checkedThrough == [t0.addingTimeInterval(7)])
+        #expect(world.asks.shown?.acceptsContinuation == true)
+    }
+
+    @Test func anAnswerFromBeforeAQuietCutNeverCountsOnceHeSpeaksOn() async {
+        let world = World()
+        world.holdsCheck = true
+        world.requestEnds = [1, 1]
+        world.wake()
+        await world.page(at: 0, .init(repeating: loud, count: 45))
+        await world.preview(request, to: 3)
+        await world.preview(request + [("and the", 3.2, 4.4)], to: 4.5)
+        await world.page(at: 4.5, .init(repeating: silent, count: 20))
+        await world.page(at: 6.5, .init(repeating: loud, count: 10))
+        #expect(world.asks.shown?.phase == .listening)
+        await world.preview(request + [("and the", 3.2, 4.4), ("notary too", 6.6, 7.4)], to: 7.5)
+        #expect(world.questions.count == 2)
+        await world.release()
+    }
+
+    @Test func aLineBeforeHisNewestHeyLifeIsNoEnd() async {
+        let world = World()
+        world.requestEnds = [1, 1]
+        world.wake()
+        await world.page(at: 0, .init(repeating: loud, count: 30))
+        await world.preview(request, to: 3)
+        world.wake(at: 4)
+        await world.page(at: 4, .init(repeating: loud, count: 40))
+        let second = request + [("Hey Life, dim the hall", 4.2, 6.4)]
+        await world.preview(second, to: 6.5)
+        await world.preview(second + [("and the kitchen", 6.7, 7.8)], to: 8)
+        #expect(world.questions.count == 2)
+        #expect(world.ended.isEmpty)
+    }
+
+    @Test func aFollowUpIsNeverAskedAbout() async {
+        let world = World()
+        await world.askThenQuiet()
+        await world.page(at: 5, .init(repeating: loud, count: 30))
+        #expect(world.asks.shown?.isContinuation == true)
+        await world.preview([("and the notary", 5.1, 6)], to: 6)
+        await world.preview([("and the notary", 5.1, 6), ("are you coming", 6.2, 7.5)], to: 8)
+        #expect(world.questions.isEmpty)
+    }
+
+    @Test func aNewHeyLifeDuringTheCheckOfAClosedOneIsItsOwnAsk() async throws {
+        let world = World()
+        world.requestEnds = [1, 1]
+        world.holdsCheck = true
+        await world.askThenTurnAway()
+        let first = try #require(world.asks.shown?.id)
+        world.wake(at: 6.5)
+        #expect(world.asks.asks.map(\.id).count == 2)
+        #expect(world.asks.shown?.id != first)
+        #expect(world.asks.shown?.phase == .listening)
+        await world.release()
+        #expect(world.sent.isEmpty)
+        #expect(world.asks.asks.first?.phase == .transcribing)
+    }
+
+    @Test func listeningThatRunsOutIsLoggedAsTheLimit() async {
+        let world = World()
+        world.wake()
+        await world.page(at: 0, .init(repeating: loud, count: 30))
+        world.now = t0.addingTimeInterval(60)
+        world.change { $0.advance(to: t0.addingTimeInterval(60)) }
+        #expect(world.endedBy() == ["limit"])
+        #expect(world.logged.allSatisfy { !$0.fields.values.contains { $0.contains("bank") } })
     }
 }

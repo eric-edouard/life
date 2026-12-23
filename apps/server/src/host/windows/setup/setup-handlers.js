@@ -21,6 +21,7 @@ import {
   elapsedOf,
   invalidPhone,
   isBackupSet,
+  isKeyUnread,
   pageNow,
   progressOf,
 } from "./setup-steps.js";
@@ -30,8 +31,8 @@ import {
  *   ai: string | null,
  *   app: { backupKeyUnsaved?: boolean, speechJob?: { id: string }, started?: boolean } | null,
  *   backupKey: string | null,
+ *   checkingFar?: boolean,
  *   busy: { abort: AbortController | null, label: string, since: number } | null,
- *   checkedName: string,
  *   current: string,
  *   done: boolean,
  *   drawn?: string,
@@ -56,8 +57,7 @@ import {
  *   settings: { reporting?: { setup?: boolean } },
  *   speechChoice: string,
  *   speechProgress: string,
- *   web: { address?: string | null, customPick?: string | boolean | null } | null,
- *   webMessage: string,
+ *   web: { address?: string | null, customPick?: string | null } | null,
  *   webName: string
  * }} SetupHandlersState
  * @typedef {{
@@ -72,7 +72,7 @@ import {
  *     savedKey: () => Promise<void>,
  *     connectAll: (signal?: AbortSignal) => Promise<void>,
  *     connectAnotherGoogle: (signal?: AbortSignal) => Promise<void>,
- *     leaveAddress: () => void,
+ *     answerAddress: () => Promise<void>,
  *     pickAi: (choice: string) => void,
  *     readBackupCheck: () => Promise<void>,
  *     readFolders: () => Promise<void>,
@@ -85,7 +85,9 @@ import {
  *     showCode: () => Promise<void>,
  *     startBackup: () => Promise<void>,
  *     startVoiceFlow: () => void,
- *     webAction: (action: string) => Promise<void>,
+ *     stopBackup: () => void,
+ *     typeWebName: (raw: string) => void,
+ *     webTap: (action: string, name?: string) => void,
  *     writeSetting: (key: string, value: unknown) => Promise<boolean>
  *   },
  *   answer: () => string | null,
@@ -107,7 +109,7 @@ import {
  */
 
 const TAP_SELECTOR =
-  "[data-accounts],[data-ai-change],[data-check-pair],[data-clear-phone],[data-close-page],[data-copy-text],[data-open-step],[data-reload-qr],[data-retry-computer],[data-retry-report],[data-retry-web],[data-web],[data-agent-add-account],[data-agent-backup-account],[data-agent-backup-back],[data-agent-backup-cancel],[data-agent-backup-clear],[data-agent-backup-confirm],[data-agent-backup-model],[data-agent-backup-open],[data-agent-backup-review],[data-agent-cancel],[data-agent-drop],[data-agent-finish],[data-agent-install],[data-agent-keep],[data-agent-off],[data-agent-leave],[data-agent-remove],[data-agent-stay],[data-agent-on],[data-agent-sign-in],[data-agent-sign-out],[data-agent-update],[data-add-google],[data-ai-cancel-confirm],[data-ai-confirm],[data-check-agents],[data-pair-later],[data-refresh-folders],[data-resume-ai],[data-review],[data-ai],[data-bk],[data-cancel],[data-code],[data-codex-cancel],[data-codex-model],[data-codex-models],[data-codex-remove],[data-codex-retry],[data-codex-update],[data-copy],[data-far],[data-lang],[data-speech],[data-retry],[data-save-origin],[data-skip],[data-skip-sources],[data-src],[data-voice-openrouter]";
+  "[data-accounts],[data-ai-change],[data-check-far],[data-check-pair],[data-clear-phone],[data-close-page],[data-copy-text],[data-open-step],[data-reload-qr],[data-retry-computer],[data-retry-report],[data-retry-web],[data-web],[data-agent-add-account],[data-agent-backup-account],[data-agent-backup-back],[data-agent-backup-cancel],[data-agent-backup-clear],[data-agent-backup-confirm],[data-agent-backup-model],[data-agent-backup-open],[data-agent-backup-review],[data-agent-cancel],[data-agent-drop],[data-agent-finish],[data-agent-install],[data-agent-keep],[data-agent-off],[data-agent-leave],[data-agent-remove],[data-agent-stay],[data-agent-on],[data-agent-sign-in],[data-agent-sign-out],[data-agent-update],[data-add-google],[data-ai-cancel-confirm],[data-ai-confirm],[data-check-agents],[data-pair-later],[data-refresh-folders],[data-resume-ai],[data-review],[data-ai],[data-bk],[data-cancel],[data-code],[data-codex-cancel],[data-codex-model],[data-codex-models],[data-codex-remove],[data-codex-retry],[data-codex-update],[data-copy],[data-far],[data-lang],[data-speech],[data-retry],[data-save-origin],[data-skip],[data-skip-sources],[data-stop-backup],[data-src],[data-voice-openrouter]";
 
 /** Each plain control's T3 ask, by the data attribute its chip carries. */
 const PLAIN_AGENT_TAPS = [
@@ -622,6 +624,19 @@ export function createSetupHandlers(rawCtx) {
         .catch(() => draw());
       return;
     }
+    if (data.stopBackup !== undefined) {
+      actions.stopBackup();
+      return;
+    }
+    if (data.checkFar !== undefined) {
+      S.checkingFar = true;
+      draw();
+      void readState().finally(() => {
+        S.checkingFar = false;
+        draw();
+      });
+      return;
+    }
     if (data.checkPair !== undefined) {
       void actions.checkPhone();
       return;
@@ -687,16 +702,8 @@ export function createSetupHandlers(rawCtx) {
       openExplicitStep(data.web === "open" ? "address" : "agents");
       return;
     }
-    if (data.web === "keep") {
-      S.webName = "";
-      S.checkedName = "";
-      S.webMessage = "";
-      draw();
-      return;
-    }
     if (data.web !== undefined && data.web !== "") {
-      const webAct = data.web;
-      void busy("Checking the address…", () => actions.webAction(webAct));
+      actions.webTap(data.web, data.name);
       return;
     }
     if (agentTap(el) || handleSpeechTap(data)) {
@@ -724,19 +731,16 @@ export function createSetupHandlers(rawCtx) {
     if (!(webInput instanceof HTMLInputElement)) {
       return;
     }
+    // Set here and not in the markup, so a redraw while he types never replaces the field.
+    const show = () => {
+      if (webInput.value !== S.webName) {
+        webInput.value = S.webName;
+      }
+    };
+    show();
     webInput.oninput = () => {
-      S.webName = webInput.value;
-      S.webMessage = "";
-      S.checkedName = "";
-      body.querySelector('[data-web="use"]')?.remove();
-      const keepBtn = body.querySelector('[data-web="keep"]');
-      if (keepBtn instanceof HTMLElement) {
-        keepBtn.hidden = webInput.value === "";
-      }
-      const status = body.querySelector('[role="status"]');
-      if (status !== null) {
-        status.textContent = "";
-      }
+      actions.typeWebName(webInput.value);
+      show();
     };
   }
 
@@ -871,18 +875,7 @@ export function createSetupHandlers(rawCtx) {
 
   /** @type {Record<string, (() => void | Promise<void>) | undefined>} */
   const STEP_ANSWER_HANDLERS = {
-    address: async () => {
-      if (
-        S.web !== null &&
-        (S.web.address ?? "") === "" &&
-        S.web.customPick !== true &&
-        (typeof S.web.customPick !== "string" || S.web.customPick === "")
-      ) {
-        await busy("Saving the address…", () => actions.webAction("random"));
-      } else {
-        actions.leaveAddress();
-      }
-    },
+    address: () => actions.answerAddress(),
     agents: async () => {
       if (S.app?.started === false) {
         go(-stepAt());
@@ -912,6 +905,9 @@ export function createSetupHandlers(rawCtx) {
     backup: async () => {
       if (S.backupKey !== null && S.backupKey !== "") {
         await busy("Saving…", actions.savedKey);
+        return;
+      }
+      if (isKeyUnread(S)) {
         return;
       }
       if (isBackupSet(S)) {

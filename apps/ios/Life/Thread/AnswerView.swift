@@ -152,9 +152,3 @@ struct AnswerView: View {
         return .handled
     }
 }
-
-/// Life's stored reading of someone or a matter (its situation), drawn as Ask Life's answers are.
-
-/// Renders a fetched `life:` link (`LifeLinkRead`); shared by inline `LinkUnfold` and full-screen `CardFullScreenView`.
-
-/// Compact inline preview for a non-matter, non-person, non-ask `life:` link.

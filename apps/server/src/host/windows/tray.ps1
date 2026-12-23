@@ -4,11 +4,11 @@ param([string]$Icon, [string]$BrokenIcon, [int]$SupervisorPid, [string]$Exe, [st
 # Life's tray: the Windows supervisor's menu (the Mac's menu bar here). It reads the supervisor's menu on its stdin, one
 # JSON line ("rows" of text, dot and line, whether anything is broken, and any pending "update" offer), draws it, shows
 # a nonblocking native update prompt when offered or reopened from the menu, and writes its clicks/decisions on stdout,
-# one JSON line each: {"click":"open-life"}, {"click":"agent-accounts"}, {"click":"set-up-life"}, {"click":"pair-an-app"}, {"click":"quit"},
+# one JSON line each: {"click":"open-life"}, {"click":"agent-accounts"}, {"click":"set-up-life"}, {"click":"pair-an-app"}, {"click":"teach-your-voice"}, {"click":"quit"},
 # or {"update":{"action":"accept"|"later","version":"..."}}. Run by the supervisor, never by hand.
 # The supervisor writes its menu every minute; silent for three, it is frozen, and the menu offers "Restart Life" itself.
 # Its state goes to Logs\tray.log (started, menu, frozen, restart-clicked, diagnostics-copied or -failed, update-*), so
-# a frozen supervisor is seen even once it is gone; "Copy diagnostics..." zips the supervisor's last fixed summary to Downloads itself. Nothing is uploaded.
+# a frozen supervisor is seen even once it is gone; "Save diagnostics" zips the supervisor's last fixed summary to Downloads itself. Nothing is uploaded.
 
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 
@@ -94,7 +94,7 @@ function CopyDiagnostics {
 }
 
 function AddDiagnostics {
-  $item = New-Object System.Windows.Forms.ToolStripMenuItem("Copy diagnostics" + [char]0x2026)
+  $item = New-Object System.Windows.Forms.ToolStripMenuItem("Save diagnostics")
   $item.add_Click({ CopyDiagnostics })
   [void]$menu.Items.Add($item)
 }
@@ -498,6 +498,9 @@ function Show($line) {
   $pair = New-Object System.Windows.Forms.ToolStripMenuItem("Pair an app" + [char]0x2026)
   $pair.add_Click({ Click "pair-an-app" })
   [void]$menu.Items.Add($pair)
+  $voice = New-Object System.Windows.Forms.ToolStripMenuItem("Teach Life your voice" + [char]0x2026)
+  $voice.add_Click({ Click "teach-your-voice" })
+  [void]$menu.Items.Add($voice)
   AddDiagnostics
   if ($update -and (Prop $update 'version')) {
     $updateItem = New-Object System.Windows.Forms.ToolStripMenuItem("Update Life to " + [string]$update.version + [char]0x2026)

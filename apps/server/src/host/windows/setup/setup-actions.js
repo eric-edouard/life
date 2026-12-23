@@ -1,5 +1,6 @@
 // Async setup step actions (web address, sources, backup, AI/voice flows, phone pairing) for the Windows setup page (`setup.js`).
 
+import { createAddressActions } from "./setup-address.js";
 import { CANCELLED } from "./setup-agents.js";
 import {
   aiCommand,
@@ -25,7 +26,7 @@ import {
  * @typedef {{
  *   address?: string | null,
  *   canChange?: boolean,
- *   customPick?: string | boolean | null,
+ *   customPick?: string | null,
  *   name?: string | null,
  *   pendingName?: string | null,
  *   refused?: string | null,
@@ -37,11 +38,11 @@ import {
  *   aiInterrupted: string,
  *   app: { backupKeyUnsaved?: boolean, started?: boolean } | null,
  *   backupKey: string | null,
+ *   isKeyReadFailed: boolean,
  *   backupWhy: string,
  *   checkedBackup: boolean,
  *   busy: { abort: AbortController | null, label: string, since: number } | null,
  *   checkedFolders: boolean,
- *   checkedName: string,
  *   checkingComputer?: boolean,
  *   checkingFolders: boolean,
  *   checkingPair?: boolean,
@@ -80,7 +81,6 @@ import {
  *   unloading?: boolean,
  *   voiceKeySet: boolean,
  *   web: SetupWeb | null,
- *   webMessage: string,
  *   webName: string,
  *   webState?: string,
  *   youReviewNotice?: string
@@ -94,6 +94,7 @@ import {
  *   go: (by: number) => void,
  *   isFinished: (app: unknown) => boolean,
  *   json: (text: string) => unknown,
+ *   leaveKey: () => void,
  *   readAgents?: (isPoll?: boolean) => Promise<void>,
  *   readApp: () => Promise<void>,
  *   readState: (quick?: boolean) => Promise<void>
@@ -102,6 +103,10 @@ import {
 
 /** How long the page waits on a backup being made and on an address: past it he can go on, and try again. */
 const WAIT_LIMIT_MS = 120_000;
+/** How long one read of the unsaved key may take: a hung one must not hold up the next. */
+const KEY_READ_LIMIT_MS = 15_000;
+/** How often the page looks for a cloud folder again by itself. */
+const FOLDERS_AGAIN_MS = 5000;
 
 /** The helper's words for a Google sign-in that failed, in the sentences the Mac shows (`googleSignInWhy`,
  * `SetupSources.swift`).
@@ -123,10 +128,6 @@ export function googleSignInWhy(said) {
   return "Sign-in wasn’t finished. If you use Google Workspace, your admin may have blocked Life. Try again or skip for now.";
 }
 
-/** @param {string} name */
-const isValidWebName = (name) =>
-  /^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$/.test(name) && !name.includes("--");
-
 /** @param {unknown} value
  * @returns {value is SetupFolder[]} */
 const isFolderList = (value) => Array.isArray(value);
@@ -143,34 +144,11 @@ export function createSetupActions(rawCtx) {
     go,
     isFinished,
     json,
+    leaveKey,
     readAgents,
     readApp,
     readState,
   } = ctx;
-
-  async function readWebStatus() {
-    const hadPending =
-      typeof S.web?.pendingName === "string" && S.web.pendingName !== "";
-    S.webState = "checking";
-    const result = await command(["web-address", "status"]);
-    const parsed = result.code === 0 ? json(result.out) : null;
-    S.web =
-      typeof parsed === "object" && parsed !== null
-        ? /** @type {SetupWeb} */ (parsed)
-        : null;
-    S.webState = S.web !== null ? "loaded" : "failed";
-    if (S.web === null) {
-      S.webMessage =
-        "Life couldn’t read the address. Reopen setup to try again.";
-    } else if (
-      (hadPending &&
-        !(typeof S.web.pendingName === "string" && S.web.pendingName !== "")) ||
-      S.webMessage ===
-        "Life couldn’t read the address. Reopen setup to try again."
-    ) {
-      S.webMessage = "";
-    }
-  }
 
   function leaveAddress() {
     if (S.explicitStep === "address" && isFinished(S.app)) {
@@ -180,78 +158,20 @@ export function createSetupActions(rawCtx) {
     }
   }
 
-  /** @param {string} name
-   * @param {{ status?: string, suggestions?: string[] } | null} reply */
-  function applyWebCheckReply(name, reply) {
-    const status = reply?.status ?? "";
-    if (status === "free" && S.webName === name) {
-      S.checkedName = name;
-    }
-    const suggestions = reply?.suggestions?.join(", ") ?? "";
-    S.webMessage =
-      S.checkedName !== ""
-        ? "Available. Confirm to use this name."
-        : `Name unavailable (${status}). ${suggestions}`;
-  }
+  let backupWait = new AbortController();
+  let isReadingFolders = false;
+  let foldersReadAt = 0;
 
-  /** @param {{ done?: string | boolean, error?: string, refused?: string, waiting?: string | boolean } | null} reply */
-  function applyWebMutationReply(reply) {
-    if (Boolean(reply?.done) || Boolean(reply?.waiting)) {
-      S.webMessage = "";
-      if (stepNow() === "address") {
-        leaveAddress();
-      }
-      return;
-    }
-    const message = [reply?.refused, reply?.error].find(
-      (value) => typeof value === "string" && value !== ""
-    );
-    S.webMessage =
-      message ?? "Life couldn’t confirm this name. Try again later.";
-  }
-
-  /** @param {string} action */
-  async function webAction(action) {
-    const name = S.webName;
-    const random = action === "random";
-    if (!random && !isValidWebName(name)) {
-      S.webMessage =
-        "Use 3 to 30 lowercase letters or digits, with single hyphens between them.";
-      return;
-    }
-    if (action === "use" && S.checkedName !== name) {
-      return;
-    }
-    const hasAddress = (S.web?.address ?? "") !== "";
-    if (action === "save" && hasAddress) {
-      return;
-    }
-    const checking = action === "check";
-    const op = checking ? "check" : hasAddress ? "change" : "pick";
-    const result = await command(
-      ["web-address", op, ...(random ? [] : [name])],
-      undefined,
-      undefined,
-      AbortSignal.timeout(WAIT_LIMIT_MS)
-    );
-    const lastLine = result.out.trim().split("\n").at(-1) ?? "";
-    const parsed = json(lastLine);
-    const reply =
-      typeof parsed === "object" && parsed !== null
-        ? /** @type {{ done?: string | boolean, error?: string, refused?: string, status?: string, suggestions?: string[], waiting?: string | boolean }} */ (
-            parsed
-          )
-        : null;
-    S.checkedName = "";
-    if (checking && (reply?.status ?? "") !== "") {
-      applyWebCheckReply(name, reply);
-      return;
-    }
-    if (!checking) {
-      await readWebStatus();
-    }
-    applyWebMutationReply(reply);
-  }
+  const { answerAddress, enterAddress, readWebStatus, typeWebName, webTap } =
+    createAddressActions({
+      command,
+      draw,
+      json,
+      leave: leaveAddress,
+      S: /** @type {Parameters<typeof createAddressActions>[0]["S"]} */ (
+        /** @type {unknown} */ (S)
+      ),
+    });
 
   /** One setting changed through the helper's gate, which keeps its defaults; what it said when it refused is kept for the step that asked.
    * @param {string} key
@@ -397,15 +317,25 @@ export function createSetupActions(rawCtx) {
     go(1);
   }
 
-  /** Where a cloud copy could go (`backup folders`). He picks one: none is picked for him. */
-  async function readFolders() {
-    if (S.checkingFolders) {
+  /** Where a cloud copy could go (`backup folders`). He picks one: none is picked for him.
+   * @param {boolean} [isQuiet] looked for again by itself: the page keeps what it says until a folder shows. */
+  async function readFolders(isQuiet = false) {
+    if (isQuiet && pageNow() - foldersReadAt < FOLDERS_AGAIN_MS) {
       return;
     }
-    S.checkingFolders = true;
-    S.backupWhy = "";
-    draw();
+    if (!isQuiet) {
+      S.checkingFolders = true;
+      S.backupWhy = "";
+      draw();
+    }
+    // One at a time: his ask while the page looks by itself is answered by that look.
+    if (isReadingFolders) {
+      return;
+    }
+    isReadingFolders = true;
     const out = await command(["backup", "folders"]);
+    isReadingFolders = false;
+    foldersReadAt = pageNow();
     S.checkingFolders = false;
     S.checkedFolders = true;
     if (out.code === 0) {
@@ -434,19 +364,28 @@ export function createSetupActions(rawCtx) {
   }
 
   /** The key he hasn't said he saved (`/app` says there is one): fetched again after a reload or a restart, or when a
-   * backup he stopped waiting for lands. */
+   * backup he stopped waiting for lands. One that can't be read is asked for again at every poll, also behind the closing
+   * screen once he left it for later. */
   async function readUnsavedKey() {
+    const isWanted = () => S.done === true || stepNow() === "backup";
     if (
       S.app?.backupKeyUnsaved !== true ||
       S.backupKey !== null ||
-      stepNow() !== "backup"
+      !isWanted()
     ) {
       return;
     }
-    const out = await command(["backup", "unsaved-key"]);
-    if (out.code === 0 && stepNow() === "backup") {
+    const out = await command(
+      ["backup", "unsaved-key"],
+      undefined,
+      undefined,
+      AbortSignal.timeout(KEY_READ_LIMIT_MS)
+    );
+    const key = out.code === 0 ? out.out.trim() : "";
+    S.isKeyReadFailed = key === "";
+    if (key !== "" && isWanted()) {
       S.saveWhy = "";
-      S.backupKey = out.out.trim();
+      S.backupKey = key;
     }
   }
 
@@ -467,15 +406,22 @@ export function createSetupActions(rawCtx) {
       S.app.backupKeyUnsaved = false;
     }
     S.backupKey = null;
-    go(1);
+    leaveKey();
   }
+
+  /** "Stop waiting", while a copy is being made: it goes on without the page. */
+  const stopBackup = () => backupWait.abort();
 
   /** "Back up here": the helper mints the key; that key is the page's whole body until he saved it. */
   async function startBackup() {
     if (S.folder === null) {
       return;
     }
-    const limit = AbortSignal.timeout(WAIT_LIMIT_MS);
+    backupWait = new AbortController();
+    const limit = AbortSignal.any([
+      backupWait.signal,
+      AbortSignal.timeout(WAIT_LIMIT_MS),
+    ]);
     const made = await command(
       ["backup", "start", S.folder.path],
       undefined,
@@ -1074,6 +1020,7 @@ export function createSetupActions(rawCtx) {
   }
 
   return {
+    answerAddress,
     cancelAiConfirm,
     changeAiAccount,
     checkPhone,
@@ -1081,8 +1028,8 @@ export function createSetupActions(rawCtx) {
     connectAll,
     connectAnotherGoogle,
     disableSource,
+    enterAddress,
     hideCode,
-    leaveAddress,
     maybeAutoShowCode,
     pickAi,
     readBackupCheck,
@@ -1099,7 +1046,9 @@ export function createSetupActions(rawCtx) {
     showQr,
     startBackup,
     startVoiceFlow,
-    webAction,
+    stopBackup,
+    typeWebName,
+    webTap,
     writeSetting,
   };
 }

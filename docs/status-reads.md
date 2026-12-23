@@ -281,7 +281,7 @@ helper's commands (`init`, `ai`, `settings set`, `backup start`, `pair`, `connec
   the permission check fails, to open Full Disk Access. Sign-in remains a separate button. A failed refresh hides stale rows.
   A missing Photos library has its own explanation. While WhatsApp awaits its first local copy, the menu and snapshot
   show it waiting unless a permission, archive incident or bridge failure needs attention. Life’s L flags broken integrations. A Voice submenu (export and import recordings), Set up Life…, Pair an app… (the pairing QR
-  and the pairing code for any app), Quit Life.
+  and the pairing code for any app), Teach Life your voice… (once Life is set up), Quit Life.
 - **Setup.** Opens while Life is not started or no phone is paired; each step is skipped when its answer is known
   (`docs/design/2026-11-28-onboarding/`). The owner picks or keeps the web address before pairing the phone
   (`backup -> address -> pair`, shared with Windows), then scans the pairing QR to finish setup; when reopened after

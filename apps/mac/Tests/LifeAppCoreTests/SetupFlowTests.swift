@@ -90,7 +90,9 @@ struct SetupReplayGateway: WebAddressGateway {
     func setup(
         step: SetupStep? = nil, gateway: any WebAddressGateway = SetupReplayGateway(),
         pageID: String? = nil,
-        streamHandler: (@MainActor ([String], @escaping @MainActor (String) -> Void) async -> Int32)? = nil
+        streamHandler: (@MainActor ([String], @escaping @MainActor (String) -> Void) async -> Int32)? = nil,
+        isWindowVisible: @escaping @MainActor () -> Bool = { true },
+        playClip: @escaping @MainActor (Data?) -> Bool = { _ in true }
     ) -> Setup {
         Setup(
             supervisor: supervisor, step: step,
@@ -123,7 +125,7 @@ struct SetupReplayGateway: WebAddressGateway {
                 sleep: { wait in
                     // The 3 s after a pairing passes at once; the code's 5 minutes don't pass in a test.
                     if wait > .seconds(10) { try await Task.sleep(for: wait) }
-                }),
+                }, isWindowVisible: isWindowVisible, playClip: playClip),
             gateway: { gateway },
             pageID: pageID)
     }
@@ -190,6 +192,25 @@ struct SetupReplayGateway: WebAddressGateway {
         #expect(other.backupKey == nil && !done.ran.contains(["backup", "unsaved-key"]))
     }
 
+    @Test("setup-backup-key-unread: a key that can't be read is asked for again, also once he left it for later")
+    func unreadKeyIsAskedAgain() async throws {
+        let replay = try Replay()
+        defer { replay.supervisor.stop() }
+        replay.info = try answer(paired: true, wanted: [], backupKeyUnsaved: true)
+        replay.replies["backup unsaved-key"] = (1, "", "made-up failure")
+        let setup = replay.setup(pageID: "backup")
+        await setup.refresh()
+        #expect(setup.step == .backup && setup.isKeyUnread && setup.isKeyReadFailed)
+        setup.advance()
+        #expect(setup.closingState == .connected)
+        await setup.refresh()
+        #expect(setup.closingState == .connected && setup.backupKey == nil)
+        replay.replies["backup unsaved-key"] = (0, "MADE-UP-KEY\n", "")
+        await setup.refresh()
+        #expect(setup.closingState == nil && setup.step == .backup)
+        #expect(setup.backupKey == "MADE-UP-KEY" && !setup.isKeyUnread && !setup.isKeyReadFailed)
+    }
+
     @Test("setup-menu-opens: Set up Life opens the unsaved key, then Pair, then the closing screen")
     func menuOpens() async throws {
         #expect(Setup.startPage(nil) == nil)
@@ -202,6 +223,22 @@ struct SetupReplayGateway: WebAddressGateway {
         await replay.supervisor.refresh()
         let setup = replay.setup()
         setup.openPage(nil)
+        #expect(setup.closingState == .connected)
+    }
+
+    @Test("setup-review: Review setup walks the first-run pages again from the first, then ends on the closing screen")
+    func reviewSetup() async throws {
+        let replay = try Replay(paired: true)
+        defer { replay.supervisor.stop() }
+        await replay.supervisor.refresh()
+        let setup = replay.setup()
+        setup.openPage(nil)
+        setup.openFromClosing(.computer)
+        #expect(setup.step == .computer && setup.closingState == nil && !setup.canGoBack)
+        #expect(setup.progressSteps == setup.live)
+        while setup.closingState == nil, setup.step != .pair { setup.advance() }
+        #expect(setup.step == .pair)
+        setup.advance()
         #expect(setup.closingState == .connected)
     }
 

@@ -101,20 +101,21 @@ export function trayMenuOf(
   };
 }
 
-/** The menu as the tray reads it, with what "Copy diagnostics…" would save now: one JSON line on its stdin (`tray.ps1`). */
+/** The menu as the tray reads it, with what "Save diagnostics" would save now: one JSON line on its stdin (`tray.ps1`). */
 export const trayMessageOf = (menu: TrayMenu, diagnostics: Diagnostics) =>
   JSON.stringify({ ...menu, diagnostics });
 
-/** The steps a tray click can ask the supervisor for: the only five `tray.ps1` writes. */
+/** The steps a tray click can ask the supervisor for: the menu's own six. */
 export type TrayClick =
   | "agent-accounts"
   | "open-life"
   | "pair-an-app"
   | "quit"
-  | "set-up-life";
+  | "set-up-life"
+  | "teach-your-voice";
 
 const CLICK =
-  /^\{"click":"(agent-accounts|open-life|pair-an-app|quit|set-up-life)"\}$/;
+  /^\{"click":"(agent-accounts|open-life|pair-an-app|quit|set-up-life|teach-your-voice)"\}$/;
 
 /** The step a line from the tray asks for, or none when it is not a click of its own. */
 export function clickOf(line: string): TrayClick | undefined {

@@ -116,6 +116,7 @@ describe("trayStepOf", () => {
   it("windows-tray-pair: pairing always targets its own page, even before start", () => {
     expect(trayStepOf("pair-an-app")).toBe("pair");
     expect(trayStepOf("agent-accounts")).toBe("agents");
+    expect(trayStepOf("teach-your-voice")).toBe("voice");
   });
 });
 

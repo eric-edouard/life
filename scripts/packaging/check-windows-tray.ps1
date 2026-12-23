@@ -1,7 +1,7 @@
 param([Parameter(Mandatory = $true)][string]$Out)
 # The tray's desktop probe, on a disposable Windows runner: a screenshot proves the interactive desktop; tray.ps1, fed one
 # menu by a fake supervisor that then goes silent, must log `menu` then `frozen`; then UI Automation finds its icon in the
-# notification area, a real click opens its menu, Active Accessibility clicks "AI accounts..." on the live menu (its click on stdout), then "Copy diagnostics..." (the fixed summary zipped in Downloads, no log) and "Restart Life" (the fake ends).
+# notification area, a real click opens its menu, Active Accessibility clicks "AI accounts..." on the live menu (its click on stdout), then "Save diagnostics" (the fixed summary zipped in Downloads, no log) and "Restart Life" (the fake ends).
 # Synthetic only: made-up rows, a sleeping process for the supervisor, a temporary Logs folder.
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows') {
@@ -87,7 +87,7 @@ function TrayStates { if (Test-Path -LiteralPath $trayLog) { @(Get-Content -Lite
 
 Shot 'desktop'
 
-# A child's log, which "Copy diagnostics..." must never take.
+# A child's log, which "Save diagnostics" must never take.
 Set-Content -LiteralPath (Join-Path $logs 'life-gateway.log') -Value 'made-up gateway line'
 
 $fake = Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile -Command Start-Sleep -Seconds 900' -WindowStyle Hidden -PassThru
@@ -192,7 +192,7 @@ try {
   Write-Host "tray.log states: $($states -join ', ')"
   Shot 'frozen'
 
-  $copy = OpenMenu "Copy diagnostics$ellipsis"
+  $copy = OpenMenu "Save diagnostics"
   Shot 'menu-open'
   ClickItem $copy
   $downloads = Join-Path $env:USERPROFILE 'Downloads'

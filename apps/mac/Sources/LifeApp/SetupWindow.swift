@@ -93,13 +93,16 @@ enum SetupWindow {
         Task { await setup.start() }
     }
 
+    /// Whether any of the window shows on a screen: closed, minimized or covered, it doesn't.
+    @MainActor static var isVisible: Bool { window?.occlusionState.contains(.visible) == true }
+
     /// Closed from the inside: the phone paired, and its step says this window closes.
     @MainActor
     static func close() {
         window?.close()
     }
 
-    /// Recent enum-only setup timeline from the active setup window (used by MenuBar's `"Copy diagnostics…"`).
+    /// Recent enum-only setup timeline from the active setup window (used by MenuBar's `"Save diagnostics"`).
     @MainActor
     static var recentDiagnosticsEvents: [DiagnosticsExport.EventRecord] {
         setup?.host.progress.recentEvents ?? []
@@ -157,6 +160,7 @@ extension SetupHost {
                     progress: progress, onDone: done)
             },
             qrImage: { QR.image($0) },
-            defaults: .standard)
+            defaults: .standard,
+            isWindowVisible: { SetupWindow.isVisible })
     }
 }

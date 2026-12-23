@@ -5,7 +5,7 @@ import { RELEASE } from "../../core/developer-reporting";
 import type { Integration } from "../integrations/integrations";
 import type { SupervisorStage } from "../setup/setup-reporting";
 
-// What the tray's "Copy diagnostics…" saves: the Mac's fixed summary (`DiagnosticsExport.swift`), never a log line, a
+// What the tray's "Save diagnostics" saves: the Mac's fixed summary (`DiagnosticsExport.swift`), never a log line, a
 // path, a name or an error's words. The supervisor writes it with every menu (`tell`, `supervise.ts`) and the tray keeps
 // the last one, so the tray can save it alone while the supervisor is frozen.
 
@@ -66,10 +66,7 @@ export function diagnosticsRecordOf() {
       });
       events.splice(0, events.length - EVENTS_KEPT);
     },
-    summary(now: {
-      phonePaired: boolean;
-      started: boolean;
-    }): Diagnostics {
+    summary(now: { phonePaired: boolean; started: boolean }): Diagnostics {
       return {
         events: [...events],
         summary: {

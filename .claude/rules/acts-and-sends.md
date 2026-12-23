@@ -137,7 +137,9 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
   outgoing option answered at once through the same door (`sendCardOnHisAsk`, `host/owner-requests/send-on-his-ask.ts`,
   `answerWithResult` with `via: "ask"`), so every check below still holds. It stays open for his Send when the chat's person can't be told or is only guessed (`draftPersonOf`), it is a mail with `cc`, or his
   `ask-before-send` ("Always ask before sending") decides over his `send-on-ask` ("Send when I ask") on its person, chat,
-  channel, matter or everything (`effectOf`). With neither line the model judges (the default he chose). Workers, readers,
+  channel, matter or everything (`effectOf`). It stays open too when the "Hey Life" request it quotes closed because he
+  turned to something else (`sendHoldOf`): a "don't" said after a close never reaches Life. Read until `send-started`, so a
+  late mark still holds it. A request that ended on quiet, and a new ask of his to send it, go at once. With neither line the model judges (the default he chose). Workers, readers,
   paired apps and the connector have no `sendNow`; nothing proactive ever goes this way.
 - Draft bubbles go one by one, 1 s apart, the chat checked again (its archive freshened first) before each after the
   first (`sendBubbles`, `memory/owner-requests/draft-send-parts.ts`); each bubble its own send id. Stopped after some went, the card

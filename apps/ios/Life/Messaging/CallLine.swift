@@ -3,6 +3,8 @@ import LifeUI
 import SwiftUI
 import UIKit
 
+/// A call in the chat (§10.4): one centred muted capsule, as the day's pill sits, a missed one in `flag` ("Missed video
+/// call · 21:04", "Call · 12 min"). The chat's own lines take it too: a system line, the start of his history.
 struct CallLine: View {
     let text: String
     var isMissed = false

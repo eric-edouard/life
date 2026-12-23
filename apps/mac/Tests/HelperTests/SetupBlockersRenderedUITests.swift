@@ -83,6 +83,87 @@ internal struct SetupBlockersRenderedUITests {
         #expect(page.setup.aiCardStatus("claude") == .setUp)
     }
 
+    @Test("rendered-an-address-that-cannot-be-read-says-so-and-tries-again")
+    internal func addressUnread() async throws {
+        let gateway: FakeGateway = .init()
+        let page: Page = try .init(info: ["started": true], step: .address, gateway: { gateway })
+        defer { page.close() }
+        page.setup.jump(to: .address)
+        await page.show { page.says("Life couldn’t read the address.") }
+        #expect(page.says("Life couldn’t read the address.") && !page.says("Ready. Nothing to do."))
+        #expect(page.button("Continue") == nil)
+        try await page.capture("mac-p2-address-failed")
+
+        gateway.status = #"{"customPick":"garden","name":"garden.hostedbyme.app"}"#
+        _ = page.button("Try again")?.accessibilityPerformPress?()
+        await page.settle { page.says("Ready. Nothing to do.") }
+        #expect(page.says("Ready. Nothing to do.") && !page.says("Life couldn’t read the address."))
+        try await page.capture("mac-p2-address-ready")
+
+        // His earlier pick is kept by its name: asked for without one, a random name would replace it.
+        await page.setup.address.pick()
+        #expect(gateway.picked == ["garden"])
+
+        // Or he lets it go for a random one, asked for without a name.
+        page.setup.address.phase = .picking
+        await page.settle { page.button("Use random name") != nil }
+        _ = page.button("Use random name")?.accessibilityPerformPress?()
+        await page.settle { gateway.picked.count == 2 }
+        #expect(gateway.picked == ["garden", nil])
+
+        gateway.status =
+            #"{"address":"https://abcdef2345.hostedbyme.app","canChange":true,"expires":"2027-03-01T00:00:00Z","pendingName":"garden"}"#
+        page.setup.address.phase = .picking
+        await page.setup.address.read()
+        await page.settle { page.says("Finishing your new address") }
+        #expect(page.says("Current address."))
+        try await page.capture("mac-p2-address-renaming")
+    }
+
+    @Test("rendered-a-phone-not-paired-after-three-minutes-says-what-to-check")
+    internal func pairLate() async throws {
+        let (gate, release): (AsyncStream<Void>, AsyncStream<Void>.Continuation) = AsyncStream<Void>.makeStream()
+        let page: Page = try .init(
+            info: ["started": true], step: .pair,
+            sleep: { asked in
+                guard asked == .seconds(180) else { return try await Task.sleep(for: .seconds(60)) }
+                for await _ in gate { break }
+            },
+            run: { args in
+                args == ["pair", "--link"] ? (0, "https://life.example.com/pair?code=SAMPLE", "") : (0, "{}", "")
+            })
+        defer { page.close() }
+        page.setup.jump(to: .pair)
+        await page.show { page.setup.qr != nil }
+        #expect(page.setup.qr != nil && !page.says("Not paired yet."))
+        release.yield()
+        await page.settle { page.setup.isPairLate }
+        #expect(page.says("Not paired yet.") && page.says("The code is less than 5 minutes old"))
+        try await page.capture("mac-p2-pair-late")
+        _ = page.button("New code")?.accessibilityPerformPress?()
+        await page.settle { !page.setup.isPairLate }
+        #expect(!page.says("Not paired yet."))
+    }
+
+    @Test("rendered-the-closing-screen-says-where-voice-is-transcribed")
+    internal func closingVoice() async throws {
+        let page: Page = try .init(
+            info: ["started": true, "transcriptionStatus": "done"], integrations: [Self.ai("working")], step: .pair,
+            run: { args in
+                args == ["settings"]
+                    ? (0, #"{"engine":"claude","sources":["voice"],"voice":{"transcriber":"local"}}"#, "")
+                    : (0, "{}", "")
+            })
+        defer { page.close() }
+        await page.setup.readSettings()
+        page.setup.jump(to: .pair)
+        await page.show { page.says("Now your iPhone") }
+        page.setup.pairLater()
+        await page.settle { page.says("Almost ready") }
+        #expect(page.says("Voice notes are transcribed here on this Mac."))
+        try await page.capture("mac-p2-closing-voice")
+    }
+
     @Test("rendered-an-ai-never-signed-in-says-so-on-its-step-and-the-closing-screen")
     internal func aiNeverSignedIn() async throws {
         let page: Page = try .init(
@@ -259,6 +340,25 @@ internal struct SetupBlockersRenderedUITests {
         }
     }
 
+    @Test("rendered-backup-says-an-unsaved-key-cannot-be-read-and-offers-no-continue")
+    internal func backupKeyUnread() async throws {
+        let page: Page = try .init(
+            info: ["started": true, "backupKeyUnsaved": true], step: .backup,
+            run: { args in
+                if args == ["settings"] { return (0, #"{"backup":{"repository":"/fake/Life"}}"#, "") }
+                return args == ["backup", "unsaved-key"] ? (1, "", "made-up failure") : (0, "{}", "")
+            })
+        defer { page.close() }
+        await page.setup.readSettings()
+        page.setup.jump(to: .backup)
+        await page.setup.refresh()
+        await page.show { page.says("Life couldn’t show your recovery key. Trying again…") }
+        #expect(page.says("Life couldn’t show your recovery key. Trying again…"))
+        #expect(!page.says("Life already keeps a copy") && page.button("Continue") == nil)
+        #expect(page.button("Back up here") == nil && page.button("Skip for now") != nil)
+        try await page.capture("mac-backup-key-unread")
+    }
+
     private static func ai(_ state: String, why: String? = nil) throws -> Integration {
         var overrides: [String: Any] = ["group": "ai"]
         overrides["why"] = why
@@ -268,16 +368,33 @@ internal struct SetupBlockersRenderedUITests {
 
 /// What the made-up helper answers, changed while a page is up.
 @MainActor
-private final class FakeHelper {
+internal final class FakeHelper {
     var refuses: Bool = false
     var folders: String = "[]"
     var backupStarts: Int = 0
     var integrations: [Integration] = []
 }
 
+/// The gateway's web address, as `status` says it (nothing while it can't be read), and the names asked for.
+@MainActor
+private final class FakeGateway: WebAddressGateway {
+    var status: String?
+    var picked: [String?] = []
+
+    func webAddress() async -> WebAddressStatus? {
+        guard let status else { return nil }
+        return try? JSONDecoder().decode(WebAddressStatus.self, from: Data(status.utf8))
+    }
+    func checkWebAddress(_: String) async -> WebAddressCheck? { nil }
+    func pickWebAddress(_ name: String?, _ line: @escaping @MainActor (WebAddressPickLine) -> Void) async {
+        picked.append(name)
+        line(.waiting)
+    }
+}
+
 /// One setup page in a real window, read through accessibility.
 @MainActor
-private final class Page {
+internal final class Page {
     let setup: Setup
     let supervisor: Supervisor
     let window: NSWindow
@@ -289,6 +406,10 @@ private final class Page {
         info: [String: Any], integrations: [Integration] = [], step: SetupStep,
         progress: SetupProgress = SetupProgress { _ in (0, "", "") },
         stream: @escaping @MainActor ([String], @escaping @MainActor (String) -> Void) async -> Int32 = { _, _ in 0 },
+        sleep: @escaping @MainActor (Duration) async throws -> Void = {
+            try await Task.sleep(for: max($0, .seconds(60)))
+        },
+        gateway: (@MainActor () -> (any WebAddressGateway)?)? = nil,
         run: @escaping @MainActor ([String]) async -> SetupHost.Ran = { _ in (0, "{}", "") }
     ) throws {
         _ = RenderedSetupHarness.launchAppOnce
@@ -300,9 +421,9 @@ private final class Page {
         let defaults: UserDefaults = try #require(UserDefaults(suiteName: suite))
         let host: SetupHost = RenderedSetupHarness.makeHost(
             defaults: defaults, progress: progress,
-            sleep: { try await Task.sleep(for: max($0, .seconds(60))) }, stream: stream
+            sleep: sleep, stream: stream
         ) { args, _ in await run(args) }
-        setup = Setup(supervisor: supervisor, step: step, host: host)
+        setup = Setup(supervisor: supervisor, step: step, host: host, gateway: gateway)
         hosting = NSHostingView(rootView: SetupView(setup: setup))
         window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: Brand.Size.setupWidth, height: Brand.Size.setupHeight),

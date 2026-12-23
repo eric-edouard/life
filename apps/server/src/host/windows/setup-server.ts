@@ -44,11 +44,13 @@ import { overviewFileOf, overviewRoutes } from "./overview/overview-page";
 import type { OverviewHost } from "./overview/overview-page";
 import setupHtml from "./setup/index.html" with { type: "file" };
 import setupActionsJs from "./setup/setup-actions.js" with { type: "file" };
+import setupAddressJs from "./setup/setup-address.js" with { type: "file" };
 import setupAgentsJs from "./setup/setup-agents.js" with { type: "file" };
 import setupHandlersJs from "./setup/setup-handlers.js" with { type: "file" };
 import setupRunJs from "./setup/setup-run.js" with { type: "file" };
 import setupStateJs from "./setup/setup-state.js" with { type: "file" };
 import setupStepsJs from "./setup/setup-steps.js" with { type: "file" };
+import setupVoiceJs from "./setup/setup-voice.js" with { type: "file" };
 import setupWhatsappJs from "./setup/setup-whatsapp.js" with { type: "file" };
 import setupJs from "./setup/setup.js" with { type: "file" };
 import { speechInstallation } from "./speech-installation";
@@ -112,8 +114,16 @@ const STATIC: Record<string, { file: string; type: string }> = {
     file: setupActionsJs,
     type: "text/javascript; charset=utf-8",
   },
+  "/setup-address.js": {
+    file: setupAddressJs,
+    type: "text/javascript; charset=utf-8",
+  },
   "/setup-handlers.js": {
     file: setupHandlersJs,
+    type: "text/javascript; charset=utf-8",
+  },
+  "/setup-voice.js": {
+    file: setupVoiceJs,
     type: "text/javascript; charset=utf-8",
   },
   "/setup-whatsapp.js": {
@@ -193,7 +203,6 @@ const WHOLE_COMMANDS = new Set([
   "sign-in claude",
   "sign-in claude install",
   "sign-in openrouter",
-  "voice start",
   "voice status",
 ]);
 
@@ -254,6 +263,18 @@ const isWebAddressCommand = (rest: readonly string[]): boolean => {
   );
 };
 
+/** The voice step's commands (`life voice owner-…`): the helper checks their words, and only its owner's page runs them. */
+const VOICE_STEP_ARGS: Record<string, number> = {
+  "owner-clip": 2,
+  "owner-confirm": 1,
+  "owner-state": 0,
+  "owner-turns": 1,
+};
+const isVoiceStepCommand = ([command, verb = "", ...rest]: readonly string[]) =>
+  command === "voice" &&
+  rest.length === VOICE_STEP_ARGS[verb] &&
+  rest.every((arg) => arg !== "" && !arg.startsWith("-"));
+
 const isSpeechJobCommand = (
   command: string,
   rest: readonly string[]
@@ -299,7 +320,7 @@ export function isSetupCommand(
   ) {
     return true;
   }
-  if (isSpeechJobCommand(command, rest)) {
+  if (isSpeechJobCommand(command, rest) || isVoiceStepCommand(args)) {
     return true;
   }
   if (command === "install-speech") {
@@ -378,15 +399,20 @@ const READ_ONLY_COMMANDS = new Set([
 /** Commands that wait on him in a browser: Cancel, or leaving the page, stops them. Every other one that changes something
  * runs to its end once begun, so a tab closed or reloaded half-way never leaves half a setup, or a key nobody saw. */
 const STOPS_WITH_PAGE = new Set(["agent-service", "connect-google", "sign-in"]);
-/** How long a save may run: just past the page's own wait for it, so a hung one never holds up his next try. A backup
+/** How long a save may run: just past the page's own wait for it, or 5 minutes for Life's first setup and its AI, where
+ * the page has none, so a hung one never holds up his next try. A backup
  * being made has none: its key must reach him, however late. */
 const LIMITS_MS = new Map([
+  ["ai", 5 * MIN],
+  ["init", 5 * MIN],
   ["settings", MIN + 5 * SECOND],
   ["setup-languages", 2 * MIN + 5 * SECOND],
+  ["voice", 50 * SECOND],
 ]);
 
 const isReadOnlyCommand = (args: readonly string[]): boolean =>
   READ_ONLY_COMMANDS.has(args.join(" ")) ||
+  (isVoiceStepCommand(args) && args[1] !== "owner-confirm") ||
   (args[0] === "web-address" && (args[1] === "status" || args[1] === "check"));
 
 /** The last run of each command that finishes without the page, by its first word: a second one waits for it, so a
@@ -422,7 +448,9 @@ async function runStreamedCommand(opts: {
   signal: AbortSignal;
 }): Promise<void> {
   const reported = opts.reporter.command(opts.args);
-  const isReadOnly = isReadOnlyCommand(opts.args);
+  // His "That's me" changes the voice server's own state: nothing for the supervisor to reconcile.
+  const isReadOnly =
+    isReadOnlyCommand(opts.args) || isVoiceStepCommand(opts.args);
   let ended: Awaited<ReturnType<SetupRunner>> = { code: -1 };
   try {
     ended = await opts.run(
@@ -682,7 +710,7 @@ export function serveSetup(
     development: false,
     fetch: app.fetch,
     hostname: "127.0.0.1",
-    // A command can be silent for minutes (a sign-in waiting for his browser, `voice start`, a backup): never cut it.
+    // A command can be silent for minutes (a sign-in waiting for his browser, a backup): never cut it.
     idleTimeout: 0,
     // An assistant's export has its own limit (`export-upload.ts`).
     maxRequestBodySize: Number.MAX_SAFE_INTEGER,

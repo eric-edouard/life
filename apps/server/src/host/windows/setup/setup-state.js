@@ -1,6 +1,7 @@
 // The Windows setup page's state (`S`) and everything read off it alone: the steps, which are skipped, the sources,
 // the AI's picks and the command a pick runs. Its lists are the setup catalog's (`SETUP_CATALOG`). No drawing and no request here: `setup.js` does both.
 
+import { isAddressAnswerOff } from "./setup-address.js";
 import SETUP_CATALOG from "./setup-catalog.js";
 import {
   cleanPhone,
@@ -51,17 +52,23 @@ export const S = {
   aiInterrupted: "",
   app: null,
   backupKey: null,
+  // The last read of a key he hasn't saved failed: the page says so, and asks again.
+  isKeyReadFailed: false,
   backupWhy: "",
   checkedFolders: false,
   checkingComputer: false,
+  checkingFar: false,
   checkingFolders: false,
   checkingPair: false,
   confirmingDeepSeek: false,
   web: null,
   webName: "",
-  webMessage: "",
+  webCheck: null,
+  webOwn: false,
+  webPassed: [],
+  webPhase: "picking",
+  webRefused: "",
   webState: "",
-  checkedName: "",
   // The foot's running answer (`busy()` in `setup.js`): null when none runs.
   busy: null,
   code: "",
@@ -318,6 +325,13 @@ export function isAnswerOff() {
       (backupKey ?? "") === "" &&
       folder === null &&
       !isBackupSet(S)) ||
+    (stepNow() === "address" &&
+      !done &&
+      isAddressAnswerOff(
+        /** @type {Parameters<typeof isAddressAnswerOff>[0]} */ (
+          /** @type {unknown} */ (S)
+        )
+      )) ||
     (stepNow() === "you" && (name.trim() === "" || invalidPhone(phone)))
   );
 }

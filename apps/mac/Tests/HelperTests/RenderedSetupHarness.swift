@@ -88,6 +88,7 @@ internal enum RenderedSetupHarness {
         languageMode: @escaping @MainActor ([String], Bool) async -> Result<LanguageMode, HelperReadFailure> = { _, _ in
             .failure(.unreachable)
         },
+        playClip: @escaping @MainActor (Data?) -> Bool = { _ in true },
         run: @escaping @MainActor ([String], String?) async -> SetupHost.Ran
     ) -> SetupHost {
         SetupHost(
@@ -111,7 +112,8 @@ internal enum RenderedSetupHarness {
             },
             qrImage: { QR.image($0) },
             defaults: defaults,
-            sleep: sleep)
+            sleep: sleep,
+            playClip: playClip)
     }
 
     internal static func accessibilityTree(of root: AnyObject) -> [AnyObject] {

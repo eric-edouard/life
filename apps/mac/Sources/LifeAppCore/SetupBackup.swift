@@ -31,19 +31,35 @@ extension Setup {
         }
     }
 
+    /// A recovery key waits for him, and the page doesn't have it: nothing is done yet, and nothing may be started.
+    public var isKeyUnread: Bool {
+        supervisor.info?.backupKeyUnsaved == true && backupKey == nil && !saidKeySaved && !isBackupInFlight
+    }
+
     /// The key of a backup he hasn't said he saved, asked of the helper again: Life quit, the window closed, or he
     /// stopped waiting for it.
     func readUnsavedKey() async {
-        guard supervisor.info?.backupKeyUnsaved == true, backupKey == nil, !saidKeySaved, !isBackupInFlight,
-            !readingUnsavedKey
+        guard supervisor.info?.backupKeyUnsaved == true, !saidKeySaved, !isBackupInFlight, !readingUnsavedKey
         else { return }
-        readingUnsavedKey = true
-        defer { readingUnsavedKey = false }
-        let kept = await host.run(["backup", "unsaved-key"])
-        guard kept.code == 0, backupKey == nil, !saidKeySaved else { return }
-        backupWhy = nil
-        backupKey = kept.out.trimmed
-        if closingState != nil { jump(to: .backup) }
+        if backupKey == nil {
+            readingUnsavedKey = true
+            defer { readingUnsavedKey = false }
+            let kept = await host.run(["backup", "unsaved-key"])
+            guard backupKey == nil, !saidKeySaved else { return }
+            let key = kept.code == 0 ? kept.out.trimmed : ""
+            isKeyReadFailed = key.isEmpty
+            guard !key.isEmpty else { return }
+            backupWhy = nil
+            backupKey = key
+        }
+        // Also a key read while another step showed: it is never left behind the closing screen.
+        if closingState != nil || step == .voice { openKey() }
+    }
+
+    /// The key comes before what he has open; a voice step he was on comes back once he saved it.
+    private func openKey() {
+        if step == .voice, closingState == nil { afterKey = .voice }
+        jump(to: .backup)
     }
 
     /// "Back up here": the helper mints the key and prints it; that key is the page's whole body until he saved it.
@@ -74,7 +90,7 @@ extension Setup {
                 self.saidKeySaved = false
                 self.backupKey = made.out.trimmed
                 if wasCancelled && (self.step != .backup || self.closingState != nil) {
-                    self.jump(to: .backup)
+                    self.openKey()
                 }
                 await self.readSettings(refreshVoice: false)
                 await self.refreshVoiceConfiguration()
@@ -112,8 +128,8 @@ extension Setup {
         }
         backupWhy = nil
         // Clearing the key removes Backup from the live steps. Move from Backup while it is still shown.
-        advance()
-        backupKey = nil
+        if let opened = afterKey { jump(to: opened) } else { advance() }
+        (backupKey, afterKey) = (nil, nil)
     }
 
     /// Whether a `backup start` helper run is currently executing in the background.

@@ -99,7 +99,7 @@ test("the icon carries the flag's dot while anything is broken, even one that is
   ).toBe(false);
 });
 
-test("the menu the tray reads is one JSON line, and its clicks are the four it knows", () => {
+test("the menu the tray reads is one JSON line, and its clicks are the ones it knows", () => {
   const menu = trayMenuOf([integration({ name: "Google", state: "working" })]);
   const message = trayMessageOf(menu, NO_DIAGNOSTICS);
   expect(message).not.toContain("\n");
@@ -109,8 +109,10 @@ test("the menu the tray reads is one JSON line, and its clicks are the four it k
   expect(clickOf('{"click":"open-life"}')).toBe("open-life");
   expect(clickOf('{"click":"quit"}')).toBe("quit");
   expect(clickOf('{"click":"agent-accounts"}')).toBe("agent-accounts");
+  expect(clickOf('{"click":"teach-your-voice"}')).toBe("teach-your-voice");
   // A step `tray.ps1` never writes is not one of its clicks.
   expect(clickOf('{"click":"setup"}')).toBeUndefined();
+  expect(clickOf('{"click":"step:langs"}')).toBeUndefined();
   // A child's own output is never a click.
   expect(clickOf("Compiling…")).toBeUndefined();
   expect(clickOf('{"click":"rm -rf"}')).toBeUndefined();
@@ -350,7 +352,7 @@ test("tray.ps1 stays ASCII-safe, nonblocking, guards hidden-launch ShowWindow vi
   expect(platform).not.toContain("handoff");
 });
 
-test("Copy diagnostics saves the supervisor's last fixed summary itself, never a log, and says when it couldn't", () => {
+test("Save diagnostics saves the supervisor's last fixed summary itself, never a log, and says when it couldn't", () => {
   const script = readFileSync(join(import.meta.dir, "tray.ps1"), "utf-8");
   const copy = script.slice(
     script.indexOf("function CopyDiagnostics"),

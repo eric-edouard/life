@@ -51,6 +51,8 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
     }
     /// The version of Life's blocks this phone draws (`BLOCK_KINDS` in `AnswerBlocks.swift`).
     public var catalog: Int?
+    /// That wake's request ended for good because he turned to something else: its message card waits for his Send.
+    public var closed: Bool?
     /// The interrupted ask his Continue takes up: his new words, never that ask sent again.
     public var continues: Int?
     /// The photos and files Life holds that go with his words, in his order.
@@ -82,10 +84,11 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
     public static func ask(
         _ words: String, files: [ThreadFile] = [], screen: MainSessionScreen, tap: Bool = false, wroteAt: Date,
         phoneChanges: [PhoneChange] = [],
-        matter: String? = nil, continues: Int? = nil, wakeStart: Date? = nil, speechStart: Date? = nil
+        matter: String? = nil, continues: Int? = nil, wakeStart: Date? = nil, speechStart: Date? = nil,
+        closed: Bool = false
     ) -> Self {
         Self(
-            catalog: LifeBlock.catalog, continues: continues,
+            catalog: LifeBlock.catalog, closed: wakeStart != nil && closed ? true : nil, continues: continues,
             files: files.isEmpty ? nil : files.map { File(id: $0.id, name: $0.name, type: $0.type) }, matter: matter,
             phoneChanges: phoneChanges.isEmpty ? nil : phoneChanges,
             screen: screen,

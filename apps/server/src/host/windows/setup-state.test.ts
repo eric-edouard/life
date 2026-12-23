@@ -170,7 +170,7 @@ const sourceOf = (start: string, fn: string) => {
 test("a change on the agents page alone redraws it (its state is in the snapshot)", () => {
   const snapshot = vmValueOf(
     `(function () { ${sourceOf("function snapshot() {", "function snapshot")} return snapshot; })()`,
-    { AGENTS, S, whatsapp: { view: {} } },
+    { AGENTS, S, voice: { view: {} }, whatsapp: { view: {} } },
     (v): v is () => string => typeof v === "function"
   );
   const now = snapshot();
@@ -337,6 +337,25 @@ test("windows-voice-sources-failure: a refused sources save redraws without adva
 });
 
 describe("windows-setup-mai-disclosure", () => {
+  it("names the languages this PC's own transcription doesn't cover, and never says they are fine", () => {
+    S.computer = {
+      capable: true,
+      line: "Sample PC",
+      localLanguages: ["English", "French"],
+      speech: { model: "ultra", models: ["ultra", "v3"] },
+    };
+    const savedLangs = S.langs;
+    S.langs = { English: true, Thai: true };
+    S.speechChoice = "ultra";
+    const html = createStepsUI({ LANGS: ["English", "Thai"], S }).langs();
+    expect(html).toContain("Life transcribes English and French on this PC.");
+    expect(html).toContain("Thai and other languages aren’t supported here");
+    expect(html).toContain("may come out wrong or missing");
+    expect(html).toContain("No audio leaves this PC.");
+    S.langs = savedLangs;
+    S.speechChoice = "";
+  });
+
   it("discloses whole-audio cloud transcription on Microsoft Azure via OpenRouter and reuses or connects OpenRouter", () => {
     const ui = createStepsUI({ LANGS, S });
     S.computer = { capable: false, line: "PC · x64 · 16 GB · 100 GB free" };

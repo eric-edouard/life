@@ -86,7 +86,7 @@ import {
  * sends only while setup is unfinished and `reporting.setup` is on. */
 let reporter: SetupReporter | undefined;
 
-/** What the tray's "Copy diagnostics…" saves: this start's stages, failures and last-read integrations. */
+/** What the tray's "Save diagnostics" saves: this start's stages, failures and last-read integrations. */
 const diagnostics = diagnosticsRecordOf();
 
 /** The supervisor's own log, its stages and failures one line each. A `life-` log: the process logs' one rotation rule bounds it (`process-logs.ts`). */
@@ -385,7 +385,12 @@ export function trayStepOf(
       return undefined;
     }
   }
-  return { "agent-accounts": "agents", "pair-an-app": "pair" }[click];
+  const page = {
+    "agent-accounts": "agents",
+    "pair-an-app": "pair",
+    "teach-your-voice": "voice",
+  } as const;
+  return page[click];
 }
 
 /** What Open Life, or starting Life again by hand, shows: his window. Setup instead while it is unfinished, his backup's

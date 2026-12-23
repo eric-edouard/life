@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
+import {
+  clearSpeechRecord,
+  readSpeechRecord,
+} from "../platform/speech-install";
+import { speechPaths } from "../platform/speech-windows";
 import { createSetupReporter } from "../setup/setup-reporting";
 import { isSetupCommand } from "./setup-server";
 import { optionCard } from "./setup/setup-steps.js";
@@ -147,6 +152,28 @@ test("Windows backup check command is allowlisted with zero extra arguments", ()
   expect(isSetupCommand(["backup", "check", "extra"])).toBe(false);
 });
 
+test("the voice step's commands: only its four, each with its own words, and none that could be a flag", () => {
+  for (const args of [
+    ["owner-state"],
+    ["owner-turns", "2026-12-22T10:00:00.000Z"],
+    ["owner-clip", "00000000-0000-4000-8000-000000000001", "0"],
+    ["owner-confirm", "{}"],
+  ]) {
+    expect(isSetupCommand(["voice", ...args])).toBe(true);
+    expect(isSetupCommand(["voice", ...args, "extra"])).toBe(false);
+  }
+  for (const args of [
+    ["owner-turns"],
+    ["owner-turns", "--help"],
+    ["owner-clip", "a"],
+    ["owner-confirm", ""],
+    ["export", "a"],
+    ["constructor"],
+  ]) {
+    expect(isSetupCommand(["voice", ...args])).toBe(false);
+  }
+});
+
 describe("voice recognition follows the choice of cloud transcription", () => {
   const bench = () => {
     const b = {
@@ -265,6 +292,23 @@ describe("voice recognition follows the choice of cloud transcription", () => {
     await end({ code: 1 });
     job.keepRecognition();
     expect(b.started).toEqual(["recognition", "ultra", "recognition"]);
+  });
+
+  test("teach-voice-while-installing: an install is on record from the moment it is asked for", () => {
+    const { home } = speechPaths();
+    clearSpeechRecord(home);
+    const job = speechInstallation(
+      () => new Promise(() => undefined),
+      quietReporter(),
+      undefined,
+      () => true
+    );
+    expect(job.command("install-speech", "ultra")).toBeUndefined();
+    expect(readSpeechRecord(home)).toMatchObject({
+      line: "Preparing local speech…",
+      state: "installing",
+    });
+    clearSpeechRecord(home);
   });
 
   test("a choice that can't be read never stops the supervisor", () => {

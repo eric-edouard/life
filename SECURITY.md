@@ -288,7 +288,7 @@ exchange or at renewal is refused (proof in #3516). A thread he starts or steers
 there runs on the same providers, under the same send guard and with the same agents' mark (`LIFE_AGENT_SERVICE_AGENT`, so `bun life` refuses his writes there too) as Life's own turns (a session on a driver that can't run Life's hooks is refused by T3, Life's patch 0004), but
 outside Life's turn records and spending stop. Life mints one only on `bun life agent-service t3-pair`, a loopback call to the agent tool server
 behind the local key (`/t3-pair`), printed to the terminal that asked. His agent accounts themselves (T3's provider
-instances: on or off, sign-in, install, update, adding another account of a provider with its own sign-in kept under T3's state, removing an added account, allowing T3 to read an account's plan usage, and using a reset saved on his plan, each on his confirmed tap) he manages in AI accounts on Mac or Agent accounts on Windows, through the helper's
+instances: on or off, sign-in, install, update, adding another account of a provider with its own sign-in kept under T3's state, removing an added account, allowing T3 to read an account's plan usage, and using a reset saved on his plan, each on his confirmed tap) he manages in AI accounts, through the helper's
 `agent-service providers`, a loopback call to the agent tool server behind the local key (`/t3-providers`) that makes
 only T3's own provider calls (`t3-provider-setup.ts`). Using a saved reset and allowing usage access are also his
 phone's, by its own token alone and "Are you sure?" each time (`change_ai_account`, his yes of 22 Dec 2026), over that
@@ -486,7 +486,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   off. A restore keeps his no. Each carries the release and the
   platform. No names, answers, accounts, paths, command output or error text. Turning it off stops new events at once
   and forgets the ID; on again, a new ID. Local "Save diagnostics" in the Mac menu bar and setup error screen,
-  and "Copy diagnostics…" in Windows' tray, write only an allowlisted non-PII summary archive (`setup-summary.json` and enum `setup-events.json`, never raw logs) to
+  and "Save diagnostics" in Windows' tray, write only an allowlisted non-PII summary archive (`setup-summary.json` and enum `setup-events.json`, never raw logs) to
   `~/Downloads` and uploads nothing.
 - With OpenRouter as his engine, its key alone to OpenRouter's credits API (`creditsNow`, `models/providers/api-engines.ts`), at most once a
   minute while the integrations or model spending are read, to show whether his balance is above zero and what is left: nothing of his data.
@@ -606,8 +606,10 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   (`POST /owner-voice`, device token). Only the local speech service on loopback receives it for analysis.
   The separate setup clip has no cloud transcription, audio logs or retained copy. Ordinary pendant processing and backup still apply. The biometric reference, model revision, duration
   and owner link stay in the voice database and its backups. Skip setup or disable speaker recognition to prevent enrollment.
-- The computer's setup can teach the owner's voice from the pendant's ordinary recordings instead: nothing new is
-  recorded or leaves the computer. Setup gets one offered clip at a time, never the recording around it, and only the
+- The computer's setup can teach the owner's voice from the pendant's ordinary recordings instead. Nothing extra
+  is recorded or sent for it, but the sentence is transcribed like all pendant speech, by the cloud when that is his
+  choice. Only the local speech service makes the saved voice, which no provider gets. The ordinary backup
+  still applies, to the recording and to the saved voice. Setup gets one offered clip at a time, never the recording around it, and only the
   owner's own "That's me" saves a reference (`life voice owner-confirm`, one of `OWNER_WRITES`: an agent is refused).
 - Optional “Hey Life” training is a separate save (`POST /owner-voice/wake-seeds`, device token and explicit
   local retention consent). The paired Mac or Windows PC keeps this clip as a WAV under

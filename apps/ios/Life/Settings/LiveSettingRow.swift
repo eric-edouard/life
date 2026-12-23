@@ -2,6 +2,8 @@ import LifeWire
 import LifeUI
 import SwiftUI
 
+/// A `SettingRow` that writes: his change shows at once and goes through `change_setting` (after "Are you sure?" when
+/// its rules ask), then Life's read; a refusal shows Life's reason under it and the value goes back.
 struct LiveSettingRow: View {
     let setting: Setting
     var open: () -> Void = {}
