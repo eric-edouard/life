@@ -255,6 +255,18 @@ try {
   Write-Host "tray.log states: $($states -join ', ')"
   Shot 'frozen'
 
+  # Frozen, the recordings are greyed out: clicked anyway, they open no folder window.
+  foreach ($greyed in @(@('Imports', $import), @('Voice', $export))) {
+    ClickItem (OpenMenu $greyed[0])
+    $item = WaitFor "'$($greyed[1])' under '$($greyed[0])'" 5 { MenuItem $greyed[1] }
+    Shot "frozen-$($greyed[0])"
+    try { [void][ProbeAcc]::Do($item.Handle, $item.Name) } catch { Write-Host "  refused: $($_.Exception.Message)" }
+    Start-Sleep -Seconds 3
+    if ([ProbeMouse]::DialogsOf($tray.Id).Count -ne 0) { throw "'$($greyed[1])' opened a folder window while Life is frozen" }
+    1..2 | ForEach-Object { [System.Windows.Forms.SendKeys]::SendWait('{ESC}') }
+  }
+  Write-Host 'Frozen: import and export are greyed out'
+
   $copy = OpenMenu "Save diagnostics"
   Shot 'menu-open'
   ClickItem $copy

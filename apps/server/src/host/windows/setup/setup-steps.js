@@ -291,7 +291,7 @@ const aiStepAnswerOf = ({ S, aiIntegration }) => {
   if (
     S.app?.started === true &&
     S.flows.ai?.running !== true &&
-    (S.needsAI !== true || !S.flows.ai?.why) &&
+    (S.needsAI !== true || S.keepsAI === true || !S.flows.ai?.why) &&
     aiIntegration?.()?.state === "working"
   ) {
     return "Continue";
@@ -663,9 +663,9 @@ export function createStepsUI(ctx) {
       S.app?.started &&
       S.flows.ai?.why &&
       !running &&
-      !S.needsAI &&
+      (!S.needsAI || S.keepsAI) &&
       readAiIntegration?.()?.state !== "working"
-        ? `<div class="chips"><button type="button" class="chip" data-skip>Set up ${esc(activePick.name)} later</button></div><div class="priv">You can pair your phone now. Memory needs ${esc(activePick.name)}. Return to setup from the Life tray icon to sign in.</div>`
+        ? `<div class="chips"><button type="button" class="chip" data-skip>Set up ${esc(activePick.name)} later</button></div><div class="priv">You can pair your phone now. ${S.keepsAI ? "" : `Memory needs ${esc(activePick.name)}. `}Return to setup from the Life tray icon to sign in.</div>`
         : "";
     const codex = codexControls(S);
     const privacy =

@@ -885,7 +885,7 @@ test.skipIf(!browser)(
     const page = await browser.newPage();
     const picked = Promise.withResolvers<void>();
     let engine = "claude";
-    let codexState = "off";
+    let fails = true;
     try {
       page.setDefaultTimeout(8000);
       await page.route("**/app", (route) =>
@@ -896,19 +896,19 @@ test.skipIf(!browser)(
       );
       await page.route("**/integrations", (route) =>
         route.fulfill({
-          json: [
-            { id: "ai", state: engine === "claude" ? "working" : codexState },
-          ],
+          json: [{ id: "ai", state: "working" }],
         })
       );
       await page.route("**/run", async (route) => {
         const args = runBodyOf(route.request().postDataJSON())?.args ?? [];
         if (args[0] === "ai") {
-          await picked.promise;
           engine = args[1] ?? "";
         }
+        if (args[0] === "sign-in") {
+          await picked.promise;
+        }
         await route.fulfill({
-          body: args[0] === "sign-in" ? "exit: 1" : "{}\nexit: 0",
+          body: args[0] === "sign-in" && fails ? "exit: 1" : "{}\nexit: 0",
         });
       });
       await page.goto(setupPageUrlOf(setup.url, "ai"));
@@ -929,9 +929,12 @@ test.skipIf(!browser)(
 
       picked.resolve();
       await page.locator(".steps li.bad .why").waitFor();
+      // Claude, which works, is still the memory's AI.
       await page
-        .locator("[data-ai-readiness]", { hasText: "Not ready" })
+        .locator("[data-ai-readiness]", { hasText: "✓ Claude" })
         .waitFor();
+      expect(engine).toBe("claude");
+      expect(await page.locator("#go").textContent()).toBe("Continue");
       expect(await page.locator("[data-ai] .state").count()).toBe(0);
       const line = page.locator(".steps li.bad .why");
       const why = await line.evaluate((el) => el.firstChild?.textContent ?? "");
@@ -940,13 +943,20 @@ test.skipIf(!browser)(
       expect(said.split(why).length - 1).toBe(1);
       await captureOf(page, "windows-2-failed");
 
-      codexState = "working";
-      await page.locator("[data-ai-readiness]", { hasText: "✓" }).waitFor();
+      await page.locator("[data-ai-change]").click();
+      await page.locator('[data-ai="claude"]', { hasText: "In use" }).waitFor();
+      expect(await stateOf("codex")).toBe("Set up");
+
+      // Signed in, ChatGPT takes over.
+      fails = false;
+      await page.locator('[data-ai="codex"]').click();
+      await page
+        .locator("[data-ai-readiness]", { hasText: "✓ ChatGPT" })
+        .waitFor();
+      expect(engine).toBe("codex");
       expect(await page.locator("#go").textContent()).toBe("Continue");
       expect(await page.getByText("Memory needs").count()).toBe(0);
       await captureOf(page, "windows-g1-ai-step-ready");
-
-      // His pick was saved before its sign-in failed, so Claude is no longer the one in use.
       await page.locator("[data-ai-change]").click();
       await page.locator('[data-ai="claude"]').waitFor();
       expect(await stateOf("claude")).toBe("Set up");
@@ -3154,6 +3164,134 @@ test.skipIf(!browser)(
 );
 
 test.skipIf(!browser)(
+  "A working AI stays until the new one is signed in: a cancel or a closed page halfway saves nothing",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    const settings = { engine: "claude" };
+    const asked: string[] = [];
+    let held = Promise.withResolvers<void>();
+    const openChange = async () => {
+      const page = await openOver(
+        browser,
+        "ai",
+        {
+          app: { started: true },
+          integrations: [{ id: "ai", state: "working" }],
+          settings,
+        },
+        async (args) => {
+          if (args[0] === "ai") {
+            settings.engine = args[1] ?? "";
+          }
+          if (args.join(" ") === "sign-in codex") {
+            asked.push(args.join(" "));
+            await held.promise;
+          }
+          return undefined;
+        }
+      );
+      await stayOnAiStep(page);
+      await page.locator('[data-ai="claude"]', { hasText: "In use" }).waitFor();
+      await page.locator('[data-ai="codex"]').click();
+      await page.locator('[data-cancel="ai"]').waitFor();
+      return page;
+    };
+
+    // Cancelled while his browser waits, even if the sign-in ends well just after.
+    const cancelled = await openChange();
+    try {
+      await until(() => asked.length === 1);
+      await cancelled.locator('[data-cancel="ai"]').click();
+      held.resolve();
+      await cancelled.getByText("Cancelled.").first().waitFor();
+      await cancelled
+        .locator("[data-ai-readiness]", { hasText: "✓ Claude" })
+        .waitFor();
+      expect(settings.engine).toBe("claude");
+      await captureOf(cancelled, "windows-ai-change-cancelled");
+    } finally {
+      held.resolve();
+      await cancelled.close();
+    }
+
+    // Closed halfway, then opened again: Claude is still the one in use.
+    held = Promise.withResolvers<void>();
+    const closed = await openChange();
+    await until(() => asked.length === 2);
+    await closed.close();
+    held.resolve();
+    const again = await openChange();
+    try {
+      expect(settings.engine).toBe("claude");
+      // Signed in, it is saved.
+      await until(() => settings.engine === "codex");
+    } finally {
+      await again.close();
+    }
+  },
+  25_000
+);
+
+test.skipIf(!browser)(
+  "A change to DeepSeek waits for his credits before it is saved, and needs its own first word",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    const settings = { engine: "claude" };
+    const ai: { id: string; requirements?: object[]; state: string } = {
+      id: "ai",
+      state: "working",
+    };
+    const credits = Promise.withResolvers<void>();
+    const ran: string[] = [];
+    const page = await openOver(
+      browser,
+      "ai",
+      { app: { started: true }, integrations: [ai], settings },
+      async (args) => {
+        if (args[0] === "sign-in" || args[0] === "ai") {
+          ran.push(args.join(" "));
+        }
+        if (args[2] === "credits") {
+          await credits.promise;
+        }
+        if (args[0] === "ai") {
+          settings.engine = args[1] ?? "";
+          ai.requirements = [{ done: true, kind: "credits" }];
+        }
+        return undefined;
+      }
+    );
+    try {
+      await stayOnAiStep(page);
+      // OpenRouter's own payment page stays closed.
+      await page.evaluate(() => {
+        window.open = () => null;
+      });
+      await page.locator('[data-ai="openrouter"]').click();
+      await page.locator("#go", { hasText: "Continue with DeepSeek" }).click();
+      await until(() => ran.length === 2);
+      expect(settings.engine).toBe("claude");
+      credits.resolve();
+      await page.locator("#go", { hasText: "Continue" }).waitFor();
+      expect(ran).toEqual([
+        "sign-in openrouter",
+        "sign-in openrouter credits",
+        "ai openrouter",
+      ]);
+      expect(settings.engine).toBe("openrouter");
+    } finally {
+      credits.resolve();
+      await page.close();
+    }
+  },
+  25_000
+);
+
+test.skipIf(!browser)(
   "A language this PC doesn't cover goes to the cloud only on his own choice, which names it",
   async () => {
     if (!browser) {
@@ -3258,9 +3396,6 @@ test.skipIf(!browser)(
         if (args[0] === "ai" || args[0] === "sign-in") {
           ran.push(args.join(" "));
         }
-        if (args[0] === "ai") {
-          memoryAi.state = "waiting_on_user";
-        }
         if (args.join(" ") === "sign-in claude") {
           await claude.promise;
         }
@@ -3291,12 +3426,8 @@ test.skipIf(!browser)(
       await page.getByText("More options").click();
       await captureOf(page, "windows-accounts-more-options");
       await both.click();
-      await until(() => ran.length === 3);
-      expect(ran).toEqual([
-        "ai both",
-        "sign-in claude install",
-        "sign-in claude",
-      ]);
+      await until(() => ran.length === 2);
+      expect(ran).toEqual(["sign-in claude install", "sign-in claude"]);
       // One sign-in at a time, and nothing to answer until it ends.
       expect(
         await page.locator(".tile[inert] [data-agent-sign-in]").count()
@@ -3307,7 +3438,9 @@ test.skipIf(!browser)(
       await page
         .locator(".steps li.bad", { hasText: "Sample refusal." })
         .waitFor();
+      // Refused before the end: "Both" was never saved, so memory stays on ChatGPT.
       expect(ran.at(-1)).toBe("sign-in openrouter");
+      expect(ran.some((line) => line.startsWith("ai "))).toBe(false);
       expect(await page.locator(".tile[inert]").count()).toBe(0);
       expect(await page.locator("#go").textContent()).toBe("Done");
     } finally {

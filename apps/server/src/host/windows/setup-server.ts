@@ -201,6 +201,7 @@ const WHOLE_COMMANDS = new Set([
   "sign-in claude",
   "sign-in claude install",
   "sign-in openrouter",
+  "sign-in openrouter credits",
   "voice status",
 ]);
 

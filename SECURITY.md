@@ -485,6 +485,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   `~/Downloads` and uploads nothing.
 - With OpenRouter as his engine, its key alone to OpenRouter's credits API (`creditsNow`, `models/providers/api-engines.ts`), at most once a
   minute while the integrations or model spending are read, to show whether his balance is above zero and what is left: nothing of his data.
+  While he changes to OpenRouter in setup, also every 3 seconds until his credits are in, 10 minutes at most (`waitForOpenRouterCredits`).
 - What he dictates to his computer the pendant hears as ordinary speech, under the same settings as the rest (his decision of 22 Dec 2026).
 - Pendant recordings and chat voice notes (including past notes read during a backfill) stay on this Mac in local mode.
   The iPhone excludes phone dictation intervals by time. An inaccurate Omi timestamp can put the pendant's copy

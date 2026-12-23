@@ -111,6 +111,7 @@ import { whatsappPanel, whatsappSetup } from "./setup-whatsapp.js";
  * @property {string} markSvg
  * @property {string} name
  * @property {boolean} needsAI
+ * @property {boolean} keepsAI
  * @property {string} openedUrl
  * @property {string} origin
  * @property {string} originWhy

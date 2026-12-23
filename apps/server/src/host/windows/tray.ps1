@@ -45,6 +45,7 @@ public static class LifeFolder {
               d.AddExtension = false;
               d.FileName = "Voice export " + DateTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
               d.OverwritePrompt = false;
+              d.RestoreDirectory = true;
               if (d.ShowDialog(owner) == DialogResult.OK) path = d.FileName;
             }
           } else {
@@ -155,7 +156,8 @@ function Click($what) {
 # The folder he picked, handed to the supervisor. Its letters go as \u escapes: this pipe is not UTF-8.
 function SendRecordings($picked) {
   $action, $path = $picked -split '\|', 2
-  if (-not $path) {
+  # Picked while Life is frozen: nobody reads it, and it must not start by itself later.
+  if (-not $path -or $script:frozen) {
     Note "folder-window-failed"
     $script:activeBalloonHandoffId = $null
     $notify.ShowBalloonTip(8000, "Life", ("Life couldn" + [char]0x2019 + "t " + $action + " these recordings."), [System.Windows.Forms.ToolTipIcon]::Warning)
@@ -168,9 +170,11 @@ function SendRecordings($picked) {
 }
 
 # The Mac's Imports and Voice menus. Recordings under way: neither starts again until they end.
-function AddRecordings($running) {
+# Frozen: nobody would read the click, so all of it is greyed out.
+function AddRecordings($running, $isFrozen = $false) {
   $imports = New-Object System.Windows.Forms.ToolStripMenuItem("Imports")
   $chats = New-Object System.Windows.Forms.ToolStripMenuItem("Older WhatsApp chats" + [char]0x2026)
+  $chats.Enabled = -not $isFrozen
   $chats.add_Click({ Click "older-whatsapp-chats" })
   [void]$imports.DropDownItems.Add($chats)
   $import = New-Object System.Windows.Forms.ToolStripMenuItem("Voice recordings" + [char]0x2026)
@@ -496,6 +500,7 @@ function ShowFrozen {
   $restart = New-Object System.Windows.Forms.ToolStripMenuItem("Restart Life")
   $restart.add_Click({ Note "restart-clicked"; RestartLife })
   [void]$menu.Items.Add($restart)
+  AddRecordings $true $true
   AddDiagnostics
   SetIcon $BrokenIcon
   $notify.Text = "Life isn" + [char]0x2019 + "t responding"

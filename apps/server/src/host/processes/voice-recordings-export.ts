@@ -14,9 +14,14 @@ import {
   voiceStart,
 } from "./voice";
 
+/** `life voice export|import`'s exit when its place already holds something (the folder, or this computer's recordings):
+ * the tray and the menu bar say so (`Supervisor.swift` reads the same number). */
+export const RECORDINGS_OCCUPIED = 3;
+
 const ExportResult = z.object({
   error: z.string().optional(),
   files: z.number().optional(),
+  occupied: z.boolean().optional(),
   ok: z.boolean().optional(),
 });
 
@@ -33,7 +38,11 @@ export function recordingsLineOf(verb: string, code: number, stdout: string) {
   const done = verb === "export" ? "Exported" : "Imported";
   return result.ok === true && code === 0
     ? { line: `${done} ${result.files ?? 0} files.`, ok: true }
-    : { line: `The ${verb} failed: ${result.error ?? stopped}`, ok: false };
+    : {
+        line: `The ${verb} failed: ${result.error ?? stopped}`,
+        ...(result.occupied === true && { occupied: true }),
+        ok: false,
+      };
 }
 
 /**

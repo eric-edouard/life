@@ -7,6 +7,7 @@ import { clock } from "../../core/clock";
 import { releasePath, takeOwned } from "../../core/lock";
 import { logEvents, logFileOf } from "../../core/log";
 import { IMPORT_LOCK, IMPORTS_DIR } from "../integrations/unfinished-imports";
+import { RECORDINGS_OCCUPIED } from "../processes/voice-recordings-export";
 import { recordingsJobOf } from "./recordings";
 import {
   activateExistingSupervisor,
@@ -389,7 +390,24 @@ test("recordings run one at a time; a failure says which, without his folder, un
   await job.start({ action: "import", path });
   expect(serverStops).toBe(1);
   expect(job.failures().map((f) => f.id)).toEqual(["voiceImport"]);
+  // Its place already holds something: what to do, and no "Try again", which can't work.
+  code = RECORDINGS_OCCUPIED;
+  await job.start({ action: "import", path });
+  await job.start({ action: "export", path });
+  expect(job.failures()).toEqual([
+    {
+      canDismiss: true,
+      id: "voiceExport",
+      reason: "Choose an empty folder.",
+    },
+    {
+      canDismiss: true,
+      id: "voiceImport",
+      reason: "This computer already has recordings.",
+    },
+  ]);
   code = 0;
+  await job.start({ action: "export", path });
   await job.start({ action: "import", path });
   expect(job.failures()).toEqual([]);
 });

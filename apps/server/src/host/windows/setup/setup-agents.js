@@ -1029,15 +1029,18 @@ export const aiReadinessOf = (rawState, aiInt) => {
     return null;
   }
   const state =
-    /** @type {{ ai?: string | null, app?: { started?: boolean } | null, flows?: { ai?: { done?: boolean, running?: boolean, why?: string } }, needsAI?: boolean, settings?: { engine?: string } | null }} */ (
+    /** @type {{ ai?: string | null, app?: { started?: boolean } | null, flows?: { ai?: { done?: boolean, running?: boolean, why?: string } }, keepsAI?: boolean, needsAI?: boolean, settings?: { engine?: string } | null }} */ (
       rawState
     );
   const flow = state.flows?.ai;
   if (flow?.running === true) {
     return null;
   }
+  // A change that didn't end in a sign-in: Life still runs on the AI before it.
+  const isKept = state.keepsAI === true && state.needsAI === true;
   const engine =
-    state.ai ?? (state.app?.started === true ? state.settings?.engine : null);
+    (isKept ? null : state.ai) ??
+    (state.app?.started === true ? state.settings?.engine : null);
   if (
     engine === null ||
     engine === undefined ||
@@ -1057,7 +1060,7 @@ export const aiReadinessOf = (rawState, aiInt) => {
       engine,
       overview,
       aiInt,
-      flow,
+      isKept ? undefined : flow,
       state.needsAI === true
     ),
   };

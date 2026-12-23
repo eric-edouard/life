@@ -68,19 +68,17 @@ internal struct SetupBlockersRenderedUITests {
         #expect(page.card("ChatGPT")?.contains("Setting up") == true)
         try await page.capture("mac-2-setting-up")
 
-        page.helper.integrations = [try Self.ai("waiting_on_user")]
-        await page.setup.refresh()
         release.finish()
         await pick.value
         await page.settle { page.setup.flows["ai"]?.failed == true }
         #expect(page.setup.ai == .codexCLI && !page.says("In use") && !page.says("Setting up"))
         let why: String = try #require(page.setup.flows["ai"]?.why)
-        #expect(page.count(why) == 1 && page.says("Not ready"))
+        #expect(page.count(why) == 1 && page.setup.aiReadiness?.memory == .ready("Claude"))
         try await page.capture("mac-2-failed")
 
-        // His pick was saved before its sign-in failed, so Claude is no longer the one in use.
+        // Its sign-in failed, so it was never saved: Claude is still the one in use.
         page.setup.changeAIAccount()
-        #expect(page.setup.aiCardStatus("claude") == .setUp)
+        #expect(page.setup.aiCardStatus("claude") == .inUse)
     }
 
     @Test("rendered-an-address-that-cannot-be-read-says-so-and-tries-again")

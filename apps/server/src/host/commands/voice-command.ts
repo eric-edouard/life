@@ -29,7 +29,10 @@ import {
   voiceStop,
 } from "../processes/voice";
 import { readVoiceRecognition } from "../processes/voice-recognition";
-import { exportRecordings } from "../processes/voice-recordings-export";
+import {
+  exportRecordings,
+  RECORDINGS_OCCUPIED,
+} from "../processes/voice-recordings-export";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import {
   readOwnerVoiceKnown,
@@ -276,9 +279,12 @@ export function buildVoiceCommand(slot: ExitSlot): Command {
     add(
       `${verb} <path>`,
       `${verb} voice recordings archive`,
-      async (path: string): Promise<0 | 1> => {
+      async (path: string): Promise<number> => {
         const r = await exportRecordings(verb, path);
         console.log(r.line);
+        if (r.occupied === true) {
+          return RECORDINGS_OCCUPIED;
+        }
         return r.ok ? 0 : 1;
       }
     );

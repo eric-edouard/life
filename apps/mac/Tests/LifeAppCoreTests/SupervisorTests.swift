@@ -575,6 +575,15 @@ func secondaryOperationsSurfaceAndRecover() async throws {
     await supervisor.retry("voiceRefresh")
     #expect(!supervisor.failures.contains { $0.id == "voiceRefresh" })
     #expect(supervisor.failures.contains { $0.id == "voiceExport" && !$0.canRetry })
+    // Its place already holds something: what to do, and no "Try again", which can't work.
+    await supervisor.perform(.voiceExport) { 3 }
+    await supervisor.perform(.voiceImport) { 3 }
+    #expect(
+        supervisor.failures.filter { !$0.canRetry && $0.canDismiss }.map(\.reason) == [
+            "Choose an empty folder.", "This computer already has recordings.",
+        ])
+    await supervisor.perform(.voiceExport) { 1 }
+    #expect(supervisor.failures.contains { $0.reason == "Life couldn't export these recordings." })
     await supervisor.perform(.voiceImport) { 0 }
     #expect(supervisor.failures.map(\.id) == ["voiceExport"])
     await supervisor.perform(.voiceExport) { 0 }

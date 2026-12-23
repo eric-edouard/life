@@ -112,6 +112,8 @@ export const S = {
   markSvg: "",
   name: "",
   needsAI: false,
+  // Life has an AI already: the new pick is saved only once its sign-in worked, so a cancel or a quit keeps the old one.
+  keepsAI: false,
   openedUrl: "",
   origin: "",
   originWhy: "",
