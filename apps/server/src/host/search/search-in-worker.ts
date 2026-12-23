@@ -11,13 +11,14 @@ type Reply =
   | { id: number; phases?: SearchPhases; result: string; workerMs?: number }
   | { error: string; id: number; phases?: SearchPhases; workerMs?: number };
 
-/** Concurrent read-only search workers, so parallel searches do not queue behind one slow query. */
+/** Concurrent read-only workers, so parallel reads do not queue behind one slow query. */
 const POOL_SIZE = 3;
 
 interface Slot {
   pending: Map<
     number,
     {
+      op: string;
       reject: (error: Error) => void;
       resolve: (value: string) => void;
       started: number;
@@ -42,7 +43,7 @@ function spawnSlot(): Slot {
     const call = slot.pending.get(data.id);
     slot.pending.delete(data.id);
     if (call) {
-      recordSpan("search.worker.roundtrip", performance.now() - call.started, {
+      recordSpan(call.op, performance.now() - call.started, {
         counters: {
           ...(typeof data.workerMs === "number"
             ? { workerMs: Math.round(data.workerMs * 100) / 100 }
@@ -91,36 +92,53 @@ function pickSlot(): Slot {
   );
 }
 
-/**
- * Search's synchronous SQLite work must not occupy the gateway's event loop. A small pool of workers lets parallel
- * searches run concurrently (each worker keeps its own read caches).
- */
-export function searchInWorker(
-  words: string,
-  range: DayRange,
-  {
-    seesScreen = false,
-    traceId,
-  }: { seesScreen?: boolean; traceId?: string } = {}
-) {
+/** One read posted to a worker, its round trip logged as span `op`. */
+function readInWorker(op: string, asked: object, traceId = newTraceId()) {
   const slot = pickSlot();
   next += 1;
   const id = next;
   const started = performance.now();
-  const activeTrace = traceId ?? newTraceId();
   return new Promise<string>((resolve, reject) => {
-    slot.pending.set(id, { reject, resolve, started, traceId: activeTrace });
+    slot.pending.set(id, { op, reject, resolve, started, traceId });
     try {
-      slot.worker.postMessage({
-        id,
-        range,
-        seesScreen,
-        traceId: activeTrace,
-        words,
-      });
+      slot.worker.postMessage({ ...asked, id, traceId });
     } catch (e) {
       slot.pending.delete(id);
       reject(e);
     }
   });
 }
+
+/**
+ * Search's synchronous SQLite work must not occupy the gateway's event loop. A small pool of workers lets parallel
+ * searches run concurrently (each worker keeps its own read caches).
+ */
+export const searchInWorker = (
+  words: string,
+  range: DayRange,
+  {
+    seesScreen = false,
+    traceId,
+  }: { seesScreen?: boolean; traceId?: string } = {}
+) =>
+  readInWorker(
+    "search.worker.roundtrip",
+    { range, seesScreen, words },
+    traceId
+  );
+
+/** The running matters' read under way: his ask joins the one his tap began, never a second cold read. */
+let matters: Promise<string> | undefined;
+
+/**
+ * The running matters as JSON, read off the gateway's event loop: cold they take seconds, and every request of his phone,
+ * his dictation's live words first, passes through this process.
+ */
+export const runningMattersInWorker = () => {
+  matters ??= readInWorker("matters.worker.roundtrip", {
+    isRunningMatters: true,
+  }).finally(() => {
+    matters = undefined;
+  });
+  return matters;
+};
