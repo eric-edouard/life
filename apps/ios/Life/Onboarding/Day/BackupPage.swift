@@ -73,7 +73,7 @@ struct BackupPage: View {
 
     private var doneLead: String {
         isKept
-            ? "The first copy is made tonight. Its key is on this iPhone, and in iCloud Keychain if you use it."
+            ? "The first copy is made tonight.\nIts key is on this iPhone, and in iCloud Keychain if you use it."
             : "A new copy is made every night."
     }
 

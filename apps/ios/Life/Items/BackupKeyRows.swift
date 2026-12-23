@@ -7,6 +7,8 @@ import SwiftUI
 struct BackupKeyRows: View {
     @State private var kept: [BackupKeys.Kept] = []
     @State private var shown: (id: String, key: String)?
+    /// The one he tapped and iPhone didn't open: cancelled, or a phone with no passcode.
+    @State private var refused: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
@@ -31,7 +33,8 @@ struct BackupKeyRows: View {
     }
 
     private func detail(_ backup: BackupKeys.Kept) -> String {
-        [backup.place, backup.keptAt?.formatted(date: .abbreviated, time: .omitted)].compactMap(\.self)
+        if refused == backup.id { return "Needs Face ID or this iPhone’s passcode" }
+        return [backup.place, backup.keptAt?.formatted(date: .abbreviated, time: .omitted)].compactMap(\.self)
             .joined(separator: ", ")
     }
 
@@ -39,7 +42,10 @@ struct BackupKeyRows: View {
         Task {
             guard await LifeStore.authenticateDeviceOwner(reason: "Show your backup key"),
                 let key = BackupKeys().read(backup.id)
-            else { return }
+            else {
+                refused = backup.id
+                return
+            }
             Motion.animate(Motion.standard) { shown = (backup.id, key) }
         }
     }
