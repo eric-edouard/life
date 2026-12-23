@@ -2,6 +2,7 @@ import { describe, expect, it, test } from "bun:test";
 
 import {
   blockersOf,
+  fetchPastRefRace,
   findUntickedCheckboxes,
   focusedReviewSectionOf,
   parseMarkdown,
@@ -76,5 +77,27 @@ describe("merge-door-mixed-fences", () => {
       expect(focusedReviewSectionOf(closed.lines).hasReview).toBe(false);
       expect(closed.lines.map(({ text }) => text)).toStrictEqual(["visible"]);
     }
+  });
+});
+
+test("door-fetch-ref-race: a fetch that lost the ref to another worktree runs again, any other failure doesn't", () => {
+  const race =
+    "error: cannot lock ref 'refs/remotes/origin/main': is at 1 but expected 2";
+  const run = (outcomes: string[]) => {
+    let calls = 0;
+    const last = fetchPastRefRace(() => {
+      const stderr = outcomes[Math.min(calls, outcomes.length - 1)] ?? "";
+      calls += 1;
+      return { exitCode: stderr === "" ? 0 : 1, stderr };
+    });
+    return { calls, exitCode: last.exitCode, stderr: last.stderr };
+  };
+  expect(run([race, race, ""])).toEqual({ calls: 3, exitCode: 0, stderr: "" });
+  expect(run([race])).toEqual({ calls: 5, exitCode: 1, stderr: race });
+  const refused = "fatal: could not read from remote repository";
+  expect(run([refused, ""])).toEqual({
+    calls: 1,
+    exitCode: 1,
+    stderr: refused,
   });
 });
