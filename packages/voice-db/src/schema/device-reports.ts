@@ -188,9 +188,11 @@ export const alertPushToken = sqliteTable("alert_push_token", {
 // The Hey Life Live Activity the Mac drives by push (voice-server `push/hey-life-activity.ts`), one row per ask, keyed
 // by the ask's id (the phone's and the Mac's alike, `activityIdOf`): its first wake, and the latest state composed for
 // it (`latestSeq`), its words kept until its outcome reached every activity of it (`isOver`), then cleared. `sentSeq`
-// is the state every activity shows from its start (listening). Gone a day after its first wake.
+// is the state every activity shows from its start (listening). `closedAt`: where his request ended for good, null
+// while a follow-up may still join it. Gone a day after its first wake.
 export const heyLifeAsk = sqliteTable("hey_life_ask", {
   askId: text("ask_id").primaryKey(),
+  closedAt: instant("closed_at"),
   isOver: boolean("is_over").notNull().default(false),
   latest: json("latest"),
   latestSeq: integer("latest_seq").notNull().default(0),

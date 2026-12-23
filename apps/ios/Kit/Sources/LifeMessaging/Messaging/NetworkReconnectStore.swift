@@ -9,10 +9,10 @@ public final class NetworkReconnectStore {
         case done
         case failed(String)
         case idle
-        case sending(NetworkReconnectStep)
+        case sending(BridgeSignInStep)
         case starting
-        case step(NetworkReconnectStep)
-        case waiting(NetworkReconnectStep)
+        case step(BridgeSignInStep)
+        case waiting(BridgeSignInStep)
     }
 
     /// Network source id being reconnected (for example `"whatsapp"`).
@@ -110,7 +110,7 @@ public final class NetworkReconnectStore {
         case (.step(let step), _) where step.type == .displayAndWait:
             phase = .waiting(step)
             return .answering(step, of: network)
-        case (.step(let step), _) where step.type == .unknown:
+        case (.step(let step), _) where [.appKeys, .unknown].contains(step.type):
             phase = .failed("This sign-in step needs a newer Life app. Update Life, then try again.")
         case (.step(let step), _): phase = .step(step)
         case (.waiting, .waiting(let step)): return .answering(step, of: network)

@@ -3,6 +3,13 @@ import LifeUI
 import SwiftUI
 import UIKit
 
+/// One chat in the list (§10.2), read as Messages lays it out: the face with its network's mark (a merged row shows two),
+/// then the name over the newest message in two muted lines, always two tall so every row keeps one rhythm (or who is
+/// typing, or his draft). The trailing column holds the pin and the time over the unread count (or the marked-unread
+/// dot), so the eye runs down one edge for what is new and a pinned row reads pinned whatever its unread. Unread shows
+/// three ways, together: the name in semibold, the time and the count in `unread` ink (never `ai`: on the list only his
+/// draft is indigo). A muted chat's count is grey and its name carries the muted mark. A mark he tapped that Life
+/// refused takes the second line, in `flag`.
 struct ChatListRow: View {
 
     /// One face: a person, or a group's own picture; more: a group's members.

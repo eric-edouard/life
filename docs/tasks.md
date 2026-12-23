@@ -369,8 +369,8 @@ reads the rest of its settings. How the report and the alerts go out:
 - Send on his ask (his ruling of 21 Dec 2026): when he explicitly asks the main session (Ask Life, Hey Life, Siri) to send
   a message, it may ask its own card with `sendNow` (quoting his words of that turn); Life answers its one outgoing option
   at once for him (`via: "ask"`, `sendCardOnHisAsk`), through this same send with every check above, unless his
-  "Always ask before sending" (`ask-before-send`) holds there, it is a mail with `cc`, or Life can't tell exactly
-  who it goes to: then the card waits for his Send. While another message is being sent there the card is refused; the same draft again in one turn returns the first card and its outcome. Never for an agent's or Life's own card. `acts-and-sends.md`.
+  "Always ask before sending" (`ask-before-send`) holds there, it is a mail with `cc`, Life can't tell exactly
+  who it goes to, or his "Hey Life" request closed because he turned to something else: then the card waits for his Send. While another message is being sent there the card is refused; the same draft again in one turn returns the first card and its outcome. Never for an agent's or Life's own card. `acts-and-sends.md`.
 - His Undo of a sent draft (`undoAnswer`, `answer_request_for_owner` with `undo`, his token only): a Matrix redaction, only where
   the chat's own features allow a delete for everyone at that moment (`deleteLineOf`), reported deleted once the bridge
   confirms. iMessage and mail have none.
