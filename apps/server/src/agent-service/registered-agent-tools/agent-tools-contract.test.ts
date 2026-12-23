@@ -17,7 +17,7 @@ import { fakeRuntime } from "../test-support/fake-runtime";
 import { on, seeding } from "../test-support/test-agent-service";
 import { agentToolRequestHandler } from "./agent-tool-server";
 
-// The agent tool contract (`agent-tool-wire.ts`): the agent service parses each body and its callers (the T3 tool bridge, the in-turn spending check) each answer with the same parsers, and
+// The agent tool contract (`agent-tool-wire.ts`): the agent service parses each body and its callers (the in-turn spending check among them) each answer with the same parsers, and
 // every agent tool server path the agent service serves is one the wire names. Made-up agents.
 
 const dir = await mkdtemp(join(tmpdir(), "life-door-contract-"));

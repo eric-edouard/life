@@ -87,7 +87,9 @@ impl View {
 
     /// The screen, its format and a whole picture, in that order.
     fn first_picture(&mut self) {
-        let screen = self.json(1);
+        // As long as the host waits (`START_MS`): Windows loads its capture and encoder for the first one.
+        let (_, screen) = self.next_within(15, &[1]);
+        let screen: serde_json::Value = serde_json::from_slice(&screen).expect("json");
         assert_eq!((screen["system"].as_str(), screen["canControl"].as_bool()), (Some("windows"), Some(true)));
         self.display = screen["display"].as_u64().expect("a display");
         assert!(screen["displays"].as_array().is_some_and(|d| d.iter().any(|d| d["id"] == screen["display"])));
@@ -103,9 +105,13 @@ impl View {
 
     /// The next frame of these kinds; pictures passed over are taken.
     fn next(&mut self, kinds: &[u8]) -> (u8, Vec<u8>) {
+        self.next_within(8, kinds)
+    }
+
+    fn next_within(&mut self, seconds: u64, kinds: &[u8]) -> (u8, Vec<u8>) {
         let start = Instant::now();
         loop {
-            let left = Duration::from_secs(8).saturating_sub(start.elapsed());
+            let left = Duration::from_secs(seconds).saturating_sub(start.elapsed());
             let (kind, content) = self.frames.recv_timeout(left).unwrap_or_else(|_| panic!("no frame of {kinds:?}"));
             if kinds.contains(&kind) {
                 return (kind, content);

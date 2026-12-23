@@ -1028,17 +1028,6 @@
       "count": 3
     }
   },
-  "apps/server/src/agent-service/registered-agent-tools/t3-tool-bridge.test.ts": {
-    "typescript/no-floating-promises": {
-      "count": 2
-    },
-    "typescript/no-misused-promises": {
-      "count": 2
-    },
-    "typescript/strict-void-return": {
-      "count": 2
-    }
-  },
   "apps/server/src/agent-service/registered-agent-tools/turn-refusal.ts": {
     "typescript/strict-boolean-expressions": {
       "count": 1
@@ -1182,19 +1171,6 @@
     },
     "typescript/unbound-method": {
       "count": 2
-    }
-  },
-  "apps/server/src/agent-service/runtimes/t3/t3-tool-claims.ts": {
-    "no-unmodified-loop-condition": {
-      "count": 1
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 1
-    }
-  },
-  "apps/server/src/agent-service/runtimes/t3/t3-tool-shim.ts": {
-    "typescript/no-unsafe-assignment": {
-      "count": 1
     }
   },
   "apps/server/src/agent-service/store/agent-service-query-plans.test.ts": {

@@ -774,7 +774,22 @@ struct RootView: View {
         isAsking = true
     }
 
-    private func replyToAnswer(_ entry: ThreadEntry) {
+    private func replyToAnswer(
+        _ entry: ThreadEntry, with picture: (@MainActor () async throws -> AskAttachment)?
+    ) async {
+        if let picture {
+            // It is made after his tap: an earlier pairing's never goes to the new computer.
+            let (pairing, target) = (cards.pairing, life.pairedLife)
+            do {
+                let photo = try await picture()
+                guard pairing == cards.pairing else { return }
+                attachments.append(photo)
+                life.upload(photo, for: target, isChat: false, chat: nil)
+            } catch {
+                toasts.post(.noPicture(error), about: .notice("visualPicture"), stay: .seconds(5))
+                return
+            }
+        }
         let words = AnswerPart.plainText(of: AnswerPart.parts(of: entry.answer ?? "")).split(
             whereSeparator: \.isWhitespace
         )

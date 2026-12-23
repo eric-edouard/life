@@ -105,7 +105,7 @@ test("tools/list gives the connector's tools in their families' order, then the 
 
 /**
  * Every argument key Life's own clients send (the phone's `MCPLifeAPI` in `LifeAPI.swift` and the structs it encodes;
- * the embedded T3's tool bridge sends only the agent tool server's own tools' arguments, `read_agent_turn_context` with none): each is in its tool's
+ * the embedded T3's MCP gateway sends only the agent tool server's own tools' arguments, `read_agent_turn_context` with none): each is in its tool's
  * input, so a strict input never refuses one of his apps' calls. A key the phone starts sending is added here first.
  */
 const PHONE_KEYS: Record<string, string[]> = {

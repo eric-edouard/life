@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, rmSync } from "node:fs";
-import { basename, join } from "node:path";
+import { rmSync } from "node:fs";
+import { basename } from "node:path";
 
 import { providerFamilyOf } from "../../../agent-service-reads/agent-choices";
 import {
@@ -16,7 +16,6 @@ import {
   type ModelSelection,
 } from "../../../core/model-selection";
 import {
-  LIFE_CODE_DIR,
   lifeSkillFileOf,
   ROOT_SESSIONS,
   TURN_RECIPIENTS,
@@ -58,9 +57,6 @@ import {
   startT3Server,
   T3ServerRefused,
 } from "./t3-server";
-import { readT3With, t3ThreadRecordOf } from "./t3-tool-claims";
-import type { T3ToolDoor } from "./t3-tool-wire";
-import { T3_CLAIM_PATH } from "./t3-tool-wire";
 import type { ActiveT3Turn, RunningT3, T3TurnDeps } from "./t3-turn";
 import { runT3Turn } from "./t3-turn";
 import { readT3Usage } from "./t3-usage";
@@ -69,15 +65,14 @@ import { T3ProviderThread, T3Run, t3RowsOf } from "./t3-wire";
 // The one runtime for every instance T3 lists: agents on the embedded T3 server (`plan/2026-12-18-finish-t3.md`), Life's
 // one executor of an agent's turn. T3 runs the agent on its own provider instances (native homes: his instruction
 // files, skills and MCP servers, as his own sessions see them; never his own hooks or plugins, T3 patch 0006); Life gives it its rules, its message and its
-// tools, and holds what is Life's: the per-turn tool authority (`t3-tool-claims.ts`), the send guard (T3's tool hooks
+// tools, and holds what is Life's: the per-turn tool authority (host-armed MCP doors, T3 patch 0015), the send guard (T3's tool hooks
 // for every driver, `send-guard-env.ts`) and the in-turn spending stop (`spending-in-turn.ts`). A turn runs only on the
 // selection its agent names (`Agent.selection`), checked against T3's catalog of instances with every host hook
 // (`requireT3Selection`); refused when T3 no longer offers it, never another in its place. One server for all, started on the first need as this
 // process's child (`t3-server.ts`); a session is one T3 thread (its `ref`), each turn one T3 run started by the message
-// Life dispatched (its id names the run). After each run ends, the thread's provider session is unloaded
-// (`provider-session.detach`) and the next turn waits for that: its load starts a fresh tool bridge, which can claim
-// only the next turn's credential. A worker's turn (`start`, `send`) runs the same path as the main session's (`talk`),
-// on its own thread.
+// Life dispatched (its id names the run). After a run ends, the thread's provider session is unloaded
+// (`provider-session.detach`) unless a main session's Claude can stay warm (`t3-warm-session.ts`), and the next turn
+// waits for that. A worker's turn (`start`, `send`) runs the same path as the main session's (`talk`), on its own thread.
 
 /** What the runtime touches outside itself; tests give fakes, so no unit test starts T3 or Codex. */
 export interface T3RuntimeDeps extends T3TurnDeps {
@@ -86,7 +81,7 @@ export interface T3RuntimeDeps extends T3TurnDeps {
   clientOf: (endpoint: T3Endpoint) => T3Client;
   /** Keeps agent `agentId`'s open turn's task list as its run last wrote it (`recordTurnPlan`), for the phone's overview. */
   keepTurnPlan: (agentId: string, steps: PlanStep[] | string) => void;
-  /** What the server runs for Life (its tool bridges and the guard's hooks), prepared once per server start. */
+  /** What the server runs for Life (its tool doors and the guard's hooks), prepared once per server start. */
   prepare: () => Promise<T3LifeSettings>;
   /** Interval in ms to sync changed Life settings to a running idle T3 server (default 5 s). */
   settingsSyncIntervalMs?: number;
@@ -95,35 +90,12 @@ export interface T3RuntimeDeps extends T3TurnDeps {
   ) => Promise<Pick<T3Server, "bootstrapSecret" | "exited" | "stop" | "url">>;
 }
 
-/** The bridge script: bundled under the app's resources (`scripts/packaging/helper.ts`), the source in a checkout. */
-const SHIM = ["js", "ts"]
-  .map((e) =>
-    join(
-      LIFE_CODE_DIR,
-      "apps",
-      "server",
-      "src",
-      "agent-service",
-      "runtimes",
-      "t3",
-      `t3-tool-shim.${e}`
-    )
-  )
-  .find(existsSync);
-
 /** The two tool servers every session gets, by the names its tools take (`mcp__<name>__<tool>`), routed through T3's gateway under host-armed per-turn credentials (patch 0015). Pure. */
-export function toolBridgesOf(
-  _shim: string,
-  claimUrl: string
+export function toolDoorsOf(
+  url = `http://127.0.0.1:${AGENT_TOOL_PORT}`
 ): Record<string, unknown> {
-  const origin = (() => {
-    try {
-      return new URL(claimUrl).origin;
-    } catch {
-      return `http://127.0.0.1:${AGENT_TOOL_PORT}`;
-    }
-  })();
-  const httpDoor = (door: T3ToolDoor) => ({
+  const { origin } = new URL(url);
+  const httpDoor = (door: "mcp" | "reads") => ({
     enabled: true,
     transport: {
       type: "http",
@@ -140,22 +112,14 @@ export function toolBridgesOf(
 /** Why a side step failed, in a line. */
 const whyOf = (error: unknown) => errorOf(error).error;
 
-/** What every server start runs for Life: the tool bridges and the send guard as T3's tool hooks. */
+/** What every server start runs for Life: the tool doors and the send guard as T3's tool hooks. */
 export function prepareT3Settings(): Promise<T3LifeSettings> {
-  if (SHIM === undefined) {
-    throw new Error(
-      "Life's T3 tool bridge is missing: no agent starts without its tools"
-    );
-  }
   const agentSettings = settings().agentService;
   return Promise.resolve({
     autoUpdateProviders: agentSettings?.autoUpdateProviders ?? false,
     backgroundCompaction: agentSettings?.backgroundCompaction ?? true,
     keepAwake: agentSettings?.keepAwake ?? true,
-    mcpServers: toolBridgesOf(
-      SHIM,
-      `http://127.0.0.1:${AGENT_TOOL_PORT}${T3_CLAIM_PATH}`
-    ),
+    mcpServers: toolDoorsOf(),
     promptSuggestions: agentSettings?.promptSuggestions ?? true,
     toolHooks: guardToolHooksOf(),
   });
@@ -209,7 +173,7 @@ const LIFE_WEB_PAGES =
 /**
  * A turn's own instructions: the agent's standing rules, then what holds on every request (`Agent.inForce`: Life's
  * voice, his standing instructions), then a read-only turn's limit (`readsLimitOf` its
- * tool servers, `toolBridgesOf`'s) or, on a full turn, what holds for its delegated tasks (a worker's), where Life's skills are, where a page to share goes and, on the
+ * tool servers, `toolDoorsOf`'s) or, on a full turn, what holds for its delegated tasks (a worker's), where Life's skills are, where a page to share goes and, on the
  * owner's own Life, how a picture shows and the computer it runs on (`host-access`), then which instances its scope lets see its work (`Agent.recipients`). All go at instruction priority,
  * never into the message as quoted text. Pure.
  */
@@ -458,12 +422,6 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
         void syncLiveSettings(r);
       }, deps.settingsSyncIntervalMs ?? 5000);
       syncTimer.unref();
-      // A thread T3 delegated under a live turn claims through it (`t3-tool-claims.ts`): its lineage, read here.
-      readT3With({
-        armedRuns: (threadId) => active.get(threadId)?.runIds() ?? [],
-        thread: async (threadId) =>
-          t3ThreadRecordOf(await client.projection(threadId)),
-      });
       void server.exited.then((code) => {
         clearInterval(syncTimer);
         log("agent-service.runtime", {
@@ -472,7 +430,6 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
           why: String(code),
         });
         client.close();
-        readT3With(undefined);
         dirtyThreads.clear();
         lastKnownRuns.clear();
         running = undefined;
@@ -679,10 +636,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
         active,
         deps,
         dirtyThreads,
-        instructionsText: instructionsOf(
-          agent,
-          Object.keys(toolBridgesOf("", ""))
-        ),
+        instructionsText: instructionsOf(agent, Object.keys(toolDoorsOf())),
         lastKnownRuns,
         observed,
         projectId,

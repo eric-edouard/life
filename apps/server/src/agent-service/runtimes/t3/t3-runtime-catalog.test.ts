@@ -21,15 +21,11 @@ import {
   REAL_T3_RUNTIME_DEPS,
   readsLimitOf,
   t3RuntimesOf,
-  toolBridgesOf,
+  toolDoorsOf,
 } from "./t3-runtime";
-import { claimT3Tools, disarmT3Tools, t3BridgeSecret } from "./t3-tool-claims";
 
 test("every session gets the agent tool server's host-armed HTTP door, by the names its tools take", () => {
-  const bridges = toolBridgesOf(
-    "/bridge.js",
-    "http://127.0.0.1:9/t3-tools/claim"
-  );
+  const doors = toolDoorsOf("http://127.0.0.1:9");
   const agentService = z
     .object({
       enabled: z.literal(true),
@@ -38,7 +34,7 @@ test("every session gets the agent tool server's host-armed HTTP door, by the na
         url: z.string(),
       }),
     })
-    .parse(bridges.agent_service);
+    .parse(doors.agent_service);
   expect(agentService.transport.url).toBe("http://127.0.0.1:9/mcp/host-armed");
 });
 
@@ -85,7 +81,7 @@ test("a read-only turn runs on a thread the send guard holds to Life's tools: a 
   expect(readsRefusalOf(full.ref, "Bash")).toBeUndefined();
 });
 
-test("a Claude ask runs on T3's Claude instance at its effort, with its rules given to its thread alone and the turn's credential armed", async () => {
+test("a Claude ask runs on T3's Claude instance at its effort, with its rules given to its thread alone", async () => {
   const f = fakeT3();
   const rt = t3RuntimeOf(f.deps, "claudeAgent");
   const r = await rt.talk(
@@ -112,9 +108,6 @@ test("a Claude ask runs on T3's Claude instance at its effort, with its rules gi
   expect(f.instructionsSet[0]?.subject).toBe("agt_test");
   expect(f.instructionsSet[0]?.threadId).toBe(r.ref);
   expect(f.instructionsSet[0]?.text).toMatch(/^Test rules\.\n\nLife's skills/);
-  expect((await claimT3Tools(r.ref, "mcp", t3BridgeSecret()))?.key).toBe(
-    "trn_test_a"
-  );
   f.run(r.ref, "id_2", "completed");
   await r.ended;
 });
@@ -311,17 +304,15 @@ test("instructions-per-thread: each turn's revision is later than the one before
   await second.ended;
 });
 
-test("instructions-per-thread: a turn whose instructions T3 refuses never starts, and its credential is never armed", async () => {
+test("instructions-per-thread: a turn whose instructions T3 refuses never starts", async () => {
   const f = fakeT3({ refuseInstructions: true });
   const rt = t3RuntimeOf(f.deps);
-  disarmT3Tools("id_1");
   await expect(
     rt.talk(agent(), null, "go", () => undefined)
   ).rejects.toBeInstanceOf(PrePromptCancelled);
   expect(
     f.calls.some((c) => c.kind === "launch" || c.kind === "dispatch")
   ).toBe(false);
-  expect(await claimT3Tools("id_1", "mcp", t3BridgeSecret())).toBeUndefined();
 });
 
 test.each(["Windows", "macOS"])(
@@ -426,8 +417,6 @@ test("prompt suggestions: completed main-session turn ignores stale replay, capt
   f.run(r.ref, "id_2", "running");
   f.run(r.ref, "id_2", "completed");
   await r.ended;
-  // Tool credentials are already disarmed before the suggestion wait even finishes.
-  expect(await claimT3Tools(r.ref, "mcp", t3BridgeSecret())).toBeUndefined();
   // Still attached while waiting for T3's suggestion.
   await Bun.sleep(10);
   expect(dispatched(f, "provider-session.detach")).toHaveLength(0);

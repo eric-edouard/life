@@ -84,7 +84,7 @@ export interface T3LifeSettings {
 
 /**
  * The keys a project's override never sets: Life's holds and its MCP servers (T3's `mcpServers` is project-scoped:
- * an override could switch Life's bridges off). T3 reads `toolHooks` from the server's settings alone.
+ * an override could switch Life's tool doors off). T3 reads `toolHooks` from the server's settings alone.
  */
 const PROJECT_HELD_KEYS = new Set([
   ...Object.keys(T3_SETTINGS_LIFE_HOLDS),
@@ -119,7 +119,7 @@ const projectOverridesOf = (overrides: unknown): unknown => {
   );
 };
 
-/** Personal agent MCP server names Life switches off inside its embedded T3 (its own `life_connector` + `agent_service` bridges already serve Life over loopback; a remote personal `life` entry stalls Codex resume by ~5 s). */
+/** Personal agent MCP server names Life switches off inside its embedded T3 (its own `life_connector` + `agent_service` doors already serve Life over loopback; a remote personal `life` entry stalls Codex resume by ~5 s). */
 const DISABLED_AGENT_MCP_SERVERS = ["life"] as const;
 
 const disabledAgentMcpServersOf = (stored: unknown): string[] => {

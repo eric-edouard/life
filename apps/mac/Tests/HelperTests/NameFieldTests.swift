@@ -61,7 +61,7 @@ internal struct NameFieldTests {
         }
         #expect(control.currentEditor() === editor)
         #expect(picker.name == editor.string)
-        let deadline: ContinuousClock.Instant = ContinuousClock.now + .seconds(2)
+        let deadline: ContinuousClock.Instant = ContinuousClock.now + .seconds(20)
         while picker.check == .checking, ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(10))
         }

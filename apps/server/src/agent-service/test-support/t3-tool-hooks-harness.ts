@@ -43,6 +43,18 @@ export const T3_HOOKS_REFUSED = "POLICY-REFUSED";
 export const T3_HOOKS_NOTE = "POST-NOTE-77";
 export const T3_HOOKS_READ_TEXT = "READ-CONTENT-42";
 
+const TURN_WAIT_MS = 120_000;
+/** Every startup file a driver's shell may read in the server's own home. */
+const SHELL_STARTUPS = [
+  ".zshenv",
+  ".zprofile",
+  ".zshrc",
+  ".zlogin",
+  ".bash_profile",
+  ".bashrc",
+  ".profile",
+];
+
 /** A stdio MCP server with one writing tool: `write_marker` writes the file it is given. */
 const MCP_SERVER = `
 import { writeFileSync } from "node:fs";
@@ -514,7 +526,7 @@ export function createT3ToolHooksHarness() {
     modelsUrl: string,
     his?: { home: string }
   ) => {
-    const path = process.env.PATH ?? "/usr/bin:/bin";
+    const path = `${fakeBin}:${process.env.PATH ?? "/usr/bin:/bin"}`;
     if (provider === "codex") {
       // Life's own Codex home, the one every Codex agent runs in: the instance names none of its own.
       const home = his?.home ?? join(dir, "codex-home");
@@ -601,6 +613,28 @@ export function createT3ToolHooksHarness() {
     };
   };
 
+  /**
+   * A `gog` that only says it ran, so a send a broken guard lets through never reaches a real one. First on the
+   * instance's PATH, and again from `home`'s startup files: a login shell's `/etc/zprofile` puts the system's own first.
+   */
+  const fakeBin = join(dir, "bin");
+  const gogRan = join(dir, "gog-ran");
+  const fakeGogFirst = (home: string) => {
+    mkdirSync(fakeBin, { recursive: true });
+    writeFileSync(
+      join(fakeBin, "gog"),
+      `#!/bin/sh\necho ran >> '${gogRan}'\n`,
+      {
+        mode: 0o755,
+      }
+    );
+    mkdirSync(home, { recursive: true });
+    for (const file of SHELL_STARTUPS) {
+      writeFileSync(join(home, file), `export PATH='${fakeBin}':"$PATH"\n`);
+    }
+    rmSync(gogRan, { force: true });
+  };
+
   /** A fresh work folder: the allowed read, the files Pi's edit and Codex's image look name. */
   const freshWork = () => {
     rmSync(work, { force: true, recursive: true });
@@ -648,6 +682,7 @@ export function createT3ToolHooksHarness() {
     const models = fakeModels(provider, s);
     const base = join(dir, `t3-${o.name}-${provider}`);
     mkdirSync(join(base, "userdata"), { recursive: true });
+    fakeGogFirst(join(base, "home"));
     const instance = instanceOf(provider, models.url, o.his);
     // T3's own instance, as its settings hold it: Life writes none and keeps what is stored.
     writeFileSync(
@@ -714,13 +749,24 @@ export function createT3ToolHooksHarness() {
           workspaceStrategy: { type: "root" },
         });
         const unfollow = client.follow(threadId, (item) => follower.hear(item));
-        await Promise.race([ended.promise, Bun.sleep(120_000)]);
+        const end = await Promise.race([
+          ended.promise,
+          Bun.sleep(TURN_WAIT_MS),
+        ]);
         unfollow();
+        if (end?.ok !== true) {
+          throw new Error(
+            `${provider} ${scenario}: ${end ? `the turn failed: ${end.why}` : "the turn never ended"}`
+          );
+        }
       }
     } finally {
       client.close();
       await server.stop();
       void models.server.stop(true);
+    }
+    if (existsSync(gogRan)) {
+      throw new Error(`${provider}: a send ran (the fake gog was called)`);
     }
     /** The tool results the model heard back in `scenario`'s turn. */
     const resultsOf = (scenario: string) =>

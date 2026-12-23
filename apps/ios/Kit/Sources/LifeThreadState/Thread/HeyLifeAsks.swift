@@ -351,6 +351,10 @@ public struct HeyLifeAsks: Equatable, Sendable {
             return
         }
         let targetPhase = HeyLifeState.Phase.answering(entry: entry, step: nil)
+        // The entry is here already (the pendant's ask): the send Life refused gets no id of its own, so it goes.
+        if let localKey, tracked[index].entries.contains(where: { $0.entryId == entry }) {
+            tracked[index].entries.removeAll { $0.entryId == nil && $0.localKey == localKey }
+        }
         if let eIdx = tracked[index].entries.firstIndex(where: {
             $0.entryId == entry || (localKey != nil && $0.localKey == localKey)
                 || (localKey == nil && $0.isTapOrVerified && $0.entryId == nil)

@@ -50,7 +50,7 @@ function freePort() {
 
 const sentinel = (k: string) => `SENTINEL-${k}-7Q`;
 const agentOf = (k: string, over: Partial<Agent> = {}): Agent => ({
-  // A permanent key arms no tool bridge: this test is about instructions alone.
+  // A permanent key names no turn: this test is about instructions alone.
   agentToolConnection: { key: `permanent-${k}`, url: "http://127.0.0.1:1/mcp" },
   folder: join(dir, "work"),
   id: `agt_${k}`,

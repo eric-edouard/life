@@ -13,6 +13,7 @@ enum AID {
     static let lifeTab = "life.tab"
     static let answerCopy = "thread.answer.copy"
     static let answerReply = "thread.answer.reply"
+    static let answerShare = "thread.answer.share"
     /// The Face ID check confirmed in place on a live answer: its line and its Try again.
     static let faceIDLine = "thread.faceID"
     static let faceIDTryAgain = "thread.faceID.tryAgain"

@@ -172,7 +172,7 @@ export interface ComputerScreenDeps {
   command: () => string[] | undefined;
   /** Runs `check` every `ms` until the returned stop. */
   every: (ms: number, check: () => void) => () => void;
-  /** The host ends the helper after this long without a word from the phone. */
+  /** The host ends a view that shows pictures after this long without a word from the phone. */
   hearEveryMs: number;
   isLocked: () => Promise<boolean | null>;
   /** His switch in Settings (`host.screenOnPhone`): off until he turns it on. */
@@ -283,7 +283,10 @@ async function takeStill(
 }
 
 const VIEW_CHECK_MS = 1000;
-/** The longest a view waits for its helper to start: past the 11 s the view before it may take to leave (`endHelper`). */
+/**
+ * The longest a view waits for its helper to start, past the 11 s the view before it may take to leave (`endHelper`),
+ * then for its first picture: a PC that loads its capture and encoder for the first time can take many seconds.
+ */
 const START_MS = 15_000;
 /** How long it has to let go and leave once its input ends, then once asked, before it is killed. */
 const LEAVE_MS = 1500;
@@ -338,6 +341,7 @@ function startView(
   let last = 0;
   let end: ViewEnd | undefined;
   let helper: Helper | undefined;
+  let hasPicture = false;
   let phone: ReadableStreamDefaultController<Uint8Array> | undefined;
   /** Pictures sent and not acknowledged, oldest first. */
   let waiting: { bytes: number; seq: number }[] = [];
@@ -379,9 +383,9 @@ function startView(
   const check = () => {
     try {
       const lapse = lapseOf(viewer, deps);
-      // Before the helper starts there is no picture, so nothing for the phone to say.
-      if (deps.now() - heard > (helper ? deps.hearEveryMs : START_MS)) {
-        close("closed");
+      // Before the first picture the phone has nothing to say: its silence is the computer's.
+      if (deps.now() - heard > (hasPicture ? deps.hearEveryMs : START_MS)) {
+        close(hasPicture ? "closed" : "failed");
       } else if (lapse) {
         close(lapse);
       } else if (!deps.isOn()) {
@@ -402,6 +406,10 @@ function startView(
       return;
     }
     if (kind === KEY_PICTURE || kind === PICTURE) {
+      if (!hasPicture) {
+        hasPicture = true;
+        heard = deps.now();
+      }
       waiting.push({ bytes: frame.length, seq: frame.readUInt32BE(HEAD) });
       if (waiting.reduce((n, w) => n + w.bytes, 0) > UNACKNOWLEDGED_BYTES) {
         close("failed");

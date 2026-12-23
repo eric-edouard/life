@@ -13,10 +13,18 @@ index 9cf1a3bc..192d4d70 100644
    [WS_METHODS.subscribeVcsBranch]: AuthOrchestrationReadScope,
    [WS_METHODS.vcsRefreshBranch]: AuthOrchestrationReadScope,
 diff --git a/apps/server/src/mcp/McpGateway.test.ts b/apps/server/src/mcp/McpGateway.test.ts
-index d81b0848..940d62bc 100644
+index d81b0848..65b2c7e6 100644
 --- a/apps/server/src/mcp/McpGateway.test.ts
 +++ b/apps/server/src/mcp/McpGateway.test.ts
-@@ -807,3 +807,182 @@ it.live("asks for a sign-in when a routed grant is lost, and recovers without a
+@@ -9,6 +9,7 @@ import {
+   EnvironmentId,
+   EventId,
+   MessageId,
++  NodeId,
+   ProjectId,
+   ProviderDriverKind,
+   ProviderInstanceId,
+@@ -807,3 +808,296 @@ it.live("asks for a sign-in when a routed grant is lost, and recovers without a
      assert.isFalse(yield* gateway.signInRequired(threadA, "logs"));
    }).pipe(Effect.scoped),
  );
@@ -197,6 +205,120 @@ index d81b0848..940d62bc 100644
 +    const quiescence = yield* gateway.disarmHostDoors(threadA);
 +    assert.strictEqual(quiescence.inFlightAtDisarm, 1);
 +    assert.isTrue((yield* Effect.promise(() => reader.read())).done);
++  }).pipe(Effect.scoped),
++);
++
++it.live("host-armed door: a child whose task's run is not armed gets 401", () =>
++  Effect.gen(function* () {
++    const { services, gateway, upstream } = yield* setup;
++    const hostDoor: ResolvedMcpServer = {
++      name: "host_door",
++      transport: { type: "http", url: "http://127.0.0.1:1/mcp/host-armed", headers: [] },
++    };
++    const child = ThreadId.make("thread-child");
++    const sink = yield* EventSink.EventSinkV2.pipe(Effect.provide(services));
++    const now = yield* DateTime.now;
++    const driver = ProviderDriverKind.make("claudeAgent");
++    yield* sink.write({
++      commandId: CommandId.make("command:seed:child"),
++      events: [
++        {
++          id: EventId.make("event:create:thread-child"),
++          type: "thread.created",
++          threadId: child,
++          occurredAt: now,
++          payload: {
++            id: child,
++            projectId: ProjectId.make("project:gateway-test"),
++            title: "child",
++            providerInstanceId: claude,
++            modelSelection: { instanceId: claude, model: "claude-test" },
++            runtimeMode: "full-access",
++            interactionMode: "default",
++            branch: null,
++            worktreePath: null,
++            createdBy: "agent",
++            creationSource: "web",
++            activeProviderThreadId: null,
++            lineage: {
++              rootThreadId: threadA,
++              parentThreadId: threadA,
++              relationshipToParent: "subagent",
++            },
++            forkedFrom: null,
++            createdAt: now,
++            updatedAt: now,
++            archivedAt: null,
++            settledOverride: null,
++            settledAt: null,
++            lastVisitedAt: null,
++            deletedAt: null,
++          },
++        },
++        {
++          id: EventId.make("event:task:thread-a"),
++          type: "subagent.updated",
++          threadId: threadA,
++          runId: RunId.make("run-a"),
++          providerInstanceId: claude,
++          driver,
++          occurredAt: now,
++          payload: {
++            id: NodeId.make("node:task"),
++            threadId: threadA,
++            runId: RunId.make("run-a"),
++            parentNodeId: NodeId.make("node:parent"),
++            origin: "app_owned",
++            createdBy: "agent",
++            driver,
++            providerInstanceId: claude,
++            providerThreadId: null,
++            childThreadId: child,
++            nativeTaskRef: null,
++            prompt: "made up",
++            title: null,
++            model: null,
++            status: "running",
++            result: null,
++            startedAt: now,
++            completedAt: null,
++            updatedAt: now,
++          },
++        },
++      ],
++    });
++    const scope = scopeOf(child, "credential-child");
++    sessions.set("session-child", { ...scope, thread: { ...scope.thread!, subagent: true } });
++    yield* gateway.route({
++      enabled: true,
++      providerInstanceId: claude,
++      threadId: child,
++      credentialId: "credential-child",
++      endpoint: "http://127.0.0.1:3773/mcp",
++      authorizationHeader: "Bearer session-child",
++      tools: agentTools([hostDoor], []),
++      hostArmedServers: ["host_door"],
++    });
++    const { handler } = yield* handlerFor(services, { enabled: true, servers: [hostDoor] });
++    const armFor = (armedRuns: ReadonlyArray<string>) =>
++      gateway.armHostDoors({
++        threadId: threadA,
++        doors: { host_door: { url: `${upstream.base}/mcp`, bearer: "trn_root" } },
++        armedRuns,
++      });
++    const ask = () =>
++      call(handler, "/mcp/up/host_door", { bearer: "session-child", body: rpc("tools/list", 3) });
++
++    yield* armFor(["run-other"]);
++    assert.strictEqual((yield* ask()).status, 401);
++    assert.strictEqual(upstream.hits.length, 0);
++
++    // The same child, its task's run armed: it goes through, so the refusal above was the run.
++    yield* gateway.clearStrayState(threadA);
++    yield* gateway.clearStrayState(child);
++    yield* armFor(["run-a"]);
++    assert.strictEqual((yield* ask()).status, 200);
++    assert.strictEqual(upstream.hits.at(-1)?.headers["x-t3-child-thread"], child);
 +  }).pipe(Effect.scoped),
 +);
 diff --git a/apps/server/src/mcp/McpGateway.ts b/apps/server/src/mcp/McpGateway.ts

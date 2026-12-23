@@ -390,7 +390,6 @@ const config = {
     "apps/voice-server/fixtures/fake-restic.ts",
     "scripts/voice/*.ts",
     "apps/server/src/agent-service/runtimes/send-guard-hook.ts",
-    "apps/server/src/agent-service/runtimes/t3/t3-tool-shim.ts",
     "apps/server/src/host/search/search-worker.ts",
     // Bun Worker entrypoints, loaded by URL from worker-urls.ts.
     "apps/voice-server/src/thin-phone/vad-worker.ts",

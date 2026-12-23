@@ -181,3 +181,5 @@ export const EMBEDDED_T3_PORT = PUBLIC_PORT + 4;
 export const MAIN_SESSION_PATH = "/main-session";
 /** The agent tool server's path of his provider setup on the embedded T3 (`provider-setup-call.ts`), by the local key. */
 export const PROVIDER_SETUP_PATH = "/t3-providers";
+/** The path on the agent tool server where his own T3 app's pairing credential is issued, by the local key. */
+export const T3_OWNER_PAIRING_PATH = "/t3-pair";

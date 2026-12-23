@@ -122,8 +122,8 @@ export interface Agent {
    */
   inForce?: string;
   /**
-   * The main session's (role `main`): kept quick, for his phone. It reads Life through its two tool servers on the T3
-   * tool bridge (the agent tool server and the connector's reads) and runs on T3's own instance, fresh: only what
+   * The main session's (role `main`): kept quick, for his phone. It reads Life through its two tool servers on T3's
+   * MCP gateway (the agent tool server and the connector's reads) and runs on T3's own instance, fresh: only what
    * Life gives it, none of his own setup (`personalConfig`, `t3-settings.ts`).
    */
   isMainSession?: boolean;

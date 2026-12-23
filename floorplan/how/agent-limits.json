@@ -71,8 +71,7 @@
       "summary": "Creates a random key that opens Life's tools for this turn only, and cancels it at the end.",
       "details": "The key is tied to one turn, one agent, one assignment and one level of access. It is held in memory and never stored. A tool call that arrives after the turn is refused.\n\nEach helper agent gets its own key with the same limits, cancelled together with the turn.",
       "code": [
-        "apps/server/src/agent-service/runtimes/session-tool-credentials.ts",
-        "apps/server/src/agent-service/runtimes/t3/t3-tool-claims.ts"
+        "apps/server/src/agent-service/runtimes/session-tool-credentials.ts"
       ]
     },
     {
