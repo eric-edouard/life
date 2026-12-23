@@ -380,3 +380,82 @@ internal func reconnectKeepsEarlierWordsAndSkipsTheReplay(_ failure: MCPError) a
     #expect(restored.entries.first?.failureAction == .openAIAccounts)
     #expect(restored.entries.first?.isInterrupted == false)
 }
+
+/// Regression older-read-after-the-answer: a read that began while Life still worked on his ask can land after its
+/// answer. It took the answer off the screen, back to working. The answer stays, across a launch, nothing is left to
+/// stop, and the record takes over once a read has the answer too.
+@MainActor @Test internal func anAnswerStaysWhenAnOlderReadLandsAfterIt() async throws {
+    let life: FakeLife = .init()
+    life.asked = { _ in reply }
+    let cache: ReadCache = .init(directory: FileManager.default.temporaryDirectory.appending(path: "adopt-\(UUID())"))
+    let thread: LifeThread = .init(api: life, cache: cache)
+    let id: UUID = try #require(thread.ask("Hello", screen: MainSessionScreen()))
+    let key: String = try #require(thread.entries.first?.key)
+    try await until { thread.entries.first?.phase == .answered }
+
+    var older: ThreadWireEntry = try wireEntry(4, words: "Hello")
+    older.askKey = key
+    thread.adopt([older])
+    await thread.savesWritten()
+    let relaunched: LifeThread = .init(api: life, cache: cache)
+    for each in [thread, relaunched] {
+        #expect(each.entries.map(\.id) == [id])
+        #expect(each.entries.first?.answer == "Done.")
+        #expect(!each.canStop && !each.isWorking)
+    }
+
+    var whole: ThreadWireEntry = try wireEntry(4, words: "Hello", answer: "Done, as Life kept it.")
+    whole.askKey = key
+    relaunched.adopt([whole])
+    #expect(relaunched.entries.map(\.id) == [id])
+    #expect(relaunched.entries.first?.answer == "Done, as Life kept it.")
+}
+
+/// The same for an ask that failed, or that he stopped: an older read never brings it back to working.
+@MainActor @Test(arguments: [ThreadEntry.Phase.failed, .stopped])
+internal func anEndedAskStaysEndedWhenAnOlderReadLandsAfterIt(_ ended: ThreadEntry.Phase) async throws {
+    let life: FakeLife = .init()
+    life.asked = { _ in
+        if ended == .stopped { throw MCPError.streamDropped }
+        return #"{"kind":"error","entry":4,"what":"Life couldn't finish."}"#
+    }
+    let thread: LifeThread = .init(api: life)
+    let id: UUID = try #require(thread.ask("Hello", screen: MainSessionScreen()))
+    if ended == .stopped {
+        try await until { thread.live[id]?.stage == .reconnecting }
+        await thread.stop()
+    }
+    try await until { thread.entries.first?.phase == ended }
+    var older: ThreadWireEntry = try wireEntry(4, words: "Hello")
+    older.askKey = thread.entries.first?.key
+    thread.adopt([older])
+    #expect(thread.entries.map(\.id) == [id])
+    #expect(thread.entries.first?.phase == ended)
+    #expect(!thread.canStop && !thread.isWorking)
+}
+
+/// A Stop that never reached Life, while the answer still streams: the next read offers Stop again, for the same ask.
+@MainActor @Test internal func aFailedStopCanBeTappedAgainWhileLifeWorks() async throws {
+    let life: FakeLife = .init()
+    let (stream, hold): (AsyncStream<Void>, AsyncStream<Void>.Continuation) = AsyncStream.makeStream()
+    defer { hold.finish() }
+    life.asked = { progress in
+        progress(Data(#"{"kind":"words","text":"Tuesday."}"#.utf8))
+        for await _ in stream { break }
+        return reply
+    }
+    let thread: LifeThread = .init(api: life)
+    let id: UUID = try #require(thread.ask("When?", screen: MainSessionScreen()))
+    let key: String = try #require(thread.entries.first?.key)
+    try await until { thread.live[id]?.words == ["Tuesday."] }
+    life.asked = { _ in throw MCPError.timedOut }
+    await thread.stop()
+    #expect(thread.entries.first?.phase == .sending)
+
+    var running: ThreadWireEntry = try wireEntry(4, words: "When?")
+    running.askKey = key
+    thread.adopt([running])
+    #expect(thread.canStop && thread.isWorking)
+    await thread.stop()
+    #expect(life.askedKeys.withLock { $0 } == [key, key, key])
+}
