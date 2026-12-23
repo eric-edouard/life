@@ -12,7 +12,7 @@ import {
   HeyLifeLines,
   readHeyLifeRequestEnd,
 } from "../../status/hey-life-request-end";
-import { briefLifeStatus, lifeStatus } from "../../status/life";
+import { readStatusAnswer } from "../../status/life";
 import { connectorTool } from "../mcp-tool";
 
 const optionalFilter = z.string().optional();
@@ -42,10 +42,7 @@ export const LIFE_STATUS_TOOLS = [
         ),
     }),
     name: "read_life_status",
-    run: async ({ full }) => {
-      const status = await lifeStatus();
-      return full ? status : briefLifeStatus(status);
-    },
+    run: ({ full }) => readStatusAnswer(full),
     says: "When something seems missing or stale: is Life working, how fresh is its memory, what runs next (JSON). Capture, extraction, consolidation and the index are separate clocks; a missing record is `unknown`. `jobs` names those running, stuck or failing and counts the rest; `full` returns everything.",
     surfaces: ["connector", "reads"],
   }),

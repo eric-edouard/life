@@ -179,3 +179,9 @@ export function briefLifeStatus(
     nightly: shortRuns(nightly),
   };
 }
+
+/** `read_life_status`'s answer: what needs a look, or with `full` everything. */
+export async function readStatusAnswer(full?: boolean) {
+  const status = await lifeStatus();
+  return full === true ? status : briefLifeStatus(status);
+}

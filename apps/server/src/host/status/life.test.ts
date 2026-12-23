@@ -9,8 +9,7 @@ import { LIFE_STATE_DIR } from "../../core/paths";
 import { systemZone } from "../../core/platform";
 import { voiceServer } from "../../test-data/store-fixtures";
 import { declaredJobCount } from "../health/job-status";
-import { LIFE_STATUS_TOOLS } from "../http/tools/life-status-tools";
-import { lifeStatus } from "./life";
+import { briefLifeStatus, lifeStatus, readStatusAnswer } from "./life";
 
 test("the status reads only read: no write, log, model call, action or send", async () => {
   const source = (
@@ -137,31 +136,24 @@ test("status-names-what-needs-a-look: read_life_status names the running, stuck 
   log("run.end", { run: extract, step: "memory.extract" });
   log("run.end", { outcome: "ok", run: night, step: "memory.nightly" });
 
-  const tool = LIFE_STATUS_TOOLS.find((t) => t.name === "read_life_status");
-  const read = async (input: { full?: boolean }) =>
-    (await tool?.run(input as never, {} as never)) as never;
-  const brief = (await read({})) as {
-    jobs: { needLook: { name: string; state: string }[] } & Record<
-      string,
-      unknown
-    >;
-    nightly: { latest: Record<string, unknown> };
-  };
-  expect(brief.jobs.needLook.map((j) => [j.name, j.state]).sort()).toEqual([
-    ["nightly", "running"],
-    ["todo.pull", "stuck"],
-    ["watch.files", "failed"],
-  ]);
+  const answered = await readStatusAnswer();
+  const whole = await readStatusAnswer(true);
+  const full = await lifeStatus(new Date(now));
+  const brief = briefLifeStatus(full);
+  // The tool answers the short status, and the whole one on `full`.
+  expect(answered).toHaveProperty("jobs.needLook");
+  expect(answered).not.toHaveProperty("nightly.latest.children");
+  expect(whole).toHaveProperty("jobs.0.name");
+  expect(whole).toHaveProperty("nightly.latest.children");
+  expect(
+    brief.jobs.needLook.map((j) => `${j.name} ${j.state}`).toSorted()
+  ).toEqual(["nightly running", "todo.pull stuck", "watch.files failed"]);
   expect(brief.jobs).toMatchObject({
     off: 1,
     ok: 1,
     unknown: declaredJobCount - jobs.length,
   });
   expect(brief.nightly.latest).not.toHaveProperty("children");
-  const full = (await read({ full: true })) as {
-    jobs: unknown[];
-    nightly: { latest: { children?: string[] } };
-  };
   expect(full.jobs).toHaveLength(jobs.length);
-  expect(full.nightly.latest.children).toHaveLength(1);
+  expect(full.nightly.latest?.children).toHaveLength(1);
 });
