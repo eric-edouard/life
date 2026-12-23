@@ -9,7 +9,7 @@ const HEADING_PREFIX = /^#+ /;
 
 const root = join(import.meta.dir, "../..");
 const brief = readFileSync(
-  join(root, ".claude/skills/life-design/SKILL.md"),
+  join(root, ".claude/skills/life-ui-ux-design/SKILL.md"),
   "utf8"
 );
 const locations = [

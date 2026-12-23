@@ -12,9 +12,9 @@ data class SetupRecord(
     val isBegun: Boolean = false,
     /** Setup fills the screen: from the first pairing until "Open Life", through a restart too. */
     val isOpen: Boolean = false,
-    /** He opened it again from Inbox: it can be put away, and "Not now" is for good (`left`). */
+    /** He opened it again from Settings: it can be put away, and "Not now" is for good (`left`). */
     val isAgain: Boolean = false,
-    /** Said "Not now" since setup was opened: it stays in Inbox's "Set up your phone", which asks it again. */
+    /** Said "Not now" since setup was opened: it stays in Settings' "Set up your phone", which asks it again. */
     val later: Set<String> = emptySet(),
     /** Said "Not now" from there: setup never asks it again. */
     val dismissed: Set<String> = emptySet(),

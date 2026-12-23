@@ -15,10 +15,10 @@ class SetupPictures : Pictures() {
     /** One walk in four pictures: each starts where the last one stopped, as setup goes on after a restart. The last closes it. */
     @Test fun setup() {
         picture(
-            "setup-notifications", "Setup, opened from Inbox", "What notifications are for, with an example, and Android's question behind one button.",
+            "setup-notifications", "Setup, opened from Settings", "What notifications are for, with an example, and Android's question behind one button.",
             life = at(SetupRecord(isBegun = true)),
         ) {
-            tap("Inbox")
+            tapIcon("Settings")
             tap("Set up your phone")
             see("Allow notifications")
         }

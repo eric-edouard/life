@@ -176,18 +176,6 @@
         }
       ]
     },
-    "request group: new matter": {
-      "component": "AskCard",
-      "states": [
-        {
-          "name": "A new matter",
-          "scene": [
-            "[data-v4=\"newmatter\"]"
-          ],
-          "part": ".pg.expanded"
-        }
-      ]
-    },
     "request group: guessed person": {
       "component": "AskCard",
       "states": [

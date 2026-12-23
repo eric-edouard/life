@@ -43,7 +43,7 @@ export interface YesterdayNotification {
   id: string;
   /** His instructions that let it through at once. */
   letThroughBy?: string[];
-  /** `pushed`: his phone's push went out; `silent`: it reached his inbox and no push will come; `held`: no push yet at the day's end, and one may still come (one only waiting to be asked for is `silent`). */
+  /** `pushed`: his phone's push went out; `silent`: it reached the open requests and no push will come; `held`: no push yet at the day's end, and one may still come (one only waiting to be asked for is `silent`). */
   result: "held" | "pushed" | "silent";
   /** His instructions that kept it from pushing. */
   silencedBy?: string[];
@@ -118,7 +118,7 @@ export function notificationOf(
     const settledAt = settledAtOf(card);
     const isSettled = settledAt < day.to;
     const overAt = isSettled ? settledAt : Date.parse(card.deadline);
-    // An inline Face ID check he settled in place was never in his inbox.
+    // An inline Face ID check he settled in place was never in the open requests.
     if (overAt < day.from || (isSettled && isFaceIdInlineHold(last))) {
       return undefined;
     }

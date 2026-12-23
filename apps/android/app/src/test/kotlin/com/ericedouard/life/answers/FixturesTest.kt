@@ -83,7 +83,6 @@ class FixturesTest {
             "AnswerIcon" to AnswerIcon.entries,
             "AnswerResult.SendState" to AnswerResult.SendState.entries,
             "FileKind" to Draft.FileKind.entries,
-            "OpeningPart" to OpeningPart.entries,
             "Party.Kind" to Party.Kind.entries,
             // `looking` is the phone's own, while the answer runs.
             "RequestForOwner.DoneSeen.State" to RequestForOwner.DoneSeen.State.entries - RequestForOwner.DoneSeen.State.LOOKING,

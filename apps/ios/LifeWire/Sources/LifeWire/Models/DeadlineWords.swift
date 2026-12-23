@@ -69,6 +69,12 @@ extension RequestForOwner {
         ["fix:signed-out/", "fix:not-linked/"].first { ref.hasPrefix($0) }.map { String(ref.dropFirst($0.count)) }
     }
 
+    /// Something that worked, stopped, and Life could not repair itself (`host/health/broken-setup.ts`): the line at the top
+    /// of the chat until it works again. It takes no answer, only its fix.
+    public var isBrokenSetup: Bool {
+        ["fix:broken/", "fix:signed-out/", "fix:phone-push/"].contains { ref.hasPrefix($0) }
+    }
+
     /// The phone opens the network directly unless a PIN already needs confirmation.
     public var phoneSignInNetwork: String? {
         needs?.isEmpty == false ? nil : signInNetwork

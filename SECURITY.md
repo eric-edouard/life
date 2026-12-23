@@ -130,15 +130,13 @@ lookup of deferred tool schemas (`ToolSearch`, `tool_search`, by exact name: it 
 it. Web: Claude Code's WebSearch and WebFetch are its own tools, so the guard sees and refuses them; Codex's hosted web
 search is off on a `reads` thread (`hostedWebSearchOffThreads`, Life's T3 patch 0006), so its page opens can't carry
 his data to an address a stranger's words named; Pi has no web tool. It runs on the same T3 instance as a full turn, so,
-its context carries no more of his own setup than a full turn's: nothing on Claude; on Codex and Pi, by the owner's decision of
-19 Dec 2026, his instruction files, skill list and MCP servers' tool lists (those servers start for it), never his plugins or
-hooks (`personalHooksAndPlugins: false`, T3 patch 0006); it is told up front which of its tool servers it can call
+its context carries no more of his own setup than a full turn's: nothing, on any provider (`personalConfig: false`, T3 patch 0006); it is told up front which of its tool servers it can call
 (`readsLimitOf`: `agent_service`, and `life_connector` on his own Life), and the
 guard refuses the rest. A reads thread is resumed only by a read-only turn (its nudge), never by a full one. If he
 forks a reads thread in his own T3 app, the fork is an ordinary thread with full power: his own act. T3 gives every session its
 servers (`t3-code`, `t3-code-direct`: launching, steering and reading other threads, `delegate_task`, `t3_thread_wait`)
 and has no setting to withhold them, so the send guard refuses every T3 tool call (`mcp__t3-code__…`,
-`mcp__t3_code_direct__…`) on every driver but T3's task tools (`delegate_task`, `task_status`, `task_cancel`, `orchestrator_capabilities`, on a full turn alone: a `reads` thread refuses them with the rest): an agent
+`mcp__t3_code_direct__…`) on every driver but T3's task tools (`delegate_task`, `task_status`, `task_cancel`, `orchestrator_capabilities`, on a full turn alone: a `reads` thread refuses them with the rest, and the main session's refuses `delegate_task` and a provider's own helper, `mainHelperRefusalOf`: its long work is a worker's): an agent
 may delegate a task of its own turn to any provider instance on this Mac (the owner's ruling of 18 Dec 2026) that its
 matter's scope allows (his agent choices per area or project, `agentService.scopes`: a task naming no instance or
 another is refused by `delegationRefusalOf`, as is any task from a child thread not yet linked to its turn while a limit holds; and a turn on an instance the scope leaves out never starts,
@@ -172,7 +170,7 @@ guard (`agent-service/runtimes/send-guard.ts`, its rules in `SEND_RULES`) runs b
 for every driver, subagents and full access included (`settings.toolHooks`, Life's T3 patch 0004; `agent-service/runtimes/send-guard-hook.ts`, packaged with the helper; nothing written into his `~/.claude` or `~/.codex`), and refuses: a connector's send,
 reply or forward (mail, Beeper; no tool of the agent tool server, a test proves each passes), an answer to an invitation, an event with attendees other than him (a connector's or `gog calendar`'s), `gog gmail`'s
 send, reply or forward, `imsg send`, `imessage-cli` (any of its commands) and `life imessage-automation check` (its live test), `osascript` telling Messages or Mail to send, `resend` to anyone but his own addresses, a browser or computer
-use on a messaging site or app, and any `gh` post (an issue, a comment, a review). A read-only turn reaches the connector's reads only, served by the agent tool server at `/reads/<agent>` on loopback under its live turn's revocable grant (`trn_…`, `session-tool-credentials.ts`), as its agent tool server is (`buildServer("reads")`: no write tool is registered there); no reader process is started and no secret goes into an agent's environment for them. It also refuses an agent's writes through his own Life connector, which its session carries with his token: `answer_request_for_owner`, `ask_life` (his words to the main session), `submit_request_for_owner`, `change_local_chat_state`, `change_design`, `change_directory_entry`, `change_registered_agent`, `change_todo_item`, `correct_memory`, `delete_from_memory`, `mint_pairing_code` (his phone's app only, never an agent or another paired app; mints only a 5-minute one-use ordinary-app code, never phone authority, his yes of 17 Dec 2026), `sleep_host` (his phone's app only, with its "Are you sure?"; his yes of 21 Dec 2026), `change_ai_account` (his phone's app only, with its "Are you sure?": one saved limit reset used, or usage access allowed, on one AI account; his yes of 22 Dec 2026), `open_mac_setup_step`, `apply_owner_instruction`, `reconnect_messaging_network`, `revoke_paired_app` and `save_owner_words_to_memory`, on any server but its own `agent_service` agent tool server, named whole, and any name Codex shortened that could be one of them (the direction session's ruling, under his word of 20 Nov 2026); the reads stay free. Its shell twins, `bun life ask` (his session on his Mac relaying his words, his yes of 8 Dec 2026) `bun life instructions add|replace|end|delete|convert-v2`, `bun life memory answer-request-for-owner|correct|delete`, `bun life settings set|reset|mac-step|never-sleep|unlock`, `bun life change-directory-entry`, `bun life setup-languages`, `bun life design set|reset-all|undo|save|publish`, `bun life agents change`, `bun life connect`, `bun life bridge add|link|remove`, `bun life backup start|unsaved-key|key-saved`, `bun life voice sign-in-chatgpt`, `bun life sign-in`, `bun life chat-sync join-proof|double-puppet`, `bun life imessage-automation off|check`, `bun life ai`, `bun life connect-google`, `bun life init`, `bun life pair` (including listing paired apps), and `bun life web-address pick|change|own-domain`, are refused too, by name and by `LIFE_AGENT_SERVICE_AGENT`, the agents' mark in the embedded T3 server's environment, which its instances and every tool an agent runs inherit (`UNDER_AGENT_ENV`, `OWNER_WRITES`, `host/cli.ts`). A failure of the guard refuses the call. Every driver runs one runner file T3 writes to the temp folder, named by its
+use on a messaging site or app, and any `gh` post (an issue, a comment, a review). A read-only turn reaches the connector's reads only, served by the agent tool server at `/reads/<agent>` on loopback under its live turn's revocable grant (`trn_…`, `session-tool-credentials.ts`), as its agent tool server is (`buildServer("reads")`: no write tool is registered there); no reader process is started and no secret goes into an agent's environment for them. It also refuses an agent's writes through his own Life connector, which its session carries with his token: `answer_request_for_owner`, `ask_life` (his words to the main session), `submit_request_for_owner`, `change_local_chat_state`, `change_design`, `change_directory_entry`, `change_registered_agent`, `change_todo_item`, `correct_memory`, `delete_from_memory`, `mint_pairing_code` (his phone's app only, never an agent or another paired app; mints only a 5-minute one-use ordinary-app code, never phone authority, his yes of 17 Dec 2026), `sleep_host` (his phone's app only, with its "Are you sure?"; his yes of 21 Dec 2026), `change_ai_account` (his phone's app only, with its "Are you sure?": one saved limit reset used, or usage access allowed, on one AI account; his yes of 22 Dec 2026), `open_mac_setup_step`, `apply_owner_instruction`, `reconnect_messaging_network`, `revoke_paired_app` and `save_owner_words_to_memory`, on any server but its own `agent_service` agent tool server, named whole, and any name Codex shortened that could be one of them (the direction session's ruling, under his word of 20 Nov 2026); the reads stay free. Its shell twins, `bun life ask` (his session on his Mac relaying his words, his yes of 8 Dec 2026) `bun life instructions add|replace|end|delete|convert-v2`, `bun life memory answer-request-for-owner|correct|delete`, `bun life settings set|reset|mac-step|never-sleep|unlock`, `bun life change-directory-entry`, `bun life setup-languages`, `bun life design set|reset-all|undo|save|publish`, `bun life agents change`, `bun life connect`, `bun life bridge add|link|remove`, `bun life backup start|unsaved-key|key-saved`, `bun life sign-in`, `bun life chat-sync join-proof|double-puppet`, `bun life imessage-automation off|check`, `bun life ai`, `bun life connect-google`, `bun life init`, `bun life pair` (including listing paired apps), and `bun life web-address pick|change|own-domain`, are refused too, by name and by `LIFE_AGENT_SERVICE_AGENT`, the agents' mark in the embedded T3 server's environment, which its instances and every tool an agent runs inherit (`UNDER_AGENT_ENV`, `OWNER_WRITES`, `host/cli.ts`). A failure of the guard refuses the call. Every driver runs one runner file T3 writes to the temp folder, named by its
 content (`writeToolHookRunner`); like the guard's own file it is writable by the same user, the agent included. On Windows a
 Codex hook runs in Git Bash, PowerShell or cmd, so T3's Codex hook command there is one encoded PowerShell call by its full
 path that every shell reads alike, refusing on any failure with a reason; Codex's `onFailure: block` refuses the call on
@@ -199,18 +197,13 @@ On the embedded T3 (`agent-service/runtimes/t3/`), a turn is one T3 thread run o
 T3 owns their setup, sign-in, installs, updates and catalog (the owner's direction of 19 Dec 2026), and Life writes
 none (it took out once the ones it had written into its old homes, `t3SettingsOf`). They run signed in as he is
 and otherwise fresh, with only what Life gives them (the owner's ruling of 23 Dec 2026, "fresh context, only what they need from life", which reverses his "intelligence parity with personal T3" of 18 Dec 2026):
-on Claude nothing of his own setup loads: no settings file, instruction file, skill, plugin, hook, MCP server or claude.ai connector, and no memory of Claude's own; on Codex and Pi none of his hooks or plugins, while their instruction files, skills and MCP servers still load until each has a home of Life's own (`plan/2026-12-23-fresh-agents.md`)
-(cases `agents-start-fresh`, `main-session-runs-his-hooks`). Life holds
-T3's `personalHooksAndPlugins: false` (`T3_SETTINGS_LIFE_HOLDS`), and Life's T3 patch 0006 enforces it for every
-driver while T3's own tool hooks keep running: Claude Code starts with no settings source and only T3's own MCP servers (`settingSources: []`, `strictMcpConfig`); Codex each hook it lists (but T3's own and managed ones) and each installed plugin off by name;
-Pi starts with `--no-extensions`, its own built-ins and T3's extension loaded by name, in sessions and probes (a Pi
-package's skills and prompt templates still load: Pi has no switch for them). Tests start the real programs on a made-up home: Claude
-Code loads none of it (`t3-tool-hooks-personal.test.ts`), Codex and Pi none of its hooks, plugins or extensions, and still its
-instruction file, skill and MCP server (`t3-pi-parity.test.ts`). The server runs in his shell's home and PATH, the guard's facts and the agents' mark
+on Claude nothing of his own setup loads: no settings file, instruction file, skill, plugin, hook, MCP server or claude.ai connector, and no memory of Claude's own; nor on Codex, which runs in Life's own Codex home (`MACHINE_DIR/codex`, one ChatGPT sign-in for memory, voice summaries and every Codex agent) with apps, plugins, skills (listed or named by `$name`; one added while a thread is loaded is caught when it next starts or resumes) and project instructions off; nor on Pi, which keeps his Pi sign-in, model list and settings file (a package listed there and not yet installed may still be installed from npm at start, never loaded) and runs with no extension of his, skill, prompt template, instruction or system prompt file, project-local file or `mcp.json`
+(cases `agents-start-fresh`). Life holds
+T3's `personalConfig: false` (`T3_SETTINGS_LIFE_HOLDS`), and Life's T3 patch 0006 enforces it for every
+driver while T3's own tool hooks keep running: Claude Code starts with no settings source and only T3's own MCP servers (`settingSources: []`, `strictMcpConfig`); Codex runs in Life's home (`LIFE_CODEX_PRIMARY_HOME`, patch 0009) with `features.apps`, `features.plugins`, `skills.include_instructions` off and `project_doc_max_bytes` 0, and each hook it lists (but T3's own and managed ones) and each installed plugin off by name;
+Pi starts, in sessions, probes and its title and text generation, with `--no-extensions`, its own built-ins and T3's extension loaded by name, `--no-skills`, `--no-prompt-templates`, `--no-context-files`, `--no-approve`, an empty system prompt and appended one (so no `SYSTEM.md` or `APPEND_SYSTEM.md` loads) and `--no-mcp` (T3's extension brings Pi's MCP support for the settings' servers alone). Tests start the real programs on a made-up home: Claude Code and Codex load none of it (`t3-tool-hooks-personal.test.ts`), Pi none of them either (`t3-pi-parity.test.ts`). The server runs in his shell's home and PATH, the guard's facts and the agents' mark
 (`agentEnvOf`), never a secret of Life's. A turn runs only on an instance T3 lists ready, signed in and with every
-host hook (`hostHooks`: the send guard as tool hooks on every call, the agent's instructions on its own thread, his
-hooks and plugins kept out), while T3 runs on the settings Life wrote (its `toolHooks` and `personalHooksAndPlugins:
-false` in force; `readT3Refusal`); any other is refused before the prompt, in T3's words. T3 itself opens no session
+host hook (`hostHooks`: the send guard as tool hooks on every call, the agent's instructions on its own thread, his own provider setup kept out), while T3 runs on the settings Life wrote (its `toolHooks` and `personalConfig: false` in force; `readT3Refusal`); any other is refused before the prompt, in T3's words. T3 itself opens no session
 with tool hooks on a driver that doesn't declare it runs them (patch 0004, `runsToolHooks`: Claude Code, Codex and Pi),
 so no child thread starts unguarded on another driver either. T3 trusts a Codex thread's hooks by the hash it
 computes, once that Codex's own `hooks/list` gives the same key and hash for a never-trusted canary hook; a Codex that
@@ -220,7 +213,10 @@ T3's `toolHooks` (`guardToolHooksOf`) before and after every call whatever its s
 Code and a Codex subagent's own call was refused, `t3-tool-hooks.test.ts`); a refusal, or any failure of the hook,
 refuses the call and T3 shows the reason to the model. It also refuses a provider's own question tool at once
 (`PROVIDER_ASKS`: Claude Code's AskUserQuestion, Codex's request_user_input), which would hold the turn where nobody
-sees it: a question goes in the main session's answer or on a card. A provider's hosted tools run at the provider, out of the
+sees it: a question goes in the main session's answer or on a card. It refuses a provider's own publishing the same way
+(`PROVIDER_PUBLISHES`: Claude Code's cloud agents, projects, plugins and app notices). Claude's own pages on claude.ai
+(`PROVIDER_PAGES`) run on the main session's own thread alone, for when the owner's own words ask for that provider's
+(the owner's rulings of 23 Dec 2026); that they did is the session's judgment. Everything else to share is Life's own web page. A provider's hosted tools run at the provider, out of the
 hooks' reach: Codex's web search runs at OpenAI (already a recipient, "What leaves the Mac"), outside the send guard, on
 a full turn (the owner's decision of 19 Dec 2026 after the limits inventory, "All as recommended", web search on), never
 on a `reads` turn (Life holds `hostedWebSearchOffThreads: ["life-reads-"]`, which T3 patch 0006 applies per thread); Claude Code's WebSearch stays on (its call passes the
@@ -298,13 +294,12 @@ instances: on or off, sign-in, install, update, adding another account of a prov
 only T3's own provider calls (`t3-provider-setup.ts`). Using a saved reset and allowing usage access are also his
 phone's, by its own token alone and "Are you sure?" each time (`change_ai_account`, his yes of 22 Dec 2026), over that
 same loopback call; its answer carries that account's usage, never its email or sign-in. A key he types in setup goes on stdin to T3, never stored by Life.
-`bun life agent-service providers` is one of `OWNER_WRITES`: no agent can run it. On a fresh Mac, ChatGPT setup can use one private Life login
-for memory, voice summaries and the primary Codex agent. Existing logins stay separate until the person explicitly
-chooses Life’s memory account. The empty `codex-linked` file in Life’s Application Support folder records that
-choice, outside the login. Signing out of the linked account affects all three. No credentials are copied or merged.
-Added accounts and custom homes keep their own sign-ins. Before a memory or summary call, Life also checks that
-the private Codex folder isn’t redirected and has no home instructions. Neither linking nor signing in turns on
-a provider, grants more tools or changes which content may leave the computer.
+`bun life agent-service providers` is one of `OWNER_WRITES`: no agent can run it. Codex has one ChatGPT sign-in for all of Life, in a home of its
+own (`MACHINE_DIR/codex`): memory, voice summaries and every Codex agent use it, and signing out of it affects all
+three. A person's everyday `~/.codex` is never read, linked or copied. An added account keeps its own sign-in and
+shares only that home; an account naming a home of its own is refused. Before a memory or summary call, Life also
+checks that the private Codex folder isn't redirected and has no home instructions. Signing in turns on no
+provider, grants no more tools and changes nothing about what may leave the computer.
 
 Life never puts the server on a network; the
 owner may serve its loopback port to his own devices on his tailnet with his Mac's `tailscale serve` (his machine's
@@ -421,7 +416,11 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   voice server there. Nothing new leaves beyond those reads. Off: unpair the agent.
 - An agent's prompt, conversation, attachments and tool results go to the model provider its T3 instance is signed in
   to (OpenAI through Codex, Anthropic through Claude Code, his own Pi's provider), as his own sessions' do
-  (`agent-service/runtimes/t3/t3-runtime.ts`). Off by disabling agents.
+  (`agent-service/runtimes/t3/t3-runtime.ts`). Work the main session hands on takes his quoted
+  words, the files he attached to that ask (by path) and the main session's own `context` to the worker's provider. Off by disabling agents.
+- A page the owner asks the main session to put on Claude's own claude.ai, by name (`PROVIDER_PAGES` in
+  `agent-service/runtimes/send-guard.ts`): its content goes to Anthropic, on the owner's Claude account. Off by not asking
+  for one, or by deleting the page there.
 - In development only, the matters replay's outside agents (`scripts/evals/replay-outside.ts`: Hermes Agent and Rakazo) on a
   replayed copy of his Life on this Mac: what they read through the copy's connector reaches OpenRouter
   (`openrouter.ai`) only on Life's pi route (`piRouteOf`: its model and hosts, `zdr`, no fallback), set on every request
@@ -682,15 +681,15 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   (cached standard encoder, room and noise pools, packed public “Hey Life” phrase set and local public
   background speech); an unprovisioned computer stays offline and does not train or download assets.
 - To his own voice server, which Life's helper runs on the Mac: his corrections about recordings, and the pushes to his
-  phone, ids only (his yes of 28 Nov 2026; `apps/push-relay/push.ts`): a push kind from a fixed list (a new card, an appointment
-  added to his calendar, a voice ask heard, answered or failed, a reminder of his ringing (sent as an answer), cards gone from his inbox, the
+  phone, ids only (his yes of 28 Nov 2026; `apps/push-relay/push.ts`): a push kind from a fixed list (a new card or a broken setup's fix, an appointment
+  added to his calendar, a voice ask heard, answered or failed, a reminder of his ringing (sent as an answer), cards no longer open, the
   Pendant's audio waiting or processed, a new Life for his computer ready to install: its kind alone, never the version,
   off with `updateChecks`; under his Only what I ask neither the appointment nor the update is pushed), a push level (passive, active or time-sensitive) and opaque push ids of 16 hex characters made with a
   key that never leaves the Mac. Never a word of his or Life's, a ref, a name, a title or a count, and no badge: the
-  phone counts its inbox itself. An alert's words are fixed per kind ("Life needs your answer", "Added to your calendar", "Life heard
+  phone counts what waits on him itself. An alert's words are fixed per kind ("Life needs your answer", "Added to your calendar", "Life heard
   you"…), the same for everyone, written where it is sent (`apps/push-relay/apns-request.ts`); his phone then reads the card or the
   event from the connector and writes the notification's text itself, on his lock screen and his Watch. When cards
-  leave his inbox (answered, withdrawn, lapsed), a background push carries their same opaque ids alone, and the phone
+  are no longer open (answered, withdrawn, lapsed), a background push carries their same opaque ids alone, and the phone
   removes their notifications.
 - To Apple's push service (`api.push.apple.com`; `api.sandbox.push.apple.com` for a development build), from an
   install holding the app's own APNs key: the same pushes as above, ids only.
@@ -941,11 +940,11 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   `answer_request_for_owner` once he approved the exact text in its chat, which sends it (his word of 19 Nov 2026). A page or
   message the client reads could steer it into both: the gate is the client's honesty about his yes, policy not
   enforcement, as for any answer his token records; the card stamps the chat and text, and the send is logged.
-- Typed cards (his own messages, silent: never pushed, never in his inbox), asked **and answered** (Send, edit), and his
+- Typed cards (his own messages, silent: never pushed, never among his open requests), asked **and answered** (Send, edit), and his
   chat acts (removing a reaction, unsending his message for everyone, read receipts, typing) are taken only from a native app redeeming the QR-only phone proof with its code, or an existing Mac-link-proved phone client
   (the `phone` claim, decided by `isPhoneClient` and re-read at every token), never from another app holding his token (claude.ai, ChatGPT), never from the main
   session and never from `bun life memory answer-request-for-owner`. The six-character code shown beside the QR approves an ordinary app only. New phone OAuth bindings and Mac-link proofs require the separate QR secret; browser and agent pairings grant no phone claim. Existing Mac-link phones retain theirs without re-pairing. Another client on his token can still ask and answer an ordinary card, as today: that card pushes to
-  his phone and stays in his inbox.
+  his phone and stays open.
 - The phone's notification extension reads the app's tokens (Life's and the voice server's: one Keychain group), to read a card
   for its notification (`NotificationService`). A draft sent from a notification, on the phone or the Watch, rests on
   that device being unlocked (`NotificationContent`). Life asks no Face ID before a send (his ruling of 9 Dec 2026).

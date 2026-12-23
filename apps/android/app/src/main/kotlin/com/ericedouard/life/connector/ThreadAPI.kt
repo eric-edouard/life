@@ -1,7 +1,9 @@
 package com.ericedouard.life.connector
 
+import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.WireInstant
+import com.ericedouard.life.answers.isBrokenSetup
 import com.ericedouard.life.answers.orNull
 import com.ericedouard.life.answers.wireJson
 import java.time.Instant
@@ -29,39 +31,34 @@ fun LifeAPI.Companion.parseThread(text: String): ThreadPage = failingAsLifeError
     val root = wireJson.parseToJsonElement(text).jsonObject
     val items = (root["items"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
     fun of(kind: String) = items.filter { (it["kind"] as? JsonPrimitive)?.contentOrNull == kind }
-    val opening = root["opening"] as? JsonObject
     ThreadPage(
         // An entry in a form this app does not know is left out, never a failed page.
         entries = of("entry").mapNotNull { runCatching { wireJson.decodeFromJsonElement<WireEntry>(it) }.getOrNull() },
         cards = of("ask").mapNotNull { runCatching { RequestThreadItem.of(it) }.getOrNull() },
-        // It counts what waits on him: one this app cannot read fails the page, never says nothing waits.
-        opening = opening?.let { wireJson.decodeFromJsonElement<Opening>(it) },
-        // The cards the opening names that this page does not reach.
-        further = (opening?.get("asks") as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(RequestThreadItem::of) },
         earlier = root.orNull<HistoryCursor>("nextEntries") ?: root.orNull<String>("earlier")?.let { HistoryCursor(it) },
         deleted = root.orNull<List<DeletedEntry>>("deleted").orEmpty(),
         suggestion = root.orNull("promptSuggestion"),
     )
 }
 
-/** One page of `read_life_conversation`: his thread's entries and the cards Life asks him. */
+/** One page of `read_life_conversation`: his thread's entries and the cards Life asks him, the newest with every open one. */
 data class ThreadPage(
     val entries: List<WireEntry>,
     val cards: List<RequestThreadItem> = emptyList(),
-    val opening: Opening? = null,
-    private val further: List<RequestThreadItem> = emptyList(),
     /** Where the page before this one starts; null: nothing is older. */
     val earlier: HistoryCursor? = null,
     val deleted: List<DeletedEntry> = emptyList(),
     val suggestion: PromptSuggestion? = null,
 ) {
-    private val byRef = (further + cards).associateBy { it.ref }
+    private val byRef = cards.associateBy { it.ref }
 
     fun card(ref: String): RequestThreadItem? = byRef[ref]
 
-    /** What waits on him right now, still answerable: Inbox's count, never every open card. */
-    val waiting: List<RequestThreadItem>
-        get() = opening?.parts?.firstOrNull { it.part == "now" }?.refs.orEmpty().mapNotNull(::card).filter { it.isAnswerable }
+    /** What waits on him right now, still answerable: the badge's count, never every open card. */
+    val waiting: List<RequestThreadItem> get() = cards.filter { it.isAnswerable && it.card?.isWaitingOnOwner == true }
+
+    /** What Life needs and can't do without him, put off or not: only its fix takes it away. */
+    val brokenSetup: List<RequestForOwner> get() = cards.mapNotNull { it.card }.filter { it.isBrokenSetup }
 }
 
 @Serializable data class HistoryCursor(val before: String, val beforeId: Int? = null)
@@ -71,11 +68,6 @@ data class ThreadPage(
 
 /** What he may want to say after the answer of entry `entry`. */
 @Serializable data class PromptSuggestion(val entry: Int, val text: String)
-
-@Serializable data class Opening(val greeting: String = "", val subtitle: String? = null, val parts: List<Part> = emptyList()) {
-    /** What waits on him, by kind (`now`, `questions`, `done`), Life's order. */
-    @Serializable data class Part(val part: String = "", val refs: List<String> = emptyList(), val says: String = "")
-}
 
 /** One exchange in Life's record: his words and Life's answer to them (`answer` null while Life is on it). With no words
  * of his, what came later: on his ask `follows`, or a notice of Life's own when that is null too. */

@@ -19,7 +19,6 @@ class CardWordsTest {
         assertNull(ending.leadQuestion(ending.title, drawsPeople = false))
         assertTrue(lease(more = """"said":$said""").cardWords.isEmpty())
         assertEquals("Renew the lease", (lease("guessed person", """"said":$said""").cardWords.single() as CardWord.Said).said.text)
-        assertEquals(listOf(CardWord.Goal("Renew the lease")), lease("new matter", """"goal":" Renew the lease """").cardWords)
     }
 
     @Test fun theLeadQuestionNeverRepeatsTheTitleNorThePickersPrompt() {

@@ -133,7 +133,7 @@ his Codex login alone (none of his skills, servers or instructions: `writeCodexH
 as a real install does. The demo's services
 get only the variables a CLI needs and the demo's own, none of his keys.
 
-Run it after a change to the app's flows, the agent service or the inbox, through `HEAVY_LANE=sim tools/heavy.sh`, which runs
+Run it after a change to the app's flows, the agent service or his open requests, through `HEAVY_LANE=sim tools/heavy.sh`, which runs
 one simulator job at a time. Never wait for a low load average first: a booted simulator inflates it. It takes about
 5 to 10 minutes (most of it the build and the agent's two turns) and two real Codex turns on his Codex subscription
 (`LIFE_DEMO_INSTANCE` and `LIFE_DEMO_MODEL` default to T3's `codex` instance). Its time and cost keep it outside `bun run check`.
@@ -293,7 +293,8 @@ bun life memory rebuild-derived [--only index|passages|vectors|exchange-counts|m
 ## The watcher
 
 - Triggers (`onFileChange`, `core/file-trigger.ts`): a job a file's change runs keeps a slower fallback run; `trigger.missed` (the job's name, whether its watch was up, the files it missed) counts each change only the fallback found. Its count over a day is in the log (`grep -c trigger.missed`): 0 is the goal, any other number a watch to explain.
-- New cards: `pushNewRequestsIfChanged` (`host/owner-requests/owner-request-push.ts`) runs on a new `requests-for-owner.jsonl` line (its trigger, `onFileChange`) and each minute (its fallback, which also opens a card waiting past `CONTEST_WAIT`), and pushes what is new in his inbox, each kind at the level his `notifications` setting gives it; `readRequestsForOwner` reads the requests again only when its key changed (a file it reads, truth/ included, never units: the watcher's syncs write them; his day, the open requests, an agent service start, the queued voices: one read of the voice server a minute, whose last list stands while it is down); while a run holds the memory lock only a new request pushes (`seen-requests-for-owner.json` in the watcher's folder, written when it changes; the first run pushes nothing).
+- New cards: `pushNewRequestsIfChanged` (`host/owner-requests/owner-request-push.ts`) runs on a new `requests-for-owner.jsonl` line (its trigger, `onFileChange`) and each minute (its fallback, which also opens a card waiting past `CONTEST_WAIT`), and pushes what is new among his open requests, each kind at the level his `notifications` setting gives it; `readRequestsForOwner` reads the requests again only when its key changed (a file it reads, truth/ included, never units: the watcher's syncs write them; his day, the open requests, an agent service start, the queued voices: one read of the voice server a minute, whose last list stands while it is down); while a run holds the memory lock only a new request pushes (`seen-requests-for-owner.json` in the watcher's folder, written when it changes; the first run pushes nothing).
+- Broken setup: the gateway, not the watcher, looks every 5 minutes (`watchBrokenSetup`), so a stopped watcher shows too. `watch/broken-setup.json` keeps since when each problem lasts, whether he was told and what ever worked (with no file, what each left in memory says it); a read that fails changes nothing. The watcher writes `health.json` every minute without a voice source too.
 - Voice units come from the store the watcher keeps (`LIFE_STATE_DIR/watch/`; `bun life watch status`), one per
   conversation and local day; a live conversation with a stored chapter unit keeps its chapters, which go when the voice server
   retires or drops it. Extraction reads today's conversations once the voice server has settled them (`closed`). Only
@@ -374,10 +375,10 @@ late with harm), or spoken asks above about one a day for a month.
   The active version is selected by `active.json`. No shell launcher, global installation or package script is needed.
   Life checks at most daily while installed and update checks are enabled. A failed candidate leaves the previous
   selection in place. A busy session defers activation. Removing Codex keeps sign-ins and session history.
-- On Mac, open Life → AI accounts. Clean ChatGPT setup uses one Life sign-in for memory, voice summaries
-  and the default Codex agent. Existing logins stay separate until the person links them to Life’s memory login.
-  This changes no provider, model or other account. Signing out of that linked account signs out all three uses.
-  A linked login doesn’t prove the agent is installed, enabled or ready. Check its row in AI accounts.
+- On Mac, open Life → AI accounts. One Life ChatGPT sign-in serves memory, voice summaries and every Codex agent,
+  apart from the person’s everyday Codex. It changes no provider, model or other account, and signing out of it signs
+  out all three uses. A signed-in account doesn’t prove the agent is installed, enabled or ready. Check its row in AI
+  accounts.
 - Memory defaults to Sol. A model change requires an explicit selection. Life checks the signed-in list against the
   installed catalog, required reasoning levels, context length and tool isolation. The provider may still deny a request.
   Updating Codex never changes a model choice.

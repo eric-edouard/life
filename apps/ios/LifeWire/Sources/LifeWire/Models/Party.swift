@@ -77,7 +77,7 @@ private struct Unchanged: Decodable {
     let version: String
 }
 
-extension Inbox: ParsedRead, VersionedRead {}
+extension PendingOwnerRequests: ParsedRead, VersionedRead {}
 extension Matter: ParsedRead {}
 extension RegisteredAgents: ParsedRead {}
 extension PeopleList: ParsedRead {}
@@ -90,7 +90,7 @@ extension RequestForOwner: NamesParties {
     }
 }
 
-extension Inbox: NamesParties {
+extension PendingOwnerRequests: NamesParties {
     public var parties: [Party] { requestsForOwner.flatMap(\.parties) }
 }
 

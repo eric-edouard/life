@@ -6,7 +6,7 @@
     },
     "apps/ios/Kit/Sources/LifeNavigation/Navigation/AppTab.swift": {
       "name": "Main app tabs",
-      "description": "Defines the three tabs: Life, Inbox and Messaging."
+      "description": "Defines the two tabs: Life and Messaging."
     },
     "apps/ios/Kit/Sources/LifeNavigation/Navigation/ArtifactPreviewWebKit.swift": {
       "name": "Artifact web view lockdown",

@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { clock } from "../../core/clock";
 import { SECRETS } from "../../core/secret";
-import { readPendingOwnerRequests } from "../../host/inbox/inbox";
+import { readPendingOwnerRequests } from "../../host/open-requests/open-requests";
 import { readSettingsView } from "../../host/setup/settings-view";
 import type { OpExecResult } from "../../host/site-sign-in/one-password-op";
 import {

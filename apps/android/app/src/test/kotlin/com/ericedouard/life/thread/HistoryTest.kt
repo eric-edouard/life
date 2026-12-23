@@ -17,7 +17,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
 
-/** Life's record of the thread as the phone reads it (`PureChatAndInboxTests`, `ThreadAdoptTests`): older pages, other
+/** Life's record of the thread as the phone reads it (`PureChatTests`, `ThreadAdoptTests`): older pages, other
  * phones' asks, and what stays when Life cannot be reached. */
 class HistoryTest {
     private val kit = ThreadKit()

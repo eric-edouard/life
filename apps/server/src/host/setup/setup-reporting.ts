@@ -81,7 +81,6 @@ const MacOperation = z.enum([
   "sign-in-codex",
   "sign-in-openrouter",
   "sources-save",
-  "voice-sign-in-chatgpt",
   "web-address-pick",
   "web-address-read",
   "whatsapp-qr",

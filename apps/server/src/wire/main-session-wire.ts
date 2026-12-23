@@ -632,29 +632,36 @@ export const isAskOf = (a: { files?: unknown[]; words?: string }) =>
 /** A reaction: one emoji. */
 const Reaction = z.string().min(1).max(16);
 
-/** His Done or Later on one ring of a reminder: the ring as his phone showed it, so a repeat or a late tap changes nothing else. */
+/** His tap on a reminder: Done or Later on its ring, Stop, or Undo of the newest of these or of his change. It names the reminder as his phone showed it, so a repeat or a late tap changes nothing else. */
 export const ReminderAnswer = z
   .strictObject({
-    answer: z.enum(["done", "later"]),
+    answer: z.enum(["done", "later", "stop", "undo"]),
+    /** The answer an Undo saw, as its reminder gives it: a newer one is never taken back. */
+    answeredAt: z.iso.datetime({ offset: true }).optional(),
     /** When a Later rings again, or `minutes` from now; neither: an hour. */
     at: z.iso.datetime({ offset: true }).optional(),
     id: z.string().min(1).max(40),
     minutes: z.number().int().min(1).optional(),
     revision: z.number().int().min(1),
-    ring: z.number().int().min(1),
+    /** Its newest ring; 0: it never rang. */
+    ring: z.number().int().min(0),
   })
   .refine(
     (r) =>
       (r.at === undefined && r.minutes === undefined) ||
       (r.answer === "later" && (r.at === undefined || r.minutes === undefined)),
     "`at` or `minutes`, one of them, goes with `later` alone"
+  )
+  .refine(
+    (r) => r.answeredAt === undefined || r.answer === "undo",
+    "`answeredAt` goes with `undo` alone"
   );
 export type ReminderAnswer = z.infer<typeof ReminderAnswer>;
 
 /**
  * His ask (`MainSessionAskFields`, its fields; `MainSessionAsk`, checked whole): his words, the files he attached (`files`, with his words or alone), his screen, the catalog version his phone draws, and the key that makes a retry ask once; `tap`: his words are what he tapped (a quick edit's label, an offer), so a redraft on them is `edit:tap` (a question's answer goes without it, under the question's own key, `questionAskKeyOf`); with his words or files, `phoneChanges`, `wroteAt` (when he wrote them, his phone's clock: words sent late, offline) and `matter` (the matter open on his screen, carried alongside words and files into Ask Life) and `continues` (the entry of an interrupted ask his Continue takes up: his new words, never a replay). `siri`: Siri handed these words over (his phone's intent, on his unlocked iPhone), so they go with a key and nothing else; they are his ask like any. Or, with
  * no words: `stop` (the ask its `key` names cancelled; refused without one), `react` (his reaction to one of Life's entries, null to take it off: kept
- * on it, one at a time, never his word for an act, and it starts no turn), `opened` (his phone's app opened on the thread, alone: Life may say its first message), `reminder` (his Done or Later on a ring, alone), or nothing (foreground or composing: prepare T3 without a turn).
+ * on it, one at a time, never his word for an act, and it starts no turn), `opened` (his phone's app opened on the thread, alone: Life may say its first message), `reminder` (his tap on a reminder, alone), or nothing (foreground or composing: prepare T3 without a turn).
  */
 export const MainSessionAskFields = z
   .object({
@@ -758,6 +765,8 @@ export type MainSessionAct =
       kind: "done";
       matter?: string;
       ref?: string;
+      /** The reminder it set, changed or stopped: his phone draws it, live, in place of the line. */
+      reminder?: string;
       savedWords?: string;
       what?: string;
     }
@@ -823,15 +832,28 @@ const isAct = (a: unknown): a is MainSessionAct =>
   "kind" in a &&
   typeof a.kind === "string";
 
-/** `receiptOf` a thread entry's stored `acts` (JSON). */
-export function receiptOfStored(acts: string) {
+const storedActsOf = (acts: string): MainSessionAct[] => {
   const stored: unknown = JSON.parse(acts);
-  return Array.isArray(stored) ? receiptOf(stored.filter(isAct)) : undefined;
-}
+  return Array.isArray(stored) ? stored.filter(isAct) : [];
+};
+
+/** The reminders a thread entry's stored `acts` (JSON) set, changed or stopped. */
+export const remindersOfActs = (acts: string) =>
+  storedActsOf(acts).flatMap((a) =>
+    a.kind === "done" && a.reminder !== undefined ? [a.reminder] : []
+  );
+
+/** `receiptOf` a thread entry's stored `acts` (JSON), as his phone shows it: a reminder's row says it instead of its line. */
+export const receiptOfStored = (acts: string) =>
+  receiptOf(
+    storedActsOf(acts).filter(
+      (a) => !(a.kind === "done" && a.reminder !== undefined)
+    )
+  );
 
 /** A returning session needs proof of each save, without recopying the saved words into its context. */
 export function confirmedChangesOf(acts: string) {
-  const receipt = receiptOfStored(acts);
+  const receipt = receiptOf(storedActsOf(acts));
   if (!receipt) return undefined;
   return [...receipt.changes, ...receipt.words.map(() => "Saved to memory")];
 }

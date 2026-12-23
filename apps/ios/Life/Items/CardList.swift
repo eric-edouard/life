@@ -5,21 +5,13 @@ import LifeUI
 import SwiftUI
 
 /// A list of asks as text-first links (`ItemRow`, every voice in one `VoicesRow`, an `items` block's matter a
-/// `MatterLinkRow`): the one list every run of asks goes through (Inbox's parts, an `items`
-/// block, a matter's or a profile's asks), so rows sit the same distance apart everywhere. `more` asks held back end it
+/// `MatterLinkRow`): the one list every run of asks goes through (an `items` block,
+/// a matter's or a profile's asks), so rows sit the same distance apart everywhere. `more` asks held back end it
 /// as one pill, "Show N more" (plus a muted remaining count when `moreLeft > more`); its tap is `showMore`, and once
 /// shown "Show less" folds them back (`showLess`). A tap opens the ask's full-screen view; a card never unfolds in the
 /// thread.
 struct CardList: View {
-    struct Subsection: Equatable {
-        let title: String
-        let rows: [CardRow]
-    }
-
     let rows: [CardRow]
-    /// Optional labeled subsections rendered in order instead of a flat list (used by "Done, or still on?" in both
-    /// folded and expanded states to split "Looks done" and "Still open").
-    var sections: [Subsection]? = nil
     var isOnTheirMatter = false
     /// How many rows the next "Show N more" tap reveals.
     var more = 0
@@ -35,20 +27,7 @@ struct CardList: View {
     var body: some View {
         if !rows.isEmpty {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                if let sections, !sections.isEmpty {
-                    ForEach(Array(sections.enumerated()), id: \.offset) { index, section in
-                        if !section.rows.isEmpty {
-                            Text(section.title)
-                                .font(.heading)
-                                .foregroundStyle(Palette.muted)
-                                .padding(.top, index == 0 ? Metrics.Spacing.xs : Metrics.Spacing.l)
-                                .accessibilityAddTraits(.isHeader)
-                            rowViews(section.rows)
-                        }
-                    }
-                } else {
-                    rowViews(rows)
-                }
+                rowViews
                 if more > 0 {
                     Button(action: showMore) {
                         if moreLeft > more {
@@ -74,7 +53,7 @@ struct CardList: View {
         }
     }
 
-    @ViewBuilder private func rowViews(_ rows: [CardRow]) -> some View {
+    @ViewBuilder private var rowViews: some View {
         ForEach(rows, id: \.self) { row in
             switch row {
             case .voices: VoicesRow().appears(Motion.arrivesRow, reduced: Motion.fadeInOnly)

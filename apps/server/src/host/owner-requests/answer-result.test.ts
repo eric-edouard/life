@@ -15,7 +15,7 @@ import { DAY } from "../../core/clock";
 import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { readCorrections } from "../../memory/corrections/corrections";
-import type { InboxRequestForOwner } from "../../memory/needs-owner/owner-request-model";
+import type { OpenRequestForOwner } from "../../memory/needs-owner/owner-request-model";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { agentQuestionVersionOf } from "../../memory/needs-owner/submitted-request-summary";
 import { readSubmittedRequestVersion } from "../../memory/needs-owner/submitted-request-version-reads";
@@ -82,16 +82,16 @@ const versionKnown = (ref: string) => {
   const stored = readAll().get(ref);
   return stored ? agentQuestionVersionOf(stored) : VERSION;
 };
-const asInbox = (c: Partial<RequestForOwner>) =>
+const asOpenRequest = (c: Partial<RequestForOwner>) =>
   ({
     about: [],
     cardVersion: "0000000000000000",
     matter: null,
     pushId: "",
     ...c,
-  }) as InboxRequestForOwner;
-/** The inbox as it is: the open requests, plus made-up guesses. */
-let guesses: InboxRequestForOwner[] = [];
+  }) as OpenRequestForOwner;
+/** The open requests as it is: the open requests, plus made-up guesses. */
+let guesses: OpenRequestForOwner[] = [];
 let listed: ReturnType<typeof spyOn>;
 let sends: ReturnType<typeof spyOn>;
 beforeEach(async () => {
@@ -106,7 +106,7 @@ beforeEach(async () => {
       agentQuestionsNow()
         .filter((d) => d.state === "open")
         .map(async (d) =>
-          asInbox({
+          asOpenRequest({
             cardVersion: await versionNow(d.id),
             deadline: d.deadline,
             group: "agent question",
@@ -177,7 +177,7 @@ const withBook = async (matters: unknown[]) => {
   };
 };
 
-it("a send: the plan first, the steps in order, the lines written, the send and the asker, no inbox", async () => {
+it("a send: the plan first, the steps in order, the lines written, the send and the asker", async () => {
   sends.mockImplementation(
     (
       _d: unknown,
@@ -217,7 +217,6 @@ it("a send: the plan first, the steps in order, the lines written, the send and 
       to: "Kit Moreau",
     },
   });
-  expect(r).not.toHaveProperty("inbox");
   expect(r.done).toMatchObject([
     { answerKey: "tap-1", kind: "answered" },
     { eventId: "$ev1", kind: "sent" },
@@ -249,7 +248,6 @@ it("an asker whose agent service never queues is not waited for: the result come
   expect(performance.now() - started).toBeLessThan(2000);
   expect(steps[0]?.plan).toEqual(["recorded"]);
   expect(steps.map((s) => s.step).filter(Boolean)).toEqual(["recorded"]);
-  expect(r).not.toHaveProperty("inbox");
   expect(r.asker).toMatchObject({ told: "not_yet" });
 });
 
@@ -268,7 +266,7 @@ it("a late not-sent, after the card's deadline, cannot be retried", async () => 
 
 // PR 600's verdict: two "it is this person" answers at once naming different people: the second got the first's result.
 it("two calls at once naming different people, or a new person by another name: the second is refused", async () => {
-  guesses = [asInbox({ about: ["Sam"], group: "name", ref: "name:sam" })];
+  guesses = [asOpenRequest({ about: ["Sam"], group: "name", ref: "name:sam" })];
   const first = call("name:sam", ["this-is"], undefined, {
     person: "person:gran",
   }).result;
@@ -393,17 +391,17 @@ it("each kind says what changed: an ending, a person (two parallel calls write o
   };
   const voiceRef = voiceConfirmationRefOf(NO_ONE, item);
   guesses = [
-    asInbox({
+    asOpenRequest({
       group: "ending",
       matter: { id: "matter_000000000001", name: "Boiler" },
       ref: "matter_000000000001",
     }),
-    asInbox({
+    asOpenRequest({
       about: ["Kit", "+33600000001"],
       group: "guessed person",
       ref: "person:inf_kit",
     }),
-    asInbox({ group: "voice", ref: voiceRef }),
+    asOpenRequest({ group: "voice", ref: voiceRef }),
   ];
   const queue = spyOn(
     await import("../../voice-server/voice-server-speakers"),
@@ -463,14 +461,20 @@ it("each kind says what changed: an ending, a person (two parallel calls write o
   }
 });
 
-it("a new matter: Start asks the agent service with his words, reports its stages in one plan and returns the agent service's result", async () => {
+const HAND_OVER = [
+  { icon: "agent" as const, id: "start", label: "Hand over", takes: null },
+];
+
+it("a your move: Hand over asks the agent service with his words, reports its stages in one plan and returns the agent service's result", async () => {
   const steps = ["obs_000000000071", "unit_000000000072"];
-  const newMatter = asInbox({
-    group: "new matter",
+  const handOver = asOpenRequest({
+    goal: "The boiler is serviced",
+    group: "your move",
     matter: { id: "matter_000000000007", name: "Boiler service" },
-    ref: "matter_000000000007",
+    options: HAND_OVER,
+    ref: "move:matter_000000000007/obs_000000000071",
   });
-  guesses = [newMatter];
+  guesses = [handOver];
   const restoreBook = await withBook([
     {
       goal: {
@@ -478,7 +482,7 @@ it("a new matter: Start asks the agent service with his words, reports its stage
         by: "life",
         text: "The boiler is serviced",
       },
-      id: newMatter.ref,
+      id: "matter_000000000007",
       steps: steps.map((ref) => ({ ref })),
     },
   ]);
@@ -499,16 +503,11 @@ it("a new matter: Start asks the agent service with his words, reports its stage
     return Promise.resolve(started as never);
   });
   try {
-    const { result, steps: reported } = call(
-      newMatter.ref,
-      ["start"],
-      "tap-s",
-      {
-        note: "Serviced and the leak fixed",
-      }
-    );
+    const { result, steps: reported } = call(handOver.ref, ["start"], "tap-s", {
+      note: "Serviced and the leak fixed",
+    });
     const r = await result;
-    expectWire("answer_request_for_owner_new_matter_started", r, true);
+    expectWire("answer_request_for_owner_handed_over", r, true);
     expect(reported.map((s) => s.plan ?? s.step)).toEqual([
       ["agent_service_accepted", "session_open", "turn_begun", "recorded"],
       "agent_service_accepted",
@@ -520,16 +519,16 @@ it("a new matter: Start asks the agent service with his words, reports its stage
     expect(agentService.mock.calls[0]?.[0]).toEqual({
       action: "start",
       said: "Serviced and the leak fixed",
-      step: newMatter.ref,
+      step: "matter_000000000007",
     });
     expect(r).toMatchObject({
-      kind: "new matter",
+      kind: "your move",
       start: { state: "started" },
     });
     expect(readCorrections()).toEqual([]);
     // The same tap again after a dropped stream: its result, no second ask of the agent service.
     expect(
-      await call(newMatter.ref, ["start"], "tap-s", {
+      await call(handOver.ref, ["start"], "tap-s", {
         note: "Serviced and the leak fixed",
       }).result
     ).toBe(r);
@@ -553,13 +552,15 @@ function readStarted(name = "started") {
   ) as { stages: { stage: string }[] };
 }
 
-it("registered-agent-goal-kept: a new matter's Start the agent service did not start: the result says where it stopped, the card stays, and his next tap starts again", async () => {
-  const newMatter = asInbox({
-    group: "new matter",
+it("registered-agent-goal-kept: a Hand over the agent service did not start: the result says where it stopped, the card stays, and his next tap starts again", async () => {
+  const handOver = asOpenRequest({
+    goal: "The photo is framed",
+    group: "your move",
     matter: { id: "matter_000000000008", name: "Frame the photo" },
-    ref: "matter_000000000008",
+    options: HAND_OVER,
+    ref: "move:matter_000000000008/obs_000000000081",
   });
-  guesses = [newMatter];
+  guesses = [handOver];
   const restoreBook = await withBook([
     {
       goal: {
@@ -567,7 +568,7 @@ it("registered-agent-goal-kept: a new matter's Start the agent service did not s
         by: "owner",
         text: "The photo is framed",
       },
-      id: newMatter.ref,
+      id: "matter_000000000008",
       steps: [{ ref: "obs_000000000081" }],
     },
   ]);
@@ -578,7 +579,7 @@ it("registered-agent-goal-kept: a new matter's Start the agent service did not s
     .mockResolvedValueOnce(readStarted("not_started") as never)
     .mockResolvedValueOnce(readStarted() as never);
   try {
-    const first = call(newMatter.ref, ["start"], "tap-1");
+    const first = call(handOver.ref, ["start"], "tap-1");
     const refused = await first.result;
     expect(first.steps[0]?.plan).toEqual([
       "agent_service_accepted",
@@ -592,13 +593,13 @@ it("registered-agent-goal-kept: a new matter's Start the agent service did not s
         state: "not_started",
       },
     });
-    expect(guesses).toEqual([newMatter]);
+    expect(guesses).toEqual([handOver]);
     // The same tap's retry after a dropped stream gets its failed result: the agent service is not asked again.
-    expect(await call(newMatter.ref, ["start"], "tap-1").result).toMatchObject({
+    expect(await call(handOver.ref, ["start"], "tap-1").result).toMatchObject({
       start: { state: "not_started" },
     });
     expect(agentService).toHaveBeenCalledTimes(1);
-    const again = await call(newMatter.ref, ["start"], "tap-2").result;
+    const again = await call(handOver.ref, ["start"], "tap-2").result;
     expect(again).toMatchObject({ start: { state: "started" } });
     expect(agentService).toHaveBeenCalledTimes(2);
   } finally {
@@ -627,7 +628,7 @@ it("a voice card's tap: refused with no write once its group grew, accepted when
     words: 9,
   };
   const voiceRef = voiceConfirmationRefOf(NO_ONE, shown);
-  guesses = [asInbox({ group: "voice", ref: voiceRef })];
+  guesses = [asOpenRequest({ group: "voice", ref: voiceRef })];
   const grown = {
     ...shown,
     voices: [
@@ -677,7 +678,7 @@ it("your move: Mark step done ends its step alone; Drop ends another's the same 
     step("obs_000000000074", "Sell the old mower"),
   ];
   const moveCard = (matter: string, name: string, subject: string) =>
-    asInbox({
+    asOpenRequest({
       group: "your move",
       matter: { id: matter, name },
       options: LIFE_OWNER_REQUESTS["your move"].options.filter(

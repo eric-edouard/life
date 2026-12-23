@@ -99,9 +99,9 @@
       "label": "Words from the computer",
       "runs": "computer",
       "summary": "Returns only the request that has this number, over the end-to-end encrypted link and with the phone's own access.",
-      "details": "The extension uses the same encrypted link as the app, with its own key. It sends the number and receives the request, or nothing if it was already answered. The same reading returns the number of open requests for the app icon.\n\nOne attempt may take 20 seconds, because a new connection to a computer at home can be slow. If the connection breaks, the extension tries once more.",
+      "details": "The extension uses the same encrypted link as the app, with its own key. It sends the number and receives the request, or nothing if it was already answered. The same reading returns the number of requests waiting on the owner for the app icon.\n\nOne attempt may take 20 seconds, because a new connection to a computer at home can be slow. If the connection breaks, the extension tries once more.",
       "code": [
-        "apps/server/src/host/inbox/inbox.ts",
+        "apps/server/src/host/open-requests/open-requests.ts",
         "apps/server/src/host/http/tools/owner-request-tools.ts",
         "apps/ios/NotificationService/NotificationService.swift"
       ],

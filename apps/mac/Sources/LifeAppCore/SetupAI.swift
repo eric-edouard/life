@@ -227,17 +227,14 @@ extension Setup {
         // "Claude and DeepSeek" always changes what agents use, even over DeepSeek.
         savesAIAfterSignIn =
             hasAIToKeep && (pick == .both || configuredEngine != pick.rawValue)
-        let useInitialCodexSetup = pick == .codexCLI && (codexUsesInitialSetup || supervisor.info?.started != true)
-        codexUsesInitialSetup = useInitialCodexSetup
         codexStatus = nil
         codexWhy = nil
         lastFailedCodexAction = nil
-        lastCodexFeedbackAction = nil
         if pick == .codexCLI {
             codexModels = []
         }
         // Every pick can be cancelled: a sign-in left in a browser, or credits he won't add, never holds the cards.
-        flows["ai"] = Flow(lines: aiLines(pick, useInitialCodexSetup: useInitialCodexSetup), cancellable: true)
+        flows["ai"] = Flow(lines: aiLines(pick), cancellable: true)
         await runFlow("ai")
     }
 
@@ -263,10 +260,9 @@ extension Setup {
 
     /// Step 3's lines, in the design's order: Claude found or installed and signed in, then OpenRouter's key, its credits
     /// and a first word with DeepSeek. A failed line stops the flow until its fix runs it again.
-    private func aiLines(_ pick: AIPick, useInitialCodexSetup: Bool) -> [FlowLine] {
+    private func aiLines(_ pick: AIPick) -> [FlowLine] {
         if pick == .codexCLI {
             let title = "Sign in with ChatGPT"
-            let args = useInitialCodexSetup ? ["sign-in", "codex", "setup"] : ["sign-in", "codex"]
             return [
                 FlowLine(
                     text: title, wait: "Checking Codex…",
@@ -274,37 +270,18 @@ extension Setup {
                 ) { [weak self, host] in
                     self?.flows["ai"]?.cancellable = true
                     self?.reword("ai", at: 0, text: title, wait: "Checking Codex…")
-                    var didLink = false
-                    let code = await host.stream(args) { line in
+                    let code = await host.stream(["sign-in", "codex"]) { line in
                         switch line {
                         case "installing": self?.reword("ai", at: 0, text: title, wait: "Installing Codex…")
                         case "reused":
                             self?.reword("ai", at: 0, text: "Using your signed-in ChatGPT account", wait: "Verified")
                         case "signing-in": self?.reword("ai", at: 0, text: title, wait: "Waiting for sign-in…")
-                        case "signing-in-again":
-                            self?.reword(
-                                "ai", at: 0, text: title,
-                                wait:
-                                    "One more ChatGPT sign-in for Life’s private memory home. Your personal Codex settings stay untouched."
-                            )
-                        case "linked":
-                            didLink = true
-                            self?.reword("ai", at: 0, text: title, wait: "Applying linked login…")
                         default: break
                         }
                     }
                     guard !Task.isCancelled else { return .failed(nil) }
                     host.activate()
                     guard code == 0 else { return .failed(nil) }
-                    if didLink {
-                        self?.flows["ai"]?.cancellable = false
-                        self?.reword("ai", at: 0, text: title, wait: "Restarting Life…")
-                        await self?.supervisor.restart()
-                        self?.flows["ai"]?.cancellable = true
-                        guard !Task.isCancelled else { return .failed(nil) }
-                    }
-                    self?.codexUsesInitialSetup = false
-                    await self?.readCodexScope()
                     await self?.readAgents()
                     // Model discovery probes each candidate. Only run it when someone asks for options.
                     return .done

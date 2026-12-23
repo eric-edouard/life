@@ -19,7 +19,6 @@ import { isOn } from "../../core/outputs";
 import { AGENT_SERVICE_PARKED } from "../../core/paths";
 import { systemZone } from "../../core/platform";
 import { settings } from "../../core/settings";
-import { nowCountOf } from "../../memory/asks/opening-part";
 import { hiddenSourcesNow } from "../../memory/corrections/hidden-sources";
 import {
   readLatestMatterChanges,
@@ -48,7 +47,6 @@ import { connectorOrigin } from "../connector/connector-http";
 import { readPairedApps } from "../connector/oauth-store";
 import { readBackup } from "../health/backup-status";
 import { isWatcherPolling, readWatcherHealth } from "../health/watcher-health";
-import { readInboxRequestsForOwner } from "../inbox/inbox";
 import {
   holdingCacheOf,
   integrationsNow,
@@ -58,6 +56,7 @@ import {
   ASSISTANTS,
   assistantImportNow,
 } from "../integrations/unfinished-imports";
+import { readWaitingCount } from "../open-requests/open-requests";
 import { hostPlatform } from "../platform/host-platform";
 import { readAIAccountsOverview } from "../settings/ai-accounts-overview";
 import { factWithin, WAIT_MS } from "./fact-within";
@@ -442,8 +441,8 @@ export const OVERVIEW_READS = {
   people: async () => (await readPeople()).truth.people.length,
   spending: () => readPaidThisMonth(),
   today: readToday,
-  // The number on his phone's badge: his own steps and what can wait are in the inbox, not in it.
-  waiting: async () => nowCountOf(await readInboxRequestsForOwner()),
+  // The number on his phone's badge.
+  waiting: readWaitingCount,
   work: readAgentWork,
 };
 type Read<T> = () => Promise<T | undefined> | T | undefined;

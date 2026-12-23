@@ -23,7 +23,7 @@ import {
 import * as sources from "../../memory/units/sources";
 import * as models from "../../models/llm";
 import { HISTORIES } from "../../personal/histories";
-import { madeUpInbox } from "../../test-data/connector/mcp-phone-reads-fixture";
+import { madeUpRequests } from "../../test-data/connector/mcp-phone-reads-fixture";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { madeBy, unit } from "../../test-data/record-fixtures";
@@ -181,7 +181,7 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
   // An open ask about her on no matter, made by Life's own builder (`requestsForOwnerOf`) over a made-up kept line.
   const directory = await readPeople();
   const atBakery = {
-    ...madeUpInbox,
+    ...madeUpRequests,
     atOrganizations: [
       {
         evidence: "Her Contacts card says “Manager, Test Bakery”.",
@@ -191,7 +191,7 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
       },
     ],
     kept: new Set(["obs_000000000009"]),
-    lines: madeUpInbox.lines.slice(0, 1).map((l) => ({
+    lines: madeUpRequests.lines.slice(0, 1).map((l) => ({
       ...l,
       id: "obs_000000000009",
       subjects: [ANA],
@@ -199,7 +199,7 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
     })),
     // Named as test-data's directory names them.
     people: {
-      ...madeUpInbox.people,
+      ...madeUpRequests.people,
       nameOf: directory.nameOf,
       partyOf: directory.partyOf,
     },
@@ -245,7 +245,7 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
     spyOn(requestsForOwner, "ownerRequestsAndKeyNow").mockImplementation(
       async () => ({
         generation: 0,
-        requestsForOwner: requestsForOwner.inboxRequestsForOwnerOf(
+        requestsForOwner: requestsForOwner.openRequestsForOwnerOf(
           requestsForOwner
             .requestsForOwnerOf(atBakery)
             .filter((c) => c.ref.startsWith("at:")),

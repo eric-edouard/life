@@ -5,7 +5,7 @@ import type { People } from "./read-people";
 
 // The likely links of someone in his directory to an organization of his directory that his directory does not hold
 // (life#874): their Contacts card names its company, with a job title, the role his Yes writes. Asked as one card ("Is X
-// at <organization> as <role>?"), never decided by Life; worked out when the inbox is read and again at his answer,
+// at <organization> as <role>?"), never decided by Life; worked out when the open requests are read and again at his answer,
 // never stored.
 
 const REF = /^at:(person:[^~]+)~(person:[^~]+)~/;
@@ -79,7 +79,7 @@ export function atOrganizationPairsOf(
   return [...pairs.values()];
 }
 
-/** The pairs as his directory and his Contacts hold them now: what the inbox shows and what his answer is checked against. */
+/** The pairs as his directory and his Contacts hold them now: what the open requests show and what his answer is checked against. */
 export const readAtOrganizationPairs = (
   people: Parameters<typeof atOrganizationPairsOf>[0] &
     Pick<People, "ownerOfCard">

@@ -26,7 +26,6 @@ import { isDay } from "../../memory/time/zone-time";
 import { DAYS } from "../../memory/units/gather";
 import { deleteFromMemoryAndTodoItems } from "../acts/deletion-door";
 import { spendGuard } from "../health/spending";
-import { readOpenRequestForOwner, readOpenRequests } from "../inbox/inbox";
 import { prepareFirstMessage } from "../life-thread/first-message";
 import { deletionThreadReads } from "../life-thread/life-thread";
 import { recordHisCorrection } from "../matters/correct-matter";
@@ -38,6 +37,10 @@ import type {
   ProcessingStepOptions,
 } from "../night/processing-steps";
 import { PROCESSING_STEPS, stepContext } from "../night/processing-steps";
+import {
+  readOpenRequestForOwner,
+  readOpenRequests,
+} from "../open-requests/open-requests";
 import { readPublishedMeeting } from "../outputs/appointments-calendar";
 import { searchFor } from "../search/search-worker";
 import { changeSetting } from "../settings/settings-gate";

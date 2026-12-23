@@ -79,7 +79,6 @@ private struct ServerEnums: Decodable {
         "MatterStatus": words(MatterStatus.self),
         "MatterStep.Ended": words(MatterStep.Ended.self),
         "NetworkReach.State": words(NetworkReach.State.self),
-        "OpeningPart": words(OpeningPart.self),
         "Party.Kind": words(Party.Kind.self),
         "PersonNow.Detail.Kind": words(PersonNow.Detail.Kind.self),
         "PersonNow.Top.Row.Kind": words(PersonNow.Top.Row.Kind.self),

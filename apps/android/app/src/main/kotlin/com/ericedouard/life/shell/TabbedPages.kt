@@ -8,8 +8,8 @@ import androidx.compose.runtime.setValue
 import com.ericedouard.life.App
 import java.util.UUID
 
-/** The app's three tabs: his thread with Life, what waits on him, and his chats. */
-enum class Tab { Life, Inbox, Messaging }
+/** The app's two tabs: his thread with Life, and his chats. */
+enum class Tab { Life, Messaging }
 
 /** A page opened over a tab's root. A feature adds one by writing its class, drawn by `Content`, in its own file. */
 interface Page {

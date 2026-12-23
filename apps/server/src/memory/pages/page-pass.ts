@@ -54,8 +54,8 @@ export interface PagePass<Input, Reply> {
   ) => Promise<boolean> | boolean;
   /** `subjects` is everyone there is: every file that no longer stands goes at once (its words may be deleted ones). */
   isEveryone: boolean;
-  /** Whether what is kept from an older input may still show while its next try waits; left out: it never may. */
-  isStillShown?: (ref: string) => Promise<boolean>;
+  /** Whether what is kept from an older input may still show while its next try waits. */
+  isStillShown: (ref: string, input: Input) => Promise<boolean> | boolean;
   /** Whether the engine can be asked now (signed in, under its reserve). */
   mayAsk: () => Promise<boolean>;
   prompt: string;
@@ -115,7 +115,7 @@ export async function writePageParts<Input, Reply>(
       if (mayTry(hash)) {
         due.push(ref);
       }
-      if (!isOutOfTries(hash) && (await pass.isStillShown?.(ref)) === true) {
+      if (!isOutOfTries(hash) && (await pass.isStillShown(ref, input))) {
         keep.add(pageFileOf(dir, ref));
       }
     } catch (error) {

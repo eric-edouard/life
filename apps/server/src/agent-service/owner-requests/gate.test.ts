@@ -66,7 +66,7 @@ const everywhere = (said: string) => LEVELS.map(() => PUSHES.map(() => said));
 const onlyAsked = (hours: number, unset = "silent: no push asked") => [
   `hold ${hours}: only what he asks`,
   `hold ${hours}: only what he asks`,
-  "silent: inbox only",
+  "silent: no push",
   unset,
 ];
 
@@ -77,13 +77,13 @@ describe("the interruption level: when each card pushes", () => {
       [
         "push: urgent",
         "hold 45: urgent only",
-        "silent: inbox only",
+        "silent: no push",
         "silent: no push asked",
       ],
       [
         "push: urgent",
         "push: good moment",
-        "silent: inbox only",
+        "silent: no push",
         "silent: no push asked",
       ],
     ]);
@@ -178,7 +178,7 @@ describe("the interruption level: when each card pushes", () => {
     const row = [
       "push: urgent",
       "push: good moment",
-      "silent: inbox only",
+      "silent: no push",
       "silent: no push asked",
     ];
     expect(tableOf(his)).toEqual([row, row, row]);
@@ -221,13 +221,13 @@ describe("the interruption level: when each card pushes", () => {
       [
         "hold 20: batch",
         "hold 45: urgent only",
-        "silent: inbox only",
+        "silent: no push",
         "silent: no push asked",
       ],
       [
         "hold 20: batch",
         "hold 20: batch",
-        "silent: inbox only",
+        "silent: no push",
         "silent: no push asked",
       ],
     ]);
@@ -241,13 +241,13 @@ describe("the interruption level: when each card pushes", () => {
       [
         "hold 2: bad moment",
         "hold 45: urgent only",
-        "silent: inbox only",
+        "silent: no push",
         "silent: no push asked",
       ],
       [
         "hold 2: bad moment",
         "hold 2: bad moment",
-        "silent: inbox only",
+        "silent: no push",
         "silent: no push asked",
       ],
     ]);
@@ -280,13 +280,13 @@ describe("the interruption level: when each card pushes", () => {
       [
         "push: bad moment, deadline near",
         "push: bad moment, deadline near",
-        "silent: inbox only",
+        "silent: no push",
         "push: bad moment, deadline near",
       ],
       [
         "push: bad moment, deadline near",
         "push: bad moment, deadline near",
-        "silent: inbox only",
+        "silent: no push",
         "push: bad moment, deadline near",
       ],
     ]);
@@ -499,7 +499,7 @@ test("a failing gate never keeps a card from him, pushes it nor loses its push: 
       a.id,
       {
         state: "held",
-        visibleInInbox: true,
+        visibleInLife: true,
       },
       ["gate failed"],
     ],
@@ -545,7 +545,7 @@ test("the asker's push decides how a card far from its deadline is told: now and
   ).toEqual([
     [{ state: "delivered" }, ["urgent"]],
     [{ state: "delivered" }, ["good moment"]],
-    [{ silent: true, state: "delivered" }, ["inbox only"]],
+    [{ silent: true, state: "delivered" }, ["no push"]],
     [{ silent: true, state: "delivered" }, ["no push asked"]],
   ]);
 });
@@ -674,7 +674,7 @@ test("ended-hold-held-again: a batch hold that ended pushes, never held for the 
       deliveryOf(agentQuestionsNow().find((x) => x.id === d.id) as never)
     ).toEqual({
       state: "pending",
-      visibleInInbox: true,
+      visibleInLife: true,
     });
     await checkPendingOwnerRequests(agentService);
     expect(calls).not.toHaveBeenCalled();
