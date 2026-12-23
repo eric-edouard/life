@@ -1,4 +1,5 @@
 import LifeOnboarding
+import LifeReadState
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -10,6 +11,8 @@ struct PastPage: View {
     let leave: (DayLeave) -> Void
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(ReadStore<IntegrationList>.self) private var integrations
     /// The sources he unticked; the rest start ticked.
     @State private var unticked: Set<String> = []
     @State private var hasChosenSources = false
@@ -20,7 +23,7 @@ struct PastPage: View {
     private var offered: [Integration] { onboarding.walk.offeredSources }
     private var isReadingNothing: Bool { onboarding.walk.isReadingNothing }
     private var choices: [Integration.HowFarBack.Choice] {
-        life.integrations.value?.integration("ai")?.howFarBack?.choices ?? []
+        integrations.value?.integration("ai")?.howFarBack?.choices ?? []
     }
     private var chosen: Integration.HowFarBack.Choice? {
         choices.first { $0.from == range } ?? choices.first { $0.pick == true } ?? choices.first
@@ -102,7 +105,7 @@ struct PastPage: View {
     }
 
     private var weeks: Int {
-        let picked = life.integrations.value?.integration("ai")?.howFarBack?.picked
+        let picked = integrations.value?.integration("ai")?.howFarBack?.picked
         guard let from = isLit ? picked ?? chosen?.from : chosen?.from else { return 0 }
         return PastRange.weeks(since: from, now: .now)
     }
@@ -126,7 +129,8 @@ struct PastPage: View {
         guard let chosen else { return }
         save("backfillFrom") { setting in
             await life.changeSetting(setting, to: .string(chosen.from), confirmed: true).refusal
-        } then: {}
+        } then: {
+        }
     }
 
     /// Changes the computer's setting `key`, read again first if this phone doesn't hold it. A tap always ends in words
@@ -136,8 +140,8 @@ struct PastPage: View {
     ) {
         (isSaving, failure) = (true, nil)
         Task {
-            if life.settings.value?.setting(key) == nil { _ = await life.rereadSettings() }
-            if let setting = life.settings.value?.setting(key) {
+            if settings.value?.setting(key) == nil { _ = await life.rereadSettings() }
+            if let setting = settings.value?.setting(key) {
                 failure = await write(setting)
             } else {
                 failure = "Your computer didn’t answer. Try again."

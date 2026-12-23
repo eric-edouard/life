@@ -1,5 +1,6 @@
 import LifeNavigation
 import LifeOnboarding
+import LifeReadState
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -21,6 +22,7 @@ struct ComputerMomentPage<Picture: View>: View {
     let leave: (DayLeave) -> Void
     @ViewBuilder let picture: (Bool) -> Picture
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @State private var isAtComputer = false
     @State private var isTurningOn = false
 
@@ -45,7 +47,7 @@ struct ComputerMomentPage<Picture: View>: View {
 
     /// Never sleep turned off earlier has no window to open: this tap turns it back on first.
     private func go() {
-        let never = step == FinishStep.neverSleep.rawValue ? life.settings.value?.setting("host.neverSleep") : nil
+        let never = step == FinishStep.neverSleep.rawValue ? settings.value?.setting("host.neverSleep") : nil
         guard let never, never.value.isOn == false else { return isAtComputer = true }
         isTurningOn = true
         Task {
