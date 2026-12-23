@@ -36,6 +36,11 @@ struct ComputerScreenNotice: View {
                     }
                     .buttonStyle(.pill(.filled, isBusy: isUnlocking))
                     .accessibilityIdentifier(AID.computerScreenUnlock)
+                    // Unlocked at the computer meanwhile, its screen opens from here.
+                    if unlockTap == .openSheet {
+                        Button(PhoneCopy.tryAgain, action: open).buttonStyle(.pill(.quiet))
+                            .accessibilityIdentifier(AID.computerScreenOpen)
+                    }
                 } else if phase == .ended(.off) {
                     Button("Turn it on", action: turnOn)
                         .buttonStyle(.pill(.filled, isBusy: isTurningOn))

@@ -11,7 +11,8 @@ struct UnlockSheet: View {
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
     @State private var isBusy = false
-    @State private var failure: String?
+    /// Why his tap stopped, and where it stood: said only while it still stands there.
+    @State private var failure: (why: String, at: UnlockState)?
     /// How many times the step opened on the computer from here.
     @State private var opened = 0
 
@@ -22,8 +23,9 @@ struct UnlockSheet: View {
     var body: some View {
         let state = UnlockState.now(settings.value)
         UnlockSheetLook(
-            state: state, hasOpened: opened > 0, isBusy: isBusy, isOutOfReach: life.isOutOfReach, failure: failure,
-            setUp: setUp
+            state: state, hasOpened: opened > 0, isBusy: isBusy, isOutOfReach: life.isOutOfReach,
+            failure: failure?.at == state ? failure?.why : nil,
+            setUp: { setUp(again: $0) }
         ) {
             if let setting = settings.value?.setting(SettingsMap.unlockFromPhone) {
                 SettingsLiveSwitch(setting: setting)
@@ -31,6 +33,7 @@ struct UnlockSheet: View {
         }
         .sheetScroll { SheetHeader(close: close) }
         .fittedSheet()
+        .onChange(of: state) { _, now in if failure?.at != now { failure = nil } }
         .task(id: look(state)) { await watch(state) }
     }
 
@@ -45,19 +48,22 @@ struct UnlockSheet: View {
 
     /// Reads once, then again while the computer waits for its password. The sheet closing ends it.
     private func watch(_ state: UnlockState) async {
-        await life.refreshSettings()
+        _ = await life.rereadUnlock()
         guard look(state) > 0 else { return }
         for _ in 0..<Self.looks {
             do { try await Task.sleep(for: Self.gap) } catch { return }
-            await life.refreshSettings()
+            _ = await life.rereadUnlock()
         }
     }
 
-    private func setUp() {
+    private func setUp(again: Bool) {
         (isBusy, failure) = (true, nil)
         Task {
-            failure = await life.setUpUnlock()
-            if failure == nil { opened += 1 }
+            if let why = await life.setUpUnlock(again: again) {
+                failure = (why, UnlockState.now(settings.value))
+            } else {
+                opened += 1
+            }
             isBusy = false
         }
     }
