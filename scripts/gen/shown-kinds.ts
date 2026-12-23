@@ -101,6 +101,7 @@ export const drawnAs: Record<string, RegExp> = {
   "draft field: channel": /\bdraft\.channel\b/,
   "draft field: files": /\bdraft\.files\b/,
   "draft field: reaction": /\bdraft\.reaction\b/,
+  "draft field: replacesMessage": /\bdraft\.replacesMessage\b/,
   "draft field: subject": /\bdraft\.subject\b/,
   "draft field: text": /\bdraft\??\.bubbleWords\b/,
   "draft field: to": /\bdraft\??\.to\b/,

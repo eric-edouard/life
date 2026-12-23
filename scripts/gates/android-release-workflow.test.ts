@@ -27,9 +27,9 @@ test("a refused Android file fails its job through a pipe", async () => {
   const piped = Object.values(jobs)
     .flatMap((job) => job.steps)
     .filter((step) => /[^|]\|[^|]/u.test(step.run ?? ""));
-  expect(piped.some((step) => step.run?.includes("release/sign.sh"))).toBe(
-    true
-  );
+  expect(
+    piped.some((step) => step.run?.includes("release/sign.sh") === true)
+  ).toBe(true);
   expect(piped.map((step) => step.shell)).toEqual(piped.map(() => "bash"));
 });
 

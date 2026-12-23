@@ -444,7 +444,7 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
     public let macSteps: [MacStep]
     public let macStepWords: MacStepWords?
     /// Nil from a narrowed read.
-    public let setupSteps: [SetupStep]?
+    public let setupSteps: [ListedSetupStep]?
     public let pairedApps: [PairedApp]
     /// Where an assistant (Claude, ChatGPT, any MCP client) adds Life: the connector's `/mcp` on its web address. Nil
     /// while only his computer reaches it, or outside Devices and pairing.
@@ -491,7 +491,7 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         yesterday = try c.decodeIfPresent(YesterdayNotifications.self, forKey: .yesterday)
         sections = try c.decode([Section].self, forKey: .sections)
         macSteps = try c.decodeIfPresent([MacStep].self, forKey: .macSteps) ?? []
-        setupSteps = try c.decodeIfPresent([SetupStep].self, forKey: .setupSteps)
+        setupSteps = try c.decodeIfPresent([ListedSetupStep].self, forKey: .setupSteps)
         macStepWords = try c.decodeIfPresent(MacStepWords.self, forKey: .macStepWords)
         pairedApps = try c.decodeIfPresent([PairedApp].self, forKey: .pairedApps) ?? []
         connectorAddress = try c.decodeIfPresent(String.self, forKey: .connectorAddress).flatMap(URL.init(string:))

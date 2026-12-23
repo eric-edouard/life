@@ -4,7 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
-import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.onboarding.INTERVIEW_TAB
 import com.ericedouard.life.onboarding.Interview
@@ -30,21 +29,14 @@ fun ThreadRoute(app: App) {
         }
         return
     }
+    // Only on a thread Life itself says is empty: a page not read yet proves nothing. An ask of his on its way is a line.
     val thread = app.thread
-    // Only on a thread Life itself says is empty: a page not read yet proves nothing.
-    val isInterviewing = !app.setup.record.isInterviewDone && thread.pagesRead > 0 && thread.page?.items?.isEmpty() == true && thread.asking == null
+    val isInterviewing = !app.setup.record.isInterviewDone && thread.pagesRead > 0 && thread.page != null && thread.timeline.lines.isEmpty()
+    // One field for both, so it keeps its focus as the interview ends.
     val field = @Composable {
-        if (isInterviewing) AskField(app, AskedFrom(tab = INTERVIEW_TAB), sent = app.setup::finishInterview)
-        else AskField(app, AskedFrom(tab = Tab.Life.name))
+        AskField(app, AskedFrom(tab = if (isInterviewing) INTERVIEW_TAB else Tab.Life.name)) { if (isInterviewing) app.setup.finishInterview() }
     }
     PageFrame(app, "Life", isRoot = true, field = field) { padding ->
-        ThreadScreen(
-            app.thread, padding, entryToShow = app.entryToShow, wasShown = { isThere ->
-                app.entryToShow = null
-                if (!isThere) app.toasts.say("That’s further back than this phone shows.")
-            },
-            openCard = { app.pages.open(CardPage(it)) }, tryAgain = app::refresh,
-            interview = if (isInterviewing) ({ Interview(later = app.setup::finishInterview) }) else null,
-        )
+        if (isInterviewing) ScrollingColumn(padding) { Interview(later = app.setup::finishInterview) } else ThreadScreen(app, padding)
     }
 }
