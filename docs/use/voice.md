@@ -55,8 +55,8 @@ Life acts on “Hey Life” only in your voice, so until your voice is set up it
 **Settings → Pendant → Voice and alerts → Voice recognition** on iPhone.
 Closing voice setup returns you to onboarding. You can try again if you haven’t saved a profile.
 
-In **Voice recognition** you can record on the spot: tap **Record your voice**, talk for at least 10 seconds, then
-tap **Stop**. Play it back, and choose **That’s me** to send it to your computer, or **Delete recording**. If Life
+In **Voice recognition** you can record on the spot: tap **Record your voice**, then **Start**, and read aloud for at
+least 10 seconds. Tap **Stop**, play the sample, then choose **Only my voice, save it** or **Record again**. If Life
 has clips to check, play each one and choose **That’s me** or **Not me**. **Record with your pendant** opens these steps:
 
 1. Wear your pendant as usual. Tap **Start with pendant** and wait for **Speak now**. Life syncs first so older audio stays out of the sample.
