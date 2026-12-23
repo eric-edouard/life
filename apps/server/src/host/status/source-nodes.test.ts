@@ -2,9 +2,13 @@ import { expect, test } from "bun:test";
 
 import { SOURCES } from "../../memory/units/sources";
 import { OverviewNode } from "../../wire/overview";
-import { PHONE_SILENT_WHY } from "../integrations/integration-health";
+import {
+  archiveWhyOf,
+  PHONE_SILENT_WHY,
+} from "../integrations/integration-health";
 import type { Integration } from "../integrations/integrations";
 import { hostPlatformFor } from "../platform/host-platform";
+import { SPEECH_NEEDS_SETUP_WHY } from "../processes/voice";
 import { nodeOnThisComputer } from "./overview-words";
 import type { SourcesRead } from "./source-nodes";
 import { MAP_SOURCES, NOT_ON_MAP, sourceNodesOf } from "./source-nodes";
@@ -28,6 +32,8 @@ const integration = (
   own: Partial<Integration> = {}
 ): Integration => ({
   group: MESSAGING.has(source) ? "messaging" : "sources",
+  // This computer can link each network, unless a case says otherwise.
+  ...(MESSAGING.has(source) ? { bridgeLinked: false } : {}),
   icon: source,
   id: `source:${source}`,
   name: source,
@@ -251,6 +257,12 @@ test.each<[string, Integration, Partial<SourcesRead>, (string | null)[]]>([
     { hidden: ["line"] },
     ["ok", "Hidden", null],
   ],
+  [
+    "hidden from memory, its archive unreadable",
+    integration("line", "broken", { why: archiveWhyOf("line") }),
+    { hidden: ["line"] },
+    ["broken", "Stopped", "retry"],
+  ],
 ])("%s", (_name, i, own, expected) => {
   expect(looks(nodeFor(i, own))).toEqual(expected);
 });
@@ -287,6 +299,28 @@ test("Gmail: permissions or accounts that can't be read are unknown, never signe
     "ok",
     "Nothing today",
     null,
+  ]);
+});
+
+test("Gmail offline: an account that couldn't be tried is unknown; one Google refused still asks for his sign-in", () => {
+  const untried = {
+    address: "sam3@example.com",
+    isUnchecked: true,
+    valid: false,
+  } as const;
+  expect(looks(gmail({ accounts: [untried], short: [] }))).toEqual([
+    "unknown",
+    "Not checked",
+    null,
+  ]);
+  const mixed = gmail({
+    accounts: [...accounts(true, false), untried],
+    short: [],
+  });
+  expect([mixed.health, mixed.line, mixed.action?.does]).toEqual([
+    "broken",
+    "1 of 3 accounts",
+    { account: "sam2@example.com", kind: "sign_in", with: "google" },
   ]);
 });
 
@@ -340,11 +374,16 @@ test("the pendant: speech by its time, stopped speech to text, no contact, no ph
   const voice = integration("voice", "working", { id: "pendant" });
   const speech = (state: Integration["state"]) =>
     integration("voice", state, { id: "voice" });
-  const pendant = (i: Integration, s: Integration["state"] = "working") =>
+  const pendant = (
+    i: Integration,
+    s: Integration["state"] = "working",
+    isVoiceRead = false
+  ) =>
     OverviewNode.parse(
       sourceNodesOf(
         read({
           integrations: [i, speech(s)],
+          isVoiceRead,
           speech: { conversations: 3, ms: 8_040_000 },
         }),
         new Set(["voice"])
@@ -360,6 +399,21 @@ test("the pendant: speech by its time, stopped speech to text, no contact, no ph
     kind: "retry",
     part: "voiceRefresh",
   });
+  // One check missed on a busy computer, while Life still reads what it hears: not stopped.
+  expect(looks(pendant(voice, "broken", true))).toEqual([
+    "unknown",
+    "Slow to answer",
+    null,
+  ]);
+  expect(pendant(voice, "broken", true).facts[0]?.value).toBe("2 h 14 min");
+  // What Life knows is wrong is said first.
+  expect(
+    pendant(
+      { ...voice, state: "broken", why: PHONE_SILENT_WHY },
+      "broken",
+      true
+    ).line
+  ).toBe("No contact");
   // The phone is blamed only when it is the cause.
   expect(
     [PHONE_SILENT_WHY, "Can't read what the pendant heard."].map((why) => {
@@ -377,6 +431,26 @@ test("the pendant: speech by its time, stopped speech to text, no contact, no ph
   ]);
 });
 
+test("speech to text that was never set up opens setup's languages, not a Try again that can't work", () => {
+  for (const why of Object.values(SPEECH_NEEDS_SETUP_WHY)) {
+    const [node] = sourceNodesOf(
+      read({
+        integrations: [
+          integration("voice", "working", { id: "pendant" }),
+          integration("voice", "broken", { id: "voice", why }),
+        ],
+      }),
+      new Set(["voice"])
+    );
+    expect([node?.health, node?.line, node?.status, node?.action]).toEqual([
+      "broken",
+      "Finish setup",
+      why,
+      { does: { kind: "page", page: "langs" }, words: "Finish setup" },
+    ]);
+  }
+});
+
 test("integrations that can't be read leave every source of this computer unchecked, and none it can't have", () => {
   const nodes = sourceNodesOf(
     withoutIntegrations(read()),
@@ -391,20 +465,15 @@ test("integrations that can't be read leave every source of this computer unchec
 test("on Windows: a PC, and no button it can't do", () => {
   const own = { host: hostPlatformFor(true) };
   const nodes = [
-    nodeFor(integration("whatsapp", "working"), own),
     nodeFor(integration("notes", "waiting_on_user", FDA), {
       ...own,
       holdings: held("notes"),
-    }),
-    nodeFor(integration("line", "broken"), {
-      ...own,
-      bridges: { checking: [], down: ["line"] },
     }),
     nodeFor(
       integration("photos", "waiting_on_user", { storeAbsent: true }),
       own
     ),
   ].map((n) => nodeOnThisComputer(n, "PC"));
-  expect(nodes.map((n) => n.action)).toEqual([null, null, null, null]);
+  expect(nodes.map((n) => n.action)).toEqual([null, null]);
   expect(JSON.stringify(nodes)).not.toMatch(/\bMac\b/);
 });

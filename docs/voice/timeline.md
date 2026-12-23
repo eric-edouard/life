@@ -87,7 +87,9 @@ source's fragments into **blocks** of up to 2 minutes and makes each one job (`c
 ## Timeline facts
 
 `PUT /sources/{sourceId}/timeline` (`FactsBuilder`) tells the server what the phone knows about time, per **span**
-(one continuous stretch of capture, keyed by its first page; a span replaces the stored one with the same first page):
+(one continuous stretch of capture, keyed by its first page; a span replaces the stored one with the same first page).
+The server saves it and regroups in one go, answering nobody meanwhile; over 0.1 s it logs `timeline.held` (its lengths only).
+A span says:
 
 - its start and end;
 - `speech`: the speech rule above, with `uncertain` labels counting too in files analyzed before Silero

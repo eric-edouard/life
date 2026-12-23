@@ -88,7 +88,14 @@
       }
     ],
     "farAnswers": ["Read 3 months", "Read the last year", "Read everything"],
-    "firstRunPages": ["computer", "full_disk_access", "you", "ai", "pair"],
+    "firstRunPages": [
+      "computer",
+      "full_disk_access",
+      "computer_screen",
+      "you",
+      "ai",
+      "pair"
+    ],
     "languages": [
       {
         "code": "en",
@@ -127,6 +134,7 @@
       "agents",
       "ai",
       "backup",
+      "computer_screen",
       "langs",
       "messaging",
       "pair",

@@ -4,9 +4,15 @@ import { logDays, logEvents, logFileOf } from "../../core/log";
 import { readPreferences } from "../../core/settings";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { readInstructionsAt } from "../../memory/matters/instructions";
-import { effectsOf } from "../../memory/owner-requests/gate-verdict";
+import {
+  effectsOf,
+  ONLY_ASKED,
+} from "../../memory/owner-requests/gate-verdict";
 import { isFaceIdInlineHold } from "../../memory/owner-requests/owner-request-delivery";
-import { requestInstructionsAt } from "../../memory/owner-requests/owner-request-problems";
+import {
+  requestInstructionsAt,
+  withDraftPerson,
+} from "../../memory/owner-requests/owner-request-problems";
 import { readDeliveredLinesSince } from "../../memory/owner-requests/owner-request-store";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { Delivered } from "../../memory/owner-requests/submitted-request-events";
@@ -15,6 +21,8 @@ import {
   isHiddenByDeletion,
 } from "../../memory/owner-requests/submitted-request-state";
 import { readSubmittedRequestsByIds } from "../../memory/owner-requests/submitted-requests";
+import type { People } from "../../memory/people/read-people";
+import { readPeople } from "../../memory/people/read-people";
 import { dayNow, dayRange } from "../../memory/time/zone-store";
 import { readLastSettingChange } from "../health/owner-changes";
 import type { AtLevels } from "./yesterday-at-levels";
@@ -35,7 +43,7 @@ export interface YesterdayNotification {
   id: string;
   /** His instructions that let it through at once. */
   letThroughBy?: string[];
-  /** `pushed`: his phone's push went out; `silent`: it reached his inbox and no push will come; `held`: no push yet at the day's end, and one may still come. */
+  /** `pushed`: his phone's push went out; `silent`: it reached his inbox and no push will come; `held`: no push yet at the day's end, and one may still come (one only waiting to be asked for is `silent`). */
   result: "held" | "pushed" | "silent";
   /** His instructions that kept it from pushing. */
   silencedBy?: string[];
@@ -81,6 +89,9 @@ function lastLineOf(lines: readonly Delivered[], { from, to }: DayRange) {
     : last;
 }
 
+/** Whether `l` only waits because he did not ask for it: no push is on its way. */
+const isOnlyAsked = (l: Delivered) => l.rules?.includes(ONLY_ASKED) === true;
+
 /** When it was over: answered, seen done, or withdrawn; NaN while none. */
 const settledAtOf = ({ answer, doneSeen, withdrawn }: Settled) =>
   Date.parse(
@@ -111,6 +122,9 @@ export function notificationOf(
     if (overAt < day.from || (isSettled && isFaceIdInlineHold(last))) {
       return undefined;
     }
+    if (isOnlyAsked(last)) {
+      return { ...row, result: "silent" };
+    }
     return {
       ...row,
       ...heldOf(last),
@@ -121,6 +135,7 @@ export function notificationOf(
   const hold = lines.findLast(
     (l) =>
       l.verdict === "hold" &&
+      !isOnlyAsked(l) &&
       Date.parse(l.at) <= at &&
       l.until !== undefined &&
       Date.parse(l.until) > day.from
@@ -166,7 +181,8 @@ export function withLevels(
     own: readonly Delivered[];
     row: YesterdayNotification;
   }[],
-  day: DayRange
+  day: DayRange,
+  people: Pick<People, "resolve">
 ): YesterdayNotification[] {
   const { cardDeadlineMarginHours: marginHours } = readPreferences();
   const marginSince = Date.parse(
@@ -177,7 +193,10 @@ export function withLevels(
     if (Date.parse(card.at) < marginSince) {
       return row;
     }
-    const wordsAt = requestInstructionsAt(card, instructionsAt);
+    const wordsAt = requestInstructionsAt(
+      withDraftPerson(people, card),
+      instructionsAt
+    );
     const atLevels = atLevelsOf(card, own, row.result, {
       ...day,
       effectsAt: (at) => effectsOf(wordsAt(new Date(at)), new Date(card.at)),
@@ -218,5 +237,5 @@ export async function readYesterdayNotifications(
       return row ? [{ card, own, row }] : [];
     })
     .toSorted((a, b) => Date.parse(a.row.at) - Date.parse(b.row.at));
-  return { day, notifications: withLevels(rows, during) };
+  return { day, notifications: withLevels(rows, during, await readPeople()) };
 }

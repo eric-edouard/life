@@ -21,7 +21,6 @@ import {
 import { sendDraft } from "../owner-requests/draft-send";
 import type { Freshen, OnStep } from "../owner-requests/draft-send-parts";
 import type { AddEventByHisWord } from "../owner-requests/owner-request-add";
-import type { HeldNow } from "../owner-requests/owner-request-send";
 import { sendOnAnswer } from "../owner-requests/owner-request-send";
 import type { RequestVersionClosure } from "../owner-requests/owner-request-version";
 import {
@@ -29,6 +28,7 @@ import {
   STALE_WORDS,
 } from "../owner-requests/owner-request-version";
 import { inOwnerRequestsTurn } from "../owner-requests/owner-requests-lock";
+import type { HeldNow } from "../owner-requests/send-outcome";
 import { isNothingSentOf } from "../owner-requests/send-outcome";
 import type { SubmittedRequestForOwner } from "../owner-requests/submitted-request-events";
 import {
@@ -52,7 +52,6 @@ import {
   actOfOption,
   isPlainNoOf,
   isRevisingOf,
-  isTakenOverOf,
   readAll,
 } from "../owner-requests/submitted-request-state";
 import {
@@ -93,7 +92,7 @@ function actProblemOf(
   return refused !== undefined && refusals[refused];
 }
 
-/** What a pick refuses before anything else: an option not on the card, then a sign-in card's own rules (its `signsIn` option is picked by his sign-in form alone, once the site shows him signed in (`isSignedIn`), and it takes no words), then a Face ID check's (`verifiesOwner` is picked only from his paired iPhone after Face ID, `isOwnerVerified`, with no words). */
+/** What a pick refuses before anything else: an option not on the card, then a sign-in card's own rules (its `signsIn` option is picked by his sign-in form alone, once the site shows him signed in (`isSignedIn`), and it takes no words), then a Face ID check's (`verifiesOwner` is picked only from his paired phone after it checked him, `isOwnerVerified`, with no words). */
 const pickProblemOf = (
   d: Omit<SubmittedRequestForOwner, "state">,
   options: string[],
@@ -106,12 +105,15 @@ const pickProblemOf = (
   if (unknown.length > 0) {
     return `${unknown.join(", ")} not among ${d.id}'s options.`;
   }
+  if (picked.some((o) => o.showsComputer)) {
+    return "it only opens your computer's screen, in the newest Life app: the card waits for your answer.";
+  }
   if (picked.some((o) => o.signsIn) !== isSignedIn) {
     return "its sign-in goes through his card's own sign-in form only.";
   }
   if (picked.some((o) => o.verifiesOwner)) {
     if (!isOwnerVerified) {
-      return "Confirm on your iPhone.";
+      return "Confirm on your phone.";
     }
     if (note !== undefined) {
       return "a Face ID confirmation takes no words.";
@@ -141,7 +143,7 @@ function answerProblemOf(
     canAdd: boolean;
     canEnd: boolean;
     canLook: boolean;
-    /** His paired iPhone app confirmed Face ID or device passcode (`isHisPhone` and `ownerVerified: true`). */
+    /** His paired phone app checked him: Face ID, a fingerprint or the phone's lock (`isHisPhone` and `ownerVerified: true`). */
     isOwnerVerified?: boolean;
     /** His card's own sign-in form signed in on the site (`signInByHisWord`): its `signsIn` option is his answer. */
     isSignedIn?: boolean;
@@ -175,6 +177,10 @@ function answerProblemOf(
     (acts.includes("send") &&
       isRevisingOf(d, now) &&
       "he asked to change its draft: the new one comes first.") ||
+    (acts.includes("send") &&
+      d.draft?.replacesMessage !== undefined &&
+      via !== "connector" &&
+      "An edit needs his approval in Life on his phone.") ||
     actProblemOf(acts, via, { canAdd, canEnd, canLook }) ||
     (wordless && `${wordless.id} takes his words: give them as \`note\`.`)
   );
@@ -388,7 +394,7 @@ export async function answerSubmittedRequest(
     end?: EndByHisWord;
     freshen?: Freshen;
     heldNow?: HeldNow;
-    /** Only from his paired iPhone app after Face ID or passcode passed (`isHisPhone` and `ownerVerified: true`). */
+    /** Only from his paired phone app after Face ID, a fingerprint or the phone's lock passed (`isHisPhone` and `ownerVerified: true`). */
     isOwnerVerified?: true;
     look?: LookForDone;
     now?: Date;
@@ -526,11 +532,6 @@ async function actOnAnswer(
   now: Date
 ) {
   const act = actDueOf(stored);
-  if (act === undefined && isTakenOverOf(stored)) {
-    // Owner took over this reply ("I'll handle it"): obligation stays open, Life stops drafting on the matter.
-    takeMattersHeAnswered([stored.matter], now);
-    return [];
-  }
   if (act === undefined) {
     return [];
   }

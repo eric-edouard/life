@@ -1,11 +1,12 @@
 import { firstThreadEntryOfTurn } from "../../agent-service-reads/agent-reads";
+import { isQuestionAskKey } from "../../agent-service-reads/open-questions";
 import { recentOwnerAsksBefore } from "../../agent-service-reads/thread-reads";
 import { digest } from "../../core/hash";
 import { oneAtATimePer } from "../../core/lock";
 import { notDone } from "../../core/refused";
-import { TURNED_AWAY } from "../../memory/owner-requests/owner-request-send";
 import type { CHANGES } from "../../memory/owner-requests/request-submission";
 import { isRedraftOf } from "../../memory/owner-requests/request-submission";
+import { TURNED_AWAY } from "../../memory/owner-requests/send-outcome";
 import { folded, locate } from "../../memory/units/quote-check";
 import type {
   MainSessionAct,
@@ -13,8 +14,8 @@ import type {
   MainSessionLine,
 } from "../../wire/main-session-wire";
 import { hisOwnWordsOf } from "../../wire/main-session-wire";
-import { screenOf } from "../assignments/forwarded-ask";
 import type { AgentService } from "../store/agent-service-writes";
+import { screenOf } from "../store/forwarded-ask-reads";
 import { keepThreadEntryAct } from "../store/thread-writes";
 import { askEntryOf, isRequestClosed, react } from "./thread-entries";
 
@@ -54,7 +55,14 @@ export interface TurnState {
    * His words of the ask, then of each ask steered into its turn, each with that ask's durable scope (`askScopeOf`) and
    * what his screen showed (`screenKeyOf`); spoken ones (`Ask.spoken`) never reach his phone's ask.
    */
-  words: { ask: string; isSpoken: boolean; screen: string; text: string }[];
+  words: {
+    ask: string;
+    isSpoken: boolean;
+    /** He tapped them (`MainSessionAsk.tap`): Life wrote the words. */
+    isTap?: boolean;
+    screen: string;
+    text: string;
+  }[];
 }
 const turnsOf = new WeakMap<AgentService["db"], Map<number, TurnState>>();
 export const turnsIn = (db: AgentService["db"]) => {
@@ -63,33 +71,81 @@ export const turnsIn = (db: AgentService["db"]) => {
   return byTurn;
 };
 
+/**
+ * Whether the words a quote was found in may be ones he only tapped: Life wrote those, so they say what he picked, never
+ * that he asked for a send or a deletion. Found in a tap and in other words of his too, it proves nothing either, unless
+ * he wrote the very same words himself.
+ */
+const isTapped = (holding: TurnState["words"]) =>
+  holding.some((w) => w.isTap === true) &&
+  !(
+    holding.some((w) => w.isTap !== true) &&
+    new Set(holding.map((w) => foldedOf(w.text))).size === 1
+  );
+const TAPPED_ONLY =
+  "he only tapped these words, which you wrote: they approve no send and no deletion. Ask a card for a send; for a deletion, quote where he asked for it in his own words.";
+
 /** Only asks that reached a turn count, including failed turns. Never search answers or phone-supplied titles. */
 const previousQuoteOf = (
   db: AgentService["db"],
   entry: number,
-  said: string
+  said: string,
+  mode?: WordsMode
 ): { entry: number; verbatim: string } | undefined => {
   for (const row of recentOwnerAsksBefore(db, entry)) {
     const text = hisOwnWordsOf({ words: row.words, ...screenOf(row.screen) });
     const verbatim = quoteOf(text, said);
-    if (verbatim !== undefined) {
+    if (
+      verbatim !== undefined &&
+      !(mode === "consent" && isQuestionAskKey(row.askKey))
+    ) {
       return { entry: row.id, verbatim };
     }
   }
   return undefined;
 };
 
+/**
+ * What words are asked for: to act on, to keep as a quote, or as his consent (a deletion), which is always a quote of
+ * words he wrote or spoke: never an answer he only tapped, and never his last words standing in for a paraphrase.
+ */
+type WordsMode = "act" | "consent" | "quote";
+
+/** His words that `said` quotes as his consent, of this turn or a recent ask. */
+function consentIn(
+  db: AgentService["db"],
+  state: TurnState,
+  said: string
+): string {
+  const now = hisWordMatchOf(state, said);
+  const isTapNow = now !== undefined && isTapped(now.holding);
+  const source = isTapNow
+    ? undefined
+    : (now ?? previousQuoteOf(db, state.entry, said, "consent"));
+  if (source) {
+    return source.verbatim;
+  }
+  throw notDone(
+    isTapNow || previousQuoteOf(db, state.entry, said)
+      ? TAPPED_ONLY
+      : "quote in `said` where he asked for this in his own words, from this turn or a recent ask."
+  );
+}
+
 /** Separate the act's arguments from its evidence. A paraphrase can direct an act but never become a quote. */
 export function hisWordsIn(
   agentService: AgentService,
   turn: number | undefined,
   said: string,
-  mode: "act" | "quote" = "act"
+  mode: WordsMode = "act"
 ): string {
   const state =
     turn === undefined ? undefined : turnsIn(agentService.db).get(turn);
   if (!state) {
     throw notDone("the main session acts only on a turn of his words.");
+  }
+  if (mode === "consent") {
+    return consentIn(agentService.db, state, said);
   }
   if (said.trim()) {
     const source =
@@ -136,6 +192,9 @@ export function hisWordsOfThisTurn(
     throw notDone(
       "`sendNow` rests on his words of this ask alone: quote in `said` where he asks you to send it. An earlier ask, a paraphrase or nothing sends nothing."
     );
+  }
+  if (isTapped(matched.holding)) {
+    throw notDone(TAPPED_ONLY);
   }
   return matched.verbatim;
 }
@@ -226,6 +285,31 @@ export function sendHoldOf(
       return TURNED_AWAY;
     }
   };
+}
+
+/**
+ * His thread entry holding the words `said` quotes, of this turn or a recent ask (as `hisWordsIn`'s quote): none for a
+ * paraphrase, nor for words he only tapped.
+ */
+export function hisQuotedEntryOf(
+  agentService: AgentService,
+  turn: number | undefined,
+  said: string
+): number | undefined {
+  const state =
+    turn === undefined ? undefined : turnsIn(agentService.db).get(turn);
+  if (state === undefined) {
+    return undefined;
+  }
+  const holding = hisWordMatchOf(state, said)?.holding;
+  if (holding === undefined) {
+    return said.trim() === ""
+      ? undefined
+      : previousQuoteOf(agentService.db, state.entry, said, "consent")?.entry;
+  }
+  return holding.every((w) => w.isTap !== true)
+    ? (hisWordsEntryOf(agentService, turn, said) ?? undefined)
+    : undefined;
 }
 
 /** A message's words as `said` is matched against them whole: no accents, case or outer spaces. */

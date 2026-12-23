@@ -40,13 +40,15 @@ export const Option = z
     looks: z.literal(true).optional(),
     /** An act that leaves Life (it sends, pays, books, deletes or changes something others see): never taken on silence. */
     outgoing: z.literal(true).optional(),
+    /** Opens his computer's screen on his phone and answers nothing: the card waits for another option (`fetch("ask/options")`). */
+    showsComputer: z.literal(true).optional(),
     /** The card's `signin` need's one option: answered only on his sign-in form (never `answer_request_for_owner`), Life then signs in once on the Mac; never taken on silence. */
     signsIn: z.literal(true).optional(),
     /** What his pick of it carries besides it: his words (`note`). */
     takes: z.literal("note").optional(),
     /** Internal to `ask_owner_to_unlock_host`'s card, on its `verifiesOwner` option: his iPhone app unlocks his computer (its Face ID-signed grant) before answering. Refused on `submit_request_for_owner`. */
     unlocksHost: z.literal(true).optional(),
-    /** Internal to `request_owner_face_id`'s card: answered only by his paired iPhone app after Face ID or passcode (`ownerVerified: true`). Refused on `submit_request_for_owner`; never taken on silence. */
+    /** Internal to `request_owner_face_id`'s card: answered only by his paired phone app after Face ID, a fingerprint or the phone's lock (`ownerVerified: true`). Refused on `submit_request_for_owner`; never taken on silence. */
     verifiesOwner: z.literal(true).optional(),
   })
   .strict();
@@ -62,7 +64,7 @@ export const PlanStep = z
   })
   .strict();
 /**
- * What a card on a subject asked before says changed, as a fact for him (after his Drop or take-over only a changed source
+ * What a card on a subject asked before says changed, as a fact for him (after his Drop or Discard only a changed source
  * reopens it, `repeatProblemOf`). A redraft says how he asked it: `edit:tap` (a quick edit he tapped) or `edit:words` (his typed or spoken words);
  * `edit:hand` is his own text in the draft, written only by his hand edit (`editDraftByHand`), never by an asker.
  */
@@ -79,8 +81,8 @@ export const CHANGES = [
 /** Whether `changed` says the card is a redraft (`edit:tap` or `edit:words`). */
 export const isRedraftOf = (changed: readonly string[] | undefined) =>
   changed?.some((c) => c.startsWith("edit:")) === true;
-/** Draft parts only his typed card carries, for good: a forward, an edit of his own message. */
-const TYPED_ONLY = ["forwards", "replacesMessage"] as const;
+/** Draft parts only his typed card carries, for good: a forward. */
+const TYPED_ONLY = ["forwards"] as const;
 
 /** Why a card can't carry its draft's parts (`TYPED_ONLY`), in whole words; none when it can, and never for his typed card (`isTyped`). */
 export function draftPartsRefusalOf(
@@ -151,6 +153,15 @@ export const Ask = z
       .string()
       .regex(/^agt_[0-9a-f]+$/)
       .optional(),
+    /** The ask of his this card answers (its `ask.told` id): a claim, checked by code when asked and at each look of the gate (`answeredAskProblemOf`). An agent's card alone. */
+    answersAsk: z
+      .string()
+      .min(1)
+      .max(100)
+      .optional()
+      .describe(
+        "The `ask.told` id of his ask this card answers, when he asked to be told this or asked for this work. Checked: a false one is refused. It lets the card push under his Only what I ask."
+      ),
     /** The short imperative line he reads first ("Pick a clinic for the scan"); required of a new card (`askFieldsProblemOf`), absent on cards asked before it. */
     ask: oneLine(80).optional(),
     /** On a card that replaces an earlier one on its subject: what changed (`CHANGES`). */

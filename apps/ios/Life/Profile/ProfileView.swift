@@ -13,8 +13,9 @@ struct ProfilePresentation: Identifiable {
     var client: String? = nil
 }
 
-/// Someone's profile: their face and what they are to him; pending requests about them and their open matters;
-/// Life's reading of them (their situation, as the night wrote it); their details and how to reach them.
+/// Someone's profile: their face and what they are to him; how to reach them (an organization with no way in shows its
+/// people there); pending requests about them and their open matters; Life's reading of them (their situation, as the
+/// night wrote it); their details.
 struct ProfileView: View {
     let ref: String
     var name: String? = nil
@@ -24,7 +25,6 @@ struct ProfileView: View {
     @Environment(ThreadRequests.self) private var cards
     @Environment(PartyBook.self) private var parties
     @Environment(ReadStore<PersonNow>.self) private var person
-    @Environment(\.openURL) private var openURL
 
     private var read: PersonNow? { person[ref].value }
 
@@ -38,6 +38,7 @@ struct ProfileView: View {
             if isLoading || party != nil || name != nil { head }
             if let read {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                    ReachRow(reach: read.reach, members: read.members, name: read.row.party.name)
                     if !read.asks.isEmpty { CardList(rows: CardRow.rows(of: read.asks, ask: cards.ask)) }
                     matters(read.openShown(isAll: false, all: nil))
                     SituationView(parts: read.situation)
@@ -45,7 +46,6 @@ struct ProfileView: View {
                 .arrivesAfterLoading(1)
                 VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                     details(read.details)
-                    reach(read.reach)
                     if read.row.party.ref != "person:me" {
                         HowLifeHandles(
                             title: "How Life handles this", subject: read.instructionSubject, name: read.row.party.name)
@@ -111,28 +111,6 @@ struct ProfileView: View {
         }
     }
 
-    /// How to reach them: a round button per account, its app's mark, no words (VoiceOver says which app and account).
-    @ViewBuilder private func reach(_ reach: [PersonNow.Reach]) -> some View {
-        let accounts = reach.flatMap { page in page.accounts.map { (page, $0) } }
-        if !accounts.isEmpty {
-            HStack(spacing: Metrics.Spacing.m) {
-                ForEach(Array(accounts.enumerated()), id: \.offset) { _, entry in
-                    if let url = URL(string: entry.1.open.url) {
-                        Button {
-                            openURL(url)
-                        } label: {
-                            NetworkMark(network: entry.0.network, size: Metrics.Spacing.xl)
-                                .frame(width: Metrics.disc, height: Metrics.disc).background(Palette.tint, in: .circle)
-                                .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("\(entry.0.label), \(entry.1.title ?? entry.1.handle)")
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity)
-        }
-    }
     private func refreshProfile() { Task { await refresh() } }
 
 }

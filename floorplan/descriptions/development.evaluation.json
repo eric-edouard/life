@@ -1,0 +1,12 @@
+{
+  "files": {
+    "scripts/e2e/watched-doors.ts": {
+      "name": "Recorded test tool server",
+      "description": "Records each tool request during the live check of a warm session, then serves it."
+    },
+    "scripts/evals/compare-observer-prompts.ts": {
+      "name": "Observer prompt comparison",
+      "description": "Compares two matter observer prompts on a private sample, reporting what each misses and wrongly opens."
+    }
+  }
+}

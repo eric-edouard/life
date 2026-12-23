@@ -12,32 +12,34 @@ public enum BubbleTone: Sendable {
     case washed
 }
 
-/// One message's bubble in its network's shape (`ChatLook`): its radius, the foot corner on the sender's side when it
-/// closes a run (`ChatRuns`), padded and filled; a draft's dashed until it is sent. Its fill and its words' colour come
+/// One message's bubble (`ChatLook`): round, but for the corners on the sender's side that meet another bubble of its run
+/// (`ChatRuns`), padded and filled; a draft's dashed until it is sent. Its fill and its words' colour come
 /// as one pair from its tone, so the words always read on it. A draft card's chat strip and a chat page draw the same
 /// one.
 public struct MessageBubble<Content: View>: View {
     public let tone: BubbleTone
     public let look: ChatLook
-    /// The last of its run: its foot on the sender's side takes the network's foot corner.
+    /// The first and the last of its run: a corner that meets no other bubble stays round.
+    public var isFirstOfRun = true
     public var isLastOfRun = true
     /// A draft not sent yet: an outline in the network's colour.
     public var isDashed = false
     @ViewBuilder public var content: Content
 
     public init(
-        tone: BubbleTone, look: ChatLook, isLastOfRun: Bool = true, isDashed: Bool = false,
+        tone: BubbleTone, look: ChatLook, isFirstOfRun: Bool = true, isLastOfRun: Bool = true, isDashed: Bool = false,
         @ViewBuilder content: () -> Content
     ) {
-        (self.tone, self.look, self.isLastOfRun, self.isDashed) = (tone, look, isLastOfRun, isDashed)
+        (self.tone, self.look, self.isDashed) = (tone, look, isDashed)
+        (self.isFirstOfRun, self.isLastOfRun) = (isFirstOfRun, isLastOfRun)
         self.content = content()
     }
 
     public var body: some View {
-        let shape = look.bubble(isMine: tone != .theirs, isLastOfRun: isLastOfRun)
+        let shape = look.bubble(isMine: tone != .theirs, isFirstOfRun: isFirstOfRun, isLastOfRun: isLastOfRun)
         content
             .foregroundStyle(look.ink(tone))
-            .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.s)
+            .padding(.horizontal, ChatLook.insetX).padding(.vertical, ChatLook.insetY)
             .background(look.fill(tone), in: shape)
             .overlay {
                 if isDashed {
@@ -48,9 +50,12 @@ public struct MessageBubble<Content: View>: View {
 }
 
 /// A network's look in a chat, keyed by its channel: its colours (`ChatColours`, Kit, where their contrast is checked)
-/// and its bubble's shape, never what a chat can do. A network it doesn't know takes Life's filled look.
+/// and how it quotes, never what a chat can do. Every network's bubble has the one shape. A network it doesn't know
+/// takes Life's filled look.
 public struct ChatLook {
     public var sent: AnyShapeStyle
+    /// `sent` as one colour, what glass takes: Send's (glass takes no gradient).
+    public var sentTint: Color
     public var text: Color
     public var quoteTint: Color
     /// The network's own colour: a draft's outline and wash, the mark that opens the chat.
@@ -61,11 +66,16 @@ public struct ChatLook {
     public var mention: Color
     /// A resolved `@mention`'s colour on a drafted (washed) bubble.
     public var draftMention: Color
-    public var radius: CGFloat
-    /// The corner on the sender's side of a run's last bubble.
-    public var footRadius: CGFloat
     /// A file then its words as a second bubble, as it will really arrive (Messages.app).
     public var isCaptionApart = false
+
+    /// Every bubble's corner: a one-line bubble reads as a pill.
+    public static let radius: CGFloat = 20
+    /// A corner on the sender's side that meets another bubble of the same run.
+    public static let joinedRadius: CGFloat = 6
+    /// The air inside a bubble, beside its words and over them.
+    public static let insetX: CGFloat = Metrics.Spacing.content
+    public static let insetY: CGFloat = 9
 
     /// A draft's outline until it is sent.
     public static let dashed = StrokeStyle(lineWidth: 1.25, dash: [5, 3.5])
@@ -104,28 +114,27 @@ public struct ChatLook {
     public static func of(_ channel: String?) -> ChatLook {
         guard let colours = ChatColours.of(channel) else {
             return ChatLook(
-                sent: AnyShapeStyle(Palette.fg), text: Palette.on, quoteTint: shade(0.22, 0.08), accent: Palette.fg,
-                bar: Palette.on, mention: Palette.on, draftMention: Palette.ai, radius: 16, footRadius: 4)
+                sent: AnyShapeStyle(Palette.fg), sentTint: Palette.fg, text: Palette.on, quoteTint: shade(0.22, 0.08),
+                accent: Palette.fg,
+                bar: Palette.on, mention: Palette.on, draftMention: Palette.ai)
         }
         let color = { (pair: ChatColours.Pair) in Palette.token(dark: pair.dark, light: pair.light) }
         let stops = colours.sent.map(color)
-        let shape: (radius: CGFloat, foot: CGFloat, quote: (Double, Double)) =
+        let quote: (dark: Double, light: Double) =
             switch channel {
-            case "whatsapp": (12, 3, (0.22, 0.07))
-            case "imessage": (18, 6, (0.18, 0.14))
-            case "line": (16, 4, (0.16, 0.12))
-            case "telegram": (14, 4, (0.2, 0.06))
-            case "messenger": (18, 5, (0.18, 0.14))
-            default: (20, 6, (0.18, 0.14))
+            case "whatsapp": (0.22, 0.07)
+            case "line": (0.16, 0.12)
+            case "telegram": (0.2, 0.06)
+            default: (0.18, 0.14)
             }
         return ChatLook(
             sent: stops.count > 1
                 ? AnyShapeStyle(LinearGradient(colors: stops, startPoint: .topLeading, endPoint: .bottomTrailing))
                 : AnyShapeStyle(stops[0]),
-            text: color(colours.text), quoteTint: shade(shape.quote.0, shape.quote.1), accent: color(colours.accent),
+            sentTint: stops[0],
+            text: color(colours.text), quoteTint: shade(quote.dark, quote.light), accent: color(colours.accent),
             bar: color(colours.bar), hasQuoteBar: channel == "whatsapp", mention: color(colours.mention),
-            draftMention: color(colours.draftMention),
-            radius: shape.radius, footRadius: shape.foot, isCaptionApart: channel == "imessage")
+            draftMention: color(colours.draftMention), isCaptionApart: channel == "imessage")
     }
 
     /// Theirs: `Palette.glass` (cream at 14%) in dark; white in light, as the networks draw a received bubble on their
@@ -142,12 +151,17 @@ public struct ChatLook {
         Color(uiColor: UIColor { UIColor(white: 0, alpha: $0.userInterfaceStyle == .light ? light : dark) })
     }
 
-    /// The network's bubble: round, but for the foot corner on the sender's side of a run's last one.
-    public func bubble(isMine: Bool, isLastOfRun: Bool = true) -> UnevenRoundedRectangle {
-        let (r, t) = (radius, isLastOfRun ? footRadius : radius)
+    /// A bubble's shape: round, but for the corners on the sender's side that meet the bubble before it or after it in
+    /// its run. `inset`: what sits that far inside its edge (a captioned photo), its corners concentric with it.
+    public func bubble(isMine: Bool, isFirstOfRun: Bool = true, isLastOfRun: Bool = true, inset: CGFloat = 0)
+        -> UnevenRoundedRectangle
+    {
+        let round = Self.radius - inset
+        let top = isFirstOfRun ? round : Self.joinedRadius - inset
+        let foot = isLastOfRun ? round : Self.joinedRadius - inset
         return UnevenRoundedRectangle(
-            topLeadingRadius: r, bottomLeadingRadius: isMine ? r : t, bottomTrailingRadius: isMine ? t : r,
-            topTrailingRadius: r)
+            topLeadingRadius: isMine ? round : top, bottomLeadingRadius: isMine ? round : foot,
+            bottomTrailingRadius: isMine ? foot : round, topTrailingRadius: isMine ? top : round)
     }
 }
 

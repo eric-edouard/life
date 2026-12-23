@@ -80,7 +80,7 @@ final class LifeStore {
         get { instructionsStore[""] }
         set { instructionsStore.replace(newValue) }
     }
-    /// His registered agents (`read_registered_agents`), for Settings → Agents.
+    /// His registered agents (`read_registered_agents`), for Settings → Automation.
     let agentsStore: ReadStore<RegisteredAgents>
     var agents: ReadState<RegisteredAgents> {
         get { agentsStore[""] }
@@ -92,6 +92,10 @@ final class LifeStore {
         get { agentWorkStore[""] }
         set { agentWorkStore.replace(newValue) }
     }
+    /// His setting changes on their way, one at a time for each setting.
+    @ObservationIgnored let settingSaves = SettingSaves()
+    /// His act on an AI account is on its way: no second one starts, wherever he tries.
+    var isActingOnAIAccount = false
     /// Everyone the reads name, and their pictures.
     let parties: PartyBook
     /// The Messaging tab's reads, noted in this store's one `LifeConnection` through the reach seam.
@@ -248,6 +252,7 @@ final class LifeStore {
             cards.syncInbox(value)
             thread.seedCachedHistoryCursor(from: value)
             thread.setPromptSuggestion(value.promptSuggestion)
+            thread.setOpenQuestions(value.openQuestions)
         }
         thread.refreshConversation = { [weak self] in await self?.refreshItems() }
         thread.onSpokenWakeSettled = {
@@ -269,9 +274,14 @@ final class LifeStore {
         }
         messaging.pairedLife = { [weak self] in self?.pairedLife }
         messaging.commitDraftEdit = { [weak self] submission, life in
-            await self?.commitDraftEdit(submission, for: life, delivery: .sendNow)
+            await self?.commitDraftEdit(submission, for: life)
         }
-        messaging.handBackMatter = { [weak self] in await self?.cards.handBackMatter($0) }
+        warmFaces()
+    }
+
+    /// The kept chat list's faces decoded at launch, so Messaging opens with them drawn.
+    private func warmFaces() {
+        Task { await messaging.warmFaces(in: parties.pictures) }
     }
 
     var isPaired: Bool { pairedOrigin != nil }
@@ -457,6 +467,7 @@ final class LifeStore {
             if let gap = read.askJoinGapMs { thread.askJoinGap = TimeInterval(gap) / 1000 }
             thread.adopt(read.entries)
             thread.setPromptSuggestion(read.promptSuggestion)
+            thread.setOpenQuestions(read.openQuestions)
             let open = Set(read.cards.compactMap(\.openPushId))
             await Self.removeNotifications(deliveredBefore: asked, sparingResults: sparingResults) {
                 !open.contains($0)
@@ -523,7 +534,10 @@ final class LifeStore {
 
     private static let settingsKey = "read_settings"
 
-    func refreshSettings() async {
+    func refreshSettings() async { _ = await rereadSettings() }
+
+    /// The settings read again; false when Life didn't answer, so what is held may be old.
+    func rereadSettings() async -> Bool {
         await read(
             settingsStore,
             keep: {
@@ -532,7 +546,7 @@ final class LifeStore {
             }
         ) { [api] in
             try await api.readSettings(ifNot: $0)
-        }
+        } == .succeeded
     }
 
     func refreshInstructions() async {
@@ -675,6 +689,7 @@ final class LifeStore {
             pairedOrigin = endpoint.origin
             pairedClientID = endpoint.clientID
             messaging.list.restoreCacheIfNeeded(Self.chatListCache(tokens))
+            warmFaces()
         }
         thread.restoreIfNeeded()
         cards.restoreQueuedIfNeeded()

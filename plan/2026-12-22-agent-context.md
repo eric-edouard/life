@@ -128,3 +128,7 @@ claim above is corrected. Not taken: a prompt file for the label, which instruct
 The first live asks waited 9 and 23 s before their turn: the read ran in the agent service and held its process, so the
 wait limit's timer could not fire. The gateway now reads the rows (`GET /running-matters`), the agent service only asks
 it, and an ask that holds no digest waits 1 s at most, not 3.
+
+A changed brief then reached Claude only as a 2 KB preview and a file's path: Claude Code cuts a hook's context over
+10,000 characters, and the live test above used a shorter brief. Patch 0016 now gives it in parts, one hook each, and
+the live test's brief is as long as a real one (`claude-changed-brief-arrives-whole`).

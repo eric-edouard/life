@@ -1,0 +1,116 @@
+{
+  "files": {
+    "apps/ios/LifeUI/OpenInAppLink.swift": {
+      "name": "Open in app link",
+      "description": "Shows a link that opens something in its own app."
+    },
+    "apps/ios/LifeUI/PayCodeBox.swift": {
+      "name": "Payment QR box",
+      "description": "Shows a payment QR code with the amount, payee, source and a differing invoice amount."
+    },
+    "apps/ios/LifeUI/PhoneCopy.swift": {
+      "name": "Shared screen wording",
+      "description": "Holds the phone's words that several screens use."
+    },
+    "apps/ios/LifeUI/PhoneCopy+IncidentNotifications.swift": {
+      "name": "Incident notification wording",
+      "description": "Holds the words of local notifications about an unreachable computer or Pendant problems."
+    },
+    "apps/ios/LifeUI/PlanSentence.swift": {
+      "name": "Planned steps sentences",
+      "description": "Words each planned step as “I …” or “Your part …”, with its time."
+    },
+    "apps/ios/LifeUI/ProviderMark.swift": {
+      "name": "AI provider icon",
+      "description": "Draws the icon of the AI provider running an agent's turn."
+    },
+    "apps/ios/LifeUI/QRImage.swift": {
+      "name": "QR code image",
+      "description": "Draws a QR code from text."
+    },
+    "apps/ios/LifeUI/QuoteSourceRow.swift": {
+      "name": "Quote source line",
+      "description": "Shows where a quote came from and opens the message when it can."
+    },
+    "apps/ios/LifeUI/RequestCard.swift": {
+      "name": "Request card body",
+      "description": "Shows a request's content, shared by the app and the expanded notification."
+    },
+    "apps/ios/LifeUI/SaidMessage.swift": {
+      "name": "Quoted message",
+      "description": "Shows someone's message with its translation and who-and-when line."
+    },
+    "apps/ios/LifeUI/SelectableText.swift": {
+      "name": "Selectable answer text",
+      "description": "Shows selectable native text whose menu adds asking Life about the selection."
+    },
+    "apps/ios/LifeUI/Thumbnails.swift": {
+      "name": "Thumbnail memory cache",
+      "description": "Caches decoded thumbnails in memory and drops them under memory pressure or on a new pairing."
+    },
+    "apps/ios/LifeUI/Typography.swift": {
+      "name": "Text styles",
+      "description": "Defines the type scale, using the system font for text and DM Sans for large titles."
+    },
+    "apps/ios/LifeUI/UICopy.swift": {
+      "name": "Design library wording",
+      "description": "Holds the short words shared with the design library."
+    },
+    "apps/ios/Shared/AccessoryTypography.swift": {
+      "name": "Watch and widget fonts",
+      "description": "Defines fonts for targets that do not include the app's design package."
+    },
+    "apps/ios/Shared/AppGroup.swift": {
+      "name": "Shared app container",
+      "description": "Defines the storage keys shared with widgets and the Watch, and events kept by extensions."
+    },
+    "apps/ios/Shared/BatteryGlyph.swift": {
+      "name": "Pendant battery drawing",
+      "description": "Draws the Pendant's charge as a battery shape in the given colour."
+    },
+    "apps/ios/Shared/GlanceCopy.swift": {
+      "name": "Recording status wording",
+      "description": "Words the Pendant recording state and its age for widgets, the Watch and Shortcuts."
+    },
+    "apps/ios/Shared/GlanceWords.swift": {
+      "name": "Cross-target shared words",
+      "description": "Holds words used across the phone, Watch and extensions."
+    },
+    "apps/ios/Shared/LifeActivity.swift": {
+      "name": "Live Activity type",
+      "description": "Defines the data type of Life's Live Activity."
+    },
+    "apps/ios/Shared/Metrics.swift": {
+      "name": "Spacing and size values",
+      "description": "Defines the spacing, corner radii and control sizes used by the views."
+    },
+    "apps/ios/Shared/PageRouter.swift": {
+      "name": "Page stack wrapper",
+      "description": "Wraps a navigation stack around a path the caller owns."
+    },
+    "apps/ios/Shared/Palette.swift": {
+      "name": "Colour palette",
+      "description": "Defines light and dark colours shared by the app, widgets and Watch."
+    },
+    "apps/ios/Shared/PendantCopy.swift": {
+      "name": "Pendant status sentences",
+      "description": "Words the saved Pendant state for widgets, the control and Siri, saying how old it is."
+    },
+    "apps/ios/Shared/PendantStorage.swift": {
+      "name": "Pendant snapshot storage",
+      "description": "Saves and loads the last Pendant state shared with widgets."
+    },
+    "apps/ios/Shared/SheetRouter.swift": {
+      "name": "Sheet navigation wrapper",
+      "description": "Gives a sheet its own navigation stack."
+    },
+    "apps/ios/Shared/WatchMessage.swift": {
+      "name": "Watch message format",
+      "description": "Defines the messages exchanged between the iPhone and the Watch."
+    },
+    "apps/ios/Shared/WidgetIntents.swift": {
+      "name": "Recording control action",
+      "description": "Performs the control widget's pause or resume recording."
+    }
+  }
+}

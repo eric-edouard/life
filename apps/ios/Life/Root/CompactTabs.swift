@@ -21,7 +21,9 @@ struct CompactTabs: View {
                 .appears(.asymmetric(insertion: .opacity, removal: .opacity.animation(Motion.yields)))
             }
         }
-        .ignoresSafeArea(.keyboard)
+        .padding(.bottom, Metrics.CompactTab.edge)
+        .frame(maxHeight: .infinity, alignment: .bottom)
+        .ignoresSafeArea(edges: .bottom)
         .motion(Motion.keyboard, value: isShown)
     }
 }

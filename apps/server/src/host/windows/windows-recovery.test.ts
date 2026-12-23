@@ -17,12 +17,19 @@ import { updateLoopOf } from "./update";
 import {
   isRecoverableFullAsset,
   mayOffer,
+  isRecoveryRunning,
   outcome,
   publishWindows,
   recoveryWatcherArgsOf,
   takeDecision,
   windowsVersion,
 } from "./windows-recovery";
+
+interface PublishedStatus {
+  phase?: string;
+  recoveryOfferId?: string;
+  target?: string;
+}
 
 const shape = "a".repeat(64);
 const full: FeedAsset = {
@@ -524,6 +531,33 @@ test("an update that changes stored data can be offered", () => {
   ).toBe(true);
 });
 
+test("the recovery script holds an update only while it runs: one that died leaves Life's restart to Life", () => {
+  const dir = mkdtempSync(join(tmpdir(), "test-win-recovery-holds-"));
+  const write = (phase: string, watcher: number) =>
+    writeFileSync(
+      join(dir, "transaction.json"),
+      JSON.stringify({
+        id: crypto.randomUUID(),
+        old: windowsVersion,
+        phase,
+        target: "99.0.0",
+        watcher,
+      })
+    );
+  try {
+    expect(isRecoveryRunning(dir)).toBe(false);
+    write("installing", process.pid);
+    expect(isRecoveryRunning(dir)).toBe(true);
+    write("failed", process.pid);
+    expect(isRecoveryRunning(dir)).toBe(false);
+    const ended = Bun.spawnSync([process.execPath, "-e", ""]).pid;
+    write("installing", ended);
+    expect(isRecoveryRunning(dir)).toBe(false);
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
 test("Windows advertises only executable capabilities, omits unverified dataState on repairNeeded, and enforces bounded recovery retry and skip", async () => {
   const dir = mkdtempSync(join(tmpdir(), "test-win-recovery-cap-"));
   try {
@@ -568,11 +602,6 @@ test("Windows advertises only executable capabilities, omits unverified dataStat
     ).toEqual(["check", "retry", "skip"]);
 
     // 3. updateLoopOf issues a real recoveryOfferId on rolledBack, executes retry, and permanently skips a skipped version until newer arrives.
-    interface PublishedStatus {
-      phase?: string;
-      recoveryOfferId?: string;
-      target?: string;
-    }
     const published: PublishedStatus[] = [];
     const decisions = new Map<string, "later" | "retry" | "skip" | "update">();
     let feed: FeedAsset | undefined = full;
@@ -687,4 +716,74 @@ test("Windows advertises only executable capabilities, omits unverified dataStat
   } finally {
     rmSync(dir, { force: true, recursive: true });
   }
+});
+
+// Regression case newer-release-after-a-parked-update.
+test("after an update that needs repair, only a newer release is offered, and at the computer alone", async () => {
+  const repair = { phase: "manual", stage: "recovering", target: "1.2.3" };
+  let parked: { phase: string; target: string | undefined } = repair;
+  let feed: FeedAsset = full;
+  let requested = false;
+  const published: PublishedStatus[] = [];
+  const events: string[] = [];
+  const loop = updateLoopOf(
+    {
+      isIdle: () => true,
+      quit: (handoff) => {
+        void handoff();
+      },
+    },
+    {
+      check: () => Promise.resolve(feed),
+      download: () => Promise.resolve("file"),
+      handoffOf: () => () => {
+        events.push("apply");
+        return Promise.resolve();
+      },
+      phone: {
+        arm: () => {
+          events.push("arm");
+          return Promise.resolve(() => true);
+        },
+        // What `mayOffer` answers while an update is parked.
+        eligible: () => false,
+        enabled: () => true,
+        publish: (fields) => {
+          published.push(fields);
+        },
+        refused: () => undefined,
+        result: () => parked,
+        take: () => undefined,
+      },
+      takeCheck: () => requested,
+    }
+  );
+  const offered = async () => {
+    await loop.look();
+    loop.heartbeat();
+    return loop.trayUpdate()?.version;
+  };
+  // The release that failed, never again by itself.
+  expect(await offered()).toBeUndefined();
+  feed = { ...full, FileName: "LifeApp-1.2.4-full.nupkg", Version: "1.2.4" };
+  // A check he asks for looks, parked or not.
+  requested = true;
+  loop.heartbeat();
+  requested = false;
+  await Bun.sleep(1);
+  expect(loop.trayUpdate()?.version).toBe("1.2.4");
+  // His phone still says it needs the computer.
+  expect(published.at(-1)).toMatchObject({ phase: "manual", target: "1.2.3" });
+  // Still under way, or a journal no one can read: nothing.
+  for (const other of [
+    { phase: "checking", target: "1.2.3" },
+    { phase: "manual", target: undefined },
+  ]) {
+    parked = other;
+    expect(await offered()).toBeUndefined();
+  }
+  parked = repair;
+  expect(await offered()).toBe("1.2.4");
+  await loop.accept("1.2.4");
+  expect(events).toEqual(["apply"]);
 });

@@ -15,8 +15,8 @@ class FlowTest: XCTestCase {
 
     /// `bun run e2e:phone --watch <flow>`: animations on, a pause after each step, for a person watching.
     private static let isWatched: Bool = ProcessInfo.processInfo.environment["E2E_WATCH"] != nil
-    /// Flows that keep animations on: with them off the system never ends a swipe back.
-    private static let animatedFlows: Set<String> = ["NP1SwipeBackTests"]
+    /// Flows that keep animations on: with them off the system never ends a swipe back, nor does a jump travel.
+    private static let animatedFlows: Set<String> = ["NP1SwipeBackTests", "SF1SpeaksFirstTests"]
     private func watchPause() { if Self.isWatched { Thread.sleep(forTimeInterval: 1.5) } }
 
     override func setUp() async throws {
@@ -102,8 +102,7 @@ class FlowTest: XCTestCase {
         // A drag from the thread down past the keyboard's top: a short swipe never reached it. It starts in the right
         // margin, where no row (a button that takes the touch) reaches.
         for _ in 0..<3 where app.keyboards.firstMatch.exists {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.3)).press(
-                forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.97)))
+            dragTheKeyboardAway()
             Thread.sleep(forTimeInterval: 1)
         }
         vanishes(app.keyboards.firstMatch, "the keyboard put away")

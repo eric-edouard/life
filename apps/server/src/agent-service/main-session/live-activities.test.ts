@@ -108,6 +108,38 @@ test("an ask typed in the app is told by the phone's own key, once per change, a
   expect(t.rows()).toEqual([]);
 });
 
+// The Lock Screen showed "[330 metres tall](https://…" (23 Dec 2026); the phone's own first line has the same cases
+// (`HeyLifeAsks.firstLine`).
+test("an answer's first line is its words, never Markdown's marks, a link's address, code or a table", async () => {
+  const cases: [answer: string, firstLine: string | undefined][] = [
+    [
+      "The tower is [330 metres tall](https://example.com/tower), since **2022**.\n\nMore.",
+      "The tower is 330 metres tall, since 2022.",
+    ],
+    ["## Tomorrow\n\n- Lunch at *noon*", "Tomorrow"],
+    ["- Lunch at `noon`\n- Gym", "Lunch at noon"],
+    ["- **Thursday**\n  - Lunch at noon\n  - Gym", "Thursday"],
+    [
+      "![](https://example.com/a.png)\n\nThat is the tower.",
+      "That is the tower.",
+    ],
+    ["```\nlet x = 1\n```\n\nThat is the code.", "That is the code."],
+    ["| a | b |\n|---|---|\n| 1 | 2 |", undefined],
+  ];
+  for (const [text, firstLine] of cases) {
+    const t = typed();
+    answerEntry(t.db, t.entry, { refs: [], text });
+    // oxlint-disable-next-line no-await-in-loop -- one post at a time into the one list
+    await t.post();
+    expect(told.at(-1)?.phase).toEqual({
+      answered: {
+        entry: t.entry,
+        ...(firstLine === undefined ? {} : { firstLine }),
+      },
+    });
+  }
+});
+
 test("a sign of life goes every five minutes, and is no news", async () => {
   const t = typed();
   await t.post();

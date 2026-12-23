@@ -24,6 +24,7 @@ export const SETUP_PAGES = [
   "agents",
   "ai",
   "backup",
+  "computer_screen",
   "langs",
   "messaging",
   "pair",
@@ -40,6 +41,7 @@ export type SetupPage = (typeof SETUP_PAGES)[number];
 const FIRST_RUN_PAGES = [
   "computer",
   "full_disk_access",
+  "computer_screen",
   "you",
   "ai",
   "pair",
@@ -130,23 +132,27 @@ export const PERMISSION_STEPS = [
   "calendars",
   "contacts",
   "photos",
+  "screen_recording",
+  "microphone",
 ] as const;
 export type PermissionStep = (typeof PERMISSION_STEPS)[number];
 
-export interface MacStep {
+/** Opens setup's page, or a permission's pane through the permissions helper: always exactly one of the two. */
+type MacStepPane =
+  | { page: SetupPage; permission?: undefined }
+  | { page?: undefined; permission: PermissionStep };
+
+export type MacStep = MacStepPane & {
   caption: string;
   id: string;
   label: string;
-  /** Setup's page it opens; none for a permission, whose pane the permissions helper opens. */
-  page?: SetupPage;
-  permission?: PermissionStep;
   section: SettingSection;
-}
+};
 
 const stepOf = (
   id: keyof typeof WORDS.steps,
   section: SettingSection,
-  at: { page: SetupPage } | { permission: PermissionStep }
+  at: MacStepPane
 ): MacStep => ({ ...WORDS.steps[id], id, section, ...at });
 
 /** The steps that are not one per messaging network, in the screen's order. */
@@ -157,6 +163,7 @@ export const FIXED_MAC_STEPS: readonly MacStep[] = [
   stepOf("google", "sources", { page: "sources" }),
   stepOf("pair", "devicesAndPairing", { page: "pair" }),
   stepOf("reach", "devicesAndPairing", { page: "address" }),
+  stepOf("computer_screen", "host", { page: "computer_screen" }),
   stepOf("power", "host", { page: "power" }),
   stepOf("unlock", "host", { page: "unlock" }),
   stepOf("backup", "host", { page: "backup" }),

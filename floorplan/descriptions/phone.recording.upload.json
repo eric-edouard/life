@@ -1,0 +1,136 @@
+{
+  "files": {
+    "apps/ios/Kit/Sources/AudioPipeline/ActivityAnalysis.swift": {
+      "name": "Sound activity labelling",
+      "description": "Labels one-second windows of decoded audio with loudness measures and Apple's sound classifier."
+    },
+    "apps/ios/Kit/Sources/AudioPipeline/AudioSessionOwner.swift": {
+      "name": "Shared audio session",
+      "description": "Controls the app's one audio session so clip playback and dictation take turns."
+    },
+    "apps/ios/Kit/Sources/AudioPipeline/DerivedAudioDirectory+Fixtures.swift": {
+      "name": "Test playback files",
+      "description": "Writes playback files and sidecars from made-up samples for debug builds and tests."
+    },
+    "apps/ios/Kit/Sources/AudioPipeline/DerivedAudioWorker.swift": {
+      "name": "Audio processing worker",
+      "description": "Works through queued page ranges, decoding audio, writing playback files and labelling activity."
+    },
+    "apps/ios/Kit/Sources/AudioPipeline/DictationRecording.swift": {
+      "name": "Dictation audio buffer",
+      "description": "Encodes microphone audio in memory as the owner dictates."
+    },
+    "apps/ios/Kit/Sources/AudioPipeline/FileAudio.swift": {
+      "name": "Capture audio interface",
+      "description": "Defines how uploads and voice samples read decoded audio for a time range."
+    },
+    "apps/ios/Kit/Sources/AudioPipeline/HeyLifeLiveWords.swift": {
+      "name": "Hey Life live words",
+      "description": "Sends recent pendant audio to the paired computer about once a second during a request and returns the words."
+    },
+    "apps/ios/Kit/Sources/AudioPipeline/HeyLifeWakeGate.swift": {
+      "name": "Wake word candidate filter",
+      "description": "Drops Hey Life detections that fall too soon after another or overlap playback or dictation."
+    },
+    "apps/ios/Kit/Sources/AudioPipeline/MicCapture.swift": {
+      "name": "Phone microphone capture",
+      "description": "Captures the phone's microphone and resamples it to 16 kHz mono for dictation."
+    },
+    "apps/ios/Kit/Sources/AudioPipeline/OpusCodec.swift": {
+      "name": "Opus audio codec",
+      "description": "Decodes pendant Opus packets to samples, reporting gaps, and encodes samples back to Opus."
+    },
+    "apps/ios/Kit/Sources/AudioPipeline/PendantVoiceSample.swift": {
+      "name": "Voice sample extraction",
+      "description": "Collects the audio of one guided voice exercise from the newly stored pendant pages."
+    },
+    "apps/ios/Kit/Sources/AudioPipeline/Playback.swift": {
+      "name": "Playback file storage",
+      "description": "Defines and reads the per-device AAC playback files, their sidecars and the capture-order list."
+    },
+    "apps/ios/Kit/Sources/AudioPipeline/PlaybackQuiet.swift": {
+      "name": "Playback exclusion ranges",
+      "description": "Records when the app plays audio aloud so the pendant's copy of it is not transcribed again."
+    },
+    "apps/ios/Kit/Sources/AudioPipeline/PreparedAudio.swift": {
+      "name": "Upload audio rendering",
+      "description": "Joins kept speech intervals with short silences into an Ogg Opus file for upload."
+    },
+    "apps/ios/Kit/Sources/AudioPipeline/SileroDetector.swift": {
+      "name": "Speech probability model",
+      "description": "Scores each 32 ms frame for speech with the Silero voice detection model."
+    },
+    "apps/ios/Kit/Sources/AudioPipeline/SourceAudio.swift": {
+      "name": "Stored audio reader",
+      "description": "Scans stored pages and decodes any stretch of captured audio straight from the packs."
+    },
+    "apps/ios/Kit/Sources/BackgroundWork/BackgroundBudget.swift": {
+      "name": "Background work limits",
+      "description": "Caps the time, item count and bytes each kind of background work may use per run."
+    },
+    "apps/ios/Kit/Sources/Timeline/Activity.swift": {
+      "name": "Speech selection rule",
+      "description": "Defines per-window activity labels and decides which audio counts as speech worth uploading."
+    },
+    "apps/ios/Kit/Sources/Timeline/CaptureTime.swift": {
+      "name": "Capture clock correction",
+      "description": "Converts pendant clock readings to real time, correcting drift, and records pauses and resumes."
+    },
+    "apps/ios/Kit/Sources/Timeline/CaptureTimeline.swift": {
+      "name": "Capture timeline builder",
+      "description": "Arranges stored audio packets into continuous spans and notes why each break occurred."
+    },
+    "apps/ios/Kit/Sources/Timeline/Conversation.swift": {
+      "name": "Conversation identifier",
+      "description": "Defines a conversation's stable identity as the instant it first began."
+    },
+    "apps/ios/Kit/Sources/Timeline/TimeMap.swift": {
+      "name": "Upload time mapping",
+      "description": "Maps positions in prepared upload audio back to the original capture intervals."
+    },
+    "apps/ios/Kit/Sources/Upload/CatchUpProgress.swift": {
+      "name": "Catch-up time estimate",
+      "description": "Estimates the time left for a sync from how fast the backlog has been shrinking."
+    },
+    "apps/ios/Kit/Sources/Upload/Driver.swift": {
+      "name": "Phone sync run",
+      "description": "Runs one pass in order: owner edits, push token, audio processing, server feed, uploads, cleanup and location history."
+    },
+    "apps/ios/Kit/Sources/Upload/FactsBuilder.swift": {
+      "name": "Timeline facts builder",
+      "description": "Builds the spans, breaks, pauses and speech facts the server uses to group recordings."
+    },
+    "apps/ios/Kit/Sources/Upload/NotOnTheMac.swift": {
+      "name": "Unsent audio tally",
+      "description": "Adds up audio still on the pendant and speech on the phone that the server has not received."
+    },
+    "apps/ios/Kit/Sources/Upload/SoundJourney.swift": {
+      "name": "Sound location summary",
+      "description": "Summarizes how much audio is held at each stage from pendant to words, with one status line."
+    },
+    "apps/ios/Kit/Sources/Upload/SpeechFragment.swift": {
+      "name": "Speech upload fragment",
+      "description": "Defines the kept speech from a run of pendant pages that one upload carries."
+    },
+    "apps/ios/Kit/Sources/Upload/TimelineScanner.swift": {
+      "name": "Page timeline scanner",
+      "description": "Reads pages, gaps, clock data and labels into the timeline the uploader sends from."
+    },
+    "apps/ios/Kit/Sources/Upload/TimelineStore.swift": {
+      "name": "Timeline cache database",
+      "description": "Stores scanned pages, spans and scan progress so each scan reads only what changed."
+    },
+    "apps/ios/Kit/Sources/Upload/Uploader.swift": {
+      "name": "Speech uploader",
+      "description": "Sends unsent speech fragments and timeline facts to the server, resuming from a saved cursor without sending twice."
+    },
+    "apps/ios/Kit/Sources/Upload/Uploader+Backup.swift": {
+      "name": "Raw recording backup",
+      "description": "Uploads a daily database snapshot and sealed audio packs to the server, on Wi-Fi or power only."
+    },
+    "apps/ios/Life/Sync/SyncStore.swift": {
+      "name": "Phone sync controller",
+      "description": "Starts one sync run at a time on app, Bluetooth, push and background triggers and publishes the server status."
+    }
+  }
+}

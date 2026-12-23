@@ -25,7 +25,7 @@ it (G1), and that a module exporting a writer exports no read, nor a read module
 | `closeness.jsonl` | `memory/people/record-closeness.ts:recordCloseness` | always |
 | `communication-styles/*` | `memory/communication-styles/communication-styles.ts:writeStyle` | always |
 | `corrections.jsonl` | `memory/corrections/record-corrections.ts:recordCorrections` | single synchronous append calls |
-| `requests-for-owner.jsonl` | `memory/needs-owner/answer-submitted-request.ts:answerSubmittedRequest`, `memory/needs-owner/answer-submitted-request.ts:recordDoneSeen`, `memory/needs-owner/answer-submitted-request.ts:settleOnAnswer`, `memory/needs-owner/answer-submitted-request.ts:storeReadTimeVoid`, `memory/owner-requests/owner-request-after-answer.ts:rateSubmittedRequest`, `memory/owner-requests/owner-request-after-answer.ts:recordPartsDeleted`, `memory/owner-requests/owner-request-after-answer.ts:withdrawAnswerInTurn`, `memory/needs-owner/submit-owner-request.ts:appendWithdrawals`, `memory/needs-owner/submit-owner-request.ts:submitRequestForOwner`, `memory/needs-owner/submit-owner-request.ts:keepDraft`, `memory/owner-requests/owner-request-delivery.ts:recordDelivered`, `memory/needs-owner/owner-request-revision.ts:askRevision`, `memory/owner-requests/owner-request-send.ts:appendOutcome`, `memory/owner-requests/owner-request-send.ts:sendInTurn`, `memory/needs-owner/hand-edit.ts:editDraftByHand` | single synchronous append calls |
+| `requests-for-owner.jsonl` | `memory/needs-owner/answer-submitted-request.ts:answerSubmittedRequest`, `memory/needs-owner/answer-submitted-request.ts:recordDoneSeen`, `memory/needs-owner/answer-submitted-request.ts:settleOnAnswer`, `memory/needs-owner/answer-submitted-request.ts:storeReadTimeVoid`, `memory/owner-requests/owner-request-after-answer.ts:rateSubmittedRequest`, `memory/owner-requests/owner-request-after-answer.ts:recordPartsDeleted`, `memory/owner-requests/owner-request-after-answer.ts:withdrawAnswerInTurn`, `memory/needs-owner/submit-owner-request.ts:appendWithdrawals`, `memory/needs-owner/submit-owner-request.ts:submitRequestForOwner`, `memory/needs-owner/submit-owner-request.ts:keepDraft`, `memory/owner-requests/owner-request-delivery.ts:recordDelivered`, `memory/needs-owner/owner-request-revision.ts:askRevision`, `memory/needs-owner/owner-request-revision.ts:stopRevision`, `memory/owner-requests/owner-request-send.ts:appendOutcome`, `memory/owner-requests/owner-request-send.ts:sendInTurn`, `memory/needs-owner/hand-edit.ts:editDraftByHand` | single synchronous append calls |
 | `episodes/*` | `memory/episodes/episodes.ts:writeDay` | always |
 | `extracted.jsonl` | `memory/observations/record-reading.ts:recordReading` | always |
 | `files.jsonl` | `memory/units/record-files.ts:recordFiles` | single synchronous append calls |
@@ -76,7 +76,7 @@ What each writer is for, and a line is never rewritten:
   writers and `recordHisCorrection`); single-line synchronous appends of narrow `MatterEvent`s, read through the SQLite
   matter index (`matter-index-reads.ts`, backed by `projectMatterEvents`: his event on a field beats Life's later ones
   on it; Life never closes on the raising line alone; after his reopen, a close of Life's needs a raw ref newer than
-  it). A model's event rests on its run's reads (`evidence`: a raw read, no made-up long number). Delivery marks live
+  it). The writer alone, never the fold, refuses Life's drop of a protected matter without his word or proof, and lowering its `followedFor` (`isLettingGoProtected`); on a matter not judged yet, an arrival or an episode may only say one of the four, or `instruction` on a line of his own it cites (`isLiftingProtection`); what he asked for (`isAskedForMatter`: its `origin`, or an `owner-step:` key with no reason, a key no revision replaces) is never judged `instruction` or `none`, and `instruction` newly stored needs a reply owed or the id of an instruction shown in that run (`isInstructionUnfounded`). The night's look alone may judge an inferred one `none`, written with its mark (`lookedAt`, `lookMarkOf`). His tick or removal of a to-do item is his act and closes its matter, a closing one too, once no step is left (`closeOnTickOf`); an item a list only lost ends nothing, in the log or on screen (`isTickedOrRemoved`). A model's event rests on its run's reads (`evidence`: a raw read, no made-up long number). Delivery marks live
   outside memory in `LIFE_STATE_DIR/memory/matter-deliveries.json` (`recordMatterDelivered`, `matter-delivery.ts`; missing file
   baselines open matters as delivered now). The gate reads
   indexed `MatterNow` (`readGateMatters`: arrivals, inbox marks, requests and automatic assignment), adding the hidden closure's
@@ -95,7 +95,7 @@ What each writer is for, and a line is never rewritten:
   on arrival and appointment extraction.
 - `observations-restored` corrections lift outdated facts after Reopen/Undo; historical `matter-reopened` lines stay readable for observations but WritableCorrection refuses them at correction writes.
 - `requests-for-owner.jsonl`: `answerSubmittedRequest` and `recordDoneSeen` (`memory/needs-owner/answer-submitted-request.ts`; sends: `sendOnAnswer`, `memory/owner-requests/owner-request-send.ts`, its `send-started` and outcome lines, and a remainder card's `asked` and `delivered` lines),
-  `withdrawDraftsAnsweredInChat` (`memory/needs-owner/answered-himself.ts`), `editDraftByHand` (`memory/needs-owner/hand-edit.ts`), `askRevision` (`memory/needs-owner/owner-request-revision.ts`), `withdrawRequestsForDeletedSources`, the gate's `recordDelivered`,
+  `withdrawDraftsAnsweredInChat` (`memory/needs-owner/answered-himself.ts`), `editDraftByHand` (`memory/needs-owner/hand-edit.ts`), `askRevision` and `stopRevision` (`memory/needs-owner/owner-request-revision.ts`), `withdrawRequestsForDeletedSources`, the gate's `recordDelivered`,
   `withdrawAnswer`, `rateSubmittedRequest` and `recordPartsDeleted` (`memory/owner-requests/owner-request-after-answer.ts`), `submitOwnerRequest` and the withdrawals (`memory/needs-owner/submit-owner-request.ts`). Every line
   is the current schema. His typed card's `asked` line carries `origin: typed` (written only from the
   connector's flag, never from a request's body) with its silent `delivered` line in the same append; a remainder card's
@@ -120,6 +120,13 @@ and `histories/` never remove a file.
 - A deletion is one `deleted` line in `corrections.jsonl`, never a rewrite of `memory/`.
 - Every read of words goes through `deletedWordsOf`, of a source's messages through `deletedReadOf`. What was read
   from deleted words is gone, never replaced (`isDeleted`).
+- A call the computer and the Pendant both recorded is deleted once: a turn's words are blank when its copy in the other
+  recording, or that copy's unit, is deleted or cut (`turnsWithDeletedTwin`), by time alone, never by `heard_turns`: a turn
+  sharing half of the shorter one or over 2 s (`IS_COPY`) or, with none, any within 2 s.
+  The door reaches the copy's unit as the named one's (`readTwinsOfDeleted`) and records the ids of facts citing the
+  copy, never the copy's turns, whose times would spread to a third recording. It retires the copy unit's hash only
+  when the deletion changes it (`readHashesAfter`), and so for the unit of a turn he names, or its other facts would never come back. Any new reader of a turn's words, clip or
+  facts asks `isVoiceTurnDeleted` or `turnsWithDeletedTwin`.
 - A send path reads the source raw, as he approved it (`draft-send.ts`).
 - A deletion's matter layers read the SQLite matter index; `matterEventsReachedOf` matches the log's individual
   events by bare or channel-qualified evidence refs, rejected closures, quoted and written words, and `said`.
@@ -134,7 +141,12 @@ and `histories/` never remove a file.
 - Copies outside `memory/` are hidden at read: his instructions (`instructionsFor`) and the Life thread's entries
   (bound to the preview digest; `readLifeConversation`, blanked by `agent-service/main-session/thread-deletions.ts`; an answer never writes back onto one), and an agent's quiet line quoting them (`quiet:<assignment>@<rev>`: that line only, found with the agent service off too;
   hidden by `quietLineOf` and the thread, deleted by the agent service's tick).
+- A reminder goes with the ask that set it, or when it holds the words he deletes (`rem_…`, shown in the preview): hidden at read (`reminder-reads.ts`), then stopped and blanked with its ring by the agent service's tick (`blankDeletedReminders`), so it never rings again.
 - For cuts, word-only matches remain visible unless selected by ID. Only matching quiet lines and matter events are selectable this way.
+- Text a model wrote from his words and kept (a situation, a persona, a history, a communication style, a day's record)
+  has a key in `shownKeyOf`; the door records it and its one reader hides it until it is made again (`isHiddenUntilRedone`).
+  A new kind of stored text joins both, with a case in `personal/deletion-hides-derived.test.ts`. A stored unit's people are
+  unresolved: map them with `unitNow` before matching a page.
 - The words stay in their sources, backups and git history; no code purges them (`SECURITY.md`).
 
 ## Hidden sources: read doors only
@@ -206,10 +218,10 @@ named: its send goes only while that answer stands and the stored draft still ha
 - What needs him comes only from `openingPartOf` (`opening-part.ts`; his three parts: `now`, `questions`,
   `done`, "Done, or still on?": ending checks, then every step of his not due). His inbox holds every open ask but an
   ending check (`isInboxRequestForOwner`) and a your move card the matter gate hides (his snooze or Later); a quiet one
-  (private, uncertain, below his `minInterruptImpact`: `matterGateOf`) comes last, never blocking, in `inboxOrderOf`'s order; the badge counts the `now` part (a your move card only when `askOfStep`
+  (private, uncertain, below his `minInterruptImpact`, or under Only what I ask one he neither opened nor asked to hear of: `matterGateOf`) comes last, never blocking, in `inboxOrderOf`'s order; the badge counts the `now` part (a your move card only when `askOfStep`
   says so). `askOfStep` is the one rule for his steps: it blocks when
   due within `ASK_WITHIN_DAYS` (3).
-- An agent's card pushes once, when the gate delivers it (`gateVerdictOf`, `memory/owner-requests/gate-verdict.ts`, run by `agent-service/owner-requests/gate.ts`: one pure rule over its `push`, his `minInterruptImpact`, his words and his moment); a hold delays that push, never the card (the owner's plan of 22 Dec 2026); Life's own requests push nothing. Time-sensitive only within 3 hours of its deadline, else per his `interrupt` instruction; his `quiet` makes it passive, near its deadline too
+- An agent's card pushes once, when the gate delivers it (`gateVerdictOf`, `memory/owner-requests/gate-verdict.ts`, run by `agent-service/owner-requests/gate.ts`: one pure rule over its `push`, his `minInterruptImpact`, the ask of his it answers (`answersAsk`, true only as `hisAskOf` finds it on the work that asked the card, never on the agent's word), his words and his moment); a hold delays that push, never the card (the owner's plan of 22 Dec 2026); Life's own requests push nothing. Time-sensitive only within 3 hours of its deadline, else per his `interrupt` instruction; his `quiet` makes it passive, near its deadline too
   (`pushLevelOf`, by the one precedence `effectOf`: by time, a later narrower line replacing a broader one, a
   refusal beating a grant), never for a sensitive subject. A card into a chat whose notifications are `off` (`chatNotifyOf`: chat over person over network, a
   Life mute counting as off) never pushes and one into a `quiet` chat is passive, both decided in `pushNew`, which both
@@ -223,7 +235,7 @@ named: its send goes only while that answer stands and the stored draft still ha
 
 - Facts are read by episode (`episodes.ts`, then `extract.ts` over its unread units); a grown chat for its new lines
   (`Extracted.lines`), earlier facts a reading to correct, never evidence.
-- A matter's quote is someone's own words (a message, a voice turn, a unit's lines). Life's summaries (an episode's, an
+- A matter's quote is someone's own words (a message, a voice turn, a unit's lines). A quote its cited turn does not hold is stored under the turns beside it that do, each with its own words (`citeTurnsNear`). Life's summaries (an episode's, an
   observation's text) may prove a source was read now, never stand as a quote: a quote found only there is dropped and
   the source rests on its record by id (`withoutLifeQuotes`, `matter-reread.ts`). Life's readings (an episode, an
   appointment, a fact's text, a page) never stand alone: every matter write rests on at least one raw source, someone's
@@ -242,6 +254,7 @@ named: its send goes only while that answer stands and the stored draft still ha
 - A situation is rebuilt whole by the day pass and the night (`dayPass`), never edited, with no length limit. Its `shown`
   holds the units and facts behind its episodes; what it reads leaves out anything told from deleted words, and a
   deletion since the read refuses the write (`refuseIfDeletedSince`), as for episodes.
+- The owner step look (`lookAtOwnerSteps`) settles a step only after a usable answer and, for a matter it opens, a write that holds the step; a step tried without one keeps a mark with no digest, due again after the steps not tried yet; its digest holds the step's words, note, dates and his standing instructions, never today's date. A step whose line opens no more is judged on its kept quote, never one he deleted, one kept from before any deletion (the quote may run on into the deleted line), or one from a source he hid; an answer is dropped when he deleted anything since its lines were read.
 - A night reads only what is new: its window since its cursor or digest, and closed periods' summaries.
   Only an explicit backfill reads the whole history. A digest holds refs, never names.
 - `callCharsOf` bounds one call; it is not a budget. A summary growing with the years is built from closed periods'

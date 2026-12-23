@@ -322,6 +322,14 @@ test("a merged row sums its members' unread, names each member's own newest, and
     notify: null,
     pinned: 1,
   });
+  // A network's filter keeps a person with a chat there, though their newest is on another.
+  for (const network of ["imessage", "whatsapp"]) {
+    const filtered = await reader().list({ merged: true, sources: [network] });
+    expect(
+      "chats" in filtered &&
+        filtered.chats.some((r) => r.person === "person:ben")
+    ).toBe(true);
+  }
   // Groups and unresolved handles stay per chat.
   expect(answer.chats.some((r) => r.ref === chatRefOf("whatsapp", GROUP))).toBe(
     true
@@ -372,6 +380,31 @@ test("pictures: a group's own, else its members' stacked (at most 3, those with 
   expect(pictureOf(second, chatRefOf("whatsapp", GROUP))).toEqual({
     id: "p_group",
   });
+});
+
+test("organization-face-kind: a 1:1's row says whether its party is a person or an organization, merged or not; a group and an unknown sender say nothing", async () => {
+  state.people = fakePeople(
+    { "+33600000001": "person:shop", "+33600000002": "person:ana" },
+    {
+      "person:ana": { name: "Ana" },
+      "person:shop": { isOrganization: true, name: "Test Bakery" },
+    }
+  );
+  state.peopleStamp = "s1";
+  const { list } = reader();
+  for (const merged of [false, true]) {
+    const a = await list({ merged });
+    if (!("chats" in a)) {
+      throw new Error("unchanged");
+    }
+    const kinds = Object.fromEntries(a.chats.map((c) => [c.name, c.partyKind]));
+    expect(kinds).toMatchObject({
+      Ana: "person",
+      "Test Bakery": "organization",
+    });
+    expect(kinds.Climbing).toBeUndefined();
+    expect(kinds["+33600000003"]).toBeUndefined();
+  }
 });
 
 // Demo, 11 Dec 2026: a 1:1 chat with someone Life places nowhere showed no picture, though its network shows one.
@@ -788,4 +821,116 @@ test("row-reuse: a moved chat replaces only its own row", async () => {
       expect(next).toBe(row);
     }
   }
+});
+
+describe("chat-row-reaction: the newest reaction to him since a chat's last message", () => {
+  const reaction = (
+    minutes: number,
+    on: string,
+    sender: string,
+    key = "❤️"
+  ) => ({
+    at: ago(0, minutes),
+    key,
+    on,
+    sender,
+    senderName: null,
+  });
+  const rowOf = async (
+    list: ReturnType<typeof reader>["list"],
+    ref: string,
+    request: ChatListRequest = {}
+  ) => {
+    const answer = await list(request);
+    return "chats" in answer
+      ? answer.chats.find((r) => (r.ref ?? r.person) === ref)
+      : undefined;
+  };
+  const ana = chatRefOf("whatsapp", ANA);
+
+  it("shows on its row and moves the version, never the order nor the unread; gone once taken back", async () => {
+    wa.add(ANA, { at: ago(0, -15), fromMe: true, id: "a2", sender: "me" });
+    const { list } = reader();
+    const before = await list({});
+    const was = await rowOf(list, ana);
+    expect(was?.reaction).toBeNull();
+    wa.react(ANA, [reaction(-1, "a2", "+33600000002")]);
+    const after = await list({});
+    expect(after.version).not.toBe(before.version);
+    expect(refsOf(after)).toEqual(refsOf(before));
+    expect("unreadChats" in after && after.unreadChats).toBe(
+      "unreadChats" in before && before.unreadChats
+    );
+    expect(await rowOf(list, ana)).toMatchObject({
+      ...was,
+      reaction: {
+        at: ago(0, -1),
+        key: "❤️",
+        onMessage: "msg:whatsapp|a2",
+        senderName: "Ana",
+      },
+    });
+    wa.react(ANA, []);
+    expect((await rowOf(list, ana))?.reaction).toBeNull();
+  });
+
+  it("ends when a message comes after it", async () => {
+    wa.react(ANA, [reaction(-10, "a0", "+33600000002")]);
+    const { list } = reader();
+    expect((await rowOf(list, ana))?.reaction?.key).toBe("❤️");
+    wa.add(ANA, { at: ago(0, -5), id: "a3", sender: "+33600000002" });
+    expect((await rowOf(list, ana))?.reaction).toBeNull();
+  });
+
+  it("names who reacted in a group: the person, else the network's name, else the handle", async () => {
+    const group = chatRefOf("whatsapp", GROUP);
+    const { list } = reader();
+    for (const [sender, senderName, shown] of [
+      ["+33600000005", "Evie", "Eve"],
+      ["+33600000006", "Finn", "Finn"],
+      ["+33600000006", null, "+33600000006"],
+    ] as const) {
+      wa.react(GROUP, [{ ...reaction(-1, "g0", sender), senderName }]);
+      expect((await rowOf(list, group))?.reaction?.senderName).toBe(shown);
+    }
+  });
+
+  it("skips one on a message he deleted for the next that stands", async () => {
+    wa.react(ANA, [
+      reaction(-1, "a8", "+33600000002", "😂"),
+      reaction(-2, "a7", "+33600000002"),
+    ]);
+    const { list } = reader();
+    expect((await rowOf(list, ana))?.reaction?.key).toBe("😂");
+    state.deletions = { ...NO_DELETIONS, refs: new Set(["msg:whatsapp|a8"]) };
+    expect((await rowOf(list, ana))?.reaction?.key).toBe("❤️");
+    state.deletions = {
+      ...NO_DELETIONS,
+      refs: new Set(["msg:whatsapp|a8", "msg:whatsapp|a7"]),
+    };
+    expect((await rowOf(list, ana))?.reaction).toBeNull();
+  });
+
+  it("on a merged row is the newest across its chats, later than the row's last message", async () => {
+    // iMessage holds Ben's newest message (5 minutes ago), WhatsApp's is 10 minutes old.
+    state.people = fakePeople(
+      { [BEN_IM]: "person:ben" },
+      { "person:ben": { name: "Ben" } }
+    );
+    const { list } = reader();
+    const merged = () => rowOf(list, "person:ben", { merged: true });
+    wa.react(BEN, [reaction(-7, "b0", BEN_IM)]);
+    expect((await merged())?.reaction).toBeNull();
+    expect((await rowOf(list, chatRefOf("whatsapp", BEN)))?.reaction?.key).toBe(
+      "❤️"
+    );
+    im.react(BEN_IM, [reaction(-3, "imessage:i0", BEN_IM, "👍")]);
+    wa.react(BEN, [reaction(-2, "b0", BEN_IM, "🔥")]);
+    expect((await merged())?.reaction).toEqual({
+      at: ago(0, -2),
+      key: "🔥",
+      onMessage: "msg:whatsapp|b0",
+      senderName: "Ben",
+    });
+  });
 });

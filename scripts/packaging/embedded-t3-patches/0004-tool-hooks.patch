@@ -865,7 +865,7 @@ new file mode 100644
 index 00000000..ae8aad7c
 --- /dev/null
 +++ b/packages/provider-core/src/server/toolHooks.test.ts
-@@ -0,0 +1,214 @@
+@@ -0,0 +1,215 @@
 +import * as NodeChildProcess from "node:child_process";
 +import * as NodeFs from "node:fs";
 +import * as NodeOs from "node:os";
@@ -1064,6 +1064,7 @@ index 00000000..ae8aad7c
 +    assert.ok(handler.command.length <= 8191 - 64);
 +    const script = Buffer.from(handler.command.split(" ").at(-1)!, "base64").toString("utf16le");
 +    assert.ok(script.startsWith("trap { exit 2 }"));
++    assert.ok(script.includes("$env:PSModulePath = $PSHOME + '\\Modules'"));
 +    assert.ok(script.includes("if ($code -eq 0) { exit 0 }"));
 +    assert.ok(script.trimEnd().endsWith("exit 2"));
 +    // The script starts the runner's file, as every host does (`toolHookRunnerArgv`).
@@ -1085,7 +1086,7 @@ new file mode 100644
 index 00000000..24ac747a
 --- /dev/null
 +++ b/packages/provider-core/src/server/toolHooks.ts
-@@ -0,0 +1,306 @@
+@@ -0,0 +1,308 @@
 +import { createHash } from "node:crypto";
 +import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 +import { tmpdir } from "node:os";
@@ -1257,6 +1258,8 @@ index 00000000..24ac747a
 +  const quoted = (text: string) => `'${text.replaceAll("'", "''")}'`;
 +  const script = [
 +    "trap { exit 2 }",
++    // Windows' own modules alone: PowerShell also looks in folders any program can write to.
++    "$env:PSModulePath = $PSHOME + '\\Modules'",
 +    "$ErrorActionPreference = 'Stop'",
 +    // Progress records would reach the reason as CLIXML on a redirected stderr.
 +    "$ProgressPreference = 'SilentlyContinue'",

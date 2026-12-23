@@ -51,16 +51,22 @@ private struct VoiceOffer: View {
     @State private var status: OwnerVoiceState.Invitation?
     @State private var skipped = false
     @State private var canRecord = true
+    @State private var zoomScope: UUID = .init()
 
     private var isOpen: Bool {
-        door.modals.contains { if case .settings(.ownerVoice) = $0.what { true } else { false } }
+        door.shown.contains { page in
+            switch page.what {
+            case .settings(.ownerVoice), .settingsPage(.ownerVoice): true
+            default: false
+            }
+        }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             let isThinOffer = sync.voiceChecks.isThin
             let offersSetup =
-                !skipped && !isOpen && status == .offer
+                !skipped && status == .offer
                 && (sync.voiceChecks.hasProfile == false || isThinOffer)
             if offer.hasPendant && !isThinOffer && (isOnboarding || offersSetup) {
                 Text("Ask with “Hey Life”").font(.heading)
@@ -76,9 +82,8 @@ private struct VoiceOffer: View {
                         .font(.line).foregroundStyle(Palette.muted)
                     HStack {
                         Button("Review clips") {
-                            status = nil
-                            door.open(.settings(.ownerVoice))
-                        }.buttonStyle(.pill(.filled, size: .row))
+                            openVoice()
+                        }.buttonStyle(.pill(.filled, size: .row)).pageZoomSource(zoomID(zoomScope))
                         Button(UICopy.skip) { skipInvitation() }.buttonStyle(.pill(.quiet, size: .row))
                             .onAppear { reportOffer("offered") }
                     }
@@ -90,20 +95,32 @@ private struct VoiceOffer: View {
                     }
                     HStack {
                         Button(offer.hasPendant ? "Set up instant feedback" : "Set up") {
-                            status = nil
-                            door.open(.settings(.ownerVoice))
-                        }.buttonStyle(.pill(.filled, size: .row))
+                            openVoice()
+                        }.buttonStyle(.pill(.filled, size: .row)).pageZoomSource(zoomID(zoomScope))
                         Button(UICopy.skip) { skipInvitation() }.buttonStyle(.pill(.quiet, size: .row))
                             .onAppear { reportOffer("offered") }
                     }
                 }
             } else if isOnboarding && !skipped && !isOpen && status == .waiting && sync.voiceChecks.hasProfile != true {
-                Text("Voice setup isn’t ready yet. You can continue and check Settings › Your voice later.")
-                    .font(.line).foregroundStyle(Palette.muted)
+                Text(
+                    "Voice setup isn’t ready yet. You can continue and check Settings › Pendant › More › Voice recognition later."
+                )
+                .font(.line).foregroundStyle(Palette.muted)
             }
         }
         .onAppear { skipped = VoiceSetupSkipped.isSkipped(server: offer.dismissalID) }
         .task(id: scene == .active && !skipped && !isOpen) { await pollOwnerVoiceNeeded() }
+    }
+
+    /// First setup has no tab to push on, so there it is a sheet. Elsewhere the offer stays under the page, which closes
+    /// back into its button.
+    private func openVoice() {
+        if isOnboarding {
+            status = nil
+            door.open(.settings(.ownerVoice))
+        } else {
+            door.openSettings(.ownerVoice, zoomFrom: zoomID(zoomScope))
+        }
     }
 
     private func reportOffer(_ state: String) {
@@ -157,6 +174,8 @@ struct OwnerVoicePage: View {
 
     /// Optional override for tests/previews; `nil` reads `read_hey_life_readiness` from the paired Life host.
     var missedWakes: (any MissedWakeTurnsSource)?
+    /// He asked for another sample: the recording opens at once, his voice already set up.
+    var recordsAtOnce = false
     @Environment(SyncStore.self) private var sync
 
     var body: some View {
@@ -165,13 +184,13 @@ struct OwnerVoicePage: View {
                 if let demoFixture {
                     OwnerVoiceSetup(server: "demo", missedWakes: missedWakes, demoFixture: demoFixture)
                 } else if let server = sync.pairedServerID {
-                    OwnerVoiceSetup(server: server, missedWakes: missedWakes).id(server)
+                    OwnerVoiceSetup(server: server, missedWakes: missedWakes, recordsAtOnce: recordsAtOnce).id(server)
                 } else {
                     SettingsScroll { Text("Pair this iPhone with your computer first.") }
                 }
             #else
                 if let server = sync.pairedServerID {
-                    OwnerVoiceSetup(server: server, missedWakes: missedWakes).id(server)
+                    OwnerVoiceSetup(server: server, missedWakes: missedWakes, recordsAtOnce: recordsAtOnce).id(server)
                 } else {
                     SettingsScroll { Text("Pair this iPhone with your computer first.") }
                 }
@@ -180,7 +199,7 @@ struct OwnerVoicePage: View {
     }
 }
 
-private struct LiveMissedWakeTurns: MissedWakeTurnsSource {
+struct LiveMissedWakeTurns: MissedWakeTurnsSource {
     let api: any LifeAPI
 
     func readMissedWakeTurns() async throws -> [OwnerVoiceTurnInput] {
@@ -193,6 +212,7 @@ private struct LiveMissedWakeTurns: MissedWakeTurnsSource {
 private struct OwnerVoiceSetup: View {
     let server: String
     let missedWakes: (any MissedWakeTurnsSource)?
+    var recordsAtOnce = false
     #if DEBUG
         var demoFixture: OwnerVoicePage.DemoFixture?
     #endif
@@ -227,6 +247,8 @@ private struct OwnerVoiceSetup: View {
     @State private var reports = PhoneReport.Screen()
     @State private var stage = Stage.checking
     @State private var liveWake: LiveWakeConfirmation?
+    /// The recording `recordsAtOnce` asked for has opened: once, so what follows it is the usual page.
+    @State private var hasOpenedRecording = false
 
     private var hasKnownPendant: Bool {
         #if DEBUG
@@ -248,6 +270,15 @@ private struct OwnerVoiceSetup: View {
         case checking, prompt, starting, recording(Date), stopping, review(Data), saving, ready, enablingFeedback,
             wakeReady,
             denied, failed
+
+        /// Nothing of his is being recorded or saved.
+        var isStill: Bool {
+            switch self {
+            case .prompt, .denied, .failed: true
+            case .checking, .starting, .recording, .stopping, .review, .saving, .ready, .enablingFeedback, .wakeReady:
+                false
+            }
+        }
 
         var reportName: String {
             switch self {
@@ -335,6 +366,7 @@ private struct OwnerVoiceSetup: View {
                             }
                         }.buttonStyle(.pill(.quiet))
                     }
+                    if stage.isStill { SkipSetupStep(place: .page(.ownerVoice)) { dismiss() } }
                 }
             }
             .frame(maxWidth: .infinity)
@@ -373,14 +405,6 @@ private struct OwnerVoiceSetup: View {
 
     private var isRequestingNotifications: Bool {
         onboarding.permissions.asks[.notifications] == .saving
-    }
-
-    private func openNotificationSettings() {
-        if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
-            UIApplication.shared.open(url)
-        } else {
-            openAppSettings()
-        }
     }
 
     @ViewBuilder private var notificationCard: some View {
@@ -975,6 +999,10 @@ private struct OwnerVoiceSetup: View {
             } else {
                 feedbackEnabled = sync.feed.switches?.heyLife == true
                 enterReadyState()
+                if recordsAtOnce, !hasOpenedRecording, sample == nil, status.canRecord {
+                    hasOpenedRecording = true
+                    startAddingPendantSample()
+                }
             }
             guard !Task.isCancelled, sync.pairedServerID == server else { return }
             if status.isThin, let client {

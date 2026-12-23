@@ -1,0 +1,164 @@
+{
+  "files": {
+    "apps/mac/Sources/LifeAppCore/AppLocation.swift": {
+      "name": "App location plan",
+      "description": "Decides whether Life must move to Applications when opened from a disk image or a translocated copy."
+    },
+    "apps/mac/Sources/LifeAppCore/AutomationCheck.swift": {
+      "name": "iMessage automation state",
+      "description": "Reads which iMessage actions are permitted and proven, and runs the live check."
+    },
+    "apps/mac/Sources/LifeAppCore/ClipPlayer.swift": {
+      "name": "Short audio clip player",
+      "description": "Plays one short sound clip at a time inside the app, stopping the previous one."
+    },
+    "apps/mac/Sources/LifeAppCore/CodexAction.swift": {
+      "name": "Codex setup action states",
+      "description": "Defines the managed Codex operations that can run, such as linking, updating, removing or selecting a model."
+    },
+    "apps/mac/Sources/LifeAppCore/CodexScope.swift": {
+      "name": "Codex login link state",
+      "description": "Defines whether Life's ChatGPT login is linked to the primary Codex account, separate or unreadable."
+    },
+    "apps/mac/Sources/LifeAppCore/DiagnosticsExport.swift": {
+      "name": "Local diagnostics archive",
+      "description": "Writes an archive with only allowlisted setup summaries and events when the owner saves diagnostics."
+    },
+    "apps/mac/Sources/LifeAppCore/Flow.swift": {
+      "name": "Setup step progress",
+      "description": "Tracks a setup sequence's ordered lines, the running one and the fix offered when one fails."
+    },
+    "apps/mac/Sources/LifeAppCore/IntegrationSetup.swift": {
+      "name": "Integration source name",
+      "description": "Extracts the source name from an integration's identifier."
+    },
+    "apps/mac/Sources/LifeAppCore/NetworkSignIn.swift": {
+      "name": "Messaging sign-in driver",
+      "description": "Takes a messaging network sign-in through each step the host's local server asks for."
+    },
+    "apps/mac/Sources/LifeAppCore/SettingRefused.swift": {
+      "name": "Refused setting error",
+      "description": "Carries the host helper's reason when it rejects a settings write."
+    },
+    "apps/mac/Sources/LifeAppCore/Setup.swift": {
+      "name": "Setup state model",
+      "description": "Holds setup answers, progress and current step, and turns each action into a helper command or settings write."
+    },
+    "apps/mac/Sources/LifeAppCore/Setup+Agents.swift": {
+      "name": "Agent account actions",
+      "description": "Lists the AI accounts from T3 and signs them in or out, adds, updates, removes or sets a backup."
+    },
+    "apps/mac/Sources/LifeAppCore/Setup+Codex.swift": {
+      "name": "Codex account actions",
+      "description": "Links, updates and removes the managed Codex install, and selects its model and voice sign-in."
+    },
+    "apps/mac/Sources/LifeAppCore/SetupAI.swift": {
+      "name": "AI provider setup",
+      "description": "Runs the chosen AI provider's sign-in and reports separately whether memory and agents are ready."
+    },
+    "apps/mac/Sources/LifeAppCore/SetupBackup.swift": {
+      "name": "Backup setup",
+      "description": "Starts a backup in a chosen cloud folder and keeps the recovery key visible until the owner confirms it is saved."
+    },
+    "apps/mac/Sources/LifeAppCore/SetupComputer.swift": {
+      "name": "Computer check step",
+      "description": "Starts setup from the first page and retries reading this Mac's hardware details after a failure."
+    },
+    "apps/mac/Sources/LifeAppCore/SetupFar.swift": {
+      "name": "History range setup",
+      "description": "Saves how far back Life reads and offers a one-time import of older WhatsApp history."
+    },
+    "apps/mac/Sources/LifeAppCore/SetupHost.swift": {
+      "name": "Setup outside actions",
+      "description": "Defines what setup does outside itself, such as helper commands, browser pages, windows and audio, so tests can fake them."
+    },
+    "apps/mac/Sources/LifeAppCore/SetupLanguages.swift": {
+      "name": "Language and voice setup",
+      "description": "Saves the spoken languages, connects OpenRouter for cloud transcription and starts voice processing."
+    },
+    "apps/mac/Sources/LifeAppCore/SetupMessaging.swift": {
+      "name": "Messaging bridge restart",
+      "description": "Restarts the local messaging bridges from setup and reports a failure."
+    },
+    "apps/mac/Sources/LifeAppCore/SetupPair.swift": {
+      "name": "Phone pairing step",
+      "description": "Shows a five-minute pairing QR code, detects when the phone pairs and finishes setup or defers pairing."
+    },
+    "apps/mac/Sources/LifeAppCore/SetupPower.swift": {
+      "name": "Sleep prevention setup",
+      "description": "Saves whether the Mac stays awake, asking for the administrator password when turned on."
+    },
+    "apps/mac/Sources/LifeAppCore/SetupProgress.swift": {
+      "name": "Setup event reporting",
+      "description": "Records fixed setup events for diagnostics and sends them only while setup reporting is on."
+    },
+    "apps/mac/Sources/LifeAppCore/SetupRules.swift": {
+      "name": "Setup step order rules",
+      "description": "Chooses which setup step shows, skipping answered ones, and validates the phone number format."
+    },
+    "apps/mac/Sources/LifeAppCore/SetupSources.swift": {
+      "name": "Source selection step",
+      "description": "Toggles the sources and messaging apps to read, opens their sign-ins and rechecks Full Disk Access."
+    },
+    "apps/mac/Sources/LifeAppCore/SetupUnlock.swift": {
+      "name": "Phone unlock install step",
+      "description": "Installs or removes unlock from the phone, keeping the step open if the administrator prompt is declined."
+    },
+    "apps/mac/Sources/LifeAppCore/SetupVoice.swift": {
+      "name": "Owner voice teaching",
+      "description": "Plays back a sentence heard through the pendant and saves the voice only after the owner confirms it."
+    },
+    "apps/mac/Sources/LifeAppCore/SetupYou.swift": {
+      "name": "Identity confirmation step",
+      "description": "Accepts the suggested email, clears the phone number and confirms identity choices before AI setup."
+    },
+    "apps/mac/Sources/LifeAppCore/Supervisor.swift": {
+      "name": "Helper process supervisor",
+      "description": "Starts and restarts the host's helper processes with backoff, runs the nightly job and reads their status."
+    },
+    "apps/mac/Sources/LifeAppCore/WebAddressPicker.swift": {
+      "name": "Web address selection",
+      "description": "Checks a chosen web address name as it is typed, then claims or renames it through the local gateway."
+    },
+    "apps/mac/Sources/LifeAppCore/WrapLayout.swift": {
+      "name": "Wrapping pill layout",
+      "description": "Lays out small controls in a row and wraps them onto new lines when space runs out."
+    },
+    "apps/mac/Sources/LifeAppWire/ComputerHandoff.swift": {
+      "name": "Phone handoff messages",
+      "description": "Defines the steps the phone sends to be finished from the Mac's menu bar."
+    },
+    "apps/mac/Sources/LifeAppWire/DiagnosticsWire.swift": {
+      "name": "Diagnostics record shapes",
+      "description": "Defines the allowlisted setup summary and event records, which carry no reasons or personal details."
+    },
+    "apps/mac/Sources/LifeAppWire/HelperAnswers.swift": {
+      "name": "App and computer answers",
+      "description": "Defines the helper's answers about the app, its owner and this computer's speech abilities."
+    },
+    "apps/mac/Sources/LifeAppWire/HelperRead.swift": {
+      "name": "Helper answer decoder",
+      "description": "Decodes helper answers, encodes command input and describes failed reads."
+    },
+    "apps/mac/Sources/LifeAppWire/Integration.swift": {
+      "name": "Integration menu text",
+      "description": "Derives each integration's menu status, help text and whether to offer Full Disk Access or sign-in."
+    },
+    "apps/mac/Sources/LifeAppWire/JSONValue.swift": {
+      "name": "Untyped JSON value",
+      "description": "Holds any JSON as received, for log lines whose fields vary by step."
+    },
+    "apps/mac/Sources/LifeAppWire/MacUpdateWire.swift": {
+      "name": "Update status records",
+      "description": "Defines the progress, health, migration and journal records shared by the app, host and update watcher."
+    },
+    "apps/mac/Sources/LifeAppWire/Overview.swift": {
+      "name": "Overview map answer",
+      "description": "Defines the nodes, health, buttons and accounts the host returns for the overview window."
+    },
+    "apps/mac/Sources/LifeAppWire/SetupAnswers.swift": {
+      "name": "Setup command answers",
+      "description": "Defines the helper's answers about backups, settings, voice, iMessage automation and the setup catalog."
+    }
+  }
+}

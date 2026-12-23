@@ -283,7 +283,7 @@ function setupRefusalOf(
   ) {
     return `Life needs one signed-in ${
       picked === "codex" ? "ChatGPT" : "Claude Pro or Max"
-    } subscription in AI accounts. To choose an account and model yourself, open Settings › Agents.`;
+    } subscription in AI accounts. To choose an account and model yourself, open Settings › AI usage.`;
   }
   return undefined;
 }
@@ -371,13 +371,13 @@ function assertSetupProviderSelection(
 ): void {
   if (s.setupProvider === "none") {
     throw new SelectionRefused(
-      "DeepSeek covers memory only. Choose an account in Settings › Agents.",
+      "DeepSeek covers memory only. Choose an account in Settings › AI usage.",
       { reason: "memory_only" }
     );
   }
   if (s.instanceId !== s.setupProvider) {
     throw new SelectionRefused(
-      `This session is on a different account. Check AI accounts or choose a model in Settings › Agents.`,
+      `This session is on a different account. Check AI accounts or choose a model in Settings › AI usage.`,
       { reason: "account_mismatch" }
     );
   }
@@ -390,7 +390,7 @@ function assertSetupProviderSelection(
     instance.models.filter((m) => m.isDefault).length !== 1
   ) {
     throw new SelectionRefused(
-      "No single default model is available. Pick a model in Settings › Agents.",
+      "No single default model is available. Pick a model in Settings › AI usage.",
       {
         program: instance.displayName ?? instance.instanceId,
         reason: "model_unavailable",
@@ -413,7 +413,7 @@ function resolveCatalogModel(
     throw new SelectionRefused(
       named === null
         ? `${name} offers no model`
-        : `${name} no longer offers ${named}: pick another model in Settings › Agents`,
+        : `${name} no longer offers ${named}: pick another model in Settings › AI usage`,
       {
         ...(named !== null ? { model: named } : {}),
         program: name,
@@ -463,7 +463,7 @@ export async function requireT3Selection(
       throw new SelectionRefused(classified.detail, classified.refusal);
     }
     throw new SelectionRefused(
-      `${s.instanceId} can't run agents on T3 now (${classified?.detail ?? "it just left T3's list"}): pick another in Settings › Agents`,
+      `${s.instanceId} can't run agents on T3 now (${classified?.detail ?? "it just left T3's list"}): pick another in Settings › AI usage`,
       classified?.refusal ?? {
         program: programNameOf(undefined, s.instanceId),
         reason: "account_unavailable",

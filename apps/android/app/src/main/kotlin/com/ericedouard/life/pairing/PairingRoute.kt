@@ -1,0 +1,47 @@
+package com.ericedouard.life.pairing
+
+import android.app.Activity
+import android.content.pm.PackageManager
+import android.widget.Toast
+import androidx.activity.compose.LocalActivity
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+
+/** `offer` takes a link scanned, and shows this page again with it: the scanner is another app's screen, and he may come
+ * back to the thread. False: it is no link of Life's. `close` leaves for the thread, once paired. */
+@Composable
+fun PairingRoute(store: PairingStore, model: PairingModel, offer: (String) -> Boolean, close: () -> Unit) {
+    val status by store.status.collectAsStateWithLifecycle()
+    val activity = LocalActivity.current
+    PairingSheet(status, model, scan = { activity?.let { scan(it, model, offer) } }, paired = { model.dismiss(); close() })
+}
+
+/** Google's scanner, open again after a code that is not Life's. */
+private fun scan(activity: Activity, model: PairingModel, offer: (String) -> Boolean) {
+    if (isPlayServicesOff(activity)) {
+        model.problem = NO_SCANNER
+        return
+    }
+    val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
+    GmsBarcodeScanning.getClient(activity, options).startScan()
+        .addOnSuccessListener { code ->
+            if (offer(code.rawValue.orEmpty())) return@addOnSuccessListener
+            model.problem = "That isn’t a Life pairing code"
+            Toast.makeText(activity, model.problem, Toast.LENGTH_SHORT).show()
+            scan(activity, model, offer)
+        }
+        .addOnFailureListener { model.problem = NO_SCANNER }
+}
+
+private const val NO_SCANNER = "The scanner did not open. Point your phone’s camera app at the code, or paste the pairing link."
+
+/** Installed but switched off: Google's scanner then waits for them for good and says nothing. Missing, it fails by itself. */
+private fun isPlayServicesOff(activity: Activity) = try {
+    !activity.packageManager.getApplicationInfo("com.google.android.gms", 0).enabled
+} catch (_: PackageManager.NameNotFoundException) {
+    false
+}

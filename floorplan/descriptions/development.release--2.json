@@ -1,0 +1,168 @@
+{
+  "files": {
+    "scripts/release/devices-now.ts": {
+      "name": "Device build status",
+      "description": "Reports which builds the install page offers and which each iPhone last ran."
+    },
+    "scripts/release/dsyms.ts": {
+      "name": "Debug symbol store",
+      "description": "Keeps the debug symbols of every build installed on the phone or Watch."
+    },
+    "scripts/release/embed-release-notes.ts": {
+      "name": "Update feed release notes",
+      "description": "Writes only the approved release notes into the Mac and Windows update feeds."
+    },
+    "scripts/release/install-phone-ota.ts": {
+      "name": "Over-the-air phone install",
+      "description": "Builds the iPhone app and serves it on an install page over the private network."
+    },
+    "scripts/release/install-phone-usb.ts": {
+      "name": "USB phone install",
+      "description": "Builds a commit and installs it on the paired iPhone and Watch by cable."
+    },
+    "scripts/release/install-phone.ts": {
+      "name": "Phone install command",
+      "description": "Chooses cable, over-the-air or TestFlight delivery and runs that script."
+    },
+    "scripts/release/ota-page.ts": {
+      "name": "Install page markup",
+      "description": "Renders the page showing whether each iPhone is current, with install progress."
+    },
+    "scripts/release/ota-push.ts": {
+      "name": "Install page push alerts",
+      "description": "Notifies a subscribed iPhone when a new build is on the install page."
+    },
+    "scripts/release/ota-server-folder.ts": {
+      "name": "Install server file copy",
+      "description": "Collects the install page server and every file it imports to run outside the checkout."
+    },
+    "scripts/release/ota-server.ts": {
+      "name": "Install page server",
+      "description": "Serves the install page and app file, and tracks download progress and each iPhone's running build."
+    },
+    "scripts/release/ota-signing.ts": {
+      "name": "Ad hoc signing setup",
+      "description": "Prepares the certificate, keychain and profiles that sign over-the-air builds."
+    },
+    "scripts/release/ota-types.ts": {
+      "name": "Install page data types",
+      "description": "Defines the install page's statuses, actions and iPhone reports."
+    },
+    "scripts/release/ota-view.ts": {
+      "name": "Install page wording",
+      "description": "Decides what the install page says about each iPhone, install progress and what is new."
+    },
+    "scripts/release/phone-archive.ts": {
+      "name": "iPhone app archive",
+      "description": "Compiles a chosen commit of the iPhone app into an archive, in a temporary worktree."
+    },
+    "scripts/release/phone-ci-archive.ts": {
+      "name": "Remote iPhone compile",
+      "description": "Has GitHub compile the iPhone app, signs it locally and falls back to a local build."
+    },
+    "scripts/release/pilot-feed.ts": {
+      "name": "TestFlight tester group access",
+      "description": "Reads the external TestFlight group and build states from Apple."
+    },
+    "scripts/release/release-assets.ts": {
+      "name": "Release file assembly",
+      "description": "Names and carries over each platform's release files on the GitHub release."
+    },
+    "scripts/release/release-cut-state.ts": {
+      "name": "Pending release state",
+      "description": "Stores the release in progress and pauses promotion while its tag is pushed."
+    },
+    "scripts/release/release-cut.ts": {
+      "name": "Public release orchestration",
+      "description": "Gathers changes since the last release, has an agent draft notes, then verifies, tags and pushes."
+    },
+    "scripts/release/release-notes.ts": {
+      "name": "Release notes composer",
+      "description": "Gathers public changes from pull requests and formats and verifies the release notes and tag message."
+    },
+    "scripts/release/release-platforms.ts": {
+      "name": "Platform change detection",
+      "description": "Decides which platforms' public binaries changed since earlier releases and need building."
+    },
+    "scripts/release/release-run.ts": {
+      "name": "Release run approval",
+      "description": "Reads a release tag's CI run and approves it on the owner's word."
+    },
+    "scripts/release/release.ts": {
+      "name": "Public Mac release build",
+      "description": "Builds, notarizes and packages the signed app as zip and disk image with its update feed."
+    },
+    "scripts/release/sparkle-signature.ts": {
+      "name": "Update signature check",
+      "description": "Holds the update public key and verifies a file's signature against it."
+    },
+    "scripts/release/testflight-delivery.ts": {
+      "name": "TestFlight delivery worker",
+      "description": "Queues and runs automatic TestFlight delivery for new public releases from the signing Mac."
+    },
+    "scripts/release/testflight-external.ts": {
+      "name": "External tester delivery",
+      "description": "Adds a confirmed release build to the public TestFlight group and submits it for beta review."
+    },
+    "scripts/release/testflight-reconcile.ts": {
+      "name": "TestFlight attempt recovery",
+      "description": "Settles interrupted or manual uploads against Apple's records and alerts once on failure."
+    },
+    "scripts/release/testflight-state.ts": {
+      "name": "TestFlight receipt store",
+      "description": "Stores delivery receipts and reads App Store Connect builds and groups."
+    },
+    "scripts/release/testflight-verify.ts": {
+      "name": "Release tag verification",
+      "description": "Verifies a release tag is immutable, current and approved before TestFlight delivery."
+    },
+    "scripts/release/testflight.ts": {
+      "name": "TestFlight upload",
+      "description": "Archives the iPhone app, records the attempt and uploads it to the internal tester group."
+    },
+    "tools/build-and-swap.sh": {
+      "name": "Mac app build and swap",
+      "description": "Builds the app from a clean revision, waits until no agent turn is open and swaps it in."
+    },
+    "tools/close-epic.sh": {
+      "name": "Epic closing command",
+      "description": "Runs the epic closing guard without inherited GitHub tokens."
+    },
+    "tools/heavy.sh": {
+      "name": "Heavy job queue",
+      "description": "Queues builds, simulators and checks so only one heavy job runs at a time on the Mac."
+    },
+    "tools/heavy-guard.pl": {
+      "name": "Heavy job guard",
+      "description": "Refuses an agent's build or test command on the owner's Mac when it skips the queue."
+    },
+    "tools/life-naming.py": {
+      "name": "Naming inventory report",
+      "description": "Scans the code for names affected by a rename, writing no files."
+    },
+    "tools/memory-guard.sh": {
+      "name": "Low memory guard",
+      "description": "Defers builds and simulator boots when free memory is low or swap is high."
+    },
+    "tools/merge-pr.sh": {
+      "name": "Merge command",
+      "description": "Runs the publication lock script to merge a pull request."
+    },
+    "tools/promote.sh": {
+      "name": "Promotion command",
+      "description": "Runs, pauses, approves and reports production promotion steps."
+    },
+    "tools/push-main.sh": {
+      "name": "Direct push command",
+      "description": "Runs the publication lock script for a direct push to main."
+    },
+    "tools/relay-rollback.sh": {
+      "name": "Relay rollback",
+      "description": "Redeploys a relay's previous image together with that commit's configuration."
+    },
+    "tools/release-main.sh": {
+      "name": "Automatic device releases",
+      "description": "Updates the owner's Mac, iPhone and relays from main without anyone starting it."
+    }
+  }
+}

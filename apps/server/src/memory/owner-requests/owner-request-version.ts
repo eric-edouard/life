@@ -25,16 +25,19 @@ const canonicalOf = (value: unknown): unknown => {
   return value;
 };
 
-/** Send-relevant payload of a draft: every field on `StoredDraft` minus display-only fields (`people`, `quoted`, `recent`, `styleDigest`, `translation`, `translations`). */
+/** Send-relevant payload of a draft: every field on `StoredDraft` minus display-only fields (`people`, `quoted` except for edits, `recent`, `styleDigest`, `translation`, `translations`). */
 const draftVersionPayloadOf = ({
   people: _people,
-  quoted: _quoted,
+  quoted,
   recent: _recent,
   styleDigest: _styleDigest,
   translation: _translation,
   translations: _translations,
   ...sent
-}: StoredDraft) => canonicalOf(sent);
+}: StoredDraft) =>
+  canonicalOf(
+    sent.replacesMessage !== undefined && quoted ? { ...sent, quoted } : sent
+  );
 
 /** The send-relevant digest of `draft` alone (16 hex): what an answer stamps (`Answered.draftVersion`) and the send checks again just before it starts. */
 export const draftVersionOf = (draft: StoredDraft) =>
@@ -76,7 +79,7 @@ export const OwnerAnswerFields = {
     .literal(true)
     .optional()
     .describe(
-      "His iPhone app only: set after Face ID or passcode succeeded on a `verifiesOwner` option (on an `unlocksHost` one, after its Face ID-signed unlock)"
+      "His phone app only: set after Face ID, a fingerprint or the phone's lock passed on a `verifiesOwner` option (on an `unlocksHost` one, after its Face ID-signed unlock)"
     ),
   person: z
     .string()
@@ -175,8 +178,9 @@ export function cardVersionOf(
         id: o.id,
         ...(o.looks ? { looks: true } : {}),
         ...(o.outgoing ? { outgoing: true } : {}),
+        ...(o.showsComputer ? { showsComputer: true } : {}),
         ...(o.signsIn ? { signsIn: true } : {}),
-        ...(o.takesOver === true ? { takesOver: true } : {}),
+        ...(o.discards === true ? { discards: true } : {}),
         ...(o.unlocksHost ? { unlocksHost: true } : {}),
         ...(o.verifiesOwner ? { verifiesOwner: true } : {}),
       })),

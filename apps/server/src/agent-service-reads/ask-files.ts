@@ -40,6 +40,12 @@ const HEX = /^[0-9a-f]{64}$/;
 export const askFilePathOf = (id: string) =>
   join(ASK_FILES_DIR, id.slice("file_".length));
 
+/** Whether a write failed because the disk, or his share of it, is full. */
+export const isDiskFull = (error: unknown) =>
+  error instanceof Error &&
+  "code" in error &&
+  (error.code === "ENOSPC" || error.code === "EDQUOT");
+
 /** Why an upload was not kept: only these, never its size. */
 export type UploadRefusal = "cut" | "disk full" | "empty" | "stalled";
 
@@ -90,11 +96,7 @@ export async function storeAskFile(
     }
     return { id, size };
   } catch (error) {
-    if (
-      error instanceof Error &&
-      "code" in error &&
-      (error.code === "ENOSPC" || error.code === "EDQUOT")
-    ) {
+    if (isDiskFull(error)) {
       return { refused: "disk full" };
     }
     throw error;
@@ -104,10 +106,10 @@ export async function storeAskFile(
 }
 
 /** Writes `body` to `file` as it comes, hashing it; its reader is let go however it ends. */
-async function writeUpload(
+export async function writeUpload(
   body: ReadableStream<Uint8Array>,
   file: FileHandle,
-  idleMs: number
+  idleMs = UPLOAD_IDLE_MS
 ): Promise<{ hex: string; size: number } | { refused: UploadRefusal }> {
   const hasher = sha256Hasher();
   const reader = body.getReader();

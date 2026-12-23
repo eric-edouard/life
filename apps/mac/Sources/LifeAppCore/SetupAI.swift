@@ -54,9 +54,11 @@ extension Setup {
     private var isSavedAIWorking: Bool { aiIntegration?.state == .working && (!needsAICommand || savesAIAfterSignIn) }
 
     /// Memory works on the pick he saved: a sign-in or a payment that landed after its failure, whose old words must go.
+    /// DeepSeek's needs its credits seen, and says nothing of Claude's sign-in: the first two lines of "Claude and
+    /// DeepSeek".
     func settleFailedAI() {
         guard !needsAICommand, let flow = flows["ai"], flow.failed, !flow.running, supervisor.info?.started == true,
-            isSavedAIWorking
+            isSavedAIWorking, creditsDone || (ai != .openrouter && ai != .both), ai != .both || flow.at >= 2
         else { return }
         flow.why = nil
         flow.at = flow.lines.count
@@ -139,90 +141,59 @@ extension Setup {
         return .checking("Checking \(providerLabel)…")
     }
 
-    private func agentReadiness(engine: String) -> AIReadiness.Status {
-        let overview = supervisor.info?.aiOverview
-        // Follow the server's effective agent selection first whenever `aiOverview` is available.
-        if let overview {
-            if overview.askLife.source == .unset && overview.askLife.effective == "Off" {
-                return .notReady(
-                    overview.askLife.status ?? overview.agents.status ?? overview.askLife.configured
-                )
-            }
-            if overview.askLife.source == .memoryOnly
-                || (engine == "openrouter" && overview.askLife.hasNoAccount == true)
-            {
-                return .memoryOnly(
-                    "DeepSeek covers memory only. Add an agent account for Ask Life when you’re ready."
-                )
-            }
-            if overview.askLife.source == .custom
-                || overview.askLife.source == .inheritedAgents
-                || overview.askLife.source == .handOver
-            {
-                if overview.askLife.hasNoAccount == true {
-                    return .notReady(
-                        overview.askLife.status ?? overview.agents.status
-                            ?? "No agent account is ready yet. Open AI accounts to sign in."
-                    )
-                }
-                if let status = overview.askLife.status ?? overview.agents.status {
-                    return .notReady(status)
-                }
-                return .ready(overview.askLife.effective)
-            }
-        }
-        if let rows = agents {
-            return agentReadinessFromRows(rows, engine: engine, overview: overview)
-        }
-        if let why = agentsWhy {
-            return .notReady(why)
-        }
-        if engine == "openrouter" {
-            return .memoryOnly("DeepSeek covers memory only. Add an agent account for Ask Life when you’re ready.")
-        }
-        if let overview {
-            if overview.askLife.hasNoAccount == true || overview.agents.hasNoAccount == true {
-                return .notReady(
-                    overview.askLife.status ?? overview.agents.status
-                        ?? "No agent account is ready yet. Open AI accounts to sign in."
-                )
-            }
-            if let status = overview.askLife.status ?? overview.agents.status {
-                return .notReady(status)
-            }
-            return .ready(overview.askLife.effective)
-        }
-        return .checking("Checking agent account…")
+    /// The agent service reads T3's catalog every 30 seconds: an older one says T3 stopped answering.
+    private static let catalogFreshSeconds: TimeInterval = 5 * 60
+
+    /// Whether the overview's T3 catalog is fresh enough to say what is ready.
+    private static func isCatalogRead(_ overview: AIAccountsOverview?) -> Bool {
+        guard let overview, let choicesAt = overview.choicesAt,
+            let at = AgentAccount.parseISO8601(overview.at), let read = AgentAccount.parseISO8601(choicesAt)
+        else { return false }
+        return at.timeIntervalSince(read) < catalogFreshSeconds
     }
 
-    private func agentReadinessFromRows(
-        _ rows: [AgentAccount],
-        engine: String,
-        overview: AIAccountsOverview?
-    ) -> AIReadiness.Status {
-        if engine == "openrouter" {
+    /// Ready only on what was read: T3's own row for the account Ask Life runs on, else T3's catalog while it is
+    /// fresh, which lists ready accounts alone.
+    private func agentReadiness(engine: String) -> AIReadiness.Status {
+        let overview = supervisor.info?.aiOverview
+        let askLife = overview?.askLife
+        let status = askLife?.status ?? overview?.agents.status
+        if let askLife, askLife.source == .unset, askLife.effective == "Off" {
+            return .notReady(status ?? askLife.configured)
+        }
+        let followsPick =
+            askLife?.source == .custom || askLife?.source == .inheritedAgents || askLife?.source == .handOver
+        let hasNoAccount = askLife?.hasNoAccount == true || (!followsPick && overview?.agents.hasNoAccount == true)
+        if askLife?.source == .memoryOnly
+            || (engine == "openrouter" && askLife?.source != .inheritedSetup && (!followsPick || hasNoAccount))
+        {
             return .memoryOnly("DeepSeek covers memory only. Add an agent account for Ask Life when you’re ready.")
         }
-        let expectedId = engine == "codex" ? "codex" : "claudeAgent"
-        let match = rows.first { $0.instanceId == expectedId }
-        if let match, match.enabled && match.signedIn && match.ready {
-            if let status = overview?.askLife.status ?? overview?.agents.status {
-                return .notReady(status)
+        let setupId: String? = followsPick ? nil : (engine == "codex" ? "codex" : "claudeAgent")
+        let expectedId = askLife?.instanceId ?? setupId
+        let row = agents?.first { $0.instanceId == expectedId }
+        if let row, !(row.enabled && row.signedIn && row.ready) {
+            if !row.enabled {
+                return .notReady("\(row.label) is turned off for agents. Open AI accounts to turn it on.")
             }
-            let effectiveName =
-                overview?.askLife.source != .unset ? overview?.askLife.effective : nil
-            return .ready(effectiveName ?? match.label)
+            if !row.signedIn {
+                return .notReady("Sign in to \(row.label) in AI accounts so Ask Life can run.")
+            }
+            return .notReady(row.note ?? "\(row.label) is not ready for agents yet.")
         }
-        if let match {
-            if !match.enabled {
-                return .notReady("\(match.label) is turned off for agents. Open AI accounts to turn it on.")
-            }
-            if !match.signedIn {
-                return .notReady("Sign in to \(match.label) in AI accounts so Ask Life can run.")
-            }
-            return .notReady(match.note ?? "\(match.label) is not ready for agents yet.")
+        if let status { return .notReady(status) }
+        let isCatalogRead = Self.isCatalogRead(overview)
+        if let askLife, !hasNoAccount, row != nil || isCatalogRead {
+            return .ready(askLife.effective)
         }
-        return .notReady("No ready agent account found yet. Open AI accounts to check status.")
+        if let row { return .ready(row.label) }
+        if agents == nil, let why = agentsWhy { return .notReady(why) }
+        if agents == nil, !isCatalogRead { return .checking("Checking agent account…") }
+        return .notReady(
+            hasNoAccount
+                ? "No agent account is ready yet. Open AI accounts to sign in."
+                : "No ready agent account found yet. Open AI accounts to check status."
+        )
     }
     /// Whether a managed Codex update, removal or model operation is running.
     public var isCodexBusy: Bool { codexAction != nil }
@@ -253,10 +224,9 @@ extension Setup {
         agentChanges += 1
         ai = pick
         needsAICommand = true
-        // One that waits on him was never signed in: nothing to keep.
+        // "Claude and DeepSeek" always changes what agents use, even over DeepSeek.
         savesAIAfterSignIn =
-            supervisor.info?.started == true && aiIntegration?.state != .off && aiIntegration?.state != .waitingOnUser
-            && configuredEngine != (pick == .both ? AIPick.openrouter : pick).rawValue
+            hasAIToKeep && (pick == .both || configuredEngine != pick.rawValue)
         let useInitialCodexSetup = pick == .codexCLI && (codexUsesInitialSetup || supervisor.info?.started != true)
         codexUsesInitialSetup = useInitialCodexSetup
         codexStatus = nil
@@ -450,6 +420,14 @@ extension Setup {
     private func open(_ page: URL, in flow: String) {
         flows[flow]?.opened = page
         host.open(page)
+    }
+
+    /// Whether Life has an AI to keep until a new one is signed in: one that waits on him was never signed in, unless all
+    /// it lacks is a balance nobody could read.
+    private var hasAIToKeep: Bool {
+        guard supervisor.info?.started == true, aiIntegration?.state != .off else { return false }
+        return aiIntegration?.state != .waitingOnUser
+            || aiIntegration?.requirements.contains { $0.kind == "credits" && $0.isUnread == true } == true
     }
 
     /// Whether OpenRouter's credits reached Life: the AI integration's own `credits` requirement is done.

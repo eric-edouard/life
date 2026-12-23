@@ -1,5 +1,4 @@
 import {
-	DocumentBlock,
 	DraftView,
 	ItemRow,
 	ItemsBlock,
@@ -7,6 +6,7 @@ import {
 	WhichPersonBlock,
 } from "../system/index.js";
 import { esc, MARK, pie, tick } from "../system/parts.js";
+import { DocumentBlock } from "./document.js";
 import { groups, items } from "./moments.js";
 
 const all = Object.assign({}, ...Object.values(groups));

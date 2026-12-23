@@ -28,6 +28,7 @@ import { stage } from "./backups/export";
 import { buildArchiveCommand } from "./commands/archive-command";
 import { buildBackupCommand } from "./commands/backup-command";
 import { buildBridgeCommand } from "./commands/bridge-command";
+import { buildCallSoundCommand } from "./commands/call-sound-command";
 import { buildChatMarksCommand } from "./commands/chat-marks-command";
 import { buildChatSyncCommand } from "./commands/chat-sync-command";
 import type { ExitSlot } from "./commands/cli-output";
@@ -38,6 +39,7 @@ import {
   setExit,
 } from "./commands/cli-output";
 import { buildComputerCommand } from "./commands/computer-command";
+import { buildComputerScreenCommand } from "./commands/computer-screen-command";
 import { buildDesignCommand } from "./commands/design-command";
 import {
   addPairedAppsSubcommands,
@@ -60,7 +62,6 @@ import { gateway } from "./gateway";
 import { waitForEvents } from "./http/event-poll";
 import { macLinkAddress } from "./http/mac-link";
 import { pair } from "./http/oauth";
-import { connect } from "./http/tailscale";
 import { askLifeMainSession } from "./http/tools/agent-tools";
 import { duration } from "./outputs/report";
 import { hostPlatform } from "./platform/host-platform";
@@ -278,9 +279,11 @@ export function buildProgram(
     buildArchiveCommand,
     buildBackupCommand,
     buildBridgeCommand,
+    buildCallSoundCommand,
     buildChatMarksCommand,
     buildChatSyncCommand,
     buildComputerCommand,
+    buildComputerScreenCommand,
     buildDesignCommand,
     buildEventsCommand,
     buildImessageAutomationCommand,
@@ -433,18 +436,6 @@ export function buildProgram(
     { options: ["--check"] }
   );
 
-  addSub(
-    program,
-    "connect",
-    slot,
-    async (opts: { public?: boolean }) => {
-      const origin = await connect(Boolean(opts.public));
-      console.log(`Life: ${origin}/mcp`);
-      return 0;
-    },
-    { options: ["--public"] }
-  );
-
   addSub(program, "connect-google <address>", slot, async (address: string) => {
     try {
       await connectGoogle(address);
@@ -544,7 +535,11 @@ export function buildProgram(
           });
           const neverSleep =
             v.neverSleep === undefined ? undefined : v.neverSleep === "true";
-          await init({ email: v.email, name: v.name, phone: phones });
+          const leftover = await init({
+            email: v.email,
+            name: v.name,
+            phone: phones,
+          });
           await changeBySetup(
             initialChangesOf(choice, before, v.language, neverSleep, {
               capableLocalVoice:
@@ -552,7 +547,9 @@ export function buildProgram(
             }),
             choice
           );
-          console.log("Life: data ready");
+          console.log(
+            `Life: data ready${leftover === undefined ? "" : `; ${leftover}`}`
+          );
           return 0;
         }
       )

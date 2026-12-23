@@ -1,0 +1,92 @@
+{
+  "files": {
+    "apps/server/src/host/cli.ts": {
+      "name": "Life command line",
+      "description": "Builds the “bun life” command tree, refuses owner writes under a registered agent and returns the exit code."
+    },
+    "apps/server/src/host/commands/agent-service-command.ts": {
+      "name": "Agent service commands",
+      "description": "Runs the agent service, migrates its database, pairs T3 and posts lines for the nightly report."
+    },
+    "apps/server/src/host/commands/archive-command.ts": {
+      "name": "Message archive commands",
+      "description": "Runs the message archive, imports WhatsApp history and prints recently deleted messages."
+    },
+    "apps/server/src/host/commands/bridge-command.ts": {
+      "name": "Messaging bridge commands",
+      "description": "Adds, links, removes and restarts messaging bridges, or prints their status."
+    },
+    "apps/server/src/host/commands/chat-marks-command.ts": {
+      "name": "Chat mark command",
+      "description": "Changes chat marks kept only by Life, on the owner's quoted words."
+    },
+    "apps/server/src/host/commands/chat-sync-command.ts": {
+      "name": "Chat sync commands",
+      "description": "Runs chat sync, records whether joining bridged rooms passed its proof and switches double puppeting."
+    },
+    "apps/server/src/host/commands/cli-output.ts": {
+      "name": "Command output helpers",
+      "description": "Prints JSON, turns refusals and usage errors into exit codes and registers subcommands."
+    },
+    "apps/server/src/host/commands/computer-command.ts": {
+      "name": "Computer facts command",
+      "description": "Prints what this computer can do as JSON for setup."
+    },
+    "apps/server/src/host/commands/design-command.ts": {
+      "name": "Design catalog commands",
+      "description": "Lists, shows, sets, resets and undoes design values from a shell."
+    },
+    "apps/server/src/host/commands/grants-command.ts": {
+      "name": "Agent and pairing grants",
+      "description": "Lists and changes registered agents' grants, and lists or revokes paired apps, on the owner's words."
+    },
+    "apps/server/src/host/commands/imessage-automation-command.ts": {
+      "name": "iMessage automation command",
+      "description": "Shows, tests or turns off iMessage automation."
+    },
+    "apps/server/src/host/commands/instructions-command.ts": {
+      "name": "Standing instruction commands",
+      "description": "Lists, adds, replaces, ends and deletes standing instructions from a shell on the owner's words."
+    },
+    "apps/server/src/host/commands/matter-look-commands.ts": {
+      "name": "Manual matter sweeps",
+      "description": "Runs a look at chosen or open matters by hand, and writes wait checks on a measured copy."
+    },
+    "apps/server/src/host/commands/memory-command.ts": {
+      "name": "Memory commands",
+      "description": "Builds “bun life memory”, with processing steps, memory reads and corrections as subcommands."
+    },
+    "apps/server/src/host/commands/messaging-status-command.ts": {
+      "name": "Messaging status printout",
+      "description": "Prints one line per messaging integration with its state and any fix command."
+    },
+    "apps/server/src/host/commands/nightly-command.ts": {
+      "name": "Nightly run command",
+      "description": "Runs the nightly processing for a number of days and prints its progress."
+    },
+    "apps/server/src/host/commands/rebuild-derived.ts": {
+      "name": "Derived store rebuild",
+      "description": "Rebuilds derived stores under the memory lock, restoring the old copy if a rebuild fails."
+    },
+    "apps/server/src/host/commands/settings-command.ts": {
+      "name": "Settings commands",
+      "description": "Reads and changes settings, never-sleep, unlock setup and setup steps from a shell."
+    },
+    "apps/server/src/host/commands/sign-in-command.ts": {
+      "name": "AI account sign-in",
+      "description": "Signs in to Claude, Codex or OpenRouter, and installs Claude Code or Codex."
+    },
+    "apps/server/src/host/commands/voice-command.ts": {
+      "name": "Voice server commands",
+      "description": "Starts and runs the voice jobs, sets up their keys and exports or imports recordings."
+    },
+    "apps/server/src/host/commands/watch-command.ts": {
+      "name": "Voice watcher commands",
+      "description": "Runs the watcher that listens for new speech, or prints its status."
+    },
+    "apps/server/src/host/commands/web-address-command.ts": {
+      "name": "Web address commands",
+      "description": "Checks, picks or changes the web address, including use of the owner's own domain."
+    }
+  }
+}

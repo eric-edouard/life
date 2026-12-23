@@ -41,7 +41,6 @@ const READING_EXPORTS = [
   "pull",
   "readListAccess",
   "reminderChoices",
-  "reminderGuidance",
   "reminderZone",
   "watchedTodoListFiles",
 ];

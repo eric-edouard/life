@@ -71,7 +71,7 @@ const NOT_CALLED: Record<string, string> = {
   "apps.apple.com": "a bank app's App Store page, opened by his tap",
   "designs.ericedouard.com": "the designs app, a developer's tool",
   "developer.1password.com":
-    "1Password CLI and service account docs linked from Settings → Vault; opened by his tap, Life sends nothing to it",
+    "1Password CLI and service account docs linked from Settings → Privacy → Saved logins; opened by his tap, Life sends nothing to it",
   "download.pytorch.org":
     "the voice identity app's torch index on Linux builds, fetched by uv at install; nothing of his is sent",
   "elevenlabs.io": "the source for historical transcription rates",
@@ -91,6 +91,7 @@ const NOT_CALLED: Record<string, string> = {
   "developers.openai.com": "a price's source, cited",
   "openai.com": "a price's source, cited",
   "platform.claude.com": "a price's source, cited",
+  "play.google.com": "a bank app's Google Play page, opened by his tap",
   "schemas.android.com":
     "the Android XML namespace in a vector drawable, written by scripts/gen/draw-life-l.ts; never fetched",
   "t.me": "a Telegram link, parsed or shown",
@@ -108,6 +109,7 @@ const NOT_CALLED: Record<string, string> = {
 const isTestFile = (path: string) =>
   path.endsWith(".test.ts") ||
   path.includes("/Tests/") ||
+  /^apps\/android\/.*\/src\/test\//.test(path) ||
   path.includes("/E2E/") ||
   basename(path).startsWith("test_");
 

@@ -38,8 +38,8 @@
     "connector": "e9843b50b9153a6e"
   },
   "delete_from_memory": {
-    "agentTool": "f2d0532120f56650",
-    "connector": "18fb7023debf70cf"
+    "agentTool": "5addda5431c0f507",
+    "connector": "50dc67513c4ba4b5"
   },
   "open_mac_setup_step": {
     "agentTool": "da5a9295ab4ff523",
@@ -50,9 +50,9 @@
     "connector": "defbab0da31fcf53"
   },
   "request_owner_face_id": {
-    "agentTool": "bc5f67cbdfd6ce53",
-    "connector": "e0e941fdadd081fb",
-    "worker": "bc5f67cbdfd6ce53"
+    "agentTool": "409c625adf1b3768",
+    "connector": "492ee9f0492e3c92",
+    "worker": "409c625adf1b3768"
   },
   "revoke_paired_app": {
     "agentTool": "ded92441265970e4",
@@ -63,8 +63,8 @@
     "connector": "e35601b97390c331"
   },
   "submit_request_for_owner": {
-    "agentTool": "7688ffa786976b52",
-    "connector": "693296e9ff29707e",
-    "worker": "d5fad090a86537ad"
+    "agentTool": "beab2c0626c89b3e",
+    "connector": "d11d8076eb81f418",
+    "worker": "528f7ac7e4d59fed"
   }
 }

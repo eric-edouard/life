@@ -1,3 +1,4 @@
+import LifeReadState
 import LifeMessaging
 import LifeWire
 import LifeUI
@@ -11,6 +12,7 @@ struct ChatSearchResults: View {
     let search: ChatSearchStore
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(LifeStore.self) private var life
+    @Environment(PartyBook.self) private var parties
     @Environment(MessagingStore.self) private var messaging
 
     var body: some View {
@@ -30,9 +32,7 @@ struct ChatSearchResults: View {
         .background(Palette.bg.ignoresSafeArea())
         .motion(Motion.standard, value: search.hits.map(\.message.id))
         .motion(Motion.standard, value: life.isOutOfReach)
-        .task(id: pictureIDs) { await messaging.chatPictures.want(pictureIDs) }
-        // Faces here may be a group's own picture: held in memory only, as every chat picture is.
-        .environment(\.facePictures, (messaging.chatPictures).images)
+        .task(id: pictureIDs) { await parties.pictures.want(pictureIDs) }
         .accessibilityIdentifier(AID.chatSearch)
     }
 
@@ -44,7 +44,8 @@ struct ChatSearchResults: View {
                         door.open(.chatPage(ChatPagePresentation(target: search.opening(chat), name: chat.name)))
                     } label: {
                         ChatSearchRow(
-                            faces: ChatFace.of(chat.picture, name: chat.name).faces, network: chat.source,
+                            faces: ChatFace.of(chat.picture, name: chat.name, kind: chat.partyKind).faces,
+                            network: chat.source,
                             name: chat.name)
                     }
                     .buttonStyle(.plain)
@@ -82,6 +83,10 @@ struct ChatSearchResults: View {
             }
         } else if case .failed(let why) = search.read.phase {
             PageLoadNotice.failed(why) { Task { await search.again() } }
+        } else if !search.chats.isEmpty, search.read.isAwaitingFirstValue {
+            // The chats found so far are not all of it: the messages still come.
+            Spinner(size: .small).fadesIn(after: PageLoading.wait)
+                .frame(maxWidth: .infinity).padding(.vertical, Metrics.Spacing.l)
         }
     }
 
@@ -92,7 +97,8 @@ struct ChatSearchResults: View {
                 .chatPage(ChatPagePresentation(target: opening.target, name: hit.chat.name, around: opening.around)))
         } label: {
             ChatSearchRow(
-                faces: ChatFace.of(hit.chat.picture, name: hit.chat.name).faces, network: hit.chat.source,
+                faces: ChatFace.of(hit.chat.picture, name: hit.chat.name, kind: hit.chat.partyKind).faces,
+                network: hit.chat.source,
                 name: hit.chat.name,
                 time: chatRowTimeOf(hit.message.at, now: life.now(), calendar: .autoupdatingCurrent),
                 // A 1:1's writer is the chat's own name: said once.

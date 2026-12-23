@@ -180,6 +180,23 @@ class Http(unittest.TestCase):
             with self.subTest(content_length=bad_length):
                 self.assertEqual(self.raw_post("/transcribe", bad_length), 400)
 
+    def test_warming_answers_once_loaded_and_says_when_it_failed(self):
+        warmed = []
+
+        class Fakes:
+            def warm(self):
+                warmed.append(True)
+                if len(warmed) > 1:
+                    raise RuntimeError("no file")
+
+        self.assertEqual(self.status("/warm", secret="wrong"), 401)
+        with patch.object(app.Handler, "models", None):
+            self.assertEqual(self.status("/warm"), 503)
+        with patch.object(app.Handler, "models", Fakes()):
+            self.assertEqual(self.status("/warm"), 200)
+            self.assertEqual(self.status("/warm"), 500)
+        self.assertEqual(len(warmed), 2)
+
     def test_work_past_its_wait_is_a_failure_not_busy(self):
         replies, ran = [], []
         handler = waiting_handler(replies)
@@ -385,7 +402,7 @@ class DictatePriorityAndSlicing(unittest.TestCase):
         self.assertEqual(order[1], "interactive")
         self.assertIn("bg:1", order[2:])
         self.assertEqual(interactive_result["out"]["words"], [{"end": 0.4, "start": 0.0, "text": "hi"}])
-        self.assertIsNone(interactive_result["out"]["language"])
+        self.assertEqual(interactive_result["out"]["languages"], [])
         self.assertEqual(app.interactive_active, 0)
 
     def test_dictate_goes_before_the_next_slice_of_an_interactive_transcribe(self):
@@ -490,6 +507,8 @@ class DictatePriorityAndSlicing(unittest.TestCase):
         orig_lang = app.language
         app.language = lambda models, samples: (lang_calls.append(len(samples)) or "en", {"en": 0.99, "fr": 0.01, "th": 0.0})
         self.addCleanup(setattr, app, "language", orig_lang)
+        self.addCleanup(setattr, app, "levels_of", app.levels_of)
+        app.levels_of = lambda samples: [0.0] * int(len(samples) / app.SAMPLE_RATE / app.LEVEL_SECONDS)
 
         class FakeParakeet:
             def tokens(self, samples):
@@ -501,12 +520,12 @@ class DictatePriorityAndSlicing(unittest.TestCase):
         samples = [0.0] * int(2.0 * app.SAMPLE_RATE)
         preview = app.dictate(FakeModels(), samples, preview=True)
         self.assertEqual(lang_calls, [])
-        self.assertIsNone(preview["language"])
+        self.assertEqual(preview["languages"], [])
         self.assertEqual(preview["words"], [{"end": 0.5, "start": 0.0, "text": "test"}])
 
         final = app.dictate(FakeModels(), samples, preview=False)
         self.assertEqual(len(lang_calls), 1)
-        self.assertEqual(final["language"], "en")
+        self.assertEqual(final["languages"], ["en"])
 
     def test_interactive_transcribe_preempts_background_and_releases_gate(self):
         import io
@@ -615,6 +634,147 @@ class DictatePriorityAndSlicing(unittest.TestCase):
         self.assertEqual(app.interactive_active, 0)
 
 
+class ResumedDictation(unittest.TestCase):
+    """A composer recording is heard on from its settled words; anything else is heard whole."""
+
+    def setUp(self):
+        import array
+
+        self.heard = heard = []
+        self.judged = judged = []
+
+        class FakeParakeet:
+            """Hears a word a second, named by the second it starts, with a long pause after every fifth."""
+
+            def tokens(self, samples):
+                heard.append(len(samples) / app.SAMPLE_RATE)
+                rate = app.SAMPLE_RATE
+                first = next((i for i in range(1, len(samples)) if samples[i] != samples[i - 1]), rate) % rate
+                return [
+                    (f" w{int(samples[i])}", i / rate, i / rate + (0.5 if samples[i] % 5 == 4 else 0.9))
+                    for i in range(first, len(samples) - rate + 1, rate)
+                ]
+
+        class FakeModels:
+            parakeet = FakeParakeet()
+
+        self.models = FakeModels()
+        self.recording = lambda seconds, of=0: array.array(
+            "f", [of + i // app.SAMPLE_RATE for i in range(seconds * app.SAMPLE_RATE)])
+        original = app.language
+        app.language = lambda models, samples: (judged.append(len(samples) / app.SAMPLE_RATE) or "en", {})
+        self.addCleanup(setattr, app, "language", original)
+        levels = app.levels_of
+        app.levels_of = lambda samples: self.levels(len(samples) // (app.SAMPLE_RATE // 10))
+        self.levels = lambda count: [0.0] * count
+        self.addCleanup(setattr, app, "levels_of", levels)
+        app.drop_settled()
+        self.addCleanup(app.drop_settled)
+
+    def dictate(self, samples, **how):
+        out = app.dictate(self.models, samples, **how)
+        return [w["text"] for w in out["words"]], out
+
+    def words(self, seconds, of=0):
+        return [f"w{of + i}" for i in range(seconds)]
+
+    def test_previews_and_the_final_hear_only_the_tail_and_lose_no_word(self):
+        for seconds in range(1, 58):
+            said, _ = self.dictate(self.recording(seconds), preview=True, resumable=True)
+            self.assertEqual(said, self.words(seconds))
+        self.assertLess(max(self.heard), 25)
+        self.heard.clear()
+        said, out = self.dictate(self.recording(58), resumable=True)
+        self.assertEqual(said, self.words(58))
+        self.assertEqual([w["start"] for w in out["words"]], sorted(w["start"] for w in out["words"]))
+        self.assertLess(self.heard[0], 25)
+        self.assertEqual(set(out["languages"]), {"en"})
+        self.assertTrue(all(3 <= s <= 15 for s in self.judged), self.judged)
+        self.assertEqual(app.settled, app.Settled())  # the final leaves nothing behind
+
+    def test_another_recording_is_heard_whole(self):
+        self.dictate(self.recording(30), preview=True, resumable=True)
+        self.assertGreater(app.settled.samples, 0)
+        said, _ = self.dictate(self.recording(40, of=100), resumable=True)
+        self.assertEqual((said, self.heard[-1]), (self.words(40, of=100), 40))
+
+    def test_an_expired_start_is_heard_again(self):
+        self.dictate(self.recording(30), preview=True, resumable=True)
+        app.settled = app.settled._replace(at=time.monotonic() - app.SETTLED_KEPT_SECONDS - 1)
+        self.dictate(self.recording(31), preview=True, resumable=True)
+        self.assertEqual(self.heard[-1], 31)
+
+    def test_a_hey_life_preview_neither_uses_nor_changes_what_is_settled(self):
+        self.dictate(self.recording(30), preview=True, resumable=True)
+        kept = app.settled
+        said, _ = self.dictate(self.recording(30), preview=True)
+        self.assertEqual((said, self.heard[-1]), (self.words(30), 30))
+        self.assertIs(app.settled, kept)
+        app.drop_settled()
+        self.dictate(self.recording(30), preview=True)
+        self.assertEqual(app.settled, app.Settled())
+
+    def judge(self, sounds, seconds, words=None, noise=0.0):
+        """The lengths judged when there is sound during `sounds` alone, with a word every second of it or `words`."""
+        self.judged.clear()
+        self.levels = lambda count: [1.0 if any(a <= (i + 0.5) / 10 < b for a, b in sounds) else noise for i in range(count)]
+        starts = words if words is not None else [a + i for a, b in sounds for i in range(int(b - a))]
+        words = [{"start": s, "end": s + 0.8, "text": "w"} for s in starts]
+        app.languages_of(self.models, self.recording(seconds), words, 0, seconds * app.SAMPLE_RATE)
+        return [round(s, 1) for s in self.judged]
+
+    def test_each_phrase_is_judged_alone_and_a_short_one_with_its_neighbor(self):
+        self.assertEqual(self.judge([(0, 9), (10, 13)], 13), [9, 3])  # 9 s of English, 3 s of Thai
+        self.assertEqual(self.judge([(0, 1), (2, 6), (7, 8)], 8), [8])
+        self.assertEqual(self.judge([(0, 32)], 32), [15, 15, 15])
+        self.assertEqual(self.judge([(0, 5)], 5, words=[]), [5])
+
+    def test_a_words_time_over_a_pause_joins_no_phrases(self):
+        self.assertEqual(self.judge([(0, 9), (10, 13), (14, 20)], 20, words=[*range(20)]), [9, 3, 6])
+
+    def test_sound_without_words_is_judged_and_quiet_is_not(self):
+        spoken = [*range(9), *range(13, 20)]
+        self.assertEqual(self.judge([(0, 9), (13, 20)], 20, words=spoken), [9, 7])
+        self.assertEqual(self.judge([(0, 9), (10, 11.5), (13, 20)], 20, words=spoken), [9, 1.5, 7])
+        # A short last phrase never joins it.
+        self.assertEqual(self.judge([(0, 9), (10, 11.2), (12, 13.5)], 14, words=[*range(9), 12]), [9, 1.2, 1.5])
+
+    def test_a_pause_in_a_noisy_room_still_parts_phrases(self):
+        self.assertEqual(self.judge([(0, 9), (10, 13), (14, 20)], 20, noise=0.5), [9, 3, 6])
+
+    def test_sound_without_words_across_a_settled_pause_is_judged_whole(self):
+        """The widest pause is where words settle, and where a sentence Parakeet wrote nothing for is."""
+        words = [(f"w{i}", i, i + 0.9) for i in range(40) if i not in (12, 13, 14)]
+
+        def tokens(samples):
+            # The window's place: its first whole second, by the recording's own values.
+            origin = samples[-1] + 1 - len(samples) / app.SAMPLE_RATE
+            return [(f" {t}", a - origin, b - origin) for t, a, b in words if a >= origin and b <= samples[-1] + 1]
+
+        self.models.parakeet.tokens = tokens
+        # Quiet, a second of sound with no words, quiet.
+        app.levels_of = lambda samples: [
+            float(samples[i] not in (12, 14)) for i in range(0, len(samples) - 1599, 1600)]
+        self.dictate(self.recording(21), preview=True, resumable=True)
+        self.assertAlmostEqual(app.settled.samples / app.SAMPLE_RATE, 13.45, 2)
+        self.assertAlmostEqual(app.settled.judged / app.SAMPLE_RATE, 11.9, 2)
+        self.judged.clear()
+        said, _ = self.dictate(self.recording(22), resumable=True)
+        self.assertEqual(said, [t for t, _, b in words if b <= 22])
+        self.assertIn(1.0, [round(s, 1) for s in self.judged])
+
+    def test_a_word_whose_time_moves_over_the_settled_point_lands_once(self):
+        def words(*said):
+            return [{"text": t, "start": a, "end": a + 0.4} for t, a in said]
+
+        settled = app.Settled(samples=int(10.5 * app.SAMPLE_RATE), words=tuple(words(("so", 9.6), ("very", 10.25))))
+        after = lambda *said: [w["text"] for w in app.words_after(settled, words(*said))]
+        self.assertEqual(after(("Very,", 10.2), ("nice", 10.42)), ["nice"])  # a filter by time would lose "nice"
+        self.assertEqual(after(("very", 10.52), ("nice", 10.9)), ["nice"])  # and here say "very" twice
+        self.assertEqual(after(("very", 10.25), ("very", 10.65), ("nice", 11.0)), ["very", "nice"])
+        self.assertEqual(after(("vary", 10.1), ("nice", 10.6)), ["nice"])
+
+
 class IdleUnload(unittest.TestCase):
     def _fake_models(self, *, runtime="mlx"):
         loads = {"speaker": 0, "voxlingua": 0, "nemotron": 0, "parakeet": 0}
@@ -684,6 +844,97 @@ class IdleUnload(unittest.TestCase):
         _ = models.processor
         _ = models.nemotron
         self.assertEqual(loads["nemotron"], 2)
+
+    def test_warming_loads_only_what_idling_unloaded_and_keeps_it(self):
+        models, loads, _refs, _locks = self._fake_models(runtime="onnx")
+        _ = models.parakeet
+        models._last_used["parakeet"] += 600.0  # the live words used it meanwhile
+        models.unload_idle(now=time.monotonic() + 305.0, idle_seconds=300.0)
+        self.assertEqual(models.loaded_names(), {"parakeet"})
+        models.warm()
+        self.assertEqual(loads, {"speaker": 2, "voxlingua": 2, "nemotron": 2, "parakeet": 1})
+        # A minute of talking later nothing is idle, so the voice check finds them loaded.
+        self.assertEqual(models.unload_idle(now=time.monotonic() + 120.0, idle_seconds=300.0), [])
+        models.warm()
+        self.assertEqual(loads, {"speaker": 2, "voxlingua": 2, "nemotron": 2, "parakeet": 1})
+
+    def test_live_words_are_heard_while_another_model_still_loads(self):
+        loading, loaded = threading.Event(), threading.Event()
+
+        class Parakeet:
+            def tokens(self, samples):
+                return [(" ok", 0.0, 0.3)]
+
+        def slow():
+            loading.set()
+            loaded.wait(10.0)
+            return (object(), object())
+
+        names = ("parakeet", "nemotron", "speaker", "voxlingua")
+        models = app.Models(
+            loaders={"parakeet": Parakeet, "nemotron": slow, "speaker": object, "voxlingua": object},
+            runtime="onnx", eager=False, locks={name: threading.RLock() for name in names},
+        )
+        warming = threading.Thread(target=models.warm)
+        warming.start()
+        self.assertTrue(loading.wait(10.0))
+        try:
+            heard = app.dictate(models, [0.0] * app.SAMPLE_RATE, preview=True)
+            self.assertEqual([w["text"] for w in heard["words"]], ["ok"])
+            self.assertTrue(warming.is_alive())
+        finally:
+            loaded.set()
+            warming.join(10.0)
+        self.assertEqual(models.loaded_names(), set(names))
+
+    def test_composer_dictation_keeps_its_models_loaded_for_a_day(self):
+        import os
+        import tempfile
+
+        models, _loads, _refs, _locks = self._fake_models(runtime="onnx")
+        original = app.DICTATED_AT
+        self.addCleanup(setattr, app, "DICTATED_AT", original)
+        with tempfile.TemporaryDirectory() as folder:
+            app.DICTATED_AT = os.path.join(folder, ".dictated")
+            app.note_dictation()
+            later = time.monotonic() + 305.0
+            self.assertEqual(set(models.unload_idle(now=later, idle_seconds=300.0)), {"speaker", "nemotron"})
+            yesterday = time.time() - app.DICTATION_WARM_SECONDS - 1
+            os.utime(app.DICTATED_AT, (yesterday, yesterday))
+            self.assertEqual(set(models.unload_idle(now=later, idle_seconds=300.0)), {"parakeet", "voxlingua"})
+
+    def test_parakeet_stays_ready_only_while_dictation_is_in_use_and_it_is_free(self):
+        import os
+        import tempfile
+
+        stays = []
+
+        class Parakeet:
+            def stay_ready(self):
+                stays.append(True)
+
+        locks = {"parakeet": threading.RLock()}
+        models = app.Models(loaders={"parakeet": Parakeet}, runtime="onnx", eager=False, locks=locks)
+        original = app.DICTATED_AT
+        self.addCleanup(setattr, app, "DICTATED_AT", original)
+        with tempfile.TemporaryDirectory() as folder:
+            app.DICTATED_AT = os.path.join(folder, ".dictated")
+            app.note_dictation()
+            models.stay_ready()
+            self.assertEqual((stays, models.loaded_names()), ([], set()))  # never loads it
+            _ = models.parakeet
+            used = dict(models._last_used)
+            models.stay_ready()
+            self.assertEqual((len(stays), models._last_used), (1, used))
+            with locks["parakeet"]:
+                other = threading.Thread(target=models.stay_ready)
+                other.start()
+                other.join(2.0)
+                self.assertFalse(other.is_alive())
+            self.assertEqual(len(stays), 1)
+            os.remove(app.DICTATED_AT)
+            models.stay_ready()
+            self.assertEqual(len(stays), 1)
 
     def test_active_slot_held_by_another_thread_is_not_unloaded(self):
         models, _loads, _refs, locks = self._fake_models(runtime="onnx")
@@ -854,7 +1105,7 @@ class RecognitionOnly(unittest.TestCase):
             assert status("/health", None) == 200
             assert status("/owner-voice", None) == 200
             assert status("/embed-ranges") == 400  # its audio is read, so it is served
-            for path in ("/transcribe", "/dictate", "/owner-voice"):
+            for path in ("/transcribe", "/dictate", "/owner-voice", "/warm"):
                 assert status(path) == 409, path
                 assert status(path, secret="wrong") == 401, path
         """)

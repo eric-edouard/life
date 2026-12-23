@@ -112,8 +112,8 @@ move, and a long task is a still ring, never a spinner (owner, 26 Nov 2026). It 
   [`assets/brand/life.svg`](../assets/brand/life.svg) (the guide's L and its Cormorant "ife", set as the guide sets
   them). No surface sets it as text, so Cormorant ships nowhere. Leave one x-height clear around it.
 - **The L.** One outline, [`assets/brand/life-l.svg`](../assets/brand/life-l.svg), at one size, `--mark-scale` in
-  [`tokens.css`](../assets/brand/tokens.css): 0.84 of the size each place first drew it, about the same centre (owner,
-  22 Dec 2026). Change either, run `bun scripts/gen/draw-life-l.ts`, and every platform's copy is redrawn; the test
+  [`tokens.css`](../assets/brand/tokens.css): 0.78 of the size each place first drew it, about the same centre (owner,
+  23 Dec 2026): as an iPhone symbol it fills a capital letter's height exactly. Change either, run `bun scripts/gen/draw-life-l.ts`, and every platform's copy is redrawn; the test
   beside it fails on a stale one. [`assets/brand/README.md`](../assets/brand/README.md) shows every place.
 - **Icon.** The white L on ink, a rounded square with 22% corners: [`assets/icon/icon.svg`](../assets/icon/icon.svg)
   (the README's and the connector's, `/icon.svg`, rendered to `icon-512.png`), and `app.svg`, the same on macOS's icon

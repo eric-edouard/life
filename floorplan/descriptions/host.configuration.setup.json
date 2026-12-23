@@ -1,0 +1,40 @@
+{
+  "files": {
+    "apps/server/src/host/setup/connect-google.ts": {
+      "name": "Google account connection",
+      "description": "Signs in a Google account for mail, calendar, tasks and contacts, then fills unset settings."
+    },
+    "apps/server/src/host/setup/init.ts": {
+      "name": "New install data creation",
+      "description": "Creates a new install's data repository with only the owner, the time zone and default sources."
+    },
+    "apps/server/src/host/setup/mac-steps.ts": {
+      "name": "Host setup step opener",
+      "description": "Reads each computer setup step's status and opens its page or permission panel."
+    },
+    "apps/server/src/host/setup/open-computer-handoff.ts": {
+      "name": "Computer handoff action",
+      "description": "Runs a setup step handed to the computer only when the owner clicks it there."
+    },
+    "apps/server/src/host/setup/owner-voice-step.ts": {
+      "name": "Voice training step state",
+      "description": "Decides what the voice training step shows, including why it cannot hear the owner."
+    },
+    "apps/server/src/host/setup/provider-sign-in.ts": {
+      "name": "Model provider sign-in",
+      "description": "Signs in to a model provider through the browser, installing Claude Code if needed."
+    },
+    "apps/server/src/host/setup/settings-view.ts": {
+      "name": "Settings screen data",
+      "description": "Reads all settings and their setup steps for the screen, Ask Life session and terminal."
+    },
+    "apps/server/src/host/setup/setup-languages.ts": {
+      "name": "Spoken language choice",
+      "description": "Saves the languages chosen during setup and prepares what transcribing them needs."
+    },
+    "apps/server/src/host/setup/setup-reporting.ts": {
+      "name": "Setup progress reporting",
+      "description": "Reports unfinished setup progress to the developer unless the owner refuses."
+    }
+  }
+}

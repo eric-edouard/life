@@ -185,11 +185,11 @@ export const isKeyUnread = (S) => {
  * @param {unknown} S */
 export const isBackupSet = (S) => {
   const { backupKey, busy, settings } =
-    /** @type {{ backupKey: string | null, busy: unknown, settings?: { backup?: unknown } | null }} */ (
+    /** @type {{ backupKey: string | null, busy: unknown, settings?: { backup?: { repository?: string } } | null }} */ (
       S
     );
   return (
-    Boolean(settings?.backup) &&
+    settings?.backup?.repository !== undefined &&
     (backupKey ?? "") === "" &&
     busy === null &&
     !isKeyUnread(S)
@@ -357,13 +357,13 @@ export function elapsedOf(ms) {
 }
 
 /** A clock the page ticks every second (`setup.js`), counting from `since`. */
-export const clock = (since) =>
+export const elapsedClock = (since) =>
   since ? `<span class="clock" data-since="${Number(since)}"></span>` : "";
 
 /** A long step's progress: its frame is fixed for the whole run, and `setup.js` fills the label and the bar from each
  * line in place, so a new line never redraws the block or restarts its bar. */
 export const progressBlock = (since) =>
-  `<div class="tile progress" id="progress" role="status" aria-live="polite"><div class="plabel"></div><div class="bar indet"><i></i></div><div class="pmeta"><span class="ppct"></span>${clock(since)}</div></div>`;
+  `<div class="tile progress" id="progress" role="status" aria-live="polite"><div class="plabel"></div><div class="bar indet"><i></i></div><div class="pmeta"><span class="ppct"></span>${elapsedClock(since)}</div></div>`;
 
 /**
  * @param {{ state?: string, line?: string, since?: number } | null | undefined} job
@@ -413,7 +413,7 @@ const flowLineHtml = (flow, id, line, i) => {
       : "";
   const right =
     now && !flow.why
-      ? `<small><span class="spin"></span>${esc(line.wait)}${clock(line.since)}${cancel}</small>`
+      ? `<small><span class="spin"></span>${esc(line.wait)}${elapsedClock(line.since)}${cancel}</small>`
       : "";
   const why =
     now && flow.why
@@ -586,6 +586,7 @@ export function createStepsUI(ctx) {
     LANGS,
     aiIntegration,
     aiPicks,
+    computerScreenPage,
     hasEnabledSources,
     integrationWithId,
     phoneOriginProblem,
@@ -755,6 +756,7 @@ export function createStepsUI(ctx) {
         : "";
       return `${mark()}<h2 class="q">Welcome to Life</h2><p class="lead">Life keeps your memory on this PC. Nothing of yours goes anywhere you don’t choose.</p><div class="tile"><div class="kv"><span>This PC</span><b>${esc(pc?.line ?? (pc === false ? "Couldn’t read this PC" : "Reading this PC…"))}</b></div>${pcBody}</div><label class="priv"><input type="checkbox" data-setup-report${reportChecked ? " checked" : ""}> Send setup progress (steps, errors, how long they take; never your data) to Life’s developer until setup is done</label>${reportErr}`;
     },
+    computer_screen: () => /** @type {() => string} */ (computerScreenPage)(),
     far() {
       if (!hasEnabledSources()) {
         return `${mark()}<h2 class="q">How far back should Life read?</h2><p class="lead">No sources connected yet. Life starts from today, and you can add sources any time.</p>`;
@@ -763,15 +765,16 @@ export function createStepsUI(ctx) {
         /** @type {{ choices: { from: string, hours: number, label: string, pick?: boolean, usd?: number }[] } | undefined} */ (
           /** @type {unknown} */ (aiIntegration()?.howFarBack)
         );
-      if (far) {
+      const isCounted = far !== undefined && far.choices.length > 0;
+      if (isCounted) {
         S.farSince = undefined;
       }
-      if (!far) {
+      if (!isCounted) {
         S.farSince ??= pageNow();
         const isCheckingFar =
           /** @type {{ checkingFar?: boolean }} */ (S).checkingFar === true;
         const slow = `<div class="say" hidden data-show-after="${S.farSince + 90_000}">This is taking longer than usual.</div>`;
-        return `${mark()}<h2 class="q">How far back should Life read?</h2><p class="lead">Life reads in the background, newest first.</p><div class="num"><span class="spin"></span>Reading what your sources hold…${clock(S.farSince)}</div>${slow}<div class="say">Or skip now so Life starts from today. You can add older history later.</div><div class="chips chips-start"><button type="button" class="chip" data-skip>Skip to start from today</button><button type="button" class="chip quiet" data-check-far${isCheckingFar ? " disabled" : ""}>${isCheckingFar ? "Checking…" : "Check again"}</button></div>`;
+        return `${mark()}<h2 class="q">How far back should Life read?</h2><p class="lead">Life reads in the background, newest first.</p><div class="num"><span class="spin"></span>Reading what your sources hold…${elapsedClock(S.farSince)}</div>${slow}<div class="say">Or skip now so Life starts from today. You can add older history later.</div><div class="chips chips-start"><button type="button" class="chip" data-skip>Skip to start from today</button><button type="button" class="chip quiet" data-check-far${isCheckingFar ? " disabled" : ""}>${isCheckingFar ? "Checking…" : "Check again"}</button></div>`;
       }
       const held = S.ints.filter(
         (x) => x.group === "sources" && x.state !== "off" && x.holds
@@ -918,7 +921,7 @@ export function createStepsUI(ctx) {
       const waiting =
         isPairedAtEntry || !hasLink
           ? ""
-          : `<div class="kv"><div class="num"><span class="spin"></span>${state.checkingPair === true ? "Checking pairing…" : "Waiting for your phone…"}${clock(state.pairSince)}</div><div class="chips"><button type="button" class="chip sm" data-check-pair${state.checkingPair === true ? " disabled" : ""}>Check again</button><button type="button" class="chip sm quiet" data-pair-later${state.checkingPair === true ? " disabled" : ""}>Pair later</button></div></div><div class="say">${esc(checkNote)}</div>${late}`;
+          : `<div class="kv"><div class="num"><span class="spin"></span>${state.checkingPair === true ? "Checking pairing…" : "Waiting for your phone…"}${elapsedClock(state.pairSince)}</div><div class="chips"><button type="button" class="chip sm" data-check-pair${state.checkingPair === true ? " disabled" : ""}>Check again</button><button type="button" class="chip sm quiet" data-pair-later${state.checkingPair === true ? " disabled" : ""}>Pair later</button></div></div><div class="say">${esc(checkNote)}</div>${late}`;
       const codeLine = hasCode
         ? `<div class="code-row"><span class="code">Pairing code: <b>${esc(state.code)}</b></span><button type="button" class="chip sm" data-copy-text="${esc(state.code)}">Copy</button></div>`
         : "";
@@ -971,7 +974,7 @@ export function createStepsUI(ctx) {
       );
       const isPaired = state.app?.phonePaired === true;
       const aiInt = readAiIntegration?.();
-      const readiness = aiReadinessOf(S, aiInt);
+      const readiness = aiReadinessOf(S, aiInt, true);
       const voice = (state.settings?.sources ?? []).includes("voice");
       const transcriber = state.settings?.voice?.transcriber;
       const voiceWhere =
@@ -1092,7 +1095,7 @@ export function createStepsUI(ctx) {
           : "";
       const pairNowAction = isPaired
         ? ""
-        : '<div class="chips chips-start"><button type="button" class="chip" data-open-step="pair">Pair now</button></div>';
+        : '<button type="button" class="chip" data-open-step="pair">Pair now</button>';
       const featuredStep = nextAction?.step;
       const sourcesChip =
         featuredStep === "sources"
@@ -1115,7 +1118,7 @@ export function createStepsUI(ctx) {
           ? ""
           : '<button type="button" class="chip sm quiet" data-web="open">Web address</button>';
       const moreSettings = `<details class="more-opts"><summary>More settings</summary><div class="chips chips-start">${sourcesChip}${langsChip}${backupChip}${accountsChip}${addressChip}<button type="button" class="chip sm quiet" data-review>Review setup</button></div></details>`;
-      return `${mark()}<h2 class="q">${heading}</h2><p class="lead">${lead}</p><div class="tile"><h3 class="grp">What’s ready</h3><div class="kv"><span>Memory</span><b>${memoryStatus}</b></div><div class="kv"><span>Ask Life &amp; agents</span><b>${agentStatus}</b></div>${isPaired ? webRow : phoneRow}${voiceNote}</div>${nextTile}${pairNowAction}<div class="tile"><h3 class="grp">Where Life lives</h3><div class="say">Look for the <b>L</b> icon in the taskbar, by the clock (it may be under the ^ arrow). Right-click it for <b>AI accounts…</b>, <b>Set up Life…</b>, <b>Pair an app…</b>, <b>Teach Life your voice…</b>, <b>Save diagnostics</b> and <b>Quit Life</b>.</div></div>${moreSettings}<div class="say closed" hidden id="closed">Your browser kept this tab open. You can close it now.</div>`;
+      return `${mark()}<h2 class="q">${heading}</h2><p class="lead">${lead}</p><div class="tile"><h3 class="grp">What’s ready</h3><div class="kv"><span>Memory</span><b>${memoryStatus}</b></div><div class="kv"><span>Ask Life &amp; agents</span><b>${agentStatus}</b></div>${isPaired ? webRow : phoneRow}${voiceNote}</div>${nextTile}<div class="chips chips-start"><a class="chip" href="/overview">Show Life</a>${pairNowAction}</div><div class="tile"><h3 class="grp">Where Life lives</h3><div class="say">Look for the <b>L</b> icon in the taskbar, by the clock (it may be under the ^ arrow). Right-click it for <b>Open Life</b>, <b>AI accounts…</b>, <b>Set up Life…</b>, <b>Pair an app…</b>, <b>Teach Life your voice…</b>, <b>Save diagnostics</b> and <b>Quit Life</b>.</div></div>${moreSettings}<div class="say closed" hidden id="closed">Your browser kept this tab open. You can close it now.</div>`;
     },
     sources() {
       const sourceRows =

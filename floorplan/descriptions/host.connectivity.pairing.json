@@ -1,0 +1,32 @@
+{
+  "files": {
+    "apps/server/src/host/connector/oauth-store.ts": {
+      "name": "Paired app token store",
+      "description": "Stores paired apps, refresh grants, the signing key and paired phone identifiers."
+    },
+    "apps/server/src/host/http/auth.ts": {
+      "name": "Access token check",
+      "description": "Verifies the bearer token on connector requests and words the refusals."
+    },
+    "apps/server/src/host/http/oauth.ts": {
+      "name": "Pairing and token issuer",
+      "description": "Approves apps by pairing code and issues and rotates their tokens."
+    },
+    "apps/server/src/host/http/sign-in-routes.ts": {
+      "name": "Phone sign-in routes",
+      "description": "Accepts passwords and codes for a request's site sign-in from the paired phone, never logging them."
+    },
+    "apps/server/src/host/http/tools/pairing-tools.ts": {
+      "name": "Pairing connector tools",
+      "description": "Revokes a paired app or creates a new pairing code from the owner's phone."
+    },
+    "apps/server/src/host/http/vault-connect-route.ts": {
+      "name": "1Password connect route",
+      "description": "Verifies and saves a read-only 1Password token pasted on the paired phone."
+    },
+    "apps/server/src/host/http/vault-routes.ts": {
+      "name": "1Password status routes",
+      "description": "Reports the 1Password connection and disconnects it from the paired phone."
+    }
+  }
+}

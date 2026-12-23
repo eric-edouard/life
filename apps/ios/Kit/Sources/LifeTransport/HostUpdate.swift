@@ -6,7 +6,7 @@ public struct HostUpdate: Decodable, Sendable, Equatable {
         case current, available, desktop, downloading, waiting, installing, checking, updated, rolledBack, failed,
             manual
     }
-    public enum Platform: String, Decodable, Sendable { case mac, windows }
+    public enum Platform: String, Codable, Sendable { case mac, windows }
 
     public struct Progress: Codable, Sendable, Equatable {
         public enum Unit: String, Codable, Sendable { case bytes, steps }

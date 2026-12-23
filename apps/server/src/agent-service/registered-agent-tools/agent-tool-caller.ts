@@ -29,6 +29,7 @@ import {
   askLifeRefOf,
   changedOn,
   faceIdInAppOf,
+  hisQuotedEntryOf,
   hisWordsIn,
   hisWordsOfThisTurn,
   isSpokenWords,
@@ -79,7 +80,7 @@ export function agentToolCallerOf(
   const { word } = can;
   const hisWords = (
     said: string | undefined,
-    mode?: "act" | "quote"
+    mode?: "act" | "consent" | "quote"
   ): string =>
     word === "his"
       ? hisWordsIn(agentService, turn?.id, said ?? "", mode)
@@ -249,6 +250,10 @@ export function agentToolCallerOf(
       from: isSpoken(said ?? "") ? "spoken" : "typed",
       said: hisWords(said),
     }),
+    hisQuotedEntryOf: (said) =>
+      word === "his"
+        ? hisQuotedEntryOf(agentService, turn?.id, said)
+        : undefined,
     hisWords,
     isSpoken,
     needsTapConfirm: false,

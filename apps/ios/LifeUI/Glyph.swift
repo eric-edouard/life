@@ -9,7 +9,7 @@ public struct Glyph: View {
             stop, clock, card, wave, life, bank, speak, full, paintbrush, bell, heart, camera, moon, pulse, play,
             shield, copy, mail,
             settings, pinned, muted, pause, alert, archive, unarchive, reply, forward, trash, info, minus, translate,
-            playOff, phone, more, sparkle
+            playOff, phone, more, sparkle, lock, unlock, plane, pendant, pencil, chat, hidden
 
         fileprivate var path: (d: String, weight: CGFloat) {
             switch self {
@@ -44,6 +44,8 @@ public struct Glyph: View {
             case .tick: ("m5 12.5 4.5 4.5L19 7.5", 2.2)
             case .copy: ("M9 9h11v11H9zM15 9V4H4v11h5", 1.8)
             case .bubble: ("M4 5.5h16v10H9l-5 4z", 1.8)
+            // A round bubble: a messaging app beside iMessage's square one.
+            case .chat: ("M20.5 11.5a8.5 8.5 0 0 1-12.4 7.6L3.5 20.5l1.4-4.6A8.5 8.5 0 1 1 20.5 11.5Z", 1.8)
             case .mail:
                 (
                     "M5.5 5.5h13A2.5 2.5 0 0 1 21 8v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16V8a2.5 2.5 0 0 1 2.5-2.5ZM3.5 7.5l8.5 6 8.5-6",
@@ -94,7 +96,25 @@ public struct Glyph: View {
             case .phone:
                 ("M8.5 2.5h7a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2ZM10.5 18.5h3", 1.8)
             case .more: ("M5.5 12h0M12 12h0M18.5 12h0", 3)
+            case .lock:
+                (
+                    "M6.5 11h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2ZM8 11V7a4 4 0 0 1 8 0v4",
+                    1.8
+                )
+            case .pendant: ("M17 15.5a5 5 0 1 1-10 0 5 5 0 0 1 10 0ZM6 3l3.5 8M18 3l-3.5 8", 1.8)
+            case .plane: ("M21 4 3 11.5l6.5 2.5L15 20.5 21 4ZM9.5 14 21 4M9.5 14v6l3-3", 1.8)
+            case .unlock:
+                (
+                    "M6.5 11h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2ZM8 11V7a4 4 0 0 1 7.8-1.2",
+                    1.8
+                )
             case .sparkle: ("M12 2Q13 11 22 12Q13 13 12 22Q11 13 2 12Q11 11 12 2Z", 1.8)
+            // Lucide's pencil (lucide-static 1.89.0).
+            case .pencil:
+                (
+                    "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497ZM15 5l4 4",
+                    1.8
+                )
             // Lucide's languages.
             case .translate: ("m5 8 6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6", 1.8)
             case .archive:
@@ -109,6 +129,12 @@ public struct Glyph: View {
             case .trash:
                 (
                     "M4 6.5h16M9.5 6.5V4h5v2.5M6 6.5l1 12.5A1.5 1.5 0 0 0 8.5 20.5h7A1.5 1.5 0 0 0 17 19l1-12.5M10 10.5v6M14 10.5v6",
+                    1.8
+                )
+            // An eye struck through: kept out of what he sees.
+            case .hidden:
+                (
+                    "M4 4l16 16M9.5 5.8A9.8 9.8 0 0 1 12 5.5c5 0 8.5 4 9.5 6.5a12 12 0 0 1-2.8 3.9M6 7.7A12.5 12.5 0 0 0 2.5 12c1 2.5 4.5 6.5 9.5 6.5 1.5 0 2.9-.4 4.1-.9",
                     1.8
                 )
             case .shield: ("M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6Z", 1.8)

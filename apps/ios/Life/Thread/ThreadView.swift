@@ -12,12 +12,22 @@ struct ThreadView: View {
     @Binding var isInterviewShown: Bool
     @State private var position = ScrollPosition(idType: UUID.self)
     @State private var scrollState = ThreadScrollState()
-    @State private var isNearTop = false
+    /// Whole screens of turns drawn above the ones he sees.
+    @State private var screensAbove = 0
+    @State private var isResting = true
     @State private var isDragging = false
     @State private var prependAnchorID: UUID?
+    /// The anchor, once its place is known: turns drawn above it from then on move nothing he sees.
+    @State private var placedAnchorID: UUID?
     @State private var scrollOffset = ScrollOffset()
     @State private var sentBubbleID: UUID?
     @State private var viewportHeight: CGFloat = 0
+    /// The oldest turn drawn. The thread opens on its newest turns and draws earlier ones as he scrolls up, all of them for
+    /// real: a `LazyVStack` guesses the height of rows it never drew, and one long answer after a launch moved that
+    /// guessed bottom past every drawn row, so the chat was empty until he scrolled.
+    @State private var firstDrawnTurn: UUID?
+    private static let drawnTurns = 8
+    private static let screensReady = 5
     /// The column an answer fills, which its visuals are measured at.
     @State private var columnWidth: CGFloat = 0
     /// Single batched candidate resolver for every voice-refused spoken entry in this thread.
@@ -39,8 +49,20 @@ struct ThreadView: View {
     private var actions: BlockActions {
         BlockActions(say: { words in
             let screen = cards.threadScreen(onTop: door?.askPages ?? [])
-            return thread.ask(words, screen: screen) != nil
+            return thread.ask(words, screen: screen, key: LifeThread.tapKey()) != nil
         })
+    }
+
+    /// What `turn`'s answer takes: a question that waits, whatever was said since; anything else on the latest turn alone.
+    private func blockActions(of turn: ThreadTimeline.Turn, isLatest: Bool) -> BlockActions {
+        var actions = isLatest ? self.actions : BlockActions()
+        if let asked = turn.origin == nil ? turn.response : turn.entry, thread.canAnswerQuestion(in: asked) {
+            actions.answerQuestion = { words in
+                thread.answerQuestion(
+                    in: asked, with: words, screen: cards.threadScreen(onTop: door?.askPages ?? []))
+            }
+        }
+        return actions
     }
 
     /// A quiet line naming a day.
@@ -80,9 +102,15 @@ struct ThreadView: View {
                 }
             VStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
                 if let day { mark(day).padding(.top, isDayApart ? Metrics.Spacing.s : Metrics.Spacing.zero) }
-                turnView(
-                    turn, isLatest: turn.id == timeline.latest,
-                    isLatestAsk: turn.entry.id == latestVisibleEntryID)
+                let isLatest = turn.id == timeline.latest
+                let isLatestAsk = turn.entry.id == latestVisibleEntryID
+                UnchangedTurn(
+                    turn: turn, isLatest: isLatest, isLatestAsk: isLatestAsk, isNew: turn.id == sentBubbleID,
+                    isVoiceConfirmed: turn.response.map(isVoiceConfirmed) ?? false,
+                    isQuestionOpen: blockActions(of: turn, isLatest: isLatest).answerQuestion != nil,
+                    gap: catalog.number("thread.speakerGap")
+                ) { turnView(turn, isLatest: isLatest, isLatestAsk: isLatestAsk) }
+                .equatable()
             }
             .padding(.top, max(0, topGap - catalog.number("thread.itemGap")))
         case .spokenWake:
@@ -91,13 +119,13 @@ struct ThreadView: View {
         }
     }
 
-    /// His ask's bubble (none on a late reply or a tapped quick edit), then what Life does and says. Only the latest
-    /// turn's questions can be answered: an earlier one's are stale once he has said more.
+    /// His ask's bubble (none on a late reply or a tapped quick edit), then what Life does and says. Its
+    /// question can be answered while it waits, on any turn (`blockActions(of:isLatest:)`).
     private func turnView(
         _ turn: ThreadTimeline.Turn, isLatest: Bool, isLatestAsk: Bool
     ) -> some View {
         let entry = turn.entry
-        let actions = isLatest ? actions : BlockActions()
+        let actions = blockActions(of: turn, isLatest: isLatest)
         return VStack(alignment: .leading, spacing: catalog.number("thread.speakerGap")) {
             if turn.hasQuestion {
                 ThreadTurnQuestion(
@@ -282,20 +310,8 @@ struct ThreadView: View {
                 PageLoadNotice.unreachable { Task { await life.refreshItems() } }
             default: EmptyView()
             }
-        } else if onboarding.record.isBegun, let step = onboarding.next, step == .setupInterview {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                MarkdownView(text: step.why + " **" + step.question + "**", isAnswer: true)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .onScrollVisibilityChange(threshold: 0.5) { isInterviewShown = $0 }
-                    .onDisappear { isInterviewShown = false }
-                AnswerPills(
-                    answers: [.init(UICopy.later)], hasLater: false, isOneRow: true, identify: AID.onboarding,
-                    say: { _ in
-                        isInterviewShown = false
-                        onboarding.answer(.setupInterview, isLeft: true)
-                    })
-            }
-            .appears(Motion.arrives)
+        } else if asksInterview(isThreadEmpty: true) {
+            interview
         } else {
             VStack(spacing: Metrics.Spacing.m) {
                 Glyph(.life, size: Metrics.tapTarget).foregroundStyle(Palette.muted)
@@ -308,13 +324,36 @@ struct ThreadView: View {
         }
     }
 
+    private func asksInterview(isThreadEmpty: Bool) -> Bool {
+        onboarding.record.asksInterview(
+            isThreadEmpty: isThreadEmpty, isAskedFor: (door?.interviewAsks ?? 0) > 0)
+    }
+
+    private var interview: some View {
+        let step = OnboardingStep.setupInterview
+        return VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+            MarkdownView(text: step.why + " **" + step.question + "**", isAnswer: true)
+                .fixedSize(horizontal: false, vertical: true)
+                .onScrollVisibilityChange(threshold: 0.5) { isInterviewShown = $0 }
+                .onDisappear { isInterviewShown = false }
+            AnswerPills(
+                answers: [.init(UICopy.later)], hasLater: false, isOneRow: true, identify: AID.onboarding,
+                say: { _ in
+                    isInterviewShown = false
+                    door?.interviewAsks = 0
+                    onboarding.answer(step, isLeft: true)
+                })
+        }
+        .appears(Motion.arrives)
+    }
+
     private final class ScrollOffset {
         var top: CGFloat = 0
     }
 
     private struct ScrollMetrics: Equatable {
         let isAtBottom: Bool
-        let isNearTop: Bool
+        let screensAbove: Int
         let viewportHeight: CGFloat
         let isScrolledFarUp: Bool
     }
@@ -324,21 +363,36 @@ struct ThreadView: View {
         return max(0, viewportHeight - catalog.number("thread.gutter"))
     }
 
-    private func loadEarlierIfNeeded(firstID: UUID?) {
-        guard isNearTop, scrollState.hasUserScrolled, !isDragging, thread.hasEarlier, !thread.isLoadingEarlier else {
-            return
+    /// Draws earlier turns before he meets the oldest one drawn: at rest, where adding them moves nothing, and in a fling
+    /// that got there first. Those already read come first, then a page from his computer.
+    private func showEarlierIfNeeded(_ lines: [ThreadTimeline.Line], before first: Int) {
+        guard viewportHeight > 0, !isDragging, !thread.isLoadingEarlier else { return }
+        let isNearTop = screensAbove < 1
+        if first > 0 {
+            guard isNearTop || (isResting && screensAbove < Self.screensReady) else { return }
+            let earlier = lines[max(0, first - Self.drawnTurns)].turnID
+            if scrollState.anchorsBottomOnSizeChanges || placedAnchorID == lines[first].turnID {
+                firstDrawnTurn = earlier
+            } else {
+                // The anchor first: once its place is known (`PrependAnchorTracker`), the turns above it are drawn.
+                prependAnchorID = lines[first].turnID
+            }
+        } else if isNearTop, scrollState.hasUserScrolled, thread.hasEarlier {
+            prependAnchorID = lines.first?.turnID
+            Task { await thread.loadEarlier() }
         }
-        if let firstID { prependAnchorID = firstID }
-        Task { await thread.loadEarlier() }
     }
 
     var body: some View {
         let hiddenIDs = hiddenUnverifiedRefusalIDs
         let timeline = thread.timeline(calendar: calendar, hiding: hiddenIDs)
         let latestVisibleEntryID = thread.entries.last { !hiddenIDs.contains($0.id) }?.id
-        let pinnedLastID = scrollState.pinnedTurnID(lastTurnID: timeline.lines.last?.turnID)
+        let pinnedLastID = scrollState.pinnedTurnID(
+            lastTurnID: timeline.lines.last?.turnID, jump: thread.scroll.jump?.target)
+        let lines = timeline.lines
+        let first = lines.firstIndex { $0.turnID == firstDrawnTurn } ?? max(0, lines.count - Self.drawnTurns)
         return ScrollView {
-            LazyVStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
+            VStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
                 if thread.hasEarlier {
                     ZStack {
                         Color.clear.frame(height: Metrics.tapTarget)
@@ -346,7 +400,7 @@ struct ThreadView: View {
                     }
                 }
                 if timeline.lines.isEmpty { empty }
-                ForEach(Array(timeline.lines.enumerated()), id: \.element.turnID) { index, item in
+                ForEach(Array(lines.enumerated())[first...], id: \.element.turnID) { index, item in
                     let prevHasResponse = index > 0 ? lineHasVisibleResponse(timeline.lines[index - 1]) : true
                     let isPinnedRow = item.turnID == pinnedLastID
                     line(
@@ -356,14 +410,21 @@ struct ThreadView: View {
                     .frame(minHeight: isPinnedRow ? activeMinHeight : nil, alignment: .top)
                     .id(item.turnID)
                     .modifier(
-                        PrependAnchorTracker(isAnchor: item.turnID == prependAnchorID && !scrollState.isAtBottom) {
-                            delta in
+                        PrependAnchorTracker(isAnchor: item.turnID == prependAnchorID) { isPlaced in
+                            if isPlaced {
+                                placedAnchorID = item.turnID
+                            } else if placedAnchorID == item.turnID {
+                                placedAnchorID = nil
+                            }
+                            if isPlaced, first > 0 { showEarlierIfNeeded(lines, before: first) }
+                        } onShift: { delta in
                             let targetY = max(0, scrollOffset.top + delta)
                             scrollOffset.top = targetY
                             position.scrollTo(y: targetY)
                         }
                     )
                 }
+                if !lines.isEmpty, asksInterview(isThreadEmpty: false) { interview }
                 Notices()
             }
             .scrollTargetLayout()
@@ -406,12 +467,13 @@ struct ThreadView: View {
             let distanceFromBottom =
                 geometry.contentSize.height - (geometry.visibleRect.maxY - geometry.contentInsets.bottom)
             let atBottom = distanceFromBottom <= Metrics.tapTarget
-            let nearTop = geometry.contentOffset.y <= -geometry.contentInsets.top + geometry.containerSize.height
+            let above = visibleHeight > 0 ? Int(scrollOffset.top / visibleHeight) : 0
             let scrolledFarUp = visibleHeight > 0 && distanceFromBottom > visibleHeight
             return ScrollMetrics(
-                isAtBottom: atBottom, isNearTop: nearTop, viewportHeight: visibleHeight, isScrolledFarUp: scrolledFarUp)
+                isAtBottom: atBottom, screensAbove: above, viewportHeight: visibleHeight, isScrolledFarUp: scrolledFarUp
+            )
         } action: { _, metrics in
-            isNearTop = metrics.isNearTop
+            screensAbove = metrics.screensAbove
             viewportHeight = metrics.viewportHeight
             thread.isAtBottom = metrics.isAtBottom
             if thread.showsScrollToBottom != metrics.isScrolledFarUp {
@@ -422,34 +484,63 @@ struct ThreadView: View {
                 prependAnchorID = nil
             }
             thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
-            loadEarlierIfNeeded(firstID: timeline.lines.first?.turnID)
+            showEarlierIfNeeded(lines, before: first)
         }
         .onScrollPhaseChange { _, phase in
             isDragging = phase == .interacting
+            isResting = phase == .idle
             if phase == .interacting {
                 if !thread.isLoadingEarlier { prependAnchorID = nil }
                 scrollState.beginUserDrag()
+                thread.scroll.dragged()
             } else {
                 if phase == .idle {
                     scrollState.settleScrollIdle()
+                    // Back at the bottom from far up: the older turns he scrolled through leave the memory. Near it, turns
+                    // stay as they are, with their open folds and what plays in them.
+                    if scrollState.anchorsBottomOnSizeChanges, scrollState.isAtBottom,
+                        lines.count - first > 4 * Self.drawnTurns, screensAbove >= 2 * Self.screensReady
+                    {
+                        firstDrawnTurn = lines.suffix(Self.drawnTurns).first?.turnID
+                    }
                 }
-                loadEarlierIfNeeded(firstID: timeline.lines.first?.turnID)
+                showEarlierIfNeeded(lines, before: first)
             }
             thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
         }
+        .onChange(of: lines.isEmpty ? nil : lines[first].turnID, initial: true) { firstDrawnTurn = $1 }
+        // Turns that came in above are drawn; asking his computer for more is left to his scrolling, or a failed read would
+        // repeat without end.
+        .onChange(of: lines.count) {
+            if first > 0 { showEarlierIfNeeded(lines, before: first) }
+        }
+        .onChange(of: door?.interviewAsks ?? 0, initial: true) { _, asks in
+            if asks > 0 { thread.scroll.go(.bottom) }
+        }
+        // Whatever he sends, from here or a page, the question doesn't stay under it. A spoken ask is the pin below.
+        .onChange(of: thread.asksSent) { door?.interviewAsks = 0 }
         .onChange(of: thread.scroll.jump, initial: true) { _, jump in
             guard let jump else { return }
-            scrollState.applyJump(jump.target)
+            if jump.target == .bottom || jump.target == .firstMessage {
+                // A pinned turn gives up its room with the scroll, not in one cut.
+                Motion.animate(Motion.standard) { scrollState.applyJump(jump.target) }
+            } else {
+                scrollState.applyJump(jump.target)
+            }
             thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
             switch jump.target {
-            case .bottom:
+            case .bottom, .firstMessage:
                 scrollToBottom(animated: viewportHeight > 0)
                 thread.scroll.clear(jump.token)
             case .pin(let id):
                 sentBubbleID = id
+                door?.interviewAsks = 0
                 scrollToPinnedTurn(id)
                 thread.scroll.clear(jump.token)
             case .entry(let id):
+                if let target = lines[..<first].firstIndex(where: { $0.turnID == id }) {
+                    firstDrawnTurn = lines[max(0, target - Self.drawnTurns)].turnID
+                }
                 jumpToEntry(id, token: jump.token)
             }
         }
@@ -462,15 +553,29 @@ struct ThreadView: View {
         .onAppear {
             resolveRefusedVoiceCandidates()
         }
+        .task(id: thread.nextRingEnd) {
+            await waitForRingEnd()
+        }
         .task(id: visualMeasure) {
-            guard columnWidth > 0, scenePhase == .active else { return }
-            // A fold passes through many widths; only the one it settles on is measured.
-            let settles: Duration = .milliseconds(250)
-            do { try await Task.sleep(for: settles) } catch { return }
-            await RichVisualHeights.measure(
-                answeredVisuals, width: columnWidth, dynamicTypeSize: dynamicTypeSize)
+            await measureVisuals()
         }
         .timesFirstRender("thread", ready: cards.read.value != nil, rows: thread.entries.count)
+    }
+
+    private func waitForRingEnd() async {
+        guard let end = thread.nextRingEnd else { return }
+        // Just past it, so the ring reads as over.
+        do { try await Task.sleep(for: .seconds(end.timeIntervalSinceNow + 0.5)) } catch { return }
+        thread.leaveOverRings()
+    }
+
+    private func measureVisuals() async {
+        guard columnWidth > 0, scenePhase == .active else { return }
+        // A fold passes through many widths; only the one it settles on is measured.
+        let settles: Duration = .milliseconds(250)
+        do { try await Task.sleep(for: settles) } catch { return }
+        await RichVisualHeights.measure(
+            answeredVisuals, width: columnWidth, dynamicTypeSize: dynamicTypeSize)
     }
 
     private func scrollToPinnedTurn(_ id: UUID) {
@@ -482,9 +587,7 @@ struct ThreadView: View {
 
     private func scrollToBottom(animated: Bool) {
         Task { @MainActor in
-            // Yield one frame so LazyVStack finishes materializing rows after cold launch or background resume.
-            // Always target `edge: .bottom` (never `id: lastID`) so scrolling back from screens above works even when
-            // the last lazy row is currently unmaterialized off-screen.
+            // Yield one frame so new rows are laid out first.
             await Task.yield()
             let scroll = { position.scrollTo(edge: .bottom) }
             if animated {
@@ -538,20 +641,45 @@ private struct SentBubbleArrival: ViewModifier {
     }
 }
 
+/// A turn, drawn again only when what the thread passes it changes (what it reads itself, like words streaming in, still
+/// redraws it): without this, each step of a scroll laid out every long answer drawn.
+private struct UnchangedTurn<Content: View>: View, Equatable {
+    let turn: ThreadTimeline.Turn
+    let isLatest: Bool
+    let isLatestAsk: Bool
+    let isNew: Bool
+    let isVoiceConfirmed: Bool
+    let isQuestionOpen: Bool
+    let gap: CGFloat
+    @ViewBuilder let content: () -> Content
+
+    var body: some View { content() }
+
+    nonisolated static func == (a: Self, b: Self) -> Bool {
+        a.turn == b.turn && a.isLatest == b.isLatest && a.isLatestAsk == b.isLatestAsk && a.isNew == b.isNew
+            && a.isVoiceConfirmed == b.isVoiceConfirmed && a.isQuestionOpen == b.isQuestionOpen
+            && a.gap == b.gap
+    }
+}
+
 private struct PrependAnchorTracker: ViewModifier {
     let isAnchor: Bool
+    let onPlaced: (Bool) -> Void
     let onShift: (CGFloat) -> Void
 
     func body(content: Content) -> some View {
         // Keep the observer inside a background so toggling `isAnchor` never resets the row's SwiftUI identity.
         content.background {
             if isAnchor {
-                Color.clear.onGeometryChange(for: CGFloat.self) { proxy in
-                    proxy.frame(in: .named("threadStack")).minY
-                } action: { previousY, currentY in
-                    let delta = currentY - previousY
-                    if delta > 0.5 { onShift(delta) }
-                }
+                Color.clear
+                    .onAppear { onPlaced(true) }
+                    .onDisappear { onPlaced(false) }
+                    .onGeometryChange(for: CGFloat.self) { proxy in
+                        proxy.frame(in: .named("threadStack")).minY
+                    } action: { previousY, currentY in
+                        let delta = currentY - previousY
+                        if abs(delta) > 0.5 { onShift(delta) }
+                    }
             }
         }
     }
@@ -577,6 +705,8 @@ private struct EntryView: View {
     @State private var wasLive = false
     /// Its words streamed in on screen: the settled answer takes their place without arriving again.
     @State private var wasStreamed = false
+    /// Why the sign-in step he tapped didn't open on his computer.
+    @State private var stepFailure: String?
 
     private var handedItems: [ThreadWireEntry.Handed] { (entry.handed ?? []).filter { $0.presentation != nil } }
     private var hasRunningHanded: Bool { handedItems.contains { $0.presentation == .underWay } }
@@ -693,8 +823,11 @@ private struct EntryView: View {
                 let showsThinking = thread.activityID == entry.id && !live.isVisualLoading
                 let showsConnectionIssue = live.stage == .reconnecting || live.stage == .offline
                 if showsThinking {
-                    StepsLine(verb: live.step?.verb, what: live.step?.what ?? "", stage: live.stage)
-                        .appears(Motion.fade)
+                    WorkingLine(
+                        entry: entry, thread: thread,
+                        line: StepsLine(verb: live.step?.verb, what: live.step?.what ?? "", stage: live.stage)
+                    )
+                    .appears(Motion.fade)
                 }
                 InlineFaceIDRow(live: live)
                 if showsConnectionIssue && !showsThinking {
@@ -703,6 +836,7 @@ private struct EntryView: View {
                 }
             } else {
                 if entry.answer != nil {
+                    if let reminder = entry.reminder { ReminderAnswers(reminder: reminder, thread: thread) }
                     if let mine = entry.ownerReaction.flatMap(Reaction.init(rawValue:)) { ReactionMark(reaction: mine) }
                 } else if entry.phase == .failed {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
@@ -768,13 +902,18 @@ private struct EntryView: View {
                         }
                         .buttonStyle(.plain).frame(minHeight: Metrics.tapTarget)
                         .disabled(action != .openAgentsSettings && life.isOutOfReach)
+                        SettingsFailure(text: stepFailure)
                     }
                 } else if entry.phase == .stopped {
                     Text(GlanceCopy.stopped).font(.threadCaption).foregroundStyle(Palette.muted)
                 } else if thread.activityID == entry.id {
-                    StepsLine(verb: entry.progress?.verb, what: entry.progress?.what ?? "", stage: .thinking)
-                        .appears(Motion.fade)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    WorkingLine(
+                        entry: entry, thread: thread,
+                        line: StepsLine(
+                            verb: entry.progress?.verb, what: entry.progress?.what ?? "", stage: .thinking)
+                    )
+                    .appears(Motion.fade)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if hasRunningHanded {
                     TimelineView(.everyMinute) { _ in handedRows }
@@ -795,7 +934,7 @@ private struct EntryView: View {
 
     private static func failureActionLabel(_ action: MainSessionFailureAction) -> String? {
         switch action {
-        case .openAgentsSettings: "Settings › Agents"
+        case .openAgentsSettings: "Settings › AI usage"
         case .openAIAccounts: "AI accounts on your computer"
         case .signInOnComputer: "Sign in on your computer"
         case .unknown: nil
@@ -805,9 +944,12 @@ private struct EntryView: View {
     private func runFailureAction(_ action: MainSessionFailureAction) {
         switch action {
         case .openAgentsSettings:
-            door?.open(.settings(.setting("agents")))
+            door?.openSettings(.area(.aiUsage))
         case .openAIAccounts, .signInOnComputer:
-            Task { _ = await life.openMacSetupStep("agents") }
+            stepFailure = nil
+            Task {
+                stepFailure = await life.openMacSetupStep("agents").map { "It didn’t open on your computer. \($0)" }
+            }
         case .unknown:
             break
         }

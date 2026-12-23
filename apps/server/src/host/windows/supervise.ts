@@ -8,7 +8,7 @@ import {
 import { join } from "node:path";
 
 import { clock, MIN, realTime, SECOND } from "../../core/clock";
-import { SyncLockTimeout } from "../../core/lock";
+import { held, SyncLockTimeout } from "../../core/lock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import {
@@ -18,6 +18,7 @@ import {
   WINDOWS,
 } from "../../core/platform";
 import { settings, usesLocalSpeech } from "../../core/settings";
+import { WINDOWS_POWERSHELL } from "../../core/windows-powershell";
 import {
   computerHandoffsVersionOf,
   readComputerHandoff,
@@ -40,6 +41,7 @@ import {
 } from "../platform/computer-handoffs";
 import { supervisorJob } from "../platform/job-object";
 import { liftNeverSleep } from "../platform/never-sleep";
+import { letGoOfScreenOnWindows } from "../platform/screen-windows";
 import { speechToRecheck } from "../platform/speech-windows";
 import { publishLinkFailure } from "../platform/whatsapp-link-health";
 import { whatsappLive } from "../platform/whatsapp-live";
@@ -51,7 +53,10 @@ import type { SetupReporter, SupervisorStage } from "../setup/setup-reporting";
 import { createSetupReporter } from "../setup/setup-reporting";
 import { appAnswer } from "../status/app-answer";
 import { clearParkedUpdate } from "../updates/parked-update";
-import { runStartupAdmission } from "../updates/startup-admission";
+import {
+  hostMigrationsLockOf,
+  runStartupAdmission,
+} from "../updates/startup-admission";
 import { enableWhatsapp } from "./connect-whatsapp";
 import { diagnosticsRecordOf } from "./diagnostics";
 import { removeRunKey, writeRunKey } from "./launch-at-login";
@@ -84,7 +89,7 @@ import trayIcon from "./tray.ico" with { type: "file" };
 import trayScript from "./tray.ps1" with { type: "file" };
 import { updateLoopOf } from "./update";
 import {
-  outcome,
+  isRecoveryRunning,
   reportHelpers,
   resumeRecovery,
   windowsVersion,
@@ -143,7 +148,6 @@ export interface QuitSteps {
   hideTray: () => void;
   /** The page closed and its address removed: what tells a second start this supervisor runs (`activateExistingSupervisor`). */
   release: () => void;
-  restartUnchanged?: () => void;
   /** Every child stopped, a running nightly let end (`supervisorOf`'s `stop`). */
   stopChildren: () => Promise<void>;
 }
@@ -151,11 +155,13 @@ export interface QuitSteps {
 /**
  * Quit, once however often asked: the tray goes at once, then the children stop. An update's `handoff` runs only when
  * stopping the children succeeded, while the page still holds the single-instance guard; only immediately before exit
- * is the page released, so no second supervisor starts beside a running nightly or a pending update hand-off.
+ * is the page released, so no second supervisor starts beside a running nightly or a pending update hand-off. An update
+ * that didn't happen, whether the children or the hand-off failed, runs its `restartUnchanged`: he asked for a newer
+ * Life, never for a closed one.
  */
 export function quitOf(steps: QuitSteps) {
   let isQuitting = false;
-  return (handoff?: () => Promise<void>) => {
+  return (handoff?: () => Promise<void>, restartUnchanged?: () => void) => {
     if (isQuitting) {
       return;
     }
@@ -168,7 +174,7 @@ export function quitOf(steps: QuitSteps) {
         stopped = true;
       }, failedAt("quit"))
       .then(async () => {
-        let refused = false;
+        let refused = !stopped;
         if (stopped) {
           try {
             await handoff?.();
@@ -180,7 +186,7 @@ export function quitOf(steps: QuitSteps) {
         steps.release();
         try {
           if (refused) {
-            steps.restartUnchanged?.();
+            restartUnchanged?.();
           }
         } finally {
           steps.exit();
@@ -198,7 +204,7 @@ export interface StartupSetupState {
   started: boolean;
 }
 
-/** Which setup step (if any) should open automatically on startup from minimal authoritative local state. Pure. */
+/** The setup step still his to finish, if any, from minimal authoritative local state. Pure. */
 export function startupPageOf(
   state: StartupSetupState
 ): { open: false } | { open: true; step: string | undefined } {
@@ -245,7 +251,6 @@ export function startupSetupOpenerOf(deps: {
   onError?: (error: unknown) => void;
   onOpened?: () => void;
   open: (step?: string) => Promise<boolean>;
-  readSpeechRecheck?: () => boolean;
   readState: () => Promise<StartupSetupState> | StartupSetupState;
 }) {
   let status: "failed" | "opening" | "pending" | "settled" = "pending";
@@ -255,7 +260,8 @@ export function startupSetupOpenerOf(deps: {
     if (status !== "pending") {
       return "already_handled";
     }
-    const decision = startupPageOf(state);
+    // Life checks a saved speech model itself, and opens the page if that fails (`speech-installation.ts`).
+    const decision = startupPageOf({ ...state, needsSpeechRecheck: false });
     if (!decision.open) {
       status = "settled";
       return "skipped";
@@ -306,20 +312,9 @@ export function startupSetupOpenerOf(deps: {
       if (status !== "pending") {
         return "already_handled";
       }
-      let needsSpeechRecheck = false;
-      if (answer.started) {
-        try {
-          needsSpeechRecheck =
-            deps.readSpeechRecheck?.() ??
-            (usesLocalSpeech(settings().voice?.transcriber) &&
-              speechToRecheck() !== undefined);
-        } catch {
-          needsSpeechRecheck = false;
-        }
-      }
       return await apply({
         isBackupKeyUnsaved: answer.backupKeyUnsaved === true,
-        needsSpeechRecheck,
+        needsSpeechRecheck: false,
         phonePaired: answer.phonePaired,
         started: answer.started,
       });
@@ -337,12 +332,12 @@ export async function activateExistingSupervisor({
   open = openInBrowser,
   reachPage = (url: string) =>
     fetch(url, { signal: AbortSignal.timeout(1000) }),
-  stepOf = () => trayStepOf("set-up-life"),
+  urlOf = lifeUrlOf,
 }: {
   file?: string;
   open?: (url: string) => Promise<boolean>;
   reachPage?: (url: string) => Promise<unknown>;
-  stepOf?: () => string | undefined;
+  urlOf?: (url: string) => string;
 } = {}): Promise<"activated" | "activation_failed" | "takeover"> {
   let rawUrl: string;
   let probeUrl: string;
@@ -360,9 +355,7 @@ export async function activateExistingSupervisor({
     return "takeover";
   }
   try {
-    return (await open(setupPageUrlOf(rawUrl, stepOf())))
-      ? "activated"
-      : "activation_failed";
+    return (await open(urlOf(rawUrl))) ? "activated" : "activation_failed";
   } catch {
     return "activation_failed";
   }
@@ -385,9 +378,10 @@ function writeTrayFiles() {
 }
 
 /** Pairing and agent accounts have their own pages, even before setup finishes; Set up Life resumes setup where a start
- * would open it (`startupPageOf`), and shows the closing screen once nothing is left. */
+ * would open it (`startupPageOf`), or on a saved speech model's check, and shows the closing screen once nothing is
+ * left. */
 export function trayStepOf(
-  click: Exclude<TrayClick, "quit">,
+  click: Exclude<TrayClick, "open-life" | "quit">,
   readState: () => StartupSetupState = readStartupSetupState
 ): string | undefined {
   if (click === "set-up-life") {
@@ -405,6 +399,23 @@ export function trayStepOf(
     "teach-your-voice": "voice",
   } as const;
   return page[click];
+}
+
+/** What Open Life, or starting Life again by hand, shows: his window. Setup instead while it is unfinished, his backup's
+ * new key isn't saved yet (the window must never let him miss it) or the settings can't be read. `url`: the page's own. */
+export function lifeUrlOf(
+  url: string,
+  readState: () => StartupSetupState = readStartupSetupState
+): string {
+  try {
+    const state = readState();
+    if (state.started && !state.isBackupKeyUnsaved) {
+      return url.replace("/#", "/overview#");
+    }
+  } catch {
+    // Setup says what to do, on its own first page.
+  }
+  return setupPageUrlOf(url, trayStepOf("set-up-life", readState));
 }
 
 /** How often the Windows supervisor checks `computer-handoffs.json` for newly queued steps so ack latency stays under ~2s. */
@@ -548,6 +559,38 @@ async function readClicks(
   await onLines(stream, (line) => dispatchTrayLine(line, handlers));
 }
 
+/**
+ * Writes to the tray until it is closed or gone. A tray that died (EPIPE, thrown or rejected) costs its icon, never
+ * Life: `onGone` hears it once, nothing more is written, and opening Life again still reaches this supervisor.
+ */
+export function trayWriterOf(
+  write: (line: string) => unknown,
+  onGone: (error: unknown) => void
+) {
+  let isOpen = true;
+  const lose = (error: unknown) => {
+    if (isOpen) {
+      isOpen = false;
+      onGone(error);
+    }
+  };
+  return {
+    close: () => {
+      isOpen = false;
+    },
+    send: async (line: string) => {
+      if (!isOpen) {
+        return;
+      }
+      try {
+        await write(line);
+      } catch (error) {
+        lose(error);
+      }
+    },
+  };
+}
+
 /** The supervisor itself: `life.exe` with no command, until he quits it from the tray. Windows only. */
 export async function superviseCommand(): Promise<number> {
   if (!WINDOWS) {
@@ -567,6 +610,7 @@ export async function superviseCommand(): Promise<number> {
   reached("started");
   let reconcileOnMutate = () => undefined;
   let isSetupAdmitted = () => false;
+  let retryPart = (_part: string): Promise<boolean> => Promise.resolve(false);
   // Setup's page, on a port of the system's choosing, its key in the address's fragment.
   publishLinkFailure(undefined);
   const whatsapp = whatsappLive(enableWhatsapp);
@@ -577,7 +621,8 @@ export async function superviseCommand(): Promise<number> {
       () => reconcileOnMutate(),
       reporter,
       whatsapp,
-      () => isSetupAdmitted()
+      () => isSetupAdmitted(),
+      { retry: (part) => retryPart(part) }
     );
     writeFileSync(SETUP_PAGE_FILE, page.url);
     reached("page_served");
@@ -608,7 +653,7 @@ export async function superviseCommand(): Promise<number> {
     app: () => {
       const answer = appAnswer();
       if (answer.started) {
-        page.keepRecognition();
+        page.keepSpeech();
       }
       return Promise.resolve(answer);
     },
@@ -636,6 +681,7 @@ export async function superviseCommand(): Promise<number> {
         ...(identity !== undefined && { "voice run identity": identity }),
       };
     },
+    letGoOfScreen: () => letGoOfScreenOnWindows(),
     menu: async () =>
       trayMenuOf(
         diagnostics.integrations(await integrationsNow()),
@@ -667,10 +713,11 @@ export async function superviseCommand(): Promise<number> {
     supervisor.reconcile().catch(failedAt("reconcile"));
   };
   isSetupAdmitted = () => supervisor.isAdmitted();
+  retryPart = supervisor.retry;
 
   const tray = Bun.spawn(
     [
-      "powershell.exe",
+      WINDOWS_POWERSHELL,
       "-NoProfile",
       "-ExecutionPolicy",
       "Bypass",
@@ -701,7 +748,12 @@ export async function superviseCommand(): Promise<number> {
   // The last menu told: re-told every minute even when the minute failed, as the tray reads three silent minutes as a
   // frozen supervisor. Any current update offer is merged on every write so menu refreshes never clear it.
   let lastMenu: TrayMenu = { broken: false, rows: [] };
-  let trayOpen = true;
+  const trayWriter = trayWriterOf(
+    (line) => tray.stdin.write(line),
+    (error) => {
+      log("run.error", { ...errorOf(error), step: "windows.tray" });
+    }
+  );
   /** The integrations' last read failed or never answered: the menu shows the ones before it. */
   let isMenuUnread = false;
   const recordings = recordingsJobOf({
@@ -715,10 +767,6 @@ export async function superviseCommand(): Promise<number> {
   });
   let readUpdate: () => TrayUpdate | undefined = () => undefined;
   const tell = (menu: TrayMenu) => {
-    // The minute that starts an update can finish after Quit closes the pipe. EPIPE would kill Velopack's wait target.
-    if (!trayOpen) {
-      return;
-    }
     const base: TrayMenu = { broken: menu.broken, rows: menu.rows };
     lastMenu = base;
     const update = readUpdate();
@@ -732,7 +780,7 @@ export async function superviseCommand(): Promise<number> {
       ...(update === undefined ? {} : { update }),
     };
     const { phonePaired, started } = supervisor.latestAnswer();
-    tray.stdin.write(
+    void trayWriter.send(
       `${trayMessageOf(message, diagnostics.summary({ phonePaired, started }))}\n`
     );
   };
@@ -746,33 +794,39 @@ export async function superviseCommand(): Promise<number> {
       clearInterval(timer);
       clearInterval(handoffTimer);
       clearInterval(updateTimer);
-      trayOpen = false;
+      // The minute that starts an update can finish after this: it writes nothing more.
+      trayWriter.close();
       tray.kill();
     },
     release: () => {
       page.close();
       rmSync(SETUP_PAGE_FILE, { force: true });
     },
-    restartUnchanged: () => {
-      if (outcome()?.phase !== "failed") {
-        return;
-      }
-      const program = process.execPath;
-      Bun.spawn([program], {
-        detached: true,
-        windowsHide: true,
-        stdin: "ignore",
-        stdout: "ignore",
-        stderr: "ignore",
-      }).unref();
-    },
     stopChildren: () => supervisor.stop(),
   });
+  /** This same Life again, after an update that didn't happen; one the recovery script holds is started by that script. */
+  const restartUnchanged = () => {
+    if (isRecoveryRunning()) {
+      return;
+    }
+    const program = process.execPath;
+    Bun.spawn([program], {
+      detached: true,
+      windowsHide: true,
+      stdin: "ignore",
+      stdout: "ignore",
+      stderr: "ignore",
+    }).unref();
+  };
 
   // Velopack's update: checked at start and every six hours; prompts via the tray and only downloads/applies after
   // acceptance for that version, at the first idle minute (setup done, no nightly or import running).
   const updates = updateLoopOf({
-    isIdle: () => supervisor.isIdle() && !recordings.isRunning(),
+    isIdle: () =>
+      supervisor.isIdle() &&
+      isSetUp() &&
+      held(hostMigrationsLockOf()) === null &&
+      !recordings.isRunning(),
     onChange: () => {
       tell(lastMenu);
       updates.heartbeat();
@@ -780,7 +834,7 @@ export async function superviseCommand(): Promise<number> {
     onError: (error) => {
       log("run.error", { ...errorOf(error), step: "windows-update" });
     },
-    quit,
+    quit: (handoff) => quit(handoff, restartUnchanged),
   });
   readUpdate = () => {
     const update = updates.trayUpdate();
@@ -847,7 +901,9 @@ export async function superviseCommand(): Promise<number> {
         quit(() => liftNeverSleep().then(() => undefined, failedAt("quit")));
       } else {
         initialSetup.markOpenedManually();
-        void page.open(trayStepOf(click));
+        void (click === "open-life"
+          ? openInBrowser(lifeUrlOf(page.url))
+          : page.open(trayStepOf(click)));
       }
     },
     onFailureClick: ({ action, id }) => {

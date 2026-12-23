@@ -1,0 +1,160 @@
+{
+  "files": {
+    "apps/ios/Kit/Sources/LifeMessaging/DraftLanding+End.swift": {
+      "name": "Draft tap destination",
+      "description": "Decides where a draft notification tap ends: the chat, the card or still waiting."
+    },
+    "apps/ios/Kit/Sources/LifeMessaging/Messaging/ChatDisplayDay.swift": {
+      "name": "Messages grouped by day",
+      "description": "Holds a chat page's messages grouped by day, prepared before drawing."
+    },
+    "apps/ios/Kit/Sources/LifeMessaging/Messaging/ChatListStore.swift": {
+      "name": "Chat list store",
+      "description": "Loads the chat list page by page, with network filters, typing and unread counts."
+    },
+    "apps/ios/Kit/Sources/LifeMessaging/Messaging/ChatMarking.swift": {
+      "name": "Chat mark actions",
+      "description": "Applies read, mute, archive and similar taps on a chat at once and reverts them if refused."
+    },
+    "apps/ios/Kit/Sources/LifeMessaging/Messaging/ChatMarksStore.swift": {
+      "name": "Shared chat mark state",
+      "description": "Shares each chat's pending marks between the list, archive and chat page."
+    },
+    "apps/ios/Kit/Sources/LifeMessaging/Messaging/ChatPageStore.swift": {
+      "name": "Chat page store",
+      "description": "Loads and refreshes a chat's messages, draft, reactions and read ticks, including merged chats."
+    },
+    "apps/ios/Kit/Sources/LifeMessaging/Messaging/ChatSearchStore.swift": {
+      "name": "Message search store",
+      "description": "Searches all chats after each typing pause and keeps only the newest results."
+    },
+    "apps/ios/Kit/Sources/LifeMessaging/Messaging/ChatSends.swift": {
+      "name": "Outgoing message queue",
+      "description": "Sends typed messages, edits and draft cards in order, holding later ones and reporting failures."
+    },
+    "apps/ios/Kit/Sources/LifeMessaging/Messaging/ChatTile.swift": {
+      "name": "Chat media tile size",
+      "description": "Fixes a picture or video's size from its dimensions before it loads, so rows never jump."
+    },
+    "apps/ios/Kit/Sources/LifeMessaging/Messaging/ComposerStore.swift": {
+      "name": "Per-chat composer contents",
+      "description": "Keeps each chat's half-typed text, attachments and reply or edit target for the session."
+    },
+    "apps/ios/Kit/Sources/LifeMessaging/Messaging/DraftReplyAsk.swift": {
+      "name": "Draft a reply request",
+      "description": "Asks Life for a reply draft from a chat page that has no open draft."
+    },
+    "apps/ios/Kit/Sources/LifeMessaging/Messaging/LatestRead.swift": {
+      "name": "Latest request wins",
+      "description": "Applies only the newest requested read, ignoring slower older answers."
+    },
+    "apps/ios/Kit/Sources/LifeMessaging/Messaging/MemoryAudioAsset.swift": {
+      "name": "In-memory voice note audio",
+      "description": "Plays a voice note from memory so its bytes never reach the phone's disk."
+    },
+    "apps/ios/Kit/Sources/LifeMessaging/Messaging/MessagingStore.swift": {
+      "name": "Messaging reads and sends",
+      "description": "Coordinates chat reads, sends, pictures and filters shared by every Messaging screen."
+    },
+    "apps/ios/Kit/Sources/LifeMessaging/Messaging/NetworkReconnectStore.swift": {
+      "name": "Network reconnect flow",
+      "description": "Steps through signing a messaging network's bridge back in from the phone."
+    },
+    "apps/ios/Kit/Sources/LifeMessaging/Navigation/DraftLanding.swift": {
+      "name": "Draft tap resolution",
+      "description": "Reads where a tapped draft notification should land before drawing the page."
+    },
+    "apps/ios/Life/Messaging/AnimatedImage.swift": {
+      "name": "Animated image view",
+      "description": "Shows an image, playing its frames when it is animated and animation is allowed."
+    },
+    "apps/ios/Life/Messaging/ArchivedChats.swift": {
+      "name": "Archived chats page",
+      "description": "Shows the archived chat list with the option to unarchive."
+    },
+    "apps/ios/Life/Messaging/BarSearchField.swift": {
+      "name": "Glass search field",
+      "description": "Shows a search field with clear glass under a tab's title."
+    },
+    "apps/ios/Life/Messaging/CallLine.swift": {
+      "name": "Call line in chat",
+      "description": "Shows a call as a centered capsule, marking missed ones."
+    },
+    "apps/ios/Life/Messaging/ChatComposer.swift": {
+      "name": "Chat message field",
+      "description": "Shows the chat page's input, with attachments, reply or edit, translation and send."
+    },
+    "apps/ios/Life/Messaging/ChatInfoContent.swift": {
+      "name": "Chat info content",
+      "description": "Shows a chat's people, network problems, marks and notification choice."
+    },
+    "apps/ios/Life/Messaging/ChatInfoSheet.swift": {
+      "name": "Chat info sheet",
+      "description": "Shows the chat info in a sheet opened from the page header."
+    },
+    "apps/ios/Life/Messaging/ChatListEmpty.swift": {
+      "name": "Empty chat list message",
+      "description": "Shows why a chat list has no rows."
+    },
+    "apps/ios/Life/Messaging/ChatListRow.swift": {
+      "name": "Chat list row look",
+      "description": "Shows a chat's picture, network mark, name and newest message preview."
+    },
+    "apps/ios/Life/Messaging/ChatListScreen.swift": {
+      "name": "Chat list screen",
+      "description": "Shows a scrolling list of chats with its filters and network notices."
+    },
+    "apps/ios/Life/Messaging/ChatMedia.swift": {
+      "name": "Looping video player view",
+      "description": "Plays a muted video in a loop and gives each file kind its icon."
+    },
+    "apps/ios/Life/Messaging/ChatMessageParts.swift": {
+      "name": "Quote, pan and message menu",
+      "description": "Shows a replied-to quote and defines the sideways swipe gesture and long-press menu entries."
+    },
+    "apps/ios/Life/Messaging/ChatOpenLink.swift": {
+      "name": "Open in chat app link",
+      "description": "Shows a link that opens the chat in its own app, when that app is installed."
+    },
+    "apps/ios/Life/Messaging/ChatPage.swift": {
+      "name": "Chat conversation page",
+      "description": "Shows a chat's history with day headers, new message pill, composer and drafts."
+    },
+    "apps/ios/Life/Messaging/ChatPageHead.swift": {
+      "name": "Chat page header",
+      "description": "Shows the chat's picture, name, network and typing status in the navigation bar."
+    },
+    "apps/ios/Life/Messaging/ChatPageSends.swift": {
+      "name": "Pending sends and drafts",
+      "description": "Shows messages still being sent and Life's open drafts at the bottom of a chat."
+    },
+    "apps/ios/Life/Messaging/ChatRowCell.swift": {
+      "name": "Chat row with actions",
+      "description": "Shows a chat row that opens the page and offers swipe and menu actions."
+    },
+    "apps/ios/Life/Messaging/ChatSearchResults.swift": {
+      "name": "Search results list",
+      "description": "Shows matching chats and then matching messages while the owner searches."
+    },
+    "apps/ios/Life/Messaging/ChatSearchRow.swift": {
+      "name": "Search result row",
+      "description": "Shows one matching chat or message with its sender, time and words."
+    },
+    "apps/ios/Life/Messaging/CouldntShow.swift": {
+      "name": "Unshowable attachment line",
+      "description": "Shows that a document or captioned media cannot be displayed and which app has it."
+    },
+    "apps/ios/Life/Messaging/DateSeparator.swift": {
+      "name": "Sticky day label",
+      "description": "Shows the day above its messages, pinned while scrolling."
+    },
+    "apps/ios/Life/Messaging/DeletedLine.swift": {
+      "name": "Deleted message bubble",
+      "description": "Shows a message its sender deleted, with its words kept and marked as deleted."
+    },
+    "apps/ios/Life/Messaging/DraftLandingPage.swift": {
+      "name": "Draft notification landing page",
+      "description": "Shows a waiting page while a draft notification tap resolves, then the chat or card."
+    }
+  }
+}

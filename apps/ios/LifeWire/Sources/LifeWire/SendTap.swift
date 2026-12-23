@@ -7,6 +7,7 @@ public enum SendTap {
         option.outgoing == true
             || option.signsIn == true
             || option.verifiesOwner == true
+            || option.showsComputer == true
             || option.adds == true
             || option.role == .runCheck
             || option.role == .showOnComputer
@@ -20,6 +21,7 @@ public enum SendTap {
     {
         if option.outgoing == true { return "Sending needs your computer." }
         if option.signsIn == true { return "Signing in needs your computer." }
+        if option.showsComputer == true { return "Seeing it needs your computer." }
         if option.unlocksHost == true { return "Unlocking needs your computer." }
         if option.verifiesOwner == true { return "Confirming needs your computer." }
         if option.adds == true { return "Adding to Calendar needs your computer." }
@@ -29,25 +31,18 @@ public enum SendTap {
         return nil
     }
 
-    /// Whether a card-level draft edit may be queued: never for a chat's draft, so a chat's edit is never sent later,
-    /// unseen (D18).
-    public static func delivery(on requestForOwner: RequestForOwner?) -> DeliveryMode {
-        requestForOwner?.draft.map { !$0.isMail } == true ? .sendNow : .queueIfOutOfReach
-    }
-
-    /// Whether `request` on `requestForOwner` may queue while out of reach: never for any outward action (sending a
-    /// chat or mail draft, signing in, adding to Calendar, checking his computer) and never
-    /// for a chat draft edit; his word about himself (Done, Not yet, Later, Drop, naming) queues (SHARED-RULES §5).
+    /// Whether `request` on `requestForOwner` may queue while out of reach: never an outward action (sending a chat or
+    /// mail draft, signing in, adding to Calendar, checking his computer), never his edit or change of a draft, and,
+    /// with no card to check it against, only Later; his word about himself (Done, Not yet, Later, Drop, Discard,
+    /// naming) queues (SHARED-RULES §5).
     public static func delivery(for request: AnswerRequest, on requestForOwner: RequestForOwner?) -> DeliveryMode {
-        if let requestForOwner {
-            if request.edit != nil, requestForOwner.draft.map({ !$0.isMail }) == true {
-                return .sendNow
-            }
-            let hasOutward = request.options.contains { id in
-                requestForOwner.options.first { $0.id == id }.map { isOutwardAction($0, on: requestForOwner) } == true
-            }
-            if hasOutward { return .sendNow }
+        guard !request.changesDraft else { return .sendNow }
+        guard let requestForOwner else {
+            return request.options == [OwnerRequestNotification.later] ? .queueIfOutOfReach : .sendNow
         }
-        return .queueIfOutOfReach
+        let isOutward = request.options.contains { id in
+            requestForOwner.options.first { $0.id == id }.map { isOutwardAction($0, on: requestForOwner) } == true
+        }
+        return isOutward ? .sendNow : .queueIfOutOfReach
     }
 }

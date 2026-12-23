@@ -74,7 +74,8 @@ declare module "*/setup-agents.js" {
   export function agentsPage(): string;
   export function aiReadinessOf(
     rawState: unknown,
-    aiInt?: { problem?: string; state?: string }
+    aiInt?: { problem?: string; state?: string; why?: string },
+    isClosing?: boolean
   ): {
     agents: { detail?: string; kind: string; label: string };
     memory: { detail?: string; kind: string; label: string };

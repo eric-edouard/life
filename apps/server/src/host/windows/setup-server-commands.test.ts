@@ -75,6 +75,7 @@ test("speech survives the request, serializes installs and reconciles only a cur
     () => {
       reconciled += 1;
     },
+    undefined,
     () => local
   );
   const start = () => job.command("install-speech", "v3");
@@ -181,7 +182,9 @@ describe("voice recognition follows the choice of cloud transcription", () => {
       ends: [] as ((result: { code: number; error?: string }) => void)[],
       installed: false,
       now: 0,
+      opened: 0,
       reconciled: 0,
+      saved: undefined as "ultra" | "v3" | undefined,
       signals: [] as (AbortSignal | undefined)[],
       started: [] as string[],
       transcriber: "mai" as "local" | "mai",
@@ -198,12 +201,16 @@ describe("voice recognition follows the choice of cloud transcription", () => {
       () => {
         b.reconciled += 1;
       },
+      () => {
+        b.opened += 1;
+      },
       () => b.transcriber === "local",
       {
         isInstalled: () => b.installed,
         isWanted: () => b.transcriber === "mai",
       },
-      () => b.now
+      () => b.now,
+      () => b.saved
     );
     const end = async (result: { code: number; error?: string }) => {
       b.ends.at(-1)?.(result);
@@ -214,8 +221,8 @@ describe("voice recognition follows the choice of cloud transcription", () => {
 
   test("it installs by itself, once, and tells the supervisor when it is there", async () => {
     const { b, end, job } = bench();
-    job.keepRecognition();
-    job.keepRecognition();
+    job.keepSpeech();
+    job.keepSpeech();
     expect(b.started).toEqual(["recognition"]);
     expect(job.status()?.line).toBe("Preparing voice recognition…");
     b.installed = true;
@@ -225,7 +232,7 @@ describe("voice recognition follows the choice of cloud transcription", () => {
       line: "Voice recognition installed.",
       state: "installed",
     });
-    job.keepRecognition();
+    job.keepSpeech();
     expect(b.started).toHaveLength(1);
   });
 
@@ -239,13 +246,13 @@ describe("voice recognition follows the choice of cloud transcription", () => {
       });
       const tries = b.started.length;
       b.now += (minutes - 1) * 60_000;
-      job.keepRecognition();
+      job.keepSpeech();
       expect(b.started).toHaveLength(tries);
       b.now += 60_000;
-      job.keepRecognition();
+      job.keepSpeech();
       expect(b.started).toHaveLength(tries + 1);
     };
-    job.keepRecognition();
+    job.keepSpeech();
     await wait(5);
     await wait(10);
     await wait(20);
@@ -256,16 +263,16 @@ describe("voice recognition follows the choice of cloud transcription", () => {
 
   test("one he cancelled stays off until he retries or chooses cloud transcription again", async () => {
     const { b, end, job } = bench();
-    job.keepRecognition();
+    job.keepSpeech();
     job.command("cancel-speech", job.status()?.id ?? "");
     expect(b.signals[0]?.aborted).toBe(true);
     await end({ code: 1 });
     expect(job.status()?.state).toBe("cancelled");
     b.now += 24 * 3_600_000;
-    job.keepRecognition();
+    job.keepSpeech();
     expect(b.started).toHaveLength(1);
     job.choseCloud();
-    job.keepRecognition();
+    job.keepSpeech();
     expect(b.started).toHaveLength(2);
     // Choosing it once more never cuts the download under way.
     job.choseCloud();
@@ -274,7 +281,7 @@ describe("voice recognition follows the choice of cloud transcription", () => {
 
   test("local speech chosen while it downloads waits for it to stop, and the other way round", async () => {
     const { b, end, job } = bench();
-    job.keepRecognition();
+    job.keepSpeech();
     b.transcriber = "local";
     expect(job.command("install-speech", "ultra")).toBeUndefined();
     expect(b.signals[0]?.aborted).toBe(true);
@@ -282,16 +289,16 @@ describe("voice recognition follows the choice of cloud transcription", () => {
     expect(job.status()).toMatchObject({ model: "ultra", state: "running" });
     await end({ code: 1 });
     expect(b.started).toEqual(["recognition", "ultra"]);
-    job.keepRecognition();
+    job.keepSpeech();
     expect(b.signals[1]?.aborted).toBe(false);
 
     b.transcriber = "mai";
     job.choseCloud();
     expect(b.signals[1]?.aborted).toBe(true);
-    job.keepRecognition();
+    job.keepSpeech();
     expect(b.started).toHaveLength(2);
     await end({ code: 1 });
-    job.keepRecognition();
+    job.keepSpeech();
     expect(b.started).toEqual(["recognition", "ultra", "recognition"]);
   });
 
@@ -301,6 +308,7 @@ describe("voice recognition follows the choice of cloud transcription", () => {
     const job = speechInstallation(
       () => Promise.withResolvers<never>().promise,
       quietReporter(),
+      undefined,
       undefined,
       () => true
     );
@@ -312,10 +320,87 @@ describe("voice recognition follows the choice of cloud transcription", () => {
     clearSpeechRecord(home);
   });
 
+  const updated = () => {
+    const at = bench();
+    at.b.transcriber = "local";
+    at.b.saved = "ultra";
+    return at;
+  };
+
+  test("windows-speech-recheck: an update's check of the saved model runs by itself, once at a time, and transcription resumes", async () => {
+    const { b, end, job } = updated();
+    job.keepSpeech();
+    job.keepSpeech();
+    expect(b.started).toEqual(["ultra"]);
+    expect(job.command("install-speech", "ultra")).toBeUndefined();
+    expect(b.started).toHaveLength(1);
+    b.saved = undefined;
+    await end({ code: 0 });
+    expect(job.status()?.state).toBe("installed");
+    expect(b.reconciled).toBe(1);
+    job.keepSpeech();
+    expect(b.started).toHaveLength(1);
+    expect(b.opened).toBe(0);
+  });
+
+  test("windows-speech-recheck: a failed check opens Languages once, with its reason and his retry", async () => {
+    const { b, end, job } = updated();
+    job.keepSpeech();
+    expect(b.opened).toBe(0);
+    await end({ code: 1, error: "Not enough space" });
+    expect(b.opened).toBe(1);
+    expect(job.status()).toMatchObject({
+      line: "Not enough space",
+      state: "failed",
+    });
+    b.now += 24 * 3_600_000;
+    job.keepSpeech();
+    expect(b.started).toHaveLength(1);
+    // His own retry is on the page already: failing again opens no second one.
+    expect(job.command("retry-speech", job.status()?.id ?? "")).toBeUndefined();
+    await end({ code: 1 });
+    expect(b.started).toHaveLength(2);
+    expect(b.opened).toBe(1);
+  });
+
+  test("windows-speech-recheck: quitting halfway opens nothing, and the next start checks again", async () => {
+    const { b, end, job } = updated();
+    job.keepSpeech();
+    job.cancel();
+    await end({ code: 1 });
+    expect(job.status()?.state).toBe("cancelled");
+    job.keepSpeech();
+    expect(b.started).toHaveLength(1);
+    expect(b.opened).toBe(0);
+    const next = updated();
+    next.job.keepSpeech();
+    expect(next.b.started).toEqual(["ultra"]);
+  });
+
+  test("windows-speech-recheck: another model he picks meanwhile replaces the check", async () => {
+    const { b, end, job } = updated();
+    job.keepSpeech();
+    expect(job.command("install-speech", "v3")).toBeUndefined();
+    expect(b.signals[0]?.aborted).toBe(true);
+    await end({ code: 1 });
+    expect(b.started).toEqual(["ultra", "v3"]);
+    expect(b.opened).toBe(0);
+  });
+
+  test("windows-speech-recheck: on cloud transcription the saved local model is left alone", () => {
+    const { b, job } = updated();
+    b.transcriber = "mai";
+    b.installed = true;
+    job.keepSpeech();
+    expect(b.started).toEqual([]);
+    expect(b.opened).toBe(0);
+  });
+
   test("a choice that can't be read never stops the supervisor", () => {
     const job = speechInstallation(
       () => Promise.resolve({ code: 0 }),
       quietReporter(),
+      undefined,
       undefined,
       () => false,
       {
@@ -325,6 +410,6 @@ describe("voice recognition follows the choice of cloud transcription", () => {
         },
       }
     );
-    expect(() => job.keepRecognition()).not.toThrow();
+    expect(() => job.keepSpeech()).not.toThrow();
   });
 });

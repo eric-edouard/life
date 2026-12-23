@@ -4,6 +4,7 @@
 
 import { sha256Hex } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
+import { isComputer } from "@voice/db/schema";
 import { z } from "zod";
 
 import { Hex64 } from "../shared/index";
@@ -20,9 +21,9 @@ import {
 // What the phone sends beside the bytes (`PUT /sources/{id}/pages/{firstPage}`).
 export const PageBatch = z.object({
   codec: z
-    .enum(["limitless", "omi"])
+    .enum(["computer", "limitless", "omi"])
     .describe(
-      "How the bytes read: a Limitless `StorageBufferMsg` or an Omi ring record"
+      "How the bytes read: a Limitless `StorageBufferMsg`, an Omi ring record, or a computer's 20 ms mono Opus packets, each after its length (two bytes, big-endian). A `computer:` source takes `computer` alone, and no other source does"
     ),
   pages: z
     .array(
@@ -38,7 +39,7 @@ export const PageBatch = z.object({
           .int()
           .optional()
           .describe(
-            "Capture placement, epoch ms; left out for an Omi record (the server places it from its stamp)"
+            "Capture placement, epoch ms: where a computer's page plays, required there; when a Limitless page opened, by the phone's record of setting the Pendant's clock (left out, the page's own clock places it); left out for an Omi record (the server places it from its stamp)"
           ),
       })
     )
@@ -68,6 +69,15 @@ export async function storePages(
   }
   if (batch.pages.some((p, i) => p.index !== firstPage + i)) {
     return { invalid: "pages must be contiguous from firstPage" };
+  }
+  if (isComputer(sourceId) !== (batch.codec === "computer")) {
+    return { invalid: "a computer's source takes the computer codec alone" };
+  }
+  if (
+    batch.codec === "computer" &&
+    batch.pages.some((p) => p.startMs === undefined)
+  ) {
+    return { invalid: "a computer's page needs its startMs" };
   }
   let offset = 0;
   const pages = batch.pages.map((p) => {

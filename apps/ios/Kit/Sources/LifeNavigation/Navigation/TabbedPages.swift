@@ -31,7 +31,7 @@ extension TabbedPage {
 
 /// Which tabs the app shows: the system's (where its tabs are not a bar at the bottom: its side bar on the Duo unfolded
 /// and in regular width, or the Duo's side rail),
-/// Life's compact tabs (a compact-width iPhone: small glass icons under the field), or none (there, while he types or
+/// Life's compact tabs (a compact-width iPhone: bare icons under the field), or none (there, while he types or
 /// on a page that hides them).
 public enum TabsShown: Equatable, Sendable {
     case system, compact, none
@@ -111,6 +111,13 @@ public final class TabbedPages<Page: TabbedPage> {
     /// and no modal is shown.
     public func isTopLayer(_ page: UUID?, in tab: AppTab) -> Bool {
         selectedTab == tab && modals.isEmpty && pages(in: tab).last?.id == page
+    }
+
+    /// Whether nothing covers the Settings page `path`, for a page that is itself the top layer (`isTopLayer`): no modal,
+    /// or only the Settings sheet showing it.
+    public func isUncovered(_ path: SettingsPath) -> Bool {
+        guard let top = modals.last else { return true }
+        return top.what.modalNavigation == .settings && settingsPath.last == path
     }
 
     /// Which tabs show: where the system's bar would sit at the bottom (no tab side bar, no side rail) Life's own, hidden
@@ -210,5 +217,11 @@ public enum KeyboardNotice {
     public static func isOnScreen(end: CGRect, screen: CGRect?) -> Bool {
         guard let screen else { return end.height > 0 }
         return end.height > 0 && end.minY < screen.maxY
+    }
+
+    /// Whether it is a software keyboard with its keys showing, not the thin bar a hardware one leaves at the bottom.
+    public static func hasKeys(end: CGRect, screen: CGRect?) -> Bool {
+        let shown: CGFloat = screen.map { $0.maxY - end.minY } ?? end.height
+        return isOnScreen(end: end, screen: screen) && min(shown, end.height) > 120
     }
 }

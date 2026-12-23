@@ -5,9 +5,11 @@
 // after it; a conversation 5 minutes behind heard-through is closed. Cases:
 // apps/server/fixtures/segmentation/*.json. Reasoning: docs/timeline.md.
 
+import { sha256Hex } from "@life/server/src/core/hash";
 import { CONVERSATION_ENDS_AFTER } from "@life/server/src/core/quiet";
 import type { Db } from "@voice/db";
 import type { conversations, sources } from "@voice/db/schema";
+import { isComputer, isOwnRecorder } from "@voice/db/schema";
 
 import { subtracting, unioned } from "../shared/index";
 import {
@@ -181,12 +183,29 @@ export function segment(input: GroupingInput) {
 
 // The phone's `ConversationID.serverID`: the anchor's milliseconds in the last 48 bits of an
 // otherwise zero UUID, version and variant 8 (docs/formats.md).
-export const anchorId = (anchor: number) =>
-  `00000000-0000-8000-8000-${anchor.toString(16).padStart(12, "0")}`;
+// A recorder of its own marks its ids, for two may start on the same millisecond: a computer by its version digits, an
+// Android phone's Omi by the first 48 bits too, a digest of its source (never the address itself: ids are read by models).
+export const anchorId = (anchor: number, sourceId?: string) =>
+  `${idHead(sourceId)}-8000-${anchor.toString(16).padStart(12, "0")}`;
+function idHead(sourceId?: string) {
+  if (sourceId === undefined || !isOwnRecorder(sourceId)) {
+    return "00000000-0000-8000";
+  }
+  if (isComputer(sourceId)) {
+    return "00000000-0000-8001";
+  }
+  const digest = sha256Hex(sourceId);
+  return `${digest.slice(0, 8)}-${digest.slice(8, 12)}-8002`;
+}
 
 const ANCHOR_ID = /^00000000-0000-8000-8000-([0-9a-f]{12})$/;
+const COMPUTER_ANCHOR_ID = /^00000000-0000-8001-8000-([0-9a-f]{12})$/;
+const ANDROID_OMI_ANCHOR_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-8002-8000-([0-9a-f]{12})$/;
 export function anchorOf(id: string) {
-  const hex = ANCHOR_ID.exec(id)?.[1];
+  const hex = (ANCHOR_ID.exec(id) ??
+    COMPUTER_ANCHOR_ID.exec(id) ??
+    ANDROID_OMI_ANCHOR_ID.exec(id))?.[1];
   return hex === undefined ? null : Number.parseInt(hex, 16);
 }
 
@@ -364,7 +383,7 @@ function regroup(
       : [];
   });
   const { conversations: grouped } = segment({
-    dictation: clip(dictationRanges(tx, cut), cut, stop),
+    dictation: clip(dictationRanges(tx, sourceId, cut), cut, stop),
     edits: [...pinned, ...liveEdits(tx)],
     pauses: spans
       .flatMap((s) => s.facts.pauses.map((p) => Date.parse(p.at)))
@@ -402,7 +421,7 @@ function write(
 ) {
   const byId = new Map(known.map((c) => [c.id, c]));
   for (const g of grouped) {
-    const id = anchorId(g.anchor);
+    const id = anchorId(g.anchor, sourceId);
     const old = byId.get(id);
     byId.delete(id);
     if (!(old && same(old, g))) {
@@ -413,7 +432,7 @@ function write(
   }
   const gone = [...byId.values()].filter((c) => c.retiredAt === null);
   for (const old of gone) {
-    retireGroupedConversation(tx, old.id, successor(old, grouped));
+    retireGroupedConversation(tx, old.id, successor(old, grouped, sourceId));
     deleteConversationPassages(tx, old.id);
     written.conversations.push(old.id);
     written.ranges.push(was(old));
@@ -445,11 +464,11 @@ const same = (old: Row, g: Grouped) =>
   ms(old.captureEndedAt) === g.end;
 
 // The conversation now covering its anchor, or else its range.
-function successor(old: Row, grouped: Grouped[]) {
+function successor(old: Row, grouped: Grouped[], sourceId: string) {
   const anchor = anchorOf(old.id) ?? ms(old.captureStartedAt);
   const [start, end] = [ms(old.captureStartedAt), ms(old.captureEndedAt)];
   const holder =
     grouped.find((g) => g.start <= anchor && anchor < g.end) ??
     grouped.find((g) => g.start < end && start < g.end);
-  return holder ? anchorId(holder.anchor) : null;
+  return holder ? anchorId(holder.anchor, sourceId) : null;
 }

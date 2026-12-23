@@ -8,7 +8,8 @@ import { LIFE_STATE_DIR, selfCommandOf } from "../../core/paths";
 import { exec } from "../../core/proc";
 import { SECRETS } from "../../core/secret";
 import { setSettings, settings } from "../../core/settings";
-import { backup, readBackup, startBackup } from "./backup";
+import { readBackup } from "../health/backup-status";
+import { backup, startBackup } from "./backup";
 import { linesIn } from "./export";
 import { restore } from "./restore";
 

@@ -1,7 +1,7 @@
 import { HOUR } from "../../core/clock";
 import type { Correction } from "../../records/correction";
 import type { LedgerTodoItem } from "../../todo-list/todo-items-from-ledger";
-import { isOpenTodoItem } from "../../todo-list/todo-items-from-ledger";
+import { isTickedOrRemoved } from "../../todo-list/todo-items-from-ledger";
 
 // His Undo of his Mark step done or Drop on a your move card: the one rule for whether it may still be taken back, read by
 // `read_life_conversation` (its settled card), `read_matter` (a step's `undo`) and the writer (host's `undoMoveEnd`). Pure.
@@ -67,8 +67,8 @@ export const shownMoveEndsOf = (
 /**
  * The to-do items of his tap `end` his Undo changes back (`keys`), from `items` as the ledger holds them: each still as
  * his tap left it (ticked, or removed when he dropped it, at or before his tap, and his list app puts it back:
- * `canRestore`), not lost, and on the list app now on (`prefix`; none while it is off). One already back is skipped (an
- * Undo that failed partway, retried); any other change since (ticked or removed again later, deleted, lost, his list app
+ * `canRestore`), not lost, and on the list app now on (`prefix`; none while it is off). One already back (an
+ * Undo that failed partway, retried), or only lost by his lists, so never changed by his tap, is skipped; any other change since (ticked or removed again later, deleted, lost, his list app
  * turned off or switched) is `changed`, the item's title: no Undo. Pure.
  */
 export function itemsToReopenOf(
@@ -84,7 +84,7 @@ export function itemsToReopenOf(
   for (const key of end.items) {
     const it = byKey.get(key);
     const f = it?.fields;
-    if (it && isOpenTodoItem(it)) {
+    if (it && !isTickedOrRemoved(it)) {
       continue;
     }
     const isAsLeft =

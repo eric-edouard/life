@@ -96,6 +96,7 @@ import {
  *   busy: (label: string, run: (signal?: AbortSignal) => Promise<void>, cancellable?: boolean) => Promise<void>,
  *   closePage: () => void,
  *   codex: { isCodexTap: (el: HTMLElement) => boolean },
+ *   computerScreen: { answered: () => Promise<void> },
  *   command: (args: string[], input?: string) => Promise<{ code: number, error?: string, out: string }>,
  *   draw: () => void,
  *   finish: () => void,
@@ -932,6 +933,7 @@ export function createSetupHandlers(rawCtx) {
       reportStep("computer", true);
       go(1);
     },
+    computer_screen: () => ctx.computerScreen.answered(),
     far: async () => {
       if (hasEnabledSources() !== true) {
         go(1);

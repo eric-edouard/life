@@ -4,6 +4,7 @@ import type { AssignmentRow } from "../../agent-service-reads/agent-service-read
 import {
   agentOf,
   assignmentOf,
+  MAIN_ASK,
   openTurn,
   siblingOn,
 } from "../../agent-service-reads/agent-service-read";
@@ -11,7 +12,10 @@ import { requestAssignmentsOf } from "../../agent-service-reads/owner-request-as
 import { clock } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { notDone } from "../../core/refused";
+import { isOnlyWhatHeAsks } from "../../core/settings";
+import { MAIN_QUESTION } from "../../events/events";
 import type { StoredDraft } from "../../memory/asks/draft";
+import { effectOf } from "../../memory/matters/instructions";
 import type { AgentChecks } from "../../memory/needs-owner/submit-owner-request";
 import {
   cardsSeenNow,
@@ -21,19 +25,26 @@ import { isPending } from "../../memory/owner-requests/draft-contest";
 import {
   agentRequestOf,
   askFieldsProblemOf,
+  requestInstructionsOf,
+  withDraftPerson,
 } from "../../memory/owner-requests/owner-request-problems";
 import type { OwnerRequestSubmission } from "../../memory/owner-requests/request-submission";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import {
+  isDiscardedOf,
   isDroppedOf,
-  isTakenOverOf,
 } from "../../memory/owner-requests/submitted-request-state";
 import {
   agentQuestionsNow,
   readOpenSubmittedRequestsWithClosure,
+  readSubmittedRequestById,
 } from "../../memory/owner-requests/submitted-requests";
+import { readPeople } from "../../memory/people/read-people";
 import type { AgentService } from "../store/agent-service-writes";
 import { markTurnHeard } from "../store/agent-service-writes";
+import { lastToldAtOf } from "../store/forwarded-ask-reads";
+import { owedNow } from "../store/handed-results";
+import { answeredAskProblemOf } from "./answered-ask";
 import { readOwnerRequestHome } from "./owner-request-home";
 import { recordSpendingStopRequest, spendingStopTurnOf } from "./spending-stop";
 
@@ -169,6 +180,45 @@ export const withdrawOrphanedRequests = async (
   return orphans.map(({ d }) => d.id);
 };
 
+/** The turns whose cards follow what he just did (his answer, his question, his ask): his level and moment never hold them. */
+export const FOLLOW_UP_CAUSES: ReadonlySet<string> = new Set([
+  "answer",
+  MAIN_QUESTION,
+  MAIN_ASK,
+]);
+
+/** Why card `id`, just asked on `assignment` naming no ask of his, won't notify him under his Only what I ask, and what would; nothing when it may. */
+const quietNoteOf = async (
+  db: AgentService["db"],
+  assignment: string,
+  id: string,
+  cause: string | undefined
+): Promise<{ quiet?: string }> => {
+  const d = isOnlyWhatHeAsks() ? readSubmittedRequestById(id) : undefined;
+  if (
+    d === undefined ||
+    d.answersAsk !== undefined ||
+    d.push === "none" ||
+    d.delivered?.verdict === "deliver" ||
+    FOLLOW_UP_CAUSES.has(cause ?? "") ||
+    effectOf(
+      requestInstructionsOf(withDraftPerson(await readPeople(), d)),
+      "interrupt",
+      "quiet"
+    ) === true
+  ) {
+    return {};
+  }
+  const owed = owedNow(db, assignment).map((r) => r.record.ask);
+  return {
+    quiet: `Waits quietly in Life: only what the owner asked for notifies now.${
+      owed.length === 0
+        ? ""
+        : ` If it answers the owner's ask (${owed.join(", ")}), withdraw it and ask again with \`answersAsk\`.`
+    }`,
+  };
+};
+
 /**
  * `submit_request_for_owner`: asks him as the agent service, stamped with the agent's id and its session's link first, filed under the assignment holding its subject's matter (`readOwnerRequestHome`, the woken one or another of its
  * agent's) and never on a step another assignment of its agent is anchored on (`siblingOn`); or withdraws one of this
@@ -226,9 +276,18 @@ export async function submitAgentRequest(
   const { home, matter, subject } = stop
     ? await readOwnerRequestHome(db, { ...s, matter_id: stop.matter_id })
     : await readOwnerRequestHome(db, s, ask.subject);
+  // Against the assignment the card will belong to: all the gate can check again later.
+  const askProblem =
+    ask.answersAsk === undefined
+      ? undefined
+      : answeredAskProblemOf(agentService, home.id, ask.answersAsk);
+  if (askProblem !== undefined) {
+    throw notDone(`${askProblem}. Leave \`answersAsk\` out and ask again.`);
+  }
   const link = agentOf(db, id)?.link;
-  // His Drop or take-over, whoever asked (`isDroppedOf`, `isTakenOverOf`); his silence and a withdrawal are the agent's to
+  // His Drop or Discard, whoever asked (`isDroppedOf`, `isDiscardedOf`); his silence and a withdrawal are the agent's to
   // judge from its context, never a refusal. A Face ID check never blocks or is blocked by prior matter drops.
+  const askedAt = lastToldAtOf(db, s.id);
   const validate = (chat?: string): AgentChecks => {
     const { instructions, problem, sourceVersions } = agentRequestOf(
       ask,
@@ -237,9 +296,9 @@ export async function submitAgentRequest(
         : agentQuestionsNow().filter(
             (d) =>
               !d.options.some((o) => o.verifiesOwner) &&
-              (isDroppedOf(d) || isTakenOverOf(d))
+              (isDroppedOf(d) || isDiscardedOf(d))
           ),
-      { matter, chat }
+      { askedAt, chat, matter }
     );
     if (typeof problem === "string") {
       throw new Error(`Not done: ${problem}.`);
@@ -250,7 +309,8 @@ export async function submitAgentRequest(
   if (ask.draft) {
     validate();
   }
-  const turn = openTurn(db, id)?.id;
+  const asking = openTurn(db, id);
+  const turn = asking?.id;
   const checkAgent = (draft?: StoredDraft): Promise<AgentChecks> => {
     if (openTurn(db, id)?.id !== turn) {
       throw notDone("The turn changed while resolving the draft.");
@@ -294,7 +354,7 @@ export async function submitAgentRequest(
       write({ assignment: home.id });
     })();
   };
-  return await submitOwnerRequest(
+  const asked = await submitOwnerRequest(
     AGENT_SERVICE_ID,
     {
       ...ask,
@@ -315,6 +375,10 @@ export async function submitAgentRequest(
       ...(options?.verifiesOwner ? { verifiesOwner: true as const } : {}),
     }
   );
+  return {
+    ...asked,
+    ...(await quietNoteOf(db, home.id, asked.id, asking?.cause)),
+  };
 }
 
 /**

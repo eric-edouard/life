@@ -4,6 +4,7 @@ import { dirname } from "node:path";
 
 import type { Embedder } from "../../core/embedder";
 import {
+  EMBEDDER_DIMENSIONS,
   EMBEDDER_MODEL,
   EMBEDDER_URL,
   embedAll,
@@ -13,6 +14,7 @@ import {
   nearestGroups,
   nearestGroupsUnit,
   textHashOf,
+  vectorOf,
 } from "../../core/embedder";
 import { openReadOnly, openWritable } from "../../core/sqlite";
 import { VECTORS } from "../store/memory-paths";
@@ -50,8 +52,10 @@ export async function embedQuery(
 }
 
 const PARTITION_ROWS = 4096;
-/** Stored `vectors` blob format in `pragma user_version`: 2 = partitioned normalized float16. */
-const VECTOR_FORMAT = 2;
+/** Stored `vectors` blob format in `pragma user_version`: 3 = partitioned normalized float16, no float32 row left. */
+const VECTOR_FORMAT = 3;
+/** A vector as v0.10 and older kept it: float32, noise when read as float16. */
+const FLOAT32_BYTES = EMBEDDER_DIMENSIONS * Float32Array.BYTES_PER_ELEMENT;
 const SCHEMA =
   "create table if not exists vectors (hash text primary key, vector blob not null, partition integer not null)";
 
@@ -69,7 +73,28 @@ const normalizedOf = (vector: readonly number[]) => {
 function prepareVectors(db: Database) {
   db.run(SCHEMA);
   db.run("create index if not exists vectors_partition on vectors(partition)");
-  db.run(`pragma user_version = ${VECTOR_FORMAT}`);
+  if (readUserVersion(db) !== VECTOR_FORMAT) {
+    convertFloat32(db);
+    db.run(`pragma user_version = ${VECTOR_FORMAT}`);
+  }
+}
+
+/** Every float32 row as float16, no model asked; a batch is one transaction and a stop goes on from the rows left. */
+function convertFloat32(db: Database) {
+  const read = db.query<{ rowid: number; vector: Uint8Array }, number[]>(
+    `select rowid, vector from vectors where rowid > ? and length(vector) = ? order by rowid limit ${PARTITION_ROWS}`
+  );
+  const write = db.query("update vectors set vector = ? where rowid = ?");
+  let rows = read.all(0, FLOAT32_BYTES);
+  const convert = db.transaction((batch: typeof rows) => {
+    for (const { rowid, vector } of batch) {
+      write.run(float16BytesOf(normalizedOf([...vectorOf(vector)])), rowid);
+    }
+  });
+  while (rows.length > 0) {
+    convert(rows);
+    rows = read.all(rows.at(-1)?.rowid ?? 0, FLOAT32_BYTES);
+  }
 }
 
 /** How many texts it embeds before writing them. */

@@ -1,0 +1,426 @@
+package com.ericedouard.life.answers
+
+import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
+import com.ericedouard.life.cards.CardLine
+import com.ericedouard.life.cards.isUnsure
+import com.ericedouard.life.cards.offered
+import com.ericedouard.life.cards.openLine
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The one door his answers leave by: what it refuses, what it keeps, and what it never does twice. */
+class AnswersTest {
+    private var pairing: String? = "mac"
+    private val records = MemoryRecords()
+    private val done = """{"ref":"dec_1","kind":"agent question"}"""
+    private val sent = """{"ref":"dec_1","kind":"agent question","send":{"state":"sent"}}"""
+
+    private fun CoroutineScope.answers(
+        call: AnswerCall, check: OwnerCheck = OwnerCheck { cancelled }, unlock: HostUnlock = HostUnlock { HostUnlock.Outcome.Cancelled },
+    ) = Answers(call, records, { pairing }, this, check, unlock, now = { t0 }, pause = {})
+
+    private fun says(vararg answers: String) = ScriptedCall(*answers.map<String, suspend ((String) -> Unit) -> String> { text -> { text } }.toTypedArray())
+    private fun drops(times: Int, then: String? = null): ScriptedCall {
+        val drop: suspend ((String) -> Unit) -> String = { throw CallError.StreamDropped }
+        return ScriptedCall(*(List(times) { drop } + listOfNotNull<suspend ((String) -> Unit) -> String>(then?.let { text -> { text } })).toTypedArray())
+    }
+
+    private val options = """[{"id":"send","label":"Send","outgoing":true},{"id":"wait","label":"Wait"},{"id":"later","label":"Later","role":"later"}]"""
+    private fun drafted(more: String = "", fields: String = """"text":"Hi"""") = card(options, """"draft":{"to":"Kit","channel":"whatsapp",$fields}$more""")
+    private fun Answers.tap(card: RequestForOwner, id: String, cardNow: () -> RequestForOwner? = { card }): Job? =
+        answer(card.answer(card.option(id))!!, card, DRAWN_DRAFT_FIELDS, cardNow)
+    private fun Answers.whyNot(ref: String = "dec_1") = (states.value[ref] as? ActionState.Failed)?.failure?.reason
+    private val cancelled = OwnerCheck.Outcome.NotPassed("You cancelled.")
+    private val itsMe = """[{"id":"confirm","label":"It's me","verifiesOwner":true},{"id":"decline","label":"Not me"}]"""
+
+    private fun Answers.offered(card: RequestForOwner) =
+        card.offered(states.value[card.ref], answerGiven(card.ref), unsureSends.value, isOutOfReach = false).map { it.id }
+
+    @Test fun onlyTheCardDrawnIsAnswered() = runBlocking {
+        val call = says(done)
+        val answers = answers(call)
+        val card = drafted()
+        val wait = card.answer(card.option("wait"))!!
+        for (wrong in listOf(
+            wait.copy(cardVersion = "another"), wait.copy(cardVersion = null), wait.copy(ref = "dec_2"), wait.copy(options = listOf("gone")),
+            wait.copy(options = listOf("wait", "gone")), wait.copy(ownerVerified = OwnerProof.from(OwnerCheck.Outcome.Passed)),
+        )) assertNull(wrong.toString(), answers.answer(wrong, card, DRAWN_DRAFT_FIELDS))
+        answers.answer(wait, card, DRAWN_DRAFT_FIELDS)!!.join()
+        assertEquals(listOf(wait), call.requests)
+    }
+
+    @Test fun aSendHeDidNotSeeWholeNeverLeaves() = runBlocking {
+        val call = says(sent)
+        val answers = answers(call)
+        val guess = """{"ref":"person:inf_kit","cardVersion":"1","group":"guessed person","title":"t","question":"q","asker":"life",
+            "options":[],"clips":[],"likelyPeople":[],"links":[]}"""
+        for (card in listOf(
+            drafted(""","confirm":[$guess]"""),
+            drafted(""","revision":{"at":"2026-12-18T10:00:00Z","words":"Shorter","state":"redoing"}"""),
+            drafted(""","wroteSince":{"at":"2026-12-18T10:00:00Z"}"""),
+            drafted(fields = """"text":"Hi","somethingNew":"x""""),
+            drafted(fields = """"bubbles":["Hi","There"]"""),
+            drafted(fields = """"text":"Hi","sendBlocked":"WhatsApp isn't on this Mac""""),
+        )) assertNull(card.toString(), answers.tap(card, "send"))
+        assertTrue(call.requests.isEmpty())
+        answers.tap(drafted(), "send")!!.join()
+        assertEquals(1, call.requests.size)
+        assertTrue(answers.states.value.getValue("dec_1").isConfirmed(isSend = true))
+    }
+
+    @Test fun aSendThatMayHaveGoneIsNeverSentAgain() = runBlocking {
+        for (unsure in listOf("""{"ref":"dec_1","kind":"k","send":{"state":"may_have_gone"}}""", "not json")) {
+            val call = says(unsure, done)
+            val answers = answers(call)
+            val card = drafted()
+            answers.tap(card, "send")!!.join()
+            assertNull(answers.tap(card, "send"))
+            assertEquals(
+                listOf("wait", "later"), answers.offered(card),
+            )
+            // Any other answer still goes, under a key of its own.
+            answers.tap(card, "wait")!!.join()
+            assertNotEquals(call.keys[0], call.keys[1])
+        }
+    }
+
+    /** Three drops, or his computer silent for good: "May have gone" and no Send, whatever he answers next. */
+    @Test fun anUnsureSendStaysUnsureThroughHisOtherAnswers() = runBlocking {
+        val drop: suspend ((String) -> Unit) -> String = { throw CallError.StreamDropped }
+        val refuse: suspend ((String) -> Unit) -> String = { throw CallError.Refused("Not now.") }
+        for (unsure in listOf(List(LifeActions.TRIES) { drop }, listOf<suspend ((String) -> Unit) -> String>({ throw CallError.TimedOut }))) {
+            val call = ScriptedCall(*unsure.toTypedArray(), refuse, { sent })
+            val answers = answers(call)
+            val card = drafted()
+            answers.tap(card, "send")!!.join()
+            assertEquals(DraftDelivery.MayHaveGone, DraftDelivery.of(answers.states.value.getValue("dec_1")))
+            assertEquals(listOf("wait", "later"), answers.offered(card))
+            answers.tap(card, "wait")!!.join()
+            assertEquals(listOf("wait", "later"), answers.offered(card))
+            assertNull(answers.tap(card, "send"))
+            assertEquals(unsure.size + 1, call.requests.size)
+            // Another version is another draft: he may send that one.
+            answers.tap(card.copy(cardVersion = "another"), "send")!!.join()
+            assertEquals(unsure.size + 2, call.requests.size)
+        }
+    }
+
+    /** Check: Life's read tells a send it never got from one it may have. */
+    @Test fun lifesReadOfTheOpenCardGivesSendBack() = runBlocking {
+        fun ask(card: RequestForOwner?, state: RequestThreadItem.State = RequestThreadItem.State.NEEDS_YOU) =
+            RequestThreadItem("dec_1", state = state, isOpen = card != null, card = card)
+        val card = drafted()
+        val proxy: suspend ((String) -> Unit) -> String = { throw CallError.Failed("Life answered 502.") }
+        val refuse: suspend ((String) -> Unit) -> String = { throw CallError.Refused("Not now.") }
+        val call = ScriptedCall(proxy, refuse, { sent })
+        val answers = answers(call)
+        answers.tap(card, "send")!!.join()
+        // Closed or out of its hands: Life's record tells, and nothing is offered.
+        for (other in listOf(ask(null), ask(card, RequestThreadItem.State.UNDER_WAY))) assertNull(answers.checked(other))
+        assertEquals(listOf("wait", "later"), answers.offered(card))
+        assertFalse(answers.isLifesDoubt(ask(card)))
+        answers.checked(ask(card))!!.join()
+        assertEquals(listOf("send", "wait", "later"), answers.offered(card))
+        assertEquals("Life has no answer to this card.", openLine(answers.states.value["dec_1"], answers.answerGiven("dec_1"), card, answers.unsureSends.value, clock24)?.words)
+        // Sent again it is the same tap, for the first try that may still land.
+        answers.answer(card.answer(card.option("send"))!!, card, DRAWN_DRAFT_FIELDS)!!.join()
+        assertEquals(call.keys[0], call.keys[1])
+    }
+
+    /** Life's own "may have gone" is no lost answer: its card still open proves nothing. */
+    @Test fun aReadNeverSettlesWhatLifeItselfIsNotSureOf() = runBlocking {
+        val answers = answers(says("""{"ref":"dec_1","kind":"k","send":{"state":"may_have_gone"}}"""))
+        val card = drafted()
+        answers.tap(card, "send")!!.join()
+        val open = RequestThreadItem("dec_1", state = RequestThreadItem.State.NEEDS_YOU, card = card)
+        assertTrue(answers.isLifesDoubt(open))
+        assertNull(answers.checked(open))
+        assertEquals(listOf("wait", "later"), answers.offered(card))
+    }
+
+    /** Another answer failed since: the card says both, the send first. */
+    @Test fun theCardStillSaysTheSendMayHaveGoneAfterAnotherAnswerFailed() = runBlocking {
+        val refuse: suspend ((String) -> Unit) -> String = { throw CallError.Refused("Not now.") }
+        val answers = answers(ScriptedCall({ throw CallError.TimedOut }, refuse))
+        val card = drafted()
+        fun line() = openLine(answers.states.value["dec_1"], answers.answerGiven("dec_1"), card, answers.unsureSends.value, clock24)
+        answers.tap(card, "send")!!.join()
+        assertTrue(line()!!.words.startsWith("May have gone."))
+        answers.tap(card, "wait")!!.join()
+        assertEquals(CardLine("Your send may have gone. Check WhatsApp before sending again. Not now.", isProblem = true), line())
+        assertTrue(card.isUnsure(answers.states.value["dec_1"], answers.answerGiven("dec_1"), answers.unsureSends.value))
+    }
+
+    /** A send that surely never left stays his to send. */
+    @Test fun aSendThatNeverLeftIsOfferedAgain() = runBlocking {
+        val never: suspend ((String) -> Unit) -> String = { throw CallError.Unreachable }
+        val answers = answers(ScriptedCall(never, never, never, { sent }))
+        answers.tap(drafted(), "send")!!.join()
+        assertEquals(listOf("send", "wait", "later"), answers.offered(drafted()))
+        answers.tap(drafted(), "send")!!.join()
+        assertTrue(answers.states.value.getValue("dec_1").isConfirmed(isSend = true))
+    }
+
+    @Test fun twoTapsAtOnceAreOneSend() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        val call = ScriptedCall({ gate.await(); sent })
+        val answers = answers(call)
+        val first = answers.tap(drafted(), "send")!!
+        assertNull(answers.tap(drafted(), "send"))
+        while (call.requests.isEmpty()) yield()
+        // On its way: the same tap, and any other on the card, do nothing.
+        answers.tap(drafted(), "send")?.join()
+        answers.tap(drafted(), "wait")?.join()
+        gate.complete(Unit)
+        first.join()
+        assertEquals(1, call.requests.size)
+    }
+
+    @Test fun outOfReachOnlyHisWordAboutHimselfWaits() = runBlocking {
+        val call = says(done)
+        val answers = answers(call)
+        answers.lost()
+        assertNull(answers.tap(drafted(), "send"))
+        assertEquals(listOf("wait", "later"), drafted().offered(null, null, emptyMap(), isOutOfReach = true).map { it.id })
+        assertNull(answers.tell(AnswerRequest.undoing("dec_1")))
+        answers.tap(drafted(), "wait")!!.join()
+        answers.tell(AnswerRequest.later("dec_2"))!!.join()
+        assertEquals(listOf("dec_1", "dec_2"), answers.queued.value.map { it.request.ref })
+        assertTrue(call.requests.isEmpty())
+        answers.cancelQueued("dec_2")
+        val key = answers.queued.value.single().key
+        // The app started again while Life is out of reach: the same answer, the same key.
+        val again = answers(call)
+        val settled = mutableListOf<String>()
+        val listening = launch(start = CoroutineStart.UNDISPATCHED) { again.settled.collect { settled += it } }
+        again.reached().join()
+        yield()
+        assertEquals(listOf(key), call.keys)
+        assertEquals(listOf("dec_1"), settled)
+        assertTrue(again.queued.value.isEmpty())
+        listening.cancel()
+    }
+
+    /** A read that got through sends what waited; one that fails again must not ask for the read that would loop. */
+    @Test fun aQueuedAnswerThatStaysAsksForNoRead() = runBlocking {
+        val call = drops(LifeActions.TRIES)
+        val answers = answers(call)
+        val settled = mutableListOf<String>()
+        val listening = launch(start = CoroutineStart.UNDISPATCHED) { answers.settled.collect { settled += it } }
+        answers.lost()
+        answers.tell(AnswerRequest.later("dec_1"))!!.join()
+        answers.reached().join()
+        yield()
+        assertEquals(1, answers.queued.value.size)
+        assertTrue(settled.isEmpty())
+        assertEquals(1, call.keys.toSet().size)
+        listening.cancel()
+    }
+
+    @Test fun onlyAPassedCheckCarriesHisProof() = runBlocking {
+        val card = card("""[{"id":"confirm","label":"It's me","verifiesOwner":true},{"id":"unlock","label":"Unlock","verifiesOwner":true,"unlocksHost":true}]""")
+        val call = says(done, done)
+        val refusing = answers(call, unlock = { HostUnlock.Outcome.Failed("Wrong key") })
+        refusing.tap(card, "confirm")!!.join()
+        assertTrue(call.requests.isEmpty())
+        assertEquals("You cancelled.", refusing.whyNot())
+        refusing.tap(card, "unlock")!!.join()
+        assertTrue(call.requests.isEmpty())
+        assertEquals("Wrong key", refusing.whyNot())
+        // Out of reach it neither asks him nor waits.
+        refusing.lost()
+        assertNull(refusing.tap(card, "confirm"))
+
+        val passing = answers(call, check = { OwnerCheck.Outcome.Passed }, unlock = { HostUnlock.Outcome.Unlocked })
+        passing.tap(card, "confirm")!!.join()
+        passing.tap(card, "unlock")!!.join()
+        assertTrue(call.requests.size == 2 && call.requests.all { it.ownerVerified != null })
+        assertTrue(passing.queued.value.isEmpty() && records.held.values.none { "ownerVerified" in it })
+    }
+
+    /** Not passed, whatever the reason: nothing leaves, he reads why on the card, and he may try again. */
+    @Test fun aCheckThatDidNotPassSendsNothingAndSaysWhy() = runBlocking {
+        val call = says(done)
+        var outcome: OwnerCheck.Outcome = cancelled
+        val answers = answers(call, check = { outcome })
+        val card = card(itsMe)
+        for (failed in listOf(cancelled, OwnerCheck.Outcome.NotPassed("Set a screen lock."), OwnerCheck.Outcome.NotPassed("Too many tries."))) {
+            outcome = failed
+            answers.tap(card, "confirm")!!.join()
+            assertEquals(failed.why, answers.whyNot())
+            assertEquals(CardLine(failed.why, isProblem = true), openLine(answers.states.value["dec_1"], answers.answerGiven("dec_1"), card, emptyMap(), clock24))
+            assertEquals(listOf("confirm", "decline"), answers.offered(card))
+        }
+        assertTrue(call.requests.isEmpty() && answers.queued.value.isEmpty() && records.held.values.none { "dec_1" in it })
+        outcome = OwnerCheck.Outcome.Passed
+        answers.tap(card, "confirm")!!.join()
+        assertEquals(listOf("confirm"), call.requests.single().options)
+    }
+
+    /** He passed, but not for this: the card changed, closed or went, Life went out of reach, or another Life is paired. */
+    @Test fun aPassedCheckCountsOnlyForTheCardHeTapped() = runBlocking {
+        val call = says(done)
+        val card = card(itsMe)
+        for (now in listOf(card(itsMe, version = "0000000000000002"), null)) {
+            val answers = answers(call, check = { OwnerCheck.Outcome.Passed })
+            answers.tap(card, "confirm") { now }!!.join()
+            assertEquals("This changed while you confirmed. Nothing was sent from this phone.", answers.whyNot())
+        }
+        // A caller that cannot say which card stands sends nothing either.
+        val unsaid = answers(call, check = { OwnerCheck.Outcome.Passed })
+        unsaid.answer(card.answer(card.option("confirm"))!!, card, DRAWN_DRAFT_FIELDS)!!.join()
+        assertNotNull(unsaid.whyNot())
+
+        lateinit var lost: Answers
+        lost = answers(call, check = { lost.lost(); OwnerCheck.Outcome.Passed })
+        lost.tap(card, "confirm")!!.join()
+        assertEquals("Your computer stopped answering while you confirmed. Nothing was sent.", lost.whyNot())
+        assertTrue(lost.queued.value.isEmpty())
+
+        val moved = answers(call, check = { pairing = "new"; OwnerCheck.Outcome.Passed })
+        moved.tap(card, "confirm")!!.join()
+        assertTrue(moved.states.value.isEmpty() && call.requests.isEmpty())
+    }
+
+    @Test fun aSecondTapWhileTheCheckIsUpOrTheAnswerRunsAsksAndSendsNothingMore() = runBlocking {
+        val passed = CompletableDeferred<OwnerCheck.Outcome>()
+        val answered = CompletableDeferred<Unit>()
+        val call = ScriptedCall({ answered.await(); done })
+        var prompts = 0
+        val answers = answers(call, check = { prompts++; passed.await() })
+        val card = card(itsMe)
+        val first = answers.tap(card, "confirm")!!
+        yield()
+        assertNull(answers.tap(card, "confirm"))
+        assertNull(answers.tap(card, "decline"))
+        passed.complete(OwnerCheck.Outcome.Passed)
+        while (call.requests.isEmpty()) yield()
+        assertNull(answers.tap(card, "confirm"))
+        answered.complete(Unit)
+        first.join()
+        assertEquals(1 to 1, prompts to call.requests.size)
+    }
+
+    /** The app ended with the prompt up, or with his answer cut off: started again, nothing goes until he passes again. */
+    @Test fun aCheckNeverOutlivesTheApp() = runBlocking {
+        val call = drops(LifeActions.TRIES, then = done)
+        val card = card(itsMe)
+        val cut = answers(call, check = { CompletableDeferred<OwnerCheck.Outcome>().await() }).tap(card, "confirm")!!
+        yield()
+        cut.cancel()
+        answers(call, check = { OwnerCheck.Outcome.Passed }).tap(card, "confirm")!!.join()
+        assertEquals(LifeActions.TRIES, call.requests.size)
+        assertTrue(records.held.values.none { "ownerVerified" in it })
+        val again = answers(call)
+        again.reached().join()
+        again.tap(card, "confirm")!!.join()
+        assertEquals(LifeActions.TRIES, call.requests.size)
+        assertEquals("You cancelled.", again.whyNot())
+    }
+
+    @Test fun aDroppedTapKeepsItsKeyAcrossARestart() = runBlocking {
+        val call = drops(2 * LifeActions.TRIES, then = sent)
+        answers(call).tap(drafted(), "send")!!.join()
+        repeat(2) { answers(call).tap(drafted(), "send")!!.join() }
+        assertEquals(2 * LifeActions.TRIES + 1, call.keys.size)
+        assertEquals(1, call.keys.toSet().size)
+        // His words are not on disk beside it.
+        assertTrue(records.held.values.none { "Kit" in it })
+    }
+
+    @Test fun anotherPairingDropsEverything() = runBlocking {
+        val call = ScriptedCall({ pairing = "new"; done }, { done })
+        val answers = answers(call)
+        answers.lost()
+        answers.tell(AnswerRequest.later("dec_9"))!!.join()
+        pairing = "mac"
+        answers.reached().join()
+        assertTrue(answers.states.value.isEmpty() && answers.queued.value.isEmpty())
+        assertNull(answers.answerGiven("dec_9"))
+        // Tapped under one, sent never to the other.
+        answers.lost()
+        val kept = answers.tell(AnswerRequest.later("dec_8"))!!
+        pairing = "newer"
+        kept.join()
+        answers.reached().join()
+        assertEquals(1, call.requests.size)
+        pairing = null
+        answers.tell(AnswerRequest.later("dec_7"))!!.join()
+        assertEquals("This phone is not paired with Life.", (answers.states.value["dec_7"] as ActionState.Failed).failure.reason)
+        assertEquals(1, call.requests.size)
+    }
+
+    /** The app starts while the phone cannot read its pairing, then reads it: the tap's key and the queue are its own. */
+    @Test fun whatWaitsOutlivesAPairingReadLate() = runBlocking {
+        val call = drops(LifeActions.TRIES, then = sent).apply { answers.addLast { done } }
+        val before = answers(call)
+        before.tap(drafted(), "send")!!.join()
+        before.lost()
+        before.tell(AnswerRequest.later("dec_2"))!!.join()
+        val key = before.queued.value.single().key
+        pairing = null
+        val late = answers(call)
+        late.tell(AnswerRequest.undoing("dec_3"))!!.join()
+        assertEquals(1, late.queued.value.size)
+        pairing = "mac"
+        late.tap(drafted(), "send")!!.join()
+        assertEquals("the same tap", call.keys.first(), call.keys[LifeActions.TRIES])
+        repeat(2) { late.reached().join() }
+        assertEquals(listOf(key), call.keys.drop(LifeActions.TRIES + 1))
+        assertTrue(late.queued.value.isEmpty() && call.pairings.all { it == "mac" })
+    }
+
+    /** Paired with another Life while the last pairing was unread: nothing of the last one goes to it. */
+    @Test fun whatWaitedForAnUnreadPairingNeverGoesToAnother() = runBlocking {
+        val call = drops(LifeActions.TRIES, then = sent)
+        val before = answers(call)
+        before.tap(drafted(), "send")!!.join()
+        before.lost()
+        before.tell(AnswerRequest.later("dec_2"))!!.join()
+        pairing = null
+        val late = answers(call)
+        pairing = "new"
+        late.reached().join()
+        assertEquals(LifeActions.TRIES, call.requests.size)
+        assertTrue(late.queued.value.isEmpty() && records.held.values.none { "mac" in it })
+        late.tap(drafted(), "send")!!.join()
+        assertNotEquals(call.keys.first(), call.keys.last())
+        assertEquals("new", call.pairings.last())
+    }
+
+    @Test fun tryingAgainAfterAPartialRunAnswersItsRemainder() = runBlocking {
+        val call = says(fixture("answer_request_for_owner_stopped.json"), sent)
+        val answers = answers(call)
+        val card = drafted().copy(ref = "dec_000000000001", cardVersion = "0000000000000001")
+        answers.tap(card, "send")!!.join()
+        answers.tap(card, "send")!!.join()
+        assertEquals(listOf("dec_000000000001" to "0000000000000001", "dec_000000000002" to "0000000000000002"), call.requests.map { it.ref to it.cardVersion })
+    }
+
+    /** With no card there, only what says nothing of its words. */
+    @Test fun onlyLaterUndoStopAndAMarkGoWithoutTheCard() = runBlocking {
+        val call = says(done, done, done, done)
+        val answers = answers(call)
+        for (refused in listOf(
+            AnswerRequest("dec_1", listOf("send")), AnswerRequest("dec_1", listOf("send"), "v"), AnswerRequest.revising("dec_1", "Shorter"),
+            AnswerRequest.editing("dec_1", listOf(AnswerRequest.Edit.Bubble(0, "Hi"))), AnswerRequest.undoing("dec_1").copy(options = listOf("send")),
+            AnswerRequest.later("dec_1").copy(note = "and this"),
+        )) assertNull(refused.toString(), answers.tell(refused))
+        for (told in listOf(
+            AnswerRequest.later("dec_1"), AnswerRequest.undoing("dec_1"), AnswerRequest.stoppingRevision("dec_1"), AnswerRequest.rating("dec_1", RatingMark.GOOD),
+        )) assertNotNull(answers.tell(told)?.join())
+        assertEquals(4, call.requests.size)
+    }
+}

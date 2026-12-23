@@ -25,9 +25,9 @@ import { askRevision } from "../../memory/needs-owner/owner-request-revision";
 import { agentQuestionCheckOf } from "../../memory/needs-owner/submitted-request-summary";
 import { readVersionClosures } from "../../memory/needs-owner/submitted-request-version-reads";
 import { STEP } from "../../memory/owner-requests/draft-send-parts";
-import type { HeldNow } from "../../memory/owner-requests/owner-request-send";
 import { STALE_WORDS } from "../../memory/owner-requests/owner-request-version";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
+import type { HeldNow } from "../../memory/owner-requests/send-outcome";
 import type {
   Answered,
   SubmittedRequestForOwner,
@@ -153,12 +153,12 @@ async function readClosingSummary(
     matter?: string;
     options?: readonly {
       closesReply?: true;
+      discards?: true;
       ends?: "matter" | "step";
       icon?: string;
       id: string;
       label?: string;
       outgoing?: true;
-      takesOver?: true;
     }[];
     subject?: string;
   },
@@ -459,7 +459,7 @@ function createAnswerStepReporter(
 
 async function answer(
   ref: string,
-  a: OwnerAnswer,
+  a: OwnerAnswer & { approvedEdit?: string },
   call: AnswerCall,
   via: Extract<Answered["via"], "ask" | "connector">
 ) {
@@ -468,6 +468,21 @@ async function answer(
   // a newer answer's), even when it throws.
   const answerId = Symbol(ref);
   const known = questionOf(ref);
+  const proposed = known ?? readAll().get(ref);
+  if (
+    proposed?.draft?.replacesMessage !== undefined &&
+    !isOwnerComposedMessage(proposed) &&
+    proposed.options.some(
+      (o) => o.outgoing === true && a.options.includes(o.id)
+    ) &&
+    (via !== "connector" ||
+      call.isHisPhone !== true ||
+      a.approvedEdit !== proposed.draft.replacesMessage)
+  ) {
+    throw notDone(
+      "Review the original and approve this edit in Life on your phone."
+    );
+  }
   const repeated = repeatOf(known, ref, a, answerKey);
   if (repeated) {
     return await repeated;
@@ -689,7 +704,7 @@ export const forgetInFlight = (ref: string, except: string) => {
  */
 export const answerWithResult = (
   ref: string,
-  a: OwnerAnswer,
+  a: OwnerAnswer & { approvedEdit?: string },
   call: AnswerCall,
   // `ask`: the main session's own card sent at once on his explicit ask (`sendOnHisAsk`), its one caller.
   via: Extract<Answered["via"], "ask" | "connector"> = "connector"

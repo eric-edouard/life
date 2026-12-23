@@ -1,7 +1,7 @@
-import { resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 import type { LifeCommand } from "../../core/life-processes";
-import { isMac } from "../../core/platform";
+import { isMac, permissionsHelperPath } from "../../core/platform";
 import { exec, execOk } from "../../core/proc";
 import { keepAppsOpen } from "./archive-mac";
 import { macCloudFolders } from "./backup-mac";
@@ -12,14 +12,37 @@ import {
 } from "./computer-mac";
 import type { HostPlatform } from "./host-platform-contract";
 import { MAC_JOBS } from "./launchd-mac";
-import { showAccessStepOnMac } from "./mac-access";
+import { readAccessNow, showAccessStepOnMac } from "./mac-access";
 import { MAC_POWER } from "./power-mac";
+import { readIsLocked } from "./unlock-mac";
 
 const SETUP_LINK = "life-setup";
+
+/**
+ * How a setup page opens (pure): in the Life.app this helper runs from, never whichever copy macOS picks for the link;
+ * outside the app, by the link alone.
+ */
+export const openSetupOf = (page: string, helper: string | undefined) => {
+  const app = helper?.match(/^(?<app>.+\.app)\/Contents\//u)?.groups?.["app"];
+  return [
+    "open",
+    ...(app === undefined ? [] : ["-a", app]),
+    `${SETUP_LINK}://${page}`,
+  ];
+};
+
+/** Beside the permissions helper in Life.app; none outside it. */
+const helperInApp = (name: string) => {
+  const helper = permissionsHelperPath();
+  return helper === undefined ? undefined : join(dirname(helper), name);
+};
 
 export const MAC_HOST: HostPlatform = {
   asksFullDiskAccess: true,
   bridges: true,
+  callListener: () => helperInApp("life-listen"),
+  callsNotAllowed:
+    "Life can't hear calls: Screen & System Audio Recording is off for Life in System Settings",
   canRecognizeHere,
   cloudFolders: macCloudFolders,
   computerWord: "Mac",
@@ -39,10 +62,9 @@ export const MAC_HOST: HostPlatform = {
   hearsDictation: true,
   keepsVoice: "launchd",
   localSpeechNeedsLanguages: false,
-  opensImports: true,
+  importsRecordings: true,
   phoneNeedsReachableAddress: false,
   runsEmbedder: true,
-  showsScreenToPhone: true,
   signsInToSites: true,
   // A checkout on Linux takes this host too.
   unlocksFromPhone: isMac,
@@ -60,7 +82,7 @@ export const MAC_HOST: HostPlatform = {
       );
       return;
     }
-    await execOk(["open", `${SETUP_LINK}://${step.page}`]);
+    await execOk(openSetupOf(step.page, permissionsHelperPath()));
   },
   pairAddress: (read) => read(),
   power: MAC_POWER,
@@ -70,6 +92,8 @@ export const MAC_HOST: HostPlatform = {
   },
   readClipboard: () => execOk(["pbpaste"]),
   readComputer: readComputerOnMac,
+  readIsLocked,
+  readsScreenWords: true,
   resources: (helpers) => resolve(helpers, "..", "Resources"),
   resticPlatform: "darwin",
   runChild: (binary, args, env) => {
@@ -81,6 +105,23 @@ export const MAC_HOST: HostPlatform = {
     return Promise.resolve(1);
   },
   sampleResources: true,
+  screenAccess: {
+    ask: async (check) => {
+      const { statuses } = await readAccessNow();
+      await showAccessStepOnMac(check, statuses[check] ?? "missing");
+    },
+    read: async () => {
+      const {
+        statuses: {
+          accessibility = "missing",
+          microphone = "missing",
+          screen_recording = "missing",
+        },
+      } = await readAccessNow();
+      return { accessibility, microphone, screen_recording };
+    },
+  },
+  screenHelper: () => helperInApp("life-screen"),
   sectionTitle: (_id, title) => title,
   setTerminalEcho: (isOn: boolean): void => {
     Bun.spawnSync(["stty", isOn ? "echo" : "-echo"], { stdin: "inherit" });
@@ -100,6 +141,9 @@ export const MAC_HOST: HostPlatform = {
     ["gateway"],
     ["watch"],
     ["chat-sync"],
+    ...(host.callSound === true
+      ? ([["call-sound"]] satisfies LifeCommand[])
+      : []),
     ...(host.agentService ? ([["agent-service"]] satisfies LifeCommand[]) : []),
   ],
   lifeExecutable: "life",

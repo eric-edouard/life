@@ -13,19 +13,6 @@ import { swiftCodeOf } from "./gate-source.test";
 const APP = "apps/ios/Life/";
 const INJECTED_IN = `${APP}Root/LifeApp.swift`;
 
-/** Views another PR (#4708) wrote before this lock. It only shrinks: a file that no longer needs its line loses it. */
-const NOT_YET = [
-  "Settings/Areas/AutomationPage.swift",
-  "Settings/Areas/InterruptionsPage.swift",
-  "Settings/Areas/OwnWords.swift",
-  "Settings/Areas/SettingDetailSheet.swift",
-  "Settings/Areas/SettingsAskScreen.swift",
-  "Settings/Areas/SettingsHome.swift",
-  "Settings/Areas/SettingsListPages.swift",
-  "Settings/Areas/SettingsMorePage.swift",
-  "Settings/Areas/SettingsProblem.swift",
-];
-
 /** A top-level type or extension with its body: the formatter closes it on the first brace at the margin. */
 const TOP_LEVEL =
   /^(?:(?:@\w+(?:\([^)\n]*\))?|public|internal|private|fileprivate|final|nonisolated)\s+)*(?:struct|class|enum|extension)\s+(\w+)[^\n]*\n[\s\S]*?^\}/gmu;
@@ -96,16 +83,7 @@ test("ios-life-store: a view reads the store it draws from its environment, neve
   expect(locked).toContain("cards");
   expect(locked).toContain("settings");
   expect(
-    reads
-      .filter(({ file }) => !NOT_YET.includes(file.slice(APP.length)))
-      .map(({ file, name, type }) => `${file}: ${type} reads life.${name}`)
-  ).toEqual([]);
-});
-
-test("ios-life-store: a file that no longer needs its line in NOT_YET loses it", () => {
-  const files = new Set(reads.map(({ file }) => file.slice(APP.length)));
-  expect(
-    NOT_YET.filter((file) => `${APP}${file}` in sources && !files.has(file))
+    reads.map(({ file, name, type }) => `${file}: ${type} reads life.${name}`)
   ).toEqual([]);
 });
 

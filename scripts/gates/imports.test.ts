@@ -282,9 +282,10 @@ test("only the payments backend imports money, and only money.ts runs the money 
 // both check a next step's context), his answer to a check (`answer-owner-request.ts`) and a start's goal
 // (`change-registered-agent.ts`) record one.
 // Every write to the voice server goes through writeVoiceServer (logged, refused in a copy, VOICE_SERVER_WRITES):
-// a new caller is a new write path and must be named here; the settings gate writes voice's settings.
+// a new caller is a new write path and must be named here; the settings gate writes voice's settings, `call-sound.ts` the Mac's calls.
 test("writeVoiceServer has only its known importers", () => {
   expect(importers(["writeVoiceServer"], "voice-server-call")).toEqual([
+    "apps/server/src/host/processes/call-sound.ts",
     "apps/server/src/host/processes/voice-switches.ts",
     "apps/server/src/host/settings/settings-gate.ts",
     "apps/server/src/phone-push/voice-server-push.ts",
@@ -340,7 +341,6 @@ test("his settings have one writer: setSettings is imported by the gate and the 
   ).toEqual([
     "apps/server/src/host/backups/backup.ts",
     "apps/server/src/host/bridges/bridges.ts",
-    "apps/server/src/host/http/tailscale.ts",
     "apps/server/src/host/http/web-address.ts",
     "apps/server/src/host/settings/reporting-consents.ts",
     "apps/server/src/host/settings/settings-gate.ts",
@@ -677,6 +677,7 @@ test("every model call is made in a known file, and every memory call goes throu
     "apps/server/src/memory/runs/run.ts",
     "apps/server/src/memory/runs/tally.ts",
     "apps/server/src/models/describer.ts",
+    "scripts/evals/compare-observer-prompts.ts",
     "scripts/evals/prompt-versions.ts",
   ]);
   expect(
@@ -769,6 +770,7 @@ const DAY_WRITERS = [
   "matter-observer-actions",
   "matter-reread",
   "matter-sweep",
+  "owner-step-look",
 ];
 test("case observer-reads-project-entry: no day-time matter writer imports a reader of the night's summaries", () => {
   const all = texts();

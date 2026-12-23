@@ -1,0 +1,156 @@
+{
+  "files": {
+    "apps/design/index.html": {
+      "name": "Designs app page",
+      "description": "Loads the designs viewer, set up to open full screen from a phone's home screen."
+    },
+    "apps/design/src/catalog.ts": {
+      "name": "Design file catalog",
+      "description": "Builds the designs viewer's tabs and entries from the design index document."
+    },
+    "apps/design/src/main.tsx": {
+      "name": "Designs app entry",
+      "description": "Mounts the designs viewer's frame on the page."
+    },
+    "apps/design/src/pages/brand.tsx": {
+      "name": "Brand page",
+      "description": "Shows the logo mark, colours, fills, type and shapes from the brand tokens."
+    },
+    "apps/design/src/pages/component-overview.tsx": {
+      "name": "Component comparison page",
+      "description": "Shows each component's design file, Swift view, inputs and open exceptions, then views awaiting a design."
+    },
+    "apps/design/src/pages/home.tsx": {
+      "name": "Designs home page",
+      "description": "Shows design and app sync counts, recently changed designs and proposals awaiting the owner's pick."
+    },
+    "apps/design/src/pages/in-code.tsx": {
+      "name": "Shown kind pages",
+      "description": "Shows each thing the phone can show with editable parameters, a live drawing and its design states."
+    },
+    "apps/design/src/pages/library.tsx": {
+      "name": "Component library page",
+      "description": "Shows the HTML design system's components by their Swift names with their inputs."
+    },
+    "apps/design/src/pages/live-state.tsx": {
+      "name": "Live design state",
+      "description": "Draws a design prototype brought to one state and cropped to the part shown."
+    },
+    "apps/design/src/pages/parts.tsx": {
+      "name": "Shared page parts",
+      "description": "Shows the page header and sync status chips, and reads when design files last changed."
+    },
+    "apps/design/src/pages/sync.tsx": {
+      "name": "Sync status page",
+      "description": "Lists every shown kind by design-to-app sync status, worst first."
+    },
+    "apps/design/src/pages/viewer.tsx": {
+      "name": "Design file viewer",
+      "description": "Shows a design page scaled to fit, a Markdown note or a folder of pictures."
+    },
+    "apps/design/src/sheet.ts": {
+      "name": "Sheet swipe rule",
+      "description": "Decides how far a downward swipe drags the list sheet and when it closes it."
+    },
+    "apps/design/src/shell.tsx": {
+      "name": "Designs app frame",
+      "description": "Shows the sidebar and menu button, and routes to each designs viewer page."
+    },
+    "apps/design/src/shown-kind.ts": {
+      "name": "Sync status rules",
+      "description": "Computes a shown kind's design-to-app sync status and component link, for both browser and scripts."
+    },
+    "apps/design/src/site.ts": {
+      "name": "Designs app site map",
+      "description": "Lists the viewer's tabs, entries and served files, and detects home screen mode."
+    },
+    "apps/design/src/styles.css": {
+      "name": "Designs app styles",
+      "description": "Styles the viewer with only brand token colours, sizes and corner radii."
+    },
+    "apps/design/src/virtual.d.ts": {
+      "name": "Generated data types",
+      "description": "Declares the types of the file, page and component data injected at build time."
+    },
+    "apps/design/vite.config.ts": {
+      "name": "Designs app server config",
+      "description": "Builds and serves the designs viewer over the design documents folder."
+    },
+    "assets/brand/tokens.css": {
+      "name": "Brand tokens",
+      "description": "Defines the brand's colour, type and shape values that all other styles copy."
+    },
+    "assets/readme/diagrams.html": {
+      "name": "Readme diagrams page",
+      "description": "Draws the explanatory diagrams of what Life captures, remembers and offers to agents."
+    },
+    "scripts/gen/catalog-metadata.ts": {
+      "name": "Block catalog generator",
+      "description": "Writes the Swift catalog text describing each answer block's parameters and limits."
+    },
+    "scripts/gen/component-overview.ts": {
+      "name": "Component coverage reader",
+      "description": "Reads design and Swift sources to pair components and list views without a design."
+    },
+    "scripts/gen/data-architecture.ts": {
+      "name": "Store table generator",
+      "description": "Writes the table of the host's stored files into the architecture document."
+    },
+    "scripts/gen/draw-life-l.ts": {
+      "name": "Logo redrawing script",
+      "description": "Redraws the logo mark in every app and platform asset from its one outline."
+    },
+    "scripts/gen/fallowrc.ts": {
+      "name": "Layer boundary generator",
+      "description": "Generates the dead code tool's settings, including which code layers may import which."
+    },
+    "scripts/gen/folder-order.ts": {
+      "name": "Server folder order",
+      "description": "Sets the one order of the server's folders that import zones and tests follow."
+    },
+    "scripts/gen/life-icons.ts": {
+      "name": "Phone icon generator",
+      "description": "Writes the phone's Swift icon drawings from the Lucide icon set."
+    },
+    "scripts/gen/life-l.ts": {
+      "name": "Logo placement definitions",
+      "description": "Defines the logo's outline, scale and each place it is drawn."
+    },
+    "scripts/gen/prompt-catalog.ts": {
+      "name": "Prompt catalog entries",
+      "description": "Lists by hand each prompt's group, framing and when it runs."
+    },
+    "scripts/gen/prompts-doc.ts": {
+      "name": "Prompt document generator",
+      "description": "Writes the document listing every prompt, when it runs and its latest text."
+    },
+    "scripts/gen/shown-kinds.ts": {
+      "name": "Shown kind inventory",
+      "description": "Reads from server and app code every kind of thing the phone can show."
+    },
+    "scripts/shared/script-cli.ts": {
+      "name": "Script helper functions",
+      "description": "Parses script flags, times steps, runs subprocesses and provides scratch folders."
+    },
+    "scripts/shared/test-temp.ts": {
+      "name": "Test temp folder cleanup",
+      "description": "Puts every test's temporary folders in one place and removes it afterwards."
+    },
+    "scripts/shared/test-workspace.ts": {
+      "name": "Test workspace folder",
+      "description": "Creates a disposable test folder inside the checkout, avoiding a crowded system temp folder."
+    },
+    "scripts/shared/worker-pool.ts": {
+      "name": "Bounded worker pool",
+      "description": "Maps items with limited concurrency, returning results in input order."
+    },
+    "scripts/gen/product-evidence.ts": {
+      "name": "Product evidence reader",
+      "description": "Reads the product documents' evidence and test links, and rejects a link that is not valid."
+    },
+    "scripts/gen/product-impact.ts": {
+      "name": "Product impact report",
+      "description": "Lists committed changes between two revisions with the product documents they may affect."
+    }
+  }
+}

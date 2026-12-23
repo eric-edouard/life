@@ -4,13 +4,17 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
+import { rowsOf } from "../../core/jsonl";
 import { LIFE_CODE_DIR } from "../../core/paths";
+import { readSettings, SETTINGS, writeSettings } from "../../core/settings";
+import { OwnerChange } from "../../records/owner-change";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import {
   extractLifeApiCallArgs,
   findUnsupportedArgs,
   readSwiftSources,
 } from "../../test-data/connector/swift-mcp-source";
+import { OWNER_CHANGES } from "../health/owner-changes";
 
 // Bidirectional cross-version iPhone <-> Host MCP compatibility gate:
 //   Direction A (Shipped older iPhone -> Current Host): replays actual shipped TestFlight 0.14.0
@@ -86,6 +90,11 @@ const SHIPPED_IPHONE_CALLS: ShippedPhoneCall[] = [
     args: {},
     name: "read_instructions",
     note: "Shipped iPhone Instructions default call",
+  },
+  {
+    args: {},
+    name: "read_settings",
+    note: "Shipped iPhone Settings call",
   },
   {
     args: {},
@@ -402,10 +411,18 @@ const KNOWN_V0_14_0_TOOL_GAPS: Record<string, string> = {
 };
 
 const KNOWN_V0_14_0_ARG_GAPS: Record<string, string> = {
+  "answer_request_for_owner.approvedEdit":
+    "Only sent on approval of an edit proposal, which older hosts cannot create.",
   "answer_request_for_owner.ownerVerified":
     "v0.14.0 did not accept ownerVerified; sent only on verifiesOwner cards from host >= 0.14.x (omitted when nil).",
+  "answer_request_for_owner.stopRevise":
+    "added in #4768; sent alone, only when he taps Stop on a draft being changed: an older host refuses it, the change goes on, and answers are unaffected.",
   "ask_life.closed":
     "v0.14.0 MainSessionAskFields was .strict() and rejected closed; sent only with wakeStart on a Hey Life request that ended because he turned to something else (omitted otherwise); normal asks are unaffected.",
+  "ask_life.opened":
+    "v0.14.0 and v0.17.0 MainSessionAskFields was .strict() and rejects opened (#4751); sent alone, once when he opens the app on the thread: the phone ignores the refusal and never repeats it, so Life's first message doesn't appear there; normal asks are unaffected.",
+  "ask_life.reminder":
+    "added with timed reminders; sent only for a ring's Done or Later, which only a host that rings them shows; normal asks are unaffected.",
   "ask_life.speechStart":
     "v0.14.0 MainSessionAskFields was .strict() and rejected speechStart; sent only with wakeStart on Hey Life tap/verified sends (omitted when nil); normal asks are unaffected.",
   "ask_life.wakeStart":
@@ -414,6 +431,126 @@ const KNOWN_V0_14_0_ARG_GAPS: Record<string, string> = {
     "v0.14.0 accepted only { ifNot }; cursor/limit paging added in #4075 (host >= 0.14.1).",
   "read_registered_agents.limit":
     "v0.14.0 accepted only { ifNot }; cursor/limit paging added in #4075 (host >= 0.14.1).",
+};
+
+/** What v0.17.0's app can't decode `read_settings` without (`SettingsView.swift`, `SettingsParts.swift`, `SettingEditor.swift` at that tag). */
+const V0_17_0_EDITOR: z.ZodType = z.lazy(() =>
+  z.union([
+    z.object({ choices: z.array(z.string()), kind: z.literal("choice") }),
+    z.object({
+      fields: z.array(
+        z.object({
+          editor: V0_17_0_EDITOR,
+          key: z.string(),
+          label: z.string(),
+          required: z.boolean(),
+        })
+      ),
+      kind: z.literal("object"),
+    }),
+    z.object({
+      items: V0_17_0_EDITOR,
+      keys: z.array(z.string()).nullish(),
+      kind: z.enum(["map", "list"]),
+    }),
+    z.object({ kind: z.literal("union"), variants: z.array(V0_17_0_EDITOR) }),
+    z.object({ kind: z.enum(["text", "number", "boolean"]) }),
+  ])
+);
+const bounds = { max: z.number().nullish(), min: z.number().nullish() };
+const V0_17_0_SETTINGS = z.object({
+  aiOverview: z.object({
+    agents: z.object({ configured: z.string(), effective: z.string() }),
+    askLife: z.object({
+      configured: z.string(),
+      effective: z.string(),
+      source: z.string(),
+    }),
+    at: z.string(),
+    memory: z.object({ provider: z.string() }),
+  }),
+  hostPower: z.object({ isHeld: z.boolean(), state: z.string() }).nullish(),
+  hostUnlock: z
+    .object({
+      hasRule: z.boolean(),
+      isInstalled: z.boolean(),
+      isLocked: z.boolean(),
+    })
+    .nullish(),
+  macSteps: z.array(
+    z.object({
+      canOpen: z.boolean(),
+      id: z.string(),
+      label: z.string(),
+      section: z.string(),
+    })
+  ),
+  macStepWords: z.object({
+    button: z.string(),
+    buttonCaption: z.string(),
+    statuses: z.record(z.string(), z.string()),
+  }),
+  pairedApps: z.array(
+    z.object({ client: z.string(), isPhone: z.boolean(), name: z.string() })
+  ),
+  profile: z
+    .object({
+      goals: z.array(
+        z.object({
+          number: z.int(),
+          projects: z.array(z.string()),
+          text: z.string(),
+        })
+      ),
+      languages: z.array(z.string()),
+    })
+    .nullish(),
+  sections: z.array(z.object({ id: z.string(), title: z.string() })),
+  settings: z.array(
+    z.object({
+      choices: z
+        .array(z.object({ label: z.string(), value: z.unknown() }))
+        .nullish(),
+      // The kinds it draws: any other shows no control.
+      control: z.discriminatedUnion("kind", [
+        z.object({ kind: z.literal("multi"), options: z.array(z.string()) }),
+        z.object({ kind: z.literal("stepper"), ...bounds }),
+        z.object({ kind: z.literal("number"), ...bounds }),
+        z.object({
+          editor: V0_17_0_EDITOR.optional(),
+          kind: z.enum(["pills", "switch", "text", "date", "list", "page"]),
+        }),
+      ]),
+      info: z
+        .object({
+          default: z.string(),
+          effect: z.string(),
+          title: z.string(),
+          what: z.string(),
+        })
+        .nullish(),
+      isChanged: z.boolean(),
+      key: z.string(),
+      label: z.string(),
+      section: z.string(),
+      unit: z.object({ isBefore: z.boolean(), word: z.string() }).nullish(),
+      value: z.unknown(),
+    })
+  ),
+});
+
+const callAsHisPhone = async (name: string, args: object) => {
+  const phone = await token({
+    agent: undefined,
+    client_id: "phone",
+    phone: true,
+  });
+  const reply = await rpc(phone, "tools/call", { arguments: args, name });
+  const { result } = ToolCallBody.parse(reply.json);
+  return {
+    isError: result?.isError === true,
+    text: result?.content?.[0]?.text ?? "",
+  };
 };
 
 const loadLifeApiSources = () => {
@@ -466,6 +603,63 @@ describe("bidirectional cross-version iPhone <-> host MCP compatibility gate", (
         `${call.name} (${call.note}) isError`
       ).not.toBe(true);
     }
+  });
+
+  test("Direction A: v0.17.0's app decodes today's settings, and shows a level it never knew by its label", async () => {
+    const before = readSettings();
+    try {
+      writeSettings(SETTINGS, {
+        ...before,
+        preferences: { minInterruptImpact: "asked" },
+      });
+      const read = V0_17_0_SETTINGS.parse(
+        JSON.parse((await callAsHisPhone("read_settings", {})).text)
+      );
+      const level = read.settings.find(
+        (s) => s.key === "preferences.minInterruptImpact"
+      );
+      expect(level?.value).toBe("asked");
+      expect(level?.choices?.find((c) => c.value === "asked")?.label).toBe(
+        "Only what I ask"
+      );
+    } finally {
+      writeSettings(SETTINGS, before);
+    }
+  });
+
+  test("Direction A: a choice an old app still shows and Life dropped is refused in words, and nothing is written", async () => {
+    const before = readFileSync(SETTINGS, "utf-8");
+    const changes = rowsOf(OWNER_CHANGES, OwnerChange).length;
+    const retired = [
+      "askWithinDays",
+      "autoAddDaily",
+      "cardMaxHoldHours",
+      "eventWakeGapMinutes",
+      "notNowHoldHours",
+      "ownPromiseWaitHours",
+      "urgentWithinHours",
+      "wakeSettleSeconds",
+    ].map((name) => ({ key: `preferences.${name}`, value: 5 }));
+    const everything = {
+      key: "preferences.minInterruptImpact",
+      value: "low",
+    };
+    for (const change of [everything, ...retired]) {
+      const answer = await callAsHisPhone("change_setting", {
+        changes: [
+          { key: "preferences.calendarReminderMinutes", value: 5 },
+          change,
+        ],
+      });
+      expect(answer.isError, change.key).toBe(true);
+      expect(answer.text).toContain(
+        change === everything ? '"asked"|"high"|"medium"' : "no setting"
+      );
+      expect(answer.text).toContain(`Not done: `);
+      expect(answer.text).toContain(change.key);
+    }
+    expect(readFileSync(SETTINGS, "utf-8")).toBe(before);
+    expect(rowsOf(OWNER_CHANGES, OwnerChange)).toHaveLength(changes);
   });
 
   test("Direction B & C: every iPhone LifeAPI.swift tool and argument key matches current host schema and truthful v0.14.0 contract", async () => {

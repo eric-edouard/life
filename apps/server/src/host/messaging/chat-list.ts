@@ -5,12 +5,16 @@ import { byInstant } from "../../core/clock";
 import { digest } from "../../core/hash";
 import { readMessagingSignals } from "../../core/settings";
 import { bubblesOf } from "../../memory/asks/draft";
-import { chatMessagesShownOf } from "../../memory/corrections/chat-deletions";
+import {
+  chatMessagesShownOf,
+  isChatMessageGone,
+} from "../../memory/corrections/chat-deletions";
 import { messageRefOf } from "../../memory/corrections/deletions";
 import {
   readOwnerLanguages,
   readTranslateInto,
 } from "../../memory/identity/languages";
+import type { Party } from "../../memory/identity/party";
 import { decode, encode } from "../../memory/store/page-cursor";
 import type { FilterMatch } from "../../records/chat-filter-reading";
 import type {
@@ -20,7 +24,11 @@ import type {
 } from "../../records/chat-mark";
 import { isoDateTime } from "../../records/fields";
 import type { Descriptor } from "../../sources/shared/contract";
-import type { ChatMessage, NetworkMarks } from "../../wire/chat-message";
+import type {
+  ChatMessage,
+  NetworkMarks,
+  UnavailableContent,
+} from "../../wire/chat-message";
 import { NO_NETWORK_MARKS } from "../../wire/chat-message";
 import type { Card } from "./chat-draft-visibility";
 import type {
@@ -48,8 +56,22 @@ const clippedOf = (words: string) =>
     ? `${sliceWellFormedOf(words, PREVIEW_MAX - 1)}…`
     : words.toWellFormed();
 
+/** What the list and a quote say of content only its own app can show. */
+const UNAVAILABLE_WORDS: Record<UnavailableContent["kind"], string> = {
+  file: "File",
+  location: "Location",
+  message: "Unsupported message",
+  photo: "Photo",
+  sticker: "Sticker",
+  video: "Video",
+  voice: "Voice message",
+};
+
 /** A message's preview in the list: its shown text cut at 120 characters, or its kind's word. */
-function previewOf(m: ChatMessage) {
+export function previewOf(m: ChatMessage) {
+  if (m.unavailable) {
+    return UNAVAILABLE_WORDS[m.unavailable.kind];
+  }
   if (m.text.trim()) {
     return clippedOf(m.text);
   }
@@ -203,12 +225,55 @@ export function chatPictureOf(
   return { stack: ids, ...(more > 0 ? { more } : {}) };
 }
 
+/** Whether a 1:1 is with a person or an organization, which shapes its face (glossary "party"); nothing for a group or no one known. */
+export function partyKindOf(
+  e: Pick<ChatEntry, "source" | "summary">,
+  people: ChatPeople
+): { partyKind?: Party["kind"] } {
+  const person = personOfChat(e, people);
+  return person === null ? {} : { partyKind: people.partyOf(person).kind };
+}
+
 /** A chat's name: a 1:1's person as Life knows them, else the network's name, else its members' handles. */
 export function chatRowNameOf(e: ChatEntry, people: ChatPeople) {
   const person = personOfChat(e, people);
   return person
     ? people.partyOf(person).name
     : (e.summary.name ?? (e.summary.members.join(", ") || e.summary.chat));
+}
+
+/**
+ * A row's reaction to him: the newest that still stands over its chats, on a message he sent and didn't delete, only
+ * when it came after the row's newest message. It moves neither the row's place nor its unread.
+ * ponytail: the summary holds those after the chat's newest stored message; with that one deleted by him, a reaction
+ * between it and the one shown is not told.
+ */
+function reactionOf(fold: ChatFoldNow, entries: ChatEntry[], lastAt: string) {
+  const [newest] = entries
+    .flatMap((e) =>
+      e.summary.reactionsToHim
+        .filter(
+          (r) =>
+            byInstant(r.at, lastAt) > 0 &&
+            !isChatMessageGone(e.source, r.on, fold.deletions)
+        )
+        .map((r) => ({ e, r }))
+    )
+    .toSorted((a, b) => byInstant(b.r.at, a.r.at));
+  if (!newest) {
+    return null;
+  }
+  const { e, r } = newest;
+  const person = fold.people.resolve(r.sender, e.source);
+  const unplaced = e.summary.isGroup
+    ? (r.senderName ?? r.sender)
+    : chatRowNameOf(e, fold.people);
+  return {
+    at: r.at,
+    key: r.key,
+    onMessage: messageRefOf(e.source, r.on),
+    senderName: person === null ? unplaced : fold.people.partyOf(person).name,
+  };
 }
 
 /** A card's draft as bubbles of words: its own (`bubblesOf`), else its reaction alone. */
@@ -230,7 +295,10 @@ const rowDraftOf = (cards: Card[] | undefined): RowDraft | null => {
   return card
     ? {
         by: "agent",
-        preview: clippedOf(draftBubblesOf(card).join(" ")),
+        preview: clippedOf(
+          (card.draft?.replacesMessage !== undefined ? "Edit: " : "") +
+            draftBubblesOf(card).join(" ")
+        ),
         requestForOwner: card.id,
       }
     : null;
@@ -262,8 +330,11 @@ export interface ChatRow {
     | null;
   name: string;
   network: NetworkMarks;
+  /** A 1:1's known party's kind (`partyKindOf`); absent for a group or no one known. */
+  partyKind?: Party["kind"];
   person?: string;
   picture: RowPicture | null;
+  reaction: ReturnType<typeof reactionOf>;
   ref: string | null;
   source: string;
   unread: number;
@@ -347,7 +418,9 @@ function chatRowOf(fold: ChatFoldNow, { entry: e, last }: RowMember): ChatRow {
     merged: null,
     name: chatRowNameOf(e, fold.people),
     network: e.through?.network ?? NO_NETWORK_MARKS,
+    ...partyKindOf(e, fold.people),
     picture: chatPictureOf(e, fold),
+    reaction: reactionOf(fold, [e], last.at),
     ref: e.ref,
     source: e.source,
     unread: e.unread,
@@ -403,8 +476,14 @@ function mergedRowOf(
     })),
     name: party.name,
     network: newest.entry.through?.network ?? NO_NETWORK_MARKS,
+    partyKind: party.kind,
     person,
     picture: party.picture ?? null,
+    reaction: reactionOf(
+      fold,
+      sorted.map((m) => m.entry),
+      newest.last.at
+    ),
     ref: null,
     source: newest.entry.source,
     unread: sorted.reduce((n, m) => n + m.entry.unread, 0),
@@ -495,7 +574,7 @@ const LIMIT_MAX = 100;
 
 /**
  * A source's network reach as the list shows it, with the unread messages its chats hold, neither muted nor archived in
- * Life (the filter chips' number, counted as the tab's badge is), and what Settings → Messaging shows of it: his notify
+ * Life (the filter chips' number, counted as the tab's badge is), and what Settings’ Messaging networks shows of it: his notify
  * mark on it (null: `on`, the default), his signals switches (`readMessagingSignals`) and which of them it takes at all
  * (`takes`: one of its chats takes it, by its send path's `takes`).
  */
@@ -516,7 +595,7 @@ export type ChatListAnswer =
       chats: ReturnType<typeof listedRowOf>[];
       earlier: string | null;
       /**
-       * His chat filters (Settings → Messaging), each with how many chats it keeps out of his list now (`caught`) and how
+       * His chat filters (Settings’ Chat filters), each with how many chats it keeps out of his list now (`caught`) and how
        * many chats it has still to be asked about (`toRead`, 0 while off).
        */
       filters: (ChatFilter & { caught: number; toRead: number })[];
@@ -629,8 +708,14 @@ const listPageAnswerOf = (args: {
   const { fold, owner, request, signals, version } = args;
   const rows = chatRowsOf(fold, Boolean(request.merged));
   const live = rows.filter((r) => !r.marks.archived);
+  // A merged person is on every network they have a chat on, or unread messages counted there would have no row.
+  const { sources } = request;
   const isAsked = (r: ChatRow) =>
-    !request.sources || request.sources.includes(r.source);
+    !sources ||
+    sources.includes(r.source) ||
+    (r.merged ?? []).some((m) =>
+      sources.includes(fold.entries.get(m.ref)?.source ?? "")
+    );
   const archived = rows.filter((r) => r.marks.archived && isAsked(r));
   const filter = request.filter ?? undefined;
   const out =

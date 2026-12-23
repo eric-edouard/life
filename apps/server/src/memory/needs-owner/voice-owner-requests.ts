@@ -23,6 +23,7 @@ import {
 } from "../people/voice-guesses";
 import { voicePersonOf } from "../people/who";
 import { localDate } from "../time/zone-store";
+import { turnsWithDeletedTwin } from "../units/twin-deletions";
 import type { Quote } from "./owner-request-quotes";
 
 export type { VoiceDeletionScope } from "../index/voice-deletion-scope";
@@ -84,7 +85,7 @@ export function shownClipBeforeOf(
 /**
  * A queue item's clips and evidence as a card shows them: one of a recording holding words he deleted goes,
  * any clip whose turn, unit/chapter, or episode was deleted goes, and any clip's preceding turn (`before`) is omitted
- * when deleted or cut. A turn's key is `<job>:<turn>` (`deletions.ts`) and evidence names no turn, so its whole recording
+ * when deleted or cut, here or in the other recording of that moment. A turn's key is `<job>:<turn>` (`deletions.ts`) and evidence names no turn, so its whole recording
  * or conversation unit/episode answers for it.
  */
 export const shownClipsOf = (
@@ -95,8 +96,19 @@ export const shownClipsOf = (
   people?: Pick<People, "nameOf" | "resolve">,
   sharedScope?: VoiceDeletionScope
 ) => {
+  const deletedTurns = [
+    ...d.refs,
+    ...d.cuts.keys(),
+    ...turnsWithDeletedTwin(
+      [
+        ...item.voices.map((v) => v.jobId),
+        ...item.clips.flatMap((c) => c.audio?.jobId ?? []),
+      ],
+      d
+    ).keys(),
+  ];
   const touched = (jobId: string) =>
-    [...d.refs, ...d.cuts.keys()].some((ref) => ref.startsWith(`${jobId}:`));
+    deletedTurns.some((ref) => ref.startsWith(`${jobId}:`));
   const jobs = new Map(item.voices.map((v) => [v.conversationId, v.jobId]));
   const conversationsByJob = new Map(
     item.voices.map((v) => [v.jobId, v.conversationId])

@@ -38,7 +38,8 @@ public final class ChatSearchStore {
         guard !query.isEmpty else { return [] }
         let local = list.rows.filter { $0.name.localizedCaseInsensitiveContains(query) }.flatMap { row in
             (row.merged?.map(\.ref) ?? row.ref.map { [$0] } ?? []).map {
-                ChatSearch.Chat(ref: $0, name: row.name, source: $0.source, picture: row.picture)
+                ChatSearch.Chat(
+                    ref: $0, name: row.name, source: $0.source, partyKind: row.partyKind, picture: row.picture)
             }
         }
         var seen: Set<ChatRef> = []

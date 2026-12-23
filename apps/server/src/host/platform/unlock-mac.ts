@@ -17,11 +17,28 @@ import { permissionsHelperPath } from "../../core/platform";
 import { exec } from "../../core/proc";
 import { notDone } from "../../core/refused";
 
+/**
+ * Why nothing here installs, challenges or grants now (23 Dec 2026): on a real Mac the unlock never finished, and may
+ * leave his keychain locked. Only `repairUnlockIfNeeded` and `removeUnlock` still act. What replaces it, or its
+ * deletion, takes this away: there is no switch for it.
+ */
+export const UNLOCK_PAUSED = "Unlock is paused. Life is making it safer.";
+const refusePaused = (): void => {
+  throw notDone(UNLOCK_PAUSED);
+};
+
 export const UNLOCK_HELPER = "/Library/PrivilegedHelperTools/app.life.unlock";
 const UNLOCK_DIR = "/var/db/LifeUnlock";
 const TRUSTED_KEY = `${UNLOCK_DIR}/trusted.pub`;
 const BUNDLE = "/Library/Security/SecurityAgentPlugins/LifeUnlock.bundle";
 const RULE_FILE = "/etc/sudoers.d/life-unlock";
+/** Everything an install puts on this Mac's disk, and `removeScriptOf` deletes. */
+export const UNLOCK_FILES = [
+  UNLOCK_HELPER,
+  RULE_FILE,
+  BUNDLE,
+  UNLOCK_DIR,
+] as const;
 const RULE = "app.life.unlock";
 const RIGHT = "system.login.screensaver";
 /** The helper's verbs his user may run through sudo, listed literally. */
@@ -228,6 +245,15 @@ export async function readUnlock() {
   };
 }
 
+/**
+ * Whether anything of ours is on this Mac to take off: our rule, or a file an install, a repair or a removal that
+ * stopped halfway left without it.
+ */
+export const hasUnlockToRemove = (
+  hasRule: boolean,
+  files: readonly string[] = UNLOCK_FILES
+) => hasRule || files.some((file) => existsSync(file));
+
 /** Where Life.app keeps the helper and plug-in it installs (beside its permissions helper); none outside the app. */
 const appHelpers = () => {
   const helper = permissionsHelperPath();
@@ -236,6 +262,7 @@ const appHelpers = () => {
 
 /** His Mac step: one admin prompt shows the pending key's short code, then trusts it; says whether he declined it. */
 export function installUnlock() {
+  refusePaused();
   const key = readPendingKey();
   const helpers = appHelpers();
   if (key === undefined) {
@@ -289,6 +316,7 @@ const helperJson = async (
 
 /** A fresh challenge for his phone to sign: the nonce and this Mac's host id, hex. */
 export async function unlockChallenge() {
+  refusePaused();
   const out = await helperJson("challenge");
   if (typeof out.nonce !== "string" || typeof out.host !== "string") {
     throw notDone(
@@ -322,6 +350,7 @@ export const grantAnswerOf = (out: {
 
 /** His phone's signature handed to the lock screen; answers whether the Mac is unlocked now. */
 export async function unlockWithGrant(signatureHex: string) {
+  refusePaused();
   if (!/^30[0-9a-f]{14,254}$/.test(signatureHex)) {
     throw notDone("not a signature.");
   }

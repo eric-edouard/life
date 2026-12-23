@@ -3,11 +3,13 @@ import Foundation
 import ImageIO
 import LifeWire
 import Observation
+import Synchronization
 
-/// The pictures people and organizations show (`read_people_and_organization_pictures`), on disk by id in the app group's caches, where
+/// The pictures people, organizations and group chats show (`read_people_and_organization_pictures`), on disk by id in the app group's caches, where
 /// they have always been kept. An id names one picture's bytes, so a kept file is never stale
-/// and is kept for good (the system may clear caches; a picture then comes again). Only the app fetches (`api`).
-/// With no `directory`, pictures are held in memory only: a group chat's own picture never reaches the phone's disk (S1).
+/// and is kept until another Life is paired (`clear`; the system may clear caches too, a picture then comes again). Only
+/// the app fetches (`api`). Group chats' pictures are kept as people's are (the owner's ruling of 23 Dec 2026).
+/// With no `directory`, pictures are held in memory only.
 @MainActor @Observable
 public final class PictureCache {
     /// The pictures on hand, by id. At most `capacity`: the least recently wanted goes first.
@@ -18,6 +20,7 @@ public final class PictureCache {
     @ObservationIgnored private let directory: URL?
     @ObservationIgnored private let api: (any LifeAPI)?
     @ObservationIgnored private let capacity: Int
+    @ObservationIgnored private let fence = WriteFence()
     /// When each shown picture was last wanted (a tick of `wants`): the smallest goes first.
     @ObservationIgnored private var wantedAt: [String: Int] = [:]
     @ObservationIgnored private var wants = 0
@@ -27,9 +30,9 @@ public final class PictureCache {
 
     /// At most this many ids in one call (`MAX_IDS`, `host/http/tools/memory-read-tools.ts`).
     static let batch = 64
-    /// Pictures held in memory: a screen draws a few dozen faces, so this keeps several screens' worth (a few MB of
+    /// Pictures held in memory: a screen draws a few dozen faces, so this keeps many screens' worth (several MB of
     /// small JPEGs). One let go is read again from disk, or asked of Life again when it has no file, on its next want.
-    public static let shownCapacity = 256
+    public static let shownCapacity = 512
     /// Ids remembered as asked: one per face a pairing's reads named. Past this, the oldest is forgotten and costs at
     /// most one more call if it is wanted again; well above what a pairing's reads name, so in use it never is.
     static let askedCapacity = 4096
@@ -58,68 +61,83 @@ public final class PictureCache {
             }
         }
         if !diskCandidates.isEmpty {
+            let epoch = fence.epoch
             let loaded = await Self.readDisk(diskCandidates)
-            for (id, data) in loaded {
-                if shown[id] != nil {
-                    touch(id)
-                } else if let data {
-                    await show(data, as: id)
-                } else if !askedSet.contains(id) {
-                    missing.append(id)
-                }
-            }
+            guard fence.epoch == epoch else { return }
+            show(loaded.compactMap { $0.picture })
+            missing += loaded.filter { $0.picture == nil && !askedSet.contains($0.id) }.map { $0.id }
         }
         guard let api, !missing.isEmpty, isCurrent() else { return }
         remember(asked: missing)
         for start in stride(from: 0, to: missing.count, by: Self.batch) {
             let ids = Array(missing[start..<min(start + Self.batch, missing.count)])
             guard isCurrent() else { return }
+            let epoch = fence.epoch
             guard let read = try? await api.readPeopleAndOrganizationPictures(ids)
             else {
-                if isCurrent() { forget(asked: ids) }
+                if isCurrent(), fence.epoch == epoch { forget(asked: ids) }
                 continue
             }
             let matched = read.pictures.filter { ids.contains($0.id) }
-            for picture in matched {
-                await show(picture.data, as: picture.id)
-            }
+            let pictures = await Self.decoded(matched.map { ($0.id, $0.data) })
+            // Another Life was paired meanwhile: nothing of the last one shows or is kept.
+            guard fence.epoch == epoch else { return }
+            show(pictures)
             if let directory, !matched.isEmpty {
                 let writes = matched.compactMap { picture -> (file: URL, data: Data)? in
                     guard let file = file(picture.id) else { return nil }
                     return (file, picture.data)
                 }
-                await Self.writeDisk(writes, directory: directory)
+                await Self.writeDisk(writes, directory: directory, fence: fence, epoch: epoch)
             }
         }
     }
 
-    /// Another Life is paired: what was asked of the last one is asked again. The files stay: an id names the bytes,
-    /// whichever Life sent them.
-    public func forgetAsked() { (asked, askedSet) = ([], []) }
+    /// Another Life is paired: no picture of the last one stays, in memory or on disk, and a read under way keeps none.
+    public func clear() {
+        (asked, askedSet, wantedAt) = ([], [], [:])
+        (shown, images) = ([:], [:])
+        fence.clear(directory)
+    }
 
     private func touch(_ id: String) {
         wants += 1
         wantedAt[id] = wants
     }
 
-    /// Holds a picture, letting the least recently wanted go past `capacity`. One let go is no longer "asked", so its
-    /// next want reads it again (from disk, else from Life).
-    private func show(_ data: Data, as id: String) async {
-        let image = await Self.decoded(data)
-        shown[id] = data
-        images[id] = image
-        touch(id)
-        while shown.count > capacity, let oldest = wantedAt.min(by: { $0.value < $1.value })?.key {
-            shown[oldest] = nil
-            images[oldest] = nil
-            wantedAt[oldest] = nil
+    /// Holds pictures, all in one change so a screen of faces draws once, letting the least recently wanted go past
+    /// `capacity`. One let go is no longer "asked", so its next want reads it again (from disk, else from Life).
+    private func show(_ pictures: [Picture]) {
+        guard !pictures.isEmpty else { return }
+        var (data, decoded) = (shown, images)
+        for picture in pictures {
+            (data[picture.id], decoded[picture.id]) = (picture.data, picture.image)
+            touch(picture.id)
+        }
+        while data.count > capacity, let oldest = wantedAt.min(by: { $0.value < $1.value })?.key {
+            (data[oldest], decoded[oldest], wantedAt[oldest]) = (nil, nil, nil)
             forget(asked: [oldest])
+        }
+        (shown, images) = (data, decoded)
+    }
+
+    private struct Picture: Sendable {
+        let id: String
+        let data: Data
+        let image: CGImage?
+    }
+
+    /// Decoded side by side, off the main actor.
+    @concurrent nonisolated private static func decoded(_ pictures: [(id: String, data: Data)]) async -> [Picture] {
+        await withTaskGroup(of: Picture.self) { group in
+            for (id, data) in pictures { group.addTask { Picture(id: id, data: data, image: decoded(data)) } }
+            return await group.reduce(into: []) { $0.append($1) }
         }
     }
 
     /// A picture's bytes as an image, decoded now and off the main actor, upright as its orientation says (as
     /// `UIImage(data:)` draws it); nil when they are no image.
-    @concurrent nonisolated private static func decoded(_ data: Data) async -> CGImage? {
+    nonisolated private static func decoded(_ data: Data) -> CGImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
             let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
             let width = properties[kCGImagePropertyPixelWidth] as? Int,
@@ -135,16 +153,53 @@ public final class PictureCache {
 
     @concurrent nonisolated private static func readDisk(
         _ candidates: [(id: String, file: URL)]
-    ) async -> [(id: String, data: Data?)] {
-        candidates.map { ($0.id, try? Data(contentsOf: $0.file)) }
+    ) async -> [(id: String, picture: Picture?)] {
+        await withTaskGroup(of: (id: String, picture: Picture?).self) { group in
+            for (id, file) in candidates {
+                group.addTask {
+                    let data = try? Data(contentsOf: file)
+                    return (id, data.map { Picture(id: id, data: $0, image: decoded($0)) })
+                }
+            }
+            return await group.reduce(into: []) { $0.append($1) }
+        }
     }
 
     @concurrent nonisolated private static func writeDisk(
-        _ pictures: [(file: URL, data: Data)], directory: URL
+        _ pictures: [(file: URL, data: Data)], directory: URL, fence: WriteFence, epoch: Int
     ) async {
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         for (file, data) in pictures {
-            try? data.write(to: file, options: .atomic)
+            fence.write(epoch) {
+                #if os(iOS)
+                    // Readable on a locked phone once it was unlocked: a notification's face is drawn there.
+                    let options: Data.WritingOptions = [
+                        .atomic, .completeFileProtectionUntilFirstUserAuthentication,
+                    ]
+                #else
+                    let options = Data.WritingOptions.atomic
+                #endif
+                do {
+                    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                    try data.write(to: file, options: options)
+                } catch { /* not kept: asked again next launch */  }
+            }
+        }
+    }
+
+    /// Keeps a write begun before `clear` from landing after it.
+    private final class WriteFence: Sendable {
+        private let state = Mutex(0)
+        var epoch: Int { state.withLock { $0 } }
+
+        func write(_ epoch: Int, _ body: () -> Void) {
+            state.withLock { if $0 == epoch { body() } }
+        }
+
+        func clear(_ directory: URL?) {
+            state.withLock {
+                $0 += 1
+                if let directory { try? FileManager.default.removeItem(at: directory) }
+            }
         }
     }
 

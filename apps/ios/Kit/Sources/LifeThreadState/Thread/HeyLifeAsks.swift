@@ -379,8 +379,7 @@ public struct HeyLifeAsks: Equatable, Sendable {
         else { return }
         let next: HeyLifeState.Phase
         if let text = Self.words(answer) {
-            let first = Self.words(text.split(whereSeparator: \.isNewline).first.map(String.init))
-            next = .answered(entry: entry, firstLine: first)
+            next = .answered(entry: entry, firstLine: Self.firstLine(text))
         } else if let err = Self.words(error) {
             next = .entryEnded(entry: entry, line: err, canContinue: canContinue)
         } else {
@@ -574,6 +573,16 @@ public struct HeyLifeAsks: Equatable, Sendable {
         tracked[index].active = active
         tracked[index].lastWords = words
         rebuildProjected()
+    }
+
+    /// Whether one of his asks sent, or is, the thread's row with this `key` or this `entry`.
+    func holds(key: String, entry: Int?, in ask: UUID? = nil) -> Bool {
+        tracked.contains { item in
+            (ask == nil || item.id == ask)
+                && item.entries.contains {
+                    ($0.entryId != nil && $0.entryId == entry) || (!key.isEmpty && $0.localKey == key)
+                }
+        }
     }
 
     /// Whether the request of `ask` ended for good because he turned to something else.
@@ -788,7 +797,7 @@ public struct HeyLifeAsks: Equatable, Sendable {
             if let active = ask.active, active.kind == .listening || active.kind == .transcribing {
                 let noNews = ask.joinsUntil.addingTimeInterval(HeyLifeState.noNewsAfter)
                 dates.append(noNews)
-                if active.kind == .listening { dates.append(ask.joinsUntil) }
+                if active.kind == .listening || !ask.windowClosed { dates.append(ask.joinsUntil) }
             } else if !ask.windowClosed && ask.acceptsContinuation {
                 dates.append(ask.joinsUntil)
             }
@@ -973,14 +982,41 @@ public struct HeyLifeAsks: Equatable, Sendable {
     /// What an entry says of its ask: answered, ended with its own line, or still under way with its latest step.
     static func phase(of entry: ThreadWireEntry) -> HeyLifeState.Phase {
         if let answer = words(entry.answer) {
-            let first = words(answer.split(whereSeparator: \.isNewline).first.map(String.init))
-            return .answered(entry: entry.id, firstLine: first)
+            return .answered(entry: entry.id, firstLine: firstLine(answer))
         }
         if let error = words(entry.error) {
             return .entryEnded(entry: entry.id, line: error, canContinue: entry.canContinue == true)
         }
         let step = [entry.progress?.verb, entry.progress?.what].compactMap(words).joined(separator: " ")
         return .answering(entry: entry.id, step: words(step))
+    }
+
+    /// An answer's first line as he reads it, without Markdown's marks or a link's address, never code or a table: his
+    /// computer sends the same (`firstLineOf`, `live-activities.ts`).
+    static func firstLine(_ answer: String) -> String? {
+        let parsed: AttributedString
+        do { parsed = try AttributedString(markdown: answer) } catch {
+            return words(answer.split(whereSeparator: \.isNewline).first.map(String.init))
+        }
+        for (block, range) in parsed.runs[\.presentationIntent] where block.map(isProse) ?? true {
+            var line = ""
+            for run in parsed[range].runs {
+                if let mark = run.inlinePresentationIntent, !mark.isDisjoint(with: [.softBreak, .lineBreak]) { break }
+                line += String(parsed[run.range].characters)
+            }
+            // A picture without a description is only this mark.
+            if let said = words(line.replacing("\u{FFFC}", with: "")) { return said }
+        }
+        return nil
+    }
+
+    private static func isProse(_ block: PresentationIntent) -> Bool {
+        block.components.allSatisfy { component in
+            switch component.kind {
+            case .codeBlock, .table, .tableHeaderRow, .tableRow, .tableCell, .thematicBreak: false
+            default: true
+            }
+        }
     }
 
     /// The words, trimmed; nil when there are none.

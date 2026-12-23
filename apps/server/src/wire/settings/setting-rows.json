@@ -8,36 +8,36 @@
     "info": {
       "title": "Notification wording",
       "what": "Change the title or body of each kind of push notification.",
-      "effect": "Your iPhone uses your wording on the lock screen. Include {original} wherever you want the usual text.",
+      "effect": "Your phone uses your wording on the lock screen. Include {original} wherever you want the usual text.",
       "default": "Life shows its usual titles and previews.",
-      "note": "Draft titles keep the recipient first. Questions and draft text stay intact. If iOS can’t run Life, it shows a generic alert."
+      "note": "Draft titles keep the recipient first. Questions and draft text stay intact. If your phone can’t run Life, it shows a generic alert."
     }
   },
   {
     "key": "phone.dictation",
     "label": "Dictation",
     "section": "general",
-    "default": "apple",
+    "default": "phone",
     "choices": [
       {
-        "label": "Apple on-device",
-        "value": "apple"
+        "label": "On your phone",
+        "value": "phone"
       },
       {
-        "label": "Mac",
+        "label": "On your computer",
         "value": "host"
       },
       {
-        "label": "Remote (MAI)",
+        "label": "Cloud",
         "value": "remote"
       }
     ],
     "info": {
       "title": "Dictation",
       "what": "Choose where Life transcribes your speech.",
-      "effect": "Apple on-device transcribes locally on your iPhone after you stop, without streaming. When it can't hear you (another language, a missing model), the recording goes once to your computer instead, which transcribes it as its own setting says. Mac streams live composer previews to Parakeet Ultra on your Mac with full voice-pipeline priority; finals follow your computer's hybrid mode for other languages when turned on, otherwise stay on Parakeet Ultra. Remote (MAI) streams composer dictation through your Mac to Microsoft MAI on Azure via OpenRouter with zero data retention.",
-      "default": "Apple on-device, keeping dictation fast and on your iPhone unless it can't hear you.",
-      "note": "With Mac or Remote (MAI) selected, the composer streams words as you speak and sends the full recording when you stop. Other fields send audio only when you stop. Remote (MAI) requires an OpenRouter key on your Mac."
+      "effect": "On your phone uses your phone's own speech recognition after you stop. When it can't hear you (another language, a missing model), the recording goes once to your computer instead, which transcribes it as Speech to text says. On your computer shows words as you speak, and follows Speech to text for other languages. Cloud sends what you dictate through your computer to Microsoft, through OpenRouter with zero data retention.",
+      "default": "On your phone, fast and private unless it can't hear you.",
+      "note": "Cloud needs OpenRouter connected on your computer."
     },
     "rules": ["typed", "leaves"]
   },
@@ -95,23 +95,23 @@
     "section": "notifications",
     "choices": [
       {
-        "label": "Everything",
-        "value": "low"
-      },
-      {
-        "label": "Important",
-        "value": "medium"
+        "label": "Only what I ask",
+        "value": "asked"
       },
       {
         "label": "Urgent only",
         "value": "high"
+      },
+      {
+        "label": "Life decides",
+        "value": "medium"
       }
     ],
     "info": {
       "title": "Interrupt level",
-      "what": "Which of Life's cards may buzz your phone. Every card is in your inbox at once, whatever you pick.",
-      "effect": "Pick Urgent only to hear just what can't wait and what is nearly due, or Everything to hear about every card at a good moment.",
-      "default": "Important, so what matters reaches you when you're free and the rest waits in your inbox."
+      "what": "What may send you a notification. Every card is in Life at once, whatever you pick.",
+      "effect": "Pick Only what I ask to hear just what you asked for: the rest waits quietly in Life, even urgent things and deadlines. Pick Urgent only to hear what can't wait and what is nearly due.",
+      "default": "Life decides, so what matters reaches you when you're free and the rest waits quietly in Life."
     }
   },
   {
@@ -160,7 +160,7 @@
     "info": {
       "title": "Open Life reminder",
       "what": "Reminds you to open Life if pendant audio has been waiting to upload.",
-      "effect": "If iOS pauses background uploads for longer than this window, you get a gentle nudge so recordings keep syncing.",
+      "effect": "If your phone pauses background uploads for longer than this window, you get a gentle nudge so recordings keep syncing.",
       "default": "15 min, catching stalled uploads early without nagging during short recordings."
     },
     "store": "voice",
@@ -249,7 +249,7 @@
     "default": "chat",
     "choices": [
       {
-        "label": "Chat",
+        "label": "App",
         "value": "chat"
       },
       {
@@ -259,9 +259,9 @@
     ],
     "info": {
       "title": "Show chats by",
-      "what": "How Messaging lists your chats: one row per chat, or one row per person.",
+      "what": "How Messaging lists your chats: one row per app's chat, or one row per person. Its menu is beside the network filters in Messaging.",
       "effect": "Pick Person to see someone's WhatsApp, Telegram and iMessage chats with you as one row and one page. Groups always keep their own row.",
-      "default": "Chat, so each app's conversation keeps its own row."
+      "default": "App, so each app's conversation keeps its own row."
     }
   },
   {
@@ -314,12 +314,12 @@
         "value": "auto"
       },
       {
-        "label": "Dark",
-        "value": "dark"
-      },
-      {
         "label": "Light",
         "value": "light"
+      },
+      {
+        "label": "Dark",
+        "value": "dark"
       }
     ],
     "info": {
@@ -337,7 +337,7 @@
     "info": {
       "title": "Haptics",
       "what": "The small taps you feel from Life on this phone, like when you press the microphone or an answer starts.",
-      "effect": "Turn it off and Life's screens stay still under your finger. Notifications and your iPhone's own controls keep following your phone's settings. Your choice is saved on your Mac so a new phone feels the same.",
+      "effect": "Turn it off and Life's screens stay still under your finger. Notifications and your phone's own controls keep following its settings. Your choice is saved on your Mac so a new phone feels the same.",
       "default": "On, so you feel what you start and when Life answers."
     }
   },
@@ -586,20 +586,20 @@
     "default": "local",
     "choices": [
       {
-        "label": "On your Mac",
+        "label": "On your computer",
         "value": "local"
       },
       {
-        "label": "MAI",
+        "label": "Cloud",
         "value": "mai"
       }
     ],
     "info": {
       "title": "Transcribe “Hey Life” with",
       "what": "Chooses where Life transcribes what you say after “Hey Life” when your phone marks it. It takes effect once your phone's Life app supports it.",
-      "effect": "On your Mac keeps that audio on your Mac. MAI sends only that part of the recording, from “Hey Life” to the end of its block, to Microsoft MAI on Azure through OpenRouter with zero data retention, billed by use. Your Mac transcribes it first either way, so MAI adds a few seconds; if MAI can't answer within 5 seconds or fails, your Mac's words are used.",
-      "default": "On your Mac, so nothing leaves your Mac.",
-      "note": "MAI needs an OpenRouter key on your Mac and “Hear “Hey Life” on your phone” turned on. Your vocabulary, which may include names, goes with the audio."
+      "effect": "On your computer keeps that audio there. Cloud sends only that part of the recording, from “Hey Life” to the end of its block, to Microsoft through OpenRouter with zero data retention, billed by use. Your computer transcribes it first either way, so Cloud adds a few seconds; if Cloud can't answer within 5 seconds or fails, your computer's words are used.",
+      "default": "On your computer, so nothing leaves it.",
+      "note": "Cloud needs OpenRouter connected on your computer and “Hear “Hey Life” on your phone” turned on. Your vocabulary, which may include names, goes with the audio."
     },
     "rules": ["leaves"],
     "needs": "pendant"
@@ -1204,7 +1204,7 @@
     "info": {
       "title": "Prompt suggestions",
       "what": "After an Ask Life reply settles, predicts your next follow-up right inside the empty composer placeholder.",
-      "effect": "Press Space in an empty composer to fill the suggestion. Turning this off hides suggestions and stops post-turn predictions on your main session.",
+      "effect": "Fills the empty field with a suggestion when you pick it. Turning this off hides suggestions and stops post-turn predictions on your main session.",
       "default": "On."
     }
   },
@@ -1304,7 +1304,7 @@
       "title": "Models and effort",
       "what": "Sets the preferred model and reasoning effort for each agent program.",
       "effect": "Higher effort improves hard tasks at higher cost and latency; lower effort makes quick tasks faster.",
-      "default": "Claude: Opus 5.5 at medium. Codex: GPT-6.3-Astra at medium. Pi: DeepSeek V4.1. Another program: its own default."
+      "default": "Claude: Sonnet 5.6 at medium. Codex: GPT-6.3-Astra at medium. Pi: DeepSeek V4.1. Another program: its own default."
     }
   },
   {
@@ -1404,7 +1404,7 @@
       "title": "Connector",
       "what": "The server on your Mac that lets this phone and paired apps talk to Life.",
       "effect": "Turning it off immediately cuts off all phones and paired apps until you re-enable it directly on your Mac.",
-      "default": "On, so your iPhone can reach Life whenever your Mac is awake."
+      "default": "On, so your phone can reach Life whenever your Mac is awake."
     }
   },
   {
@@ -1440,18 +1440,79 @@
   {
     "key": "host.unlockFromPhone",
     "label": "Unlock from iPhone",
-    "caption": "Face ID on your phone unlocks your Mac's lock screen",
+    "caption": "Paused. Life is making it safer.",
     "section": "host",
     "default": false,
     "rules": ["typed"],
     "info": {
       "title": "Unlock from iPhone",
-      "what": "Lets you unlock your Mac's lock screen from your phone with Face ID, and lets your agents ask you to when a locked Mac stops their work.",
-      "effect": "Your phone keeps a key only Face ID can use; your Mac trusts that key alone. Life never sees your Mac password. It works on a Mac that is awake and locked, not one that is asleep or just restarted.",
-      "default": "Off until you turn it on.",
-      "note": "Turning it on or off needs your Mac's password once, on the Mac. Your Mac only."
+      "what": "Unlocking your Mac from your phone is paused. Life is making it safer.",
+      "effect": "While it is paused, Life unlocks nothing and adds nothing to your Mac. Your Mac's password works as always.",
+      "default": "Off. It can't be turned on while it is paused.",
+      "note": "If your Mac still has it, remove it in Computer setup. That needs your Mac's password once, on the Mac."
     },
     "macStep": "unlock"
+  },
+  {
+    "key": "host.screenOnPhone",
+    "label": "Screen on your phone",
+    "caption": "See your computer from your phone, and click and type there",
+    "section": "host",
+    "default": false,
+    "rules": ["typed"],
+    "info": {
+      "title": "Screen on your phone",
+      "what": "Shows your computer's screen on your phone when you open it, so you can click and type from there when something needs you.",
+      "effect": "Only your phone can see it, only while you look, over the encrypted link between the two. On a Mac, a small picture of it also shows in Settings > Computer while that page is open. Nothing you see or type is kept. When off, your phone can't open the screen.",
+      "default": "Off until you turn it on, here or in setup.",
+      "note": "On a Mac, it also needs Screen & System Audio Recording and Accessibility for Life, in System Settings."
+    },
+    "macStep": "computer_screen"
+  },
+  {
+    "key": "voice.listensToCalls",
+    "label": "Listens to calls",
+    "caption": "Remembers your calls on your computer, both sides",
+    "section": "host",
+    "default": false,
+    "rules": ["leaves"],
+    "info": {
+      "title": "Listens to calls",
+      "what": "Remembers the calls you take on your computer, what you say and what they say, like Life remembers what your Pendant hears.",
+      "effect": "When on, Life listens only while another app uses your microphone and your speakers at once, as a call does. Films and music stay out. While a call lasts, everything your computer plays is heard with it. The sound is kept on your computer with your recordings and transcribed as they are: on your computer, or by the service you chose. The people you talk to are not told: telling them is up to you.",
+      "default": "Off. Until you turn it on, Life records nothing and asks for no permission.",
+      "note": "A Mac asks once for Microphone and Screen Recording. Windows asks nothing: Life needs its microphone switch for desktop apps to be on. Life records the sound only, never the screen."
+    }
+  },
+  {
+    "key": "screen.remembersWords",
+    "label": "Remembers your screen",
+    "caption": "Keeps the words on your computer's screen, never pictures",
+    "section": "host",
+    "default": false,
+    "rules": ["leaves"],
+    "info": {
+      "title": "Remembers your screen",
+      "what": "Remembers the words in the window you are using, so you can ask Life what you saw, where and when.",
+      "effect": "When on, Life reads the front window each time it changes, keeps its new words with the time, the app and the window's name, and throws the picture away at once. It looks at nothing while your Mac is locked, asleep, on Low Power Mode or left alone, while a password field is in use, or in the password manager apps Life knows. The words stay on your Mac. Only the AI you chose reads them, and only to answer you.",
+      "default": "Off. Until you turn it on, Life looks at nothing.",
+      "note": "Needs Screen Recording for Life on your Mac. Life can't tell a private browser window from another one, and it reads a password manager open inside a browser: leave that browser out below, or turn this off. Turning it off keeps what is already there: ask Life to delete any of it. Your Mac only."
+    }
+  },
+  {
+    "key": "screen.excludedApps",
+    "label": "Apps left out",
+    "section": "host",
+    "info": {
+      "title": "Apps left out",
+      "what": "Apps whose windows Life never reads.",
+      "effect": "Add an app by its name, like Safari. Life stops reading its windows at once. The password manager apps Life knows, like 1Password and Bitwarden, and Life's own window are always left out. Add yours if Life doesn't know it. A password manager open inside a browser is read, unless you leave that browser out.",
+      "default": "None of your own."
+    },
+    "unit": {
+      "isBefore": false,
+      "word": "apps"
+    }
   },
   {
     "key": "updateChecks",
@@ -1546,23 +1607,23 @@
     "default": null,
     "choices": [
       {
-        "label": "Local only",
+        "label": "On your computer",
         "value": "local"
       },
       {
-        "label": "Local and cloud for other languages",
+        "label": "Cloud for some languages",
         "value": "hybrid"
       },
       {
-        "label": "Cloud only (whole audio)",
+        "label": "Cloud",
         "value": "mai"
       }
     ],
     "info": {
       "title": "Transcriber",
-      "what": "Chooses whether recordings stay on your Mac or use cloud transcription.",
-      "effect": "Local only keeps all audio on your Mac. Local and cloud keeps the six local languages on your Mac and sends any other identified language to the cloud, even if not ticked. Cloud only sends whole recordings. Clearing it returns to local only.",
-      "default": "Local only, keeping audio on your Mac until you choose cloud transcription.",
+      "what": "Chooses whether recordings stay on your computer or use cloud transcription.",
+      "effect": "On your computer keeps all audio there. Cloud for some languages keeps the six languages your computer knows there and sends any other identified language to the cloud, even if not ticked. Cloud sends whole recordings. Clearing it returns to On your computer.",
+      "default": "On your computer, until you choose cloud transcription.",
       "note": "Cloud transcription requires an OpenRouter key and sends audio to Microsoft Azure via OpenRouter with zero retention required, billed by use. Vocabulary hints may include names."
     },
     "rules": ["developer", "leaves"]
@@ -1594,6 +1655,22 @@
     "unit": {
       "isBefore": false,
       "word": "repos"
+    }
+  },
+  {
+    "key": "setupSkipped",
+    "label": "Setup steps you skipped",
+    "section": "general",
+    "isUnlisted": true,
+    "info": {
+      "title": "Setup steps you skipped",
+      "what": "The setup steps you said you don’t need.",
+      "effect": "Life stops offering them, on every phone. Taking one off the list offers it again.",
+      "default": "None, so Life offers every step that isn’t set up yet."
+    },
+    "unit": {
+      "isBefore": false,
+      "word": "steps"
     }
   }
 ]

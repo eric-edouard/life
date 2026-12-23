@@ -7,19 +7,21 @@ import { digest } from "../../core/hash";
 import { withSyncLock } from "../../core/lock";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import { readPreferences } from "../../core/settings";
+import { lap } from "../../core/trace";
 import type { MatterNow } from "../../records/matter-event";
 import { sourcesOfMatter } from "../../records/matter-event";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { MATTER_LOG, OUT } from "../store/memory-paths";
-import { matterOverridesNow } from "./instructions";
-import type { MatterOverrides, MinImpact } from "./matter-attention";
+import { effectOf, instructionsOn, matterOverridesNow } from "./instructions";
+import type { InterruptionLevel, MatterOverrides } from "./matter-attention";
 import {
   askLookAtOf,
   attentionGateOf,
   changedSinceShownOf,
   interruptsOf,
   withAttentionInstructions,
+  workLevelOf,
 } from "./matter-attention";
 import { isOwedByHim } from "./matter-due";
 import { isOpenMatter } from "./matter-events";
@@ -159,7 +161,7 @@ export const hasChangedSinceShown = (m: GateMatter) =>
 export const matterGateOf = (
   m: GateMatter,
   now: Date,
-  minImpact?: MinImpact,
+  level?: InterruptionLevel,
   overrides: MatterOverrides = []
 ) =>
   attentionGateOf(
@@ -168,10 +170,17 @@ export const matterGateOf = (
       ...deliveredHoldsOf(m, m.delivered),
       evidence:
         m.evidence ?? (m.origin === "inferred" ? "uncertain" : "strong"),
+      isAsked:
+        m.origin !== "inferred" ||
+        effectOf(
+          instructionsOn(overrides, matterSubjectOf(m)),
+          "interrupt",
+          "quiet"
+        ) === true,
     },
     hasChangedSinceShown(m),
     now,
-    minImpact
+    level
   );
 
 export type AskPreferences = Pick<
@@ -188,22 +197,28 @@ export const askLookOf = (
     m.steps.flatMap((s) =>
       s.due && isOwedByHim(s.kind ?? "to_do") && !s.ending ? [s.due] : []
     ),
-    m.lastEventAt,
-    (when) => matterGateOf(m, when, minInterruptImpact, overrides) !== undefined
+    // The look before this one counts, though its mark is no activity.
+    m.lookedAt !== undefined &&
+      Date.parse(m.lookedAt) > Date.parse(m.lastEventAt)
+      ? m.lookedAt
+      : m.lastEventAt,
+    (when) =>
+      matterGateOf(m, when, workLevelOf(minInterruptImpact), overrides) !==
+      undefined
   );
 
 /** Whether an indexed open matter may interrupt or wake its leased worker. */
 export const shouldInterrupt = (
   m: GateMatter,
   now: Date,
-  minImpact?: MinImpact,
+  level?: InterruptionLevel,
   overrides: MatterOverrides = []
 ) => {
   const holds = deliveredHoldsOf(m, m.delivered);
   return interruptsOf(
     isOpenMatter(m),
     m.control === "owner",
-    matterGateOf(m, now, minImpact, overrides),
+    matterGateOf(m, now, level, overrides),
     holds.deferredAt !== undefined,
     holds.shown !== undefined,
     holds.snoozedUntil !== undefined,
@@ -221,6 +236,7 @@ export function readGateMatters(
     storedMatters = readOpenMatters(d, file),
   }: { now?: Date; storedMatters?: readonly MatterNow[] } = {}
 ): GateMatter[] {
+  lap("open_matters", storedMatters.length);
   const resolve = (people: readonly string[]) => [
     ...new Set(people.map((p) => (refOf ? refOf(p) : p))),
   ];
@@ -228,6 +244,7 @@ export function readGateMatters(
     ...c,
     people: resolve(c.people),
   }));
+  lap("hidden_closures", closures.length);
   const marks = readMatterDeliveries(file);
   return storedMatters.map((stored) => {
     const resolved = refOf ? resolveMatterPeople(stored, refOf) : stored;

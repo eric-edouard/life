@@ -59,3 +59,27 @@ private func at(_ text: String) -> Date { Date(wire: text)! }
     #expect(day("2026-12-03T12:00:00Z") == "Thu 3 Dec")
     #expect(day("2025-12-03T12:00:00Z") == "Wed, 3 Dec 2025")
 }
+
+/// Case `merged-chat-opens-each-app`: each network of a merged chat opens its own chat; one that opens nowhere has no
+/// mark, and a message's menu names its own chat's app.
+@Test func aMergedChatsNetworksEachOpenTheirOwnChat() throws {
+    let chat = try ChatPage.parsed(
+        edited("read_messaging_chat_page_person") { page in
+            var chat = try #require(page["chat"] as? [String: Any])
+            var merged = try #require(chat["merged"] as? [[String: Any]])
+            for i in merged.indices where (merged[i]["ref"] as? String)?.hasPrefix("chat:whatsapp") == true {
+                merged[i]["open"] = ["label": "Open in WhatsApp", "url": "whatsapp://send?phone=33600000001"]
+            }
+            chat["merged"] = merged
+            page["chat"] = chat
+        }
+    ).chat
+    #expect(chat.networkOpens.map(\.network) == ["whatsapp"])
+    #expect(chat.networkOpens.first?.open?.label == "Open in WhatsApp")
+    let members = try #require(chat.merged)
+    #expect(members.map { chat.open(in: $0.ref)?.appName } == [nil, "WhatsApp"])
+
+    let one = try ChatPage.parsed(wireText("life/read_messaging_chat_page.json")).chat
+    #expect(one.networkOpens.map(\.network) == ["whatsapp"])
+    #expect(try #require(one.ref).source == "whatsapp" && one.open(in: one.ref!) == one.open)
+}

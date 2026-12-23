@@ -1,128 +1,107 @@
 package com.ericedouard.life
 
 import android.content.Context
-import androidx.core.content.edit
-import com.ericedouard.life.connector.LifeCredentials
-import com.ericedouard.life.connector.TokenStore
-import kotlinx.serialization.json.Json
-import java.net.URI
-import java.util.UUID
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.update
+import com.ericedouard.life.answers.AnswerStore
+import com.ericedouard.life.answers.Answers
+import com.ericedouard.life.answers.HostUnlock
+import com.ericedouard.life.cards.OwnerPrompt
+import com.ericedouard.life.connection.PhoneNetwork
+import com.ericedouard.life.connection.ReachStore
+import com.ericedouard.life.connection.SystemComputerNotice
+import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.connector.MCPClient
+import com.ericedouard.life.connector.answerRequestForOwner
+import com.ericedouard.life.maclink.AppMacLink
+import com.ericedouard.life.maclink.KeystoreSeal
+import com.ericedouard.life.onboarding.PermissionRefusals
+import com.ericedouard.life.onboarding.SetupStore
+import com.ericedouard.life.pairing.Half
+import com.ericedouard.life.pairing.PairingStore
+import com.ericedouard.life.pendant.Outbox
+import com.ericedouard.life.pendant.PendantAlerts
+import com.ericedouard.life.pendant.PendantStore
+import com.ericedouard.life.pendant.SystemPendantNotices
+import com.ericedouard.life.pendant.UploadWorker
+import com.ericedouard.life.settings.PairedApps
+import com.ericedouard.life.settings.SettingsModel
+import com.ericedouard.life.settings.SettingsStore
+import com.ericedouard.life.settings.SleepChoices
+import com.ericedouard.life.thread.SystemThreadNotices
+import com.ericedouard.life.thread.ToldStore
+import com.ericedouard.life.voice.OwnerVoiceAPI
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import java.io.File
 
 /**
- * What the phone keeps besides the outbox, in app-private preferences (the app opts out of backup): both pairings (the
- * voice server's and Life's connector's tokens), the paired Omi, the flash life, the last record stored and whether
- * sync is on. `status` is what the screens show, kept current by the service.
+ * What the phone keeps besides the outbox, in app-private preferences (the app opts out of backup): one part per
+ * feature, each in its feature's package, all over one file, so a write across two parts is still one write.
  */
-class Store(context: Context) : TokenStore, AnswerKeys {
+class Store(context: Context) {
     private val prefs = context.getSharedPreferences("life", Context.MODE_PRIVATE)
 
-    var pairing: Pairing?
-        get() = prefs.getString("server", null)?.let { Pairing(it, prefs.getString("token", null)!!) }
-        set(value) = prefs.edit(commit = true) {
-            putString("server", value?.server)
-            putString("token", value?.token)
-        }.also { status.update { it.copy(server = value?.host) } }
+    private val notices = SystemThreadNotices(context)
+    private val computerNotice = SystemComputerNotice(context)
+    val pairing = PairingStore(prefs, KeystoreSeal("pairing"), paired = { UploadWorker.start(context, now = true, hasPaired = true) }, left = ::left)
+    val network = PhoneNetwork(context)
+    val pendant = PendantStore(prefs)
+    val setup = SetupStore(prefs)
+    val refusals = PermissionRefusals(prefs)
+    val reach = ReachStore(prefs, pairing, computerNotice, pendant::isSyncOn)
+    val pendantAlerts = PendantAlerts(prefs, SystemPendantNotices(context), pendant::isSyncOn) { settings.phone.value }
+    val outbox by lazy { Outbox(context.filesDir) }
+    val reads = ReadCache(File(context.filesDir, "reads"), isUnread = { Half.Life in pairing.status.value.unread }) { pairing.load()?.pairingId }
+    val told = ToldStore(prefs, pairing, notices)
+    val settings = SettingsStore(prefs)
 
-    /** Life's connector: its endpoint, tokens and pairing id; null once Life no longer knows the phone. */
-    override fun load(): LifeCredentials? = prefs.getString("lifeCredentials", null)
-        ?.let { runCatching { Json.decodeFromString<LifeCredentials>(it) }.getOrNull() }
-
-    /** A new pairing: the last one's answer keys go with it. */
-    override fun save(credentials: LifeCredentials) = synchronized(this) { write(credentials) }
-
-    override fun swap(pairingId: String, credentials: LifeCredentials?): Boolean = synchronized(this) {
-        if (load()?.pairingId != pairingId) return false
-        if (credentials == null) write(null) else prefs.edit(commit = true) { putString("lifeCredentials", Json.encodeToString(credentials)) }
-        true
+    /** Work that outlives a screen: a turned one never loses his change. */
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    init {
+        // An alert whose level he turned off goes at once, not at the next copy.
+        scope.launch(Dispatchers.IO) { settings.phone.collect { pendantAlerts.levelsChanged() } }
     }
 
-    private fun write(credentials: LifeCredentials?) {
-        prefs.edit(commit = true) {
-            putString("lifeCredentials", credentials?.let { Json.encodeToString(it) })
-            prefs.all.keys.filter { it.startsWith(ANSWER_KEY) }.forEach(::remove)
-        }
-        status.update { it.copy(life = credentials?.endpoint?.origin?.let { o -> URI(o).host }) }
+    val settingsModel by lazy { SettingsModel(::api, scope, settings::follow) }
+    val sleepChoices by lazy { SleepChoices(settingsModel, scope) }
+    val pairedApps by lazy { PairedApps(settingsModel, scope) { pairing.load()?.endpoint?.clientId } }
+
+    private val macLink by lazy { AppMacLink.of(context) }
+    private val client by lazy { MCPClient(pairing, macLink::client) }
+
+    /** A pairing with Life ended, the app open or not: its notifications and its kept pages go. */
+    private fun left() {
+        notices.clear()
+        computerNotice.clear()
+        reads.dropOthers()
     }
 
-    /** The key of his tap on `option` of card `ref`, made once and kept on disk until Life answers it: a retry, even
-     * after the app was closed or rotated, is the same tap. */
-    override fun keyOf(pairingId: String, ref: String, option: String): String = synchronized(this) {
-        val name = "$ANSWER_KEY$pairingId/$ref/$option"
-        prefs.getString(name, null) ?: UUID.randomUUID().toString().also { prefs.edit(commit = true) { putString(name, it) } }
+    /** Life's connector under the pairing held now; null when not paired. */
+    fun api(): LifeAPI? = pairing.load()?.let { LifeAPI(client, it.pairingId) }
+
+    /** What his computer knows of his voice, under the pairing held now; null when not paired with its voice server. */
+    fun ownerVoice(): OwnerVoiceAPI? = pairing.pairing?.let { OwnerVoiceAPI(it, macLink.client(it.macLink)) }
+
+    /** Android's prompt that it is him, over `MainActivity`. */
+    val ownerPrompt = OwnerPrompt()
+
+    /** His answers, for as long as the app lives. Unlocking his computer from this phone is not built: it never passes. */
+    val answers by lazy {
+        Answers(
+            call = { request, key, pairingId, onProgress -> LifeAPI(client, pairingId).answerRequestForOwner(request, key, onProgress) },
+            records = AnswerStore(prefs),
+            pairing = { pairing.load()?.pairingId },
+            scope = scope,
+            check = ownerPrompt,
+            unlock = { HostUnlock.Outcome.Cancelled },
+        )
     }
 
-    override fun forget(pairingId: String, ref: String, option: String) = synchronized(this) {
-        prefs.edit(commit = true) { remove("$ANSWER_KEY$pairingId/$ref/$option") }
-    }
-
-    /** Whether the owner turned sync on: a reboot starts it again only then (`BootReceiver`). Life keeps it too
-     * (`phone.androidSyncOn`); this is its copy for a reboot, with no network yet. */
-    var isSyncOn: Boolean
-        get() = prefs.getBoolean("syncOn", false)
-        set(value) = prefs.edit(commit = true) { putBoolean("syncOn", value) }
-
-    /** Whether Life has this phone's sync switch: until then the phone's own goes up once, then Life's wins. */
-    var isSyncOnKept: Boolean
-        get() = prefs.getBoolean("syncOnKept", false)
-        set(value) = prefs.edit(commit = true) { putBoolean("syncOnKept", value) }
-
-    /** The Omi's Bluetooth address, confirmed in Recorder: later drains connect to it only. */
-    var recorder: String?
-        get() = prefs.getString("confirmedRecorder", null)
-        set(value) = prefs.edit(commit = true) { putString("confirmedRecorder", value) }
-
-    /** The ring number of the newest record stored in this flash life; -1 before the first. */
-    var lastSeq: Long
-        get() = prefs.getLong("lastSeq", -1)
-        set(value) = prefs.edit(commit = true) { putLong("lastSeq", value) }
-
-    val lifeBase: Long get() = Band.base(bands.life)
-
-    private var bands: Bands
-        get() = prefs.getLong("life", 0).let { Bands(it, maxOf(it, prefs.getLong("bands", 0))) }
-        set(value) = prefs.edit(commit = true) {
-            putLong("life", value.life)
-            putLong("bands", value.highest)
-        }
-
-    /** The ring id the flash life holds records of, on custody firmware (3.0.24); null before. */
-    val ringId: Long? get() = if (prefs.contains("ringId")) prefs.getLong("ringId", 0) else null
-
-    /** A cleared ring restarts its numbers at 0 (and, on custody firmware, takes a new `ringId`): its records go into
-     * the next band, so no index is reused. */
-    fun newLife(ringId: Long?) {
-        val next = bands.newLife()
-        prefs.edit(commit = true) {
-            putLong("life", next.life)
-            putLong("bands", next.highest)
-            putLong("lastSeq", -1)
-            if (ringId != null) putLong("ringId", ringId) else remove("ringId")
-        }
-    }
-
-    /** A fresh band for the pages from a 409 at `conflict` on, and its base (`Bands.rebanded`). */
-    fun rebandFrom(conflict: Long): Long = bands.rebanded(conflict).let { (next, base) ->
-        bands = next
-        base
-    }
-
-    var lastUpload: Long
-        get() = prefs.getLong("lastUpload", 0)
-        set(value) = prefs.edit(commit = true) { putLong("lastUpload", value) }
-
-    val status = MutableStateFlow(
-        Status(
-            server = pairing?.host,
-            life = load()?.endpoint?.origin?.let { URI(it).host },
-            lastUpload = lastUpload.takeIf { it > 0 },
-        ),
-    )
+    /** His asks to Life not answered yet, on disk like his answers. */
+    val askRecords = AnswerStore(prefs)
 
     companion object {
-        private const val ANSWER_KEY = "answerKey/"
-
         @Volatile private var shared: Store? = null
 
         fun of(context: Context) = shared ?: synchronized(this) {
@@ -130,15 +109,3 @@ class Store(context: Context) : TokenStore, AnswerKeys {
         }
     }
 }
-
-/** What the screens show: each pairing's host or none, the recorder, the last upload, the queue. */
-data class Status(
-    val server: String? = null,
-    val life: String? = null,
-    val syncing: Boolean = false,
-    val recorder: String = "Not seen yet",
-    val recorderConnected: Boolean = false,
-    val lastUpload: Long? = null,
-    val uploadError: String? = null,
-    val queued: Long = 0,
-)

@@ -23,6 +23,27 @@ enum OutsideThread {
     case ownerVoiceClips(OwnerVoiceClipsPresentation)
     /// Over Settings: what one setting is (its "i").
     case settingInfo(Setting.Info)
+    /// Over Settings: one setting, or a few read as one, changed in place.
+    case settingDetail(SettingDetail)
+    /// Over Computer: putting it to sleep, `slept` once it went; its backup; its updates; why Unlock is paused.
+    case computerSleepNow(slept: () -> Void)
+    case computerBackup, computerUpdates, computerUnlock
+    /// What only the computer can finish, its window opening there at once (`FinishAtComputer`).
+    case finishAtComputer(FinishStep)
+    /// Over Settings' first screen: everything that waits for him, one step of setup, and when to be reminded of one.
+    case settingsWaiting, setupStep(SetupStepOpening), putAway(PutAway)
+    /// Over Settings: the computer asked again, then what to check there.
+    case reachComputer
+    /// Over AI usage: an account, a saved reset, a limit, a model (`AISheetView`).
+    case aiSheet(AISheet)
+    /// An exception or an instruction in his own words, read, changed or added.
+    case ownWords(OwnWords)
+    /// Over a page of Privacy: one source, one connected app, a new one, or the other services.
+    case privacySheet(PrivacySheet)
+    /// Over Settings: part of the thread's text and spacing.
+    case textPart(TextPart)
+    /// "Ask for any change", zoomed out of its pill.
+    case settingsAsk(SettingsAsk)
     /// Full-screen Ask view (pushed from a chat link, or opened immediately from a push notification).
     case ask(AskPresentation)
     /// Full-screen Matter view (from a chat link, ask breadcrumb, or profile).
@@ -63,10 +84,23 @@ enum OutsideThread {
     case forward(ForwardPresentation)
     /// Alternative pairing options sheet (iPhone Camera app or paste pairing link).
     case pairOtherOptions
-    /// The component gallery, as its own screen (Settings › Developer tools).
+    /// The component gallery, as its own screen (Settings → Computer → Connection and setup → Developer).
     case gallery
     /// "Working on": what his agents are doing now, zoomed out of the agents' pill (`AgentWorkPage`).
     case agentWork
+
+    struct SetupStepOpening {
+        /// `MacStep.id`.
+        let id: String
+        /// It worked before: said as a fix, never as a first setup.
+        var isRepair = false
+    }
+
+    /// "Remind me tomorrow", "in a week" or "never", of one thing that needs him.
+    struct PutAway {
+        let title: String
+        let choose: (SettingsReminders.Choice) -> Void
+    }
 
     struct Confirmation {
         let title: String
@@ -113,7 +147,10 @@ extension OutsideThread: TabbedPage {
     /// draft edit untouched below it.
     var isFieldPage: Bool {
         switch self {
-        case .file, .artifact, .pendant, .settings, .settingsPage: false
+        case .file, .artifact, .pendant, .settings, .settingsPage, .settingDetail, .aiSheet, .ownWords, .settingsAsk,
+            .privacySheet, .computerSleepNow, .computerBackup, .computerUpdates, .computerUnlock, .finishAtComputer,
+            .settingsWaiting, .setupStep, .putAway, .reachComputer, .textPart:
+            false
         default: true
         }
     }
@@ -139,6 +176,9 @@ extension OutsideThread: TabbedPage {
     typealias Shown = TabbedPages<OutsideThread>.Shown
 
     private let pages = TabbedPages<OutsideThread>()
+    /// How many times he asked for setup's questions from Settings: the thread asks them after his last words
+    /// (`ThreadView`). Zero once he said "Later".
+    var interviewAsks = 0
     var settingsPath: [SettingsPath] {
         get { pages.settingsPath }
         set { pages.settingsPath = newValue }
@@ -187,6 +227,15 @@ extension OutsideThread: TabbedPage {
     var topField: OutsideThread? { pages.topField }
 
     func isTopLayer(_ page: UUID?, in tab: AppTab) -> Bool { pages.isTopLayer(page, in: tab) }
+    func isUncovered(_ path: SettingsPath) -> Bool { pages.isUncovered(path) }
+    /// Nothing over Settings' pages: no modal, or only the Settings sheet holding them.
+    var isSettingsUncovered: Bool { modals.last.map { $0.what.modalNavigation == .settings } ?? true }
+    /// The chat in front of him, nothing over it.
+    var chatInFront: ChatPageTarget? {
+        guard let top = messagingPath.last, isTopLayer(top.id, in: .messaging), case .chatPage(let shown) = top.what
+        else { return nil }
+        return shown.target
+    }
     /// Which tabs show (`TabbedPages.tabsShown`).
     func tabsShown(isTabBarAtBottom: Bool, isKeyboardUp: Bool, isFieldFocused: Bool) -> TabsShown {
         pages.tabsShown(isTabBarAtBottom: isTabBarAtBottom, isKeyboardUp: isKeyboardUp, isFieldFocused: isFieldFocused)
@@ -269,7 +318,7 @@ struct OverlayPage: View {
             case .agentWork: AgentWorkPage()
             case .pendant: PendantView()
             case .settings(let initial): SettingsScreen(initial: initial, isPushed: true)
-            case .settingsPage(let page): SettingsSubpageView(page: page)
+            case .settingsPage(let page): SettingsPageView(page: page)
             default: EmptyView()
             }
         }
@@ -277,6 +326,15 @@ struct OverlayPage: View {
         .background(Palette.bg.ignoresSafeArea())
         .environment(\.isTopLayer, door.isTopLayer(page.id, in: page.tab))
         .environment(\.pageID, page.id)
+        // Not over their own pages, nor a file's or web page's, whose bar is its own.
+        .phoneControls(page.what.isFieldPage ? page.id : nil)
+    }
+}
+
+extension View {
+    /// The Pendant and Settings in the Duo's rail on a pushed page; nil: a page that keeps none.
+    @ViewBuilder fileprivate func phoneControls(_ page: UUID?) -> some View {
+        if let page { modifier(PhoneControls(scope: page.uuidString, isRailOnly: true)) } else { self }
     }
 }
 
@@ -295,6 +353,10 @@ private struct ModalLevel: ViewModifier {
         if case .confirm(let c)? = top?.what { c } else { nil }
     }
 
+    private var putAway: OutsideThread.PutAway? {
+        if case .putAway(let p)? = top?.what { p } else { nil }
+    }
+
     private var files: (types: [UTType], picked: (Result<[URL], any Error>) -> Void)? {
         if case .filesPicker(let types, let picked)? = top?.what { (types, picked) } else { nil }
     }
@@ -310,7 +372,7 @@ private struct ModalLevel: ViewModifier {
     private var sheet: OutsideThreadDoor.Shown? {
         guard let top else { return nil }
         switch top.what {
-        case .camera, .computerScreen, .confirm, .filesPicker: return nil
+        case .camera, .computerScreen, .confirm, .putAway, .filesPicker: return nil
         default: return top
         }
     }
@@ -354,6 +416,15 @@ private struct ModalLevel: ViewModifier {
             } message: { c in
                 Text(c.message)
             }
+            .confirmationDialog(
+                putAway?.title ?? "", isPresented: isShown(putAway != nil), titleVisibility: .visible,
+                presenting: putAway
+            ) { p in
+                ForEach(SettingsReminders.Choice.allCases, id: \.self) { choice in
+                    Button(choice.words) { p.choose(choice) }.accessibilityIdentifier(AID.settingsPutAway("\(choice)"))
+                }
+                Button(PhoneCopy.cancel, role: .cancel) { /* the system closes it */  }
+            }
             .fileImporter(
                 isPresented: isShown(files != nil), allowedContentTypes: files?.types ?? [],
                 allowsMultipleSelection: files?.types != [.folder]
@@ -369,6 +440,21 @@ private struct ModalLevel: ViewModifier {
             OwnerVoiceClipsSheet(presentation: presentation) { door.closeModal(from: level) }
                 .sheetStack()
         case .settingInfo(let info): SettingInfoSheet(info: info)
+        case .settingDetail(let detail): SettingDetailSheet(detail: detail) { door.closeModal(from: level) }
+        case .computerSleepNow(let slept): ComputerSleepSheet(slept: slept) { door.closeModal(from: level) }
+        case .computerBackup: BackupSheet { door.closeModal(from: level) }
+        case .computerUpdates: UpdatesSheet { door.closeModal(from: level) }
+        case .computerUnlock: UnlockSheet { door.closeModal(from: level) }
+        case .finishAtComputer(let step): FinishAtComputerSheet(step: step) { door.closeModal(from: level) }
+        case .settingsWaiting: SettingsWaitingSheet { door.closeModal(from: level) }
+        case .reachComputer: ReachSheet { door.closeModal(from: level) }
+        case .setupStep(let opening): SetupStepSheet(opening: opening) { door.closeModal(from: level) }
+        case .aiSheet(let sheet): AISheetView(sheet: sheet) { door.closeModal(from: level) }
+        case .ownWords(let own): OwnWordsSheet(own: own) { door.closeModal(from: level) }
+        case .privacySheet(let sheet): PrivacySheetView(sheet: sheet) { door.closeModal(from: level) }
+        case .textPart(let part): TextPartSheet(part: part) { door.closeModal(from: level) }
+        case .settingsAsk(let ask):
+            SettingsAskScreen(ask: ask) { door.closeModal(from: level) }
         case .pendantPair: PairPendantSheet().sheetStack()
         case .pendantLightGuide: LightGuide().sheetStack()
         case .pendantReplace:
@@ -397,7 +483,7 @@ private struct ModalLevel: ViewModifier {
         case .forward(let presentation):
             ForwardSheet(presentation: presentation) { door.closeModal(from: level) }
         case .ask, .matter, .profile, .file, .artifact, .archivedChats, .chatPage, .draftLanding, .agentWork, .pendant,
-            .settingsPage, .confirm, .filesPicker, .photos:
+            .settingsPage, .confirm, .putAway, .filesPicker, .photos:
             EmptyView()
         case .gallery: CatalogView { door.closeModal(from: level) }
         }

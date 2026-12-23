@@ -1,11 +1,12 @@
 import { describe, expect, it, setSystemTime, spyOn } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { clock, HOUR, iso, MIN, SECOND } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { appendJsonl } from "../../core/jsonl";
+import { OWNER_DATA_DIR } from "../../core/paths";
 import { SETTINGS, settings, writeSettings } from "../../core/settings";
 import { readPendingOwnerRequests } from "../../host/inbox/inbox";
 import { readLifeConversation } from "../../host/life-thread/life-thread";
@@ -57,7 +58,7 @@ const BAD_UNTIL: number = BASE.getTime() + BAD_WINDOW_MIN * MIN;
 const PAGE_LIMIT = 20;
 
 /** His interruption level in the test's own settings; none, the default. */
-const setLevel = (minInterruptImpact?: "high" | "low" | "medium"): void =>
+const setLevel = (minInterruptImpact?: "asked" | "high" | "medium"): void =>
   writeSettings(SETTINGS, {
     ...settings(),
     preferences: minInterruptImpact === undefined ? {} : { minInterruptImpact },
@@ -92,7 +93,10 @@ const submitCard = (
       recommended: "yes",
       title: "Wire approval",
     },
-    clock()
+    clock(),
+    undefined,
+    // As every agent's card is: the gate reads it, where a paired app's is delivered as it is asked.
+    { assignment: "asg_000000000001" }
   );
 
 const requireCard = (id: string): SubmittedRequestForOwner => {
@@ -262,6 +266,7 @@ describe("held-card-in-inbox: every hold delays the push, never the card", () =>
     ["his quiet", "quiet", () => tell("quiet")],
     ["his batch moment", "batch", () => tell("batch", { times: ["23:00"] })],
     ["Urgent only", "urgent only", () => setLevel("high")],
+    ["Only what I ask", "only what he asks", () => setLevel("asked")],
   ] as const) {
     it(`${name}: in his inbox and thread at once, answerable, not pushed nor marked seen`, async () => {
       await withGateEnv(async (h) => {
@@ -296,9 +301,36 @@ describe("held-card-in-inbox: every hold delays the push, never the card", () =>
       const id = await submitAndGate(h.store, "none");
       expect(await tickAt(h, inHours(1))).toBe(0);
       expect(await readVisibilitySnapshot(id)).toStrictEqual(SHOWN);
-      setLevel("low");
+      setLevel("high");
       expect(await tickAt(h, inHours(2))).toBe(0);
     });
+  });
+
+  it("only-what-i-ask: an urgent card never pushes, not when a bad moment ends nor near its deadline, and stays visible", async () => {
+    await withGateEnv(async (h) => {
+      setLevel("asked");
+      h.setBadUntil(BAD_UNTIL);
+      const id = await submitAndGate(h.store, "now", 8);
+      h.setBadUntil(undefined);
+      for (const hours of [1, 5.1, 7.9]) {
+        expect(await tickAt(h, inHours(hours))).toBe(0);
+        expect(await readVisibilitySnapshot(id)).toStrictEqual(SHOWN);
+      }
+      expect(await tickAt(h, inHours(8) + SECOND)).toBe(0);
+      expect(requireCard(id).delivered).toMatchObject({ silent: true });
+    });
+  });
+
+  it("only-what-i-ask: Life decides lets a waiting card through, and so does his interrupt", async () => {
+    for (const free of [() => setLevel("medium"), () => tell("interrupt")]) {
+      await withGateEnv(async (h) => {
+        setLevel("asked");
+        await submitAndGate(h.store);
+        expect(await tickAt(h, inHours(1))).toBe(0);
+        free();
+        expect(await tickAt(h, inHours(1) + SECOND)).toBe(1);
+      });
+    }
   });
 });
 
@@ -523,6 +555,67 @@ describe("held-card-follows-his-words: what he says acts on cards already waitin
       expect(await tickAt(h, until - MIN)).toBe(0);
       expect(await tickAt(h, until + SECOND)).toBe(1);
     });
+  });
+});
+
+describe("sensitive-person-draft: his words on a person reach a draft into their chat that no matter holds", () => {
+  it("is never pushed, by the gate nor the watcher; one into another chat is", async () => {
+    const file = join(OWNER_DATA_DIR, "truth", "people.yaml");
+    const people = await readFile(file, "utf-8");
+    await writeFile(
+      file,
+      `${people}    handles: { whatsapp: ["+10000000001"] }\n`
+    );
+    try {
+      await withGateEnv(async (h) => {
+        appendOwnerInstruction({
+          about: "person:test-ana",
+          effect: "sensitive",
+          said: "made up",
+          scope: "made up",
+          text: "made up",
+        });
+        const submitDraft = (chat: string) => {
+          const draft = {
+            channel: "whatsapp",
+            styleDigest: "none",
+            text: "See you at seven",
+            to: "Made-up chat",
+          };
+          return submitOwnerRequest(
+            "agent_service",
+            {
+              agent: "agt_000000000001",
+              ask: "Send the made-up reply",
+              context: "A made-up reply.",
+              deadline: iso(inHours(48)),
+              draft,
+              options: [
+                { id: "send", label: "Send it", outgoing: true },
+                { id: "skip", label: "Skip" },
+              ],
+              push: "now",
+              question: `Send it to ${chat}?`,
+              recommended: "send",
+              title: "Made-up reply",
+            },
+            clock(),
+            () => Promise.resolve({ ...draft, chat }),
+            { assignment: "asg_000000000001" }
+          );
+        };
+        const { id } = await submitDraft("10000000001@s.whatsapp.net");
+        expect(await tickAt(h, inHours(0) + SECOND)).toBe(0);
+        expect(deliveryOf(requireCard(id))).toEqual({
+          silent: true,
+          state: "delivered",
+        });
+        await submitDraft("10000000002@s.whatsapp.net");
+        expect(await tickAt(h, inHours(0) + 2 * SECOND)).toBe(1);
+      });
+    } finally {
+      await writeFile(file, people);
+    }
   });
 });
 

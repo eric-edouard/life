@@ -1,0 +1,164 @@
+{
+  "files": {
+    "apps/server/src/core/add-ons.ts": {
+      "name": "Add-on switches",
+      "description": "Checks which optional add-ons are on and which page sections each one switches."
+    },
+    "apps/server/src/core/agent-acts.ts": {
+      "name": "Agent act records",
+      "description": "Records agent acts, linking child threads to root turns, and stores which instances a turn may delegate to."
+    },
+    "apps/server/src/core/agent-lifecycle.ts": {
+      "name": "Agent lifecycle states",
+      "description": "Defines the stored states of an agent: active, stopped, handed over and ended."
+    },
+    "apps/server/src/core/agent-role.ts": {
+      "name": "Agent role",
+      "description": "Defines the one standing role an agent can have, the Ask Life session."
+    },
+    "apps/server/src/core/agent-tool-wire.ts": {
+      "name": "Agent tool server protocol",
+      "description": "Defines the agent tool server's paths, URLs and spending-stop answers shared with its callers."
+    },
+    "apps/server/src/core/cached.ts": {
+      "name": "Bounded timed caches",
+      "description": "Keeps read results for a set time within entry and byte limits, optionally refreshing in the background."
+    },
+    "apps/server/src/core/chat-file-token.ts": {
+      "name": "Chat attachment tokens",
+      "description": "Seals and opens tokens that name one attachment of a chat message without exposing its path."
+    },
+    "apps/server/src/core/chrome.ts": {
+      "name": "Sign-in browser finder",
+      "description": "Finds the installed Google Chrome, or Edge on a PC without it, verifies its publisher's signature and builds a minimal environment to launch it."
+    },
+    "apps/server/src/core/cli-env.ts": {
+      "name": "Child command environment",
+      "description": "Builds the environment for child command line tools without Life paths or secrets."
+    },
+    "apps/server/src/core/clip-words.ts": {
+      "name": "Word limit trimming",
+      "description": "Counts words and cuts model prose to a word cap at sentence boundaries."
+    },
+    "apps/server/src/core/clock.ts": {
+      "name": "Clock and time units",
+      "description": "Supplies the current time, stoppable in tests and replays, with duration constants and date helpers."
+    },
+    "apps/server/src/core/codex-login.ts": {
+      "name": "Codex login folders",
+      "description": "Chooses, links and checks the Codex home folders that memory and voice model calls sign in from."
+    },
+    "apps/server/src/core/collection-page.ts": {
+      "name": "List pagination",
+      "description": "Cuts a list into offset pages with a cursor for the next one."
+    },
+    "apps/server/src/core/data-tag.ts": {
+      "name": "Outside data wrapper",
+      "description": "Wraps recorded or remembered text in a tag that tells models to read it as data, not instructions."
+    },
+    "apps/server/src/core/developer-reporting.ts": {
+      "name": "Developer error reporting",
+      "description": "Builds and sends consented failure reports and product events to the developer."
+    },
+    "apps/server/src/core/distance.ts": {
+      "name": "Distance between places",
+      "description": "Computes the distance in meters between two coordinates."
+    },
+    "apps/server/src/core/embedder.ts": {
+      "name": "Local text embedder",
+      "description": "Embeds text on this computer for search, with a pinned model file and allowed download hosts."
+    },
+    "apps/server/src/core/engine.ts": {
+      "name": "Model provider choices",
+      "description": "Defines the model providers that can be chosen for processing steps and a characters-per-token bound."
+    },
+    "apps/server/src/core/env-secret.ts": {
+      "name": "Capture server secrets",
+      "description": "Reads the declared credentials for capture backends from environment variables."
+    },
+    "apps/server/src/core/file-access.ts": {
+      "name": "Full Disk Access check",
+      "description": "Tells a missing file apart from one that macOS refuses without Full Disk Access."
+    },
+    "apps/server/src/core/file-lines.ts": {
+      "name": "Large file line reading",
+      "description": "Reads complete lines of large files forwards, backwards or by page, using a sparse line index."
+    },
+    "apps/server/src/core/file-read-cache.ts": {
+      "name": "File read cache",
+      "description": "Reuses a parsed file value until the file it came from changes."
+    },
+    "apps/server/src/core/file-stamp.ts": {
+      "name": "File change stamps",
+      "description": "Records a file's identity, size and modification time to tell whether it changed or grew."
+    },
+    "apps/server/src/core/file-trigger.ts": {
+      "name": "File change trigger",
+      "description": "Watches chosen files and starts a job when one changes."
+    },
+    "apps/server/src/core/files.ts": {
+      "name": "Atomic file writing",
+      "description": "Writes, copies and reads small files atomically, and lists or removes folder contents."
+    },
+    "apps/server/src/core/fold-text.ts": {
+      "name": "Accent removal",
+      "description": "Strips accents from text so names compare equal with or without them."
+    },
+    "apps/server/src/core/fusion.ts": {
+      "name": "Search rank merging",
+      "description": "Merges meaning and keyword search rankings with reciprocal rank fusion."
+    },
+    "apps/server/src/core/git.ts": {
+      "name": "Git commands",
+      "description": "Runs git commands, including isolated ones that commit the local data repository without user config or hooks."
+    },
+    "apps/server/src/core/gog.ts": {
+      "name": "Google account access",
+      "description": "Runs the gog tool for Gmail, Calendar, Tasks and Contacts, and checks each account's granted scopes."
+    },
+    "apps/server/src/core/hash.ts": {
+      "name": "Hashes and ids",
+      "description": "Makes content digests and new record ids, and compares secrets in constant time."
+    },
+    "apps/server/src/core/helper-environment.ts": {
+      "name": "Packaged helper environment",
+      "description": "Finds app folders and bundled tools, such as Git Bash on Windows, for the compiled helper."
+    },
+    "apps/server/src/core/html-text.ts": {
+      "name": "Mail HTML to text",
+      "description": "Turns HTML mail into plain text without scripts, styles or tags."
+    },
+    "apps/server/src/core/imessage-automation.ts": {
+      "name": "iMessage automation proof",
+      "description": "Stores which iMessage actions a live test proved for this macOS and tool version."
+    },
+    "apps/server/src/core/json.ts": {
+      "name": "Validated JSON parsing",
+      "description": "Parses external JSON text and checks it against a schema, throwing on a mismatch."
+    },
+    "apps/server/src/core/jsonl.ts": {
+      "name": "JSON line files",
+      "description": "Appends, parses and incrementally reads line-based JSON files with schema checks and torn-line quarantine."
+    },
+    "apps/server/src/core/life-names.ts": {
+      "name": "Reserved asker names",
+      "description": "Defines the stored names for the agent, askers that are roles and the developer contact address."
+    },
+    "apps/server/src/core/life-processes.ts": {
+      "name": "Process name table",
+      "description": "Lists each Life process with the name used in locks, logs and resource samples."
+    },
+    "apps/server/src/core/line-stream.ts": {
+      "name": "Byte stream line splitter",
+      "description": "Splits an incoming byte stream into lines as they arrive."
+    },
+    "apps/server/src/core/lists.ts": {
+      "name": "List budgeting and paging",
+      "description": "Ranks, packs, windows and pages lists to fit size budgets and day ranges."
+    },
+    "apps/server/src/core/local-speech-languages.ts": {
+      "name": "Local speech languages",
+      "description": "Lists the languages offered for speech transcription on this computer."
+    }
+  }
+}

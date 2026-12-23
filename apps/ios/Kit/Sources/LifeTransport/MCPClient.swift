@@ -305,7 +305,7 @@ public struct MCPClient: Sendable {
         return try JSONDecoder.json().decode(SiteSignIn.MatchesAnswer.self, from: data)
     }
 
-    /// Settings → Vault 1Password status (`GET /vault/1password`). Never in `read_settings`.
+    /// Settings → Privacy → Saved logins 1Password status (`GET /vault/1password`). Never in `read_settings`.
     func readOnePasswordStatus() async throws -> VaultOnePassword.Status {
         let data = try await files(method: "GET", path: "vault/1password", body: nil, type: nil, timeout: 15)
         return try JSONDecoder.json().decode(VaultOnePassword.Status.self, from: data)
@@ -413,6 +413,9 @@ public struct MCPClient: Sendable {
                 throw MCPError.failed(words(data))
             // The Mac's disk is full, or his chat can't take the file, in Life's own words.
             case 422 where path == "files", 507 where path == "files": throw MCPError.failed(words(data))
+            // Only Life 0.17 and older cap a file (25 MiB).
+            case 413 where path == "files":
+                throw MCPError.failed("Update Life on your computer to send files over 25 MB.")
             // Nothing came for a minute (the phone slept): as a dropped connection.
             case 408 where path == "files": throw MCPError.streamDropped
             case 404 where path.hasPrefix("files") || path.hasPrefix("chat-files/"):

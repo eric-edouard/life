@@ -19,7 +19,7 @@ Taps start on the first screen of Settings. A range means the main choice first,
 | `phone.pendantBatteryWarning` | Pendant > More > Pendant alerts | 3 | Pick one: Off, 10%, 20%, 30% |
 | `phone.pendantStorageWarning` | Pendant > More > Pendant alerts | 3 | Pick one: Off, 70%, 80%, 90% |
 | `mail` | Interruptions > More > Computer alerts | 3 | Email address to send from and to |
-| `phone.messagingRows` | Phone > More > Chat grouping | 3 | Pick one: Chat, Person |
+| `phone.messagingRows` | The chat list, first in its filter row; not in Settings | 1 | Pick one: Chat, Person |
 | `messaging.agentReplies` | Automation > More | 2 | On or off |
 | `messaging.readReceipts` | Privacy > Data sources > WhatsApp | 3 | On or off for each messaging app; all apps together in Privacy > More > Read receipts and typing |
 | `messaging.typing` | Privacy > Data sources > WhatsApp | 3 | On or off for each messaging app; all apps together in Privacy > More > Read receipts and typing |

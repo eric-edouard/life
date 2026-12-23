@@ -1,0 +1,48 @@
+{
+  "files": {
+    "apps/server/src/memory/units/source-registry.ts": {
+      "name": "Source registry",
+      "description": "Lists every source once, in duplicate-priority order, and reports names that are missing or repeated."
+    },
+    "apps/server/src/sources/formats/bplist.ts": {
+      "name": "Apple property list parser",
+      "description": "Parses binary property lists and keyed archives found in Apple app databases."
+    },
+    "apps/server/src/sources/formats/protobuf.ts": {
+      "name": "Protobuf field reader",
+      "description": "Decodes protobuf fields stored by apps such as Notes and Screen Time without a schema."
+    },
+    "apps/server/src/sources/shared/activity-text.ts": {
+      "name": "Photo and website labels",
+      "description": "Formats website usage names, text found in photos and photo addresses."
+    },
+    "apps/server/src/sources/shared/chat-contract.ts": {
+      "name": "Chat source contract",
+      "description": "Defines what a chat source offers for reading pages, sending drafts and acting on messages."
+    },
+    "apps/server/src/sources/shared/chat-reads.ts": {
+      "name": "Shared chat paging",
+      "description": "Provides paging, change cursors and edit history shared by the chat readers."
+    },
+    "apps/server/src/sources/shared/chat-takes.ts": {
+      "name": "Chat capability checks",
+      "description": "Checks what a chat accepts, such as edits, deletions, reactions and mentions, and explains refusals."
+    },
+    "apps/server/src/sources/shared/contract.ts": {
+      "name": "Source descriptor contract",
+      "description": "Defines the shape every source implements, including reading, holdings, imports and archive copying."
+    },
+    "apps/server/src/sources/shared/file-wait.ts": {
+      "name": "File upload wait time",
+      "description": "Computes how long to wait for a sent file from its size and a slow uplink."
+    },
+    "apps/server/src/sources/shared/networks.ts": {
+      "name": "Bridged network list",
+      "description": "Lists every bridged network with its pinned bridge version and how its call notices read."
+    },
+    "apps/server/src/sources/shared/normalize.ts": {
+      "name": "Shared value parsers",
+      "description": "Parses Apple timestamps, phone numbers, mail addresses, message ids and MIME for all sources."
+    }
+  }
+}

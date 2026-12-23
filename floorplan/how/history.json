@@ -1,0 +1,263 @@
+{
+  "id": "history",
+  "label": "Reading past months",
+  "summary": "Reads the owner's older messages and imported archives a week at a time, the newest month first, within the limits the owner set.",
+  "details": "Life is more useful when it knows what happened before it was installed. The owner chooses how far back it reads. Until then, nothing older is read for facts beyond the usual last 7 days.\n\nYears of messages can use a large part of an AI subscription, and take days. Life therefore shows an estimate before the choice, reads one week at a time, and stops when a limit is reached. Today's news always comes first: older material is read only after the last nightly run succeeded.\n\nThe newest month is read first, because it is the most useful one. An interrupted week continues where it stopped, and nothing already read is paid for twice.\n\nExports from ChatGPT, Claude, WhatsApp and Instagram can be added too. They remain on the owner's computer as separate copies. Older facts come from an import only for the period the owner has chosen.",
+  "product": [
+    "capture.imports",
+    "memory.days",
+    "capture.archive"
+  ],
+  "technical": [
+    "host.sources.imports",
+    "host.sources.archive",
+    "host.memory.units",
+    "host.memory.facts",
+    "host.jobs.night"
+  ],
+  "steps": [
+    {
+      "id": "pick",
+      "label": "Choice of how far back",
+      "runs": "owner",
+      "summary": "The owner chooses 3 months, a year, everything, or nothing older. Setup suggests a year. No choice means no reading.",
+      "details": "This choice is also the approval to use the AI provider for it. “Everything” is offered only if a source can say when its oldest item was written.\n\nThe owner can choose an earlier date later. The weeks already read are kept.",
+      "code": [
+        "apps/server/src/host/integrations/integrations.ts",
+        "apps/server/src/host/windows/setup/setup-steps.js",
+        "apps/server/src/core/settings.ts"
+      ]
+    },
+    {
+      "id": "estimate",
+      "label": "Estimate",
+      "runs": "computer",
+      "summary": "Counts the messages, recordings, emails and other items in the period and calculates the hours, and the price if there is one.",
+      "details": "Each kind of item has a fixed average, for example 600 tokens for a message and 9,000 for a recorded conversation. A token is a piece of a word, the unit in which AI use is measured. Life assumes 2 million tokens an hour.\n\nA price is shown only if the provider charges for each use. With a subscription, the text says that it is included. The result is a rough estimate, and it does not price what the model writes back.",
+      "code": [
+        "apps/server/src/host/integrations/backfill-estimate.ts"
+      ]
+    },
+    {
+      "id": "limits",
+      "label": "Check of the limits",
+      "runs": "computer",
+      "summary": "Before each part of the work, checks the monthly amount and the subscription. Pauses when more than 75% of the allowance is used.",
+      "details": "The 75% is a default the owner can change. It leaves a reserve for the owner's own use of the same subscription. A monthly amount in dollars applies only if the owner sets one.\n\nIf the provider does not say how much is used, Life does only one part of the work and then waits for the next half hour. A pause loses nothing. The owner can also choose a separate AI provider for the past.",
+      "code": [
+        "apps/server/src/host/night/backfill.ts",
+        "apps/server/src/host/health/spending.ts",
+        "apps/server/src/memory/runs/schedule.ts"
+      ],
+      "see": "ai-models"
+    },
+    {
+      "id": "week",
+      "label": "Choice of the week",
+      "runs": "computer",
+      "summary": "Takes the next unread week, the newest month first. Works for up to 20 minutes in each half hour.",
+      "details": "The period ends 7 days before today, because the daily work already covers the last days. Inside a month, the oldest week comes first, so that events are read in their order.\n\nA week that fails 3 times is skipped and shown as skipped. One damaged week therefore does not block years of others.",
+      "code": [
+        "apps/server/src/host/night/backfill.ts"
+      ]
+    },
+    {
+      "id": "export",
+      "label": "Export file",
+      "runs": "owner",
+      "summary": "The owner downloads an archive from another service and gives it to Life. Nothing is fetched from that service.",
+      "details": "ChatGPT and Claude exports are added in Life's window on a Mac: the downloaded file or its folder. WhatsApp's “Export chat” gives a text file, and Instagram gives a folder in the format JSON. All four can also be added with a command, and WhatsApp text files in the setup page on Windows.\n\nA file from outside is not trusted. Life unpacks only the conversation files, and refuses links, paths outside the folder and archives that would become abnormally large.",
+      "code": [
+        "apps/server/src/host/commands/import-command.ts",
+        "apps/server/src/host/backups/assistant-import.ts",
+        "apps/server/src/sources/assistants/assistants-unpack.ts",
+        "apps/server/src/host/windows/whatsapp-import.ts"
+      ]
+    },
+    {
+      "id": "judge",
+      "label": "Selection of assistant chats",
+      "runs": "outside",
+      "summary": "A fast model reads the title and the owner's first 3,000 characters, and decides if a conversation is about the owner's life.",
+      "details": "Many conversations with an assistant are about code or general questions and say nothing about the owner. Reading all of them for facts would cost much and add noise. The assistant's own answers are not given to the model. If the model is unsure, the conversation is kept.\n\nA preview first shows how many conversations are new and how many model calls are needed. Ten conversations are judged in each call. A conversation that is not kept gives no facts, but search can still find it. If the owner stops the import, “Continue” judges only the rest.",
+      "code": [
+        "apps/server/src/memory/intake/imports.ts",
+        "prompts/import-keep.v1.md",
+        "apps/server/src/host/backups/assistant-import.ts",
+        "apps/server/src/sources/assistants/assistants-exports.ts"
+      ]
+    },
+    {
+      "id": "chats",
+      "label": "WhatsApp and Instagram",
+      "runs": "stored",
+      "summary": "Adds exported messages to the archive of the same network, and leaves out those it already has when the match is certain.",
+      "details": "A WhatsApp file does not say whether 03/04 is in March or April. Life looks for a number above 12 in the file, and otherwise reads the day first. If it is not sure that two messages are the same, it keeps both.\n\nFor Instagram, Life finds the matching chat by its identifier, or by three messages sent at the same moments. A message within 2 seconds and with the same words counts as already known.",
+      "code": [
+        "apps/server/src/sources/whatsapp/whatsapp-export.ts",
+        "apps/server/src/sources/instagram/instagram-export.ts",
+        "apps/server/src/sources/instagram/instagram-export-copy.ts",
+        "apps/server/src/sources/archive/archive-store.ts"
+      ],
+      "see": "deletion"
+    },
+    {
+      "id": "unknown",
+      "label": "Unknown file format",
+      "runs": "owner",
+      "summary": "If Life cannot read an export, it can prepare an email to its developer that describes the structure without any content.",
+      "details": "Services change their formats without notice. The description contains patterns of file names, names of fields and counts, and no message. It is offered once as a draft, and leaves the computer only if the owner sends it. It needs a connected email account.\n\nAn export that Life recognizes but cannot read is kept, and is tried again after an update. Any other unreadable file is refused and not kept.",
+      "code": [
+        "apps/server/src/core/shape-report.ts",
+        "apps/server/src/host/integrations/paused-import-requests.ts",
+        "apps/server/src/host/integrations/paused-imports.ts"
+      ],
+      "see": "updates"
+    },
+    {
+      "id": "collect",
+      "label": "Material of the week",
+      "runs": "computer",
+      "summary": "Cuts the week into days and makes it searchable. No model is needed, except a local one that hears voice notes.",
+      "details": "The owner may have been in another country. Life finds the time zone of each past day from sent emails and photos. A day whose zone cannot be determined is left out, so that nothing is filed under a guessed date.\n\nPhotos and files are only mentioned by name here. Voice recordings of the voice server are not collected again.",
+      "code": [
+        "apps/server/src/memory/historical-collection.ts",
+        "apps/server/src/memory/units/historical-zones.ts",
+        "apps/server/src/host/night/backfill.ts"
+      ]
+    },
+    {
+      "id": "read",
+      "label": "Episodes and facts",
+      "runs": "outside",
+      "summary": "Reads the week with the same steps and the same quote check as a normal day.",
+      "details": "There is no separate, cheaper method for old material, so a fact from last year is as reliable as one from today. With a subscription, only one model call runs at a time, and the memory is free for other work between two calls.",
+      "code": [
+        "apps/server/src/host/night/backfill.ts",
+        "apps/server/src/memory/episodes/episodes.ts",
+        "apps/server/src/memory/observations/extract.ts"
+      ],
+      "see": "facts"
+    },
+    {
+      "id": "summaries",
+      "label": "Conversation summaries",
+      "runs": "outside",
+      "summary": "When all weeks are read, writes short summaries of the older conversations, so that they can be found by topic.",
+      "details": "This comes last because a summary needs the whole conversation. The same limits apply. Pages about people take in the older facts during the nightly runs.",
+      "code": [
+        "apps/server/src/memory/people/conversation-summaries.ts",
+        "apps/server/src/host/night/backfill.ts"
+      ],
+      "see": "pages"
+    }
+  ],
+  "lines": [
+    {
+      "from": "pick",
+      "to": "estimate",
+      "label": "the chosen period"
+    },
+    {
+      "from": "estimate",
+      "to": "limits",
+      "label": "approved period"
+    },
+    {
+      "from": "limits",
+      "to": "week",
+      "label": "enough allowance left"
+    },
+    {
+      "from": "week",
+      "to": "collect",
+      "label": "seven days"
+    },
+    {
+      "from": "export",
+      "to": "judge",
+      "label": "assistant conversations"
+    },
+    {
+      "from": "export",
+      "to": "chats",
+      "label": "exported messages"
+    },
+    {
+      "from": "export",
+      "to": "unknown",
+      "label": "an unreadable file"
+    },
+    {
+      "from": "judge",
+      "to": "collect",
+      "label": "kept conversations"
+    },
+    {
+      "from": "chats",
+      "to": "collect",
+      "label": "messages with their dates"
+    },
+    {
+      "from": "collect",
+      "to": "read",
+      "label": "the week's conversations"
+    },
+    {
+      "from": "read",
+      "to": "limits",
+      "label": "next part of the work"
+    },
+    {
+      "from": "read",
+      "to": "summaries",
+      "label": "all weeks are read"
+    }
+  ],
+  "walk": [
+    {
+      "step": "pick",
+      "note": "The owner installs Life in June and looks at “Last year”."
+    },
+    {
+      "step": "estimate",
+      "note": "Life counts 40,000 messages and 300 emails in that period. It shows about 12 hours of reading, included in the subscription."
+    },
+    {
+      "step": "limits",
+      "note": "The owner agrees. The next nightly run succeeds, and 40% of the allowance is used, so the work may start."
+    },
+    {
+      "step": "week",
+      "note": "The newest month comes first. Life takes its oldest unread week."
+    },
+    {
+      "step": "collect",
+      "note": "The messages of that week are sorted into days. The owner was in Lisbon then, and an email sent from there gives the time zone. The week can now be searched."
+    },
+    {
+      "step": "read",
+      "note": "The model finds an episode about a trip with Tom, and two facts. Code finds both quotes in the chat."
+    },
+    {
+      "step": "limits",
+      "note": "The allowance has reached 76%. The work pauses, and continues at the same place when the allowance is renewed."
+    },
+    {
+      "step": "week",
+      "note": "Some days later, the oldest week of the year is reached."
+    },
+    {
+      "step": "collect",
+      "note": "Its messages are collected in the same way."
+    },
+    {
+      "step": "read",
+      "note": "Its facts are stored, and no unread week is left."
+    },
+    {
+      "step": "summaries",
+      "note": "The older conversations get short summaries, and the owner can find the trip with Tom by its topic."
+    }
+  ]
+}

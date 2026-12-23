@@ -248,6 +248,42 @@ internal func concurrentPausedStaleDecodesNeverStarveCooperativePool() async thr
     #expect(cache.load("page-one") == nil)
 }
 
+/// The other row mode shows its page kept on disk at once; a filter's page is never kept there; an edit drops what is
+/// held on disk and here, so nothing deleted comes back with the next filter.
+@Test @MainActor func aModePickedShowsItsKeptPageAndAnEditDropsEveryHeldRow() async throws {
+    let directory = FileManager.default.temporaryDirectory.appending(path: "chat-cache-\(UUID())")
+    let cache = ReadCache(
+        directory: directory, secret: Data(repeating: 7, count: 32), pairing: credentials(host: newHost()).endpoint)
+    defer { cache.clear() }
+    cache.store(try listText(["orchard"]), key: "chat-list-false-chat-")
+    cache.store(try listText(["harbour"]), key: "chat-list-false-person-")
+    let life = FakeLife()
+    let whole = Held<String>()
+    let filtered = try listText(["lagoon"])
+    life.listed = { ask in ask.sources == nil ? try await whole.wait() : filtered }
+    let store = MessagingStore(api: life, generation: PairingGeneration(), cache: cache)
+    let list = store.list
+    list.didRead = { /* no longer watched */  }
+    let picked = Task { await list.show(by: .person) }
+    try await until { whole.waiting == 1 }
+    #expect(list.rows.map(\.name) == ["Chat harbour"])
+    whole.give(.success(try listText(["harbour", "meadow"])))
+    await picked.value
+
+    await list.filter(["whatsapp"])
+    #expect(list.rows.map(\.name) == ["Chat lagoon"])
+    #expect(cache.load("chat-list-false-person-")?.text.contains("meadow") == true)
+
+    await store.apply(try facts(#"[{"at":"2026-12-09T10:00:00Z","changes":["edit"],"chat":null}]"#))
+    #expect(cache.load("chat-list-false-person-") == nil && cache.load("chat-list-false-chat-") == nil)
+    let back = Task { await list.filter(nil) }
+    try await until { whole.waiting == 1 }
+    #expect(list.rows.map(\.name) == ["Chat lagoon"])
+    whole.give(.success(try listText(["harbour"])))
+    await back.value
+    #expect(list.rows.map(\.name) == ["Chat harbour"])
+}
+
 @Test("pending-thread-survives-cache-pruning") func reloadableCacheIsBoundedButDurableWorkIsNeverEvicted() throws {
     let directory = URL.temporaryDirectory.appending(path: "read-bounds-\(UUID())")
     defer { try? FileManager.default.removeItem(at: directory) }

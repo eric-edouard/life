@@ -1,0 +1,156 @@
+{
+  "files": {
+    "apps/server/src/agent-service-reads/agent-choices.ts": {
+      "name": "Agent model choices",
+      "description": "Stores the ready model accounts, models, options and plan usage that the owner can choose for agents."
+    },
+    "apps/server/src/agent-service-reads/agent-reads.ts": {
+      "name": "Agent event and history rows",
+      "description": "Reads each agent's queued and dropped events, past acts and related rows from the agent service database."
+    },
+    "apps/server/src/agent-service-reads/agent-service-read.ts": {
+      "name": "Agent database queries",
+      "description": "Reads agents, assignments, turns and waits from the agent service database, with the rules derived from them."
+    },
+    "apps/server/src/agent-service-reads/agent-service-schema.ts": {
+      "name": "Agent database schema",
+      "description": "Defines the tables and indexes of the agent service database."
+    },
+    "apps/server/src/agent-service-reads/agent-service-shape.ts": {
+      "name": "Agent database version check",
+      "description": "Reads the database's version and columns to detect a store that has an old shape."
+    },
+    "apps/server/src/agent-service-reads/agent-service-turn-reads.ts": {
+      "name": "Turn token and timing reads",
+      "description": "Reads tokens spent by ended turns and how long handed work takes, for spending reports and estimates."
+    },
+    "apps/server/src/agent-service-reads/ask-files.ts": {
+      "name": "Request attachment storage",
+      "description": "Stores files sent with requests under their content hash and explains refused uploads."
+    },
+    "apps/server/src/agent-service-reads/deleted-content-sessions.ts": {
+      "name": "Session deletion check",
+      "description": "Checks that an agent's saved session holds none of the words the owner deleted before it resumes."
+    },
+    "apps/server/src/agent-service-reads/handed-work-reads.ts": {
+      "name": "Owed handed-work results",
+      "description": "Reads which handed requests still owe a result, where it goes and whether it was delivered."
+    },
+    "apps/server/src/agent-service-reads/matter-wake-reads.ts": {
+      "name": "Matter assignment lookups",
+      "description": "Finds the agent working on a matter and tells whether that agent is stopped."
+    },
+    "apps/server/src/agent-service-reads/move-read.ts": {
+      "name": "Agent move status",
+      "description": "Reads a move of work between agents or model accounts and works out its current stage."
+    },
+    "apps/server/src/agent-service-reads/owner-request-assignment-reads.ts": {
+      "name": "Owner request assignment matching",
+      "description": "Finds which assignment each owner request belongs to from its matter and agent."
+    },
+    "apps/server/src/agent-service-reads/prompt-suggestion-read.ts": {
+      "name": "Suggested follow-up reader",
+      "description": "Reads the predicted next question for the latest Ask Life answer."
+    },
+    "apps/server/src/agent-service-reads/requested-work.ts": {
+      "name": "Owner-requested work test",
+      "description": "Decides whether queued work comes from something the owner asked for, and since when it has waited."
+    },
+    "apps/server/src/agent-service-reads/standing-main-read.ts": {
+      "name": "Ask Life session status",
+      "description": "Reads the Ask Life session's model choice, latest move and last used runtime."
+    },
+    "apps/server/src/agent-service-reads/store-copies.ts": {
+      "name": "Restored database path fix",
+      "description": "Rewrites agent folder paths in a restored copy of the database for the new install location."
+    },
+    "apps/server/src/agent-service-reads/thread-reads.ts": {
+      "name": "Thread row queries",
+      "description": "Reads raw thread entries, handed work, words said on matters and agents' progress lines."
+    },
+    "apps/server/src/agent-service-reads/wake-policy.ts": {
+      "name": "Event wake rules table",
+      "description": "Lists every event that can wake an agent and how each one does it."
+    },
+    "apps/server/src/agent-service/moves/agent-changes.ts": {
+      "name": "Agent change requests",
+      "description": "Applies the owner's requests to start, stop or change registered agents, each once."
+    },
+    "apps/server/src/agent-service/moves/agent-moves.ts": {
+      "name": "Work handover between agents",
+      "description": "Moves a matter to another agent or model account in stages, rolling back if the new one fails."
+    },
+    "apps/server/src/agent-service/moves/moved-lines.ts": {
+      "name": "Handover briefing lines",
+      "description": "Writes what a new agent is told about the work it took over from another."
+    },
+    "apps/server/src/agent-service/store/agent-service-writes.ts": {
+      "name": "Agent database writer",
+      "description": "Opens the agent service database and allows writes only inside its own transactions."
+    },
+    "apps/server/src/agent-service/store/agent-session-writes.ts": {
+      "name": "Agent and assignment writes",
+      "description": "Stores new agents, assignments, matter links and session or runtime switches."
+    },
+    "apps/server/src/agent-service/store/forwarded-ask-reads.ts": {
+      "name": "Forwarded request receipts",
+      "description": "Reads when and where a forwarded request reached an assignment, with the screen it was asked from."
+    },
+    "apps/server/src/agent-service/store/handed-results.ts": {
+      "name": "Handed-work result delivery",
+      "description": "Records the result owed on handed work and delivers it once, to the conversation or the responsible assignment."
+    },
+    "apps/server/src/agent-service/store/move-writes.ts": {
+      "name": "Handover record writes",
+      "description": "Stores a move as pending, completed or failed, with the runtime it started from."
+    },
+    "apps/server/src/agent-service/store/store-step.ts": {
+      "name": "Agent database upgrades",
+      "description": "Applies numbered changes to the agent service database, each in one transaction."
+    },
+    "apps/server/src/agent-service/store/thread-push-queue.ts": {
+      "name": "Unsent notification queue",
+      "description": "Stores thread push notifications that failed and drops them once too old to matter."
+    },
+    "apps/server/src/agent-service/store/thread-writes.ts": {
+      "name": "Thread database writes",
+      "description": "Writes actions, files, agent questions and owner request closures onto thread entries."
+    },
+    "apps/server/src/agent-service/store/turn-writes.ts": {
+      "name": "Turn database writes",
+      "description": "Claims and removes turn rows with their events, spending stops and session context."
+    },
+    "apps/server/src/host/agents/action-log.ts": {
+      "name": "Action history",
+      "description": "Lists what Life did on the owner's instruction, newest first, with the words that allowed each action."
+    },
+    "apps/server/src/host/agents/agent-health.ts": {
+      "name": "Single agent health verdict",
+      "description": "Rates an active agent as fine, needing attention or broken, with the reason in plain words."
+    },
+    "apps/server/src/host/agents/agent-service-health.ts": {
+      "name": "Agent consistency report",
+      "description": "Finds mismatches between agents and matters, such as two agents on one matter or an agent on a finished one."
+    },
+    "apps/server/src/host/agents/agent-work.ts": {
+      "name": "Current agent work overview",
+      "description": "Lists worker turns running now or just ended, with each one's matter, current step and model."
+    },
+    "apps/server/src/host/agents/agents-now.ts": {
+      "name": "Live agent status",
+      "description": "Builds each agent's current work, wait, last turn and warning flags."
+    },
+    "apps/server/src/host/agents/change-registered-agent.ts": {
+      "name": "Agent change from chat",
+      "description": "Submits a change to an agent that the owner requested in a chat and waits briefly for the result."
+    },
+    "apps/server/src/host/agents/registered-agents.ts": {
+      "name": "Registered agent list",
+      "description": "Answers what every agent is doing and what will wake it, for the connector, apps and nightly report."
+    },
+    "apps/server/src/agent-service-reads/owner-day.ts": {
+      "name": "Owner day start",
+      "description": "Works out when the owner day began from app openings and requests, never at night."
+    }
+  }
+}

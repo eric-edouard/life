@@ -60,15 +60,6 @@ export async function readListAccess() {
 export const reminderZone = () =>
   Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-export function reminderGuidance() {
-  const { list, calendar } = reminderChoices();
-  return [
-    list,
-    calendar,
-    "Check access with read_settings by key (todoList or appointmentsCalendar). Keep the requested destination and time. Ask before changing either or blocking time. A card is pending until Add. A saved alert does not prove delivery.",
-  ].join(" ");
-}
-
 /** Capture the selected account before the change. Never read a different account after a settings switch. */
 export function dueReader() {
   const b = backend();

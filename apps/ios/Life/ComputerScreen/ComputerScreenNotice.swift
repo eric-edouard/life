@@ -1,3 +1,4 @@
+import LifeNavigation
 import LifeReadState
 import LifeTransport
 import LifeUI
@@ -10,7 +11,7 @@ struct ComputerScreenNotice: View {
     let open: () -> Void
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
-    @State private var isUnlocking = false
+    @State private var isTurningOn = false
     @State private var failure: String?
 
     var body: some View {
@@ -22,17 +23,22 @@ struct ComputerScreenNotice: View {
                 let words = Self.words(phase)
                 VStack(spacing: Metrics.Spacing.s) {
                     Text(words.title).font(.header).foregroundStyle(Palette.fg)
-                    if let line = failure ?? words.line {
+                    if let line = failure ?? lockedLine ?? words.line {
                         Text(line).font(.body15).foregroundStyle(Palette.muted)
                     }
                 }
                 .multilineTextAlignment(.center)
-                if phase == .ended(.locked), canUnlock {
-                    Button("Unlock", action: unlock)
-                        .buttonStyle(.pill(.filled, isBusy: isUnlocking))
-                        .accessibilityIdentifier(AID.computerScreenUnlock)
+                if phase == .ended(.off) {
+                    Button("Turn it on", action: turnOn)
+                        .buttonStyle(.pill(.filled, isBusy: isTurningOn))
+                        .accessibilityIdentifier(AID.computerScreenOpen)
                 } else if phase != .ended(.unsupported) {
-                    Button(PhoneCopy.tryAgain, action: open).buttonStyle(.pill(.filled))
+                    if phase == .ended(.permission), let step = settings.value?.macStep("computer_screen") {
+                        ComputerStepButton(
+                            step: step.id, title: "Set up on your computer", isWaiting: step.status == .waiting)
+                    }
+                    Button(PhoneCopy.tryAgain, action: open)
+                        .buttonStyle(.pill(phase == .ended(.permission) ? .quiet : .filled))
                         .accessibilityIdentifier(AID.computerScreenOpen)
                 }
             }
@@ -42,25 +48,18 @@ struct ComputerScreenNotice: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// Unlock from iPhone is on and set up with this phone (`HostUnlockRows`).
-    private var canUnlock: Bool {
-        guard let unlock = settings.value?.hostUnlock,
-            settings.value?.setting("host.unlockFromPhone")?.value == .bool(true)
-        else { return false }
-        let mine = UnlockKey.kept().map { HostUnlock.shortCodeOf(UnlockKey.publicKeyOf($0)) }
-        if case .ready = HostUnlockRows.stateOf(unlock, myCode: mine, hasEnclave: UnlockKey.isAvailable) { return true }
-        return false
+    /// Nothing unlocks it from here (`UnlockState`).
+    private var lockedLine: String? {
+        phase == .ended(.locked) ? "Unlock it at the computer to see its screen." : nil
     }
 
-    private func unlock() {
-        (isUnlocking, failure) = (true, nil)
+    /// The same switch as "Screen on your phone" on his computer's page.
+    private func turnOn() {
+        (isTurningOn, failure) = (true, nil)
         Task {
-            switch await life.unlockHostOutcome() {
-            case .unlocked: open()
-            case .cancelled: break
-            case .failed(let why): failure = why
-            }
-            isUnlocking = false
+            failure = await life.turnOnScreenOnPhone()
+            if failure == nil { open() }
+            isTurningOn = false
         }
     }
 
@@ -76,6 +75,7 @@ struct ComputerScreenNotice: View {
             case .failed: ("Your computer couldn’t show its screen", nil)
             case .locked: ("Your computer is locked", "Unlock it to see its screen.")
             case .noDisplay: ("Your computer has no display on", "Open its lid or connect a display.")
+            case .off: ("See my computer is off", "Turn it on to see its screen and use it from here.")
             case .permission:
                 (
                     "Let Life see your computer’s screen",
@@ -83,7 +83,11 @@ struct ComputerScreenNotice: View {
                 )
             case .revoked: ("This iPhone is no longer paired", "Pair it again from your computer.")
             case .stopped: ("Stopped on your computer", nil)
-            case .unsupported: ("This computer can’t show its screen yet", nil)
+            case .unsupported:
+                (
+                    "This computer can’t show its screen",
+                    "A Windows computer needs graphics that can make HEVC video. Try its newest graphics driver."
+                )
             }
         }
     }

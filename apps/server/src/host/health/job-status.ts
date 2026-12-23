@@ -21,7 +21,10 @@ const JOB_STATUS = join(LIFE_STATE_DIR, "jobs");
 const NAMED_JOB_TIMEOUTS = {
   backfill: NIGHT_MAX_HOURS * HOUR,
   backup: BACKUP_MAX_HOURS * HOUR,
+  // Its pass sends every page that waits: hours of them after an outage.
+  "call-sound": HOUR / 2,
   "chat-sync.changed": undefined,
+  "chat-sync.files": undefined,
   "chat-sync.imessage-typing": undefined,
   "chat-sync.index": undefined,
   "chat-sync.reach": undefined,
@@ -29,6 +32,7 @@ const NAMED_JOB_TIMEOUTS = {
   "chat-sync.typing": undefined,
   "gateway.start": POLL_GRACE_MINUTES * MIN,
   nightly: NIGHT_MAX_HOURS * HOUR,
+  "screen-words": undefined,
   "todo.pull": POLL_GRACE_MINUTES * MIN,
   "voice.start": 2 * HOUR,
   "watch.access-seen": undefined,
@@ -47,6 +51,7 @@ const NAMED_JOB_TIMEOUTS = {
   "watch.exact-alerts": undefined,
   "watch.files": undefined,
   "watch.host-update": undefined,
+  "watch.card-visuals": HOUR / 2,
   "watch.icons": undefined,
   "watch.lock": undefined,
   "watch.matter-waits": undefined,

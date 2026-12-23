@@ -1,0 +1,74 @@
+[
+  {
+    "id": "voice",
+    "label": "Voice",
+    "pages": [
+      "hey-life",
+      "dictation",
+      "transcription",
+      "pendant-link",
+      "speakers",
+      "calls"
+    ],
+    "colour": "amber"
+  },
+  {
+    "id": "memory",
+    "label": "Memory",
+    "pages": [
+      "facts",
+      "messages-in",
+      "chat-files",
+      "identity",
+      "pages",
+      "deletion",
+      "history"
+    ],
+    "colour": "orchid"
+  },
+  {
+    "id": "action",
+    "label": "Decisions and actions",
+    "pages": [
+      "attention",
+      "matters",
+      "answer",
+      "agent-work",
+      "notification-timing",
+      "approved-send",
+      "writing-style",
+      "calendar-plans",
+      "to-do-list",
+      "website-sign-in",
+      "published-pages"
+    ],
+    "colour": "rose"
+  },
+  {
+    "id": "privacy",
+    "label": "Security and privacy",
+    "pages": [
+      "security",
+      "agent-limits",
+      "notification-privacy",
+      "screen-words",
+      "mac-unlock",
+      "releases"
+    ],
+    "colour": "teal"
+  },
+  {
+    "id": "operation",
+    "label": "Connection and operation",
+    "pages": [
+      "private-connection",
+      "assistant-access",
+      "screen-control",
+      "keep-running",
+      "ai-models",
+      "updates",
+      "backups"
+    ],
+    "colour": "sky"
+  }
+]

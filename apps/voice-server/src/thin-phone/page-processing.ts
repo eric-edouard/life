@@ -13,6 +13,7 @@
 
 import { clock } from "@life/server/src/core/clock";
 import { sha256Hex } from "@life/server/src/core/hash";
+import { CONVERSATION_ENDS_AFTER } from "@life/server/src/core/quiet";
 import type { Db } from "@voice/db";
 import type { pagePieces } from "@voice/db/schema";
 
@@ -30,7 +31,7 @@ import {
   pageCutCursor,
   pagesForPiece,
   piecesFrom,
-  quietIn,
+  quietOf,
   rawPageSources,
   record,
   reportError,
@@ -45,7 +46,7 @@ import type { Fragment, PlacedRun } from "./page-rules";
 import {
   keptAudio,
   nextFragment,
-  placeOmi,
+  placePages,
   runEnd,
   unheld,
 } from "./page-rules";
@@ -124,7 +125,7 @@ export function pageProcessor(
       throw new Error(`pages of piece ${key} are not in the audio store`);
     }
     const read = records(rows, bytes);
-    const runs = placeOmi(read, {
+    const runs = placePages(read, {
       end: piece.startAt.getTime(),
       page: piece.firstPage - 1,
     }).flatMap((s) => s.runs);
@@ -326,7 +327,7 @@ export function pageProcessor(
   function keptIn(sourceId: string, [start, end]: Interval) {
     const wide: Interval = [start - KEPT_MARGIN_MS, end + KEPT_MARGIN_MS];
     const near = nearbyPagePieces(db, sourceId, wide);
-    const quiet = quietIn(db, [start, end]);
+    const quiet = quietOf(db, sourceId, [start, end]);
     const intervals = near.map((p): Interval => [
       p.startAt.getTime(),
       p.endAt.getTime(),
@@ -344,15 +345,23 @@ export function pageProcessor(
       .filter(([s, e]) => s < e);
   }
 
-  // Heard-through: the labeled audio less the margin, or all of it once every page is labeled
-  // and the source has sent nothing for 10 minutes; never back.
+  // `cut`: how far the labeled audio ends speech: less the margin, or all of it once every page is labeled and the
+  // source has sent nothing for 10 minutes. `through`: heard-through, never back. No later page may ever carry it on (a
+  // computer between calls, an Omi put away, a source an updated app no longer sends to), so after those 10 minutes the
+  // silence counts as heard, as far as its last conversation needs to close (grouping.ts). The cut never takes that
+  // silence for heard: what a pendant kept meanwhile may still come, in the middle of a word.
   function heardThrough(sourceId: string, end: number) {
     const before = sourceHeardThrough(db, sourceId)?.heard;
     const newest = newestPageReceived(db, sourceId)?.received;
     const quiet =
       allLabeled(db, sourceId) &&
       now() - (newest?.getTime() ?? now()) >= QUIET_MS;
-    return Math.max(before?.getTime() ?? 0, quiet ? end : end - MARGIN_MS);
+    const heard = quiet ? end : end - MARGIN_MS;
+    const silent = Math.min(now(), end + CONVERSATION_ENDS_AFTER);
+    return {
+      cut: heard,
+      through: Math.max(before?.getTime() ?? 0, quiet ? silent : heard),
+    };
   }
 
   const pass = singleFlight<string>(async (sourceId) => {
@@ -360,8 +369,8 @@ export function pageProcessor(
     const end = labeledUntil(db, sourceId)?.getTime();
     if (end !== undefined) {
       const heard = heardThrough(sourceId, end);
-      const sent = await cut(sourceId, heard, end);
-      saveSourceProgress(db, sourceId, heard, sent);
+      const sent = await cut(sourceId, heard.cut, end);
+      saveSourceProgress(db, sourceId, heard.through, sent);
       // What it sent through may close a block (cutter.ts); the spans labeling wrote, and
       // heard-through, regroup its conversations (grouping.ts), as the iPhone's timeline does.
       worker.poke();

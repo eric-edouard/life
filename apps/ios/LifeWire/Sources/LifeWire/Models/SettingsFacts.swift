@@ -144,9 +144,9 @@ public struct YesterdayNotifications: Decodable, Sendable, Equatable {
 
         /// By `preferences.minInterruptImpact`'s values.
         public struct AtLevels: Decodable, Sendable, Equatable {
+            public let asked: AtLevel
             public let high: AtLevel
             public let medium: AtLevel
-            public let low: AtLevel
         }
 
         public let id: String
@@ -172,6 +172,8 @@ public struct ModelSpending: Decodable, Sendable, Equatable, ParsedRead {
     public struct Amount: Decodable, Sendable, Equatable {
         public let amount: Double
         public let currency: String
+
+        public init(amount: Double, currency: String) { (self.amount, self.currency) = (amount, currency) }
     }
 
     /// Nil when nothing of his runs on OpenRouter.
@@ -196,5 +198,22 @@ public struct ModelSpending: Decodable, Sendable, Equatable, ParsedRead {
         public let memoryAndVoice: MemoryAndVoice
     }
 
+    /// One kind of work: `night` and `daytime` build the memory, `agents` are Ask Life and the others.
+    public struct Kind: Decodable, Sendable, Equatable {
+        public let kind: String
+        /// Nil when none were counted.
+        public let tokens: Int?
+    }
+
+    public struct Day: Decodable, Sendable, Equatable {
+        /// His local day, `YYYY-MM-DD`.
+        public let day: String
+        public let meteredUsageCost: Amount
+    }
+
     public let openRouter: OpenRouter?
+    public var byKind: [Kind]?
+    /// Each day held, and `month`, their sum: dollars charged, what the spending limit counts.
+    public var days: [Day]?
+    public var month: Amount?
 }

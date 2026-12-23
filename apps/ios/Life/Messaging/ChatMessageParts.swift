@@ -17,13 +17,13 @@ struct MessageQuote {
 
 extension TextBubble where Media == EmptyView {
     init(
-        text: String, look: ChatLook, isMine: Bool = false, isLastOfRun: Bool = true, quote: MessageQuote? = nil,
-        time: String, delivery: ChatMessage.Delivery? = nil, isEdited: Bool = false,
+        text: String, look: ChatLook, isMine: Bool = false, isFirstOfRun: Bool = true, isLastOfRun: Bool = true,
+        quote: MessageQuote? = nil, time: String, delivery: ChatMessage.Delivery? = nil, isEdited: Bool = false,
         openVersions: @escaping () -> Void = {}
     ) {
         self.init(
-            text: text, look: look, isMine: isMine, isLastOfRun: isLastOfRun, quote: quote, time: time,
-            delivery: delivery, isEdited: isEdited, openVersions: openVersions
+            text: text, look: look, isMine: isMine, isFirstOfRun: isFirstOfRun, isLastOfRun: isLastOfRun, quote: quote,
+            time: time, delivery: delivery, isEdited: isEdited, openVersions: openVersions
         ) { EmptyView() }
     }
 }

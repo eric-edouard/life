@@ -1,0 +1,119 @@
+package com.ericedouard.life.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/** A full pill: the primary one filled with ink, the others quiet. Labels of three words at most. */
+@Composable
+fun Pill(text: String, primary: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val brand = Brand.current
+    Box(
+        modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (primary) brand.ink else brand.tint)
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            text,
+            style = TextStyle(
+                fontWeight = FontWeight.SemiBold, fontSize = 16.sp, textAlign = TextAlign.Center, color = if (primary) brand.page else brand.ink,
+            ),
+        )
+    }
+}
+
+fun body(color: Color) = TextStyle(fontFamily = Brand.sans, fontSize = 17.sp, lineHeight = 24.sp, color = color)
+fun small(color: Color) = TextStyle(fontFamily = Brand.sans, fontSize = 14.sp, lineHeight = 20.sp, color = color)
+fun heading(color: Color) = TextStyle(fontFamily = Brand.sans, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = color)
+fun title(color: Color) = TextStyle(fontFamily = Brand.sans, fontWeight = FontWeight.SemiBold, fontSize = 28.sp, color = color)
+
+/** `size` points with `spacing` more between lines than the system's own, as the design catalog counts them. */
+fun TextStyle.sized(size: Float, spacing: Float, weight: Float) =
+    copy(fontSize = size.sp, lineHeight = (size * 1.2f + spacing).sp, fontWeight = FontWeight(weight.toInt()))
+
+/** What a page says when it has nothing to show, or while it reads. */
+@Composable
+fun QuietNote(words: String) = BasicText(words, style = body(Brand.current.muted))
+
+@Composable
+fun SectionHeading(words: String) = BasicText(words, Modifier.semantics { heading() }, style = heading(Brand.current.ink))
+
+/** From this text size on, what stands side by side is stacked. */
+val isLargeText: Boolean @Composable get() = LocalDensity.current.fontScale >= 1.3f
+
+@Composable
+fun Panel(content: @Composable () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().background(Brand.current.card, RoundedCornerShape(Brand.block)).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) { content() }
+}
+
+/** A label, then a status dot paired with its word: side by side, or stacked in large text. */
+@Composable
+fun Line(label: String, tone: Color, value: String, isCount: Boolean = false) {
+    val brand = Brand.current
+    val words = @Composable { modifier: Modifier ->
+        // A long value wraps beside its dot.
+        Row(modifier, Arrangement.End, Alignment.CenterVertically) {
+            Box(Modifier.size(8.dp).background(tone, CircleShape))
+            BasicText(
+                value, Modifier.padding(start = 8.dp).weight(1f, fill = false),
+                style = TextStyle(fontFamily = if (isCount) Brand.mono else Brand.sans, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = brand.ink),
+            )
+        }
+    }
+    // Read as one: "Queue, 0 records".
+    val spoken = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}
+    if (isLargeText) {
+        Column(spoken, Arrangement.spacedBy(4.dp)) {
+            BasicText(label, style = body(brand.muted))
+            words(Modifier)
+        }
+    } else {
+        Row(spoken, verticalAlignment = Alignment.CenterVertically) {
+            BasicText(label, style = body(brand.muted))
+            words(Modifier.weight(1f).padding(start = 16.dp))
+        }
+    }
+}
+
+/** The draft's dashed outline: the one outline Life draws. */
+fun Modifier.dashedOutline(color: Color) = drawBehind {
+    drawRoundRect(
+        color, cornerRadius = CornerRadius(Brand.control.toPx()),
+        style = Stroke(width = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))),
+    )
+}

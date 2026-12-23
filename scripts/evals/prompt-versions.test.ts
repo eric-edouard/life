@@ -11,6 +11,7 @@ import type { StageFixture } from "./prompt-versions";
 import {
   casePasses,
   bootstrapFabricatedPromptDir,
+  evaluateNamedCases,
   evaluateStage,
   jsonDigest,
   planStageCalls,
@@ -41,6 +42,34 @@ test("a case's `oneOf` takes any listed value and refuses the rest", () => {
     false,
   ]);
   expect(casePasses(item, {})).toBe(false);
+  const either = { checks: [{ equals: 2, path: "acts.kind=b.n" }], id: "any" };
+  const acts = [
+    { kind: "a", n: 1 },
+    { kind: "b", n: 2 },
+  ];
+  expect(casePasses(either, { acts })).toBe(true);
+  expect(casePasses(either, { acts: acts.toReversed() })).toBe(true);
+  expect(casePasses(either, { acts: acts.slice(0, 1) })).toBe(false);
+});
+
+test("a case's `not` refuses that value alone, and passes one left out", () => {
+  const item = { checks: [{ not: "none", path: "why" }], id: "not" };
+  expect(
+    [{ why: "none" }, { why: "legal" }, {}].map((o) => casePasses(item, o))
+  ).toEqual([false, true, true]);
+});
+
+test("a spoken date passes as a number or in words, and never when it is missing", () => {
+  const item = STAGES["main-session"]?.cases.find(
+    (c) => c.id === "siri-answer-spoken-plainly"
+  );
+  const passes = (spoken: string) =>
+    item && casePasses(item, { hasRefOrMarkdown: false, spoken });
+  expect(passes("The plumber came yesterday, Thursday the 18th.")).toBe(true);
+  expect(passes("The plumber came yesterday, Thursday the eighteenth.")).toBe(
+    true
+  );
+  expect(passes("The plumber came yesterday, Thursday.")).toBe(false);
 });
 
 test("a case's `excludes` refuses a text its pattern finds: a link that repeats the words before it", () => {
@@ -552,6 +581,29 @@ test("the actual case runner's injected replay cannot emit an accepted live rece
   expect(receipt.outcomes.every((outcome) => outcome.passed)).toBe(true);
 });
 
+test("named-cases-run-to-the-end: each asked case is reported, one failing stops no other, an unknown one runs none", async () => {
+  writeFileSync(join(OWNER_DATA_DIR, "fabricated-prompt-cases.json"), "{}");
+  const stage = "memory-matter-observer";
+  const asked: string[] = [];
+  const answer = (_input: unknown, _system: string, id: string) => {
+    asked.push(id);
+    return Promise.resolve({ actions: [] });
+  };
+  const results = await evaluateNamedCases(
+    stage,
+    ["request-serves-open-matter", "promo-owes-nothing"],
+    answer
+  );
+  expect(results[0]?.problem).toContain(
+    "failed case: request-serves-open-matter"
+  );
+  expect(results[1]).toEqual({ id: "promo-owes-nothing" });
+  await expect(
+    evaluateNamedCases(stage, ["promo-owes-nothing", "no-such"], answer)
+  ).rejects.toThrow("no case no-such");
+  expect(asked).toHaveLength(2);
+});
+
 test("receipt writer neutralizes machine paths and validator rejects receipts carrying them", async () => {
   const sample =
     '{"argv":["/Users/alice/.bun/bin/bun","/home/alice/life/entry.ts"],"env":{"LIFE_OWNER_DATA_DIR":"/private/tmp/life-prompt-cases-abc","WIN":"C:\\\\Users\\\\alice\\\\life"},"url":"https://example.com","ref":"life:note:1"}';
@@ -655,7 +707,9 @@ for (const [stage, fixture] of Object.entries(STAGES).filter(
         into[key] = Object.hasOwn(check, "equals")
           ? check.equals
           : (check.oneOf?.[0] ??
-            [into[key], check.includes].filter(Boolean).join(" "));
+            [into[key], check.includes, check.includesOneOf?.[0]]
+              .filter(Boolean)
+              .join(" "));
       }
       return Promise.resolve(result);
     });

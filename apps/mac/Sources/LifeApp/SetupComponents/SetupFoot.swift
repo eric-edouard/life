@@ -50,6 +50,9 @@ struct SetupFoot: View {
             if setup.step == .backup && setup.backupKey == nil && setup.backupRepository == nil && !setup.isKeyUnread {
                 Chip(words: "Skip for now") { setup.advance() }.disabled(setup.startingBackup)
             }
+            if setup.step == .computerScreen, setup.canLeaveScreenOff {
+                QuietChip(words: "Not now", act: leaveScreenOff).disabled(setup.isSavingScreen)
+            }
             if setup.step == .voice, let quiet = setup.voiceQuietAnswer {
                 QuietChip(words: quiet) { setup.leaveVoiceScreen() }.disabled(setup.voice.isSaving)
             }
@@ -58,6 +61,10 @@ struct SetupFoot: View {
             }
         }
         .padding(.top, Brand.Spacing.m)
+    }
+
+    private func leaveScreenOff() {
+        Task { await setup.leaveScreenOff() }
     }
 
     /// A step back: a circle of cream at a tenth, its chevron alone.

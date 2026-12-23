@@ -326,6 +326,39 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
         }
     }
     public var spoken: Spoken?
+
+    /// One ring of a reminder he set (`ReminderRing`, `agent-service-reads/reminder-reads.ts`): Done and Later send its
+    /// `id`, `revision` and `ring` back. A reminder has one ring on the thread, its newest.
+    public struct Reminder: Codable, Sendable, Equatable {
+        public enum State: String, UnknownTolerant, Codable, Sendable {
+            case waiting, done, later
+            /// Stopped, or its time was changed: this ring takes no answer.
+            case over
+            case unknown
+        }
+        /// When it rings again after his Later.
+        public var again: Date?
+        /// The time it is for: earlier than the entry's own when it rang late or again.
+        public let due: Date?
+        public let id: String
+        /// One useful fact under the title.
+        public let line: String?
+        public let revision: Int
+        public let ring: Int
+        public var state: State
+        public let title: String
+        /// Unanswered past this, it no longer matters and leaves the thread.
+        public let until: Date?
+
+        /// Under his Later: when it comes back, with its day.
+        public func laterLine(now: Date, calendar: Calendar = .autoupdatingCurrent) -> String {
+            again.map { "Later, \(LaterWords.back($0, now: now, calendar: calendar))" } ?? "Later"
+        }
+
+        /// Whether it stopped mattering with no answer from him.
+        public func isOver(at now: Date) -> Bool { state == .waiting && until.map { $0 <= now } == true }
+    }
+    public var reminder: Reminder?
 }
 
 /// One page of `read_life_conversation`: its asks and its entries.
@@ -374,12 +407,15 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
     public let deleted: [Deleted]
     public let matchedEntryId: Int?
     public let promptSuggestion: PromptSuggestion?
+    /// The entries whose question he can still tap, in every page he holds; none on an older page's read.
+    public let openQuestions: Set<Int>?
     /// Life's join gap for a spoken ask (`ASK_JOIN_GAP_MS`): more of his speech within it joins the same ask.
     public let askJoinGapMs: Int?
     private let byRef: [String: RequestThreadItem]
 
     private enum CodingKeys: String, CodingKey {
-        case items, earlier, nextEntries, version, opening, matchedEntryId, deleted, promptSuggestion, askJoinGapMs
+        case items, earlier, nextEntries, version, opening, matchedEntryId, deleted, promptSuggestion,
+            openQuestions, askJoinGapMs
     }
     private enum OpeningKeys: String, CodingKey { case cards = "asks" }
     private struct Kind: Decodable { let kind: String }
@@ -393,6 +429,7 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
         deleted = try c.decodeIfPresent([Deleted].self, forKey: .deleted) ?? []
         matchedEntryId = try c.decodeIfPresent(Int.self, forKey: .matchedEntryId)
         promptSuggestion = try c.decodeIfPresent(PromptSuggestion.self, forKey: .promptSuggestion)
+        openQuestions = try c.decodeIfPresent(Set<Int>.self, forKey: .openQuestions)
         askJoinGapMs = try c.decodeIfPresent(Int.self, forKey: .askJoinGapMs)
         var cards: [RequestThreadItem] = []
         var entries: [ThreadWireEntry] = []
@@ -455,7 +492,7 @@ public struct QueuedAnswers: Codable, Sendable, Equatable {
             init(from decoder: any Decoder) { entry = try? Entry(from: decoder) }
         }
         entries = try decoder.container(keyedBy: CodingKeys.self).decode([Kept].self, forKey: .entries)
-            .compactMap(\.entry)
+            .compactMap(\.entry).filter { !$0.request.changesDraft }
     }
 
     private enum CodingKeys: String, CodingKey { case entries }
@@ -470,8 +507,9 @@ public struct QueuedAnswers: Codable, Sendable, Equatable {
         MainSessionScreen(open: open.flatMap { holds($0) ? nil : $0 }, tab: "thread")
     }
 
-    /// One answer per ask: a later one replaces the earlier.
+    /// One answer per ask: a later one replaces the earlier. Never an edit or a change of a draft.
     public mutating func add(_ request: AnswerRequest, key: String, origin: URL, clientID: String, at: Date) {
+        guard !request.changesDraft else { return }
         entries.removeAll { $0.request.ref == request.ref }
         entries.append(Entry(request: request, key: key, origin: origin, clientID: clientID, at: at))
     }

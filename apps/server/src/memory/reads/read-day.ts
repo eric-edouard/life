@@ -12,7 +12,12 @@ import { DAY_RECORD_READ } from "../../records/model-analysis-result";
 import { KEEP_AT, SEARCHABLE_AT } from "../../records/unit";
 import { voiceServerMissing } from "../../voice-server/voice-server-call";
 import { deletionsNow, readCorrections } from "../corrections/corrections";
-import { isDeleted, isGone } from "../corrections/deletions";
+import {
+  isDeleted,
+  isGone,
+  isHiddenUntilRedone,
+  shownKeyOf,
+} from "../corrections/deletions";
 import {
   isSourceHidden,
   visibleSourceSqlOf,
@@ -744,12 +749,15 @@ export const dayRecordsOf = (
 const MONTH_PREFIX_LEN = 7;
 const ADJACENT_DAY = 1;
 
-/** A day's record can be filed in the adjacent UTC month when the local start or its projection crossed a month edge. */
+/**
+ * A day's record, none while it holds words he deleted since (it shows again once a night redoes it). It can be filed in
+ * the adjacent UTC month when the local start or its projection crossed a month edge.
+ */
 export const readDayRecord = (
   date: string,
   where = READ_REPLIES
-): DayRecordLine | undefined =>
-  dayRecordsOf(
+): DayRecordLine | undefined => {
+  const record = dayRecordsOf(
     readRepliesOfMonths(
       [
         ...new Set(
@@ -764,6 +772,11 @@ export const readDayRecord = (
       where
     ).flat()
   ).get(date);
+  return record &&
+    isHiddenUntilRedone(shownKeyOf.dayRecord(date), record.at, deletionsNow())
+    ? undefined
+    : record;
+};
 
 /** A day's record as lines: its headline, its summary, then the people, projects, places and links it lists. */
 export const dayRecordLines = (r: DayRecord): string[] => [

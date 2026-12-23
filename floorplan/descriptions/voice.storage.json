@@ -1,0 +1,16 @@
+{
+  "files": {
+    "packages/voice-db/src/migrations/20261223002353_groovy_nomad.sql": {
+      "name": "Separate call jobs from pendant jobs",
+      "description": "Matches a conversation only with jobs of its own kind: computer calls or other recordings."
+    },
+    "apps/voice-server/src/backup/archive-health-worker.ts": {
+      "name": "Archive health worker",
+      "description": "Checks the voice archive on a separate read-only connection so the voice server keeps answering."
+    },
+    "packages/voice-db/src/migrations/20261223021632_cold_princess_powerful.sql": {
+      "name": "Turn start time index",
+      "description": "Rebuilds the database index that orders voice turns by start time, job and position."
+    }
+  }
+}

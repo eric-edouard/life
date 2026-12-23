@@ -2,10 +2,6 @@
   "$schema": "https://raw.githubusercontent.com/fallow-rs/fallow/main/schema.json",
   "entry": [
     "scripts/**/*.ts",
-    "scripts/gen/product-map.mjs",
-    "scripts/gen/product-view/build.mjs",
-    "scripts/gen/product-view/view-walk.js",
-    "scripts/gen/product-view/view.js",
     "assets/**/*.css",
     "apps/web-relay/relay.ts",
     "apps/web-relay/cli.ts",
@@ -18,6 +14,7 @@
     "apps/voice-server/src/thin-phone/vad-worker.ts",
     "apps/voice-server/src/naming/voice-map-worker.ts",
     "apps/voice-server/src/backup/archive-copy-worker.ts",
+    "apps/voice-server/src/backup/archive-health-worker.ts",
     "oxfmt.config.ts",
     "oxlint.config.ts",
     "rules/lint/life.ts",
@@ -33,7 +30,12 @@
     "playwright-core",
     "svgpath"
   ],
-  "ignorePatterns": [".claude/**", "docs/design/**", "docs/handoff/*.html"],
+  "ignorePatterns": [
+    ".claude/**",
+    "docs/design/**",
+    "docs/handoff/*.html",
+    "floorplan/**"
+  ],
   "health": {
     "maxCyclomatic": 20,
     "maxCognitive": 25,
@@ -85,7 +87,8 @@
           "apps/server/src/core/secret.ts",
           "apps/server/src/core/settings.ts",
           "apps/server/src/core/sqlite.ts",
-          "apps/server/src/core/trace.ts"
+          "apps/server/src/core/trace.ts",
+          "apps/server/src/core/windows-powershell.ts"
         ]
       },
       {

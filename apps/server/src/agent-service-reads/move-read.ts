@@ -52,7 +52,7 @@ export type MoveFailure =
 export const shortNameOf = (a: Pick<AgentRow, "brief" | "name">) =>
   a.name ?? (a.brief.trim().split("\n")[0] ?? "").slice(0, 60);
 
-/** An instance as he reads it: T3's name for it in the agent choices, else its id (`selectionLabelOf`). */
+/** An instance as he reads it: T3's name for it in the agent choices, else its program's, else its id (`selectionLabelOf`). */
 export const runtimeWordOf = (runtime: string) =>
   selectionLabelOf({ instanceId: runtime }, readAgentChoices());
 

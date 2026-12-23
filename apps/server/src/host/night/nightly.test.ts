@@ -44,7 +44,13 @@ import {
   readRequestsForNightReport,
   whatIsNew,
 } from "./night-reads";
-import { dayPass, dropOld, isBackfillTurn, runNight } from "./nightly";
+import {
+  dayPass,
+  dropOld,
+  isBackfillTurn,
+  memoryTurn,
+  runNight,
+} from "./nightly";
 import { PROCESSING_STEPS } from "./processing-steps";
 
 // Quota is a provider boundary; these tests exercise the night without invoking an installed CLI.
@@ -310,7 +316,7 @@ it("a night with no source runs clean", (): void => {
   }
 }, 60_000);
 
-it("case night-order, look-2-lone-step-never-read: held arrivals and the sweep run after extract and before the matters are read, the lock let go meanwhile", async (): Promise<void> => {
+it("case night-order, look-2-lone-step-never-read: the owner step look, held arrivals and the sweep run after extract and before the matters are read, the lock let go meanwhile", async (): Promise<void> => {
   const [lock, mods] = [
     await import("../../memory/store/memory-lock"),
     {
@@ -323,6 +329,7 @@ it("case night-order, look-2-lone-step-never-read: held arrivals and the sweep r
       log: await import("../../core/log"),
       matters: await import("../../memory/matters/matters"),
       models: await import("../../models/llm"),
+      ownerSteps: await import("../../memory/observer/owner-step-look"),
       projects: await import("../../memory/pages/project-situations"),
       recorded: await import("../../memory/units/recorded-days-writer"),
       settings: await import("../../core/settings"),
@@ -337,6 +344,13 @@ it("case night-order, look-2-lone-step-never-read: held arrivals and the sweep r
     return Promise.resolve({ failed: 0, items: 0 } as never);
   };
   const logged = spyOn(mods.log, "log");
+  const held = spyOn(mods.arrival, "runMatterArrival").mockImplementation(() =>
+    at("held")
+  );
+  const ownerSteps = spyOn(
+    mods.ownerSteps,
+    "lookAtOwnerSteps"
+  ).mockImplementation(() => at("owner steps"));
   const spies = [
     spyOn(mods.settings, "settings").mockReturnValue({
       agentService: {},
@@ -351,10 +365,9 @@ it("case night-order, look-2-lone-step-never-read: held arrivals and the sweep r
     ),
     spyOn(mods.episodes, "episodes").mockImplementation(() => at("episodes")),
     spyOn(mods.extract, "extract").mockImplementation(() => at("extract")),
-    spyOn(mods.arrival, "runMatterArrival").mockImplementation(() =>
-      at("held")
-    ),
+    held,
     spyOn(mods.sweep, "sweepMatters").mockImplementation(() => at("sweep")),
+    ownerSteps,
     spyOn(mods.matters, "readMatterRecords").mockImplementation(() => {
       at("read records");
       return Promise.resolve({} as never);
@@ -387,6 +400,7 @@ it("case night-order, look-2-lone-step-never-read: held arrivals and the sweep r
     expect(order).toStrictEqual([
       "episodes:locked",
       "extract:locked",
+      "owner steps:free",
       "held:free",
       "sweep:free",
       "read records:locked",
@@ -395,6 +409,10 @@ it("case night-order, look-2-lone-step-never-read: held arrivals and the sweep r
       "read records:locked",
       "icons:locked",
     ]);
+    // Each on a gate of its own: held arrivals never use up the look's calls, nor it theirs.
+    expect(ownerSteps.mock.calls[0]?.[0].mayStart).not.toBe(
+      held.mock.calls[0]?.[2].mayStart
+    );
     // The records and the icons' book were read cleanly: no error logged for either.
     const failedSteps = logged.mock.calls
       .filter(([event]) => event === "run.error")
@@ -543,7 +561,8 @@ describe("dayPass", (): void => {
   const tick = scheduleAt(new Date("2026-11-05T14:00:00Z"), "UTC");
   /** One pass with every step replaced: which ran, in order, and `during` one of them. */
   const passed = async (
-    during: Record<string, () => Promise<unknown>> = {}
+    during: Record<string, () => Promise<unknown>> = {},
+    turn: () => Promise<unknown> = () => dayPass(7, tick)
   ) => {
     const gathering = await import("../../memory/units/gather");
     const ran: string[] = [];
@@ -560,7 +579,7 @@ describe("dayPass", (): void => {
       ),
     ];
     try {
-      await dayPass(7, tick);
+      await turn();
       return { ran, window: gathered.mock.calls[0]?.[0] };
     } finally {
       for (const spy of spies) {
@@ -587,6 +606,24 @@ describe("dayPass", (): void => {
       ran: ALL,
       window: { from: "2026-10-30", to: "2026-11-05" },
     });
+  });
+
+  it("night-cut-short-holds-no-page: a due night starts after the pages and the first message", async (): Promise<void> => {
+    const dawn = scheduleAt(new Date("2026-11-06T06:00:00Z"), "UTC");
+    recordState(tick, true);
+    const reachable = spyOn(
+      await import("../../models/llm"),
+      "isModelProviderReachable"
+    ).mockResolvedValue(false);
+    try {
+      const { ran } = await passed({}, () => memoryTurn(7, dawn, false));
+      expect(ran.slice(0, ALL.length)).toStrictEqual(ALL);
+      expect(ran.indexOf("matters")).toBeGreaterThanOrEqual(ALL.length);
+      const forced = await passed({}, () => memoryTurn(7, dawn, true));
+      expect(forced.ran.filter((s) => s === "units")).toHaveLength(1);
+    } finally {
+      reachable.mockRestore();
+    }
   });
 
   it("a step that fails stops no other and never fails the tick", async (): Promise<void> => {

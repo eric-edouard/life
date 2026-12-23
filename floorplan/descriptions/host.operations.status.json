@@ -1,0 +1,132 @@
+{
+  "files": {
+    "apps/server/src/host/health/card.ts": {
+      "name": "Status card shape",
+      "description": "Defines a status card and picks its tone from the first condition that holds."
+    },
+    "apps/server/src/host/health/crash-card.ts": {
+      "name": "Crash loop card",
+      "description": "Builds the card for repeated errors over the last day."
+    },
+    "apps/server/src/host/health/job-status.ts": {
+      "name": "Background job health",
+      "description": "Records and reads each supervised job's runs and flags stalled or repeatedly failing ones."
+    },
+    "apps/server/src/host/health/networks-to-sign-in.ts": {
+      "name": "Networks needing sign-in",
+      "description": "Asks each bridge whether a network must be signed in again and stores the answer."
+    },
+    "apps/server/src/host/health/owner-changes.ts": {
+      "name": "Owner change log",
+      "description": "Logs each change to settings, directory or paired apps with the words or tap that allowed it."
+    },
+    "apps/server/src/host/health/safe-read.ts": {
+      "name": "Failure-tolerant read",
+      "description": "Returns a read's error as a value so one broken store does not blank the status."
+    },
+    "apps/server/src/host/health/spending.ts": {
+      "name": "Daily spending totals",
+      "description": "Rolls model spending up by provider and kind and saves a file for each closed day."
+    },
+    "apps/server/src/host/health/update-checks-policy.ts": {
+      "name": "Update check permission copy",
+      "description": "Keeps a separate copy of the update check opt-out that is readable even when settings are broken."
+    },
+    "apps/server/src/host/health/watcher-health.ts": {
+      "name": "Watcher health",
+      "description": "Reads whether the watcher polled successfully in the last 15 minutes."
+    },
+    "apps/server/src/host/status/activity-causes.ts": {
+      "name": "Plain failure causes",
+      "description": "Turns an error message into one of a few plain causes without showing its text."
+    },
+    "apps/server/src/host/status/activity-page.ts": {
+      "name": "Activity feed pages",
+      "description": "Serves a page of recent activity in plain words, newest first."
+    },
+    "apps/server/src/host/status/activity-words.ts": {
+      "name": "Log lines in plain words",
+      "description": "Words one log line for the activity feed, or omits it as internal upkeep."
+    },
+    "apps/server/src/host/status/agent-service-status.ts": {
+      "name": "Agents status card",
+      "description": "Builds the status card for the agent service and its registered agents."
+    },
+    "apps/server/src/host/status/app-answer.ts": {
+      "name": "Supervisor startup answer",
+      "description": "Tells the Mac app or Windows host what to keep running and whether setup is complete."
+    },
+    "apps/server/src/host/status/fact-within.ts": {
+      "name": "Time-limited fact reads",
+      "description": "Reads one status fact within a time limit, so a slow read does not delay the whole answer."
+    },
+    "apps/server/src/host/status/hey-life-readiness.ts": {
+      "name": "Wake phrase readiness",
+      "description": "Reports whether the wake phrase is ready and how often it was missed recently."
+    },
+    "apps/server/src/host/status/hey-life-request-end.ts": {
+      "name": "Spoken request end",
+      "description": "Asks a model which heard line ends a request spoken after the wake phrase."
+    },
+    "apps/server/src/host/status/host-activity.ts": {
+      "name": "Host activity by hour",
+      "description": "Shows a day of host activity by hour, layer and source, with the words behind each line."
+    },
+    "apps/server/src/host/status/job-cards.ts": {
+      "name": "Job status cards",
+      "description": "Builds status cards for jobs such as backup using only approved wording."
+    },
+    "apps/server/src/host/status/life-nodes.ts": {
+      "name": "Overview processing nodes",
+      "description": "Builds the memory, agents, phone, model and backup nodes of the computer overview."
+    },
+    "apps/server/src/host/status/life.ts": {
+      "name": "Life status summary",
+      "description": "Reports whether Life works, how fresh memory and copies are and what runs next."
+    },
+    "apps/server/src/host/status/mac.ts": {
+      "name": "Archive and watcher running",
+      "description": "Tells whether the archive and watcher processes are running."
+    },
+    "apps/server/src/host/status/overview-headline.ts": {
+      "name": "Overview headline",
+      "description": "Picks the two top lines of the overview, problems first, else what came in."
+    },
+    "apps/server/src/host/status/overview-words.ts": {
+      "name": "Overview number wording",
+      "description": "Words counts, durations and dates the same way across the overview."
+    },
+    "apps/server/src/host/status/pilot-build.ts": {
+      "name": "Desktop pilot build lookup",
+      "description": "Looks up the current desktop pilot build without holding the answer for GitHub."
+    },
+    "apps/server/src/host/status/read-overview.ts": {
+      "name": "Computer overview read",
+      "description": "Gathers every fact the computer's overview window shows, each with its own time limit."
+    },
+    "apps/server/src/host/status/saved-conversation-text.ts": {
+      "name": "Saved conversation reading text",
+      "description": "Formats a saved conversation for reading in the overview, without ids or file names."
+    },
+    "apps/server/src/host/status/snapshot.ts": {
+      "name": "Status card snapshot",
+      "description": "Builds a card for every part that can break, for the nightly alert email."
+    },
+    "apps/server/src/host/status/source-nodes.ts": {
+      "name": "Overview source nodes",
+      "description": "Builds each source's node on the computer overview from facts already read."
+    },
+    "apps/server/src/host/status/spending-read.ts": {
+      "name": "Model spending reports",
+      "description": "Reports month, day, agent and matter model costs, keeping billed and list-price amounts apart."
+    },
+    "apps/server/src/host/status/spoken-health.ts": {
+      "name": "Spoken request alerts",
+      "description": "Flags recordings, requests and receipts that stay stuck past their time limits."
+    },
+    "apps/server/src/host/status/setup-steps.ts": {
+      "name": "Setup step states",
+      "description": "Works out the state of every setup step from facts the host already reads."
+    }
+  }
+}

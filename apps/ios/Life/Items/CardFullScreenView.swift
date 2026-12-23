@@ -176,7 +176,6 @@ struct CardFullScreenView: View {
                     let isStillMounted = door?.allFieldPages.contains { $0.what.askID == presentation.id } ?? false
                     guard !isStillMounted else { return }
                     cards.closeOpenedAsk(id: presentation.id)
-                    if isEditingThisDraft { cards.cancelDraftEdit() }
                 }
                 .task(id: autoReturnToken) { await returnAfterSettling() }
                 .onChange(of: activeRef.map(cards.latestRef(from:)), initial: true) { _, latest in
@@ -565,9 +564,13 @@ struct CardFullScreenView: View {
                 // The draft and its answers, the same card the chat and matter pages draw (`DraftCard`).
                 DraftCard(
                     requestForOwner: card, context: .card,
-                    isAnswerable: (ask.isAnswerable || isAnswered) && !isQueued && !isEditingThisDraft,
+                    isAnswerable: (ask.isAnswerable || isAnswered) && !isQueued,
                     isSent: ask.closed?.sent != nil
-                ) { tapped = $0 }
+                ) { picked in
+                    // Discarded, nothing is left here: on he goes, its Undo in the toast.
+                    let isDiscard: Bool = card.options.first { $0.id == picked }?.isDiscard == true
+                    if isDiscard { goOn() } else { tapped = picked }
+                }
                 if isShown {
                     askNoteField(ask: ask, requestForOwner: card, look: look)
                         .disabled(isAnswered || action.isRunning)

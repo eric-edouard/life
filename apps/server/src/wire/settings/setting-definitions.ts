@@ -51,12 +51,13 @@ export interface SettingInfo {
 /**
  * A switch over a part of settings.json whose presence is the setting (the agent service, an add-on, mail): `isOn` reads it,
  * `of` gives what is stored for `on` given what is stored now (undefined: the part goes). `keepsEmpty`: the part stays
- * when its last child setting is reset (the agent service on, with nothing else set).
+ * when its last child setting is reset (the agent service on, with nothing else set). `isReset`: he put the default back,
+ * rather than choosing off.
  */
 export interface Kept {
   isOn: (stored: unknown) => boolean;
   keepsEmpty?: boolean;
-  of: (on: boolean, stored: unknown) => unknown;
+  of: (on: boolean, stored: unknown, isReset?: boolean) => unknown;
 }
 
 export interface SettingDefinition {
@@ -67,6 +68,8 @@ export interface SettingDefinition {
   /** Unset runs a default Life works out (a provider, a path, a chain), not off: its reset can widen what leaves. */
   hasLiveDefault?: boolean;
   info: SettingInfo;
+  /** Drawn elsewhere (the setup steps): it changes like any setting, and no list of settings shows it. */
+  isUnlisted?: boolean;
   kept?: Kept;
   /** Its settings.json path; also its screen link, `settings/<key>`. */
   key: string;
@@ -123,15 +126,19 @@ const presenceOf = (on: unknown): Kept => ({
 const objectKept = (defaultOn: boolean, refusal?: string): Kept => ({
   isOn: (stored) => isServiceOn(stored, defaultOn),
   keepsEmpty: true,
-  of: (on, stored) => {
-    const object = isObject(stored) ? stored : {};
-    if (refusal !== undefined && refusal !== "" && !isObject(stored)) {
+  of: (on, stored, isReset) => {
+    const { off: _off, ...rest } = isObject(stored) ? stored : {};
+    // Never set up: it can't be turned on here, his off is kept as his choice, and a reset forgets that choice.
+    if (
+      refusal !== undefined &&
+      refusal !== "" &&
+      Object.keys(rest).length === 0
+    ) {
       if (on) {
         throw new Error(`Not done: ${refusal}`);
       }
-      return;
+      return isReset === true ? undefined : { off: true };
     }
-    const { off: _off, ...rest } = object;
     return on ? rest : { ...rest, off: true };
   },
 });
@@ -205,6 +212,7 @@ const Row = z
         what: z.string().min(1),
       })
       .strict(),
+    isUnlisted: z.literal(true).optional(),
     kept: z
       .union([
         z
@@ -361,7 +369,7 @@ export function settingsWithOf(
   let stored: unknown = value === null ? undefined : value;
   if (def.kept) {
     const on = value === null ? def.default === true : value === true;
-    stored = def.kept.of(on, storedAt(settings, def.key));
+    stored = def.kept.of(on, storedAt(settings, def.key), value === null);
   }
   const put = (
     at: Record<string, unknown>,
@@ -402,7 +410,7 @@ export function settingsWithOf(
 
 // Choices ranked by how much leaves the Mac, the narrowest (also the default) at 0: only a move up widens.
 const LEAVING_RANKS: Record<string, Record<string, number>> = {
-  "phone.dictation": { apple: 0, host: 1, remote: 2 },
+  "phone.dictation": { phone: 0, host: 1, remote: 2 },
   "voice.heyLifeTranscriber": { local: 0, mai: 1 },
 };
 

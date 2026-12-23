@@ -18,7 +18,7 @@ struct SettingStepper: View {
                 step(-step, mark: .minus, label: PhoneCopy.less)
                 step(step, mark: .plus, label: PhoneCopy.more)
             }
-            .pillFill(Palette.wash)
+            .glassEffect(.control.interactive(), in: .capsule)
         }
         .haptic(.selection, trigger: value)
     }

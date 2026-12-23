@@ -34,7 +34,7 @@ struct HowLifeHandles: View {
             if let failure { Text(failure).font(.line).foregroundStyle(Palette.flag) }
             if let scope = subject.own.first {
                 QuietChip("Add rule", symbol: "plus") {
-                    door?.open(.settings(.newInstruction(InstructionScope(scope: scope, name: name))))
+                    door?.open(.ownWords(OwnWords(scope: InstructionScope(scope: scope, name: name))))
                 }
                 .disabled(life.isOutOfReach)
             }

@@ -8,6 +8,8 @@ import UIKit
 struct DeletedLine: View {
     let text: String
     var isMine = false
+    var isFirstOfRun = true
+    var isLastOfRun = true
     let look: ChatLook
     /// "21:04".
     let time: String
@@ -16,7 +18,9 @@ struct DeletedLine: View {
     internal var isHighlighted: Bool = false
 
     var body: some View {
-        MessageBubble(tone: isMine ? .washed : .theirs, look: look) {
+        MessageBubble(
+            tone: isMine ? .washed : .theirs, look: look, isFirstOfRun: isFirstOfRun, isLastOfRun: isLastOfRun
+        ) {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .lastTextBaseline, spacing: Metrics.Spacing.s) {
                     words; foot
@@ -28,7 +32,10 @@ struct DeletedLine: View {
             }
         }
         .font(.body15)
-        .overlay { messageHighlight(look.bubble(isMine: isMine), isHighlighted) }
+        .overlay {
+            messageHighlight(
+                look.bubble(isMine: isMine, isFirstOfRun: isFirstOfRun, isLastOfRun: isLastOfRun), isHighlighted)
+        }
         // A step back from a live bubble: gone from the chat, kept by Life. His own sits on the washed fill already, so
         // a second fade would take its words under readable contrast in dark.
         .opacity(isMine ? 1 : Metrics.Opacity.dim * 1.4)

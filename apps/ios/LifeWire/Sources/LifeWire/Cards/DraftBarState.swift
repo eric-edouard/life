@@ -3,9 +3,13 @@ import Foundation
 /// Where a draft's answer bar stands (`DraftAnswerBar`), the one state machine every surface shares: from his tap (the
 /// option he picked), the card's answer action, whether Life is redrafting it and whether its Later holds it.
 public enum DraftBarState: Sendable, Equatable {
-    /// Every answer: Send, Later, I'll handle it, Edit, •••; `failure` says why his last tap didn't go.
+    /// Life writes its first words.
+    case writing
+    /// Every answer; `failure` says why his last tap that sends nothing didn't go.
     case open(failure: String?)
-    /// They wrote again: a non-tappable "Updating reply…" in Send's place; Later and I'll handle it stay.
+    /// Nothing went, or not the rest: why, and Try again in Send's place.
+    case notSent(String)
+    /// Life changes its words: the old ones stand until then.
     case redrafting
     /// His Later holds it: when it comes back, and no answer until then.
     case later(until: Date?)
@@ -15,7 +19,7 @@ public enum DraftBarState: Sendable, Equatable {
     case sending
     /// His answer is done: sent (bare "✓ Sent" under the draft), or settled with no send. Nothing to tap.
     case done
-    /// His Send may have gone: never a second Send, only looking or copying (the draft's line offers them).
+    /// His Send may have gone: never a second Send, only looking in its app.
     case mayHaveGone
 
     /// The bar's state: `tapped` is the option he tapped on this screen (nil: none yet), `send` the card's outgoing
@@ -41,7 +45,7 @@ public enum DraftBarState: Sendable, Equatable {
                     }
                 }
                 if failure.wrote != nil, failure.stopped == nil, isRedrafting { return .redrafting }
-                return .open(failure: failure.reason)
+                return isSend ? .notSent(failure.reason) : .open(failure: failure.reason)
             }
         }
         if let laterUntil { return .later(until: laterUntil) }
@@ -49,13 +53,16 @@ public enum DraftBarState: Sendable, Equatable {
         return isRedrafting ? .redrafting : .open(failure: nil)
     }
 
-    /// Whether Send shows and can be tapped.
-    public var canSend: Bool { if case .open = self { true } else { false } }
-    /// Whether Later and "I'll handle it" show.
-    public var showsAnswers: Bool {
+    /// What the row under the draft offers, in order.
+    public enum Control: Sendable, Hashable { case stop, discard, edit, change, send, tryAgain, check }
+
+    public var controls: [Control] {
         switch self {
-        case .open, .redrafting, .busy: true
-        case .later, .sending, .done, .mayHaveGone: false
+        case .writing, .redrafting: [.stop]
+        case .open, .busy: [.discard, .edit, .change, .send]
+        case .notSent: [.discard, .edit, .change, .tryAgain]
+        case .mayHaveGone: [.check]
+        case .later, .sending, .done: []
         }
     }
 }

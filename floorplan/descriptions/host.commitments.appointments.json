@@ -1,0 +1,32 @@
+{
+  "files": {
+    "apps/server/src/host/outputs/appointments-calendar.ts": {
+      "name": "Calendar appointment sync",
+      "description": "Writes agreed appointments into the owner's chosen calendar and notifies the phone of new ones."
+    },
+    "apps/server/src/memory/appointments/appointments.ts": {
+      "name": "Stored appointment records",
+      "description": "Reads extracted appointments and the log of what was written to the calendar, refused or restored."
+    },
+    "apps/server/src/memory/appointments/arrival-appointments.ts": {
+      "name": "Fresh message appointments",
+      "description": "Derives appointments agreed in just-arrived messages, without waiting for the nightly run."
+    },
+    "apps/server/src/memory/appointments/build-appointments.ts": {
+      "name": "Nightly appointment extraction",
+      "description": "Groups and times upcoming facts into appointments with one model call, keeping existing event identities."
+    },
+    "apps/server/src/memory/appointments/calendar-events.ts": {
+      "name": "Calendar event reconciliation",
+      "description": "Creates, updates and removes Life's calendar events so they match the drafted ones."
+    },
+    "apps/server/src/memory/appointments/planned-appointments.ts": {
+      "name": "Appointment draft merge",
+      "description": "Combines nightly and new-message appointments into one draft per meeting."
+    },
+    "apps/server/src/memory/lookups/read-appointments.ts": {
+      "name": "Appointment detail view",
+      "description": "Builds the phone's event sheet for one appointment, with where it was said."
+    }
+  }
+}

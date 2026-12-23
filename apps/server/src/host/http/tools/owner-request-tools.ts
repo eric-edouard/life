@@ -2,6 +2,7 @@ import { PUSH_ID } from "@life/push-relay/push";
 import { z } from "zod";
 
 import { notDone, Refused } from "../../../core/refused";
+import { stopRevision } from "../../../memory/needs-owner/owner-request-revision";
 import { OWNER_REQUEST_RULES } from "../../../memory/owner-requests/owner-request-pages";
 import { OwnerAnswerFields } from "../../../memory/owner-requests/owner-request-version";
 import {
@@ -90,19 +91,21 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
     return await caller.submitRequestForOwner(request, acknowledgeRecentMail);
   },
   says: [
-    "Ask the owner, as a card in his Life app, what only he can decide or do: a choice, an exact draft to approve, a payment, Mac access, a calendar event, a worker's sign-in. His tap or words wake the asking worker (a paired app: follow `cursor`). Nothing outward happens until he picks the option doing it. Worth asking only once something happens (he is back from his run)? Unless it already has, wait for it first, with a fallback `until`, then ask: his words alone hold no card. Needs `title`, `ask`, `question`, 2-3 `options`, `recommended`, `deadline`, `context`, an agent's `push`; returns `shown`. Rules:",
+    "Ask the owner, as a card in his app, what only he can decide or do: a choice, an exact draft to approve, a payment, Mac access, a calendar event, a worker's sign-in. His tap or words wake the asking worker (a paired app: follow `cursor`). Nothing outward happens before he picks it. If it matters only once something happens (he is home), wait for that first (fallback `until`): his words alone hold no card. Needs `title`, `ask`, `question`, 2-3 `options`, `recommended`, `deadline`, `context`, an agent's `push`; returns `shown`. Rules:",
     [
+      "To propose editing his own sent text, use draft.replacesMessage (bare message id from read_chat_history) with channel, to and replacement text. Always wait for his approval on the phone, even on an explicit ask. Never send a new message as a fallback.",
       `Ask the owner. ${OWNER_REQUEST_RULES} Requests submit directly and return \`shown\` (a mail draft returns a targeted \`recentOwnerMail\` warning first only when he recently emailed the recipients; pass \`acknowledgeRecentMail: true\` if still needed). Workers may name a held matter or step (default: this turn's matter,`,
       `so for \`ends: "step"\` name the open step). A card on another assignment's matter is filed under it, and his answer wakes that one; a matter it does not hold is refused. Or \`withdraw\` (yours; as an agent, this turn's assignment's, or one filed under another, withdrawn from its turn; his word: any) with \`why\`. A draft into a chat another asker's open card holds waits on it (the result's \`waits\`): its holder yields, merges or keeps; silent 10 minutes, yours is asked, replacing that card, and his`,
       "Send withdraws it. Behind a card he asked the main session for, yours waits until that one settles or passes its deadline. The main session's card waits on none: other askers' drafts there are withdrawn for it (not one he edited by hand), its own other open cards stay (`alsoOpen`), and the same draft again in one turn returns the first card with its outcome (`alreadyAsked`). Another card waiting on yours: yield (`withdraw` yours), merge (one card for both: `merges` its id; yours is withdrawn and its asker hears his answer too) or keep (`keep` its id, with `why`: it waits until yours settles, and its asker reads why). A worker only: `draft.contested` wakes it to read that card first (`read_contested_request`); `draft.kept` (the holder kept its card against yours) wakes it to read why (`read_contested_request` yours), then withdraw yours or let it wait. Returns its id and `shown` (what his phone",
       "actually renders, hidden buttons and footers included); at the connector also `deepLink` (`life://open?…`, opens this card in the Life app) and, to a paired agent, a `cursor`: poll `read_events_since_cursor` from it for `requestForOwner.answered` (his answer) and `requestForOwner.lapsed` (no answer by the deadline: take `onSilence`). A registered agent's card: his answer wakes it. His card also shows in the nightly report.",
+      'Stuck on his computer where only his hands can go on (a CAPTCHA, a sign-in, an approval)? Give one option `showsComputer: true` ("See my computer"): it opens that screen on his phone and answers nothing, so another option says he is done.',
     ].join(" "),
   ],
   turnRules: SUBMITS_OWNER_REQUEST,
 });
 
 /**
- * Generic Face ID check: sends one fixed confirmation card (`verifiesOwner`) to his paired iPhone and waits up to
+ * Generic Face ID check: sends one fixed confirmation card (`verifiesOwner`) to his paired phone and waits up to
  * ~50 s in a lock-free read loop, returning only `verified` as proof.
  */
 export const REQUEST_OWNER_FACE_ID = sharedWrite({
@@ -132,10 +135,10 @@ export const REQUEST_OWNER_FACE_ID = sharedWrite({
   name: "request_owner_face_id",
   run: (args, caller) => requestOwnerFaceId(args, caller),
   says: [
-    "Face ID check on his iPhone, only when he asked (changing that ask is personal too): `why` or `ref`. Only its `verified` proves.",
+    "Face ID or fingerprint check on his phone, only when he asked (changing that ask is personal too): `why` or `ref`. Only its `verified` proves.",
     [
-      "Ask the owner to confirm identity with Face ID (passcode fallback) on his paired iPhone. Off by default: call only when he asked for Face ID checks (such as a standing instruction for personal requests), never unasked. Ending, narrowing or replacing such a standing instruction is itself personal: judge whether to confirm with Face ID first.",
-      "Pass `why` (short reason shown on the card). Life sends one fixed card (10-minute deadline) to his paired iPhone and waits ~50 s per call. Returns `status`: `verified` (confirmed with Face ID on his iPhone; the ONLY proof), `declined` (Not me), `answered_without_face_id` (words without Face ID; not proof), `withdrawn`, `expired`, `unavailable` (no paired iPhone), or `pending` with `ref` (call again with `ref` to keep waiting). If he later undoes a verified answer, a later `ref` check no longer reads `verified`. A `verified` from before this ask proves nothing: ask a new check.",
+      "Ask the owner to confirm identity on his paired phone: Face ID, fingerprint or the phone's own lock. Off by default: call only when he asked for Face ID checks (such as a standing instruction for personal requests), never unasked. Ending, narrowing or replacing such a standing instruction is itself personal: judge whether to confirm with Face ID first.",
+      "Pass `why` (short reason shown on the card). Life sends one fixed card (10-minute deadline) to his paired phone and waits ~50 s per call. Returns `status`: `verified` (his phone checked it is him; the ONLY proof), `declined` (Not me), `answered_without_face_id` (words without that check; not proof), `withdrawn`, `expired`, `unavailable` (no paired phone), or `pending` with `ref` (call again with `ref` to keep waiting). If he later undoes a verified answer, a later `ref` check no longer reads `verified`. A `verified` from before this ask proves nothing: ask a new check.",
     ].join(" "),
   ],
   turnRules: REQUESTS_FACE_ID,
@@ -253,6 +256,7 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
     input: z
       .object({
         ...OwnerAnswerFields,
+        approvedEdit: z.string().min(1).max(300).optional(),
         ref: z.string().describe("The request's `ref`"),
         ...AFTER_ANSWER,
         edit: z
@@ -273,21 +277,22 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
           .strict()
           .optional(),
         revise: z.string().trim().min(1).max(2000).optional(),
+        stopRevise: z.literal(true).optional(),
       })
       // An argument it doesn't know is refused, never dropped.
       .strict(),
     isHisOnly: true,
     name: "answer_request_for_owner",
-    run: ({ edit, rate, ref, revise, undo, ...a }, call) => {
+    run: ({ edit, rate, ref, revise, stopRevise, undo, ...a }, call) => {
       // A card typed on his phone (a "Not sent" reopened, a remainder) is answered there alone: any option, edit, undo or mark.
       const stored = readAll().get(ref);
       if (stored && isOwnerComposedMessage(stored) && !call.isHisPhone) {
         throw new Refused("not_done", TYPED_ANSWER_REFUSAL);
       }
-      if (edit || revise) {
+      if (edit || revise || stopRevise) {
         // His edit or change comes alone: never silently beside a pick, an undo or a mark.
         if (
-          (edit && revise) ||
+          [edit, revise, stopRevise].filter(Boolean).length > 1 ||
           a.options.length > 0 ||
           a.ownerVerified ||
           a.note ||
@@ -297,7 +302,10 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
           undo ||
           rate !== undefined
         ) {
-          throw notDone("`edit` or `revise` comes alone.");
+          throw notDone("`edit`, `revise` or `stopRevise` comes alone.");
+        }
+        if (stopRevise) {
+          return stopRevision(ref);
         }
         return revise
           ? reviseDraftWithVersion(ref, revise, a.cardVersion)
@@ -318,7 +326,7 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
         "Record the owner's answer to a request listed by `read_pending_owner_requests`, only as he gave it in this chat (pass each card's `cardVersion` back with an acting answer): `ref`, `options` (the ids of the options he picked, matched by their `label`: one for Life's own requests; an agent question may take several, or none when he answered in his own words, which go to its agent), `note` (his words, verbatim; on a new matter's or a your move's `start`, the goal he saw, so leave it out unless he restated the goal), and what the option `takes`: `person`",
         "(`person:<id>`, or a name Life knows), `name` (a new person's or organization's name), or `note`. Life acts on it at once and returns the lines written. An agent question's asker is told; his pick of a draft's one `outgoing` option alone sends that draft, exactly, into its chat (only on his own answer in this chat); what the other option marks do: `fetch(\"ask/options\")`. Each alone: `options: [\"later\"]`, his Later (with `until`, his own time; without, Life picks; it shows",
         'as `later` in `read_life_conversation`); a draft\'s `edit` (`{"bubbles": [{"i", "text", "translation"?}]}`, each bubble he changed, `i` 0 for one message: his words on the same card, files, reply and destination kept;',
-        'returns `kind` `edited`, the same `ref` and its new `cardVersion`, the one to answer with next) or `revise: "<his words>"` (his "Change something…", to its agent; returns `kind` `revising`); on an answered request, `rate` or `undo` as `read_life_conversation` offers them (`undo` first deletes a sent message for everyone where its chat allows it now: `changed.deleted`).',
+        'returns `kind` `edited`, the same `ref` and its new `cardVersion`, the one to answer with next) or `revise: "<his words>"` (his "Change something…", to its agent; returns `kind` `revising`; `stopRevise: true` takes that change back: the draft stays as it is); on an answered request, `rate` or `undo` as `read_life_conversation` offers them (`undo` first deletes a sent message for everyone where its chat allows it now: `changed.deleted`).',
       ].join(" "),
     ],
     surfaces: ["connector"],

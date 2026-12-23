@@ -9,7 +9,8 @@ import { ZONES } from "../memory/store/memory-paths";
 import { selectionChoicesOf, type AgentChoices } from "./agent-choices";
 import { builtInOf, selectionOf } from "./agent-service-read";
 
-// His defaults (his words of 19 Dec 2026) for what he set none of: Claude Opus 5.5 at medium, else Codex GPT-6.3-Astra at
+// His defaults (his words of 19 and 23 Dec 2026) for what he set none of: Claude Sonnet 5.6 at medium (Opus 5.5 where
+// an account doesn't list it), else Codex GPT-6.3-Astra at
 // medium, else Pi on DeepSeek V4.1 (1214), each only while T3 lists it; what he set always stands.
 
 const before = settings().agentService;
@@ -47,7 +48,8 @@ const listing = (...instances: AgentChoices["instances"]): AgentChoices => ({
   instances,
 });
 
-const CLAUDE = instance("claudeAgent", "claude-opus-5-5", "effort");
+const CLAUDE = instance("claudeAgent", "claude-sonnet-5-6", "effort");
+const OLDER_CLAUDE = instance("claudeAgent", "claude-opus-5-5", "effort");
 const CODEX = instance("codex", "gpt-6.3-astra", "reasoningEffort");
 const PI = instance("pi", "openrouter/deepseek/deepseek-v4.1-flash-1214");
 
@@ -57,6 +59,17 @@ test("the first of his defaults T3 lists, with its model and option, in his orde
   );
   expect(builtInOf(undefined, listing(PI, CODEX))?.instanceId).toBe("codex");
   expect(builtInOf(undefined, listing(PI))?.instanceId).toBe("pi");
+  // An account without Sonnet 5.6 keeps Opus 5.5, still before the other programs; with both, Sonnet 5.6.
+  expect(builtInOf(undefined, listing(CODEX, OLDER_CLAUDE))?.modelId).toBe(
+    "claude-opus-5-5"
+  );
+  const both = {
+    ...CLAUDE,
+    models: [...OLDER_CLAUDE.models, ...CLAUDE.models],
+  };
+  expect(builtInOf(undefined, listing(both))?.modelId).toBe(
+    "claude-sonnet-5-6"
+  );
   // An instance T3 lists without that model, or without that effort, is not his default.
   expect(
     builtInOf(
@@ -98,7 +111,7 @@ test("a fresh install starts on his default T3 lists; what he set stays, and onl
   setSettings({ agentService: {} });
   expect(selectionOf({})).toEqual({
     instanceId: "claudeAgent",
-    model: "claude-opus-5-5",
+    model: "claude-sonnet-5-6",
     options: [{ id: "effort", value: "medium" }],
   });
   // An agent's own instance with no model takes his default for it.
@@ -135,7 +148,7 @@ test("a fresh install starts on his default T3 lists; what he set stays, and onl
 
 test("price hints never invent a model, effort or cost for an unknown T3 listing", () => {
   const catalog = listing(
-    CLAUDE,
+    OLDER_CLAUDE,
     instance("codex", "gpt-6.1-sol"),
     instance("claudeAgent", "claude-haiku-5-5"),
     instance("codex", "new-release"),

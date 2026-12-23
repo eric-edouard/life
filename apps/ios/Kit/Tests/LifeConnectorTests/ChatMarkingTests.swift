@@ -345,12 +345,20 @@ private func noRows(archived: Bool) throws -> String {
 // MARK: Notify and signals beyond one chat (§8.3)
 
 /// The list fixture with WhatsApp's notify and signals as Life reads them.
-private func whatsappReads(notify: String?, readReceipts: Bool = false, typing: Bool = false) throws -> String {
+private func whatsappReads(
+    notify: String?, readReceipts: Bool = false, typing: Bool = false, telegramReceipts: Bool? = nil
+) throws -> String {
     var list = try #require(
         try JSONSerialization.jsonObject(with: Data(wireText("life/read_chat_list.json").utf8)) as? [String: Any])
     var reach = try #require(list["networkReach"] as? [[String: Any]])
     reach[0]["notify"] = notify ?? NSNull()
     reach[0]["signals"] = ["readReceipts": readReceipts, "typing": typing]
+    if let telegramReceipts {
+        reach.append(
+            reach[0].merging([
+                "source": "telegram", "signals": ["readReceipts": telegramReceipts, "typing": false],
+            ]) { $1 })
+    }
     list["networkReach"] = reach
     return String(decoding: try JSONSerialization.data(withJSONObject: list), as: UTF8.self)
 }
@@ -443,6 +451,37 @@ private func whatsappReads(notify: String?, readReceipts: Bool = false, typing: 
     store.isOutOfReach = { true }
     #expect(await store.list.changeSignal(.typing, on: true, source: "whatsapp") == false)
     #expect(life.signalChanges.withLock { $0.count } == 4)
+}
+
+/// Every network's switch of one signal is in one value: two switched quickly are sent one after the other, the second
+/// built on what Life kept of the first, never on what was only on its way (regression case
+/// settings-shared-value-lost-update).
+@Test(arguments: [true, false]) @MainActor func twoNetworksSwitchedQuicklyKeepBoth(isFirstKept: Bool) async throws {
+    let life = FakeLife()
+    let kept = Mutex<[String: Bool]>(["whatsapp": false, "telegram": false])
+    life.listed = { _ in
+        let held = kept.withLock { $0 }
+        return try whatsappReads(
+            notify: nil, readReceipts: held["whatsapp"] == true, telegramReceipts: held["telegram"] == true)
+    }
+    let first = Held<Void>()
+    let usual = life.signalChanged
+    life.signalChanged = { signal, sources in
+        if sources["telegram"] != true { try await first.wait() }
+        kept.withLock { $0 = sources }
+        return try await usual(signal, sources)
+    }
+    let list = messaging(life).list
+    await list.refresh()
+    let whatsapp = Task { await list.changeSignal(.readReceipts, on: true, source: "whatsapp") }
+    try await until { first.waiting == 1 }
+    let telegram = Task { await list.changeSignal(.readReceipts, on: true, source: "telegram") }
+    await Task.yield()
+    #expect(life.signalChanges.withLock { $0.count } == 1)
+    first.give(isFirstKept ? .success(()) : .failure(MCPError.refused("No")))
+    #expect(await whatsapp.value == isFirstKept)
+    #expect(await telegram.value)
+    #expect(kept.withLock { $0 } == ["whatsapp": isFirstKept, "telegram": true])
 }
 
 /// Case `notify-pick-yields-to-a-newer-read`: his pick shows until the read that carries its scope lands; past it,

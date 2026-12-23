@@ -137,7 +137,7 @@ test("a name he said of one conversation reads so only there: another David stay
     [],
     [
       said({
-        inConversation: "voice|call-trocknerheld",
+        inConversation: "voice|call-harbor",
         kind: "this-is",
         nameOrHandle: "David",
         person: "person:gaston",
@@ -145,9 +145,7 @@ test("a name he said of one conversation reads so only there: another David stay
     ],
     []
   );
-  expect(resolve("David", "voice", "voice|call-trocknerheld")).toBe(
-    "person:gaston"
-  );
+  expect(resolve("David", "voice", "voice|call-harbor")).toBe("person:gaston");
   // The other chat's David (a different person), and a read that names no conversation.
   expect(resolve("David", "voice", "voice|call-bloom")).toBeNull();
   expect(resolve("David", "voice")).toBeNull();
@@ -162,7 +160,7 @@ test("a name he said of one conversation reads so only there: another David stay
         person: "person:gaston",
       }),
       said({
-        inConversation: "voice|call-trocknerheld",
+        inConversation: "voice|call-harbor",
         kind: "this-is",
         nameOrHandle: "David",
         person: "person:gaston",
@@ -170,7 +168,7 @@ test("a name he said of one conversation reads so only there: another David stay
     ],
     []
   );
-  expect(ruled.resolve("David", "voice", "voice|call-trocknerheld")).toBe(
+  expect(ruled.resolve("David", "voice", "voice|call-harbor")).toBe(
     "person:gaston"
   );
   expect(ruled.resolve("David", "voice", "voice|call-bloom")).toBeNull();

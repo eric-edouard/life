@@ -44,10 +44,10 @@ public enum MCPError: Error, Equatable, Sendable {
     }
 
     /// In words, for a page whose read failed: Life's own refusal as it said it, never a 5xx's or a malformed answer's
-    /// text.
+    /// text. The page's title already says it couldn't open, so this says why.
     public var readReason: String {
         switch self {
-        case .failed, .streamDropped: "Life didn’t open it."
+        case .failed where self != .unreadable: "Life ran into a problem."
         default: reason
         }
     }

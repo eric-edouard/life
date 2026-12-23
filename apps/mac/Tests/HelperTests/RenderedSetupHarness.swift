@@ -177,8 +177,11 @@ internal enum RenderedSetupHarness {
         host.layoutSubtreeIfNeeded()
         host.displayIfNeeded()
         _ = host.accessibilityHitTest(NSPoint(x: host.bounds.midX, y: host.bounds.midY))
-        await Task.yield()
-        try? await Task.sleep(for: .milliseconds(80))
+        // Several short turns, not one long one: work that hops between actors gets on even on a busy Mac.
+        for _ in 0..<4 {
+            await Task.yield()
+            try? await Task.sleep(for: .milliseconds(20))
+        }
         host.window?.layoutIfNeeded()
         host.layoutSubtreeIfNeeded()
         host.displayIfNeeded()

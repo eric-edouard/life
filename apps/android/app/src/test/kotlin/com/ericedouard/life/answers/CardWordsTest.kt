@@ -1,0 +1,74 @@
+package com.ericedouard.life.answers
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The iPhone's `CardWordsTests`. */
+class CardWordsTest {
+    private val said = """{"by":"Nora","channel":"whatsapp","text":"Renew the lease"}"""
+    private val since = """{"by":"Nora","channel":"whatsapp","text":"Signed it this morning"}"""
+
+    private fun lease(group: String = "agent question", more: String = "") =
+        card(more = more, group = group, title = "Is it done?", question = "Is the lease renewed?")
+
+    @Test fun aCardsWordsAreTheAppsOnEverySurface() {
+        val ending = lease("ending", """"said":$said,"since":$since""")
+        assertEquals(listOf(CardWord.Sentence("Nora wrote “Signed it this morning”. Is **Renew the lease** done?")), ending.cardWords)
+        assertNull(ending.leadQuestion(ending.title, drawsPeople = false))
+        assertTrue(lease(more = """"said":$said""").cardWords.isEmpty())
+        assertEquals("Renew the lease", (lease("guessed person", """"said":$said""").cardWords.single() as CardWord.Said).said.text)
+        assertEquals(listOf(CardWord.Goal("Renew the lease")), lease("new matter", """"goal":" Renew the lease """").cardWords)
+    }
+
+    @Test fun theLeadQuestionNeverRepeatsTheTitleNorThePickersPrompt() {
+        assertEquals("Is the lease renewed?", lease().leadQuestion("Is it done?", drawsPeople = true))
+        assertNull(lease().leadQuestion("Is the lease renewed?", drawsPeople = true))
+        val picks = card("""[{"id":"p","label":"Pick","takes":"person"}]""", question = "Who is it?")
+        // The app draws the people and their prompt; the notification, which draws none, asks it.
+        assertNull(picks.leadQuestion("t", drawsPeople = true))
+        assertEquals("Who is it?", picks.leadQuestion("t", drawsPeople = false))
+    }
+
+    @Test fun aDraftLeadsWithItsReasonOnEverySurface() {
+        val context = """"context":"Is the lease renewed?\n\nNora asked twice.""""
+        val drafted = lease(more = """$context,"draft":{"to":"Nora","text":"Renewed."}""")
+        assertNull(drafted.leadQuestion(drafted.title, drawsPeople = false))
+        assertEquals("Is the lease renewed?\n\nNora asked twice.", drafted.leadContext(drafted.title))
+        val plain = lease(more = context)
+        assertEquals("Is the lease renewed?", plain.leadQuestion(plain.title, drawsPeople = false))
+        assertEquals("Nora asked twice.", plain.leadContext(plain.title))
+    }
+
+    @Test fun aCallIsItsOwnPartAndOneItCantDialARow() {
+        fun kit(number: String) = """{"kind":"call","line":"Call Kit, +33 1 99 00 12 34","name":"Kit","source":"Mail","number":"$number"}"""
+        val parts = lease(more = """"needs":[${kit("+33199001234")},${kit("112")}]""").needParts
+        assertEquals(2, parts.size)
+        assertEquals("+33 1 99 00 12 34", (parts[0] as NeedPart.Dial).call.number)
+        assertEquals(NeedPart.Rows(listOf(NeedRow(NeedRow.Glyph.NOTE, "Call Kit, +33 1 99 00 12 34"))), parts[1])
+    }
+
+    /** With no button drawn (a number the phone refuses, a payment's code drawn instead) Life's pick keeps its fill. */
+    @Test fun aCallWithAButtonIsTheCardsOnePrimaryAction() {
+        fun call(number: String) = """{"kind":"call","line":"Call Kit","name":"Kit","source":"Mail","number":"$number"}"""
+        fun pick(vararg needs: String) = lease(more = """"recommended":"called","needs":[${needs.joinToString(",")}]""").filledPick
+        assertNull(pick(call("+33199001234")))
+        assertEquals("called", pick(call("112")))
+        assertEquals("called", pick(call("+33199001234"), """{"kind":"qr","line":"QR code","source":"Mail","payload":"p"}"""))
+        assertEquals("called", pick())
+    }
+
+    @Test fun theNeedsAreDrawnInOneOrder() {
+        val parts = lease(
+            more = """"needs":[{"kind":"text","line":"Reference: R-7","label":"Reference","text":"R-7"},
+            {"kind":"amount","line":"4,500 THB","value":4500,"currency":"THB"},
+            {"kind":"link","line":"pay.example.com","url":"https://pay.example.com/i/1"}]""",
+        ).needParts
+        assertEquals(3, parts.size)
+        assertEquals(Need.Kind.LINK, (parts[0] as NeedPart.Link).need.kind)
+        assertEquals("4,500 THB", (parts[1] as NeedPart.Amount).row.text)
+        val reference = NeedRow(NeedRow.Glyph.NOTE, "Reference: R-7", action = NeedRow.Action.Copy("R-7", "Copy Reference"))
+        assertEquals(NeedPart.Rows(listOf(reference)), parts[2])
+    }
+}

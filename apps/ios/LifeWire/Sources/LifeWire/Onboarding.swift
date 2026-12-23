@@ -142,6 +142,15 @@ public enum PhoneAccess: String, Codable, CaseIterable, Sendable {
         return status == .off
     }
 
+    /// What Interruptions says while iOS keeps Life from notifying him at all; nil while it can.
+    public static func notificationsOff(_ status: Status) -> String? {
+        switch status {
+        case .off: "Off in iPhone Settings, so Life can’t notify you"
+        case .notAsked: "Not allowed yet, so Life can’t notify you"
+        case .half, .allowed, .asked, .skipped, .limited: nil
+        }
+    }
+
     /// Whether this access still needs setup: not asked, half done, limited, or off.
     public static func isPending(_ status: Status) -> Bool { isWaiting(status) || needsSettings(status) }
 
@@ -332,6 +341,12 @@ public struct Onboarding: Codable, Equatable, Sendable {
     public func next(known: Set<OnboardingStep> = []) -> OnboardingStep? {
         guard isBegun else { return nil }
         return OnboardingStep.allCases.first { !answered.contains($0) && !known.contains($0) }
+    }
+
+    /// Whether the thread asks the setup interview: by itself while nothing was said yet, and after his last words when he
+    /// asked for it from Settings.
+    public func asksInterview(isThreadEmpty: Bool, isAskedFor: Bool) -> Bool {
+        next() == .setupInterview && (isThreadEmpty || isAskedFor)
     }
 
     /// His answer to `step`: Later or Not now is `isLeft`.

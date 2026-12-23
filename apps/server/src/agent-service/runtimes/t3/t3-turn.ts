@@ -1,12 +1,13 @@
 import { agentToolUrlsOf } from "../../../core/agent-tool-wire";
 import { clock } from "../../../core/clock";
+import { log } from "../../../core/log";
 import { errorOf } from "../../../core/log-line";
 import type { ModelSelection } from "../../../core/model-selection";
 import { readPreferences, settings } from "../../../core/settings";
 import { isReadingThisLife } from "../connector-reads";
 import type { Agent, Run, RunEnd, Update, Usage } from "../contract";
 import { PrePromptCancelled, SessionLive } from "../contract";
-import { READS_THREAD } from "../send-guard";
+import { MAIN_THREAD, READS_THREAD } from "../send-guard";
 import { TURN_CREDENTIAL_PREFIX } from "../session-tool-credentials";
 import type { inTurnSpendingStop, runningUsdOf } from "../spending-in-turn";
 import type { T3Client } from "./t3-client";
@@ -14,8 +15,8 @@ import { T3CallFailed } from "./t3-client";
 import { delegatedTasksOf } from "./t3-delegated-tasks";
 import { runFollowerOf, runUsageOf } from "./t3-run-events";
 import type { T3Server } from "./t3-server";
-import { MAIN_THREAD } from "./t3-server";
 import { armT3Tools, disarmT3Tools } from "./t3-tool-claims";
+import { whyNotKeptWarm } from "./t3-warm-session";
 import type { T3StreamItem, T3Subagent } from "./t3-wire";
 import { IS_RUN_END, T3Run, t3RowsOf } from "./t3-wire";
 
@@ -53,6 +54,8 @@ export interface T3TurnDeps {
   newId: () => string;
   /** Max time to wait after a completed main-session turn for T3's prompt suggestion before detaching (default 5 s). */
   promptSuggestionWaitMs?: number;
+  /** How long the read that decides whether a session stays warm may take before it is unloaded instead (default 5 s). */
+  quietReadLimitMs?: number;
   /** The in-turn spending stop of a turn under `agentToolConnection`. */
   spendingStop: typeof inTurnSpendingStop;
   /** What a running turn cost so far at its model's list price (`<instance>:<model>`). */
@@ -662,6 +665,35 @@ export async function runT3Turn(
       waitForSuggestion,
       waitMs: deps.promptSuggestionWaitMs ?? 5000,
     });
+    /** Whether the ended turn left nothing in its session that acts by itself. */
+    const isLeftQuiet = async () => {
+      const late = Promise.withResolvers<never>();
+      // His next ask waits for this: never the client's own minute.
+      const limit = setTimeout(
+        () => late.reject(new Error("the thread's read took too long")),
+        deps.quietReadLimitMs ?? 5000
+      );
+      try {
+        const why = whyNotKeptWarm(
+          await Promise.race([r.client.projection(threadId), late.promise]),
+          new Set(followers.flatMap((f) => f.runId ?? []))
+        );
+        if (why !== undefined) {
+          log("agent-service.runtime", {
+            runtime: "t3",
+            thread: threadId,
+            what: "t3.not_kept_warm",
+            why,
+          });
+        }
+        return why === undefined;
+      } catch (error) {
+        observed("warm session read")(error);
+        return false;
+      } finally {
+        clearTimeout(limit);
+      }
+    };
     // Disarm host MCP doors immediately (aborting any open relay and reporting quiescence), then stop left tasks
     // and keep healthy full-power main-session turns warm when quiescent.
     const done = (
@@ -678,7 +710,7 @@ export async function runT3Turn(
         tasks.unlink();
         deps.holdRecipients(threadId, undefined);
         await awaitSuggestion();
-        const canKeepWarm =
+        const isClean = () =>
           agent.isMainSession === true &&
           agent.power === "full" &&
           end.ok === true &&
@@ -687,9 +719,15 @@ export async function runT3Turn(
           quiescence.inFlightAtDisarm === 0 &&
           !quiescence.hadStrayWhileDisarmed &&
           !sawUnexpectedPostTurnRun &&
-          !ctx.dirtyThreads.has(threadId) &&
-          completedRunId !== undefined;
-        if (canKeepWarm) {
+          !ctx.dirtyThreads.has(threadId);
+        // Read last, once the stop and the suggestion's wait are over: T3 only accepted the stop, its projection says
+        // what is still under way. A read that fails keeps nothing.
+        if (
+          completedRunId !== undefined &&
+          isClean() &&
+          (await isLeftQuiet()) &&
+          isClean()
+        ) {
           ctx.lastKnownRuns.set(threadId, completedRunId);
           return;
         }

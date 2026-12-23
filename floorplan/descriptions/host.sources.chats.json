@@ -1,0 +1,8 @@
+{
+  "files": {
+    "apps/server/src/sources/whatsapp/whatsapp-receipts.ts": {
+      "name": "WhatsApp read receipts",
+      "description": "Reads delivery and read marks for messages the owner sent in one-to-one WhatsApp chats."
+    }
+  }
+}

@@ -16,10 +16,11 @@ import {
   parseTurnRef,
   turnRef,
   turnsBetween,
+  twinTurnRefs,
   whose,
   writeMarks,
 } from "../../voice-server/voice-turns";
-import { ask, readAskForRef } from "../acts/asks";
+import { ask, readAskForRef, readAsksForRefs } from "../acts/asks";
 import { NAMING_MS } from "./hearing-queue";
 
 // Hears "hey Life" in his recorded speech: his turns that follow are a span (someone else's words in between are left
@@ -547,6 +548,29 @@ const hasPendingMisheardWake = (turns: readonly Turn[], now: number): boolean =>
       now - Date.parse(t.seen) < NAMING_MS
   );
 
+/**
+ * What another source's hearing made of the same words: the Pendant and the computer can both record a call, and he
+ * asked once. `asked` when it asked them, `refused` when it told him it could not tell the voice, else undefined.
+ */
+const twinAskOf = (
+  store: Store,
+  ref: string
+): "asked" | "refused" | undefined => {
+  const turn = parseTurnRef(ref);
+  if (!turn) {
+    return undefined;
+  }
+  const asks = readAsksForRefs(twinTurnRefs(store, turn.jobId, turn.turnIndex));
+  if (
+    asks.some(
+      (a) => a.after.confidence !== "low" && (a.instruction?.quote ?? "") !== ""
+    )
+  ) {
+    return "asked";
+  }
+  return asks.length > 0 ? "refused" : undefined;
+};
+
 export const hear = async (
   store: Store,
   conversation: string,
@@ -609,6 +633,8 @@ export const hear = async (
     return false;
   };
 
+  // Asked already from the other recording of the same words: marked here too, never asked again.
+  const askedElsewhere: ReturnType<typeof spansIn> = [];
   // Check every word before either dispatch path. A refusal or silent marked-wake end is final, and a
   // turn attributed to the owner by an owner answer (`basis === "owner"`) never verifies a wake span:
   // held spans stay held until NAMING_MS and then refuse.
@@ -621,6 +647,11 @@ export const hear = async (
       (prior.instruction?.quote ?? "") === ""
     )
       return false;
+    const twin = prior ? undefined : twinAskOf(store, span.ref);
+    if (twin === "asked" || (twin && span.confidence === "low")) {
+      askedElsewhere.push(span);
+      return false;
+    }
     const spanTurns = span.turns.flatMap((i) => turns[i] ?? []);
     if (hasSilentMarkedWakeEnd(spanTurns)) {
       return false;
@@ -635,7 +666,7 @@ export const hear = async (
       const deadline = Math.min(...unverified) + NAMING_MS;
       if (now < deadline) {
         holdUntil(deadline);
-      } else {
+      } else if (twin === undefined) {
         const wakeTurn = spanTurns.find(isUnverified) ?? spanTurns[0];
         ask(
           { at: span.at, quote: "", ref: span.ref },
@@ -725,7 +756,7 @@ export const hear = async (
       a.timing
     );
   }
-  const allSpans = [...continuations, ...spans];
+  const allSpans = [...continuations, ...spans, ...askedElsewhere];
   const continuationCandidateRefs = [
     ...turns
       .slice(start?.start ?? 0, (start?.start ?? -1) + 1)

@@ -1,0 +1,72 @@
+{
+  "files": {
+    "apps/server/src/agent-service/wakes/agent-service-polls.ts": {
+      "name": "Waited event polling",
+      "description": "Reads new messages, ended calls and other events and queues them for the agents waiting on them."
+    },
+    "apps/server/src/agent-service/wakes/arrival-route.ts": {
+      "name": "Matter news routing",
+      "description": "Wakes the agent holding a matter on new activity, with facts only and never the message text."
+    },
+    "apps/server/src/agent-service/wakes/close-over-matter-assignments.ts": {
+      "name": "Finished matter assignment closer",
+      "description": "Closes assignments whose matter is done, missing or merged into another."
+    },
+    "apps/server/src/agent-service/wakes/event-queue.ts": {
+      "name": "Agent event queue",
+      "description": "Queues an event for the best-ranked waiting assignment of each agent."
+    },
+    "apps/server/src/agent-service/wakes/hand-back.ts": {
+      "name": "Returned matter notice",
+      "description": "Tells an agent when the owner hands a matter back to Life."
+    },
+    "apps/server/src/agent-service/wakes/steer-running-turns.ts": {
+      "name": "Mid-turn event steering",
+      "description": "Passes the facts of new events into a worker's turn while it is still running."
+    },
+    "apps/server/src/agent-service/wakes/wake-due.ts": {
+      "name": "Due turn starter",
+      "description": "Starts the turns that are due, answers and first turns first, and delays background work over the monthly budget."
+    },
+    "apps/server/src/agent-service/wakes/wake-rule.ts": {
+      "name": "Assignment wake rule",
+      "description": "Decides when an assignment wakes, why, what holds it back and how failed turns retry."
+    },
+    "apps/server/src/events/channel-events-poll.ts": {
+      "name": "Non-message event polling",
+      "description": "Answers polls for ended calls, payments, arrivals and recorded conversations with facts only."
+    },
+    "apps/server/src/events/ended-calls.ts": {
+      "name": "Ended call events",
+      "description": "Reads finished calls, including late pendant syncs, with their people and timing."
+    },
+    "apps/server/src/events/event-channels.ts": {
+      "name": "Payment, arrival and speech events",
+      "description": "Reads booked payments, arrivals at places and recorded conversations as events."
+    },
+    "apps/server/src/events/event-match.ts": {
+      "name": "Event filter matching",
+      "description": "Tests whether a message, call or other event matches a wait's filter."
+    },
+    "apps/server/src/events/events.ts": {
+      "name": "Agent event catalog",
+      "description": "Defines the events an agent can wait for and computes each one when polled or streamed."
+    },
+    "apps/server/src/events/message-replay.ts": {
+      "name": "Missed message replay",
+      "description": "Reads messages after each source's saved position, paging through older backlogs."
+    },
+    "apps/server/src/events/wait-filters.ts": {
+      "name": "Wait filter validation",
+      "description": "Rejects a wait filter that could never match, naming the reason."
+    },
+    "apps/server/src/host/http/event-poll.ts": {
+      "name": "Event polling endpoint",
+      "description": "Serves the connector's event list and polls, keeping each source's position."
+    },
+    "apps/server/src/host/http/event-stream.ts": {
+      "name": "Event push stream",
+      "description": "Pushes matching events to a connected client until it leaves or its token expires."
+    }
+  }
+}

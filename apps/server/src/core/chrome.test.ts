@@ -3,7 +3,12 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { chromeEnvOf, findChrome, verifyChrome } from "./chrome";
+import {
+  chromeEnvOf,
+  findChrome,
+  findSignInBrowser,
+  verifyChrome,
+} from "./chrome";
 import { isMac, WINDOWS } from "./platform";
 
 /** Only macOS has codesign: on Linux the check can't finish, and Chrome is refused all the same. */
@@ -90,6 +95,29 @@ describe("findChrome", () => {
   });
 });
 
+test("signing in uses Chrome, Edge on a PC without it, and nothing else", () => {
+  const env = {
+    LOCALAPPDATA: "C:\\Users\\alex\\AppData\\Local",
+    ProgramFiles: "C:\\Program Files",
+    "ProgramFiles(x86)": "C:\\Program Files (x86)",
+  };
+  const chrome =
+    "C:\\Users\\alex\\AppData\\Local\\Google\\Chrome\\Application\\chrome.exe";
+  const edge =
+    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
+  const found = (there: string[], windows = true) =>
+    findSignInBrowser({
+      env,
+      exists: (p) => there.includes(p),
+      home: "/Users/alex",
+      windows,
+    });
+  expect(found([edge, chrome])).toEqual({ name: "Chrome", path: chrome });
+  expect(found([edge])).toEqual({ name: "Edge", path: edge });
+  expect(found([])).toBeUndefined();
+  expect(found([edge], false)).toBeUndefined();
+});
+
 describe("chromeEnvOf", () => {
   test("passes only minimal OS vars and drops Life secrets on both platforms", () => {
     expect(
@@ -159,8 +187,9 @@ describe("verifyChrome", () => {
       }
     );
     expect(calls).toHaveLength(1);
-    expect(calls[0]?.file).toBe(
-      "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
+    // Windows spells its own folder "system32".
+    expect(calls[0]?.file.toLowerCase()).toBe(
+      "c:\\windows\\system32\\windowspowershell\\v1.0\\powershell.exe"
     );
     expect(calls[0]?.env?.LIFE_CHROME_PATH).toBe(
       "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
@@ -177,6 +206,28 @@ describe("verifyChrome", () => {
         windows: true,
       })
     ).rejects.toThrow("Chrome failed publisher verification");
+  });
+
+  test("Edge is held to Microsoft's signature, and its refusals name it", async () => {
+    const scripts: string[] = [];
+    const check = (status: number | null) =>
+      verifyChrome("C:\\made\\up\\msedge.exe", {
+        name: "Edge",
+        run: (_file, args) => {
+          scripts.push(args.at(-1) ?? "");
+          return status;
+        },
+        windows: true,
+      });
+    await check(0);
+    expect(scripts[0]).toContain("CN=Microsoft Corporation");
+    expect(scripts[0]).not.toContain("Google");
+    await expect(check(1)).rejects.toThrow(
+      "Edge failed publisher verification"
+    );
+    await expect(check(null)).rejects.toThrow(
+      "couldn't finish checking that Edge comes from Microsoft"
+    );
   });
 
   test.each([true, false])(

@@ -12,7 +12,7 @@ import {
   writtenContactKeyOf,
 } from "../contacts/contacts";
 import type { Descriptor, Newest } from "../shared/contract";
-import { Call, copyPhone } from "./phone-copy";
+import { Call, copyPhone, hasCopiedPhone } from "./phone-copy";
 
 /** Explicit remote participant sets name groups; a group UUID alone says nothing about who joined. */
 export const isPhoneGroup = (chat: string) => chat.startsWith("group:");
@@ -174,5 +174,6 @@ export const phoneSource: Descriptor = {
   store: {
     copies: "calls",
     copy: () => ({ chatRows: 0, messages: copyPhone() }),
+    hasFirstCopy: () => hasCopiedPhone(),
   },
 };

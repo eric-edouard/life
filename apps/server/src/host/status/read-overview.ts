@@ -19,6 +19,7 @@ import { isOn } from "../../core/outputs";
 import { AGENT_SERVICE_PARKED } from "../../core/paths";
 import { systemZone } from "../../core/platform";
 import { settings } from "../../core/settings";
+import { nowCountOf } from "../../memory/asks/opening-part";
 import { hiddenSourcesNow } from "../../memory/corrections/hidden-sources";
 import {
   readLatestMatterChanges,
@@ -38,17 +39,18 @@ import {
 import { appHere, listening, SOURCES } from "../../memory/units/sources";
 import { providerOf, readEngine } from "../../models/llm";
 import { archiveDb } from "../../sources/archive/archived";
-import type { Holding } from "../../sources/shared/contract";
+import type { Descriptor, Holding } from "../../sources/shared/contract";
 import { readCaughtUpStore, storeFiles } from "../../voice-server/voice-store";
 import { conversationsHeldIn } from "../../voice-server/voice-turns";
 import type { Overview } from "../../wire/overview";
-import { readBackup } from "../backups/backup";
 import { latestBridgeChecks } from "../bridges/bridge-check";
 import { connectorOrigin } from "../connector/connector-http";
 import { readPairedApps } from "../connector/oauth-store";
-import { readWatcherHealth } from "../health/watcher-health";
+import { readBackup } from "../health/backup-status";
+import { isWatcherPolling, readWatcherHealth } from "../health/watcher-health";
 import { readInboxRequestsForOwner } from "../inbox/inbox";
 import {
+  holdingCacheOf,
   integrationsNow,
   readEngineCheckFor,
 } from "../integrations/integrations";
@@ -58,7 +60,7 @@ import {
 } from "../integrations/unfinished-imports";
 import { hostPlatform } from "../platform/host-platform";
 import { readAIAccountsOverview } from "../settings/ai-accounts-overview";
-import { factWithin } from "./fact-within";
+import { factWithin, WAIT_MS } from "./fact-within";
 import { readItemsIn } from "./host-activity";
 import { readPhoneStatus, watcherStateOf } from "./life";
 import type { AgentsRead, MemoryRead } from "./life-nodes";
@@ -207,15 +209,17 @@ async function readOwnHolding(
         }
       : undefined;
   }
-  return d.holding === undefined
-    ? undefined
-    : await cached(
-        `holding:${d.name}`,
-        60 * MIN,
-        () => d.holding?.() ?? undefined,
-        undefined,
-        RECOUNT_MS
-      );
+  if (d.holding === undefined) {
+    return undefined;
+  }
+  const { key, ms } = holdingCacheOf(d);
+  return await cached(
+    key,
+    ms,
+    () => d.holding?.() ?? undefined,
+    undefined,
+    RECOUNT_MS
+  );
 }
 
 /** His Google accounts, unless the read failed: its empty answer is then no fact. */
@@ -225,7 +229,11 @@ async function readGoogle() {
     throw new Error("the Google accounts can't be read");
   }
   return {
-    accounts: accounts.map(({ address, valid }) => ({ address, valid })),
+    accounts: accounts.map(({ address, isUnchecked, valid }) => ({
+      address,
+      valid,
+      ...(isUnchecked === true ? { isUnchecked } : {}),
+    })),
     short: await readAccountsShortOfGrant(
       accounts,
       readGoogleConsentRevision()
@@ -233,19 +241,20 @@ async function readGoogle() {
   };
 }
 
-async function readBridges() {
-  const checks = await latestBridgeChecks();
-  return {
-    checking: SOURCES.flatMap((s) =>
-      s.bridge?.hasOwnArchive === true && !checks.has(s.bridge.name)
-        ? [s.name as string]
-        : []
-    ),
-    down: [...checks].flatMap(([name, c]) =>
-      c.ok || c.needsKeys === true ? [] : [name]
-    ),
-  };
-}
+/** Each network's connection from its check: the ones down, and the ones not checked yet. */
+export const connectionsOf = (
+  checks: Awaited<ReturnType<typeof latestBridgeChecks>>,
+  sources: readonly Descriptor[] = SOURCES
+) => ({
+  checking: sources.flatMap((s) =>
+    s.bridge?.hasOwnArchive === true && !checks.has(s.bridge.name)
+      ? [s.name as string]
+      : []
+  ),
+  down: [...checks].flatMap(([name, c]) =>
+    c.ok || c.needsKeys === true ? [] : [name]
+  ),
+});
 
 /** The nightly review as it stands, from its own small state file: a failure counts until a later one succeeds. */
 function nightsOf(
@@ -278,11 +287,16 @@ function readNights(tick: ReturnType<typeof scheduleAt>) {
 async function readJobs() {
   const now = clock();
   const tick = scheduleAt(now);
+  const health = readWatcherHealth();
   return {
+    // Its last read of the voice server worked: a stopped one breaks the open poll at once.
+    isVoiceRead:
+      health?.consecutiveErrors === 0 &&
+      isWatcherPolling(health, now.getTime()),
     nights: readNights(tick),
     phone: await readPhoneStatus(),
     watcher: watcherOf(
-      watcherStateOf(readWatcherHealth(), listening(), now.getTime()).state,
+      watcherStateOf(health, listening(), now.getTime()).state,
       holder("watch") !== null
     ),
   };
@@ -403,7 +417,7 @@ export const OVERVIEW_READS = {
     ...readBackup(readJsonIfThere),
     isOn: isOn("backup") && settings().backup !== undefined,
   }),
-  bridges: readBridges,
+  bridges: async () => connectionsOf(await latestBridgeChecks()),
   changes: async () =>
     await readLatestMatterChanges(RECENT, await readPeople()),
   credits: async () => {
@@ -428,7 +442,8 @@ export const OVERVIEW_READS = {
   people: async () => (await readPeople()).truth.people.length,
   spending: () => readPaidThisMonth(),
   today: readToday,
-  waiting: async () => (await readInboxRequestsForOwner()).length,
+  // The number on his phone's badge: his own steps and what can wait are in the inbox, not in it.
+  waiting: async () => nowCountOf(await readInboxRequestsForOwner()),
   work: readAgentWork,
 };
 type Read<T> = () => Promise<T | undefined> | T | undefined;
@@ -439,22 +454,38 @@ export type OverviewReads = {
 };
 
 const S = 1000;
+/** How many waits a look at what is connected may take before the answer goes out without it: 15 s. */
+const LOOK_WAITS = 6;
 
 /**
  * The whole answer, read anew at each ask, its facts kept between two. A read that fails or is slow is its own fact's
  * loss alone. `own`: a test's reads in place of these.
+ *
+ * Null while what is connected is still being read and nothing recent is known of it. That one read
+ * waits for the slowest part (the voice server, the to-do list): "not checked" on every source would not be true yet.
  */
 export function createOverview(
   readWebAddress: ReadWebAddress,
   own: Partial<OverviewReads> = {},
-  { host = hostPlatform, waitMs }: { host?: OverviewHost; waitMs?: number } = {}
-): () => Promise<Overview> {
+  {
+    host = hostPlatform,
+    sources: registered = SOURCES,
+    waitMs,
+  }: {
+    host?: OverviewHost;
+    sources?: readonly Descriptor[];
+    waitMs?: number;
+  } = {}
+): () => Promise<Overview | null> {
   const reads: OverviewReads = { ...OVERVIEW_READS, ...own };
   const kept = (everyMs: number, staleMs?: number) => ({
     everyMs,
     ...(staleMs !== undefined && { staleMs }),
     ...(waitMs !== undefined && { waitMs }),
   });
+  const wait = waitMs ?? WAIT_MS;
+  /** When the look at what is connected that still runs began. */
+  let lookingSince: number | undefined;
   const facts = {
     accounts: factWithin("accounts", reads.accounts, kept(30 * S)),
     backup: factWithin("backup", reads.backup, kept(5 * S)),
@@ -464,7 +495,23 @@ export function createOverview(
     google: factWithin("google", reads.google, kept(30 * S)),
     holdings: factWithin("holdings", reads.holdings, kept(5 * MIN, 24 * HOUR)),
     imports: factWithin("imports", reads.imports, kept(5 * S)),
-    integrations: factWithin("integrations", reads.integrations, kept(5 * S)),
+    // Every source's state is this one read: cut short, a busy computer shows them all as not checked.
+    integrations: factWithin(
+      "integrations",
+      async () => {
+        const since = performance.now();
+        lookingSince = since;
+        try {
+          return await reads.integrations();
+        } finally {
+          // One replaced because it hung never ends the newer one's.
+          if (lookingSince === since) {
+            lookingSince = undefined;
+          }
+        }
+      },
+      { ...kept(5 * S), waitMs: 2 * wait }
+    ),
     jobs: factWithin("jobs", reads.jobs, kept(5 * S)),
     origin: factWithin("origin", reads.origin, kept(5 * S)),
     paired: factWithin("paired", reads.paired, kept(5 * S)),
@@ -513,6 +560,14 @@ export function createOverview(
       facts.work(),
       facts.web(),
     ]);
+    // One that hangs is said in the end: past this, the answer goes out without it.
+    if (
+      integrations === undefined &&
+      lookingSince !== undefined &&
+      performance.now() - lookingSince < LOOK_WAITS * wait
+    ) {
+      return null;
+    }
     // Last and alone: its first read holds the process for seconds, and would cost every other fact its time.
     const waiting = await facts.waiting();
     const now = clock();
@@ -545,6 +600,7 @@ export function createOverview(
         }),
         ...(imports && { imports }),
         ...(integrations && { integrations }),
+        isVoiceRead: jobs?.isVoiceRead === true,
         host,
         now,
         ...(today?.screen && {
@@ -557,9 +613,15 @@ export function createOverview(
         transcriber: settings().voice?.transcriber ?? "local",
       },
       new Set(
-        SOURCES.filter(
-          (s) => s.integration !== undefined && s.retired !== true && appHere(s)
-        ).map((s) => s.name as string)
+        registered
+          .filter(
+            (s) =>
+              s.integration !== undefined &&
+              s.retired !== true &&
+              appHere(s) &&
+              (s.bridge === undefined || host.bridges)
+          )
+          .map((s) => s.name as string)
       )
     );
     const life = [
@@ -603,6 +665,11 @@ export function createOverview(
                 q.kind === "credits" ||
                 (q.kind === "key" && q.optional === true)
             ),
+            // Broken with its own key not done: refused, never an outage.
+            ...(ai.state === "broken" &&
+              ai.requirements.some(
+                (q) => q.kind === "key" && q.optional !== true && !q.done
+              ) && { keyRefusedWhy: ai.why }),
           },
         }),
         isNew,

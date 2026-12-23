@@ -1,0 +1,36 @@
+{
+  "files": {
+    "apps/server/src/host/bridges/app-keys.ts": {
+      "name": "Bridge app key check",
+      "description": "Finds bridge settings that still hold the example keys the owner must replace."
+    },
+    "apps/server/src/host/bridges/bridge-check.ts": {
+      "name": "Bridge health check",
+      "description": "Reports whether each messaging bridge can read now, whether it is signed in and how to fix it."
+    },
+    "apps/server/src/host/bridges/bridge-homeserver-token.ts": {
+      "name": "Homeserver account token",
+      "description": "Registers the owner's account on the local Matrix server and returns its access token."
+    },
+    "apps/server/src/host/bridges/bridges.ts": {
+      "name": "Messaging bridge setup",
+      "description": "Installs, configures and runs the local Matrix server and the bridges for each network."
+    },
+    "apps/server/src/host/bridges/homeserver-install-refusal.ts": {
+      "name": "Server install failure message",
+      "description": "Logs why installing the local Matrix server failed and words it for the owner."
+    },
+    "apps/server/src/host/bridges/network-sign-in.ts": {
+      "name": "Network sign-in steps",
+      "description": "Walks through signing in to a messaging network, on the computer or reconnecting from the phone."
+    },
+    "apps/server/src/host/bridges/portal-joins.ts": {
+      "name": "Room joining safety gate",
+      "description": "Records whether a one-room test proved that joining invited bridge rooms is safe."
+    },
+    "apps/server/src/host/bridges/sign-in-browser.ts": {
+      "name": "Browser sign-in window",
+      "description": "Opens Chrome, or Edge on a PC without it, on a network's sign-in page and collects the values its bridge needs."
+    }
+  }
+}

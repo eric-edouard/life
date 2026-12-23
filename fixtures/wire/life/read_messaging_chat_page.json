@@ -18,6 +18,7 @@
       "label": "Open in WhatsApp",
       "url": "whatsapp://send?phone=33600000001"
     },
+    "partyKind": "person",
     "personNotify": {
       "notify": null,
       "person": "person:ben"
@@ -68,6 +69,7 @@
       "replyTo": null,
       "sender": {
         "name": "Ben",
+        "partyKind": "person",
         "picture": {
           "id": "p_ben"
         },
@@ -81,6 +83,7 @@
         "token": "cf_token"
       },
       "text": "",
+      "unavailable": null,
       "voice": null
     },
     {
@@ -94,7 +97,6 @@
         {
           "kind": "photo",
           "mime": "image/jpeg",
-          "name": "IMG_1.jpg",
           "present": true,
           "size": 182000,
           "token": "cf_token"
@@ -114,6 +116,7 @@
       "replyTo": null,
       "sender": {
         "name": "Ben",
+        "partyKind": "person",
         "picture": {
           "id": "p_ben"
         },
@@ -122,6 +125,7 @@
       "sentByCard": null,
       "sticker": null,
       "text": "See you at dinner at 8",
+      "unavailable": null,
       "voice": null
     },
     {
@@ -143,6 +147,7 @@
       "sentByCard": "dec_00000000000c",
       "sticker": null,
       "text": "Dinner on friday?",
+      "unavailable": null,
       "voice": null
     },
     {
@@ -169,6 +174,7 @@
       "replyTo": null,
       "sender": {
         "name": "Ben",
+        "partyKind": "person",
         "picture": {
           "id": "p_ben"
         },
@@ -177,6 +183,7 @@
       "sentByCard": null,
       "sticker": null,
       "text": "",
+      "unavailable": null,
       "voice": {
         "durationMs": null,
         "state": "ready",

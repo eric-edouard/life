@@ -1,0 +1,256 @@
+{
+  "id": "facts",
+  "label": "From a day to cited facts",
+  "summary": "Reads the day's conversations with a model and stores short facts. Code keeps a fact only if its quote is found in the source.",
+  "details": "The owner can ask what was promised in March and get an answer with the exact words, who said them and when. For this, Life turns each day's conversations, messages, emails and notes into short dated facts. Life calls one such fact an observation.\n\nThe main problem is that a model can misread a conversation or invent a detail. Life therefore separates two jobs. The model decides what matters and writes the statement. Code then looks for the quote in the source, and refuses the fact if the words are not there. Speaker, time and message come from the source, never from the model's answer.\n\nThe quote proves that the words were said. It does not prove that they are true, or that the model understood them. This is why each fact keeps a level of confidence and a link to its source, and why the owner can correct it.\n\nThe work is done every half hour during the day, and in a longer run once a day from 05:00. Both read the last 7 days, because a recording can arrive late or the computer can be off. What has not changed is not sent to the model again.",
+  "product": [
+    "memory.days",
+    "memory.people",
+    "memory.search"
+  ],
+  "technical": [
+    "host.memory.units",
+    "host.memory.facts",
+    "host.memory.people",
+    "host.memory.store",
+    "host.memory.search",
+    "host.jobs.night"
+  ],
+  "steps": [
+    {
+      "id": "units",
+      "label": "The day's material",
+      "runs": "computer",
+      "summary": "Lists each conversation, chat, email thread or note of one day as one unit. A unit refers to the words and does not copy them.",
+      "details": "A unit is one conversation, chat, email thread, note or code project on one local day. It stores the times, the people, a title, references to the original lines and a fingerprint of the content. When the content changes, the fingerprint changes, and Life knows that the unit must be read again.\n\nNew recordings are added every minute. Today's units from the other sources are rebuilt about 5 seconds after a new message is copied, and otherwise every 5 minutes. If a source cannot be read, its earlier units stay as they were.",
+      "code": [
+        "apps/server/src/memory/units/units.ts",
+        "apps/server/src/memory/units/build-units.ts",
+        "apps/server/src/memory/units/gather.ts",
+        "apps/server/src/memory/units/unit-writer.ts",
+        "apps/server/src/records/unit.ts"
+      ],
+      "see": "transcription"
+    },
+    {
+      "id": "rules",
+      "label": "Removal of noise",
+      "runs": "computer",
+      "summary": "Fixed rules exclude one-time codes, newsletters, automated mail, duplicates and Life's own output before any model is used.",
+      "details": "These cases need no judgment, so they cost no model call. A written unit of fewer than 12 characters is also excluded. An automated email about a transaction, such as a receipt, is kept.\n\nExcluding Life's own output matters most: otherwise Life would learn from its own sentences and confirm its own mistakes. An automated email produces no facts, but search still finds it.",
+      "code": [
+        "apps/server/src/memory/units/unit-rules.ts"
+      ]
+    },
+    {
+      "id": "schedule",
+      "label": "Day pass or nightly run",
+      "runs": "computer",
+      "summary": "Every 30 minutes, starts the nightly run if it is due, or else a shorter day pass. Never starts without the AI provider.",
+      "details": "The day pass creates facts and updates the short situations, so that today's news is usable today. The nightly run does the same first, then the slower work: pages, writing styles, a report, and one saved version of the whole memory. It is due from 05:00 and is tried up to 3 times, after a wait of 1 hour, then 2.\n\nThe day pass runs only after a successful night, and stops when more than 75% of the AI subscription's allowance is used (the default limit). If one of its steps fails, the others still run. If a main step of the night fails, no version is saved and the next try continues from what was done.",
+      "code": [
+        "apps/server/src/memory/runs/schedule.ts",
+        "apps/server/src/host/night/nightly.ts",
+        "apps/server/src/host/night/processing-steps.ts"
+      ]
+    },
+    {
+      "id": "episodes",
+      "label": "Episodes of the day",
+      "runs": "outside",
+      "summary": "A model reads one whole day, groups what belongs together, and rates each unit from 0 to 3.",
+      "details": "A chat about dinner, the recorded conversation at the restaurant and the booking email are three units, but one episode. Seeing them together lets the next step understand a sentence such as “he agreed”. The model reads one day across all sources, the oldest day first, and may continue an episode of the day before.\n\nA rating of 2 or 3 means that the unit is read for facts. A 1 stays searchable, and is read only if its episode contains a more important unit. A 0 is noise. The model runs at the AI provider the owner chose. On a subscription, the default is its lightest level.\n\nIf the answer rates none of the new units, it counts as a failure and the day waits. A day with an unreadable source also waits.",
+      "code": [
+        "apps/server/src/memory/episodes/episodes.ts",
+        "apps/server/src/memory/episodes/episode-reply.ts",
+        "prompts/memory-episodes.v12.md",
+        "apps/server/src/records/verdict.ts"
+      ]
+    },
+    {
+      "id": "extract",
+      "label": "Extraction of facts",
+      "runs": "outside",
+      "summary": "A model proposes facts from each episode, each with an exact quote. Most episodes give between 0 and 5.",
+      "details": "There are eight types: to-do, promise, waiting for someone, choice, about a person, preference, idea and news. Each proposal has a statement, a quote, dates, the people concerned, an importance, a confidence, and whether it is certain, planned, reported or conditional.\n\nOne call reads up to 40,000 characters, always whole units. The model also sees earlier facts about the same people, as something it may correct and never as evidence. Today's chats are read during the day. A recorded conversation is read only once it has ended.\n\nWhen a chat has grown, only facts from the new lines are kept. A failed call loses nothing: its units are read again in the next run.",
+      "code": [
+        "apps/server/src/memory/observations/extract.ts",
+        "prompts/memory-extract.v11.md"
+      ]
+    },
+    {
+      "id": "quote",
+      "label": "Quote check",
+      "runs": "computer",
+      "summary": "Code searches for the quote in the source. A fact whose words cannot be found is refused.",
+      "details": "The comparison ignores accents, capital letters, spacing and the style of quotation marks. Nothing else may differ. What Life stores is the source's own text, not the model's copy of it. A quote has at least 8 characters.\n\nIf the model named the wrong conversation, code accepts the quote only when exactly one other conversation in the same call contains it. The speaker, the time and the message are then taken from the line that was found.",
+      "code": [
+        "apps/server/src/memory/units/quote-check.ts",
+        "apps/server/src/memory/observations/extract.ts"
+      ]
+    },
+    {
+      "id": "refused",
+      "label": "Refused facts",
+      "runs": "stored",
+      "summary": "Records each refused proposal with its reason. It never becomes part of memory.",
+      "details": "Besides a missing quote, code refuses a repeated fact and a person who is not on the list the model received. A report from an agent may close a to-do or a promise, but it cannot create any other fact.\n\nThe refusals are kept with the record of the run, so that a repeated mistake of the model can be seen and corrected.",
+      "code": [
+        "apps/server/src/memory/observations/extract.ts"
+      ]
+    },
+    {
+      "id": "people",
+      "label": "People in the fact",
+      "runs": "computer",
+      "summary": "Connects names, numbers and voices to a person. The owner's word comes first and a model's guess comes last.",
+      "details": "Life trusts the owner's word first and a model's guess last. A guess must quote the words it rests on.\n\nThe identity is worked out each time a fact is read. When the owner corrects who someone is, old facts follow at once, and no conversation needs to be read again.\n\nWhat a person says about somebody else in a recording gets a confidence of 0.6 at most, and Life shows it as unsure.",
+      "code": [
+        "apps/server/src/memory/people/who.ts",
+        "apps/server/src/memory/people/name-reading.ts",
+        "apps/server/src/memory/episodes/episode-people.ts",
+        "apps/server/src/memory/people/read-people.ts"
+      ],
+      "see": "identity"
+    },
+    {
+      "id": "store",
+      "label": "Files that only grow",
+      "runs": "stored",
+      "summary": "Adds each accepted fact as one line in a file on the owner's computer. Lines are added and never edited.",
+      "details": "Facts are stored in one text file per month. A newer fact can replace an older one: this adds a line that says so, and the older fact stays as history. An error in one run can therefore never erase what earlier runs learned.\n\nOne lock lets a single program write at a time, except for a few single-line additions such as corrections. It is released while a model works, so other work can continue. The facts are written first and the mark “this unit was read” last. If the computer stops in between, the unit is read again, and the same fact gets the same identifier.\n\nThe folder is a local version history. Life refuses to save a version if the folder is connected to a remote server.",
+      "code": [
+        "apps/server/src/memory/observations/record-reading.ts",
+        "apps/server/src/memory/store/memory-lock.ts",
+        "apps/server/src/memory/store/commit-memory.ts",
+        "apps/server/src/records/extracted.ts"
+      ],
+      "see": "backups"
+    },
+    {
+      "id": "index",
+      "label": "Search index",
+      "runs": "stored",
+      "summary": "Builds a local database from the files, with the words of every fact and message, and their meaning as numbers.",
+      "details": "The index can be deleted and rebuilt at any time, because the files remain the original. Messages are cut into passages: a new one begins after 30 minutes of silence, 12 messages or 700 characters.\n\nA small model on the owner's computer turns each text into a list of numbers, so that texts with a similar meaning are close to each other. No text leaves the computer for this. It needs the voice source to be on. Life installs this model only on a Mac.",
+      "code": [
+        "apps/server/src/memory/search/index-writer.ts",
+        "apps/server/src/memory/index/memory-store.ts",
+        "apps/server/src/memory/units/passages.ts",
+        "apps/server/src/memory/search/vectors.ts"
+      ]
+    },
+    {
+      "id": "search",
+      "label": "Search by words and meaning",
+      "runs": "computer",
+      "summary": "Runs two searches and combines their order, so both an exact name and a different wording can be found.",
+      "details": "Searching by words finds a name or a number exactly. Searching by meaning finds “rent a van” when the owner asks about moving house. The scores of the two methods cannot be compared, so Life combines the positions: a result found by both comes before a result found by one.\n\nIf the search by meaning is not available, Life searches by words only and says so with the results.",
+      "code": [
+        "apps/server/src/memory/search/search.ts",
+        "apps/server/src/core/fusion.ts",
+        "apps/server/src/memory/search/vectors.ts"
+      ],
+      "see": "answer"
+    }
+  ],
+  "lines": [
+    {
+      "from": "units",
+      "to": "rules",
+      "label": "all units of 7 days"
+    },
+    {
+      "from": "rules",
+      "to": "schedule",
+      "label": "units worth reading"
+    },
+    {
+      "from": "schedule",
+      "to": "episodes",
+      "label": "new or changed units"
+    },
+    {
+      "from": "episodes",
+      "to": "extract",
+      "label": "units rated 2 or 3"
+    },
+    {
+      "from": "extract",
+      "to": "quote",
+      "label": "proposed facts"
+    },
+    {
+      "from": "quote",
+      "to": "refused",
+      "label": "quote not found"
+    },
+    {
+      "from": "quote",
+      "to": "people",
+      "label": "facts with a real quote"
+    },
+    {
+      "from": "people",
+      "to": "store",
+      "label": "accepted facts"
+    },
+    {
+      "from": "store",
+      "to": "extract",
+      "label": "earlier facts to correct"
+    },
+    {
+      "from": "store",
+      "to": "index",
+      "label": "new lines"
+    },
+    {
+      "from": "index",
+      "to": "search",
+      "label": "words and meanings"
+    }
+  ],
+  "walk": [
+    {
+      "step": "units",
+      "note": "Mia calls the owner about a shared move. In the evening she writes in the chat: “I'll bring the van on Saturday at nine.” The call and the chat are two units."
+    },
+    {
+      "step": "rules",
+      "note": "Neither is noise. A one-time code that arrived in between is excluded."
+    },
+    {
+      "step": "schedule",
+      "note": "The next half hour begins. Last night's run succeeded, so a day pass starts."
+    },
+    {
+      "step": "episodes",
+      "note": "The model puts the call and the chat into one episode, “Move with Mia”, and rates both 2."
+    },
+    {
+      "step": "extract",
+      "note": "It proposes a promise: Mia brings the van on Saturday at nine. It adds the sentence from the chat as the quote."
+    },
+    {
+      "step": "quote",
+      "note": "Code finds these exact words in the chat, and takes the sender and the time from that message."
+    },
+    {
+      "step": "people",
+      "note": "The sender's number belongs to Mia in the owner's directory."
+    },
+    {
+      "step": "store",
+      "note": "The fact is added as one line. Yesterday's fact, that Tom would bring the van, is marked as replaced and stays as history."
+    },
+    {
+      "step": "index",
+      "note": "The fact and the passage of the chat are added to the search index."
+    },
+    {
+      "step": "search",
+      "note": "The owner searches for “transport for the move”. The words differ, but the meaning is close, and the promise appears with its quote."
+    }
+  ]
+}

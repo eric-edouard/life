@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 
-import { openWritable } from "../../core/sqlite";
+import { backUpDb, openWritable } from "../../core/sqlite";
 import { ARCHIVE, archiveDb } from "./archived";
 
 // Single persistence layer for every archive SQLite store (`archive/<source>.sqlite`): schemas, openers, and
@@ -203,8 +203,14 @@ export interface WhatsappExportSaying extends WhatsappSaying {
 
 /** The WhatsApp archive's writes and the reads its copier and export import compare with. */
 export interface WhatsappArchive {
-  /** A bridge slice is already keyed by original event and ordered by Synapse stream. */
-  appendBridge: (versions: readonly WhatsappExportMessage[]) => number;
+  /**
+   * A bridge slice, already keyed by original event and ordered by Synapse stream: its versions and their messages'
+   * details in one transaction. How many details were new.
+   */
+  appendBridge: (
+    versions: readonly WhatsappExportMessage[],
+    details: readonly Omit<MessageDetail, "stream">[]
+  ) => number;
   lastBridgeRow: () => number;
   bridgeVersion: (
     chat: string,
@@ -232,6 +238,8 @@ export interface WhatsappArchive {
   /** The archive rowid of a message's first version (`message_details.stream`). */
   firstVersionStream: (chat: string | null, id: string) => number | undefined;
   hasCalls: () => boolean;
+  /** Whether the bridge's edit of that instant is kept. */
+  hasEdit: (chat: string, id: string, editedAt: string) => boolean;
   hasExportSaying: (message: WhatsappExportSaying, within: number) => boolean;
   /** The earliest and newest copied (not exported) message's instant. */
   nativeSpan: () => { first?: string; last?: string };
@@ -248,13 +256,23 @@ export function withWhatsappArchive<T>(
       "select min(rowid) as stream from messages where chat is ? and id = ?"
     );
     return use({
-      appendBridge: (versions) =>
-        insertRecords(
-          db,
-          `insert into messages (id, chat, chatName, sender, senderName, fromMe, at, type, text, media, seenAt)
+      appendBridge: (versions, details) =>
+        db.transaction(() => {
+          insertRecords(
+            db,
+            `insert into messages (id, chat, chatName, sender, senderName, fromMe, at, type, text, media, seenAt)
          values ($id, $chat, $chatName, $sender, $senderName, $fromMe, $at, $type, $text, $media, $seenAt)`,
-          versions
-        ),
+            versions
+          );
+          return insertDetails(
+            db,
+            "id",
+            details.flatMap((d) => {
+              const stream = first.get(d.chat, d.key)?.stream;
+              return typeof stream === "number" ? [{ ...d, stream }] : [];
+            })
+          );
+        })(),
       lastBridgeRow: () =>
         db
           .query<{ n: number }, []>(
@@ -293,6 +311,14 @@ export function withWhatsappArchive<T>(
           calls
         ),
       appendDetails: (details) => insertDetails(db, "id", details),
+      hasEdit: (chat, id, editedAt) =>
+        Boolean(
+          db
+            .query(
+              "select 1 from message_details where chat = ? and id = ? and editedAt = ?"
+            )
+            .get(chat, id, editedAt)
+        ),
       appendExportMessages: (messages) =>
         insertRecords(
           db,
@@ -845,6 +871,72 @@ export function withScreenArchive<T>(
            values ($device, $stream, $at, $starting, $bundle, $domain, $visit, $seenAt)`,
           events
         ),
+    });
+  } finally {
+    db.close();
+  }
+}
+
+// --- Screen words --------------------------------------------------------------------------------
+
+/** The words of the owner's screen, beside Screen Time's records (the owner's yes of 23 Dec 2026). Never an `ARCHIVED` store's own `copies`: no unit is made of them. */
+export const SCREEN_WORDS_SCHEMA = `create table if not exists screen_words (id integer primary key, at text not null,
+    app text not null, appName text not null, title text not null, words text not null);
+  create index if not exists screen_words_by_at on screen_words (at)`;
+
+/** What one look at a window added: its app (bundle id and name), its title and the lines not kept before. */
+export interface ScreenWords {
+  app: string;
+  appName: string;
+  at: string;
+  title: string;
+  words: string;
+}
+
+/** The screen words' two operations: one app's rows since an instant, and a row added. */
+export interface ScreenWordsArchive {
+  append: (words: ScreenWords) => void;
+  wordsSince: (
+    app: string,
+    since: string
+  ) => Pick<ScreenWords, "title" | "words">[];
+}
+
+/**
+ * Runs `work` on the screen words in `dir`, closed after. Its first use adds the table: a store that has none yet is
+ * copied beside itself first (`screen-before-words-<when>.sqlite`), and its Screen Time rows are never touched.
+ */
+export function withScreenWordsArchive<T>(
+  dir: string,
+  work: (a: ScreenWordsArchive) => T
+) {
+  const path = archiveDb("screen", dir);
+  const isThere = existsSync(path);
+  const db = openScreen(dir);
+  try {
+    const hasTable = db
+      .query("select 1 from sqlite_master where name = 'screen_words'")
+      .get();
+    if (hasTable === null) {
+      if (isThere) {
+        backUpDb(path, "screen-before-words-");
+      }
+      db.transaction(() => db.run(SCREEN_WORDS_SCHEMA)).immediate();
+    }
+    return work({
+      append: (words) => {
+        insertRecords(
+          db,
+          "insert into screen_words (at, app, appName, title, words) values ($at, $app, $appName, $title, $words)",
+          [words]
+        );
+      },
+      wordsSince: (app, since) =>
+        db
+          .query<Pick<ScreenWords, "title" | "words">, [string, string]>(
+            "select title, words from screen_words where at >= ? and app = ?"
+          )
+          .all(since, app),
     });
   } finally {
     db.close();

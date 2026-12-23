@@ -4,10 +4,13 @@ import SwiftUI
 /// and Messaging's search field included (`clearClose`, `BarSearchField`). Group neighbouring glass in a `GlassEffectContainer` so the pieces sample each other, and use
 /// `.buttonStyle(.glass)` with `.buttonBorderShape(.circle)` for round secondary controls.
 extension Glass {
-    /// The bars and the composer (the field, the tab capsule, the top bar and what sits on them): one light glass, a
+    /// The bars and the composer (the field, the top bar and what sits on them): one light glass, a
     /// touch lighter than the page with a thin edge, what passes under it blurred out of reading, as Claude's composer
     /// (owner, 18 Dec 2026: "clear but slight glass composer").
     public static var bar: Glass { .regular.tint(Palette.bg.opacity(Metrics.Opacity.barTint)) }
+    /// A control that sits on a flat page with nothing passing under it (Settings' selector and its ask pill): a little
+    /// ink in the glass, or it would vanish.
+    public static var control: Glass { .regular.tint(Palette.tint) }
 }
 
 extension View {

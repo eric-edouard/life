@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { chatRefOf } from "../../memory/refs/refs";
 import type { IndexedSource } from "../../memory/search/chat-search-index";
 import type { MatrixSyncAnswer as SyncAnswer } from "../../sources/matrix/matrix-service";
 import type { Descriptor } from "../../sources/shared/contract";
@@ -29,7 +30,9 @@ import * as chatSync from "./chat-sync";
 import {
   applySyncAnswer,
   changedPass,
+  chatsOfFilesIn,
   expireTyping,
+  filesPass,
   freshenChannel,
   IMESSAGE_TYPING_EVERY_MS,
   imessageTypingPass,
@@ -86,7 +89,9 @@ function made(more: Partial<ChatSyncDeps> = {}) {
   let now = Date.parse("2026-12-09T10:00:00.000Z");
   const joins: string[] = [];
   const deps: ChatSyncDeps = {
+    chatsOfFiles: () => [],
     copyNowDir: join(dir, "copy-now"),
+    files: () => new Map(),
     imessageTyping: () => Promise.resolve(undefined),
     index: () => ({ isDone: true }),
     invited: () => ["!line-room", "!bot-dm", "!wa-room"],
@@ -251,6 +256,34 @@ describe("chat sync 3", (): void => {
         readThrough: {
           delivered: "msg:line|!line-room/7",
           theirs: "msg:line|!line-room/6",
+        },
+      },
+    ]);
+  });
+
+  test("whatsapp-delivered-tick: a send status in a claimed room gives its read points, as a receipt does", (): void => {
+    const m = made();
+    const chat = "66800000001@s.whatsapp.net";
+    m.wa.through(chat, { delivered: `whatsapp:${chat}/A1` });
+    const db = openChatChanges(m.deps.path);
+    applySyncAnswer(db, m.deps, {
+      next_batch: "b1",
+      rooms: {
+        join: {
+          "!wa-room": {
+            timeline: { events: [{ type: "com.beeper.message_send_status" }] },
+          },
+        },
+      },
+    });
+    db.close();
+    expect(rowsOf(m.deps.path)).toStrictEqual([
+      {
+        changes: ["receipt"],
+        chat: `chat:whatsapp|${chat}`,
+        readThrough: {
+          delivered: `msg:whatsapp|whatsapp:${chat}/A1`,
+          theirs: null,
         },
       },
     ]);
@@ -721,4 +754,63 @@ describe("chat sync 14", (): void => {
     ]);
     db.close();
   });
+});
+
+test("voice-note-heard-tells-the-page: a file Life read since moves the chat that holds it alone, never every page; a photo described, one in no chat or nothing new does not", () => {
+  const files = new Map<string, { madeBy?: unknown }>([["old", {}]]);
+  const m = made({
+    chatsOfFiles: (refs) =>
+      refs.has("note") ? [{ chat: "ben", source: "whatsapp" }] : [],
+    files: () => files,
+  });
+  const db = openChatChanges(m.deps.path);
+  try {
+    const seen = new Set(["old"]);
+    expect(filesPass(db, m.deps, seen)).toEqual(seen);
+    files.set("photo", { madeBy: { prompt: "p" } });
+    expect(filesPass(db, m.deps, seen)).toEqual(seen);
+    files.set("mail", {});
+    const mailed = filesPass(db, m.deps, seen);
+    expect(rowsOf(m.deps.path)).toEqual([]);
+    files.set("note", {});
+    const now = filesPass(db, m.deps, mailed);
+    expect(rowsOf(m.deps.path)).toEqual([
+      { changes: ["message"], chat: chatRefOf("whatsapp", "ben") },
+    ]);
+    filesPass(db, m.deps, now);
+    expect(rowsOf(m.deps.path)).toHaveLength(1);
+  } finally {
+    db.close();
+  }
+});
+
+test("chats-of-files: a file is found in its own source's messages, its chat under the canonical key, once", () => {
+  const event = (chat: string, ref: string) => ({
+    chat,
+    files: [{ mime: "audio/ogg", ref }],
+  });
+  const messaging = {
+    ...fakeMessaging([]).reads,
+    readChatKeyOf: () => (key: string) => key.replace("lid", "phone"),
+  };
+  const asked: string[] = [];
+  expect(
+    chatsOfFilesIn(
+      [
+        { messaging, name: "whatsapp" },
+        { messaging, name: "line" },
+        { name: "mail" },
+      ],
+      new Set(["whatsapp:a", "mail:b"]),
+      ({ name }) => {
+        asked.push(name);
+        return [
+          event("ben-lid", "whatsapp:a"),
+          event("ben-phone", "whatsapp:a"),
+          event("ana", "whatsapp:c"),
+        ];
+      }
+    )
+  ).toEqual([{ chat: "ben-phone", source: "whatsapp" }]);
+  expect(asked).toEqual(["whatsapp"]);
 });

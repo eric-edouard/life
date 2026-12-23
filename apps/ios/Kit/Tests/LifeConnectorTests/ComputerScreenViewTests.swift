@@ -16,10 +16,30 @@ final class FakeComputer: Sendable {
         var isHeld = false
         var held: [CheckedContinuation<Void, Never>] = []
         var closed = 0
+        /// Answers for the next stills, one each; none left is the first picture again. Nil: the link dropped.
+        var stills: [ComputerScreen.Still?] = []
+        var stillsAsked = 0
+        var stillsAtOnce = 0
+        var mostStillsAtOnce = 0
     }
     private let state = Mutex(State())
 
     var batches: [[String: any Sendable]] { state.withLock { $0.batches } }
+    var stillsAsked: Int { state.withLock { $0.stillsAsked } }
+    var mostStillsAtOnce: Int { state.withLock { $0.mostStillsAtOnce } }
+    func answerStills(_ stills: [ComputerScreen.Still?]) { state.withLock { $0.stills = stills } }
+    func still() async throws -> ComputerScreen.Still {
+        let still = state.withLock { state -> ComputerScreen.Still? in
+            state.stillsAsked += 1
+            state.stillsAtOnce += 1
+            state.mostStillsAtOnce = max(state.mostStillsAtOnce, state.stillsAtOnce)
+            return state.stills.isEmpty ? .picture(Data([1])) : state.stills.removeFirst()
+        }
+        await Task.yield()
+        state.withLock { $0.stillsAtOnce -= 1 }
+        guard let still else { throw MCPError.streamDropped }
+        return still
+    }
     var viewCount: Int { state.withLock { $0.views.count } }
 
     func view(_ hear: @escaping @Sendable (ComputerScreen.Heard) -> Void) async throws {
@@ -269,6 +289,23 @@ private func picture(_ seq: UInt32, isKey: Bool = false) -> ComputerScreen.Heard
         look.computer.say(picture(1, isKey: true))
         await look.computer.took(1)
         #expect(look.computer.batches[0]["inputs"] == nil)
+    }
+
+    @Test func aWindowsComputerSaysWhatItKeepsFromHisHands() async throws {
+        var parser = ComputerScreen.Parser()
+        let windows = #"{"canControl":true,"display":7,"displays":[],"height":1080,"system":"windows","width":1920}"#
+        let heard = try parser.take(
+            frame(1, Data(windows.utf8)) + frame(6, Data(#"{"isOutOfReach":true}"#.utf8)))
+        let look = Look()
+        try await look.live(heard[0])
+        #expect(look.view.screen?.isWindows == true)
+        #expect(!look.view.isOutOfReach)
+        look.computer.say(heard[1])
+        await look.until { look.view.isOutOfReach }
+        // Each new screen says it again.
+        look.computer.say(try shown())
+        await look.until { !look.view.isOutOfReach }
+        #expect(look.view.screen?.isWindows == false)
     }
 
     @Test func anotherDisplayIsAskedForByName() async throws {

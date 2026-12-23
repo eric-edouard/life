@@ -98,7 +98,7 @@ struct AgentPage: View {
                 }
                 if let failure { Text(failure).font(.line).foregroundStyle(Palette.flag) }
             } else {
-                ReadWait(state: agents[""])
+                ReadWait(state: agents[""], missing: "Life no longer has this agent.")
             }
         }
         .disabled(life.isOutOfReach)

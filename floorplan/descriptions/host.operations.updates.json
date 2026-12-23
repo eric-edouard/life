@@ -1,0 +1,32 @@
+{
+  "files": {
+    "apps/server/src/host/updates/host-update-push.ts": {
+      "name": "Update waiting notification",
+      "description": "Sends one push notification when an update waits for the owner."
+    },
+    "apps/server/src/host/updates/host-update-report.ts": {
+      "name": "Stuck update report",
+      "description": "Tells the developer once when an update is parked or its record cannot be read."
+    },
+    "apps/server/src/host/updates/host-update-status.ts": {
+      "name": "Host update status",
+      "description": "Reads the updater's published status and records a request to update from the phone."
+    },
+    "apps/server/src/host/updates/parked-update.ts": {
+      "name": "Parked update cleanup",
+      "description": "Files away a parked update's journal once Life runs again, so the next update is offered."
+    },
+    "apps/server/src/host/updates/recovery-handshake.ts": {
+      "name": "Update recovery handshake",
+      "description": "Publishes migration progress and waits for the recovery watcher before rollback becomes impossible."
+    },
+    "apps/server/src/host/updates/startup-admission.ts": {
+      "name": "Startup data migrations",
+      "description": "Runs stored data migrations under one machine lock before the host starts writing."
+    },
+    "apps/server/src/host/updates/convert-chat-marks.ts": {
+      "name": "Chat marks conversion",
+      "description": "Converts the old automatic archive choice into a chat filter once, keeping a copy of the file."
+    }
+  }
+}

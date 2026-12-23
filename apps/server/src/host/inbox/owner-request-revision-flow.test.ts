@@ -12,7 +12,10 @@ import {
 } from "../../events/events";
 import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
 import { editDraftByHand } from "../../memory/needs-owner/hand-edit";
-import { askRevision } from "../../memory/needs-owner/owner-request-revision";
+import {
+  askRevision,
+  stopRevision,
+} from "../../memory/needs-owner/owner-request-revision";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { submittedRequestOf } from "../../memory/needs-owner/submitted-request-summary";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
@@ -134,6 +137,44 @@ test("with no revision in 10 minutes the card shows not changed and his Send is 
     (e: unknown) => (e instanceof Error ? e.message : String(e))
   );
   expect(sent).not.toContain("change its draft");
+});
+
+test("stopped-revision: his Stop keeps the old words, gives his Send back at once and refuses the late change", async () => {
+  const { id } = await card(AGENT);
+  const versionOf = async () => {
+    const res = await readPendingOwnerRequests(50, { his: true });
+    return "requestsForOwner" in res
+      ? res.requestsForOwner.find((c) => c.ref === id)?.cardVersion
+      : undefined;
+  };
+  const before = await versionOf();
+  expect(before).toBeDefined();
+  await askRevision(id, "Shorter");
+  const sendRefusal = async () => {
+    try {
+      await answerSubmittedRequest(id, ["send"]);
+      return "";
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
+  };
+  expect(await sendRefusal()).toContain("change its draft");
+  setSystemTime(at(1));
+  await stopRevision(id);
+  const d = agentQuestionsNow().find((x) => x.id === id);
+  expect(d?.state).toBe("open");
+  expect(d?.revision).toBeUndefined();
+  expect(await versionOf()).toBe(before);
+  await expect(
+    card(AGENT, { changed: ["edit:words"], revises: id })
+  ).rejects.toThrow("no open card of yours he asked to change");
+  // The Send goes on to the bridge, which a test has none of.
+  expect(await sendRefusal()).not.toContain("change its draft");
+  // A change he asks after it is a new one.
+  await askRevision(id, "Warmer");
+  expect(agentQuestionsNow().find((x) => x.id === id)?.revision?.words).toBe(
+    "Warmer"
+  );
 });
 
 test("cached-inbox-revision-wait: the inbox read through its cache shows not changed once the 10 minutes pass, with no file changed", async () => {

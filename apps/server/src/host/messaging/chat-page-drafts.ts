@@ -39,6 +39,7 @@ const wroteSinceOf = (
   card: Omit<Card, "at"> & { at?: string },
   member: DraftMember
 ) => {
+  if (card.draft?.replacesMessage !== undefined) return null;
   const last = member.entry?.summary.lastIncoming;
   // A card with no instant to count from (none stored) names no message.
   const anchor = card.since ?? card.seenUpTo ?? card.at;

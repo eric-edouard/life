@@ -118,7 +118,7 @@ extension ChatListStore {
     public func hide(_ message: ChatMessage, isHidden: Bool = true) async -> Bool {
         var change = ChatMarksChange(.chats([ChatMarksChange.Chat(message.chat)]))
         if isHidden {
-            cache?.clear(); api.clearChatFileCache(); change.hide = [message.id]
+            dropHeld(); api.clearChatFileCache(); change.hide = [message.id]
             NotificationCenter.default.post(name: MessagingStore.decodedChatFilesDropped, object: nil)
         } else {
             change.unhide = [message.id]
@@ -152,7 +152,7 @@ extension ChatListStore {
         return true
     }
 
-    // MARK: Notify and signals beyond one chat (Settings → Messaging, the info sheet; §8.3)
+    // MARK: Notify and signals beyond one chat (Settings’ Messaging networks, the info sheet; §8.3)
 
     /// How `scope` notifies as he sees it: his newest pick here, else `read`'s (nil: the default).
     public func notify(of scope: NotifyScope, read: ChatNotify?) -> ChatNotify? { notified[scope] ?? read }
@@ -185,7 +185,7 @@ extension ChatListStore {
         }
         for (key, isOn) in signalled where markRuns[key]?.isRunning != true {
             guard case .signal(let source, let signal) = key else { continue }
-            signalled[key] = nil
+            (signalled[key], signalsKept[key]) = (nil, nil)
             let read = list.networkReach.first { $0.source == source }?.signals[signal] ?? false
             if read != isOn { await contradicted(key) }
         }
@@ -245,22 +245,33 @@ extension ChatListStore {
     @discardableResult
     public func changeSignal(_ signal: ChatSignal, on isOn: Bool, source: String) async -> Bool {
         let key = ChatMarkKey.signal(source, signal)
-        var sources = Dictionary(
-            (read.value?.networkReach ?? []).map { ($0.source, self.isOn(signal, in: $0)) }, uniquingKeysWith: { $1 })
-        sources[source] = isOn
-        let call: @Sendable () async throws -> String = { [api, sources] in
+        let call: @Sendable () async throws -> String = { [self] in
+            try await sendSignal(signal, on: isOn, source: source)
+        }
+        return await write(key, call) {
+            let before = signalled[key]
+            signalled[key] = isOn
+            return { [self] in signalled[key] = before }
+        }
+    }
+
+    /// Every network's switch is in one value, so one goes at a time, each built on what Life holds by then: another
+    /// network's switch still on its way is not in it.
+    private func sendSignal(_ signal: ChatSignal, on isOn: Bool, source: String) async throws -> String {
+        try await signalSaves.inTurn(signal.settingKey) {
+            var sources = Dictionary(
+                (read.value?.networkReach ?? []).map {
+                    ($0.source, signalsKept[.signal($0.source, signal)] ?? $0.signals[signal])
+                }, uniquingKeysWith: { $1 })
+            sources[source] = isOn
             let text = try await api.changeSetting(signal, sources: sources)
             guard
                 let kept = (try? JSONDecoder.wire.decode(ChatSignalsResult.self, from: Data(text.utf8)))?
                     .isOn(signal, source: source)
             else { throw MCPError.failed(Self.unconfirmed) }
             guard kept == isOn else { throw MCPError.failed(Self.notKept) }
+            signalsKept[.signal(source, signal)] = isOn
             return text
-        }
-        return await write(key, call) {
-            let before = signalled[key]
-            signalled[key] = isOn
-            return { [self] in signalled[key] = before }
         }
     }
 

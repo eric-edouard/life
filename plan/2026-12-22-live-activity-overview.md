@@ -1,9 +1,9 @@
-# The Live Activity shows what Life is doing [IMPLEMENTING]
+# The Live Activity shows what Life is doing [DONE]
 
 Created: 2026-12-22
-Updated: 2026-12-22
+Updated: 2026-12-23
 Branch: t3/expand-live-activity-status
-PRs: #4700
+PRs: #4700, #4782, #4805, #4806, #4824, #4839, #4847
 
 ## Goal
 
@@ -160,11 +160,12 @@ nothing stored changes shape except the `latest` JSON of asks under a day old, w
 ## Milestones
 
 - [x] Plan reviewed · L01
-- [ ] State, presentation and rules in Kit · L02
-- [ ] Phone host split from Hey Life, typed asks and sends · L03
-- [ ] Widget and shared rings, all states · L04
+- [x] State, presentation and rules in Kit · L02
+- [x] Phone host split from Hey Life, typed asks and sends · L03
+- [x] Widget and shared rings, all states · L04
 - [x] Relay and voice server: generic delivery, agents · L05
 - [x] Life's server: one hook, Face ID, agents phase · L06
 - [x] Docs, privacy lines, glossary · L07
-- [ ] Proof, visual review, independent PR review · L08
-- [ ] Landed and seen on his phone · L09
+- [x] Proof, visual review, independent PR review · L08
+- [x] Landed and seen on his phone: thinking, answered and the expanded island. Not seen on a phone: agents leading,
+  "No news", light mode, the Duo, and #4847's line limits · L09

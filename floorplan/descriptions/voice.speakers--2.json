@@ -1,0 +1,16 @@
+{
+  "files": {
+    "apps/voice-server/src/voices/embedded.d.ts": {
+      "name": "Embedded file typing",
+      "description": "Declares the types for model and script files compiled into the voice server."
+    },
+    "apps/voice-server/src/voices/index.html": {
+      "name": "Voice map page",
+      "description": "Lays out the browser page for viewing voices and naming who is speaking."
+    },
+    "apps/voice-server/src/voices/page.js": {
+      "name": "Voice map page script",
+      "description": "Loads voices with a token from the address, plays clips and sends the owner's naming answers."
+    }
+  }
+}

@@ -1468,7 +1468,7 @@ describe("a standing ask that ends without a result ends with something he sees"
         expect(workerOf(s)).toBeFalsy();
         expect(noticesOf(s)).toEqual([
           {
-            answer: `${LEAD} Your agent choices for this work don’t allow the agent that was on it. Change them in Settings › Agents.`,
+            answer: `${LEAD} Your agent choices for this work don’t allow the agent that was on it. Change them in Settings › AI usage.`,
             isPushed: true,
             refs: JSON.stringify([refOf(isLater ? 2 : 1), CALL]),
           },

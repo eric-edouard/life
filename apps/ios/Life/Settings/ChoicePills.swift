@@ -10,23 +10,26 @@ struct ChoicePills: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: Metrics.Spacing.zero) { pills(choices, wraps: false) }
-                .padding(Metrics.Spacing.xs)
-                .pillFill(Palette.wash)
-                .fixedSize()
-            if choices.count == 4 {
-                Grid(horizontalSpacing: Metrics.Spacing.s, verticalSpacing: Metrics.Spacing.s) {
-                    GridRow { pills(Array(choices.prefix(2)), wraps: true, fills: true) }
-                    GridRow { pills(Array(choices.suffix(2)), wraps: true, fills: true) }
+            if choices.count <= 4 {
+                ChoiceSelector(
+                    label: nil, choices: choices.map { ($0, $0) }, selection: selection, height: Metrics.chip
+                ) {
+                    selection = $0
                 }
             }
-            FlowLayout(spacing: Metrics.Spacing.s) { pills(choices, wraps: true) }
+            if choices.count == 4 {
+                Grid(horizontalSpacing: Metrics.Spacing.s, verticalSpacing: Metrics.Spacing.s) {
+                    GridRow { pills(Array(choices.prefix(2)), fills: true) }
+                    GridRow { pills(Array(choices.suffix(2)), fills: true) }
+                }
+            }
+            FlowLayout(spacing: Metrics.Spacing.s) { pills(choices) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .haptic(.selection, trigger: selection)
     }
 
-    private func pills(_ shown: [String], wraps: Bool, fills: Bool = false) -> some View {
+    private func pills(_ shown: [String], fills: Bool = false) -> some View {
         ForEach(shown, id: \.self) { choice in
             let isChosen = choice == selection
             Button {
@@ -39,7 +42,7 @@ struct ChoicePills: View {
                     .background {
                         if isChosen {
                             Capsule().fill(Palette.fg).matchedGeometryEffect(id: "chosen", in: chosen)
-                        } else if wraps {
+                        } else {
                             Capsule().fill(Palette.wash)
                         }
                     }

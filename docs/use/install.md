@@ -31,7 +31,7 @@ After sign-in, choose **Continue**. You can leave **Advanced settings** closed.
 
 ChatGPT or Claude becomes the default for Ask Life unless you already chose an agent account. With Claude and
 DeepSeek, Claude handles agents. DeepSeek alone covers memory only. If asked, open **L** → **AI accounts…**
-and finish signing in. With several accounts, choose one on your phone in **Settings** → **Agents** → **Agents run on**.
+and finish signing in. With several accounts, choose one on your phone in **Settings** → **AI usage** → **Agent AI**.
 Leave **Ask Life model** alone to use the same choice. Pick a model there only to give Ask Life its own setting.
 
 You do not need Terminal, git, Homebrew or any developer tool. Life carries its own git, Google command line and
@@ -40,9 +40,13 @@ messaging bridges inside the app, and keeps itself up to date: when a new versio
 For details on what leaves your Mac and who receives it, see
 [SECURITY.md](../../SECURITY.md#what-leaves-the-mac).
 
+## On your Android phone
+
+Life for Android isn't out yet. If you were given a test version, follow the [Android guide](android.md) to install, pair and update it.
+
 ## On your iPhone
 
-You need an iPhone on iOS 26.5 or later. Siri needs iOS 27.3.
+You need an iPhone on iOS 26.5 or later. To ask through Siri, say "Ask Life", then your question.
 
 1. Install TestFlight, Apple's app for trying apps before they are released, from the App Store.
 2. Open the TestFlight link the person who gave you Life sent you, or the email invitation from TestFlight if they

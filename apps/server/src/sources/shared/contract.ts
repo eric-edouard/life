@@ -63,6 +63,8 @@ export interface AppStore {
   /** Copies what is new into the archive (a chat's `messages` mark `MESSAGES_ARRIVED`, its `chatRows` `CHATS_CHANGED`), none for a store Life no longer copies. A copy over the network is async: the archive never waits on it to copy the other stores. */
   copy?: () => Copied | Promise<Copied>;
   deleted?: { media?: string };
+  /** Whether the first copy of all it holds is done, or there is nothing to copy; none: once its archive is there. */
+  hasFirstCopy?: () => boolean;
   /** Single implementer (WhatsApp): reads status or queues an explicit older-store history import (`host/commands/archive-command.ts`). */
   historyImport?: (action: "start" | "status") => {
     added: number;
@@ -286,7 +288,9 @@ export type Descriptor = {
   group?: (chat: string) => boolean;
   /** The handle a 1:1 chat's key holds (who wrote a fact that predates `speakerFrom`). */
   handleOf?: (key: string) => string | undefined;
-  /** The network's own link that opens a 1:1 chat with a handle (WhatsApp's `wa.me`, Messages' `sms:`, Telegram's `t.me`, Mail's `mailto:`); none for a handle it can't open, or a network without one. */
+  /** The one other person's id in a bridged 1:1 room, from its bridge's portal; none for a group, or a room the bridge doesn't have. */
+  portalHandleOf?: (key: string) => string | undefined;
+  /** The network's own link that opens a 1:1 chat with a handle (WhatsApp's `wa.me`, Messages' `sms:`, Telegram's `t.me`, Mail's `mailto:`); none for a handle it can't open, or a network without one (reach then opens the chat in Life's own Messaging). */
   chatLinkOf?: (handle: string) => string | undefined;
   /** The exact thread in the app on his phone (glossary "chat open link"); none when no link opens it, so `appOpenUrl` does. Not `chatLinkOf`. */
   chatOpenOf?: (c: ChatOpenFacts) => string | undefined;

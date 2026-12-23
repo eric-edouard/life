@@ -170,9 +170,9 @@ export const CATALOG: Record<string, Entry> = {
   },
   "life-first-message": {
     input:
-      "Input: `now` with its weekday, `today`, his `situation`, the open `matters`, what he owes on none (`owed`), what was `noted` since yesterday on none of these, what Life `said` first before and what he did next, his last `asks` and today's, his standing `instructions`. Context: `me`, `areas`, Life's `voice`.",
+      "Input: `now` with its weekday, `today`, his `situation`, the open `matters`, his agents' open cards (`waitingForAnswer`: `firstMessage` in `DRAFT_READERS`, none on a sensitive subject), what he owes on none (`owed`), what was `noted` since yesterday on none of these, what Life `said` first before and what he did next, his last `asks` and today's, his standing `instructions`. Context: `me`, `areas`, Life's `voice`.",
     subgroup: "Matters",
-    when: "Last in the day pass and the night, step `first message`, until Life spoke first today: when nothing is prepared, what is prepared no longer holds, or what the call is shown changed and two hours passed (`prepareFirstMessage`, `host/life-thread/first-message.ts`); also `life memory first-message`, a dry run.",
+    when: "Last in the day pass and the night, step `first message`, until Life spoke first in his day: when nothing is prepared, what is prepared no longer holds, or what the call is shown changed and two hours passed (`prepareFirstMessage`, `host/life-thread/first-message.ts`); also `life memory first-message`, a dry run.",
   },
   "life-voice": {
     frame: "voice",
@@ -286,7 +286,7 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "Input: the `items` (with optional `chatState`), the `matters` they touch, the open index (`openIndex`), `projects`, earlier read results (`reads`), the owner's standing instructions in words (`instructions`), rounds left (`roundsRemaining`).",
     subgroup: "Arrivals",
-    when: "On each arrival chunk, in rounds; on each matter an episode shows to be behind (`showEpisodesToMatters`); and in the night's matter sweep (`sweepMatters`).",
+    when: "On each arrival chunk, in rounds; on each matter an episode shows to be behind (`showEpisodesToMatters`); and in the night's matter sweep (`sweepMatters`), with no `items`.",
   },
   "memory-matters-behind": {
     input:
@@ -299,6 +299,12 @@ export const CATALOG: Record<string, Entry> = {
       "Input: a one-to-one chat's exchange `lines`, with the person's `name` and `relation` (`with`).",
     subgroup: "People",
     when: "Night step `exchange reads` (`memory/people/exchange-reads.ts`).",
+  },
+  "memory-owner-step-look": {
+    input:
+      "Input: the owner `steps` on no matter (`words`, `notes`, `due`, the line each came from), every open matter (`matters`), earlier read results (`reads`), the owner's standing instructions in words (`instructions`), reads and rounds left; on a second try, why code refused each step's verdict (`refused`).",
+    subgroup: "Matters",
+    when: "Night step `matters`, before the held arrivals and the sweep, for owner steps new or changed since their last look (`lookAtOwnerSteps`, `memory/observer/owner-step-look.ts`); also `life memory look-at --owner-steps`.",
   },
   "memory-pages": {
     input:

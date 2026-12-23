@@ -182,14 +182,17 @@ export function extraDesignDecisionChecksOf({
     "send-in-place": () => {
       expect(app("Root/RootView")).not.toContain("SendFlightCopy");
       expect(app("Thread/ThreadView")).toContain("ThreadTurnQuestion(");
+      // His message stands in the draft's own bubble: the swap itself never animates.
       expect(app("Messaging/ChatPageSends")).toContain(
-        "outgoing(one).transition(.identity)"
+        ".transition(.identity)"
       );
     },
     "settings-from-the-read": () => {
       const screen = app("Settings/SettingsScreen");
       expect(screen).toContain("struct SettingsScreen");
-      expect(screen).toContain(".searchable(text: $search");
+      expect(app("Settings/Areas/SettingsListPages")).toContain(
+        ".searchable(text: $search"
+      );
       expect(app("Settings/SettingsSectionPage")).toContain(
         "LiveSettingRow(setting: setting)"
       );
@@ -198,12 +201,14 @@ export function extraDesignDecisionChecksOf({
       );
       expect(app("Pendant/PendantView")).not.toContain("settingsEntry");
       const rootView = app("Root/RootView");
-      expect(rootView).toContain("GlassEffectContainer(");
-      expect(rootView).toContain('.glassEffectID("primary-nav", in: navGlass)');
-      expect(rootView).toContain('.glassEffectID("settings", in: navGlass)');
+      // Two buttons, never merged, and each page grows out of its own (the owner, 23 Dec 2026).
       expect(rootView).toContain(
-        'door.open(.settings(nil), zoomFrom: "toolbar.settings")'
+        ".pageZoomSource(SettingsButton.zoomID(Self.lifeScope))"
       );
+      expect(rootView).toContain(
+        ".pageZoomSource(PendantButton.zoomID(Self.lifeScope))"
+      );
+      expect(app("Root/PhoneControls")).toContain("door.open(.settings(nil),");
       const door = app("Root/OutsideThread");
       expect(door).toContain("case settings(SettingsPlace?)");
       expect(door).toContain("case settingInfo(Setting.Info)");

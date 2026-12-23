@@ -7,7 +7,7 @@ struct CanonicalWireTests {
     @Test func optionMeaningComesFromRoleAndNeverItsIdentifier() throws {
         for (role, putOff) in [
             ("later", true), ("put-off", true), ("not-yet", false), ("start", false), ("decline", false),
-            ("organization", false), ("send", false), ("show-on-computer", false), ("take-over", false),
+            ("organization", false), ("send", false), ("show-on-computer", false), ("discard", false),
         ] {
             let text = #"{"id":"unrelated-id","label":"An unrelated label","role":"\#(role)"}"#
             let option = try JSONDecoder.wire.decode(RequestForOwner.Option.self, from: Data(text.utf8))
@@ -106,7 +106,7 @@ extension CanonicalWireTests {
         #expect(answer.until == nil)
     }
 
-    @Test func draftTakeOverAndNoReplyNeededDecodeByRoleAndClosure() throws {
+    @Test func draftDiscardAndNoReplyNeededDecodeByRoleAndClosure() throws {
         let json = """
             {
               "ref": "dec_draft_1",
@@ -118,7 +118,7 @@ extension CanonicalWireTests {
               "draft": { "to": "Nora", "channel": "whatsapp", "text": "See you at six" },
               "options": [
                 { "id": "send", "label": "Send", "outgoing": true, "role": "send" },
-                { "id": "opaque-take", "label": "Custom take label", "role": "take-over", "takesOver": true },
+                { "id": "opaque-discard", "label": "Custom discard label", "role": "discard", "discards": true },
                 {
                   "id": "no-reply-2",
                   "label": "Custom close label",
@@ -140,14 +140,14 @@ extension CanonicalWireTests {
             }
             """
         let decoded = try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(json.utf8))
-        let takeOver = try #require(decoded.options.first { $0.role == .takeOver })
-        #expect(takeOver.id == "opaque-take")
-        #expect(takeOver.takesOver == true)
-        #expect(takeOver.closes == nil)
-        #expect(!takeOver.isPutOff)
-        let takeAnswer = try #require(decoded.answer(takeOver))
-        #expect(takeAnswer.cardVersion == "0123456789abcdef")
-        #expect(takeAnswer.options == ["opaque-take"])
+        let discard = try #require(decoded.options.first { $0.role == .discard })
+        #expect(discard.id == "opaque-discard")
+        #expect(discard.discards == true)
+        #expect(discard.closes == nil)
+        #expect(!discard.isPutOff)
+        let discardAnswer = try #require(decoded.answer(discard))
+        #expect(discardAnswer.cardVersion == "0123456789abcdef")
+        #expect(discardAnswer.options == ["opaque-discard"])
 
         let noReply = try #require(decoded.options.first { $0.role == .noReply })
         #expect(noReply.id == "no-reply-2")
@@ -160,10 +160,10 @@ extension CanonicalWireTests {
         #expect(closeAnswer.cardVersion == "0123456789abcdef")
         #expect(closeAnswer.options == ["no-reply-2"])
 
-        let takePayload =
-            #"{"ref":"dec_draft_1","kind":"agent question","changed":{"state":"answered","outcome":"take_over"}}"#
-        let takeResult = try JSONDecoder.wire.decode(AnswerResult.self, from: Data(takePayload.utf8))
-        #expect(takeResult.changed?.outcome == .takeOver)
+        let discardPayload =
+            #"{"ref":"dec_draft_1","kind":"agent question","changed":{"state":"answered","outcome":"discarded"}}"#
+        let discardResult = try JSONDecoder.wire.decode(AnswerResult.self, from: Data(discardPayload.utf8))
+        #expect(discardResult.changed?.outcome == .discarded)
         let closePayload =
             #"{"ref":"dec_draft_1","kind":"agent question","changed":{"state":"answered","outcome":"no_reply_needed"}}"#
         let closeResult = try JSONDecoder.wire.decode(AnswerResult.self, from: Data(closePayload.utf8))

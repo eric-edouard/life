@@ -110,10 +110,16 @@ import XCTest
     /// check + non-blocking Done (plus notification prompt when notifications aren't authorized).
     func testVoiceSetupBacklogEscapeAndNotificationPrompt() {
         launch("OV1", open: "life://open?screen=settings", extraArguments: ["-fakePendant", "firstSync"])
-        let yourVoice = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", "Your voice")).firstMatch
-        appears(yourVoice, "Your voice row in Settings")
-        if !yourVoice.isHittable { app.swipeUp() }
+        tap(AID.settingsArea("pendant"))
+        tap(AID.settingsMore("pendant"))
+        let yourVoice = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", "Voice recognition"))
+            .firstMatch
+        appears(yourVoice, "Voice recognition row in Settings")
         yourVoice.tap()
+        let record = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", "Record with your pendant"))
+            .firstMatch
+        appears(record, "Record with your pendant")
+        record.tap()
         let readiness = element("ownerVoice.pendantReadiness")
         appears(readiness, "live pendant readiness on prompt")
         poll("pending backlog surfaces live sync count on prompt") {
@@ -135,10 +141,19 @@ import XCTest
         app.terminate()
 
         launch("OV2", open: "life://open?screen=settings", extraArguments: ["-fakePendant", "healthyRecording"])
-        let yourVoiceReady = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", "Your voice")).firstMatch
-        appears(yourVoiceReady, "Your voice row in Settings (ready)")
-        if !yourVoiceReady.isHittable { app.swipeUp() }
+        tap(AID.settingsArea("pendant"))
+        tap(AID.settingsMore("pendant"))
+        let yourVoiceReady = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", "Voice recognition"))
+            .firstMatch
+        appears(yourVoiceReady, "Voice recognition row in Settings (ready)")
         yourVoiceReady.tap()
+        let recordMore = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", "Record with your pendant"))
+            .firstMatch
+        appears(recordMore, "Record with your pendant, his voice being known")
+        recordMore.tap()
+        let cancel = app.buttons["Cancel"]
+        appears(cancel, "the recording's way out")
+        cancel.tap()
         appears(text("Your voice is set up"), "voice ready screen")
         let enableFeedback = app.buttons["Enable instant feedback"]
         appears(enableFeedback, "Enable instant feedback button")

@@ -165,7 +165,8 @@ against. What the server owns and what the phone copies: `docs/voice/sync.md`.
   the normal local search sweep rebuilds them after restore. Voice identity samples and profiles stay.
   `importArchive` also rebuilds FTS for older exports that kept search data.
 - `GET /status` scans the last day; the Mac host and readers poll `GET /status/live` (`status.ts` `liveStatus`),
-  and `/status` is that plus the scans. Something cheap goes in the live part.
+  and `/status` is that plus the scans. Something cheap goes in the live part; a read of most of the archive goes in a
+  worker (`archive-health-worker.ts`).
 - A query-plan regression test explains the exported production SQL fragment itself, never a copied SQL string.
 - `voice-server export|import <folder>` (`export.ts`, dispatched at the top of `index.ts`) moves the archive and its
   audio as a folder; with `RESTIC_*` set, the daily snapshot is a restic one of an export (`restic.ts`) instead of
@@ -176,6 +177,10 @@ against. What the server owns and what the phone copies: `docs/voice/sync.md`.
   naming queue): a write it must see logs its conversation or job.
 - A reader's token opens only the routes `app.ts` lists in `READS` (and `CORRECTIONS`); a route for readers goes there
   and in `docs/voice/voice-source.md`. The device token opens everything.
+- A source is a Pendant's, a `computer:` or an `import:`: ask `isPendant`/`isComputer` (`@voice/db`), never a pattern of
+  your own. A computer's quiet ranges are its own. A recorder of its own (`isOwnRecorder`: a computer, or an Android phone's Omi,
+  `android-omi-<address>`) has its own turns and conversations, and neither covers another (`alreadyBought`); the other
+  sources share one timeline. A change to that rule recreates the `conversation_jobs` view: a migration.
 - A conversation's words are the turns that start inside its range (`transcript.ts` `loadTurns`, the
   `conversation_jobs` view); nothing else says which job belongs to which conversation.
   Whether a live conversation holds a given job: `isJobHeldSql` (`store/held-jobs.ts`). A correlated

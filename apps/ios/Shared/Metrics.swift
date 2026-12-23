@@ -19,6 +19,10 @@ public enum Metrics {
     public static let disc: CGFloat = 40
     /// A profile's face.
     public static let profileFace: CGFloat = 96
+    /// A way to reach someone on their page: its column, wide enough for an app's name.
+    public static let reachButton: CGFloat = 72
+    /// An organization's face: its corner's radius as a part of its side (`Face.outline`).
+    public static let organizationCorner: CGFloat = 0.29
     public static let reactionMark: CGFloat = 24
     /// The disc that opens an ask on its own.
     public static let askDisc: CGFloat = 48
@@ -78,22 +82,6 @@ public enum Metrics {
         public static let stateDot: CGFloat = 4
     }
 
-    /// The timeline block's line and dots.
-    public enum Timeline {
-        /// An event's dot, at his default text size.
-        public static let dot: CGFloat = 10
-        /// The line, and an open dot's ring.
-        public static let line: CGFloat = 2
-        /// An expected stretch's dash and the gap after it.
-        public static let dash: CGFloat = 5
-        public static let dashGap: CGFloat = 4
-        /// An unclear stretch's points and the space from one to the next.
-        public static let point: CGFloat = 3
-        public static let pointGap: CGFloat = 7
-        /// How much quieter than the dots the line is, so each dot stands on it.
-        public static let lineOpacity = 0.7
-    }
-
     /// Stroke widths and quote rules.
     public enum Stroke {
         /// A draft quote's leading rule width.
@@ -111,8 +99,6 @@ public enum Metrics {
         public static let badge: CGFloat = 16
         public static let stackedFace: CGFloat = 20
         public static let headFace: CGFloat = 28
-        /// The widest a chat head's name and subline run in the bar before they truncate.
-        public static let headWords: CGFloat = 220
         /// A lifted message's menu.
         public static let focusMenu: CGFloat = 250
         public static let sticker: CGFloat = 120
@@ -205,12 +191,161 @@ public enum Metrics {
     /// A settings row outside a grouped list: one line or two, at least this tall.
     public static let settingsRow: CGFloat = 52
 
+    /// Settings' pages and what they draw.
+    public enum Settings {
+        /// The one choice inside its glass track.
+        public static let choice: CGFloat = 48
+        /// About one letter of its label, and the track's room on the narrowest phone.
+        public static let choiceLetter: CGFloat = 7.9
+        public static let choiceRoom: CGFloat = 320
+        public static let row: CGFloat = 58
+        /// The field for his own words: three lines.
+        public static let words: CGFloat = 90
+        /// "Ask for any change".
+        public static let askPill: CGFloat = 54
+        /// The first screen's row of things, and each one's height or width in it.
+        public static let scene: CGFloat = 176
+        public static let pendant: CGFloat = 146
+        public static let handset: CGFloat = 122
+        public static let laptop: CGFloat = 136
+        /// An area's tile and the picture in it.
+        public static let tile: CGFloat = 158
+        public static let tilePicture: CGFloat = 78
+        public static let tileRadius: CGFloat = 26
+        public static let tileMark: CGFloat = 12
+        /// The lock screen: its frame, its screen's corner, its notch, a notification and Life's mark in it.
+        public static let lockScreen: CGFloat = 332
+        public static let lockFrame: CGFloat = 8
+        public static let lockRadius: CGFloat = 46
+        public static let lockScreenRadius: CGFloat = 38
+        public static let notchWidth: CGFloat = 74
+        public static let notchHeight: CGFloat = 16
+        public static let lockTop: CGFloat = 34
+        public static let banner: CGFloat = 38
+        public static let bannerRadius: CGFloat = 13
+        public static let bannerMark: CGFloat = 24
+        public static let bannerMarkRadius: CGFloat = 7
+        /// A task's bar, on its page and in the tile.
+        public static let bar: CGFloat = 14
+        public static let tileBar: CGFloat = 18
+        /// An AI account's bar, on its page and in the tile.
+        public static let usageBar: CGFloat = 16
+        public static let usageTileBar: CGFloat = 14
+        public static let usageWindowBar: CGFloat = 12
+        /// The mark of an even pace across it, and the gap on each side.
+        public static let paceMark: CGFloat = 3
+        public static let paceGap: CGFloat = 2
+        /// How strong the stretch from what is left to that mark is, when he is ahead.
+        public static let paceTint = 0.32
+        /// A product's mark on its own, beside a name.
+        public static let nameMark: CGFloat = 20
+        /// The closed eye on a hidden source's tile, on the map and in the grid.
+        public static let hiddenBadge: CGFloat = 18
+        public static let hiddenBadgeLarge: CGFloat = 24
+        /// A month's bars, and one bar.
+        public static let monthBars: CGFloat = 96
+        public static let monthBar: CGFloat = 20
+        /// The month's spending under its limit.
+        public static let spending: CGFloat = 150
+        /// A typed amount beside its name.
+        public static let amount: CGFloat = 176
+        /// Where an example's words go: the AI's mark, and the words beside it.
+        public static let flowMark: CGFloat = 72
+        public static let flowWords: CGFloat = 112
+        /// The broken link between two things.
+        public static let link: CGFloat = 96
+        public static let linkHeight: CGFloat = 10
+        public static let linkEnd: CGFloat = 34
+        public static let chain: CGFloat = 150
+        public static let linkedLaptop: CGFloat = 96
+        public static let linkedThing: CGFloat = 84
+        /// What he shares: a source's tile and its column, a source and the computer on the map, the lines in and out.
+        public static let sourceIcon: CGFloat = 58
+        public static let sourceTile: CGFloat = 76
+        /// A product's tile in a row.
+        public static let rowTile: CGFloat = 32
+        public static let mapIcon: CGFloat = 34
+        public static let mapDisc: CGFloat = 52
+        public static let mapLaptop: CGFloat = 190
+        public static let mapInflow: CGFloat = 56
+        public static let mapOutflow: CGFloat = 90
+        /// A line in, and the widest a recipient's words go under its disc when two rows share the map.
+        public static let mapLine: CGFloat = 2.5
+        public static let mapName: CGFloat = 108
+        /// Computer's page: the laptop at its widest and the room beside it, its round keys, the sleep sheet's laptop and the day in 24 bars.
+        public static let computer: CGFloat = 400
+        public static let computerSide: CGFloat = 26
+        public static let roundKey: CGFloat = 62
+        /// A round key's line of what is missing.
+        public static let roundKeyNote: CGFloat = 136
+        public static let sleepLaptop: CGFloat = 150
+        public static let hours: CGFloat = 108
+        /// The pendant and the phone on their own pages, and where speech goes at its widest.
+        public static let pendantOnPage: CGFloat = 276
+        public static let phoneOnPage: CGFloat = 230
+        public static let speech: CGFloat = 420
+        /// The "!" of what needs him: on its card, and on the thing it is about.
+        public static let alertMark: CGFloat = 34
+        public static let alertBadge: CGFloat = 24
+        /// "Finish your setup"'s ring on its card, what waits behind the first one, and the list it opens.
+        public static let setupRing: CGFloat = 76
+        public static let waiting: CGFloat = 56
+        public static let waitingTile: CGFloat = 34
+        public static let waitingOverlap: CGFloat = 9
+        public static let waitingCut: CGFloat = 3
+        public static let waitingRow: CGFloat = 72
+        public static let waitingIcon: CGFloat = 40
+        /// A notification to rewrite on the lock screen, Life's mark in it and a field's corner; the fade at a picture's foot.
+        public static let noticeRadius: CGFloat = 18
+        public static let noticeMark: CGFloat = 28
+        public static let noticeMarkRadius: CGFloat = 8
+        public static let noticeField: CGFloat = 9
+        public static let phoneFade: CGFloat = 26
+        /// The other person's phone, and an app under it: its tile, its column and that column's corner.
+        public static let theirPhone: CGFloat = 248
+        public static let receiptTile: CGFloat = 38
+        public static let receiptColumn: CGFloat = 46
+        public static let receiptColumnMost: CGFloat = 64
+        public static let receiptColumnRadius: CGFloat = 16
+        /// Connection and setup: a picture tile, and the narrowest one.
+        public static let setupTile: CGFloat = 178
+        public static let setupTileMin: CGFloat = 130
+        /// "Finish at your computer": its laptop, the Life window drawn on it before it is scaled to the laptop's own
+        /// size, a step's mark and its column.
+        public static let finishLaptop: CGFloat = 276
+        public static let finishWindow = CGSize(width: 278, height: 192)
+        public static let finishDot: CGFloat = 5
+        /// Life's L at the head of Windows' setup page.
+        public static let finishMark: CGFloat = 20
+        public static let stepMark: CGFloat = 22
+        public static let stepColumn: CGFloat = 28
+        public static let stepRow: CGFloat = 34
+    }
+
     /// Life's compact tab bar under the field.
     public enum CompactTab {
-        /// The pill behind the selected tab.
-        public static let pill: CGFloat = 72
+        /// The pill behind the selected tab, as ChatGPT's app draws it (owner, 23 Dec 2026).
+        public static let pill: CGFloat = 66
+        public static let pillHeight: CGFloat = 40
+        /// The system bar's own pill, which Life's is cut down from.
+        public static let systemPill = CGSize(width: 94, height: 54)
+        /// The ink in the pill at rest, over the little its glass keeps in motion.
+        public static let pillFill = 0.11
+        public static let lensFill = 0.06
+        /// From one tab's middle to the next: the system bar's own.
+        public static let pitch: CGFloat = 86
+        /// The system bar around the pills, room for its lens to swell included.
+        public static let bar = CGSize(width: 402, height: 62)
         /// A tab icon's size.
         public static let icon: CGFloat = 24
+        /// From the field to the pill.
+        public static let gap: CGFloat = 16
+        /// From the pill to the screen's edge.
+        public static let edge: CGFloat = 26
+        /// How far above their room the blur behind them starts, so it has no edge of its own: the field's middle.
+        public static let veilRise: CGFloat = 36
+        /// The page's colour over that blur.
+        public static let veil = 0.85
     }
 
     /// Onboarding-only sizes from the pairing flow mockups.
@@ -303,4 +438,25 @@ public enum Metrics {
 
     /// An unknown host's mark on a link card.
     public static let linkHostMarkRadius: CGFloat = disc / 4
+
+    /// Voice recognition's picture: one ray for each sample, around its round key.
+    public enum VoiceRays {
+        nonisolated public static let picture: CGFloat = 270
+        /// How much larger the picture gets where the page gives it room.
+        public static let most: CGFloat = 1.5
+        public static let key: CGFloat = 84
+        public static let keyGlyph: CGFloat = 32
+        /// From the middle to where a ray starts, a ray's width, an empty place's length, a sample's at rest.
+        public static let inner: CGFloat = 56
+        public static let ray: CGFloat = 4
+        /// A ray's width when the rays stand close: its share of the room from one to the next.
+        public static let rayShare: CGFloat = 0.5
+        public static let place: CGFloat = 4
+        public static let sample: CGFloat = 34
+        /// The most a ray gains at rest from the samples past a full ring.
+        public static let laps: CGFloat = 28
+        /// The most a ray grows with the sound: a sample's, and an empty place's.
+        public static let sampleReach: CGFloat = 50
+        public static let placeReach: CGFloat = 26
+    }
 }

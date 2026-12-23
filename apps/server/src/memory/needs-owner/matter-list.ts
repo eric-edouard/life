@@ -1,5 +1,6 @@
 import { clock } from "../../core/clock";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
+import { readPreferences } from "../../core/settings";
 import type { MatterNow } from "../../records/matter-event";
 import { sourcesOfMatter } from "../../records/matter-event";
 import { goalsOf } from "../../records/owner-text";
@@ -9,6 +10,7 @@ import type { LifeIconKey } from "../../wire/life-icons";
 import { communicationStylesOf } from "../communication-styles/communication-style-read";
 import { deletionsNow, readCorrections } from "../corrections/corrections";
 import type { Party } from "../identity/party";
+import { OWNER } from "../identity/read-truth";
 import { nameKey } from "../identity/unit-names";
 import { iconNow, readIconPicks } from "../ledger/icon-picks";
 import { readDraftShown } from "../lookups/draft-shown";
@@ -16,7 +18,8 @@ import { rankContextOf, rankedMattersOf } from "../lookups/read-open-items";
 import type { AgentHold, StandingAgent } from "../matters/held-matters";
 import { isHeldOf, selectWorkerOf } from "../matters/held-matters";
 import { matterOverridesNow } from "../matters/instructions";
-import { nextLookOfMatter } from "../matters/matter-attention";
+import { isAsleepUntil } from "../matters/matter-asleep";
+import { nextLookOfMatter, workLevelOf } from "../matters/matter-attention";
 import { isMoveEndBack } from "../matters/matter-controls";
 import type { GateMatter } from "../matters/matter-delivery";
 import { askLookOf, readGateMatters } from "../matters/matter-delivery";
@@ -33,15 +36,17 @@ import {
   scopeRecipientsOf,
   scopeSelectionOf,
 } from "../matters/matter-scope";
+import type { MatterStepNow } from "../matters/matter-steps";
 import {
   isOpenAndNotDormant,
+  isOpenStep,
   matterEndOf,
   matterFinderOf,
   matterOfSteps,
   matterPeopleOf,
 } from "../matters/matter-steps";
 import {
-  isMatterRefVisibleSync,
+  matterRefFilterOf,
   readCachedMatterVisual,
 } from "../matters/matter-visual-cache";
 import type { MatterView } from "../matters/matters";
@@ -63,7 +68,7 @@ import {
 import type { People } from "../people/read-people";
 import { meant, readPeople } from "../people/read-people";
 import { MATTER_LOG } from "../store/memory-paths";
-import { dayNow } from "../time/zone-store";
+import { dayNow, localDate } from "../time/zone-store";
 import type { MoveGate } from "./your-move";
 import { isMoveHiddenOf, isOwnerPayment, moveGateNow } from "./your-move";
 
@@ -94,9 +99,11 @@ export interface MatterRow {
   id: string;
   /** Marked important by his word (`MatterView.important`); left out when not. */
   important?: true;
-  /** Its newest step that may be shown (`isMatterRefVisibleSync`: never one cut, deleted or hidden). */
+  /** The last thing that happened: its newest step that may be shown (`matterRefFilterOf`: never one cut, deleted or hidden) and is not open, whose words say what is still to come true. */
   lastStep?: { day: string; text: string };
   lastStepAt?: string;
+  /** The newest words its latest reading rests on, as they were said or written and by whom (left out when not known), when they may be shown: what last happened on it, where an open step only says what is still to come. Never an observation's, which a correction may have replaced. */
+  lastWords?: { by?: string; day: string; text: string };
   name: string;
   newestOpenStep?: { day: string; text: string };
   nextStep?: Pick<
@@ -131,11 +138,18 @@ const some = <T>(list: T[]) => (list.length > 0 ? list : undefined);
 const nameIn = (list: { id: string; name: string }[], id: string) =>
   list.find((x) => x.id === id)?.name ?? id;
 
+/** Whether a step tells something that happened: not one still open, dropped, or replaced by newer words (an old plan, wherever the newer one stands). */
+const hasHappened = (s: MatterStepNow) =>
+  !isOpenStep(s) &&
+  !(s.ending && "dropped" in s.ending && s.ending.dropped) &&
+  !(s.ending && "replacedBy" in s.ending && s.ending.replacedBy !== undefined);
+
 function rowOf(
   v: MatterView,
-  { partyOf, truth }: Pick<People, "partyOf" | "truth">,
+  { nameOf, partyOf, truth }: Pick<People, "nameOf" | "partyOf" | "truth">,
   requestsForOwner: ReturnType<typeof openAgentQuestions>,
-  picks: ReturnType<typeof readIconPicks>
+  picks: ReturnType<typeof readIconPicks>,
+  isVisible: ReturnType<typeof matterRefFilterOf>
 ): MatterRow {
   const project = projectOf(truth)(v);
   const next = nextStepNow(v, requestsForOwner);
@@ -145,8 +159,16 @@ function rowOf(
     )
   );
   const end = matterEndOf(v);
-  const deletions = deletionsNow();
-  const last = v.steps.findLast((s) => isMatterRefVisibleSync(s, deletions));
+  const last = v.steps.findLast((s) => hasHappened(s) && isVisible(s));
+  const said = (v.sources ?? [])
+    .filter(
+      (s) => (s.quote ?? "") !== "" && !s.ref.startsWith("obs_") && isVisible(s)
+    )
+    .toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at))
+    .at(-1);
+  // His ask of Life (`entry_…`) stores no sender: its words are his.
+  const speaker =
+    said?.by ?? (said?.ref.startsWith("entry_") === true ? OWNER : undefined);
   return {
     areas: some(v.areas.map((id) => nameIn(truth.areas, id))),
     dueOn: v.openSteps
@@ -160,6 +182,14 @@ function rowOf(
     important: v.important || undefined,
     lastStep: last && { day: last.day, text: last.text },
     lastStepAt: v.steps.at(-1)?.at,
+    lastWords:
+      said?.quote !== undefined
+        ? {
+            by: speaker === undefined ? undefined : nameOf(speaker),
+            day: localDate(said.at),
+            text: said.quote,
+          }
+        : undefined,
     name: v.name,
     newestOpenStep: v.newestOpenStep && {
       day: v.newestOpenStep.day,
@@ -209,13 +239,17 @@ export const isInScope = (
     (s.noProject !== true || of(v) === undefined);
 };
 
-/** Which matters a read lists: running (open and not dormant: `isOpenAndNotDormant`), open (the quiet ones too), or closed. */
+/** Running: open, neither dormant (`isOpenAndNotDormant`) nor asleep (`isAsleepUntil`). */
+const isRunning = (v: MatterView) =>
+  isOpenAndNotDormant(v) && !isAsleepUntil(v.asleepUntil, clock());
+
+/** Which matters a read lists: running (`isRunning`), open (the quiet and asleep ones too), or closed. */
 export const MATTER_STATES = ["running", "open", "closed"] as const;
 type MatterState = (typeof MATTER_STATES)[number];
 const IS_IN_STATE: Record<MatterState, (v: MatterView) => boolean> = {
   closed: (v) => !isOpenMatter(v),
   open: (v) => isOpenMatter(v),
-  running: isOpenAndNotDormant,
+  running: isRunning,
 };
 export const CLOSED_PAGE = 50;
 
@@ -223,9 +257,9 @@ export const CLOSED_PAGE = 50;
 const closedKeyOf = (at: string | number, id = "") =>
   `${new Date(at).toISOString()}|${id}`;
 
-/** A matter of a parked or done project, or a quiet one, ranks after every other: a stable partition, quiet before parked. */
+/** A matter of a parked or done project, or a quiet or asleep one, ranks after every other: a stable partition, quiet before parked. */
 const sunkOf = (isParked: (v: MatterView) => boolean) => (v: MatterView) =>
-  (isParked(v) ? 2 : 0) + (isOpenAndNotDormant(v) ? 0 : 1);
+  (isParked(v) ? 2 : 0) + (isRunning(v) ? 0 : 1);
 
 /** Filter the supplied book by state and scope, then rank open matters or page closed matters newest first. Unknown names throw; `nextBefore` continues a closed page. */
 export async function rankedMatters<R extends { book: MatterView[] }>(
@@ -305,6 +339,7 @@ export async function openMatters(
   const head = truth.projects.find((x) => x.id === project);
   const picks = readIconPicks();
   const holders = readOpenMatterHolders();
+  const isVisible = matterRefFilterOf();
   return {
     ...(head && {
       project: {
@@ -322,7 +357,7 @@ export async function openMatters(
     matters: ranked.map((v) => {
       const heldSince = holders.get(v.id) ?? undefined;
       return {
-        ...rowOf(v, people, requestsForOwner, picks),
+        ...rowOf(v, people, requestsForOwner, picks, isVisible),
         agent: agentOf(v.id),
         // Same form as `read_matter`: `control` ("life" | "owner") + `heldSince` when he holds it.
         control: heldSince ? ("owner" as const) : ("life" as const),
@@ -473,7 +508,15 @@ export async function readMattersForAutomaticAssignment(
   const waiting = waitingIdsOf(stored, clock());
   const owned = ownerHeldIdsOf(stored);
   const hidden = ids(
-    ranked.filter(isMoveHiddenOf(moveGateNow(stored, dayNow())))
+    ranked.filter(
+      isMoveHiddenOf(
+        moveGateNow(
+          stored,
+          dayNow(),
+          workLevelOf(readPreferences().minInterruptImpact)
+        )
+      )
+    )
   );
   return {
     facts: {
@@ -545,7 +588,13 @@ export async function oneMatter<A, S = undefined>(
   if (!v) {
     return;
   }
-  const row = rowOf(v, people, openAgentQuestions(), readIconPicks());
+  const row = rowOf(
+    v,
+    people,
+    openAgentQuestions(),
+    readIconPicks(),
+    matterRefFilterOf()
+  );
   const isWaiting = row.nextStep?.kind === "wait_owner_request";
   const context = isWaiting ? undefined : v.nextStep?.context;
   const stored = readMatterById(v.id);
@@ -582,21 +631,14 @@ function stepsWithUndoOf(v: MatterView, people: People) {
   const hasEnds = corrections.some(
     (c) => c.kind === "move-ended" && c.matter === v.id
   );
-  return v.steps
-    .filter((s) => isMatterRefVisibleSync(s, d))
-    .map((s) => ({
-      ...s,
-      ...(s.with ? { with: people.partyOf(s.with) } : {}),
-      ...(hasEnds &&
-      moveEndToUndoOf(
-        corrections,
-        `move:${v.id}/${s.ref}`,
-        isMoveEndBack,
-        d.refs
-      )
-        ? { undo: { line: null } }
-        : {}),
-    }));
+  return v.steps.filter(matterRefFilterOf(d)).map((s) => ({
+    ...s,
+    ...(s.with ? { with: people.partyOf(s.with) } : {}),
+    ...(hasEnds &&
+    moveEndToUndoOf(corrections, `move:${v.id}/${s.ref}`, isMoveEndBack, d.refs)
+      ? { undo: { line: null } }
+      : {}),
+  }));
 }
 
 /** Unanswered Start offers inside `NEW_MATTER_DAYS`, with actionable steps and all automatic assignment gates passed. None when Agent service is unavailable; own matters use automatic assignment instead. */

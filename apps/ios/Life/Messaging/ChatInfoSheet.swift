@@ -43,8 +43,7 @@ struct ChatInfoSheet: View {
     }
 
     private func content(_ chat: ChatPageChat) -> some View {
-        let (faces, more) = ChatFace.of(chat.picture, name: chat.name)
-        let isOwnPicture = chat.isGroup && { if case .one = chat.picture { true } else { false } }()
+        let (faces, more) = ChatFace.of(chat.picture, name: chat.name, kind: chat.partyKind)
         let personDefault = networkNotify(chat.networks.first)
         let person = person(of: chat)
         return ChatInfoContent(
@@ -69,8 +68,6 @@ struct ChatInfoSheet: View {
             },
             showHidden: { page.showsHidden = $0 }
         )
-        // A group's own picture is the chat's, held in memory only; everyone else's face is a person's.
-        .environment(\.facePictures, (isOwnPicture ? messaging.chatPictures : parties.pictures).images)
     }
 
     /// The page's marks as the sheet's rows show them: unread is his "Mark as unread" alone, since the open page is read.
@@ -90,7 +87,7 @@ struct ChatInfoSheet: View {
         }
     }
 
-    /// How network `source`'s drafts notify, as Settings → Messaging shows it (On when nothing is picked).
+    /// How network `source`'s drafts notify, as Settings’ Messaging networks shows it (On when nothing is picked).
     private func networkNotify(_ source: String?) -> ChatNotify {
         let list = messaging.list
         let read = list.read.value?.networkReach.first { $0.source == source }?.notify

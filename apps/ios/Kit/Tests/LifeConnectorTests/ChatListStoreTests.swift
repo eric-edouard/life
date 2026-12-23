@@ -314,6 +314,169 @@ func messaging(_ life: FakeLife, clock: FakeClock = FakeClock(), generation: Pai
     #expect(list.unreadChats == nil)
 }
 
+// MARK: Filters over the rows held
+
+/// `read_chat_list` with one row per chat ref ("chat:telegram|t1"), over both networks.
+private func networksText(_ refs: [String], earlier: String? = nil, version: String = "v1") throws -> String {
+    var list = try #require(
+        try JSONSerialization.jsonObject(with: Data(listText(refs, earlier: earlier, version: version).utf8))
+            as? [String: Any])
+    let rows = try #require(list["chats"] as? [[String: Any]])
+    list["chats"] = zip(rows, refs).map { row, ref in
+        var chat = row
+        (chat["ref"], chat["name"]) = (ref, ref)
+        chat["source"] = ref.dropFirst("chat:".count).split(separator: "|").first.map(String.init)
+        return chat
+    }
+    return try #require(String(bytes: JSONSerialization.data(withJSONObject: list), encoding: .utf8))
+}
+
+private let (w1, w2, t1, t2) = ("chat:whatsapp|w1", "chat:whatsapp|w2", "chat:telegram|t1", "chat:telegram|t2")
+
+/// A filter shows the held rows of its network at once, never an empty list or a lost network row, and Life's answer
+/// merges into them; back to All, every row is there before Life answers again.
+@Test @MainActor func aFilterShowsTheRowsHeldAtOnceAndBack() async throws {
+    let life = FakeLife()
+    let (all, telegram) = (Held<String>(), Held<String>())
+    life.listed = { ask in ask.sources == nil ? try await all.wait() : try await telegram.wait() }
+    let list = messaging(life).list
+    let first = Task { await list.refresh() }
+    try await until { all.waiting == 1 }
+    all.give(.success(try networksText([w1, t1, w2])))
+    await first.value
+
+    let filtered = Task { await list.filter(["telegram"]) }
+    try await until { telegram.waiting == 1 }
+    #expect(list.rows.map(\.name) == [t1])
+    #expect(list.read.value?.networkReach.isEmpty == false)
+    #expect(!list.isShapeRead)
+    telegram.give(.success(try networksText([t1, t2])))
+    await filtered.value
+    #expect(list.rows.map(\.name) == [t1, t2])
+    #expect(list.isShapeRead)
+
+    let back = Task { await list.filter(nil) }
+    try await until { all.waiting == 1 }
+    #expect(list.rows.map(\.name) == [w1, t1, w2])
+    #expect(life.listAsks.withLock { $0.map(\.ifNot) } == [nil, nil, nil])  // no shape asks by another's version
+    all.give(.success(try networksText([w1, t1, t2, w2])))
+    await back.value
+    #expect(list.rows.map(\.name) == [w1, t1, t2, w2])
+}
+
+/// Fast taps back and forth: only the last pick's answer applies.
+@Test @MainActor func aLateAnswerOfAnEarlierFilterAppliesNothing() async throws {
+    let life = FakeLife()
+    let (all, telegram) = (Held<String>(), Held<String>())
+    life.listed = { ask in ask.sources == nil ? try await all.wait() : try await telegram.wait() }
+    let list = messaging(life).list
+    let first = Task { await list.refresh() }
+    try await until { all.waiting == 1 }
+    all.give(.success(try networksText([w1, t1])))
+    await first.value
+    let there = Task { await list.filter(["telegram"]) }
+    try await until { telegram.waiting == 1 }
+    let back = Task { await list.filter(nil) }
+    try await until { all.waiting == 1 }
+    telegram.give(.success(try networksText([t2])))
+    all.give(.success(try networksText([w1, t1])))
+    await there.value
+    await back.value
+    #expect(list.rows.map(\.name) == [w1, t1])
+}
+
+/// A person whose newest chat is on Telegram stays under WhatsApp while they have a chat there.
+@Test @MainActor func aFilterKeepsAPersonWithAnyChatOnTheNetwork() async throws {
+    let life = FakeLife()
+    let whatsapp = Held<String>()
+    let all = try mergedText(unread: [2, 1])
+    life.listed = { ask in ask.sources == nil ? all : try await whatsapp.wait() }
+    let list = messaging(life).list
+    await list.refresh()
+    let filtered = Task { await list.filter(["whatsapp"]) }
+    try await until { whatsapp.waiting == 1 }
+    #expect(list.rows.contains { $0.merged != nil && $0.source == "telegram" })
+    whatsapp.give(.success(all))
+    await filtered.value
+}
+
+/// With no held row of the network, the rows before it stay until Life answers; a failed read then takes them away
+/// without saying the network has no chats.
+@Test @MainActor func aFilterWithNoRowHeldKeepsTheRowsUntilLifeAnswers() async throws {
+    let life = FakeLife()
+    let telegram = Held<String>()
+    let all = try networksText([w1])
+    life.listed = { ask in ask.sources == nil ? all : try await telegram.wait() }
+    let list = messaging(life).list
+    await list.refresh()
+    let filtered = Task { await list.filter(["telegram"]) }
+    try await until { telegram.waiting == 1 }
+    #expect(list.rows.map(\.name) == [w1])
+    telegram.give(.failure(MCPError.unreachable))
+    await filtered.value
+    #expect(list.rows.isEmpty && !list.isShapeRead && list.needsRead)
+
+    let again = Task { await list.refresh() }
+    try await until { telegram.waiting == 1 }
+    telegram.give(.success(try networksText([])))
+    await again.value
+    #expect(list.rows.isEmpty && list.isShapeRead)
+}
+
+/// A filter picked past page two: a row appearing before its read lands asks nothing by the old cursor, and its answer
+/// replaces every page.
+@Test @MainActor func aFilterAfterPageTwoStartsItsPagesAgain() async throws {
+    let life = FakeLife()
+    let telegram = Held<String>()
+    let one = try networksText((0..<20).map { "chat:whatsapp|\($0)" }, earlier: "c1")
+    let two = try networksText([t1])
+    life.listed = { ask in
+        if ask.sources != nil { return try await telegram.wait() }
+        return ask.before == nil ? one : two
+    }
+    let list = messaging(life).list
+    await list.refresh()
+    await list.appeared(list.rows[19])
+    #expect(list.rows.count == 21)
+    let filtered = Task { await list.filter(["telegram"]) }
+    try await until { telegram.waiting == 1 }
+    #expect(list.rows.map(\.name) == [t1])
+    await list.appeared(list.rows[0])
+    #expect(life.listAsks.withLock { $0.filter { $0.before != nil }.count } == 1)
+    telegram.give(.success(try networksText([t2])))
+    await filtered.value
+    #expect(list.rows.map(\.name) == [t2])
+}
+
+/// A chat gone from its network's answer, or dropped with the cache (a hide, a deletion), never comes back with All.
+@Test @MainActor func aChatGoneNeverComesBackFromTheRowsHeld() async throws {
+    let life = FakeLife()
+    let all = Held<String>()
+    let telegram = try networksText([t2])
+    life.listed = { ask in ask.sources == nil ? try await all.wait() : telegram }
+    let store = messaging(life)
+    let list = store.list
+    let first = Task { await list.refresh() }
+    try await until { all.waiting == 1 }
+    all.give(.success(try networksText([w1, t1, t2])))
+    await first.value
+    await list.filter(["telegram"])
+    let back = Task { await list.filter(nil) }
+    try await until { all.waiting == 1 }
+    #expect(list.rows.map(\.name) == [w1, t2])
+    all.give(.success(try networksText([w1, t2])))
+    await back.value
+
+    await list.filter(["telegram"])
+    list.dropHeld()
+    let again = Task { await list.filter(nil) }
+    try await until { all.waiting == 1 }
+    #expect(list.rows.map(\.name) == [t2])
+    all.give(.success(try networksText([t2])))
+    await again.value
+    #expect(list.rows.map(\.name) == [t2])
+}
+
 // MARK: Rows by chat or person
 
 /// Case `merged-rows-setting`.

@@ -64,7 +64,11 @@ const OWNER_RULE = `${readPromptSource("owner-rule.v1").trimEnd()}\n\n`;
  * wording changes nothing stored.
  */
 export const promptText = (prompt: string, on: readonly string[] = []) =>
-  renderedOf(`${OWNER_RULE}${readPromptSource(prompt)}`, (p) => isOn(p, on))
+  promptTextOf(readPromptSource(prompt), on);
+
+/** `source`, a prompt file's text, as `promptText` shows it: for an eval of a version no longer in `prompts/`. */
+export const promptTextOf = (source: string, on: readonly string[] = []) =>
+  renderedOf(`${OWNER_RULE}${source}`, (p) => isOn(p, on))
     .replaceAll("{{owner}}", readOwnerName())
     .replaceAll("{{language}}", settings().memoryLanguage);
 

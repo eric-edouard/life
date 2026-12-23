@@ -1,0 +1,251 @@
+import { Database } from "bun:sqlite";
+import { expect, test } from "bun:test";
+import {
+  copyFileSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { HOUR, MIN } from "../../core/clock";
+import { withScreenArchive } from "../archive/archive-store";
+import type { ScreenLook, ScreenWordRow } from "./screen-words";
+import {
+  appsLeftOut,
+  keepScreenWords,
+  readScreenWordRows,
+} from "./screen-words";
+
+// Made-up screens throughout.
+
+const AT = Date.parse("2026-12-23T09:00:00.000Z");
+const inTemp = (run: (dir: string) => void) => {
+  const dir = mkdtempSync(join(tmpdir(), "screen-words-"));
+  try {
+    run(dir);
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
+};
+const look = (lines: string[], o: Partial<ScreenLook> = {}): ScreenLook => ({
+  app: "com.example.reader",
+  appName: "Reader",
+  lines,
+  title: "Harbour lease",
+  ...o,
+});
+const rowsIn = (dir: string) => {
+  const rows: ScreenWordRow[] = [];
+  readScreenWordRows({ dir }, (row) => {
+    rows.push(row);
+    return undefined;
+  });
+  return rows.toReversed();
+};
+const keep = (dir: string, l: ScreenLook, afterMs = 0) =>
+  keepScreenWords(l, { dir, now: new Date(AT + afterMs) });
+
+test("screen-words-once: the same screen seen twice is kept once, however its spaces and marks were read", () => {
+  inTemp((dir) => {
+    const page = ["The lease for Marbeck Quay", "is signed on Thursday."];
+    expect(keep(dir, look(page))).toBe(true);
+    expect(keep(dir, look(page), MIN)).toBe(false);
+    expect(
+      keep(
+        dir,
+        look(["the lease for  Marbeck Quay.", "is signed on Thursday"]),
+        2 * MIN
+      )
+    ).toBe(false);
+    expect(rowsIn(dir)).toEqual([
+      {
+        app: "com.example.reader",
+        appName: "Reader",
+        at: "2026-12-23T09:00:00.000Z",
+        id: 1,
+        title: "Harbour lease",
+        words: page.join("\n"),
+      },
+    ]);
+  });
+});
+
+test("screen-words-change: a changed page adds its new lines alone, a clock or a counter adds nothing", () => {
+  inTemp((dir) => {
+    keep(dir, look(["Order shipped", "12:04", "3 unread"]));
+    expect(keep(dir, look(["Order shipped", "12:05", "4 unread"]), MIN)).toBe(
+      false
+    );
+    expect(
+      keep(dir, look(["Order shipped", "12:06", "Courier: Tamsin"]), 2 * MIN)
+    ).toBe(true);
+    expect(rowsIn(dir).map((r) => r.words)).toEqual([
+      "Order shipped\n12:04\n3 unread",
+      "12:06\nCourier: Tamsin",
+    ]);
+  });
+});
+
+test("screen-words-again: another app, or the day after, is seen again and kept", () => {
+  inTemp((dir) => {
+    keep(dir, look(["Ferry at dawn"]));
+    expect(
+      keep(dir, look(["Ferry at dawn"], { app: "com.example.mail" }), MIN)
+    ).toBe(true);
+    expect(keep(dir, look(["Ferry at dawn"]), 25 * HOUR)).toBe(true);
+    expect(rowsIn(dir)).toHaveLength(3);
+  });
+});
+
+test("screen-words-left-out: password managers, Life itself, an app of his own and one with no id leave no words and no store", () => {
+  inTemp((dir) => {
+    for (const o of [
+      { app: "com.1password.1password" },
+      { app: "app.life" },
+      { app: "com.apple.ScreenContinuity" },
+      { app: "com.example.vault", appName: "Bitwarden" },
+      { app: "" },
+    ]) {
+      expect(keep(dir, look(["Zebra-Quartz-9931"], o)), o.app).toBe(false);
+    }
+    expect(
+      keepScreenWords(look(["Diary"], { appName: "Diary App" }), {
+        dir,
+        leftOut: appsLeftOut(["diary app"]),
+        now: new Date(AT),
+      })
+    ).toBe(false);
+    expect(readdirSync(dir)).toEqual([]);
+  });
+});
+
+test("screen-words-secrets: a line that looks like a secret is never stored, nor seen as new each time", () => {
+  inTemp((dir) => {
+    const page = ["Your account", "Password: Zebra-Quartz-9931"];
+    keep(dir, look(page));
+    expect(keep(dir, look(page), MIN)).toBe(false);
+    const [row] = rowsIn(dir);
+    expect(row?.words).toStartWith("Your account\n");
+    expect(JSON.stringify(row)).not.toContain("Zebra");
+  });
+});
+
+test("screen-words-secrets-in-files: names joined by _, AWS key ids, a value under its label and a key block go, what is around stays", () => {
+  const secret = "Zq7Heron9931";
+  // In parts, so no scan of this repository takes the made-up ones for real.
+  const awsId = ["AKIA", "ABCDEFGHIJKLMNOP"].join("");
+  const edge = (end: string) =>
+    [`-----${end}`, "RSA PRIVATE", "KEY-----"].join(" ");
+  const pages: [string[], string][] = [
+    [[`OPENAI_API_KEY=${secret}`], secret],
+    [[`DB_PASSWORD=${secret}`], secret],
+    [[`export GITHUB_TOKEN="${secret}"`], secret],
+    [[`CLIENT_SECRET: ${secret}`], secret],
+    [[`"client_secret": "${secret}",`], secret],
+    [[`AWS_SECRET_ACCESS_KEY=${secret}`], secret],
+    [[`id ${awsId}`], awsId],
+    [["Password", secret], secret],
+    [["Your API key:", secret], secret],
+    [[edge("BEGIN"), secret, edge("END")], secret],
+  ];
+  for (const [lines, gone] of pages) {
+    inTemp((dir) => {
+      keep(dir, look(["Harbour notes", ...lines, "Ferry at dawn"]));
+      const words = rowsIn(dir)[0]?.words ?? "";
+      expect(words, lines[0]).not.toContain(gone);
+      expect(words, lines[0]).toStartWith("Harbour notes\n");
+      expect(words, lines[0]).toEndWith("\nFerry at dawn");
+    });
+  }
+});
+
+test("screen-words-secrets-plain: ordinary lines about secrets' neighbours are kept", () => {
+  inTemp((dir) => {
+    const page = [
+      "The secret garden",
+      "Keyboard",
+      "snake_case_name = 4",
+      "Tokens of thanks",
+    ];
+    keep(dir, look(page));
+    expect(rowsIn(dir)[0]?.words).toBe(page.join("\n"));
+  });
+});
+
+test("screen-words-migration: a store with Screen Time rows gets the table once, its rows as they were and copied first; the copy restores", () => {
+  inTemp((dir) => {
+    const event = {
+      at: "2026-12-20T08:00:00.000Z",
+      bundle: "com.example.reader",
+      device: "mac",
+      domain: "",
+      seenAt: "2026-12-20T08:00:05.000Z",
+      starting: 1,
+      stream: "app",
+      visit: "",
+    };
+    withScreenArchive(dir, (a) => a.appendEvents([event]));
+    const store = join(dir, "screen.sqlite");
+    const read = (path: string) => {
+      const db = new Database(path, { readonly: true });
+      try {
+        return {
+          events: db.query("select rowid, * from events").all(),
+          tables: db
+            .query<{ name: string }, []>(
+              "select name from sqlite_master where type = 'table' order by name"
+            )
+            .all()
+            .map((t) => t.name),
+        };
+      } finally {
+        db.close();
+      }
+    };
+    const before = read(store);
+    // Reading adds nothing.
+    expect(rowsIn(dir)).toEqual([]);
+    expect(read(store)).toEqual(before);
+
+    keep(dir, look(["Ferry at dawn"]));
+    keep(dir, look(["Ferry at noon"]), MIN);
+    expect(read(store)).toEqual({
+      events: before.events,
+      tables: ["events", "screen_words"],
+    });
+    const copies = readdirSync(dir).filter((f) =>
+      f.startsWith("screen-before-words-")
+    );
+    expect(copies).toHaveLength(1);
+    const copy = join(dir, copies[0] ?? "");
+    expect(read(copy).tables).toEqual(["events"]);
+    expect(read(copy).events).toHaveLength(1);
+
+    // The copy put back is the store as it was, and takes the table again.
+    for (const end of ["", "-wal", "-shm"]) {
+      rmSync(`${store}${end}`, { force: true });
+    }
+    copyFileSync(copy, store);
+    expect(read(store).events).toHaveLength(1);
+    expect(keep(dir, look(["Ferry at dawn"]))).toBe(true);
+    // Screen Time's own copier goes on beside it.
+    withScreenArchive(dir, (a) =>
+      a.appendEvents([event, { ...event, starting: 0 }])
+    );
+    expect(read(store).events).toHaveLength(2);
+    expect(rowsIn(dir)).toHaveLength(1);
+  });
+});
+
+test("screen-words-fresh: a fresh store has nothing to copy first", () => {
+  inTemp((dir) => {
+    keep(dir, look(["Ferry at dawn"]));
+    expect(existsSync(join(dir, "screen.sqlite"))).toBe(true);
+    expect(
+      readdirSync(dir).filter((f) => f.startsWith("screen-before-words-"))
+    ).toEqual([]);
+  });
+});

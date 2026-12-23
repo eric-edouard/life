@@ -1,0 +1,64 @@
+{
+  "files": {
+    "apps/windows-screen/build.rs": {
+      "name": "Delayed media library linking",
+      "description": "Makes the Windows helper load Media Foundation only when first used, so Windows N editions can still start it."
+    },
+    "apps/windows-screen/src/capture.rs": {
+      "name": "Windows display capture",
+      "description": "Captures one display on the graphics card and converts each picture to the format encoders take."
+    },
+    "apps/windows-screen/src/encoder.rs": {
+      "name": "Windows HEVC encoder",
+      "description": "Encodes pictures to HEVC with the graphics card's encoder, or Windows' software one when installed."
+    },
+    "apps/windows-screen/src/fitter_for_tests.rs": {
+      "name": "Test picture converter",
+      "description": "Converts pixels in memory for hosted test runners that lack a video processor, never shipping in the package."
+    },
+    "apps/windows-screen/src/fitter.rs": {
+      "name": "Picture scaler",
+      "description": "Scales a display's pixels and converts them to NV12 on the graphics card's video processor."
+    },
+    "apps/windows-screen/src/hands.rs": {
+      "name": "Windows remote input",
+      "description": "Sends the phone's touches and typing to the PC as mouse and keyboard input and releases stuck buttons."
+    },
+    "apps/windows-screen/src/main.rs": {
+      "name": "Windows screen helper entry",
+      "description": "Runs the Windows screen helper's stream, release and lock check commands."
+    },
+    "apps/windows-screen/src/pc.rs": {
+      "name": "PC lock and display state",
+      "description": "Reports whether the PC is locked, lists its displays and detects windows that refuse remote input."
+    },
+    "apps/windows-screen/src/rules.rs": {
+      "name": "Windows screen protocol rules",
+      "description": "Defines the screen frames, input lines, flow limits and end reasons, mirroring the Mac helper."
+    },
+    "apps/windows-screen/src/sign.rs": {
+      "name": "Windows viewing sign",
+      "description": "Shows an icon with Stop in the notification area while the phone watches, and notices display changes."
+    },
+    "apps/windows-screen/src/view.rs": {
+      "name": "Windows viewing session",
+      "description": "Runs one screen view, coordinating capture, encoder and input, and releases held buttons when it ends."
+    },
+    "apps/windows-screen/src/listen/listener.rs": {
+      "name": "Windows call wait loop",
+      "description": "Waits for a call on Windows, captures it until it ends, then waits for the next one."
+    },
+    "apps/windows-screen/src/listen/main.rs": {
+      "name": "Windows call sound helper",
+      "description": "Starts the Windows helper that writes call sound to the host, never to a file or the network."
+    },
+    "apps/windows-screen/src/listen/rules.rs": {
+      "name": "Windows call rules",
+      "description": "Detects calls, joins both sides into one track and encodes it, with the same rules as the Mac helper."
+    },
+    "apps/windows-screen/src/listen/sound.rs": {
+      "name": "Windows sound capture",
+      "description": "Lists which programs use sound on Windows, and opens both ends of a call."
+    }
+  }
+}

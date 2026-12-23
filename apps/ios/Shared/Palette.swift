@@ -15,10 +15,14 @@ nonisolated public enum Palette {
     public static let card = token(dark: 0x0b0c0e, light: 0xe8e9eb)
     public static let tile = token(dark: 0x111214, light: 0xe8e9eb)
     public static let sheet = token(dark: 0x000000, light: 0xf3f4f5)
+    /// A small sheet over a page of the same black: lifted, so its edge shows.
+    public static let raised = token(dark: 0x1a1c20, light: 0xf3f4f5)
     public static let paper = token(dark: 0x131416, light: 0xfbfbfa)
     public static let muted = token(dark: 0x8a867e, light: 0x57544f)
     public static let faint = token(dark: 0x85817a, light: 0x6c6964)
     public static let line = token(dark: 0x1f2024, light: 0xd8d9dc)
+    /// The body of a thing drawn in Settings (`PendantPicture`, `HandsetPicture`, `LaptopPicture`).
+    public static let frame = token(dark: 0x44474e, light: 0xaeb1b7)
     public static let flag = token(dark: 0xf0896f, light: 0xb3412b)
     public static let ai = token(dark: 0x9aa8ec, light: 0x33468f)
     public static let ok = token(dark: 0x78b88a, light: 0x2c7a4b)
@@ -34,8 +38,8 @@ nonisolated public enum Palette {
     public static let onLightBubble = Color.black
     public static let onDarkBubble = Color.white
 
-    /// A colour for dark and light. Life's own are the tokens above; the only other caller is a draft's chat, drawn in
-    /// its platform's own colours (`ChatLook`, decision 82).
+    /// A colour for dark and light. Life's own are the tokens above; the other callers are a draft's chat, drawn in
+    /// its platform's own colours (`ChatLook`, decision 82), and a product's mark, in its brand's (`ProductTile`).
     public static func token(dark: UInt32, light: UInt32) -> Color {
         #if os(watchOS)
             Color(uiColor: rgb(dark))
@@ -66,5 +70,13 @@ extension Palette {
         ("sand", token(dark: 0xe3c48f, light: 0x7a5a24)), ("sage", token(dark: 0xa7cf96, light: 0x3f6b35)),
         ("teal", token(dark: 0x6cd0c4, light: 0x126e66)), ("sky", token(dark: 0x86c5f0, light: 0x1f5f8b)),
         ("orchid", token(dark: 0xc59bf0, light: 0x6a3ba6)), ("silver", token(dark: 0xc4c7cf, light: 0x555963)),
+    ]
+}
+
+extension Palette {
+    /// The desktop behind the Life window in "Finish at your computer", the same in both themes: a made-up wallpaper.
+    public static let wallpaper: [Color] = [
+        token(dark: 0x24596b, light: 0x24596b), token(dark: 0x4f8f8a, light: 0x4f8f8a),
+        token(dark: 0xd9b48a, light: 0xd9b48a),
     ]
 }

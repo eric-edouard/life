@@ -8,6 +8,7 @@ import {
   openInBrowser,
   REFUSED_HELPER,
   runHelperOf,
+  stopChild,
 } from "./children";
 import type { Containment } from "./job-object";
 
@@ -150,5 +151,90 @@ describe("openInBrowser", () => {
       "run.error"
     ).findLast((e) => e.step === "windows.open-browser");
     expect(JSON.stringify(lastBoth)).not.toContain("very-secret-key");
+  });
+});
+
+describe("stopChild", () => {
+  const refusal =
+    "ERROR: The process with PID 5164 (child process of PID 1252) could not be terminated.";
+  /** `taskkill`'s answers in order (the last one repeats), and when each pid still running goes. */
+  const stop = (
+    answers: { code: number | null; errors?: string }[],
+    goneAt: Record<number, number> = {}
+  ) => {
+    let at = 0;
+    let asked = 0;
+    const run = () =>
+      stopChild(
+        { pid: 9164 },
+        {
+          isAlive: (pid) => at < (goneAt[pid] ?? 0),
+          kill: (pid) => {
+            expect(pid).toBe(9164);
+            const answer = answers[Math.min(asked, answers.length - 1)];
+            asked += 1;
+            return { code: answer?.code ?? null, errors: answer?.errors ?? "" };
+          },
+          now: () => at,
+          sleep: (ms) => {
+            at += ms;
+          },
+        }
+      );
+    return { asked: () => asked, at: () => at, run };
+  };
+
+  it("takes a helper that was already ending as stopped once it is gone", () => {
+    // regression case: windows-update-abandoned-by-ending-helper
+    const ending = stop([{ code: 255, errors: refusal }, { code: 128 }], {
+      5164: 700,
+    });
+    ending.run();
+    expect(ending.at()).toBeGreaterThanOrEqual(700);
+  });
+
+  it("never waits for itself when the refusal is about its own direct child", () => {
+    const direct = stop(
+      [
+        {
+          code: 255,
+          errors: `ERROR: The process with PID 9164 (child process of PID ${process.pid}) could not be terminated.`,
+        },
+        { code: 128 },
+      ],
+      { 9164: 200, [process.pid]: Number.POSITIVE_INFINITY }
+    );
+    direct.run();
+    expect(direct.at()).toBe(200);
+  });
+
+  it("refuses a survivor named by an answer that says the tree was gone", () => {
+    const survivor = stop([{ code: 128, errors: refusal }], {
+      5164: Number.POSITIVE_INFINITY,
+    });
+    expect(survivor.run).toThrow("5164");
+  });
+
+  it("asks once when the tree ended or was gone already", () => {
+    for (const code of [0, 128]) {
+      const stopped = stop([{ code }]);
+      stopped.run();
+      expect(stopped.asked()).toBe(1);
+    }
+  });
+
+  it("refuses when a helper outlives its parent, even once taskkill finds no tree", () => {
+    const survivor = stop([{ code: 255, errors: refusal }, { code: 128 }], {
+      5164: Number.POSITIVE_INFINITY,
+    });
+    expect(survivor.run).toThrow("5164");
+    expect(survivor.at()).toBeLessThan(6000);
+  });
+
+  it("refuses when taskkill keeps failing without naming anyone", () => {
+    expect(stop([{ code: null }]).run).toThrow("timeout");
+    expect(stop([{ code: 1, errors: "Access is denied." }]).run).toThrow(
+      "Access is denied."
+    );
   });
 });

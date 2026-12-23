@@ -30,7 +30,7 @@ struct CatalogView: View {
             ("Building blocks", buildingBlockSamples),
             ("Thread", threadSamples),
             ("Asks", askSamples),
-            ("Settings", settingsSamples),
+            ("Settings", settingsSamples), ("Settings pictures", settingsPictureSamples),
             ("Ask parts", askPartSamples),
             ("Controls", controlSamples),
             ("Setup", setupSamples),
@@ -87,6 +87,10 @@ struct CatalogView: View {
             preconditionFailure("Invalid catalog fixture: \(error)")
         }
     }
+
+    static let organization: Party = fixture(
+        #"{"ref":"organization:north-sails","kind":"organization","name":"North Sails","line":"Sail repairs"}"#
+    )
 
     static let people: [Party] = fixture(
         #"[{"ref":"person:lena","kind":"person","name":"Lena Moreau","line":"From climbing"},{"ref":"person:sara","kind":"person","name":"Sara","line":"Next door"}]"#
@@ -195,7 +199,12 @@ struct CatalogView: View {
                 }
             },
             Sample("ShimmerText") { ShimmerText(text: Text("Looking at your calendar")) },
-            Sample("Face") { Face(party: Self.people[0], size: Metrics.profileFace) },
+            Sample("Face") {
+                HStack(spacing: Metrics.Spacing.l) {
+                    Face(party: Self.people[0], size: Metrics.profileFace)
+                    Face(party: Self.organization, size: Metrics.profileFace)
+                }
+            },
             Sample("FlowLayout") {
                 FlowLayout(spacing: Metrics.Spacing.s) {
                     ForEach(["Sunday", "Saturday", "Neither"], id: \.self) { Text($0) }
@@ -338,6 +347,11 @@ struct CatalogView: View {
                     StepsLine(stage: .queued)
                     StepsLine()
                 }
+                section("After Hey Life: still listening, his voice again, closed") {
+                    HearingLine(line: StepsLine(), isOn: true, level: nil)
+                    HearingLine(line: StepsLine(), isOn: true, level: 0.8)
+                    HearingLine(line: StepsLine(), isOn: false, level: nil)
+                }
                 section("Interrupted") {
                     StepsLine(stage: .reconnecting)
                     StepsLine(stage: .offline)
@@ -368,14 +382,6 @@ struct CatalogView: View {
                 QuestionBlock(answers: ["Sunday", "Saturday", "Neither"], recommended: "Sunday")
                 QuestionBlock(answers: ["Thanks", "Does the background setting work now?"])
             },
-            Sample("DocumentBlock", route: ("asks", 5), model: .document) {
-                DocumentBlock(title: "Reservation", lines: ["Sunday at 10:00"])
-                DocumentBlock(title: "Invoice 214", lines: ["Physio, 3 sessions"], total: "180 €")
-            },
-            Sample("TableBlock", route: ("asks", 6), model: .table) {
-                TableBlock(columns: ["Day", "Time"], rows: [["Sunday", "10:00"]])
-                TableBlock(columns: ["Bags", "Seed"], rows: [["#420", "3"], ["#455", "4"]], total: "7")
-            },
             Sample("PhraseBlock", route: ("asks", 7), model: .phrase) {
                 PhraseBlock(text: "Où est la gare ?", mine: "Where is the station?", lang: "fr")
             },
@@ -386,7 +392,6 @@ struct CatalogView: View {
                 PlaceAnswer(place: place).environment(\.isEveryAppInstalled, false)
             },
             Sample("WhichPersonBlock", model: .which_person) { WhichPersonBlock(people: Self.people) },
-            Sample("TimelineBlock", model: .timeline) { timelineSamples },
             Sample("RichVisualView", model: .visual) {
                 RichVisualView(
                     visual: LifeBlock.Visual(
@@ -408,12 +413,8 @@ struct CatalogView: View {
             },
             Sample("ChoicePills") {
                 ChoicePills(
-                    choices: ["Everything", "Important", "Urgent only"], selection: .constant("Important"))
-            },
-            Sample("SettingValueRow") {
-                SettingValueRow(
-                    title: "Draft notifications", choices: ["On", "Quiet", "Off"], selection: "Quiet",
-                    note: "Delivered quietly, with no sound")
+                    choices: ["Only what I ask", "Urgent only", "Life decides"],
+                    selection: .constant("Life decides"))
             },
             Sample("SettingStepper") {
                 SettingStepper(value: .constant(450), range: 200...800, step: 50)
@@ -461,8 +462,7 @@ struct CatalogView: View {
                 AnswerPills(
                     answers: [
                         .init(id: "send", label: "Send to Jonas", disabledReason: "Sending needs your computer."),
-                        .init(
-                            id: "handle", label: "I’ll handle it", effect: "Nothing is sent. Life stops drafting."),
+                        .init(id: "discard", label: "Discard"),
                     ],
                     recommended: "send", sends: "send", laterEffect: "Back tomorrow 9:00", disabled: ["send"])
                 AnswerPills(
@@ -614,7 +614,7 @@ struct CatalogView: View {
             }
         }
         let bubbles = draft("whatsapp", hasBubbles: true)
-        DraftView(requestForOwner: bubbles, context: .card, edit: sampleTap)
+        DraftView(requestForOwner: bubbles, context: .card, edit: { _ in sampleTap() })
         DraftView(requestForOwner: bubbles, context: .card, delivery: .partlySent(sent: 1, of: 3))
     }
 
@@ -624,11 +624,11 @@ struct CatalogView: View {
     @ViewBuilder private static var draftsByPlace: some View {
         let bubbles = draft("whatsapp", hasBubbles: true)
         ForEach([DraftView.Context.chat, .matter, .notification], id: \.self) { context in
-            DraftView(requestForOwner: bubbles, context: context, edit: sampleTap)
+            DraftView(requestForOwner: bubbles, context: context, edit: { _ in sampleTap() })
         }
         DraftView(requestForOwner: bubbles, context: .card, isRedrafting: true)
         // A draft with a photo: its thumbnail, at its final size while it loads.
-        DraftView(requestForOwner: photoDraft(), context: .card, edit: sampleTap)
+        DraftView(requestForOwner: photoDraft(), context: .card, edit: { _ in sampleTap() })
         DraftView(requestForOwner: mentionedDraft(), context: .card, delivery: .sent)
         // Drafts to copy: Life can't send into the chat, so each bubble (a mail's words) has its copy mark.
         DraftView(requestForOwner: draft("whatsapp", hasBubbles: true, isToCopy: true), context: .card)
@@ -638,8 +638,8 @@ struct CatalogView: View {
     }
 
     private static let barStates: [DraftBarState] = [
-        .open(failure: nil), .open(failure: "Lena wrote since."), .redrafting, .busy(option: "take-over"),
-        .later(until: Date(timeIntervalSinceNow: 3600 * 20)),
+        .writing, .open(failure: nil), .open(failure: "Lena wrote since."), .redrafting, .busy(option: "no-reply"),
+        .sending, .notSent("WhatsApp is down"), .mayHaveGone, .later(until: Date(timeIntervalSinceNow: 3600 * 20)),
     ]
 
     /// One bar state on the chat page, the card and the matter page.
@@ -651,23 +651,21 @@ struct CatalogView: View {
 
     private static func answerBar(_ state: DraftBarState, context: DraftView.Context) -> DraftAnswerBar {
         let tap: () -> Void = { sampleTap() }
-        let change: (() -> Void)? = context == .card ? tap : nil
-        let edits: [String] = context == .card ? ["Warmer", "Shorter"] : []
         return DraftAnswerBar(
             ref: "dec_catalog", context: context,
             answers: DraftAnswers(options: draftOptions, askAgainAt: Date(timeIntervalSinceNow: 3600 * 20)),
-            destination: DraftDestination(name: "Lena", network: "WhatsApp"), state: state, whyNotSend: nil,
-            isHeld: false, quickEdits: edits, now: Date(), pick: { _ in tap() }, later: tap,
-            change: change, openChat: tap)
+            destination: DraftDestination(name: "Lena", network: "WhatsApp"), look: .of("whatsapp"), state: state,
+            namesRecipient: context == .matter, whyNotSend: nil, now: Date(), pick: { _ in tap() }, later: tap,
+            edit: tap, change: tap, stop: tap, check: tap)
     }
 
     /// A sample's tap: the catalog answers nothing.
     static func sampleTap() { _ = () }
 
-    /// A draft's answers as Life marks them: Send, I'll handle it (`take-over`), No reply needed (`closes`).
+    /// A draft's answers as Life marks them: Send, Discard (`discards`), No reply needed (`closes`).
     static let draftOptions: [RequestForOwner.Option] = {
         let json =
-            #"[{"id":"send","label":"Send","outgoing":true},{"id":"take-over","label":"I'll handle it","role":"take-over"},"#
+            #"[{"id":"send","label":"Send","outgoing":true},{"id":"discard","label":"Discard","role":"discard","discards":true},"#
             + #"{"id":"no-reply","label":"No reply needed","role":"no-reply","closes":{"action":"drop","matterOutcome":"no_matter","remainingSteps":0,"steps":[],"todoItems":[]}}]"#
         return fixture(json)
     }()
@@ -735,9 +733,9 @@ struct CatalogView: View {
         let json = #"""
             {"sections":[{"id":"general","title":"General"}],"settings":[
             {"key":"a","label":"Interrupt level","section":"general","control":{"kind":"pills"},"default":"medium",
-             "value":"high","isChanged":true,"rules":[],"choices":[{"label":"Everything","value":"low"},
-             {"label":"Important","value":"medium"},{"label":"Urgent only","value":"high"}],
-             "info":{"title":"Interrupt level","what":"What may push.","effect":"Fewer pushes.","default":"Important."}},
+             "value":"high","isChanged":true,"rules":[],"choices":[{"label":"Only what I ask","value":"asked"},
+             {"label":"Urgent only","value":"high"},{"label":"Life decides","value":"medium"}],
+             "info":{"title":"Interrupt level","what":"What may push.","effect":"Fewer pushes.","default":"Life decides."}},
             {"key":"b","label":"Deadline margin","caption":"Hours before a deadline","section":"general",
              "control":{"kind":"stepper","min":0,"max":48},"default":3,"value":3,"isChanged":false,"rules":[]},
             {"key":"c","label":"Update checks","section":"general","control":{"kind":"switch"},"default":true,

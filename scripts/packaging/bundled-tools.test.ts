@@ -12,11 +12,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { GOG_SOURCE } from "@life/server/src/core/pinned";
+import { GOG_SOURCE, SYNAPSE_VERSION } from "@life/server/src/core/pinned";
 import { execOk } from "@life/server/src/core/proc";
 import { NETWORKS } from "@life/server/src/sources/shared/networks";
 
-import { bundledNotice, cloneAtRef } from "./bundled-tools";
+import { bundledNotice, cloneAtRef, packSynapse } from "./bundled-tools";
 
 it("every network's bridge has a pinned ref and a line in the notice", () => {
   for (const n of NETWORKS) {
@@ -24,6 +24,43 @@ it("every network's bridge has a pinned ref and a line in the notice", () => {
     expect(bundledNotice()).toContain(`${n.label} bridge`);
   }
 });
+
+it.skipIf(process.platform !== "darwin")(
+  "Synapse's wheel carries its signed file, listed with its new digest",
+  async () => {
+    const dir = await mkdtemp(join(tmpdir(), "synapse-wheel-"));
+    try {
+      const wheel = `matrix_synapse-${SYNAPSE_VERSION}-cp310-abi3-macosx_14_0_arm64.whl`;
+      const files = join(dir, "built", wheel);
+      const info = join(files, `matrix_synapse-${SYNAPSE_VERSION}.dist-info`);
+      await mkdir(join(files, "synapse"), { recursive: true });
+      await mkdir(info);
+      await writeFile(join(files, "synapse", "synapse_rust.abi3.so"), "built");
+      const kept = "synapse/__init__.py,sha256=kept,1";
+      await writeFile(
+        join(info, "RECORD"),
+        `${kept}\nsynapse/synapse_rust.abi3.so,sha256=old,5\n`
+      );
+      const dest = join(dir, "dest");
+      await packSynapse(join(dir, "built"), dest, (f) =>
+        writeFile(f, "signed")
+      );
+      expect(await readdir(dest)).toEqual([wheel]);
+      const read = (name: string) =>
+        execOk(["unzip", "-p", join(dest, wheel), name]);
+      expect(await read("synapse/synapse_rust.abi3.so")).toBe("signed");
+      const sha256 = new Bun.CryptoHasher("sha256")
+        .update("signed")
+        .digest("base64url");
+      expect(await read("*.dist-info/RECORD")).toBe(
+        `${kept}\nsynapse/synapse_rust.abi3.so,sha256=${sha256},6\n`
+      );
+      expect(bundledNotice()).toContain(`Synapse ${SYNAPSE_VERSION}, AGPL v3`);
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  }
+);
 
 it("a bridge's clone is reused at its ref and made again when not", async () => {
   const dir = await mkdtemp(join(tmpdir(), "bridge-clone-"));

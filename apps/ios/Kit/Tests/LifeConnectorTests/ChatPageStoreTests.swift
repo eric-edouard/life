@@ -64,6 +64,13 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     try facts(#"[{"at":"2026-12-09T10:00:00Z","changes":[\#(changes)],"chat":"\#(chat)"\#(extra)}]"#)
 }
 
+/// The closed page's pop is over: it lets go of all but its newest page.
+@MainActor private func popEnds(_ clock: FakeClock) async throws {
+    try await until { clock.held.waiting == 1 }
+    clock.advance()
+    await settle()
+}
+
 /// A Messaging store whose held poll waits for good: the page tests drive its facts by hand.
 @MainActor private func quietMessaging(_ life: FakeLife, clock: FakeClock = FakeClock()) -> MessagingStore {
     let hold = Held<String>()
@@ -82,17 +89,19 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
         let ids = Array((2000 - 50 * (k + 1) + 1)...(2000 - 50 * k))
         return try pageText(ids, earlier: k < 39 ? "c\(k + 1)" : nil)
     }
-    let page = quietMessaging(life).page(.chat(ben))
+    let clock = FakeClock()
+    let page = quietMessaging(life, clock: clock).page(.chat(ben))
     await page.open()
     while page.hasEarlier { await page.readEarlier() }
     #expect(page.messages.count == 2000)
     #expect(Set(page.messages.map(\.id)).count == 2000)
     #expect(page.messages.first?.id == msg(1) && page.holdsStart)
     #expect(page.messages.last?.id == msg(2000) && !page.hasLater)
-    #expect(page.keepsBottomOnGrowth)
 
-    // Closed, only the newest page stays, for the next open to show at once.
+    // Closed, its pop still draws all of it; then only the newest page stays, for the next open to show at once.
     page.close()
+    #expect(page.messages.count == 2000)
+    try await popEnds(clock)
     #expect(page.messages.map(\.id) == (1951...2000).map { msg($0) })
     await page.open()
     #expect(page.messages.map(\.id) == (1951...2000).map { msg($0) })
@@ -102,8 +111,9 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     life.paged = { _ in try wireText("life/read_messaging_chat_page_around.json") }
     await page.open(around: msg(3))
     #expect(page.hasLater)
-    #expect(page.keepsBottomOnGrowth)
     page.close()
+    #expect(!page.messages.isEmpty)
+    try await popEnds(clock)
     #expect(page.messages.isEmpty)
 }
 
@@ -340,6 +350,18 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
                 ]),
                 markedUnread: false)
         ])
+}
+
+/// Case `merged-chat-marks-network-change`: the first message after the network changes is marked, no other.
+@Test @MainActor func aMergedPageMarksWhereTheNetworkChanges() async throws {
+    let life = FakeLife()
+    life.paged = { _ in try wireText("life/read_messaging_chat_page_person.json") }
+    let page = quietMessaging(life).page(.person("person:ben"))
+    await page.open()
+    #expect(page.shown.last?.message.chat.source == "telegram")
+    #expect(page.shown.dropLast().allSatisfy { $0.message.chat.source == "whatsapp" })
+    let changes = (0...page.shown.count).filter { page.isNetworkChange(at: $0) }
+    #expect(changes == [page.shown.count - 1])
 }
 
 /// Case `read-receipt-only-when-switched-on`: with his switch off (`signals.readReceipts` false), read on open, the Read
@@ -759,19 +781,21 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     let life = FakeLife()
     let newest = Mutex(try pageText([1, 2], earlier: "c1"))
     life.paged = { ask in ask.before == nil ? newest.withLock { $0 } : try pageText([0]) }
-    let store = quietMessaging(life)
+    let clock = FakeClock()
+    let store = quietMessaging(life, clock: clock)
     let page = store.page(.chat(ben))
     await page.open()
     newest.withLock { $0 = try! pageText([2, 3], earlier: "c1") }
     await store.apply(try fact(#""message""#))
     page.close()
+    try await popEnds(clock)
     #expect(page.messages.map(\.id) == [msg(1), msg(2), msg(3)])
     #expect(page.hasEarlier)
 }
 
-/// A later page (opened around an older message) grows below him: the view keeps the top still; an earlier page grows
-/// above him: the bottom.
-@Test @MainActor func growthSaysWhichEdgeToKeep() async throws {
+/// A later page (opened around an older message) grows below him: he is above the newest then, and an earlier page
+/// going in over him doesn't change that (the view keeps his place, `PrependAnchorTracker`).
+@Test @MainActor func aPageReadAboveOrBelowLeavesHimWhereHeReads() async throws {
     let life = FakeLife()
     life.paged = { ask in
         if ask.after != nil { return try pageText([10, 11]) }
@@ -781,23 +805,22 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     let page = quietMessaging(life).page(.chat(ben))
     await page.open(around: msg(4))
     await page.readLater()
-    #expect(!page.keepsBottomOnGrowth && !page.hasLater)
-    page.scrolled()  // the newest is held now: growth from here keeps the bottom
-    #expect(page.keepsBottomOnGrowth)
-    await page.readLater()
+    #expect(!page.isAtNewest && !page.hasLater)
     await page.readEarlier()
-    #expect(page.keepsBottomOnGrowth)
+    #expect(!page.isAtNewest && page.messages.first?.id == msg(1))
 }
 
 /// A long chat read to its start and left keeps only its newest page, which is not the chat's start.
 @Test @MainActor func aCloseAfterReadingToTheStartForgetsTheStart() async throws {
     let life = FakeLife()
     life.paged = { ask in ask.before == nil ? try pageText([2, 3], earlier: "c1") : try pageText([1]) }
-    let page = quietMessaging(life).page(.chat(ben))
+    let clock = FakeClock()
+    let page = quietMessaging(life, clock: clock).page(.chat(ben))
     await page.open()
     await page.readEarlier()
     #expect(page.holdsStart)
     page.close()
+    try await popEnds(clock)
     #expect(!page.holdsStart)
 }
 
@@ -812,11 +835,177 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     page.isAtNewest = false
     newest.withLock { $0 = try! pageText([2, 3], earlier: "c1") }
     await store.apply(try fact(#""message""#))
-    #expect(!page.keepsBottomOnGrowth)
-    page.scrolled()  // he scrolls on: an earlier page or a row measured above keeps the bottom again
-    #expect(page.keepsBottomOnGrowth)
+    #expect(!page.isAtNewest)
     page.isAtNewest = true
     newest.withLock { $0 = try! pageText([3, 4], earlier: "c1") }
     await store.apply(try fact(#""message""#))
-    #expect(page.keepsBottomOnGrowth)
+    #expect(page.isAtNewest)
+}
+
+// MARK: Opening in place
+
+/// Regression: a chat left around an older message kept its head and none of its messages, so opening it again drew an
+/// empty list, black for as long as the read took. Nothing held is never drawn as a page.
+@Test @MainActor func aChatLeftAroundAnOlderMessageNeverDrawsAnEmptyPage() async throws {
+    let life = FakeLife()
+    life.paged = { _ in try wireText("life/read_messaging_chat_page_around.json") }
+    let clock = FakeClock()
+    let page = quietMessaging(life, clock: clock).page(.chat(ben))
+    await page.open(around: msg(3))
+    #expect(page.hasLater && page.canDraw(around: msg(3), hasOpened: true))
+    page.close()
+    // Reopened before its pop is over, or long after: the old place is not the newest.
+    #expect(!page.canDraw(around: nil, hasOpened: false))
+    try await popEnds(clock)
+    #expect(page.read.value != nil && page.messages.isEmpty)
+    #expect(!page.canDraw(around: nil, hasOpened: false))
+
+    let slow = Held<String>()
+    life.paged = { _ in try await slow.wait() }
+    let opening = Task { await page.open() }
+    try await until { slow.waiting == 1 }
+    #expect(!page.canDraw(around: nil, hasOpened: true))
+    slow.give(.success(try pageText([8, 9], earlier: "c1")))
+    await opening.value
+    #expect(page.canDraw(around: nil, hasOpened: true))
+    #expect(page.messages.map(\.id) == [msg(8), msg(9)])
+}
+
+/// Regression: a tab switch while a chat was opening cancelled its read for good; the page stayed empty on return.
+@Test @MainActor func aTabSwitchMidOpenStillOpensTheChat() async throws {
+    let life = FakeLife()
+    let slow = Held<String>()
+    life.paged = { _ in try await slow.wait() }
+    let page = quietMessaging(life).page(.chat(ben))
+    let view = Task { await page.open() }
+    try await until { slow.waiting == 1 }
+    view.cancel()
+    slow.give(.success(try pageText([1, 2])))
+    await view.value
+    #expect(page.messages.map(\.id) == [msg(1), msg(2)])
+}
+
+/// Regression: he left while reading above and the next open kept the top edge still, so its rows' real heights moved it
+/// off its bottom. Each open starts at the bottom, before its own read.
+@Test @MainActor func aPageLeftWhileReadingAboveReopensAtTheBottom() async throws {
+    let life = FakeLife()
+    life.paged = { _ in try pageText([1, 2]) }
+    let page = quietMessaging(life).page(.chat(ben))
+    await page.open()
+    page.isAtNewest = false
+    page.close()
+    #expect(page.isAtNewest)
+}
+
+/// Reopening shows what is held while a whole read (no `resume`) lands into it: earlier messages and the list stay, a
+/// message erased while the page was closed goes, and the line stands at where he had read to.
+@Test @MainActor func aReopenMergesTheFreshPageInPlace() async throws {
+    let life = FakeLife()
+    life.paged = { _ in
+        try pageText([1, 2, 3, 4], earlier: "c1").replacingOccurrences(of: #""resume":null"#, with: #""resume":"r1""#)
+    }
+    life.marksChanged = { _ in try wireText("life/change_local_chat_state.json") }
+    let store = quietMessaging(life)
+    store.follow(isActive: true, tab: .messaging)
+    let page = store.page(.chat(ben))
+    await page.open()
+    page.close()
+
+    let slow = Held<String>()
+    life.paged = { _ in try await slow.wait() }
+    let opening = Task { await page.open() }
+    try await until { slow.waiting == 1 }
+    #expect(page.canDraw(around: nil, hasOpened: true))
+    #expect(page.messages.map(\.id) == [1, 2, 3, 4].map { msg($0) })
+    // Its newest is on screen, but nothing is read through it before the read says where he was.
+    await showsNewest(page)
+    #expect(life.markChanges.withLock { $0.isEmpty })
+    slow.give(.success(try pageText([2, 4, 5], earlier: "c2", readMine: 4)))
+    await opening.value
+    #expect(life.pageAsks.withLock { $0.last?.after } == nil)
+    #expect(page.messages.map(\.id) == [1, 2, 4, 5].map { msg($0) })
+    #expect(page.unreadDividers == [msg(5)])
+    #expect(page.replacements == 0 && page.earlierCursor == "c1")
+    await showsNewest(page)
+    #expect(life.markChanges.withLock { $0.last?.scope } == .chats([.init(ben, readInLifeThrough: msg(5))]))
+}
+
+/// More came while it was closed than one page holds: the fresh page takes the held one's place, as a new list.
+@Test @MainActor func aReopenWithNothingInCommonStartsTheListAnew() async throws {
+    let life = FakeLife()
+    life.paged = { _ in try pageText([1, 2]) }
+    let page = quietMessaging(life).page(.chat(ben))
+    await page.open()
+    #expect(page.replacements == 0)
+    page.close()
+    life.paged = { _ in try pageText([60, 61], earlier: "c1") }
+    await page.open()
+    #expect(page.messages.map(\.id) == [msg(60), msg(61)])
+    #expect(page.replacements == 1 && page.isAtNewest && !page.holdsStart)
+}
+
+/// A held page reopened out of reach shows as it is, then is read once Life answers.
+@Test @MainActor func aHeldPageReopenedOutOfReachIsReadOnceLifeAnswers() async throws {
+    let life = FakeLife()
+    life.paged = { _ in try pageText([1, 2]) }
+    let page = quietMessaging(life).page(.chat(ben))
+    await page.open()
+    page.close()
+    life.paged = { _ in throw MCPError.unreachable }
+    await page.open()
+    #expect(page.canDraw(around: nil, hasOpened: true) && page.messages.count == 2)
+    life.paged = { _ in try pageText([1, 2, 3]) }
+    await page.openIfUnreached()
+    #expect(page.messages.count == 3)
+    let asks = life.pageAsks.withLock { $0.count }
+    await page.openIfUnreached()  // opened: nothing more to ask
+    #expect(life.pageAsks.withLock { $0.count } == asks)
+}
+
+/// A jump to a message not held keeps what he reads until the messages around it are here.
+@Test @MainActor func aJumpKeepsThePageUntilItsMessagesCome() async throws {
+    let life = FakeLife()
+    life.paged = { _ in try pageText([8, 9], earlier: "c1") }
+    let page = quietMessaging(life).page(.chat(ben))
+    await page.open()
+    let slow = Held<String>()
+    life.paged = { _ in try await slow.wait() }
+    let jump = Task { await page.open(around: msg(2), isJump: true) }
+    try await until { slow.waiting == 1 }
+    #expect(page.messages.map(\.id) == [msg(8), msg(9)])
+    slow.give(.success(try pageText([1, 2, 3], later: "l1")))
+    await jump.value
+    #expect(page.messages.map(\.id) == [msg(1), msg(2), msg(3)])
+    #expect(page.replacements == 1 && page.hasLater)
+}
+
+/// A jump whose read fails leaves the page he was reading live: what is new still comes.
+@Test @MainActor func aJumpThatFailsLeavesThePageUpdating() async throws {
+    let life = FakeLife()
+    life.paged = { _ in try pageText([8, 9], earlier: "c1") }
+    let page = quietMessaging(life).page(.chat(ben))
+    await page.open()
+    life.paged = { ask in
+        if ask.around != nil { throw MCPError.timedOut }
+        return try pageText([8, 9, 10], earlier: "c1")
+    }
+    await page.open(around: msg(2), isJump: true)
+    #expect(page.messages.map(\.id) == [msg(8), msg(9), msg(10)])
+    life.paged = { _ in try pageText([8, 9, 10, 11], earlier: "c1") }
+    await page.apply(try fact(#""message""#))
+    #expect(page.messages.last?.id == msg(11) && page.replacements == 0)
+}
+
+/// An earlier page coming in leaves him reading above; asking for the foot goes back to it.
+@Test @MainActor func askingForTheFootGoesBackToTheNewest() async throws {
+    let life = FakeLife()
+    life.paged = { ask in ask.before == nil ? try pageText([2, 3], earlier: "c1") : try pageText([1]) }
+    let page = quietMessaging(life).page(.chat(ben))
+    await page.open()
+    page.isAtNewest = false
+    await page.readEarlier()
+    #expect(!page.isAtNewest)
+    let asks = page.footAsks
+    page.goToFoot()
+    #expect(page.isAtNewest && page.footAsks == asks + 1)
 }

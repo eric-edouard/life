@@ -327,6 +327,7 @@ describe("layer-clean host startup admission", () => {
           supervised: [["gateway"], ["archive"], ["watch"]],
         });
       },
+      letGoOfScreen: () => undefined,
       menu: () => Promise.resolve({ broken: false, rows: [] }),
       now: () => 1000,
       start: (name) => {

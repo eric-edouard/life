@@ -65,14 +65,16 @@ export interface OwnerAnswerOption {
   /** What the option is to his app (`optionRoleOf`), set on the way out. */
   role?: OptionRole;
   runs?: true;
+  /** Opens his computer's screen on his phone and answers nothing. */
+  showsComputer?: true;
   /** A sign-in card's one option his phone's sign-in form answers (`signInByHisWord`), never a tap of his. */
   signsIn?: true;
   takes: "note" | "person" | "person or name" | null;
-  /** Draft reply option where the owner takes over handling the reply himself (`role: "take-over"`): nothing is sent, obligation stays open, Life stops drafting. */
-  takesOver?: true;
+  /** A draft's Discard (`role: "discard"`): nothing is sent, the reply stays owed, and Life asks the same draft again only once a source changes or he asks. */
+  discards?: true;
   /** Internal to `ask_owner_to_unlock_host`'s card, beside `verifiesOwner`: his iPhone app unlocks his computer (Face ID-signed grant) before answering. */
   unlocksHost?: true;
-  /** Internal to `request_owner_face_id`'s card: his iPhone app runs Face ID or passcode before answering with `ownerVerified: true`. */
+  /** Internal to `request_owner_face_id`'s card: his phone app checks it is him (Face ID, a fingerprint or the phone's lock) before answering with `ownerVerified: true`. */
   verifiesOwner?: true;
 }
 

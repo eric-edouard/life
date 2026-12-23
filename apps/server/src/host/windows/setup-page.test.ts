@@ -584,6 +584,13 @@ const openSources = async (browserNow: Browser) => {
   return { google, page, seen, writes };
 };
 
+/** Waits for `count` more reads of `/integrations`, each drawn before the next one starts. */
+const integrationReads = async (page: Page, count: number): Promise<void> => {
+  for (let read = 0; read < count; read += 1) {
+    await page.waitForResponse("**/integrations", { timeout: 20_000 });
+  }
+};
+
 /** Waits until `isDone` holds. */
 const until = async (isDone: () => boolean): Promise<void> => {
   while (!isDone()) {
@@ -748,7 +755,17 @@ for (const [id, name] of [
         );
         await page.route("**/integrations", (route) =>
           route.fulfill({
-            json: [{ id: "ai", state, why: waiting }],
+            json: [
+              {
+                id: "ai",
+                requirements:
+                  id === "openrouter"
+                    ? [{ done: state === "working", kind: "credits" }]
+                    : [],
+                state,
+                why: waiting,
+              },
+            ],
           })
         );
         await page.route("**/run", async (route) => {
@@ -789,8 +806,19 @@ for (const [id, name] of [
         await page.locator("h2.q", { hasText: "Almost ready" }).waitFor();
         await page
           .locator(".kv", { hasText: "Memory" })
-          .getByText(why)
+          .getByText(waiting)
           .waitFor();
+        // A link and a button side by side hold their words on one line.
+        const [show, pair] = await Promise.all(
+          ["Show Life", "Pair now"].map((words) =>
+            page.getByText(words, { exact: true }).evaluate((el) => {
+              const range = document.createRange();
+              range.selectNodeContents(el);
+              return range.getBoundingClientRect().top;
+            })
+          )
+        );
+        expect(Math.abs((show ?? 0) - (pair ?? 99))).toBeLessThan(1);
         await captureOf(page, `windows-f4-${id}-finished`);
         // Paid or signed in since: the same page says so by itself.
         state = "working";
@@ -814,6 +842,61 @@ for (const [id, name] of [
     25_000
   );
 }
+
+test.skipIf(!browser)(
+  "The finished page reads the agent accounts again, but never in a hidden tab",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    let reads = 0;
+    let states = 0;
+    const page = await openOver(
+      browser,
+      "",
+      { app: { phonePaired: true, started: true } },
+      (args) => {
+        reads += args[0] === "agent-service" ? 1 : 0;
+        return Promise.resolve(
+          args[0] === "agent-service" ? "[]\nexit: 0" : undefined
+        );
+      }
+    );
+    page.on("request", (request) => {
+      states += request.url().endsWith("/app") ? 1 : 0;
+    });
+    const until = async (isDone: () => boolean) => {
+      while (!isDone()) {
+        await page.waitForTimeout(100);
+      }
+    };
+    const hide = async (isHidden: boolean) => {
+      await page.evaluate((value) => {
+        Object.defineProperty(document, "hidden", {
+          configurable: true,
+          value,
+        });
+      }, isHidden);
+    };
+    try {
+      await page.locator("#go", { hasText: "Done" }).waitFor();
+      await until(() => reads >= 2);
+      await hide(true);
+      // A poll already running may still ask once.
+      let seen = states;
+      await until(() => states > seen);
+      const before = reads;
+      seen = states;
+      await until(() => states > seen + 1);
+      expect(reads).toBe(before);
+      await hide(false);
+      await until(() => reads > before);
+    } finally {
+      await page.close();
+    }
+  },
+  40_000
+);
 
 test.skipIf(!browser)(
   "Life stops answering on the finished page: Done still closes it",
@@ -1064,6 +1147,7 @@ test.skipIf(!browser)(
       await retry.click();
       expect(await pressableOf(page, false, controls)).toEqual([true, true]);
       await page.locator("#go").click();
+      await page.locator("#skip", { hasText: "Not now" }).click();
       await page.locator("h2.q", { hasText: "Is this you?" }).waitFor();
     } finally {
       await page.close();
@@ -1082,6 +1166,7 @@ test.skipIf(!browser)(
     try {
       await page.getByText("Sample PC").waitFor();
       await page.locator("#go").click();
+      await page.locator("#skip", { hasText: "Not now" }).click();
       const name = page.locator("#name");
       await name.fill("Sample");
       expect(await pressableOf(page, false, ["#go"])).toEqual([true]);
@@ -1255,8 +1340,8 @@ test.skipIf(!browser)(
 
       await says("Life couldn’t read the address.");
       await captureOf(page, "windows-p2-address-failed");
+      // Life restarting for a moment: the page reads again by itself.
       isReadable = true;
-      await page.locator("[data-retry-web]").click();
       await says("Ready. Nothing to do.");
       await captureOf(page, "windows-p2-address-ready");
 
@@ -1792,6 +1877,7 @@ test.skipIf(!browser)(
 
       await page.goto(setup.url);
       await page.locator("#go", { hasText: "Start" }).click();
+      await page.locator("#skip", { hasText: "Not now" }).click();
       await page.locator("h2.q", { hasText: "Is this you?" }).waitFor();
       expect(await page.locator("#name").inputValue()).toBe("Sam Rivera");
       // Optional email/phone start folded; Always On defaults checked with honest Windows copy (no thermal claim).
@@ -2095,6 +2181,7 @@ test.skipIf(!browser)(
               askLife: {
                 configured: "Claude",
                 effective: "Claude",
+                instanceId: "claudeAgent",
                 source: "inherited_agents",
               },
               at: "2026-12-21T22:00:00Z",
@@ -3219,12 +3306,17 @@ test.skipIf(!browser)(
     await until(() => asked.length === 2);
     await closed.close();
     held.resolve();
+    // The new page's own sign-in waits, so only the closed page could have saved.
+    held = Promise.withResolvers<void>();
     const again = await openChange();
     try {
+      await until(() => asked.length === 3);
       expect(settings.engine).toBe("claude");
       // Signed in, it is saved.
+      held.resolve();
       await until(() => settings.engine === "codex");
     } finally {
+      held.resolve();
       await again.close();
     }
   },
@@ -3238,8 +3330,9 @@ test.skipIf(!browser)(
       return;
     }
     const settings = { engine: "claude" };
-    const ai: { id: string; requirements?: object[]; state: string } = {
+    const ai: { id: string; requirements: object[]; state: string } = {
       id: "ai",
+      requirements: [],
       state: "working",
     };
     const credits = Promise.withResolvers<void>();
@@ -3257,7 +3350,7 @@ test.skipIf(!browser)(
         }
         if (args[0] === "ai") {
           settings.engine = args[1] ?? "";
-          ai.requirements = [{ done: true, kind: "credits" }];
+          // Saved, but not read again yet: "working" is still the word of the AI before it, which has no credits.
         }
         return undefined;
       }
@@ -3273,6 +3366,11 @@ test.skipIf(!browser)(
       await until(() => ran.length === 2);
       expect(settings.engine).toBe("claude");
       credits.resolve();
+      await until(() => settings.engine === "openrouter");
+      await integrationReads(page, 3);
+      await page.getByText("Asking…").waitFor();
+      expect(await page.locator("#go").isVisible()).toBe(false);
+      ai.requirements = [{ done: true, kind: "credits" }];
       await page.locator("#go", { hasText: "Continue" }).waitFor();
       expect(ran).toEqual([
         "sign-in openrouter",
@@ -3284,6 +3382,234 @@ test.skipIf(!browser)(
       credits.resolve();
       await page.close();
     }
+  },
+  25_000
+);
+
+test.skipIf(!browser)(
+  "A Cancel that lands just as the sign-in ends well still saves nothing",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    const settings = { engine: "claude" };
+    const ran: string[] = [];
+    const page = await openOver(
+      browser,
+      "ai",
+      {
+        app: { started: true },
+        integrations: [{ id: "ai", state: "working" }],
+        settings,
+      },
+      (args) => {
+        ran.push(args.join(" "));
+        return Promise.resolve(undefined);
+      }
+    );
+    try {
+      await stayOnAiStep(page);
+      // His tap comes once the sign-in's answer is read whole: too late to stop the command itself.
+      await page.evaluate(() => {
+        const { prototype } = ReadableStreamDefaultReader;
+        const read: typeof prototype.read = Reflect.get(prototype, "read");
+        Object.assign(prototype, {
+          async read(this: ReadableStreamDefaultReader) {
+            const part = await read.call(this);
+            if (part.done) {
+              document
+                .querySelector<HTMLButtonElement>('[data-cancel="ai"]')
+                ?.click();
+            }
+            return part;
+          },
+        });
+      });
+      await page.locator('[data-ai="codex"]').click();
+      await page.getByText("Cancelled.").first().waitFor();
+      expect(ran).toContain("sign-in codex");
+      expect(ran.filter((line) => line.startsWith("ai "))).toEqual([]);
+    } finally {
+      await page.close();
+    }
+  },
+  25_000
+);
+
+test.skipIf(!browser)(
+  "Claude and DeepSeek over DeepSeek is saved after Claude's sign-in: a cancel leaves DeepSeek alone in use",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    const settings = { engine: "openrouter" };
+    const ran: string[] = [];
+    const claude = Promise.withResolvers<void>();
+    const page = await openOver(
+      browser,
+      "ai",
+      {
+        app: { started: true },
+        integrations: [
+          {
+            id: "ai",
+            requirements: [{ done: true, kind: "credits" }],
+            state: "working",
+          },
+        ],
+        settings,
+      },
+      async (args) => {
+        if (args[0] === "sign-in" || args[0] === "ai") {
+          ran.push(args.join(" "));
+        }
+        if (args.join(" ") === "sign-in claude") {
+          await claude.promise;
+        }
+        return undefined;
+      }
+    );
+    try {
+      await stayOnAiStep(page);
+      await page.evaluate(() => {
+        window.open = () => null;
+      });
+      await page.getByText("More options").click();
+      await page.locator('[data-ai="both"]').click();
+      await until(() => ran.includes("sign-in claude"));
+      await page.locator('[data-cancel="ai"]').click();
+      await page.getByText("Cancelled.").first().waitFor();
+      await integrationReads(page, 2);
+      // DeepSeek works, which says nothing of Claude's sign-in.
+      expect(await page.locator(".steps li.bad").count()).toBe(1);
+      expect(ran).toEqual(["sign-in claude install", "sign-in claude"]);
+
+      claude.resolve();
+      await page.locator('[data-retry="ai"]').click();
+      await until(() => ran.includes("ai both"));
+      await page.locator("#go", { hasText: "Continue" }).waitFor();
+      expect(ran.slice(2)).toEqual([
+        "sign-in claude",
+        "sign-in openrouter",
+        "sign-in openrouter credits",
+        "ai both",
+      ]);
+    } finally {
+      claude.resolve();
+      await page.close();
+    }
+  },
+  25_000
+);
+
+test.skipIf(!browser)(
+  "DeepSeek with a balance nobody could read is kept until the new AI is signed in",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    const ran: string[] = [];
+    const claude = Promise.withResolvers<void>();
+    const page = await openOver(
+      browser,
+      "ai",
+      {
+        app: { started: true },
+        integrations: [
+          {
+            id: "ai",
+            requirements: [{ done: false, isUnread: true, kind: "credits" }],
+            state: "waiting_on_user",
+          },
+        ],
+        settings: { engine: "openrouter" },
+      },
+      async (args) => {
+        ran.push(args.join(" "));
+        if (args.join(" ") === "sign-in claude") {
+          await claude.promise;
+        }
+        return undefined;
+      }
+    );
+    try {
+      await stayOnAiStep(page);
+      await page.locator('[data-ai="claude"]').click();
+      await until(() => ran.includes("sign-in claude"));
+      await page.locator('[data-cancel="ai"]').click();
+      await page.getByText("Cancelled.").first().waitFor();
+      expect(ran.filter((line) => line.startsWith("ai "))).toEqual([]);
+    } finally {
+      claude.resolve();
+      await page.close();
+    }
+  },
+  25_000
+);
+
+test.skipIf(!browser)(
+  "A stopped setup ends well only once DeepSeek's credits are seen, and never for Claude's own sign-in",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    const credits = [{ done: true, kind: "credits" }];
+    const endOf = async (
+      choice: "both" | "openrouter",
+      failsAt: "claude" | "credits",
+      requirements: object[]
+    ) => {
+      const ai: { id: string; requirements: object[]; state: string } = {
+        id: "ai",
+        requirements: [],
+        state: "off",
+      };
+      const page = await openOver(
+        browser,
+        "ai",
+        { app: { started: true }, integrations: [ai] },
+        (args) =>
+          Promise.resolve(
+            failsAt === "claude" && args.join(" ") === "sign-in claude"
+              ? "error: sample\nexit: 1"
+              : undefined
+          )
+      );
+      try {
+        await stayOnAiStep(page);
+        await page.evaluate(() => {
+          window.open = () => null;
+        });
+        if (choice === "both") {
+          await page.getByText("More options").click();
+        }
+        await page.locator(`[data-ai="${choice}"]`).click();
+        if (choice === "openrouter") {
+          await page
+            .locator("#go", { hasText: "Continue with DeepSeek" })
+            .click();
+        }
+        if (failsAt === "credits") {
+          await page.getByText("Waiting for your credits…").waitFor();
+          await page.locator('[data-cancel="ai"]').click();
+        }
+        await page.locator(".steps li.bad").waitFor();
+        ai.requirements = requirements;
+        ai.state = "working";
+        await integrationReads(page, 2);
+        return await page.locator(".steps li.bad").count();
+      } finally {
+        await page.close();
+      }
+    };
+    expect(
+      await Promise.all([
+        endOf("both", "claude", credits),
+        endOf("both", "credits", credits),
+        endOf("openrouter", "credits", []),
+        endOf("openrouter", "credits", credits),
+      ])
+    ).toEqual([1, 0, 1, 0]);
   },
   25_000
 );

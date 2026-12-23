@@ -32,7 +32,18 @@ enum AID {
     static let chatHit = "messaging.search.hit"
 
     // Settings (`SettingsScreen`): a section's row on the root, a setting's row, a Mac step's button, a paired app's
-    // Revoke, the Instructions page's History and Add
+    // Revoke, an area's tile and its More, a line in his words
+    static func settingsArea(_ id: String) -> String { "settings.area.\(id)" }
+    static func settingsMore(_ area: String) -> String { "settings.more.\(area)" }
+    static func settingsWords(_ id: String) -> String { "settings.words.\(id)" }
+    static let settingsAsk = "settings.ask"
+    static let settingsAll = "settings.all"
+    static let settingsDefaults = "settings.defaults"
+    static let settingsUndo = "settings.undo"
+    static let settingsParts = "settings.parts"
+    static let wordsSave = "settings.words.save"
+    static let wordsRemove = "settings.words.remove"
+    static let exceptionAdd = "settings.exception.add"
     static func settingsSection(_ id: String) -> String { "settings.section.\(id)" }
     static func settingsRow(_ key: String) -> String { "settings.row.\(key)" }
     static func macStep(_ id: String) -> String { "settings.macStep.\(id)" }
@@ -44,25 +55,47 @@ enum AID {
     static let chatFilterOn = "settings.messaging.filter.on"
     static let chatFilterKeep = "settings.messaging.filter.keep"
     static let chatFilterRemove = "settings.messaging.filter.remove"
+    static func connectedApp(_ name: String) -> String { "settings.connectedApp.\(name)" }
     static func pairedAppRevoke(_ client: String) -> String { "settings.pairedApp.revoke.\(client)" }
     internal static let pairingCodeMint: String = "settings.pairingCode.mint"
     internal static let pairingCodeValue: String = "settings.pairingCode.value"
-    static let preferences = "settings.preferences"
     static let vault = "settings.vault"
+    // What needs him on Settings' first screen: its card, its fix and its way out
+    static let settingsAlert = "settings.alert"
+    static let settingsAlertFix = "settings.alert.fix"
+    static let settingsAlertWayOut = "settings.alert.wayOut"
+    static let settingsAlertAway = "settings.alert.away"
+    static let settingsSetup = "settings.setup"
+    static let settingsSetupContinue = "settings.setup.continue"
+    static let settingsSetupAway = "settings.setup.away"
+    static let settingsSetupSkip = "settings.setup.skip"
+    static let settingsWaiting = "settings.waiting"
+    static func settingsWaitingRow(_ id: String) -> String { "settings.waiting.\(id)" }
+    static func settingsPutAway(_ choice: String) -> String { "settings.putAway.\(choice)" }
+    static let settingsReach = "settings.reach"
+    static let settingsRemindAgain = "settings.remindAgain"
     static let vaultToken = "settings.vault.1password.token"
     static let vaultConnect = "settings.vault.1password.connect"
     static let vaultDisconnect = "settings.vault.1password.disconnect"
     static let instructionsHistory = "settings.instructions.history"
     static let instructionsAdd = "settings.instructions.add"
 
-    // His computer's screen (`ComputerScreenPage`) and its row on the computer's settings
+    // Unlock on the computer's page, and its sheet's one button
+    static let unlockNow = "host.unlock.now"
+    static let unlockDone = "host.unlock.done"
+    /// "Finish at your computer"'s one button: open the window there (again), or Done.
+    static let finishAct = "host.finish.act"
+
+    // His computer's screen (`ComputerScreenPage`) and the laptop that opens it on the computer's settings
     static let computerScreenRow = "host.screen.open"
+    static let computerScreenTurnOn = "host.screen.turnOn"
     static let computerScreenSurface = "computerScreen.surface"
     static let computerScreenClose = "computerScreen.close"
     static let computerScreenOpen = "computerScreen.open"
-    static let computerScreenUnlock = "computerScreen.unlock"
     static let computerScreenKeyboard = "computerScreen.keyboard"
     static let computerScreenDisplays = "computerScreen.displays"
+
+    static let connectionAndSetup = "settings.connectionAndSetup"
 
     // The notices at the top of the thread (`Notices`)
     static let noticeOutOfReach = "notice.outOfReach"
@@ -83,6 +116,7 @@ enum AID {
     static func askChange(_ ref: String) -> String { "ask.change.\(ref)" }
     // A draft's answer bar (`DraftAnswerBar`), by its card; its Send and Later are `askAnswer`s
     static func draftMore(_ ref: String) -> String { "draft.more.\(ref)" }
+    static func draftChange(_ ref: String) -> String { "draft.change.\(ref)" }
     static func draftEdit(_ ref: String) -> String { "draft.edit.\(ref)" }
     static func matterHold(_ id: String) -> String { "matter.hold.\(id)" }
     // The folded voices row and its card (`VoicesRow`)

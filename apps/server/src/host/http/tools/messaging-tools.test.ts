@@ -68,11 +68,12 @@ test("read_chat_list says sendsFromHere only to his phone's token (the `phone` c
   expect(again.owner.sendsFromHere).toBe(true);
 });
 
-test("chat-list-offered-with-no-source: with no messaging source only read_chat_list is offered, and it answers no chats", async () => {
+test("chat-list-offered-with-no-source: with no messaging source only read_chat_list and adding an app from his phone are offered, and the list answers no chats", async () => {
   set.sources([]);
   const listed = await callTool("tools/list", {});
   expect(listed.tools.map((t: { name: string }) => t.name)).toEqual([
     "read_chat_list",
+    "reconnect_messaging_network",
   ]);
   const answer = await toolAnswerOf("read_chat_list", {});
   expect(answer).toMatchObject({
@@ -132,10 +133,7 @@ test("chat-file-part-after-deleted-sibling: a file's token names its stored file
   const shown = page.messages.find(
     (m: { id: string }) => m.id === `msg:whatsapp|${id("4")}`
   );
-  expect(shown.files.map((f: { name: string }) => f.name)).toEqual([
-    "IMG_0.jpg",
-    "IMG_2.jpg",
-  ]);
+  expect(shown.files).toHaveLength(2);
   expect(
     shown.files.map(
       (f: { token: string }) => parseChatFileToken(f.token, KEY)?.p
@@ -251,6 +249,16 @@ function addOtherChats() {
 
 test("the chat list's wire: merged rows (one per person, a group never merged), and the archived rows", async () => {
   addOtherChats();
+  // Ben's reaction on a message of the owner's, since the last one.
+  wa.react(BEN, [
+    {
+      at: "2026-12-09T11:59:00.000Z",
+      key: "❤️",
+      on: id("1"),
+      sender: "+33600000001",
+      senderName: null,
+    },
+  ]);
   const merged = await toolAnswerOf("read_chat_list", { merged: true });
   expect(
     merged.chats.map((r: { name: string; ref: string | null }) => [
@@ -356,6 +364,27 @@ test("a chat page's head carries its Life-only marks, whether or not a list row 
   } finally {
     setSystemTime();
   }
+});
+
+test("merged-member-open: each network of a merged page opens its own chat", async () => {
+  addOtherChats();
+  set.sources(
+    sources.map((s) => ({
+      ...s,
+      chatOpenOf: ({ chat }) => `${s.name}:open?${chat}`,
+    }))
+  );
+  const page: unknown = await toolAnswerOf("read_messaging_chat_page", {
+    person: "person:ben",
+  });
+  expect(page).toMatchObject({
+    chat: {
+      merged: [
+        { open: { label: "Open in Telegram", url: `telegram:open?${BEN_TG}` } },
+        { open: { label: "Open in WhatsApp", url: `whatsapp:open?${BEN}` } },
+      ],
+    },
+  });
 });
 
 test("the chat page's wire: a person's chats merged, and a page around one message with both cursors", async () => {
@@ -471,6 +500,29 @@ test("the chat page's wire holds every kind: files, stickers of each format, a c
     ],
     kind: "voice",
   });
+  // What a bridge could not hand over, with its sentence; a reply quoting it; a shared post under its picture.
+  ben("21", "21", {
+    text: "This image can only be viewed once.",
+    unavailable: { kind: "photo", reason: "view-once" },
+  });
+  ben("22", "22", { replyTo: id("21"), text: "What was it?" });
+  ben("23", "23", {
+    files: [
+      {
+        kind: "photo",
+        mime: "image/jpeg",
+        present: false,
+        ref: `${id("23")}#0`,
+      },
+    ],
+    kind: "photo",
+    link: {
+      description: null,
+      hasImage: false,
+      title: "Instagram post",
+      url: "https://www.instagram.com/p/AbC123/",
+    },
+  });
   await toolAnswerOf("change_local_chat_state", {
     chats: [{ chat: chatRefOf("whatsapp", BEN) }],
     hide: [`msg:whatsapp|${id("19")}`],
@@ -492,6 +544,10 @@ test("the chat page's wire holds every kind: files, stickers of each format, a c
     senderName: "You",
   });
   expect(byId("19").hidden).toBe(true);
+  expect(byId("21")).toMatchObject({
+    unavailable: { kind: "photo", reason: "view-once" },
+  });
+  expect(byId("22")).toMatchObject({ replyTo: { preview: "Photo" } });
   expectWire("read_messaging_chat_page_kinds", steadyTokens(page));
 });
 

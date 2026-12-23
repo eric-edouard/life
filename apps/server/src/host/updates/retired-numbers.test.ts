@@ -10,10 +10,11 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 
 import { z } from "zod";
 
+import { PI_FLASH } from "../../core/model-selection";
 import { LIFE_CODE_DIR } from "../../core/paths";
 import { readSettings } from "../../core/settings";
 import { convertDailyTodoLimit } from "../../memory/matters/convert-daily-todo-limit";
@@ -26,7 +27,9 @@ import { migrateStagedRestore, runStartupAdmission } from "./startup-admission";
 
 const Frozen = z.object({
   settings: z.object({
-    withOptionalFields: z.object({
+    withOptionalFields: z.looseObject({
+      agentService: z.record(z.string(), z.unknown()),
+      phone: z.record(z.string(), z.unknown()),
       preferences: z.record(z.string(), z.unknown()),
     }),
   }),
@@ -56,11 +59,8 @@ const linesOf = (file: string) =>
         .map((l) => JSON.parse(l) as unknown)
     : [];
 
-/** A made-up Life whose settings hold `preferences`, its data a repo of its own. */
-const lifeWith = (
-  preferences: object,
-  files: Record<string, object[]> = {}
-) => {
+/** A made-up Life with this whole settings file, its data a repo of its own. */
+const lifeOf = (whole: object, files: Record<string, object[]> = {}) => {
   const root = mkdtempSync(join(tmpdir(), "life-numbers-"));
   roots.push(root);
   const stateDir = join(root, "state");
@@ -69,7 +69,7 @@ const lifeWith = (
   mkdirSync(stateDir);
   mkdirSync(memory, { recursive: true });
   const settings = join(stateDir, "settings.json");
-  writeFileSync(settings, JSON.stringify({ preferences }));
+  writeFileSync(settings, JSON.stringify(whole));
   for (const [name, lines] of Object.entries(files)) {
     writeFileSync(
       name === "owner-changes.jsonl"
@@ -108,6 +108,10 @@ const lifeWith = (
     stateDir,
   };
 };
+
+/** One whose settings hold `preferences` alone. */
+const lifeWith = (preferences: object, files: Record<string, object[]> = {}) =>
+  lifeOf({ preferences }, files);
 
 const change = (what: string, from: string, allowedBy: string) => ({
   act: "setting",
@@ -307,3 +311,155 @@ test("no memory yet: no folder is started where setup will move one in", async (
   expect(existsSync(life.dataDir)).toBe(false);
   expect(life.preferences()).toBeUndefined();
 });
+
+// Regression cases everything-is-gone: the "Everything" interruption level (`low`) becomes "Life decides".
+
+test("everything-is-gone: a stored Everything becomes Life decides once, its backup kept, the other levels untouched", async () => {
+  const life = lifeWith({ ...KEPT, minInterruptImpact: "low" });
+  // No reader knows the old value: without the conversion the settings don't read at all.
+  expect(() => life.preferences()).toThrow();
+  expect((await life.admit()).settingsMigrated).toBe(true);
+  const now = { ...KEPT, minInterruptImpact: "medium" } as const;
+  expect(life.preferences()).toEqual(now);
+  expect(life.backups()).toEqual([
+    { preferences: { ...KEPT, minInterruptImpact: "low" } },
+  ]);
+  expect((await life.admit()).settingsMigrated).toBe(false);
+  expect(life.backups()).toHaveLength(1);
+  expect([life.commits(), life.instructions()]).toEqual([0, []]);
+  for (const level of ["asked", "high", "medium"]) {
+    const other = lifeWith({ minInterruptImpact: level });
+    expect((await other.admit()).settingsMigrated).toBe(false);
+    expect(other.backups()).toEqual([]);
+  }
+});
+
+test("everything-is-gone: it goes with his old numbers in one write, from a restored backup, and with no working repo", async () => {
+  const both = { autoAddDaily: 8, minInterruptImpact: "low" };
+  const kept = { minInterruptImpact: "medium" } as const;
+  const together = lifeWith(both);
+  await together.admit();
+  expect(together.preferences()).toEqual(kept);
+  expect(together.instructions()).toHaveLength(1);
+  const restored = lifeWith(both);
+  await migrateStagedRestore({
+    dataDir: restored.dataDir,
+    stateDir: restored.stateDir,
+  });
+  expect(restored.preferences()).toEqual(kept);
+  const broken = lifeWith(both);
+  rmSync(join(broken.dataDir, ".git"), { force: true, recursive: true });
+  await broken.admit();
+  expect(broken.preferences()).toEqual(kept);
+});
+
+test("everything-is-gone: settings cut in half, or bad elsewhere, are never written over", async () => {
+  const cut = '{"preferences":{"minInterruptImpact":"low"';
+  const bad = '{"preferences":{"minInterruptImpact":"low","made":"up"}}';
+  for (const text of [cut, bad]) {
+    const life = lifeWith({});
+    writeFileSync(life.settings, text);
+    await life.admit().catch(() => undefined);
+    expect(readFileSync(life.settings, "utf-8")).toBe(text);
+    expect(life.backups()).toEqual([]);
+  }
+});
+
+// Regression cases settings-from-a-public-version: a whole settings file as each public version writes it.
+
+const without = (part: object, ...keys: string[]) =>
+  Object.fromEntries(Object.entries(part).filter(([k]) => !keys.includes(k)));
+/** Every key v0.15.0 and v0.17.0 can write (one schema): the frozen file, which both tags' own code took and wrote. */
+const V0_17 = FROZEN.settings.withOptionalFields;
+/** v0.14.0's: without the keys that came after it, and with the OpenRouter pins it still took. */
+const v014With = (model: string, openrouter: object) => ({
+  ...without(
+    V0_17,
+    "host",
+    "memory",
+    "memoryTier",
+    "search",
+    "subscriptionReservePercent"
+  ),
+  agentService: {
+    ...without(
+      V0_17.agentService,
+      "autoUpdateProviders",
+      "backgroundCompaction",
+      "keepAwake",
+      "promptSuggestions",
+      "setupProvider"
+    ),
+    scopes: {
+      "area:work": { allowed: ["pi"], selection: { instanceId: "pi", model } },
+    },
+  },
+  openrouter,
+  preferences: V0_17.preferences,
+});
+const PUBLIC_VERSIONS = [
+  {
+    kept: v014With(PI_FLASH, { speed: "balanced" }),
+    version: "v0.14.0",
+    written: v014With("openrouter/deepseek/deepseek-v4-pro", {
+      model: "deepseek/deepseek-v4-pro",
+      speed: "balanced",
+    }),
+  },
+  { kept: V0_17, version: "v0.15.0 and v0.17.0", written: V0_17 },
+];
+const MAC_AGENTS = "/Users/made-up/agents";
+const PC_AGENTS = "C:\\Users\\made up\\agents";
+const FOLDERS = {
+  "a Mac": { agents: MAC_AGENTS, repos: "~/Work" },
+  // A drive's path is absolute to Windows alone: only there does this Life hold one.
+  "a Windows PC": {
+    agents: isAbsolute(PC_AGENTS) ? PC_AGENTS : MAC_AGENTS,
+    repos: "D:\\Work",
+  },
+};
+
+for (const { kept, version, written } of PUBLIC_VERSIONS) {
+  for (const [host, { agents, repos }] of Object.entries(FOLDERS)) {
+    test(`settings-from-a-public-version: ${version} on ${host} keeps every choice but the eight numbers and Everything, dictation's under its new name, once`, async () => {
+      const on = (whole: typeof written, preferences: object) => ({
+        ...whole,
+        agentService: { ...whole.agentService, agentsRepo: agents },
+        preferences,
+        reposFolder: repos,
+      });
+      for (const level of ["low", "medium", "high"]) {
+        const before = on(written, {
+          ...V0_17.preferences,
+          minInterruptImpact: level,
+        });
+        const life = lifeOf(before);
+        const text = () => readFileSync(life.settings, "utf-8");
+        expect((await life.admit()).settingsMigrated).toBe(true);
+        expect(() => readSettings(life.settings)).not.toThrow();
+        const after = text();
+        expect(JSON.parse(after)).toEqual({
+          ...on(kept, {
+            calendarReminderMinutes: 10,
+            callsPastSpendingStop: 2,
+            cardDeadlineMarginHours: 4,
+            importantWorkStopTimes: 2,
+            minInterruptImpact: level === "high" ? "high" : "medium",
+            pastMonthWakeDelayMinutes: 30,
+            workSpendingStopPercent: 20,
+          }),
+          // The rename of 23 Dec 2026: the same choice, under its new name.
+          phone: { ...V0_17.phone, dictation: "phone" },
+        });
+        const [line] = life.instructions();
+        expect(line?.text).toContain("at most 5 to-dos a day");
+        expect(life.backups()).toEqual([before]);
+        expect((await life.admit()).settingsMigrated).toBe(false);
+        expect(text()).toBe(after);
+        expect([life.instructions().length, life.backups().length]).toEqual([
+          1, 1,
+        ]);
+      }
+    });
+  }
+}

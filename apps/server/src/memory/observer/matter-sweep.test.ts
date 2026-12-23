@@ -4,9 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
+import type { MatterFollowedFor } from "../../records/matter-event";
 import { countReads, rowsFrom } from "../../test-data/read-counter";
 import {
   gateMatterFixture,
+  matterNowFixture,
   seedMatterEvents,
 } from "../../test-data/test-matters";
 import { NO_DELETIONS } from "../corrections/deletions";
@@ -46,6 +48,7 @@ const stubReaders = (over: Partial<ObserverReaders> = {}): ObserverReaders => ({
   projects: () => Promise.resolve([]),
   search: (req) => Promise.resolve(unavailable(req)),
   source: () => Promise.resolve(undefined),
+  turnsNear: () => Promise.resolve([]),
   unit: (req) => Promise.resolve(unavailable(req)),
   ...over,
 });
@@ -185,16 +188,19 @@ test("quietSteplessClosuresOf auto-closes step-less matters quiet > 7 days", asy
   const now = new Date("2026-12-15T03:00:00Z");
   const quiet = gateMatterFixture({
     at: "2026-12-01T10:00:00Z",
+    followedFor: "none",
     id: "matter_00000000c001",
     primary: { at: "2026-12-01T09:00:00Z", ref: "msg:whatsapp|q1" },
   });
   const recent = gateMatterFixture({
     at: "2026-12-12T10:00:00Z",
+    followedFor: "none",
     id: "matter_00000000c002",
     primary: { at: "2026-12-12T09:00:00Z", ref: "msg:whatsapp|q2" },
   });
   const withStep = gateMatterFixture({
     at: "2026-12-01T10:00:00Z",
+    followedFor: "none",
     id: "matter_00000000c003",
     steps: [{ kind: "to_do", ref: "msg:whatsapp|q3" }],
   });
@@ -213,6 +219,7 @@ test("quietSteplessClosuresOf auto-closes step-less matters quiet > 7 days", asy
     [
       {
         at: "2026-12-01T10:00:00Z",
+        followedFor: "none",
         id: "matter_00000000c001",
         primary: { at: "2026-12-01T09:00:00Z", ref: "msg:whatsapp|q1" },
       },
@@ -230,6 +237,25 @@ test("quietSteplessClosuresOf auto-closes step-less matters quiet > 7 days", asy
   const closed = readMatterById("matter_00000000c001", NO_DELETIONS, file);
   expect(closed?.lifecycle).toBe("closed");
   expect(closed?.closed?.why).toBe("quiet");
+});
+
+test("quiet-closure-spares-protected: silence never closes money, legal, health, a promise or a matter not judged yet", () => {
+  const now = new Date("2026-12-15T03:00:00Z");
+  const closedFor = (followedFor: MatterFollowedFor | undefined) =>
+    quietSteplessClosuresOf(
+      [
+        matterNowFixture({
+          at: "2026-12-01T10:00:00Z",
+          followedFor,
+          id: "matter_00000000c004",
+        }),
+      ],
+      now
+    ).length;
+  expect(
+    (["money", "legal", "health", "promise", undefined] as const).map(closedFor)
+  ).toEqual([0, 0, 0, 0, 0]);
+  expect((["instruction", "none"] as const).map(closedFor)).toEqual([1, 1]);
 });
 
 const linesOf = async (file: string): Promise<string[]> =>
@@ -268,7 +294,7 @@ const NOW = new Date("2026-12-10T03:00:00Z");
 const POLICY_HASH_DIGITS = 16;
 
 describe("sweep passes", () => {
-  it("matter-sweep-rerun-appends-nothing & matter-sweep-crash-resumes & matter-sweep-failed-look-keeps-its-hash: a failed look backs off keeping its policy hash (never an empty one); the next run looks again once, a rerun appends nothing", async () => {
+  it("matter-sweep-rerun-appends-nothing & matter-sweep-crash-resumes & matter-sweep-failed-look-keeps-its-hash: a failed look backs off under the current rules' hash (never an empty one); the next run looks again once, a rerun appends nothing", async () => {
     const file = tempLog();
     seedOne(file);
     const sweep = (
@@ -285,7 +311,7 @@ describe("sweep passes", () => {
     await sweep(() => Promise.reject(new Error("model down")));
     const failed = await lastOf(file);
     expect(failed.kind).toBe("revised");
-    expect(failed.policyHash).toBe("0".repeat(POLICY_HASH_DIGITS));
+    expect(failed.policyHash).toHaveLength(POLICY_HASH_DIGITS);
     const later = new Date("2026-12-11T04:00:00Z");
     const again = (): ReturnType<typeof sweepMatters> =>
       sweepMatters({
@@ -297,6 +323,7 @@ describe("sweep passes", () => {
         refOf: (r) => r,
       });
     await again();
+    expect((await lastOf(file)).policyHash).toBe(failed.policyHash);
     const afterLook = (await linesOf(file)).length;
     await again();
     expect(await linesOf(file)).toHaveLength(afterLook);
@@ -328,6 +355,47 @@ describe("sweep passes", () => {
     const last = await lastOf(file);
     expect([last.by, last.kind]).toStrictEqual(["owner", "control"]);
   });
+});
+
+test("refused-drop-backs-off: a drop refused as protected is looked at again after a week, never every night", async () => {
+  const file = tempLog();
+  seedOne(file);
+  let asked = 0;
+  const sweepAt = (now: Date) =>
+    sweepMatters({
+      ask: () => {
+        asked += 1;
+        return Promise.resolve({
+          actions: [
+            {
+              action: "close",
+              ending: "dropped",
+              id: "matter_0000000000b1",
+              refs: [
+                {
+                  at: "2026-12-01T09:00:00Z",
+                  quote: "Return deposit",
+                  ref: "msg:whatsapp|m1",
+                },
+              ],
+            },
+          ],
+        });
+      },
+      file,
+      mayStart: anytime,
+      now,
+      readers: stubReaders({
+        source: () => Promise.resolve({ text: "Return deposit" }),
+      }),
+      refOf: (r) => r,
+    });
+  await sweepAt(NOW);
+  const left = readMatterById("matter_0000000000b1", NO_DELETIONS, file);
+  expect(left?.lifecycle).toBe("open");
+  expect(left?.nextLook).toBe("2026-12-17T03:00:00.000Z");
+  await sweepAt(new Date("2026-12-11T03:00:00Z"));
+  expect(asked).toBe(1);
 });
 
 const LOOKUP_MATTER = "matter_0000000000b2";

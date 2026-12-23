@@ -2,12 +2,19 @@ import {
   afterEach,
   beforeEach,
   expect,
+  onTestFinished,
   setSystemTime,
   spyOn,
   test,
 } from "bun:test";
-import { existsSync, rmSync } from "node:fs";
-import { dirname } from "node:path";
+import {
+  appendFileSync,
+  existsSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
 
 import { z } from "zod";
 
@@ -17,7 +24,11 @@ import {
   noticesOf,
 } from "../../agent-service-reads/thread-reads";
 import { appendJsonl } from "../../core/jsonl";
-import { AGENT_SERVICE_STORE, FIRST_MESSAGE_STATE } from "../../core/paths";
+import {
+  AGENT_SERVICE_STORE,
+  FIRST_MESSAGE_STATE,
+  OWNER_DATA_DIR,
+} from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { MAIN_SESSION_PATH } from "../../host/connector/connector-http";
 import { localKey } from "../../host/connector/local-key";
@@ -27,13 +38,21 @@ import {
   readPreparedFirstMessage,
 } from "../../host/life-thread/first-message";
 import { readLifeConversation } from "../../host/life-thread/life-thread";
+import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
+import { INSTRUCTIONS } from "../../memory/matters/instructions";
 import * as indexReads from "../../memory/matters/matter-index-reads";
 import type {
   MatterBookAndRecords,
   MatterView,
 } from "../../memory/matters/matters";
 import * as mattersMod from "../../memory/matters/matters";
-import { CORRECTIONS } from "../../memory/store/memory-paths";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
+import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
+import {
+  CORRECTIONS,
+  OWNER_REQUESTS,
+  ZONES,
+} from "../../memory/store/memory-paths";
 import { dayStart, localTime } from "../../memory/time/zone-store";
 import * as models from "../../models/llm";
 import { Correction } from "../../records/correction";
@@ -544,4 +563,256 @@ test("the thread shows it as Life's answer with no words of his, its links as th
   setSystemTime(new Date(NOW.getTime() + 60_000));
   const read = await readLifeConversation();
   expect(JSON.stringify(read)).toContain("can move. Want me to book it?");
+});
+
+/** The app opened at `hm` on `day`, a pass having prepared what it could just before. */
+const openedAt = async (day: string, hm: string) => {
+  const now = dayStart(day, undefined, hm);
+  setSystemTime(now);
+  await prepareFirstMessage(now);
+  return await opened(now);
+};
+
+test("life-first-message-late-night: an opening at 03:00 neither says the morning's message nor takes its place", async () => {
+  // No sign of him before it.
+  expect(await openedAt("2026-12-16", "03:00")).toBe(false);
+  expect(await openedAt("2026-12-16", "09:00")).toBe(true);
+  // One a day: a long quiet afternoon starts no second one, nor does his late night.
+  expect(await openedAt("2026-12-16", "20:00")).toBe(false);
+  expect(await openedAt("2026-12-16", "23:30")).toBe(false);
+  expect(await openedAt("2026-12-17", "03:00")).toBe(false);
+  // Prepared before he comes back, and said when he does.
+  expect(await openedAt("2026-12-17", "07:00")).toBe(true);
+  expect(await openedAt("2026-12-17", "09:00")).toBe(false);
+  expect(entries()).toHaveLength(2);
+});
+
+test("life-first-message-asked-first: his ask after the night begins his day, whatever opens next", async () => {
+  expect(await openedAt("2026-12-16", "09:00")).toBe(true);
+  asks(
+    "What time is it?",
+    dayStart("2026-12-17", undefined, "08:00").toISOString()
+  );
+  expect(await openedAt("2026-12-17", "08:30")).toBe(true);
+  expect(await openedAt("2026-12-17", "12:00")).toBe(false);
+});
+
+test("life-first-message-no-rest: he opens Life every hour, day and night: one a day still, 24 hours apart", async () => {
+  const spoke: string[] = [];
+  for (let h = 9; h < 9 + 72; h += 1) {
+    const day = `2026-12-${16 + Math.floor(h / 24)}`;
+    const hm = `${String(h % 24).padStart(2, "0")}:00`;
+    // oxlint-disable-next-line no-await-in-loop -- one opening after the other
+    if (await openedAt(day, hm)) {
+      spoke.push(`${day} ${hm}`);
+    }
+  }
+  expect(spoke).toEqual([
+    "2026-12-16 09:00",
+    "2026-12-17 09:00",
+    "2026-12-18 09:00",
+  ]);
+});
+
+test("life-first-message-night-worker: awake all night, he hears it when he comes back in the afternoon, not on his shift", async () => {
+  const spoke: string[] = [];
+  for (const [day, hm] of [
+    ["2026-12-16", "16:00"],
+    ["2026-12-16", "21:30"],
+    ["2026-12-17", "00:30"],
+    ["2026-12-17", "03:00"],
+    ["2026-12-17", "05:30"],
+    ["2026-12-17", "16:00"],
+    ["2026-12-18", "03:00"],
+    ["2026-12-18", "05:30"],
+    ["2026-12-18", "16:00"],
+  ] as const) {
+    // oxlint-disable-next-line no-await-in-loop -- one opening after the other
+    if (await openedAt(day, hm)) {
+      spoke.push(`${day} ${hm}`);
+    }
+  }
+  expect(spoke).toEqual([
+    "2026-12-16 16:00",
+    "2026-12-17 16:00",
+    "2026-12-18 16:00",
+  ]);
+});
+
+test("life-first-message-zone-change: after a flight his day begins with the morning where he is", async () => {
+  const kept = readFileSync(ZONES, "utf-8");
+  onTestFinished(() => writeFileSync(ZONES, kept));
+  const zone = (from: string, tz: string) =>
+    appendFileSync(
+      ZONES,
+      `${JSON.stringify({ from, schemaVersion: 1, tz })}\n`
+    );
+  const openedAtInstant = async (iso: string) => {
+    const now = new Date(iso);
+    setSystemTime(now);
+    await prepareFirstMessage(now);
+    return await opened(now);
+  };
+  zone("2026-12-01T00:00:00.000Z", "Europe/Paris");
+  expect(await openedAtInstant("2026-12-16T08:00:00.000Z")).toBe(true);
+  zone("2026-12-16T19:00:00.000Z", "Asia/Bangkok");
+  // 02:30 in Bangkok: still night there, though a new date.
+  expect(await openedAtInstant("2026-12-16T19:30:00.000Z")).toBe(false);
+  // 08:00 in Bangkok.
+  expect(await openedAtInstant("2026-12-17T01:00:00.000Z")).toBe(true);
+});
+
+/** An agent's open draft titled `title`, delivered, in the chat `chat`; on `matter` when it names one. */
+const card = async (
+  title: string,
+  o: { chat?: string; matter?: string } = {}
+) => {
+  const draft = {
+    channel: "whatsapp",
+    styleDigest: "none",
+    text: "See you at seven",
+    to: "Climbing group",
+  };
+  const chat = o.chat ?? `${title}@g.us`;
+  const { id } = await submitOwnerRequest(
+    "agent_service",
+    {
+      agent: "agt_0a0a",
+      context: `Made-up reason: ${title}.`,
+      deadline: "2026-12-18T09:00:00.000Z",
+      draft,
+      options: [
+        { id: "send", label: "Send it", outgoing: true },
+        { id: "skip", label: "Skip" },
+      ],
+      question: `${title}?`,
+      title,
+    },
+    undefined,
+    () => Promise.resolve({ ...draft, chat })
+  );
+  if (o.matter !== undefined) {
+    writeFileSync(
+      OWNER_REQUESTS,
+      readFileSync(OWNER_REQUESTS, "utf-8").replace(
+        `"id":"${id}",`,
+        `"id":"${id}","matter":"${o.matter}",`
+      )
+    );
+  }
+  recordDelivered(id, { rules: ["good moment"], verdict: "deliver" });
+  return id;
+};
+const cardsShown = () =>
+  z
+    .array(z.object({ ref: z.string() }))
+    .parse(shownInput().waitingForAnswer)
+    .map((c) => c.ref);
+
+test("life-first-message-cards: an agent's open card reaches the call and can be linked; one put off does not", async () => {
+  onTestFinished(() => rmSync(OWNER_REQUESTS, { force: true }));
+  const climbers = await card("Answer the climbers");
+  const paint = await card("Choose the paint");
+  const putsOff = (ref: string) =>
+    appendFileSync(
+      CORRECTIONS,
+      `${JSON.stringify({ at: NOW.toISOString(), kind: "deferred", ref, schemaVersion: 1, until: "2026-12-17T09:00:00.000Z" })}\n`
+    );
+  putsOff(paint);
+  reply(`Should I [answer the climbers](life:${climbers})?`);
+  await prepareFirstMessage(NOW);
+  expect(shownInput().waitingForAnswer).toMatchObject([
+    {
+      draft: { text: "See you at seven", to: "Climbing group" },
+      question: "Answer the climbers?",
+      ref: climbers,
+      title: "Answer the climbers",
+    },
+  ]);
+  // Its weekday first: a "tomorrow" in the card's words counts from it.
+  expect(JSON.stringify(shownInput().waitingForAnswer)).toMatch(
+    /"askedAt":"[A-Z][a-z]+day \d{4}-\d{2}-\d{2} \d{2}:\d{2}"/
+  );
+  expect(JSON.stringify(shownInput())).not.toContain("Choose the paint");
+  expect(Object.keys(readPreparedFirstMessage()?.refs ?? {})).toEqual([
+    climbers,
+  ]);
+
+  // Put off after it was prepared: the message that names it is not said.
+  putsOff(climbers);
+  expect(await opened()).toBe(false);
+  expect(entries()).toEqual([]);
+});
+
+test("life-first-message-card-matter: a card on a matter he snoozed or dismissed is not shown, folded into it since or not; one on an open matter is", async () => {
+  onTestFinished(() => rmSync(OWNER_REQUESTS, { force: true }));
+  const FOLDED = "matter_0000000000c3";
+  function mergedInto(id: string): string;
+  function mergedInto(id: undefined): undefined;
+  function mergedInto(id: string | undefined): string | undefined;
+  function mergedInto(id: string | undefined) {
+    return id === FOLDED ? BOAT : id;
+  }
+  const merged = spyOn(indexReads, "readMergedInto").mockReturnValue(
+    mergedInto
+  );
+  try {
+    const onBoat = await card("Answer the yard", { matter: BOAT });
+    const onFolded = await card("Answer the sailmaker", { matter: FOLDED });
+    const onTax = await card("Answer the accountant", { matter: TAX });
+    const open = stored;
+    await prepareFirstMessage(NOW, true);
+    expect(cardsShown().toSorted()).toEqual(
+      [onBoat, onFolded, onTax].toSorted()
+    );
+    stored = open.map((m) =>
+      m.id === BOAT
+        ? matterNowFixture({
+            id: BOAT,
+            snoozedUntil: "2026-12-20T09:00:00.000Z",
+          })
+        : m
+    );
+    await prepareFirstMessage(NOW, true);
+    expect(cardsShown()).toEqual([onTax]);
+    stored = open.map((m) =>
+      m.id === BOAT
+        ? matterNowFixture({
+            dismissedAt: "2026-12-15T09:00:00.000Z",
+            id: BOAT,
+          })
+        : m
+    );
+    await prepareFirstMessage(NOW, true);
+    expect(cardsShown()).toEqual([onTax]);
+  } finally {
+    merged.mockRestore();
+  }
+});
+
+test("life-first-message-card-sensitive: his words on a person keep a draft into their chat out, though no matter holds it", async () => {
+  const PEOPLE = join(OWNER_DATA_DIR, "truth", "people.yaml");
+  const people = readFileSync(PEOPLE, "utf-8");
+  onTestFinished(() => {
+    writeFileSync(PEOPLE, people);
+    rmSync(OWNER_REQUESTS, { force: true });
+    rmSync(INSTRUCTIONS, { force: true });
+  });
+  writeFileSync(
+    PEOPLE,
+    `${people}    handles: { whatsapp: ["+10000000001"] }\n`
+  );
+  await card("Answer Ana", { chat: "10000000001@s.whatsapp.net" });
+  const other = await card("Answer the climbers");
+  await prepareFirstMessage(NOW, true);
+  expect(cardsShown()).toHaveLength(2);
+  appendOwnerInstruction({
+    about: "person:test-ana",
+    effect: "sensitive",
+    said: "made up",
+    scope: "made up",
+    text: "made up",
+  });
+  await prepareFirstMessage(NOW, true);
+  expect(cardsShown()).toEqual([other]);
 });

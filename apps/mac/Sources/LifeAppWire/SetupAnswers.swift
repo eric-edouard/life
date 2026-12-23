@@ -32,15 +32,30 @@ public struct SetupSettings: Decodable, Sendable {
     public let host: Host?
     /// Where the encrypted copy goes, once a backup is set.
     public let backup: Backup?
+    public let voice: Voice?
+    public let screen: Screen?
+
+    public struct Screen: Decodable, Sendable {
+        /// Remembers your screen, once he answered.
+        public let remembersWords: Bool?
+    }
+
+    public struct Voice: Decodable, Sendable {
+        /// Listens to calls, once he answered.
+        public let listensToCalls: Bool?
+    }
 
     public struct Backup: Decodable, Sendable {
-        public let repository: String
+        /// None when he chose to go without a backup he never set up.
+        public let repository: String?
     }
 
     public struct Host: Decodable, Sendable {
         public let neverSleep: Bool?
         /// Unlock from iPhone, as his phone set it.
         public let unlockFromPhone: Bool?
+        /// His computer's screen on his phone: off unless true.
+        public let screenOnPhone: Bool?
     }
 }
 

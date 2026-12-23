@@ -1,12 +1,21 @@
 import { describe, expect, it, spyOn, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { forgetCached } from "../../core/cached";
 import { Engine } from "../../core/engine";
 import { writeJson } from "../../core/files";
+import { FLASH_MODEL } from "../../core/model-selection";
+import { SECRETS, writeSignInKey } from "../../core/secret";
+import { readsOf } from "../../memory/runs/run";
 import { appHere, SOURCES } from "../../memory/units/sources";
-import { providerOf } from "../../models/llm";
+import { askOnce, providerOf, readEngineCheck } from "../../models/llm";
+import { writeCopierCheckpoint } from "../../sources/archive/archive-checkpoints";
 import { archiveCheckpointPath } from "../../sources/archive/archived";
+import { hasCopiedGmail } from "../../sources/mail/gmail-copy";
+import { hasCopiedNotes } from "../../sources/notes/notes-copy";
+import { hasCopiedPhone } from "../../sources/phone/phone-copy";
 import type {
   Descriptor,
   Holding,
@@ -31,8 +40,10 @@ import {
   isHiddenInSetupOf,
   networkIntegrationsOf,
   offHoldingsOf,
+  pickedAloneOf,
   requirementsOf,
   sourceIntegrationsOf,
+  uncopiedSourcesOf,
 } from "./integrations";
 
 // The integration read's own rules, on made-up data: no network call, no read of this Mac.
@@ -102,7 +113,7 @@ test("each network is one messaging row, in NETWORKS order, with its network's t
   );
   expect(rows.map((r) => r.id)).toEqual(here.map((n) => `network:${n.name}`));
   expect(rows.map((r) => r.privacy)).toEqual(
-    here.map((n) => n.integration.privacy)
+    here.map((n) => sourceOf(n.name).integration?.privacy ?? "")
   );
 });
 
@@ -615,7 +626,7 @@ test("openrouter-zero-vs-unknown-credits: unset key or online null/zero credits 
       set,
     },
   ];
-  const check = (o: {
+  const creditsOf = (o: {
     credits: number | null;
     keySet: boolean;
     online: boolean;
@@ -630,13 +641,114 @@ test("openrouter-zero-vs-unknown-credits: unset key or online null/zero credits 
         signedIn: true,
       },
       providerOf("openrouter").integration
-    ).requirements.find((r) => r.kind === "credits")?.done;
+    ).requirements.find((r) => r.kind === "credits");
+  const check = (o: Parameters<typeof creditsOf>[0]) => creditsOf(o)?.done;
+  const isUnread = (o: Parameters<typeof creditsOf>[0]) =>
+    creditsOf(o)?.isUnread === true;
 
   expect(check({ credits: null, keySet: false, online: true })).toBe(false);
   expect(check({ credits: 0, keySet: true, online: true })).toBe(false);
   expect(check({ credits: null, keySet: true, online: true })).toBe(false);
   expect(check({ credits: null, keySet: true, online: false })).toBe(true);
   expect(check({ credits: 10, keySet: true, online: true })).toBe(true);
+  // Only a balance that couldn't be read says so: never one with no key, nor one that is empty.
+  expect(isUnread({ credits: null, keySet: true, online: true })).toBe(true);
+  expect(isUnread({ credits: null, keySet: false, online: true })).toBe(false);
+  expect(isUnread({ credits: 0, keySet: true, online: true })).toBe(false);
+});
+
+test("ai-key-refused: a 401 says the key is refused; a 403, a 5xx or a timeout says nothing of it", async () => {
+  const terms = providerOf("openrouter").integration;
+  const was = process.env.OPENROUTER_API_KEY;
+  process.env.OPENROUTER_API_KEY = "sk-or-made-up";
+  const fetched = spyOn(globalThis, "fetch");
+  const readWith = async (status: number | "timeout") => {
+    fetched.mockImplementation(
+      Object.assign(
+        () =>
+          status === "timeout"
+            ? Promise.reject(new DOMException("made up", "TimeoutError"))
+            : Promise.resolve(new Response("{}", { status })),
+        { preconnect: fetch.preconnect }
+      )
+    );
+    const check = await readEngineCheck("openrouter");
+    const facts = aiFactsOf({ ...check, online: true }, terms);
+    const isUnread = facts.requirements.some((r) => r.isUnread === true);
+    return { isUnread, state: integrationHealthOf(facts).state };
+  };
+  try {
+    expect(await readWith(401)).toEqual({ isUnread: false, state: "broken" });
+    // A 403 is a key that works and may not read the balance: an organisation's.
+    for (const status of [403, 500, 503, "timeout"] as const) {
+      expect(await readWith(status)).toEqual({
+        isUnread: true,
+        state: "waiting_on_user",
+      });
+    }
+  } finally {
+    fetched.mockRestore();
+    if (was === undefined) {
+      delete process.env.OPENROUTER_API_KEY;
+    } else {
+      process.env.OPENROUTER_API_KEY = was;
+    }
+  }
+});
+
+test("ai-key-signed-in-again: a newer saved key is the one checked and called with, over the key Life started with", async () => {
+  const terms = providerOf("openrouter").integration;
+  const was = process.env.OPENROUTER_API_KEY;
+  process.env.OPENROUTER_API_KEY = "sk-or-stale";
+  const calledWith: (string | null)[] = [];
+  const fetched = spyOn(globalThis, "fetch").mockImplementation(
+    Object.assign(
+      (url: string | URL | Request, init?: RequestInit) => {
+        const key = new Headers(init?.headers).get("authorization");
+        if (typeof url === "string" && url.endsWith("/chat/completions")) {
+          calledWith.push(key);
+        }
+        return Promise.resolve(
+          key === "Bearer sk-or-stale"
+            ? new Response("{}", { status: 401 })
+            : Response.json({ data: { total_credits: 10, total_usage: 1 } })
+        );
+      },
+      { preconnect: fetch.preconnect }
+    )
+  );
+  const stateNow = async () =>
+    integrationHealthOf(aiFactsOf(await readEngineCheck("openrouter"), terms))
+      .state;
+  const call = () =>
+    askOnce({
+      dir: mkdtempSync(join(tmpdir(), "life-key-")),
+      input: {},
+      llm: { engine: "openrouter", model: `${FLASH_MODEL}@deepinfra/fp8` },
+      prompt: "eval-judge.v4",
+      reads: readsOf([{ source: "memory", unit: "x" }]),
+      run: "r",
+    }).catch(() => undefined);
+  try {
+    expect(await stateNow()).toBe("broken");
+    await call();
+    writeSignInKey("OPENROUTER_API_KEY", "sk-or-new");
+    expect(await stateNow()).toBe("working");
+    await call();
+    expect(calledWith[0]).toBe("Bearer sk-or-stale");
+    expect(calledWith.at(-1)).toBe("Bearer sk-or-new");
+    // Saved alone, with none in the environment, it is set too.
+    delete process.env.OPENROUTER_API_KEY;
+    expect(await stateNow()).toBe("working");
+  } finally {
+    fetched.mockRestore();
+    rmSync(SECRETS.signInKeys, { force: true });
+    if (was === undefined) {
+      delete process.env.OPENROUTER_API_KEY;
+    } else {
+      process.env.OPENROUTER_API_KEY = was;
+    }
+  }
 });
 
 test("WhatsApp needs a link for both reading and sending, with phone recovery after installation", async () => {
@@ -817,6 +929,110 @@ test("mac-status-integrations-decodes: `/status/integrations` rows as Life.app d
     ...source("voice"),
     ...source("apple-health"),
   ]);
+});
+
+test("setup-counts-first-copy: a source just turned on is still to be counted, never priced as empty", () => {
+  const since = new Map<string, number>();
+  const uncopied = (
+    over: Partial<IntegrationReads>,
+    name = "notes",
+    isCopied = false
+  ) =>
+    uncopiedSourcesOf(
+      [sourceOf(name)],
+      reads({ fullDiskAccess: "done", ...over }),
+      since,
+      () => isCopied
+    );
+  const { t } = reads({});
+  expect(uncopied({})).toEqual(["notes"]);
+  // Copied, not allowed or its copy failing: nothing more is coming, so no price waits for it.
+  expect(uncopied({}, "notes", true)).toEqual([]);
+  expect(uncopied({ fullDiskAccess: "missing" })).toEqual([]);
+  expect(
+    uncopied({
+      failingStores: new Map([
+        [
+          "notes",
+          {
+            at: "2026-11-28T08:00:00.000Z",
+            error: "disk",
+            kind: "run.error",
+            step: "notes",
+          },
+        ],
+      ]),
+    })
+  ).toEqual([]);
+  // A messaging app waits on its own sign-in.
+  expect(uncopied({}, "telegram")).toEqual([]);
+  // A copy that never ends holds the ranges back three minutes from when it could start, then no more.
+  expect(uncopied({ t })).toEqual(["notes"]);
+  expect(uncopied({ t: t + 2 * 60_000 })).toEqual(["notes"]);
+  expect(uncopied({ t: t + 3 * 60_000 })).toEqual([]);
+  expect(uncopied({ t: t + 60 * 60_000 })).toEqual([]);
+  // Turned off, then on again: a new wait.
+  uncopiedSourcesOf([], reads({}), since);
+  expect(uncopied({ t: t + 61 * 60_000 })).toEqual(["notes"]);
+});
+
+test("setup-counts-first-copy-records: each copier's own record says when its first copy is done", () => {
+  const dir = mkdtempSync(join(tmpdir(), "first-copy-"));
+  expect(hasCopiedNotes(join(dir, "none"), dir)).toBe(true);
+  writeFileSync(join(dir, "NoteStore.sqlite"), "");
+  expect(hasCopiedNotes(dir, dir)).toBe(false);
+  // A first slice is archived, more is to come: no stamp yet.
+  writeCopierCheckpoint("notes", dir, { fresh: 0 });
+  expect(hasCopiedNotes(dir, dir)).toBe(false);
+  writeCopierCheckpoint("notes", dir, { fresh: 0, stamp: "a" });
+  expect(hasCopiedNotes(dir, dir)).toBe(true);
+  expect(hasCopiedPhone(dir)).toBe(false);
+  writeCopierCheckpoint("phone", dir, { fresh: 100 });
+  expect(hasCopiedPhone(dir)).toBe(false);
+  writeCopierCheckpoint("phone", dir, { fresh: 140, stamp: "b" });
+  expect(hasCopiedPhone(dir)).toBe(true);
+  const gmail = join(dir, "gmail.json");
+  expect(hasCopiedGmail(gmail)).toBe(false);
+  writeFileSync(
+    gmail,
+    JSON.stringify({ "ana@example.test": { firstPassDone: false } })
+  );
+  expect(hasCopiedGmail(gmail)).toBe(false);
+  writeFileSync(
+    gmail,
+    JSON.stringify({ "ana@example.test": { firstPassDone: true } })
+  );
+  expect(hasCopiedGmail(gmail)).toBe(true);
+});
+
+test("setup-keeps-the-pick-while-counting: a day picked stays picked while a new source is counted", () => {
+  expect(pickedAloneOf("2026-01-01")).toEqual({
+    choices: [],
+    picked: "2026-01-01",
+  });
+  expect(pickedAloneOf(undefined)).toBeUndefined();
+});
+
+test("network-setup-served: each messaging row says what its setup asks next, and only where it can be linked", () => {
+  const setupOf = (
+    rows: ReturnType<typeof networkIntegrationsOf>,
+    id: string
+  ) => rows.find((i) => i.id === id)?.setup;
+  const rows = networkIntegrationsOf(reads({ on: new Set() }));
+  expect(setupOf(rows, "network:whatsapp")).toBe("offered");
+  const canAdd = (from: ReturnType<typeof networkIntegrationsOf>) =>
+    from.filter((i) => i.canAddFromPhone).map((i) => i.id);
+  expect(canAdd(rows)).toContain("network:whatsapp");
+  expect(canAdd(rows)).not.toContain("network:telegram");
+  expect(setupOf(rows, "network:telegram")).toBeUndefined();
+  const windows = networkIntegrationsOf(
+    reads({ on: new Set() }),
+    () => ({ holds: "3 messages since 2026" }),
+    { bridges: false, sources: SOURCES }
+  );
+  expect(setupOf(windows, "network:telegram")).toBeUndefined();
+  // WhatsApp there is a device of its own, linked at the computer.
+  expect(canAdd(windows)).toEqual([]);
 });
 
 describe("a first messaging sign-in", () => {

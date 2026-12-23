@@ -26,7 +26,7 @@ const ABSOLUTE_PATH = /^(?:\/|[A-Za-z]:[\\/]|\\\\)/;
 /**
  * The exact message he approves, shown in full on his card (`resolveDraft`). Chat: `to`, then `text` (or `bubbles`),
  * `files`, or a `reaction` (an emoji on `onMessage`, nothing else); `onMessage` alone is a reply; each `mentions` name
- * is an `@name` of the first bubble, in its order; `forwards` and `replacesMessage` are his typed card's alone
+ * is an `@name` of the first bubble, in its order; `forwards` is his typed card's alone
  * (`request-submission.ts`). Mail only: `from`, `subject`, `cc` (`to` then holds addresses).
  */
 export const MessageDraft = z
@@ -123,7 +123,7 @@ export const StoredDraft = MessageDraft.extend({
   files: z.array(StampedFile).min(1).optional(),
   /** How many people the chat holds, him included, when it is a group (the head's "N people"); absent for a 1:1 chat, one its network can't count, and cards asked before 21 Nov 2026. */
   people: z.int().min(3).optional(),
-  /** The message `onMessage` names: its sender, its first 300 characters (a reaction's whole), a chat's first file and, for mail, its subject. */
+  /** The original of an edit (whole) or the message `onMessage` names: its sender, its first 300 characters (a reaction's whole), a chat's first file and, for mail, its subject. */
   quoted: z
     .object({
       file: RecentMessage.shape.file,
@@ -158,9 +158,12 @@ const OPAQUE_FILE_NAME =
 // Life's refs are lowercase before the colon; a filename like "Re:Budget.pdf" is not one.
 const SOURCE_REF_FILE_NAME = /^[a-z]+:[^/\s]+/;
 
+/** The kinds shown as what they are, never by a file's name. */
+const MEDIA_KINDS = new Set(["audio", "photo", "video"]);
+
 /**
- * A chat file's readable name as his card and file page show it: a real filename when present, else its kind
- * ("Photo", "Video", "Audio", "PDF", "File") rather than a UUID, hash, or raw internal source ref. Pure.
+ * A chat file's readable name as his card and file page show it: a document's real filename when present, else its kind
+ * ("Photo", "Video", "Audio", "PDF", "File") rather than a media file's name, a UUID, hash, or raw internal source ref. Pure.
  */
 export const shownRecentFileNameOf = (
   name: string | null | undefined,
@@ -169,6 +172,7 @@ export const shownRecentFileNameOf = (
   const trimmed = name?.trim();
   if (
     trimmed &&
+    !MEDIA_KINDS.has(kind) &&
     !OPAQUE_FILE_NAME.test(trimmed) &&
     !SOURCE_REF_FILE_NAME.test(trimmed)
   ) {
@@ -191,13 +195,13 @@ export const isNewMessageDraft = (
 ) => !(d?.reaction || d?.replacesMessage);
 
 /**
- * Whether a card's send checks "someone wrote since": every agent's card, and his typed new message. Only his typed
- * reaction or edit skips it. Withdrawing the chat's other cards and holding it go by `isNewMessageDraft` alone.
+ * Whether a card's send checks "someone wrote since": edits check their target instead. His typed
+ * reaction also skips it. Withdrawing the chat's other cards and holding it go by `isNewMessageDraft` alone.
  */
 export const isChatCheckedOf = (
   d: Pick<MessageDraft, "reaction" | "replacesMessage"> | undefined,
   isTyped: boolean | undefined
-) => !isTyped || isNewMessageDraft(d);
+) => d?.replacesMessage === undefined && (!isTyped || isNewMessageDraft(d));
 
 /**
  * Where "someone wrote since" counts from (glossary "send cursor"): a second, and the messages seen stamped in it, `id`
@@ -334,7 +338,7 @@ export const draftWords = (d: StoredDraft) => [
   ...(d.files ?? []).map((f) => `File ${f.name} (${sizeWords(f.size)})`),
   ...(d.quoted
     ? [
-        `${d.reaction ? `Reaction ${d.reaction} to` : "Reply to"} ${d.quoted.sender}: "${quotedWordsOf(d.quoted)}"`,
+        `${d.replacesMessage !== undefined ? "Original by" : d.reaction ? `Reaction ${d.reaction} to` : "Reply to"} ${d.quoted.sender}: "${quotedWordsOf(d.quoted)}"`,
       ]
     : []),
   ...(d.mentions
@@ -355,27 +359,5 @@ export function refuseGoneTarget(
     throw new Error(
       `Not done: \`onMessage\` ${found.id} was ${found.deleted ? "deleted for everyone" : "sent after this card"}: pick a message still in ${name}.`
     );
-  }
-}
-
-/** An edit stands only on his own message still in the chat, within the chat's edit window (`windowOf`, by its time). */
-export function refuseNotHisMessage(
-  id: string | undefined,
-  there: SourceEvent[],
-  name: string,
-  windowOf: (at: string) => string | undefined
-) {
-  if (id === undefined) {
-    return;
-  }
-  const edited = there.find((e) => e.id === id);
-  if (!(edited?.fromMe && !edited.deleted)) {
-    throw new Error(
-      `Not asked: \`replacesMessage\` ${id} isn't a message of his still in ${name}.`
-    );
-  }
-  const problem = windowOf(edited.at);
-  if (problem) {
-    throw new Error(`Not asked: ${problem}.`);
   }
 }

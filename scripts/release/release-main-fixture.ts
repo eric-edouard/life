@@ -51,6 +51,8 @@ interface ReleaseFaultOptions {
   macBuildBad?: boolean;
   /** The landing also touches the Mac app, whose swap finds an open agent turn. */
   macBusy?: boolean;
+  /** The Mac build runs out of time, having written these lines to its log. */
+  macTimesOut?: string[];
   /** The landing also touches the Mac app, whose build and swap end with this line. */
   macEnds?: "SWAP_OK" | "SWAP_HELD" | "SWAP_ROLLBACK_OK previous 0.0.1";
   /** The landing also touches the Mac app, and another agent's pull moves the checkout before its build. */
@@ -59,7 +61,10 @@ interface ReleaseFaultOptions {
   phoneCutOff?: "previous restored" | "no previous";
   /** The phone build itself fails. */
   phoneFails?: boolean;
+  /** The new push relay never answers its health probe; the restored one does. */
   probeFails?: boolean;
+  /** The new push relay's machine is still asleep for this many health probes. */
+  probesAsleep?: number;
   recoveryFails?: boolean;
 }
 
@@ -114,6 +119,7 @@ async function installReleaseStubs(
     | "phoneCutOff"
     | "phoneFails"
     | "probeFails"
+    | "probesAsleep"
     | "running"
     | "tailscaleOnline"
     | "whatsNew"
@@ -171,8 +177,8 @@ esac`
   await stub(
     "curl",
     opts.probeFails === true
-      ? `[ -f '${root}/probed' ] && exit 0; touch '${root}/probed'; exit 1`
-      : "exit 0"
+      ? `grep -q -- --rollback '${calls}'`
+      : `[ "$(grep -c '^curl ' '${calls}')" -gt ${opts.probesAsleep ?? 0} ]`
   );
   const launcher = join(root, "repair-agent");
   if (opts.hasRepairAgent === true) {
@@ -195,6 +201,7 @@ async function seedReleaseCommit(
     | "macBusy"
     | "macEnds"
     | "macHeadMoves"
+    | "macTimesOut"
     | "phoneAt"
   >
 ) {
@@ -222,10 +229,14 @@ async function seedReleaseCommit(
     opts.macBusy === true ||
     opts.macBuildBad === true ||
     opts.macEnds !== undefined ||
+    opts.macTimesOut !== undefined ||
     opts.macHeadMoves === true
   ) {
     await writeFile(join(repo, ".env"), "LIFE_SIGN_IDENTITY=fake\n");
     const swap = join(repo, "tools/build-and-swap.sh");
+    const endsInTime = `echo "build-and-swap $*" >>"$HOME/calls"; echo ${opts.macEnds ?? "DRAIN_BUSY"}; exit ${opts.macEnds === "SWAP_OK" ? 0 : 1}\n`;
+    const timesOut = `mkdir -p "$HOME/tools-state"; printf '%s\\n' ${(opts.macTimesOut ?? []).map((line) => `'${line}'`).join(" ")} >"$HOME/tools-state/build.log"; exit 124\n`;
+    const runs = opts.macTimesOut === undefined ? endsInTime : timesOut;
     // A moved checkout meets the real script, which compares it with the head it was given before anything else.
     await (opts.macHeadMoves === true
       ? copyFile(join(LIFE_CODE_DIR, "tools/build-and-swap.sh"), swap)
@@ -233,7 +244,7 @@ async function seedReleaseCommit(
           swap,
           opts.macBuildBad === true
             ? 'mkdir -p "$HOME/tools-state"; { echo "Error: made-up mac compile failure"; seq 1 40; } >"$HOME/tools-state/build.log"; echo BUILD_BAD; exit 1\n'
-            : `echo "build-and-swap $*" >>"$HOME/calls"; echo ${opts.macEnds ?? "DRAIN_BUSY"}; exit ${opts.macEnds === "SWAP_OK" ? 0 : 1}\n`
+            : runs
         ));
     await mkdir(join(repo, "apps/server"), { recursive: true });
     await writeFile(join(repo, "apps/server/x.ts"), "x");
@@ -249,12 +260,14 @@ export async function release({
   running,
   deployFails = false,
   probeFails = false,
+  probesAsleep,
   recoveryFails = false,
   priorRollbacks = 0,
   checksFail = false,
   macBuildBad = false,
   macBusy = false,
   macHeadMoves = false,
+  macTimesOut,
   phoneCutOff,
   phoneFails = false,
   seenAt = 1,
@@ -297,6 +310,7 @@ export async function release({
     phoneCutOff,
     phoneFails,
     probeFails,
+    probesAsleep,
     running,
     tailscaleOnline,
     whatsNew,
@@ -386,6 +400,7 @@ case "$*" in releases*) echo '[{"Status":"complete","ImageRef":"registry.fly.io/
   await seedReleaseCommit(repo, {
     bigDiff,
     hasWebToo,
+    macTimesOut,
     macBuildBad,
     macBusy,
     macEnds,

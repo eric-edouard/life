@@ -107,59 +107,6 @@ const lawyer = {
 const fenced = (kind: string, body: unknown) =>
   `\`\`\`life:${kind}\n${JSON.stringify(body)}\n\`\`\`\n`;
 
-// Numbers not in `from` emit a visible fallback linking `from`; a bad table total is recomputed deterministically.
-test("a table whose number is not in its source falls back visibly with its source link; a bad total is fixed deterministically and matching tables draw", async () => {
-  const shown = spyOn(openByIdModule, "openById").mockResolvedValue(
-    "Bead House receipt: Tila 19 bags, Half Tila 14 bags. Total 4,820 baht."
-  );
-  const refs = spyOn(findRefs, "readRefsProblem").mockResolvedValue(undefined);
-  try {
-    const good = {
-      columns: ["Bead", "Bags"],
-      from: "life:msg:whatsapp|m1",
-      rows: [
-        ["Tila", 19],
-        ["Half Tila", 14],
-      ],
-      total: 33,
-    };
-    const wrong = {
-      ...good,
-      rows: [
-        ["Tila", 21],
-        ["Half Tila", 14],
-      ],
-    };
-    const badTotal = { ...good, total: 34 };
-    const { answer, lines } = await asked("How many bags?", (r) => {
-      // Chunks split mid-fence, as a stream comes.
-      const text = `Twelve bags in all.\n${fenced("table", wrong)}${fenced("table", badTotal)}${fenced("table", good)}Paid 4,820.`;
-      for (let i = 0; i < text.length; i += 7) {
-        t.fake.hear(r, { kind: "words", text: text.slice(i, i + 7) });
-      }
-    });
-    // Both `badTotal` (recomputed to 33) and `good` draw; `wrong` emits a visible fallback linking `from`.
-    expect(lines.filter((l) => l.kind === "block")).toEqual([
-      { block: good, kind: "block", type: "table" },
-      { block: good, kind: "block", type: "table" },
-    ]);
-    const fallback =
-      "Could not verify all numbers in that table against [its source](life:msg:whatsapp|m1).\n";
-    expect(answer).toMatchObject({
-      kind: "reply",
-      refs: ["msg:whatsapp|m1"],
-      text: `Twelve bags in all.\n${fallback}${fenced("table", good)}${fenced("table", good)}Paid 4,820.`,
-    });
-    // The words his phone was streamed never hold a fence.
-    expect(
-      lines.flatMap((l) => (l.kind === "words" ? [l.text] : [])).join("")
-    ).toBe(`Twelve bags in all.\n${fallback}Paid 4,820.`);
-  } finally {
-    shown.mockRestore();
-    refs.mockRestore();
-  }
-});
-
 // His word that a payment is made ("I paid the lawyer") ends the matter by his word (`endByHisWord`), his words its
 // note; his question at a place ("I'm at the shop, what do I need again?") answers the next step under its matter's item.
 test("“I paid the lawyer” closes the matter's open steps with his words; “what do I need again?” answers under the matter's item; an item that opens nothing is dropped", async () => {
@@ -267,47 +214,6 @@ test("an items block with one ref that opens nothing among open ones is drawn wi
   } finally {
     open.mockRestore();
   }
-});
-
-// A timeline keeps every row: a ref that opens nothing is taken off its row alone, never the whole chronology.
-describe("timeline block", () => {
-  test("a timeline with one ref that opens nothing keeps that row without its ref, and its other rows as written", async () => {
-    const refs = spyOn(findRefs, "readRefsProblem").mockImplementation(
-      (ids: readonly string[]): Promise<string | undefined> =>
-        Promise.resolve(
-          ids.includes("msg:whatsapp|gone") ? "no such message" : undefined
-        )
-    );
-    try {
-      const opens = {
-        ref: "life:msg:whatsapp|m1",
-        state: "success",
-        title: "Asked for the deposit back",
-        when: "2026-11-02",
-      };
-      const kept = {
-        state: "failure",
-        stretch: "unclear",
-        title: "The transfer bounced",
-        when: "2026-11-05T14:30",
-      };
-      const written = {
-        items: [opens, { ...kept, ref: "life:msg:whatsapp|gone" }],
-      };
-      const { answer } = await asked("What happened with the deposit?", (r) =>
-        t.fake.hear(r, {
-          kind: "words",
-          text: `So far:\n${fenced("timeline", written)}`,
-        })
-      );
-      expect(answer).toMatchObject({
-        refs: ["msg:whatsapp|m1"],
-        text: `So far:\n${fenced("timeline", { items: [opens, kept] })}`.trim(),
-      });
-    } finally {
-      refs.mockRestore();
-    }
-  });
 });
 
 // items-asks-the-phone-holds (#2750): the server drew refs his phone holds no row for (a check off his thread, a step by

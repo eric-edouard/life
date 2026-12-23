@@ -134,7 +134,7 @@ export interface VoiceInputs {
   heyLifeTranscriber?: "local" | "mai";
   /** Configured OpenRouter key (`readOpenRouterKey`), passed to voice ONLY with explicit cloud authorization. */
   openRouterKey?: string;
-  /** Explicit stored `phone.dictation` choice (`apple`, `host`, or `remote`). */
+  /** Explicit stored `phone.dictation` choice (`phone`, `host`, or `remote`). */
   phoneDictation?: PhoneDictation;
   /** The address the phone reaches the server at: Life's origin and `/voice`, else this Mac alone. */
   publicUrl: string;
@@ -324,6 +324,13 @@ export function voiceServerLaunchOf(
   };
 }
 
+/** Why speech to text can't run before he sets it up: starting it again would fail the same way. */
+export const SPEECH_NEEDS_SETUP_WHY = {
+  cloudChosen: "Connect OpenRouter in Life's setup to start transcribing.",
+  nothingChosen:
+    "Choose cloud transcription with OpenRouter in Life's setup to start transcribing.",
+} as const;
+
 /**
  * The one table: how each child runs now, a reason it can't (a string), or nothing when the host lacks that capability.
  */
@@ -366,8 +373,8 @@ export const VOICE_LAUNCHES: Record<
       return voiceServerLaunchOf(v.at, v.windows, [], serverEnvOf(v));
     }
     return v.transcriber === "mai"
-      ? "Connect OpenRouter in Life's setup to start transcribing."
-      : "Choose cloud transcription with OpenRouter in Life's setup to start transcribing.";
+      ? SPEECH_NEEDS_SETUP_WHY.cloudChosen
+      : SPEECH_NEEDS_SETUP_WHY.nothingChosen;
   },
 };
 

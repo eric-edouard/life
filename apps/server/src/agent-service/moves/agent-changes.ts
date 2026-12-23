@@ -12,6 +12,7 @@ import {
   currentAssignmentOf,
   isFull,
   openAssignmentOfMatter,
+  ownAssignmentOf,
   readCursor,
   runtimeOf,
   selectionOf,
@@ -177,11 +178,30 @@ function resolveMatterAgentId(
   };
 }
 
+/** His Start's ask: its id and, when he asked it in his own words through Ask Life, the thread entry they are in. */
+interface StartAsk {
+  entry?: number;
+  id: string;
+}
+
+/** Hands the words of his Start `ask` to `assignment` as a told ask: with its thread entry, one whose result he is owed. */
+const tellStart = (
+  agentService: AgentService,
+  assignment: string,
+  words: string,
+  { entry, id }: StartAsk
+) =>
+  tellAssignment(agentService, assignment, words, {
+    ...(entry !== undefined && { entry, kind: "other" as const }),
+    ref: `${START_HELD_REF_PREFIX}${id}`,
+  });
+
 function startOnMatter(
   agentService: AgentService,
   matter: string,
   brief: string,
-  { askId, taker }: { askId?: string; taker?: string }
+  told: StartAsk | undefined,
+  taker: string | undefined
 ): { error: string } | { id: string } {
   const holder = holderOfMatter(agentService.db, matter);
   if (holder !== null) {
@@ -189,14 +209,13 @@ function startOnMatter(
     if (
       open !== null &&
       open.agent_id === holder &&
-      askId !== undefined &&
-      askId !== "" &&
+      told !== undefined &&
       brief !== "" &&
-      (requestedWorkSince() !== undefined || brief !== open.said)
+      (told.entry !== undefined ||
+        requestedWorkSince() !== undefined ||
+        brief !== open.said)
     ) {
-      tellAssignment(agentService, open.id, brief, {
-        ref: `${START_HELD_REF_PREFIX}${askId}`,
-      });
+      tellStart(agentService, open.id, brief, told);
     }
     return { id: holder };
   }
@@ -204,11 +223,14 @@ function startOnMatter(
   if ("error" in resolved) {
     return resolved;
   }
-  openAssignment(agentService, resolved.id, {
+  const opened = openAssignment(agentService, resolved.id, {
     matter,
     openedBy: "owner",
     said: brief,
   });
+  if (told?.entry !== undefined) {
+    tellStart(agentService, opened, brief, told);
+  }
   replaceStoppedOnMatter(agentService, matter, resolved.id);
   return resolved;
 }
@@ -217,12 +239,20 @@ function startNewWorker(
   agentService: AgentService,
   c: AgentChange,
   brief: string,
+  told: StartAsk | undefined,
   blocked: string | undefined
 ): { error: string } | { id: string } {
   const runtime = runtimeOf(c);
+  const started = (id: string) => {
+    const own = ownAssignmentOf(agentService.db, id);
+    if (told?.entry !== undefined && own !== undefined) {
+      tellStart(agentService, own, brief, told);
+    }
+    return { id };
+  };
   const repeat = activeAgentIdForBrief(agentService.db, brief);
   if (repeat !== undefined && repeat !== "") {
-    return { id: repeat };
+    return started(repeat);
   }
   if (runtime === undefined || runtime === "") {
     return { error: NO_AGENT_CHOICE };
@@ -247,14 +277,15 @@ function startNewWorker(
     options: c.options,
     runtime,
   });
-  return { id };
+  return started(id);
 }
 
 /**
  * Starts on his words (`brief`). On a matter: binds `matter_id` + `matter_work` on the capable registered agent
  * (`taker`, selected by step needs, its scope or his explicit pick; with none its scope takes, a worker registered on
  * his choice for that scope, `scopeSelectionOf`); an agent already holding it answers. Otherwise: registers a
- * new worker, leaving existing stopped agents stopped.
+ * new worker, leaving existing stopped agents stopped. Asked in his own words through Ask Life (`entry`, his thread
+ * entry), the words are handed over as a told ask too, so its result reaches him like any work he hands on.
  */
 export function startOnHisWords(
   agentService: AgentService,
@@ -263,13 +294,16 @@ export function startOnHisWords(
   {
     askId,
     blocked,
+    entry,
     taker,
-  }: { askId?: string; blocked?: string; taker?: string } = {}
+  }: { askId?: string; blocked?: string; entry?: number; taker?: string } = {}
 ): { error: string } | { id: string } {
+  const told =
+    askId === undefined || askId === "" ? undefined : { entry, id: askId };
   if (c.matter !== undefined && c.matter !== "") {
-    return startOnMatter(agentService, c.matter, brief, { askId, taker });
+    return startOnMatter(agentService, c.matter, brief, told, taker);
   }
-  return startNewWorker(agentService, c, brief, blocked);
+  return startNewWorker(agentService, c, brief, told, blocked);
 }
 
 /** Closes stopped agents' open assignments on `matter` when he starts it on `id`. Never touches their own assignments. */
@@ -340,6 +374,7 @@ function apply(
       return startOnHisWords(agentService, c, ask.quote, {
         ...facts,
         askId: ask.id,
+        ...(typeof ask.entry === "number" && { entry: ask.entry }),
       });
     case "hand_over":
       return recordReassignmentOrRuntimeSwitch(agentService, ask.id, c, facts);

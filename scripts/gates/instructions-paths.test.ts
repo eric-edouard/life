@@ -17,8 +17,6 @@ const ROOTED =
 // Paths in his data repo, not this one; placeholders (`<path>`, `*`, `vN`).
 const NOT_HERE =
   /^docs\/(?:evals|memory-rework|reviews)\/|[<>*{}…$]|\.\.\.|\bvN\b/u;
-// Android is parked (owner, 10 Dec): its AGENTS.md is left as it stands.
-const PARKED = "apps/android/";
 const TRAILING = /[),.:;]+$/u;
 const LINE_REF = /:\d+(?:-\d+)?$/u;
 const CODE = /`([^`\n]+)`/gu;
@@ -101,13 +99,12 @@ describe("instructions-paths 1", () => {
         "SECURITY.md"
       ).filter(
         (f) =>
-          !f.startsWith(PARKED) &&
-          (!f.startsWith("docs/") ||
-            f.split("/").length === 2 ||
-            f.startsWith("docs/use/") ||
-            (f.startsWith("docs/voice/") &&
-              !f.startsWith("docs/voice/research/") &&
-              f !== "docs/voice/decisions.md"))
+          !f.startsWith("docs/") ||
+          f.split("/").length === 2 ||
+          f.startsWith("docs/use/") ||
+          (f.startsWith("docs/voice/") &&
+            !f.startsWith("docs/voice/research/") &&
+            f !== "docs/voice/decisions.md")
       );
       expect(files.length).toBeGreaterThan(5);
       const missing = files.flatMap((f) =>

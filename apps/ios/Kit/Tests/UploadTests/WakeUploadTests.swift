@@ -63,6 +63,18 @@ import Wire
     #expect(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/").count == 1)
 }
 
+/// A computer on Life 0.15 or 0.17 answers a "Hey Life" ask's live words as text alone: they still show.
+@Test func liveWordsFromAnOlderComputerHaveNoTimes() async throws {
+    let host = "live-words-older-\(UUID().uuidString).test"
+    RebuildServer.hosts.withLock {
+        $0[host, default: .init()].heyLifeWords = #"{"text":"Hey Life, check my flights"}"#
+    }
+    let from = Date(timeIntervalSince1970: 1_800_000_000)
+    let heard = try await RebuildServer.client(host).heyLifeWords(Data([0]), from: from, to: from + 2)
+    #expect(heard.text == "Hey Life, check my flights")
+    #expect(heard.words == nil)
+}
+
 /// While ordinary archive speech uploads are outstanding, a seeded live preview still starts and returns over its
 /// independent `/dictation/hey-life` endpoint without reordering or losing ordinary archive uploads.
 @Test(.timeLimit(.minutes(1))) func livePreviewStartsWhileOrdinaryArchiveUploadsAreOutstanding() async throws {

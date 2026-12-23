@@ -32,8 +32,13 @@ Moved from the root `AGENTS.md`.
   anyone's words. The agent's done tasks enter only as the agent's source (named by `AGENT_WORD`), as evidence of what was done, never as his
   words or a request.
 
+- **Screen words are never a unit** (his yes to the table `screen_words` in `screen.sqlite`, 23 Dec 2026): one writer, `keepScreenWords`; one
+  read door, `memory/search/screen-words-read.ts`; told only to his own reads and the main session. Never call either from `Descriptor.read`,
+  `search.ts` or any background work: `scripts/gates/screen-words.test.ts` lists who may.
 - The voice server is read through its REST API; the zod shapes accept every null and absent field its contract allows
   (`voice-server/voice-server-contract.test.ts` checks them against `apps/voice-server/openapi.json`).
+
+- **Voice turns are read from `heard_turns`, never `turns`** (`voice-store.ts`): it hides the Pendant's turns of a call the computer heard too, the owner's own only once the computer has them as the owner's, an unknown voice's only under a computer turn that covers half of it. `scripts/gates/heard-turns.test.ts` lists the two raw readers.
 
 - **Every archive reader polled by the agent service must bound `m.at`:** never pass `new Date(0)` or scan unindexed `messages` without a lower time bound (e.g. `CALL_CONTEXT` or a bounded max call age).
   One exemption: the gateway's Messaging reads over the `(chat, at)` index (the chat fold's cold `chatList`, a chat
@@ -44,7 +49,7 @@ Moved from the root `AGENTS.md`.
   `chat-sync` reads their stat every 500 ms (`core/file-trigger.ts`), as Reminders' store is read.
 
 - **Chat rows never enter `messages`:** an `m.reaction` or `m.sticker` (and its redaction) goes to `reactions` or
-  `stickers`, a version's details to `message_details` (`sources/bridges/bridged-details.ts`, `sources/whatsapp/whatsapp-details.ts`).
+  `stickers` (but WhatsApp's: a sticker is natively a `messages` row of type 15 there, from Desktop and the bridge alike), a version's details to `message_details` (`sources/bridges/bridged-details.ts`, `sources/whatsapp/whatsapp-details.ts`).
   Memory readers separately emit active reactions as `SourceEvent {isReaction, reaction: {key, onId?, onText?, onSender?}}`;
   units own their line and target deletions scrub their quote. Quote-check uses the target author and id, or rejects unavailable attribution, never crediting its words to the reactor. Removals, arrivals, incoming events, wrote-since, style samples
   and recent-message previews exclude them (owner, 10 Dec). Stickers stay in Messaging. A reaction in `messages`

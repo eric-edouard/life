@@ -1,36 +1,104 @@
 import LifeNavigation
+import LifeReadState
 import LifeUI
+import LifeWire
 import SwiftUI
 
-/// A page Settings pushes, by its path: the one switch, for Settings in its sheet and pushed on a tab's stack.
+/// One page of Settings, however it was opened.
 struct SettingsPageView: View {
     let page: SettingsPath
-    @Binding var path: [SettingsPath]
-    /// Leaves as its holder does: the sheet closes whole, a pushed page goes back.
-    let close: () -> Void
+    @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(ReadStore<InstructionsView>.self) private var instructions
+    @Environment(ReadStore<RegisteredAgents>.self) private var agents
 
     var body: some View {
+        content.background(Palette.bg.ignoresSafeArea()).environment(\.settingsAsk, page.ask)
+            .task { await readForLink() }
+    }
+
+    /// A link opens a page with none of the pages above it, whose reads it would have shown: what is missing is read, and
+    /// what this page is about is read again, since Life may just have changed it.
+    private func readForLink() async {
+        let isAboutAgents =
+            switch page {
+            case .agent, .privacy(.sharedWith): true
+            default: false
+            }
+        let (needsSettings, needsInstructions, needsAgents) = (
+            settings.value == nil, instructions.value == nil || page == .history, agents.value == nil || isAboutAgents
+        )
+        async let first: Void = needsSettings ? life.refreshSettings() : ()
+        async let second: Void = needsInstructions ? life.refreshInstructions() : ()
+        async let third: Void = needsAgents ? life.refreshRegisteredAgents() : ()
+        _ = await (first, second, third)
+    }
+
+    @ViewBuilder private var content: some View {
         switch page {
-        case .section(let id): SettingsSectionPage(id: id, path: $path)
+        case .area(.interruptions): InterruptionsPage()
+        case .area(.automation): AutomationPage()
+        case .area(.privacy): PrivacyPage()
+        case .area(.computer): ComputerPage()
+        case .area(.pendant): PendantPage()
+        case .area(.phone): PhoneAreaPage()
+        case .area(.aiUsage): AIUsagePage()
+        case .ai(.memory): MemoryAIPage()
+        case .ai(.agents): AgentAIPage()
+        case .ai(.spendingLimit): SpendingLimitPage()
+        case .ai(.limits): AILimitsPage()
+        case .ai(.models): AIModelsPage()
+        case .more(.pendant): PendantMorePage()
+        case .more(.phone): PhoneMorePage()
+        case .more(let area): SettingsMorePage(area: area)
+        case .defaults(let area): SettingsDefaultsPage(area: area)
+        case .all: AllSettingsPage()
+        case .developer: DeveloperPage()
+        case .section(let id): SettingsSectionPage(id: id)
+        case .value(SettingsMap.notificationWording): NotificationWordingPage()
         case .value(let key): SettingValuePage(key: key)
-        case .phone(let phonePage): phonePage.view { path.append(.phone($0)) }
-        case .instructions: InstructionsPage(path: $path)
-        case .instruction(let scope):
-            SettingsScroll {
-                PreferenceEditor(line: nil, fixed: scope) { close() }
-            }.navigationTitle(GlanceCopy.instructions)
+        case .phone(let phonePage): phonePage.view
         case .history: InstructionsHistoryPage()
-        case .vault: VaultPage()
+        case .vault: SavedLoginsPage()
         case .updates: UpdatesPage()
         case .ownerVoice: OwnerVoicePage()
-        case .textAndSpacing: TextAndSpacingPage()
+        case .ownerVoiceRecording: OwnerVoicePage(recordsAtOnce: true)
+        case .voiceRecognition: VoiceRecognitionPage()
+        case .speechToText: SpeechToTextPage()
+        case .textAndSpacing: TextSizePage()
         case .profile(let part): ProfilePage(part: part)
+        case .privacy(let part): PrivacyPartView(part: part)
         case .agent(let id): AgentPage(id: id)
         case .reconnectNetwork(let source, let label): NetworkReconnectPage(source: source, label: label)
         case .chatFilter(let id): ChatFilterPage(id: id)
+        case .computerSleep: ComputerSleepPage()
+        case .connectionAndSetup: ConnectionAndSetupPage()
+        case .computerSetup: ComputerSetupPage()
+        case .messagingNetworks: MessagingNetworksPage()
+        case .messagingNetwork(let source): MessagingNetworkPage(source: source)
+        case .chatFilters: ChatFiltersPage()
+        case .agents: AgentsPage()
         #if DEBUG
             case .captureDump: CaptureDump()
         #endif
+        }
+    }
+}
+
+extension SettingsPath {
+    /// What "Ask for any change" is about on this page.
+    fileprivate var ask: SettingsAsk {
+        switch self {
+        case .area(let area), .defaults(let area): area.ask
+        case .more(let area): area.ask
+        case .ai: .aiUsage
+        case .value(SettingsMap.notificationWording): .interruptions
+        case .ownerVoice, .ownerVoiceRecording, .voiceRecognition, .speechToText: .pendant
+        case .phone, .textAndSpacing: .phone
+        case .privacy, .profile, .vault: .privacy
+        case .computerSleep, .computerSetup, .connectionAndSetup, .updates, .developer: .computer
+        case .agents, .agent: .automation
+        default: .home
         }
     }
 }

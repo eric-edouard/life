@@ -1,7 +1,8 @@
 import { describe, expect, it } from "bun:test";
 
 import { sha256Hex } from "@life/server/src/core/hash";
-import { ownerVoice, people } from "@voice/db/schema";
+import { events, ownerVoice, people } from "@voice/db/schema";
+import { eq } from "drizzle-orm";
 
 import { createApp } from "../app";
 import { addQuietRange, setSwitches } from "../store/index";
@@ -42,6 +43,34 @@ const enrolHim = (env: ReturnType<typeof testDb>): void => {
       personId: "00000000-0000-4000-8000-000000000012",
     })
     .run();
+};
+
+const postWake = async (
+  services: ReturnType<typeof speechServices>
+): Promise<unknown> => {
+  const res = await createApp(services).request("/sources/pendant-1/wakes", {
+    body: JSON.stringify({ end: TO, start: FROM }),
+    headers: {
+      Authorization: `Bearer ${OWNER_TOKEN}`,
+      "Content-Type": "application/json",
+    },
+    method: "POST",
+  });
+  expect(res.status).toBe(200);
+  return await res.json();
+};
+
+/** Waits (briefly) for `count` warm-ups to be logged, and gives what they logged. */
+const warmedEvents = async (
+  { db }: ReturnType<typeof testDb>,
+  count: number
+) => {
+  const read = () =>
+    db.select().from(events).where(eq(events.name, "hey_life.warmed")).all();
+  for (let i = 0; i < 400 && read().length < count; i += 1) {
+    await Bun.sleep(5);
+  }
+  return read();
 };
 
 const world = async (
@@ -212,6 +241,33 @@ describe("Hey Life verified words: the route", (): void => {
       expect(held.status).toBe(503);
       expect(await held.json()).toMatchObject({ error: "held" });
       expect(speech.blocks).toBe(blocksBefore);
+    });
+  });
+
+  it("loads the voice check's models at an accepted wake, never holding its answer", async (): Promise<void> => {
+    await world(async (env, speech, services): Promise<void> => {
+      const loading = Promise.withResolvers<void>();
+      speech.meanwhile = () => loading.promise;
+      expect(await postWake(services)).toStrictEqual({ accepted: true });
+      expect(await warmedEvents(env, 0)).toHaveLength(0);
+      loading.resolve();
+      expect(await warmedEvents(env, 1)).toHaveLength(1);
+      expect(speech.warms).toBe(1);
+      // No audio was heard for it.
+      expect(speech.blocks).toBe(0);
+    });
+  });
+
+  it("accepts the wake when the warm-up fails, and warms nothing for a refused one", async (): Promise<void> => {
+    await world(async (env, speech, services): Promise<void> => {
+      speech.failing = true;
+      expect(await postWake(services)).toStrictEqual({ accepted: true });
+      const [failed] = await warmedEvents(env, 1);
+      expect(failed?.fields).toMatchObject({ error: "identity_unavailable" });
+      setSwitches(env.db, { heyLife: false });
+      expect(await postWake(services)).toStrictEqual({ accepted: false });
+      await Bun.sleep(50);
+      expect(speech.warms).toBe(1);
     });
   });
 

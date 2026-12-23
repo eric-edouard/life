@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import type { ComputerHandoff } from "../../memory/asks/computer-handoff";
 import type { IntegrationState } from "../integrations/integration-health";
+import { GOOGLE_UNCHECKED_WHY } from "../integrations/integration-health";
 import type { Integration } from "../integrations/integrations";
 import type { Diagnostics } from "./diagnostics";
 
@@ -30,6 +31,8 @@ export interface TrayRow {
   handoffId?: string;
   /** What it says under its name, when it says anything. */
   line?: string;
+  /** Present when Life's window holds its fix: clicking the row opens it. */
+  opensLife?: true;
   text: string;
 }
 
@@ -67,6 +70,21 @@ const dotOf = (state: IntegrationState): TrayDot => DOTS[state] ?? "ok";
 const needsHim = (i: Integration) =>
   i.state === "broken" || i.state === "waiting_on_user";
 
+/** The rows Life's window has no fix for: the pendant and Apple Health are the phone's, the others it doesn't show. */
+const NOT_FIXED_IN_WINDOW = new Set([
+  "payments",
+  "pendant",
+  "source:apple-health",
+  "source:git",
+]);
+
+/** Whether Life's window holds the fix of a row that needs him. Google's is on its Gmail, so only while Gmail is on; permissions
+ * Life couldn't check it checks again by itself. */
+const isFixedInWindow = (i: Integration, on: readonly Integration[]) =>
+  i.id === "google"
+    ? i.why !== GOOGLE_UNCHECKED_WHY && on.some((x) => x.id === "source:gmail")
+    : !NOT_FIXED_IN_WINDOW.has(i.id);
+
 /** Under the name: what keeps it from working, else what it is reading; nothing while it simply works. */
 const lineOf = (i: Integration) =>
   i.why ?? (i.state === "connecting" ? i.backfill : undefined);
@@ -95,6 +113,7 @@ export function trayRowsOf(
     integrationRows.push({
       dot: dotOf(i.state),
       ...(line !== undefined && line !== "" ? { line } : {}),
+      ...(needsHim(i) && isFixedInWindow(i, on) ? { opensLife: true } : {}),
       text: i.name,
     });
   }
@@ -157,16 +176,17 @@ export function withFailures(
 export const trayMessageOf = (menu: TrayMenu, diagnostics: Diagnostics) =>
   JSON.stringify({ ...menu, diagnostics });
 
-/** The steps a tray click can ask the supervisor for: the menu's own five. */
+/** The steps a tray click can ask the supervisor for: the menu's own six. */
 export type TrayClick =
   | "agent-accounts"
+  | "open-life"
   | "pair-an-app"
   | "quit"
   | "set-up-life"
   | "teach-your-voice";
 
 const CLICK =
-  /^\{"click":"(agent-accounts|pair-an-app|quit|set-up-life|teach-your-voice)"\}$/;
+  /^\{"click":"(agent-accounts|open-life|pair-an-app|quit|set-up-life|teach-your-voice)"\}$/;
 
 /** The step a line from the tray asks for, or none when it is not a click of its own. */
 export function clickOf(line: string): TrayClick | undefined {

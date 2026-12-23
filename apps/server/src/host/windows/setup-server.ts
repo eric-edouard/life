@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { AddressLabel } from "@life/web-relay/wire";
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { renderSVG } from "uqr";
 import { z } from "zod";
 
@@ -17,6 +18,8 @@ import deepseekMark from "../../../../../assets/marks/providers/deepseek.svg" wi
 import openaiMark from "../../../../../assets/marks/providers/openai.svg" with { type: "file" };
 import { MIN, SECOND } from "../../core/clock";
 import { ENGINE_CHOICES } from "../../core/engine";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { isObject, settings } from "../../core/settings";
 import {
   connectorOrigin,
@@ -40,10 +43,13 @@ import { parseSetupLanguages } from "../setup/setup-languages";
 import type { SetupReporter } from "../setup/setup-reporting";
 import { createSetupReporter } from "../setup/setup-reporting";
 import { appAnswer, setupCatalogOf } from "../status/app-answer";
+import { overviewFileOf, overviewRoutes } from "./overview/overview-page";
+import type { OverviewPageHost } from "./overview/overview-page";
 import setupHtml from "./setup/index.html" with { type: "file" };
 import setupActionsJs from "./setup/setup-actions.js" with { type: "file" };
 import setupAddressJs from "./setup/setup-address.js" with { type: "file" };
 import setupAgentsJs from "./setup/setup-agents.js" with { type: "file" };
+import setupComputerScreenJs from "./setup/setup-computer-screen.js" with { type: "file" };
 import setupHandlersJs from "./setup/setup-handlers.js" with { type: "file" };
 import setupRunJs from "./setup/setup-run.js" with { type: "file" };
 import setupStateJs from "./setup/setup-state.js" with { type: "file" };
@@ -116,6 +122,10 @@ const STATIC: Record<string, { file: string; type: string }> = {
     file: setupAddressJs,
     type: "text/javascript; charset=utf-8",
   },
+  "/setup-computer-screen.js": {
+    file: setupComputerScreenJs,
+    type: "text/javascript; charset=utf-8",
+  },
   "/setup-handlers.js": {
     file: setupHandlersJs,
     type: "text/javascript; charset=utf-8",
@@ -163,8 +173,8 @@ const runSetupBody = z.object({
 interface SetupServer {
   /** Closes the server: the supervisor quitting. */
   close: () => void;
-  /** The supervisor looked again: voice recognition is installed when his choice needs it (`speech-installation.ts`). */
-  keepRecognition: () => void;
+  /** The supervisor looked again: speech is installed or checked when his choice needs it (`speech-installation.ts`). */
+  keepSpeech: () => void;
   /** Setup's page, its key in the fragment, and at `step` when the page should start on one. */
   open: (step?: string) => Promise<boolean>;
   /** The page's own address, with the key: what a second start of the supervisor opens. */
@@ -192,6 +202,8 @@ const WHOLE_COMMANDS = new Set([
   "backup folders",
   "backup key-saved",
   "backup unsaved-key",
+  "computer-screen ask microphone",
+  "computer-screen status",
   "pair --link",
   "sign-in codex",
   "sign-in codex install",
@@ -358,6 +370,10 @@ const INLINE_FILES: Record<string, { body: string; type: string }> = {
 /** The page's own files, as they are served: the tokens without their font import, the mark in the page's colour, the
  * setup catalog, and the rest of the bundle. Null for anything that is not one of them. */
 function fileOf(pathname: string): Response | null {
+  const window = overviewFileOf(pathname);
+  if (window) {
+    return window;
+  }
   if (pathname === "/setup-catalog.js") {
     return new Response(catalogJs(), {
       headers: { "content-type": "text/javascript; charset=utf-8" },
@@ -389,6 +405,8 @@ const READ_ONLY_COMMANDS = new Set([
   "backup folders",
   "backup unsaved-key",
   "computer",
+  "computer-screen ask microphone",
+  "computer-screen status",
   "pair --link",
   "sign-in codex models",
   "voice status",
@@ -597,13 +615,25 @@ export function serveSetup(
   onMutate?: () => void,
   reporter: SetupReporter = createSetupReporter(),
   whatsapp?: ReturnType<typeof whatsappLive>,
-  isAdmitted: () => boolean = () => true
+  isAdmitted: () => boolean = () => true,
+  overviewHost?: OverviewPageHost
 ): SetupServer {
   const key = keyRefusal();
-  const speech = speechInstallation(run, reporter, onMutate);
+  const speech = speechInstallation(run, reporter, onMutate, () => {
+    openAt("langs").catch((error: unknown) => {
+      log("run.error", { ...errorOf(error), step: "open_page" });
+    });
+  });
   const turns = createTurns();
   // The port the system chose, known once the listener has it: every request comes after that.
   let port = 0;
+  const overview = overviewRoutes({
+    host: overviewHost,
+    isOwnPage: (req) => isOwnOrigin(req.headers.get("origin"), port),
+    onMutate,
+    run,
+    whatsapp,
+  });
   const app = new Hono()
     .use(async (c, next): Promise<Response | undefined> => {
       if (!isOwnHost(c.req.header("host"), port)) {
@@ -623,6 +653,15 @@ export function serveSetup(
       await next();
       return undefined;
     })
+    // What the page asks is small. An upload counts its own bytes (`whatsapp-import.ts`, `export-upload.ts`).
+    .on(
+      "POST",
+      ["/run", "/event", "/overview/press", "/overview/import"],
+      bodyLimit({
+        maxSize: 1024 * 1024,
+        onError: () => text("too large", 413),
+      })
+    )
     .get("/whatsapp", () => {
       const { state, qr } = whatsapp?.status() ?? { state: "idle", qr: "" };
       return Response.json(
@@ -693,6 +732,7 @@ export function serveSetup(
         ? new Response(undefined, { status: 204 })
         : text("not a setup step", 400);
     })
+    .route("/", overview.app)
     .notFound(() => text("not found", 404));
   const server = Bun.serve({
     // No stack traces or source in an error page: this answers setup, before any key.
@@ -701,17 +741,21 @@ export function serveSetup(
     hostname: "127.0.0.1",
     // A command can be silent for minutes (a sign-in waiting for his browser, a backup): never cut it.
     idleTimeout: 0,
+    // Each route has its own limit: an assistant's export is far over Bun's.
+    maxRequestBodySize: Number.MAX_SAFE_INTEGER,
     port: 0,
   });
   port = server.port ?? 0;
   const url = `http://127.0.0.1:${port}/#${localKey()}`;
+  const openAt = (step?: string) => openInBrowser(setupPageUrlOf(url, step));
   return {
     close: () => {
       speech.cancel();
+      overview.close();
       return server.stop(true);
     },
-    keepRecognition: () => speech.keepRecognition(),
-    open: (step) => openInBrowser(setupPageUrlOf(url, step)),
+    keepSpeech: () => speech.keepSpeech(),
+    open: openAt,
     url,
   };
 }

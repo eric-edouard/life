@@ -40,6 +40,10 @@ final class SyncStore {
     /// forward: screens read again. Never in the background, where nothing shows them and the reloads cost about a
     /// third of the app's CPU (Oct 20).
     private(set) var generation = 0
+    /// A dictation has this phone's microphone: what the pendant hears meanwhile goes to no ask.
+    var isDictating: Bool { dictation != nil }
+    /// The newest one: an earlier one still closing never clears it.
+    var dictation: ObjectIdentifier?
     /// Blocks or maps the server doesn't have yet; `nil` before the cutover.
     private(set) var uploads: UploadStatus?
     /// Raw packs the server doesn't have yet, and the newest snapshot the server holds (`Uploader.backUp`).
@@ -529,6 +533,18 @@ final class SyncStore {
         }
     }
 
+    /// His "Back up now": a run, then the backup round it starts. Nil when nothing waits any more, else why.
+    func backUpNow() async -> String? {
+        guard isPaired else { return Self.notPaired }
+        guard mayBackUp else { return "Connect to Wi-Fi or a charger, then try again." }
+        run()
+        await current?.value
+        await backingUp?.value
+        if pull.hasFailed { return "Your computer didn’t answer. The recordings are safe on this phone." }
+        let packs = backup?.packs ?? 0
+        return packs == 0 ? nil : "Some recordings still wait on this phone. Life keeps trying."
+    }
+
     private static let importedAudioCheckedBuild = "importedAudioCheckedBuild"
 
     /// Drops the old app's recordings the server holds, after the backup round, once per build: a build asks again
@@ -567,7 +583,9 @@ final class SyncStore {
 
     /// A run or pull reached the server.
     private func reached() {
-        (pull, tokenRefused) = (PullHealth(), false)
+        // Only on a change: every pull lands here, and the thread redraws on each write.
+        if pull != PullHealth() { pull = PullHealth() }
+        if tokenRefused { tokenRefused = false }
     }
 
     private func noteFailure(_ error: any Error, isPull: Bool = true, isAsked: Bool = false) {

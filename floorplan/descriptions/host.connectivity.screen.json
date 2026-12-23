@@ -1,0 +1,20 @@
+{
+  "files": {
+    "apps/server/src/host/http/computer-screen-routes.ts": {
+      "name": "Computer screen routes",
+      "description": "Admits only the paired phone over the encrypted link to view and control the computer."
+    },
+    "apps/server/src/host/http/computer-screen.ts": {
+      "name": "Screen view and input",
+      "description": "Streams the computer's screen from a native helper and passes the phone's clicks and keys to it."
+    },
+    "apps/server/src/host/http/unlock-routes.ts": {
+      "name": "Phone unlock routes",
+      "description": "Takes the paired phone's key, challenge request and signed grant to unlock the computer."
+    },
+    "apps/server/src/host/platform/unlock-mac.ts": {
+      "name": "Unlock from iPhone setup",
+      "description": "Installs and calls the Mac lock screen plug-in that checks the phone's Face ID signature."
+    }
+  }
+}

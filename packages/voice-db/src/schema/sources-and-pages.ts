@@ -13,7 +13,8 @@ import {
 
 import { boolean, createdAt, instant, json, updatedAt } from "./columns";
 
-// One stream of audio: a Pendant (its store's deviceID) or an old-app recording (`import:<id>`).
+// One stream of audio: a Pendant (its store's deviceID), an old-app recording (`import:<id>`) or a computer's calls
+// (`computer:<id>`, `isComputer`).
 export const sources = sqliteTable("sources", {
   createdAt,
   // What changed since the last regroup, as one capture range: set with the change, cleared by the
@@ -44,7 +45,7 @@ export const sources = sqliteTable("sources", {
 export const rawPages = sqliteTable(
   "raw_pages",
   {
-    codec: text("codec", { enum: ["limitless", "omi"] }).notNull(),
+    codec: text("codec", { enum: ["computer", "limitless", "omi"] }).notNull(),
     // In a labeled piece (`page_pieces`) or read with no audio (page-processing.ts). An unlabeled
     // page below a labeled one came late, and is labeled on its own.
     labeled: boolean("labeled").notNull().default(false),
@@ -56,7 +57,8 @@ export const rawPages = sqliteTable(
     receivedAt: instant("received_at").notNull().$defaultFn(clock),
     sha256: text("sha256").notNull(),
     sourceId: text("source_id").notNull(),
-    // The phone's placement in capture time; null for an Omi record, placed from its own stamp.
+    // Its sender's placement in capture time: where a computer's page plays, and a Limitless page the phone placed
+    // (page-labels.ts); null for one placed from its own stamp, as every Omi record is.
     startAt: instant("start_at"),
   },
   (t) => [
@@ -71,9 +73,9 @@ export const rawPages = sqliteTable(
   ]
 );
 
-// The codecs whose pages the server labels and cuts (page-labels.ts). A source of another codec
-// (Limitless, until its decoder is ported) stays its phone's: nothing here writes it.
-export const PROCESSED_CODECS = ["omi"] as const;
+// The codecs whose pages the server labels and cuts (page-labels.ts). An iPhone sends no raw pages, so its sources
+// stay its phone's: nothing here writes them.
+export const PROCESSED_CODECS = ["computer", "limitless", "omi"] as const;
 // A source whose raw pages the server processes: it labels and cuts them, and writes its
 // heard-through and sent-through. The one page-source predicate; `id` names the source,
 // `sources.id` by default.
@@ -85,7 +87,7 @@ export const hasRawPages = (id: SQLWrapper = sources.id) =>
 
 // A labeled stretch of a raw-page source (page-processing.ts), the server's playback sidecar: whole
 // pages of one capture span, at most about 10 minutes, and the speech Silero heard in it. Its
-// pages play from `startAt` back to back as their stamps say (`page-rules.ts` `placeOmi`).
+// pages play from `startAt` back to back as their stamps say (`page-rules.ts` `placePages`).
 export const pagePieces = sqliteTable(
   "page_pieces",
   {
@@ -113,8 +115,28 @@ export const pagePieces = sqliteTable(
   ]
 );
 
-// A source that is a Pendant, not an old-app recording (`import:<id>`).
-export const isPendant = sql`${sources.id} not like 'import:%'`;
+// A computer's sound (calls, both sides in one track): its own kind of source, never a Pendant. It overlaps a Pendant
+// in the same room, so whatever places turns, quiet ranges or paid audio by time asks which of the two it reads.
+export const isComputer = (sourceId: string | null | undefined) =>
+  sourceId?.startsWith("computer:") ?? false;
+// `isComputer` of a source id column, in raw SQL; by range, so an index on it can seek.
+export const isComputerSql = (sourceId: string) =>
+  `${sourceId} >= 'computer:' and ${sourceId} < 'computer;'`;
+
+// A recorder of its own: a computer, or one Omi an Android phone copies (`android-omi-<its address>`). It may record while
+// another does, so its audio, turns and conversations are its own: none covers, holds or joins another's. All other
+// sources share one timeline.
+export const isOwnRecorder = (sourceId: string | null | undefined) =>
+  isComputer(sourceId) || (sourceId?.startsWith("android-omi-") ?? false);
+// `isOwnRecorder` of a source id column, in raw SQL; by ranges, so an index on it can seek.
+export const isOwnRecorderSql = (sourceId: string) =>
+  `(${isComputerSql(sourceId)} or ${sourceId} >= 'android-omi-' and ${sourceId} < 'android-omi.')`;
+// The recorder of its own a source id column names, else null.
+export const ownRecorderOfSql = (sourceId: string) =>
+  `case when ${isOwnRecorderSql(sourceId)} then ${sourceId} end`;
+
+// A source that is a Pendant: not an old-app recording (`import:<id>`), nor a computer.
+export const isPendant = sql`(${sources.id} not like 'import:%' and ${sources.id} not like 'computer:%')`;
 
 // What the phone knows of a run of pages, for grouping: speech, audible and unanalyzed intervals,
 // breaks and pauses, in capture time. A clock change sends the span again and replaces it.
@@ -131,6 +153,8 @@ export const timelineSpans = sqliteTable(
   (t) => [
     primaryKey({ columns: [t.sourceId, t.firstPage] }),
     index("timeline_spans_start_at").on(t.startAt),
+    // A regroup reads what ends after its cut: without it, every span the source ever sent.
+    index("timeline_spans_source_end").on(t.sourceId, t.endAt),
   ]
 );
 

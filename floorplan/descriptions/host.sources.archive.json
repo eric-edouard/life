@@ -1,0 +1,20 @@
+{
+  "files": {
+    "apps/server/src/host/processes/archive.ts": {
+      "name": "Archive copy loop",
+      "description": "Copies each message store into the archive every few seconds and logs stores that keep failing."
+    },
+    "apps/server/src/sources/archive/archive-checkpoints.ts": {
+      "name": "Copier checkpoints",
+      "description": "Saves where each archive copier and one-time backfill stopped, so they resume there."
+    },
+    "apps/server/src/sources/archive/archive-store.ts": {
+      "name": "Archive database tables",
+      "description": "Creates and writes the archive databases that keep every version of messages, including deleted ones."
+    },
+    "apps/server/src/sources/archive/archived.ts": {
+      "name": "Archive locations and reads",
+      "description": "Names the archive files and change signals and reads chats, names and counts from the archived copies."
+    }
+  }
+}

@@ -30,6 +30,7 @@ import { readOpenMatterHolders } from "../../memory/matters/matter-folds";
 import { readOpenMatters } from "../../memory/matters/matter-index-reads";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
+import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
 import type { Descriptor } from "../../sources/shared/contract";
 import type { MatterSeed } from "../../test-data/test-matters";
@@ -421,6 +422,15 @@ it("out-mode-as-words: an arrival about someone he left to another assistant wak
   );
 });
 
+const chatReading = (read: () => SourceEvent[]) =>
+  ({
+    kind: "chat",
+    label: "WhatsApp",
+    name: "whatsapp",
+    read,
+    silentAfter: 1,
+  }) as unknown as Descriptor;
+
 it("an owner reply in chat does not blanket-drop fresh observer news (spec §What Attention does today)", async () => {
   const s = setup();
   const worker = await s.waiting();
@@ -439,13 +449,10 @@ it("an owner reply in chat does not blanket-drop fresh observer news (spec §Wha
     source: "whatsapp" as const,
     text: "x",
   });
-  const chat = {
-    kind: "chat",
-    label: "WhatsApp",
-    name: "whatsapp",
-    read: () => [event("whatsapp:1", false, 3), event("whatsapp:2", true, 1)],
-    silentAfter: 1,
-  } as unknown as Descriptor;
+  const chat = chatReading(() => [
+    event("whatsapp:1", false, 3),
+    event("whatsapp:2", true, 1),
+  ]);
   await pollMatterWakes(s.agentService, readPeopleOnce(), {
     ...(() => {
       const a = arrivalsOf(
@@ -574,6 +581,58 @@ it("a wake on his own promise waits 3 hours for him to do it himself", () => {
   expect(isOwnPromiseWaitingOf([{ fromMe: false, id: "m1" }], f, at(1))).toBe(
     false
   );
+});
+
+/** One poll on news `hours` old whose newest line is his: how often its chat's source was read, and what it queued. */
+async function pollOwnLine(hours: number) {
+  const s = setup();
+  const worker = await s.waiting();
+  const matterId = "matter_00000000c601";
+  const asg = openAssignment(s.agentService, worker, {
+    matter: matterId,
+    openedBy: "agent_service",
+  });
+  const at = new Date(clock().getTime() - hours * 60 * MIN).toISOString();
+  let reads = 0;
+  const chat = chatReading(() => {
+    reads += 1;
+    return [
+      {
+        at,
+        chat: "Test Ana",
+        fromMe: true,
+        id: "whatsapp:1",
+        sender: "me",
+        source: "whatsapp",
+        text: "x",
+      },
+    ];
+  });
+  const arrivals = arrivalsOf(
+    [["whatsapp|whatsapp:1", ["person:ana"], at, matterId]],
+    [unitOf()]
+  );
+  await pollMatterWakes(s.agentService, readPeopleOnce(), {
+    ...arrivals,
+    sources: [chat],
+    storedMatters: arrivals.storedMatters.map((m) =>
+      Object.assign(matterNowFixture(m), { delivered: undefined })
+    ),
+  });
+  return {
+    queued: queuedEvents(s.agentService.db, asg).map((e) => e.name),
+    reads,
+  };
+}
+
+// old-news-rereads-its-channel: news no agent took came back every poll, and read weeks of its channel each time.
+it("old-news-rereads-its-channel: news past the 3 hours wakes its worker without reading its chat", async () => {
+  expect(await pollOwnLine(4)).toEqual({ queued: [MATTER_WOKE], reads: 0 });
+  expect(await pollOwnLine(3)).toEqual({ queued: [MATTER_WOKE], reads: 0 });
+});
+
+it("news whose newest line is his still waits inside the 3 hours", async () => {
+  expect(await pollOwnLine(2)).toEqual({ queued: [], reads: 1 });
 });
 
 it("claimed-matter-holds-no-said: work claimed on a matter he asked for never keeps its goal as his words, and still starts under requests-only", async () => {

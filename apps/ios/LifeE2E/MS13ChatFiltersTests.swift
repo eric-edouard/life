@@ -1,10 +1,12 @@
 import XCTest
 
-/// MS13: Settings → Messaging's "Keep out of my list": he opens the default filter, reads why each chat is out, keeps one
+/// MS13: Settings’ Chat filters: he opens the default filter, reads why each chat is out, keeps one
 /// in his list, turns the filter off and on, adds one in his own words, then removes it.
 @MainActor internal final class MS13ChatFiltersTests: FlowTest {
     internal func testHisChatFilters() {
         launch("MS13", open: "life://open?screen=settings")
+        tap(AID.settingsArea("phone"))
+        tap(AID.settingsMore("phone"))
         tap(AID.settingsSection("messaging"))
         let ads = element(AID.chatFilter("cf_ads"))
         appears(ads, "the default filter")

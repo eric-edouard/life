@@ -1,0 +1,164 @@
+{
+  "files": {
+    "apps/voice-server/src/store/job-lifecycle.ts": {
+      "name": "Job transcript and restart writes",
+      "description": "Saves a job's transcript and, at startup, settles sends cut off by a restart without replaying possibly billed ones."
+    },
+    "apps/voice-server/src/store/job-status.ts": {
+      "name": "Job pipeline counts",
+      "description": "Reports where transcription jobs are and how much speech is held without words."
+    },
+    "apps/voice-server/src/store/jobs.ts": {
+      "name": "Transcription job queries",
+      "description": "Reads, admits and changes transcription jobs, updating a send only while it is still the one that was read."
+    },
+    "apps/voice-server/src/store/location.ts": {
+      "name": "Location history rows",
+      "description": "Writes location fixes and visits and reads them by time or place name."
+    },
+    "apps/voice-server/src/store/naming-rows.ts": {
+      "name": "Voice naming queries",
+      "description": "Reads the conversations and changes that the voice naming queue is built from."
+    },
+    "apps/voice-server/src/store/old-chapters.ts": {
+      "name": "Legacy chapter reads",
+      "description": "Loads chapters written by older summary runs, with current speaker names."
+    },
+    "apps/voice-server/src/store/owner-clock.ts": {
+      "name": "Owner time zone",
+      "description": "Holds the owner's time zone and gives the local day and time in it."
+    },
+    "apps/voice-server/src/store/pages.ts": {
+      "name": "Raw page rows",
+      "description": "Records received raw pages and reads and updates which are labelled."
+    },
+    "apps/voice-server/src/store/passages.ts": {
+      "name": "Search passage index",
+      "description": "Stores passage embeddings in clusters and finds candidate passages by meaning or by words."
+    },
+    "apps/voice-server/src/store/people.ts": {
+      "name": "People rows",
+      "description": "Reads, creates, renames and merges named people."
+    },
+    "apps/voice-server/src/store/presses.ts": {
+      "name": "Button press records",
+      "description": "Stores pendant button presses and marks each settled once the audio around it is covered."
+    },
+    "apps/voice-server/src/store/profiles.ts": {
+      "name": "Voice profile rows",
+      "description": "Reads the evidence and reference samples behind voice profiles and saves the owner's voice."
+    },
+    "apps/voice-server/src/store/push-tokens.ts": {
+      "name": "Push token rows",
+      "description": "Stores, lists and deletes phone push tokens."
+    },
+    "apps/voice-server/src/store/quiet-ranges.ts": {
+      "name": "Quiet time ranges",
+      "description": "Stores stretches of playback or dictation and says which audio must be left out of processing."
+    },
+    "apps/voice-server/src/store/recognition.ts": {
+      "name": "Voice sample job queries",
+      "description": "Reads the jobs and samples around a wake or conversation that voice recognition needs."
+    },
+    "apps/voice-server/src/store/runs.ts": {
+      "name": "Conversation run queries",
+      "description": "Reads and writes summary runs, finds conversations due for one and resumes interrupted runs."
+    },
+    "apps/voice-server/src/store/samples.ts": {
+      "name": "Voice sample rows",
+      "description": "Stores the voice vectors of clean turns and the evidence from the owner's answers."
+    },
+    "apps/voice-server/src/store/sources.ts": {
+      "name": "Source state rows",
+      "description": "Marks sources for regrouping and reads how far the phone has heard."
+    },
+    "apps/voice-server/src/store/spending.ts": {
+      "name": "Spending queries",
+      "description": "Reads the voice note and model call records that spending totals are computed from."
+    },
+    "apps/voice-server/src/store/status-reads.ts": {
+      "name": "Status queries",
+      "description": "Reads recent diagnostics, running summaries and the latest valid summary."
+    },
+    "apps/voice-server/src/store/switches.ts": {
+      "name": "Saved processing switches",
+      "description": "Loads and saves the owner's processing switches."
+    },
+    "apps/voice-server/src/store/tiering.ts": {
+      "name": "Audio tier queries",
+      "description": "Finds jobs due for stronger compression and records their new audio atomically."
+    },
+    "apps/voice-server/src/store/timeline-spans.ts": {
+      "name": "Timeline span rows",
+      "description": "Saves the phone's capture spans and finds those that moved under existing jobs."
+    },
+    "apps/voice-server/src/store/titles.ts": {
+      "name": "Title update query",
+      "description": "Writes a conversation's title to the database."
+    },
+    "apps/voice-server/src/store/transcript-rows.ts": {
+      "name": "Transcript turn queries",
+      "description": "Reads transcripts and the newest or time-ranged turns."
+    },
+    "apps/voice-server/src/store/turn-rows.ts": {
+      "name": "Turn row writes",
+      "description": "Replaces a job's stored turns and parsed transcript."
+    },
+    "apps/voice-server/src/store/vocabulary.ts": {
+      "name": "Spelling vocabulary",
+      "description": "Stores the owner's words to spell right and builds the key terms sent with a block."
+    },
+    "apps/voice-server/src/store/voice-note-hearings.ts": {
+      "name": "Voice note records",
+      "description": "Saves heard voice notes and claims each cloud send so a note is paid for once."
+    },
+    "apps/voice-server/src/store/wake-reads.ts": {
+      "name": "Wake detection queries",
+      "description": "Reads wake detector events and the completed jobs and audio needed to cut wake clips."
+    },
+    "packages/voice-db/drizzle.config.ts": {
+      "name": "Database migration settings",
+      "description": "Configures the tool that generates the voice database migrations from the table definitions."
+    },
+    "packages/voice-db/src/index.ts": {
+      "name": "Voice database connection",
+      "description": "Opens the voice database, locks it to one server and applies migrations."
+    },
+    "packages/voice-db/src/migrations/20261021235212_baseline.sql": {
+      "name": "Initial database tables",
+      "description": "Creates the voice database's first set of tables."
+    },
+    "packages/voice-db/src/migrations/20261022115421_raw_pages.sql": {
+      "name": "Raw page table migration",
+      "description": "Creates the table for raw pages sent by a phone."
+    },
+    "packages/voice-db/src/migrations/20261022145553_mac_watch_state.sql": {
+      "name": "Computer watch state migration",
+      "description": "Replaces two computer watch columns with one stored state, carrying over what they held."
+    },
+    "packages/voice-db/src/migrations/20261022151827_page_pieces.sql": {
+      "name": "Page piece table migration",
+      "description": "Creates the table of labelled page pieces and adds indexes and a cut position."
+    },
+    "packages/voice-db/src/migrations/20261022154537_page_timeline.sql": {
+      "name": "Page timeline migration",
+      "description": "Rebuilds the page pieces table, marks raw pages for relabelling and adds page range columns to fragments and jobs."
+    },
+    "packages/voice-db/src/migrations/20261023010449_transcriber.sql": {
+      "name": "Transcriber column migration",
+      "description": "Records which transcriber is selected and which one each job used."
+    },
+    "packages/voice-db/src/migrations/20261024140119_rehear_credit_waits.sql": {
+      "name": "Credit-wait retry migration",
+      "description": "Makes jobs that waited for cloud transcription credits due again."
+    },
+    "packages/voice-db/src/migrations/20261024152923_many_may_parker.sql": {
+      "name": "Sign-in tables removal",
+      "description": "Drops the old sign-in and authorization tables."
+    },
+    "packages/voice-db/src/migrations/20261029100140_scribe_words_at.sql": {
+      "name": "Cloud word time column",
+      "description": "Adds a column to transcripts for when the earlier cloud service's words arrived."
+    }
+  }
+}

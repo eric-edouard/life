@@ -168,6 +168,7 @@ import LifeTransport
                     let step = FakeLife.step(in: dir)
                     guard step != seen else { continue }
                     seen = step
+                    if defaults.bool(forKey: "e2eHeyLife") { E2EHeyLife.reach(step, on: life.thread) }
                     await life.refresh()
                 }
             }
@@ -184,6 +185,8 @@ import LifeTransport
             var reads: [String: String]?
             /// A write tool Life refuses from this step on, with its error text (`change_setting`, `change_local_chat_state`).
             var refuses: [String: String]?
+            /// The app opened on the thread: Life says its first message, and the next step begins.
+            var speaksFirst: Bool?
         }
         struct Answer: Decodable, Sendable {
             var ref: String
@@ -256,7 +259,7 @@ import LifeTransport
             var used: Set<Int> = []
             /// An answered ask's first result: a repeat of the same answer gets it, under any key.
             var answered: [String: String] = [:]
-            /// What Settings → Messaging wrote and Life kept: each network's notify level (nil: the default) and each
+            /// What Settings’ Messaging networks wrote and Life kept: each network's notify level (nil: the default) and each
             /// signal's per network, served by every later `read_chat_list` (`kept(in:)`).
             var notify: [String: String?] = [:]
             var signals: [String: [String: Bool]] = [:]
@@ -537,7 +540,7 @@ import LifeTransport
             return Self.text(whole)
         }
 
-        /// A Settings → Messaging or info sheet write (`change_setting` of `messaging.<signal>`, a notify pick's
+        /// A Settings’ Messaging networks or info sheet write (`change_setting` of `messaging.<signal>`, a notify pick's
         /// `change_local_chat_state`, a chat's, a person's or a network's): the step's refusal, else kept, answered in its
         /// recorded fixture's shape with what Life now keeps. Nil: another call.
         private func settingWrite(
@@ -590,7 +593,7 @@ import LifeTransport
             return changes.isEmpty ? nil : Dictionary(changes) { $1 }
         }
 
-        /// A chat list read with what Settings → Messaging wrote here over its networks' notify and signals.
+        /// A chat list read with what Settings’ Messaging networks wrote here over its networks' notify and signals.
         private static func kept(in read: String) -> String {
             let (notify, signals) = state.withLock { ($0?.notify ?? [:], $0?.signals ?? [:]) }
             guard var list = object(read), var reach = list["networkReach"] as? [[String: Any]] else { return read }
@@ -705,6 +708,16 @@ import LifeTransport
             }
         }
 
+        /// A made-up read's `"@askKey"`: the key of the last ask Life got, an earlier launch's too, so its entry settles it.
+        private static func withLastAskKey(_ text: String, in dir: URL) -> String {
+            guard text.contains("@askKey"), let log = contents(of: dir.appending(path: "calls.jsonl")),
+                let calls = String(bytes: log, encoding: .utf8)
+            else { return text }
+            let ask = calls.split(separator: "\n").compactMap { object(String($0)) }
+                .last { $0["tool"] as? String == "ask_life" }
+            return text.replacing("@askKey", with: ask?["key"] as? String ?? "")
+        }
+
         /// One `tools/call`.
         private func tool(
             held: Held, step: Int, steps: [E2EScenario.Step], log: ([String: Any]) -> Void
@@ -757,23 +770,28 @@ import LifeTransport
                 return ended(reply.text, isError: reply.isError, lines: reply.lines, pace: reply.pace)
             case "ask_life":
                 guard let words = arguments["words"] as? String else {
+                    if arguments["opened"] as? Bool == true, steps.last?.speaksFirst == true {
+                        Self.advance(from: step, in: held.dir)
+                        return ended(#"{"done":true,"spoke":true}"#)
+                    }
                     return ended(#"{"kind":"reply","entry":0,"text":"","refs":[],"acts":[]}"#)
                 }
                 let about = (arguments["screen"] as? [String: Any])?["title"] as? String
-                log(["tool": tool, "words": words].merging(about.map { ["about": $0] } ?? [:]) { $1 })
+                log(
+                    ["tool": tool, "words": words, "key": key ?? ""].merging(about.map { ["about": $0] } ?? [:]) { $1 })
                 if held.scenario.isInterrupted == true, arguments["continues"] == nil {
                     return ended(
-                        #"{"kind":"error","entry":3,"what":"Life restarted before it finished this.","code":"interrupted"}"#,
-                        lines: [["kind": "thinking", "entry": 3]])
+                        #"{"kind":"error","entry":903,"what":"Life restarted before it finished this.","code":"interrupted"}"#,
+                        lines: [["kind": "thinking", "entry": 903]])
                 }
-                // The conversation fixture already has entry 2.
+                // Numbers no conversation fixture uses: one it lists as deleted would take his question off the screen.
                 if words == held.scenario.steerWords {
                     let own: [String: Any] = [
-                        "kind": "reply", "entry": 3, "text": held.scenario.steerAnswer ?? "", "refs": [String](),
+                        "kind": "reply", "entry": 903, "text": held.scenario.steerAnswer ?? "", "refs": [String](),
                         "acts": [String](),
                     ]
                     return ended(
-                        Self.text(own), lines: [["kind": "thinking", "entry": 3, "replyEntry": 1]])
+                        Self.text(own), lines: [["kind": "thinking", "entry": 903, "replyEntry": 901]])
                 }
                 let blocks =
                     held.scenario.items.isEmpty
@@ -782,7 +800,7 @@ import LifeTransport
                 let lead = held.scenario.text ?? Self.lead(counting: held.scenario.items.count)
                 let text = lead + blocks
                 let reply: [String: Any] = [
-                    "kind": "reply", "entry": 1, "text": text, "refs": held.scenario.items, "acts": [],
+                    "kind": "reply", "entry": 901, "text": text, "refs": held.scenario.items, "acts": [],
                 ]
                 let spokenWords = lead.split(separator: " ").map(String.init)
                 let spoken: [[String: Any]] =
@@ -797,7 +815,7 @@ import LifeTransport
                 var lines: [[String: Any]] = [["kind": "step", "verb": "Reading", "what": "your asks"]]
                 if held.scenario.steerWords != nil {
                     lines = [
-                        ["kind": "thinking", "entry": 1],
+                        ["kind": "thinking", "entry": 901],
                         ["kind": "step", "verb": "Checking", "what": "your schedule"],
                     ]
                 }
@@ -806,7 +824,9 @@ import LifeTransport
                     Self.text(reply), lines: lines, pace: held.scenario.pace)
             default:
                 let path: String? =
-                    E2EReplay.keyedFixture(tool: tool, arguments: arguments, upTo: step)
+                    (arguments["before"] as? String).flatMap { b in
+                        steps.reversed().compactMap { $0.reads?["\(tool).\(b)"] }.first
+                    } ?? E2EReplay.keyedFixture(tool: tool, arguments: arguments, upTo: step)
                     ?? steps.reversed().compactMap { $0.reads?[tool] }.first
                 if path == nil, E2EReplay.isBlockedWrite(tool) {
                     log(["tool": tool, "outcome": "blocked"])
@@ -814,6 +834,7 @@ import LifeTransport
                 }
                 var read = path.map { fixture($0, in: held) } ?? "{}"
                 if tool == "read_agent_work" { read = Self.relativeTimes(read) }
+                if tool == "read_life_conversation" { read = Self.withLastAskKey(read, in: held.dir) }
                 let caught = steps.reversed().compactMap { $0.reads?["read_chat_list.filter"] }.first
                 let text =
                     tool == "read_chat_list"

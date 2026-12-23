@@ -17,6 +17,10 @@ import { writtenLinesOfMatter } from "./matter-document";
 
 /** One source verified as read fresh in the current Observer run. */
 export interface FreshRead {
+  /** The source's own instant, or its day when that is all it keeps (a payment): never one a model gives. */
+  at?: string;
+  /** A spoken turn's own words of each quote found running over several turns (`citeTurnsNear`): they may be too short to be looked for alone ("Yes."). */
+  parts?: readonly string[];
   /**
    * A record verified by its id, with no quote needed: `raw` for his own records (a payment, a to-do item), `derived`
    * for Life's reading (an episode, an appointment, a source whose quote was found only in Life's summary). Unknown is
@@ -27,17 +31,25 @@ export interface FreshRead {
   summary?: string;
   /** Someone's own words in the source (a message, a voice turn, a unit's lines), never Life's summary of them. */
   text?: string;
+  /** The cited turn whose quote led to this one (`citeTurnsNear`), no one having read it before. */
+  foundBeside?: string;
+  /** A line the matter already cited, or a turn found beside one, read again by the night's look only to write on it: no new proof that it is over. */
+  isStoredLine?: true;
 }
 
 /** The mark a summary leaves where it cut a quote, which a model may copy: the words before it must still be the source's. */
-const CUT_MARK = /\s*(?:…|\.\.\.)$/u;
+export const CUT_MARK = /\s*(?:…|\.\.\.)$/u;
 
 /** Whether `quote` (a summary's cut "…" dropped) is found in `text` (`locate`). */
 export const isQuoteIn = (quote: string, text: string) =>
   Boolean(locate(quote.replace(CUT_MARK, ""), [text]));
 
-/** A quote found in a read's words or in Life's summary of them. */
+const isPartOf = (quote: string, read: FreshRead) =>
+  read.parts?.includes(quote) === true;
+
+/** A quote found in a read's words or in Life's summary of them, or a turn's part of a longer one found there. */
 export const isQuoteFound = (quote: string, read: FreshRead) =>
+  isPartOf(quote, read) ||
   [read.text, read.summary].some((t) => t !== undefined && isQuoteIn(quote, t));
 
 /**
@@ -66,8 +78,8 @@ export const hasRawSupportOf = (
     return (
       read.record === "raw" ||
       (s.quote !== undefined &&
-        read.text !== undefined &&
-        isQuoteIn(s.quote, read.text))
+        (isPartOf(s.quote, read) ||
+          (read.text !== undefined && isQuoteIn(s.quote, read.text))))
     );
   });
 

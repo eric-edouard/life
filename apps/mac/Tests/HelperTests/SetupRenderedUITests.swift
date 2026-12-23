@@ -69,6 +69,7 @@ internal struct SetupRenderedUITests {
         #expect(setCalls == 1)
 
         release.finish()
+        await FakeOverview.eventually("the choices are saved") { setup.sourceProgress == nil }
         await RenderedSetupHarness.pump(hosting)
         let continueButton: AnyObject = try #require(
             RenderedSetupHarness.findButton(named: "Continue", in: hosting))
@@ -370,20 +371,12 @@ internal struct SetupRenderedUITests {
             RenderedSetupHarness.findButton(named: "Check again", in: hosting))
         #expect(secondCheck.accessibilityPerformPress?() == true)
         await RenderedSetupHarness.pump(hosting)
+        // Setup asks whether his voice is needed before it ends, which outlasts one pump on a busy machine.
+        for _ in 0..<50 where setup.closingState == nil { await RenderedSetupHarness.pump(hosting) }
         #expect(setup.paired)
+        // Setup ends here: the last page is the overview's, `overview-setup-end`.
         #expect(setup.closingState == .connected)
         #expect(setup.pairCheckNote == nil)
-        let pairedText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
-        #expect(pairedText.contains("You’re connected"))
-        #expect(
-            pairedText.contains("Checking…")
-                || pairedText.contains("Couldn’t check")
-                || pairedText.contains("Setting up…")
-                || pairedText.contains("Not set up")
-        )
-        #expect(!pairedText.contains("hasn’t confirmed pairing"))
-        #expect(RenderedSetupHarness.findButton(named: "Done", in: hosting) != nil)
-        #expect(RenderedSetupHarness.findButton(named: "Continue", in: hosting) == nil)
     }
 
     @Test("rendered-address-settings-only-finishes-with-done-across-waiting-later-and-ready")
@@ -665,11 +658,11 @@ internal struct SetupRenderedUITests {
         #expect(checkAgain.accessibilityPerformPress?() == true)
         for _ in 0..<10 {
             await RenderedSetupHarness.pump(hosting)
-            if setup.step == .you { break }
+            if setup.step == .computerScreen { break }
         }
-        #expect(setup.step == .you)
+        #expect(setup.step == .computerScreen)
         let afterGrant: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
-        #expect(afterGrant.contains("Is this you?"))
+        #expect(afterGrant.contains("Let your computer reach you"))
     }
 
     @Test("rendered-you-step-always-on-disclosure-and-login-item-approval")
@@ -689,6 +682,7 @@ internal struct SetupRenderedUITests {
         defer { setup.pause() }
         await setup.refresh()
         setup.begin()
+        setup.advance()
         #expect(setup.step == .you)
 
         let hosting: NSHostingView<SetupView> = .init(rootView: SetupView(setup: setup))
@@ -940,8 +934,7 @@ internal struct SetupRenderedUITests {
         isPaired.withLock { $0 = true }
         await setup.refresh()
         // Voice is set up here: whether to offer its step is asked first.
-        await RenderedSetupHarness.pump(hosting)
-        #expect(setup.closingState == .connected)
+        await FakeOverview.eventually("setup ends") { setup.closingState == .connected }
     }
 
     @Test("rendered-d6-progressive-setup-and-whatsapp-routes")
@@ -1215,7 +1208,7 @@ internal struct SetupRenderedUITests {
         await RenderedSetupHarness.pump(hosting)
         let retryButton: AnyObject = try #require(RenderedSetupHarness.findButton(named: "Retry", in: hosting))
         #expect(retryButton.accessibilityPerformPress?() == true)
-        try? await Task.sleep(for: .milliseconds(50))
+        await FakeOverview.eventually("the bridge restarts") { bridgeRestarts > 0 }
         await RenderedSetupHarness.pump(hosting)
         #expect(bridgeRestarts == 1)
 
@@ -1225,13 +1218,12 @@ internal struct SetupRenderedUITests {
         #expect(RenderedSetupHarness.findButton(named: "Skip to start from today", in: hosting) != nil)
         #expect(RenderedSetupHarness.findButton(named: "Check again", in: hosting) != nil)
 
-        // 6. LangsStep makes Try again primary and keeps Set up later + Skip visible on capability read failure.
+        // 6. LangsStep makes Try again primary and keeps Skip for now visible on capability read failure.
         setup.jump(to: .langs)
         await setup.readLanguageMode()
         await RenderedSetupHarness.pump(hosting)
         #expect(setup.languageReadFailure != nil)
         #expect(RenderedSetupHarness.findButton(named: "Try again", in: hosting) != nil)
-        #expect(RenderedSetupHarness.findButton(named: "Set up later", in: hosting) != nil)
         #expect(RenderedSetupHarness.findButton(named: "Skip for now", in: hosting) != nil)
 
         // 7. BackupStep offers Stop waiting while startingBackup is in flight, View progress afterward, blocks overlapping retries, and preserves a late recovery key.
@@ -1239,7 +1231,7 @@ internal struct SetupRenderedUITests {
         await setup.readFolders()
         setup.select(folder: try #require(setup.folders.first))
         let startTask: Task<Void, Never> = Task { await setup.startBackup() }
-        try? await Task.sleep(for: .milliseconds(50))
+        await FakeOverview.eventually("the backup starts") { backupGate != nil }
         await RenderedSetupHarness.pump(hosting)
         #expect(setup.startingBackup)
         #expect(RenderedSetupHarness.findButton(named: "Stop waiting", in: hosting) != nil)
@@ -1250,7 +1242,8 @@ internal struct SetupRenderedUITests {
         #expect(RenderedSetupHarness.findButton(named: "View progress", in: hosting) != nil)
         // Retrying while the first helper run is still active re-attaches instead of launching a second `backup start`.
         let retryTask: Task<Void, Never> = Task { await setup.startBackup() }
-        try? await Task.sleep(for: .milliseconds(30))
+        await FakeOverview.eventually("it waits again") { setup.startingBackup }
+        await RenderedSetupHarness.pump(hosting)
         #expect(backupStartCalls == 1)
         // Stop waiting -> Skip for now (setup ends) -> late success MUST clear closingState and show recovery key.
         setup.cancelBackup()

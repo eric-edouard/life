@@ -13,6 +13,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { selfCommandOf } from "../../core/paths";
 import { LOGS, WINDOWS } from "../../core/platform";
+import { powershellCommandOf } from "../../core/windows-powershell";
 import type { Containment } from "./job-object";
 import { supervisorJob } from "./job-object";
 import openPageScript from "./open-page.ps1" with { type: "file" };
@@ -20,6 +21,16 @@ import type { whatsappLive } from "./whatsapp-live";
 
 // The Windows host's processes: its children started, stopped and read, and a page opened in his browser. Nothing of
 // setup's page here (`setup-server.ts` serves it, `supervise.ts` runs the supervisor).
+
+/** Whether a process runs now: one Life isn't allowed to touch still runs. */
+export const isProcessAlive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error instanceof Error && "code" in error && error.code === "EPERM";
+  }
+};
 
 /** A child of the supervisor: the process it started, its tree stopped with it. */
 export interface Child {
@@ -54,16 +65,7 @@ export async function openInBrowser(
     return false;
   }
   try {
-    const code = await launch(
-      [
-        "powershell.exe",
-        "-NoProfile",
-        "-NonInteractive",
-        "-Command",
-        OPEN_PAGE,
-      ],
-      url
-    );
+    const code = await launch(powershellCommandOf(OPEN_PAGE), url);
     if (code === 0) {
       return true;
     }
@@ -262,24 +264,65 @@ export function startChild(
   return { exited: child.exited, pid: child.pid };
 }
 
-/** Ends a child and everything it started, in one go. Throws when termination is not confirmed. */
-export function stopChild(child: Pick<Child, "pid">) {
+/** What `taskkill` answered: its exit code (null when it timed out) and its errors, which name each pid it couldn't end. */
+interface TaskkillAnswer {
+  code: number | null;
+  errors: string;
+}
+
+const taskkill = (pid: number): TaskkillAnswer => {
   // Bounded: this runs on the supervisor's one loop, and a taskkill that never returns would freeze setup's page and the tray.
-  const result = Bun.spawnSync(
-    ["taskkill", "/PID", String(child.pid), "/T", "/F"],
-    {
-      stderr: "pipe",
-      stdout: "ignore",
-      timeout: 10_000,
-      windowsHide: true,
-    }
-  );
-  // 0 = terminated, 128 = already gone. Anything else (including timeout -> null) leaves the child unconfirmed.
-  if (result.exitCode !== 0 && result.exitCode !== 128) {
-    const detail = result.stderr.toString("utf8").trim();
-    throw new Error(
-      `taskkill pid ${child.pid} failed (code ${result.exitCode ?? "timeout"})${detail ? `: ${detail}` : ""}`
+  const result = Bun.spawnSync(["taskkill", "/PID", String(pid), "/T", "/F"], {
+    stderr: "pipe",
+    stdout: "ignore",
+    timeout: 10_000,
+    windowsHide: true,
+  });
+  return {
+    code: result.exitCode,
+    errors: result.stderr.toString("utf8").trim(),
+  };
+};
+
+/** How long a process Windows couldn't end is given to go: one already ending refuses the kill, then is gone. */
+const STOP_CONFIRM_MS = 5000;
+const STOP_RETRY_MS = 200;
+
+/**
+ * Ends a child and everything it started. A process already ending refuses `taskkill`, so a refusal is asked again until
+ * the tree is gone, for `STOP_CONFIRM_MS`. Throws when termination is not confirmed.
+ */
+export function stopChild(
+  child: Pick<Child, "pid">,
+  machine = {
+    isAlive: isProcessAlive,
+    kill: taskkill,
+    now: () => performance.now(),
+    sleep: (ms: number) => Bun.sleepSync(ms),
+  }
+) {
+  const until = machine.now() + STOP_CONFIRM_MS;
+  // The pids `taskkill`'s errors named: once the root is gone, it finds no tree and says nothing of a survivor under it.
+  // An error names the process' parent too, which is this very process for a direct child: never waited for.
+  let named: number[] = [];
+  for (;;) {
+    const { code, errors } = machine.kill(child.pid);
+    // 0 = terminated, 128 = already gone. Anything else (including timeout -> null) leaves the child unconfirmed.
+    const isAnswered = code === 0 || code === 128;
+    named.push(...(errors.match(/\d+/gu) ?? []).map(Number));
+    named = named.filter(
+      (pid) => pid > 0 && pid !== process.pid && machine.isAlive(pid)
     );
+    if (isAnswered && named.length === 0) {
+      return;
+    }
+    if (machine.now() >= until) {
+      const detail = errors || named.join(", ");
+      throw new Error(
+        `taskkill pid ${child.pid} failed (code ${code ?? "timeout"})${detail ? `: ${detail}` : ""}`
+      );
+    }
+    machine.sleep(STOP_RETRY_MS);
   }
 }
 

@@ -1,0 +1,236 @@
+package com.ericedouard.life.answers
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import java.time.Instant
+
+/**
+ * His answers to Life's cards, from every screen: the one door through which a tap leaves this phone. It lives as long
+ * as the app, so leaving a screen never stops a send. What it holds is one pairing's: under another, or none, all of it
+ * goes. Used from the app's main thread.
+ *
+ * An answer that acts leaves only when the card's version it names is the one drawn, a send only when all it sends was
+ * drawn (`canSend`), and nothing is sent again once it may have gone.
+ */
+class Answers(
+    call: AnswerCall,
+    records: AnswerRecords,
+    /** The pairing held now; null when not paired. */
+    private val pairing: () -> String?,
+    private val scope: CoroutineScope,
+    private val check: OwnerCheck,
+    private val unlock: HostUnlock,
+    now: () -> Instant = Instant::now,
+    pause: suspend () -> Unit = { delay(2_000) },
+    beat: suspend () -> Unit = { delay(1_000) },
+) {
+    private val runs = ActionRuns<String>(pairing(), now, beat = beat)
+    private val taps = AnswerTaps(records)
+    private val queue = AnswerQueue(records, now)
+    private val actions = LifeActions(call, now, pause)
+    /** The last answer that ran on each card: what its state is of. */
+    private val given = mutableMapOf<String, AnswerRequest>()
+    /** By card, the send that left and may have gone: it is not sent again, whatever he answered since (`checked`). */
+    private val unsure = MutableStateFlow(emptyMap<String, UnsureSend>())
+    /** The cards whose tap has not reached Life yet: his check may still be up. */
+    private val leaving = mutableSetOf<String>()
+    private val outOfReach = MutableStateFlow(false)
+    private val ended = MutableSharedFlow<String>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** Each card's answer as it stands, by the card's ref. */
+    val states: StateFlow<Map<String, ActionState>> get() = runs.states
+    val queued: StateFlow<List<AnswerQueue.Entry>> get() = queue.entries
+    /** What became of the answers that waited, once Life was back; `saidCaughtUp` once he was told. */
+    val caughtUp: StateFlow<AnswerQueue.Catchup?> get() = queue.caughtUp
+    val savingRefs: StateFlow<Set<String>> get() = queue.savingRefs
+    val isOutOfReach: StateFlow<Boolean> get() = outOfReach
+    val unsureSends: StateFlow<Map<String, UnsureSend>> get() = unsure
+    /** A card's answer ended: Life's read is due. */
+    val settled: SharedFlow<String> get() = ended
+
+    fun answerGiven(ref: String): AnswerRequest? = given[ref]
+
+    /** His tap on `card`, exactly as the screen drew it; `drawn` are the draft fields that screen shows. Null, sending
+     * nothing, when it may not leave: another card or version, a send he did not see whole, one that may already have
+     * gone, an outward act while Life is out of reach, or a tap on this card still on its way. `cardNow` is the card as
+     * he could answer it at that moment (null: he can't): a check of him counts only for the very card he tapped. */
+    fun answer(request: AnswerRequest, card: RequestForOwner, drawn: Set<String>, cardNow: () -> RequestForOwner? = { null }): Job? {
+        follow()
+        val isSend = card.isSend(request)
+        if (!isOfCard(request, card) || (isSend && !card.canSend(drawn))) return null
+        val delivery = SendTap.delivery(request, card)
+        if (delivery == DeliveryMode.SEND_NOW && outOfReach.value) return null
+        if (card.mayHaveGone(request, runs[request.ref], given[request.ref], unsure.value)) return null
+        // Never asks for his finger for an answer that already runs.
+        if (card.verifiesOwner(request) && runs[request.ref]?.isRunning == true) return null
+        val next = request.retried(runs[request.ref])
+        val target = pairing()
+        return leave(next, delivery, isSend) {
+            when {
+                card.unlocksHost(request) -> when (val outcome = unlock.unlock()) {
+                    HostUnlock.Outcome.Unlocked -> next.copy(ownerVerified = OwnerProof.from(HostUnlock.Outcome.Unlocked))
+                    HostUnlock.Outcome.Cancelled -> null
+                    is HostUnlock.Outcome.Failed -> null.also { fail(next, ActionFailure(outcome.why, isRetryAllowed = true)) }
+                }
+                card.verifiesOwner(request) -> {
+                    val outcome = check.check("Confirm it’s you")
+                    val why = when {
+                        // The card went with its pairing.
+                        pairing() != target -> return@leave null
+                        outcome is OwnerCheck.Outcome.NotPassed -> outcome.why
+                        cardNow()?.cardVersion != card.cardVersion -> "This changed while you confirmed. Nothing was sent from this phone."
+                        outOfReach.value -> "Your computer stopped answering while you confirmed. Nothing was sent."
+                        else -> null
+                    }
+                    if (outcome is OwnerCheck.Outcome.Passed && why == null) next.copy(ownerVerified = OwnerProof.from(outcome))
+                    else null.also { fail(next, ActionFailure(why.orEmpty(), isRetryAllowed = true)) }
+                }
+                else -> next
+            }
+        }
+    }
+
+    /** An answer that says nothing of the card's words, so it names no version: Later, Undo, his mark, or Stop while Life
+     * changes a draft (which goes once his ask to change it has ended). Any other is refused. */
+    fun tell(request: AnswerRequest): Job? {
+        follow()
+        val isLater = request == AnswerRequest.later(request.ref)
+        val isOther = request == AnswerRequest.undoing(request.ref) || request == AnswerRequest.stoppingRevision(request.ref) ||
+            request.rate?.let { request == AnswerRequest.rating(request.ref, it) } == true
+        if (!isLater && !isOther) return null
+        val delivery = if (isLater) DeliveryMode.QUEUE_IF_OUT_OF_REACH else DeliveryMode.SEND_NOW
+        if (delivery == DeliveryMode.SEND_NOW && outOfReach.value) return null
+        return leave(request, delivery) {
+            if (request.stopRevise == true) runs.states.first { it[request.ref]?.isRunning != true }
+            request
+        }
+    }
+
+    /** `ask` as Life read it after his Check: an answer Life holds closes its card, so one still open with the same words
+     * got none, and what he sent into silence is his to send again. The tap keeps its key, for a call that lands late. */
+    fun checked(ask: RequestThreadItem): Job? {
+        follow()
+        val state = runs[ask.ref] as? ActionState.Failed
+        if (!ask.isAnswerable || runs[ask.ref]?.isRunning == true || ask.ref in leaving) return null
+        if (isLifesDoubt(ask)) return null
+        unsure.value -= ask.ref
+        val last = given[ask.ref]?.copy(ownerVerified = null) ?: return null
+        if (ask.card?.mayHaveGone(last, state, last, emptyMap()) != true) return null
+        return scope.launch { fail(last, ActionFailure.neverCame) }
+    }
+
+    /** Whether Life itself said that his answer to this same card may have gone: reading the card again settles nothing. */
+    fun isLifesDoubt(ask: RequestThreadItem): Boolean {
+        val card = ask.card?.takeIf { ask.isAnswerable } ?: return false
+        if (unsure.value[ask.ref]?.let { it.isLifesWord && it.cardVersion == card.cardVersion } == true) return true
+        val last = given[ask.ref]?.copy(ownerVerified = null) ?: return false
+        val state = runs[ask.ref]
+        return (state as? ActionState.Failed)?.failure?.kind == ActionFailure.LIFES_WORD && card.mayHaveGone(last, state, last, emptyMap())
+    }
+
+    /** Takes back an answer kept for later; refused once it is on its way. */
+    fun cancelQueued(ref: String) = queue.cancel(ref)
+
+    fun saidCaughtUp() = queue.saidCaughtUp()
+
+    /** Life could not be reached: acts outside are off, his word about himself waits. */
+    fun lost() { outOfReach.value = true }
+
+    /** Life answered: what waited goes, in order, each once under its own tap's key. */
+    fun reached(): Job {
+        outOfReach.value = false
+        follow()
+        return scope.launch {
+            queue.flush(pairing() ?: return@launch) { entry ->
+                val state = runs[entry.request.ref]?.takeIf { it.isRunning } ?: run(entry.request, entry.key, entry.pairingId)
+                // One that stays queued settles nothing: the read it would ask for would only send it again at once.
+                if ((state as? ActionState.Failed)?.failure?.canTryAgain != true) ended.tryEmit(entry.request.ref)
+                state
+            }
+        }
+    }
+
+    private fun isOfCard(request: AnswerRequest, card: RequestForOwner): Boolean {
+        val picked = card.picked(request)
+        return request.ref == card.ref && request.ownerVerified == null && picked.size == request.options.size &&
+            (request.cardVersion == card.cardVersion || (request.cardVersion == null && picked.isNotEmpty() && picked.all { it.isPutOff }))
+    }
+
+    /** The answer `ready` gives (null: none), sent to the pairing held at the tap and no other. One at a time per card. */
+    private fun leave(request: AnswerRequest, delivery: DeliveryMode, isSend: Boolean = false, ready: suspend () -> AnswerRequest?): Job? {
+        val target = pairing()
+        if (!leaving.add(request.ref)) return null
+        return scope.launch {
+            val answer = try {
+                ready()
+            } finally {
+                leaving -= request.ref
+            }
+            if (answer != null) send(answer, target, delivery, isSend)
+        }
+    }
+
+    private suspend fun send(request: AnswerRequest, target: String?, delivery: DeliveryMode, isSend: Boolean) {
+        follow()
+        val isRunning = runs[request.ref]?.isRunning == true
+        val route = AnswerRoute.of(
+            request, target, runs.pairing, isRunning, runs.runningAnswer(request.ref), delivery, outOfReach.value,
+        )
+        when (route) {
+            AnswerRoute.Refused -> fail(request, ActionFailure.of(CallError.NotPaired))
+            // The pairing it was for is gone, or one runs on the card: the card stays as it is.
+            AnswerRoute.NotPaired, AnswerRoute.SameAnswerRunning, AnswerRoute.AnotherAnswerRunning -> {}
+            is AnswerRoute.Queued -> queue.add(request, taps.key(request, route.pairingId), route.pairingId)
+            is AnswerRoute.SendNow -> {
+                // The newest answer stands: one kept for later never follows it.
+                queue.cancel(request.ref)
+                val state = run(request, taps.key(request, route.pairingId), route.pairingId)
+                if (isSend && DraftDelivery.of(state) == DraftDelivery.MayHaveGone) {
+                    val failure = (state as? ActionState.Failed)?.failure
+                    unsure.value += request.ref to UnsureSend(request.cardVersion, isLifesWord = failure?.kind == ActionFailure.LIFES_WORD)
+                }
+                ended.tryEmit(request.ref)
+            }
+        }
+    }
+
+    private suspend fun run(request: AnswerRequest, key: String, pairingId: String): ActionState {
+        given[request.ref] = request
+        val run = runs.performAnswer(request, request.ref, key) { emit ->
+            actions.answer(request, key, pairingId, isPaired = { pairing() == pairingId }, emit)
+        }
+        follow()
+        if (runs.pairing != pairingId) return ActionState.Idle
+        // Silenced, its key stays: the same tap may already run again with it.
+        if (!run.isSilenced) taps.ended(request, run.outcome)
+        return run.outcome
+    }
+
+    private suspend fun fail(request: AnswerRequest, failure: ActionFailure) {
+        given[request.ref] = request
+        runs.perform(request.ref) { emit ->
+            emit(ActionEvent.Started)
+            emit(ActionEvent.Failed(failure))
+        }
+    }
+
+    /** Another Life, or none, since: only what is of the pairing held now stays. That is something when the app started
+     * while the phone could not read its pairing, and reads it now. */
+    private fun follow() {
+        val now = pairing()
+        if (now == runs.pairing) return
+        runs.startOver(now)
+        taps.startOver(now)
+        queue.startOver(now)
+        given.clear()
+        unsure.value = emptyMap()
+    }
+}

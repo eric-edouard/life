@@ -9,16 +9,16 @@ public enum DraftProvenance: Sendable, Equatable {
         self = isRedrafting ? .redrafting : isHandEdited ? .ownWords : .lifeDrafted
     }
 
-    /// The quiet line heading a draft drawn with no chat head: the chat page's ("Life drafted this") and the matter
-    /// page's, which says "not sent" only while it is not.
-    public func headerLine(onMatter: Bool, delivery: DraftDelivery) -> String {
+    /// The quiet line heading the matter page's draft, which says "not sent" only while it is not. The chat page's draft
+    /// has none: the bubble and what is under it say it.
+    public func headerLine(delivery: DraftDelivery) -> String {
         let words: String =
             switch self {
             case .redrafting: "Life is redrafting…"
             case .ownWords: "Your own words"
-            case .lifeDrafted: onMatter ? "Life’s draft" : "Life drafted this"
+            case .lifeDrafted: "Life’s draft"
             }
-        return onMatter && self != .redrafting && delivery == .notSent ? words + " · not sent" : words
+        return self != .redrafting && delivery == .notSent ? words + " · not sent" : words
     }
 
     /// The note over a draft headed by its chat (the card, the notification), which names no provenance of its own.
@@ -32,5 +32,7 @@ extension RequestForOwner {
 
 extension RequestForOwner.Draft {
     /// A draft of words alone, every bubble his sent bubble once it goes: no file, no reaction.
-    public var isWordsOnly: Bool { !bubbleWords.isEmpty && (files ?? []).isEmpty && reaction == nil }
+    public var isWordsOnly: Bool {
+        !bubbleWords.isEmpty && (files ?? []).isEmpty && reaction == nil && replacesMessage == nil
+    }
 }

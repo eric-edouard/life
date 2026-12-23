@@ -3,7 +3,7 @@ import LifeUI
 import LifeWire
 import SwiftUI
 
-/// Reconnects a signed-out messaging bridge from Settings → Messaging (`reconnect_messaging_network`).
+/// Reconnects a signed-out messaging bridge from Settings’ Messaging networks (`reconnect_messaging_network`).
 internal struct NetworkReconnectPage: View {
     internal let source: String
     internal let label: String
@@ -31,6 +31,7 @@ internal struct NetworkReconnectPage: View {
                 SettingsScroll(spacing: Metrics.Spacing.xl) {
                     MessagingOutOfReach()
                     header
+                    RemindAgain(ids: ["network:\(source)"], about: "When \(label) is signed out")
                     stage
                         .motion(Motion.standard, value: store?.phase)
                 }
@@ -66,7 +67,7 @@ internal struct NetworkReconnectPage: View {
 
     private var header: some View {
         HStack(spacing: Metrics.Spacing.s) {
-            NetworkMark(network: source)
+            ProductTile(product: KnownProduct(id: source), name: label)
             Text(label).font(.rowTitle).foregroundStyle(Palette.fg)
         }
     }

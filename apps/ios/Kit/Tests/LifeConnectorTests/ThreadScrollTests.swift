@@ -75,6 +75,12 @@ import Testing
     #expect(state.pinnedTurnID(lastTurnID: firstTurn) == nil)
     #expect(state.pinnedTurnID(lastTurnID: secondTurn) == secondTurn)
 
+    // #7: Life's first message comes in under the pinned turn, which keeps its room until the jump takes it.
+    #expect(state.pinnedTurnID(lastTurnID: firstTurn, jump: .firstMessage) == secondTurn)
+    var spokenTo = state
+    spokenTo.applyJump(.firstMessage)
+    #expect(spokenTo.mode == .bottom)
+
     // #7: User drags away while pinned — does not collapse minHeight during active drag, releases to .reading on idle.
     state.beginUserDrag()
     #expect(state.mode == .pinned(secondTurn))

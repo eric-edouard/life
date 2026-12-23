@@ -27,8 +27,11 @@ describe("phone.dictation 3-way leaves gating", (): void => {
       expect(settings().phone?.dictation).toBe("remote");
       await setDictation("host");
       expect(settings().phone?.dictation).toBe("host");
-      await setDictation("apple");
-      expect(settings().phone?.dictation).toBe("apple");
+      // A phone not yet updated names it as it was: refused, and nothing changes.
+      await expect(setDictation("apple")).rejects.toThrow("Not done");
+      expect(settings().phone?.dictation).toBe("host");
+      await setDictation("phone");
+      expect(settings().phone?.dictation).toBe("phone");
       await setDictation("remote", TAP);
       await setDictation(undefined);
       expect(settings().phone).toBeUndefined();

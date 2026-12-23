@@ -77,9 +77,11 @@ struct LifeApp: App {
                         page: page,
                         scrolled: rest.dropFirst().first.flatMap(Double.init).map { CGFloat($0) } ?? 0
                     )
+                    // A door of its own: a sample that opens pages has one, and opens nothing.
+                    .environment(OutsideThreadDoor())
                     .stores(of: appDelegate)
                 } else {
-                    CatalogView().stores(of: appDelegate)
+                    CatalogView().environment(OutsideThreadDoor()).stores(of: appDelegate)
                 }
             } else {
                 root
@@ -241,7 +243,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         life.thread.onCancelHeyLife = { [weak self] in
             self?.heyLifeRun.cancelCheck()
         }
-        sync.onHeyLifeSwitch = { [capture, weak sync] enabled, threshold, modelSha, client in
+        sync.onHeyLifeSwitch = { [capture, life, weak sync] enabled, threshold, modelSha, client in
+            if !enabled { life.thread.stopSayingStillListening() }
             capture.heyLifeDetector.setEnabled(enabled, threshold: threshold, modelSha: modelSha, client: client)
             capture.heyLifeLiveWords.setEnabled(enabled && (sync?.feed.switches?.transcription ?? false))
         }
@@ -460,7 +463,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         guard let client = sync.client else { return .held }
         do {
             let heard = try await client.heyLifeWords(ogg, from: from, to: to, isContinuation: isContinuation)
-            return .words(heard.text, timed: heard.words.map { .init(text: $0.text, start: $0.start, end: $0.end) })
+            let timed = heard.words ?? []
+            return .words(heard.text, timed: timed.map { .init(text: $0.text, start: $0.start, end: $0.end) })
         } catch ServerClient.ClientError.server(status: 503, "held"?, _) {
             return .held
         } catch ServerClient.ClientError.server(status: 503, _?, _) {
@@ -579,7 +583,7 @@ extension View {
 
     /// What Life says, each kind in its own store, read from here and never through `LifeStore`
     /// (`scripts/gates/ios-life-store.test.ts`): each is one instance, for as long as `life` is.
-    private func stores(in life: LifeStore) -> some View {
+    func stores(in life: LifeStore) -> some View {
         environment(life.cards).environment(life.messaging).environment(life.thread).environment(life.composers)
             .environment(life.hostUpdates).environment(life.parties).environment(life.toasts)
             .environment(life.designReadStore).environment(life.settingsStore).environment(life.instructionsStore)

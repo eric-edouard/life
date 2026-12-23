@@ -1,0 +1,164 @@
+{
+  "files": {
+    "apps/mac/Sources/LifeApp/SetupComponents/Mark.swift": {
+      "name": "Brand mark tile",
+      "description": "Shows Life's logo letter on a small tile that adapts to light and dark."
+    },
+    "apps/mac/Sources/LifeApp/SetupComponents/NameField.swift": {
+      "name": "Web address name field",
+      "description": "Shows the typed address name with an underline that turns green when free and red when refused."
+    },
+    "apps/mac/Sources/LifeApp/SetupComponents/OptionCard.swift": {
+      "name": "Setup option card",
+      "description": "Shows one choice with its radio button, provider mark, recommendation, facts and price."
+    },
+    "apps/mac/Sources/LifeApp/SetupComponents/Part.swift": {
+      "name": "Staggered page section",
+      "description": "Shows a page section rising in slightly after the one before, except under Reduce Motion."
+    },
+    "apps/mac/Sources/LifeApp/SetupComponents/Plate.swift": {
+      "name": "Address panel block",
+      "description": "Shows the tinted rounded block holding the web address rows."
+    },
+    "apps/mac/Sources/LifeApp/SetupComponents/PrivacyLine.swift": {
+      "name": "Privacy note line",
+      "description": "Shows a lock icon beside one sentence about what leaves the Mac."
+    },
+    "apps/mac/Sources/LifeApp/SetupComponents/Question.swift": {
+      "name": "Step question title",
+      "description": "Shows a setup step's question as its large heading."
+    },
+    "apps/mac/Sources/LifeApp/SetupComponents/QuietChip.swift": {
+      "name": "Unfilled action chip",
+      "description": "Shows a button without a fill for a secondary way back."
+    },
+    "apps/mac/Sources/LifeApp/SetupComponents/Sentence.swift": {
+      "name": "Explanatory sentence",
+      "description": "Shows one sentence about what this Mac does."
+    },
+    "apps/mac/Sources/LifeApp/SetupComponents/SetupFoot.swift": {
+      "name": "Setup page footer",
+      "description": "Shows Back, one dot per remaining step and the primary answer button."
+    },
+    "apps/mac/Sources/LifeApp/SetupComponents/SetupPage.swift": {
+      "name": "Setup page frame",
+      "description": "Shows one step as a scrolling body above its footer."
+    },
+    "apps/mac/Sources/LifeApp/SetupComponents/Spinner.swift": {
+      "name": "Ring spinner",
+      "description": "Shows a turning ring with one quarter open."
+    },
+    "apps/mac/Sources/LifeApp/SetupComponents/StatusLine.swift": {
+      "name": "Name check status line",
+      "description": "Shows whether an address name is good, refused or still undecided."
+    },
+    "apps/mac/Sources/LifeApp/SetupComponents/StepLine.swift": {
+      "name": "Numbered progress line",
+      "description": "Shows one ordered task as waiting, running with a spinner, done or failed."
+    },
+    "apps/mac/Sources/LifeApp/SetupComponents/Tile.swift": {
+      "name": "Content tile",
+      "description": "Shows grouped lines on a rounded tinted block."
+    },
+    "apps/mac/Sources/LifeApp/SetupSteps/AddressStep.swift": {
+      "name": "Web address page",
+      "description": "Shows the current web address and lets the owner pick one, or rename a random one once."
+    },
+    "apps/mac/Sources/LifeApp/SetupSteps/AgentsStep.swift": {
+      "name": "AI accounts page",
+      "description": "Shows agent accounts with sign-in, sign-out and backup controls, plus the memory provider choices."
+    },
+    "apps/mac/Sources/LifeApp/SetupSteps/AIMemoryControls.swift": {
+      "name": "AI provider controls",
+      "description": "Shows provider cards, sign-in progress, ChatGPT linking, Codex settings and privacy notes."
+    },
+    "apps/mac/Sources/LifeApp/SetupSteps/AIStep.swift": {
+      "name": "AI provider step",
+      "description": "Shows the setup page for choosing which AI provider Life uses."
+    },
+    "apps/mac/Sources/LifeApp/SetupSteps/BackupStep.swift": {
+      "name": "Backup step",
+      "description": "Shows cloud folder choices, then the recovery key until the owner confirms it is saved."
+    },
+    "apps/mac/Sources/LifeApp/SetupSteps/ComputerStep.swift": {
+      "name": "This Mac step",
+      "description": "Shows what this Mac is and whether it can transcribe speech locally, with the button that starts Life."
+    },
+    "apps/mac/Sources/LifeApp/SetupSteps/FarStep.swift": {
+      "name": "History range step",
+      "description": "Shows how much the sources already hold and date ranges priced in nights and dollars."
+    },
+    "apps/mac/Sources/LifeApp/SetupSteps/FlowLinesView.swift": {
+      "name": "Setup progress lines",
+      "description": "Shows each line of a running setup sequence with cancel, browser links and the failure fix."
+    },
+    "apps/mac/Sources/LifeApp/SetupSteps/FullDiskAccessStep.swift": {
+      "name": "Full Disk Access step",
+      "description": "Shows how to grant Full Disk Access before services and sign-ins start."
+    },
+    "apps/mac/Sources/LifeApp/SetupSteps/KeyBlock.swift": {
+      "name": "Recovery key display",
+      "description": "Shows the backup recovery key in spaced monospaced type."
+    },
+    "apps/mac/Sources/LifeApp/SetupSteps/LangsStep.swift": {
+      "name": "Languages step",
+      "description": "Shows language pills, plus the cloud transcription disclosure and OpenRouter connection when needed."
+    },
+    "apps/mac/Sources/LifeApp/SetupSteps/MessagingStep.swift": {
+      "name": "Messaging apps step",
+      "description": "Shows messaging apps to connect, their readiness and the Messages automation option."
+    },
+    "apps/mac/Sources/LifeApp/SetupSteps/NumberedStep.swift": {
+      "name": "Pairing instruction line",
+      "description": "Shows one pairing instruction beside its circled number."
+    },
+    "apps/mac/Sources/LifeApp/SetupSteps/PairStep.swift": {
+      "name": "Phone pairing page",
+      "description": "Shows where to get the phone app and the QR code and pairing code to connect it."
+    },
+    "apps/mac/Sources/LifeApp/SetupSteps/PowerStep.swift": {
+      "name": "Always-on step",
+      "description": "Shows the choice to keep the Mac awake with its lid closed."
+    },
+    "apps/mac/Sources/LifeApp/SetupSteps/SetupView.swift": {
+      "name": "Setup window content",
+      "description": "Shows the current setup step over the brand's background."
+    },
+    "apps/mac/Sources/LifeApp/SetupSteps/SourceRow.swift": {
+      "name": "Source selection row",
+      "description": "Shows one source's checkbox, app icon, purpose, privacy line and current state."
+    },
+    "apps/mac/Sources/LifeApp/SetupSteps/SourcesStep.swift": {
+      "name": "Sources step",
+      "description": "Shows sources grouped by needing Full Disk Access or a sign-in, with help adding the app to it."
+    },
+    "apps/mac/Sources/LifeApp/SetupSteps/UnlockStep.swift": {
+      "name": "iPhone unlock page",
+      "description": "Shows the page where the administrator password turns unlock from iPhone on or off."
+    },
+    "apps/mac/Sources/LifeApp/SetupSteps/VoiceStep.swift": {
+      "name": "Voice teaching step",
+      "description": "Shows the sentence to read, plays back the clip and asks whether it is the owner."
+    },
+    "apps/mac/Sources/LifeApp/SetupSteps/WhatsAppHistoryTile.swift": {
+      "name": "WhatsApp history offer",
+      "description": "Shows the offer to import older WhatsApp chats, then follows its progress."
+    },
+    "apps/mac/Sources/LifeApp/SetupSteps/YouStep.swift": {
+      "name": "Identity step",
+      "description": "Shows name, optional email and phone, and the always-on switch for confirmation."
+    },
+    "apps/mac/Sources/LifeApp/SetupWindow.swift": {
+      "name": "Setup window",
+      "description": "Opens the setup window at the last step reached and supplies setup's real outside actions."
+    },
+    "apps/mac/Sources/LifeApp/UpdateDriver.swift": {
+      "name": "Sparkle update driver",
+      "description": "Responds to Sparkle's update events, starting the recovery watcher and stopping work before installation."
+    },
+    "apps/mac/Sources/LifeApp/UpdateSession.swift": {
+      "name": "Update session state",
+      "description": "Tracks download progress and accept or decline choices, and publishes update status for the phone."
+    }
+  }
+}

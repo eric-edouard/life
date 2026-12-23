@@ -106,7 +106,6 @@ const requireIdle = async (root: string): Promise<void> => {
     ? await runWindowsCheck(
         '$ErrorActionPreference="Stop"; $busy=Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($env:LIFE_VERIFY_PATH,[StringComparison]::OrdinalIgnoreCase) }; if ($busy) {exit 2}; "idle"',
         versions(root),
-        Bun.env,
         exec
       )
     : await exec(["/bin/ps", "-axww", "-o", "comm="]);

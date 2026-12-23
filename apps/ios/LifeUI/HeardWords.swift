@@ -38,11 +38,40 @@ public struct HeardWordsText: View {
         if reduceMotion || !isAnimated || !heard.reveal.hasNewWords {
             text.transition(.identity)
         } else {
-            TimelineView(RevealFrames(start: heard.start)) { frame in
-                text.textRenderer(RevealInk(elapsed: frame.date.timeIntervalSince(heard.start)))
-            }
-            .id(heard.start)
-            .transition(.identity)
+            RevealedText(text: text, start: heard.start)
+                .id(heard.start)
+                .transition(.identity)
+        }
+    }
+}
+
+/// `text`'s new words sweeping in from `start`: the one drawing of the ink.
+private struct RevealedText: View {
+    let text: Text
+    let start: Date
+
+    var body: some View {
+        TimelineView(RevealFrames(start: start)) { frame in
+            text.textRenderer(RevealInk(elapsed: frame.date.timeIntervalSince(start)))
+        }
+    }
+}
+
+/// Words that all come at once (a draft that just landed), drawn with the same ink: laid out whole, then swept in left
+/// to right from `start`; still with no `start`, and under Reduce Motion.
+public struct SweptText: View {
+    let text: Text
+    let start: Date?
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    public init(_ text: Text, from start: Date?) { (self.text, self.start) = (text, start) }
+
+    public var body: some View {
+        if let start, !reduceMotion {
+            RevealedText(text: text.customAttribute(NewSpeech()), start: start)
+        } else {
+            text
         }
     }
 }
@@ -69,7 +98,7 @@ public struct LiveWords: View {
 
 private struct NewSpeech: TextAttribute {}
 
-/// The ink of newly heard words: each glyph fades in over `fade`, one after another across at most `sweep`.
+/// The ink of new words, heard or drafted: each glyph fades in over `fade`, one after another across at most `sweep`.
 struct RevealInk: TextRenderer {
     static let fade: TimeInterval = 0.125
     static let sweep: TimeInterval = 0.5

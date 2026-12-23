@@ -1,10 +1,14 @@
 import type { Engine } from "../../core/engine";
 import type { Holding } from "../../sources/shared/contract";
 import type { OverviewAction, OverviewNode } from "../../wire/overview";
-import { PHONE_SILENT_WHY } from "../integrations/integration-health";
+import {
+  archiveWhyOf,
+  PHONE_SILENT_WHY,
+} from "../integrations/integration-health";
 import type { Integration } from "../integrations/integrations";
 import type { assistantImportNow } from "../integrations/unfinished-imports";
 import type { HostPlatform } from "../platform/host-platform-contract";
+import { SPEECH_NEEDS_SETUP_WHY } from "../processes/voice";
 import {
   countWordsOf,
   durationWordsOf,
@@ -25,8 +29,8 @@ export type OverviewHost = Pick<
   | "asksFullDiskAccess"
   | "bridges"
   | "computerWord"
+  | "importsRecordings"
   | "keepsVoice"
-  | "opensImports"
 >;
 
 export interface SourcesRead {
@@ -35,12 +39,16 @@ export interface SourcesRead {
     bySource: ReadonlyMap<string, { count: number; latest: string }>;
     unreadable: readonly string[];
   };
-  /** Bridges whose last check says they are down, and the ones not checked yet. */
+  /** Networks whose last check says their connection is down, and the ones not checked yet. */
   bridges: { checking: readonly string[]; down: readonly string[] };
   engine: { id: Engine; label: string };
   /** The Google accounts signed in; absent when they could not be read. */
   google?: {
-    accounts: readonly { address: string; valid: boolean }[];
+    accounts: readonly {
+      address: string;
+      isUnchecked?: true;
+      valid: boolean;
+    }[];
     /** Accounts Google granted less than Life asked for; null while that could not be checked. */
     short: readonly string[] | null;
   };
@@ -54,6 +62,8 @@ export interface SourcesRead {
   now: Date;
   screen?: { devices: number; ms: number };
   speech?: { conversations: number; ms: number };
+  /** Whether Life's last read of the voice server worked: then one health check it missed is a busy computer. */
+  isVoiceRead?: boolean;
   /** The sources whose count failed: whether Life holds anything of them is not known. */
   uncounted?: readonly string[];
   transcriber: "hybrid" | "local" | "mai";
@@ -196,16 +206,15 @@ const button = (words: string, does: OverviewAction) => ({ does, words });
 const page = (words: string, name: string) =>
   button(words, { kind: "page", page: name });
 
-/** The supervisor's name of the part that reads each kind of source; none where this computer runs no such part. */
+/** The supervisor's name of the part that reads each kind of source. Windows runs no bridge: its one connection is WhatsApp's linked device. */
 export const PARTS = {
   archive: () => "archive",
-  bridges: (host: OverviewHost) => (host.bridges ? "chat-sync" : undefined),
+  bridges: (host: OverviewHost) => (host.bridges ? "chat-sync" : "whatsapp"),
   speech: (host: OverviewHost) =>
     host.keepsVoice === "supervisor" ? "voice run server" : "voiceRefresh",
   watcher: () => "watch",
 };
-const tryAgain = (part: string | undefined) =>
-  part === undefined ? null : button("Try again", { kind: "retry", part });
+const tryAgain = (part: string) => button("Try again", { kind: "retry", part });
 
 const isMissing = (i: Integration, kind: string) =>
   i.requirements.some(
@@ -249,8 +258,15 @@ function offStateOf({ i, isHeld, r, s }: One): State {
       status: "Turn it on in Life on your phone.",
     };
   }
-  if (s.id === "gmail" && r.google?.accounts.some((a) => a.valid) !== true) {
+  if (
+    s.id === "gmail" &&
+    r.google?.accounts.some((a) => a.valid || a.isUnchecked === true) !== true
+  ) {
     return { ...was, action: page("Connect", "sources") };
+  }
+  // A network this computer can't link, kept for what it saved.
+  if (i.group === "messaging" && i.bridgeLinked === undefined) {
+    return { ...was, action: null };
   }
   if (i.group === "messaging" && i.bridgeLinked !== true) {
     return {
@@ -277,9 +293,16 @@ function googleStateOf({ isHeld, r }: One): State | undefined {
     return unknownOf("Gmail");
   }
   const { accounts, short } = r.google;
-  const signedOut = accounts.filter((a) => !a.valid).map((a) => a.address);
+  // One Life couldn't try (no network) is neither signed out nor known to work.
+  const unchecked = accounts.filter((a) => a.isUnchecked === true).length;
+  const signedOut = accounts
+    .filter((a) => !a.valid && a.isUnchecked !== true)
+    .map((a) => a.address);
   const bad = [...new Set([...signedOut, ...(short ?? [])])];
-  const good = accounts.length - bad.length;
+  if (bad.length === 0 && unchecked > 0) {
+    return unknownOf("Gmail");
+  }
+  const good = accounts.length - bad.length - unchecked;
   const first = bad[0] ?? null;
   const action =
     first === null
@@ -402,7 +425,7 @@ function waitingStateOf(one: One): State {
   };
 }
 
-function brokenStateOf({ r, s }: One): State {
+function brokenStateOf({ i, r, s }: One): State {
   if (r.bridges.checking.includes(s.id)) {
     return {
       action: null,
@@ -411,7 +434,8 @@ function brokenStateOf({ r, s }: One): State {
       status: "Connecting",
     };
   }
-  const isBridge = r.bridges.down.includes(s.id);
+  const isBridge =
+    r.bridges.down.includes(s.id) && i.why !== archiveWhyOf(i.name);
   return {
     action: tryAgain(isBridge ? PARTS.bridges(r.host) : PARTS.archive()),
     health: "broken",
@@ -431,7 +455,27 @@ function pendantStateOf(one: One, speech: Integration | undefined): State {
       action: page("Connect a phone", "pair"),
     };
   }
-  if (speech?.state === "broken") {
+  const isSpeechBroken = speech?.state === "broken";
+  const needsSetup = Object.values(SPEECH_NEEDS_SETUP_WHY).find(
+    (why) => why === speech?.why
+  );
+  if (isSpeechBroken && needsSetup !== undefined) {
+    return {
+      action: page("Finish setup", "langs"),
+      health: "broken",
+      line: "Finish setup",
+      status: needsSetup,
+    };
+  }
+  if (isSpeechBroken && r.isVoiceRead === true && i.state !== "broken") {
+    return {
+      action: null,
+      health: "unknown",
+      line: "Slow to answer",
+      status: "Speech to text is slow to answer. Recordings wait safely.",
+    };
+  }
+  if (isSpeechBroken && r.isVoiceRead !== true) {
     return {
       action: tryAgain(PARTS.speech(r.host)),
       health: "broken",
@@ -503,12 +547,12 @@ function workingStateOf({ i, r, s }: One): State {
             "Life can’t read this file yet. It goes on by itself after an update.",
         };
   }
-  const own: Record<string, State["action"]> = r.host.opensImports
-    ? {
-        voice: button("Import recordings", { kind: "import_recordings" }),
-        whatsapp: button("Import older chats", { kind: "older_chats" }),
-      }
-    : {};
+  const own: Record<string, State["action"]> = {
+    ...(r.host.importsRecordings && {
+      voice: button("Import recordings", { kind: "import_recordings" }),
+    }),
+    whatsapp: button("Import older chats", { kind: "older_chats" }),
+  };
   const amount = amountOf(r, s);
   return {
     action: own[s.id] ?? null,
@@ -542,14 +586,23 @@ function stateOf(one: One, speech: Integration | undefined): State {
   if (unfinished) {
     return importStateOf(s, unfinished);
   }
-  if (i.state !== "off" && r.hidden.includes(s.id)) {
-    return {
-      action: null,
-      health: "ok",
-      line: "Hidden",
-      status: "Hidden from your memory. New ones are still saved.",
-    };
-  }
+  const state = readStateOf(one, speech);
+  // Hidden from memory, it is still read: what stops that is said, with its fix.
+  return i.state !== "off" &&
+    r.hidden.includes(s.id) &&
+    (state.health === "ok" || state.action === null)
+    ? {
+        action: null,
+        health: "ok",
+        line: "Hidden",
+        status: "Hidden from your memory. New ones are still saved.",
+      }
+    : state;
+}
+
+/** How a source's reading goes, whether or not he hid it from memory. */
+function readStateOf(one: One, speech: Integration | undefined): State {
+  const { i, s } = one;
   if (s.id === "voice") {
     return pendantStateOf(one, speech);
   }
@@ -683,7 +736,9 @@ export function sourceNodesOf(
     const isReading =
       !IMPORTED.has(id) &&
       !r.hidden.includes(id) &&
-      (state.health === "ok" || state.health === "broken");
+      (state.health === "ok" ||
+        state.health === "broken" ||
+        (id === "voice" && state.health === "unknown"));
     return [
       overviewNodeOf({
         ...base,

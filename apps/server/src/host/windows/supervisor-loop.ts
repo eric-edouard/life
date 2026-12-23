@@ -35,6 +35,8 @@ export interface SupervisorMachine {
   applyOpenAtLogin?: (on: boolean) => boolean | void;
   /** Effective launch fingerprints by child name (e.g. `"voice run server"`): a change restarts that child. */
   fingerprints?: () => Promise<Partial<Record<string, string>>>;
+  /** Lifts any button or key a view of the screen left down (`letGoOfScreenOnWindows`); never throws. */
+  letGoOfScreen: () => void;
   /** The tray's menu: the integrations now (`trayMenuOf`). */
   menu: () => Promise<TrayMenu>;
   /** What `failures` answers may have changed: the tray's menu is told again. */
@@ -48,6 +50,9 @@ export interface SupervisorMachine {
   /** Resolves after `ms`: the wall clock, or a test's own. */
   wait: (ms: number) => Promise<void>;
 }
+
+/** The child that shows his screen on his phone: ended with it, `life-screen` lets go of nothing. */
+const SCREEN_CHILD = "gateway";
 
 /** The longest a crashed child waits to start again, as the Mac's `CommandBackoff`. */
 const RESTART_MAX_SECONDS = 300;
@@ -117,7 +122,12 @@ export function supervisorOf(machine: SupervisorMachine) {
   /** Quit began: no read of `life app` starts anything again. */
   let isQuitting = false;
   let admitted = false;
+  /** Startup admission or a read of `life app` is under way. */
+  let isReconciling = false;
   let appliedLogin: boolean | undefined;
+
+  // What a supervisor that crashed mid-drag left down.
+  machine.letGoOfScreen();
 
   const applyLogin = (on: boolean) => {
     if (appliedLogin === on) {
@@ -128,6 +138,15 @@ export function supervisorOf(machine: SupervisorMachine) {
     }
   };
   const nameOf = (args: string[]) => args.join(" ");
+  const stopNamed = (name: string, child: Child) => {
+    try {
+      machine.stop(child);
+    } finally {
+      if (name === SCREEN_CHILD) {
+        machine.letGoOfScreen();
+      }
+    }
+  };
 
   /** Starts `args` as `name`, and again after its backoff (`restartDelaySecondsOf`) when it stops, while it is still wanted. */
   function keep(name: string, args: string[]) {
@@ -199,6 +218,18 @@ export function supervisorOf(machine: SupervisorMachine) {
 
   /** The set of children as `life app` answers it now: what went is stopped, what changed config is restarted, what came is started. */
   async function reconcileNow(): Promise<SupervisorAnswer> {
+    if (isQuitting) {
+      return answer;
+    }
+    isReconciling = true;
+    try {
+      return await readAndApply();
+    } finally {
+      isReconciling = false;
+    }
+  }
+
+  async function readAndApply(): Promise<SupervisorAnswer> {
     if (machine.admit && !admitted) {
       // Keep authenticated minimal gateway alive throughout preflight, migration, and diagnostic failure recovery.
       if (!wanted.has("gateway")) {
@@ -230,7 +261,7 @@ export function supervisorOf(machine: SupervisorMachine) {
         continue;
       }
       try {
-        machine.stop(child);
+        stopNamed(name, child);
         children.delete(name);
         childFingerprints.delete(name);
         crashes.delete(name);
@@ -321,14 +352,33 @@ export function supervisorOf(machine: SupervisorMachine) {
     return rows;
   }
 
-  /** His "Try again": that failure alone starts now, without its delay, and everything is read again. */
-  async function retry(id: string): Promise<void> {
+  /**
+   * His "Try again", in the tray or in Life's window: that part alone starts now, whether it runs or waits out its delay,
+   * and everything is read again. A part kept stopped for a task stays stopped (`whileStopped`). Answers whether it runs.
+   */
+  async function retry(id: string): Promise<boolean> {
+    if (isQuitting || held.has(id)) {
+      return false;
+    }
     if (id === "nightly") {
       nightlyNow();
     }
-    backingOff.delete(id);
-    crashes.delete(id);
+    const args = wanted.get(id);
+    if (args !== undefined) {
+      const running = children.get(id);
+      if (running) {
+        stopNamed(id, running);
+        children.delete(id);
+      }
+      // The reconcile below notes the launch it runs with now.
+      childFingerprints.delete(id);
+      backingOff.delete(id);
+      crashes.delete(id);
+      keep(id, args);
+      machine.onFailures?.();
+    }
     await reconcile();
+    return children.has(id);
   }
 
   /** Runs `task` with the child `name` stopped and kept stopped, then starts it again if it is still wanted. */
@@ -340,7 +390,7 @@ export function supervisorOf(machine: SupervisorMachine) {
     try {
       const child = children.get(name);
       if (child) {
-        machine.stop(child);
+        stopNamed(name, child);
         children.delete(name);
         childFingerprints.delete(name);
         await Promise.race([child.exited, machine.wait(STOP_WAIT_MS)]);
@@ -381,7 +431,7 @@ export function supervisorOf(machine: SupervisorMachine) {
     let stopError: { value: unknown } | undefined;
     for (const [name, child] of [...children]) {
       try {
-        machine.stop(child);
+        stopNamed(name, child);
         children.delete(name);
         childFingerprints.delete(name);
       } catch (error) {
@@ -414,9 +464,14 @@ export function supervisorOf(machine: SupervisorMachine) {
 
   /** Whether a nightly still runs: an update waits for it (`update.ts`'s own loop). */
   const isNightlyRunning = () => nightly !== null;
-  /** Whether an update may stop Life now: set up, with no nightly and no import (whoever started it) running. */
+  /**
+   * Whether an update may stop Life now: set up, with no nightly and no import (whoever started it) running. Life that
+   * can't start may too, between two tries: the update is what repairs it.
+   */
   const isIdle = () =>
-    answer.started && !isNightlyRunning() && runningImport() === null;
+    (answer.started || (appFailure !== undefined && !isReconciling)) &&
+    !isNightlyRunning() &&
+    runningImport() === null;
 
   return {
     failures,

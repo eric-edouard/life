@@ -8,7 +8,7 @@ import {
   ModelSelection,
 } from "../../../core/model-selection";
 import { writePrivate } from "../../../core/secret";
-import { READS_THREAD } from "../send-guard";
+import { MAIN_THREAD, READS_THREAD } from "../send-guard";
 
 // The settings Life holds in the embedded T3 server's own settings file (`<base>/userdata/settings.json`, T3's server settings file,
 // `apps/server/src/config.ts` at the pin): each upstream feature that would start work without a turn Life authorized,
@@ -19,8 +19,11 @@ import { READS_THREAD } from "../send-guard";
 // catalog): Life writes none of them; he turns instances on or off, signs in and updates from setup's Agents page
 // (`t3-provider-setup.ts`), through T3's own calls.
 
-/** Thread id prefix of Life's main-session threads: the only threads T3 predicts prompt suggestions for (patch 0010). */
-export const MAIN_THREAD = "life-main-";
+/**
+ * How long T3 keeps the main session's idle provider session loaded after a turn, so his next words start none (T3's
+ * own default is 2 minutes). The one number of its kind: change it here (`.claude/rules/agent-service.md`).
+ */
+export const MAIN_SESSION_READY_MS = 20 * 60_000;
 
 /** Each key Life sets, and why. */
 export const T3_SETTINGS_LIFE_HOLDS = {
@@ -45,6 +48,8 @@ export const T3_SETTINGS_LIFE_HOLDS = {
   hostArmedMcpServers: ["agent_service", "life_connector"],
   // Prevent Claude's resume_return AskUserQuestion dialog (which Life does not answer) while leaving native auto-compaction intact.
   idleCompaction: "off",
+  // Life's T3 patch 0017: the main session's threads alone; every other thread keeps T3's 2 minutes.
+  idleTimeoutMsOnThreads: { [MAIN_THREAD]: MAIN_SESSION_READY_MS },
   // Hold an OS sleep inhibitor while any run is active (upstream default; explicitly held).
   keepAwakeWhileAgentsWork: true,
   // Predict the owner's next prompt on main-session threads only (line 1616; scoped by Life's T3 patch 0010).

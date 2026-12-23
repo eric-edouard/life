@@ -1,0 +1,12 @@
+{
+  "files": {
+    "apps/server/src/host/commands/call-sound-command.ts": {
+      "name": "Call recording command",
+      "description": "Starts the process that records calls on this computer."
+    },
+    "apps/server/src/host/commands/computer-screen-command.ts": {
+      "name": "Computer screen command",
+      "description": "Prints the screen, microphone and control permissions, and opens the one the owner is asked to turn on."
+    }
+  }
+}

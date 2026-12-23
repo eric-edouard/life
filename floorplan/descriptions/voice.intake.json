@@ -1,0 +1,60 @@
+{
+  "files": {
+    "apps/voice-server/src/cut/audio.ts": {
+      "name": "Ogg Opus cutting and joining",
+      "description": "Joins, cuts and builds Ogg Opus files by moving their packets without decoding."
+    },
+    "apps/voice-server/src/cut/cutter.ts": {
+      "name": "Block cutter",
+      "description": "Stores speech fragments and closes those that are due into transcription blocks."
+    },
+    "apps/voice-server/src/cut/grouping.ts": {
+      "name": "Conversation grouping",
+      "description": "Groups captured speech into conversations from timeline facts, words, computer dictation and owner edits."
+    },
+    "apps/voice-server/src/cut/index.ts": {
+      "name": "Cutting exports",
+      "description": "Exposes block cutting, grouping and upload measuring to the rest of the voice server."
+    },
+    "apps/voice-server/src/cut/upload.ts": {
+      "name": "Upload duration check",
+      "description": "Measures an uploaded file's duration or says why it is refused."
+    },
+    "apps/voice-server/src/thin-phone/index.ts": {
+      "name": "Raw page exports",
+      "description": "Exposes raw page storage and processing to the rest of the voice server."
+    },
+    "apps/voice-server/src/thin-phone/page-audio.ts": {
+      "name": "Raw page audio",
+      "description": "Sends the sound of stored pages to the speech detection worker and writes kept speech as Ogg Opus."
+    },
+    "apps/voice-server/src/thin-phone/page-label-state.ts": {
+      "name": "Labelling progress state",
+      "description": "Holds the state of speech labelling that has not finished yet."
+    },
+    "apps/voice-server/src/thin-phone/page-labels.ts": {
+      "name": "Page speech labelling",
+      "description": "Places the next stored pages in time, cuts them into pieces and labels speech in each."
+    },
+    "apps/voice-server/src/thin-phone/page-processing.ts": {
+      "name": "Raw page processing",
+      "description": "Turns a phone's raw pages into speech fragments."
+    },
+    "apps/voice-server/src/thin-phone/page-rules.ts": {
+      "name": "Server-side capture rules",
+      "description": "Applies the iPhone's timeline, piece cutting and speech selection rules to raw Omi pages."
+    },
+    "apps/voice-server/src/thin-phone/pages.ts": {
+      "name": "Raw page storage",
+      "description": "Stores a contiguous batch of raw pages from a phone, skipping those already held."
+    },
+    "apps/voice-server/src/thin-phone/vad-worker.ts": {
+      "name": "Speech detection worker",
+      "description": "Decodes Opus packets and scores speech with the Silero model in a background thread."
+    },
+    "apps/voice-server/src/thin-phone/limitless-page.ts": {
+      "name": "Limitless page decoder",
+      "description": "Reads the clock and audio packets from a raw Limitless Pendant page, marking bad ones as gaps."
+    }
+  }
+}

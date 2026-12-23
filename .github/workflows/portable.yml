@@ -230,12 +230,22 @@ jobs:
         with:
           path: ~/Library/Caches/Homebrew
           key: brew-app-prereqs-xcode-27-v1
+      # The restic Life ships (`core/pinned.ts`): Ubuntu's 0.16 never says a tagged snapshot's new id.
+      - name: Install Life's restic on Linux
+        if: runner.os == 'Linux' && (matrix.group == 'application' || matrix.group == 'voice')
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/restic.bz2" https://github.com/restic/restic/releases/download/v0.19.1/restic_0.19.1_linux_amd64.bz2
+          echo "f415415624dcc452f2a02b8c33641791a8c6d6d3b65bbb3543fcf9a25151585c  $RUNNER_TEMP/restic.bz2" | sha256sum -c -
+          bunzip2 -c "$RUNNER_TEMP/restic.bz2" > "$RUNNER_TEMP/bin/restic"
+          chmod +x "$RUNNER_TEMP/bin/restic"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: Install Linux application prerequisites
         if: runner.os == 'Linux' && matrix.group == 'application'
         run: |
-          if ! command -v zsh >/dev/null 2>&1 || ! command -v restic >/dev/null 2>&1 || ! command -v ffmpeg >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then
+          if ! command -v zsh >/dev/null 2>&1 || ! command -v ffmpeg >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then
             sudo apt-get update -qq
-            sudo apt-get install -y -qq zsh restic ffmpeg jq openssl
+            sudo apt-get install -y -qq zsh ffmpeg jq openssl
           fi
           command -v zsh jq timeout restic ffmpeg openssl
           timeout 5 jq --version
@@ -400,6 +410,7 @@ jobs:
           key: ${{ matrix.proofKey }}
 
   # Only spend base-runner minutes on groups that actually failed on this attempt.
+  # Macs are scarce: a failed Mac group never takes a second one to compare with its base.
   failed:
     needs: [plan, check]
     if: failure() && needs.check.result == 'failure' && needs.plan.outputs.base != ''
@@ -419,7 +430,8 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" |
             jq -rc --argjson matrix "$MATRIX" '
               [.jobs[] | select(.conclusion == "failure") | .name] as $failed |
-              "matrix=" + ([$matrix[] | select(.label as $name | $failed | index($name))] | tojson)
+              "matrix=" + ([$matrix[] | select(.runner | test("^(xcode|macos)-") | not) |
+                select(.label as $name | $failed | index($name))] | tojson)
             ' >> "$GITHUB_OUTPUT"
 
   baseline:
@@ -431,9 +443,6 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.failed.outputs.matrix) }}
-    concurrency:
-      group: ${{ matrix.concurrencyGroup || format('unbounded-{0}-baseline-{1}', github.run_id, matrix.group) }}
-      queue: max
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps: *checks
@@ -462,7 +471,8 @@ jobs:
           cd "$RUNNER_TEMP"
           api="repos/$GITHUB_REPOSITORY/actions"
           gh api "$api/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" > jobs.json
-          jq -r '.jobs[] | select(.conclusion == "failure" or (.name | startswith("Base / "))) | .id' jobs.json |
+          # A skipped base job is listed too, and has no log.
+          jq -r '.jobs[] | select(.conclusion == "failure" or (.conclusion != "skipped" and (.name | startswith("Base / ")))) | .id' jobs.json |
             while read -r job; do
               gh api --allow-escape-sequences "$api/jobs/$job/logs" > "$job.log" || { echo "::error::Failed to download job $job"; exit 1; }
               test -s "$job.log" || { echo "::error::Empty log for job $job"; exit 1; }
@@ -567,11 +577,14 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/Library/Caches/app.life.build
-          key: mac-app-build-cache-${{ hashFiles('scripts/packaging/app.ts', 'scripts/packaging/bundled-tools.ts', 'scripts/packaging/embedded-t3-build.ts', 'scripts/packaging/embedded-t3-pin.ts', 'scripts/packaging/helper.ts', 'bun.lock') }}
+          key: mac-app-build-cache-${{ hashFiles('scripts/packaging/app.ts', 'scripts/packaging/bundled-tools.ts', 'scripts/packaging/embedded-t3-build.ts', 'scripts/packaging/embedded-t3-pin.ts', 'scripts/packaging/helper.ts', 'apps/server/src/core/pinned.ts', 'bun.lock') }}
           restore-keys: |
             mac-app-build-cache-
       - name: Build unsigned Life.app
         run: bun scripts/packaging/app.ts "$RUNNER_TEMP/dist"
+      - name: Install the messaging homeserver with the developer tools hidden
+        timeout-minutes: 10
+        run: bun scripts/e2e/packaged-homeserver.ts "$RUNNER_TEMP/dist/Life.app"
       - name: Run genuine packaged onboarding under hostile clean-env
         run: bun scripts/e2e/packaged-onboarding.ts "$RUNNER_TEMP/dist/Life.app/Contents/Helpers/life" --code-dir "$RUNNER_TEMP/dist/Life.app/Contents/Resources/life"
       - name: Verify macOS Codex trust, isolation and signed-out checks

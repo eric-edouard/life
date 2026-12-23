@@ -40,7 +40,6 @@ import {
   laterOnOf,
 } from "../owner-requests/later-time";
 import type { AddEventByHisWord } from "../owner-requests/owner-request-add";
-import type { HeldNow } from "../owner-requests/owner-request-send";
 import {
   isLaterOptions,
   STALE_WORDS,
@@ -49,6 +48,7 @@ import type {
   LIFE_OWNER_REQUESTS,
   RequestForOwner,
 } from "../owner-requests/requests-for-owner";
+import type { HeldNow } from "../owner-requests/send-outcome";
 import type { Answered } from "../owner-requests/submitted-request-events";
 import { readAll } from "../owner-requests/submitted-request-state";
 import {
@@ -623,7 +623,7 @@ type AgentQuestionOptions = {
   end?: EndByHisWord;
   freshen?: Freshen;
   heldNow?: HeldNow;
-  /** Only from his paired iPhone app after Face ID or passcode passed (`isHisPhone` and `ownerVerified: true`). */
+  /** Only from his paired phone app after Face ID, a fingerprint or the phone's lock passed (`isHisPhone` and `ownerVerified: true`). */
   isOwnerVerified?: true;
   /** Only from his card's own sign-in form, once the site showed him signed in (`signInByHisWord`). */
   isSignedIn?: true;

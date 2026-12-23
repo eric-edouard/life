@@ -1,0 +1,98 @@
+name: Scratch Windows Synapse experiment
+# Never merged: does the bridges' homeserver build and run on Windows? Made-up data only.
+on:
+  push:
+    branches: [scratch/windows-synapse]
+permissions:
+  contents: read
+concurrency:
+  group: scratch-windows-synapse
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  wheel:
+    name: Build the Synapse wheel
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: built
+        with:
+          path: wheel
+          key: scratch-synapse-${{ hashFiles('scratch-windows/synapse.patch') }}
+      - name: Build from the pinned source and tools
+        if: steps.built.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/b" wheel; repo=$PWD; cd "$RUNNER_TEMP/b"
+          get() { curl -fsSL --retry 3 -o "$3" "$2"; echo "$1  $3" | sha256sum -c -; }
+          get 79f8591768221ab649bedd0ec700e27f76409efe226a1889619ce4fe2831c5fa https://files.pythonhosted.org/packages/4d/1b/019ea6394bcbb1f3faea2c71b1b06d9f0a129b971c8f6b87fb1a642c72d8/matrix_synapse-1.164.1.tar.gz s.tgz
+          D=https://static.rust-lang.org/dist/2026-11-27
+          get 89d7f3846c892f5c025dfbb8b9a0291895cf51c80441b9e9e4a1139b7218ea6c $D/rustc-1.100.1-x86_64-pc-windows-msvc.tar.xz rustc.txz
+          get 2b11b1e1838b7a4725d3a1c9a8ada9224725a288a7aefaa2f63a172f2428fc1c $D/cargo-1.100.1-x86_64-pc-windows-msvc.tar.xz cargo.txz
+          get d0c5ef973943cc926f5d57716ffbaec82f94f30557da4607a668ba9b09b922a6 $D/rust-std-1.100.1-x86_64-pc-windows-msvc.tar.xz std.txz
+          get a64caafd9e0426b406ac341cc00fc0d65b90dca2953eec7e613d912ee0bcdce9 https://github.com/PyO3/maturin/releases/download/v1.17.0/maturin-x86_64-pc-windows-msvc.zip maturin.zip
+          mkdir -p rust x
+          for t in rustc cargo std; do /c/Windows/System32/tar.exe -xf $t.txz -C x; done
+          cp -r x/rustc-*/rustc/. rust/; cp -r x/cargo-*/cargo/. rust/; cp -r x/rust-std-*/rust-std-*/. rust/
+          /c/Windows/System32/tar.exe -xf maturin.zip; tar -xzf s.tgz
+          cd matrix_synapse-1.164.1
+          tr -d '\r' < "$repo/scratch-windows/synapse.patch" > ../p.patch
+          patch -p1 --binary < ../p.patch
+          export PATH="$(cygpath -u "$RUNNER_TEMP")/b/rust/bin:$PATH" CARGO_HOME="$RUNNER_TEMP/cargo"
+          rustc -vV; which rustc cargo
+          SECONDS=0
+          ../maturin.exe build --release --locked --strip --out "$repo/wheel"
+          echo "built in $SECONDS s"; ls -l "$repo/wheel"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { name: wheel, path: wheel, if-no-files-found: error, retention-days: 3 }
+  bridge:
+    name: Build one bridge with cgo
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: built
+        with: { path: bridge, key: scratch-meta-f0109881 }
+      - name: Build Messenger's bridge at Life's pinned ref
+        if: steps.built.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p bridge src; cd src; git init -q .
+          git fetch -q --depth 1 https://github.com/mautrix/meta f0109881804b91633c9793bd4268372514650a30
+          git checkout -q FETCH_HEAD
+          go version; gcc --version | head -1; which gcc
+          SECONDS=0
+          CGO_ENABLED=1 GOTOOLCHAIN=auto go build -trimpath -ldflags="-s -w" -tags goolm -o ../bridge/bridge.exe ./cmd/mautrix-meta
+          echo "built in $SECONDS s"; ls -l ../bridge
+          echo "DLLs it needs:"; objdump -p ../bridge/bridge.exe | grep "DLL Name"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { name: bridge, path: bridge, if-no-files-found: error, retention-days: 3 }
+  run:
+    name: Install and run on a clean machine
+    needs: [wheel, bridge]
+    if: ${{ !cancelled() && needs.wheel.result == 'success' }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: package.json, no-cache: true }
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with: { path: "${{ runner.temp }}/in" }
+      - name: Life's uv alone
+        run: |
+          mkdir -p "$RUNNER_TEMP/uv"; cd "$RUNNER_TEMP/uv"
+          curl -fsSL --retry 3 -o uv.zip https://github.com/astral-sh/uv/releases/download/0.12.24/uv-x86_64-pc-windows-msvc.zip
+          echo "7c38608c8a18ee137d748a1773053b07ec8f3a30fab49aebaa6f4e4efeceb019  uv.zip" | sha256sum -c -
+          /c/Windows/System32/tar.exe -xf uv.zip; find . -name uv.exe
+      - name: Install, start, restart, bridge
+        run: bun scratch-windows/run.ts

@@ -350,7 +350,7 @@ describe("pickProblemOf guard across every input class", () => {
         version: { named: cardVersion, shown: cardVersion },
         via: "connector",
       })
-    ).rejects.toThrow("Confirm on your iPhone.");
+    ).rejects.toThrow("Confirm on your phone.");
 
     // 2. CLI / session path (`via: "session"`) even with ownerVerified on OwnerAnswer -> refused
     await expect(
@@ -359,7 +359,7 @@ describe("pickProblemOf guard across every input class", () => {
         { cardVersion, options: ["confirm"], ownerVerified: true },
         "session"
       )
-    ).rejects.toThrow("Confirm on your iPhone.");
+    ).rejects.toThrow("Confirm on your phone.");
 
     // 3. Phone token WITHOUT ownerVerified (e.g. Android or notification tap) -> refused
     await expect(
@@ -368,7 +368,7 @@ describe("pickProblemOf guard across every input class", () => {
         { cardVersion, options: ["confirm"] },
         answerCall(true)
       )
-    ).rejects.toThrow("Confirm on your iPhone.");
+    ).rejects.toThrow("Confirm on your phone.");
 
     // 4. Non-phone owner token (claude.ai / ChatGPT / Mac) even WITH ownerVerified: true -> refused
     await expect(
@@ -377,7 +377,7 @@ describe("pickProblemOf guard across every input class", () => {
         { cardVersion, options: ["confirm"], ownerVerified: true },
         answerCall(false)
       )
-    ).rejects.toThrow("Confirm on your iPhone.");
+    ).rejects.toThrow("Confirm on your phone.");
 
     // 5. MCP with non-phone owner token -> refused
     const otherRes = await callMcp(
@@ -392,7 +392,7 @@ describe("pickProblemOf guard across every input class", () => {
     );
     expect(otherRes.result?.isError).toBe(true);
     expect(otherRes.result?.content?.[0]?.text).toContain(
-      "Confirm on your iPhone."
+      "Confirm on your phone."
     );
 
     // 6. Agent token calling answer_request_for_owner -> refused
@@ -439,7 +439,7 @@ describe("pickProblemOf guard across every input class", () => {
 });
 
 describe("request_owner_face_id wait loop, outcomes, ref resume, undo, and unavailable", () => {
-  test("returns unavailable at once with no paired iPhone and creates no card", async () => {
+  test("returns unavailable at once with no paired phone and creates no card", async () => {
     const beforeCount = readAll().size;
     const res = await requestOwnerFaceId(
       { why: "Look up passport number" },

@@ -1,7 +1,7 @@
 import Foundation
 
-/// How the chat list shows his chats (the phone setting `phone.messagingRows` (`read_settings`), "Show chats by"): one row per chat, or one per
-/// person, their 1:1 chats merged.
+/// How the chat list shows his chats (the phone setting `phone.messagingRows`, picked in the list's own menu, "By app" or
+/// "By person"): one row per chat, or one per person, their 1:1 chats merged.
 public enum MessagingRows: String, Sendable, CaseIterable {
     case chat, person
 

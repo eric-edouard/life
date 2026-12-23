@@ -128,6 +128,10 @@ export const S = {
   qrFailed: false,
   reportWanted: null,
   returnStep: "",
+  // "Let your computer reach you": what Windows allows, and the parts asked on this visit, in order, and whether he turned it on in it.
+  screenAccess: null,
+  screenAsked: [],
+  screenTurnedOn: false,
   rowWhy: {},
   saveWhy: "",
   settings: {},
@@ -243,6 +247,7 @@ export function isKnown(id) {
     case "far": {
       return aiIntegration()?.howFarBack?.picked !== undefined;
     }
+    case "computer_screen":
     case "you": {
       return started();
     }
@@ -340,14 +345,16 @@ export function isAnswerOff() {
 /** The step's place among the ones he still has to answer. */
 export const stepAt = () => live().indexOf(String(stepNow()));
 
-/** A page opened by itself (the closing screen, the tray, a Mac step): Back has nowhere to go, and its answer closes it. */
+/** A page opened by itself (the closing screen, the tray, a Mac step): Back has nowhere to go, and its answer closes it. The
+ * computer's screen is one of setup's pages too: alone once Life is set up. */
 export const isAlone = () => {
   const { explicitStep } = /** @type {{ explicitStep: string }} */ (S);
   return (
     explicitStep !== "" &&
     explicitStep === stepNow() &&
     explicitStep !== "far" &&
-    !FIRST_RUN_STEPS.some((step) => step === explicitStep)
+    (!FIRST_RUN_STEPS.some((step) => step === explicitStep) ||
+      (explicitStep === "computer_screen" && started()))
   );
 };
 
@@ -366,7 +373,10 @@ export function progressSteps() {
   const { explicitStep } = /** @type {{ explicitStep: string }} */ (
     /** @type {unknown} */ (S)
   );
-  if (explicitStep !== "" && !FIRST_RUN_STEPS.some((id) => id === current)) {
+  if (
+    isAlone() ||
+    (explicitStep !== "" && !FIRST_RUN_STEPS.some((id) => id === current))
+  ) {
     return [];
   }
   return live();
@@ -455,6 +465,23 @@ export function aiCommand() {
 export const creditsDone = () =>
   aiIntegration()?.requirements.some((r) => r.kind === "credits" && r.done) ===
   true;
+
+/** Whether Life has an AI to keep until a new one is signed in: one that waits on him was never signed in, unless all
+ * it lacks is a balance nobody could read. */
+export const hasAiToKeep = () => {
+  const ai =
+    /** @type {{ requirements?: { isUnread?: boolean, kind: string }[], state?: string } | undefined} */ (
+      /** @type {unknown} */ (aiIntegration())
+    );
+  return (
+    started() &&
+    ai?.state !== "off" &&
+    (ai?.state !== "waiting_on_user" ||
+      ai.requirements?.some(
+        (r) => r.kind === "credits" && r.isUnread === true
+      ) === true)
+  );
+};
 
 /** Why Windows cannot show a phone pairing QR yet, as computed by the setup server (`phonePairProblemOf`). */
 export function phoneOriginProblem() {

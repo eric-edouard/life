@@ -47,6 +47,7 @@ import {
 import { localDate } from "../time/zone-store";
 import { isAgentReport, isMailerHandle, UNKNOWN } from "../units/units";
 import { matterOverridesNow } from "./instructions";
+import { asleepUntilOf } from "./matter-asleep";
 import type { GateMatter, MatterOverrides } from "./matter-delivery";
 import { matterGateOf, withOverridesOf } from "./matter-delivery";
 import { isClosingMatter, isOpenMatter } from "./matter-events";
@@ -79,6 +80,8 @@ import {
 export interface MatterView extends MatterReading {
   /** Model-chosen return time for when Life should ask again on this matter, when set. */
   askAgainAt?: string | null;
+  /** Until when it may sleep (`asleepUntilOf`): out of the running list while that is ahead (`isAsleepUntil`). */
+  asleepUntil?: string;
   /** When a matter closed (its stored `closed.at`): its end when no step is left to tell it (`matterEndOf`). */
   closedAt?: string;
   /** The records its latest direction cites as showing it over (a "looks over" draft has no `nextStep`); within the links step's reach (`isOutOfReach`). */
@@ -89,6 +92,8 @@ export interface MatterView extends MatterReading {
   important: boolean;
   /** What moves it now (Life's reading). */
   nextStep?: NextStep & { at: string; by: "life" };
+  /** What its latest reading rests on, with the words quoted from each (`sourcesOfMatter`): not filtered for deletions of one record. */
+  sources?: readonly RawRef[];
 }
 
 let keptMatterRecords:
@@ -269,13 +274,24 @@ export const ownerStepsAgain = (
     new Set(book.flatMap((v) => v.steps.map((s) => s.ref))),
     today
   );
+/** `readMatterBook` with his to-do items as the ledger read for it holds them. */
+export const readMatterBookAndTodoItems = async (
+  people: People,
+  today: string
+) => {
+  const read = await readBookFor(
+    readUnmergedMatters(deletionsNow()),
+    people,
+    today
+  );
+  return { book: read?.book ?? [], todoItems: read?.records.todoItems ?? [] };
+};
 /** Every matter on `today`, as the stored lines and the records say now. */
 export const readMatterBook = async (
   people: People,
   today: string
 ): Promise<MatterView[]> =>
-  (await readBookFor(readUnmergedMatters(deletionsNow()), people, today))
-    ?.book ?? [];
+  (await readMatterBookAndTodoItems(people, today)).book;
 /** How many days from its first step a new matter is offered: Life's "Start an agent on this?" lapses after them, and nothing starts. */
 export const NEW_MATTER_DAYS = 7;
 /** The last day of a matter's offer window (`NEW_MATTER_DAYS` from its first step's day); none for a matter with no step. Pure. */
@@ -332,13 +348,13 @@ export const liveMatterBook = (
 export function matterGatesOf(
   matters: readonly GateMatter[],
   now: Date,
-  minImpact?: Parameters<typeof matterGateOf>[2],
+  level?: Parameters<typeof matterGateOf>[2],
   overrides = matterOverridesNow(now)
 ): (matterId: string) => ReturnType<typeof matterGateOf> {
   const byId = new Map(matters.map((m) => [m.id, m]));
   return (matterId: string) => {
     const m = byId.get(matterId);
-    return m && matterGateOf(m, now, minImpact, overrides);
+    return m && matterGateOf(m, now, level, overrides);
   };
 }
 
@@ -402,7 +418,7 @@ function synthesizeStep(
     kind,
     quote: source?.quote ?? titleOfMatter(m),
     ref,
-    text: m.goal,
+    text: step?.text ?? m.goal,
     when: step?.due ?? (m.deadline ? localDate(m.deadline) : undefined),
     with: m.people[0],
   };
@@ -478,6 +494,7 @@ function projectMatter(
     today
   );
   const effective = withOverridesOf(m, overrides);
+  const asleepUntil = asleepUntilOf(m, clock());
   // Roles from the steps as they end on his card (`resolveSteps`), never the book's view, which never saw the endings
   // (case card-contradicts-itself). A step with no record is Life's own, made from the matter's source: his only when
   // that source is his own record (his ask, a payment, a to-do item); one made from anything else (a message, a voice
@@ -499,6 +516,7 @@ function projectMatter(
   return {
     areas: uniq([...(m.areas ?? []), ...(resolved?.areas ?? [])]),
     ...(m.askAgainAt === undefined ? {} : { askAgainAt: m.askAgainAt }),
+    ...(asleepUntil === undefined ? {} : { asleepUntil }),
     ...(open ? {} : { closedAt: m.closed?.at ?? m.lastEventAt }),
     ...(isClosingMatter(m) && m.closingRefs?.length
       ? { endingRecords: m.closingRefs.map((r) => r.ref) }
@@ -516,6 +534,7 @@ function projectMatter(
     openSteps,
     owedTo: roles.owedTo,
     projects: uniq([...m.projects, ...(resolved?.projects ?? [])]),
+    sources,
     status,
     steps,
     waitingOn: roles.waitingOn,

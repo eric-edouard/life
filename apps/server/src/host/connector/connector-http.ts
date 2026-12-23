@@ -49,7 +49,7 @@ export const text = (
 ) => new Response(body, { headers: { ...HEADERS, ...headers }, status });
 
 const DIGITS = /^\d+$/;
-/** Life's own public port: the one its tunnel forwards to (`tailscale.ts`). */
+/** Life's own public port: the one a tunnel forwards to. */
 export const OWN_PORT = 46_200;
 /** `LIFE_PORT` as a port with room for the four after it; unset, Life's own. A second Life only: never with his own data. */
 export function portOf(set = process.env.LIFE_PORT, isOwn = isOwnLife()) {
@@ -102,6 +102,18 @@ export function isLoopbackOrigin(origin: string): boolean {
   } catch {
     return true;
   }
+}
+
+/**
+ * Where an assistant (Claude, ChatGPT, any MCP client) adds Life: the connector's `/mcp` on the address a tunnel or the
+ * web address gave it. None while the connector is off or only this Mac reaches it (its loopback origin).
+ */
+export function connectorAddressOf(origin: string | undefined): {
+  connectorAddress?: string;
+} {
+  return origin !== undefined && origin !== "" && !isLoopbackOrigin(origin)
+    ? { connectorAddress: `${origin}/mcp` }
+    : {};
 }
 
 /**

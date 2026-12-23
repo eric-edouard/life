@@ -6,10 +6,13 @@ import {
   STORE_VERSION,
   storeVersionOf,
 } from "../../agent-service-reads/agent-service-shape";
-import { RETIRED_RUNTIME_INSTANCES } from "../../agent-service-reads/retired-runtimes";
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import {
+  PI_FLASH,
+  RETIRED_RUNTIME_INSTANCES,
+} from "../../core/model-selection";
 import { AGENT_SERVICE_STORE, LIFE_STATE_DIR } from "../../core/paths";
 import { isAppState, isPathInAppState } from "../../core/platform";
 import { backUpDb, openReadOnly, openWritable } from "../../core/sqlite";
@@ -19,6 +22,7 @@ import {
   openAgentServiceStore,
   writing,
 } from "./agent-service-writes";
+import { answersWithRetiredBlocks } from "./retired-blocks";
 
 // The agent service's store steps (.claude/rules/memory.md): post-v8 schema changes append one numbered step
 // here and bump `STORE_VERSION`. Pre-v8 stores are never auto-migrated at startup: `openAgentServiceStore` refuses
@@ -79,6 +83,18 @@ const RUNTIME_COLUMNS = [
   ["turn", "runtime"],
   ["move", "to_runtime"],
   ["move", "from_runtime"],
+] as const;
+
+/**
+ * A stored `model` T3 offers no more, beside its instance `runtime`: OpenRouter's others (until v0.14), and `flash`, pi's
+ * one model by the name v0.10 gave it. An agent left on one waits for him to pick another.
+ */
+const isRetiredModel = (runtime: string, model: string) =>
+  `((${model} like 'openrouter/%' and ${model} != '${PI_FLASH}') or (${runtime} = 'pi' and ${model} = 'flash'))`;
+
+const MODEL_COLUMNS = [
+  ["agent", "runtime", "model"],
+  ["move", "from_runtime", "from_model"],
 ] as const;
 
 /** Post-v8 live store steps; pre-v8 conversion stays explicit and offline. */
@@ -228,7 +244,7 @@ export const STORE_STEPS: readonly StoreStep[] = [
     // Each stored runtime name becomes its T3 instance id; an effort becomes that instance's option; an agent the
     // fallback moved to pi goes back to its own runtime, model and effort (its pi session ended; one with an open turn
     // stays, his to move) and the fallback's table goes; the roles' last-seen settings are forgotten, so their next look
-    // only records. Delete once run on his installations, with `retired-runtimes.ts`.
+    // only records.
     change: (db) => {
       if (hasTable(db, "runtime_fallback")) {
         const home = `select agent_id from runtime_fallback f join agent a on a.id = f.agent_id
@@ -360,6 +376,66 @@ export const STORE_STEPS: readonly StoreStep[] = [
     id: "thread-entry-kind",
     isBefore: (db) =>
       hasTable(db, "thread_entry") && !hasColumn(db, "thread_entry", "kind"),
+  },
+  {
+    // As the settings converter does (`convertFlash`): OpenRouter runs DeepSeek Flash alone. Past turns keep the model
+    // they ran on.
+    change: (db) => {
+      for (const [table, runtime, model] of MODEL_COLUMNS) {
+        db.run(
+          `update ${table} set ${model} = '${PI_FLASH}' where ${isRetiredModel(runtime, model)}`
+        );
+      }
+    },
+    id: "retired-openrouter-models",
+    isBefore: (db) =>
+      MODEL_COLUMNS.some(
+        ([table, runtime, model]) =>
+          db
+            .query(
+              `select 1 from ${table} where ${isRetiredModel(runtime, model)} limit 1`
+            )
+            .get() !== null
+      ),
+  },
+  {
+    // An answer holding a retired block (`table`, `document`, `timeline`) keeps saying it, as Markdown.
+    change: (db) => {
+      for (const { answer, id } of answersWithRetiredBlocks(db)) {
+        db.run("update thread_entry set answer = ? where id = ?", [answer, id]);
+      }
+    },
+    id: "retired-answer-blocks",
+    isBefore: (db) => answersWithRetiredBlocks(db).length > 0,
+  },
+  {
+    change: (db) => {
+      db.run(`create table reminder (
+        id text primary key,
+        said text not null,
+        title text not null,
+        line text,
+        schedule text not null,
+        zone text,
+        again_minutes integer,
+        stale_minutes integer,
+        state text not null,
+        revision integer not null,
+        last text not null,
+        again_at text,
+        entry_id integer,
+        asked_entry integer,
+        ring integer not null default 0,
+        since_ring integer not null default 0,
+        due_at text,
+        answered text,
+        created_at text not null,
+        ended_at text,
+        deleted_at text
+      )`);
+    },
+    id: "reminder",
+    isBefore: (db) => !hasTable(db, "reminder"),
   },
 ];
 

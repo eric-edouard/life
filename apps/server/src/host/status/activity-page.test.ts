@@ -227,7 +227,7 @@ test("a page reads on past upkeep until something is said, and `full` holds ever
     full.lines.length,
     full.lines[0]?.words,
     full.lines[0]?.raw.kind,
-  ]).toEqual([100, "Background work", "perf.span"]);
+  ]).toEqual([100, "Measured speed", "perf.span"]);
   const next = await read({ cursor: full.cursor ?? "", layer: "full" });
   expect(next.lines[0]?.id).not.toBe(full.lines.at(-1)?.id);
 });

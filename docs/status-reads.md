@@ -163,7 +163,7 @@ store for a poll: no people, matter book or spending.
 `read_integrations`, his token only (an agent's is refused; the tokenless server has none), and `/status/integrations`
 on the local port: what he can turn on and where each stands, for setup and onboarding (`integrationsNow`,
 `host/integrations/integrations.ts`). One row each for the AI, voice, the pendant, every source on this system and every messaging
-network: its `requirements` in the order he meets them, each with `done` read now, and its `state` (`off`,
+network: its `requirements` in the order he meets them, each with `done` read now (his credits' `isUnread` when the balance couldn't be read), and its `state` (`off`,
 `waiting_on_user`, `connecting`, `working`, `broken`) with `why` in plain words, both `integrationHealthOf`'s, the same
 judgement the menu bar's dots show. A source also carries `holds` (what it holds, one line: "48,000
 messages since 2014") and `backfill` (the year it reads and its hours left, or "Import paused: ..."); the AI carries
@@ -308,10 +308,12 @@ What Life's own window shows, on a Mac and on Windows (`wire/overview.ts`, `host
 
 | Route | Answers |
 |---|---|
-| `GET /status/overview` | `Overview`: the headline and every node, each with its words, health, facts and one button. |
+| `GET /status/overview` | `Overview`: the headline and every node, each with its words, health, facts and one button. 503 while what is connected is still being read, 15 s at most: ask again. |
 | `GET /status/overview/activity?layer=&cursor=` | `ActivityPage`: the log in plain words, newest first. Upkeep is left out, and the same thing again is one line with `times`. `layer` is one of the four, or `full`: every line. Read on while `cursor` is set, even when a page is short. |
 | `GET /status/overview/words?id=&from=` | `ActivityText`: one saved conversation for reading, names in place of ids. `more` is where to read on `from`. |
 
 - Each fact has its own read, kept a few seconds to minutes and bounded in time (`fact-within.ts`). One that fails or hangs is "Unknown" or left out, and never an answer of 0 or "stopped".
 - Every `LogKind` has words or is marked `NOT_SHOWN` in `activity-words.ts`: a new one does not compile until someone decided.
 - A task, a question or a person is named as it may be shown now, through the readers that leave out what he deleted and hid. `words` and `detail` never hold an address, a number, a path, an id or an error's own words; `raw` is the log's line as written.
+- On Windows, the window is a page and can't call this port (no `Origin` passes): the setup server passes `/status/overview`, `/status/overview/activity` and `/status/overview/words` on to it, and nothing else (`host/windows/overview/overview-page.ts`).
+- A messaging network shows on Windows only as this PC can read it: WhatsApp by its linked device (not linked, linked, stopped answering or signed out, `readWhatsappLink`), and one only a bridge reads (`HostPlatform.bridges`) solely while it still holds something saved, off and with no button.

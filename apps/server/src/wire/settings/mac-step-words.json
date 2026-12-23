@@ -5,12 +5,12 @@
       "caption": "Lets Life build your memory from your sources"
     },
     "agents": {
-      "label": "Agent accounts",
+      "label": "AI accounts",
       "caption": "Turn on and sign in to accounts your agents use"
     },
     "transcription": {
       "label": "Cloud transcription",
-      "caption": "Connects OpenRouter for languages your Mac can't hear locally"
+      "caption": "Connects OpenRouter for languages your computer can't hear locally"
     },
     "google": {
       "label": "Google sign-in",
@@ -20,13 +20,17 @@
       "label": "Backup setup",
       "caption": "Keeps an encrypted copy of your memory"
     },
+    "computer_screen": {
+      "label": "Let your computer reach you",
+      "caption": "Your screen on your phone, and your calls remembered"
+    },
     "power": {
       "label": "Never sleep setup",
       "caption": "Lets Life keep your computer awake with its lid closed"
     },
     "unlock": {
-      "label": "Unlock from iPhone setup",
-      "caption": "Your Mac's password once, to let your iPhone unlock it with Face ID"
+      "label": "Remove Unlock from iPhone",
+      "caption": "Unlock is still on your computer. This removes it, and asks for your computer's password once."
     },
     "pair": {
       "label": "Pair an app",
@@ -42,7 +46,7 @@
     },
     "permission:accessibility": {
       "label": "Accessibility",
-      "caption": "Lets Life react, reply, and edit in Messages"
+      "caption": "Lets you click and type from your phone, and Life react in Messages"
     },
     "permission:calendars": {
       "label": "Calendars",
@@ -55,6 +59,14 @@
     "permission:photos": {
       "label": "Photos",
       "caption": "Lets Life describe photos for your memory"
+    },
+    "permission:screen_recording": {
+      "label": "Screen and computer sound",
+      "caption": "Shows your screen on your phone and hears your calls"
+    },
+    "permission:microphone": {
+      "label": "Microphone",
+      "caption": "Remembers your side of a call"
     }
   },
   "network": {
@@ -64,13 +76,13 @@
   "statuses": {
     "done": "Done",
     "needed": "Not set up",
-    "waiting": "Waiting for your Mac",
+    "waiting": "Waiting for your computer",
     "broken": "Stopped working"
   },
-  "button": "On your Mac",
-  "buttonCaption": "Opens on your Mac",
+  "button": "On your computer",
+  "buttonCaption": "Opens on your computer",
   "notification": {
-    "title": "Finish on your Mac",
+    "title": "Finish on your computer",
     "body": "Opened from your phone: {step}."
   }
 }

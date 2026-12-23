@@ -62,21 +62,21 @@
     {
       "choices": [
         {
-          "label": "Apple on-device",
-          "value": "apple"
+          "label": "On your phone",
+          "value": "phone"
         },
         {
-          "label": "Mac",
+          "label": "On your computer",
           "value": "host"
         }
       ],
       "control": {
         "kind": "pills"
       },
-      "default": "apple",
+      "default": "phone",
       "info": {
-        "default": "Apple on-device, keeping dictation fast and on your iPhone unless it can't hear you.",
-        "effect": "Apple on-device transcribes locally on your iPhone; when it can't hear you, the recording goes once to your computer. Mac sends recorded dictation to your Mac's transcription pipeline instead.",
+        "default": "On your phone, fast and private unless it can't hear you.",
+        "effect": "On your phone transcribes with Apple's on-device speech; when it can't hear you, the recording goes once to your computer. On your computer sends recorded dictation there instead.",
         "note": "Switching to Mac sends field dictation audio to your Mac after you stop speaking.",
         "title": "Dictation",
         "what": "Chooses how Life turns spoken field dictation into text after you stop speaking."
@@ -86,21 +86,21 @@
       "label": "Dictation",
       "rules": ["typed"],
       "section": "general",
-      "value": "apple"
+      "value": "phone"
     },
     {
       "choices": [
         {
-          "label": "Everything",
-          "value": "low"
-        },
-        {
-          "label": "Important",
-          "value": "medium"
+          "label": "Only what I ask",
+          "value": "asked"
         },
         {
           "label": "Urgent only",
           "value": "high"
+        },
+        {
+          "label": "Life decides",
+          "value": "medium"
         }
       ],
       "control": {
@@ -108,10 +108,10 @@
       },
       "default": "medium",
       "info": {
-        "default": "Important, so what matters reaches you when you're free and the rest waits in your inbox.",
-        "effect": "Pick Urgent only to hear just what can't wait and what is nearly due, or Everything to hear about every card at a good moment.",
+        "default": "Life decides, so what matters reaches you when you're free and the rest waits quietly in Life.",
+        "effect": "Pick Only what I ask to hear just what you asked for: the rest waits quietly in Life, even urgent things and deadlines. Pick Urgent only to hear what can't wait and what is nearly due.",
         "title": "Interrupt level",
-        "what": "Which of Life's cards may buzz your phone. Every card is in your inbox at once, whatever you pick."
+        "what": "What may send you a notification. Every card is in Life at once, whatever you pick."
       },
       "isChanged": true,
       "key": "preferences.minInterruptImpact",
@@ -173,7 +173,7 @@
       "default": 15,
       "info": {
         "default": "15 min, catching stalled uploads early without nagging during short recordings.",
-        "effect": "If iOS pauses background uploads for longer than this window, you get a gentle nudge so recordings keep syncing.",
+        "effect": "If your phone pauses background uploads for longer than this window, you get a gentle nudge so recordings keep syncing.",
         "title": "Open Life reminder",
         "what": "Reminds you to open Life if pendant audio has been waiting to upload."
       },
@@ -306,7 +306,7 @@
     {
       "choices": [
         {
-          "label": "Chat",
+          "label": "App",
           "value": "chat"
         },
         {
@@ -319,10 +319,10 @@
       },
       "default": "chat",
       "info": {
-        "default": "Chat, so each app's conversation keeps its own row.",
+        "default": "App, so each app's conversation keeps its own row.",
         "effect": "Pick Person to see someone's WhatsApp, Telegram and iMessage chats with you as one row and one page. Groups always keep their own row.",
         "title": "Show chats by",
-        "what": "How Messaging lists your chats: one row per chat, or one row per person."
+        "what": "How Messaging lists your chats: one row per app's chat, or one row per person. Its menu is beside the network filters in Messaging."
       },
       "isChanged": true,
       "key": "phone.messagingRows",
@@ -338,12 +338,12 @@
           "value": "auto"
         },
         {
-          "label": "Dark",
-          "value": "dark"
-        },
-        {
           "label": "Light",
           "value": "light"
+        },
+        {
+          "label": "Dark",
+          "value": "dark"
         }
       ],
       "control": {
@@ -370,7 +370,7 @@
       "default": true,
       "info": {
         "default": "On, so you feel what you start and when Life answers.",
-        "effect": "Turn it off and Life's screens stay still under your finger. Notifications and your iPhone's own controls keep following your phone's settings. Your choice is saved on your Mac so a new phone feels the same.",
+        "effect": "Turn it off and Life's screens stay still under your finger. Notifications and your phone's own controls keep following its settings. Your choice is saved on your Mac so a new phone feels the same.",
         "title": "Haptics",
         "what": "The small taps you feel from Life on this phone, like when you press the microphone or an answer starts."
       },
@@ -1391,7 +1391,7 @@
       },
       "default": true,
       "info": {
-        "default": "On, so your iPhone can reach Life whenever your Mac is awake.",
+        "default": "On, so your phone can reach Life whenever your Mac is awake.",
         "effect": "Turning it off immediately cuts off all phones and paired apps until you re-enable it directly on your Mac.",
         "title": "Connector",
         "what": "The server on your Mac that lets this phone and paired apps talk to Life."
@@ -1500,15 +1500,15 @@
     {
       "choices": [
         {
-          "label": "Local only",
+          "label": "On your computer",
           "value": "local"
         },
         {
-          "label": "Local and cloud for other languages",
+          "label": "Cloud for some languages",
           "value": "hybrid"
         },
         {
-          "label": "Cloud only (whole audio)",
+          "label": "Cloud",
           "value": "mai"
         }
       ],
@@ -1517,11 +1517,11 @@
       },
       "default": null,
       "info": {
-        "default": "Local only, keeping audio on your Mac until you choose cloud transcription.",
-        "effect": "Local only keeps all audio on your Mac. Local and cloud keeps the six local languages on your Mac and sends any other identified language to the cloud, even if not ticked. Cloud only sends whole recordings. Clearing it returns to local only.",
+        "default": "On your computer, until you choose cloud transcription.",
+        "effect": "On your computer keeps all audio there. Cloud for some languages keeps the six languages your computer knows there and sends any other identified language to the cloud, even if not ticked. Cloud sends whole recordings. Clearing it returns to On your computer.",
         "note": "Cloud transcription requires an OpenRouter key and sends audio to Microsoft Azure via OpenRouter with zero retention required, billed by use. Vocabulary hints may include names.",
         "title": "Transcriber",
-        "what": "Chooses whether recordings stay on your Mac or use cloud transcription."
+        "what": "Chooses whether recordings stay on your computer or use cloud transcription."
       },
       "isChanged": false,
       "key": "voice.transcriber",

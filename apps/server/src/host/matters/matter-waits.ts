@@ -600,7 +600,7 @@ export async function lookForMatterWaits(
       ...read.items,
       ...(await readChannelsFor(waiting, now.getTime(), people, opts.channels)),
     ];
-    // Re-read watches after events: owner control (Dismiss, take-over) always wins.
+    // Re-read watches after events: owner control (Dismiss, his take) always wins.
     const current = openWatchesOf(
       readOpenMatters(deletionsNow(), logFile, indexFile),
       people,

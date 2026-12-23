@@ -1,0 +1,28 @@
+{
+  "name": "A long answer read after a relaunch",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/long_thread.json"
+      }
+    },
+    {
+      "reads": {
+        "read_life_conversation": "e2e/long_thread_answered.json"
+      }
+    },
+    {
+      "up": []
+    }
+  ],
+  "answers": [],
+  "items": [],
+  "slow": {
+    "read_life_conversation": 7
+  },
+  "text": "Here is your whole week.\n\nMonday is light, with one call in the morning and the afternoon free for the things that slipped last week.\n\nTuesday has the dentist at ten and lunch with Morgan, so keep the evening quiet and move the shopping to another day.\n\nWednesday is the long day at the shop. Pack something to eat the night before, and leave early because the road works start that morning.\n\nThursday is open. It is the best day for the paperwork, and for the call to the bank that has waited since the start of the month.\n\nFriday ends with the train at six. The tickets are booked, the bag is not packed, and the plants still need someone to water them.\n\nThe weekend is yours: the house is booked from Friday night to Sunday noon, the walk by the lake takes about three hours, and the forecast is dry on Saturday with some rain on Sunday morning.\n\nTwo things still need a decision. The first is who picks up the keys on Friday, and the second is whether the parcel goes to the neighbour or waits at the post office until Monday.\n\nIf the week fills up, move the paperwork first. Nothing in it is due before the end of the month, and the bank also answers by message.",
+  "pace": 1
+}

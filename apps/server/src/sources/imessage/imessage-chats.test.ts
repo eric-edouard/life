@@ -118,6 +118,47 @@ test("imessage-tapback-is-chat-reaction: a tapback is a reaction on its message,
   expect(reads.end()).toEqual(reads.changed({}).to);
 });
 
+test("chat-row-reaction-to-him: a tapback of theirs on his message after the last one, while it stands", () => {
+  const { add, reads } = setUp();
+  const tapback = (
+    guid: string,
+    minutes: number,
+    on: string,
+    type: number,
+    columns: Record<string, string | number> = {}
+  ) =>
+    add(guid, minutes, "a tapback", {
+      associated_message_guid: `p:0/${on}`,
+      associated_message_type: type,
+      handle_id: 1,
+      ...columns,
+    });
+  const toHim = () =>
+    reads
+      .chatList(new Date(0))[0]
+      ?.reactionsToHim.map((r) => [r.at, r.key, r.on, r.sender]);
+  add("his", 1, "dinner at 8", { is_from_me: 1 });
+  tapback("old", 2, "his", 2001);
+  add("theirs", 3, "ok", { handle_id: 1 });
+  // Older than the last message.
+  expect(toHim()).toEqual([]);
+  tapback("mine", 4, "theirs", 2000, { is_from_me: 1 });
+  tapback("on-theirs", 5, "theirs", 2000);
+  // His own; on someone else's message.
+  expect(toHim()).toEqual([]);
+  const before = reads.end();
+  tapback("love", 6, "his", 2000);
+  expect(toHim()).toEqual([[at(6), "❤️", id("his"), BEN]]);
+  expect(reads.changed(before).chats).toEqual([BEN]);
+  // Replaced by another emoji.
+  tapback("unlove", 7, "his", 3000);
+  tapback("fire", 8, "his", 2006, { associated_message_emoji: "🔥" });
+  expect(toHim()).toEqual([[at(8), "🔥", id("his"), BEN]]);
+  // Taken back.
+  tapback("unfire", 9, "his", 3006, { associated_message_emoji: "🔥" });
+  expect(toHim()).toEqual([]);
+});
+
 test("one handle's iMessage and SMS rows are one chat: one list row, one unread count, one page in order, one fingerprint", () => {
   const { add, reads } = setUp();
   add("i1", 1, "over iMessage", { is_read: 0 });

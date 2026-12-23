@@ -38,9 +38,14 @@ function fakeMachine(answer: SupervisorAnswer) {
   const waited: number[] = [];
   const started: string[][] = [];
   const stopped: number[] = [];
+  /** How many children were stopped at each time the screen was let go of. */
+  const letGo: number[] = [];
   const children: ReturnType<typeof fakeChild>[] = [];
   const machine: SupervisorMachine = {
     app: () => Promise.resolve(answer),
+    letGoOfScreen: () => {
+      letGo.push(stopped.length);
+    },
     menu: () => Promise.resolve({ broken: false, rows: [] }),
     now: () => fakeClock.ms,
     start: (_name, args) => {
@@ -58,7 +63,15 @@ function fakeMachine(answer: SupervisorAnswer) {
       return Promise.resolve();
     },
   };
-  return { children, clock: fakeClock, machine, started, stopped, waited };
+  return {
+    children,
+    clock: fakeClock,
+    letGo,
+    machine,
+    started,
+    stopped,
+    waited,
+  };
 }
 
 /** The answer `life app` gives, with the parts a test changes. */
@@ -93,6 +106,41 @@ test("the archive and the watcher run, and what the answer names is started once
   await supervisor.reconcile();
   await supervisor.reconcile();
   expect(started).toEqual([["archive"], ["watch"]]);
+});
+
+test("the screen is let go of at the start, and after each stop of the child that shows it", async () => {
+  const answer = answerOf({ supervised: [["watch"], ["gateway"]] });
+  const { letGo, machine, started } = fakeMachine(answer);
+  const supervisor = supervisorOf(machine);
+  expect(letGo).toEqual([0]);
+  await supervisor.reconcile();
+  // The watcher goes: nothing of the screen's.
+  answer.supervised = [["gateway"]];
+  await supervisor.reconcile();
+  expect(letGo).toEqual([0]);
+  answer.supervised = [];
+  await supervisor.reconcile();
+  expect(letGo).toEqual([0, 2]);
+  answer.supervised = [["gateway"]];
+  await supervisor.reconcile();
+  expect(started.length).toBe(3);
+  await supervisor.stop();
+  expect(letGo).toEqual([0, 2, 3]);
+});
+
+test("the screen is let go of even when Windows would not confirm the stop", async () => {
+  const { letGo, machine } = fakeMachine(
+    answerOf({ supervised: [["gateway"]] })
+  );
+  const supervisor = supervisorOf({
+    ...machine,
+    stop: () => {
+      throw new Error("taskkill failed");
+    },
+  });
+  await supervisor.reconcile();
+  await expect(supervisor.stop()).rejects.toThrow("taskkill failed");
+  expect(letGo).toEqual([0, 0]);
 });
 
 test("a child that stopped starts again after the delay, while it is still wanted", async () => {
@@ -136,6 +184,22 @@ function waitingMachine(answer: SupervisorAnswer) {
   return { ...fake, told: () => told, waits };
 }
 
+test("Try again and a task that holds the gateway stopped let go of the screen after the stop, for that child alone", async () => {
+  const { letGo, machine, stopped } = fakeMachine(
+    answerOf({ supervised: [["gateway"], ["watch"]] })
+  );
+  const supervisor = supervisorOf(machine);
+  await supervisor.reconcile();
+  letGo.length = 0;
+  await supervisor.retry("watch");
+  expect(letGo).toEqual([]);
+  await supervisor.retry("gateway");
+  expect(stopped).toHaveLength(2);
+  expect(letGo).toEqual([2]);
+  await supervisor.whileStopped("gateway", () => Promise.resolve());
+  expect(letGo).toEqual([2, 3]);
+});
+
 test("a stopped helper is a failure until it starts again, and Try again starts it at once, once", async () => {
   const { children, machine, started, told, waits } = waitingMachine(
     answerOf({ supervised: [["gateway"], ["watch"]] })
@@ -161,6 +225,39 @@ test("a stopped helper is a failure until it starts again, and Try again starts 
   waits[1]?.();
   await later();
   expect(started).toHaveLength(4);
+});
+
+test("Try again on a running part starts it again, and only one Life keeps", async () => {
+  const { machine, started, stopped } = fakeMachine(
+    answerOf({ supervised: [["archive"]] })
+  );
+  const supervisor = supervisorOf(machine);
+  await supervisor.reconcile();
+  expect(await supervisor.retry("archive")).toBe(true);
+  expect(stopped).toHaveLength(1);
+  expect(started).toEqual([["archive"], ["archive"]]);
+  expect(await supervisor.retry("chat-sync")).toBe(false);
+  expect(started).toHaveLength(2);
+});
+
+test("Try again during a delay clears the failure at once, before anything is read again", async () => {
+  const { children, machine, told } = waitingMachine(
+    answerOf({ supervised: [["gateway"]] })
+  );
+  const supervisor = supervisorOf(machine);
+  await supervisor.reconcile();
+  children[0]?.ended(1);
+  await later();
+  expect(supervisor.failures()).toHaveLength(1);
+  const before = told();
+  const read = Promise.withResolvers<SupervisorAnswer>();
+  const { app } = machine;
+  machine.app = () => read.promise;
+  const trying = supervisor.retry("gateway");
+  expect(supervisor.failures()).toEqual([]);
+  expect(told()).toBe(before + 1);
+  read.resolve(await app());
+  expect(await trying).toBe(true);
 });
 
 test("a helper that keeps stopping says so until a run of 30 s", async () => {
@@ -276,6 +373,16 @@ async function importUnderWay() {
   expect(fake.started).toHaveLength(1);
   return { ...fake, answer, done, job, outcome, supervisor };
 }
+
+test("Try again on the voice server does nothing while an import keeps it stopped", async () => {
+  const { done, outcome, started, supervisor } = await importUnderWay();
+  expect(await supervisor.retry("voice run server")).toBe(false);
+  expect(started).toHaveLength(1);
+  outcome.resolve({ code: 0 });
+  await done;
+  await later();
+  expect(started).toHaveLength(2);
+});
 
 test.each([
   ["failed", { code: 1, error: "made up" }],
@@ -789,7 +896,7 @@ test("an update's hand-off runs after every child stopped, while the page stays 
   ]);
 });
 
-test("a hand-off that failed still lets the supervisor exit", async () => {
+test("a hand-off that failed still lets the supervisor exit, Life started again unchanged", async () => {
   const steps: string[] = [];
   const exited = Promise.withResolvers<void>();
   quitOf({
@@ -804,9 +911,14 @@ test("a hand-off that failed still lets the supervisor exit", async () => {
       steps.push("release");
     },
     stopChildren: () => Promise.resolve(),
-  })(() => Promise.reject(new Error("Update.exe missing")));
+  })(
+    () => Promise.reject(new Error("Update.exe missing")),
+    () => {
+      steps.push("restart");
+    }
+  );
   await exited.promise;
-  expect(steps).toEqual(["tray", "release", "exit"]);
+  expect(steps).toEqual(["tray", "release", "restart", "exit"]);
 });
 
 test("a child whose stop failed during reconcile stays tracked, so update shutdown still blocks on it", async () => {
@@ -955,7 +1067,7 @@ test("reconcile restarts stopped children even when another child refuses to sto
   expect(stopped).toEqual([1, 3]);
 });
 
-test("Quit skips an update hand-off when stopping the children failed, then releases and exits", async () => {
+test("an update whose children wouldn't stop is not handed off: Life starts again unchanged", async () => {
   const steps: string[] = [];
   const exited = Promise.withResolvers<void>();
   quitOf({
@@ -970,12 +1082,17 @@ test("Quit skips an update hand-off when stopping the children failed, then rele
       steps.push("release");
     },
     stopChildren: () => Promise.reject(new Error("taskkill failed")),
-  })(() => {
-    steps.push("handoff");
-    return Promise.resolve();
-  });
+  })(
+    () => {
+      steps.push("handoff");
+      return Promise.resolve();
+    },
+    () => {
+      steps.push("restart");
+    }
+  );
   await exited.promise;
-  expect(steps).toEqual(["tray", "release", "exit"]);
+  expect(steps).toEqual(["tray", "release", "restart", "exit"]);
 });
 
 test("Quit releases the page and exits even when stopping the children failed", async () => {
@@ -1139,7 +1256,6 @@ describe("D2 instant Windows startup setup open and recovery", () => {
         opened.push(step);
         return Promise.resolve(true);
       },
-      readSpeechRecheck: () => false,
       readState: () => {
         throw new Error("settings locked");
       },
@@ -1172,7 +1288,6 @@ describe("D2 instant Windows startup setup open and recovery", () => {
         opened.push(step);
         return Promise.resolve(true);
       },
-      readSpeechRecheck: () => false,
       readState: () => slow.promise,
     });
 
@@ -1244,28 +1359,31 @@ describe("D2 instant Windows startup setup open and recovery", () => {
     expect(opener.status()).toBe("failed");
   });
 
-  test("already configured host opens no setup page on startup or reconcile", async () => {
-    let attempts = 0;
-    const opener = startupSetupOpenerOf({
-      open: () => {
-        attempts += 1;
-        return Promise.resolve(true);
-      },
-      readState: () => ({
-        isBackupKeyUnsaved: false,
-        needsSpeechRecheck: false,
-        phonePaired: true,
-        started: true,
-      }),
-    });
+  test.each([false, true])(
+    "already configured host opens no setup page on startup or reconcile (speech to check again: %p)",
+    async (needsSpeechRecheck) => {
+      let attempts = 0;
+      const opener = startupSetupOpenerOf({
+        open: () => {
+          attempts += 1;
+          return Promise.resolve(true);
+        },
+        readState: () => ({
+          isBackupKeyUnsaved: false,
+          needsSpeechRecheck,
+          phonePaired: true,
+          started: true,
+        }),
+      });
 
-    expect(await opener.attemptInitial()).toBe("skipped");
-    expect(await opener.onReconcile({ phonePaired: true, started: true })).toBe(
-      "already_handled"
-    );
-    expect(attempts).toBe(0);
-    expect(opener.status()).toBe("settled");
-  });
+      expect(await opener.attemptInitial()).toBe("skipped");
+      expect(
+        await opener.onReconcile({ phonePaired: true, started: true })
+      ).toBe("already_handled");
+      expect(attempts).toBe(0);
+      expect(opener.status()).toBe("settled");
+    }
+  );
 
   test("activateExistingSupervisor distinguishes live activation, blocked browser, and dead setup server takeover", async () => {
     const dir = mkdtempSync(join(tmpdir(), "life-activate-"));
@@ -1285,11 +1403,11 @@ describe("D2 instant Windows startup setup open and recovery", () => {
             probed.push(url);
             return Promise.resolve();
           },
-          stepOf: () => "pair",
+          urlOf: (url) => `${url}&step=pair`,
         })
       ).toBe("activated");
       expect(probed).toEqual(["http://127.0.0.1:41234/"]);
-      // It opens where Set up Life would.
+      // It opens where Open Life would.
       expect(opened).toEqual([
         "http://127.0.0.1:41234/#secret-fragment&step=pair",
       ]);
@@ -1333,4 +1451,31 @@ test("an update waits for a running import, as for the nightly", async () => {
   children.at(-1)?.ended();
   await later();
   expect(supervisor.isIdle()).toBe(true);
+});
+
+test("a Life that can't start takes the update that repairs it, never during a try", async () => {
+  const { machine } = fakeMachine(answerOf({ supervised: [] }));
+  let refuse: (error: Error) => void = () => undefined;
+  let tries = 0;
+  machine.admit = () => {
+    tries += 1;
+    return new Promise((_resolve, reject) => {
+      refuse = reject;
+    });
+  };
+  const supervisor = supervisorOf(machine);
+  const failing = async () => {
+    const run = supervisor.reconcile().catch(() => undefined);
+    await later();
+    expect(supervisor.isIdle()).toBe(false);
+    refuse(new Error("made up"));
+    await run;
+    expect(supervisor.isIdle()).toBe(true);
+  };
+  await failing();
+  await failing();
+  // Quit for the update: no try starts under it.
+  await supervisor.stop();
+  await supervisor.reconcile();
+  expect(tries).toBe(2);
 });

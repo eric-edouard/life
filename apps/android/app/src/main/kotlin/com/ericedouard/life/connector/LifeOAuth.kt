@@ -1,6 +1,9 @@
 package com.ericedouard.life.connector
 
 import com.ericedouard.life.LifePairing
+import com.ericedouard.life.MacLinkAddress
+import com.ericedouard.life.maclink.MacLinkKeyUnusable
+import com.ericedouard.life.maclink.MacLinkNotPaired
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -27,26 +30,28 @@ import java.util.concurrent.TimeUnit
  * are never followed; the address registered is never opened. Blocking calls: run them off the main thread.
  */
 class LifeOAuth(
-    private val http: OkHttpClient = defaultHttp,
+    /** The client of a pairing's Mac link (`MacLink.client`), or the direct one for none. */
+    private val http: (MacLinkAddress?) -> OkHttpClient = directHttp,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     /** Registers this app, has the pairing code approve it and trades the approval for tokens: a new pairing, with its
      * own id. */
     fun pair(link: LifePairing): LifeCredentials = failingAsLifeError {
-        val found = discover(link.origin.trimEnd('/'))
-        val clientId = register(found.registration)
+        val http = http(link.macLink)
+        val found = discover(http, link.origin.trimEnd('/'))
+        val clientId = register(http, found.registration)
         val verifier = newVerifier()
         val state = newVerifier()
-        val approval = approve(found, clientId, link.code, challenge(verifier), state, link.phoneProof)
+        val approval = approve(http, found, clientId, link.code, challenge(verifier), state, link.phoneProof)
         val tokens = tokens(
-            found.token,
+            http, found.token,
             listOf(
                 "grant_type" to "authorization_code", "code" to approval, "code_verifier" to verifier,
                 "client_id" to clientId, "redirect_uri" to REDIRECT, "resource" to found.resource,
             ),
         )
         LifeCredentials(
-            LifeEndpoint(link.origin.trimEnd('/'), clientId, found.token, found.resource), tokens,
+            LifeEndpoint(link.origin.trimEnd('/'), clientId, found.token, found.resource, link.macLink), tokens,
             pairingId = UUID.randomUUID().toString(),
         )
     }
@@ -54,6 +59,7 @@ class LifeOAuth(
     /** New tokens for the refresh token held. Life refusing it for good (`invalid_grant`): `NotPaired`. */
     fun refresh(credentials: LifeCredentials): LifeTokens = failingAsLifeError {
         val endpoint = credentials.endpoint
+        val http = http(endpoint.macLink)
         val form = listOf(
             "grant_type" to "refresh_token", "refresh_token" to credentials.tokens.refresh,
             "client_id" to endpoint.clientId, "resource" to endpoint.resource,
@@ -62,11 +68,13 @@ class LifeOAuth(
             // A lost reply (no connection, a proxy's 502 while Life did rotate it) is asked once more: Life serves a
             // used refresh token one more time within a minute.
             try {
-                tokens(endpoint.tokenEndpoint, form)
+                tokens(http, endpoint.tokenEndpoint, form)
             } catch (refused: LifeError.Refused) {
                 throw refused
+            } catch (unknown: LifeError.UnknownPhone) {
+                throw unknown
             } catch (_: LifeError) {
-                tokens(endpoint.tokenEndpoint, form)
+                tokens(http, endpoint.tokenEndpoint, form)
             }
         } catch (_: LifeError.Refused) {
             throw LifeError.NotPaired
@@ -96,9 +104,10 @@ class LifeOAuth(
 
     @Serializable private class Refusal(val error: String)
 
-    private fun discover(origin: String): Found {
+    private fun discover(http: OkHttpClient, origin: String): Found {
         val well = "$origin/.well-known"
         val resource = first<ResourceMetadata>(
+            http,
             listOf("$well/oauth-protected-resource/mcp", "$well/oauth-protected-resource"),
         )
         val issuer = resource.authorizationServers.firstOrNull()?.toHttpUrl()
@@ -106,16 +115,16 @@ class LifeOAuth(
         // RFC 8414: the well-known path goes between the host and the issuer's own path.
         val root = "$well/oauth-authorization-server"
         val path = issuer.encodedPath.trimEnd('/')
-        val server = first<ServerMetadata>(listOf(root + path, root).distinct())
+        val server = first<ServerMetadata>(http, listOf(root + path, root).distinct())
         return Found(resource.resource, server.authorization, server.token, server.registration)
     }
 
     /** The first of `urls` that answers 200 with `T`. */
-    private inline fun <reified T> first(urls: List<String>): T {
+    private inline fun <reified T> first(http: OkHttpClient, urls: List<String>): T {
         var last: LifeError = LifeError.Failed("Life has no sign-in to pair with.")
         for (url in urls) {
             val request = Request.Builder().url(url).header("accept", "application/json").build()
-            val (code, body) = exchange(request)
+            val (code, body) = exchange(http, request)
             if (code != 200) continue
             try {
                 return json.decodeFromString<T>(body)
@@ -126,12 +135,12 @@ class LifeOAuth(
         throw last
     }
 
-    private fun register(url: String): String {
+    private fun register(http: OkHttpClient, url: String): String {
         val body = buildJsonObject {
             put("client_name", "Life for Android")
             put("redirect_uris", buildJsonArray { add(JsonPrimitive(REDIRECT)) })
         }.toString().toRequestBody("application/json".toMediaType())
-        val (code, text) = exchange(Request.Builder().url(url).post(body).build())
+        val (code, text) = exchange(http, Request.Builder().url(url).post(body).build())
         if (code != 201) throw LifeError.Failed("Life did not register this app ($code).")
         return runCatching { json.decodeFromString<Registered>(text).clientId }.getOrNull()
             ?: throw LifeError.Failed("Life did not register this app ($code).")
@@ -139,7 +148,7 @@ class LifeOAuth(
 
     /** The pairing code approves the registration: Life answers a redirect with the authorization code, or the form
      * again (a 200) when the code is wrong or has expired. */
-    private fun approve(found: Found, clientId: String, code: String, challenge: String, state: String, phoneProof: String?): String {
+    private fun approve(http: OkHttpClient, found: Found, clientId: String, code: String, challenge: String, state: String, phoneProof: String?): String {
         val form = form(
             listOf(
                 "client_id" to clientId, "code_challenge" to challenge, "code_challenge_method" to "S256",
@@ -147,7 +156,7 @@ class LifeOAuth(
                 "state" to state, "pairing" to code,
             ) + listOfNotNull(phoneProof?.let { "phoneProof" to it }),
         )
-        val (status, header) = call(Request.Builder().url(found.authorization).post(form).build())
+        val (status, header) = call(http, Request.Builder().url(found.authorization).post(form).build())
             .use { it.code to it.header("location") }
         if (status == 200) throw LifeError.WrongCode
         val location = header?.let { runCatching { it.toHttpUrl() }.getOrNull() }
@@ -158,30 +167,30 @@ class LifeOAuth(
         return approval
     }
 
-    private fun tokens(url: String, form: List<Pair<String, String>>): LifeTokens {
-        val (code, text) = exchange(Request.Builder().url(url).post(form(form)).build())
+    private fun tokens(http: OkHttpClient, url: String, form: List<Pair<String, String>>): LifeTokens {
+        val (code, text) = exchange(http, Request.Builder().url(url).post(form(form)).build())
         val issued = if (code == 200) runCatching { json.decodeFromString<Issued>(text) }.getOrNull() else null
         if (issued == null) {
             // Only Life's own word that the grant is dead ends the pairing; a proxy's 400 or a 502 changes nothing.
             val refusal = runCatching { json.decodeFromString<Refusal>(text).error }.getOrNull()
             if (code == 400 && refusal == "invalid_grant") throw LifeError.Refused(refusal)
-            throw LifeError.Failed("Life gave no tokens ($code).")
+            throw LifeError.Failed("Life gave no tokens ($code).", code)
         }
         return LifeTokens(issued.access, issued.refresh, now() + (issued.expiresIn * 1000).toLong())
     }
 
-    private fun call(request: Request) = try {
+    private fun call(http: OkHttpClient, request: Request) = try {
         http.newCall(request).execute()
     } catch (e: IOException) {
-        throw LifeError.Unreachable(e.message)
+        throw LifeError.of(e)
     }
 
     /** The status and the whole body: a body cut off is `Unreachable`, as a connection that never opened. */
-    private fun exchange(request: Request): Pair<Int, String> = call(request).use {
+    private fun exchange(http: OkHttpClient, request: Request): Pair<Int, String> = call(http, request).use {
         try {
             it.code to it.body.string()
         } catch (e: IOException) {
-            throw LifeError.Unreachable(e.message)
+            throw LifeError.of(e)
         }
     }
 
@@ -193,8 +202,16 @@ class LifeOAuth(
         /** Redirects never followed: the approval's `code` is read from its location, not opened. */
         val defaultHttp: OkHttpClient = OkHttpClient.Builder()
             .followRedirects(false).followSslRedirects(false)
+            // A request whose bytes went out may have run: OkHttp never sends it again by itself.
+            .retryOnConnectionFailure(false)
             .callTimeout(MCPClient.READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .build()
+
+        /** Without a Mac link to go over: a pairing that has one is never sent to its loopback address directly. */
+        val directHttp: (MacLinkAddress?) -> OkHttpClient = {
+            check(it == null) { "This pairing goes over its Mac link" }
+            defaultHttp
+        }
 
         // PKCE (RFC 7636).
         fun newVerifier(): String = ByteArray(32).also(random::nextBytes).base64Url()
@@ -216,6 +233,8 @@ class LifeOAuth(
     val tokenEndpoint: String,
     /** The `resource` Life named (`<origin>/mcp`), sent again when a token is asked. */
     val resource: String,
+    /** The Mac link its requests go over; null: directly. */
+    val macLink: MacLinkAddress? = null,
 )
 
 /** The secret half. The refresh token is replaced each time it is used. */
@@ -231,7 +250,7 @@ inline fun <T> failingAsLifeError(block: () -> T): T = try {
 } catch (e: LifeError) {
     throw e
 } catch (e: IOException) {
-    throw LifeError.Unreachable(e.message)
+    throw LifeError.of(e)
 } catch (e: IllegalArgumentException) {
     // Kotlin serialization's errors, a malformed URL, a JSON value of the wrong kind.
     throw LifeError.Failed("Life's answer is not readable.")
@@ -239,13 +258,35 @@ inline fun <T> failingAsLifeError(block: () -> T): T = try {
 
 /** Why a call to Life did not give its answer (`MCPError.swift`). Nothing retries inside the client. */
 sealed class LifeError(val reason: String) : Exception(reason) {
-    class Unreachable(detail: String?) : LifeError("Your Mac cannot be reached${detail?.let { " ($it)" } ?: ""}.")
+    /** A change went and its answer did not come back: it may have run. */
+    val isLost get() = this is StreamDropped || this is TimedOut || this is Failed && hasGone
+
+    data object Unreachable : LifeError("Your computer cannot be reached.")
     data object NotPaired : LifeError("This phone is not paired with Life.")
+    /** The computer refused this phone's Mac link before it read anything (`MacLinkNotPaired`): nothing ran, and the
+     * tokens held say nothing of it, so they stay until he pairs again. */
+    data object UnknownPhone : LifeError("Your computer does not know this phone any more. Pair again.")
+    /** The phone's own key fails (`MacLinkKeyUnusable`): nothing left this phone. */
+    data object KeyUnusable : LifeError("This phone cannot use its key for your computer. Try again, or pair again.")
     data object WrongCode : LifeError("That pairing code did not match, or it expired.")
-    /** Life answered `isError`: the text is why. */
-    class Refused(why: String) : LifeError(why)
-    /** A 5xx, a JSON-RPC error, an answer that is not what was asked. */
-    class Failed(why: String) : LifeError(why)
+    /** Life answered `isError`: the text is why. `isInvalid`: what the phone sent does not fit, so the text is technical. */
+    class Refused(why: String, val isInvalid: Boolean = false) : LifeError(why)
+    /** A 5xx (`status`), a JSON-RPC error, an answer that is not what was asked. `hasGone` false: the call itself never
+     * left this phone, so nothing ran. */
+    class Failed(why: String, status: Int? = null, val hasGone: Boolean = true) : LifeError(why) {
+        /** What a proxy or a tunnel answers for a computer it cannot reach (the iPhone's `MacReach`). */
+        val isGateways = status in setOf(502, 503, 504, 530)
+    }
     /** The stream ended with no result: the call may or may not have run. */
     data object StreamDropped : LifeError("The connection dropped before Life answered.")
+    /** A tap of his left, then no byte in time: it may have run, so nothing repeats it by itself. */
+    data object TimedOut : LifeError("Life did not answer in time.")
+
+    companion object {
+        fun of(error: IOException): LifeError = when (error) {
+            is MacLinkNotPaired -> UnknownPhone
+            is MacLinkKeyUnusable -> KeyUnusable
+            else -> Unreachable
+        }
+    }
 }

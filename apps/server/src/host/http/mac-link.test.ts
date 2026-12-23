@@ -13,8 +13,11 @@ import {
   acmeAnswers,
   answerAcme,
   handleConnection,
+  keepMacLinkBound,
   PAIR_ALPN,
   pipe,
+  REBIND_FIRST_MS,
+  REBIND_MAX_MS,
   WEB_RELAY_ID,
 } from "./mac-link";
 import { pair } from "./oauth";
@@ -493,5 +496,115 @@ describe("mac-link-web-eof-leak", () => {
       openAfter: 0,
       port: PUBLIC_PORT,
     });
+  });
+});
+
+describe("mac-link-rebind (#3250): a closed endpoint is bound again", () => {
+  /** A made-up caller, as the endpoint hands it out. */
+  interface Caller {
+    id: number;
+  }
+  /** A made-up endpoint: hands out `callers` in turn, then closes (`null`) or throws `failure`. */
+  const endpointOf = (callers: Caller[], failure?: Error) => {
+    const closed: boolean[] = [];
+    return {
+      acceptNext: () => {
+        const next = callers.shift();
+        if (next) {
+          return Promise.resolve(next);
+        }
+        return failure ? Promise.reject(failure) : Promise.resolve(null);
+      },
+      close: () => {
+        closed.push(true);
+        return Promise.resolve();
+      },
+      closed,
+    };
+  };
+  const caller: Caller = { id: 1 };
+  const waitsInto = (waits: number[]) => (ms: number) => {
+    waits.push(ms);
+    return Promise.resolve();
+  };
+
+  test("an endpoint whose acceptNext gives null is closed before the next bind, and the new one carries callers", async () => {
+    const order: string[] = [];
+    const first = endpointOf([]);
+    const firstClose = first.close;
+    first.close = () => {
+      order.push("close");
+      return firstClose();
+    };
+    const second = endpointOf([caller]);
+    const endpoints = [first, second];
+    let made = 0;
+    const binds: Promise<unknown>[] = [];
+    const carried: Caller[] = [];
+    const waits: number[] = [];
+    await keepMacLinkBound({
+      bind: () => {
+        made += 1;
+        order.push("bind");
+        return Promise.resolve(endpoints[made - 1] ?? second);
+      },
+      carry: (incoming: Caller) => {
+        carried.push(incoming);
+        return Promise.resolve();
+      },
+      isStopped: () => binds.length === 2 && waits.length === 2,
+      onBind: (binding) => {
+        binds.push(binding);
+      },
+      wait: waitsInto(waits),
+    });
+    expect(binds.length).toBe(2);
+    expect(await binds[1]).toBe(second);
+    expect(carried).toEqual([caller]);
+    expect(first.closed).toEqual([true]);
+    expect(order.slice(0, 3)).toEqual(["bind", "close", "bind"]);
+    // The first endpoint carried no one, so the wait after it doubled; the second carried a caller and reset it.
+    expect(waits).toEqual([REBIND_FIRST_MS, REBIND_FIRST_MS]);
+  });
+
+  test("an acceptNext that throws rebinds too; failing binds and endpoints that carry no one wait twice as long each time, up to the cap", async () => {
+    const outcomes: (() => Promise<ReturnType<typeof endpointOf>>)[] = [
+      () => Promise.resolve(endpointOf([], new Error("connection lost"))),
+      ...Array.from(
+        { length: 8 },
+        () => () => Promise.reject(new Error("no network"))
+      ),
+      () => Promise.resolve(endpointOf([])),
+    ];
+    let binds = 0;
+    const waits: number[] = [];
+    await keepMacLinkBound({
+      bind: () => {
+        binds += 1;
+        const next = outcomes[binds - 1];
+        if (!next) {
+          throw new Error(`unexpected bind #${binds}`);
+        }
+        return next();
+      },
+      carry: (_incoming: Caller) => Promise.resolve(),
+      isStopped: () => binds === outcomes.length,
+      onBind: () => {
+        // Nothing reads the binding here.
+      },
+      wait: waitsInto(waits),
+    });
+    expect(waits).toEqual([
+      REBIND_FIRST_MS,
+      REBIND_FIRST_MS * 2,
+      REBIND_FIRST_MS * 4,
+      REBIND_FIRST_MS * 8,
+      REBIND_FIRST_MS * 16,
+      REBIND_FIRST_MS * 32,
+      REBIND_MAX_MS,
+      REBIND_MAX_MS,
+      REBIND_MAX_MS,
+      REBIND_MAX_MS,
+    ]);
   });
 });

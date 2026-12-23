@@ -14,6 +14,7 @@ public struct AnswerRequest: Codable, Sendable, Equatable {
     /// Digest of the card's act-read fields (`RequestForOwner.cardVersion`), sent on acting answers, `edit` and `revise`
     /// (Life refuses a change to words he didn't see); nil on `later`, `undo`, `rate`.
     public var cardVersion: String?
+    public var approvedEdit: String?
     public var note: String?
     public var person: String?
     public var name: String?
@@ -27,6 +28,8 @@ public struct AnswerRequest: Codable, Sendable, Equatable {
     public var until: String?
     /// His "Change something…": what to change in the card's draft, its agent redoes it in place.
     public var revise: String?
+    /// His Stop of that change: the draft stays as it is, and Send is back.
+    public var stopRevise: Bool?
     /// Set by this iPhone app only after Face ID or passcode passed on a `verifiesOwner` option.
     public var ownerVerified: Bool?
 
@@ -65,7 +68,10 @@ public struct AnswerRequest: Codable, Sendable, Equatable {
     }
     public var isUndo: Bool { undo == true }
     /// Whether the card stays as it was or open after it: his Undo, Later, hand edit, rating or change.
-    public var leavesOpen: Bool { isUndo || options == ["later"] || edit != nil || rate != nil || revise != nil }
+    public var leavesOpen: Bool { isUndo || options == ["later"] || edit != nil || rate != nil || revises }
+    /// His hand edit or change of a draft: of the words he sees now, so never kept to land on others later.
+    public var changesDraft: Bool { edit != nil || revises }
+    private var revises: Bool { revise != nil || stopRevise == true }
     public static func undoing(_ ref: String) -> Self { Self(ref: ref, options: [], undo: true) }
     /// His hand edit of the draft card `ref`: one call carrying every bubble he changed.
     public static func editing(_ ref: String, bubbles: [Edit.Bubble], cardVersion: String? = nil) -> Self {
@@ -75,6 +81,12 @@ public struct AnswerRequest: Codable, Sendable, Equatable {
     public static func revising(_ ref: String, _ words: String, cardVersion: String? = nil) -> Self {
         var request = Self(ref: ref, options: [], cardVersion: cardVersion)
         request.revise = words
+        return request
+    }
+    /// His Stop while the draft card `ref` is being changed.
+    public static func stoppingRevision(_ ref: String) -> Self {
+        var request = Self(ref: ref, options: [])
+        request.stopRevise = true
         return request
     }
 }
