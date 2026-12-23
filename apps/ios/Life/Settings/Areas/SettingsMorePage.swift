@@ -16,39 +16,40 @@ struct SettingsMorePage: View {
     var body: some View {
         SettingsPageScaffold(title: "More", question: area.title, ask: area.ask) {
             if let view = settings.value {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-                    if area == .computer { ComputerMoreRows(view: view) }
-                    if area == .automation {
-                        SettingsRowButton(title: "Agents", detail: agents, id: AID.settingsSection("agents")) {
-                            door.openSettings(.agents)
-                        }
+                if area == .computer { ComputerMoreRows(view: view) }
+                if area == .automation {
+                    SettingsRowButton(title: "Agents", detail: agents, id: AID.settingsSection("agents")) {
+                        door.openSettings(.agents)
                     }
-                    if area == .privacy { PrivacyMoreRows() }
-                    if area == .aiUsage { AIAccountRows() }
-                    SettingGroups(groups: SettingsMap.groups(of: area, in: visible(view)))
-                    if area == .computer { ComputerMoreEnd() }
-                    if area == .aiUsage { AILimitsRow() }
-                    ForEach(defaults) { row in LiveSettingRow(setting: row.setting, instruction: row.pick) }
-                    if area == .interruptions {
-                        SettingsRowButton(title: "Messages", detail: "Alerts from each app") {
-                            door.openSettings(.messagingNetworks)
-                        }
-                    }
-                    if area == .automation {
-                        SettingsRowButton(
-                            title: "Earlier instructions", detail: "What you changed or ended",
-                            id: AID.instructionsHistory
-                        ) { door.openSettings(.history) }
-                    }
-                    let changed = SettingsDefaultsPage.changed(in: area, of: view).count
-                    SettingsRowButton(
-                        title: "Defaults",
-                        detail: changed == 0
-                            ? "Nothing changed" : changed == 1 ? "1 setting changed" : "\(changed) settings changed",
-                        id: AID.settingsDefaults
-                    ) { door.openSettings(.defaults(area)) }
-                    .padding(.top, Metrics.Spacing.l)
                 }
+                if area == .privacy { PrivacyMoreRows() }
+                if area == .aiUsage { AIAccountRows() }
+                SettingGroups(groups: SettingsMap.groups(of: area, in: visible(view)))
+                if area == .computer { ComputerMoreEnd() }
+                if area == .aiUsage {
+                    gap
+                    AILimitsRow()
+                }
+                ForEach(defaults) { row in LiveSettingRow(setting: row.setting, instruction: row.pick).standsInPair() }
+                if area == .interruptions {
+                    SettingsRowButton(title: "Messages", detail: "Alerts from each app") {
+                        door.openSettings(.messagingNetworks)
+                    }
+                }
+                if area == .automation {
+                    SettingsRowButton(
+                        title: "Earlier instructions", detail: "What you changed or ended",
+                        id: AID.instructionsHistory
+                    ) { door.openSettings(.history) }
+                }
+                let changed = SettingsDefaultsPage.changed(in: area, of: view).count
+                gap
+                SettingsRowButton(
+                    title: "Defaults",
+                    detail: changed == 0
+                        ? "Nothing changed" : changed == 1 ? "1 setting changed" : "\(changed) settings changed",
+                    id: AID.settingsDefaults
+                ) { door.openSettings(.defaults(area)) }
             } else {
                 ReadWait(state: settings[""])
             }
@@ -58,6 +59,9 @@ struct SettingsMorePage: View {
             if instructions.value == nil { await life.refreshInstructions() }
         }
     }
+
+    /// A line of its own, so rows beside each other start level.
+    private var gap: some View { Color.clear.frame(height: Metrics.Spacing.l) }
 
     private var agents: String? {
         agentsRead.value.map { read in
@@ -110,7 +114,7 @@ struct SettingGroups: View {
                 let settings = entry.keys.compactMap { settingsRead.value?.setting($0) }
                 if let setting = settings.first, entry.title == nil {
                     if setting.control == .switch, !setting.isUnavailable {
-                        LiveSettingRow(setting: setting, look: .line)
+                        LiveSettingRow(setting: setting, look: .line).standsInPair()
                         if setting.key == SettingsMap.unlockFromPhone { UnlockSetupRow() }
                     } else {
                         SettingsRowButton(title: setting.label, detail: setting.now, id: AID.settingsRow(setting.key)) {

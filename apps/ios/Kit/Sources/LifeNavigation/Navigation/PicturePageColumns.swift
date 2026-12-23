@@ -44,6 +44,13 @@ public enum PicturePageColumns {
             height: max(height, pictureTop + picture, choicesTop + choices))
     }
 
+    /// Whether the title and the picture stay in view while longer choices scroll: there is a picture, and both fit the
+    /// screen, give or take a rounding. It counts sizes alone, so scrolling can't change the answer.
+    public static func isPictureStaying(header: CGFloat, picture: CGFloat, in height: CGFloat) -> Bool {
+        picture > 0
+            && tops(header: header, picture: picture, choices: 0, row: 0, in: height).picture + picture <= height + 1
+    }
+
     /// Where choices alone on the page start: centred under the title, or right under it when they are many.
     public static func topWithoutPicture(
         header: CGFloat, choices: CGFloat, row: CGFloat, in height: CGFloat

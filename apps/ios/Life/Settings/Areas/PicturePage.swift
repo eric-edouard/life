@@ -70,8 +70,9 @@ struct SettingsPageBody<Lead: View, Picture: View, Choices: View>: View {
     @Environment(\.dynamicTypeSize) private var size
     /// What the page shows at once, above the ask field, and the whole window, which the keyboard never changes.
     @State private var room = PageRoom()
-    /// Where the picture stands in the page.
-    @State private var drawn = CGRect.zero
+    /// What the title and the picture measure, the picture before its zoom: sizes, which scrolling never changes.
+    @State private var headerHeight: CGFloat = 0
+    @State private var pictureHeight: CGFloat = 0
 
     /// The Duo open on its side.
     private var isSideways: Bool {
@@ -99,24 +100,22 @@ struct SettingsPageBody<Lead: View, Picture: View, Choices: View>: View {
 
     var body: some View {
         let height: CGFloat = room.shown.height - top - bottom
-        let isBeside = hasColumns && drawn.height > 0
-        // A picture that fits stays in view with its title, give or take a rounding.
-        let staysInView = isBeside && drawn.maxY <= height + 1
+        let staysInView =
+            hasColumns
+            && PicturePageColumns.isPictureStaying(
+                header: headerHeight + Metrics.Spacing.l, picture: pictureHeight * zoom, in: height)
         ScrollView {
             SettingsPageLayout(
                 hasColumns: hasColumns, height: height, column: isSideways ? 700 : 540 - 2 * Metrics.gutter,
                 zoom: zoom, spacing: Metrics.Spacing.l, leadGap: Metrics.Spacing.xl, row: Metrics.Settings.row
             ) {
                 header
+                    .onGeometryChange(for: CGFloat.self, of: \.size.height) { headerHeight = $0 }
                     .staysInView(staysInView)
                 VStack(alignment: .leading, spacing: Metrics.Spacing.zero) { lead }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 VStack(alignment: .leading, spacing: Metrics.Spacing.zero) { picture }
-                    .onGeometryChange(for: CGRect.self) {
-                        $0.frame(in: .named("settingsPageContent"))
-                    } action: {
-                        drawn = $0
-                    }
+                    .onGeometryChange(for: CGFloat.self, of: \.size.height) { pictureHeight = $0 }
                     .scaleEffect(hasColumns ? zoom : 1, anchor: .topLeading)
                     .staysInView(staysInView)
                 SettingsRows { choices }

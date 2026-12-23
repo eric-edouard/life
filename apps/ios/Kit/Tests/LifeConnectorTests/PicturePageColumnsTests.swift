@@ -43,3 +43,12 @@ import Testing
     #expect(PicturePageColumns.topWithoutPicture(header: 80, choices: 200, row: 58, in: 680) == 280)
     #expect(PicturePageColumns.topWithoutPicture(header: 80, choices: 300, row: 58, in: 680) == 80)
 }
+
+@Test func aPictureStaysInViewOnlyWhenItFitsUnderItsTitle() {
+    #expect(PicturePageColumns.isPictureStaying(header: 80, picture: 300, in: 680))
+    #expect(PicturePageColumns.isPictureStaying(header: 80, picture: 600.5, in: 680))
+    #expect(!PicturePageColumns.isPictureStaying(header: 80, picture: 602, in: 680))
+    // The size it is drawn at counts, not the one it is laid out at.
+    #expect(!PicturePageColumns.isPictureStaying(header: 80, picture: 450 * 1.42, in: 680))
+    #expect(!PicturePageColumns.isPictureStaying(header: 80, picture: 0, in: 680))
+}
