@@ -432,6 +432,8 @@ public struct HeyLifeAsks: Equatable, Sendable {
             case .listening:
                 active.level = clamped
                 if isSpeech {
+                    // The computer lacks these new words, whatever it already had.
+                    active.isOnComputer = false
                     active.lastSpeechAt = max(active.lastSpeechAt ?? at, at)
                     last.joinsUntil = min(max(last.joinsUntil, at.addingTimeInterval(joinGap)), last.listensUntilAtMost)
                 }

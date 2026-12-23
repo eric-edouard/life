@@ -182,6 +182,18 @@ private func ask(id: UUID = UUID(), _ phase: HeyLifeState.Phase, level: Double? 
     #expect(asks.shown?.phase == .transcribing && asks.shown?.waitingOn == nil)
 }
 
+@Test func newSpeechInTheSameWakeIsSentToTheComputerAgain() {
+    var asks = HeyLifeAsks()
+    let wake = HeyLifeState.Wake(start: t0, end: t0.addingTimeInterval(1))
+    asks.heard(wake, joinGap: 15)
+    asks.speechEnded(wakeStart: t0, at: t0.addingTimeInterval(4))
+    asks.uploaded(through: t0.addingTimeInterval(4))
+    asks.heard(wake, joinGap: 15)
+    asks.heard(level: 1, at: t0.addingTimeInterval(6), joinGap: 15)
+    asks.speechEnded(wakeStart: t0, at: t0.addingTimeInterval(8))
+    #expect(asks.shown?.waitingOn == .sending)
+}
+
 @Test func aWaitLeftByAnEarlierRunOfTheAppIsNotSaid() {
     var outside = HeyLifeOutside()
     let listening = ask(.listening)
