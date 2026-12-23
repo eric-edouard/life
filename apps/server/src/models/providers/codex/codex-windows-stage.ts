@@ -1,11 +1,11 @@
 import { lstat, rename } from "node:fs/promises";
-import { dirname } from "node:path";
+import { dirname, win32 } from "node:path";
 
 import { WINDOWS } from "../../../core/platform";
 import { exec } from "../../../core/proc";
 import {
-  windowsPowerShellOf,
-  windowsRootOf,
+  WINDOWS_POWERSHELL,
+  WINDOWS_SYSTEM,
   withWindowsModules,
 } from "../../../core/windows-powershell";
 
@@ -24,13 +24,12 @@ type SignatureExec = (
 const runWindowsCheck = async (
   script: string,
   stagedPath: string,
-  env: Record<string, string | undefined>,
   runExec: SignatureExec
 ): ReturnType<SignatureExec> => {
-  const sysRoot = windowsRootOf(env);
+  const sysRoot = win32.dirname(WINDOWS_SYSTEM);
   return await runExec(
     [
-      windowsPowerShellOf(env),
+      WINDOWS_POWERSHELL,
       "-NoLogo",
       "-NoProfile",
       "-NonInteractive",
@@ -42,7 +41,7 @@ const runWindowsCheck = async (
     {
       env: Object.fromEntries([
         ["LIFE_VERIFY_PATH", stagedPath],
-        ["PATH", `${sysRoot}\\System32`],
+        ["PATH", WINDOWS_SYSTEM],
         ["SYSTEMROOT", sysRoot],
         ["WINDIR", sysRoot],
       ]),
@@ -81,7 +80,6 @@ const requirePrivateStage = async (...paths: string[]): Promise<void> => {
     paths
       .map((path) => Buffer.from(path, "utf16le").toString("base64"))
       .join(","),
-    Bun.env,
     exec
   );
   if (

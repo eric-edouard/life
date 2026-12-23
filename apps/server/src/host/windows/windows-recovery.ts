@@ -15,7 +15,7 @@ import { readJson, writeWhole } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import {
   powershellCommandOf,
-  windowsPowerShellOf,
+  WINDOWS_POWERSHELL,
 } from "../../core/windows-powershell";
 import { reportUnreadableUpdate } from "../updates/host-update-report";
 import { writeJsonRetried } from "../updates/parked-update";
@@ -367,7 +367,7 @@ function launchWatcher(watcherArgs: string): number {
         ...process.env,
         LIFE_ARGS: watcherArgs,
         LIFE_CWD: dir,
-        LIFE_PS: windowsPowerShellOf(),
+        LIFE_PS: WINDOWS_POWERSHELL,
       },
       stderr: "pipe",
       stdin: "ignore",

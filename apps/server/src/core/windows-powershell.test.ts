@@ -16,7 +16,7 @@ import { WINDOWS } from "./platform";
 import {
   powershellCommandOf,
   WINDOWS_MODULES_ONLY,
-  windowsPowerShellOf,
+  WINDOWS_POWERSHELL,
 } from "./windows-powershell";
 
 const SRC = join(import.meta.dir, "..");
@@ -27,8 +27,8 @@ const filesOf = (pattern: string) => [
 
 test("a script runs in Windows' own PowerShell, its first statement keeping to Windows' own modules", () => {
   const command = powershellCommandOf("exit 3", ["-WindowStyle", "Hidden"]);
-  expect(command[0]).toEndWith(
-    "\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
+  expect(command[0]?.toLowerCase()).toBe(
+    "c:\\windows\\system32\\windowspowershell\\v1.0\\powershell.exe"
   );
   expect(command.slice(-4)).toEqual([
     "-WindowStyle",
@@ -36,21 +36,39 @@ test("a script runs in Windows' own PowerShell, its first statement keeping to W
     "-Command",
     `${WINDOWS_MODULES_ONLY}; exit 3`,
   ]);
-  expect(windowsPowerShellOf({ SystemRoot: "relative\\bad" })).toBe(
-    "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
-  );
 });
 
 test("nothing else of Life's names PowerShell's program, and each script file it runs opens the same way", () => {
-  const starts = filesOf("**/*.ts").filter(
-    (file) =>
-      !file.endsWith(".test.ts") &&
-      /["'`\\/](?:powershell|pwsh)(?:\.exe)?["'`]\s*[,\]]|powershell\.exe/iu.test(
-        read(file).replaceAll(/^\s*\/\/.*$/gmu, "")
-      )
-  );
-  expect(starts.map((file) => file.replaceAll("\\", "/"))).toEqual([
+  const sources = filesOf("**/*.ts")
+    .filter((file) => !file.endsWith(".test.ts"))
+    .map((file) => ({
+      code: read(file)
+        .replaceAll(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gmu, "")
+        // A module's name, this helper's own and one error's words start nothing.
+        .replaceAll(
+          /Microsoft\.PowerShell\.\w+|powershellCommandOf|core\/windows-powershell|\.\/windows-powershell|"PowerShell startup"/gu,
+          ""
+        ),
+      file: file.replaceAll("\\", "/"),
+    }));
+  const having = (pattern: RegExp) =>
+    sources
+      .filter(({ code }) => pattern.test(code))
+      .map(({ file }) => file)
+      .toSorted();
+  expect(having(/(["'`])(?:(?!\1).)*(?:powershell|pwsh)/iu)).toEqual([
+    // Reads the names of an agent's tools.
+    "agent-service/runtimes/send-guard.ts",
+    // Puts PowerShell's folder on an agent's PATH.
+    "agent-service/runtimes/t3/t3-server.ts",
     "core/windows-powershell.ts",
+  ]);
+  // The program alone, for a script that keeps to Windows' modules itself.
+  expect(having(/\bWINDOWS_POWERSHELL\b/u)).toEqual([
+    "core/windows-powershell.ts",
+    "host/windows/supervise.ts",
+    "host/windows/windows-recovery.ts",
+    "models/providers/codex/codex-windows-stage.ts",
   ]);
   // `open-page.ps1` is read and run as text, through `powershellCommandOf`.
   const scripts = filesOf("host/**/*.ps1").filter(
@@ -78,7 +96,7 @@ describe.skipIf(!(WINDOWS && process.env.CI === "true"))(
     let fake = "";
     beforeAll(() => {
       const documents = Bun.spawnSync([
-        windowsPowerShellOf(),
+        WINDOWS_POWERSHELL,
         "-NoProfile",
         "-Command",
         "[Console]::Out.Write([Environment]::GetFolderPath('MyDocuments'))",
@@ -135,7 +153,7 @@ describe.skipIf(!(WINDOWS && process.env.CI === "true"))(
         "Chrome failed publisher verification"
       );
       // Signed, by someone else.
-      await expect(verifyChrome(windowsPowerShellOf())).rejects.toThrow(
+      await expect(verifyChrome(WINDOWS_POWERSHELL)).rejects.toThrow(
         "Chrome failed publisher verification"
       );
       const codex = await verifyOsPublisherSignature(fake, "win32");
