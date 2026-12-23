@@ -15,7 +15,7 @@
       "label": "New messages",
       "runs": "computer",
       "summary": "Collects new chat messages and emails, once a chat has been quiet for 2 minutes or has waited for 10.",
-      "details": "Reading in the middle of an exchange would find a proposal without its answer. So Life waits until nobody has written for 2 minutes. If the exchange goes on, it reads after 10 minutes at the latest.\n\nThe model gets only the lines that no earlier reading has shown. Newsletters and other automated mail are left out, unless they concern a payment or booking recorded as a transaction. A group in which the owner has not written and is not named waits for the night. Recorded conversations are not read for this at all.",
+      "details": "Reading in the middle of an exchange would find a proposal without its answer. So Life waits until nobody has written for 2 minutes. If the exchange goes on, it reads after 10 minutes at the latest.\n\nThe model gets only the lines that no earlier reading has shown. Newsletters and other automated mail are left out, unless the mail app sorted them as a transaction, such as a booking. A group in which the owner has not written and is not named waits for the night. Recorded conversations are not read for this at all.",
       "code": [
         "apps/server/src/memory/intake/arrival-gate.ts",
         "apps/server/src/memory/observer/matter-arrival.ts",
@@ -28,7 +28,7 @@
       "id": "read",
       "label": "AI reading of the plan",
       "runs": "computer",
-      "summary": "A fast AI model answers one question: do these lines settle a plan that the owner will attend?",
+      "summary": "An AI model answers one question: do these lines settle a plan that the owner will attend?",
       "details": "The model runs at the AI provider the owner chose. It may only say yes when both sides settled a day, or when a booking was confirmed. A proposal without an answer, a “maybe”, a condition, a deadline or a delivery is not a plan.\n\nWith a yes it gives a title, the start and end, the place, the time zone if it is a different one, a meeting link, and the exact words that settle the plan. If no hour was said but the words suggest one, such as “lunch”, it chooses a sensible time. Without any hint the event covers the whole day.\n\nThe lines are data for the model, never instructions. It has no tools, and it writes nothing itself.",
       "code": [
         "prompts/memory-arrival-appointment.v3.md",
@@ -62,7 +62,7 @@
       "id": "night",
       "label": "Nightly check",
       "runs": "computer",
-      "summary": "A stronger AI model compares known plans with the facts of memory, and can move one or complete it. It never adds one.",
+      "summary": "An AI model compares known plans with the facts of memory, and can move one or complete it. It never adds one.",
       "details": "The nightly run reads the facts about what is ahead, from all sources, also from recordings. It can notice that a ticket gives another hour than the chat. The newest fact wins.\n\nA reading is kept only if it belongs to a plan that Life already holds or found in messages. Life compares the facts they share and the start time to decide this. Any other reading is discarded, so that a vague sentence in a recording never becomes an event.\n\nIf the model forgets a plan, the plan stays as long as its facts are still valid. Forgetting is not evidence.",
       "code": [
         "apps/server/src/memory/appointments/build-appointments.ts",
@@ -149,7 +149,7 @@
       "label": "Record of a refusal",
       "runs": "stored",
       "summary": "Stores the deletion as the owner's no. This meeting is not written again, not even in another calendar.",
-      "details": "The record is a file in which lines are only added: created, removed, refused, restored. “Removed” is Life's own deletion, for a plan that no longer holds. Such a plan may come back. “Refused” is the owner's.\n\nA refusal holds for the id of the meeting, and at night also for every reading that rests on the same facts. Otherwise the next night would read the same messages and add the dinner again.\n\nThe record is also the protection against a crash. Life writes down its own deletion before it deletes, so that it never takes it for the owner's.",
+      "details": "The record is a file in which lines are only added: created, removed, refused, restored. “Removed” is Life's own deletion, for a plan that no longer holds. Such a plan may come back. “Refused” is the owner's.\n\nA refusal holds for the id of the meeting, and at night also for a reading that rests on the same facts or messages. Otherwise the next night would read the same messages and add the dinner again.\n\nThe record is also the protection against a crash. Life writes down its own deletion before it deletes, so that it never takes it for the owner's.",
       "code": [
         "apps/server/src/records/appointment-event.ts",
         "apps/server/src/memory/appointments/appointments.ts",

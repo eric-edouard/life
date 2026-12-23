@@ -18,7 +18,7 @@
       "label": "Reason to read a style",
       "runs": "computer",
       "summary": "A draft needs a style that does not exist, the night begins, or enough has been written since the last one.",
-      "details": "When an agent reads a chat and no style exists, Life notes the wish and makes one, normally within seconds. Until then the reader is told “being made”, for 30 minutes at most.\n\nA style is also made again after 30 new messages in its chat, or after the owner sent words typed by hand. Life waits 10 minutes, so that several messages cause one reading. One style is made at most once a day this way, and at most 20 in an hour.\n\nThe nightly run covers the people who have a page: it makes a style again when it is a week old and the messages have changed, at most 200 in one night. A failed attempt is repeated after 10 minutes, 3 times at most.",
+      "details": "When an agent reads a chat and no style exists, Life notes the wish and makes one, normally within a minute. While a long memory run is working, it waits. Until then the reader is told “being made”, for 30 minutes at most.\n\nA style is also made again after 30 new messages in its chat, or after the owner sent words typed by hand. Life waits 10 minutes, so that several messages cause one reading. One style is made at most once a day this way, and at most 20 in an hour.\n\nThe nightly run covers the people who have a page: it makes a style again when it is a week old and the messages have changed, at most 200 in one night. A failed attempt is repeated after 10 minutes, 3 times at most.",
       "code": [
         "apps/server/src/host/watcher/style-refresh.ts",
         "apps/server/src/memory/communication-styles/record-style-wants.ts",
@@ -111,7 +111,7 @@
       "label": "Draft by an agent",
       "runs": "computer",
       "summary": "The agent gets the style together with the chat, and writes in the owner's manner and language.",
-      "details": "The lines are part of what the agent reads about the person, the chat or the matter. The instruction is simple: follow the owner's lines when drafting.\n\nNothing checks afterwards whether the draft really follows them. An earlier version refused drafts that did not name the current style. That was removed in December 2026, because it blocked good drafts and proved little. The real check is the owner, who reads the draft before it is sent.",
+      "details": "The lines are part of what the agent reads about the person, the chat or the matter. The instruction is simple: follow the owner's lines when drafting.\n\nNothing checks afterwards whether the draft really follows them. An earlier version refused drafts that did not name the current style. That check was removed in December 2026, because it held drafts up. The real check is the owner, who reads the draft before it is sent.",
       "code": [
         "apps/server/src/memory/communication-styles/communication-style-read.ts",
         "apps/server/src/memory/lookups/words.ts",
@@ -149,7 +149,7 @@
       "id": "better",
       "label": "Better wording",
       "runs": "computer",
-      "summary": "On a tap, a fast AI model writes the message as the owner writes in this chat.",
+      "summary": "On a tap, an AI model writes the message as the owner writes in this chat.",
       "details": "A literal translation can sound stiff or too polite. The model gets the owner's words, the last 10 messages of the chat and the style. It must keep the meaning and add nothing. It is the only part of the translation that sends text away, to the AI provider the owner chose.\n\nIf the style is still being made, the model follows the recent messages alone. Without a connection to the computer the button is off. If the call fails, the translation from the iPhone stays and the reason is shown.",
       "code": [
         "apps/server/src/host/messaging/translate-text.ts",
