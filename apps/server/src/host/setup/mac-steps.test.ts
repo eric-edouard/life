@@ -46,7 +46,10 @@ test("agent accounts is a step only while agents are on: before, there is nothin
     writeSettings(SETTINGS, { ...before, agentService: { off: true } });
     expect(macStepsOf().some((s) => s.id === "agents")).toBe(false);
     writeSettings(SETTINGS, { ...before, agentService: {} });
-    expect(macStepsOf().some((s) => s.id === "agents")).toBe(true);
+    // The phone names it as the computer's page is named.
+    expect(macStepsOf().find((s) => s.id === "agents")?.label).toBe(
+      "AI accounts"
+    );
   } finally {
     writeSettings(SETTINGS, before);
   }

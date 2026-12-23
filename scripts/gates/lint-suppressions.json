@@ -2146,11 +2146,6 @@
       "count": 3
     }
   },
-  "apps/server/src/host/backups/import-data.ts": {
-    "typescript/strict-boolean-expressions": {
-      "count": 1
-    }
-  },
   "apps/server/src/host/backups/restore.test.ts": {
     "typescript/no-unsafe-assignment": {
       "count": 1

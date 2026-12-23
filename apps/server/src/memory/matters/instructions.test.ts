@@ -223,7 +223,7 @@ test("an agent is told what a card's push does at his level now, on its instruct
   const before = settings();
   try {
     expect(readInForce("agent")).toContain(
-      "interruption level is Life decides: `now` pushes, `good_moment` pushes at the next good moment, `none` never pushes"
+      "interruption level: `now` pushes, `good_moment` pushes at the next good moment, `none` never pushes"
     );
     // What the page's own words leave out: the deadline's margin, a follow-up.
     for (const said of [
@@ -252,6 +252,23 @@ test("an agent is told what a card's push does at his level now, on its instruct
       expect(readInForce("agent")).toContain(said);
     }
     expect(readInForce("main")).not.toContain("interruption level");
+    // interruption-line-no-push-nudge: `answersAsk` only where naming his ask changes what pushes.
+    for (const [minInterruptImpact, isSaid] of [
+      ["asked", true],
+      ["high", true],
+      ["medium", false],
+    ] as const) {
+      writeSettings(SETTINGS, {
+        ...before,
+        preferences: { minInterruptImpact },
+      });
+      for (const text of [readInForce("agent"), readAskPage("ask/push")]) {
+        expect(text).toContain("interruption level");
+        expect(text.includes("answersAsk")).toBe(isSaid);
+        // The screen's name for `medium` reads to an agent as its own choice.
+        expect(text).not.toContain("Life decides");
+      }
+    }
   } finally {
     writeSettings(SETTINGS, before);
   }
