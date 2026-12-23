@@ -101,8 +101,11 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
 
     /// Cancels an active "Hey Life" wake on the host so neither a racing verified send nor a later batch upload runs it.
     /// Carries the original cancellation instant (`at`) as `wroteAt` so offline retries never widen the cancelled span.
-    public static func cancelWake(_ wakeStart: Date, at: Date) -> Self {
-        Self(stop: true, wakeStart: Self.instant(wakeStart), wroteAt: Self.instant(at))
+    /// With `speechStart`, only what he said from there to `at`, after the request he sent.
+    public static func cancelWake(_ wakeStart: Date, at: Date, speechStart: Date? = nil) -> Self {
+        Self(
+            stop: true, speechStart: speechStart.map(Self.instant), wakeStart: Self.instant(wakeStart),
+            wroteAt: Self.instant(at))
     }
     public static func react(entry: Int, with: String) -> Self { Self(react: Reaction(entry: entry, with: with)) }
     public static let present = Self()
