@@ -68,7 +68,7 @@ fun SettingEditorOf(app: App, view: SettingsView, setting: Setting, isNamed: Boo
     }
     Standing(app, view, setting)
     if (shown != null && setting.isKnown(shown)) Default(model, setting, shown)
-    if (!isNamed) setting.info?.let { About(it) }
+    if (!isNamed) setting.about?.let { About(it) }
 }
 
 @Composable

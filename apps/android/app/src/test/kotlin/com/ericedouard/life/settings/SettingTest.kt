@@ -57,6 +57,8 @@ class SettingTest {
             waits.map { it.key }.toSet(),
         )
         assertTrue(waits.all { it.notYet == "Not on Android yet" })
+        assertTrue("nor what it would do", waits.all { it.info != null && it.about == null })
+        assertNotNull(wireSettings().setting("engine")!!.about)
     }
 
     @Test fun aControlOrEditorLifeAddsLaterIsUnknownNeverAFailedRead() {

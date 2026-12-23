@@ -33,7 +33,7 @@ import org.junit.Test
 class SettingsModelTest {
     private val life = FakeLife()
     private val store = FakeLife.Memory()
-    private val held = ConcurrentHashMap<String, JsonElement>(mapOf("look" to JsonPrimitive("auto"), "share" to JsonPrimitive(true), "backup" to JsonPrimitive(true), "words" to json("""["a","b"]""")))
+    private val held = ConcurrentHashMap<String, JsonElement>(mapOf("look" to JsonPrimitive("auto"), "share" to JsonPrimitive(true), "backup" to JsonPrimitive(true), "words" to json("""["a","b"]"""), LIGHT_OFF to JsonPrimitive(false)))
     @Volatile private var refusal: String? = null
     /** Life takes the change, then its answer is lost; and reads too when `isDown`. */
     @Volatile private var isAnswerLost = false
@@ -65,9 +65,9 @@ class SettingsModelTest {
     }
 
     private fun settings(): String {
-        fun row(key: String, control: String, default: String, rules: String = "") =
-            """{"key":"$key","label":"$key","section":"general","control":{"kind":"$control"},"default":$default,"value":${held[key]},"isChanged":true,"rules":[$rules]}"""
-        val rows = listOf(row("look", "pills", "\"auto\""), row("share", "switch", "false", "\"leaves\""), row("backup", "switch", "true", "\"disable\""), row("words", "list", "null"))
+        fun row(key: String, control: String, default: String, rules: String = "", more: String = "") =
+            """{"key":"$key","label":"$key","section":"general","control":{"kind":"$control"},"default":$default,"value":${held[key]},"isChanged":true,"rules":[$rules]$more}"""
+        val rows = listOf(row("look", "pills", "\"auto\""), row("share", "switch", "false", "\"leaves\""), row("backup", "switch", "true", "\"disable\""), row("words", "list", "null"), row(LIGHT_OFF, "switch", "false", "\"confirm\"", INFO))
         return """{"sections":[],"settings":[${rows.joinToString(",")}]}"""
     }
 
@@ -130,6 +130,17 @@ class SettingsModelTest {
         model.answer(isYes = true)
         settled()
         assertEquals(listOf(Triple("backup", JsonPrimitive(false), true)), changes)
+    }
+
+    // Regression case: android-not-yet-setting-claims-effect.
+    @Test fun aQuestionNeverPromisesWhatThisAppDoesNotDoYet() = runBlocking<Unit> {
+        val model = model()
+        model.refresh()
+        model.change(model.setting(LIGHT_OFF), JsonPrimitive(true))
+        assertEquals("Not on Android yet", model.question!!.message)
+        model.answer(isYes = false)
+        settled()
+        assertTrue(changes.isEmpty())
     }
 
     @Test fun twoWordsRemovedQuicklyBothGoAndATypedOneIsClearedOnlyOnceKept() = runBlocking<Unit> {
@@ -318,5 +329,10 @@ class SettingsModelTest {
         model.change(model.setting("share"), JsonPrimitive(false))
         settled()
         assertEquals(listOf("share" to JsonPrimitive(false)), changes.map { it.first to it.second })
+    }
+
+    private companion object {
+        const val LIGHT_OFF = "phone.pendantLightOff"
+        const val INFO = ""","info":{"title":"Light","what":"The light.","effect":"The light goes dark.","default":"Off"}"""
     }
 }
