@@ -45,7 +45,7 @@ internal fun AutomationArea(app: App) {
                 automation.levels.forEach { choice ->
                     ChoiceRow(choice.label, choice.id == level) {
                         when {
-                            model.isBusy || choice.id == automation.level -> {}
+                            model.isBusy || choice.id == level -> {}
                             choice.needsConfirm -> asked = choice.id
                             else -> model.choose(choice.id, visit, isConfirmed = false)
                         }

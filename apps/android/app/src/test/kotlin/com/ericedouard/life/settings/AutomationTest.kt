@@ -51,16 +51,16 @@ class AutomationPartsTest {
     @Test fun whatALevelMovesIsSaidBySettingsOwnNames() {
         val now = view.automationParts { it.value }!!
         val label = { key: String -> view.setting(key)!!.label }
-        assertEquals("Run agents on, Draft my replies on and Auto-add to-dos on", now.movedTo(view.automationParts("small")!!, label))
-        assertEquals("Run agents on and Only what I ask for on", now.movedTo(view.automationParts("wait")!!, label))
+        assertEquals("Automatic work on, Draft replies on and New to-dos on", now.movedTo(view.automationParts("small")!!, label))
+        assertEquals("Automatic work on and Only when asked on", now.movedTo(view.automationParts("wait")!!, label))
         assertNull(now.movedTo(now, label))
     }
 
-    @Test fun lifesAnswerGivesTheLevelAndItsUndoAsItCame() {
+    @Test fun lifesAnswerGivesItsUndoAsItCame() {
         val change = AutomationChange.of(answer)
-        assertEquals("small", change.level)
         assertEquals(JsonPrimitive("small"), change.undo!!.parts["level"])
         assertNull(change.note)
+        assertEquals("Life did it, whatever it said", AutomationChange(null, null), AutomationChange.of(json("\"done\"")))
     }
 }
 
@@ -74,6 +74,7 @@ class AutomationModelTest {
     @Volatile private var refusal: String? = null
     @Volatile private var isAnswerLost = false
     @Volatile private var note: String? = null
+    @Volatile private var isUnread = false
 
     @After fun stop() = life.close()
 
@@ -92,7 +93,7 @@ class AutomationModelTest {
                     """[{"key":"automationLevel","value":"$level"$more}]"""
                 }
             }
-            if (isAnswerLost && isChange) exchange.answer(502)
+            if (isAnswerLost && isChange || isUnread && !isChange) exchange.answer(502)
             else exchange.answer(200, """{"jsonrpc":"2.0","id":1,"result":{"isError":$isError,"content":[{"type":"text","text":${Json.encodeToString(text)}}]}}""")
         }
     }
@@ -124,7 +125,7 @@ class AutomationModelTest {
         model.choose("wait", VISIT, isConfirmed = true)
         settled()
         assertEquals("ask", settings.view!!.automation!!.level)
-        assertEquals("Changed: agentService.requestedWorkSince off and messaging.agentReplies on.", model.outcome(VISIT)!!.words)
+        assertEquals("Changed: Only when asked off and Draft replies on.", model.outcome(VISIT)!!.words)
         assertNull("another visit says nothing of it", model.outcome(VISIT + 1))
         assertEquals(JsonPrimitive(true), sent.single()["confirmed"])
         note = "Auto-add stays as you set it since."
@@ -166,6 +167,19 @@ class AutomationModelTest {
         assertNull("its way back never came", outcome.undo)
         assertNull(outcome.problem)
         assertEquals(1, sent.size)
+    }
+
+    @Test fun theOldLevelIsNeverShownBeforeLifeIsReadAgain() = runBlocking<Unit> {
+        val (settings, model) = models()
+        isUnread = true
+        model.choose("ask", VISIT, isConfirmed = true)
+        settled()
+        assertEquals("wait", settings.view!!.automation!!.level)
+        assertEquals("ask", model.pending)
+        isUnread = false
+        settings.refresh()
+        assertNull(model.pending)
+        assertEquals("ask", settings.view!!.automation!!.level)
     }
 
     @Test fun nothingOfOnePairingIsUndoneOnAnother() = runBlocking<Unit> {
