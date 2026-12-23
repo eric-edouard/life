@@ -1,16 +1,18 @@
 {
-  "name": "A message's link in an answer opens it as evidence, on Life",
+  "name": "A message's link opens its chat on it; one no chat page shows (mail) stays evidence, on Life",
   "origins": {
     "a": "ABC234"
   },
   "steps": [
     {
       "reads": {
-        "read_life_conversation": "e2e/person_ask.json"
+        "read_life_conversation": "e2e/person_ask.json",
+        "read_chat_list": "wire/life/read_chat_list_merged.json",
+        "read_messaging_chat_page": "wire/life/read_messaging_chat_page.json"
       }
     }
   ],
   "answers": [],
   "items": [],
-  "text": "Ana asked for the quote [in her message](life:msg:whatsapp:test-message-1)."
+  "text": "Ana asked for the quote [in her message](life:msg:whatsapp%7Cwhatsapp:33600000001@s.whatsapp.net/1) and [by mail](life:msg:mail%7Cmail:test-message-1)."
 }

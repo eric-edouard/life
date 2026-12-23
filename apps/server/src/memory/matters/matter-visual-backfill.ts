@@ -1,16 +1,13 @@
 import { join } from "node:path";
 
-import { z } from "zod";
-
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import type { VisualBody } from "../../wire/answer-blocks";
-import { BLOCKS } from "../../wire/answer-blocks";
 import { deletionsNow } from "../corrections/corrections";
 import { hiddenSourcesNow } from "../corrections/hidden-sources";
 import { readPeople } from "../people/read-people";
 import { begin, readsOf } from "../runs/run";
+import { VisualReply, withOpenRefsOnly } from "../runs/visual-cache";
 import { dayNow } from "../time/zone-store";
 import { visibleMatterBookOf } from "./matter-hidden-sources";
 import { readMatterById } from "./matter-index-reads";
@@ -34,34 +31,7 @@ const MAX_PER_PASS = 25;
 const CONCURRENCY = 2;
 const MAX_CONSECUTIVE_FAILURES = 3;
 
-const BackfillReply = z.object({
-  visual: BLOCKS.visual.body.nullable(),
-});
-
 let inFlight = false;
-
-/** Filters `candidate.refs` to only refs in `allowedBareRefs` that pass the injected `canOpenRef` check. */
-export async function sanitizeMatterVisual(
-  candidate: VisualBody,
-  allowedBareRefs: readonly string[],
-  canOpenRef: (bareRef: string) => Promise<boolean>
-): Promise<VisualBody> {
-  const allowed = new Set(allowedBareRefs);
-  const verified: string[] = [];
-  for (const raw of candidate.refs ?? []) {
-    const bare = raw.startsWith("life:") ? raw.slice(5) : raw;
-    if (!allowed.has(bare)) {
-      continue;
-    }
-    if (await canOpenRef(bare)) {
-      verified.push(`life:${bare}`);
-    }
-  }
-  return {
-    ...candidate,
-    ...(verified.length > 0 ? { refs: verified } : { refs: undefined }),
-  };
-}
 
 /**
  * Generates host-local `visual` caches for open, non-trivial Matters whose `inputHash` has no fresh cache entry.
@@ -175,16 +145,12 @@ export async function backfillOpenMatterVisuals({
             prompt: MATTER_VISUAL_PROMPT,
             reads: readsOf([{ source: "memory", unit: matterId }]),
           });
-          const reply = BackfillReply.parse(raw);
+          const reply = VisualReply.parse(raw);
           consecutiveFailures = 0;
           const clean =
             reply.visual === null
               ? null
-              : await sanitizeMatterVisual(
-                  reply.visual,
-                  allowedBare,
-                  canOpenRef
-                );
+              : await withOpenRefsOnly(reply.visual, allowedBare, canOpenRef);
           // Recheck fresh state, projected view, deletions, and hidden sources immediately before writing.
           const goneAfter = deletionsNow();
           const hiddenAfter = hiddenSourcesNow();

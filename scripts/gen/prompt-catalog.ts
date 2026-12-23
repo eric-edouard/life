@@ -386,6 +386,12 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Briefs",
     when: "First in every model call, before the prompt (`promptText`, `models/prompt-parts.ts`).",
   },
+  "person-now": {
+    input:
+      "Input: the page's `name`, `kind`, its shown `texts` (its situation, an organization's projects), `today`, and `instructions`, the owner's standing instructions that reach a page, when there are any.",
+    subgroup: "People",
+    when: "The watcher's `watch.person-now`: at host start and every 5 minutes, only for a page whose shown texts or instructions changed (`writePersonNowPages`, `host/matters/person-now-inputs.ts`).",
+  },
   "photo-description": {
     frame: "local",
     subgroup: "Files and photos",
