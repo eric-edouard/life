@@ -92,6 +92,13 @@ test.skipIf(process.platform === "win32")(
 );
 
 // Audit 07 #3: a write killed at its timeout may still land, so it is told apart from a refusal.
+test("execOk names a compiler's error that sits above a long tail", async () => {
+  const script = `echo "App.swift:3:7: error: no such member"; printf 'x%.0s' $(seq 1 2000); exit 1`;
+  const failed = await execOk(["sh", "-c", script]).catch((e: unknown) => e);
+  expect(String(failed)).toContain("App.swift:3:7: error: no such member");
+  expect(String(failed).length).toBeLessThan(900);
+});
+
 test("execOk throws TimedOut for a program killed at its timeout, a plain Error for one that failed", async () => {
   await expect(execOk(["sleep", "5"], { timeout: 100 })).rejects.toBeInstanceOf(
     TimedOut
