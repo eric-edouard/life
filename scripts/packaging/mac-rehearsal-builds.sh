@@ -72,7 +72,7 @@ if [[ -n ${LIFE_SIGN_IDENTITY:-} ]]; then
   for part in "" /Contents/Helpers/life /Contents/Helpers/LifeRecovery; do
     old="$RUNNER_TEMP/signed-1.0.0/Life.app$part" new="$RUNNER_TEMP/signed-1.0.1/Life.app$part"
     for pair in "$old|$new" "$new|$old"; do
-      rule=$(codesign -d -r- "${pair%|*}" 2>/dev/null | sed -n 's/^designated => //p')
+      rule=$(codesign -d -r- "${pair%|*}" 2>/dev/null | sed -n 's/^designated => //p') || { echo "No requirement read from ${pair%|*}" >&2; exit 1; }
       [[ $rule == *"subject.OU"* ]] || { echo "No team in the requirement of Life.app$part" >&2; exit 1; }
       codesign --verify -R="$rule" "${pair#*|}" || { echo "Life.app$part isn't the same app to macOS" >&2; exit 1; }
     done

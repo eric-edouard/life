@@ -373,6 +373,7 @@ function report(error: unknown) {
   tell(
     run(["pgrep", "-fl", "Life.app|LifeRecovery|Autoupdate|Updater"]).stdout
   );
+  tell(run(["df", "-h", "/"]).stdout);
   tell(
     run(["launchctl", "list"])
       .stdout.split("\n")
@@ -389,12 +390,12 @@ function report(error: unknown) {
         "--style",
         "compact",
         "--predicate",
-        'subsystem BEGINSWITH "app.life" OR process == "LifeRecovery" OR process == "Autoupdate" OR (process == "Life" AND eventMessage CONTAINS[c] "sparkle")',
+        'subsystem BEGINSWITH "app.life" OR process == "LifeRecovery" OR process == "Autoupdate" OR (process == "Life" AND eventMessage CONTAINS[c] "sparkle") OR (process IN {"tccd", "syspolicyd", "launchd"} AND eventMessage CONTAINS[c] "life")',
       ],
       60_000
     )
       .stdout.split("\n")
-      .slice(-80)
+      .slice(-400)
       .join("\n")
   );
   const logs = join(homedir(), "Library/Logs");
@@ -430,7 +431,7 @@ async function rehearse() {
   must(["open", APP]);
   await until(`${OLD} to serve`, 240, isServing);
   say(`${OLD} serves`);
-  const oldVoice = await until("voice to answer", 180, voicePid);
+  let oldVoice = await until("voice to answer", 180, voicePid);
   say("voice answers from Life.app");
 
   const link = answerOf(["pair", "--link"]);
@@ -451,6 +452,8 @@ async function rehearse() {
   for (let taps = 0; readJournal() === undefined; taps += 1) {
     assert(taps < 5, "five taps started nothing");
     const offerId = await offerOf(phone, target);
+    // Read again: a voice server Life itself restarted since would make "the previous one is gone" prove nothing.
+    oldVoice = await until("voice to answer", 180, voicePid);
     say(`the phone is offered ${target}, and taps`);
     assert(
       (await phoneAsks(phone, { action: "update", offerId }))?.status === 202,
