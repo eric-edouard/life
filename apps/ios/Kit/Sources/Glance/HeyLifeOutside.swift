@@ -105,11 +105,11 @@ public struct HeyLifeOutside: Equatable, Sendable {
                 return []
             }
         }
-        let isNewPhase = sent?.phase != ask.phase
+        let isNews = sent?.phase != ask.phase || sent?.waitingOn != ask.waitingOn
         (sent, sentAt) = (ask, now)
         switch mode {
         case .idle, .starting: return []
-        case .notification: return isNewPhase ? [.notify(ask, isFirst: false)] : []
+        case .notification: return isNews ? [.notify(ask, isFirst: false)] : []
         case .activity:
             switch step {
             case .skip: return []
@@ -197,8 +197,11 @@ public struct HeyLifeOutside: Equatable, Sendable {
         }
         var merged = state
         merged.words = state.words ?? current.words
-        // Its "transcribing" says nothing of the check this phone still has in flight.
-        if state.phase == .transcribing, current.waitingOn == .confirming { merged.waitingOn = .confirming }
+        // Its "transcribing" says nothing of the check this phone still has in flight; a wait it carries is this app's
+        // own, perhaps from before a relaunch, so only what is waited on now counts.
+        if state.phase == .transcribing, state.waitingOn != nil || current.waitingOn == .confirming {
+            merged.waitingOn = current.waitingOn
+        }
         guard HeyLifePresentation(merged) != HeyLifePresentation(state) else { return [] }
         (sent, sentAt) = (merged, now)
         return [.update(merged)]

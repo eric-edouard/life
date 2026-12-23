@@ -312,6 +312,7 @@ public struct HeyLifeAsks: Equatable, Sendable {
             last.windowClosed = false
             active.kind = .listening
             active.activeSpeechEnd = nil
+            (active.isChecking, active.isOnComputer) = (false, false)
             last.active = active
             tracked[tracked.count - 1] = last
             rebuildProjected()

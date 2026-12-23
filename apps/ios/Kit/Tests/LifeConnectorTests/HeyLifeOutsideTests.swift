@@ -153,6 +153,43 @@ private func ask(id: UUID = UUID(), _ phase: HeyLifeState.Phase, level: Double? 
     #expect(outside.pushed(pushed, now: t0.addingTimeInterval(1)) == [])
 }
 
+@Test func theNotificationFollowsWhatIsWaitedOn() {
+    var outside = HeyLifeOutside()
+    var waiting = ask(.transcribing)
+    waiting.waitingOn = .confirming
+    _ = outside.follow(waiting, now: t0)
+    #expect(outside.refused() == [.notify(waiting, isFirst: true)])
+    for (seconds, wait) in [(1.0, HeyLifeWait.sending), (2, nil)] {
+        waiting.waitingOn = wait
+        #expect(
+            outside.follow(waiting, now: t0.addingTimeInterval(seconds)) == [.notify(waiting, isFirst: false)])
+    }
+}
+
+@Test func aWaitLeftByAnEarlierRunOfTheAppIsNotSaid() {
+    var outside = HeyLifeOutside()
+    let listening = ask(.listening)
+    _ = outside.follow(listening, now: t0)
+    _ = outside.adopted(now: t0)
+    var left = ask(id: listening.id, .transcribing)
+    left.waitingOn = .confirming
+    #expect(outside.pushed(left, now: t0) == [.update(ask(id: listening.id, .transcribing))])
+}
+
+@Test func aSecondWakeForgetsTheFirstSpeechsCheckAndUpload() {
+    var asks = HeyLifeAsks()
+    let id = HeyLifeState.id(wakeStart: t0)
+    asks.heard(.init(start: t0, end: t0.addingTimeInterval(1)), joinGap: 15)
+    asks.checking(ask: id, true)
+    asks.speechEnded(wakeStart: t0, at: t0.addingTimeInterval(4))
+    asks.uploaded(through: t0.addingTimeInterval(4))
+    #expect(asks.shown?.waitingOn == .confirming)
+    let second = t0.addingTimeInterval(6)
+    asks.heard(.init(start: second, end: second.addingTimeInterval(1)), joinGap: 15)
+    asks.speechEnded(wakeStart: second, at: second.addingTimeInterval(3))
+    #expect(asks.shown?.id == id && asks.shown?.waitingOn == .sending)
+}
+
 @Test func eachWaitHasItsOwnWords() {
     var waiting = ask(.transcribing)
     let titles = [HeyLifeWait.confirming, .sending, nil].map { wait in
