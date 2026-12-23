@@ -52,7 +52,9 @@ const AFTER_INSTALL_MS = 600_000;
 describe("the homeserver's install on a Mac without developer tools", () => {
   it("runs every uv call on uv's own Python only, never the system's", async () => {
     const first = homeserverInstallStepsOf(false);
-    expect(first.pip.cmd).toContain("matrix-synapse==1.164.1");
+    expect(homeserverInstallStepsOf(false, Bun.env, false).pip.cmd).toContain(
+      "matrix-synapse==1.164.1"
+    );
     // A venv already made (a half-done try) installs Synapse alone, the same way.
     const again = homeserverInstallStepsOf(true);
     expect(
@@ -72,6 +74,9 @@ describe("the homeserver's install on a Mac without developer tools", () => {
       expect(pip.cmd.join(" ")).toContain("--only-binary :all:");
       expect(pip.env.UV_FIND_LINKS).toBe(join(LIFE_CODE_DIR, "synapse"));
     }
+    // Windows takes only the one Life patched.
+    const onWindows = homeserverInstallStepsOf(false, Bun.env, true).pip.cmd;
+    expect(onWindows).toContain("matrix-synapse==1.164.1+life.1");
     // No Synapse in the test's bridges folder: a first sign-in here would download it.
     expect(await isHomeserverInstalled()).toBe(false);
   });

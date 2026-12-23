@@ -34,6 +34,7 @@ import { buildResources, COMPILE_FLAGS } from "./helper";
 import { REPORTING_FLAGS } from "./reporting-flags";
 import { writeRollbackShape } from "./rollback-shape";
 import { windowsFeedWith } from "./windows-feed";
+import { stageWindowsSynapse } from "./windows-synapse";
 import { copyWindowsT3 } from "./windows-t3";
 import UV_WINDOWS from "./windows-uv.json" with { type: "json" };
 
@@ -399,7 +400,7 @@ async function build(version: string) {
   );
   if (!isWindows) {
     console.log(
-      "windows: built off Windows, so this life.exe gets no icon or version metadata (Setup.exe's icon comes from vpk), and neither life-screen.exe nor life-listen.exe: a phone can't see this computer's screen, and no call is heard"
+      "windows: built off Windows, so this life.exe gets no icon or version metadata (Setup.exe's icon comes from vpk), no life-screen.exe, no life-listen.exe and no messaging server: a phone can't see this computer's screen, no call is heard, and no messaging network can be added"
     );
   }
   if (!feed) {
@@ -445,6 +446,7 @@ async function build(version: string) {
   await stageWhatsApp(APP);
   if (isWindows) {
     await stageScreen(APP);
+    await stageWindowsSynapse(APP, TAR);
   }
   await buildServer(join(APP, "resources", "voice-server"));
 
