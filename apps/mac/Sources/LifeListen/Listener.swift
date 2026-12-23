@@ -62,7 +62,8 @@ import ScreenCaptureKit
         }
         // A microphone he refused is his choice, not a trouble to report.
         let isMuted = usesMicrophone && (capture.map { !$0.hasMicrophone } ?? lacksMicrophone)
-        say(isMuted ? .noMicrophone : capture == nil ? .waiting : .listening)
+        // A capture that did not start is still held until it is closed: it heard nothing.
+        say(isMuted ? .noMicrophone : capture == nil || failure != nil ? .waiting : .listening)
     }
 
     private func begin() async {
