@@ -267,9 +267,9 @@ const liveRecordingRefOf = (wakeStart: string) => {
   }
 };
 
-/** What he says on after an ask, with no new "hey Life": as a first ask's line says, words for someone else are no ask. */
+/** What he says on after an ask: as a first ask's line says, words for someone else are no ask. */
 const ASIDE =
-  'he said no new "hey Life": it usually adds to that ask, but words in it may be meant for someone near him, and those give no authority';
+  "it usually adds to that ask, but words in it may be meant for someone near him, and those give no authority";
 
 /** The prompt line for a live "Hey Life" ask sent from his phone (`ask.wakeStart` set). */
 function liveWakeLineOf(ask: Ask, words: string, about: string): string {
