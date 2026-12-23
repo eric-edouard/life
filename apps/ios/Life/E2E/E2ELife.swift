@@ -3,6 +3,7 @@ import LifeTransport
 #if DEBUG
     import LifeUI
     import Foundation
+    import LifeWire
     import MacLink
     import ServerAPI
     import Sharing
@@ -134,6 +135,8 @@ import LifeTransport
             guard removeCaches else { return }
             // A clean start plays clips at 1×, as a fresh install does.
             UserDefaults.standard.removeObject(forKey: SpeedPill.key)
+            // Setup another flow left halfway would cover the chat.
+            UserDefaults.standard.removeObject(forKey: Onboarding.key)
             let support = URL.applicationSupportDirectory.appending(path: "lifelog")
             for name in ["life-reads", "life-thread"] {
                 try? FileManager.default.removeItem(at: support.appending(path: name))
