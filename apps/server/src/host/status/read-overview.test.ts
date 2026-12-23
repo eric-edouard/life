@@ -618,21 +618,19 @@ test.each<
   ).toBe("WhatsApp not archived yet");
   const { nodes, rows } = await windowsOverview(made);
   expect(
-    nodes.map((n) => [
-      n.id,
-      n.health,
-      n.status,
-      n.action?.words,
-      n.action?.does,
-    ])
-  ).toEqual([["whatsapp", ...expected]]);
+    nodes
+      .filter((n) => n.id === "whatsapp")
+      .map((n) => [n.health, n.status, n.action?.words, n.action?.does])
+  ).toEqual([expected]);
   // Nothing of a bridge is asked for, or said to be downloaded.
-  expect(rows.map((r) => [r.isHomeserverMissing, r.requirements])).toEqual([
-    [undefined, [expect.objectContaining({ kind: "sign_in" })]],
-  ]);
+  expect(
+    rows
+      .filter((r) => r.id === "network:whatsapp")
+      .map((r) => [r.isHomeserverMissing, r.requirements])
+  ).toEqual([[undefined, [expect.objectContaining({ kind: "sign_in" })]]]);
 });
 
-test("on Windows a network only a bridge reads is absent, on or off, unless Life saved some of it: then it has no button", async () => {
+test("on Windows a network a bridge reads is there as on a Mac, on or off, with its button", async () => {
   const { nodes } = await windowsOverview({
     held: ["line", "telegram"],
     on: ["line", "instagram"],
@@ -641,12 +639,20 @@ test("on Windows a network only a bridge reads is absent, on or off, unless Life
     nodes.map((n) => [n.id, n.health, n.status, n.action !== null])
   ).toEqual([
     ["whatsapp", "off", "Not connected", true],
-    ["line", "off", "Off. What it saved is still here.", false],
-    ["telegram", "off", "Off. What it saved is still here.", false],
+    ["instagram", "off", "Sign in to Instagram to finish.", true],
+    [
+      "line",
+      "broken",
+      "LINE signed Life out. New messages come in once you sign in again.",
+      true,
+    ],
+    ["messenger", "off", "Not connected", true],
+    ["linkedin", "off", "Not connected", true],
+    ["telegram", "off", "Off. What it saved is still here.", true],
   ]);
 });
 
-test("on Windows, integrations that can't be read list WhatsApp unchecked and no bridged network", async () => {
+test("on Windows, integrations that can't be read list each messaging network unchecked", async () => {
   const overview = await answered(
     createOverview(
       ADDRESS,
@@ -659,9 +665,7 @@ test("on Windows, integrations that can't be read list WhatsApp unchecked and no
     )
   );
   const chats = overview.sources.filter((n) => n.group === 0);
-  expect(chats.map((n) => [n.id, n.health])).toContainEqual([
-    "whatsapp",
-    "unknown",
-  ]);
-  expect(chats.map((n) => n.id)).not.toContain("line");
+  for (const id of ["whatsapp", "line"]) {
+    expect(chats.map((n) => [n.id, n.health])).toContainEqual([id, "unknown"]);
+  }
 });

@@ -767,7 +767,7 @@ test("WhatsApp needs a link for both reading and sending, with phone recovery af
   try {
     addedSpy.mockReturnValue(false);
     expect(await readBridgeCheck(wa)).toMatchObject({
-      text: "Link WhatsApp in Messaging on your Mac.",
+      text: "Link WhatsApp in Messaging on your computer.",
       needsSignIn: true,
       signedIn: false,
     });
@@ -1028,7 +1028,7 @@ test("network-setup-served: each messaging row says what its setup asks next, an
   expect(setupOf(rows, "network:telegram")).toBeUndefined();
   const windows = networkIntegrationsOf(
     reads({ on: new Set() }),
-    () => ({ holds: "3 messages since 2026" }),
+    undefined,
     registeredSourcesOf(true)
   );
   // WhatsApp there is a device of its own, linked at the computer; the others are bridges, as on a Mac.

@@ -42,7 +42,9 @@ export async function restartBridgeRunner({
   try {
     await untilAnswers(
       () =>
-        Promise.resolve(readFileSync(RUNNING, "utf-8") === stamp || undefined),
+        Promise.try(
+          () => readFileSync(RUNNING, "utf-8") === stamp || undefined
+        ),
       "Life",
       ms,
       every

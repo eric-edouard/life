@@ -245,7 +245,9 @@ test.each<
     "WhatsApp's connection down",
     "whatsapp",
     [whatsapp("broken")],
-    { bridges: { checking: [], down: ["whatsapp"], linked: [] } },
+    {
+      bridges: { checking: [], down: ["whatsapp"], linked: ["whatsapp"] },
+    },
     { kind: "retry", part: "whatsapp" },
   ],
   [
