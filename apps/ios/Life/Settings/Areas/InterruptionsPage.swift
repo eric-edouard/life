@@ -119,8 +119,8 @@ private struct NotificationsOffRow: View {
                     if status == .notAsked {
                         GlassKey(
                             title: PhoneAccess.notifications.allow,
-                            isDisabled: permissions.asks[.notifications] == .saving
-                        ) { Task { await permissions.ask(.notifications) } }
+                            isDisabled: permissions.asks[.notifications] == .saving,
+                            action: ask)
                     } else {
                         GlassKey(title: "Open Settings") { openNotificationSettings() }
                     }
@@ -129,6 +129,10 @@ private struct NotificationsOffRow: View {
             }
             .padding(.bottom, Metrics.Spacing.l)
         }
+    }
+
+    private func ask() {
+        Task { await permissions.ask(.notifications) }
     }
 }
 

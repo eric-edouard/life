@@ -49,7 +49,7 @@ struct VoiceRecognitionPage: View {
             status: standing.status, isReading: isReading, isAway: life.isOutOfReach, canPractice: canPractice,
             clips: clips, recorder: recorder, clipPlay: clipPlay,
             actions: VoiceActions(
-                answer: answer, save: save, record: record, forget: forget, readAgain: { Task { await read() } })
+                answer: answer, save: save, record: record, forget: forget, readAgain: readAgain)
         )
         // Read again once his computer is back.
         .task(id: life.isOutOfReach) {
@@ -65,6 +65,10 @@ struct VoiceRecognitionPage: View {
         .onChange(of: clips.waiting.first?.id) { if recorder.phase == .idle { hush() } }
         .onChange(of: life.isOutOfReach) { _, isAway in if isAway, recorder.phase == .idle { hush() } }
         .onDisappear { forget() }
+    }
+
+    private func readAgain() {
+        Task { await read() }
     }
 
     /// What this page plays ends, one still on its way too.

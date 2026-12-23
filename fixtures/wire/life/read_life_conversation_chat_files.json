@@ -27,7 +27,7 @@
           "quoted": {
             "file": {
               "kind": "photo",
-              "name": "picture.jpg",
+              "name": "Photo",
               "token": "cf_fixture"
             },
             "sender": "Test Ana",
@@ -38,7 +38,7 @@
               "at": "2026-11-18T10:00:00.000Z",
               "file": {
                 "kind": "photo",
-                "name": "picture.jpg",
+                "name": "Photo",
                 "token": "cf_fixture"
               },
               "id": "imessage:recent",
