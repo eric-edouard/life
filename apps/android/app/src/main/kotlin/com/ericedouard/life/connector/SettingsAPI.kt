@@ -8,6 +8,7 @@ import com.ericedouard.life.settings.isOn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -41,7 +42,7 @@ suspend fun LifeAPI.changeSetting(key: String, value: JsonElement, confirmed: Bo
 /** Sets how much Life does unasked: `value` is a level, or `{undo}` of an earlier change of it. */
 suspend fun LifeAPI.changeAutomation(value: JsonElement, confirmed: Boolean): AutomationChange {
     val text = changeSettings(mapOf(AutomationChange.KEY to value), confirmed)
-    return failingAsLifeError { AutomationChange.of(LifeAPI.json.parseToJsonElement(text)) }
+    return AutomationChange.of(runCatching { LifeAPI.json.parseToJsonElement(text) }.getOrDefault(JsonNull))
 }
 
 /** Several in one change: Life's answer to it. */

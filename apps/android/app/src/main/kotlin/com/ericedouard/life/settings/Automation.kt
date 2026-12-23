@@ -71,7 +71,6 @@ fun SettingsView.automationParts(level: String): AutomationParts? = automation?.
 
 /** Life's answer to a change of the level. */
 data class AutomationChange(
-    val level: String,
     /** What Undo sends back as it came; null when nothing moved. */
     val undo: JsonElement?,
     /** What an Undo could not put back, in Life's words. */
@@ -80,10 +79,11 @@ data class AutomationChange(
     companion object {
         const val KEY = "automationLevel"
 
-        /** The level's own row, among each setting that moved. */
+        /** From the level's own row, among each setting that moved. Life made the change it answers: an answer without that
+         * row only has no way back, and is never a refusal. */
         fun of(answer: JsonElement): AutomationChange {
-            val row = requireNotNull(answer.items.firstOrNull { it.parts["key"]?.text == KEY }) { "no automation level" }.parts
-            return AutomationChange(requireNotNull(row["value"]?.text) { "no level" }, row["undo"] as? JsonObject, row["note"]?.text)
+            val row = answer.items.firstOrNull { it.parts["key"]?.text == KEY }?.parts.orEmpty()
+            return AutomationChange(row["undo"] as? JsonObject, row["note"]?.text)
         }
     }
 }
@@ -97,9 +97,13 @@ class AutomationModel(private val settings: SettingsModel, private val scope: Co
     /** What his last change did: `words` for him, `undo` what puts it back. */
     data class Outcome(val visit: Long, val pairing: String?, val words: String?, val undo: JsonElement? = null, val problem: String? = null)
 
-    /** The level he picked, while it is on its way. */
-    var pending by mutableStateOf<String?>(null)
-        private set
+    /** `landed`: the read of his settings that stood when its answer came. */
+    private data class Pick(val level: String, val landed: Int)
+
+    private var picked by mutableStateOf<Pick?>(null)
+
+    /** The level he picked, while it is on its way or Life was not read since: the one before it would be told as his. */
+    val pending: String? get() = picked?.takeIf { isBusy || it.landed == settings.landed }?.level
     /** One change at a time, Undo included. */
     var isBusy by mutableStateOf(false)
         private set
@@ -123,21 +127,22 @@ class AutomationModel(private val settings: SettingsModel, private val scope: Co
         val before = view.automationParts(settings::shown)
         val was = outcome(visit)
         isBusy = true
-        pending = level
+        picked = level?.let { Pick(it, settings.landed) }
         last = null
         scope.launch {
             val sent = settings.changeTogether { it.changeAutomation(value, isConfirmed) }
             isBusy = false
-            pending = null
+            picked = null
             val (result, now) = sent ?: return@launch
             fun ended(words: String?, undo: JsonElement? = null, problem: String? = null) { last = Outcome(visit, pairing, words, undo, problem) }
             val moved = before?.let { from -> now?.automationParts(settings::shown)?.let { from.movedTo(it) { key -> now.setting(key)?.label ?: key } } }
             val failure = result.exceptionOrNull() as LifeError?
             val done = result.getOrNull()
+            if (now == null && failure?.isLost != false) picked = level?.let { Pick(it, settings.landed) }
             when {
                 // Undone: the choice above says it, and only what could not be put back is told.
                 done != null && level == null -> ended(done.note)
-                done != null -> ended(if (done.undo == null) null else moved?.let { "Changed: $it." } ?: "Changed.", done.undo)
+                done != null -> ended(moved?.let { "Changed: $it." } ?: "Changed.".takeIf { done.undo != null }, done.undo)
                 // Life's reason stays; it would refuse the same Undo again.
                 !failure!!.isLost -> ended(was?.words.takeIf { level != null }, was?.undo.takeIf { level != null }, failure.reason)
                 now == null -> ended(null, problem = SettingsModel.UNKNOWN)
