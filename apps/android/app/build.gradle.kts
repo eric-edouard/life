@@ -15,6 +15,7 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     compileOptions {
@@ -23,6 +24,17 @@ android {
     }
 
     buildFeatures.compose = true
+
+    // The pictures (`androidTest`), taken by `.github/workflows/android-pictures.yml`: Life's shared answers, on an emulator Gradle makes.
+    sourceSets.getByName("androidTest").assets.directories.add("../../../fixtures/wire/life")
+    testOptions {
+        animationsDisabled = true
+        managedDevices.localDevices.create("pixel") {
+            device = "Pixel 9"
+            apiLevel = 36
+            systemImageSource = "google_apis"
+        }
+    }
 
     // iroh's jar also carries its desktop libraries (65 MB): the phone's own come from its AAR.
     packaging.resources.excludes += listOf("darwin-*/**", "linux-*/**", "win32-*/**")
@@ -48,6 +60,10 @@ dependencies {
     testImplementation(libs.junit)
     // The tests run the real link: iroh's desktop library is in its jar, its loader here.
     testRuntimeOnly(libs.jna)
+    androidTestImplementation(libs.androidx.test.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.uiautomator)
+    androidTestImplementation(libs.mockwebserver)
 }
 
 // The tests open the shared fixtures, the brand's tokens and the design basics by path: a changed fixture must run them again, never restore a cached pass.
@@ -63,4 +79,9 @@ tasks.withType<Test>().configureEach {
         rootDir.resolve("../../fixtures/design/read_settings.json"),
         rootDir.resolve("../server/src/wire/settings/setting-rows.json"),
     ).withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
+// It would install over the app of whatever phone is plugged in, then remove it with the recordings it still holds.
+tasks.configureEach {
+    if (name.startsWith("connected") && name.endsWith("AndroidTest")) doFirst { error("Device tests run on the managed emulator only: pixelDebugAndroidTest.") }
 }

@@ -57,8 +57,8 @@ export const rawPages = sqliteTable(
     receivedAt: instant("received_at").notNull().$defaultFn(clock),
     sha256: text("sha256").notNull(),
     sourceId: text("source_id").notNull(),
-    // Its sender's placement in capture time: where a computer's page plays (page-labels.ts); null for an Omi record,
-    // placed from its own stamp.
+    // Its sender's placement in capture time: where a computer's page plays, and a Limitless page the phone placed
+    // (page-labels.ts); null for one placed from its own stamp, as every Omi record is.
     startAt: instant("start_at"),
   },
   (t) => [
@@ -73,9 +73,9 @@ export const rawPages = sqliteTable(
   ]
 );
 
-// The codecs whose pages the server labels and cuts (page-labels.ts). A source of another codec
-// (Limitless, until its decoder is ported) stays its phone's: nothing here writes it.
-export const PROCESSED_CODECS = ["computer", "omi"] as const;
+// The codecs whose pages the server labels and cuts (page-labels.ts). An iPhone sends no raw pages, so its sources
+// stay its phone's: nothing here writes them.
+export const PROCESSED_CODECS = ["computer", "limitless", "omi"] as const;
 // A source whose raw pages the server processes: it labels and cuts them, and writes its
 // heard-through and sent-through. The one page-source predicate; `id` names the source,
 // `sources.id` by default.
