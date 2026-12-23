@@ -81,11 +81,31 @@ internal struct OverviewMemoryProbe {
         OverviewWindow.close()
     }
 
-    /// A window that holds one word: what macOS itself keeps from any window.
+    private static let names = [
+        "WhatsApp", "iMessage", "Instagram", "LINE", "Messenger", "LinkedIn", "Telegram", "Gmail", "Mail", "GitHub",
+        "Pendant", "Calls", "Photos", "Screen Time", "Notes", "Health", "ChatGPT", "Claude",
+    ]
+
+    /// Eighteen words drawn one way: which way keeps something once its window closed.
+    @ViewBuilder private func words(_ arm: String) -> some View {
+        VStack {
+            ForEach(Self.names, id: \.self) { name in
+                switch arm {
+                case "title": Text(name).font(Brand.sans(30, Brand.Weight.semibold))
+                case "digits": Text("\(name) 14 messages").font(Brand.sans(13)).monospacedDigit()
+                case "numeric":
+                    Text("\(name) 14 messages").font(Brand.sans(13)).contentTransition(.numericText())
+                case "offset": Text(name).font(Brand.sans(13)).offset(y: 0.37)
+                default: Text(name).font(Brand.sans(13))
+                }
+            }
+        }
+        .frame(width: 900, height: 780)
+    }
+
     private func plain(_ arm: String) async throws {
         let window = NSWindow.life(NSSize(width: 1100, height: 818), resizable: true)
-        window.contentView =
-            arm == "empty" ? NSView() : NSHostingView(rootView: Text("made up").frame(width: 900, height: 700))
+        window.contentView = NSHostingView(rootView: words(arm))
         window.makeKeyAndOrderFront(nil)
         try await pump(window.contentView, ax: false)
         print("PROBE   open: \(size())")
@@ -114,7 +134,7 @@ internal struct OverviewMemoryProbe {
         }
         print("PROBE \(arm) before: \(size())")
         for round in 1...8 {
-            if arm == "empty" || arm == "word" { try await plain(arm) } else { try await tour("map", ax: false) }
+            if arm != "map", arm != "graph" { try await plain(arm) } else { try await tour("map", ax: false) }
             try await Task.sleep(for: .seconds(3))
             print("PROBE \(arm) closed \(round): \(size())")
             if arm == "graph", round == 3 || round == 8 {

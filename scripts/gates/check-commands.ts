@@ -103,7 +103,7 @@ const macSteps: Record<
   "swift test life": [
     "sh",
     "-c",
-    `bun scripts/packaging/app.ts --sparkle && { { swift build --target LifeEventKit ${lifeMacBuild} --quiet && swift build --build-tests ${lifeMacBuild} --quiet; } || { swift build --build-tests ${lifeMacBuild}; false; }; } && for arm in empty word map; do LIFE_MEM_ARM=$arm swift test --skip-build ${lifeMacBuild} --filter OverviewMemoryProbe 2>&1 | grep -E 'PROBE|error|failed|passed' | sed 's/^/@@ /'; done; MallocStackLogging=1 LIFE_MEM_ARM=graph swift test --skip-build ${lifeMacBuild} --filter OverviewMemoryProbe 2>&1 | grep -E 'PROBE|error|failed|passed' | sed 's/^/@@ /'; sudo chmod 644 /tmp/probe-*; ls -la /tmp/probe-*; head -150 /tmp/probe-leaks-8.txt | sed 's/^/@@leaks /'; heap -s /tmp/probe-8.memgraph --diffFrom=/tmp/probe-3.memgraph | head -90 | sed 's/^/@@diff /'; malloc_history /tmp/probe-8.memgraph -callTree -invert 2>&1 | head -40 | sed 's/^/@@inv /'; mkdir -p .build/probe; malloc_history /tmp/probe-3.memgraph -allBySize > .build/probe/3.txt 2>&1; malloc_history /tmp/probe-8.memgraph -allBySize > .build/probe/8.txt 2>&1; `,
+    `bun scripts/packaging/app.ts --sparkle && { { swift build --target LifeEventKit ${lifeMacBuild} --quiet && swift build --build-tests ${lifeMacBuild} --quiet; } || { swift build --build-tests ${lifeMacBuild}; false; }; } && for arm in small title digits numeric offset map; do LIFE_MEM_ARM=$arm swift test --skip-build ${lifeMacBuild} --filter OverviewMemoryProbe 2>&1 | grep -E 'PROBE.*(before|closed)|error|failed' | sed 's/^/@@ /'; done`,
   ],
   xcodebuild,
 };
