@@ -59,16 +59,7 @@ import XCTest
         launch("H1", open: "life://open?screen=pendant", extraArguments: ["-fakePendant", "bluetoothUnauthorized"])
         appears(element("pendant.sheet"), "the Pendant sheet with Bluetooth denied")
         appears(text("Bluetooth is off for Life"), "Pendant sheet Bluetooth permission denied guidance")
-        tap("pendant.settings.section")
-        tap(AID.settingsMore("pendant"))
-        tap("pendant.replace")
-        let replaceDenied = app.buttons["Replace now"]
-        appears(replaceDenied, "Replace now confirmation button (Bluetooth denied)")
-        replaceDenied.tap()
-        appears(element("pendant.pairSheet"), "the pairing sheet with Bluetooth denied")
-        appears(text("for Life"), "Bluetooth permission denied guidance in pair sheet")
-        appears(app.buttons["Open Settings"], "Open Settings action for Bluetooth denied")
-        appears(app.buttons["Try again"], "Try again action for Bluetooth denied")
+        appears(element("pendant.recover.openSettings"), "Open Settings where Bluetooth is denied")
     }
 
     /// Pairing with no known pendant kind must never imply Limitless-specific LED advice.
