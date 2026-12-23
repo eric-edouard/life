@@ -87,7 +87,9 @@ data class SettingsProblem(val kind: Kind, val title: String, val why: String, v
             }?.let {
                 return SettingsProblem(
                     Kind.Messages, "${it.name} stopped", "Life can’t read or send its messages.",
-                    Fix.Page(SettingsPath.ReconnectNetwork(it.network!!, it.name), "Reconnect"),
+                    // One that finishes on his computer says so on its page first.
+                    if (signsInOnItsSite(it.network!!)) Fix.Page(SettingsPath.MessagingNetworks, "Open")
+                    else Fix.Page(SettingsPath.ReconnectNetwork(it.network!!, it.name), "Reconnect"),
                 )
             }
             if (view.setting("host.neverSleep")?.value?.isOn == true && view.hostPower?.state == "needsGrant") {

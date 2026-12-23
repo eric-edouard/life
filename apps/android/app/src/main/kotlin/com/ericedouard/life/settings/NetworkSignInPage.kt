@@ -2,7 +2,6 @@ package com.ericedouard.life.settings
 
 import android.content.ActivityNotFoundException
 import android.content.Context
-import android.content.Intent
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -13,7 +12,6 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -51,10 +49,19 @@ import com.ericedouard.life.ui.title
 internal fun NetworkSignInContent(app: App, network: String, name: String) {
     val model = app.networkSignIn
     val activity = LocalActivity.current
-    LaunchedEffect(network) { model.open(network) }
+    val visit = remember { Any() }
+    LaunchedEffect(network) { model.open(network, visit) }
     WhileInFront { model.cameBack() }
-    // A turned screen draws the page anew: that is not leaving it.
-    DisposableEffect(activity) { onDispose { if (activity?.isChangingConfigurations != true) model.stop() } }
+    DisposableEffect(activity) {
+        // No picture of it among the recent apps: it shows what he types, and codes that sign in.
+        activity?.setRecentsScreenshotEnabled(false)
+        onDispose {
+            // A turned screen draws the page anew: that is not leaving it.
+            if (activity?.isChangingConfigurations != true) model.stop(visit)
+            // Another page of it may have opened before this one closed.
+            activity?.setRecentsScreenshotEnabled(model.phase == NetworkSignIn.Phase.Idle)
+        }
+    }
     PageFrame(app, "Sign in to $name") { padding ->
         SettingsColumn(padding) {
             when (val phase = model.phase) {
@@ -144,7 +151,8 @@ private fun Shown(app: App, display: SignInStep.Display, network: String, name: 
     }
     val context = LocalContext.current
     Row(Modifier.fillMaxWidth().inset.padding(vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        SelectionContainer(Modifier.weight(1f)) { BasicText(data, style = title(Brand.current.ink).copy(fontFamily = Brand.mono)) }
+        // Copied by its button alone, which marks it secret: words copied by selection are not.
+        BasicText(data, Modifier.weight(1f), style = title(Brand.current.ink).copy(fontFamily = Brand.mono))
         CopyButton(data, "Copy sign-in code", isSecret = true)
     }
     val messenger = appOf(network) ?: return
@@ -153,10 +161,9 @@ private fun Shown(app: App, display: SignInStep.Display, network: String, name: 
     }
 }
 
-/** Brings another app to the front as its icon does; whether it could. */
+/** Brings another app to the front as its icon does; whether it could. The manifest names each one it may ask for. */
 private fun Context.opens(app: String): Boolean = try {
-    startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(app).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    true
+    packageManager.getLaunchIntentForPackage(app)?.let(::startActivity) != null
 } catch (_: ActivityNotFoundException) {
     false
 }

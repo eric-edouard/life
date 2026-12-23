@@ -37,6 +37,7 @@ class NetworkSignInTest {
     /** Life's answers in order; null is a lost one, `!` starts a refusal. */
     private val answers = ConcurrentLinkedQueue<Array<String?>>()
     private var signedIn = 0
+    private val page = Any()
 
     @After fun stop() = life.close()
 
@@ -68,7 +69,7 @@ class NetworkSignInTest {
     @Test fun aPhoneNumberThenItsCodeSignsIn() = runBlocking<Unit> {
         val model = model()
         next(fixture("step"))
-        model.open("whatsapp")
+        model.open("whatsapp", page)
         assertEquals(NetworkSignIn.Phase.Starting, model.phase)
         settled()
         val step = (model.phase as NetworkSignIn.Phase.Form).step
@@ -93,7 +94,7 @@ class NetworkSignInTest {
     @Test fun whatHeTypedIsNeverSentAgainByItself() = runBlocking<Unit> {
         val model = model()
         next(fixture("step"), null)
-        model.open("whatsapp")
+        model.open("whatsapp", page)
         settled()
         model.type("phone", "+33600000001")
         model.submit()
@@ -112,7 +113,7 @@ class NetworkSignInTest {
     @Test fun aWaitThatBrokeGoesOnAsHeComesBack() = runBlocking<Unit> {
         val model = model()
         next(fixture("display"), null, null)
-        model.open("whatsapp")
+        model.open("whatsapp", page)
         settled()
         val failed = model.phase as NetworkSignIn.Phase.Failed
         assertEquals("pair-code", failed.wait?.stepId)
@@ -127,7 +128,7 @@ class NetworkSignInTest {
     @Test fun aRefusalSaysWhyInItsOwnWords() = runBlocking<Unit> {
         val model = model()
         next("!Not done: Telegram needs its setup keys on your computer first.")
-        model.open("telegram")
+        model.open("telegram", page)
         settled()
         assertEquals(NetworkSignIn.Phase.Failed("Telegram needs its setup keys on your computer first."), model.phase)
     }
@@ -135,25 +136,66 @@ class NetworkSignInTest {
     @Test fun leavingForgetsWhatHeTypedAndAnotherWayStartsOver() = runBlocking<Unit> {
         val model = model()
         next(fixture("step"))
-        model.open("whatsapp")
+        model.open("whatsapp", page)
         settled()
         model.type("phone", "+33600000001")
-        model.open("whatsapp")
+        model.open("whatsapp", page)
         assertEquals("a turned screen loses nothing", "+33600000001", model.typed.getValue("phone").text.toString())
         next(fixture("done"))
         model.start("qr")
         assertTrue(model.typed.isEmpty())
         settled()
         assertEquals(json("""{"network":"whatsapp","flow":"qr"}"""), sent.last())
-        model.stop()
+        model.stop(page)
         assertEquals(NetworkSignIn.Phase.Idle, model.phase)
         assertEquals(2, sent.size)
+    }
+
+    @Test fun anOldPageClosingLateStopsNothingOfTheNewOne() = runBlocking<Unit> {
+        val model = model()
+        next(fixture("step"), fixture("step"))
+        model.open("whatsapp", page)
+        val next = Any()
+        model.open("whatsapp", next)
+        model.stop(page)
+        settled()
+        assertTrue(model.phase is NetworkSignIn.Phase.Form)
+        assertEquals("it went on, and was not started twice", 1, sent.size)
+        model.open("line", page)
+        model.stop(next)
+        settled()
+        assertTrue(model.phase is NetworkSignIn.Phase.Form)
+        model.stop(page)
+        assertEquals(NetworkSignIn.Phase.Idle, model.phase)
+    }
+
+    /** Life takes a call only once it knows the phone: refused with a 401, the password was never taken, and goes once under the new token. */
+    @Test fun aPasswordMetByASpentTokenIsTakenOnce() = runBlocking<Unit> {
+        val model = model()
+        next("""{"status":"step","step":{"loginId":"T1","stepId":"password","type":"user_input","fields":[{"id":"password","name":"Password","type":"password"}]}}""")
+        model.open("telegram", page)
+        settled()
+        model.type("password", "made-up")
+        life.accessToken = "access-2"
+        next(fixture("done"))
+        model.submit()
+        settled()
+        assertEquals(NetworkSignIn.Phase.Done, model.phase)
+        assertEquals(1, life.refreshes)
+        assertEquals(1, life.bodies.count { "made-up" in it })
+        assertTrue(model.typed.isEmpty())
+    }
+
+    /** Android tells an app of another only when its manifest names it: else one on the phone is said not to be. */
+    @Test fun eachMessengerItOpensIsNamedInTheManifest() {
+        val named = Regex("""<package android:name="([^"]+)"""").findAll(File("src/main/AndroidManifest.xml").readText()).map { it.groupValues[1] }.toSet()
+        assertEquals(listOf("whatsapp", "telegram", "line").map { appOf(it) }.toSet(), named)
     }
 
     @Test fun aStepThisPhoneCantDoSaysSo() = runBlocking<Unit> {
         val model = model()
         next("""{"status":"step","step":{"loginId":"T1","stepId":"app_keys","type":"app_keys","fields":[{"id":"apiId","name":"api_id"}]}}""")
-        model.open("telegram")
+        model.open("telegram", page)
         settled()
         assertTrue((model.phase as NetworkSignIn.Phase.Failed).why.contains("newer Life app"))
         assertNull((model.phase as NetworkSignIn.Phase.Failed).wait)
