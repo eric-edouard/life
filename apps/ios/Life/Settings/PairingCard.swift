@@ -1,5 +1,4 @@
 import AVFoundation
-import FieldDictation
 import LifeUI
 import MacLink
 import ServerAPI
@@ -108,7 +107,6 @@ import SwiftUI
         }
         // A phone that already had a Life is re-pairing: it has met the questions already.
         let hadLife = life.isPaired
-        var didPairLife: Bool = false
         // The Mac takes only a phone that proved the link's code, before either half asks anything of it (mac-link.ts).
         // A proof that succeeded once is kept across retries (Life's sign-in spends the code while keeping the phone id).
         let proof: Result<Bool, any Error>
@@ -150,17 +148,11 @@ import SwiftUI
                 runs[connection]?.isKept = true
                 runs[connection]?.passed = connection == .life ? 3 : 2
                 if connection == .life {
-                    didPairLife = true
                     checkFirstRead(life: life)
                     // Setup begins with a first pairing, and again with another computer. A phone from before setup
                     // existed is never sent through it.
                     if !hadLife || onboarding.record.isBegun { onboarding.begin() }
                 } else if life.isPaired {
-                    if !didPairLife {
-                        PhoneDictationMode.requireFreshConsent(
-                            forLifeOrigin: life.pairedOrigin?.absoluteString,
-                            lifeClientID: life.pairedClientID)
-                    }
                     Task { await life.refreshSettings() }
                 }
             } catch {

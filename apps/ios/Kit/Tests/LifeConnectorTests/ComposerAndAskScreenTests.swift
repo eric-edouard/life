@@ -40,11 +40,10 @@ import Testing
             == .send(isLit: true))
 }
 
-@Test func theWordsTakeTheirOwnRowOnceHeIsInTheFieldHoldsWordsOrDictatesWithLivePreview() {
-    #expect(!Composer.isStacked(showsDictationPreview: false, isFocused: false, text: ""))
-    #expect(Composer.isStacked(showsDictationPreview: false, isFocused: true, text: ""))
-    #expect(Composer.isStacked(showsDictationPreview: false, isFocused: false, text: "Hi"))
-    #expect(Composer.isStacked(showsDictationPreview: true, isFocused: false, text: ""))
+@Test func theWordsTakeTheirOwnRowOnceHeIsInTheFieldOrHoldsWords() {
+    #expect(!Composer.isStacked(isFocused: false, text: ""))
+    #expect(Composer.isStacked(isFocused: true, text: ""))
+    #expect(Composer.isStacked(isFocused: false, text: "Hi"))
 }
 
 @Test func promptSuggestionOffersWhenEmptyAndAcceptsOnLeadingSpace() throws {

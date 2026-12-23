@@ -126,8 +126,8 @@ speech is installed.
 Choose **Skip for now** to continue pairing without setting up speech. Local speech runs on this PC's processor, so
 a voice note takes longer on a slow PC.
 
-On Windows, choosing cloud speech sends entire pendant recordings, chat voice notes and eligible host dictation
-to Microsoft MAI via OpenRouter, billed per use. Apple dictation stays on the iPhone. Turning off
+On Windows, choosing cloud speech sends entire pendant recordings, chat voice notes and the iPhone dictations it was unsure of
+to Microsoft MAI via OpenRouter, billed per use. Other dictation stays on the iPhone. Turning off
 **Transcribe what it hears** stops cloud transcription.
 See [what leaves your PC](../../SECURITY.md#what-leaves-the-mac).
 

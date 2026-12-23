@@ -14,7 +14,7 @@
     },
     "apps/ios/Kit/Sources/FieldDictation/AppleThenHost.swift": {
       "name": "Computer dictation fallback",
-      "description": "Sends a recording once to the paired computer when Apple's on-device recognition could not hear it."
+      "description": "Sends a recording to the paired computer when Apple's on-device words are doubtful, from the first doubtful seconds on."
     },
     "apps/ios/Kit/Sources/FieldDictation/DictatedText.swift": {
       "name": "Dictated text insertion",
@@ -29,12 +29,8 @@
       "description": "Describes why a dictation could not start or returned no words, and what would fix it."
     },
     "apps/ios/Kit/Sources/FieldDictation/Dictation+Streaming.swift": {
-      "name": "Live preview stabilizer",
-      "description": "Previews words while recording, committing each only once two successive transcriptions agree."
-    },
-    "apps/ios/Kit/Sources/FieldDictation/DictationDestination.swift": {
-      "name": "Dictation transcription target",
-      "description": "Defines where a field's audio is transcribed, for the final text and optional previews."
+      "name": "Dictation sampling",
+      "description": "While recording, samples the sound level and passes the recording so far to be heard ahead."
     },
     "apps/ios/Kit/Sources/FieldDictation/DictationPress.swift": {
       "name": "Microphone gesture rules",
@@ -43,10 +39,6 @@
     "apps/ios/Kit/Sources/FieldDictation/DictationRecoveryStore.swift": {
       "name": "Dictation crash recovery",
       "description": "Writes audio to disk during recording and deletes it only after the words are confirmed."
-    },
-    "apps/ios/Kit/Sources/FieldDictation/PhoneDictationMode.swift": {
-      "name": "Dictation transcription setting",
-      "description": "Stores which transcription the phone uses: Apple on-device, the paired computer or a remote model."
     },
     "apps/ios/Kit/Sources/HeyLife/HeyLifeRequestEnd.swift": {
       "name": "Spoken request end detection",
@@ -66,7 +58,7 @@
     },
     "apps/ios/Life/Dictation/Dictating.swift": {
       "name": "Dictation field modifier",
-      "description": "Connects dictation to a text field: picks the transcriber, restores unfinished recordings and inserts the words."
+      "description": "Connects dictation to a text field: joins the iPhone's hearing with the computer's, restores unfinished recordings and inserts the words."
     },
     "apps/ios/Life/Dictation/DictationCapture.swift": {
       "name": "Dictation recording",
@@ -119,6 +111,10 @@
     "apps/ios/Life/Dictation/SparkleKey.swift": {
       "name": "Draft reply button",
       "description": "Draws the button in an empty chat field that asks Life to draft a reply."
+    },
+    "apps/ios/Kit/Sources/FieldDictation/Doubt.swift": {
+      "name": "Dictation doubt",
+      "description": "Judges from word confidence and unheard voice whether Apple's words can be trusted."
     }
   }
 }

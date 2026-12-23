@@ -228,7 +228,7 @@ private struct SpeechPicture: View {
         SpeechToTextContent(picked: .string("mai")).areaPreview(cloudStep: "needed")
     }
     #Preview("Speech to text, unknown") {
-        SpeechToTextContent().areaPreview(unknown: ["voice.transcriber", "phone.dictation"])
+        SpeechToTextContent().areaPreview(unknown: ["voice.transcriber"])
     }
     #Preview("Speech to text, large text") { SpeechToTextContent().areaPreview().dynamicTypeSize(.accessibility2) }
 #endif

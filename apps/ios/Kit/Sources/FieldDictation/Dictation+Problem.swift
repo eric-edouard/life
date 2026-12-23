@@ -30,6 +30,8 @@ extension Dictation {
         case refused
         case unsupportedDevice
         case unsupportedLanguage
+        /// Its words are in the field, but may be another language's sound-alikes: a Send waits for his look.
+        case unsure
 
         public var line: String {
             switch self {
@@ -43,6 +45,7 @@ extension Dictation {
             case .notStarted: "Dictation could not start. Try again."
             case .unsupportedDevice: "On-device dictation isn’t supported on this iPhone."
             case .unsupportedLanguage: "On-device dictation doesn’t support this language."
+            case .unsure: "Some words may be wrong.\nCheck them before you send."
             }
         }
 
@@ -53,7 +56,7 @@ extension Dictation {
             case .notReached, .hostFailed, .localUnavailable, .notWrittenRetry: ("Try again", "mic")
             case .notWritten: ("Speak again", "mic")
             case .refused: ("Open Settings", "arrow.up.right")
-            case .busy, .notStarted, .unsupportedDevice, .unsupportedLanguage: nil
+            case .busy, .notStarted, .unsupportedDevice, .unsupportedLanguage, .unsure: nil
             }
         }
 
@@ -75,7 +78,7 @@ extension Dictation {
             }
         }
 
-        internal static func forFailure(_ error: any Error, audio: Data, isLocal: Bool) -> Self {
+        internal static func forFailure(_ error: any Error, audio: Data) -> Self {
             if let host: AppleThenHost.HostFailure = error as? AppleThenHost.HostFailure {
                 return .forHostFailure(host.underlying, audio: audio)
             }
@@ -87,14 +90,8 @@ extension Dictation {
                 case .transcriptionFailed: return audio.isEmpty ? .notWritten : .notWrittenRetry(audio)
                 }
             }
-            if isLocal {
-                if let urlError: URLError = error as? URLError, urlError.code == .timedOut {
-                    return .localUnavailable(audio)
-                }
-                return audio.isEmpty ? .notWritten : .notWrittenRetry(audio)
-            }
-            if DictationFailure(error) == .notReached {
-                return .notReached(audio)
+            if let urlError: URLError = error as? URLError, urlError.code == .timedOut {
+                return .localUnavailable(audio)
             }
             return audio.isEmpty ? .notWritten : .notWrittenRetry(audio)
         }

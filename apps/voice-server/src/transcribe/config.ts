@@ -19,7 +19,6 @@ export interface TranscriptionConfig extends IdentityConfig, AlertConfig {
   LIFE_CLOUD_SPEECH_SCOPE?: CloudSpeechScope;
   mai: MaiTransport;
   OPENROUTER_API_KEY?: string;
-  remoteDictationGranted?: boolean;
   // The host's grant for his Hey Life choice `mai` (LIFE_WAKE_CLIP_GRANTED): the wake clip alone to MAI.
   wakeClipGranted?: boolean;
 }
@@ -119,22 +118,3 @@ function transcriberDisallowed(
   }
   return null;
 }
-
-/** Why remote composer dictation via MAI cannot be called now, or undefined when explicitly granted by the host. */
-export const remoteDictationDisallowed = (
-  config: TranscriptionConfig
-):
-  | "remote dictation is not granted"
-  | "OpenRouter API key is not set"
-  | undefined => {
-  if (config.remoteDictationGranted !== true) {
-    return "remote dictation is not granted";
-  }
-  if (
-    config.OPENROUTER_API_KEY === undefined ||
-    config.OPENROUTER_API_KEY === ""
-  ) {
-    return "OpenRouter API key is not set";
-  }
-  return undefined;
-};

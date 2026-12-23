@@ -62,35 +62,6 @@
     {
       "choices": [
         {
-          "label": "On your phone",
-          "value": "phone"
-        },
-        {
-          "label": "On your computer",
-          "value": "host"
-        }
-      ],
-      "control": {
-        "kind": "pills"
-      },
-      "default": "phone",
-      "info": {
-        "default": "On your phone, fast and private unless it can't hear you.",
-        "effect": "On your phone transcribes with Apple's on-device speech; when it can't hear you, the recording goes once to your computer. On your computer sends recorded dictation there instead.",
-        "note": "Switching to Mac sends field dictation audio to your Mac after you stop speaking.",
-        "title": "Dictation",
-        "what": "Chooses how Life turns spoken field dictation into text after you stop speaking."
-      },
-      "isChanged": false,
-      "key": "phone.dictation",
-      "label": "Dictation",
-      "rules": ["typed"],
-      "section": "general",
-      "value": "phone"
-    },
-    {
-      "choices": [
-        {
           "label": "Only what I ask",
           "value": "asked"
         },

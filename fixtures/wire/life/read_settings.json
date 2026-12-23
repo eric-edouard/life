@@ -554,39 +554,6 @@
       "value": {}
     },
     {
-      "choices": [
-        {
-          "label": "On your phone",
-          "value": "phone"
-        },
-        {
-          "label": "On your computer",
-          "value": "host"
-        },
-        {
-          "label": "Cloud",
-          "value": "remote"
-        }
-      ],
-      "control": {
-        "kind": "pills"
-      },
-      "default": "phone",
-      "info": {
-        "default": "On your phone, fast and private unless it can't hear you.",
-        "effect": "On your phone uses your phone's own speech recognition after you stop. When it can't hear you (another language, a missing model), the recording goes once to your computer instead, which transcribes it as Speech to text says. On your computer shows words as you speak, and follows Speech to text for other languages. Cloud sends what you dictate through your computer to Microsoft, through OpenRouter with zero data retention.",
-        "note": "Cloud needs OpenRouter connected on your computer.",
-        "title": "Dictation",
-        "what": "Choose where Life transcribes your speech."
-      },
-      "isChanged": false,
-      "key": "phone.dictation",
-      "label": "Dictation",
-      "rules": ["typed", "leaves"],
-      "section": "general",
-      "value": "phone"
-    },
-    {
       "caption": "Send error categories to PostHog EU",
       "control": {
         "kind": "switch"

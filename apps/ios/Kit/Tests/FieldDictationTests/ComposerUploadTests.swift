@@ -87,10 +87,16 @@ private final class ComputerStub: URLProtocol {
         await upload.begin()
         _ = try await upload.words(early, isPreview: true)
         ComputerStub.forgets.withLock { $0 = true }
-        #expect(try await upload.words(later, isPreview: false) == "words")
+        #expect(try await upload.words(later, isPreview: false) == .init(text: "words"))
         let sent = ComputerStub.requests.withLock { $0 }
         #expect(sent.map(\.kept) == [0, 3_000, 0])
         #expect(sent.last?.body == later)
+    }
+
+    @Test func aComputerUnsureOfItsWordsSaysSo() throws {
+        let answer = try JSONDecoder().decode(
+            ServerClient.ComposerAnswer.self, from: Data(#"{"text":"sawadee","unsure":true}"#.utf8))
+        #expect(answer.words == .init(text: "sawadee", isUnsure: true))
     }
 
     @Test func onlyWhatTheComputerSaysItHoldsIsLeftOut() async throws {

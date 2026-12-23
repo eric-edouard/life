@@ -45,7 +45,6 @@ import type { MaiUse, TranscriptionConfig } from "./config";
 import {
   effectiveTranscriber,
   maiDisallowed,
-  remoteDictationDisallowed,
   wakeClipDisallowed,
 } from "./config";
 import { hearRouted, WAKE_CLIP_TIMEOUT_MS } from "./hear-routed";
@@ -120,23 +119,6 @@ const paidSendOf =
       post
     );
 
-const paidComposerSendOf =
-  (config: TranscriptionConfig, slots: Slots) =>
-  async <T>(
-    key: string,
-    until: {
-      signal?: AbortSignal;
-      waitMs: number;
-    },
-    post: () => Promise<T>
-  ): Promise<T | { unsent: string }> =>
-    await slots.send(
-      key,
-      { ...until, priority: "interactive" },
-      () => remoteDictationDisallowed(config),
-      post
-    );
-
 // What each step of the worker works with.
 interface Worker {
   audio: AudioStore;
@@ -149,7 +131,6 @@ interface Worker {
   marks: () => HeldWake[];
   // A job goes to transcription: when it holds the marked wake, the phone's ask moves on to transcribing.
   sending: (job: Job) => void;
-  paidComposerSend: ReturnType<typeof paidComposerSendOf>;
   paidSend: ReturnType<typeof paidSendOf>;
   // Runs the worker again in `ms`, for a requeue due before the next poke would come.
   pokeIn: (ms: number) => void;
@@ -634,7 +615,6 @@ export function jobWorker(
     wakeHeard: (job, predicted) => onWakeHeard(job, predicted),
     marks: () =>
       switches().heyLife ? held.filter((m) => m.jobId === undefined) : [],
-    paidComposerSend: paidComposerSendOf(config, slots),
     paidSend: paidSendOf(config, slots),
     sending: (job) => {
       for (const mark of w.marks().filter((m) => coversWake(job, m))) {
@@ -801,7 +781,6 @@ export function jobWorker(
       onCompleted = then;
     },
     // A paid send outside the jobs (a chat voice note's, routes/voice-notes.ts; dictation's).
-    paidComposerSend: w.paidComposerSend,
     paidSend: w.paidSend,
     poke,
     stop() {

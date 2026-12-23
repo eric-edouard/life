@@ -1,4 +1,3 @@
-import FieldDictation
 import Glance
 import LifeCache
 import LifeActions
@@ -792,10 +791,6 @@ final class LifeStore {
         guard tokens.save(credentials) else { throw Pairing.NotKept() }
         pairedOrigin = credentials.endpoint.origin
         pairedClientID = credentials.endpoint.clientID
-        PhoneDictationMode.noteLifePaired(
-            origin: credentials.endpoint.origin.absoluteString,
-            clientID: credentials.endpoint.clientID,
-            retainedVoiceServerID: DeviceToken.app.pinned?.serverID)
         // Another Life may be this one: nothing of the last one stays.
         unsentActivityTokens = []
         startOver()

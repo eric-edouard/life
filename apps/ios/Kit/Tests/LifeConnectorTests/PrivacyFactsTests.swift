@@ -33,12 +33,12 @@ private func account(_ id: String, _ driver: String, _ label: String) -> String 
 
 @Test func speechGoesToMicrosoftOnlyWhereHeChoseIt() throws {
     let home = try view([
-        row("voice.transcriber", "null"), row("phone.dictation", #""host""#),
+        row("voice.transcriber", "null"),
         row("voice.heyLifeTranscriber", #""local""#),
     ])
     #expect(DataRecipient.speechShared(in: home).isEmpty)
-    let away = try view([row("voice.transcriber", #""mai""#), row("phone.dictation", #""remote""#)])
-    #expect(DataRecipient.speechShared(in: away) == ["All recordings", "Dictation"])
+    let away = try view([row("voice.transcriber", #""mai""#)])
+    #expect(DataRecipient.speechShared(in: away) == ["All recordings"])
 }
 
 @Test func aRecipientIsNeverLeftOutInSilence() throws {

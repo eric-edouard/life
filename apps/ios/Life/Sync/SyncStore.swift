@@ -2,7 +2,6 @@ import AudioPipeline
 import BackgroundTasks
 import Capture
 import CaptureTypes
-import FieldDictation
 import Foundation
 import Glance
 import Health
@@ -440,7 +439,6 @@ final class SyncStore {
         let afterServerID = DeviceToken.app.pinned?.serverID
         await stopPairingWork()
         if beforeServerID != afterServerID {
-            PhoneDictationMode.noteVoiceServerChanged()
             capture.notifier.pairedAnotherMac()
             try? await library?.resetServerState()
             if let uploader = driver?.uploader {
@@ -459,7 +457,6 @@ final class SyncStore {
     func forgetPairing() async {
         await stopPairingWork()
         DeviceToken.app.clear()
-        PhoneDictationMode.noteVoiceServerChanged()
         resetPairingRead()
     }
 

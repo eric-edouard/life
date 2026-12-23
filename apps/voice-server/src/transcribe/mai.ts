@@ -5,7 +5,7 @@ import type { ParsedTranscript, TranscriptionSettings } from "@voice/db/schema";
 import { z } from "zod";
 
 import type { MaiUse, TranscriptionConfig } from "./config";
-import { maiDisallowed, remoteDictationDisallowed } from "./config";
+import { maiDisallowed } from "./config";
 import { MAI_MODEL } from "./mai-pricing";
 import type { ProviderToken } from "./provider-transcript";
 import { parseTranscript } from "./provider-transcript";
@@ -55,57 +55,14 @@ interface SendChecks {
   timeoutMs?: number;
 }
 
-const ComposerAnswer = z.object({
-  text: z.string(),
-  usage: z.object({ seconds: z.number().nonnegative() }).optional(),
-});
-
-const parseComposerResponse = async (
-  response: Response
-): Promise<
-  | { kind: "done"; text: string; billableSeconds: number }
-  | { maybeBilled: boolean; error: string; kind: "failed"; later: boolean }
-> => {
-  if (response.status !== HTTP_OK) {
-    const refused = refusalOf(response.status);
-    return {
-      kind: "failed",
-      later: refused.kind === "later",
-      maybeBilled: refused.kind === "unknown",
-      error: refused.error,
-    };
-  }
-  const parsed = ComposerAnswer.safeParse(await response.json());
-  if (!parsed.success) {
-    return {
-      kind: "failed",
-      later: false,
-      maybeBilled: true,
-      error: "Invalid MAI composer response, possibly billed",
-    };
-  }
-  return {
-    kind: "done",
-    text: parsed.data.text.trim(),
-    billableSeconds: parsed.data.usage?.seconds ?? 0,
-  };
-};
-
-const HTTP_OK = 200;
-const MAX_KEYTERMS = 1000;
-
 const maiHeaders = (config: TranscriptionConfig): Record<string, string> => ({
   Authorization: `Bearer ${config.OPENROUTER_API_KEY}`,
   "Content-Type": "application/json",
 });
 
-const maiRequestBody = (
-  data: string,
-  keyterms: string[],
-  isDiarized: boolean
-): string =>
+const maiRequestBody = (data: string, keyterms: string[]): string =>
   JSON.stringify({
-    diarize: isDiarized,
+    diarize: true,
     input_audio: {
       data,
       format: "ogg",
@@ -113,63 +70,9 @@ const maiRequestBody = (
     ...(keyterms.length > 0 ? { keyterms } : {}),
     model: MAI_MODEL,
     provider: { only: ["azure"], zdr: true, data_collection: "deny" },
-    response_format: isDiarized ? "verbose_json" : "json",
-    ...(isDiarized ? { timestamp_granularities: ["word", "segment"] } : {}),
+    response_format: "verbose_json",
+    timestamp_granularities: ["word", "segment"],
   });
-
-/** Single-speaker composer dictation via OpenRouter MAI (Azure ZDR, no diarization, gated by LIFE_REMOTE_DICTATION_GRANTED). */
-export const transcribeComposerRemote = async (
-  config: TranscriptionConfig,
-  audio: Blob,
-  keyterms: string[],
-  { signal }: { signal?: AbortSignal } = {}
-): Promise<
-  | { kind: "done"; text: string; billableSeconds: number }
-  | { maybeBilled: boolean; error: string; kind: "failed"; later: boolean }
-> => {
-  if (
-    audio.size === 0 ||
-    audio.size > MAX_AUDIO_BYTES ||
-    keyterms.length > MAX_KEYTERMS
-  ) {
-    return {
-      kind: "failed",
-      later: false,
-      maybeBilled: false,
-      error: "Invalid audio size or too many keyterms for MAI",
-    };
-  }
-  try {
-    const data = Buffer.from(await audio.arrayBuffer()).toString("base64");
-    const denied = remoteDictationDisallowed(config);
-    if (typeof denied === "string") {
-      return { kind: "failed", later: true, maybeBilled: false, error: denied };
-    }
-    const response = await fetch(`${config.mai.baseUrl}/audio/transcriptions`, {
-      body: maiRequestBody(data, keyterms, false),
-      headers: maiHeaders(config),
-      method: "POST",
-      redirect: "error",
-      signal: AbortSignal.any([
-        AbortSignal.timeout(QUICK_TIMEOUT_MS),
-        ...(signal ? [signal] : []),
-      ]),
-    });
-    return await parseComposerResponse(response);
-  } catch (error) {
-    const code =
-      error instanceof Error && "code" in error ? String(error.code) : "";
-    const isNeverSent = NEVER_SENT.has(code);
-    return {
-      kind: "failed",
-      later: isNeverSent,
-      maybeBilled: !isNeverSent,
-      error: isNeverSent
-        ? "OpenRouter connection unavailable"
-        : "MAI response unavailable, possibly billed",
-    };
-  }
-};
 
 export async function transcribeNow(
   config: TranscriptionConfig,
@@ -222,7 +125,7 @@ async function post(
       return { kind: "later", error: denied };
     }
     const response = await fetch(`${config.mai.baseUrl}/audio/transcriptions`, {
-      body: maiRequestBody(data, keyterms, true),
+      body: maiRequestBody(data, keyterms),
       headers: maiHeaders(config),
       method: "POST",
       redirect: "error",
