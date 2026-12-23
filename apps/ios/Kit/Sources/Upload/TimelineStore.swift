@@ -159,14 +159,22 @@ final class TimelineStore {
         var parameters: [SQLValue] = [
             .text(deviceID), .int(range.lowerBound.millis), .int(range.upperBound.millis), .int(Int64(limit)),
         ]
-        var next = ""
         if let after {
-            next = " AND (start_ms, first_page) > (?5, ?6)"
             parameters += [.int(after.interval.lowerBound.millis), .int(Int64(after.pages.lowerBound))]
         }
-        return try decode(
-            "SELECT json FROM spans WHERE device_id = ?1 AND end_ms > ?2 AND start_ms < ?3" + next
-                + " ORDER BY start_ms, first_page LIMIT ?4", parameters)
+        return try decode(Self.overlappingSpans(continuing: after != nil), parameters)
+    }
+
+    /// The scan by start begins at the earliest span still going on at the range's start, or after the last one read.
+    /// Without that bound SQLite reads every span ever recorded for the newest few seconds (407,000 of them, about half
+    /// a second of CPU a query, several queries a pass: 23 Dec 2026).
+    static func overlappingSpans(continuing: Bool) -> String {
+        let from =
+            continuing
+            ? "(start_ms, first_page) > (?5, ?6)"
+            : "start_ms >= (SELECT MIN(start_ms) FROM spans INDEXED BY spans_end WHERE device_id = ?1 AND end_ms > ?2)"
+        return "SELECT json FROM spans WHERE device_id = ?1 AND end_ms > ?2 AND start_ms < ?3 AND \(from)"
+            + " ORDER BY start_ms, first_page LIMIT ?4"
     }
 
     /// The first span starting above page `index`.
