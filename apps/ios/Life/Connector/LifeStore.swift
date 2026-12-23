@@ -323,7 +323,8 @@ final class LifeStore {
         // His settings may have changed on the Mac or by his words: the phone carries out its own.
         Task { await refreshSettings() }
         // A read kept from the last launch is not one of this launch: Life may be gone since, and only a read says so.
-        if hasReadSinceLaunch, let read = cards.read.loadedAt, now().timeIntervalSince(read) < Self.foregroundReadsAfter
+        if hasReadSinceLaunch, let read = cards.readConfirmedAt,
+            now().timeIntervalSince(read) < Self.foregroundReadsAfter
         {
             return
         }
@@ -461,7 +462,7 @@ final class LifeStore {
         if onlyNews, cards.read.loadedAt == heldSince { return outcome }
         updateBadge()
         // Only a whole read that succeeded says what is no longer open: a cached or failed one does not.
-        if outcome == .succeeded, let asked = cards.read.loadedAt, let read = cards.read.value {
+        if outcome == .succeeded, let asked = cards.readConfirmedAt, let read = cards.read.value {
             cards.reconcile(read, asked: asked)
             thread.seedHistoryCursor(from: read)
             if let gap = read.askJoinGapMs { thread.askJoinGap = TimeInterval(gap) / 1000 }
