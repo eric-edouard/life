@@ -36,7 +36,11 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
   earlier is asked whole, dropped words and all.
 - Two rules end an ask, side by side. Quiet cuts it, and he may speak on: that is a follow-up. Two readings of the request
   end in a row, from two previews, that name the same line with words after it **close** it at that line's end. No answer,
-  null, a late one or no network closes nothing. A follow-up is never read this way.
+  null, a late one or no network closes nothing.
+- A follow-up is read too, with the request it adds to as line 1, until any of Life's answer shows (he may be replying
+  to it). Two readings in a row that name line 1 drop it as his × on it would: its own span up to what was read, the
+  request untouched. It is never a close, which would hold that request's message for his tap. Any other answer
+  changes nothing: a follow-up partly for Life goes whole.
 - A line's borders are where earlier previews' audio ended, so a line heard twice is the same stretch of time even when its
   words were corrected.
 - Nothing said after a close is Life's: no follow-up, no live words, nothing from the recording. That includes a condition

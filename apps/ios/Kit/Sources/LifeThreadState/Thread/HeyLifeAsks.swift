@@ -575,6 +575,21 @@ public struct HeyLifeAsks: Equatable, Sendable {
         rebuildProjected()
     }
 
+    /// What the follow-up heard now in `ask` adds to: every word sent before it, oldest first. Nil when there is none, when
+    /// words of it are unknown, or once Life answered or ended any of it.
+    public func requestFollowed(in ask: UUID) -> String? {
+        guard let item = tracked.first(where: { $0.id == ask }), item.active?.isContinuation == true,
+            !item.entries.isEmpty
+        else { return nil }
+        let words = item.entries.compactMap { entry -> String? in
+            switch entry.phase {
+            case .transcribing, .answering: entry.words
+            case .listening, .answered, .entryEnded, .ended: nil
+            }
+        }
+        return words.count == item.entries.count ? words.joined(separator: " ") : nil
+    }
+
     /// Whether the request of `ask` ended for good because he turned to something else.
     public func isClosed(ask: UUID) -> Bool { tracked.first { $0.id == ask }?.closedAt != nil }
 

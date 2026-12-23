@@ -881,3 +881,32 @@ func aSendSaysWhetherItsRequestClosed(turnedAway: Bool, byTap: Bool) async throw
     #expect(asks.shown?.isContinuation == true)
     #expect(asks.cancel(ask: ask) == HeyLifeCancel(wakeStart: t0, rest: t0.addingTimeInterval(8)))
 }
+
+/// A follow-up read as not for Life goes as his × on it would: only its own span, up to what was read, stopping nothing.
+@MainActor @Test func aDroppedFollowUpCancelsOnlyWhatWasReadOfIt() async throws {
+    let life = FakeLife()
+    // Life is still at work on it.
+    let isHeld = Mutex(true)
+    life.asked = { _ in
+        while isHeld.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(2)) }
+        return #"{"kind":"reply","entry":9,"text":"Added.","refs":[],"acts":[]}"#
+    }
+    defer { isHeld.withLock { $0 = false } }
+    let thread = LifeThread(api: life, cache: nil, now: { t0.addingTimeInterval(9) })
+    thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
+    let ask = try #require(thread.heyLife.shown?.id)
+    let end = t0.addingTimeInterval(3)
+    thread.speechEnded(wakeStart: t0, at: end)
+    #expect(thread.sendHeyLifeWords("Hey Life, add test oat milk", ask: ask, speechEnd: end) != nil)
+    #expect(thread.requestFollowed(in: ask) == nil, "nothing follows it yet")
+    try await until { !life.askedRequests.withLock(\.isEmpty) }
+    thread.heardLevel(0.9, at: t0.addingTimeInterval(5))
+    #expect(thread.requestFollowed(in: ask) == "Hey Life, add test oat milk")
+    thread.cancelHeyLife(ask: ask, through: t0.addingTimeInterval(8))
+    try await until { life.askedRequests.withLock { $0.last?.stop } == true }
+    let cancel = try #require(life.askedRequests.withLock { $0.last })
+    #expect(cancel.wakeStart == MainSessionRequest.instant(t0))
+    #expect(cancel.speechStart == MainSessionRequest.instant(end))
+    #expect(cancel.wroteAt == MainSessionRequest.instant(t0.addingTimeInterval(8)))
+    #expect(cancel.closed == nil)
+}

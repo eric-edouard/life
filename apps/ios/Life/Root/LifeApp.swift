@@ -403,6 +403,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                         onEmptyRehear: { ask, since in await thread.rehearFoundNoSpeech(ask: ask, since: since) })
                 },
                 requestEnd: { lines in try? await api.readHeyLifeRequestEnd(lines: lines) },
+                followedRequest: { thread.requestFollowed(in: $0) },
+                dropFollowUp: { thread.cancelHeyLife(ask: $0, through: $1) },
                 verifiedWords: {
                     await words.verifiedWords(ask: $0, through: $1, within: $2, onSkip: $3, verify: $4)
                 },

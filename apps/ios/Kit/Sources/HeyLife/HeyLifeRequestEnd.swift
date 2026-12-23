@@ -8,7 +8,8 @@ import Foundation
 /// A border between two lines is an instant: where an earlier preview's audio ended. A word belongs to the stretch its
 /// start falls in, so a preview that rewords, lengthens or shortens what came before moves no border.
 struct HeyLifeRequestEnd {
-    /// The words said in one stretch between two borders, up to where the last of them ends.
+    /// The words said in one stretch between two borders, up to where the last of them ends. Stretch -1 is the request a
+    /// follow-up adds to, put before its words.
     struct Line: Equatable {
         let stretch: Int
         let text: String
@@ -29,13 +30,15 @@ struct HeyLifeRequestEnd {
     /// The stretch the answer before this one named, with words after it.
     private var named: Int?
 
-    /// A new preview: its lines wait to be asked about when it brought new words and holds two of them.
-    mutating func heard(_ preview: HeyLifeLiveWords.Preview) {
+    /// A new preview: its lines wait to be asked about when it brought new words and holds two of them. `request`: what a
+    /// follow-up adds to, its first line, so an answer of 1 says none of the follow-up is for Life.
+    mutating func heard(_ preview: HeyLifeLiveWords.Preview, addingTo request: String? = nil) {
         if preview.ask != ask {
             self = Self()
             ask = preview.ask
         }
-        let lines = lines(of: preview)
+        var lines = lines(of: preview)
+        if let request { lines.insert(Line(stretch: -1, text: request, end: preview.audioStart), at: 0) }
         if lines.count > 1, preview.words != words {
             waiting = Question(lines: lines, audio: preview.audioStart..<preview.audioEnd)
         }

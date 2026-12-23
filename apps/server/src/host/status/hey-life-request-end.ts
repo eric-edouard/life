@@ -3,7 +3,8 @@ import { z } from "zod";
 import { begin, readsOf } from "../../memory/runs/run";
 
 // Where a "Hey Life" request ends (`read_hey_life_request_end`): the provider he chose reads the live words heard since
-// the wake and names the last line still for Life. His phone asks while it listens, and decides; this sends nothing.
+// the wake and names the last line still for Life; for a follow-up, line 1 is the request it adds to. His phone asks
+// while it listens, and decides; this sends nothing.
 //
 // Privacy: the lines, as text, go to the AI provider Life already uses (SECURITY.md, "What leaves the Mac"). They may
 // hold words of people nearby. Life keeps and logs none of them. Off with Hey Life itself.

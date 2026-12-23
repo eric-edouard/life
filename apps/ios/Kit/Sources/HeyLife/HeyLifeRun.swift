@@ -52,6 +52,10 @@ public final class HeyLifeRun {
             @MainActor @Sendable (_ ask: UUID?, _ since: Date?, _ isContinuation: Bool, _ rehearOnce: Bool) -> Void
         /// The number of the last of these lines that is still his request, by the paired computer; nil for no answer.
         public var requestEnd: @Sendable (_ lines: [String]) async -> Int?
+        /// The request a follow-up of the ask adds to, while Life has shown nothing he could be answering; else nil.
+        public var followedRequest: @MainActor @Sendable (_ ask: UUID) -> String?
+        /// None of the follow-up heard up to `through` was for Life: it goes as his × on it would, the request stays.
+        public var dropFollowUp: @MainActor @Sendable (_ ask: UUID, _ through: Date) -> Void
         /// The kept audio of the ask up to `through`, checked by `verify` (`HeyLifeLiveWords.verifiedWords`).
         public var verifiedWords: VerifiedWords
         /// The paired computer's voice check.
@@ -81,6 +85,8 @@ public final class HeyLifeRun {
                     _ ask: UUID?, _ since: Date?, _ isContinuation: Bool, _ rehearOnce: Bool
                 ) -> Void,
             requestEnd: @escaping @Sendable (_ lines: [String]) async -> Int?,
+            followedRequest: @escaping @MainActor @Sendable (_ ask: UUID) -> String?,
+            dropFollowUp: @escaping @MainActor @Sendable (_ ask: UUID, _ through: Date) -> Void,
             verifiedWords: @escaping VerifiedWords,
             verdict:
                 @escaping @Sendable (_ ogg: Data, _ from: Date, _ to: Date, _ isContinuation: Bool) async -> Verdict,
@@ -103,6 +109,8 @@ public final class HeyLifeRun {
             self.frames = frames
             self.followWords = followWords
             self.requestEnd = requestEnd
+            self.followedRequest = followedRequest
+            self.dropFollowUp = dropFollowUp
             self.verifiedWords = verifiedWords
             self.verdict = verdict
             self.heardLevel = heardLevel
@@ -354,16 +362,20 @@ public final class HeyLifeRun {
         let ask: UUID
         let wake: HeyLifeState.Wake
         let after: Date
+        /// The request a follow-up adds to; nil while the request itself is heard.
+        let request: String?
     }
 
-    /// Now, while an ask's own request is heard. Never a follow-up: its lines open on no "Hey Life", which the paired
-    /// computer's reading was measured on. Never during a dictation.
+    /// Now, while a request is heard, or a follow-up of one Life hasn't answered: after an answer he may be replying to it,
+    /// which these lines don't show. Never during a dictation.
     private var moment: Moment? {
-        guard let shown = needs.shown(), shown.phase == .listening, shown.sent == nil, shown.isContinuation != true,
+        guard let shown = needs.shown(), shown.phase == .listening, shown.sent == nil,
             let speechEnd, speechEnd.wake == Self.activeWake(of: shown), speechEnd.end.ended == nil,
             !needs.isDictating()
         else { return nil }
-        return Moment(ask: shown.id, wake: speechEnd.wake, after: speechEnd.end.after)
+        let request = shown.isContinuation == true ? needs.followedRequest(shown.id) : nil
+        guard shown.isContinuation != true || request != nil else { return nil }
+        return Moment(ask: shown.id, wake: speechEnd.wake, after: speechEnd.end.after, request: request)
     }
 
     /// Asks where his request ends in `preview`'s lines, one question at a time, and cuts there once two answers in a
@@ -375,7 +387,13 @@ public final class HeyLifeRun {
             (requestMoment, isAskingRequestEnd) = (moment, false)
             requestEnd.forget()
         }
-        requestEnd.heard(preview)
+        // A preview begun before the follow-up holds words of the request itself.
+        if moment?.request != nil, let since = needs.shown()?.previewSince,
+            preview.audioStart < since.addingTimeInterval(-HeyLifeState.Wake.sameWithin)
+        {
+            return
+        }
+        requestEnd.heard(preview, addingTo: moment?.request)
         askRequestEnd()
     }
 
@@ -387,9 +405,19 @@ public final class HeyLifeRun {
             guard requestMoment == asked else { return }
             isAskingRequestEnd = false
             guard moment == asked, !needs.isQuiet(question.audio) else { return requestEnd.forget() }
+            let request = requestEnd.answered(last, to: question)
+            if asked.request != nil {
+                // Only a follow-up with nothing for Life goes. One with something for Life goes whole, on the quiet rule.
+                guard request?.count == 1 else {
+                    askRequestEnd()
+                    return
+                }
+                needs.log("hey_life.follow_up_dropped", [:])
+                needs.dropFollowUp(asked.ask, question.audio.upperBound)
+                return
+            }
             // A line before his newest "Hey Life" cannot be where the request it opened ends.
-            if let request = requestEnd.answered(last, to: question), let end = request.last?.end, end > asked.wake.end
-            {
+            if let request, let end = request.last?.end, end > asked.wake.end {
                 speechEnd = nil
                 turnRecord?.ended(speechEnd: end, decidedAt: needs.now(), by: .over)
                 cut(

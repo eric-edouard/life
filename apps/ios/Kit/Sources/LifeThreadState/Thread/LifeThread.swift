@@ -1092,16 +1092,22 @@ public final class LifeThread {
 
     /// Stops listening and cancels a local "Hey Life" ask before Life has an entry for it, propagating cancellation to
     /// the host when an active wake was listening or confirming (and retrying on reconnect if currently offline). Once
-    /// the request shows as sent, by him or from the recording, only what he said after it is cancelled.
-    public func cancelHeyLife(ask id: UUID) {
+    /// the request shows as sent, by him or from the recording, only what he said after it is cancelled, up to `through`
+    /// (now, when nil).
+    public func cancelHeyLife(ask id: UUID, through: Date? = nil) {
         onCancelHeyLife?()
         guard let cancel = heyLife.cancel(ask: id) else { return }
         if pendingWakeCancels[cancel] == nil {
-            pendingWakeCancels[cancel] = now()
+            pendingWakeCancels[cancel] = through ?? now()
         }
         Task { [weak self] in
             await self?.flushWakeCancels()
         }
+    }
+
+    /// `HeyLifeAsks.requestFollowed`, until any of an answer is on screen: he may be replying to it.
+    public func requestFollowed(in ask: UUID) -> String? {
+        live.values.contains { $0.hasStreamedContent } ? nil : heyLife.requestFollowed(in: ask)
     }
 
     private func flushWakeCancels() async {
