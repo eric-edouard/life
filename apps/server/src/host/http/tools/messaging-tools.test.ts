@@ -366,7 +366,7 @@ test("merged-member-open: each network of a merged page opens its own chat", asy
       chatOpenOf: ({ chat }) => `${s.name}:open?${chat}`,
     }))
   );
-  const page = await toolAnswerOf("read_messaging_chat_page", {
+  const page: unknown = await toolAnswerOf("read_messaging_chat_page", {
     person: "person:ben",
   });
   expect(page).toMatchObject({
