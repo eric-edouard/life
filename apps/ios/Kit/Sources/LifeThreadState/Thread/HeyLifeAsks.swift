@@ -85,6 +85,10 @@ public struct HeyLifeAsks: Equatable, Sendable {
 
         mutating func noteSent(through end: Date) { sentThrough = max(sentThrough ?? end, end) }
 
+        /// Where his request ended for good, when he turned to something else: nothing later joins this ask. Not
+        /// `windowClosed`, which is also true once the listening time ran out on words he did say to Life.
+        var closedAt: Date?
+
         /// The latest instant `joinsUntil` may reach, however many wakes join.
         var listensUntilAtMost: Date {
             (wakes.first?.start ?? joinsUntil).addingTimeInterval(HeyLifeState.longestListening)
@@ -284,12 +288,13 @@ public struct HeyLifeAsks: Equatable, Sendable {
     }
 
     /// A wake this phone posted. Inside the newest ask's join gap with no prior submission or entry, it extends that
-    /// ask while preserving each wake separately; otherwise it opens a new ask with its own stable wake identity.
+    /// ask while preserving each wake separately, unless its request closed; otherwise it opens a new ask with its own
+    /// stable wake identity.
     public mutating func heard(_ wake: HeyLifeState.Wake, joinGap: TimeInterval) {
         let joinsUntil = wake.end.addingTimeInterval(joinGap)
         if var last = tracked.last, last.entries.isEmpty, var active = last.active,
             active.kind == .listening || active.kind == .transcribing,
-            wake.start <= last.joinsUntil
+            wake.start <= last.joinsUntil, last.closedAt == nil
         {
             if !last.wakes.contains(where: { Self.isSame($0.start, wake.start) }) {
                 last.wakes.append(wake)
@@ -447,8 +452,9 @@ public struct HeyLifeAsks: Equatable, Sendable {
     }
 
     /// The phone heard his speech end after the wake at `wakeStart`: moves its active listening interval to
-    /// `.transcribing` at once. Its join window stays open so follow-up speech still re-arms cleanly.
-    public mutating func speechEnded(wakeStart: Date, at end: Date? = nil) {
+    /// `.transcribing` at once. Its join window stays open so follow-up speech still re-arms cleanly, unless he turned
+    /// to something else there: `request`, his request's words, then closes the ask on them.
+    public mutating func speechEnded(wakeStart: Date, at end: Date? = nil, request: String? = nil) {
         guard let index = tracked.lastIndex(where: { $0.wakes.contains { Self.isSame($0.start, wakeStart) } }),
             var active = tracked[index].active, active.kind == .listening
         else { return }
@@ -459,6 +465,17 @@ public struct HeyLifeAsks: Equatable, Sendable {
         active.kind = .transcribing
         active.level = nil
         active.activeSpeechEnd = end
+        if let end {
+            // What was loud after it is no speech of this ask (a page's instant is when it came, past what it holds).
+            active.lastSpeechAt = active.lastSpeechAt.map { min($0, end) }
+            if let request {
+                active.preview = PreviewSnapshot(
+                    words: request, audioStart: min(active.preview?.audioStart ?? wakeStart, end), audioEnd: end)
+                tracked[index].lastWords = request
+                tracked[index].closedAt = end
+                tracked[index].windowClosed = true
+            }
+        }
         tracked[index].active = active
         rebuildProjected()
     }
@@ -535,6 +552,7 @@ public struct HeyLifeAsks: Equatable, Sendable {
         let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !words.isEmpty, end >= start,
             let index = tracked.firstIndex(where: { $0.id == ask }),
+            tracked[index].closedAt == nil,
             var active = tracked[index].active,
             active.kind == .listening || active.kind == .transcribing
         else { return }
@@ -557,6 +575,9 @@ public struct HeyLifeAsks: Equatable, Sendable {
         tracked[index].lastWords = words
         rebuildProjected()
     }
+
+    /// Whether the request of `ask` ended for good because he turned to something else.
+    public func isClosed(ask: UUID) -> Bool { tracked.first { $0.id == ask }?.closedAt != nil }
 
     /// His tap sent the active woken utterance of `ask` as `words`: records its owning wake key and exact preview audio
     /// bounds `[start, end]` as submitted without stopping follow-up hearing within `joinsUntil`. Retains any speech

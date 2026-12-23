@@ -30,6 +30,24 @@ const writeSpeechStart = (db: Database, id: number, speechStart: string) =>
     speechStart,
   ]);
 
+/** Marks his request in `thread_entry` `id` closed for good: he turned to something else, so its message waits for his Send. */
+export const markRequestClosed = (db: Database, id: number) =>
+  runWrite(db, "insert or replace into cursor (name, value) values (?, ?)", [
+    `thread_request_closed:${id}`,
+    "1",
+  ]);
+
+/** What `isRequestClosed` reads of `thread_entry` `id`: its closed mark, wake and ask key. */
+export const requestCloseOf = (db: Database, id: number) =>
+  db
+    .query<
+      { askKey: string | null; isMarked: number; wakeStart: string | null },
+      [number]
+    >(
+      "select ask_key as askKey, wake_start as wakeStart, closed.name is not null as isMarked from thread_entry left join cursor closed on closed.name = 'thread_request_closed:' || thread_entry.id where id = ?"
+    )
+    .get(id);
+
 /** Inserts a new `thread_entry` and its `thread_entry_file` rows in order. Returns the new entry id. */
 export function insertThreadEntryWithFiles(
   db: Database,
@@ -39,7 +57,12 @@ export function insertThreadEntryWithFiles(
     key: string | null;
     screen: string | null;
     /** His tap on a "Hey Life" bubble's Send: its wake's start, optional captured audio start, and when he tapped (his phone's clock). */
-    wake?: { sentAt: string; speechStart?: string; start: string };
+    wake?: {
+      isClosed?: boolean;
+      sentAt: string;
+      speechStart?: string;
+      start: string;
+    };
     words: string;
   }
 ) {
@@ -59,6 +82,9 @@ export function insertThreadEntryWithFiles(
   );
   if (e.wake?.speechStart !== undefined) {
     writeSpeechStart(db, id, e.wake.speechStart);
+  }
+  if (e.wake?.isClosed === true) {
+    markRequestClosed(db, id);
   }
   for (const [position, f] of (e.files ?? []).entries()) {
     runWrite(

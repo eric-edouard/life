@@ -5,6 +5,7 @@ import LifeUI
 import PendantProtocol
 import SwiftUI
 
+/// The pendant pairing in the thread: its disc, its name and how it is going, live.
 struct PendantPairingBox: View {
     let name: String
     let pairing: PendantPairing

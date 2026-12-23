@@ -3,6 +3,7 @@ import { recentOwnerAsksBefore } from "../../agent-service-reads/thread-reads";
 import { digest } from "../../core/hash";
 import { oneAtATimePer } from "../../core/lock";
 import { notDone } from "../../core/refused";
+import { TURNED_AWAY } from "../../memory/owner-requests/owner-request-send";
 import type { CHANGES } from "../../memory/owner-requests/request-submission";
 import { isRedraftOf } from "../../memory/owner-requests/request-submission";
 import { folded, locate } from "../../memory/units/quote-check";
@@ -15,7 +16,7 @@ import { hisOwnWordsOf } from "../../wire/main-session-wire";
 import { screenOf } from "../assignments/forwarded-ask";
 import type { AgentService } from "../store/agent-service-writes";
 import { keepThreadEntryAct } from "../store/thread-writes";
-import { askEntryOf, react } from "./thread-entries";
+import { askEntryOf, isRequestClosed, react } from "./thread-entries";
 
 // A running turn of his words on the main session (`main-session.ts`), as its agent tool server's acts read it: his words
 // (`hisWordsIn`), its acts in order, its thread entry and the durable refs of what it asks of the agent service.
@@ -188,10 +189,43 @@ export function hisWordsEntryOf(
       "he asked this in the same words about different things on his screen: tell him, and ask him to send each again on its own."
     );
   }
-  const scope = matched.holding[0]?.ask ?? matched.ask;
-  return scope.startsWith("entry:")
+  return entryOfScope(agentService.db, matched.holding[0]?.ask ?? matched.ask);
+}
+
+/** The thread entry of one ask's durable scope (`askScopeOfAsk`). */
+const entryOfScope = (db: AgentService["db"], scope: string) =>
+  scope.startsWith("entry:")
     ? Number(scope.slice("entry:".length))
-    : askEntryOf(agentService.db, scope.slice("ask:".length))?.id;
+    : askEntryOf(db, scope.slice("ask:".length))?.id;
+
+/**
+ * Why a send on his words `said` waits for his own Send now, asked again until it goes: an ask of this turn that holds
+ * them closed because he turned to something else, so a "don't" he said after it never reached Life. The same words
+ * asked again count by the newest ask, which frees them; asks with other words around them could each be the one meant,
+ * so any of them holds. An ask that can't be found or read holds too.
+ */
+export function sendHoldOf(
+  agentService: AgentService,
+  turn: number | undefined,
+  said: string
+): () => string | undefined {
+  const { db } = agentService;
+  const state = turn === undefined ? undefined : turnsIn(db).get(turn);
+  const holding = (state && hisWordMatchOf(state, said)?.holding) ?? [];
+  const isOneRequest = new Set(holding.map((w) => foldedOf(w.text))).size === 1;
+  const entries = (isOneRequest ? holding.slice(-1) : holding).map((w) =>
+    entryOfScope(db, w.ask)
+  );
+  return () => {
+    try {
+      return entries.length > 0 &&
+        entries.every((id) => id !== undefined && !isRequestClosed(db, id))
+        ? undefined
+        : TURNED_AWAY;
+    } catch {
+      return TURNED_AWAY;
+    }
+  };
 }
 
 /** A message's words as `said` is matched against them whole: no accents, case or outer spaces. */

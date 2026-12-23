@@ -3,6 +3,7 @@ import LifeWire
 import LifeUI
 import SwiftUI
 
+/// His registered agents, each opening its page; read when the page opens.
 struct YourAgents: View {
     @Binding var path: [SettingsPath]
     @Environment(LifeStore.self) private var life

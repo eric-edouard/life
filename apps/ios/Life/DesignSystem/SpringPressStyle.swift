@@ -1,6 +1,7 @@
 import LifeUI
 import SwiftUI
 
+/// Tactile press feedback for pills and compact icon buttons: subtle spring compression under the thumb.
 struct SpringPressStyle: ButtonStyle {
     var pressedScale: CGFloat = 0.94
 

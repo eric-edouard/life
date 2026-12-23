@@ -7,6 +7,9 @@ import Lottie
 import SwiftUI
 import UIKit
 
+/// A file in a chat (§10.4): a photo or a video as its thumb, at most `Metrics.Chat.thumb` on its longest side, aspect
+/// kept, a spinner on its tile until the bytes come, the same tile saying so when they can't or the Mac never got them; any other file as its
+/// glyph, name and size in the network's bubble (a voice note is `VoiceNoteBubble`). One the Mac doesn't hold says so, with the app that has it.
 struct FileBubble: View {
     let kind: FileKind
     let name: String
