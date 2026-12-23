@@ -316,6 +316,45 @@ public final class LifeThread {
         guard effectiveReplyEntry == suggestion.entry else { return nil }
         return suggestion.text
     }
+    /// The entries whose question still waits, as Life's last whole read said.
+    private var openQuestions: Set<Int> = []
+    /// Takes `read_life_conversation`'s open questions, from a read of the newest page.
+    public func setOpenQuestions(_ entries: Set<Int>?) {
+        if let entries { openQuestions = entries }
+    }
+    /// Whether he can tap the question in `entry`'s answer, however much was said since: Life still holds it open, or its
+    /// answer landed here and no read holds it yet. Not once he tapped it.
+    public func canAnswerQuestion(in entry: ThreadEntry) -> Bool {
+        guard entry.phase == .answered, let number = entry.entry else { return false }
+        guard openQuestions.contains(number) || pending.contains(where: { $0.entry == number }) else { return false }
+        let key = Self.questionKey(of: number)
+        // One he let go of before Life got it answers nothing.
+        return !pending.contains { $0.key == key && ($0.phase != .stopped || $0.entry != nil) }
+            && !wire.contains { $0.askKey == key }
+    }
+    private static let questionKeyStart = "00000000-0000-4000-8000-"
+    /// The key of his tap on entry `number`'s question, the same on each of his devices, so Life takes it once
+    /// (`questionAskKeyOf` on the server).
+    private static func questionKey(of number: Int) -> String {
+        questionKeyStart + String(format: "%012d", number)
+    }
+    /// His tap on `words`, an answer to the question in `entry`'s answer: his words, as a reply to that entry.
+    @discardableResult public func answerQuestion(
+        in entry: ThreadEntry, with words: String, screen: MainSessionScreen
+    ) -> UUID? {
+        guard canAnswerQuestion(in: entry), let number = entry.entry else { return nil }
+        var screen = screen
+        // The end of the words before the question: what was asked.
+        var asked: String?
+        for part in parts(of: entry) {
+            if case .block(.question) = part { break }
+            if case .markdown(let text) = part { asked = String(text.suffix(200)) }
+        }
+        screen.title = ThreadNotification.replyTitle(entry: number, words: entry.words, result: asked)
+        let key = Self.questionKey(of: number)
+        pending.removeAll { $0.key == key }
+        return ask(words, screen: screen, key: key)
+    }
     /// The answer his next words reply to, shown in the bar over the field until he sends or drops it.
     public var replyTarget: ReplyTarget?
     public struct ReplyTarget: Equatable, Sendable {
@@ -445,6 +484,7 @@ public final class LifeThread {
             keepsBottomOnGrowth
         ) = (nil, nil, [], false, false, true, true)
         historyCursorGeneration &+= 1
+        openQuestions = []
         scroll = ThreadScroll()
         replyTarget = nil
         cache?.clear()
@@ -1186,8 +1226,11 @@ public final class LifeThread {
             return
         }
         let pairing = currentPairing
+        let hadEntry = pending[at].entry != nil
         (pending[at].entry, pending[at].replyEntry, pending[at].memoryReceipt) = (nil, nil, nil)
-        let key = UUID().uuidString
+        // A question's tap Life never took keeps its key: it is still the answer to that question.
+        let isUntakenTap = !hadEntry && pending[at].key.hasPrefix(Self.questionKeyStart)
+        let key = isUntakenTap ? pending[at].key : UUID().uuidString
         askedKey = key
         (pending[at].phase, pending[at].key, pending[at].why) = (.sending, key, nil)
         traces[pending[at].key] = AskTrace(began: now())

@@ -52,7 +52,7 @@ public struct ThreadTimeline {
     }
 
     public let lines: [Line]
-    /// The newest turn in the conversation: only its interactive question blocks remain answerable.
+    /// The newest turn in the conversation: only its faces and offers take a tap (a question takes one while it waits, on any turn).
     public let latest: UUID?
 
     public init(

@@ -16,6 +16,7 @@ import {
 import type { Caller } from "../../host/connector/tool-call";
 import { OWNER_CHANGES } from "../../host/health/owner-changes";
 import { descriptionOf, saysOf } from "../../host/http/mcp-tool";
+import { DELETE_FROM_MEMORY } from "../../host/http/tools/memory-correction-tools";
 import { CHANGE_LOCAL_CHAT_STATE } from "../../host/http/tools/messaging-tools";
 import { SUBMIT_REQUEST_FOR_OWNER } from "../../host/http/tools/owner-request-tools";
 import { CHANGE_SETTING } from "../../host/http/tools/setting-tools";
@@ -33,6 +34,7 @@ import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { register } from "../assignments/assignment-writes";
 import {
+  hisWordsIn,
   hisWordsOfThisTurn,
   turnsIn,
 } from "../main-session/main-session-turn-state";
@@ -250,6 +252,24 @@ test("send-on-his-ask: `sendNow` is the main session's alone, on his words of th
         "rests on his words of this ask alone"
       );
     }
+    // Words he only tapped, which Life wrote, approve no send and no deletion; asked in his own words they do.
+    const [words] = turnsIn(agentService.db).get(turn)?.words ?? [];
+    if (words) words.isTap = true;
+    expect(() =>
+      hisWordsOfThisTurn(agentService, turn, "Tell Kit I'm on my way")
+    ).toThrow("he only tapped these words");
+    for (const said of ["Tell Kit I'm on my way", "Yes, go on"]) {
+      expect(() => hisWordsIn(agentService, turn, said, "consent")).toThrow(
+        "he only tapped these words"
+      );
+    }
+    expect(hisWordsIn(agentService, turn, "Tell Kit I'm on my way")).toBe(
+      "Tell Kit I'm on my way"
+    );
+    if (words) words.isTap = false;
+    expect(
+      hisWordsIn(agentService, turn, "Tell Kit I'm on my way", "consent")
+    ).toBe("Tell Kit I'm on my way");
     // His Stop: nothing is sent on that ask.
     const state = turnsIn(agentService.db).get(turn);
     if (state) state.isStopped = true;
@@ -610,4 +630,15 @@ test("the reads beside an agent tool server open the tool pages of the shared wr
   expect(missed).toContain("ask/change_setting");
   expect(missed).toContain("ask/submit_request_for_owner");
   expect(missed).not.toContain("ask/delete_from_memory");
+});
+
+test("a deletion asks for his words as consent, which an answer he only tapped never is", async () => {
+  const caller = {
+    hisWords: (_said: string | undefined, mode?: string) => {
+      throw new Error(`asked for ${mode}`);
+    },
+  } as unknown as WriteCaller;
+  await expect(
+    DELETE_FROM_MEMORY.run({ refs: ["thread:1"], said: "Yes" }, caller)
+  ).rejects.toThrow("asked for consent");
 });

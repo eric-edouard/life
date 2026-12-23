@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 
 import { agentInRole } from "../../agent-service-reads/agent-service-read";
+import { questionAskKeyOf } from "../../agent-service-reads/open-questions";
 import { clock } from "../../core/clock";
 import { readSettings, setSettings } from "../../core/settings";
 import {
@@ -91,6 +92,35 @@ describe("earlier owner words", () => {
       t.fake.hear(r, { kind: "words", text: "Saved." });
     });
   });
+});
+
+test("his tap on one of Life's questions is an ask in words Life wrote: it says what he picked, and approves no deletion", async () => {
+  const consent = (words: string, key?: string) => {
+    let heard = "";
+    return askedOf(
+      t,
+      words,
+      (r) => {
+        const turn = t.agentService.db
+          .query<{ id: number }, []>(
+            "select id from turn where ended_at is null"
+          )
+          .get()?.id;
+        expect(hisWordsIn(t.agentService, turn, words)).toBe(words);
+        try {
+          heard = hisWordsIn(t.agentService, turn, words, "consent");
+        } catch (error) {
+          heard = String(error);
+        }
+        t.fake.hear(r, { kind: "words", text: "Done." });
+      },
+      key
+    ).then(() => heard);
+  };
+  expect(await consent("Delete it", questionAskKeyOf(1))).toContain(
+    "he only tapped these words"
+  );
+  expect(await consent("Yes, remove them")).toBe("Yes, remove them");
 });
 
 describe("preferences in Ask Life", () => {

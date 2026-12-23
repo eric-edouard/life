@@ -3,9 +3,11 @@ import SwiftUI
 
 /// What a block may do: only his words, never an act of its own.
 struct BlockActions {
-    /// An answer he taps in a question goes to Life as his words. None on a past answer: once he has said more,
-    /// its questions are stale, so they are not drawn.
+    /// What he taps goes to Life as his words. None on a past answer: once he has said more, its faces and offers are stale.
     var say: ((String) -> Bool)?
+    /// His answer to the answer's question, on any answer whose question still waits. None once it is answered or
+    /// settled: it is not drawn.
+    var answerQuestion: ((String) -> Void)?
 }
 
 /// Whether an app answering a URL scheme is on the phone. `canOpenURL` is deprecated in iOS 27 ("prefer attempting to

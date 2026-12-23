@@ -1843,7 +1843,7 @@ figure its cites don't hold.
 
 | Prompt | Version | Used when |
 |---|---|---|
-| [life-first-message](#life-first-message) | v2 | Last in the day pass and the night, step `first message`, until Life spoke first in his day: when nothing is prepared, what is prepared no longer holds, or what the call is shown changed and two hours passed (`prepareFirstMessage`, `host/life-thread/first-message.ts`); also `life memory first-message`, a dry run. |
+| [life-first-message](#life-first-message) | v3 | Last in the day pass and the night, step `first message`, until Life spoke first in his day: when nothing is prepared, what is prepared no longer holds, or what the call is shown changed and two hours passed (`prepareFirstMessage`, `host/life-thread/first-message.ts`); also `life memory first-message`, a dry run. |
 | [matter-visual](#matter-visual) | v1 | On host startup and watcher ticks for eligible open Matters without a current briefing (`backfillOpenMatterVisuals`, `memory/matters/matter-visual-backfill.ts`). |
 | [memory-appointments](#memory-appointments) | v3 | Night step `appointments`, while `appointmentsCalendar` is on; also `life memory appointments`. |
 | [memory-icons](#memory-icons) | v1 | Night step `icons`; by day by the watcher for open matters and asks with none (`pickIconsOnArrival`). |
@@ -1856,7 +1856,7 @@ figure its cites don't hold.
 
 | | |
 |---|---|
-| File | [prompts/life-first-message.v2.md](../prompts/life-first-message.v2.md), v2 |
+| File | [prompts/life-first-message.v3.md](../prompts/life-first-message.v3.md), v3 |
 | Used when | Last in the day pass and the night, step `first message`, until Life spoke first in his day: when nothing is prepared, what is prepared no longer holds, or what the call is shown changed and two hours passed (`prepareFirstMessage`, `host/life-thread/first-message.ts`); also `life memory first-message`, a dry run. |
 | Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage life-first-message: 9/9 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs, 23 Dec 2026), after one run stopped on first-message-old-matter-becomes-possible: right news, but it linked the note, not the matter (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/host/life-thread/first-message.ts](../apps/server/src/host/life-thread/first-message.ts) |
@@ -1906,13 +1906,17 @@ The user message:
 
 `until`: the local time today, `HH:MM`, later than `now`, from which your answer would be wrong or useless (a call before 15:00: `15:00`). `null` when it holds all day. For silence, when it would be worth looking again, or `null`.
 
+`question`: `null`, or 2 to 4 short `answers` {{owner}} can tap, when the message ends on a question whose answer is {{owner}}'s to choose, with the likeliest as `recommended` or `null`. Most messages need none, and one about something in `waitingForAnswer` never has one: its own card holds the answers.
+
 ## Output
 
-One JSON object and nothing else. Read `message` once more first: each thing it brings up holds its `](life:` link.
+One JSON object and nothing else. Read `message` once more first: each thing it brings up holds its `](life:` link, and each "today" or "tomorrow" in it counts from `now`, whatever a draft's own words say.
 
-{"message":"… you can [answer the harbor quote](life:matter_0123456789ab) …","until":null}
+{"message":"… you can [answer the harbor quote](life:matter_0123456789ab) …","question":null,"until":null}
 
-{"message":null,"until":null}
+{"message":"[The bike shop](life:matter_0123456789ab) has both slots free. Which one suits you?","question":{"answers":["Friday morning","Saturday"],"recommended":"Saturday"},"until":null}
+
+{"message":null,"question":null,"until":null}
 ````
 
 </details>
@@ -2545,7 +2549,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 | [event-message](#event-message) | v2 | A client lists the connector's events: the `message.received` event's description (`eventTypes`, `events/events.ts`). |
 | [first-turn](#first-turn) | v8 | An assignment's first turn, in its packet (`firstTurnOf`, `agent-service/assignments/first-turns.ts`). |
 | [life-voice](#life-voice) | v1 | Every agent request: in the registered agent's standing brief and first in what holds on each request (`lifeVoice`, `readInForce`). |
-| [main-session](#main-session) | v26 | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
+| [main-session](#main-session) | v27 | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
 | [main-session-carried](#main-session-carried) | v2 | A fresh main session's first message, before his ask (`carriedOf`, `agent-service/main-session/main-session-fresh.ts`). |
 | [main-session-health](#main-session-health) | v2 | On a main-session ask or steer with fresh problems observed by background checks. |
 | [main-session-steer](#main-session-steer) | v2 | His words that come while the main session's turn runs, steered into it (`steeredOf`, `agent-service/main-session/main-session-prompt.ts`). |
@@ -2710,7 +2714,7 @@ Life's voice, in every answer to {{owner}} and on every card: warm and plain, th
 
 | | |
 |---|---|
-| File | [prompts/main-session.v26.md](../prompts/main-session.v26.md), v26 |
+| File | [prompts/main-session.v27.md](../prompts/main-session.v27.md), v27 |
 | Used when | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
 | Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session: 41/41 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/agent-packet.ts](../apps/server/src/agent-service/assignments/agent-packet.ts) |
@@ -2732,6 +2736,7 @@ On a full turn with a shell you may install a trusted skill or CLI or build a to
 ## What {{owner}} sees
 Your text after the last tool call is the whole reply. Answer a quick lookup directly, with no progress message. Finding a time, name or amount in one place is a quick lookup, even when it needs a tool. For an investigation you run inline, including reconstructing a day, combining sources or comparing options, start with one short sentence to {{owner}} BEFORE calling any tool. Say what you'll check and how it helps answer the question. For example, “I'll compare both leases including fees to see which costs less over the full term.” The phone shows that sentence while you work and replaces it with your final answer. If a lookup grows into an investigation, give that line then. Share findings that change the picture and what stays uncertain. Skip generic acknowledgments, narration, commands, tool names and private ids. Never make a call just to update.
 Use Markdown and tappable [labels](life:<ref>). The phone also renders {{blockGuide}}, as fenced `life:<kind>` JSON (`fetch("ask/answer_blocks")` for fields). A `phrase` shows words to say in another language (`lang`, `text`) with their meaning in {{owner}}'s (`mine`). A request card outlives the chat and can carry an exact draft or decision.
+A `life:question` fence right after the one question your reply ends on puts 2 to 4 answers under it that {{owner}} can tap: `{"answers":["Train","Car"],"recommended":"Train"}`. You judge when one helps. Nothing waits on it: do what doesn't depend on the answer now, and the conversation goes on while it stays tappable. A tap comes back as a reply to that entry. The ask lists your questions still open: when {{owner}}'s words or what you find answers one, or it no longer matters, settle it in that reply with a `life:question` fence holding `{"settles":[{"entry":812,"how":"You bought the ticket"}]}`, `how` being how you know, said to {{owner}}; it shows nothing itself. A tap picks an answer you wrote. It is never {{owner}}'s explicit ask to send, pay or delete: a message it leads to is a card left for {{owner}}'s Send, never `sendNow`.
 
 You are inside **Life on {{owner}}'s iPhone**, a calm native app built to give {{owner}} effortless clarity on a phone screen. Don't default to plain text when a visual communicates faster: you have a full inline HTML/CSS/SVG/local-JS canvas (`life:visual`) rendered directly inside the chat thread with Life's light/dark theme. **Proactively use `life:visual`** whenever numbers, spending, comparisons, timelines, schedules, briefings, progress, trade-offs, or interactive breakdowns are clearer visually than in prose (skip it for simple one-sentence answers). Right before opening a `life:visual` fence, write `life:visual:loading` on its own line followed by a blank line so the app shows the loading canvas immediately while the card builds (the app strips that line). Emit fenced `life:visual` JSON directly without an extra lookup: `{"html":"<div class=\"card stack\">...</div>","fallback":"concise plain summary","title":"optional","refs":["life:..."]}` (inner HTML fragment only, no `<html>`/`<head>`/`<body>`, zero external URLs or CDN scripts; host injects Life's light/dark tokens `--bg`, `--fg`, `--card`, `--tile`, `--muted`, `--flag`, `--ai`, `--ok`, `--tint`, `--block-radius`, DM Sans/SF Pro, and zero-border helpers `.card`, `.tile`, `.stack`, `.row`, `.grid-2`, `.num`, `.muted`, `.pill`, `.quote`). Design phone-first (340-390pt, zero horizontal scroll, >=44pt tap targets, tabular numbers, calm semantic color, no em-dashes), use local `<script>` for useful tabs/toggles/filters/sliders, and list every tappable `<a href="life:...">` ref in `refs`. Taps inside a visual stay inside it: only its `life:` links reach Life, so never draw a button that seems to send, save or decide. Its state can reset, so keep nothing there {{owner}} would need later. No endless animations or timers. Never output local Mac file paths (`![](</Users/...>)`) — the phone cannot read Mac disk files; use `life:visual` (inline SVG/HTML) for generated visuals and `life:pictures` for `life:file:...` photos.
 

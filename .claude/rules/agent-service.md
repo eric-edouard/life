@@ -220,6 +220,9 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   `assignments/`, `agent-turns/`, `moves/`, `wakes/`, `main-session/`, `registered-agent-tools/`, then the top level.
   An upward import fails fallow: move the code down, never allow the edge.
 - A second Life's agent (`isOwnLife` false) gets its agent tool server alone: none of his settings, tools or environment.
+- A question of the main session's goes in its answer (the `question` block, tappable while the chat goes on, the owner's "ok go" of
+  23 Dec 2026), an agent's on a card; a provider's own ask is refused by the guard before it waits (`providerAskRefusalOf`).
+  Life judges when a question helps; never add a quota, a timer or a list of triggers.
 - The brief's one gate: nothing outward in his name without his yes on the exact thing, asked as a request. One
   exception, the main session's alone (the owner's ruling of 21 Dec 2026): his explicit ask in the turn to send a message is
   that yes, unless code holds it (`sendNow`, `acts-and-sends.md` "Send on his ask"). No plan

@@ -1,4 +1,5 @@
 import { firstThreadEntryOfTurn } from "../../agent-service-reads/agent-reads";
+import { isQuestionAskKey } from "../../agent-service-reads/open-questions";
 import { recentOwnerAsksBefore } from "../../agent-service-reads/thread-reads";
 import { digest } from "../../core/hash";
 import { oneAtATimePer } from "../../core/lock";
@@ -70,28 +71,41 @@ export const turnsIn = (db: AgentService["db"]) => {
   return byTurn;
 };
 
+/** Whether he only tapped the words: Life wrote them, so they say what he picked, never that he asked for a send or a deletion. */
+const isOnlyTapped = (words: TurnState["words"]) =>
+  words.length > 0 && words.every((w) => w.isTap === true);
+const TAPPED_ONLY =
+  "he only tapped these words, which you wrote: they approve no send and no deletion. Ask a card for a send; for a deletion, quote where he asked for it in his own words.";
+
 /** Only asks that reached a turn count, including failed turns. Never search answers or phone-supplied titles. */
 const previousQuoteOf = (
   db: AgentService["db"],
   entry: number,
-  said: string
+  said: string,
+  mode?: WordsMode
 ): { entry: number; verbatim: string } | undefined => {
   for (const row of recentOwnerAsksBefore(db, entry)) {
     const text = hisOwnWordsOf({ words: row.words, ...screenOf(row.screen) });
     const verbatim = quoteOf(text, said);
-    if (verbatim !== undefined) {
+    if (
+      verbatim !== undefined &&
+      !(mode === "consent" && isQuestionAskKey(row.askKey))
+    ) {
       return { entry: row.id, verbatim };
     }
   }
   return undefined;
 };
 
+/** What words are asked for: to act on, to keep as a quote, or as his consent (a deletion), which an answer he only tapped never is. */
+type WordsMode = "act" | "consent" | "quote";
+
 /** Separate the act's arguments from its evidence. A paraphrase can direct an act but never become a quote. */
 export function hisWordsIn(
   agentService: AgentService,
   turn: number | undefined,
   said: string,
-  mode: "act" | "quote" = "act"
+  mode: WordsMode = "act"
 ): string {
   const state =
     turn === undefined ? undefined : turnsIn(agentService.db).get(turn);
@@ -99,9 +113,11 @@ export function hisWordsIn(
     throw notDone("the main session acts only on a turn of his words.");
   }
   if (said.trim()) {
+    const now = hisWordMatchOf(state, said);
     const source =
-      hisWordMatchOf(state, said) ??
-      previousQuoteOf(agentService.db, state.entry, said);
+      now && mode === "consent" && isOnlyTapped(now.holding)
+        ? undefined
+        : (now ?? previousQuoteOf(agentService.db, state.entry, said, mode));
     if (source) {
       return source.verbatim;
     }
@@ -110,6 +126,9 @@ export function hisWordsIn(
     throw notDone(
       "quote the owner's words from this turn or a recent ask. An agent's answer is not an owner quote."
     );
+  }
+  if (mode === "consent" && isOnlyTapped(state.words.slice(-1))) {
+    throw notDone(TAPPED_ONLY);
   }
   const fallback = state.words.at(-1)?.text.trim();
   if (!fallback) {
@@ -143,6 +162,9 @@ export function hisWordsOfThisTurn(
     throw notDone(
       "`sendNow` rests on his words of this ask alone: quote in `said` where he asks you to send it. An earlier ask, a paraphrase or nothing sends nothing."
     );
+  }
+  if (isOnlyTapped(matched.holding)) {
+    throw notDone(TAPPED_ONLY);
   }
   return matched.verbatim;
 }

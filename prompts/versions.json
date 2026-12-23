@@ -77,10 +77,10 @@
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",
     "sha256": "9b121d65697cc42f7733b7d03aa13ddb366d2a106936049806fad9d0b5951a3f"
   },
-  "life-first-message.v2.md": {
+  "life-first-message.v3.md": {
     "receipt": "prompts/rechecks/life-first-message.json",
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage life-first-message: 9/9 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs, 23 Dec 2026), after one run stopped on first-message-old-matter-becomes-possible: right news, but it linked the note, not the matter",
-    "sha256": "76dd65c17178d21c36e47e552204e19fafc2e80e4a6c5eb0e0a1457aa74ccb88"
+    "sha256": "64f748ca45076a5cc0552f742b4b60cb7f1fe119cc14ef7d02324863e116a9c9"
   },
   "life-voice.v1.md": {
     "rechecked": "none: life-voice.md renamed, text unchanged (10 Dec 2026)",
@@ -101,10 +101,10 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: main-session-steer-slots-compose, main-session-steer-standing-contract-kept; 2/2 passed (live claude/sonnet, fabricated inputs)",
     "sha256": "092938a48841e1fcab87c98e78fb919522dff2b1839ee5ee5104a057ee61300b"
   },
-  "main-session.v26.md": {
+  "main-session.v27.md": {
     "receipt": "prompts/rechecks/main-session.json",
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 41/41 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
-    "sha256": "d6f2ac1b35aabf236b549ca3611e8a46e0881f9072af3967c878e38be26c545f"
+    "sha256": "bbaa982b662abade607a9e06ec03881111e251e5136b358c3d2633d8c66e2d1a"
   },
   "matter-visual.v1.md": {
     "receipt": "prompts/rechecks/matter-visual.json",
