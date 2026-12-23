@@ -103,7 +103,7 @@ flowchart TD
 ```
 
 The shared Mac runs the owner's live services, so suites go to hosted CI whether it is busy or not
-([What you can run](../CONTRIBUTING.md#what-you-can-run)). One dispatch per branch and group at a time: a new one of
+([What you can run](../CONTRIBUTING.md#what-you-can-run)). Dispatch once per PR, when it is submitted, not while building. One dispatch per branch and group at a time: a new one of
 the same group cancels the running one; other groups keep running.
 
 ## Promotion: how production earns its tip
