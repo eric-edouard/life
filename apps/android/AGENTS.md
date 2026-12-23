@@ -227,7 +227,7 @@ more case of `App.openRef`.
 - `PendantAlerts` decides what he is told about his Omi (the iPhone's `IncidentReducer` and `PendantChangeReducer`): each alert once, cleared only on
   proof that its problem is over. Those to come (10 minutes lost, a day without contact) wait in WorkManager and are said only if still
   true. The day counts from the last records copied, never from an answer alone. A pendant is restarted its own way (`PendantKind.restart`): a Limitless one
-  held through purple erases itself. An Omi never says it paused or stopped: those alerts are the Limitless Pendant's.
+  held through purple erases itself. One he paused is never missed, however long: no alert but the pause itself. An Omi never says it paused or stopped: those alerts are the Limitless Pendant's.
 - The Limitless Pendant is a second `serve` for `LinkKeeper` (`LimitlessCopies`), never a second service. `Limitless.kt` ports the iPhone's
   `PendantProtocol` on its fixtures; a command that erases, resets or unpairs is not representable. Its link is held for good: the clock is
   set, its pages asked for once, and each new one comes by itself. One is freed only once fsync'd here (files found at a start
