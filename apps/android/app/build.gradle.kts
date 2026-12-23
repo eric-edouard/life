@@ -71,6 +71,8 @@ dependencies {
     implementation(libs.activity.compose)
     implementation(libs.lifecycle.compose)
     implementation(libs.code.scanner)
+    // The scanner brings 1.1, too old for the way this app asks for permissions.
+    constraints { implementation(libs.fragment) }
     implementation(libs.iroh.android)
     implementation(libs.coroutines.android)
     implementation(libs.coroutines.play)
