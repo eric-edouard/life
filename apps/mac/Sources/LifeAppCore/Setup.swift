@@ -14,6 +14,8 @@ public final class Setup {
     public static let keptTicked = "setupTickedSources"
     public static let keptNeverSleep = "setupNeverSleep"
     public static let returningFromSettings = "setupReturningFromSettings"
+    /// He tapped "Turn it on" and has not left that page yet: kept through macOS' Quit & Reopen, gone with the window.
+    public static let turnedScreenOn = "setupTurnedScreenOn"
 
     /// Whether setup's last page was ever reached: from then on Life opens on the map, a phone paired or not.
     public static let reachedEnd = "setupReachedEnd"
@@ -75,6 +77,13 @@ public final class Setup {
     public internal(set) var suggestedEmail: String?
     /// Identity & Always On values explicitly confirmed via `"That’s me"`, invalidated on any edit.
     public internal(set) var confirmedIdentity: ConfirmedIdentity?
+    // "Let your computer reach you": his answers in the settings, what macOS allows, and the parts asked on this visit.
+    public internal(set) var screenOnPhone: Bool?
+    public internal(set) var listensToCalls: Bool?
+    public internal(set) var remembersWords: Bool?
+    public internal(set) var screenAccess: [String: String] = [:]
+    public internal(set) var screenAsked: [ScreenPart] = []
+    public internal(set) var isSavingScreen = false
     // Step 3: how Life thinks.
     public var ai: AIPick?
     /// Whether the AI's pick still has to be started: the command `pick` chose, run before its flow's first line and again
@@ -246,7 +255,7 @@ public final class Setup {
         let keptStep = saved == "phone" ? .pair : saved.flatMap(SetupStep.init(rawValue:))
         current = step ?? keptStep ?? .computer
         if step == nil, host.defaults.bool(forKey: Self.returningFromSettings),
-            let keptStep, keptStep == .sources || keptStep == .messaging
+            let keptStep, [.sources, .messaging, .computerScreen].contains(keptStep)
         {
             explicit = keptStep
             inSourceFlow = keptStep == .sources
@@ -376,6 +385,7 @@ public final class Setup {
 
     /// The window closed: nothing is read for it any more.
     public func pause() {
+        host.defaults.removeObject(forKey: Self.turnedScreenOn)
         pendingPageID = nil
         explicit = nil
         inSourceFlow = false
@@ -417,6 +427,7 @@ public final class Setup {
             }
         }
         if (step == .sources || step == .messaging), sourceProgress == nil { askForFullDiskAccess() }
+        if step == .computerScreen { await readScreenAccess() }
         watchPhone()
     }
 
@@ -449,6 +460,9 @@ public final class Setup {
         }
         neverSleepAnswered = read.host?.neverSleep
         unlockWanted = read.host?.unlockFromPhone == true
+        screenOnPhone = read.host?.screenOnPhone
+        listensToCalls = read.voice?.listensToCalls
+        remembersWords = read.screen?.remembersWords
         if refreshVoice && becameReady {
             await refreshVoiceConfiguration()
         }
@@ -536,7 +550,7 @@ public final class Setup {
             return (isKnown(.far) || !hasEnabledSources) ? [.sources, .messaging] : [.sources, .messaging, .far]
         }
         let firstRun = catalog.map(SetupStep.firstRun) ?? []
-        if explicit != nil, !firstRun.contains(step) {
+        if explicit != nil, !firstRun.contains(step) || isScreenAlone {
             return []
         }
         return live
@@ -561,7 +575,7 @@ public final class Setup {
         }
         if step == .voice { return true }
         let firstRun = catalog.map(SetupStep.firstRun) ?? []
-        if explicit != nil, !firstRun.contains(step) {
+        if explicit != nil, !firstRun.contains(step) || isScreenAlone {
             return false
         }
         guard let at = live.firstIndex(of: step) else { return false }
@@ -575,6 +589,8 @@ public final class Setup {
         inSourceFlow = step == .sources
         if let step { keep(step) }
         if step == .voice { voice.enter() } else { voice.stop() }
+        // The window is kept once closed, its page too: still on the last phone, it has no code and no way on.
+        if step == .pair, paired { enterPair() }
     }
 
     /// The answer's tap: the next step, kept, so a Quit & Reopen comes back to it.
@@ -661,7 +677,7 @@ public final class Setup {
     private func isKnown(_ step: SetupStep) -> Bool {
         switch step {
         case .fullDiskAccess: return fullDiskAccess || supervisor.info?.started == true
-        case .you: return supervisor.info?.started == true
+        case .computerScreen, .you: return supervisor.info?.started == true
         case .ai: return supervisor.info?.started == true && ai == nil && aiIntegration?.state == .working
         case .far: return aiIntegration?.howFarBack?.picked != nil
         case .backup: return hasBackup && backupKey == nil

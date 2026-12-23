@@ -106,6 +106,9 @@ const pickProblemOf = (
   if (unknown.length > 0) {
     return `${unknown.join(", ")} not among ${d.id}'s options.`;
   }
+  if (picked.some((o) => o.showsComputer)) {
+    return "it only opens your computer's screen, in the newest Life app: the card waits for your answer.";
+  }
   if (picked.some((o) => o.signsIn) !== isSignedIn) {
     return "its sign-in goes through his card's own sign-in form only.";
   }

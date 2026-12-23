@@ -39,6 +39,7 @@ import {
   setExit,
 } from "./commands/cli-output";
 import { buildComputerCommand } from "./commands/computer-command";
+import { buildComputerScreenCommand } from "./commands/computer-screen-command";
 import { buildDesignCommand } from "./commands/design-command";
 import {
   addPairedAppsSubcommands,
@@ -283,6 +284,7 @@ export function buildProgram(
     buildChatMarksCommand,
     buildChatSyncCommand,
     buildComputerCommand,
+    buildComputerScreenCommand,
     buildDesignCommand,
     buildEventsCommand,
     buildImessageAutomationCommand,

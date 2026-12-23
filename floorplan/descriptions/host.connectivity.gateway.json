@@ -1,0 +1,82 @@
+{
+  "files": {
+    "apps/server/src/host/artifacts/artifact-context.ts": {
+      "name": "Web page authoring context",
+      "description": "Gives an agent the owner's page defaults, this computer's abilities and what is already public."
+    },
+    "apps/server/src/host/artifacts/artifact-publication.ts": {
+      "name": "Published page links",
+      "description": "Stores which web pages are public, each under an unguessable link and one fixed revision."
+    },
+    "apps/server/src/host/artifacts/artifact-render.ts": {
+      "name": "Web page rendering",
+      "description": "Turns an agent's Markdown or HTML into one self-contained page that blocks network loads."
+    },
+    "apps/server/src/host/artifacts/artifact-store.ts": {
+      "name": "Web page draft storage",
+      "description": "Stores immutable, hash-checked page revisions and design preferences outside memory."
+    },
+    "apps/server/src/host/connector/connector-http.ts": {
+      "name": "Local ports and response headers",
+      "description": "Defines the host's local ports, its public address and the security headers of every response."
+    },
+    "apps/server/src/host/connector/local-key.ts": {
+      "name": "Local port key",
+      "description": "Creates the key for loopback-only requests and refuses callers without it."
+    },
+    "apps/server/src/host/connector/provider-setup-call.ts": {
+      "name": "Account setup relay call",
+      "description": "Forwards one AI account action to the agent service and says whether it happened."
+    },
+    "apps/server/src/host/connector/tool-call.ts": {
+      "name": "Tool call context types",
+      "description": "Defines what accompanies a tool call, including cancellation and progress reports."
+    },
+    "apps/server/src/host/gateway.ts": {
+      "name": "Gateway process",
+      "description": "Runs the host tools, the encrypted link to the phone and local status reads in a separate process."
+    },
+    "apps/server/src/host/http/artifact-routes.ts": {
+      "name": "Web page serving routes",
+      "description": "Serves published pages by link and gives the paired phone private previews as downloads."
+    },
+    "apps/server/src/host/http/ask-files-routes.ts": {
+      "name": "Request file upload routes",
+      "description": "Accepts files attached to requests from the owner's app and serves them back."
+    },
+    "apps/server/src/host/http/chat-files-routes.ts": {
+      "name": "Chat attachment routes",
+      "description": "Serves a chat message's file as original, thumbnail or playable version, applying deletions."
+    },
+    "apps/server/src/host/http/host-update-routes.ts": {
+      "name": "Host update routes",
+      "description": "Reports the available host update and takes Update or Later from the paired phone."
+    },
+    "apps/server/src/host/http/minimal-gateway.ts": {
+      "name": "Startup and upgrade gateway",
+      "description": "Stays reachable during checks and data upgrades, then switches to the full routes on the same port."
+    },
+    "apps/server/src/host/http/server.ts": {
+      "name": "Gateway HTTP server",
+      "description": "Mounts every route on the local ports that the tunnel, the encrypted link and the desktop app use."
+    },
+    "apps/server/src/host/http/status-reads.ts": {
+      "name": "Desktop app status routes",
+      "description": "Serves integrations, activity and overview to the desktop app on this computer only."
+    },
+    "apps/server/src/host/http/voice-forward.ts": {
+      "name": "Voice request forwarding",
+      "description": "Passes voice requests unchanged to the voice server on this computer."
+    }
+  },
+  "routes": {
+    "GET /${file}": {
+      "name": "Brand files route",
+      "description": "Serves Life's brand guide, colour tokens and logos to anyone."
+    },
+    "ALL /voice/*": {
+      "name": "Voice server routes",
+      "description": "Forwards every voice request to the voice server, which checks its own tokens."
+    }
+  }
+}

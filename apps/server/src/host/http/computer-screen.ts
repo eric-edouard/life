@@ -13,6 +13,7 @@ import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { allowlistEnv, exec } from "../../core/proc";
+import { isScreenOnPhone } from "../../core/settings";
 import { isPairedClient } from "../connector/oauth-store";
 import { recordOwnerChange } from "../health/owner-changes";
 import { hostPlatform } from "../platform/host-platform";
@@ -25,6 +26,7 @@ const VIEW_ENDS = [
   "failed",
   "locked",
   "no-display",
+  "off",
   "permission",
   "revoked",
   "stopped",
@@ -170,6 +172,8 @@ export interface ComputerScreenDeps {
   /** The host ends the helper after this long without a word from the phone. */
   hearEveryMs: number;
   isLocked: () => Promise<boolean | null>;
+  /** His switch in Settings (`host.screenOnPhone`): off until he turns it on. */
+  isOn: () => boolean;
   isPaired: (clientId: string) => boolean;
   /** Milliseconds that only go forward. */
   now: () => number;
@@ -189,6 +193,7 @@ const DEPS: ComputerScreenDeps = {
   },
   hearEveryMs: 10_000,
   isLocked: hostPlatform.readIsLocked,
+  isOn: isScreenOnPhone,
   isPaired: isPairedClient,
   now: () => performance.now(),
   record: (what) =>
@@ -312,6 +317,8 @@ function startView(
         close("expired");
       } else if (!deps.isPaired(clientId)) {
         close("revoked");
+      } else if (!deps.isOn()) {
+        close("off");
       }
     } catch (error) {
       // Sign-in state that can't be read never keeps a view open.
@@ -339,6 +346,10 @@ function startView(
 
   const start = async () => {
     await previous;
+    if (!deps.isOn()) {
+      close("off");
+      return;
+    }
     const command = deps.command();
     if (command === undefined) {
       close("unsupported");

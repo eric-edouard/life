@@ -1,7 +1,8 @@
 import { describe, expect, test as it } from "bun:test";
 import { readdir } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
+import { resticRelease } from "@life/server/src/core/pinned";
 import { YAML } from "bun";
 import { z } from "zod";
 
@@ -180,6 +181,14 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
     expect(runChecks?.run).toContain(
       '--base "$SCOPE_BASE" --head "$SCOPE_HEAD"'
     );
+  });
+
+  // Regression case hosted-linux-restic-is-lifes: Ubuntu's 0.16 left a tagged cold pack looked up by its old id.
+  it("tests backups on Linux with the restic Life ships", async () => {
+    const source = await Bun.file(".github/workflows/portable.yml").text();
+    const release = dirname(resticRelease("arm64").url);
+    expect(source).toContain(`${release}/restic_`);
+    expect(source).not.toMatch(/apt-get install.*\brestic\b/u);
   });
 
   it("groups main, release and promotion Mac jobs and never makes one branch's Life CI Mac check wait for another's", async () => {

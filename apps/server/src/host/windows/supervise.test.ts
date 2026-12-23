@@ -1442,3 +1442,30 @@ test("an update waits for a running import, as for the nightly", async () => {
   await later();
   expect(supervisor.isIdle()).toBe(true);
 });
+
+test("a Life that can't start takes the update that repairs it, never during a try", async () => {
+  const { machine } = fakeMachine(answerOf({ supervised: [] }));
+  let refuse: (error: Error) => void = () => undefined;
+  let tries = 0;
+  machine.admit = () => {
+    tries += 1;
+    return new Promise((_resolve, reject) => {
+      refuse = reject;
+    });
+  };
+  const supervisor = supervisorOf(machine);
+  const failing = async () => {
+    const run = supervisor.reconcile().catch(() => undefined);
+    await later();
+    expect(supervisor.isIdle()).toBe(false);
+    refuse(new Error("made up"));
+    await run;
+    expect(supervisor.isIdle()).toBe(true);
+  };
+  await failing();
+  await failing();
+  // Quit for the update: no try starts under it.
+  await supervisor.stop();
+  await supervisor.reconcile();
+  expect(tries).toBe(2);
+});

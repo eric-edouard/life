@@ -16,6 +16,8 @@ import ScreenCaptureKit
     private var said: ListenFrame.State?
     /// Why the last capture ended, until one is heard: a failure tried again every second is one log line.
     private var failure: String?
+    /// He allowed the microphone; refused, calls are heard from the computer's side alone.
+    private var usesMicrophone = false
     /// The last capture failed for want of a microphone.
     private var lacksMicrophone = false
     private var sleep = SleepWatch()
@@ -40,10 +42,10 @@ import ScreenCaptureKit
     }
 
     /// Asks macOS once for each; it shows its question the first time only. Life starts this helper only when he turned
-    /// listening on.
+    /// listening on. Screen Recording gives the computer's sound: without it there is no call to keep.
     private func isAllowed() async -> Bool {
-        let microphone = await AVCaptureDevice.requestAccess(for: .audio)
-        return (CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess()) && microphone
+        usesMicrophone = await AVCaptureDevice.requestAccess(for: .audio)
+        return CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess()
     }
 
     private func beat() async {
@@ -58,13 +60,17 @@ import ScreenCaptureKit
         } else if !isRefused {
             await begin()
         }
-        let isMuted = capture.map { !$0.hasMicrophone } ?? lacksMicrophone
-        say(isMuted ? .noMicrophone : capture == nil ? .waiting : .listening)
+        // A microphone he refused is his choice, not a trouble to report.
+        let isMuted = usesMicrophone && (capture.map { !$0.hasMicrophone } ?? lacksMicrophone)
+        // A capture that did not start is still held until it is closed: it heard nothing.
+        say(isMuted ? .noMicrophone : capture == nil || failure != nil ? .waiting : .listening)
     }
 
     private func begin() async {
+        // Turned on in System Settings since: the next call has his side too.
+        usesMicrophone = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
         do {
-            let capture = try CallCapture {
+            let capture = try CallCapture(usesMicrophone: usesMicrophone) {
                 Self.write($0)
             } ended: { [weak self] in
                 self?.stopped($0)

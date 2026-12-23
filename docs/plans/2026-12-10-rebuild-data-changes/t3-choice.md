@@ -8,3 +8,5 @@ Agents run on a T3 selection (`{instanceId, model, options?}`), never a runtime 
 - `agent-service/agent-choices.json` is new and derived: T3's catalog as his choices, rewritten by `refreshAgentChoices` once a poll (`writeRuntimeBlocks`); the agent service reaches any instance's runtime through `T3_RUNTIMES.runtime(id)`.
 
 The settings converter ran only in v0.12.3 to v0.12.5, so an install begun on v0.12.2 or older could not start on any later version; it is back since 23 Dec 2026 and stays while those versions can update, as does the store step.
+
+Store step 24 `retired-openrouter-models` (23 Dec 2026): an agent, or a move's old selection, on an OpenRouter model other than DeepSeek Flash (until v0.14), or on pi's `flash` (v0.10's word), goes to Flash, as the settings do. T3 offers those models no more, so such an agent waited for him to pick another. Past turns keep the model they ran on.

@@ -890,6 +890,335 @@ h2.q {
   font-weight: 650;
 }
 
+/* "Let your computer reach you": the approved page (23 Dec 2026): the scene, its title and words, three rows with a dot */
+.reach {
+  /* a sheet on the tile: the dark theme's paper is the tile's own colour, near enough to vanish on it */
+  --reach-paper: light-dark(
+    var(--paper),
+    color-mix(in srgb, var(--fg) 5%, var(--tile))
+  );
+
+  position: relative;
+  flex: none;
+  height: 216px;
+  overflow: hidden;
+  background: var(--tile);
+  border-radius: var(--block-radius);
+}
+
+.reach * {
+  animation-delay: -5.6s !important;
+}
+
+.reach .mac {
+  position: absolute;
+  top: 30px;
+  left: 8%;
+  width: 54%;
+  height: 156px;
+  padding: 14px;
+  background: var(--reach-paper);
+  border-radius: var(--control-radius);
+}
+
+.reach .lights {
+  display: flex;
+  gap: 5px;
+  margin-bottom: 16px;
+}
+
+.reach .lights i {
+  width: 7px;
+  height: 7px;
+  background: var(--tint);
+  border-radius: 50%;
+}
+
+.reach .check {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  width: max-content;
+  max-width: 100%;
+  padding: 12px;
+  font-size: 13px;
+  font-weight: 500;
+  background: var(--tile);
+  border-radius: 10px;
+}
+
+.reach .box {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  font-weight: 700;
+  color: var(--ok);
+  background: var(--tint);
+  border-radius: 6px;
+}
+
+.reach .box b {
+  opacity: 0;
+  animation: reach-tick 9s infinite;
+}
+
+.reach .line {
+  position: relative;
+  height: 18px;
+  margin-top: 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.reach .line span {
+  position: absolute;
+  inset: 0;
+  white-space: nowrap;
+  opacity: 0;
+}
+
+.reach .a {
+  animation: reach-stuck 9s infinite;
+}
+
+.reach .line .b {
+  color: var(--ok);
+  animation: reach-done 9s infinite;
+}
+
+.reach .phone {
+  position: absolute;
+  top: 22px;
+  right: 9%;
+  width: 96px;
+  height: 176px;
+  padding: 16px 8px 8px;
+  background: var(--bg);
+  border-radius: 20px;
+  animation: reach-phone 9s infinite;
+}
+
+.reach .phone p {
+  margin: 0 2px 9px;
+  font-size: 9.5px;
+  line-height: 1.25;
+  animation: reach-mini 9s infinite;
+}
+
+.reach .mini {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 9px 7px;
+  font-size: 9px;
+  font-weight: 500;
+  background: var(--reach-paper);
+  border-radius: 9px;
+  animation: reach-mini 9s infinite;
+}
+
+.reach .mini .box {
+  width: 14px;
+  height: 14px;
+  font-size: 9px;
+  border-radius: 4px;
+}
+
+.reach .tap {
+  position: absolute;
+  top: 58px;
+  left: 15px;
+  width: 22px;
+  height: 22px;
+  background: var(--fg);
+  border-radius: 50%;
+  opacity: 0;
+  animation: reach-tap 9s infinite;
+}
+
+@keyframes reach-phone {
+  0%,
+  14%,
+  100% {
+    opacity: 0.35;
+  }
+  22%,
+  92% {
+    opacity: 1;
+  }
+}
+
+@keyframes reach-mini {
+  0%,
+  20% {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  28%,
+  92% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes reach-tap {
+  0%,
+  42% {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+  47% {
+    opacity: 0.35;
+    transform: scale(1);
+  }
+  52% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+  57%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes reach-tick {
+  0%,
+  51% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  55%,
+  94% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes reach-stuck {
+  0%,
+  4%,
+  54%,
+  100% {
+    opacity: 0;
+  }
+  9%,
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes reach-done {
+  0%,
+  56%,
+  100% {
+    opacity: 0;
+  }
+  61%,
+  94% {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 480px) {
+  .reach .mac {
+    left: 4%;
+    width: 62%;
+    padding: 12px;
+  }
+
+  .reach .phone {
+    right: 4%;
+    width: 88px;
+  }
+
+  .reach .line {
+    font-size: 11px;
+  }
+
+  .reach .check {
+    padding: 10px;
+    font-size: 12px;
+  }
+}
+
+/* still: solved, as the last beat shows it */
+@media (prefers-reduced-motion: reduce) {
+  .reach .box b,
+  .reach .line .b {
+    opacity: 1;
+  }
+}
+
+h2.reach-title {
+  margin-top: 8px;
+  font-size: var(--text-onboarding-title);
+  font-weight: 600;
+  line-height: 1.12;
+  text-wrap: balance;
+}
+
+.reach-lead {
+  color: var(--fg);
+}
+
+.reach-rows {
+  gap: 0;
+  padding: 4px 16px;
+  margin: 6px 0 0;
+  list-style: none;
+}
+
+.reach-rows li {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 12px 0;
+}
+
+.reach-rows .tx {
+  flex: 1;
+  min-width: 0;
+}
+
+.reach-rows b,
+.reach-rows small {
+  display: block;
+  font-size: var(--text-body);
+  font-weight: 600;
+}
+
+.reach-rows small {
+  font-size: var(--text-line);
+  font-weight: 450;
+  color: var(--muted);
+}
+
+.reach-rows .dot {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ok);
+  background: var(--tint);
+  border-radius: 50%;
+}
+
+.reach-rows .chip {
+  flex: none;
+  align-self: center;
+}
+
 /* meaning: it worked, it needs him, a guess of Life's */
 .ok {
   font-weight: 650;

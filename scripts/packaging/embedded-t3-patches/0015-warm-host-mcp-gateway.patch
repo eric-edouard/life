@@ -754,8 +754,48 @@ index 30384b27..73f0f6a5 100644
    [WS_METHODS.mcpAppsReadResource]: "provider",
    [WS_METHODS.subscribeVcsStatus]: "vcs",
    [WS_METHODS.subscribeVcsBranch]: "vcs",
+diff --git a/apps/server/src/orchestration-v2/ProviderSessionManager.test.ts b/apps/server/src/orchestration-v2/ProviderSessionManager.test.ts
+index 89a0ae22..b60df865 100644
+--- a/apps/server/src/orchestration-v2/ProviderSessionManager.test.ts
++++ b/apps/server/src/orchestration-v2/ProviderSessionManager.test.ts
+@@ -1866,6 +1866,35 @@ it.effect.each(["completed", "interrupted"] as const)(
+       }).pipe(Effect.provide(layerTest({ state, idleTimeoutMs: 1_000 })));
+     }),
+ );
++it.effect("ProviderSessionManagerV2 strictly unloads a live session no stored record names", () =>
++  Effect.gen(function* () {
++    const state = yield* Ref.make(emptyState);
++    yield* Effect.gen(function* () {
++      const eventSink = yield* EventSink.EventSinkV2;
++      const idAllocator = yield* IdAllocator.IdAllocatorV2;
++      const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
++      const projections = yield* ProjectionStore.ProjectionStoreV2;
++      const threadId = ThreadId.make("thread-strict-unload-unrecorded");
++      const providerSessionId = yield* idAllocator.allocate.providerSession({
++        providerInstanceId: modelSelection.instanceId,
++        threadId,
++      });
++      const now = yield* DateTime.now;
++      yield* eventSink.write({
++        events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
++      });
++      yield* manager.open({ threadId, providerSessionId, modelSelection, runtimePolicy });
++      const stored = yield* projections.getThreadRecords(threadId, ["providerThreads"]);
++      assert.deepEqual(stored.providerThreads, []);
++      assert.isTrue(yield* manager.isLive(providerSessionId));
++
++      yield* manager.unloadThreadStrict(threadId);
++      assert.isFalse(yield* manager.isLive(providerSessionId));
++      assert.equal((yield* Ref.get(state)).closeCount, 1);
++    }).pipe(Effect.provide(layerTest({ state, capabilities: ExclusiveCapabilities })));
++  }),
++);
++
+ it.effect("ProviderSessionManagerV2 interrupts event subscriptions on server shutdown", () =>
+   Effect.gen(function* () {
+     const state = yield* Ref.make(emptyState);
 diff --git a/apps/server/src/orchestration-v2/ProviderSessionManager.ts b/apps/server/src/orchestration-v2/ProviderSessionManager.ts
-index 53665bb3..2a5a9bdd 100644
+index 53665bb3..fcfc3ac4 100644
 --- a/apps/server/src/orchestration-v2/ProviderSessionManager.ts
 +++ b/apps/server/src/orchestration-v2/ProviderSessionManager.ts
 @@ -302,8 +302,13 @@ export interface ProviderSessionManagerV2Shape {
@@ -861,7 +901,7 @@ index 53665bb3..2a5a9bdd 100644
 +            const sessionIds = new Set<ProviderSessionId>();
 +            for (const entry of live.values()) {
 +              if (entry.attachedThreadIds.has(threadId)) {
-+                sessionIds.add(entry.providerSessionId);
++                sessionIds.add(entry.runtime.providerSessionId);
 +              }
 +            }
 +            // Propagate projection failures so multi-thread unloads never silently report false success.

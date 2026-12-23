@@ -1,0 +1,28 @@
+{
+  "files": {
+    "apps/push-relay/apns-request.ts": {
+      "name": "Apple push request",
+      "description": "Builds, signs and sends one request to Apple's push service, with fixed wording per kind."
+    },
+    "apps/push-relay/push.ts": {
+      "name": "Push message format",
+      "description": "Defines what a push may carry: identifiers only, except the Live Activity state."
+    },
+    "apps/push-relay/relay.ts": {
+      "name": "Push relay server",
+      "description": "Signs and forwards pushes for installs without their own Apple key, with hourly limits."
+    },
+    "apps/server/src/host/http/live-activity-routes.ts": {
+      "name": "Live Activity token route",
+      "description": "Registers the paired phone's Live Activity token with the voice server."
+    },
+    "apps/server/src/host/http/phone-reporting-route.ts": {
+      "name": "Phone usage report route",
+      "description": "Forwards fixed setup, pairing and sync events from the phone when usage sharing is on."
+    },
+    "apps/server/src/phone-push/voice-server-push.ts": {
+      "name": "Phone push sender",
+      "description": "Sends pushes through the voice server and records when the phone stops receiving them."
+    }
+  }
+}

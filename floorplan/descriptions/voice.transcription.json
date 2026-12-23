@@ -1,0 +1,68 @@
+{
+  "files": {
+    "apps/voice-server/src/transcribe/config.ts": {
+      "name": "Transcriber choice and permissions",
+      "description": "Decides which transcriber runs and why audio may not be sent to the cloud model now."
+    },
+    "apps/voice-server/src/transcribe/field-dictation.ts": {
+      "name": "Field dictation hearing",
+      "description": "Transcribes short field and composer dictation once per recording, on the computer or through MAI."
+    },
+    "apps/voice-server/src/transcribe/hear-routed.ts": {
+      "name": "Local-first hearing",
+      "description": "Hears audio with the local speech service first and sends only the permitted parts to MAI."
+    },
+    "apps/voice-server/src/transcribe/index.ts": {
+      "name": "Transcription exports",
+      "description": "Exposes transcription, dictation and transcript reading to the rest of the voice server."
+    },
+    "apps/voice-server/src/transcribe/job-results.ts": {
+      "name": "Job result collection",
+      "description": "Stores returned transcripts with their turns once and settles sends that stayed unfinished."
+    },
+    "apps/voice-server/src/transcribe/job-sends.ts": {
+      "name": "Failed send retry rules",
+      "description": "Requeues, retries or fails a job's send, never repeating one that may have been billed."
+    },
+    "apps/voice-server/src/transcribe/jobs.ts": {
+      "name": "Transcription job worker",
+      "description": "Closes due blocks and sends queued jobs to the local speech service or MAI."
+    },
+    "apps/voice-server/src/transcribe/mai-pricing.ts": {
+      "name": "MAI model and billed seconds",
+      "description": "Names the MAI model and records the billable seconds and settings fingerprint of an admitted job."
+    },
+    "apps/voice-server/src/transcribe/mai-slots.ts": {
+      "name": "MAI concurrency limit",
+      "description": "Limits how many sends to MAI are under way, letting dictation go first."
+    },
+    "apps/voice-server/src/transcribe/mai.ts": {
+      "name": "MAI cloud transcription",
+      "description": "Sends selected audio and vocabulary to Microsoft's MAI model through OpenRouter."
+    },
+    "apps/voice-server/src/transcribe/provider-transcript.ts": {
+      "name": "Stored transcript format",
+      "description": "Defines the saved form of a transcript from any transcriber and parses it."
+    },
+    "apps/voice-server/src/transcribe/route-turns.ts": {
+      "name": "Cloud turn routing",
+      "description": "Picks the turns that need MAI and merges its words back into the local transcript."
+    },
+    "apps/voice-server/src/transcribe/speech-service.ts": {
+      "name": "Speech service client",
+      "description": "Requests voice vectors, speaker turns, languages and words from the local speech service."
+    },
+    "apps/voice-server/src/transcribe/transcript.ts": {
+      "name": "Conversation transcript view",
+      "description": "Reads a conversation's turns with speaker names, leaving out media and quiet ranges."
+    },
+    "apps/voice-server/src/transcribe/turns.ts": {
+      "name": "Turn timing rows",
+      "description": "Rebuilds a job's turns in capture time from its transcript and time map."
+    },
+    "apps/voice-server/src/transcribe/voice-notes.ts": {
+      "name": "Voice note transcription",
+      "description": "Returns a chat voice note's words with timings, sending it to the cloud at most once."
+    }
+  }
+}

@@ -86,7 +86,8 @@ const layoutProblemsOf = (page: Page): Promise<string[]> =>
     for (const el of shown) {
       const style = getComputedStyle(el);
       const box = el.getBoundingClientRect();
-      if (Number(style.opacity) === 0) {
+      // The scene of "Let your computer reach you" loops: its parts come and go on purpose.
+      if (Number(style.opacity) === 0 && !el.closest(".reach")) {
         problems.push(`stuck at opacity 0: ${nameOf(el)}`);
       }
       if (box.left < -1 || box.right > width + 1) {
@@ -436,6 +437,12 @@ try {
   metrics.launchToFirstActionMs = Math.max(0, clock().getTime() - launchAt);
   await settle(tab, "1-computer");
   await answer(tab, "Start");
+  metrics.userInterventions += 1;
+
+  // 1b. Let your computer reach you: left off, so nothing of this runner's screen or microphone is asked for.
+  await heading(tab, "Let your computer reach you");
+  await settle(tab, "1-computer-screen");
+  await tab.locator("#skip:enabled").click({ timeout: STEP_MS });
   metrics.userInterventions += 1;
 
   // 2. You (name + optional email behind disclosure + disclosed default-ON always-on switch)

@@ -49,6 +49,7 @@ import setupHtml from "./setup/index.html" with { type: "file" };
 import setupActionsJs from "./setup/setup-actions.js" with { type: "file" };
 import setupAddressJs from "./setup/setup-address.js" with { type: "file" };
 import setupAgentsJs from "./setup/setup-agents.js" with { type: "file" };
+import setupComputerScreenJs from "./setup/setup-computer-screen.js" with { type: "file" };
 import setupHandlersJs from "./setup/setup-handlers.js" with { type: "file" };
 import setupRunJs from "./setup/setup-run.js" with { type: "file" };
 import setupStateJs from "./setup/setup-state.js" with { type: "file" };
@@ -119,6 +120,10 @@ const STATIC: Record<string, { file: string; type: string }> = {
   },
   "/setup-address.js": {
     file: setupAddressJs,
+    type: "text/javascript; charset=utf-8",
+  },
+  "/setup-computer-screen.js": {
+    file: setupComputerScreenJs,
     type: "text/javascript; charset=utf-8",
   },
   "/setup-handlers.js": {
@@ -197,6 +202,8 @@ const WHOLE_COMMANDS = new Set([
   "backup folders",
   "backup key-saved",
   "backup unsaved-key",
+  "computer-screen ask microphone",
+  "computer-screen status",
   "pair --link",
   "sign-in codex",
   "sign-in codex install",
@@ -398,6 +405,8 @@ const READ_ONLY_COMMANDS = new Set([
   "backup folders",
   "backup unsaved-key",
   "computer",
+  "computer-screen ask microphone",
+  "computer-screen status",
   "pair --link",
   "sign-in codex models",
   "voice status",

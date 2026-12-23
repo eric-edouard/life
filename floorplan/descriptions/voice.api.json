@@ -1,0 +1,154 @@
+{
+  "files": {
+    "apps/voice-server/src/app.ts": {
+      "name": "Voice server routes and access",
+      "description": "Builds the web app with sign-in checks, per-client access rights, error replies and every domain's routes."
+    },
+    "apps/voice-server/src/index.ts": {
+      "name": "Voice server startup",
+      "description": "Starts the voice server or runs an archive export or import, resumes interrupted work and runs the background loops."
+    },
+    "apps/voice-server/src/phone/index.ts": {
+      "name": "Phone location exports",
+      "description": "Exposes location history and place names to the rest of the voice server."
+    },
+    "apps/voice-server/src/phone/location.ts": {
+      "name": "Location history",
+      "description": "Stores the phone's location fixes and visits and finds where the owner was at a time or when a place was visited."
+    },
+    "apps/voice-server/src/phone/places.ts": {
+      "name": "Place name lookup",
+      "description": "Finds the place name of the most accurate location fix around a time range."
+    },
+    "apps/voice-server/src/reads/conversation-state.ts": {
+      "name": "Conversation waiting reasons",
+      "description": "Works out where each live conversation stands and why its words or summary wait."
+    },
+    "apps/voice-server/src/reads/feed.ts": {
+      "name": "Change feed pages",
+      "description": "Returns what changed after a cursor and supports long polling for new changes."
+    },
+    "apps/voice-server/src/reads/index.ts": {
+      "name": "Read model exports",
+      "description": "Exposes the read functions to the rest of the voice server."
+    },
+    "apps/voice-server/src/reads/latency.ts": {
+      "name": "Speech processing delay",
+      "description": "Measures how long speech takes to become words and asks the phone to upload when it falls behind."
+    },
+    "apps/voice-server/src/reads/latest-turns.ts": {
+      "name": "Latest passages reader",
+      "description": "Reads the newest spoken passages and speech still waiting for words, with how far voice recognition got."
+    },
+    "apps/voice-server/src/reads/spending.ts": {
+      "name": "Voice spending totals",
+      "description": "Totals what transcription, voice notes and model calls cost, separating amounts that may have been billed."
+    },
+    "apps/voice-server/src/reads/status.ts": {
+      "name": "Voice server status",
+      "description": "Reports archive checks, phone and pendant state, processing progress, backups and current problems."
+    },
+    "apps/voice-server/src/routes/apple-health.ts": {
+      "name": "Apple Health routes",
+      "description": "Receives Apple Health measurements from the phone and serves them after a cursor."
+    },
+    "apps/voice-server/src/routes/backup.ts": {
+      "name": "Phone backup routes",
+      "description": "Receives the phone's sealed audio packs and database snapshots and reports what is already held."
+    },
+    "apps/voice-server/src/routes/common.ts": {
+      "name": "Shared route helpers",
+      "description": "Supplies the error shape, input validation and response types used by every route file."
+    },
+    "apps/voice-server/src/routes/conversations.ts": {
+      "name": "Conversation routes",
+      "description": "Serves one conversation and accepts the owner's title or a summary request."
+    },
+    "apps/voice-server/src/routes/field-dictation.ts": {
+      "name": "Dictation routes",
+      "description": "Returns words for field, composer and Hey Life audio from local or cloud speech, following the chosen mode."
+    },
+    "apps/voice-server/src/routes/health.ts": {
+      "name": "Health and heartbeat routes",
+      "description": "Receives phone heartbeats, diagnostics, push tokens and events and serves status."
+    },
+    "apps/voice-server/src/routes/index.ts": {
+      "name": "Route exports",
+      "description": "Exposes the route builders to the rest of the voice server."
+    },
+    "apps/voice-server/src/routes/latest-turns.ts": {
+      "name": "Latest passages route",
+      "description": "Serves the newest spoken passages to the phone's pendant page."
+    },
+    "apps/voice-server/src/routes/owner-voice.ts": {
+      "name": "Owner voice routes",
+      "description": "Saves reference recordings and wake seeds, lists candidate clips and confirms one as the owner's voice."
+    },
+    "apps/voice-server/src/routes/pages.ts": {
+      "name": "Raw page routes",
+      "description": "Receives a phone's raw pendant pages and reports which pages the server holds."
+    },
+    "apps/voice-server/src/routes/places.ts": {
+      "name": "Location routes",
+      "description": "Receives the phone's location history and answers where the owner was or visited."
+    },
+    "apps/voice-server/src/routes/search.ts": {
+      "name": "Search route",
+      "description": "Serves recorded passages ranked by meaning and by the typed words."
+    },
+    "apps/voice-server/src/routes/speakers.ts": {
+      "name": "Speaker routes",
+      "description": "Serves voice clips and voice naming requests, and records the owner's answers about who spoke."
+    },
+    "apps/voice-server/src/routes/speech.ts": {
+      "name": "Speech fragment routes",
+      "description": "Receives the phone's speech fragments and reports which pages the server holds."
+    },
+    "apps/voice-server/src/routes/spending.ts": {
+      "name": "Spending route",
+      "description": "Serves what the voice server has spent, for Life's model spending."
+    },
+    "apps/voice-server/src/routes/switches.ts": {
+      "name": "Processing switch routes",
+      "description": "Reads and sets switches for paid processing and the words the owner wants spelled right."
+    },
+    "apps/voice-server/src/routes/sync.ts": {
+      "name": "Sync routes",
+      "description": "Serves the change feed and accepts the phone's quiet time ranges."
+    },
+    "apps/voice-server/src/routes/timeline.ts": {
+      "name": "Timeline routes",
+      "description": "Receives each source's capture timeline and how far it has heard."
+    },
+    "apps/voice-server/src/routes/transcription.ts": {
+      "name": "Transcript route",
+      "description": "Serves the transcript of one transcription job."
+    },
+    "apps/voice-server/src/routes/voice-notes.ts": {
+      "name": "Voice note transcription route",
+      "description": "Returns the words of a chat voice note, using local or cloud speech."
+    },
+    "apps/voice-server/src/routes/voice-page.ts": {
+      "name": "Voice map page assets",
+      "description": "Serves the voice map page's static files, which carry no data."
+    },
+    "apps/voice-server/src/routes/wake-model.ts": {
+      "name": "Wake word model route",
+      "description": "Sends the owner's wake word model to the phone unless it already holds the same one."
+    },
+    "apps/voice-server/src/services.ts": {
+      "name": "Shared service setup",
+      "description": "Loads configuration and builds once the services used by routes and background loops."
+    },
+    "apps/voice-server/src/worker-urls.ts": {
+      "name": "Background worker locations",
+      "description": "Resolves the file of each background worker in development and in the packaged build."
+    }
+  },
+  "routes": {
+    "GET /openapi.json": {
+      "name": "API description route",
+      "description": "Returns the voice server's OpenAPI contract."
+    }
+  }
+}

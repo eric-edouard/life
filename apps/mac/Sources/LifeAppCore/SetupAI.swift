@@ -141,7 +141,7 @@ extension Setup {
         return .checking("Checking \(providerLabel)…")
     }
 
-    /// The agent service reads T3's catalog every 30 seconds: an older one says T3 stopped answering, not what is ready now.
+    /// The agent service reads T3's catalog every 30 seconds: an older one says T3 stopped answering.
     private static let catalogFreshSeconds: TimeInterval = 5 * 60
 
     /// Whether the overview's T3 catalog is fresh enough to say what is ready.

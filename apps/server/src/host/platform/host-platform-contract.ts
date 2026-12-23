@@ -1,5 +1,5 @@
 import type { LifeCommand } from "../../core/life-processes";
-import type { AccessStatuses } from "../../memory/asks/access";
+import type { AccessStatus, AccessStatuses } from "../../memory/asks/access";
 import type { MacStep } from "../../wire/settings/mac-step-catalog";
 import type { SpeechMode } from "./computer-facts";
 
@@ -45,6 +45,9 @@ export interface ClaudeSignIn {
   readLine?: (line: string) => { page?: string; problem?: string };
   stdin: "ignore" | "pipe";
 }
+
+/** The permissions behind his computer's screen on his phone, and his side of a call. */
+export type ScreenCheck = "accessibility" | "microphone" | "screen_recording";
 
 /** Host operations whose implementation belongs to the operating system. */
 export interface HostPlatform {
@@ -117,6 +120,11 @@ export interface HostPlatform {
   /** Whether searching by meaning runs here, on a model of its own (`syncEmbedderModel`). */
   runsEmbedder: boolean;
   sampleResources: boolean;
+  /** What the screen on his phone and his calls need from him here: read silently, and the one to turn on shown to him. */
+  screenAccess: {
+    ask: (check: ScreenCheck) => Promise<void>;
+    read: () => Promise<Record<ScreenCheck, AccessStatus>>;
+  };
   /** `life-screen`, the computer's screen on his phone; undefined where this install has none. */
   screenHelper: () => string | undefined;
   sectionTitle: (id: string, title: string) => string;

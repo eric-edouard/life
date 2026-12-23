@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
 
 import { log } from "./log";
@@ -46,4 +47,51 @@ const recordSpan = (
   });
 };
 
-export { newTraceId, parseTraceId, recordSpan, TRACE_HEADER };
+/** What a measured run did, in turn (`lap`): how long each part took and how many of it there were. */
+interface Laps {
+  counts: Map<string, number>;
+  last: number;
+  ms: Map<string, number>;
+}
+const runLaps = new AsyncLocalStorage<Laps>();
+
+/** Ends one part of the measured run around it: the time since the lap before is `name`'s. Outside one, nothing. */
+const lap = (name: string, count?: number): void => {
+  const laps = runLaps.getStore();
+  if (!laps) {
+    return;
+  }
+  const at = performance.now();
+  laps.ms.set(name, (laps.ms.get(name) ?? 0) + at - laps.last);
+  laps.last = at;
+  if (count !== undefined) {
+    laps.counts.set(name, (laps.counts.get(name) ?? 0) + count);
+  }
+};
+
+/** A measured run: `run` gives its laps a place to land; `counters` are those of `minMs` or more, as a span's (`ms.<name>`, `n.<name>`). */
+const measureLaps = (minMs: number) => {
+  const laps: Laps = {
+    counts: new Map(),
+    last: performance.now(),
+    ms: new Map(),
+  };
+  return {
+    counters: () => {
+      const counters: Record<string, number> = {};
+      for (const [name, ms] of laps.ms) {
+        if (ms >= minMs) {
+          counters[`ms.${name}`] = Math.round(ms);
+          const count = laps.counts.get(name);
+          if (count !== undefined) {
+            counters[`n.${name}`] = count;
+          }
+        }
+      }
+      return counters;
+    },
+    run: <T>(work: () => T): T => runLaps.run(laps, work),
+  };
+};
+
+export { lap, measureLaps, newTraceId, parseTraceId, recordSpan, TRACE_HEADER };

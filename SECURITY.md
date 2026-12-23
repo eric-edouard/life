@@ -344,10 +344,11 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   metadata (both devices' IP addresses, their endpoint ids, when they connect and how much moves), never content,
   encrypted end to end between the two keys. An install that never pairs a phone sends it nothing. Off with the
   connector (`connector.off: true`).
-- To his own paired iPhone, over that same encrypted link alone, only while he has it open there: his computer's screen
+- To his own paired iPhone, over that same encrypted link alone, only while he has it open there and once he turned it on: his computer's screen
   (`GET /computer-screen`, `host/http/computer-screen-routes.ts`; below). Nobody else gets it, and nothing keeps it. Off:
-  close it, Stop in the menu bar (on Windows, on the iPhone icon by the clock), or turn off Screen Recording for Life in
-  System Settings (Windows has no such switch).
+  turn off "Screen on your phone" (`host.screenOnPhone`: no view opens, an open one ends within a second), close it, Stop
+  in the menu bar (on Windows, on the iPhone icon by the clock), or turn off Screen Recording for Life in System Settings
+  (Windows has no such switch).
 - For the web address (`host/http/web-address.ts`), from the first phone pairing on, with the connector on; off with
   the connector (`connector.off: true`):
   - to the web relay (`relay.hostedbyme.app`, run by Life's developer, through the iroh relay above): this Mac's id, its
@@ -810,6 +811,12 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   read the screen and send input, Life's only to his phone, while he watches. Windows draws its own capture border around
   the display for as long, beside Life's icon with Stop. It drops input for an app running as administrator and for its
   own administrator prompt, and Life asks for no way around that. A locked session, or one Windows does not answer for, is neither shown nor touched.
+- An agent's card may offer "See my computer" (an option's `showsComputer`): his tap opens that same view on his phone and
+  answers nothing. It gives the agent no view, no input and no answer, and the server refuses it as an answer.
+- Setup's "Let your computer reach you" page asks for those permissions one at a time and turns on what they serve
+  (`host.screenOnPhone`, `voice.listensToCalls`, `screen.remembersWords`); Not now leaves all three off. Only setup and
+  his own hands run `life computer-screen ask` (`OWNER_WRITES`), never an agent. On Windows it reads the microphone's
+  privacy switches and opens their page; it never flips one.
 - The words of this Mac's screen, only while his `screen.remembersWords` is on (Settings → Host → Remembers your screen;
   off until he turns it on, and until then no helper runs). `life-screen words`, a child of Life.app under its Screen
   Recording, takes a picture of the front window in memory when it changed and settled, reads its words with macOS' own

@@ -1,0 +1,52 @@
+{
+  "files": {
+    "apps/server/src/memory/episodes/episode-people.ts": {
+      "name": "Unknown people guesses",
+      "description": "Builds the question about unknown people in a day and checks the model's quoted answer."
+    },
+    "apps/server/src/memory/episodes/episode-reply.ts": {
+      "name": "Episode reply parsing",
+      "description": "Parses the model's reply for a day into unit verdicts and episodes with ids."
+    },
+    "apps/server/src/memory/episodes/episodes.ts": {
+      "name": "Daily episode step",
+      "description": "Has a model judge each day's new units and group them into episodes."
+    },
+    "apps/server/src/memory/episodes/person-episode-titles.ts": {
+      "name": "Shared episode titles",
+      "description": "Lists titles of recent episodes a person took part in, by month."
+    },
+    "apps/server/src/memory/episodes/person-episodes.ts": {
+      "name": "Episodes by person",
+      "description": "Reads one episode or a person's episodes through the index."
+    },
+    "apps/server/src/memory/episodes/read-episodes.ts": {
+      "name": "Episode file reader",
+      "description": "Reads stored episode lines, parsing only the days changed since last time."
+    },
+    "apps/server/src/memory/episodes/record-inferred.ts": {
+      "name": "Inferred people writer",
+      "description": "Appends the episode step's guesses about unknown people."
+    },
+    "apps/server/src/memory/observations/extract.ts": {
+      "name": "Observation extraction",
+      "description": "Extracts observations from kept units with a model and checks each quote against its source."
+    },
+    "apps/server/src/memory/observations/observation-status.ts": {
+      "name": "Observation status ledgers",
+      "description": "Loads the ledgers that decide each observation's current status."
+    },
+    "apps/server/src/memory/observations/observations-now.ts": {
+      "name": "Full observation read",
+      "description": "Reads every observation with its current status."
+    },
+    "apps/server/src/memory/observations/re-read-succession.ts": {
+      "name": "Reread observation matching",
+      "description": "Links observations from a reread unit to their earlier versions so matters keep them."
+    },
+    "apps/server/src/memory/observations/record-reading.ts": {
+      "name": "Extraction result writer",
+      "description": "Writes extracted observations and replacements, then marks the units as read."
+    }
+  }
+}

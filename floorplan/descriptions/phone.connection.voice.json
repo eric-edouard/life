@@ -1,0 +1,132 @@
+{
+  "files": {
+    "apps/ios/Kit/Sources/ServerAPI/AppleHealthMeasurement.swift": {
+      "name": "Health measurement format",
+      "description": "Defines the sleep and workout measurements sent to the voice server."
+    },
+    "apps/ios/Kit/Sources/ServerAPI/AppleHealthMeasurement+HealthKit.swift": {
+      "name": "HealthKit sample conversion",
+      "description": "Converts HealthKit sleep and workout samples into the voice server's measurement format."
+    },
+    "apps/ios/Kit/Sources/ServerAPI/ConversationPart.swift": {
+      "name": "Conversation recording part",
+      "description": "Defines one recording inside a conversation and its mapping from audio position to time."
+    },
+    "apps/ios/Kit/Sources/ServerAPI/DeviceToken.swift": {
+      "name": "Voice server credentials",
+      "description": "Stores the paired voice server's address and token, the token in the Keychain."
+    },
+    "apps/ios/Kit/Sources/ServerAPI/KeptToken.swift": {
+      "name": "Cached voice server token",
+      "description": "Keeps the voice server token in memory after the first Keychain read."
+    },
+    "apps/ios/Kit/Sources/ServerAPI/LatestTurns.swift": {
+      "name": "Latest heard speech format",
+      "description": "Defines the newest passages the voice server heard, their speakers and speech not yet transcribed."
+    },
+    "apps/ios/Kit/Sources/ServerAPI/MacReach.swift": {
+      "name": "Computer offline alert rule",
+      "description": "Decides when to tell the owner once that the computer stopped answering, and once that it is back."
+    },
+    "apps/ios/Kit/Sources/ServerAPI/Outbox.swift": {
+      "name": "Pending phone edits",
+      "description": "Queues the owner's edits, such as quiet time ranges, until the voice server accepts or refuses them."
+    },
+    "apps/ios/Kit/Sources/ServerAPI/OwnerVoiceRecovery.swift": {
+      "name": "That was me recovery",
+      "description": "Controls when the app offers to confirm a refused clip as the owner's voice, and tracks that confirmation."
+    },
+    "apps/ios/Kit/Sources/ServerAPI/OwnerVoiceTeaching.swift": {
+      "name": "Voice confirmation clips",
+      "description": "Fetches short clips of missed requests and tracks the owner's yes or no on each."
+    },
+    "apps/ios/Kit/Sources/ServerAPI/Pairing.swift": {
+      "name": "Token save failure",
+      "description": "Defines the error raised when the Keychain does not keep the voice server token."
+    },
+    "apps/ios/Kit/Sources/ServerAPI/PairingFence.swift": {
+      "name": "Voice client pairing guard",
+      "description": "Makes voice server clients refuse requests once the phone has paired anew."
+    },
+    "apps/ios/Kit/Sources/ServerAPI/PullHealth.swift": {
+      "name": "Voice server health notice",
+      "description": "Shows a server problem only after it is confirmed and clears it on the next success."
+    },
+    "apps/ios/Kit/Sources/ServerAPI/PushToken.swift": {
+      "name": "Pending push token",
+      "description": "Keeps the phone's push token until the paired server has it."
+    },
+    "apps/ios/Kit/Sources/ServerAPI/RecordedConversation.swift": {
+      "name": "Recorded conversation format",
+      "description": "Defines a conversation's time range and the recordings whose speech begins inside it."
+    },
+    "apps/ios/Kit/Sources/ServerAPI/RecordingRef.swift": {
+      "name": "Playable recording references",
+      "description": "Parses references to a spoken turn or conversation so the phone can play it."
+    },
+    "apps/ios/Kit/Sources/ServerAPI/RecordingSpan.swift": {
+      "name": "Audio time span",
+      "description": "Defines a stretch of one recording's audio in seconds."
+    },
+    "apps/ios/Kit/Sources/ServerAPI/ServerClient.swift": {
+      "name": "Voice server client",
+      "description": "Sends typed requests to the paired voice server, directly or over the encrypted link."
+    },
+    "apps/ios/Kit/Sources/ServerAPI/ServerClient+AppleHealth.swift": {
+      "name": "Health data upload",
+      "description": "Uploads a batch of health measurements."
+    },
+    "apps/ios/Kit/Sources/ServerAPI/ServerClient+Backup.swift": {
+      "name": "Held recording backup query",
+      "description": "Asks which raw recording files and jobs the server already holds for a source."
+    },
+    "apps/ios/Kit/Sources/ServerAPI/ServerClient+Dictation.swift": {
+      "name": "Dictation and voice checks",
+      "description": "Sends audio for field dictation or a Hey Life request and reads back words, or why there are none."
+    },
+    "apps/ios/Kit/Sources/ServerAPI/ServerClient+Feed.swift": {
+      "name": "Voice server feed values",
+      "description": "Defines the server state read with the feed, including whether AI calls can run on the computer."
+    },
+    "apps/ios/Kit/Sources/ServerAPI/ServerClient+Health.swift": {
+      "name": "Phone health reports",
+      "description": "Posts diagnostics and heartbeat reports to the voice server."
+    },
+    "apps/ios/Kit/Sources/ServerAPI/ServerClient+LatestTurns.swift": {
+      "name": "Latest speech request",
+      "description": "Fetches what was heard last for the pendant page, giving up after a few seconds."
+    },
+    "apps/ios/Kit/Sources/ServerAPI/ServerClient+Location.swift": {
+      "name": "Location history upload",
+      "description": "Uploads location fixes and visits to the voice server."
+    },
+    "apps/ios/Kit/Sources/ServerAPI/ServerClient+OwnerVoice.swift": {
+      "name": "Owner voice status calls",
+      "description": "Reads whether the server knows the owner's voice well enough and when to offer training."
+    },
+    "apps/ios/Kit/Sources/ServerAPI/ServerClient+Recordings.swift": {
+      "name": "Clip and conversation fetch",
+      "description": "Fetches one spoken turn's audio clip or a whole recorded conversation."
+    },
+    "apps/ios/Kit/Sources/ServerAPI/ServerClient+Switches.swift": {
+      "name": "Paid processing switches",
+      "description": "Reads the switches that turn paid voice processing on or off."
+    },
+    "apps/ios/Kit/Sources/ServerAPI/ServerClient+Timeline.swift": {
+      "name": "Press and wake reports",
+      "description": "Uploads recording timelines and reports button presses and wake words so the server processes them sooner."
+    },
+    "apps/ios/Kit/Sources/ServerAPI/ServerClient+Upload.swift": {
+      "name": "Audio upload requests",
+      "description": "Uploads audio fragments with their capture times and lists what the server already holds."
+    },
+    "apps/ios/Kit/Sources/ServerAPI/ServerClient+WakeModel.swift": {
+      "name": "Wake word model download",
+      "description": "Downloads the owner's wake word model when it changed."
+    },
+    "apps/ios/Kit/Sources/ServerAPI/TurnClip.swift": {
+      "name": "Spoken turn clip format",
+      "description": "Defines a clip of one spoken turn with its audio span, words and timings."
+    }
+  }
+}

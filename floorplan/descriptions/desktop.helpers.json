@@ -1,0 +1,72 @@
+{
+  "files": {
+    "apps/mac/Sources/LifeEventKit/Access.swift": {
+      "name": "Mac permission checks",
+      "description": "Reports and requests permissions such as Photos, Contacts, Calendars and Messages automation through Apple's system prompts."
+    },
+    "apps/mac/Sources/LifeEventKit/LifeEventKit.swift": {
+      "name": "Apple Calendar command tool",
+      "description": "Lists, creates and deletes Life's past events in an Apple calendar through EventKit, and runs permission checks."
+    },
+    "apps/mac/Sources/LifeScreen/Capture.swift": {
+      "name": "Display capture stream",
+      "description": "Captures one display with ScreenCaptureKit, picking the one with the front window unless another is chosen."
+    },
+    "apps/mac/Sources/LifeScreen/Encoder.swift": {
+      "name": "Hardware HEVC encoder",
+      "description": "Encodes each captured picture to HEVC in hardware, restarting with a whole picture when the size changes."
+    },
+    "apps/mac/Sources/LifeScreen/Hands.swift": {
+      "name": "Remote mouse and keyboard",
+      "description": "Turns phone touches and typing into mouse and keyboard events through Accessibility, following the keyboard layout."
+    },
+    "apps/mac/Sources/LifeScreen/main.swift": {
+      "name": "Screen helper entry point",
+      "description": "Starts the screen view process, or with the release argument lets go of mouse buttons left held down."
+    },
+    "apps/mac/Sources/LifeScreen/ScreenView.swift": {
+      "name": "Screen viewing session",
+      "description": "Streams pictures to the phone and applies its input, showing a menu bar sign with Stop until the view ends."
+    },
+    "apps/mac/Sources/LifeUnlock/main.swift": {
+      "name": "Root unlock helper",
+      "description": "Issues challenges, checks the phone's signed grant and wakes the locked screen, running as a root-owned helper."
+    },
+    "apps/mac/Sources/ScreenRules/PictureFlow.swift": {
+      "name": "Picture backlog limit",
+      "description": "Limits pictures in flight to the phone to about half a second, so the view never falls behind."
+    },
+    "apps/mac/Sources/ScreenRules/PictureTurn.swift": {
+      "name": "Encoding turn rule",
+      "description": "Decides when the next picture is encoded for the phone and whether it must be a whole one."
+    },
+    "apps/mac/Sources/ScreenRules/ScreenFrame.swift": {
+      "name": "Screen stream frame format",
+      "description": "Defines the length-prefixed frames the screen helper writes, with display lists, formats and end reasons."
+    },
+    "apps/mac/Sources/ScreenRules/ScreenInput.swift": {
+      "name": "Remote input format",
+      "description": "Parses the phone's input lines into pointer and key actions and tracks held buttons to release them later."
+    },
+    "apps/mac/Sources/UnlockRules/UnlockRules.swift": {
+      "name": "Unlock helper rules",
+      "description": "Sets which commands the root unlock helper accepts and how it edits the lock screen's authorization right."
+    },
+    "apps/mac/unlock/plugin.m": {
+      "name": "Lock screen unlock plugin",
+      "description": "Unlocks the screen after the password rule only for a fresh grant signed by the paired phone, else denies."
+    },
+    "apps/mac/Sources/LifeScreen/FrontWindow.swift": {
+      "name": "Front window reader",
+      "description": "Finds the active app, its front window and the window title."
+    },
+    "apps/mac/Sources/LifeScreen/WordsReader.swift": {
+      "name": "Screen words reader",
+      "description": "Reads the words of the front window each time it changes, then discards the picture without saving it."
+    },
+    "apps/mac/Sources/ScreenRules/ScreenLook.swift": {
+      "name": "Screen reading conditions",
+      "description": "Decides when the screen may be read: never when it is locked, off or idle, or while a password is typed."
+    }
+  }
+}

@@ -1,0 +1,160 @@
+{
+  "files": {
+    "packages/voice-db/src/migrations/20261105124448_drop_embedding_calls.sql": {
+      "name": "Embedding call table removal",
+      "description": "Drops the table of embedding calls."
+    },
+    "packages/voice-db/src/migrations/20261109120207_reopen_voice_samples.sql": {
+      "name": "Voice sample retry migration",
+      "description": "Marks held audio to have voice samples extracted again, once."
+    },
+    "packages/voice-db/src/migrations/20261110123317_rechecked_names.sql": {
+      "name": "Rechecked name column",
+      "description": "Adds a flag for speaker answers that have been rechecked."
+    },
+    "packages/voice-db/src/migrations/20261111010435_grey_crystal.sql": {
+      "name": "Apple Health table migration",
+      "description": "Creates the table of Apple Health measurements."
+    },
+    "packages/voice-db/src/migrations/20261111050557_fancy_kitty_pryde.sql": {
+      "name": "Apple Health cleanup migration",
+      "description": "Keeps only sleep and workout rows and drops the value column."
+    },
+    "packages/voice-db/src/migrations/20261120075908_voice_note_hearings.sql": {
+      "name": "Voice note table migration",
+      "description": "Creates the table of heard voice notes."
+    },
+    "packages/voice-db/src/migrations/20261120141310_post_clock.sql": {
+      "name": "Cloud send time correction",
+      "description": "Moves submitted cloud sends' clocks later so they are not treated as lost too early."
+    },
+    "packages/voice-db/src/migrations/20261120143939_legacy_scribe_sends.sql": {
+      "name": "Old cloud send marking",
+      "description": "Marks old submitted cloud sends as possibly billed so they are never sent again."
+    },
+    "packages/voice-db/src/migrations/20261120163217_legacy_scribe_requeued.sql": {
+      "name": "Requeued send failure migration",
+      "description": "Fails old requeued cloud sends that may have been billed."
+    },
+    "packages/voice-db/src/migrations/20261121023225_spending.sql": {
+      "name": "Spending columns migration",
+      "description": "Adds voice note billing columns and indexes for spending totals."
+    },
+    "packages/voice-db/src/migrations/20261121175240_dictation_heard.sql": {
+      "name": "Dictation switch column",
+      "description": "Adds a processing setting for where dictation is heard."
+    },
+    "packages/voice-db/src/migrations/20261209122352_intelligence_runs_valid_updated.sql": {
+      "name": "Valid run index",
+      "description": "Indexes successful summary runs by update time."
+    },
+    "packages/voice-db/src/migrations/20261209122353_voice_note_words.sql": {
+      "name": "Voice note words column",
+      "description": "Adds storage for a voice note's words."
+    },
+    "packages/voice-db/src/migrations/20261210033714_queue_and_search_indexes.sql": {
+      "name": "Queue and search indexes",
+      "description": "Adds search clusters and indexes for job queues, conversations and events."
+    },
+    "packages/voice-db/src/migrations/20261210112155_a_round_schema.sql": {
+      "name": "Search people and retry migration",
+      "description": "Adds a table of people in search passages and records each job's last attempt time."
+    },
+    "packages/voice-db/src/migrations/20261210122311_retain_job_state_index.sql": {
+      "name": "Job queue index repair",
+      "description": "Rebuilds the indexes used to find queued and submitted jobs."
+    },
+    "packages/voice-db/src/migrations/20261210170000_voice_status_indexes.sql": {
+      "name": "Status query indexes",
+      "description": "Adds indexes for completed and failed jobs."
+    },
+    "packages/voice-db/src/migrations/20261216162052_moaning_skrulls.sql": {
+      "name": "Button press table migration",
+      "description": "Creates the table of pendant button presses."
+    },
+    "packages/voice-db/src/migrations/20261217175649_audio_tiering.sql": {
+      "name": "Audio aging columns",
+      "description": "Adds columns for audio compression level and pruned backup packs."
+    },
+    "packages/voice-db/src/migrations/20261219182912_absurd_expediter.sql": {
+      "name": "Hey Life switch column",
+      "description": "Adds the on or off setting for Hey Life."
+    },
+    "packages/voice-db/src/migrations/20261219191433_mute_madripoor.sql": {
+      "name": "Hey Life transcriber column",
+      "description": "Adds the setting for how Hey Life clips are transcribed."
+    },
+    "packages/voice-db/src/migrations/20261219204402_press_pending_by_time.sql": {
+      "name": "Pending press index change",
+      "description": "Reorders the index of unsettled button presses to start with time."
+    },
+    "packages/voice-db/src/migrations/20261220124305_owner_voice.sql": {
+      "name": "Owner voice table migration",
+      "description": "Creates the table of the owner's voice references."
+    },
+    "packages/voice-db/src/migrations/20261221093058_hey_life_activity.sql": {
+      "name": "Live Activity tables migration",
+      "description": "Creates tables for spoken requests, their wakes and Live Activity tokens."
+    },
+    "packages/voice-db/src/migrations/20261221130910_owner_voice_multiple_samples.sql": {
+      "name": "Multiple owner samples migration",
+      "description": "Removes the index that allowed one owner voice sample per model."
+    },
+    "packages/voice-db/src/migrations/20261221210218_dry_morph.sql": {
+      "name": "Token client column migration",
+      "description": "Records which paired client each Live Activity token belongs to."
+    },
+    "packages/voice-db/src/migrations/20261222170916_dusty_lizard.sql": {
+      "name": "Voice reading start point",
+      "description": "Adds the time voices are read from and sets it to now when no run has succeeded."
+    },
+    "packages/voice-db/src/migrations/20261222195132_lonely_hawkeye.sql": {
+      "name": "Request closing time column",
+      "description": "Adds when a spoken request was closed."
+    },
+    "packages/voice-db/src/schema/apple-health.ts": {
+      "name": "Apple Health table",
+      "description": "Defines the table of Apple Health measurements with its own cursor."
+    },
+    "packages/voice-db/src/schema/button-presses.ts": {
+      "name": "Button press table",
+      "description": "Defines the table of pendant button presses."
+    },
+    "packages/voice-db/src/schema/columns.ts": {
+      "name": "Database column types",
+      "description": "Defines shared column types for times, JSON, ids and voice vectors."
+    },
+    "packages/voice-db/src/schema/conversations-and-runs.ts": {
+      "name": "Conversation and run tables",
+      "description": "Defines tables for conversations, edits, chapters, summary runs and the search index."
+    },
+    "packages/voice-db/src/schema/device-reports.ts": {
+      "name": "Device report tables",
+      "description": "Defines tables for quiet ranges, locations, diagnostics, heartbeats, events, push tokens and the change log."
+    },
+    "packages/voice-db/src/schema/index.ts": {
+      "name": "Database table list",
+      "description": "Collects the table definitions for the migration tool."
+    },
+    "packages/voice-db/src/schema/processing-switches.ts": {
+      "name": "Processing switch table",
+      "description": "Defines the owner's one row of processing switches and the transcriber choices."
+    },
+    "packages/voice-db/src/schema/sources-and-pages.ts": {
+      "name": "Source and page tables",
+      "description": "Defines tables for audio sources, raw pages, labelled pieces, timeline spans and backups."
+    },
+    "packages/voice-db/src/schema/speakers-and-people.ts": {
+      "name": "People and voice tables",
+      "description": "Defines tables for people, voice samples, profiles and speaker answers."
+    },
+    "packages/voice-db/src/schema/transcription-jobs.ts": {
+      "name": "Transcription job tables",
+      "description": "Defines tables for speech fragments, paid transcription jobs, transcripts and turns."
+    },
+    "packages/voice-db/src/schema/voice-note-hearings.ts": {
+      "name": "Voice note hearing table",
+      "description": "Defines the table that records each voice note heard, so it is paid for once."
+    }
+  }
+}

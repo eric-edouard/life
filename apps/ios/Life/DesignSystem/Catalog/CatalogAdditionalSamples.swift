@@ -1,4 +1,5 @@
 import CaptureTypes
+import LifeTransport
 import LifeWire
 import AVFoundation
 import ImageIO
@@ -28,6 +29,9 @@ extension CatalogView {
             Sample("PageLoadNotice") {
                 PageLoadNotice.unreachable {}
                 PageLoadNotice.failed {}
+            },
+            Sample("ComputerScreenNotice") {
+                ComputerScreenNotice(phase: .ended(.off)) { /* A sample opens nothing. */  }
             },
             Sample("TextLink") { TextLink.label("Settings") },
             Sample("GroupedRowStyle") {

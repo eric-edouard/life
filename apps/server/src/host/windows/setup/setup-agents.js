@@ -905,7 +905,7 @@ const memoryReadinessOf = (
   return { kind: "checking", label: `Checking ${label}…` };
 };
 
-/** The agent service reads T3's catalog every 30 seconds: an older one says T3 stopped answering, not what is ready now. */
+/** The agent service reads T3's catalog every 30 seconds: an older one says T3 stopped answering. */
 const CATALOG_FRESH_MS = 5 * 60_000;
 
 /** Ready only on what was read: T3's own row for the account Ask Life runs on, else T3's catalog while it is fresh

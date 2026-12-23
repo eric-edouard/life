@@ -1,0 +1,164 @@
+{
+  "files": {
+    "apps/ios/Kit/Sources/ContextMarkdown/ContextMarkdown.swift": {
+      "name": "Card context Markdown parser",
+      "description": "Parses a card's Markdown context into drawable blocks and decides which links open in the app or system."
+    },
+    "apps/ios/Kit/Sources/LifeThreadState/Siri/SiriLife.swift": {
+      "name": "Siri access to Life",
+      "description": "Lets Siri ask Life, save a memory, add a to-do item and look up the people closest to the owner."
+    },
+    "apps/ios/Kit/Sources/LifeThreadState/Siri/SiriReminder.swift": {
+      "name": "Siri to-do preview",
+      "description": "Freezes a to-do item requested through Siri so the change sent matches what the owner confirmed."
+    },
+    "apps/ios/Kit/Sources/LifeThreadState/Thread/AppPillID.swift": {
+      "name": "Reserved answer button ids",
+      "description": "Lists button ids reserved for the app itself, such as skip and submit picks, apart from agents' answers."
+    },
+    "apps/ios/Kit/Sources/LifeThreadState/Thread/AskTrace.swift": {
+      "name": "Question timing trace",
+      "description": "Records when one question was received, first answered and retried, and why it failed."
+    },
+    "apps/ios/Kit/Sources/LifeThreadState/Thread/CardRow.swift": {
+      "name": "Request list row data",
+      "description": "Defines rows of a request list, including the folded voice-naming row, and groups of done items."
+    },
+    "apps/ios/Kit/Sources/LifeThreadState/Thread/CardViewResolution.swift": {
+      "name": "Full-screen card lookup state",
+      "description": "Tracks what opening one request from a link or push found, and whether a read is still running."
+    },
+    "apps/ios/Kit/Sources/LifeThreadState/Thread/Composer.swift": {
+      "name": "Question field key rules",
+      "description": "Decides whether the question field shows Stop or Send, and what the owner is doing in it."
+    },
+    "apps/ios/Kit/Sources/LifeThreadState/Thread/ComposerOwner.swift": {
+      "name": "Question field target",
+      "description": "Names what a text field writes to, such as the Life conversation or one fixed chat."
+    },
+    "apps/ios/Kit/Sources/LifeThreadState/Thread/HeyLifeAsks.swift": {
+      "name": "Spoken question state reducer",
+      "description": "Tracks each “Hey Life” question from speech to answer by its audio time span, including follow-ups and cancels."
+    },
+    "apps/ios/Kit/Sources/LifeThreadState/Thread/InboxState.swift": {
+      "name": "Inbox sections",
+      "description": "Builds Inbox sections from the conversation read, keeping just-settled requests so they can still be undone or rated."
+    },
+    "apps/ios/Kit/Sources/LifeThreadState/Thread/InlineFaceID.swift": {
+      "name": "Pending Face ID check",
+      "description": "Holds the state of a Face ID confirmation requested within a live answer."
+    },
+    "apps/ios/Kit/Sources/LifeThreadState/Thread/LifeThread.swift": {
+      "name": "Life conversation store",
+      "description": "Holds the conversation, sends questions, streams answers, queues offline ones and loads older pages."
+    },
+    "apps/ios/Kit/Sources/LifeThreadState/Thread/MainSessionLine.swift": {
+      "name": "Streamed answer event decoder",
+      "description": "Decodes each streamed line of an answer, such as status, step, words, block or Face ID check."
+    },
+    "apps/ios/Kit/Sources/LifeThreadState/Thread/MainSessionResult.swift": {
+      "name": "Final answer decoder",
+      "description": "Decodes the final result of a question as a reply, an error or still working."
+    },
+    "apps/ios/Kit/Sources/LifeThreadState/Thread/MatterHoldLease.swift": {
+      "name": "Draft editing hold",
+      "description": "Holds a matter while the owner edits its draft, so Life stops redrafting, then releases it."
+    },
+    "apps/ios/Kit/Sources/LifeThreadState/Thread/OpenedCards.swift": {
+      "name": "Mounted request pages",
+      "description": "Tracks which full-screen request pages are open and which one the text field may target."
+    },
+    "apps/ios/Kit/Sources/LifeThreadState/Thread/PushedCards.swift": {
+      "name": "Cards from notifications",
+      "description": "Keeps requests fetched from a tapped notification until a full read confirms they are open or withdrawn."
+    },
+    "apps/ios/Kit/Sources/LifeThreadState/Thread/PushedExchange.swift": {
+      "name": "Pushed reply preview",
+      "description": "Shows a reply arriving by push from the notification's saved copy while the conversation is read again."
+    },
+    "apps/ios/Kit/Sources/LifeThreadState/Thread/ThreadRequests.swift": {
+      "name": "Request answering state",
+      "description": "Tracks open requests, offline-queued answers, voice naming and draft edits, reset when the pairing changes."
+    },
+    "apps/ios/Kit/Sources/LifeThreadState/Thread/ThreadScroll.swift": {
+      "name": "Conversation scroll control",
+      "description": "Decides when the conversation jumps to the bottom, pins a new question or reveals an older turn."
+    },
+    "apps/ios/Kit/Sources/LifeThreadState/Thread/ThreadTimeline.swift": {
+      "name": "Conversation timeline layout",
+      "description": "Orders questions, answers and late agent replies chronologically, with a mark for each new day."
+    },
+    "apps/ios/Life/AgentWork/AgentWorkPage.swift": {
+      "name": "Agents at work page",
+      "description": "Shows each agent turn under way and those that finished in the last ten minutes."
+    },
+    "apps/ios/Life/AgentWork/AgentWorkPill.swift": {
+      "name": "Agents at work pill",
+      "description": "Shows a small pill above the text field with a progress ring and short label for running agent turns."
+    },
+    "apps/ios/Life/Blocks/ComponentLinkView.swift": {
+      "name": "Debug component preview",
+      "description": "Shows one component full screen from a debug link, filled with the link's values or catalog samples."
+    },
+    "apps/ios/Life/Blocks/DocumentBlock.swift": {
+      "name": "Invoice document block",
+      "description": "Shows a document such as an invoice in an answer, with title, lines and total."
+    },
+    "apps/ios/Life/Blocks/PhraseBlock.swift": {
+      "name": "Foreign phrase block",
+      "description": "Shows a phrase that a tap speaks aloud in its language or enlarges to show someone."
+    },
+    "apps/ios/Life/Blocks/PlaceBlock.swift": {
+      "name": "Place tile",
+      "description": "Shows a place's name and address with a button for each installed maps app."
+    },
+    "apps/ios/Life/Blocks/QuestionBlock.swift": {
+      "name": "In-answer question pills",
+      "description": "Shows a question inside an answer with its choices as pills, two to a line or stacked."
+    },
+    "apps/ios/Life/Blocks/RichVisualView.swift": {
+      "name": "Sandboxed answer visual renderer",
+      "description": "Shows HTML visuals from answers in an offline, locked-down web view, with cached heights and snapshots."
+    },
+    "apps/ios/Life/Blocks/TableBlock.swift": {
+      "name": "Answer table block",
+      "description": "Shows a table in an answer with muted column headings, rows and a total."
+    },
+    "apps/ios/Life/Blocks/TimelineBlock.swift": {
+      "name": "Timeline block",
+      "description": "Shows a chronology in an answer, oldest first, with dated events along a vertical line."
+    },
+    "apps/ios/Life/Blocks/TimelineDot.swift": {
+      "name": "Timeline event dot",
+      "description": "Shows each event's dot, styled by whether it succeeded, failed, was cancelled or is waiting."
+    },
+    "apps/ios/Life/Blocks/TimelineRow.swift": {
+      "name": "Timeline event row",
+      "description": "Shows one event's date, title and detail beside its dot."
+    },
+    "apps/ios/Life/Blocks/TimelineSegment.swift": {
+      "name": "Timeline connector line",
+      "description": "Shows the line between two events: solid, dashed for future ones or dotted for unknown gaps."
+    },
+    "apps/ios/Life/Blocks/WhichPersonBlock.swift": {
+      "name": "Person disambiguation block",
+      "description": "Shows face tiles for people a name could mean and sends the tapped one as the owner's reply."
+    },
+    "apps/ios/Life/Field/AskAttachment.swift": {
+      "name": "Question attachments",
+      "description": "Reads picked photos and files and uploads them to the computer before the question is sent."
+    },
+    "apps/ios/Life/Field/AskComposer.swift": {
+      "name": "Question composer layout",
+      "description": "Shows the question field's text, buttons and sound meter, growing with the words and switching for dictation or “Hey Life”."
+    },
+    "apps/ios/Life/Field/AskField.swift": {
+      "name": "Persistent bottom text field",
+      "description": "Shows the field at the bottom of the app for typing or speaking questions, replies and draft edits, with attachments."
+    },
+    "apps/ios/Life/Field/AttachmentPhotos.swift": {
+      "name": "Photo picker sheet",
+      "description": "Shows the system photo picker with a fresh selection each time it opens."
+    }
+  }
+}

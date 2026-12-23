@@ -857,7 +857,7 @@ its own `<log>.sqlite`; an explicit cache path wins.
 
 ## The Mac's access statuses (not in memory/)
 
-`LIFE_STATE_DIR/access-statuses.json`: `{statuses: {accessibility, calendars, contacts, full_disk_access, photos}, freeGb}`,
+`LIFE_STATE_DIR/access-statuses.json`: `{statuses: {accessibility, automation, calendars, contacts, full_disk_access, microphone, photos, screen_recording}, freeGb}`,
 each status `done`, `missing` or `refused`, as the permissions helper last read them (`host/platform/mac-access.ts`'s `readAccessNow`,
 on the watcher's minute while an access card or Messages handoff is active, and on his "Show on my computer"). Rewritten whole when it changes, never
 migrated: machine state, from which an access card's steps are worked out when read (`memory/asks/access.ts`).

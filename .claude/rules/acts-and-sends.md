@@ -82,7 +82,9 @@ Models return JSON that zod validates; every quote is checked against its source
   (`isOverMacLink`), into the one view it has open (`GET /computer-screen`, `POST /computer-screen/input`,
   `host/http/computer-screen-routes.ts`, `host/http/computer-screen.ts`): each numbered batch once and in order, no
   view no input, every button let go at its end. Never an agent, the main session, a connector tool or another paired app;
-  never while the computer is locked. Nothing seen or typed is kept; each view is one `owner-changes.jsonl` line.
+  never while the computer is locked or his `host.screenOnPhone` is off. Nothing seen or typed is kept; each view is one
+  `owner-changes.jsonl` line. An agent's card may offer it (`showsComputer`, 23 Dec 2026): his tap opens the view and
+  answers nothing, so the card waits for his answer or its agent's withdrawal; a pick of it is refused.
 - His read receipts and typing, only on networks he switched on (`messaging.readReceipts`, `messaging.typing`, off by
   default, each default in the settings schema alone), through his chat acts below.
 

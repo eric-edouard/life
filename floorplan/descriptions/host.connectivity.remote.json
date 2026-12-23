@@ -1,0 +1,64 @@
+{
+  "files": {
+    "apps/server/src/host/http/mac-link.ts": {
+      "name": "Encrypted link to paired phones",
+      "description": "Accepts connections from paired phones by cryptographic key and pipes them to the local server."
+    },
+    "apps/server/src/host/http/tailscale.ts": {
+      "name": "Tailscale access setup",
+      "description": "Publishes the server on the owner's private Tailscale network or to the internet."
+    },
+    "apps/server/src/host/http/web-address-rules.ts": {
+      "name": "Web address state rules",
+      "description": "Defines the web address's stored state, proof format and certificate warning threshold."
+    },
+    "apps/server/src/host/http/web-address.ts": {
+      "name": "Public web address client",
+      "description": "Signs up with the web relay and holds the certificate so encrypted traffic ends on this computer."
+    },
+    "apps/web-relay/admin.ts": {
+      "name": "Web relay takedown page",
+      "description": "Lets the relay operator remove a newly given name through a signed link."
+    },
+    "apps/web-relay/app-attest.ts": {
+      "name": "iPhone app attestation check",
+      "description": "Verifies Apple's proof that an unmodified Life app on a real device is asking for a name."
+    },
+    "apps/web-relay/cli.ts": {
+      "name": "Name retirement command",
+      "description": "Retires a web address name for good from the relay's machine."
+    },
+    "apps/web-relay/dns.ts": {
+      "name": "Web address DNS records",
+      "description": "Writes records letting only one install's account get a certificate for its name."
+    },
+    "apps/web-relay/names.ts": {
+      "name": "Web address naming rules",
+      "description": "Generates random names and rejects reserved or badly formed chosen ones."
+    },
+    "apps/web-relay/relay.ts": {
+      "name": "Web relay server",
+      "description": "Routes each web address to its computer by name, passing encrypted bytes through unopened."
+    },
+    "apps/web-relay/signup.ts": {
+      "name": "Web address signup",
+      "description": "Gives a name to a computer whose phone proved the install, with a weekly limit."
+    },
+    "apps/web-relay/slots.ts": {
+      "name": "Relay connection limits",
+      "description": "Caps open connections and closes idle ones of the heaviest holder to make room."
+    },
+    "apps/web-relay/sni.ts": {
+      "name": "TLS server name reading",
+      "description": "Reads the requested name from a connection's first message without decrypting it."
+    },
+    "apps/web-relay/store.ts": {
+      "name": "Web relay name store",
+      "description": "Stores which computer owns each name and domain, never reusing a name."
+    },
+    "apps/web-relay/wire.ts": {
+      "name": "Signup message format",
+      "description": "Defines the signup messages between a computer and the web relay."
+    }
+  }
+}

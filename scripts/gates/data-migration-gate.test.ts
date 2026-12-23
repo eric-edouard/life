@@ -1,9 +1,10 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
+import { SCHEMA } from "@life/server/src/agent-service-reads/agent-service-schema";
 import { repoFiles } from "@life/server/src/core/git";
 import { PI_FLASH } from "@life/server/src/core/model-selection";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
@@ -16,6 +17,7 @@ import {
   HOST_UPDATE_PHASES,
   readHostUpdateStatus,
 } from "@life/server/src/host/updates/host-update-status";
+import { runStartupAdmission } from "@life/server/src/host/updates/startup-admission";
 import {
   MEMORY_STORE_VERSION,
   openMemoryStore,
@@ -24,6 +26,7 @@ import { convertedFileOf } from "@life/server/src/memory/matters/convert-instruc
 import { OwnerInstruction } from "@life/server/src/memory/matters/instructions";
 import { SubmittedRequestEvent } from "@life/server/src/memory/owner-requests/submitted-request-events";
 import { readUserVersion } from "@life/server/src/memory/store/projection";
+import { ChatMarksFile } from "@life/server/src/records/chat-mark";
 import { Correction } from "@life/server/src/records/correction";
 import { ROWS } from "@life/server/src/test-data/stored-record-schemas";
 import { voiceDbOf } from "@life/server/src/test-data/voice-store-test-db";
@@ -99,6 +102,7 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
       "apps/server/src/agent-service-reads/agent-service-schema.ts",
       "apps/server/src/agent-service-reads/agent-service-shape.ts",
       "apps/server/src/agent-service/store/store-step.ts",
+      "apps/server/src/host/updates/convert-chat-marks.ts",
       "apps/server/src/memory/matters/convert-daily-todo-limit.ts",
       "apps/server/src/memory/matters/convert-instructions-v2.ts",
       "apps/server/src/memory/matters/instructions.ts",
@@ -462,6 +466,113 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
     migrateDb(db);
     expect(read()).toEqual([{ parsed, raw }]);
     db.$client.close(true);
+  });
+
+  test("chat marks as v0.10 wrote them, with Archive automatically on, keep every mark and become a filter", async () => {
+    using dir = testWorkspace();
+    const path = join(dir.path, "chat-marks.json");
+    const start = () =>
+      runStartupAdmission({
+        dataDir: join(dir.path, "data"),
+        stateDir: dir.path,
+      });
+    const kept = {
+      changed: [{ scope: "list", seq: 1 }],
+      chats: { "chat:whatsapp|made-up": { archived: true, pinned: 1 } },
+      people: {},
+      seq: 1,
+      sources: { line: { notify: "quiet" } },
+    };
+    const frozen = { ...kept, archiveKinds: ["business"] };
+    writeFileSync(path, JSON.stringify(frozen));
+    expect(ChatMarksFile.safeParse(frozen).success).toBe(false);
+    await start();
+    const converted = readFileSync(path, "utf8");
+    const { filters, ...rest } = ChatMarksFile.parse(JSON.parse(converted));
+    expect(rest).toEqual(kept);
+    expect(filters?.map((f) => [f.id, f.on])).toEqual([
+      ["cf_ads", true],
+      ["cf_business", true],
+    ]);
+    await start();
+    expect(readFileSync(path, "utf8")).toBe(converted);
+    const copies = readdirSync(dir.path).filter((f) =>
+      f.includes("before-conversion")
+    );
+    expect(copies).toHaveLength(1);
+    expect(
+      JSON.parse(readFileSync(join(dir.path, copies[0] ?? ""), "utf8"))
+    ).toEqual(frozen);
+  });
+
+  test("instructions whose last line was cut short still convert, the cut line kept as it is", () => {
+    const line = {
+      at: "2026-12-10T09:00:00Z",
+      effect: "tell",
+      id: "ins_000000000001",
+      said: "just tell me about travel",
+      schemaVersion: 1,
+      scope: "all",
+      text: "About travel.",
+    };
+    const cut = '{"at":"2026-12-1';
+    const once = convertedFileOf(`${JSON.stringify(line)}\n${cut}`);
+    expect([once.changed, once.lines]).toEqual([1, 1]);
+    expect(once.text.endsWith(`\n${cut}`)).toBe(true);
+    // Already v2: a cut line alone never stops a start.
+    const again = convertedFileOf(once.text);
+    expect([again.changed, again.text]).toEqual([0, once.text]);
+    expect(() => convertedFileOf(`${cut}\n`)).toThrow();
+  });
+
+  test("agents on a model OpenRouter no longer runs go to Flash; others, and past turns, keep theirs", async () => {
+    using dir = testWorkspace();
+    const folder = join(dir.path, "agent-service");
+    mkdirSync(folder);
+    const path = join(folder, "agent-service.sqlite");
+    const seed = new Database(path);
+    seed.run(SCHEMA);
+    seed.run(
+      `insert into agent (id, brief, runtime, folder, model, status, created_at) values
+        ('agt_flash', 'b', 'pi', '/tmp/a', '${PI_FLASH}', 'active', '2026-12-18T09:00:00Z'),
+        ('agt_none', 'b', 'pi', '/tmp/b', null, 'active', '2026-12-18T09:00:00Z'),
+        ('agt_other', 'b', 'pi', '/tmp/c', 'openrouter/made-up/model', 'active', '2026-12-18T09:00:00Z'),
+        ('agt_v010', 'b', 'pi', '/tmp/d', 'flash', 'active', '2026-12-17T09:00:00Z'),
+        ('agt_claude', 'b', 'claudeAgent', '/tmp/e', 'made-up-claude', 'active', '2026-12-18T09:00:00Z')`
+    );
+    seed.run(
+      "insert into turn (id, agent_id, assignment_id, cause, started_at, ended_at, runtime, model) values (1, 'agt_other', 'asg_a', 'tick', '2026-12-18T14:00:00Z', '2026-12-18T14:01:00Z', 'pi', 'openrouter/made-up/model')"
+    );
+    seed.run("pragma user_version = 23");
+    seed.close();
+    for (const migrated of [true, false]) {
+      const { agentServiceMigrated } = await runStartupAdmission({
+        dataDir: join(dir.path, "data"),
+        stateDir: dir.path,
+      });
+      expect(agentServiceMigrated).toBe(migrated);
+    }
+    const db = new Database(path, { readonly: true });
+    expect(
+      Object.fromEntries(
+        db
+          .query<[string, string | null], []>("select id, model from agent")
+          .values()
+      )
+    ).toEqual({
+      agt_claude: "made-up-claude",
+      agt_flash: PI_FLASH,
+      agt_none: null,
+      agt_other: PI_FLASH,
+      agt_v010: PI_FLASH,
+    });
+    expect(db.query("select model from turn").values()).toEqual([
+      ["openrouter/made-up/model"],
+    ]);
+    db.close();
+    expect(
+      readdirSync(folder).filter((f) => f.startsWith("agent-service-before-"))
+    ).toHaveLength(1);
   });
 
   test("stale derived index.sqlite (old PRAGMA user_version) auto-rebuilds cleanly to MEMORY_STORE_VERSION", () => {

@@ -153,7 +153,11 @@ export async function readMacStepStatuses(
     )
       ? readIntegrations()
       : [],
-    needs((s): boolean => s.permission !== undefined)
+    needs(
+      (s): boolean =>
+        s.permission !== undefined ||
+        (s.id === "computer_screen" && hostPlatform.asksFullDiskAccess)
+    )
       ? readAccess()
       : undefined,
     needs((s): boolean => s.id === "backup")
@@ -190,6 +194,20 @@ export async function readMacStepStatuses(
       }
       case "power": {
         return power?.isGranted === true ? "done" : "needed";
+      }
+      case "computer_screen": {
+        // Off is his choice, and a hand or voice he refused leaves only its own part off: neither is asked for again. Any
+        // of the three he turned on, without the screen's permission (never given, or lapsed), does nothing at all.
+        const { host, screen, voice } = currentSettings;
+        return [
+          host?.screenOnPhone,
+          screen?.remembersWords,
+          voice?.listensToCalls,
+        ].includes(true) &&
+          access !== undefined &&
+          access.statuses.screen_recording !== "done"
+          ? "needed"
+          : "done";
       }
       case "unlock": {
         // Half installed (our rule without the rest) is broken whatever the switch says; else needed while his switch

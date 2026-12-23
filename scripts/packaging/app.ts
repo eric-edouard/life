@@ -148,7 +148,7 @@ const PLIST = `<?xml version="1.0" encoding="UTF-8"?>
   <key>NSContactsUsageDescription</key><string>Life reads your contacts to know who wrote to you.</string>
   <key>NSCalendarsFullAccessUsageDescription</key><string>Life writes what happened as past events, when you turn that on.</string>
   <key>NSAppleEventsUsageDescription</key><string>Life uses Messages to send iMessages when you ask, and keeps the apps you archive open.</string>
-  <key>NSMicrophoneUsageDescription</key><string>When you turn on Listens to calls, Life hears your side of the calls you take on this Mac, to remember them.</string>
+  <key>NSMicrophoneUsageDescription</key><string>Life remembers your calls. The microphone lets it remember your side of a call too.</string>
   <key>NSPhotoLibraryUsageDescription</key><string>When you turn on Photos, Life reads your photo library to remember where you went and who you were with.</string>
 </dict></plist>
 `;

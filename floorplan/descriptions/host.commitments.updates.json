@@ -1,0 +1,40 @@
+{
+  "files": {
+    "apps/server/src/memory/observer/matter-arrival.ts": {
+      "name": "Arrival matter screening",
+      "description": "Collects new messages and recordings once they settle and sends them in chunks to the matter observer."
+    },
+    "apps/server/src/memory/observer/matter-episodes.ts": {
+      "name": "Episode matter recheck",
+      "description": "Finds matters that a finished conversation summary shows to be out of date and reads them again."
+    },
+    "apps/server/src/memory/observer/matter-observer-actions.ts": {
+      "name": "Observer action checks",
+      "description": "Validates the matter observer's proposed actions against evidence and turns them into events."
+    },
+    "apps/server/src/memory/observer/matter-observer-readers.ts": {
+      "name": "Observer lookup tools",
+      "description": "Answers the matter observer's read-only lookups with deleted content removed."
+    },
+    "apps/server/src/memory/observer/matter-observer.ts": {
+      "name": "Matter update model",
+      "description": "Runs a tool-free model over new evidence, with bounded lookup rounds, and writes matter events."
+    },
+    "apps/server/src/memory/observer/matter-reread.ts": {
+      "name": "Cited source rereading",
+      "description": "Reads cited sources again before a matter change relies on them and drops quotes of Life's own summaries."
+    },
+    "apps/server/src/memory/observer/matter-sweep.ts": {
+      "name": "Due matter sweep",
+      "description": "Rechecks matters that are due or outdated by policy, and closes quiet ones without steps."
+    },
+    "apps/server/src/memory/replies/reply-matter.ts": {
+      "name": "Reply-owed matter rules",
+      "description": "Decides when a chat message leaves the owner owing a reply and who wrote it."
+    },
+    "apps/server/src/memory/observer/owner-step-look.ts": {
+      "name": "Nightly check of open steps",
+      "description": "Judges the owner's new or changed open steps at night, and opens a matter for those that would hurt to miss."
+    }
+  }
+}

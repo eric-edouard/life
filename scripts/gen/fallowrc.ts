@@ -383,10 +383,6 @@ const config = {
     "https://raw.githubusercontent.com/fallow-rs/fallow/main/schema.json",
   entry: [
     "scripts/**/*.ts",
-    "scripts/gen/product-map.mjs",
-    "scripts/gen/product-view/build.mjs",
-    "scripts/gen/product-view/view-walk.js",
-    "scripts/gen/product-view/view.js",
     "assets/**/*.css",
     "apps/web-relay/relay.ts",
     "apps/web-relay/cli.ts",
@@ -417,7 +413,12 @@ const config = {
     "playwright-core",
     "svgpath",
   ],
-  ignorePatterns: [".claude/**", "docs/design/**", "docs/handoff/*.html"],
+  ignorePatterns: [
+    ".claude/**",
+    "docs/design/**",
+    "docs/handoff/*.html",
+    "floorplan/**",
+  ],
   health: { maxCyclomatic: 20, maxCognitive: 25, maxCrap: 350 },
   ignoreExportsUsedInFile: true,
   boundaries: {

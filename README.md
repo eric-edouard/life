@@ -44,7 +44,7 @@
   &nbsp;·&nbsp;
   <a href="#how-it-works">How it works</a>
   &nbsp;·&nbsp;
-  <a href="#product-map">Product map</a>
+  <a href="#maps">Maps</a>
   &nbsp;·&nbsp;
   <a href="docs/README.md">Docs</a>
 </p>
@@ -178,15 +178,21 @@ Life is in a private pilot. Choose the computer that will stay on.
 Then [install Life on your iPhone](docs/use/install.md#on-your-iphone) through TestFlight and scan the code on your computer.
 For development, follow the [Mac source build](docs/use/install.md#from-source) or [Windows packaging instructions](docs/releasing.md#windows-builds).
 
-## Product map
+## Maps
 
-**Capture → Memory → Action.** A recording catches up after a disconnection. You check the
-original words, then turn a promise into a task.
+[**Product map**](https://eric-edouard.github.io/life/product.html) · what Life can do.
+[**Technical map**](https://eric-edouard.github.io/life/technical.html) · how the code does it.
 
-[Browse every journey in OpenSpec](openspec/README.md) or [follow an example path](openspec/paths.md).
+<a href="https://eric-edouard.github.io/life/">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="floorplan/images/product-dark.png">
+    <img src="floorplan/images/product-light.png" alt="The Product map: Capture, Memory, Ask Life, Matters &amp; Commitments, Agents, Proactivity &amp; Autonomy, Decisions &amp; Notifications, Messaging, Setup &amp; Operations, and how they connect." width="100%">
+  </picture>
+</a>
 
-For a visual tour, [open the local Floorplan map](openspec/README.md#explore-locally).
-The journey guide links each goal to its source files and related checks.
+The switch at the top opens the same place on the other map. [How the maps are made](floorplan/README.md).
+
+For expected behavior, read [every journey in OpenSpec](openspec/README.md) or [follow an example path](openspec/paths.md).
 
 ## Learn more
 

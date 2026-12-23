@@ -52,6 +52,7 @@ export default {
     "apps/voice-server/src/voices/plotly-4.0.0.min.js",
     "docs/design/**",
     "docs/handoff/*.html",
+    "floorplan/**",
   ],
   rules: {
     ...Object.fromEntries(

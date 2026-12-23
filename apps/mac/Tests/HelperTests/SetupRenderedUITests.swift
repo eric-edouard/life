@@ -371,19 +371,9 @@ internal struct SetupRenderedUITests {
         #expect(secondCheck.accessibilityPerformPress?() == true)
         await RenderedSetupHarness.pump(hosting)
         #expect(setup.paired)
+        // Setup ends here: the last page is the overview's, `overview-setup-end`.
         #expect(setup.closingState == .connected)
         #expect(setup.pairCheckNote == nil)
-        let pairedText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
-        #expect(pairedText.contains("You’re connected"))
-        #expect(
-            pairedText.contains("Checking…")
-                || pairedText.contains("Couldn’t check")
-                || pairedText.contains("Setting up…")
-                || pairedText.contains("Not set up")
-        )
-        #expect(!pairedText.contains("hasn’t confirmed pairing"))
-        #expect(RenderedSetupHarness.findButton(named: "Done", in: hosting) != nil)
-        #expect(RenderedSetupHarness.findButton(named: "Continue", in: hosting) == nil)
     }
 
     @Test("rendered-address-settings-only-finishes-with-done-across-waiting-later-and-ready")
@@ -665,11 +655,11 @@ internal struct SetupRenderedUITests {
         #expect(checkAgain.accessibilityPerformPress?() == true)
         for _ in 0..<10 {
             await RenderedSetupHarness.pump(hosting)
-            if setup.step == .you { break }
+            if setup.step == .computerScreen { break }
         }
-        #expect(setup.step == .you)
+        #expect(setup.step == .computerScreen)
         let afterGrant: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
-        #expect(afterGrant.contains("Is this you?"))
+        #expect(afterGrant.contains("Let your computer reach you"))
     }
 
     @Test("rendered-you-step-always-on-disclosure-and-login-item-approval")
@@ -689,6 +679,7 @@ internal struct SetupRenderedUITests {
         defer { setup.pause() }
         await setup.refresh()
         setup.begin()
+        setup.advance()
         #expect(setup.step == .you)
 
         let hosting: NSHostingView<SetupView> = .init(rootView: SetupView(setup: setup))
@@ -1225,13 +1216,12 @@ internal struct SetupRenderedUITests {
         #expect(RenderedSetupHarness.findButton(named: "Skip to start from today", in: hosting) != nil)
         #expect(RenderedSetupHarness.findButton(named: "Check again", in: hosting) != nil)
 
-        // 6. LangsStep makes Try again primary and keeps Set up later + Skip visible on capability read failure.
+        // 6. LangsStep makes Try again primary and keeps Skip for now visible on capability read failure.
         setup.jump(to: .langs)
         await setup.readLanguageMode()
         await RenderedSetupHarness.pump(hosting)
         #expect(setup.languageReadFailure != nil)
         #expect(RenderedSetupHarness.findButton(named: "Try again", in: hosting) != nil)
-        #expect(RenderedSetupHarness.findButton(named: "Set up later", in: hosting) != nil)
         #expect(RenderedSetupHarness.findButton(named: "Skip for now", in: hosting) != nil)
 
         // 7. BackupStep offers Stop waiting while startingBackup is in flight, View progress afterward, blocks overlapping retries, and preserves a late recovery key.
