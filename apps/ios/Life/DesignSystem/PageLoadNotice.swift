@@ -32,7 +32,7 @@ struct PageLoadNotice: View {
     }
 
     static func failed(
-        _ message: String = "Life didn’t open it.", isDisabled: Bool = false, retry: @escaping () -> Void
+        _ message: String = "Life ran into a problem.", isDisabled: Bool = false, retry: @escaping () -> Void
     )
         -> Self
     {
