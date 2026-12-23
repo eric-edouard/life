@@ -36,24 +36,28 @@ struct DiagnosticsReadings: View {
     }
 }
 
-#Preview("Diagnostics: calm, one failing, nothing known") {
-    ScrollView {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.xxl) {
-            DiagnosticsReadings(
-                readings: [
-                    ("Life answers", StateMark(glyph: .ok, word: "Works")),
-                    ("Pendant connection", StateMark(glyph: .ok, word: "Connected")),
-                ], version: "Build 1.0 (20260101.0900) · iOS 27.2", run: { /* made up */  }, copy: { /* made up */  })
-            DiagnosticsReadings(
-                readings: [
-                    ("Life answers", StateMark(glyph: .ok, word: "Works")),
-                    ("Uploads", StateMark(glyph: .flag, word: "Failing")),
-                    ("Audio waiting on the phone", StateMark(glyph: .off, word: "Unknown")),
-                ], version: "Build 1.0", isChecking: true, isCopied: true, run: { /* made up */  },
-                copy: { /* made up */  })
-            DiagnosticsReadings(readings: [], version: "Build 1.0", run: { /* made up */  }, copy: { /* made up */  })
+#if DEBUG
+    #Preview("Diagnostics: calm, one failing, nothing known") {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xxl) {
+                DiagnosticsReadings(
+                    readings: [
+                        ("Life answers", StateMark(glyph: .ok, word: "Works")),
+                        ("Pendant connection", StateMark(glyph: .ok, word: "Connected")),
+                    ], version: "Build 1.0 (20260101.0900) · iOS 27.2", run: { /* made up */  },
+                    copy: { /* made up */  })
+                DiagnosticsReadings(
+                    readings: [
+                        ("Life answers", StateMark(glyph: .ok, word: "Works")),
+                        ("Uploads", StateMark(glyph: .flag, word: "Failing")),
+                        ("Audio waiting on the phone", StateMark(glyph: .off, word: "Unknown")),
+                    ], version: "Build 1.0", isChecking: true, isCopied: true, run: { /* made up */  },
+                    copy: { /* made up */  })
+                DiagnosticsReadings(
+                    readings: [], version: "Build 1.0", run: { /* made up */  }, copy: { /* made up */  })
+            }
+            .padding(.horizontal, Metrics.gutter)
         }
-        .padding(.horizontal, Metrics.gutter)
+        .background(Palette.bg)
     }
-    .background(Palette.bg)
-}
+#endif

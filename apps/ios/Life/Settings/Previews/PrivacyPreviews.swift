@@ -42,7 +42,7 @@
         }
 
         private static func decoded<Value: Decodable>(_ json: String) -> Value? {
-            try? JSONDecoder.wire.decode(Value.self, from: Data(json.utf8))
+            madeUp { try JSONDecoder.wire.decode(Value.self, from: Data(json.utf8)) }
         }
 
         private static let names = [

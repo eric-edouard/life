@@ -12,7 +12,7 @@ struct AIAccountRows: View {
     var body: some View {
         let view = settings.value
         let overview = view?.aiOverview
-        SettingsGroupTitle(title: "Accounts")
+        SettingsGroupTitle(title: "Accounts", isFirst: true)
         SettingsRowButton(
             title: "AI accounts", detail: overview?.accounts.map { "\($0.count) signed in" } ?? "Unknown"
         ) { door.open(.aiSheet(.accounts)) }
@@ -100,10 +100,7 @@ struct AIModelsPage: View {
                         .foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                 }
                 DefaultLine(word: "Each account’s own", differs: setting.isChanged && !setting.isUnavailable) {
-                    Optional(door).change(setting, to: .null) { confirmed in
-                        failure = nil
-                        Task { failure = await life.changeSetting(setting, to: .null, confirmed: confirmed).refusal }
-                    }
+                    clear(setting)
                 }
                 .disabled(life.isOutOfReach)
                 .padding(.top, Metrics.Spacing.l)
@@ -111,6 +108,13 @@ struct AIModelsPage: View {
             } else {
                 ReadWait(state: settings[""])
             }
+        }
+    }
+
+    private func clear(_ setting: Setting) {
+        Optional(door).change(setting, to: .null) { confirmed in
+            failure = nil
+            Task { failure = await life.changeSetting(setting, to: .null, confirmed: confirmed).refusal }
         }
     }
 }

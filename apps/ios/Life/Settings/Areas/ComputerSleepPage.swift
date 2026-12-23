@@ -226,17 +226,19 @@ struct ComputerStepButton: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            Button(isWaiting ? "Waiting for your computer" : title) {
-                (isOpening, failure) = (true, nil)
-                Task {
-                    failure = await life.openMacSetupStep(step)
-                    isOpening = false
-                }
-            }
-            .buttonStyle(.pill(isWaiting ? .quiet : .filled, isBusy: isOpening))
-            .disabled(life.isOutOfReach)
-            .accessibilityIdentifier(AID.macStep(step))
+            Button(isWaiting ? "Waiting for your computer" : title, action: open)
+                .buttonStyle(.pill(isWaiting ? .quiet : .filled, isBusy: isOpening))
+                .disabled(life.isOutOfReach)
+                .accessibilityIdentifier(AID.macStep(step))
             SettingsFailure(text: failure)
+        }
+    }
+
+    private func open() {
+        (isOpening, failure) = (true, nil)
+        Task {
+            failure = await life.openMacSetupStep(step)
+            isOpening = false
         }
     }
 }
@@ -260,7 +262,7 @@ struct ComputerSleepSheet: View {
             SettingsFailure(text: failure)
         }
         .sheetScroll {
-            EmptyView()
+            SheetHeader(close: close)
         } buttons: {
             HStack(spacing: Metrics.Spacing.s) {
                 Button(PhoneCopy.cancel, action: close).buttonStyle(.pill(.quiet))
@@ -284,22 +286,24 @@ struct ComputerSleepSheet: View {
     }
 }
 
-#Preview("Computer sleep: each choice, unfinished, unknown") {
-    ScrollView {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.xxl) {
-            ForEach(ComputerSleep.Choice.allCases, id: \.self) { choice in
-                ComputerSleepChoice(sleep: ComputerSleep(choice: choice), choose: { _ in /* made up */ }) {
-                    EmptyView()
+#if DEBUG
+    #Preview("Computer sleep: each choice, unfinished, unknown") {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xxl) {
+                ForEach(ComputerSleep.Choice.allCases, id: \.self) { choice in
+                    ComputerSleepChoice(sleep: ComputerSleep(choice: choice), choose: { _ in /* made up */ }) {
+                        EmptyView()
+                    }
                 }
+                ComputerSleepChoice(
+                    sleep: ComputerSleep(
+                        choice: .never, needsSetup: true, exception: "The battery is low, so it can sleep for now."),
+                    failure: "Your computer didn’t answer.", choose: { _ in /* made up */ }
+                ) { Button("Finish on your computer") { /* made up */  }.buttonStyle(.pill(.filled)) }
+                ComputerSleepChoice(sleep: ComputerSleep(choice: nil), choose: { _ in /* made up */ }) { EmptyView() }
             }
-            ComputerSleepChoice(
-                sleep: ComputerSleep(
-                    choice: .never, needsSetup: true, exception: "The battery is low, so it can sleep for now."),
-                failure: "Your computer didn’t answer.", choose: { _ in /* made up */ }
-            ) { Button("Finish on your computer") { /* made up */  }.buttonStyle(.pill(.filled)) }
-            ComputerSleepChoice(sleep: ComputerSleep(choice: nil), choose: { _ in /* made up */ }) { EmptyView() }
+            .padding(.horizontal, Metrics.gutter)
         }
-        .padding(.horizontal, Metrics.gutter)
+        .background(Palette.bg)
     }
-    .background(Palette.bg)
-}
+#endif

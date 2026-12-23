@@ -66,21 +66,23 @@ private struct AgentRows: View {
     }
 }
 
-#Preview("Agents: some, long, none") {
-    ScrollView {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-            AgentRows(
-                agents: [
-                    .init(id: "a", name: "Travel", doing: "Comparing trains for Friday"),
-                    .init(id: "b", name: "Paperwork", doing: "Stopped"),
-                    .init(
-                        id: "c", name: "Kitchen renovation quotes and appointments",
-                        doing: "Waiting for two quotes, then comparing what each one includes and leaves out"),
-                ]
-            ) { _ in /* made up */ }
-            AgentRows(agents: []) { _ in /* made up */ }
+#if DEBUG
+    #Preview("Agents: some, long, none") {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                AgentRows(
+                    agents: [
+                        .init(id: "a", name: "Travel", doing: "Comparing trains for Friday"),
+                        .init(id: "b", name: "Paperwork", doing: "Stopped"),
+                        .init(
+                            id: "c", name: "Kitchen renovation quotes and appointments",
+                            doing: "Waiting for two quotes, then comparing what each one includes and leaves out"),
+                    ]
+                ) { _ in /* made up */ }
+                AgentRows(agents: []) { _ in /* made up */ }
+            }
+            .padding(.horizontal, Metrics.gutter)
         }
-        .padding(.horizontal, Metrics.gutter)
+        .background(Palette.bg)
     }
-    .background(Palette.bg)
-}
+#endif

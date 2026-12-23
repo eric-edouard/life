@@ -11,7 +11,7 @@ struct ReceivedList: View {
             ForEach(items, id: \.self) { item in
                 HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.m) {
                     Glyph(.tick, size: 18).foregroundStyle(Palette.muted)
-                        .alignmentGuide(.firstTextBaseline) { $0[.bottom] - Metrics.Spacing.xs }
+                        .alignmentGuide(.firstTextBaseline) { [rise = Metrics.Spacing.xs] in $0[.bottom] - rise }
                     Text(item).font(.titleLight).foregroundStyle(Palette.fg)
                         .fixedSize(horizontal: false, vertical: true)
                 }

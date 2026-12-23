@@ -202,7 +202,10 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
         otherNames = [given] + (named?.also ?? [])
         caption = try c.decodeIfPresent(String.self, forKey: .caption)
         section = try c.decode(String.self, forKey: .section)
-        choices = try c.decodeIfPresent([Choice].self, forKey: .choices)
+        let names = SettingNames.choices[key] ?? [:]
+        choices = try c.decodeIfPresent([Choice].self, forKey: .choices)?.map {
+            Choice(label: names[$0.label] ?? $0.label, value: $0.value, agent: $0.agent)
+        }
         control = try c.decodeIfPresent(SettingControl.self, forKey: .control) ?? .unknown
         struct ControlEditor: Decodable { let editor: SettingEditor? }
         editor = try c.decodeIfPresent(ControlEditor.self, forKey: .control)?.editor
@@ -324,6 +327,9 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
         if case .number = value, let unit, let number = Self.words(value) { return unit.words(number) }
         return Self.words(value)
     }
+
+    /// What leaving it empty means, in words.
+    public var unsetWords: String { SettingNames.unset[key] ?? "Not set" }
 
     /// Its value on the root's line, or nil when it has no short form there.
     var short: String? {

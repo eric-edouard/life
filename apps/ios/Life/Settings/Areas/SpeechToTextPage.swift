@@ -182,6 +182,7 @@ private struct SpeechPicture: View {
         .overlay {
             GeometryReader { space in
                 let scale = space.size.width / Self.box.width
+                let disc = 60 * scale
                 ForEach(Self.rows, id: \.language) { row in
                     Text(row.language).font(.line).foregroundStyle(Palette.muted).fixedSize()
                         .position(x: 27 * scale, y: (row.y + 44) * scale)
@@ -191,13 +192,13 @@ private struct SpeechPicture: View {
                     .position(x: 292 * scale, y: 112 * scale)
                 Group {
                     Text("M").font(.settingsFigure).foregroundStyle(Palette.on)
-                        .frame(width: 60 * scale, height: 60 * scale)
+                        .frame(width: disc, height: disc)
                         .background(Palette.ai, in: .circle)
                         .position(x: 292 * scale, y: 176 * scale)
                     Text("Microsoft").font(.lineStrong).foregroundStyle(Palette.fg).fixedSize()
                         .position(x: 292 * scale, y: 224 * scale)
                 }
-                .opacity(place == .computer ? Metrics.Opacity.dim : 1)
+                .opacity(place == .computer ? Metrics.Opacity.earlier : 1)
             }
         }
         .aspectRatio(Self.box, contentMode: .fit)

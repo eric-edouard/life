@@ -10,13 +10,13 @@ struct HandedToAIPicture: View {
     @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.xxl) {
             let flow =
                 size.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: Metrics.Spacing.m))
                 : AnyLayout(HStackLayout(spacing: Metrics.Spacing.m))
             flow {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.compact) {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
                     ForEach(words, id: \.self) { line in
                         Text(line).font(.rowTitle).foregroundStyle(Palette.fg)
                             .fixedSize(horizontal: false, vertical: true)
@@ -38,7 +38,8 @@ struct HandedToAIPicture: View {
                         .frame(width: Metrics.Settings.flowMark, height: Metrics.Settings.flowMark)
                         .background(color, in: .circle)
                     Text(name).font(.rowTitle).foregroundStyle(Palette.fg).multilineTextAlignment(.center)
-                        .lineLimit(2)
+                        // A line a word at most, so a long one shrinks a little rather than break in two.
+                        .lineLimit(name.split(separator: " ").count).minimumScaleFactor(0.6)
                 }
                 .frame(minWidth: Metrics.Settings.flowMark)
             }

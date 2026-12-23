@@ -15,6 +15,8 @@ nonisolated public enum Palette {
     public static let card = token(dark: 0x0b0c0e, light: 0xe8e9eb)
     public static let tile = token(dark: 0x111214, light: 0xe8e9eb)
     public static let sheet = token(dark: 0x000000, light: 0xf3f4f5)
+    /// A small sheet over a page of the same black: lifted, so its edge shows.
+    public static let raised = token(dark: 0x1a1c20, light: 0xf3f4f5)
     public static let paper = token(dark: 0x131416, light: 0xfbfbfa)
     public static let muted = token(dark: 0x8a867e, light: 0x57544f)
     public static let faint = token(dark: 0x85817a, light: 0x6c6964)

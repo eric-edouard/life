@@ -11,9 +11,9 @@ extension SyncStore {
     @discardableResult func readVoice() async -> OwnerVoiceStatus? {
         guard let client, let server = pairedServerID else { return nil }
         let ticket = voiceChecks.begin()
-        guard let status = try? await client.readOwnerVoice(), !Task.isCancelled, pairedServerID == server else {
-            return nil
-        }
+        let status: OwnerVoiceStatus
+        do { status = try await client.readOwnerVoice() } catch { return nil }
+        guard !Task.isCancelled, pairedServerID == server else { return nil }
         if status.state == .ready || status.state == .needed {
             voiceChecks.resolve(ticket, hasProfile: status.state == .ready, isThin: status.isThin)
         }
@@ -68,8 +68,10 @@ struct VoiceRecognitionPage: View {
         }
         confirming = clip.id
         Task {
-            _ = try? await client.confirmOwnerVoice(
-                jobId: clip.jobId, turnIndex: clip.turnIndex, start: clip.start, end: clip.end)
+            do {
+                _ = try await client.confirmOwnerVoice(
+                    jobId: clip.jobId, turnIndex: clip.turnIndex, start: clip.start, end: clip.end)
+            } catch { /* said by the clip going, and by where his voice still stands */  }
             Motion.animate { clips?.removeAll { $0.id == clip.id } }
             confirming = nil
             if let now = await sync.readVoice() { status = now }

@@ -62,13 +62,14 @@ struct ComputerStepRow: View {
     var body: some View {
         ComputerStepLine(
             step: step, word: settings.value?.macStepWords?.word(step.status), isOpening: isOpening,
-            isOutOfReach: life.isOutOfReach, failure: failure
-        ) {
-            (isOpening, failure) = (true, nil)
-            Task {
-                failure = await life.openMacSetupStep(step.id)
-                isOpening = false
-            }
+            isOutOfReach: life.isOutOfReach, failure: failure, open: open)
+    }
+
+    private func open() {
+        (isOpening, failure) = (true, nil)
+        Task {
+            failure = await life.openMacSetupStep(step.id)
+            isOpening = false
         }
     }
 }
@@ -104,25 +105,28 @@ private struct ComputerStepLine: View {
     }
 }
 
-#Preview("Computer setup") {
-    let steps: [MacStep] = CatalogView.fixture(
-        #"[{"id":"ai","label":"Memory sign-in","section":"ai","status":"done","canOpen":false},{"id":"google","label":"Google sign-in","caption":"Connects your mail, calendar and files","section":"sources","status":"needed","canOpen":true},{"id":"network:telegram","label":"Telegram setup","caption":"Lets Life read chats and send approved drafts","section":"messaging","status":"broken","canOpen":true},{"id":"reach","label":"Web address","section":"devicesAndPairing","status":"waiting","canOpen":true},{"id":"power","label":"Never sleep setup","section":"host","canOpen":false},{"id":"permission:photos","label":"Photos","section":"sources","status":"done","canOpen":true}]"#
-    )
-    let words = ["done": "Done", "needed": "Not set up", "broken": "Stopped working"]
-    ScrollView {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-            ComputerSteps(steps: steps, isWindows: false) { step in
-                ComputerStepLine(step: step, word: words[step.status.rawValue]) { /* made up */  }
+#if DEBUG
+    #Preview("Computer setup") {
+        let steps: [MacStep] = CatalogView.fixture(
+            #"[{"id":"ai","label":"Memory sign-in","section":"ai","status":"done","canOpen":false},{"id":"google","label":"Google sign-in","caption":"Connects your mail, calendar and files","section":"sources","status":"needed","canOpen":true},{"id":"network:telegram","label":"Telegram setup","caption":"Lets Life read chats and send approved drafts","section":"messaging","status":"broken","canOpen":true},{"id":"reach","label":"Web address","section":"devicesAndPairing","status":"waiting","canOpen":true},{"id":"power","label":"Never sleep setup","section":"host","canOpen":false},{"id":"permission:photos","label":"Photos","section":"sources","status":"done","canOpen":true}]"#
+        )
+        let words = ["done": "Done", "needed": "Not set up", "broken": "Stopped working"]
+        ScrollView {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                ComputerSteps(steps: steps, isWindows: false) { step in
+                    ComputerStepLine(step: step, word: words[step.status.rawValue]) { /* made up */  }
+                }
+                ComputerSteps(steps: Array(steps.suffix(1)), isWindows: true) { step in
+                    ComputerStepLine(
+                        step: step, word: words[step.status.rawValue], failure: "Your computer didn’t answer."
+                    ) { /* made up */  }
+                }
+                ComputerSteps(steps: [], isWindows: false) { step in
+                    ComputerStepLine(step: step, word: nil) { /* made up */  }
+                }
             }
-            ComputerSteps(steps: Array(steps.suffix(1)), isWindows: true) { step in
-                ComputerStepLine(step: step, word: words[step.status.rawValue], failure: "Your computer didn’t answer.")
-                { /* made up */  }
-            }
-            ComputerSteps(steps: [], isWindows: false) { step in
-                ComputerStepLine(step: step, word: nil) { /* made up */  }
-            }
+            .padding(.horizontal, Metrics.gutter)
         }
-        .padding(.horizontal, Metrics.gutter)
+        .background(Palette.bg)
     }
-    .background(Palette.bg)
-}
+#endif

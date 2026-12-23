@@ -2,6 +2,18 @@
 /// Life's own label is longer or vaguer, and the older names search still finds. A key missing here keeps Life's label,
 /// so a new setting needs no app release.
 enum SettingNames {
+    /// A choice's name on the phone, where Life's own differs.
+    static let choices: [String: [String: String]] = [
+        "engine": ["Codex": "ChatGPT"],
+        "backfillEngine": ["Codex": "ChatGPT", "Same as AI": "Same as Memory AI"],
+        "agentService.roleSelections": ["Use Agents run on": "Same as agents"],
+    ]
+    /// What leaving a setting empty means; "Not set" for any other.
+    static let unset: [String: String] = [
+        "phone.notificationWording": "Usual wording", "agentService.instanceDefaults": "Each account’s own",
+        "agentService.scopes": "None",
+    ]
+
     static let all: [String: (name: String, also: [String])] = [
         "phone.notificationWording": ("Notification wording", ["Notification previews"]),
         "reporting.diagnostics": (

@@ -207,18 +207,20 @@ struct MessagingNetworkPage: View {
     }
 }
 
-#Preview("Networks: signed in, signed out, not connected, unknown") {
-    let reaches: [ListedReach] = CatalogView.fixture(
-        #"[{"source":"whatsapp","label":"WhatsApp","unread":2,"state":"ready","notify":"on","signals":{"readReceipts":false,"typing":false},"takes":{"readReceipts":true,"typing":true}},{"source":"telegram","label":"Telegram","unread":0,"state":"signed_out","notify":"quiet","signals":{"readReceipts":false,"typing":false},"takes":{"readReceipts":true,"typing":true}},{"source":"imessage","label":"iMessage","unread":0,"state":"down","reads":true,"notify":"quiet","signals":{"readReceipts":false,"typing":false},"takes":{"readReceipts":false,"typing":false}}]"#
-    )
-    ScrollView {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-            NetworkRows(
-                networks: MessagingNetwork.all(reaches: reaches, integrations: nil)
-                    + [MessagingNetwork(source: "line", label: "LINE")]
-            ) { _ in /* made up */ }
+#if DEBUG
+    #Preview("Networks: signed in, signed out, not connected, unknown") {
+        let reaches: [ListedReach] = CatalogView.fixture(
+            #"[{"source":"whatsapp","label":"WhatsApp","unread":2,"state":"ready","notify":"on","signals":{"readReceipts":false,"typing":false},"takes":{"readReceipts":true,"typing":true}},{"source":"telegram","label":"Telegram","unread":0,"state":"signed_out","notify":"quiet","signals":{"readReceipts":false,"typing":false},"takes":{"readReceipts":true,"typing":true}},{"source":"imessage","label":"iMessage","unread":0,"state":"down","reads":true,"notify":"quiet","signals":{"readReceipts":false,"typing":false},"takes":{"readReceipts":false,"typing":false}}]"#
+        )
+        ScrollView {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                NetworkRows(
+                    networks: MessagingNetwork.all(reaches: reaches, integrations: nil)
+                        + [MessagingNetwork(source: "line", label: "LINE")]
+                ) { _ in /* made up */ }
+            }
+            .padding(.horizontal, Metrics.gutter)
         }
-        .padding(.horizontal, Metrics.gutter)
+        .background(Palette.bg)
     }
-    .background(Palette.bg)
-}
+#endif

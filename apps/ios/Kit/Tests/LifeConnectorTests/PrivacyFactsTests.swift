@@ -44,12 +44,17 @@ private func overview(memory: String, agents: String) throws -> AIAccountsOvervi
 
     let reports = DataRecipient.reportKeys.enumerated().map { row($1, $0 == 0 ? "true" : "false") }
     let speech = DataRecipient.speechKeys.map { row($0, #""local""#) }
-    let scope = row("agentService.scopes", #"{"project:garden":{"selection":{"instanceId":"other","model":"m"}}}"#)
+    let scope = row(
+        "agentService.scopes",
+        #"{"project:garden":{"selection":{"instanceId":"other","model":"m"}},"project:pond":{"selection":{"instanceId":"codex"}},"project:shed":{"selection":{"instanceId":"claude"}}}"#
+    )
     let known = DataRecipient.all(
         in: try view(reports + speech + [scope]), overview: try overview(memory: "OpenRouter", agents: "Claude"),
         agents: nil)
     #expect(known.unknown.isEmpty)
-    #expect(known.recipients.map(\.name) == ["OpenRouter", "Claude", "other", "Apple", "Life’s developer"])
+    // An account by its product's name, once each, and never by its id.
+    #expect(
+        known.recipients.map(\.name) == ["OpenRouter", "Claude", "Another AI", "ChatGPT", "Apple", "Life’s developer"])
     #expect(known.recipients.last?.gets == "Some diagnostics")
 }
 

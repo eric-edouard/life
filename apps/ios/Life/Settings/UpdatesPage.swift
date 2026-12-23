@@ -25,8 +25,12 @@ struct UpdatesPage: View {
         case unknown
 
         static func read() async -> Self {
-            guard case .verified(let tx)? = try? await AppTransaction.shared else { return .unknown }
-            return tx.environment == .sandbox ? .testFlight : .appStore
+            do {
+                guard case .verified(let app) = try await AppTransaction.shared else { return .unknown }
+                return app.environment == .sandbox ? .testFlight : .appStore
+            } catch {
+                return .unknown
+            }
         }
     }
 

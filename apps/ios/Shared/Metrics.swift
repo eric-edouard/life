@@ -217,12 +217,12 @@ public enum Metrics {
         public static let askPill: CGFloat = 54
         /// The first screen's row of things, and each one's height or width in it.
         public static let scene: CGFloat = 176
-        public static let pendant: CGFloat = 166
-        public static let handset: CGFloat = 142
-        public static let laptop: CGFloat = 158
+        public static let pendant: CGFloat = 146
+        public static let handset: CGFloat = 122
+        public static let laptop: CGFloat = 136
         /// An area's tile and the picture in it.
-        public static let tile: CGFloat = 172
-        public static let tilePicture: CGFloat = 92
+        public static let tile: CGFloat = 158
+        public static let tilePicture: CGFloat = 78
         public static let tileRadius: CGFloat = 26
         public static let tileMark: CGFloat = 12
         /// The lock screen: its frame, its screen's corner, its notch, a notification and Life's mark in it.

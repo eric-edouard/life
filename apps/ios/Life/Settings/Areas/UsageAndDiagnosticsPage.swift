@@ -24,13 +24,7 @@ struct UsageAndDiagnosticsPage: View {
             if let view = settingsRead.value {
                 let settings = DataRecipient.reportKeys.compactMap(view.setting)
                 ForEach(settings) { setting in
-                    VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-                        LiveSettingRow(setting: setting, look: .line)
-                        if let caption = Self.reports[setting.key]?.caption {
-                            Text(caption).font(.line).foregroundStyle(Palette.muted)
-                        }
-                    }
-                    .padding(.bottom, Metrics.Spacing.s)
+                    SettingsLiveSwitch(setting: setting, detail: Self.reports[setting.key]?.caption)
                 }
                 let on = settings.filter { !$0.isUnavailable && $0.value.isOn }.compactMap { Self.reports[$0.key] }
                 if settings.isEmpty {

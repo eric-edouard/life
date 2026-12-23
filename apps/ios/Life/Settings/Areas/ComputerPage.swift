@@ -269,23 +269,25 @@ struct UnlockSetup: View {
     }
 }
 
-#Preview("Computer: locked, unlocked, asleep, unknown") {
-    ScrollView {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
-            ForEach(
-                [
-                    ComputerState(power: .awake, isLocked: true, battery: 82),
-                    ComputerState(power: .awake, isLocked: false), ComputerState(power: .asleep), ComputerState(),
-                ], id: \.words
-            ) { state in
-                Text(state.words).font(.titleLight).foregroundStyle(Palette.muted)
-                ComputerControls(state: state, unlock: { /* made up */  }, sleep: { /* made up */  })
+#if DEBUG
+    #Preview("Computer: locked, unlocked, asleep, unknown") {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
+                ForEach(
+                    [
+                        ComputerState(power: .awake, isLocked: true, battery: 82),
+                        ComputerState(power: .awake, isLocked: false), ComputerState(power: .asleep), ComputerState(),
+                    ], id: \.words
+                ) { state in
+                    Text(state.words).font(.titleLight).foregroundStyle(Palette.muted)
+                    ComputerControls(state: state, unlock: { /* made up */  }, sleep: { /* made up */  })
+                }
+                ComputerControls(
+                    state: ComputerState(power: .awake, isLocked: true), failure: "Your computer stayed locked.",
+                    unlock: { /* made up */  }, sleep: { /* made up */  })
             }
-            ComputerControls(
-                state: ComputerState(power: .awake, isLocked: true), failure: "Your computer stayed locked.",
-                unlock: { /* made up */  }, sleep: { /* made up */  })
+            .padding(.horizontal, Metrics.gutter)
         }
-        .padding(.horizontal, Metrics.gutter)
+        .background(Palette.bg)
     }
-    .background(Palette.bg)
-}
+#endif

@@ -236,10 +236,12 @@ public enum SpendingLimits {
     /// An amount as he types it, in his own number format; nil when it isn't one.
     public static func typed(_ words: String) -> Double? {
         let bare = words.replacing("$", with: "").replacing("%", with: "").trimmingCharacters(in: .whitespaces)
-        guard let amount = Double(bare) ?? (try? Double(bare, format: .number)), amount.isFinite, amount >= 0 else {
+        do {
+            let amount = try Double(bare) ?? Double(bare, format: .number)
+            return amount.isFinite && amount >= 0 ? amount : nil
+        } catch {
             return nil
         }
-        return amount
     }
 
     /// One tap more or less of a limit: tenths below 1 when it goes there, a quarter hour for minutes.

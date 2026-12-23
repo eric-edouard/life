@@ -8,7 +8,7 @@ struct PendantPicture: View {
     /// Hung from the top of the picture, as worn, rather than on its whole cord.
     var isHanging = false
 
-    private static let box = CGSize(width: 120, height: 220)
+    private static let box = CGSize(width: 120, height: 238)
 
     /// The light for a level of 0 to 100: the dimmest still shows.
     static func light(level: Int) -> Double { 0.22 + 0.78 * Double(min(max(level, 0), 100)) / 100 }

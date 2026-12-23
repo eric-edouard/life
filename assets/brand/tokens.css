@@ -9,6 +9,8 @@
   --card: light-dark(#e8e9eb, #0b0c0e);
   --tile: light-dark(#e8e9eb, #111214);
   --sheet: light-dark(#f3f4f5, #000000);
+  /* A small sheet over a page of the same black: lifted, so its edge shows. */
+  --raised: light-dark(#f3f4f5, #1a1c20);
   --paper: light-dark(#fbfbfa, #131416);
   --muted: light-dark(#57544f, #8a867e);
   --faint: light-dark(#6c6964, #85817a);

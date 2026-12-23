@@ -11,7 +11,7 @@ struct ReadWait<V: Sendable>: View {
 
     var body: some View {
         if let why {
-            Text(why).font(.line).foregroundStyle(Palette.flag).padding(.horizontal, Metrics.gutter)
+            Text(why).font(.line).foregroundStyle(Palette.flag).fixedSize(horizontal: false, vertical: true)
         } else if state.value != nil {
             Text(missing).font(.titleLight).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
         } else {

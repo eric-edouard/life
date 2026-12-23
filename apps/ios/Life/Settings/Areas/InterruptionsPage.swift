@@ -40,9 +40,10 @@ struct InterruptionsPage: View {
                     SettingsFailure(text: failure)
                 }
                 if let yesterday, !yesterday.notifications.isEmpty {
+                    let there = level.flatMap { YesterdayAtLevel(yesterday, at: $0) }
                     YesterdayFigure(
-                        yesterday: yesterday, other: picked.flatMap { YesterdayAtLevel(yesterday, at: $0) },
-                        hasPicked: picked != nil, words: heldWords)
+                        yesterday: yesterday, other: there?.isAsItWas == true ? nil : there,
+                        isUnanswered: picked != nil && there == nil, words: heldWords)
                 } else if let level, level.openness != nil {
                     InterruptionExample(level: level)
                 }
@@ -100,13 +101,13 @@ struct InterruptionsPage: View {
     }
 }
 
-/// What really reached him yesterday, the rest dimmed; or, once he slides the choice, which of those the level he
-/// chose would have let through.
+/// What really reached him yesterday, the rest dimmed; or, when the level now would have treated it otherwise, which of
+/// those it would have let through.
 private struct YesterdayFigure: View {
     let yesterday: YesterdayNotifications
     let other: YesterdayAtLevel?
-    /// He chose a level: with no picture for it, the caption says this is yesterday as it was.
-    let hasPicked: Bool
+    /// He chose a level Life can't answer for: the caption says this is yesterday as it was.
+    let isUnanswered: Bool
     let words: (String) -> String?
 
     /// More than this and the lock screen stops being a picture: the newest show, the rest are counted.
@@ -122,7 +123,8 @@ private struct YesterdayFigure: View {
         // its place, dimmed, when the choice he slid to would keep it.
         let drawn = zip(notices, cards).filter { $0.isShown || $0.reason != nil || $1.result == .pushed }.map { $0.0 }
         ExampleFigure(
-            caption: other != nil ? "With this choice" : hasPicked ? "Yesterday, as it really was" : "Yesterday",
+            caption: other != nil
+                ? "Yesterday, with this choice" : isUnanswered ? "Yesterday, as it really was" : "Yesterday",
             figure: figure, side: side,
             spoken: "\(figure)\(other == nil ? " from Life" : "")\(side.map { ", \($0)" } ?? "")."
         ) {

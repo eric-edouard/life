@@ -106,28 +106,31 @@ private struct UpdateFacts: View {
     }
 }
 
-#Preview("Updates: calm, both ready, under way, failed, unknown") {
-    ScrollView {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-            UpdateFacts(
-                computer: .init(detail: "Version 4.18, up to date"),
-                phone: .init(detail: "Build 20260101.0900, up to date"), follow: { /* made up */  },
-                updatePhone: { /* made up */  })
-            UpdateFacts(
-                computer: .init(detail: "Version 4.17. 4.18 is ready", key: "See update"),
-                phone: .init(detail: "Build 20260101.0900. 20260102.0900 is ready, after your PC"),
-                follow: { /* made up */  },
-                updatePhone: { /* made up */  })
-            UpdateFacts(
-                computer: .init(detail: "Updating…", key: "Follow"),
-                phone: .init(detail: "Build 20260101.0900. Update available", key: "Open TestFlight"),
-                follow: { /* made up */  },
-                updatePhone: { /* made up */  })
-            UpdateFacts(
-                computer: .init(detail: "Needs attention", isFlagged: true, key: "Review"),
-                phone: .init(detail: "Version unknown"), follow: { /* made up */  }, updatePhone: { /* made up */  })
+#if DEBUG
+    #Preview("Updates: calm, both ready, under way, failed, unknown") {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                UpdateFacts(
+                    computer: .init(detail: "Version 4.18, up to date"),
+                    phone: .init(detail: "Build 20260101.0900, up to date"), follow: { /* made up */  },
+                    updatePhone: { /* made up */  })
+                UpdateFacts(
+                    computer: .init(detail: "Version 4.17. 4.18 is ready", key: "See update"),
+                    phone: .init(detail: "Build 20260101.0900. 20260102.0900 is ready, after your PC"),
+                    follow: { /* made up */  },
+                    updatePhone: { /* made up */  })
+                UpdateFacts(
+                    computer: .init(detail: "Updating…", key: "Follow"),
+                    phone: .init(detail: "Build 20260101.0900. Update available", key: "Open TestFlight"),
+                    follow: { /* made up */  },
+                    updatePhone: { /* made up */  })
+                UpdateFacts(
+                    computer: .init(detail: "Needs attention", isFlagged: true, key: "Review"),
+                    phone: .init(detail: "Version unknown"), follow: { /* made up */  },
+                    updatePhone: { /* made up */  })
+            }
+            .padding(.horizontal, Metrics.gutter)
         }
-        .padding(.horizontal, Metrics.gutter)
+        .background(Palette.sheet)
     }
-    .background(Palette.sheet)
-}
+#endif

@@ -20,7 +20,7 @@ struct DataSharingMap: View {
             LaptopPicture(screen: .memory).frame(width: Metrics.Settings.mapLaptop)
             Text("Memory stored here").font(.lineStrong).foregroundStyle(Palette.fg)
                 .padding(.top, Metrics.Spacing.s)
-            if size.isAccessibilitySize || recipients.count > Self.discsAcross { list } else { discs }
+            if size > .large || recipients.count > Self.discsAcross { list } else { discs }
         }
         .frame(maxWidth: .infinity)
     }
@@ -28,7 +28,6 @@ struct DataSharingMap: View {
     private var inflow: some View {
         let rows = (sources.count + Self.iconsAcross - 1) / Self.iconsAcross
         let columns = (sources.count + rows - 1) / rows
-        let last = Array(sources.suffix(sources.count - (rows - 1) * columns))
         return Button(action: openSources) {
             VStack(spacing: Metrics.Spacing.zero) {
                 LazyVGrid(
@@ -37,16 +36,28 @@ struct DataSharingMap: View {
                 ) {
                     ForEach(sources) { SourceIcon(source: $0, size: Metrics.Settings.mapIcon) }
                 }
+                Color.clear.frame(height: Metrics.Settings.mapInflow)
+            }
+            // Each line starts under its own icon, passing behind the rows below it.
+            .background {
                 Canvas { context, size in
-                    for (index, source) in last.enumerated() {
-                        let from = size.width / Double(columns) * (Double(index) + 0.5)
+                    let foot = size.height - Metrics.Settings.mapInflow
+                    for (index, source) in sources.enumerated() {
+                        let x = size.width / Double(columns) * (Double(index % columns) + 0.5)
+                        let row = Double(index / columns)
+                        var line = Path()
+                        line.move(
+                            to: CGPoint(
+                                x: x, y: row * (Metrics.Settings.mapIcon + Metrics.Spacing.s) + Metrics.Settings.mapIcon
+                            ))
+                        line.addLine(to: CGPoint(x: x, y: foot))
+                        line.addPath(
+                            Self.curve(from: CGPoint(x: x, y: foot), to: CGPoint(x: size.width / 2, y: size.height)))
                         context.stroke(
-                            Self.curve(from: CGPoint(x: from, y: 0), to: CGPoint(x: size.width / 2, y: size.height)),
-                            with: .color(SourceIcon.color(source).opacity(source.isHidden ? 0.25 : 0.7)), lineWidth: 2.5
-                        )
+                            line, with: .color(SourceIcon.color(source).opacity(source.isHidden ? 0.25 : 0.7)),
+                            lineWidth: 2.5)
                     }
                 }
-                .frame(height: Metrics.Settings.mapInflow)
             }
             .contentShape(.rect)
         }
@@ -77,9 +88,9 @@ struct DataSharingMap: View {
                     } label: {
                         VStack(spacing: Metrics.Spacing.xs) {
                             RecipientDisc(recipient: recipient, size: Metrics.Settings.mapDisc)
-                            // One word shrinks a little rather than break in two.
+                            // A line a word at most, so a long one shrinks a little rather than break in two.
                             Text(recipient.name).font(.heading).foregroundStyle(Palette.fg)
-                                .lineLimit(recipient.name.contains(" ") ? 3 : 1).minimumScaleFactor(0.75)
+                                .lineLimit(recipient.name.split(separator: " ").count).minimumScaleFactor(0.75)
                             Text(recipient.gets).font(.meta).foregroundStyle(Palette.muted)
                         }
                         .multilineTextAlignment(.center)

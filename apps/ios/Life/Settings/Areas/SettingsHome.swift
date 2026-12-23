@@ -25,7 +25,7 @@ struct SettingsHome: View {
             titleFont: (problem?.title.count ?? 0) > 18 ? .largeTitle : .settingsState, question: problem?.why,
             bar: GlanceCopy.settings, ask: .home
         ) {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                 if let problem, let fix = problem.fix { SettingsProblemCard(problem: problem, fix: fix) }
                 things(view)
                 let isReading = settingsRead[""].isAwaitingFirstValue
@@ -81,7 +81,7 @@ struct SettingsHome: View {
             thing(.phone) { HandsetPicture().frame(height: Metrics.Settings.handset) }
             thing(.computer) {
                 LaptopPicture(screen: life.isOutOfReach ? .dark : .life)
-                    .frame(maxWidth: Metrics.Settings.laptop)
+                    .frame(width: Metrics.Settings.laptop)
             }
         }
         .frame(maxWidth: .infinity)
@@ -118,7 +118,7 @@ struct SettingsHome: View {
         } label: {
             VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                 picture().frame(height: Metrics.Settings.tilePicture)
-                Spacer(minLength: Metrics.Spacing.m)
+                Spacer(minLength: Metrics.Spacing.s)
                 Text(area.title).font(.rowTitle).foregroundStyle(Palette.fg)
                 Text(words ?? " ").font(.line).foregroundStyle(Palette.muted)
             }
@@ -130,9 +130,7 @@ struct SettingsHome: View {
         }
         .buttonStyle(SpringPressStyle(pressedScale: 0.97))
         .pageZoomSource(id)
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel([area.title, words, spoken].compactMap(\.self).joined(separator: ", "))
-        .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier(AID.settingsArea(area.rawValue))
     }
 
@@ -165,7 +163,7 @@ private struct InterruptionsPicture: View {
 
     var body: some View {
         let lit = level?.openness ?? 0
-        VStack(alignment: .leading, spacing: Metrics.Spacing.compact) {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             Text("Example").font(.meta).foregroundStyle(Palette.muted)
             ForEach(Array(Self.examples.enumerated()), id: \.element) { index, words in
                 let isLit = index < lit

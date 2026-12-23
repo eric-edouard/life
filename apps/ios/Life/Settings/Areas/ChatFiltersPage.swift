@@ -58,16 +58,18 @@ private struct ChatFilterRows: View {
     }
 }
 
-#Preview("Chat filters: some, long, none") {
-    let filters: [ListedChatFilter] = CatalogView.fixture(
-        #"[{"id":"a","on":true,"words":"Football groups","caught":2,"toRead":0},{"id":"b","on":false,"words":"Delivery updates","caught":4,"toRead":0},{"id":"c","on":true,"words":"Any group where people only send good morning pictures and nobody asks me anything","caught":0,"toRead":12}]"#
-    )
-    ScrollView {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-            ChatFilterRows(filters: filters.map { ($0, $0.on) }) { _ in /* made up */ }
-            ChatFilterRows(filters: []) { _ in /* made up */ }
+#if DEBUG
+    #Preview("Chat filters: some, long, none") {
+        let filters: [ListedChatFilter] = CatalogView.fixture(
+            #"[{"id":"a","on":true,"words":"Football groups","caught":2,"toRead":0},{"id":"b","on":false,"words":"Delivery updates","caught":4,"toRead":0},{"id":"c","on":true,"words":"Any group where people only send good morning pictures and nobody asks me anything","caught":0,"toRead":12}]"#
+        )
+        ScrollView {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                ChatFilterRows(filters: filters.map { ($0, $0.on) }) { _ in /* made up */ }
+                ChatFilterRows(filters: []) { _ in /* made up */ }
+            }
+            .padding(.horizontal, Metrics.gutter)
         }
-        .padding(.horizontal, Metrics.gutter)
+        .background(Palette.bg)
     }
-    .background(Palette.bg)
-}
+#endif

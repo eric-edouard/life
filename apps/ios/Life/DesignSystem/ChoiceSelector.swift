@@ -1,8 +1,7 @@
 import LifeUI
 import SwiftUI
 
-/// The one choice of a page or a row: a flat track with the chosen one in full ink under Liquid Glass. In one row that
-/// is the system's own lens, which slides, morphs and follows the finger (`GlassSegments`); four long names make two
+/// The one choice of a page or a row: a Liquid Glass track with the chosen one in full ink. In one row the ink is the system's own lens, which slides, morphs and follows the finger (`GlassSegments`); four long names make two
 /// rows of two, and the accessibility sizes, or more than four choices, stack.
 struct ChoiceSelector<Value: Hashable>: View {
     /// What VoiceOver calls the whole; nil when a title over it already says.
@@ -16,7 +15,7 @@ struct ChoiceSelector<Value: Hashable>: View {
     @Environment(\.dynamicTypeSize) private var size
     @Environment(\.isEnabled) private var isEnabled
     @Namespace private var lens
-    /// Each label's drawn width, so the lens is as wide as the words under it.
+    /// Each label's drawn width: the lens fills its part.
     @State private var widths: [Value: CGFloat] = [:]
     /// About one letter of a label, as his text size draws it.
     @ScaledMetric(relativeTo: .footnote) private var letter = Metrics.Settings.choiceLetter
@@ -29,7 +28,7 @@ struct ChoiceSelector<Value: Hashable>: View {
             }
         }
         .padding(Metrics.Spacing.xs)
-        .background(Palette.tint, in: .rect(cornerRadius: height / 2 + Metrics.Spacing.xs))
+        .glassEffect(.control, in: .rect(cornerRadius: height / 2 + Metrics.Spacing.xs))
         .motion(Motion.morph, value: selection)
         .haptic(.selection, trigger: selection)
         .accessibilityElement(children: .contain)
@@ -89,20 +88,25 @@ struct ChoiceSelector<Value: Hashable>: View {
         }
         .background {
             if let selection, choices.contains(where: { $0.value == selection }) {
-                Color.clear
-                    .glassEffect(.regular.tint(Palette.fg), in: .rect(cornerRadius: height / 2))
+                // Solid: the track under it is the glass, and glass never sits on glass.
+                RoundedRectangle(cornerRadius: height / 2, style: .continuous).fill(Palette.fg)
                     .matchedGeometryEffect(id: selection, in: lens, isSource: false)
             }
         }
     }
 
     private func title(_ choice: (value: Value, title: String)) -> some View {
-        Text(choice.title).font(.lineStrong).multilineTextAlignment(.center)
-            .foregroundStyle(choice.value == selection ? Palette.on : Palette.fg)
-            .padding(.horizontal, Metrics.Spacing.s)
-            .frame(maxWidth: .infinity, minHeight: height, maxHeight: .infinity)
-            // Dimmed inside the glass: a faded glass loses its material.
-            .opacity(isEnabled ? 1 : Metrics.Opacity.dim)
-            .contentShape(.rect)
+        ZStack {
+            // Each word at its full width: the part is never narrower, so none breaks.
+            ForEach(choice.title.split(separator: " "), id: \.self) { Text($0).fixedSize().hidden() }
+            Text(choice.title).multilineTextAlignment(.center)
+        }
+        .font(.lineStrong)
+        .foregroundStyle(choice.value == selection ? Palette.on : Palette.fg)
+        .padding(.horizontal, Metrics.Spacing.compact).padding(.vertical, Metrics.Spacing.xs)
+        .frame(maxWidth: .infinity, minHeight: height, maxHeight: .infinity)
+        // Dimmed inside the glass: a faded glass loses its material.
+        .opacity(isEnabled ? 1 : Metrics.Opacity.dim)
+        .contentShape(.rect)
     }
 }

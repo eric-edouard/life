@@ -68,13 +68,14 @@ extension Setting {
         if let picked = AISelection(value) { return picked.words(in: choices ?? []) }
         // A map's keys and parts say nothing to him: how many it holds does.
         if case .record(let parts) = value, case .map = editor, !parts.isEmpty { return "\(parts.count) set" }
-        return named ?? words(value) ?? SettingRow.notSet
+        return named ?? words(value) ?? unsetWords
     }
 
     /// A calendar, a to-do app or the payment apps by name: their stored parts would say nothing to him.
     private var named: String? {
         switch value {
         case .record(let parts):
+            if key == "mail" { return parts["to"]?.text.map { "To \($0)" } }
             if let calendar = parts["calendar"]?.text { return calendar }
             return parts["backend"]?.text.map { $0.prefix(1).uppercased() + $0.dropFirst() }
         case .list(let items):

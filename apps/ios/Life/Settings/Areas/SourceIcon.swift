@@ -9,7 +9,7 @@ struct SourceIcon: View {
 
     /// The picture of each source this app knows, by Life's id; any other is its first letter.
     private static let looks: [String: (hue: String, mark: Glyph.Mark?)] = [
-        "whatsapp": ("sage", .bubble), "imessage": ("sage", .bubble), "telegram": ("sky", .plane),
+        "whatsapp": ("sage", .chat), "imessage": ("sage", .bubble), "telegram": ("sky", .plane),
         "line": ("sage", nil), "instagram": ("rose", nil), "messenger": ("sky", nil), "linkedin": ("sky", nil),
         "phone": ("sage", .phone), "mail": ("sky", .mail), "gmail": ("rose", .mail),
         "notes": ("amber", .doc), "photos": ("rose", .photo), "voice": ("silver", .pendant),

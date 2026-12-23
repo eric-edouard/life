@@ -63,7 +63,7 @@ extension View {
     func sheetBars<Head: View>(@ViewBuilder head: () -> Head) -> some View {
         // On the sheet's own fill, so what scrolls under the title never shows through it.
         let top = head().padding(.horizontal, Metrics.gutter).padding(.vertical, Metrics.Spacing.l)
-            .background(Palette.sheet)
+            .background { SheetFill() }
         return safeAreaBar(edge: .top, spacing: 0) { top }
             .scrollEdgeEffectStyle(.soft, for: .vertical)
     }
@@ -75,11 +75,16 @@ struct CloseItem: ToolbarContent {
     let close: () -> Void
     @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
 
+    /// Outermost, whatever a page adds beside it.
+    private static var last: ToolbarItemPlacement {
+        if #available(iOS 27.0, *) { .topBarPinnedTrailing } else { .topBarTrailing }
+    }
+
     var body: some ToolbarContent {
         if hasTrailingSideBar {
             ToolbarItem(placement: .topBarTrailing) { Button(role: .close, action: close) }.prefersVerticalRail()
         } else {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: Self.last) {
                 clearClose(close)
             }
             .sharedBackgroundVisibility(.hidden)
@@ -94,6 +99,16 @@ extension ToolbarContent {
     }
 }
 
+extension EnvironmentValues {
+    /// What the sheet around this view is filled with.
+    @Entry fileprivate var sheetFill = Palette.sheet
+}
+
+private struct SheetFill: View {
+    @Environment(\.sheetFill) private var fill
+    var body: some View { fill }
+}
+
 private struct FittedSheet: ViewModifier {
     @State private var height: CGFloat = 0
 
@@ -106,7 +121,8 @@ private struct FittedSheet: ViewModifier {
             }
             .presentationDetents(height > 0 ? [.height(height)] : [.medium])
             .presentationDragIndicator(.visible)
-            .presentationBackground(Palette.sheet)
+            .environment(\.sheetFill, Palette.raised)
+            .presentationBackground(Palette.raised)
     }
 }
 

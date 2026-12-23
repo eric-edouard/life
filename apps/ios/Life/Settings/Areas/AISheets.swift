@@ -419,7 +419,7 @@ struct AILimitSheet: View {
                     let isOwn = writer.pending.map { $0 != .null && $0 != setting.default } ?? setting.isChanged
                     Text(isOwn ? "Set by you" : "Life’s usual limit").font(.rowTitle).foregroundStyle(Palette.fg)
                     dial(value, in: range, of: setting)
-                    AmountField(title: "Any number", prompt: value.formatted(), range: range) {
+                    AmountField(title: "Any number", now: value, range: range) {
                         writer.set(.number($0), of: setting, life: life)
                     }
                     DefaultLine(word: setting.words(setting.default) ?? SettingRow.notSet, differs: isOwn) {
@@ -451,7 +451,7 @@ struct AILimitSheet: View {
             VStack(spacing: Metrics.Spacing.optical) {
                 Text(setting.unit?.isBefore == true ? setting.words(.number(value)) ?? "" : value.formatted())
                     .font(.settingsState).monospacedDigit().foregroundStyle(Palette.fg)
-                    .contentTransition(.numericText(value: value)).lineLimit(1).minimumScaleFactor(0.5)
+                    .contentTransition(.numericText(value: value)).accessibleLineLimit().minimumScaleFactor(0.5)
                 if let unit = setting.unit, !unit.isBefore {
                     Text(unit.word == "%" ? "percent" : unit.word).font(.line).foregroundStyle(Palette.muted)
                 }

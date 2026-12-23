@@ -31,11 +31,14 @@ struct SettingsRowButton: View {
 /// A group's name over its rows.
 struct SettingsGroupTitle: View {
     let title: String
+    /// Right under the page's own title, which already leaves the room.
+    var isFirst = false
 
     var body: some View {
         Text(title).font(.rowTitle).foregroundStyle(Palette.fg)
-            .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget, alignment: .bottomLeading)
-            .padding(.top, Metrics.Spacing.s)
+            .frame(maxWidth: .infinity, minHeight: isFirst ? nil : Metrics.tapTarget, alignment: .bottomLeading)
+            .padding(.top, isFirst ? Metrics.Spacing.zero : Metrics.Spacing.s)
+            .padding(.bottom, Metrics.Spacing.xs)
             .accessibilityAddTraits(.isHeader)
     }
 }

@@ -154,7 +154,7 @@ struct AIAccountButton: View {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline) {
-                        name.lineLimit(1)
+                        name.fixedSize()
                         Spacer(minLength: Metrics.Spacing.m)
                         amount(figure, color: color)
                     }
@@ -175,15 +175,12 @@ struct AIAccountButton: View {
             .contentShape(.rect)
         }
         .buttonStyle(SpringPressStyle(pressedScale: 0.98))
-        .accessibilityElement(children: .ignore)
-        .accessibilityAddTraits(.isButton)
         .accessibilityLabel(
             [
                 share.name, share.jobWords,
                 isReading ? "Reading" : figure.words + (figure.isAmount ? " left" : ""), foot,
             ].compactMap(\.self).joined(separator: ", ")
         )
-        .accessibilityAction(.default, open)
     }
 
     private var name: some View { Text(share.name).font(.rowTitle).foregroundStyle(Palette.fg) }

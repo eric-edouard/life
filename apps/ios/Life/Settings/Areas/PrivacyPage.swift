@@ -15,7 +15,7 @@ struct PrivacyPage: View {
 
     var body: some View {
         SettingsPageScaffold(title: SettingsArea.privacy.title, ask: .privacy) {
-            SettingsGroupTitle(title: "Data sharing").padding(.bottom, Metrics.Spacing.m)
+            SettingsGroupTitle(title: "Data sharing", isFirst: true).padding(.bottom, Metrics.Spacing.m)
             if let view = settingsRead.value {
                 let sources = DataSource.all(in: view, integrations: integrationsRead.value)
                 let shared = DataRecipient.all(in: view, overview: view.aiOverview, agents: agentsRead.value)
@@ -26,7 +26,7 @@ struct PrivacyPage: View {
                 if !shared.unknown.isEmpty {
                     SettingsAside(text: "Unknown right now: \(shared.unknown.formatted(.list(type: .and))).")
                 }
-                rows(view, sources).padding(.top, Metrics.Spacing.l)
+                VStack(spacing: Metrics.Spacing.zero) { rows(view, sources) }.padding(.top, Metrics.Spacing.l)
             } else {
                 ReadWait(state: settingsRead[""])
             }

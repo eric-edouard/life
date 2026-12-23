@@ -149,21 +149,24 @@ private struct BackupContent<Computer: View>: View {
     }
 }
 
-#Preview("Backup: each state") {
-    ScrollView {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.xxl) {
-            ForEach(ComputerBackup.allCases, id: \.self) { state in
-                BackupContent(
-                    state: state, phone: state == .unknown ? "Unknown" : "Copied 07:15. 12 recording files waiting",
-                    failure: state == .broken ? "Connect to Wi-Fi or a charger, then try again." : nil,
-                    backUpPhone: { /* made up */  }, openFull: { /* made up */  }
-                ) {
-                    SettingsSwitchLine(title: "Computer", detail: state.words, isOn: state == .on) { _ in /* made up */
+#if DEBUG
+    #Preview("Backup: each state") {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xxl) {
+                ForEach(ComputerBackup.allCases, id: \.self) { state in
+                    BackupContent(
+                        state: state, phone: state == .unknown ? "Unknown" : "Copied 07:15. 12 recording files waiting",
+                        failure: state == .broken ? "Connect to Wi-Fi or a charger, then try again." : nil,
+                        backUpPhone: { /* made up */  }, openFull: { /* made up */  }
+                    ) {
+                        SettingsSwitchLine(title: "Computer", detail: state.words, isOn: state == .on) {
+                            _ in /* made up */
+                        }
                     }
                 }
             }
+            .padding(.horizontal, Metrics.gutter)
         }
-        .padding(.horizontal, Metrics.gutter)
+        .background(Palette.sheet)
     }
-    .background(Palette.sheet)
-}
+#endif

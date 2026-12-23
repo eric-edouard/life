@@ -40,7 +40,7 @@ struct SpendingLimitPage: View {
                         .disabled(pending != nil || life.isOutOfReach)
                         AmountField(
                             title: "Any amount",
-                            prompt: limit?.amount.map { ModelSpending.Amount.dollars($0).short } ?? "$",
+                            now: limit?.amount, unit: "$",
                             range: setting.numbers
                         ) { choose(.number($0), setting) }
                         .disabled(pending != nil || life.isOutOfReach)
@@ -96,14 +96,17 @@ struct SpendingLimitPage: View {
     }
 }
 
-/// Any number the choices beside it don't offer, typed and sent by its own key.
+/// The number held now, typed over in place: kept when he taps Done or leaves the field.
 struct AmountField: View {
     let title: String
-    let prompt: String
+    let now: Double?
+    /// Before the number ("$").
+    var unit: String?
     let range: ClosedRange<Double>?
     let send: (Double) -> Void
     @State private var text = ""
     @State private var refusal: String?
+    @FocusState private var isTyping: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
@@ -111,7 +114,7 @@ struct AmountField: View {
                 HStack(spacing: Metrics.Spacing.m) {
                     name.fixedSize()
                     Spacer(minLength: Metrics.Spacing.s)
-                    field.frame(minWidth: Metrics.Settings.amount)
+                    field.frame(width: Metrics.Settings.amount)
                 }
                 VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                     name
@@ -121,15 +124,45 @@ struct AmountField: View {
             SettingsFailure(text: refusal)
         }
         .onChange(of: text) { refusal = nil }
+        .onChange(of: now, initial: true) { if !isTyping { show() } }
+        .onChange(of: isTyping) { if !isTyping { submit() } }
     }
 
     private var name: some View { Text(title).font(.rowTitle).foregroundStyle(Palette.fg) }
 
     private var field: some View {
-        Field(prompt: prompt, text: $text, send: submit).keyboardType(.decimalPad).accessibilityLabel(title)
+        HStack(spacing: Metrics.Spacing.xs) {
+            if let unit { Text(unit).accessibilityHidden(true) }
+            TextField("", text: $text).focused($isTyping).keyboardType(.decimalPad).tint(Palette.fg)
+                .accessibilityLabel(title)
+                .toolbar {
+                    ToolbarItemGroup(placement: .keyboard) {
+                        Spacer()
+                        Button("Done") { isTyping = false }
+                    }
+                }
+        }
+        .font(.rowTitle).foregroundStyle(Palette.fg)
+        .padding(.horizontal, Metrics.Spacing.l)
+        .frame(minHeight: Metrics.tapTarget)
+        .background {
+            // A tap beside the number types in it too.
+            Button {
+                isTyping = true
+            } label: {
+                Capsule().fill(Palette.tint)
+            }
+            .buttonStyle(.plain).accessibilityHidden(true)
+        }
     }
 
+    private func show() { text = now?.formatted(.number.grouping(.never)) ?? "" }
+
     private func submit() {
+        if text.trimmingCharacters(in: .whitespaces).isEmpty {
+            show()
+            return
+        }
         guard let amount = SpendingLimits.typed(text) else {
             refusal = "Type a number."
             return
@@ -138,8 +171,7 @@ struct AmountField: View {
             refusal = "Between \(range.lowerBound.formatted()) and \(range.upperBound.formatted())."
             return
         }
-        text = ""
-        send(amount)
+        if amount != now { send(amount) }
     }
 }
 

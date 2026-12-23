@@ -13,7 +13,7 @@ struct AboutYouPage: View {
     var body: some View {
         SettingsPageScaffold(title: "About you", ask: .privacy) {
             if let view = settings.value {
-                SettingsGroupTitle(title: "Profile")
+                SettingsGroupTitle(title: "Profile", isFirst: true)
                 if let profile = view.profile {
                     ForEach(ProfilePart.allCases, id: \.self) { part in
                         SettingsRowButton(

@@ -23,15 +23,17 @@
 
         private static func life(_ state: State) -> LifeStore {
             let life = LifeStore(path: NetworkPath())
-            if state != .empty, let view = try? SettingsView.parsed(settings(state)) {
-                life.settings.apply(.succeeded(view, .now))
+            if state != .empty {
+                life.settings.apply(.succeeded(madeUp { try SettingsView.parsed(settings(state)) }, .now))
             }
             return life
         }
 
         static var account: AccountPlanUsage? {
-            try? JSONDecoder.wire.decode(
-                AccountPlanUsage.self, from: Data(accountRow("claude", "Claude", used: 38).utf8))
+            madeUp {
+                try JSONDecoder.wire.decode(
+                    AccountPlanUsage.self, from: Data(accountRow("claude", "Claude", used: 38).utf8))
+            }
         }
 
         static var spending: ModelSpending? {
@@ -41,14 +43,16 @@
             let days = (1...today).map { day in
                 #"{"day":"\#(month)-\#(String(format: "%02d", day))","meteredUsageCost":\#(dollars(5.8 / Double(today)))}"#
             }
-            return try? ModelSpending.parsed(
-                """
-                {"openRouter":{"agents":{"estimatedListPriceCost":\(dollars(0)),"hasCompleteCostData":true,"tokens":0},
-                 "creditLeft":\(dollars(14.2)),
-                 "memoryAndVoice":{"meteredUsageCost":\(dollars(5.8)),"monthEnd":\(dollars(8.1)),"hasCompleteCostData":true}},
-                 "byKind":[{"kind":"night","tokens":18000000},{"kind":"daytime","tokens":3000000},{"kind":"agents","tokens":8000000}],
-                 "days":[\(days.joined(separator: ","))],"month":\(dollars(5.8))}
-                """)
+            return madeUp {
+                try ModelSpending.parsed(
+                    """
+                    {"openRouter":{"agents":{"estimatedListPriceCost":\(dollars(0)),"hasCompleteCostData":true,"tokens":0},
+                     "creditLeft":\(dollars(14.2)),
+                     "memoryAndVoice":{"meteredUsageCost":\(dollars(5.8)),"monthEnd":\(dollars(8.1)),"hasCompleteCostData":true}},
+                     "byKind":[{"kind":"night","tokens":18000000},{"kind":"daytime","tokens":3000000},{"kind":"agents","tokens":8000000}],
+                     "days":[\(days.joined(separator: ","))],"month":\(dollars(5.8))}
+                    """)
+            }
         }
 
         static var earlier: [AIMonth] {
@@ -59,9 +63,11 @@
                 }
                 return AIMonth(
                     start: month,
-                    spending: try? ModelSpending.parsed(
-                        #"{"byKind":[{"kind":"night","tokens":\#(tokens.0)000000},{"kind":"agents","tokens":\#(tokens.1)000000}]}"#
-                    ))
+                    spending: madeUp {
+                        try ModelSpending.parsed(
+                            #"{"byKind":[{"kind":"night","tokens":\#(tokens.0)000000},{"kind":"agents","tokens":\#(tokens.1)000000}]}"#
+                        )
+                    })
             }
         }
 

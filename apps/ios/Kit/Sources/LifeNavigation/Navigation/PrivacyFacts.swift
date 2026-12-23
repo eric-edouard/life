@@ -74,6 +74,7 @@ public struct DataRecipient: Identifiable, Equatable, Sendable {
         }
     }
 
+    private static let products = ["claude": "Claude", "claudeAgent": "Claude", "codex": "ChatGPT"]
     public static let speechKeys = ["voice.transcriber", "phone.dictation", "voice.heyLifeTranscriber"]
     public static let reportKeys = ["reporting.diagnostics", "reporting.analytics", "reporting.setup"]
 
@@ -88,7 +89,9 @@ public struct DataRecipient: Identifiable, Equatable, Sendable {
         for id in otherAgents(view, agents) where !recipients.contains(where: { $0.id == id }) {
             let used = [overview?.askLife.instanceId, overview?.agents.instanceId]
             guard !used.contains(id) else { continue }
-            let name = agents?.choices.label(of: id) ?? id
+            // Never an id on screen: an account Life has no name for goes by its maker's product.
+            let label = agents?.choices.label(of: id) ?? id
+            let name = label == id ? products[id] ?? "Another AI" : label
             guard !recipients.contains(where: { $0.name == name && $0.runsAgents }) else { continue }
             recipients.append(DataRecipient(id: id, name: name, kind: .someAgents, gets: "Some agents’ work"))
         }

@@ -39,11 +39,17 @@ struct MemoryAIPage: View {
         .task { await life.refreshSettings() }
     }
 
+    /// The recommended one first; one this app doesn't know, last.
+    private static func ordered(_ choices: [Setting.Choice]) -> [(value: SettingValue, title: String)] {
+        let first = ["openrouter", "claude", "codex"].compactMap { id in choices.first { $0.value.text == id } }
+        return (first + choices.filter { !first.contains($0) }).map { ($0.value, $0.label) }
+    }
+
     @ViewBuilder private func choice(_ setting: Setting) -> some View {
         let shown = picked ?? setting.value
         let name = setting.words(shown) ?? "Unknown"
         AIAccountChoice(
-            label: setting.label, choices: (setting.choices ?? []).map { ($0.value, $0.label) }, selection: shown,
+            label: setting.label, choices: Self.ordered(setting.choices ?? []), selection: shown,
             now: setting.value, nowName: setting.now, change: change
         ) {
             picked = $0

@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Labels side by side, each as wide as its words plus an equal share of what is left, all as tall as the tallest. Too
-/// narrow for their words, they share the width by length and wrap.
+/// Labels side by side in equal parts, all as tall as the tallest. Where a word is wider than its part, or equal parts
+/// cost the labels another line, each gets what its longest word needs and a share of the rest by length.
 struct SegmentRow: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let widths = widths(in: proposal.width, of: subviews)
@@ -18,11 +18,17 @@ struct SegmentRow: Layout {
     }
 
     private func widths(in room: CGFloat?, of subviews: Subviews) -> [CGFloat] {
-        let ideal = subviews.map { $0.sizeThatFits(.unspecified).width }
-        let sum = ideal.reduce(0, +)
-        guard let room, room.isFinite, sum > 0 else { return ideal }
-        let spare = room - sum
-        return spare >= 0 ? ideal.map { $0 + spare / CGFloat(ideal.count) } : ideal.map { $0 * room / sum }
+        let whole = subviews.map { $0.sizeThatFits(.unspecified).width }
+        guard let room, room.isFinite, !whole.isEmpty else { return whole }
+        // Asked for no width, a label answers with its longest word's.
+        let word = subviews.map { $0.sizeThatFits(ProposedViewSize(width: 0, height: nil)).width }
+        let equal = whole.map { _ in room / CGFloat(whole.count) }
+        let more = zip(whole, word).map { max(0, $0 - $1) }
+        let spare = room - word.reduce(0, +), wish = more.reduce(0, +)
+        guard spare > 0, wish > 0 else { return equal }
+        let shared = zip(word, more).map { $0 + spare * $1 / wish }
+        let fits = zip(word, equal).allSatisfy { $0 <= $1 }
+        return fits && height(subviews, equal) <= height(subviews, shared) ? equal : shared
     }
 
     private func height(_ subviews: Subviews, _ widths: [CGFloat]) -> CGFloat {

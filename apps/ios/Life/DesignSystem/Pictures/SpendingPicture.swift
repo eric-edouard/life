@@ -37,7 +37,7 @@ struct SpendingPicture: View {
                         Capsule().fill(Palette.flag).frame(height: Metrics.Spacing.xs)
                     }
                     // Its foot on the limit's height, the words over it.
-                    .alignmentGuide(.top) { $0[.bottom] - height * (1 - limit / top) }
+                    .alignmentGuide(.top) { [height, top] in $0[.bottom] - height * (1 - limit / top) }
                 }
             }
             .padding(.top, limit == nil ? Metrics.Spacing.zero : Metrics.Spacing.xl)
@@ -63,7 +63,7 @@ struct SpendingPicture: View {
                 Text("\(spending.days)").opacity(share < 0.8 ? 1 : 0)
             }
             Text("Today").fixedSize()
-                .alignmentGuide(.leading) { words in
+                .alignmentGuide(.leading) { [width] words in
                     -min(max(0, width * share - words.width / 2), max(0, width - words.width))
                 }
         }

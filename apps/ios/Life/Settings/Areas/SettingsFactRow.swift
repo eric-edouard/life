@@ -128,21 +128,23 @@ struct SettingsLiveSwitch: View {
     }
 }
 
-#Preview("Facts: calm, flagged, long, a network") {
-    ScrollView {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-            SettingsFactRow(title: "Connection", detail: "Works")
-            SettingsFactRow(title: "Google sign-in", detail: "Not set up", isFlagged: true) {
-                GlassKey(title: "Set up") { /* made up */  }
+#if DEBUG
+    #Preview("Facts: calm, flagged, long, a network") {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                SettingsFactRow(title: "Connection", detail: "Works")
+                SettingsFactRow(title: "Google sign-in", detail: "Not set up", isFlagged: true) {
+                    GlassKey(title: "Set up") { /* made up */  }
+                }
+                SettingsSwitchLine(
+                    title: "Keep awake while agents work", detail: "Already covered by Never sleep", isOn: true,
+                    failure: "Your computer didn’t answer."
+                ) { _ in /* made up */ }
+                SettingsRowButton(title: "Telegram", detail: "Signed out", isFlagged: true, network: "telegram")
+                { /* made up */  }
             }
-            SettingsSwitchLine(
-                title: "Keep awake while agents work", detail: "Already covered by Never sleep", isOn: true,
-                failure: "Your computer didn’t answer."
-            ) { _ in /* made up */ }
-            SettingsRowButton(title: "Telegram", detail: "Signed out", isFlagged: true, network: "telegram")
-            { /* made up */  }
+            .padding(.horizontal, Metrics.gutter)
         }
-        .padding(.horizontal, Metrics.gutter)
+        .background(Palette.bg)
     }
-    .background(Palette.bg)
-}
+#endif

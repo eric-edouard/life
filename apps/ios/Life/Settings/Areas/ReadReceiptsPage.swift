@@ -33,7 +33,7 @@ private struct ReceiptsTable: View {
         } else {
             Grid(alignment: .leading, horizontalSpacing: Metrics.Spacing.s, verticalSpacing: Metrics.Spacing.s) {
                 GridRow {
-                    Color.clear.frame(height: 1)
+                    Text(verbatim: "")
                     Text("Read").frame(minWidth: column)
                     Text("Typing").frame(minWidth: column)
                 }
@@ -61,7 +61,7 @@ private struct ReceiptsTable: View {
                             isOn: list.isOn(signal, in: network)
                         ) { isOn in Task { await list.changeSignal(signal, on: isOn, source: network.source) } }
                     } else {
-                        Color.clear.frame(height: 1)
+                        Text(verbatim: "").accessibilityHidden(true)
                     }
                 }
                 .frame(minWidth: column)

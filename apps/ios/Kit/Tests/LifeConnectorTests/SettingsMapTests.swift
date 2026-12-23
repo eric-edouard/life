@@ -212,10 +212,17 @@ private func spent(_ month: Double, left: Double) throws -> ModelSpending {
     let day = try JSONDecoder.wire.decode(
         YesterdayNotifications.self,
         from: Data(#"{"day":"2026-12-21","notifications":[\#(cards.joined(separator: ","))]}"#.utf8))
-    #expect(YesterdayAtLevel(day, at: level("high"))?.words == "0 of yesterday’s 2")
-    #expect(YesterdayAtLevel(day, at: level("medium"))?.words == "1 of yesterday’s 2")
-    #expect(YesterdayAtLevel(day, at: level("asked"))?.words == "About 1 of yesterday’s 2")
+    #expect(YesterdayAtLevel(day, at: level("high"))?.words == "About 0 notifications")
+    #expect(YesterdayAtLevel(day, at: level("medium"))?.words == "About 1 notification")
+    #expect(YesterdayAtLevel(day, at: level("asked"))?.words == "About 1 notification")
     #expect(YesterdayAtLevel(day, at: level("medium"))?.cards.map(\.isPushed) == [false, true], "oldest first")
+    #expect(YesterdayAtLevel(day, at: level("medium"))?.isAsItWas == false, "both really came")
+    let same = try JSONDecoder.wire.decode(
+        YesterdayNotifications.self,
+        from: Data(
+            #"{"day":"2026-12-21","notifications":[\#(card(9, #"{"asked":{"result":"silent"},"high":{"result":"pushed"},"medium":{"result":"pushed"}}"#))]}"#
+                .utf8))
+    #expect(YesterdayAtLevel(same, at: level("high"))?.isAsItWas == true)
 
     let unanswered = try JSONDecoder.wire.decode(
         YesterdayNotifications.self, from: Data(#"{"day":"2026-12-21","notifications":[\#(card(12, nil))]}"#.utf8))

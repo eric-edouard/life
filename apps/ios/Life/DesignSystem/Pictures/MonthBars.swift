@@ -22,7 +22,7 @@ struct MonthBars: View {
                     .frame(height: Metrics.Settings.monthBars, alignment: .bottom)
                     Text(month.start, format: .dateTime.month(.abbreviated)).font(isNow ? .heading : .line)
                         .foregroundStyle(isNow ? Palette.fg : Palette.muted)
-                        .lineLimit(1).minimumScaleFactor(0.7)
+                        .accessibleLineLimit().minimumScaleFactor(0.7)
                 }
                 .frame(maxWidth: .infinity)
             }

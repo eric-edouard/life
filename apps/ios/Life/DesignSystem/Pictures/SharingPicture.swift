@@ -13,7 +13,8 @@ struct SharingPicture: View {
                 var path = Path()
                 path.move(to: CGPoint(x: 84, y: 44))
                 path.addCurve(
-                    to: CGPoint(x: 116, y: y), control1: CGPoint(x: 100, y: 44), control2: CGPoint(x: 100, y: y))
+                    to: CGPoint(x: 126 - flow.2, y: y), control1: CGPoint(x: 100, y: 44),
+                    control2: CGPoint(x: 100, y: y))
                 context.stroke(path, with: .color(flow.0), lineWidth: flow.1)
                 context.fill(
                     Path(ellipseIn: CGRect(x: 126 - flow.2, y: y - flow.2, width: flow.2 * 2, height: flow.2 * 2)),

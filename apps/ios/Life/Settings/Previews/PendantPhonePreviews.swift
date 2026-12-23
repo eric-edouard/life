@@ -111,13 +111,15 @@
                     "isUnavailable":\(isUnknown)}
                     """
             }
-            return try? SettingsView.parsed(
-                """
-                {"sections":[],"settings":[\(rows.joined(separator: ","))],
-                "macSteps":[{"id":"transcription","label":"Cloud transcription","section":"pendant",
-                "status":"\(cloudStep)","canOpen":false}],
-                "macStepWords":{"button":"Set up","buttonCaption":"On your computer","statuses":{"needed":"Not set up"}}}
-                """)
+            return madeUp {
+                try SettingsView.parsed(
+                    """
+                    {"sections":[],"settings":[\(rows.joined(separator: ","))],
+                    "macSteps":[{"id":"transcription","label":"Cloud transcription","section":"pendant",
+                    "status":"\(cloudStep)","canOpen":false}],
+                    "macStepWords":{"button":"Set up","buttonCaption":"On your computer","statuses":{"needed":"Not set up"}}}
+                    """)
+            }
         }
     }
 #endif
