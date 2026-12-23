@@ -85,11 +85,16 @@ private fun OnePasswordPart(app: App) {
         }
     }
     fun connect() {
-        val pasted = token.text.trim().toString()
-        if (pasted.isEmpty() || isBusy || isOutOfReach) return
+        if (token.text.isBlank() || isBusy || isOutOfReach) return
         autofill?.cancel()
-        token = TextFieldState()
-        scope.launch { ask { connectOnePassword(pasted) } }
+        scope.launch {
+            ask {
+                // Out of the field only now: had a check of 1Password begun meanwhile, it would still be there.
+                val pasted = token.text.trim().toString()
+                token = TextFieldState()
+                connectOnePassword(pasted)
+            }
+        }
     }
 
     @Composable

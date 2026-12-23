@@ -7,9 +7,12 @@ import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
+import com.ericedouard.life.connector.OnePasswordMatch
 import com.ericedouard.life.connector.connectOnePassword
 import com.ericedouard.life.connector.disconnectOnePassword
 import com.ericedouard.life.connector.readOnePassword
+import com.ericedouard.life.connector.signIn
+import com.ericedouard.life.connector.signInMatches
 import com.ericedouard.life.signin.SiteSignIns.Flow
 import com.ericedouard.life.signin.SiteSignIns.Step
 import java.util.Collections
@@ -107,7 +110,27 @@ class SiteSignInsTest {
             assertEquals(MCPClient.NOT_ENCRYPTED, signIns.settled().said)
             val api = LifeAPI(MCPClient(FakeLife.Memory(direct)), direct.pairingId)
             assertEquals(MCPClient.NOT_ENCRYPTED, (runCatching { api.connectOnePassword("made-up-token") }.exceptionOrNull() as LifeError.Failed).reason)
+            // In the app he uses, nor to whatever listens on this phone.
+            val onPhone = LifeAPI(MCPClient(FakeLife.Memory(held), trustsLoopback = false), held.pairingId)
+            life.signIn = { path, body -> sent += path to body; 200 to "{}" }
+            for (call in listOf<suspend () -> Any>(
+                { onPhone.connectOnePassword("made-up-token") }, { onPhone.signIn("dec_1", "v1", null, "hunter2") }, { onPhone.signInMatches("dec_1", false) },
+            )) {
+                assertEquals(MCPClient.NOT_ENCRYPTED, (runCatching { call() }.exceptionOrNull() as LifeError.Failed).reason)
+            }
+            assertTrue(sent.isEmpty())
         }
+    }
+
+    @Test fun aLoginTappedAfterTheCardChangedNamesTheCardHeSaw() = with { _, signIns, says ->
+        val match = OnePasswordMatch("1password", "v", "i", "3", "Trains")
+        signIns.open(card)
+        says(409, "the card changed")
+        signIns.signInWith(card.copy(cardVersion = "v2"), match)
+        assertEquals("the form opened on the card before is no matter", "The card changed", signIns.settled().said)
+        signIns.signInWith(card, match)
+        assertEquals("one he saw before is refused", "The card changed", signIns.settled().said)
+        assertEquals(listOf("v2", "v1"), sent.map { (_, body) -> Regex("\"cardVersion\":\"(v.)\"").find(body)!!.groupValues[1] })
     }
 
     @Test fun aLoginOf1PasswordIsNamedNeverRead() = with { life, signIns, says ->
