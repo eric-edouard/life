@@ -133,12 +133,25 @@ internal fun OutOfPasswordManager(secrets: List<TextFieldState>, beside: TextFie
     }
 }
 
-/** No picture of this screen among the recent apps while it shows what he typed. */
+/** Who asks for no picture among the recent apps: several parts of a page may at once, and it comes back only as the last
+ * one lets go. Main thread only. */
+internal object Recents {
+    private var holds = 0
+
+    /** Hides it with `show`, and gives what lets this one hold go. */
+    fun hold(show: (Boolean) -> Unit): () -> Unit {
+        holds++
+        show(false)
+        return { if (--holds == 0) show(true) }
+    }
+}
+
+/** No picture of this screen among the recent apps while it shows what he typed, or his logins. */
 @Composable
 internal fun OutOfRecents() {
     val activity = LocalActivity.current
     DisposableEffect(activity) {
-        activity?.setRecentsScreenshotEnabled(false)
-        onDispose { activity?.setRecentsScreenshotEnabled(true) }
+        val letGo = Recents.hold { activity?.setRecentsScreenshotEnabled(it) }
+        onDispose { letGo() }
     }
 }

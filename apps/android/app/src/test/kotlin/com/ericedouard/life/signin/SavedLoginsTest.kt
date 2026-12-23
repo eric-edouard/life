@@ -221,4 +221,15 @@ class SavedLoginsTest {
         const val SITE = "https://billing.example.test/login"
         const val ACCOUNT = "someone@example.test"
     }
+
+    /** The token field closing leaves the listed logins hidden. */
+    @Test fun thePictureComesBackOnlyAsTheLastPartLetsGo() {
+        val shown = mutableListOf<Boolean>()
+        val list = Recents.hold(shown::add)
+        val field = Recents.hold(shown::add)
+        field()
+        assertFalse(shown.last())
+        list()
+        assertTrue(shown.last())
+    }
 }
