@@ -370,10 +370,14 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
             .contains(action) || action.hasPrefix(ThreadNotification.answerPrefix)
     }
 
-    /// Puts where his tapped answer stands in its notification's place: silent, without buttons.
+    /// Puts where his tapped answer stands in its notification's place: silent, without buttons. One he stopped goes.
     func say(_ standing: ThreadNotification.Standing, of tap: ThreadNotification.TappedAnswer) async {
+        guard let said = tap.said(standing) else {
+            center.removeDeliveredNotifications(withIdentifiers: [tap.notification])
+            return
+        }
         let content = UNMutableNotificationContent()
-        (content.title, content.body) = tap.said(standing)
+        (content.title, content.body) = said
         content.userInfo = tap.userInfo.merging([Self.resultKey: true]) { $1 }
         content.threadIdentifier = tap.thread
         content.interruptionLevel = .passive

@@ -607,12 +607,13 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   answers as buttons, then Reply… when there is room (four answers: a line says his own words are in Life); several questions
   or several picks are read and answered in Life. A tapped answer goes without opening Life, and the notification says
   what is true: "Life has your answer", "Not sent yet" (it is kept and sent later), or "That question is closed".
+  A very long answer is cut at a paragraph and says "The rest is in Life.", its question kept. Once answered or failed
+  it offers Reply, never Stop, even when the phone couldn't read the answer in time. Deleting the exchange takes its
+  notification off his phones, and those of the asks it answered too. A tap on an exact alert opens the message it
+  matched. "Open in Calendar" on an appointment Life can't read says why and offers to open Calendar.
 - A card's notification, held open, gives its buttons to its options first (the recommended one first), then Reply…, then
   Later. What got no button is named in one line under it ("In Life: …"), and a card with several picks says "Pick several
-  in Life". A very long answer is cut at a paragraph and says "The rest is in Life.", its question kept. Once
-  answered or failed it offers Reply, never Stop, even when the phone couldn't read the answer in time. Deleting the exchange
-  takes its notification off his phones, and those of the asks it answered too. A tap on an exact alert opens the message it matched. "Open in Calendar" on an appointment Life
-  can't read says why and offers to open Calendar.
+  in Life".
 - What waits on him (the owner, 23 Dec 2026). No page lists it: each thing reaches him where it belongs, and "what's
   waiting on me?" always gives the whole list.
 

@@ -236,10 +236,109 @@ func aLaterAttemptReplacesNotSentYet(answer: String, standing: ThreadNotificatio
     try await until { said.standings == [.notSent, .received] }
 }
 
+/// A failed ask has an entry too: it is sent again, and a replayed failure never reads as had.
+@MainActor @Test(arguments: [false, true])
+func aTapOnAFailedAnswerSendsItAgain(replaysTheFailure: Bool) async throws {
+    let failed = #"{"kind":"error","entry":6,"what":"No AI account."}"#
+    let life = FakeLife()
+    life.asked = { _ in failed }
+    let thread = LifeThread(api: life)
+    thread.ask("Friday", screen: MainSessionScreen(), key: key)
+    try await until { thread.entries.last?.phase == .failed }
+    let said = listening(thread)
+    life.asked = { progress in
+        progress(Data(received.utf8))
+        return replaysTheFailure ? failed : booked
+    }
+    #expect(try await tap("Friday", on: thread))
+    try await until { said.standings == (replaysTheFailure ? [.received, .notSent] : [.received]) }
+    #expect(life.askedKeys.withLock { $0 } == [key, key])
+}
+
+/// A record that only failed, with no row of this phone's, goes again too.
+@MainActor @Test func aTapOverAFailedRecordSendsItAgain() async throws {
+    let life = FakeLife()
+    life.asked = { _ in booked }
+    let thread = LifeThread(api: life)
+    var record = try wireEntry(6, words: "Friday", error: "No AI account.")
+    record.askKey = key
+    thread.adopt([record])
+    let said = listening(thread)
+    #expect(try await tap("Friday", on: thread))
+    #expect(life.askedKeys.withLock { $0 } == [key])
+    #expect(said.standings == [.received])
+}
+
+@MainActor @Test func aTapAfterHeChangedHisAnswerSaysSo() async throws {
+    let life = FakeLife()
+    life.asked = { _ in booked }
+    let thread = LifeThread(api: life)
+    var first = try wireEntry(5, words: "Friday", answer: "Booked.")
+    first.askKey = key
+    var changed = try wireEntry(6, words: "Saturday", answer: "Moved.")
+    changed.askKey = "00000000-0001-4000-8000-000000000004"
+    thread.adopt([first, changed])
+    let said = listening(thread)
+    #expect(try await tap("Friday", on: thread))
+    #expect(said.standings == [.alreadyAnswered])
+    #expect(life.askedRequests.withLock { $0.isEmpty })
+}
+
+/// An answer that never reached Life, stopped or failed, doesn't block another.
+@MainActor @Test(arguments: [false, true])
+func anAnswerLifeNeverHadDoesNotBlockHisNewOne(isStopped: Bool) async throws {
+    let life = FakeLife()
+    life.asked = { _ in
+        if isStopped { throw MCPError.offline }
+        return #"{"kind":"error","what":"No AI account."}"#
+    }
+    let thread = LifeThread(api: life)
+    thread.ask("Saturday", screen: MainSessionScreen(), key: key)
+    try await until { thread.entries.last?.phase == (isStopped ? .waiting : .failed) }
+    if isStopped { thread.drop(waiting: try #require(thread.entries.last).id) }
+    life.asked = { _ in booked }
+    let said = listening(thread)
+    #expect(try await tap("Friday", on: thread))
+    #expect(said.standings == [.received])
+    #expect(thread.entries.map(\.words) == ["Friday"])
+}
+
+/// Queued behind a turn: Life has said `received`, with no entry yet.
+@MainActor @Test func aTapOnAnAnswerLifeIsHoldingSaysItHasIt() async throws {
+    let life = FakeLife()
+    let (ends, end) = AsyncStream.makeStream(of: Void.self)
+    life.asked = { progress in
+        progress(Data(received.utf8))
+        for await _ in ends { break }
+        return booked
+    }
+    let thread = LifeThread(api: life)
+    let asked = try #require(thread.ask("Friday", screen: MainSessionScreen(), key: key))
+    try await until { (thread.live[asked]?.lineCount ?? 0) > 0 }
+    let said = listening(thread)
+    #expect(try await tap("Friday", on: thread))
+    #expect(said.standings == [.received])
+    end.yield()
+}
+
+/// He stops it before Life has it: the notification goes, never "Open Life to send it".
+@MainActor @Test func aTappedAnswerHeStopsLeavesNoNotification() async throws {
+    let life = FakeLife()
+    life.asked = { _ in throw MCPError.offline }
+    let thread = LifeThread(api: life)
+    let said = listening(thread)
+    #expect(try await tap("Friday", on: thread))
+    thread.drop(waiting: try #require(thread.entries.last).id)
+    try await until { said.standings == [.notSent, .stopped] }
+    let tapped = try #require(
+        ThreadNotification.TappedAnswer(ThreadNotification.answerPrefix + "Friday", on: try request(both)))
+    #expect(tapped.said(.stopped) == nil)
+}
+
 @Test func theReplacementOpensTheExchangeAndGoesWithIt() throws {
     let tapped = try #require(
         ThreadNotification.TappedAnswer(ThreadNotification.answerPrefix + "Friday", on: try request(both)))
-    let said = [ThreadNotification.Standing.received, .notSent, .closed].map(tapped.said)
+    let said = [ThreadNotification.Standing.received, .notSent, .closed].compactMap(tapped.said)
     #expect(said.map(\.title) == ["Life has your answer", "Not sent yet", "That question is closed"])
     #expect(said.map(\.body) == ["Friday", "Open Life to send it.", "Open Life to see it."])
     #expect(ThreadNotification.shows(anyOf: [4], in: tapped.userInfo))

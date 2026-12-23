@@ -225,6 +225,8 @@ public struct ThreadNotification: Sendable, Equatable {
         public let title: String
         public let pushId: String
         public let life, client: String?
+        /// Sent again over an ask that failed: its error, replayed or new, overrules "Life has your answer".
+        public var isAgain: Bool?
 
         /// Nil unless `action` is one of the answers to the question `request` kept.
         public init?(_ action: String, on request: UNNotificationRequest) {
@@ -250,19 +252,20 @@ public struct ThreadNotification: Sendable, Equatable {
             return info
         }
 
-        /// The replacement's title and body.
-        public func said(_ standing: Standing) -> (title: String, body: String) {
+        /// The replacement's title and body; nil when nothing is left to say and the notification goes.
+        public func said(_ standing: Standing) -> (title: String, body: String)? {
             switch standing {
             case .received: ("Life has your answer", words)
             case .notSent: ("Not sent yet", "Open Life to send it.")
             case .closed: ("That question is closed", "Open Life to see it.")
             case .alreadyAnswered: ("You already answered in Life", "Open Life to see it.")
+            case .stopped: nil
             }
         }
     }
 
     /// Where a tapped answer stands.
-    public enum Standing: Sendable, Equatable { case received, notSent, closed, alreadyAnswered }
+    public enum Standing: Sendable, Equatable { case received, notSent, closed, alreadyAnswered, stopped }
 
     /// Strips fenced blocks and lightweight Markdown markers for crisp lock-screen display.
     internal static func plainPreview(of markdown: String) -> String {

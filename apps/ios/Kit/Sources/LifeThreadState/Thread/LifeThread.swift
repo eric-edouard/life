@@ -910,7 +910,9 @@ public final class LifeThread {
         let read = page.filter { !deletedIDs.contains($0.id) }
         // A read can tell first that Life has a tapped answer.
         for at in pending.indices where !flying.contains(pending[at].id) {
-            guard let tap = pending[at].tapped, read.contains(where: { Self.isSameAsk(pending[at], $0) }) else {
+            guard let tap = pending[at].tapped,
+                read.contains(where: { Self.isSameAsk(pending[at], $0) && $0.error == nil })
+            else {
                 continue
             }
             pending[at].tapped = nil
@@ -1618,27 +1620,47 @@ public final class LifeThread {
     /// once Life has it, or the attempt ended or took too long, with the notification saying which.
     private func sendTapped(_ tap: ThreadNotification.TappedAnswer) async {
         restoreIfNeeded()
+        // He answered again in Life since: the old notification's answer is no longer his.
+        guard !questionReplies(to: tap.holder).contains(where: { $0.reply > 0 }) else {
+            await sayOfTappedAnswer?(tap, .alreadyAnswered)
+            return
+        }
         let key = QuestionReply.key(entry: tap.holder, reply: 0)
         let pairing = currentPairing
         let screen = MainSessionScreen(tab: "thread", title: tap.title)
+        // One he stopped, or that failed before Life had it, never stands in this tap's way (`questionReplies`).
+        pending.removeAll { $0.key == key && $0.entry == nil && ($0.phase == .stopped || $0.phase == .failed) }
+        var tap = tap
         let id: UUID
         if let at = pending.firstIndex(where: { $0.key == key }) {
-            guard pending[at].words == tap.words else {
+            let row = pending[at]
+            guard row.words == tap.words else {
                 await sayOfTappedAnswer?(tap, .alreadyAnswered)
                 return
             }
-            guard pending[at].entry == nil else {
+            let isOver = row.phase == .failed || row.phase == .stopped
+            // An entry, or a line heard while it waits behind a turn: Life has it.
+            guard isOver || (row.entry == nil && (live[row.id]?.lineCount ?? 0) == 0) else {
                 await sayOfTappedAnswer?(tap, .received)
                 return
             }
-            if pending[at].phase != .sending { pending[at].phase = .waiting }
+            if isOver {
+                tap.isAgain = true
+                (pending[at].entry, pending[at].replyEntry, pending[at].memoryReceipt) = (nil, nil, nil)
+                (pending[at].why, pending[at].code) = (nil, nil)
+            }
+            if row.phase != .sending { pending[at].phase = .waiting }
             pending[at].tapped = tap
-            id = pending[at].id
+            id = row.id
             save()
-        } else if let record = wire.first(where: { $0.askKey == key }) {
-            await sayOfTappedAnswer?(tap, record.words == tap.words ? .received : .alreadyAnswered)
-            return
         } else {
+            let record = wire.first { $0.askKey == key }
+            // A record that only failed is not an answer Life gave: the same words go again.
+            if let record, record.words != tap.words || record.error == nil {
+                await sayOfTappedAnswer?(tap, record.words == tap.words ? .received : .alreadyAnswered)
+                return
+            }
+            tap.isAgain = record == nil ? nil : true
             guard let asked = ask(tap.words, screen: screen, key: key, tapped: tap) else { return }
             id = asked
         }
@@ -1988,6 +2010,12 @@ public final class LifeThread {
         save()
         if let closedTap {
             await sayOfTappedAnswer?(closedTap, .closed)
+        } else if !wasStopped, let tap = e.tapped, tap.isAgain == true,
+            case .success(.error(_, _, let code, _)) = outcome, code != .agentServiceUnreachable
+        {
+            update(id) { $0.tapped = nil }
+            save()
+            await sayOfTappedAnswer?(tap, .notSent)
         } else if Self.isHeld(outcome) {
             await confirmTapped(id)
         }
@@ -2094,6 +2122,11 @@ public final class LifeThread {
     private func update(_ id: UUID, _ change: (inout ThreadEntry) -> Void) {
         guard let at = pending.firstIndex(where: { $0.id == id }) else { return }
         change(&pending[at])
+        // He stopped it: its notification has nothing left to ask him to do.
+        if pending[at].phase == .stopped, let tap = pending[at].tapped {
+            pending[at].tapped = nil
+            Task { await sayOfTappedAnswer?(tap, .stopped) }
+        }
         // A tapped wake's words not on their way: every surface says what his row says, never Life answering.
         if let wake = pending[at].wakeStart {
             let row = pending[at]
