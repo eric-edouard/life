@@ -4,10 +4,7 @@ import { logDays, logEvents, logFileOf } from "../../core/log";
 import { readPreferences } from "../../core/settings";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { readInstructionsAt } from "../../memory/matters/instructions";
-import {
-  effectsOf,
-  ONLY_ASKED,
-} from "../../memory/owner-requests/gate-verdict";
+import { effectsOf, ONLY_ASKED } from "../../memory/owner-requests/gate-verdict";
 import { isFaceIdInlineHold } from "../../memory/owner-requests/owner-request-delivery";
 import { requestInstructionsAt } from "../../memory/owner-requests/owner-request-problems";
 import { readDeliveredLinesSince } from "../../memory/owner-requests/owner-request-store";
