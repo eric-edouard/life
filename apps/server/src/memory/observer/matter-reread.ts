@@ -18,11 +18,12 @@ import {
 } from "../lookups/find-refs";
 import { readFetch } from "../lookups/words";
 import type { FreshRead } from "../matters/matter-support";
-import { isQuoteFound, isQuoteIn } from "../matters/matter-support";
+import { CUT_MARK, isQuoteFound, isQuoteIn } from "../matters/matter-support";
 import { readPeople } from "../people/read-people";
 import { parseRef } from "../refs/refs";
 import { localDate, localTime, time } from "../time/zone-store";
 import { readMessageById } from "../units/message-by-id";
+import { locate } from "../units/quote-check";
 import { kindOf } from "../units/sources";
 import { voiceUnitId } from "../units/unit-ids";
 import { messageLine, unitLines } from "../units/unit-lines";
@@ -76,6 +77,9 @@ export const unavailable = (request: ReadRequest): ObserverReadResult => ({
   request,
   status: "unavailable",
 });
+
+/** The longest quote a source keeps. */
+export const MOST_QUOTE = 300;
 
 const FETCH_MISSING =
   /^\((?:not found|nothing found|no words:|no conversation|no unit|\S+ is hidden: )/m;
@@ -338,6 +342,90 @@ export async function citeUnitRefs(
     readInRun.set(...found);
     return { ...s, ref: found[0] };
   });
+}
+
+/** A spoken turn as it stands now: its own words, under its own ref. */
+export interface SpokenTurn {
+  at: string;
+  ref: string;
+  text: string;
+}
+
+/** How far around a cited turn its quote is looked for: what a search passage joins under its first turn's ref. */
+const TURNS_NEAR = 8;
+
+/** The turns around `ref` in its recording, oldest first; none when it is no turn, or gone. */
+export async function readTurnsNear(ref: string): Promise<SpokenTurn[]> {
+  try {
+    const turn = parseTurnRef(ref);
+    const found = turn ? await findTurn(ref, turn) : undefined;
+    if (!found?.found) {
+      return [];
+    }
+    const { at, conversation } = found.place;
+    const lines =
+      (await unitLinesNow(voiceUnitId(conversation, localDate(at))))?.lines ??
+      [];
+    const i = lines.findIndex((l) => l.ref === ref);
+    return i === -1
+      ? []
+      : lines
+          .slice(Math.max(0, i - TURNS_NEAR), i + TURNS_NEAR + 1)
+          .map((l) => ({ at: l.at, ref: l.ref, text: l.text }));
+  } catch {
+    return []; // unreadable: the quote stays unverified
+  }
+}
+
+/** What a search passage puts between two turns, with the next one's speaker. */
+const BETWEEN_TURNS = /\s\/\s(?:[^\s/:][^/:]{0,40}:\s)?/gu;
+
+/**
+ * Points a quote its cited turn does not hold at the turn beside it that does: a search shows several turns as one
+ * passage under the first one's ref, and speech is cut mid-sentence. A quote running over several is kept as the
+ * longest of them, so what is stored is always one turn's own words (`observer-quote-across-turns`).
+ */
+export async function citeTurnsNear(
+  refs: readonly RawRef[],
+  stored: ReadonlySet<string>,
+  readInRun: Map<string, FreshRead>,
+  turnsNear: (ref: string) => Promise<readonly SpokenTurn[]>
+): Promise<RawRef[]> {
+  return await Promise.all(
+    refs.map(async (s) => {
+      const read = readInRun.get(s.ref);
+      if (
+        s.quote === undefined ||
+        !parseTurnRef(s.ref) ||
+        (read ? isQuoteFound(s.quote, read) : stored.has(s.ref))
+      ) {
+        return s;
+      }
+      const near = await turnsNear(s.ref);
+      const hit = locate(
+        s.quote.replace(CUT_MARK, "").replaceAll(BETWEEN_TURNS, " "),
+        near.map((l) => l.text)
+      );
+      const held = hit
+        ? near
+            .slice(hit.line, hit.lastLine + 1)
+            .toSorted((a, b) => b.text.length - a.text.length)[0]
+        : undefined;
+      if (!(hit && held)) {
+        return s;
+      }
+      readInRun.set(held.ref, { at: held.at, text: held.text });
+      return {
+        ...s,
+        at: held.at,
+        quote: (hit.line === hit.lastLine ? hit.verbatim : held.text).slice(
+          0,
+          MOST_QUOTE
+        ),
+        ref: held.ref,
+      };
+    })
+  );
 }
 
 /** Strips any quote found only in Life's summary, marking the read `derived` (`summary-quote-not-raw`). */

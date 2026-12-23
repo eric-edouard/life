@@ -32,7 +32,7 @@ export interface FreshRead {
 }
 
 /** The mark a summary leaves where it cut a quote, which a model may copy: the words before it must still be the source's. */
-const CUT_MARK = /\s*(?:…|\.\.\.)$/u;
+export const CUT_MARK = /\s*(?:…|\.\.\.)$/u;
 
 /** Whether `quote` (a summary's cut "…" dropped) is found in `text` (`locate`). */
 export const isQuoteIn = (quote: string, text: string) =>

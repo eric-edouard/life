@@ -340,6 +340,62 @@ test("observer-cites-a-unit, observer-cites-what-it-searched, attention-closure-
   expect(fromUnit.applied[0]?.closingRefs?.[0]?.ref).toBe("msg:whatsapp|m9");
 });
 
+test("observer-quote-across-turns: a quote copied from joined turns is kept under the turn that holds it; words never said near it are refused", async () => {
+  const existing = matterNowFixture({
+    at: "2026-12-01T10:00:00Z",
+    goal: "The oven repair is paid and its receipt has come",
+    id: "matter_0000000000a1",
+    matterKey: "oven",
+    primary: { at: "2026-12-01T09:00:00Z", ref: "msg:whatsapp|m1" },
+    steps: [{ kind: "to_do", ref: "msg:whatsapp|m1" }],
+    title: "Oven repair",
+  });
+  const turn = (n: number) =>
+    `00000000-0000-4000-8000-000000000001:${n}@2026-12-02T09:00:0${n}.000Z`;
+  const said = ["Yes, I", "gave him the money already.", "And the receipt?"];
+  const turns = said.map((text, n) => ({
+    at: `2026-12-02T09:00:0${n}.000Z`,
+    ref: turn(n),
+    text,
+  }));
+  const look = (quote: string) =>
+    observeMatter(
+      { items: [], matters: [existing] },
+      {
+        ask: () =>
+          Promise.resolve({
+            actions: [
+              {
+                action: "close",
+                ending: "done",
+                id: existing.id,
+                refs: [{ at: AT, channel: "voice", quote, ref: turn(0) }],
+              },
+            ],
+          }),
+        now: NOW,
+        readers: stubReaders({
+          source: () => Promise.resolve({ at: turns[0]?.at, text: "Yes, I" }),
+          turnsNear: () => Promise.resolve(turns),
+        }),
+      }
+    );
+  for (const quote of [
+    "gave him the money already.",
+    "Yes, I gave him the money already.",
+    "Yes, I / Sam (Me): gave him the money already. / And the receipt?",
+  ]) {
+    const res = await look(quote);
+    expect(res.rejected).toStrictEqual([]);
+    expect(res.events[0]).toMatchObject({
+      kind: "closed",
+      refs: [{ at: turns[1]?.at, quote: turns[1]?.text, ref: turn(1) }],
+    });
+  }
+  const never = await look("I paid him by card");
+  expect(never.rejected[0]?.reason).toBe("unverified_sources");
+});
+
 test("observer-namesake-relative: the observer's prompt keeps the namesake-relative rule", async () => {
   const prompt = await Bun.file(
     `${import.meta.dir}/../../../../../prompts/${MATTER_OBSERVER_PROMPT}.md`
