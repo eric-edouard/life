@@ -34,6 +34,7 @@ public struct ThreadScroll: Equatable, Sendable {
     }
 
     public mutating func dragged() {
+        jump = nil
         moves += 1
     }
 
@@ -76,11 +77,15 @@ public struct ThreadScrollState: Equatable, Sendable {
         return id
     }
 
-    /// Geometry reports facts only; it never breaks an active `.pinned(id)`.
-    public mutating func applyGeometry(isAtBottom: Bool) {
+    /// Geometry reports facts only; it never breaks an active `.pinned(id)`. `isHisScroll`: his finger or its fling took
+    /// him there, so he reads from the moment he leaves the bottom: still held to it, older turns drawn above a fling
+    /// would throw him to their top.
+    public mutating func applyGeometry(isAtBottom: Bool, isHisScroll: Bool = false) {
         self.isAtBottom = isAtBottom
         if isAtBottom, mode == .reading {
             mode = .bottom
+        } else if !isAtBottom, isHisScroll, mode == .bottom {
+            mode = .reading
         }
     }
 
