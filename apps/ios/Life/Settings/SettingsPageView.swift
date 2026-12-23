@@ -45,7 +45,7 @@ struct SettingsPageView: View {
         case .profile(let part): ProfilePage(part: part)
         case .privacy(let part): PrivacyPartView(part: part)
         case .agent(let id): AgentPage(id: id)
-        case .reconnectNetwork(let source, let label): NetworkReconnectPage(source: source, label: label)
+        case .reconnectNetwork(let source, let label): NetworkSignIn(source: source, label: label)
         case .chatFilter(let id): ChatFilterPage(id: id)
         case .computerSleep: ComputerSleepPage()
         case .connectionAndSetup: ConnectionAndSetupPage()

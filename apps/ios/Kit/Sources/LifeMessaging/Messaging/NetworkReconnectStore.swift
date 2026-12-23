@@ -19,6 +19,8 @@ public final class NetworkReconnectStore {
     public let network: String
     /// Current UI phase of the reconnect flow.
     public private(set) var phase: Phase = .idle
+    /// His part of this sign-in's first step is done (or it had none): a failure after that is the connection's.
+    public private(set) var hasBegun: Bool = false
 
     private let call: @Sendable (NetworkReconnectRequest) async throws -> NetworkReconnectReply
     private let onDone: (@Sendable () async -> Void)?
@@ -52,11 +54,15 @@ public final class NetworkReconnectStore {
     }
 
     /// Starts (or restarts) a sign-in flow for `network`, optionally overriding `flow` (`"phone"` or `"qr"`).
-    public func start(flow: String? = nil) { begin(.starting, .start(network, flow: flow)) }
+    public func start(flow: String? = nil) {
+        hasBegun = false
+        begin(.starting, .start(network, flow: flow))
+    }
 
     /// Submits non-secret form answers for the active `user_input` step.
     public func submit(_ answers: [String: String]) {
         guard case .step(let step) = phase else { return }
+        hasBegun = true
         begin(.sending(step), .answering(step, of: network, with: answers))
     }
 
@@ -108,7 +114,7 @@ public final class NetworkReconnectStore {
         switch (reply, phase) {
         case (.done, _): await rest(at: .done)
         case (.step(let step), _) where step.type == .displayAndWait:
-            phase = .waiting(step)
+            (phase, hasBegun) = (.waiting(step), true)
             return .answering(step, of: network)
         case (.step(let step), _) where [.appKeys, .unknown].contains(step.type):
             phase = .failed("This sign-in step needs a newer Life app. Update Life, then try again.")

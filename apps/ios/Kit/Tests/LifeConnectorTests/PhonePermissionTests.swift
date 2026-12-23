@@ -1,0 +1,42 @@
+import LifeOnboarding
+import Testing
+
+@Suite("PhonePermission")
+struct PhonePermissionTests {
+    @Test func whatIsMissingComesFirst() {
+        let all = PhonePermissions([
+            .init(.notifications, .allowed), .init(.microphone, .notAsked), .init(.location, .off),
+            .init(.bluetooth, .skipped), .init(.camera, .notAsked),
+        ])
+        #expect(all.lines.map(\.permission) == [.microphone, .location, .notifications, .camera])
+        #expect(all.missing == 2 && all.needsSettings && all.summary == "2 missing")
+        #expect(all.lead == "What your iPhone lets Life do, and what is missing.")
+    }
+
+    /// The camera is asked where he first uses it: nothing is wrong before that.
+    @Test func onlyWhatSetupAsksIsMissingBeforeItIsAsked() {
+        let camera = PhonePermissions.Line(.camera, .notAsked)
+        #expect(!camera.isMissing && !camera.canAsk && camera.words == "Camera, asked when you first use it")
+        let voice = PhonePermissions.Line(.microphone, .notAsked)
+        #expect(voice.isMissing && voice.canAsk && voice.words == "Microphone, not allowed yet")
+        #expect(PhonePermissions.Line(.camera, .off).isMissing)
+    }
+
+    /// iOS never says he refused Health, so Life never says he allowed it.
+    @Test func healthIsNeverCalledAllowed() {
+        let health = PhonePermissions.Line(.health, .asked)
+        #expect(!health.isMissing && health.words.hasPrefix("Health, asked"))
+        #expect(PhonePermissions([health]).lead == "Nothing is missing, as far as your iPhone tells.")
+        #expect(PhonePermissions([.init(.focus, .allowed)]).lead == "Life has everything it asked for.")
+    }
+
+    @Test func nothingReadIsUnknown() {
+        let none = PhonePermissions([])
+        #expect(none.lead == "Unknown right now." && none.summary == nil && !none.needsSettings)
+    }
+
+    @Test func aLimitedOneNeedsSettings() {
+        let all = PhonePermissions([.init(.location, .limited(.whileOpen))])
+        #expect(all.needsSettings && all.missing == 1)
+    }
+}

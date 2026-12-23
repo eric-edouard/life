@@ -26,7 +26,7 @@ struct SettingsScreen: View {
                 .sheetStack()
         } else if case .reconnectNetwork(let source) = initial {
             // A card or chat opens sign-in directly. Done returns to where the owner tapped.
-            NetworkReconnectPage(source: source, label: NetworkName.name(source))
+            NetworkSignIn(source: source, label: NetworkName.name(source))
                 .toolbar { CloseItem { dismiss() } }
                 .sheetStack()
         } else {

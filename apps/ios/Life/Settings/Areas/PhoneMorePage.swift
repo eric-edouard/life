@@ -14,12 +14,11 @@ struct PhoneMorePage: View {
     @Environment(SyncStore.self) private var sync
     @Environment(CaptureStore.self) private var capture
     @Environment(\.scenePhase) private var scene
-    /// Permissions are read here before they are counted, so a stale count never shows.
-    @State private var hasReadPermissions = false
 
     var body: some View {
         PhoneMoreContent(
-            permissions: permissions, networks: networks, filters: filters,
+            permissions: onboarding.permissions.lines(hasNoPendant: onboarding.record.hasNoPendant).summary,
+            networks: networks, filters: filters,
             diagnostics: DiagnosticsView.summary(life: life, sync: sync, capture: capture)
         )
         .task {
@@ -33,14 +32,7 @@ struct PhoneMorePage: View {
         .task(id: scene) {
             guard scene == .active else { return }
             await onboarding.permissions.refresh()
-            hasReadPermissions = true
         }
-    }
-
-    private var permissions: String? {
-        guard hasReadPermissions else { return nil }
-        let each = OnboardingStore.activeAccesses.map(onboarding.status).filter { $0 != .skipped }
-        return "\(each.count { $0 == .allowed || $0 == .asked }) of \(each.count) allowed"
     }
 
     /// The first network that needs him, else how many are signed in; nil until the chat list is read.
@@ -80,9 +72,7 @@ private struct PhoneMoreContent: View {
                 detail: changed == 0 ? "Standard" : changed == 1 ? "1 change" : "\(changed) changes"
             ) { door.openSettings(.textAndSpacing) }
             AreaSettingLine(key: SettingsMap.siri)
-            SettingsRowButton(title: "Permissions", detail: permissions) {
-                door.openSettings(.phone(.permissions))
-            }
+            SettingsRowButton(title: "Permissions", detail: permissions) { door.open(.phoneSheet(.permissions)) }
             AreaSettingLine(key: SettingsMap.promptSuggestions)
             SettingsRowButton(title: "Diagnostics", detail: diagnostics) { door.openSettings(.phone(.diagnostics)) }
             SettingsGroupTitle(title: "Messaging")
@@ -100,12 +90,12 @@ private struct PhoneMoreContent: View {
 
 #if DEBUG
     #Preview("More, phone") {
-        PhoneMoreContent(permissions: "4 of 5 allowed", networks: "Telegram: Signed out", filters: "1 filter on")
+        PhoneMoreContent(permissions: "1 missing", networks: "Telegram: Signed out", filters: "1 filter on")
             .areaPreview()
     }
     #Preview("More, phone, dark, long") {
         PhoneMoreContent(
-            permissions: "5 of 5 allowed", networks: "Facebook Messenger: Status unavailable", filters: "12 filters on"
+            permissions: "Nothing missing", networks: "Facebook Messenger: Status unavailable", filters: "12 filters on"
         ).areaPreview(["phone.siri": "false"]).preferredColorScheme(.dark)
     }
     #Preview("More, phone, unknown") {

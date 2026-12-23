@@ -320,6 +320,22 @@ public enum Metrics {
         public static let stepMark: CGFloat = 22
         public static let stepColumn: CGFloat = 28
         public static let stepRow: CGFloat = 34
+        /// Signing in to a messaging app: its tile, Life's disc and the line between them; a network's tile in the list
+        /// and in "Add another"; the chain on Diagnostics; a missing permission's dashes; the text sample.
+        public static let signInTile: CGFloat = 68
+        public static let signInDisc: CGFloat = 72
+        public static let signInLink: CGFloat = 64
+        public static let signInLinkHeight: CGFloat = 6
+        public static let networkTile: CGFloat = 52
+        public static let networkRow: CGFloat = 76
+        public static let networkAdd: CGFloat = 56
+        public static let chainThing: CGFloat = 96
+        public static let chainLaptop: CGFloat = 118
+        public static let chainLink: CGFloat = 34
+        public static let missingRing: CGFloat = 2
+        public static let textSample: CGFloat = 336
+        public static let sliderName: CGFloat = 92
+        public static let sliderValue: CGFloat = 48
     }
 
     /// Life's compact tab bar under the field.
