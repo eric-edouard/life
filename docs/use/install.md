@@ -40,6 +40,10 @@ messaging bridges inside the app, and keeps itself up to date: when a new versio
 For details on what leaves your Mac and who receives it, see
 [SECURITY.md](../../SECURITY.md#what-leaves-the-mac).
 
+## On your Android phone
+
+Follow the [Android guide](android.md) to install, pair and update Life.
+
 ## On your iPhone
 
 You need an iPhone on iOS 26.5 or later. Siri needs iOS 27.3.

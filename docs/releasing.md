@@ -446,6 +446,40 @@ Every phone release archives its dSYMs (`scripts/release/dsyms.ts`):
   For a break, expand support first where possible, ship both sides, then raise the minimum when
   old support is removed. Test both disjoint directions and overlap. Never infer support from build dates.
 
+## The Android app
+
+`Life.apk` is signed by [`android-release.yml`](../.github/workflows/android-release.yml) on GitHub and nowhere else, and joins the public release. The desktops are published first, so a
+failure of Android's never holds them: rerun the failed job. It is built anew for every release, never carried forward.
+`releases/latest/download/Life.apk` is always the newest one. Until Google Play, people install it by hand ([how](use/android.md)).
+
+- **Version.** The newest version tag of the commit: `0.18.0` is version code `180000` (`major × 10,000,000 + minor × 10,000 + patch`), so a
+  release always installs over the builds before it, and never under a later one.
+- **What refuses a file** (`apps/android/release/check.sh`, run after signing and again before publishing): no signature, any signer but the fingerprint in
+  `apps/android/release/signer.sha256`, a debuggable build, another version or app. The job that builds sees no secret; the job that
+  signs runs no build. `android.yml` proves each refusal with a throwaway key and starts the minified app on an emulator (`release/rehearse.sh`, `release/try.sh`).
+- **On a phone's processor.** One file holds arm64 and 32-bit ARM. Without the second, phones that run a 32-bit Android 13 (the Galaxy A13) answer "App not installed".
+- **A build for a tester, before a release:** `gh workflow run android-release.yml --ref production`. Once it ends, `gh run download <run> -n Life-android-<version>`, then
+  send them the file. It publishes nothing, but GitHub keeps the file with the run for seven days, where anyone signed in can download it. Its signature is the
+  release's, so the next release installs over it. A phone holding a debug build must send its recordings, then uninstall that first.
+
+Once, by the maintainer:
+
+1. Make the key, valid 30 years. `ANDROID_KEYSTORE_PASSWORD` is a new long password:
+   `keytool -genkeypair -storetype PKCS12 -keystore life-android.p12 -alias life -keyalg RSA -keysize 4096 -sigalg SHA256withRSA -validity 10950 -dname "CN=Life" -storepass:env ANDROID_KEYSTORE_PASSWORD`
+2. Keep the file and its password in 1Password's Agents vault. Android has no way back from a lost key: every person would have to uninstall Life and pair again.
+3. Put `ANDROID_KEYSTORE_BASE64` (`base64 -i life-android.p12`) and `ANDROID_KEYSTORE_PASSWORD` in both GitHub environments, `release-tags` and `release-manual`.
+4. Write the certificate's SHA-256 in `apps/android/release/signer.sha256`, 64 lowercase digits and nothing else:
+   `keytool -exportcert -keystore life-android.p12 -alias life -storepass:env ANDROID_KEYSTORE_PASSWORD | shasum -a 256 | cut -d' ' -f1`
+5. Prove it with a tester's build, then set the repository variable `LIFE_ANDROID_RELEASE` to `enabled`: releases carry Android from then on.
+
+**Google Play later, without anyone reinstalling.** Play signs what it delivers. By default it makes a new key, which phones holding today's file would refuse. Before the
+first release to open testing or production, choose **Change key** and give Play a copy of this key (Google takes RSA of 2048 bits or more, encrypted by its own tool;
+[Play App Signing](https://support.google.com/googleplay/android-developer/answer/9842756)). Then make a separate upload key. Do it at the first upload: once a release is out in production, Play's own key stays.
+
+**Google's developer verification.** Since 30 September 2026 it covers some stores in Brazil, Indonesia, Singapore and Thailand; a file installed by hand is not covered yet. It
+[reaches every country in 2027](https://developer.android.com/developer-verification/guides/faq), and then an unregistered app needs a one-day unlock on each phone. Registering `com.ericedouard.life` with this key, in a Play Console account or for up to 50
+phones in a free limited account, avoids that.
+
 ## A release that migrates stored data
 
 Under the 22 Dec 2026 continuous-upgrade policy (`plan/2026-12-22-continuous-updates-and-migrations.md`), forward migrations stay in the host across releases until a tested upgrade and restore path retires their generation (zero runtime compatibility shims; fresh installs and migrated installs run identical code).
