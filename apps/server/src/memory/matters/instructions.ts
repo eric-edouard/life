@@ -396,8 +396,10 @@ const MATTER_OVERRIDES: ReadonlySet<Effect> = new Set([
   "low-impact",
   "direct",
   "no-direct",
+  "interrupt",
+  "quiet",
 ]);
-/** His overrides of a matter's delivery (`offer`, `private`), importance (`high-impact`, `low-impact`) and pace (`direct`, `no-direct`) in force now, applied at read (`withOverridesOf`). */
+/** His overrides of a matter's delivery (`offer`, `private`), importance (`high-impact`, `low-impact`) and pace (`direct`, `no-direct`), and what he asked to hear of (`interrupt`, `quiet`), in force now, applied at read (`withOverridesOf`). */
 export const matterOverridesNow = (now = clock()) =>
   instructionsNow(now).filter(
     (i) => i.effect !== undefined && MATTER_OVERRIDES.has(i.effect.kind)

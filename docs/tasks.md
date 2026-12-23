@@ -209,7 +209,7 @@ the watcher, every 30 minutes, brings that calendar in line, through the client 
   (`remove_or_restore_life_appointment`, his token or the main session on his words) deletes it and records `refused`; its Undo records `restored` and writes it
   again, while Life still holds the appointment (confirmed if he had confirmed it; restored once its own event is
   written, whatever else the sync failed on). His Remove holds in any calendar the setting later names.
-- Its first event pushes `calendar.added` (quiet: it never interrupts) with an opaque id;
+- Its first event pushes `calendar.added` (quiet: it never interrupts; none under Only what I ask) with an opaque id;
   the phone reads the event sheet with `read_life_calendar_appointment` (`pushId` or `appointment`). An arrival's event names the
   unit it was read from and a meeting link copied exactly (https only), and stays until it ends.
 - A timed appointment with no venue zone keeps its published instants when he travels. The event's private

@@ -198,7 +198,8 @@ On his instruction of 20 Dec 2026, the paired phone shows a computer update in t
 and in Settings. It reads the live offer, with the current and offered versions and release notes.
 It creates no request in memory. An eligible offer gives Update and Later. Later quiets the reminder and
 leaves the offer in Settings. Unsupported or unverified installs direct the owner to the computer.
-The phone gets one notification per new version, never for a deferred one, and a tap opens Updates (an app older than
+The phone gets one notification per new version, never for a deferred one nor under Only what I ask (it is announced once he
+leaves that choice), and a tap opens Updates (an app older than
 this kind opens as it was). Updates lists the steps under way, with a bar only when the computer reports how much there
 is to do, and the exact clicks while the update can only be accepted on the computer.
 The phone never resends an install choice. During a restart it reconnects and waits for the host to report
@@ -422,18 +423,37 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
 - An agent's card is in his inbox at once; when it buzzes follows his choice (`minInterruptImpact`) and what its asker
   asked (`push`):
 
-  | Asked | Urgent only | Important (default) | Everything |
+  | Asked | Only what I ask | Urgent only | Life decides (default) |
   | --- | --- | --- | --- |
-  | `now` | buzzes | buzzes | buzzes |
-  | `good_moment` | only near its deadline | at a good moment | at a good moment |
-  | `none` | never | never | at a good moment |
+  | `now` | never | buzzes | buzzes |
+  | `good_moment` | never | only near its deadline | at a good moment |
+  | `none` | never | never | never |
+
+  Under Only what I ask a card waits quietly in Life, even at its deadline. What he asked for still reaches him at every
+  choice: his "interrupt", the follow-up to what he just did, his main session's cards, and a card that answers an ask of
+  his ("tell me when the plumber replies"), at a good moment. Its agent names the ask (`answersAsk`); code finds it, in
+  his own words, on that very work and not finished (`answeredAskProblemOf`), or refuses the card. An agent's Face ID
+  check waits too, unless it follows what he just did. An agent whose card will wait is told so, with the ask it could
+  name.
+
+  News he asked for reaches him once, at every choice: by the card that brings it, or by the result in his thread. Work
+  that ends with its card still open, finished or stopped without a result, leaves the news to that card; if the card can't notify him any more
+  (withdrawn, expired), the thread does. A question, a failure and
+  a result are three pieces of news, each told once. Work of no matter that keeps failing but stays open says so at once in the
+  thread, whatever cards are open, even when its agent never got to start on the ask, and again only for a new ask, or if it fails after he acted or after it had worked; its cards and its result still come. A card whose result his thread already gave him never buzzes. An agent he starts
+  in his own words through Ask Life is one he asked: its result comes back to him. A tapped Start owes no news.
+
+  Life's own pushes follow Only what I ask too: the card about an import it paused and a paired app's card wait quietly
+  in Life (his "interrupt" still lets them through), and "Added to your calendar" and "Life update ready" are not sent.
+  Exact alerts, answers in his thread, his Live Activity and the phone's own pendant alerts have their own switches or
+  follow his ask, so they stay.
 
   An agent's new card always says which; one asked without it (his main session's, Life's own, an older card) counts as `now` within 12 hours of the deadline (`CARD_MAX_HOLD_HOURS`), else `none`. A meeting, a Focus,
   a call or his `batch` time makes a buzz wait, 12 hours at most for a busy moment; 3 hours before the deadline
   (`cardDeadlineMarginHours`) it buzzes anyway. His `quiet` stops it, even at the deadline, and its end releases it; his
   "interrupt" buzzes it at any level. Changing his choice or his words acts on cards already waiting. A sensitive
   subject never buzzes, nor a matter he marked not useful unless his "interrupt" covers it. What follows up on what he
-  just did buzzes at once, unless its asker chose `none`.
+  just did buzzes at once, unless its asker chose `none`. The choice never slows Life's own work (`workLevelOf`).
 - Settings → Notifications → Notification wording lets the owner change each push title and body independently.
   Include `{original}` to keep the usual text inside a custom line. Remove a field to restore its default.
   The paired iPhone applies the wording after reading settings. Requests keep their actual question or draft.

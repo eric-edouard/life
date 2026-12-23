@@ -9,6 +9,7 @@ import { detailOf, importOf } from "./overview-panel.js";
 /** @typedef {import("../../../wire/overview").Overview} Overview */
 /** @typedef {import("../../../wire/overview").OverviewNode} OverviewNode */
 /** @typedef {import("../../../wire/overview").OverviewAction} OverviewAction */
+/** @typedef {import("../../../wire/overview").ImportPreview} ImportPreview */
 /** @typedef {import("./overview-panel.js").ImportStage} ImportStage */
 /** @typedef {import("./overview-panel.js").Work} Work */
 
@@ -28,7 +29,7 @@ addEventListener("hashchange", () => location.reload());
 /** @param {string} path @param {RequestInit} [init] */
 const call = (path, init = {}) =>
   fetch(path, { ...init, headers: { authorization: `Bearer ${key}` } });
-/** @param {string} path @param {unknown} body @param {AbortSignal} [signal] */
+/** @param {string} path @param {unknown} body @param {AbortSignal} [signal] @returns {Promise<unknown>} */
 async function post(path, body, signal) {
   const answer = await call(path, {
     body: JSON.stringify(body),
@@ -38,7 +39,7 @@ async function post(path, body, signal) {
   if (!answer.ok) {
     throw new Error(String(answer.status));
   }
-  return await answer.json();
+  return /** @type {unknown} */ (await answer.json());
 }
 const FAILED = "Life couldn’t do this. Try again.";
 
@@ -121,7 +122,7 @@ let noticeSeen = "";
 
 function draw() {
   const said = noticeNow();
-  const isActivity = !activity.el.hidden;
+  const isActivity = activity.el.hidden === false;
   notice.hidden = said === undefined;
   home.hidden = said !== undefined || isActivity;
   if (JSON.stringify(said) !== noticeSeen) {
@@ -132,7 +133,7 @@ function draw() {
             h("div", { class: "mark" }, h("span", { class: "l" })),
             h("h1", {}, said.title),
             h("p", {}, said.detail),
-            ...(said.retry
+            ...(said.retry === true
               ? [
                   h(
                     "button",
@@ -231,10 +232,12 @@ function drawPanel() {
   );
   panel.scrollTop = scroll;
   if (hadFocus) {
-    const controls = /** @type {NodeListOf<HTMLElement>} */ (
-      panel.querySelectorAll("button, input")
-    );
-    (controls[at] ?? controls[0])?.focus({ preventScroll: true });
+    const controls = /** @type {HTMLElement[]} */ ([
+      ...panel.querySelectorAll("button, input"),
+    ]);
+    (controls.at(Math.max(at, 0)) ?? controls.at(0))?.focus({
+      preventScroll: true,
+    });
   }
 }
 
@@ -336,10 +339,13 @@ async function press(id) {
     stop,
   });
   draw();
-  /** @type {{ note?: string, page?: string, why?: string }} */
+  /** @typedef {{ note?: string, page?: string, why?: string }} Said */
+  /** @type {Said} */
   let said;
   try {
-    said = await post("/overview/press", does, stop.signal);
+    said = /** @type {Said} */ (
+      await post("/overview/press", does, stop.signal)
+    );
   } catch {
     said = { why: FAILED };
   }
@@ -378,7 +384,10 @@ async function look(id, file) {
     if (!answer.ok) {
       throw new Error(String(answer.status));
     }
-    const { id: upload, preview } = await answer.json();
+    const { id: upload, preview } =
+      /** @type {{ id: string, preview: ImportPreview }} */ (
+        await answer.json()
+      );
     setStage(
       id,
       preview.can === "import"
@@ -400,15 +409,16 @@ async function startImport(id) {
     return;
   }
   setStage(id, { ...stage, is: "reading" });
-  /** @type {{ isRefused?: boolean, note?: string, why?: string }} */
+  /** @typedef {{ isRefused?: boolean, note?: string, why?: string }} End */
+  /** @type {End} */
   let end;
   try {
-    end = await post("/overview/import", { id: stage.id });
+    end = /** @type {End} */ (await post("/overview/import", { id: stage.id }));
   } catch {
     end = { why: "The import stopped. Try again." };
   }
   imports.delete(id);
-  if (end.isRefused) {
+  if (end.isRefused === true) {
     setStage(id, { is: "choosing", why: end.why ?? FAILED });
     return;
   }
@@ -434,7 +444,7 @@ async function read() {
     const answer = await call("/status/overview");
     isRefused = answer.status === 401;
     if (answer.ok) {
-      fresh = await answer.json();
+      fresh = /** @type {Overview} */ (await answer.json());
     }
   } catch {
     // Counted below.
@@ -461,7 +471,7 @@ async function read() {
   draw();
   for (const { arrived, id } of fresh.sources) {
     const was = before.get(id);
-    if (was !== undefined && arrived > was && !home.hidden) {
+    if (was !== undefined && arrived > was && home.hidden === false) {
       map.arrive(id);
     }
   }
@@ -471,7 +481,13 @@ async function read() {
 async function giveWayToKey() {
   try {
     const answer = await call("/overview/key-unsaved");
-    if (answer.ok && (await answer.json()).isKeyUnsaved === true) {
+    if (!answer.ok) {
+      return;
+    }
+    const { isKeyUnsaved } = /** @type {{ isKeyUnsaved: boolean }} */ (
+      await answer.json()
+    );
+    if (isKeyUnsaved) {
       showSetup("backup");
     }
   } catch {
@@ -493,7 +509,7 @@ function follow() {
     if (reading === 0) {
       void read();
     }
-    if (!activity.el.hidden) {
+    if (activity.el.hidden === false) {
       void activity.refresh();
     }
   };
@@ -505,7 +521,7 @@ document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") {
     return;
   }
-  if (!activity.el.hidden) {
+  if (activity.el.hidden === false) {
     showActivity(undefined);
     openActivity.focus();
   } else if (selected !== undefined) {

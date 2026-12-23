@@ -24,10 +24,10 @@ import {
   ArtifactRevisionId,
   artifactPreferencesPatchShape,
 } from "../../wire/artifact-wire";
-import { readForwardedOwnerAsk } from "../assignments/forwarded-ask";
 import { turnsIn } from "../main-session/main-session-turn-state";
 import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
+import { readForwardedOwnerAsk } from "../store/forwarded-ask-reads";
 import type { RegisteredAgentTool } from "./registered-agent-tool";
 import {
   agentToolCapabilitiesOf,

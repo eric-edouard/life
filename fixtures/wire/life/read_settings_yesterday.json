@@ -8,10 +8,10 @@
       "letThroughBy": ["ins_000000000002"],
       "result": "pushed",
       "atLevels": {
-        "high": {
+        "asked": {
           "result": "pushed"
         },
-        "low": {
+        "high": {
           "result": "pushed"
         },
         "medium": {
@@ -27,12 +27,12 @@
       "heldUntil": "2026-12-21T18:00:00.000Z",
       "result": "silent",
       "atLevels": {
-        "high": {
+        "asked": {
+          "isAbout": true,
           "result": "silent"
         },
-        "low": {
-          "isAbout": true,
-          "result": "pushed"
+        "high": {
+          "result": "silent"
         },
         "medium": {
           "result": "silent"

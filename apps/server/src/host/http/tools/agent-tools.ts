@@ -151,6 +151,9 @@ export const CHANGE_REGISTERED_AGENT = sharedWrite({
       throw notDone("the main session never changes itself.");
     }
     const words = caller.hisWords(said);
+    // An agent he starts in his own words is an ask of his, handed to it: its result comes back to him.
+    const entry =
+      change.action === "start" ? caller.hisQuotedEntryOf(said) : undefined;
     const ref = caller.askLifeRefOf("change_registered_agent", {
       change,
       words,
@@ -159,7 +162,7 @@ export const CHANGE_REGISTERED_AGENT = sharedWrite({
       { ...change, said: words },
       caller,
       WAIT_MS,
-      ref !== undefined ? { ref, via: "ask-life" } : { via: "connector" }
+      ref !== undefined ? { entry, ref, via: "ask-life" } : { via: "connector" }
     );
     if (["started", "done", "asked"].includes(done.state)) {
       caller.acted({
@@ -168,7 +171,13 @@ export const CHANGE_REGISTERED_AGENT = sharedWrite({
         told: words,
       });
     }
-    return done;
+    return entry !== undefined && done.state === "started"
+      ? {
+          ...done,
+          result:
+            "arrives in this conversation by itself, even after your reply",
+        }
+      : done;
   },
   says: [
     "Manage his registered agents (Life's durable workers) on his word: `start` one on a Matter (`step`) or a new one, his words its brief; `stop`, `resume`, `rename`, `change_model`; `re_point` or `hand_over` work to another Matter, agent or runtime. A new task for an existing agent is his ask passed on, not a new agent. Acts within seconds; returns what it did or why not.",

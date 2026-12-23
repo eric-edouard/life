@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import { HOUR, MIN } from "../../core/clock";
 import { writeJson } from "../../core/files";
+import { setSettings } from "../../core/settings";
 import {
   notifyPhone,
   readPhonePushFailing,
@@ -104,6 +105,23 @@ test("host-update-push: once per version, a refused one again after an hour, a n
     expect(await announceHostUpdate(h.host)).toBe(true);
     expect(h.pushes()).toBe(3);
   } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+test("only-what-i-ask: no update push; the same version is announced once he leaves that level", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-update-push-"));
+  const h = hostIn(dir);
+  try {
+    h.status({});
+    setSettings({ preferences: { minInterruptImpact: "asked" } });
+    expect(await announceHostUpdate(h.host)).toBe(false);
+    expect(h.pushes()).toBe(0);
+    setSettings({ preferences: { minInterruptImpact: "high" } });
+    expect(await announceHostUpdate(h.host)).toBe(true);
+    expect(h.pushes()).toBe(1);
+  } finally {
+    setSettings({ preferences: {} });
     rmSync(dir, { force: true, recursive: true });
   }
 });

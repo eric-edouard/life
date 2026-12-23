@@ -3384,7 +3384,7 @@
   },
   "apps/server/src/host/life-thread/life-thread.ts": {
     "typescript/no-unsafe-type-assertion": {
-      "count": 5
+      "count": 4
     },
     "typescript/strict-boolean-expressions": {
       "count": 12
