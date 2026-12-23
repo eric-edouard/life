@@ -380,7 +380,7 @@ public enum Metrics {
         /// How much of the system's blur stands behind them.
         public static let blur = 0.25
         /// The page's colour over that blur.
-        public static let veil = 0.65
+        public static let veil = 0.35
     }
 
     /// Onboarding-only sizes from the pairing flow mockups.

@@ -3,8 +3,8 @@ import SwiftUI
 import UIKit
 
 /// What scrolls behind bare controls at a screen's edge, the tabs or the chat list's filters: blurred out of reading,
-/// still faintly passing, and near black where nothing is (the owner, 23 Dec 2026: "ever so slightly see some blurred
-/// content"). The system's soft edge alone leaves the words readable there; a whole material greys the page and blurs so
+/// still seen passing, neither grey nor black over it (the owner, 23 Dec 2026: "blurry and still kind of see the content
+/// underneath"). The system's soft edge alone leaves the words readable there; a whole material greys the page and blurs so
 /// wide that nothing shows through. It fades out over `Metrics.CompactTab.veilRise`, on the side away from its edge.
 struct EdgeVeil: View {
     let edge: VerticalEdge

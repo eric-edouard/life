@@ -51,6 +51,7 @@ import {
   fromAppleS,
   idPartsOf,
   toAppleS,
+  withoutForwardedLine,
 } from "../shared/normalize";
 import {
   isWhatsappGroup,
@@ -106,8 +107,6 @@ const KINDS: Record<number, ChatMessage["kind"]> = {
 const STICKER = 15;
 const DOCUMENT = 8;
 const CALL = 59;
-/** The line WhatsApp's bridge writes over what was forwarded: no words of the message's. */
-const FORWARDED = /^↷ Forwarded\n\n/u;
 
 /**
  * Why a row with nothing to draw can't be shown. Type 5 is a location and 12 a message WhatsApp gave only his phone, its
@@ -254,7 +253,7 @@ function messageOf(
   const kind = isGif
     ? "gif"
     : (KINDS[r.type] ?? kindOfFiles(files, link !== null));
-  const text = r.text.replace(FORWARDED, "");
+  const text = withoutForwardedLine(r.text);
   const isBlank = isSticker
     ? file?.present !== true
     : text === "" && files.length === 0 && link === null && r.type !== CALL;
@@ -758,7 +757,7 @@ function readVersions(ctx: Ctx, id: string) {
         ? []
         : texts.map((t, i) => ({
             at: i === 0 ? t.at : t.seenAt,
-            text: t.text,
+            text: withoutForwardedLine(t.text),
           }));
     },
     []

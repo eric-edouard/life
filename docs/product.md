@@ -368,7 +368,11 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   filter off nothing is read. Chats kept out can still get drafted replies while Draft my replies is on (only a chat he
   archived himself stops them). Pin, Mute, Archive, Read, Unread, Hide in Life and Show in Life again are marks
   in Life only, from swipes and menus; opening a chat at its newest marks it read (and sends a read receipt only where
-  he switched them on). A chat page shows every kind of message, reactions, "Edited" versions and others' typing,
+  he switched them on). A row's picture carries the marks of up to four apps that person is on, stacked, the newest one on
+  top. What scrolls behind the search field and filters, and behind the tabs, stays faintly visible through a light blur.
+  A chat's header is as wide as its name, from its first frame, up to a small gap before the apps' marks, each of which
+  opens the chat in its app. "New messages" stands over what came since he last read or answered, on any device. A
+  forwarded message shows its own words only. A chat page shows every kind of message, reactions, "Edited" versions and others' typing,
   with Copy and "Open in <app>"; a quiet line opens each day ("Yesterday 19:46"), and again after an hour of quiet. No bubble
   shows a time (his ask of 23 Dec 2026): a long press opens the menu on the message's day and time, and only his newest
   message says how far it is ("Sending…", "Sent", "Delivered", "Read") under it. His own bubble rises from the field, up and a little to the right; theirs drops straight down, the same motion. A message that lands while
