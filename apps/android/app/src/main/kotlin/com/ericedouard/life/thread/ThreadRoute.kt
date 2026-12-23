@@ -4,7 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
-import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.settings.SettingsPage
@@ -28,13 +27,5 @@ fun ThreadRoute(app: App) {
         }
         return
     }
-    PageFrame(app, "Life", isRoot = true, field = { AskField(app, AskedFrom(tab = Tab.Life.name)) }) { padding ->
-        ThreadScreen(
-            app.thread, padding, entryToShow = app.entryToShow, wasShown = { isThere ->
-                app.entryToShow = null
-                if (!isThere) app.toasts.say("That’s further back than this phone shows.")
-            },
-            openCard = { app.pages.open(CardPage(it)) }, tryAgain = app::refresh,
-        )
-    }
+    PageFrame(app, "Life", isRoot = true, field = { AskField(app, AskedFrom(tab = Tab.Life.name)) }) { padding -> ThreadScreen(app, padding) }
 }

@@ -201,10 +201,13 @@ export function extraDesignDecisionChecksOf({
       );
       expect(app("Pendant/PendantView")).not.toContain("settingsEntry");
       const rootView = app("Root/RootView");
-      expect(rootView).toContain("GlassEffectContainer(");
-      // Two buttons, never merged (the owner, 23 Dec 2026).
-      expect(rootView).toContain('.glassEffectID("settings", in: navGlass)');
-      expect(rootView).toContain('.glassEffectID("pendant", in: navGlass)');
+      // Two buttons, never merged, and each page grows out of its own (the owner, 23 Dec 2026).
+      expect(rootView).toContain(
+        ".pageZoomSource(SettingsButton.zoomID(Self.lifeScope))"
+      );
+      expect(rootView).toContain(
+        ".pageZoomSource(PendantButton.zoomID(Self.lifeScope))"
+      );
       expect(app("Root/PhoneControls")).toContain("door.open(.settings(nil),");
       const door = app("Root/OutsideThread");
       expect(door).toContain("case settings(SettingsPlace?)");

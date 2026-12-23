@@ -79,8 +79,9 @@ final class OnboardingStore {
 
     /// What iOS and Life answer now: the questions that need no asking.
     func refresh() async {
+        async let integrations: Void = life.refreshIntegrations()
         await permissions.refresh(noting: life.thread)
-        await life.refreshIntegrations()
+        await integrations
     }
 
     /// He has no pendant paired and picked "I don't have one": pendant UI and voice-server nags stay hidden.

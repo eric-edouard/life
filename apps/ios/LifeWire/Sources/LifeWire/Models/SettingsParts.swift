@@ -5,7 +5,7 @@ import Wire
 // paired apps, his profile and the repos his agents may post to. Each absent from a read narrowed past it reads as none.
 
 /// One thing he sets up once, from Life's one list in its order (`setupSteps`, `host/status/setup-steps.ts`).
-public struct SetupStep: Decodable, Hashable, Sendable, Identifiable {
+public struct ListedSetupStep: Decodable, Hashable, Sendable, Identifiable {
     public enum State: String, UnknownTolerant, Sendable {
         case needed, waiting, working, done, broken, skipped
         case unknown

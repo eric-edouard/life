@@ -107,7 +107,9 @@ struct MessageRow: View {
                 if hasGutter {
                     Group {
                         if item.place.opensRun, let sender = message.sender {
-                            Face(name: sender.name, pictureID: sender.picture?.oneID, size: Metrics.Chat.headFace)
+                            Face(
+                                name: sender.name, kind: sender.partyKind, pictureID: sender.picture?.oneID,
+                                size: Metrics.Chat.headFace)
                         } else {
                             Color.clear
                         }

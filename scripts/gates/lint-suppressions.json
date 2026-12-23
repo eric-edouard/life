@@ -9085,9 +9085,6 @@
     }
   },
   "apps/server/src/wire/settings/setting-definitions.ts": {
-    "typescript/consistent-return": {
-      "count": 1
-    },
     "typescript/no-unsafe-type-assertion": {
       "count": 1
     },

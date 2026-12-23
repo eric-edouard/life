@@ -1,7 +1,7 @@
 package com.ericedouard.life.thread
 
-import com.ericedouard.life.connector.ThreadItem
 import com.ericedouard.life.connector.ThreadPage
+import com.ericedouard.life.connector.WireEntry
 import kotlinx.serialization.Serializable
 
 /**
@@ -34,12 +34,12 @@ data class Told(val entries: Set<String> = emptySet()) {
         fun of(page: ThreadPage) = Told(page.answers.map { it.key }.toSet())
 
         private val ThreadPage.answers
-            get() = items.filterIsInstance<ThreadItem.Entry>().filter { (it.words != null || it.follows != null) && it.ending != null }
+            get() = entries.filter { (it.words != null || it.follows != null) && it.ending != null }
 
         /** Life's answer, or why there is none. Blank words say nothing: an ask answered together with a later one, or
          * by a reaction alone. */
-        private val ThreadItem.Entry.ending get() = answer?.takeIf { it.isNotBlank() } ?: error?.takeIf { it.isNotBlank() }
+        private val WireEntry.ending get() = answer?.takeIf { it.isNotBlank() } ?: error?.takeIf { it.isNotBlank() }
 
-        private val ThreadItem.Entry.key get() = if (answer.isNullOrBlank()) "$id/error" else "$id/answer"
+        private val WireEntry.key get() = if (answer.isNullOrBlank()) "$id/error" else "$id/answer"
     }
 }

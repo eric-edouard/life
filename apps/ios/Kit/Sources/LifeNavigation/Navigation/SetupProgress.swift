@@ -3,12 +3,12 @@ import LifeWire
 /// Setup as the first screen's card shows it, from Life's one list (`SettingsView.setupSteps`).
 public struct SetupProgress: Hashable, Sendable {
     public let done: Int
-    public let left: [SetupStep]
+    public let left: [ListedSetupStep]
     public var total: Int { done + left.count }
     /// The one he already opened on the computer first.
-    public var next: SetupStep? { left.first { $0.state == .waiting } ?? left.first }
+    public var next: ListedSetupStep? { left.first { $0.state == .waiting } ?? left.first }
 
-    public init(done: Int, left: [SetupStep]) { (self.done, self.left) = (done, left) }
+    public init(done: Int, left: [ListedSetupStep]) { (self.done, self.left) = (done, left) }
 
     /// "1 step left".
     public var words: String { left.count == 1 ? "1 step left" : "\(left.count) steps left" }
@@ -32,14 +32,16 @@ public struct SetupProgress: Hashable, Sendable {
     ) -> SetupProgress? {
         guard let steps = view?.setupSteps else { return nil }
         let red = Set(alerts.compactMap(\.setupStep))
-        let asked = steps.filter { !red.contains($0.id) && SetupStep.landing(of: $0.id, macStep: $0.macStep) != nil }
+        let asked = steps.filter { step in
+            !red.contains(step.id) && ListedSetupStep.landing(of: step.id, macStep: step.macStep) != nil
+        }
         return SetupProgress(
             done: asked.count { $0.state == .done || $0.state == .unknown && phone[$0.id] == true },
             left: asked.filter { $0.isLeft(phone: phone) })
     }
 }
 
-extension SetupStep {
+extension ListedSetupStep {
     public var landing: SettingsFix.Landing? { Self.landing(of: id, macStep: macStep) }
 
     /// Where "I don't need this" stands: the place that solves the step. Nil when Life can't do without it.
@@ -57,14 +59,14 @@ extension SetupStep {
     /// The steps he can say no to at `place`, now.
     public static func skippable(
         at place: SettingsFix.Landing, in view: SettingsView?, phone: [String: Bool]
-    ) -> [SetupStep] {
+    ) -> [ListedSetupStep] {
         (view?.setupSteps ?? []).filter { $0.skipPlace == place && $0.isLeft(phone: phone) }
     }
 }
 
 extension SettingsView {
     /// The setup step the computer's own step `id` finishes.
-    public func setupStep(at id: String) -> SetupStep? {
+    public func setupStep(at id: String) -> ListedSetupStep? {
         setupSteps?.first { $0.landing == .computerStep(id) }
     }
 
@@ -72,7 +74,7 @@ extension SettingsView {
     public func isStopped(_ id: String) -> Bool { setupStep(at: id)?.state == .broken }
 
     /// The steps the computer should know and doesn't; the phone answers for its own.
-    var unreadSteps: [SetupStep]? {
+    var unreadSteps: [ListedSetupStep]? {
         let phones: Set = ["health", "notifications", "location", "interview"]
         return setupSteps?.filter { $0.state == .unknown && $0.landing != nil && !phones.contains($0.id) }
     }

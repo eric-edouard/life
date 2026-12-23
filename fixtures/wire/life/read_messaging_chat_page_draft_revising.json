@@ -15,6 +15,7 @@
       "state": "ready"
     },
     "open": null,
+    "partyKind": "person",
     "personNotify": {
       "notify": null,
       "person": "person:ben"
@@ -101,12 +102,14 @@
       "replyTo": null,
       "sender": {
         "name": "Ben",
+        "partyKind": "person",
         "picture": null,
         "ref": "person:ben"
       },
       "sentByCard": null,
       "sticker": null,
       "text": "Dinner at 8 tonight?",
+      "unavailable": null,
       "voice": null
     }
   ],

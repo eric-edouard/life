@@ -172,7 +172,9 @@ test("setup-steps-backup: tested once one was made, broken when it stopped, neve
     state: "broken",
   });
   expect(
-    of(true, { error: `restic forget --tag: x; ${check}`, okAt }).reason
+    JSON.stringify(
+      of(true, { error: `restic forget --tag: x; ${check}`, okAt })
+    )
   ).not.toContain("checking it failed");
   expect(of(true, { okAt: "2026-12-15T03:10:00Z" }).state).toBe("broken");
   expect(of(true, { error: "no such disk" }).state).toBe("needed");

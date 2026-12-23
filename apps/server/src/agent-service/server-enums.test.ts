@@ -77,6 +77,7 @@ import type {
   controlOf,
   SettingRule,
 } from "../wire/settings/setting-definitions";
+import { SETUP_STEPS } from "../wire/settings/setup-step-catalog";
 import { SETUP_INTERVIEW } from "./main-session/main-session-prompt";
 
 // Every closed list of words his phone decodes, as the server's own code has it: one fixture, `server_enums.json`,
@@ -385,5 +386,7 @@ test("the words his phone decodes are the server's", () => {
         ...valuesOf<MainSessionAnswer["kind"]>({ error: true, reply: true }),
       ]),
     ].toSorted(),
+    // Each step the phone must have a place for, and whether Life can do without it.
+    setupSteps: SETUP_STEPS.map(({ id, isSkippable }) => ({ id, isSkippable })),
   });
 });

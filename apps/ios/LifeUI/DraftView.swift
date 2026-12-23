@@ -804,7 +804,7 @@ private struct ChatHead: View {
             if !isGuessed, let party = recipient.party {
                 Face(party: party, size: Metrics.disc)
             } else {
-                Face(name: name, size: Metrics.disc)
+                Face(name: name, kind: recipient.party?.kind, size: Metrics.disc)
             }
             VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
                 Text(name).font(.rowTitle).foregroundStyle(Palette.fg)

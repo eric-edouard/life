@@ -67,7 +67,7 @@ private func at(_ day: Int, _ hour: Int, _ calendar: Calendar) throws -> Date {
 
 @Test func puttingOneAwayBringsTheNextWithItsMark() {
     let setup = SetupProgress(
-        done: 2, left: [SetupStep(id: "power", label: "Never sleep", gain: "x", macStep: "power")])
+        done: 2, left: [ListedSetupStep(id: "power", label: "Never sleep", gain: "x", macStep: "power")])
     var reminders = SettingsReminders()
     func needs(_ setup: SetupProgress? = nil) -> SettingsNeeds {
         SettingsNeeds(all: [.backupStopped, .pendantFull], setup: setup, reminders: reminders, now: .now)

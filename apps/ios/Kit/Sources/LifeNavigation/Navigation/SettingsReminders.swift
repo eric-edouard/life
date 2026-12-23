@@ -92,13 +92,15 @@ extension SettingsReminders: RawRepresentable {
 
     /// As the phone's own store keeps it; what can't be read puts nothing away.
     public init?(rawValue: String) {
-        guard let stored = try? JSONDecoder().decode(Stored.self, from: Data(rawValue.utf8)) else { return nil }
-        rests = stored.rests
+        do { rests = try JSONDecoder().decode(Stored.self, from: Data(rawValue.utf8)).rests } catch { return nil }
     }
 
     public var rawValue: String {
-        guard let data = try? JSONEncoder().encode(Stored(rests: rests)) else { return "" }
-        return String(bytes: data, encoding: .utf8) ?? ""
+        do {
+            return String(bytes: try JSONEncoder().encode(Stored(rests: rests)), encoding: .utf8) ?? ""
+        } catch {
+            return ""
+        }
     }
 }
 

@@ -19,6 +19,10 @@ public enum Metrics {
     public static let disc: CGFloat = 40
     /// A profile's face.
     public static let profileFace: CGFloat = 96
+    /// A way to reach someone on their page: its column, wide enough for an app's name.
+    public static let reachButton: CGFloat = 72
+    /// An organization's face: its corner's radius as a part of its side (`Face.outline`).
+    public static let organizationCorner: CGFloat = 0.29
     public static let reactionMark: CGFloat = 24
     /// The disc that opens an ask on its own.
     public static let askDisc: CGFloat = 48

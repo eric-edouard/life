@@ -74,10 +74,13 @@ export type Router = keyof typeof ROUTERS;
 export const readRouterKey = (
   name: string,
   env: Record<string, string | undefined> = process.env
-): string | undefined =>
-  name === ROUTERS.openrouter.key
-    ? readOpenRouterKey(undefined, env)
-    : env[name]?.trim() || undefined;
+): string | undefined => {
+  if (name === ROUTERS.openrouter.key) {
+    return readOpenRouterKey(undefined, env);
+  }
+  const key = env[name]?.trim();
+  return key === "" ? undefined : key;
+};
 const isRouter = (r: string): r is Router => Object.hasOwn(ROUTERS, r);
 /**
  * The routing every OpenRouter request of Life's carries (the router's `provider` field): only `hosts`, in order, never

@@ -270,12 +270,15 @@ struct ComputerStepView: View {
             if now == .done { Haptics.play(.success) }
         }
         .task { if opensAtOnce, stage.state == .ask { open() } }
-        .task(id: stage.state.isWaiting) {
-            // Close together while he is likely at the computer, then slower: Life itself waits an hour there.
-            for look in 0..<336 where stage.state.isWaiting {
-                do { try await Task.sleep(for: .seconds(look < 120 ? 3 : 15)) } catch { return }
-                _ = await life.rereadSettings()
-            }
+        .task(id: stage.state.isWaiting) { if stage.state.isWaiting { await follow() } }
+    }
+
+    /// Reads the step again until it no longer waits, which ends the task: close together while he is likely at the
+    /// computer, then slower, as Life itself waits an hour there.
+    private func follow() async {
+        for look in 0..<336 {
+            do { try await Task.sleep(for: .seconds(look < 120 ? 3 : 15)) } catch { return }
+            _ = await life.rereadSettings()
         }
     }
 

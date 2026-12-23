@@ -8,7 +8,7 @@ public struct SetupWalk: Equatable, Sendable {
         case unread
         /// Read, from a computer whose Life has no list yet.
         case older
-        case steps([SetupStep])
+        case steps([ListedSetupStep])
     }
 
     public enum Standing: Equatable, Sendable {
@@ -89,8 +89,8 @@ public struct SetupWalk: Equatable, Sendable {
     /// The pages the day at the end shows: all but those that don't exist here.
     public var dayPages: [SetupPage] { SetupPage.allCases.filter { standing($0) != .absent } }
 
-    private var steps: [SetupStep] { if case .steps(let steps) = list { steps } else { [] } }
-    private func step(_ id: String) -> SetupStep? { steps.first { $0.id == id } }
+    private var steps: [ListedSetupStep] { if case .steps(let steps) = list { steps } else { [] } }
+    private func step(_ id: String) -> ListedSetupStep? { steps.first { $0.id == id } }
 
     /// A page of one or two of the computer's steps: open while one is to do.
     private func of(_ ids: String...) -> Standing {
@@ -131,7 +131,7 @@ public struct SetupWalk: Equatable, Sendable {
     }
 }
 
-extension SetupStep.State {
+extension ListedSetupStep.State {
     fileprivate var isToDo: Bool { self == .needed || self == .waiting || self == .broken }
 }
 

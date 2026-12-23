@@ -38,7 +38,7 @@
             ("backup", "Backup", "An encrypted copy of your memory, if your computer breaks"),
             ("power", "Never sleep", "Life works at night, even with the lid closed"),
             ("google", "Google sign-in", "Life knows your mail and your calendar"),
-        ].map { SetupStep(id: $0.0, label: $0.1, gain: $0.2, macStep: $0.0) }
+        ].map { ListedSetupStep(id: $0.0, label: $0.1, gain: $0.2, macStep: $0.0) }
         static let some = SetupProgress(done: 9, left: steps)
     }
 

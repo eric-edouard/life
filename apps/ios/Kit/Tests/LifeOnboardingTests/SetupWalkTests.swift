@@ -12,10 +12,10 @@ struct SetupWalkTests {
     ]
     private static let phone = ["health": true, "notifications": true, "location": true, "interview": true]
 
-    private func steps(_ changed: [String: SetupStep.State] = [:], without: Set<String> = []) -> SetupWalk.List {
+    private func steps(_ changed: [String: ListedSetupStep.State] = [:], without: Set<String> = []) -> SetupWalk.List {
         .steps(
             Self.ids.filter { !without.contains($0) }.map {
-                SetupStep(id: $0, label: $0, gain: $0, state: changed[$0] ?? .done)
+                ListedSetupStep(id: $0, label: $0, gain: $0, state: changed[$0] ?? .done)
             })
     }
 
@@ -54,7 +54,7 @@ struct SetupWalkTests {
         ("agents", .answers), ("google", .google), ("transcription", .voice), ("owner_voice", .voice),
     ])
     func eachStepOfTheComputersOpensItsOnePage(_ id: String, _ page: SetupPage) throws {
-        for state in [SetupStep.State.needed, .waiting, .broken] {
+        for state in [ListedSetupStep.State.needed, .waiting, .broken] {
             #expect(try open(walk(steps([id: state]))) == [page])
         }
         // Turned off there, or unreadable now: never asked.

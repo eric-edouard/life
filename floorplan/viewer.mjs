@@ -104,7 +104,19 @@ const lookChanges = (map, look) => [
   // One click opens a box that has boxes inside; other boxes show their details. The details stay closed until then.
   ["g.addEventListener('click', (ev) => { ev.stopPropagation(); select(c.id); });",
     "g.addEventListener('click', (ev) => { ev.stopPropagation(); if (ev.detail > 1) return; const part = ev.target.closest?.('[data-open]'); if (part) reveal(part.dataset.open); else if (isBox(c.id) && boxesIn(c.id).length) open(c.id); else select(c.id); });"],
-  ["if (sel && isPhone() && document.body.classList.contains('no-panel'))", "if (!sel && !isPhone() && !document.body.classList.contains('no-panel')) setPanel(false);\n  if (sel && document.body.classList.contains('no-panel'))"],
+  ["if (sel && isPhone() && document.body.classList.contains('no-panel'))", "if (!sel && !document.body.classList.contains('no-panel')) { if (!isPhone()) setPanel(false); if (state.t === shifted.to) setT(shifted.from, true); }\n  if (sel && document.body.classList.contains('no-panel'))"],
+  // A note for whoever maintains the map, not for its readers.
+  ["${undescribed ? `<div class=\"callout\">", "${false ? `<div class=\"callout\">"],
+  // Only the Technical map has files to count.
+  ['<div class="stats" style="margin-top:14px">', `<div class="stats" style="margin-top:14px\${G.files.length ? '' : ';display:none'}">`],
+  ['<div class="sec"><div class="stats"><div><b>${fmt(s.files)}</b>', `<div class="sec"><div class="stats"\${s.files ? '' : ' style="display:none"'}><div><b>\${fmt(s.files)}</b>`],
+  // The map moves aside for the details, and back when they close.
+  ["function bringIntoView(item) {", "let shifted = {};\nfunction bringIntoView(item) {"],
+  ["  if (dx || dy) setT({ k, x: x + dx, y: y + dy }, true);", "  if (dx || dy) { const from = state.t; setT({ k, x: x + dx, y: y + dy }, true); shifted = { from, to: state.t }; }"],
+  // The details of a box close when its page is left. Going back shows the whole page, not one box of it.
+  ["  state.container = container; state.selected = sel;\n", "  if (!sel && state.selected) { if (!isPhone()) setPanel(false); if (!changed && state.t === shifted.to) setT(shifted.from, true); }\n  state.container = container; state.selected = sel;\n"],
+  ["go(item, { select: path[idx + 1] || null })", "go(item)"],
+  ["go(parentOf.get(from) || 'root', { select: from }); }", "go(parentOf.get(from) || 'root'); }"],
   ["  if (!isPhone()) store.set('panel', on);\n  if (was !== on && !isPhone()) fit(true);\n", ""],
   ["isPhone() || !store.get('panel', true)", "true"],
   ["if (matchMedia('(max-width: 700px)').matches && !/[#&]s=/.test(location.hash))", "if (!/[#&]s=/.test(location.hash))"],

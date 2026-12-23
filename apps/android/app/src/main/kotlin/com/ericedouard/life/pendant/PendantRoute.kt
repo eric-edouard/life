@@ -1,24 +1,152 @@
 package com.ericedouard.life.pendant
 
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.provider.Settings
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.net.toUri
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** The activity's sync switch: it asks for permissions, which only an activity can. */
 val LocalSyncSwitch = staticCompositionLocalOf<SyncSwitch> { error("MainActivity provides it") }
 
 data object PendantPage : Page {
+    @OptIn(ExperimentalMaterial3Api::class)
     @Composable override fun Content(app: App) {
-        val status by app.store.pendant.status.collectAsStateWithLifecycle()
+        val store = app.store.pendant
+        val status by store.status.collectAsStateWithLifecycle()
+        val chosen by store.chosen.collectAsStateWithLifecycle()
+        val isSyncOn by store.syncOn.collectAsStateWithLifecycle()
         val pairing by app.store.pairing.status.collectAsStateWithLifecycle()
+        val settings by app.store.settings.phone.collectAsStateWithLifecycle()
         val sync = LocalSyncSwitch.current
-        PageFrame(app, "Pendant") { padding ->
-            ScrollingColumn(padding) { PendantSheet(status, pairing, app.store.pendant, sync = { sync.set(it) }) }
+        val isRefused by sync.isRefused.collectAsStateWithLifecycle()
+        val context = LocalContext.current
+        var isAllowed by remember { mutableStateOf(isNearbyAllowed(context)) }
+        LifecycleResumeEffect(Unit) {
+            isAllowed = isNearbyAllowed(context)
+            store.nextCopy.isWatched.value = true
+            onPauseOrDispose { store.nextCopy.isWatched.value = false }
         }
+        val access = when {
+            isAllowed -> NearbyAccess.Allowed
+            isRefused -> NearbyAccess.Refused
+            else -> NearbyAccess.NotAsked
+        }
+        val now = tickingNow()
+        val reading = PendantReading.of(status, hasPendant = chosen != null, isSyncOn, access, settings, now)
+        KeepScreenOn(status.catchUp != null || status.isUploading && status.queued >= CatchUp.BACKLOG)
+
+        val syncNow = {
+            SyncService.start(context)
+            store.nextCopy.ask()
+            UploadWorker.start(context, now = true)
+        }
+        var isRefreshing by remember { mutableStateOf(false) }
+        LaunchedEffect(isRefreshing) {
+            if (!isRefreshing) return@LaunchedEffect
+            // Long enough to begin, then until the copy ends; a long one goes on under its own bar.
+            delay(BEGINS_MILLIS)
+            withTimeoutOrNull(REFRESH_MILLIS) { store.status.first { it.link != PendantLink.Copying || it.catchUp != null } }
+            isRefreshing = false
+        }
+        PageFrame(app, "Pendant") { padding ->
+            val pull = rememberPullToRefreshState()
+            PullToRefreshBox(
+                isRefreshing, onRefresh = { isRefreshing = true; syncNow() }, state = pull,
+                // Under the top bar, not behind it.
+                indicator = {
+                    PullToRefreshDefaults.Indicator(pull, isRefreshing, Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding()))
+                },
+            ) {
+                ScrollingColumn(padding) {
+                    PendantSheet(
+                        reading, status, isSyncOn, pairing, store, now,
+                        setSync = { sync.set(it) }, syncNow = syncNow, fix = { fix(app, context, it, syncNow) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+private const val BEGINS_MILLIS = 1_500L
+private const val REFRESH_MILLIS = 15_000L
+
+private fun isNearbyAllowed(context: Context) =
+    SyncService.mayRun(isSyncOn = true) { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+
+/** The time, while he looks: what depends on it alone (out of range, time left) follows. */
+@Composable
+private fun tickingNow(): Long {
+    val owner = LocalLifecycleOwner.current
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(owner) {
+        owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                now = System.currentTimeMillis()
+                delay(CLOCK_MILLIS)
+            }
+        }
+    }
+    return now
+}
+
+private const val CLOCK_MILLIS = 10_000L
+
+/** While a backlog moves and he watches it, the screen stays lit. */
+@Composable
+private fun KeepScreenOn(isOn: Boolean) {
+    val view = LocalView.current
+    DisposableEffect(view, isOn) {
+        view.keepScreenOn = isOn
+        onDispose { view.keepScreenOn = false }
+    }
+}
+
+@SuppressLint("MissingPermission") // Bluetooth is only said off once Nearby devices is allowed.
+private fun fix(app: App, context: Context, fix: PendantFix, syncNow: () -> Unit) {
+    val screen = when (fix) {
+        PendantFix.SyncNow -> return syncNow()
+        PendantFix.OpenSettings -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri())
+        PendantFix.TurnOnBluetooth -> Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)
+        PendantFix.FreeSpace -> Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)
+    }
+    try {
+        context.startActivity(screen)
+    } catch (_: ActivityNotFoundException) {
+        app.toasts.say("Open your phone’s settings to do this.")
     }
 }

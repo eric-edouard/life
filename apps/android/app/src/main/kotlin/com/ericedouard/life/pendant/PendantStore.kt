@@ -2,7 +2,10 @@ package com.ericedouard.life.pendant
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import com.ericedouard.life.pendant.BatteryLife.seeing
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.updateAndGet
+import kotlinx.serialization.json.Json
 
 /**
  * The recorder's side of what the phone keeps: the paired Omi, the flash life, the last record stored and whether sync
@@ -13,6 +16,9 @@ class PendantStore(private val prefs: SharedPreferences) {
      * (`phone.androidSyncOn`); this is its copy for a reboot, with no network yet. */
     val isSyncOn: Boolean get() = prefs.getBoolean("syncOn", false)
 
+    /** `isSyncOn`, as it changes. */
+    val syncOn = MutableStateFlow(isSyncOn)
+
     /** His switch as he last set it here, until Life has it; null when nothing is owed. */
     val syncOwed: Boolean? get() = if (prefs.contains("syncOwed")) prefs.getBoolean("syncOwed", false) else null
 
@@ -20,9 +26,12 @@ class PendantStore(private val prefs: SharedPreferences) {
     val isSyncOnKept: Boolean get() = prefs.getBoolean("syncOnKept", false)
 
     /** The switch and what Life is owed of it, in one write; `owed` null leaves what is owed as it is. */
-    fun setSync(isOn: Boolean, owed: Boolean?) = prefs.edit(commit = true) {
-        putBoolean("syncOn", isOn)
-        owed?.let { putBoolean("syncOwed", it) }
+    fun setSync(isOn: Boolean, owed: Boolean?) {
+        prefs.edit(commit = true) {
+            putBoolean("syncOn", isOn)
+            owed?.let { putBoolean("syncOwed", it) }
+        }
+        syncOn.value = isOn
     }
 
     /** Life has the switch at `isOn`: that is no longer owed, unless he set it otherwise since. */
@@ -35,7 +44,13 @@ class PendantStore(private val prefs: SharedPreferences) {
     var recorder: String?
         get() = prefs.getString("confirmedRecorder", null)
         set(value) {
-            prefs.edit(commit = true) { putString("confirmedRecorder", value) }
+            val isAnother = !value.equals(recorder, ignoreCase = true)
+            prefs.edit(commit = true) {
+                putString("confirmedRecorder", value)
+                // What was learned is that Omi's own.
+                if (isAnother) { remove("omiFacts"); remove("batterySteps"); remove("lastRecordAt") }
+            }
+            if (isAnother) change { it.copy(omi = OmiFacts(), failure = null, catchUp = null, apartSince = null) }
             chosen.value = value
         }
 
@@ -99,15 +114,30 @@ class PendantStore(private val prefs: SharedPreferences) {
         get() = prefs.getLong("lastUpload", 0)
         set(value) = prefs.edit(commit = true) { putLong("lastUpload", value) }
 
-    val status = MutableStateFlow(PendantStatus(lastUpload = lastUpload.takeIf { it > 0 }))
-}
+    /** What the pendant last said of itself, for the screens and after a restart. */
+    private val omiFacts: OmiFacts
+        get() = prefs.getString("omiFacts", null)?.let { runCatching { Json.decodeFromString<OmiFacts>(it) }.getOrNull() } ?: OmiFacts()
 
-/** What the screens show of the recorder: its state, the last upload, the queue. */
-data class PendantStatus(
-    val syncing: Boolean = false,
-    val recorder: String = "Not seen yet",
-    val recorderConnected: Boolean = false,
-    val lastUpload: Long? = null,
-    val uploadError: String? = null,
-    val queued: Long = 0,
-)
+    /** How its battery went, for how long it lasts (`BatteryLife`). */
+    var batterySteps: List<BatteryStep>
+        get() = prefs.getString("batterySteps", null)?.let { runCatching { Json.decodeFromString<List<BatteryStep>>(it) }.getOrNull() }.orEmpty()
+        private set(value) = prefs.edit(commit = true) { putString("batterySteps", Json.encodeToString(value)) }
+
+    fun batteryRead(battery: OmiBattery, now: Long) {
+        val steps = batterySteps
+        val seen = steps.seeing(battery.percent, battery.isCharging, status.value.omi.batteryAt, now)
+        if (seen != steps) batterySteps = seen
+        change { it.copy(omi = it.omi.copy(battery = battery.percent, isCharging = battery.isCharging, batteryAt = now)) }
+    }
+
+    val status by lazy { MutableStateFlow(PendantStatus(omi = omiFacts, lastUpload = lastUpload.takeIf { it > 0 })) }
+
+    val nextCopy = NextCopy()
+
+    /** Changes what is known, keeping what the pendant said of itself. */
+    fun change(next: (PendantStatus) -> PendantStatus) {
+        val before = status.value.omi
+        val after = status.updateAndGet(next).omi
+        if (after != before) prefs.edit { putString("omiFacts", Json.encodeToString(after)) }
+    }
+}
