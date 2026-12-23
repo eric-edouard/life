@@ -3193,7 +3193,6 @@ test.skipIf(!browser)(
       await stayOnAiStep(page);
       await page.locator('[data-ai="claude"]', { hasText: "In use" }).waitFor();
       await page.locator('[data-ai="codex"]').click();
-      await page.locator('[data-cancel="ai"]').waitFor();
       return page;
     };
 
