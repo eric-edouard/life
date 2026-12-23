@@ -3,11 +3,13 @@ import { z } from "zod";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { readCorrections } from "../../memory/corrections/corrections";
+import { hiddenSourcesNow } from "../../memory/corrections/hidden-sources";
 import { OWNER } from "../../memory/identity/read-truth";
 import { withoutHiddenEpisodes } from "../../memory/index/hidden-source-reads";
 import { readEpisodesByIds } from "../../memory/index/memory-reads";
 import { standingInstructionsFor } from "../../memory/matters/instructions";
 import type {
+  CitesStand,
   PersonNow,
   PersonNowInput,
   PersonNowText,
@@ -17,8 +19,13 @@ import {
   writePersonNow,
 } from "../../memory/pages/person-now-pass";
 import {
+  promptNameNow,
+  SITUATION_PROMPT,
+} from "../../memory/pages/situation-parts";
+import {
   readSituationNow,
   readSituationRefs,
+  standingPartsOf,
 } from "../../memory/pages/situation-reads";
 import { readCards } from "../../memory/people/details";
 import {
@@ -29,7 +36,10 @@ import type { People } from "../../memory/people/read-people";
 import { readPeople } from "../../memory/people/read-people";
 import { mayAskEngine } from "../../memory/runs/schedule";
 import { dayNow } from "../../memory/time/zone-store";
-import { situationReadingsNow } from "../../personal/personal-add-ons";
+import {
+  addOnInputsNow,
+  situationReadingsNow,
+} from "../../personal/personal-add-ons";
 import { SituationPart } from "../../records/situation";
 import { readMatterRowsNow } from "./matter-rows";
 import { readPersonPortraitNow } from "./person-portrait-inputs";
@@ -47,15 +57,28 @@ const situationShownNow = (ref: string, people: People) =>
     situationReadingsNow().extraLiveOf
   );
 
+/** Whether all of `cites` may show on `ref`'s page now, as their situation's own would (`situationShownNow`). */
+const citesStandWith =
+  (people: People): CitesStand =>
+  (ref, cites) =>
+    standingPartsOf(
+      ref,
+      [{ cites, markdown: "" }],
+      withoutHiddenEpisodes(readEpisodesByIds(cites, readCorrections())),
+      people.refOf,
+      situationReadingsNow().extraLiveOf
+    ).length === 1;
+
+const projectIdsOf = (ref: string, { truth }: People) =>
+  truth.organizations.find((o) => `person:${o.id}` === ref)?.projects ?? [];
+
 /** Where each project of organization `ref` stands, as its page shows it: deletions and hidden sources already out. */
 async function projectTextsOf(
   ref: string,
-  { truth }: People
+  people: People
 ): Promise<PersonNowText[]> {
-  const ids =
-    truth.organizations.find((o) => `person:${o.id}` === ref)?.projects ?? [];
   const texts: PersonNowText[] = [];
-  for (const id of ids) {
+  for (const id of projectIdsOf(ref, people)) {
     const { project } = await readMatterRowsNow({ project: id });
     if (project && project.situation.length > 0) {
       texts.push({
@@ -92,6 +115,12 @@ export async function personNowInputNow(
     ...(block ? { instructions: block } : {}),
     kind,
     name,
+    shownUnder: {
+      addOns: addOnInputsNow().on,
+      hiddenSources: hiddenSourcesNow(),
+      projects: projectIdsOf(ref, people),
+      situationPrompt: promptNameNow(SITUATION_PROMPT),
+    },
     texts: [
       ...(situation.length > 0
         ? [{ label: "situation" as const, passages: situation }]
@@ -109,8 +138,10 @@ export async function writePersonNowPages({
   mayAsk = mayAskEngine,
   only,
 }: { mayAsk?: () => Promise<boolean>; only?: string } = {}) {
-  const { truth } = await readPeople();
+  const people = await readPeople();
+  const { truth } = people;
   return await writePersonNow({
+    citesStand: citesStandWith(people),
     isEveryone: only === undefined,
     mayAsk,
     readInput: async (ref) => await personNowInputNow(ref, await readPeople()),
@@ -134,7 +165,7 @@ const PersonRead = z.object({
   situation: z.array(SituationPart),
 });
 
-/** The person now of exactly the parts being sent, without what was coming and has passed; undefined when none is kept or it can't be told. */
+/** The person now for the parts being sent (`readPersonNow`), without what was coming and has passed; undefined when none may show or it can't be told. */
 async function personNowOfRead({
   ref,
   situation,
@@ -142,8 +173,9 @@ async function personNowOfRead({
   PersonNow | undefined
 > {
   try {
-    const input = await personNowInputNow(ref, await readPeople(), situation);
-    const kept = input && readPersonNow(ref, input);
+    const people = await readPeople();
+    const input = await personNowInputNow(ref, people, situation);
+    const kept = input && readPersonNow(ref, input, citesStandWith(people));
     const today = dayNow();
     return (
       kept && {

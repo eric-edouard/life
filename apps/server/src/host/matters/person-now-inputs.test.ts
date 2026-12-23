@@ -8,6 +8,7 @@ import { writeJson } from "../../core/files";
 import { appendJsonl } from "../../core/jsonl";
 import { setSettings } from "../../core/settings";
 import { deleteFromMemory } from "../../memory/delete-from-memory";
+import * as memoryReads from "../../memory/index/memory-reads";
 import {
   INSTRUCTIONS,
   OwnerInstruction,
@@ -249,6 +250,42 @@ test("switching the histories add-on off takes what was written from a part rest
   expect((await served()).personNow).toBeUndefined();
 });
 
+test("news keeps the last top up; a conversation of it no longer hers, or words deleted from it, take it away before any pass", async () => {
+  const news = [{ cites: [CALL_EPISODE], markdown: "She found a van." }];
+  await writeAll();
+  situation(news);
+  expect((await served()).personNow?.headline).toBe("The stall opens");
+
+  // The chat was someone else's all along: her text drops its part, and so must what was written from it.
+  const parts = [...news];
+  const notHers = spyOn(memoryReads, "readEpisodesByIds").mockImplementation(
+    (ids) =>
+      [...ids].map((id) => ({
+        ...episode(id, CHAT_UNIT),
+        people: id === CHAT_EPISODE ? [] : episode(id, CHAT_UNIT).people,
+      })) as ReturnType<typeof memoryReads.readEpisodesByIds>
+  );
+  try {
+    expect(
+      await withPhoneParts({ details: [], ref: ANA, situation: parts })
+    ).not.toHaveProperty("personNow");
+  } finally {
+    notHers.mockRestore();
+  }
+  expect((await served()).personNow).toBeDefined();
+
+  // Her newer text rests on the call alone, so only the deletion itself says the chat's words must go.
+  const request = { refs: [CHAT_UNIT], said: "forget that chat" };
+  const preview = await deleteFromMemory(request, { addOnShownDerivedOf });
+  await deleteFromMemory(
+    { ...request, confirm: "confirm" in preview ? preview.confirm : "" },
+    { addOnShownDerivedOf }
+  );
+  expect(
+    await withPhoneParts({ details: [], ref: ANA, situation: parts })
+  ).not.toHaveProperty("personNow");
+});
+
 test("folding her into someone else hides what was written of her before any pass", async () => {
   await writeAll();
   const parts = (await inputNow())?.texts[0]?.passages ?? [];
@@ -325,9 +362,16 @@ test("an organization with a project's text alone is written once, and again whe
     expect(JSON.stringify(ask.mock.calls)).toContain("New ovens");
     expect(await bakery()).toBeDefined();
     markdown = "The ovens are in.";
-    expect(await bakery()).toBeUndefined();
+    // News keeps the last one up until the next is written.
+    expect((await bakery())?.headline).toBe("The stall opens");
+    ask.mockResolvedValue({
+      headline: "The ovens are in",
+      lately: [],
+      rows: [],
+      text: "They bake.",
+    });
     await writeAll();
-    expect(await bakery()).toBeDefined();
+    expect((await bakery())?.headline).toBe("The ovens are in");
     // Every step he hid is out of the page's read: the top of the page goes with them.
     markdown = "";
     expect(await bakery()).toBeUndefined();
