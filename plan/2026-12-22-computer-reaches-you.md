@@ -158,7 +158,8 @@ session and an administrator's prompt, waits for a real PC.
 C4 on Windows as built (23 Dec 2026): `life-listen.exe`, a second program of `apps/windows-screen`, with the Mac's frames and
 rules, so `call-sound.ts` stays one. It hears the microphone and speakers the call's app uses, which Windows tells and
 macOS does not, rather than the defaults. Microsoft documents no Opus encoder in Windows, so it carries the Opus library.
-One state is new, `no-speakers`: the other side is not heard. A hosted runner has no sound device: a real call waits
+One state is new, `no-speakers`: the other side is not heard. A microphone that brings
+only exact zeros for 30 s is said as `no-microphone`, whatever Windows answers when it is blocked. A hosted runner has no sound device: a real call waits
 for a real PC.
 
 ## Checks that would expose a wrong result

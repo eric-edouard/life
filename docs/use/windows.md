@@ -73,7 +73,8 @@ all day looks like one long call: leave this off if you use one.
 The calls wait on this PC until you choose how to [transcribe](#transcription).
 
 If Life says this PC keeps the microphone from apps, open Windows **Settings → Privacy & security → Microphone** and turn on
-**Let desktop apps access your microphone**.
+**Let desktop apps access your microphone**. If it says no sound comes from the microphone, check that it isn't muted, then
+that same page. The other side of the call is still remembered.
 
 ## Choose what Life reads
 

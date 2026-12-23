@@ -8,16 +8,13 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use windows::Win32::Foundation::E_ACCESSDENIED;
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 
-use crate::rules::{CallGate, Endpoints, Side, State, Track, has_jumped, state_frame};
+use crate::rules::{CallGate, Endpoints, Hearing, Side, State, Track, has_jumped, state_frame};
 use crate::sound::{self, Source};
 
 /// How often what was heard is read, well inside what Windows holds.
 const READS_EVERY: Duration = Duration::from_millis(100);
 /// How often who uses sound is asked, in seconds.
 const LOOKS_EVERY: f64 = 1.0;
-/// How long a side may bring nothing before it counts as not heard, in seconds: a microphone brings its silence too, and so
-/// do speakers an app is playing through.
-const HEARD_WITHIN: f64 = 3.0;
 /// How long the last of a call may take to be written once Life is done with it.
 const LEAVES_WITHIN: Duration = Duration::from_millis(900);
 
@@ -119,15 +116,14 @@ impl Listener {
 struct Capture {
     track: Track,
     sources: Vec<Source>,
-    /// When each side (`Side`) last brought sound or silence.
-    heard: [f64; 2],
+    hearing: Hearing,
 }
 
 impl Capture {
     fn new() -> opus::Result<Self> {
         let now = sound::now();
         let epoch_ms = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64;
-        Ok(Self { track: Track::new(now, epoch_ms)?, sources: vec![], heard: [now; 2] })
+        Ok(Self { track: Track::new(now, epoch_ms)?, sources: vec![], hearing: Hearing::new(now) })
     }
 
     /// Hears the call where it is now: a headset put on, a device that failed or went silent is opened again. What it says
@@ -136,10 +132,10 @@ impl Capture {
         let now = sound::now();
         // Once the app is done with them, its devices owe nothing.
         if !is_in_use {
-            self.heard = [now; 2];
+            self.hearing = Hearing::new(now);
         }
-        let is_lost = self.heard.map(|heard| now - heard > HEARD_WITHIN);
-        self.sources.retain(|source| source.endpoint == call.of(source.side) && !is_lost[source.side as usize]);
+        let hearing = &self.hearing;
+        self.sources.retain(|source| source.endpoint == call.of(source.side) && !hearing.is_lost(source.side, now));
         // The microphone first: refused, the other side is not heard either.
         for side in [Side::Microphone, Side::Speakers] {
             if self.sources.iter().any(|source| source.side == side) {
@@ -155,27 +151,18 @@ impl Capture {
                 }
             }
         }
-        match is_lost {
-            [true, _] => State::NoMicrophone,
-            [_, true] => State::NoSpeakers,
-            _ => State::Listening,
-        }
+        self.hearing.state(now)
     }
 
     fn read(&mut self, trouble: &mut String) -> opus::Result<Vec<Vec<u8>>> {
-        let Self { track, sources, heard } = self;
-        sources.retain(|source| match source.read(|samples, at| track.add(source.side, samples, at)) {
-            Ok(is_any) => {
-                if is_any {
-                    heard[source.side as usize] = sound::now();
-                }
-                true
-            }
+        let Self { track, sources, hearing } = self;
+        sources.retain(|source| {
+            let read = source.read(|samples, at| {
+                track.add(source.side, samples, at);
+                hearing.hear(source.side, samples, sound::now());
+            });
             // Unplugged or reconfigured: the next look opens it again.
-            Err(error) => {
-                report(trouble, &error);
-                false
-            }
+            read.inspect_err(|error| report(trouble, error)).is_ok()
         });
         track.take(sound::now())
     }

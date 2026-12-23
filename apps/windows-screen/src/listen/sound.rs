@@ -3,9 +3,8 @@
 use windows::Win32::Media::Audio::{
     AUDCLNT_BUFFERFLAGS_SILENT, AUDCLNT_BUFFERFLAGS_TIMESTAMP_ERROR, AUDCLNT_SHAREMODE_SHARED,
     AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM, AUDCLNT_STREAMFLAGS_LOOPBACK, AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
-    AudioSessionStateActive, DEVICE_STATE_ACTIVE, EDataFlow, IAudioCaptureClient, IAudioClient,
-    IAudioSessionControl2, IAudioSessionManager2, IMMDevice, IMMDeviceEnumerator, MMDeviceEnumerator, WAVEFORMATEX,
-    eCapture, eRender,
+    AudioSessionStateActive, DEVICE_STATE_ACTIVE, EDataFlow, IAudioCaptureClient, IAudioClient, IAudioSessionControl2,
+    IAudioSessionManager2, IMMDevice, IMMDeviceEnumerator, MMDeviceEnumerator, WAVEFORMATEX, eCapture, eRender,
 };
 use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance, CoTaskMemFree};
 use windows::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
@@ -117,9 +116,8 @@ impl Source {
         }
     }
 
-    /// Hands over everything heard since the last read, each buffer with when it began; whether there was any.
-    pub fn read(&self, mut heard: impl FnMut(&[f32], f64)) -> Result<bool> {
-        let mut is_any = false;
+    /// Hands over everything heard since the last read, each buffer with when it began.
+    pub fn read(&self, mut heard: impl FnMut(&[f32], f64)) -> Result<()> {
         unsafe {
             while self.buffers.GetNextPacketSize()? > 0 {
                 let (mut data, mut count, mut flags, mut stamp) = (std::ptr::null_mut(), 0, 0, 0);
@@ -134,10 +132,9 @@ impl Source {
                 // The performance counter in 100 ns units: the clock `now` reads.
                 let stamp = (!is(AUDCLNT_BUFFERFLAGS_TIMESTAMP_ERROR.0)).then_some(stamp as f64 / 1e7);
                 heard(&samples, began_at(stamp, samples.len(), now()));
-                is_any = true;
             }
         }
-        Ok(is_any)
+        Ok(())
     }
 }
 

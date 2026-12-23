@@ -139,7 +139,7 @@ const helperCommand = () => {
 /** What each state of the helper keeps from being kept, in the job's words. */
 const STATE_TROUBLE: Partial<Record<HelperState, string>> = {
   "no-microphone":
-    "Life can't hear the owner's side of calls: this computer's microphone can't be opened",
+    "Life can't hear the owner's side of calls: no sound comes from the microphone. Check that it isn't muted, and that this computer's privacy settings let Life use it",
   "no-speakers":
     "Life can't hear the other side of calls: what this computer plays can't be recorded",
   "not-allowed": hostPlatform.callsNotAllowed,

@@ -25,6 +25,7 @@ microphone, and what the speakers play. `listener.rs` is the one loop over them.
 
 - It opens the microphone and speakers the call's app uses, by their ids, never Windows' defaults.
 - A side that brings nothing for 3 s is opened again and said: `no-microphone`, or `no-speakers`, which the Mac never says.
+- A microphone that brings only exact zeros for 30 s, muted or blocked, is `no-microphone` too. The other side is still kept.
 - A sleep or a clock set starts the capture again, since pages are placed from its start.
 
 It builds on Windows alone, with the pinned toolchain and `Cargo.lock`. `scripts/packaging/windows.ts` puts both beside

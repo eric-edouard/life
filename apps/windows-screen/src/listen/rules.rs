@@ -97,6 +97,51 @@ pub fn has_jumped(before: std::time::SystemTime, after: std::time::SystemTime) -
     !after.duration_since(before).is_ok_and(|passed| passed.as_secs() < 2)
 }
 
+// MARK: Whether each side is heard
+
+/// How long a side may bring nothing before it counts as not heard, in seconds: a microphone brings its silence too, and so
+/// do speakers an app is playing through.
+const BRINGS_WITHIN: f64 = 3.0;
+/// How long the microphone may bring nothing but exact zeros. A room is never that quiet, but a muted or blocked microphone
+/// is, and so for a while is one whose noise filter closes between two sentences.
+const SOUNDS_WITHIN: f64 = 30.0;
+
+/// When each side of a call was last heard.
+pub struct Hearing {
+    /// By `Side`: when it last brought anything, silence too.
+    brought: [f64; 2],
+    /// When the microphone last brought more than exact zeros.
+    sounded: f64,
+}
+
+impl Hearing {
+    pub fn new(now: f64) -> Self {
+        Self { brought: [now; 2], sounded: now }
+    }
+
+    pub fn hear(&mut self, side: Side, samples: &[f32], now: f64) {
+        self.brought[side as usize] = now;
+        if side == Side::Microphone && samples.iter().any(|s| *s != 0.0) {
+            self.sounded = now;
+        }
+    }
+
+    /// Whether the side stopped coming, so its device is to be opened again. One that brings zeros is open already.
+    pub fn is_lost(&self, side: Side, now: f64) -> bool {
+        now - self.brought[side as usize] > BRINGS_WITHIN
+    }
+
+    pub fn state(&self, now: f64) -> State {
+        if self.is_lost(Side::Microphone, now) || now - self.sounded > SOUNDS_WITHIN {
+            State::NoMicrophone
+        } else if self.is_lost(Side::Speakers, now) {
+            State::NoSpeakers
+        } else {
+            State::Listening
+        }
+    }
+}
+
 // MARK: One track
 
 pub const SAMPLE_RATE: usize = 16_000;
@@ -194,6 +239,7 @@ impl Mixer {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum State {
     Listening,
+    /// The microphone does not come, or only as exact zeros: the owner's side is not heard.
     NoMicrophone,
     /// The computer's own sound does not come: the other side is not heard. The Mac never says it.
     NoSpeakers,
@@ -293,7 +339,7 @@ impl Track {
 
     fn encode(&mut self, samples: &[f32]) -> opus::Result<Vec<Vec<u8>>> {
         let mut frames = vec![];
-        for packet in samples.chunks_exact(PACKET_SAMPLES) {
+        for packet in samples.as_chunks::<PACKET_SAMPLES>().0 {
             let packet = self.encoder.encode_vec_float(packet, PACKET_BYTES)?;
             frames.extend(self.pages.add(packet));
         }
@@ -369,6 +415,37 @@ mod tests {
         ringing.extend(call("headset", "headset out"));
         gate.see(&ringing, OWN, 3.0);
         assert_eq!(at(&gate), Some(("headset".into(), "headset out".into())));
+    }
+
+    #[test]
+    fn a_microphone_that_brings_only_zeros_is_said_and_heard_again_at_its_first_sound() {
+        let mut hearing = Hearing::new(0.0);
+        let mut second = |now: f64, sample: f32| {
+            hearing.hear(Side::Microphone, &[0.0, sample], now);
+            // Speakers with nobody talking are no trouble.
+            hearing.hear(Side::Speakers, &[0.0; 2], now);
+            assert!(!hearing.is_lost(Side::Microphone, now));
+            hearing.state(now)
+        };
+        for now in 1..=30 {
+            assert_eq!(second(f64::from(now), 0.0), State::Listening);
+        }
+        assert_eq!(second(31.0, 0.0), State::NoMicrophone);
+        assert_eq!(second(32.0, 0.00001), State::Listening);
+        assert_eq!(second(62.0, 0.0), State::Listening);
+        assert_eq!(second(63.0, 0.0), State::NoMicrophone);
+    }
+
+    #[test]
+    fn a_side_that_stops_coming_is_said_and_opened_again() {
+        let mut hearing = Hearing::new(0.0);
+        hearing.hear(Side::Microphone, &[0.1], 3.0);
+        assert_eq!(hearing.state(3.0), State::Listening);
+        assert!(hearing.is_lost(Side::Speakers, 3.5) && !hearing.is_lost(Side::Microphone, 3.5));
+        assert_eq!(hearing.state(3.5), State::NoSpeakers);
+        hearing.hear(Side::Speakers, &[0.0], 6.5);
+        assert!(hearing.is_lost(Side::Microphone, 6.5));
+        assert_eq!(hearing.state(6.5), State::NoMicrophone);
     }
 
     #[test]
