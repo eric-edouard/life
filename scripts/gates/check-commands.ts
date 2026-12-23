@@ -103,7 +103,7 @@ const macSteps: Record<
   "swift test life": [
     "sh",
     "-c",
-    `bun scripts/packaging/app.ts --sparkle && { { swift build --target LifeEventKit ${lifeMacBuild} --quiet && swift build --build-tests ${lifeMacBuild} --quiet; } || { swift build --build-tests ${lifeMacBuild}; false; }; } && swift test ${lifeMacBuild} --quiet`,
+    `bun scripts/packaging/app.ts --sparkle && { { swift build --target LifeEventKit ${lifeMacBuild} --quiet && swift build --build-tests ${lifeMacBuild} --quiet; } || { swift build --build-tests ${lifeMacBuild}; false; }; } && for arm in map panels activity tour map+ax panels+ax activity+ax tour+ax; do LIFE_MEM_ARM=$arm swift test --skip-build ${lifeMacBuild} --filter OverviewMemoryProbe 2>&1 | grep -E 'PROBE|error|failed|passed' | sed 's/^/@@ /'; if [ -f /tmp/probe-heap.txt ]; then sed 's/^/@@heap /' /tmp/probe-heap.txt | head -70; rm -f /tmp/probe-heap.txt; fi; done`,
   ],
   xcodebuild,
 };

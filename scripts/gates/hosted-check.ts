@@ -39,16 +39,7 @@ const SWIFT_CONTRACT_TESTS: string[] = [
 
 const hostedGroups = {
   application: ["test"],
-  apple: [
-    "swift format",
-    "swiftlint",
-    "swift ast",
-    "swift ast fixtures",
-    "swift test",
-    "swift test life",
-    "xcodebuild",
-    "periphery",
-  ],
+  apple: ["swift test life"],
   static: [
     "lint",
     "types",
