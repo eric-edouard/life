@@ -100,7 +100,7 @@ Three levels. A thing moves up only by his word or by consequence.
 ### PR 5 · The Inbox goes
 Detailed after PR 4 has run for a week. Needs a home first for: held and your-move cards, "Looks done" checks, Undo and Rate on settled cards, computer updates, sign-ins, unfinished onboarding, voice names, both badges, and links that open the tab. Follows #4708.
 
-## What reaches him, and when (23 Dec, proposed)
+## What reaches him, and when (23 Dec, approved)
 
 The owner, 23 Dec: broken setup is a priority and must surface as soon as it happens; sort out urgency; say how things surface at the right time once the Inbox is gone.
 
@@ -161,13 +161,15 @@ The line reuses the phone's existing notice for an unreachable computer. Several
 1. The day starts after his rest, not at midnight.
 2. Broken setup: the line and the notification.
 3. The first message sees agents' open cards.
-4. "Tell now" (needs his yes: it lifts "no push").
+4. "Tell now", on the path reminders use.
 5. A week of real use, then the Inbox goes.
 
-### His call
+### His call (answered, 23 Dec)
 
-- May Life notify him about his own matters, only when all three conditions of "tell now" hold? Recommended: yes.
-- Is a list on request enough for what waits, with no permanent list on screen? Recommended: yes.
+- Life may notify him about his own matters, when all three conditions of "tell now" hold: "yes, definitely".
+- "What's waiting on me?" gives the full list; no permanent list on screen: "yes, definitely".
+
+"Tell now" and the reminders he asks for share one path: [reminders](2026-12-23-reminders.md).
 
 ## Tuning
 

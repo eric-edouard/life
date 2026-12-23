@@ -1,0 +1,113 @@
+# [PROPOSED] Reminders, and what a notification opens
+
+The owner, 23 Dec 2026: "hey, remind me to do this every day" must work in a chat. Several can wait at once in one main thread. Ask "has this been done?". An important one comes back, a benign one doesn't. Easy to change or stop. No spam, but a notification every minute if that is what he asks. "How do we unhobble this as much as possible, without giving too much structure?" Part of [quiet attention](2026-12-22-quiet-attention.md).
+
+## In one line
+
+**A reminder is Life waking itself for him.** Life keeps his words and what to wait for, and decides the rest when it wakes. No reminders engine, no categories, no reminders screen.
+
+## Today
+
+- "Remind me" becomes an item in Apple Reminders (`change_todo_item`). It rings once at its time, from another app, and is never heard of again. Google Tasks has no time at all.
+- "When I'm in <town>" becomes a note on the item. Nothing watches for it, though Life knows when he arrives (`stay.arrived`).
+- His agents can wait for a time, a message, a payment, an arrival or a recording (`set_assignment_wake_conditions`). His main session, the one he asks, cannot.
+- `notifyPhone` already carries an ids-only push, and a tap opens that exact entry of the thread (`thread.answered`).
+
+## What others do
+
+- **ChatGPT**: asked in chat, confirmed there, each run posts in a chat ("Same chat for every run" is an option), push or email, a Scheduled page to edit, pause and delete. Up to once an hour, 3 to 15 at a time by plan. Its help page mentions no done, no snooze, no places. It "may pause automatically" when inactive; a user reported a daily one pausing although every result was read.
+- **Due** (iPhone): rings again every 1 to 60 minutes until done or moved.
+- **Apple Reminders**: an "Urgent" one rings as an alarm, through silent and Focus.
+
+Worth taking: asked and answered in the chat; ring again until answered, when it matters. Worth avoiding: caps, a page to manage, stopping silently.
+
+## How it works
+
+1. **He asks, in any words.** Life answers in one line with exactly what it will do: "Every day at 9:00, starting tomorrow." No form. One question at most, and only if a wrong guess would cost him.
+2. **It waits** for a time, a repetition, a place, a person, a message, a payment, or a moment only judgment can see ("about once a month, when I'm not overloaded").
+3. **Before it rings, Life checks whether it is already done.** The payment went out, the message was sent: then it doesn't ring, and says so where he will see it.
+4. **It rings**, and he answers on the notification: Done, Later, or his own words ("tomorrow after lunch"). Most reminders never need the app.
+5. **If he doesn't answer, Life decides what missing it costs.** See below.
+
+### Two authors, one notification
+
+| | He asked for it | Life thinks he should know ("tell now", his yes of 23 Dec) |
+|---|---|---|
+| Rings | Always, exactly as asked | Only if he would lose something, time is short and he can act |
+| Interruptions setting | Doesn't apply: he asked | Applies. Never under "Only what I ask" |
+| How often | As he said. No cap | Once, unless something changed |
+| Stops | On his word, or when done | When it no longer matters |
+
+### Not answered
+
+Life decides from his words and what it knows, and he can overrule it in words ("don't let me forget"). Examples for the model, never types in code:
+
+- **"Don't drink beer tonight"**: once. It goes by itself in the morning and is never mentioned again.
+- **"Take the vitamins", daily**: today's replaces yesterday's. Never two, never a count of failures.
+- **"Pay the rent before the 6th"**: comes back at a better moment, then more firmly as the day gets close. Still open, it is in Life's first message.
+- **"Woof every minute"**: every minute, until he says stop.
+
+Ignored for long, Life asks once: "Still want this one?" It never stops one silently.
+
+### Where a tap lands
+
+One rule: **a tap opens the place where he can answer.**
+
+- A plain reminder: Life's message in the main thread, scrolled to it, its answers under it.
+- Something ready to send or decide: that card.
+- Something about a matter: Life's message, with the matter one tap away. The matter shows its reminders too.
+- Broken setup: the fix.
+
+Each answer belongs to its own message, so three waiting reminders never mix. A bare "done" typed in the chat is read against what is waiting; Life asks which only if it can't tell.
+
+### Keeping the thread clean
+
+- One reminder has one message at a time. Ringing again brings that message up to date, never a new copy.
+- A benign one nobody answered leaves no trace in the thread.
+- "What are my reminders?" draws them all in the answer, each with its next time, Change and Stop. Nothing permanent on screen.
+
+## Built from what exists
+
+| Need | Already there | New |
+|---|---|---|
+| Wait for a time, place, message, payment | The agents' waits and event channels | The main session may set one |
+| Wake Life | The agent service's turns | A turn on words he said earlier: it may read, speak to him, tick his to-do and set its next wait. It never sends, never starts work he didn't ask for |
+| Reach his phone | Ids-only push, words fetched by the phone | One kind for a reminder, with Done, Later and reply |
+| Ring on time with the computer off | Nothing | The phone schedules the exact times itself |
+| Draw it | Message, question and items blocks, cards, matter pages | At most one block |
+| Stop, change, list | Ask Life | Nothing on screen |
+
+**The time is a promise, so code keeps it, not a model.** An exact time is scheduled on the phone with the words Life prepared, so it rings with the computer asleep, the AI down or no network. When Life is awake at that moment it may say it better, or cancel it because it is done. Places and judgment need the computer.
+
+**Limits to respect, not to invent:** iOS keeps 64 waiting notifications per app and repeats at most once a minute; one repeating reminder counts as one. A cancel sent to the phone is best effort, so one already done can still ring.
+
+**Apple Reminders stays his list, not Life's alarm clock.** "Put it on my list" goes there, "remind me" stays in Life.
+
+**Not built:** categories, priority levels, a reminders page, streaks, T3's scheduled tasks (they know only time, and Life has one dispatcher), a copy of each reminder in Apple Reminders.
+
+## Order
+
+1. The main session can wait and wake; the reminder reaches the phone through the push that exists; Done, Later and words. "Tell now" uses the same path.
+2. The phone rings exact times by itself.
+3. Drawn as designed: notification, thread, card, matter, the list on request.
+
+The three holes of quiet attention come first. Designs run in parallel and he picks before step 3.
+
+## Done when
+
+- Eight real sentences work end to end on his phone: once, daily, every minute, a place, a person, "once a month at a good moment", something with a deadline, something benign.
+- A reminder rings on time with the computer off.
+- One that is already done doesn't ring when the phone can be reached.
+- Three waiting at once: each answered from its notification, none mixed up.
+- "Stop", "make it 10" and "not on weekends" work in one sentence, with Undo.
+
+## Risks
+
+- **A new power:** Life starts a turn without a new word from him. It stays within what he asked, and never sends.
+- **Too many again.** His own are his choice; Life's own are measured for a week: told, answered, ignored.
+- **Travel:** "at 9" is 9 where he is. A named place keeps its own time.
+
+## His call
+
+- "Remind me" goes to Life instead of Apple Reminders. Recommended: yes.
+- The designs.
