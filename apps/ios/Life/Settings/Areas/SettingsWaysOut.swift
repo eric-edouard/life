@@ -55,7 +55,7 @@ extension LifeStore {
     }
 
     /// "I don't need this": Life stops offering the step, on every phone, with Undo. Nil, or why it couldn't be.
-    func skip(_ step: SetupStep) async -> String? {
+    func skip(_ step: ListedSetupStep) async -> String? {
         if let why = await changeSkippedSetupStep(step.id, isSkipped: true) { return why }
         let subject = Toast.Subject.notice("setup-\(step.id)")
         let undo = Toast.Action(label: GlanceCopy.undo) { [toasts] in
@@ -138,7 +138,7 @@ struct SkipSetupStep: View {
     @State private var failure: String?
 
     var body: some View {
-        let steps = SetupStep.skippable(at: place, in: settings?.value, phone: onboarding?.setupFacts ?? [:])
+        let steps = ListedSetupStep.skippable(at: place, in: settings?.value, phone: onboarding?.setupFacts ?? [:])
         if !steps.isEmpty {
             VStack(spacing: Metrics.Spacing.m) {
                 ForEach(steps) { step in
@@ -158,7 +158,7 @@ struct SkipSetupStep: View {
         }
     }
 
-    private func ask(_ step: SetupStep) {
+    private func ask(_ step: ListedSetupStep) {
         if step.id == FinishStep.backup.rawValue {
             door?.confirmNoBackup(isStopped: false) { skip(step) }
         } else {
@@ -166,7 +166,7 @@ struct SkipSetupStep: View {
         }
     }
 
-    private func skip(_ step: SetupStep) {
+    private func skip(_ step: ListedSetupStep) {
         (leaving, failure) = (step.id, nil)
         Task {
             failure = await life?.skip(step)

@@ -47,6 +47,47 @@ private let kLocalQuickStopFillByte: UInt8 = 7
     #expect(PhoneDictationMode.kept(for: pairB, in: defaults) == .appleOnDevice)
 }
 
+/// Regression case dictation-names-no-maker: a computer calls it `phone`, one not yet updated `apple`. Picked under
+/// either name, a read still on its way never brings the computer or the cloud back.
+@Test(arguments: ["phone", "apple"], [PhoneSettingValues.Dictation.pairedHost, .remote])
+func onThePhoneSendsNothingWhateverTheComputerCallsIt(name: String, before: PhoneSettingValues.Dictation) throws {
+    let suite: String = "dictation-names-\(UUID().uuidString)"
+    let defaults: UserDefaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let pairing: PhoneDictationMode.Pairing = try #require(
+        PhoneDictationMode.Pairing(lifeOrigin: "https://a.test", lifeClientID: "c1", voiceServerID: "v1"))
+    var coordinator = PhoneSettingsCoordinator(movedKeys: Set(PhoneSettingValues.keys), noPendantUnsent: false)
+    _ = PhoneDictationMode.applyRead(
+        phone: PhoneSettingValues(dictation: before), for: pairing, coordinator: &coordinator, in: defaults)
+    #expect(PhoneDictationMode.kept(for: pairing, in: defaults) != .appleOnDevice)
+
+    PhoneDictationMode.applyOwnerSelection(
+        settingKey: PhoneDictationMode.settingKey, value: .string(name),
+        lifeOrigin: "https://a.test", lifeClientID: "c1", in: defaults)
+    #expect(PhoneDictationMode.kept(for: pairing, in: defaults) == .appleOnDevice)
+    _ = PhoneDictationMode.applyRead(
+        phone: PhoneSettingValues(dictation: before), for: pairing, coordinator: &coordinator, in: defaults)
+    #expect(PhoneDictationMode.kept(for: pairing, in: defaults) == .appleOnDevice)
+
+    // The read that follows, as that computer writes it.
+    let read = try SettingsView.parsed(
+        #"{"sections":[],"settings":[{"key":"phone.dictation","label":"Dictation","section":"general","control":{"kind":"pills"},"default":"\#(name)","value":"\#(name)","isChanged":false,"rules":[]}]}"#
+    )
+    let outcome = PhoneDictationMode.applyRead(
+        phone: read.phone, for: pairing, coordinator: &coordinator, in: defaults)
+    #expect(!outcome.shouldResetHostOnLife)
+    #expect(PhoneDictationMode.kept(for: pairing, in: defaults) == .appleOnDevice)
+}
+
+/// The phone clears Life's choice, never names it.
+@Test func dictationGoesBackToItsDefaultWithoutAName() throws {
+    let sent = try JSONEncoder().encode(SettingChangeRequest.clearDictation)
+    let object = try #require(JSONSerialization.jsonObject(with: sent) as? [String: Any])
+    let changes = try #require(object["changes"] as? [[String: Any]])
+    #expect(changes.count == 1 && changes.first?["key"] as? String == "phone.dictation")
+    #expect(changes.first?["value"] is NSNull)
+}
+
 @MainActor @Test func recoveryStorePreservesAudioAcrossFailuresSuspendAndRestartUntilConfirmedLandOrDiscard()
     async throws
 {
