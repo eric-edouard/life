@@ -48,7 +48,7 @@ Method: build all, then review all. Fix every finding, then a fresh full review 
 - [x] 5. Remaining description batches, sampled by Opus; bad batches redone
 - [x] 6. Switch page linking both maps; exports; README screenshot and link; lint exemptions
 - [x] 7. Old map removed; docs and references updated
-- [ ] 8. Review all (fresh Opus): both maps, all four criteria, plus 20 newcomer questions. Loop until clear
+- [x] 8. Review all (fresh Opus): both maps, all four criteria, plus 20 newcomer questions. Loop until clear
 - [ ] 9. PR, landed on main, GitHub Pages live and checked in a browser
 - [ ] 10. Weekly refresh scheduled; owner emailed
 

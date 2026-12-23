@@ -17,6 +17,7 @@ Between boxes, only written connections show. To see every file import, turn on 
 | `links.json` | Which product box matches which technical box |
 | `descriptions/` | One name and one sentence per file, shared by both maps |
 | `build.mjs`, `switch.js`, `publish.mjs` | Build both maps, join them and publish them |
+| `viewer.mjs` | Life's changes to Floorplan's words and layout, and the boxes that stand in a row below because they serve every other part |
 | `images/` | The pictures of the Product map in the main README |
 
 The rest is generated and stays out of Git.

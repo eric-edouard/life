@@ -7,6 +7,8 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { viewerChanges } from "./viewer.mjs";
+
 const here = import.meta.dirname;
 const root = path.dirname(here);
 const site = path.join(here, "site");
@@ -100,19 +102,10 @@ for (const [index, map] of MAPS.entries()) {
   run(path.join(map.dir, "serve.mjs"), "--export", page);
   const shared = [...files[map.id]].filter((p) => files[other.id].has(p));
   const data = { here: map.id, other: other.id, otherLabel: other.label, label: map.label, to, shared };
-  // The viewer's own group headings, in the words of NAMING.md.
-  const headings = [
-    ["label: 'Apps people use', hint: 'what users and staff open'", "label: 'Apps', hint: ''"],
-    ["label: 'Behind the scenes', hint: 'servers, background work, shared code'", `label: '${map.id === "product" ? "Capabilities" : "Programs"}', hint: ''`],
-    ["label: 'Outside services', hint: 'other companies your app relies on'", "label: 'Outside services', hint: ''"],
-    // Floorplan's own explanations of common words describe web apps ("request", "model"). They are wrong here.
-    ["(() => {\n  const SC = window.Floorplan;\n  if (!SC) return;\n\n  // [display name", "(() => {\n  return;\n  const SC = window.Floorplan;\n  // [display name"],
-    ["label: 'Developer tools', hint: 'scripts, tests, deployment'", "label: 'Development', hint: ''"],
-  ];
-  const html = headings
+  const html = viewerChanges(map.id)
     .reduce((text, [from, to]) => {
-      if (!text.includes(from)) throw new Error(`Floorplan changed its viewer. Update this text in build.mjs: ${from}`);
-      return text.replace(from, to);
+      if (!text.includes(from)) throw new Error(`Floorplan changed its viewer. Update this text in viewer.mjs: ${from}`);
+      return text.replace(from, () => to);
     }, read(page))
     .replace(/<title>[^<]*<\/title>/u, `<title>Life: ${map.label} map</title>`)
     .replace(/<\/body>(?![\s\S]*<\/body>)/u, () => `<script>window.LIFE_MAP_LINKS = ${scriptJson(data)};</script>\n<script>${scriptCode(ui)}</script>\n</body>`);
