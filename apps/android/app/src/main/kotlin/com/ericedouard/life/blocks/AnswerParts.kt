@@ -58,15 +58,15 @@ import com.ericedouard.life.ui.small
 import com.ericedouard.life.ui.title
 
 /** What Life says: its Markdown and, between, its own blocks. `say` sends what he taps as his words, true once it is an ask;
- * null anywhere but under the latest answer: its people still show, its question does not. */
+ * null anywhere but under the latest answer: its people still show. `answer` answers its question; null once it waits no more. */
 @Composable
-fun AnswerParts(app: App, parts: List<AnswerPart>, say: ((String) -> Boolean)?) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+fun AnswerParts(app: App, parts: List<AnswerPart>, say: ((String) -> Boolean)?, answer: ((String) -> Unit)? = null) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     for (part in parts) when (part) {
         is AnswerPart.Words -> AnswerWords(app, part.markdown)
         is AnswerPart.Block -> when (val block = part.block) {
             is LifeBlock.Phrase -> PhraseBlock(block, app.toasts::say)
             is LifeBlock.Place -> PlaceBlock(block, app.toasts::say)
-            is LifeBlock.Question -> QuestionBlock(block, say)
+            is LifeBlock.Question -> QuestionBlock(block, answer)
             is LifeBlock.WhichPerson -> WhichPersonBlock(block, say)
             is LifeBlock.Visual -> AnswerWords(app, block.fallback)
             is LifeBlock.Items -> ItemsBlock(app, block.refs)
@@ -133,18 +133,18 @@ private fun PlaceBlock(place: LifeBlock.Place, tell: (String) -> Unit) {
     }
 }
 
-/** A question's answers, the likelier one filled and last; explained ones each over why. A tap sends its words, once. What a
- * tap can't answer (several questions, or answers), or what no longer takes one, stands as words he answers by typing. */
+/** A question's answers, the likelier one filled and last; explained ones each over why. A tap sends its words, once
+ * (`ThreadModel.answerQuestion`). What a tap can't answer (several questions, or answers), or what no longer takes one,
+ * stands as words he answers by typing. */
 @Composable
-private fun QuestionBlock(block: LifeBlock.Question, say: ((String) -> Boolean)?) {
+private fun QuestionBlock(block: LifeBlock.Question, say: ((String) -> Unit)?) {
     val one = block.tappable
     if (say == null || one == null) {
         block.words?.let { BasicText(it, style = body(Brand.current.ink)) }
         return
     }
-    var isSaid by remember(block) { mutableStateOf(false) }
     val (likelier, others) = one.answers.partition { it.answer == one.recommended }
-    val pill = @Composable { answer: LifeBlock.Question.Answer -> Pill(answer.answer, primary = answer in likelier) { if (!isSaid) isSaid = say(answer.answer) } }
+    val pill = @Composable { answer: LifeBlock.Question.Answer -> Pill(answer.answer, primary = answer in likelier) { say(answer.answer) } }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         one.question?.let { BasicText(it, style = heading(Brand.current.ink)) }
         if (one.answers.any { it.why != null }) {

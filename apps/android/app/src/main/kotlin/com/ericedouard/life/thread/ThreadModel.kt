@@ -9,6 +9,8 @@ import androidx.compose.runtime.setValue
 import com.ericedouard.life.ReadCache
 import com.ericedouard.life.answers.AnswerRecords
 import com.ericedouard.life.answers.Answers
+import com.ericedouard.life.blocks.AnswerPart
+import com.ericedouard.life.blocks.LifeBlock
 import com.ericedouard.life.connector.AskCode
 import com.ericedouard.life.connector.AskRequest
 import com.ericedouard.life.connector.AskResult
@@ -109,8 +111,7 @@ class ThreadModel(
     /** Every exchange, oldest first; an agent's later replies are apart (`lateReplies`). */
     val entries: List<ThreadEntry> by derivedStateOf {
         val held = asks.mapNotNull { it.entry }.toSet()
-        val keys = asks.map { it.key }.toSet()
-        val recorded = history.entries.filter { it.follows == null && it.id !in held && it.askKey !in keys && phone?.hasRetired(it) != true }
+        val recorded = history.entries.filter { it.follows == null && it.id !in held && asks.none { ask -> ask.isIn(it) } && phone?.hasRetired(it) != true }
         (recorded.map { ThreadEntry.of(it, rowOf(it.id)).copy(matter = phone?.matters?.get(it.id)) } + asks).sortedBy { it.at }
     }
     private val lateReplies: Map<Int, List<ThreadEntry>> by derivedStateOf {
@@ -345,7 +346,7 @@ class ThreadModel(
 
         for (ask in asks) {
             if (ask.id in flying) continue
-            val record = read.firstOrNull { it.follows == null && (it.askKey == ask.key || (it.askKey == null && it.id == ask.entry)) } ?: continue
+            val record = read.firstOrNull { it.follows == null && (ask.isIn(it) || (it.id == ask.entry && (it.askKey == null || it.askKey == ask.key))) } ?: continue
             when {
                 ask.phase == Phase.Answered -> if (record.isSettled) take(ask, record.id)
                 // Life has it after all.
@@ -427,19 +428,55 @@ class ThreadModel(
 
     /** His words to Life, the files he sent up with them, or files alone. About a thing open on screen (`from.title`), they say so,
      * as on the iPhone. Null: nothing to send. */
-    fun ask(words: String, from: AskedFrom? = null, matter: String? = null, continues: Int? = null, files: List<ThreadFile> = emptyList()): String? {
-        val api = current() ?: return null
+    fun ask(
+        words: String, from: AskedFrom? = null, matter: String? = null, continues: Int? = null, files: List<ThreadFile> = emptyList(),
+        key: String = AskKey.written(),
+    ): String? {
+        // First: another pairing drops what he was replying to.
+        current() ?: return null
         val said = words.trim()
         if (said.isEmpty() && files.isEmpty()) return null
         val reply = replyingTo?.takeIf { from?.open == null && from?.title == null }
+        val row = begin(
+            if (from?.open != null && from.title != null && matter == null) "About ${from.title}" + (if (said.isEmpty()) "" else ": $said") else said,
+            if (reply?.entry == null) from else Composer.replying(from ?: AskedFrom(), reply.entry, reply.words, reply.answer.orEmpty()),
+            key, matter, continues, files,
+        ) ?: return null
+        if (reply != null) replyingTo = null
+        return row
+    }
+
+    /** Whether he can tap the question in `entry`'s answer, however much was said since: Life holds it open, or its answer
+     * landed here and no read holds it yet. Not once he tapped it, on this phone or another. */
+    fun canAnswerQuestion(entry: ThreadEntry): Boolean {
+        val number = entry.entry?.takeIf { entry.phase == Phase.Answered } ?: return false
+        if (number !in page?.openQuestions.orEmpty() && asks.none { it.entry == number }) return false
+        val key = AskKey.question(number)
+        // One he let go of before Life got it answers nothing.
+        return asks.none { it.key == key && (it.phase != Phase.Stopped || it.entry != null) } && history.entries.none { it.askKey == key }
+    }
+
+    /** His tap on `words`, an answer to the question in `entry`'s answer: his words, as a reply to that entry, once. What he
+     * was replying to in the field stays. */
+    fun answerQuestion(entry: ThreadEntry, words: String): String? {
+        current() ?: return null
+        val number = entry.entry?.takeIf { canAnswerQuestion(entry) } ?: return null
+        // The end of the words before the question: what was asked.
+        val asked = AnswerPart.of(entry.answer.orEmpty()).takeWhile { (it as? AnswerPart.Block)?.block !is LifeBlock.Question }
+            .filterIsInstance<AnswerPart.Words>().lastOrNull()?.markdown.orEmpty().takeLast(ASKED_TAIL)
+        val key = AskKey.question(number)
+        change { it.copy(asks = it.asks.filterNot { ask -> ask.key == key }) }
+        return begin(words, Composer.replying(AskedFrom(), number, entry.words, asked), key)
+    }
+
+    private fun begin(
+        words: String, screen: AskedFrom?, key: String, matter: String? = null, continues: Int? = null, files: List<ThreadFile> = emptyList(),
+    ): String? {
+        val api = current() ?: return null
         val entry = ThreadEntry(
             id = UUID.randomUUID().toString(), at = now().truncatedTo(ChronoUnit.MILLIS), phase = Phase.Sending, timeZone = ZoneId.systemDefault().id,
-            words = if (from?.open != null && from.title != null && matter == null) "About ${from.title}" + (if (said.isEmpty()) "" else ": $said") else said,
-            files = files,
-            key = UUID.randomUUID().toString(), matter = matter, continues = continues,
-            screen = if (reply?.entry == null) from else Composer.replying(from ?: AskedFrom(), reply.entry, reply.words, reply.answer.orEmpty()),
+            words = words, files = files, key = key, matter = matter, continues = continues, screen = screen,
         )
-        if (reply != null) replyingTo = null
         suggestion = null
         change { it.copy(asks = it.asks + entry) }
         send(api, entry.id)
@@ -453,14 +490,18 @@ class ThreadModel(
         if (asks.none { it.id == row }) {
             val entry = failed.entry ?: return
             change { it.copy(retiredEntries = it.retiredEntries + entry) }
-            ask(failed.words, matter = failed.matter, files = failed.files)
+            ask(failed.words, matter = failed.matter, files = failed.files, key = keyAgain(failed))
             return
         }
-        if (!failed.mayHaveGone) change { it.copy(retiredKeys = it.retiredKeys + failed.key, retiredEntries = it.retiredEntries + setOfNotNull(failed.entry)) }
+        // A question's key may be another phone's answer, which stays.
+        val retired = setOfNotNull(failed.key.takeUnless(AskKey::isQuestion))
+        if (!failed.mayHaveGone) change { it.copy(retiredKeys = it.retiredKeys + retired, retiredEntries = it.retiredEntries + setOfNotNull(failed.entry)) }
+        // A question's tap Life never replied to is still the answer to that question.
+        val isUntaken = AskKey.isQuestion(failed.key) && failed.entry == null && !failed.isSpent
         update(row) {
             it.copy(
-                phase = Phase.Sending, key = if (it.mayHaveGone) it.key else UUID.randomUUID().toString(), entry = null, replyEntry = null,
-                why = null, code = null, action = null,
+                phase = Phase.Sending, key = if (it.mayHaveGone || isUntaken) it.key else AskKey.again(it.key), entry = null, replyEntry = null,
+                why = null, code = null, action = null, isSpent = false,
             )
         }
         send(api, row)
@@ -470,8 +511,11 @@ class ThreadModel(
     fun continueAsk(row: String) {
         val cut = entries.firstOrNull { it.id == row }?.takeIf { it.isInterrupted } ?: return
         if (asks.any { it.continues == cut.entry && it.isUnsettled }) return
-        ask("Continue", from = cut.screen?.copy(open = null, title = null), matter = cut.matter, continues = cut.entry)
+        ask("Continue", from = cut.screen?.copy(open = null, title = null), matter = cut.matter, continues = cut.entry, key = keyAgain(cut))
     }
+
+    /** `entry`'s words again as a new ask, or going on with them. Life's record knows whether another phone tapped them. */
+    private fun keyAgain(entry: ThreadEntry) = AskKey.again(entry.key.ifEmpty { history.entries.firstOrNull { it.id == entry.entry }?.askKey })
 
     private fun send(api: LifeAPI, row: String) {
         go(Jump.Target.Pin(row))
@@ -625,9 +669,10 @@ class ThreadModel(
                 scope.launch { refresh() }
             }
             is AskResult.Error if result.code != AskCode.SERVICE_UNREACHABLE -> end(row, wasStopped) {
+                val isSpent = AskKey.isQuestion(it.key) && result.entry == null && result.code == null
                 it.copy(
-                    why = result.what, code = result.code, entry = result.entry, action = result.action,
-                    mayHaveGone = mayHaveGone && result.entry == null,
+                    why = result.what, code = result.code, entry = result.entry, action = result.action, isSpent = isSpent,
+                    mayHaveGone = mayHaveGone && result.entry == null && !isSpent,
                 )
             }
             else -> when {
@@ -771,6 +816,7 @@ class ThreadModel(
         /** The last page read, among what is kept (`ReadCache`). */
         const val KEPT = "thread"
         const val EMPTY_PAGES = 10
+        const val ASKED_TAIL = 200
         const val LONGEST_PAUSE = 30_000L
         const val FOLLOWED_SECONDS = 600L
         const val WARM_SECONDS = 15L

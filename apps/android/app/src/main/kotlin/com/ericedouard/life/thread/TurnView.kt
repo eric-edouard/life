@@ -23,6 +23,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -74,7 +75,7 @@ import java.util.Locale
 import kotlinx.coroutines.delay
 
 /** His words in a quiet bubble on the right, then what Life does and says. `isLatest`: his last ask, the one a failure
- * offers its way on. `isNewest`: the last turn, the only one whose question he can tap. `drawn` runs each time it is drawn again, so a thread at its bottom stays there. */
+ * offers its way on. `isNewest`: the last turn, the only one whose people he can tap; a question takes a tap on any turn, while it waits. `drawn` runs each time it is drawn again, so a thread at its bottom stays there. */
 @Composable
 internal fun Turn(line: ThreadTimeline.Line.Turn, app: App, isLatest: Boolean, isNewest: Boolean, drawn: () -> Unit) {
     SideEffect(drawn)
@@ -220,8 +221,12 @@ internal fun ExampleTurn(question: String, answer: String) {
 private fun SettledWords(entry: ThreadEntry, app: App, isNewest: Boolean) {
     val parts = remember(entry.answer) { AnswerPart.of(entry.answer.orEmpty()) }
     val words = remember(parts) { AnswerPart.plainText(parts) }
+    val canAnswer by remember(entry) { derivedStateOf { app.thread.canAnswerQuestion(entry) } }
     Column {
-        AnswerParts(app, parts, say = if (isNewest) { said -> app.thread.ask(said) != null } else null)
+        AnswerParts(
+            app, parts, say = if (isNewest) { said -> app.thread.ask(said, key = AskKey.tapped()) != null } else null,
+            answer = if (canAnswer) { said -> app.thread.answerQuestion(entry, said) } else null,
+        )
         UnderWords {
             if (words.isNotEmpty()) CopyButton(words, "Copy the answer")
             if (entry.entry != null) {

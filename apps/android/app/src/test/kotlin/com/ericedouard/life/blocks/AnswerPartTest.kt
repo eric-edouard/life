@@ -129,6 +129,7 @@ class AnswerPartTest {
         val text = "**Two** ways.\n${block("place", """{"name":"Clinic","address":"1 Road"}""")}\n${block("visual", """{"html":"<p>x</p>","fallback":"Coffee *90*"}""")}"
         assertEquals("Two ways.\n\nCoffee 90", AnswerPart.plainText(AnswerPart.of(text)))
         assertEquals("", AnswerPart.plainText(AnswerPart.of(block("question", """{"answers":["Yes","No"]}"""))))
+        assertEquals("settling alone draws nothing", emptyList<Any>(), AnswerPart.of(block("question", """{"settles":[{"entry":4,"how":"You told Sam"}]}""")))
     }
 
     /** A voice over the network would send his words to its maker. */
