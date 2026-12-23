@@ -310,6 +310,8 @@ public enum Metrics {
         /// A named place: a tile's least height, and its picture's width on a tile as wide as two.
         public static let placeTile: CGFloat = 178
         public static let placePictureWide: CGFloat = 132
+        /// Inside a tile, from what width its picture sits beside its words: over half the Duo's column, under a phone's.
+        public static let placeTileWide: CGFloat = 240
         /// "Changed by you": one setting.
         public static let changedRow: CGFloat = 84
         /// "Finish at your computer": its laptop, the Life window drawn on it before it is scaled to the laptop's own

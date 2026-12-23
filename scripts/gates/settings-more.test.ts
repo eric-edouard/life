@@ -56,6 +56,52 @@ test("nothing but a row named for it opens a named place", () => {
   expect(stray).toEqual([]);
 });
 
+/** Keys a named place says it draws, that nothing else in its file names: they would be on no tile and in no row. */
+const undrawnIn = (text: string) =>
+  [
+    ...text.matchAll(
+      /static let drawn\b[^=]*=([\s\S]*?)\n\s*(?=\n|\}|@|static|private|var|let)/g
+    ),
+    ...text.matchAll(/\bNamedPlaceFoot\([^()]*?\bdrawn: ([^\n]*)/g),
+  ].flatMap(([whole, keys = ""]) => {
+    const rest = text.replace(whole, "");
+    // The list's own words, and a page handing its tiles' list to the foot.
+    const names = (keys.match(/"[^"]*"|[A-Za-z_][\w.]*/g) ?? []).filter(
+      (name) => name !== "Set" && !/(?:^|\.)drawn$/.test(name)
+    );
+    return names.filter((name) => {
+      if (name.startsWith('"')) {
+        return !rest.includes(name);
+      }
+      const uses = rest.match(
+        new RegExp(
+          `(?<!static let )(?<!\\w)${name.replaceAll(".", "\\.")}(?!\\w)`,
+          "g"
+        )
+      );
+      return !uses;
+    });
+  });
+
+test("a key a named place says it draws, and doesn't, is caught", () => {
+  const page = (tile: string) =>
+    `static let drawn = [SettingsMap.a, calls]\n    static let calls = "x"\n\n Tile(key: SettingsMap.a)\n Tile(key: ${tile})`;
+  expect(undrawnIn(page("Self.calls"))).toEqual([]);
+  expect(undrawnIn(page("other"))).toEqual(["calls"]);
+  expect(
+    undrawnIn("NamedPlaceFoot(area: .phone, drawn: [SettingsMap.siri])")
+  ).toEqual(["SettingsMap.siri"]);
+});
+
+test("every key a named place says it draws has its picture or row there", () => {
+  const undrawn = [...new Glob("**/*.swift").scanSync(APP)].flatMap((file) =>
+    undrawnIn(swiftCodeOf(readFileSync(join(APP, file), "utf8"))).map(
+      (key) => `${file}: ${key}`
+    )
+  );
+  expect(undrawn).toEqual([]);
+});
+
 test("no tap that opens a step on the computer drops why it didn't", () => {
   const silent = [...new Glob("**/*.swift").scanSync(APP)].filter((file) =>
     /_ = await \w+\.openMacSetupStep\(/.test(

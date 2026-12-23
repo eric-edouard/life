@@ -29,8 +29,8 @@ struct ChangedByYouPage: View {
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
-    /// Life's reason, under the setting it is about.
-    @State private var failure: (key: String, text: String?)?
+    /// Life's reason under each setting it refused, by key.
+    @State private var failures: [String: String] = [:]
 
     static func changed(in area: SettingsArea, of view: SettingsView) -> [Setting] {
         view.settings.filter {
@@ -50,8 +50,8 @@ struct ChangedByYouPage: View {
                 ForEach(changed) { setting in
                     ChangedSetting(
                         title: setting.label, now: setting.now,
-                        came: setting.words(setting.default) ?? SettingRow.notSet,
-                        failure: failure?.key == setting.key ? failure?.text : nil
+                        came: setting.words(setting.default) ?? setting.unsetWords,
+                        failure: failures[setting.key]
                     ) { putBack(setting) }
                     .disabled(life.isOutOfReach)
                 }
@@ -63,9 +63,9 @@ struct ChangedByYouPage: View {
 
     private func putBack(_ setting: Setting) {
         Optional(door).change(setting, to: .null) { confirmed in
-            failure = nil
+            failures[setting.key] = nil
             Task {
-                failure = (setting.key, await life.changeSetting(setting, to: .null, confirmed: confirmed).refusal)
+                failures[setting.key] = await life.changeSetting(setting, to: .null, confirmed: confirmed).refusal
             }
         }
     }
