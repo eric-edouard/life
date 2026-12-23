@@ -418,6 +418,8 @@ mod watching {
         std::thread::sleep(Duration::from_millis(500));
         assert_eq!(*landed(), Vec::<String>::new());
         view.input = None;
-        view.ends("closed");
+        assert_eq!(view.json(5)["why"], "closed");
+        // Microsoft does not say what `SendInput` answers here; a refusal it does tell ends in 1.
+        println!("left with {:?}", view.child.wait().expect("an exit").code());
     }
 }

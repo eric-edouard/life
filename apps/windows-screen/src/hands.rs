@@ -9,25 +9,26 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use crate::rules::{Act, Button, Modifier, Point};
 
-pub fn perform(act: &Act) {
+/// Whether Windows took it. It does not say so of what it keeps from an app run as administrator.
+pub fn perform(act: &Act) -> bool {
     match act {
         Act::Moved(place) => send(&[moved(*place)]),
         Act::Held(modifiers, is_down) => {
-            send(&modifiers.iter().map(|m| key(virtual_key(*m), *is_down)).collect::<Vec<_>>());
+            send(&modifiers.iter().map(|m| key(virtual_key(*m), *is_down)).collect::<Vec<_>>())
         }
         Act::Button(button, is_down) => send(&[pressed(*button, *is_down)]),
         Act::Scrolled { dx, dy } => {
             // A page moves about 100 points for one notch (120); a finger moving right turns the wheel left.
             let turned = |points: i32, flags| mouse(0, 0, (points * 6 / 5) as u32, flags);
-            send(&[turned(*dy, MOUSEEVENTF_WHEEL), turned(-*dx, MOUSEEVENTF_HWHEEL)]);
+            send(&[turned(*dy, MOUSEEVENTF_WHEEL), turned(-*dx, MOUSEEVENTF_HWHEEL)])
         }
         Act::Typed(text) => type_text(text),
         Act::Pressed(name, modifiers) => press(name, modifiers),
     }
 }
 
-/// `life-screen release`: what a killed view may have left down.
-pub fn let_go_of_all() {
+/// `life-screen release`: what a killed view may have left down. False when Windows refused it.
+pub fn let_go_of_all() -> bool {
     let is_down = |key: VIRTUAL_KEY| unsafe { GetAsyncKeyState(i32::from(key.0)) } < 0;
     let mut inputs = vec![];
     // Windows names the buttons here as they are on the mouse, whichever hand it is set for.
@@ -42,7 +43,7 @@ pub fn let_go_of_all() {
             inputs.push(key(each, false));
         }
     }
-    send(&inputs);
+    send(&inputs)
 }
 
 /// Wakes a display that sleeps: Windows does it for input alone.
@@ -50,10 +51,8 @@ pub fn stir() {
     send(&[mouse(1, 0, 0, MOUSEEVENTF_MOVE), mouse(-1, 0, 0, MOUSEEVENTF_MOVE)]);
 }
 
-fn send(inputs: &[INPUT]) {
-    if !inputs.is_empty() {
-        unsafe { SendInput(inputs, size_of::<INPUT>() as i32) };
-    }
+fn send(inputs: &[INPUT]) -> bool {
+    inputs.is_empty() || unsafe { SendInput(inputs, size_of::<INPUT>() as i32) } as usize == inputs.len()
 }
 
 fn mouse(dx: i32, dy: i32, data: u32, flags: MOUSE_EVENT_FLAGS) -> INPUT {
@@ -118,7 +117,7 @@ fn virtual_key(modifier: Modifier) -> VIRTUAL_KEY {
 }
 
 /// Words as they are, whatever the keyboard's layout.
-fn type_text(text: &str) {
+fn type_text(text: &str) -> bool {
     let mut inputs = vec![];
     for unit in text.encode_utf16() {
         for is_down in [true, false] {
@@ -130,10 +129,10 @@ fn type_text(text: &str) {
             });
         }
     }
-    send(&inputs);
+    send(&inputs)
 }
 
-fn press(name: &str, modifiers: &[Modifier]) {
+fn press(name: &str, modifiers: &[Modifier]) -> bool {
     let named = match name {
         "delete" => VK_BACK,
         "down" => VK_DOWN,
@@ -153,8 +152,7 @@ fn press(name: &str, modifiers: &[Modifier]) {
     let mut held: Vec<_> = modifiers.iter().map(|m| virtual_key(*m)).collect();
     let named = if named.0 == 0 {
         let Some((vk, needs_shift)) = key_writing(name) else {
-            type_text(name);
-            return;
+            return type_text(name);
         };
         if needs_shift && !held.contains(&VK_LSHIFT) {
             held.push(VK_LSHIFT);
@@ -166,7 +164,7 @@ fn press(name: &str, modifiers: &[Modifier]) {
     let mut inputs: Vec<_> = held.iter().map(|k| key(*k, true)).collect();
     inputs.extend([key(named, true), key(named, false)]);
     inputs.extend(held.iter().rev().map(|k| key(*k, false)));
-    send(&inputs);
+    send(&inputs)
 }
 
 /// The key that writes this character on the layout of the app in front, so a shortcut is the one it names (Ctrl+Z on

@@ -5,7 +5,9 @@ The PC's screen on its owner's paired iPhone, and their hands on it: Windows' ha
 (`apps/mac/Sources/ScreenRules`), which `apps/server/src/host/http/computer-screen.ts` runs and reads.
 
 - `life-screen stream`: frames on stdout, lines on stdin, until either ends. Every end lets go of every button and key.
-- `life-screen release`: lets go of what a killed view left down.
+- `life-screen release`: lets go of what a killed view left down. The host runs it after a view that did not leave well, and
+  the supervisor after it stops the gateway and when it starts: stopped with the gateway, a view lets go of nothing itself.
+  Exit 1 is Windows' refusal.
 - `life-screen lock`: `true`, `false`, or `null` when Windows does not say.
 
 Two additions to the Mac's frames: the screen says `"system":"windows"`, and kind 6 (`{"isOutOfReach":true}`) says that what

@@ -74,6 +74,8 @@ struct View {
     heard_at: f64,
     beats_at: f64,
     is_out_of_reach: bool,
+    /// Windows refused something: a button may still be down.
+    was_refused: bool,
 }
 
 /// `life-screen stream`.
@@ -105,6 +107,7 @@ pub fn run() -> ! {
         heard_at: 0.0,
         beats_at: BEAT,
         is_out_of_reach: false,
+        was_refused: false,
     };
     let why = view.live(&heard);
     view.finish(why)
@@ -178,12 +181,14 @@ impl View {
     }
 
     /// When there is something to do with nothing heard.
-    fn next_at(&self) -> f64 {
+    fn next_at(&mut self) -> f64 {
         let mut at = self.beats_at;
         if self.stage.is_none() {
             at = at.min(self.tries_at);
-        } else if self.is_owed {
-            at = at.min(self.encoding_since.map_or(self.encoded_at + BETWEEN_PICTURES, |s| s + LONGEST_ENCODING));
+        } else if let (true, Some(since)) = (self.is_owed, self.encoding_since) {
+            at = at.min(since + LONGEST_ENCODING);
+        } else if self.can_encode() {
+            at = at.min(self.encoded_at + BETWEEN_PICTURES);
         }
         at
     }
@@ -257,6 +262,11 @@ impl View {
     fn show(&mut self) -> std::result::Result<(), End> {
         match self.stage() {
             Ok(Some(())) => Ok(()),
+            // It had one: the driver is starting again, say.
+            Ok(None) if self.seq > 0 => {
+                self.stumble("show", &windows::Win32::Foundation::E_FAIL.into());
+                Ok(())
+            }
             Ok(None) => Err(End::Unsupported),
             Err(error) => {
                 self.stumble("show", &error);
@@ -310,18 +320,21 @@ impl View {
 
     // MARK: Pictures
 
+    /// A picture is owed and nothing holds it back but its turn. What does (the link, the encoder, the first picture)
+    /// tells it when it no longer will.
+    fn can_encode(&mut self) -> bool {
+        self.is_owed
+            && self.encoding_since.is_none()
+            && self.stage.as_ref().is_some_and(|s| s.capture.has_picture() && s.encoder.is_ready())
+            && self.flow.has_room()
+    }
+
     fn encode_if_owed(&mut self) -> Result<()> {
         let now = self.now();
-        let Some(stage) = &mut self.stage else { return Ok(()) };
-        if !self.is_owed
-            || self.encoding_since.is_some()
-            || now < self.encoded_at + BETWEEN_PICTURES
-            || !stage.capture.has_picture()
-            || !stage.encoder.is_ready()
-            || !self.flow.has_room()
-        {
+        if now < self.encoded_at + BETWEEN_PICTURES || !self.can_encode() {
             return Ok(());
         }
+        let Some(stage) = &mut self.stage else { return Ok(()) };
         let picture = stage.capture.picture()?;
         stage.encoder.encode(&picture, self.wants_whole, self.flow.bits_per_second(), now)?;
         self.is_owed = false;
@@ -415,7 +428,7 @@ impl View {
 
     fn perform_all(&mut self, acts: impl FnOnce(&mut Hand) -> Vec<Act>) {
         for act in acts(&mut self.hand) {
-            hands::perform(&act);
+            self.was_refused |= !hands::perform(&act);
         }
     }
 
@@ -434,6 +447,7 @@ impl View {
         if let Some(sign) = &self.sign {
             sign.remove();
         }
-        std::process::exit(0)
+        // The host then runs `release`.
+        std::process::exit(i32::from(self.was_refused))
     }
 }

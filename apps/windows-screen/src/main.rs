@@ -36,7 +36,7 @@ fn main() {
     }
     match std::env::args().nth(1).as_deref() {
         Some("stream") => view::run(),
-        Some("release") => hands::let_go_of_all(),
+        Some("release") => std::process::exit(i32::from(!hands::let_go_of_all())),
         Some("lock") => println!("{}", pc::is_locked().map_or("null".into(), |l| l.to_string())),
         _ => {
             eprintln!("usage: life-screen stream|release|lock");

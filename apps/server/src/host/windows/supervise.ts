@@ -38,6 +38,7 @@ import {
 } from "../platform/computer-handoffs";
 import { supervisorJob } from "../platform/job-object";
 import { liftNeverSleep } from "../platform/never-sleep";
+import { letGoOfScreenOnWindows } from "../platform/screen-windows";
 import { speechPaths, speechToRecheck } from "../platform/speech-windows";
 import { publishLinkFailure } from "../platform/whatsapp-link-health";
 import { whatsappLive } from "../platform/whatsapp-live";
@@ -568,6 +569,7 @@ export async function superviseCommand(): Promise<number> {
         ...(identity !== undefined && { "voice run identity": identity }),
       };
     },
+    letGoOfScreen: () => letGoOfScreenOnWindows(),
     menu: async () =>
       trayMenuOf(await integrationsNow(), readComputerHandoffs()),
     start: (name, args) => {
