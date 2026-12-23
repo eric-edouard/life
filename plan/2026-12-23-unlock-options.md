@@ -1,6 +1,6 @@
 # Unlock from iPhone: the phone keeps the password [REVIEWING]
 
-Created: 2026-12-23. Updated: 2026-12-23. Branch: `t3/unlock-submit`. PRs: #4932 (this plan). Part of #4659.
+Created: 2026-12-23. Updated: 2026-12-23 (round 2, after a strict review). Branch: `t3/unlock-submit`. PRs: #4932 (this plan). Part of #4659.
 Replaces Part 4 of `2026-12-21-your-host-and-your-data.md`. Strict. No product code before an independent review clears it.
 
 **Goal:** one Face ID on his iPhone unlocks his locked Mac as if he had typed his password there, so his keychain opens
@@ -19,8 +19,8 @@ options are in this file's history (0661fd99d0).
 1. He taps Unlock. The phone calls `POST /unlock/start`. The Mac starts one helper, `life-unlock`, which checks the lock
    screen, makes a key pair in memory and answers with its public key, or says why not. No Face ID is asked for nothing.
 2. Face ID opens the password on the phone. The phone seals it to that key and calls `POST /unlock/finish`.
-3. The server passes the sealed bytes to the waiting helper. The helper checks again, opens them, fills the field,
-   checks again, submits once, says how it ended and exits.
+3. The server passes the sealed bytes to the waiting helper. The helper checks again, opens them, clears and fills the
+   field, checks again, submits once, says how it ended and exits.
 
 So Life's server never holds the password, only bytes it can't open. JavaScript can't promise to wipe a string; here it
 has none to wipe. The sealing is Apple's own (`HPKE` in CryptoKit, iOS 17, macOS 14), about ten lines on each side.
@@ -32,41 +32,58 @@ has none to wipe. The sealing is Apple's own (`HPKE` in CryptoKit, iOS 17, macOS
 - **Where:** one Keychain item, `WhenPasscodeSetThisDeviceOnly` with `biometryCurrentSet`, not synchronizable. It is never in
   iCloud, a backup or a new phone. Face ID only, no passcode instead. Enrolling Face ID again makes it unreadable; the
   phone then asks for the password again. Every read uses a fresh `LAContext` with no reuse time.
-- **Bound to one computer:** the item is named by that Mac's link id. One sweep, at launch and whenever the pairing changes,
+- **Bound to one computer:** the item on the phone is named by that Mac's link id. One sweep, at launch and whenever the pairing changes,
   deletes any item not named by the current one. That covers unpairing, another computer, and deleting and reinstalling the app. It also deletes the old signing keys.
 - **Typed once** in a `SecureField` in Unlock's sheet, which shows dots and refuses other
   keyboards. His password app may fill it; iOS must not offer to save it, which a simulator check shows. It lives in that view's state only, emptied on Save, on closing and when the app leaves the
   front. Never `SceneStorage`, a log, a preview, the pasteboard or a `PhoneReport`. Kit's type for it has a
   redacted description, and a test prints it.
-- **Forgotten:** when the switch goes off (here or read as off), by the sweep, and after any submit that didn't end
-  unlocked. If the answer is lost, the phone reads the lock again and keeps the password only if it reads unlocked. A
-  refusal before anything was entered keeps it.
+- **Forgotten:** when the switch goes off (here or read as off), by the sweep, and after a try **proven wrong**. A slow
+  unlock, a lost answer or a refusal keeps it.
 
 ### 2. On the way
 
 - **Mac link only, checked on both sides.** The server asks `isHisPhone` and `isOverMacLink` before it reads a body, as See my
   computer does. The phone calls through `MacLinkDialer` directly, which has no other way out: without a link it
   sends nothing. The relay carries only what is encrypted between the two devices.
-- **One computer, one unlock.** The key pair exists only in the helper's memory, for one try of at most 60 seconds. Sealed bytes
-  are useless to a second helper, a second Mac or a later replay. The Mac's link id is part of the seal.
+- **One computer, one unlock.** The key pair exists only in the helper's memory, for one try. Sealed bytes are useless to a second
+  helper, a second Mac or a later replay. A hijacked server could swap in its own key: section 7 says so.
 - **Length hidden:** padded to 256 bytes before sealing. A password over 255 bytes is refused when he saves it.
-- One try at a time: a new start ends the one before.
+- One try at a time. Until filling begins, a new start or 60 seconds without the sealed bytes ends a try. **Once filling
+  begins, neither can**: a new start is answered "busy".
 
 ### 3. On the Mac
 
-- **The password goes straight into the lock screen's own field** (`AXUIElementSetAttributeValue` on its value), not through keys.
-  AZERTY, dead keys, accents and Caps Lock then play no part, and it can't land in another app: it is given to one
-  element of `loginwindow`, not to whatever is in front. **There is no fallback to key presses.** If macOS refuses this,
-  the build stops and this plan comes back for review.
-- **Checked before start, before filling and before submitting:** the screen of this user's own session is locked; what has the
-  focus belongs to `/System/Library/CoreServices/loginwindow.app`, is a secure text field and can be submitted
-  (`AXConfirm`). It must be empty before filling and hold exactly the filled number of characters before submitting.
-  Any doubt: empty the field if we filled it, submit nothing, tell the phone why.
-- **Showing the field:** declared user activity, then Shift alone if that isn't enough. Never Return, never a letter.
-- **Once.** One fill, one submit, no retry anywhere. The helper waits up to 10 seconds for the screen to read unlocked.
+- **First way: straight into the lock screen's own field** (`AXUIElementSetAttributeValue`, then `AXConfirm`). Layout,
+  accents and Caps Lock play no part, and it is given to one element of `loginwindow`, not to whatever is in front.
+- **Second way: key events sent to `loginwindow`'s process alone** (`CGEvent.postToPid`, each carrying its character),
+  after the same checks before every character. Return only after the last one was sent. macOS gives no receipt for a key, so this way is weaker.
+- **One ships, never both.** The VM tries both in one run. The first way ships if it passes everything, else the second,
+  else the build stops and this plan comes back. The loser is deleted, not kept as a fallback.
+- **Checked before start, before filling and before submitting:** this user's own session is on screen and locked; the
+  focus is on a secure text field, not disabled, of `/System/Library/CoreServices/loginwindow.app`, and it is the same
+  element as before. It must have been there half a second, because macOS empties it just after showing it.
+- **Never read back.** A secure field reads as empty whatever it holds, so no check may lean on that. The helper clears
+  the field, fills it, and submits only if macOS accepted both (the first way; the second can only check the element after each key). **Words somebody left half typed there are erased.** A key
+  pressed at the Mac in that same instant can spoil the one try.
+- **Never left filled.** Every exit that is still locked clears the field, SIGTERM, SIGINT and SIGHUP included. **What
+  remains:** a SIGKILL between filling and submitting, well under a second. The password could then sit in
+  the locked field and Return would open the Mac.
+- **Showing the field:** declared user activity, then Shift alone. Never Return, never a letter. Shift was only seen
+  working in a VM; a Mac with Touch ID or an Apple Watch hides the field differently. If it doesn't show, the phone says
+  so and nothing is entered.
+- **Once.** One fill, one submit, no retry anywhere. Then one of three answers within 10 seconds:
+  - **unlocked:** the screen reads unlocked.
+  - **wrong:** still locked, and macOS' own count of failed tries (`failedLoginCount`, readable without root) rose.
+  - **unknown:** still locked and the count didn't move. The password stays, nothing is sent again, and the phone reads
+    the lock again. A lost answer is treated the same.
+  - If the VM shows the lock screen doesn't raise that count, "wrong" is proven by asking macOS once, after a submit that
+    stayed locked, whether the password is right (`ODRecordVerifyPassword`, measured by `verify`). No proof, no "wrong".
 - **In memory only:** sealed bytes on stdin, the opened bytes wiped, no core dump, exit right after. Nothing in argv, env,
-  a file, a log or an error: the helper prints one word from a fixed list. macOS needs a string to fill the field;
-  that copy can't be wiped and goes with the process. The hardened runtime keeps other programs in his account out of its memory.
+  a file, a log or an error: the helper prints one word from a fixed list. macOS has its own log line that prints what
+  the field is set to; a way that puts any of the password there is ruled out (case `log`). macOS needs a string to fill the field;
+  that copy can't be wiped and goes with the process. The hardened runtime,
+  with no debug entitlement, keeps other programs in his account out of its memory.
 - **Not root.** `life-unlock` ships inside Life.app beside `life-screen` and uses the same Accessibility permission.
 
 ### 4. Who may ask
@@ -82,8 +99,9 @@ has none to wipe. The sealing is Apple's own (`HPKE` in CryptoKit, iOS 17, macOS
 - Turn on Unlock, type the Mac's password, Save. No number, no admin prompt, nothing to do at the Mac unless
   Accessibility is missing (its existing step) or the old install is still there (section 6).
 - **The first real unlock proves the password.** macOS can check one without unlocking (`ODRecordVerifyPassword`), free when
-  right. We don't use it: a wrong one is still a wrong try as far as we know, it sends the password once
-  more, and it adds a second path that takes it. A typo costs one failed try and typing it again on the phone.
+  right. We don't use it here: it sends the password once more and
+  adds a second path that takes it. A typo costs one failed try and typing it again on the phone.
+- **"Not tried yet"** shows beside Unlock until the first success. The phone keeps that mark; a newly typed password clears it.
 - **What a wrong try costs:** Apple lists a wait of 1 minute from the 4th wrong try, and says those limits aren't enforced
   once he has logged in since the Mac started ([Apple](https://support.apple.com/guide/security/sec20230a10d/web)). A
   managed Mac may be stricter. That repeats of the same wrong password don't count is said for iPhone, not
@@ -100,8 +118,10 @@ challenge and grant, the phone's signing keys, the trusted key, the number, `POS
   `2026-12-23-unlock-proof/remove-old-install.sh`. Our rule leaves first and is read back gone, then the files go. It
   never writes a right with no rule left. Other apps' rules stay.
 - What finds an old install, and its one row in Computer setup ("Remove", one admin prompt).
-- The watcher's repair, which calls the helper **already installed** there: our rule without its plug-in lets an empty
-  password in, so that is checked until the rule is gone.
+- The watcher's repair, which calls the helper **already installed** there, until our rule is gone.
+- **Our rule without its plug-in, its helper or its definition is urgent, never a quiet row:** the lock screen may let an
+  empty password in. Today the repair returns early when the helper is missing (`repairUnlockIfNeeded`). It must
+  instead notify him at once and put "Remove" first in what needs him, on the phone and the Mac.
 - `start` refuses while any of it is left and says "Remove the old Unlock in Computer setup first."
 
 These go once the owner's Mac reads clean and the oldest Life that updates directly to the current one is newer than the
@@ -131,38 +151,78 @@ The Android app has no Unlock today and gets none here.
 
 ## Order
 
-1. **VM proof** (section 9). Filling the field from a normal process must work, or we stop.
+1. **VM proof** (section 10), and the missing screens drawn (section 9). Neither way passes, or a required case skips: we stop.
 2. **PR 1:** the deletion and the removal that stands alone. Unlock still reads Paused.
 3. **PR 2:** helper, routes, phone, docs; takes `UNLOCK_PAUSED` away. Its own strict review.
 4. The owner's Mac: Remove, one admin prompt. Then one real unlock with them there.
 
 **Tests that would catch a wrong result:** each caller class on both routes (his phone over the link; his phone over the web
 address; an agent; the main session; a connected app); a sealed password opened by a second key, twice, or
-for another Mac fails; the helper's decision over every state in section 3; each of the phone's reasons to forget; no
+for another Mac fails; the helper's decision over every state in section 3 and each word it can say; a new start and
+SIGTERM while filling; each of the phone's reasons to forget, and that unknown isn't one; no
 password in the server's memory path (`/unlock/finish` accepts only sealed bytes of one fixed size).
 
-## 9. Proof, written and not run yet
+## 9. Outcomes and their screens
 
-Scripts: `2026-12-23-unlock-proof/` (deleted by PR 2). `host.sh up`, then a case by name. They refuse to run outside a VM.
-SKIP means the case couldn't be set up and proves nothing. Each unlock also reads the login keychain after it.
+The newest drawing is `docs/design/2026-12-23-settings-depth/` (one key that crosses to the lock; not approved yet).
+**Bold: no screen, or its words would be untrue.** Those are drawn before PR 2.
+
+| What happened | Password | Screen drawn |
+|---|---|---|
+| Unlocked; taking over 3 seconds; "busy" | kept | "Unlocked"; "Still unlocking…" for both others |
+| Wrong | forgotten | "That password didn’t work" |
+| **Unknown, or the answer was lost** | kept | **None.** "Can’t reach" says "Nothing was typed", which may be false here |
+| Already open | kept | "Already unlocked" |
+| **No field shown** | kept | "Something else is on its screen": **Life doesn't know that**; it only saw no password field |
+| **Another user, or the login window, on screen** | kept | **None** |
+| **Field disabled by a wait** | kept | **None** |
+| **macOS refused the words, or the helper was ended first** | kept | **None** |
+| **Mac doesn't answer before anything is sent** | kept | "Can’t reach your computer". **"Once by hand" can't be shown for a restart**: Life isn't running then, so the two look the same. One screen: it may need its password typed there |
+| Face ID changed; no Face ID; switch off | gone; none; forgotten | "Type it again"; "Needs Face ID"; "Tap to turn on" |
+| Face ID cancelled | kept | none needed: back to the button |
+| **Set, never proven** | kept | **None:** "Not tried yet" |
+| **Password over 255 bytes** | not saved | **None:** a line under the field |
+| **Accessibility missing on the Mac** | kept | **None** |
+| **Old Unlock still installed; the same, urgent** | kept | **None, twice** |
+
+## 10. Proof, written and not run yet
+
+Scripts: `2026-12-23-unlock-proof/` (deleted by PR 2). `host.sh up`, `prove`, `down`. They refuse to run outside a VM.
+**macOS 27.3** (`macos-golden-gate-base`; the owner has 27.2.1). `up` prints the version and stops unless it is 27, and
+proves first that the locked VM asks for its password, which the image has switched off. `prove` runs every case for each way.
+
+**A way may ship only with PASS on every case marked ✓. A SKIP there stops the build**, like a FAIL. Each unlock also
+needs the login keychain open after it.
 
 | Must hold | Case |
 |---|---|
-| Unlocks, as a normal process, by filling the field | `plain`, `long` |
-| "?" showing; its help open | `question-mark`, `help-open` |
-| Display asleep; field not shown yet | `display-asleep`, `field-hidden` |
-| Accents; AZERTY; Caps Lock | `accents`, `azerty`, `caps-lock` |
-| Wrong password: stays locked, one failed try counted | `wrong` |
-| Words half typed: nothing entered, his words untouched | `half-typed` |
-| Unlocked by hand halfway: nothing lands in the open document | `by-hand-halfway`, `not-locked` |
-| Old install removed from every state, others' rules kept | `removal` |
-| Only measured: what checks and repeats cost | `verify`, `wrong-twice` |
+| ✓ Unlocks from a normal process | `plain`, `long` |
+| ✓ "?" showing; its help open; the focus on something else | `question-mark`, `help-open`, `other-focus` |
+| ✓ Display asleep; field not shown yet | `display-asleep`, `field-hidden` |
+| ✓ Accents; AZERTY; Caps Lock | `accents`, `azerty`, `caps-lock` |
+| ✓ Wrong: stays locked, the count rises by exactly one | `wrong` |
+| ✓ Half typed: erased, then unlocked | `half-typed` |
+| ✓ Helper ended between fill and submit, then Return: still locked | `ended-midway` |
+| ✓ The password, its first three characters, or any value set, nowhere in macOS' logs | `log` |
+| ✓ Unlocked by hand halfway: nothing lands in the open document | `by-hand-halfway`, `not-locked` |
+| ✓ Old install removed, run as Life runs it, others' rules kept: files or definition gone; Codex, Apple, ours | `removal` |
+| Named when the VM can show them, else covered by the helper's own tests | `waiting`, `other-user` |
+| Only measured: SIGKILL then Return; what checks and repeats cost | `killed-midway`, `verify`, `wrong-twice` |
 
-**A VM can't show**, so it is left for the real try: Apple Watch unlocking at the same moment, SIP and FileVault on,
-Accessibility through Life.app, the newer keychain and protected files (no Secure Enclave in the VM), and the "?" as the owner's Mac draws it.
+**If no macOS 27 image can show "?"**, the build stays stopped until a review accepts this instead: `other-focus` passes
+(their failure was a key press landing on what had the focus), and before the real try, with them there, a read-only look at
+their lock screen says where the focus is with "?" showing.
+
+**Needs:** `tart`, and 55 GB free for a 34 GB download that unpacks to 41 (46 GB were free on 23 Dec). About 25 to 35 minutes
+once downloaded, an estimate from the waits in the scripts; the download is about 45 minutes at 100 Mbit/s.
+
+**A VM can't show**, so it is left for the real try: Touch ID or an Apple Watch hiding the field or unlocking at the same
+moment, SIP and FileVault on, Accessibility through Life.app, the newer keychain and protected files (no Secure Enclave
+in the VM), the lid and a second display, and the "?" as the owner's Mac draws it.
 
 **The real try, with the owner there, their work saved:** lock, Unlock from the phone, then check that Mail and Safari are
 still signed in and a restart asks nothing unusual. If it doesn't unlock, they type their password. No second try that day without a cause found.
+Codex's own plug-in stays first in their unlock order and has keychain reports of its own, so a keychain fault then may not be Life's.
 
 ## What we know, and how well
 
@@ -170,7 +230,10 @@ still signed in and a restart asks nothing unusual. If it doesn't unlock, they t
   `loginwindow` runs as the user on macOS 27.2.
 - **Reported:** another app reads the lock screen's field from a normal process on macOS 26.3
   ([RecognizeMe](https://github.com/RyouDYFZ/RecognizeMe/issues/2)); it types keys.
-- **Not known:** whether that field accepts a value set directly, and whether its length can be read back. Case `plain` answers both.
+- **Seen elsewhere:** an ordinary secure field accepts a written value, which replaces what was there, and reads as empty
+  whatever it holds ([open-computer-use](https://github.com/iFurySt/open-computer-use/pull/164)).
+- **Not known until the VM runs:** whether the lock screen's field does the same, whether `AXConfirm` submits it, whether
+  `postToPid` reaches it, whether either way shows in the log, and whether a wrong try raises the count.
 
 Sources: [biometryCurrentSet](https://developer.apple.com/documentation/security/secaccesscontrolcreateflags/biometrycurrentset),
 [HPKE](https://developer.apple.com/documentation/cryptokit/hpke),

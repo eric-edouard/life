@@ -19,9 +19,11 @@ state() {
   mkdir -p /Library/PrivilegedHelperTools "${FILES[0]}" "${FILES[1]}"
   touch "${FILES[2]}" "${FILES[3]}"
 }
+# Run as Life runs it: AppleScript's `do shell script`, which is /bin/sh.
 # check <case> <exit> <rules> <k-of-n> <files left>
 check() {
-  bash remove-old-install.sh >/dev/null 2>&1; CODE=$?
+  osascript -e 'on run its' -e 'do shell script (read POSIX file (item 1 of its))' -e 'end run' \
+    "$PWD/remove-old-install.sh" >/dev/null 2>&1; CODE=$?
   LEFT=0; for f in "${FILES[@]}"; do [ -e "$f" ] && LEFT=$((LEFT + 1)); done
   GOT="$CODE $(rules) $(count) $LEFT"
   [ "$GOT" = "$2 $3 $4 $5" ] && echo "PASS $1 | $GOT" || echo "FAIL $1 | $GOT, expected $2 $3 $4 $5"
@@ -32,6 +34,18 @@ state 1 $APPLE app.life.unlock; check ours-beside-apple 0 "[\"$APPLE\"]" none 0
 check run-again 0 "[\"$APPLE\"]" none 0
 define app.life.unlock
 state 1 $APPLE proof.other app.life.unlock; check ours-beside-another-app 0 "[\"$APPLE\",\"proof.other\"]" 1 0
+define app.life.unlock
+CODEX=proof.other # stands in for Codex's rule: the owner's Mac has Codex, Apple, ours, one of them enough
+state 1 $CODEX $APPLE app.life.unlock; check the-owners-order 0 "[\"$CODEX\",\"$APPLE\"]" 1 0
+define app.life.unlock
+state 1 $APPLE app.life.unlock; rm -rf "${FILES[0]}"; check plug-in-gone 0 "[\"$APPLE\"]" none 0
+define app.life.unlock
+state 1 $APPLE app.life.unlock; rm -f "${FILES[3]}"; check helper-gone 0 "[\"$APPLE\"]" none 0
+define app.life.unlock
+state 1 $APPLE app.life.unlock; rm -rf "${FILES[@]}"; check every-file-gone 0 "[\"$APPLE\"]" none 0
+define app.life.unlock
+state 1 $APPLE app.life.unlock; security authorizationdb remove app.life.unlock 2>/dev/null
+check definition-gone 0 "[\"$APPLE\"]" none 0
 state 1 $APPLE proof.other; check files-without-our-rule 0 "[\"$APPLE\",\"proof.other\"]" 1 0
 define app.life.unlock
 state 1 app.life.unlock; check only-ours-stops-before-deleting 1 '["app.life.unlock"]' 1 4
