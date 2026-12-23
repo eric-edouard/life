@@ -58,10 +58,14 @@ class Answers(
 
     fun answerGiven(ref: String): AnswerRequest? = given[ref]
 
+    /** The pairing an answer would leave under now; null when not paired. */
+    val pairingId: String? get() = pairing()
+
     /** His tap on `card`, exactly as the screen drew it; `drawn` are the draft fields that screen shows. Null, sending
      * nothing, when it may not leave: another card or version, a send he did not see whole, one that may already have
-     * gone, an outward act while Life is out of reach, or a tap on this card still on its way. `cardNow` is the card as
-     * he could answer it at that moment (null: he can't): a check of him counts only for the very card he tapped. */
+     * gone or went in part, an outward act while Life is out of reach, or a tap on this card still on its way. `cardNow`
+     * is the card as he could answer it at that moment (null: he can't): a check of him counts only for the very card he
+     * tapped. */
     fun answer(request: AnswerRequest, card: RequestForOwner, drawn: Set<String>, cardNow: () -> RequestForOwner? = { null }): Job? {
         follow()
         val isSend = card.isSend(request)
@@ -69,16 +73,16 @@ class Answers(
         val delivery = SendTap.delivery(request, card)
         if (delivery == DeliveryMode.SEND_NOW && outOfReach.value) return null
         if (card.mayHaveGone(request, runs[request.ref], given[request.ref], unsure.value)) return null
+        if (card.isSentInPart(runs[request.ref], given[request.ref])) return null
         // Never asks for his finger for an answer that already runs.
         if (card.verifiesOwner(request) && runs[request.ref]?.isRunning == true) return null
-        val next = request.retried(runs[request.ref])
         val target = pairing()
-        return leave(next, delivery, isSend) {
+        return leave(request, delivery, isSend) {
             when {
                 card.unlocksHost(request) -> when (val outcome = unlock.unlock()) {
-                    HostUnlock.Outcome.Unlocked -> next.copy(ownerVerified = OwnerProof.from(HostUnlock.Outcome.Unlocked))
+                    is HostUnlock.Outcome.Unlocked -> request.copy(ownerVerified = OwnerProof.from(outcome))
                     HostUnlock.Outcome.Cancelled -> null
-                    is HostUnlock.Outcome.Failed -> null.also { fail(next, ActionFailure(outcome.why, isRetryAllowed = true)) }
+                    is HostUnlock.Outcome.Failed -> null.also { fail(request, ActionFailure(outcome.why, isRetryAllowed = true, kind = CallError.UNSENT)) }
                 }
                 card.verifiesOwner(request) -> {
                     val outcome = check.check("Confirm it’s you")
@@ -90,10 +94,10 @@ class Answers(
                         outOfReach.value -> "Your computer stopped answering while you confirmed. Nothing was sent."
                         else -> null
                     }
-                    if (outcome is OwnerCheck.Outcome.Passed && why == null) next.copy(ownerVerified = OwnerProof.from(outcome))
-                    else null.also { fail(next, ActionFailure(why.orEmpty(), isRetryAllowed = true)) }
+                    if (outcome is OwnerCheck.Outcome.Passed && why == null) request.copy(ownerVerified = OwnerProof.from(outcome))
+                    else null.also { fail(request, ActionFailure(why.orEmpty(), isRetryAllowed = true, kind = CallError.UNSENT)) }
                 }
-                else -> next
+                else -> request
             }
         }
     }
@@ -125,6 +129,19 @@ class Answers(
         val last = given[ask.ref]?.copy(ownerVerified = null) ?: return null
         if (ask.card?.mayHaveGone(last, state, last, emptyMap()) != true) return null
         return scope.launch { fail(last, ActionFailure.neverCame) }
+    }
+
+    /** The cards as Life read them last. One closed by its record of his send or of his discard says so by itself: this
+     * phone's own copy goes, so an Undo from another device opens the card here too. */
+    fun saw(asks: Collection<RequestThreadItem>) {
+        for (ask in asks) {
+            val closed = ask.closed ?: continue
+            val last = given[ask.ref] ?: continue
+            if (runs[ask.ref] !is ActionState.Succeeded || ask.ref in leaving) continue
+            if (closed.sent == null && closed.options.none { it.isDiscard && last.options == listOf(it.id) }) continue
+            given -= ask.ref
+            runs.forget(ask.ref)
+        }
     }
 
     /** Whether Life itself said that his answer to this same card may have gone: reading the card again settles nothing. */

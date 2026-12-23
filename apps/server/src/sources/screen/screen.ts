@@ -209,6 +209,14 @@ export const screenSource: Descriptor = {
   },
   kind: "screen",
   label: "Screen Time",
+  onMap: {
+    about:
+      "Which apps and sites you use, on all your devices. Never what’s in them.",
+    group: 2,
+    noun: "event",
+    order: 4,
+  },
+  activity: { name: "your screen time" },
   macOnly: true,
   name: "screen",
   newest: newestScreen,

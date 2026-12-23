@@ -1,5 +1,6 @@
 package com.ericedouard.life.messaging
 
+import com.ericedouard.life.answers.BridgedNetworks
 import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.answers.wireInstant
 import com.ericedouard.life.connector.ChatRow
@@ -72,7 +73,4 @@ val ListedNetwork.notice: Pair<String, String>?
 
 fun networkName(source: String): String = NETWORK_NAMES[source] ?: source.replaceFirstChar(Char::uppercase)
 
-private val NETWORK_NAMES = mapOf(
-    "whatsapp" to "WhatsApp", "imessage" to "iMessage", "messenger" to "Messenger", "instagram" to "Instagram",
-    "linkedin" to "LinkedIn", "telegram" to "Telegram", "line" to "LINE",
-)
+private val NETWORK_NAMES = BridgedNetworks.names + ("imessage" to "iMessage")

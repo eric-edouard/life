@@ -230,7 +230,17 @@ test("the relay's own pusher sends to APNs production, for the app's own topic",
     format: "pem",
     type: "pkcs8",
   });
+  const account = {
+    client_email: "sender@made-up.example",
+    private_key: generateKeyPairSync("rsa", {
+      modulusLength: 2048,
+    }).privateKey.export({ format: "pem", type: "pkcs8" }),
+    project_id: "made-up",
+  };
   const env: Record<string, string> = {
+    FCM_SERVICE_ACCOUNT: Buffer.from(JSON.stringify(account)).toString(
+      "base64"
+    ),
     APNS_KEY_ID: keyId,
     APNS_PRIVATE_KEY: privateKeyPem,
     APNS_TEAM_ID: teamId,
@@ -280,6 +290,9 @@ test("the relay's own pusher sends to APNs production, for the app's own topic",
   // Nor without its topic, the app's bundle id (fly.toml's `APNS_TOPIC`).
   const { APNS_TOPIC: _, ...keysOnly } = env;
   expect(() => pushRelayOf(keysOnly)).toThrow("APNS_TOPIC");
+  // Nor without Google's: an Android phone would get nothing, and nobody would know.
+  const { FCM_SERVICE_ACCOUNT: __, ...appleOnly } = env;
+  expect(() => pushRelayOf(appleOnly)).toThrow("FCM_SERVICE_ACCOUNT");
   expect(() => pushRelayOf(env)).not.toThrow();
 });
 
@@ -360,6 +373,8 @@ test("push-relay-wire-examples-parse: the WIRE.md body example is exactly {token
   }
 });
 
+const GOOGLE = `${"c".repeat(22)}:APA91b${"x-_".repeat(40)}`;
+
 const ACTIVITY_STATE = {
   agentCount: 1,
   agents: [
@@ -436,6 +451,27 @@ test("push-relay-ids-only: a Live Activity state is forwarded, and one of the wr
   ];
   expect(await statuses(refused)).toEqual(refused.map(() => 400));
   expect(sent).toHaveLength(2);
+});
+
+test("push-relay-google-ids-only: a push to an Android phone never carries a Live Activity's words, nor wakes it to sync", async () => {
+  const { fetch, sent } = relayOf();
+  const push = pushTo(fetch);
+  const card = { kind: "requestForOwner.new", pushId: PUSH_ID } as const;
+  const oldActivity = PUBLIC_PUSHES["0.15.0"][0];
+  for (const [refused, token] of [
+    [ACTIVITY, GOOGLE],
+    [oldActivity, GOOGLE],
+    [{ kind: "voice.ready" }, GOOGLE],
+    [card, "c:short"],
+    [card, `${GOOGLE} `],
+  ]) {
+    expect((await push({ push: refused, token })).status).toBe(400);
+  }
+  expect(sent).toHaveLength(0);
+  expect((await push({ push: card, token: GOOGLE })).status).toBe(200);
+  expect(sent).toEqual([{ push: card, token: GOOGLE }]);
+  // Never one of Apple's by mistake.
+  expect(PUSH_TOKEN.test(GOOGLE)).toBe(false);
 });
 
 test("a Live Activity is the relay's alone: the ids-only push Life sends never carries one", () => {

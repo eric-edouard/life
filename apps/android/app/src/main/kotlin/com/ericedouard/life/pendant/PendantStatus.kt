@@ -18,12 +18,17 @@ enum class PendantLink {
     Held,
 
     /** Let go of between two copies, so it records. */
-    Resting,
+    Resting;
+
+    val isUp: Boolean get() = this == Copying || this == Held
 }
 
 /** Why the last copy failed, when more than a lost link. */
 sealed interface CopyFailure {
     data object NotAnswering : CopyFailure
+
+    /** The phone's bond with a Limitless Pendant is gone (`BondLost`). */
+    data object NotBonded : CopyFailure
 
     /** Its SD card isn't mounted (#4635). */
     data object StorageNotReady : CopyFailure
@@ -38,7 +43,8 @@ sealed interface CopyFailure {
         /** Null: the link dropped, which being out of range says. */
         fun of(cause: Exception): CopyFailure? = when (cause) {
             is LinkLost -> null
-            is TimeoutCancellationException -> NotAnswering
+            is BondLost -> NotBonded
+            is TimeoutCancellationException, is NoAnswer -> NotAnswering
             is StorageDidNotAnswer -> StorageNotReady
             is PhoneIsFull -> PhoneFull
             is FirmwareTooOld -> TooOld(cause.version)
@@ -60,6 +66,8 @@ data class PendantStatus(
     /** A backlog being copied; null on a routine copy. */
     val catchUp: CatchUp? = null,
     val omi: OmiFacts = OmiFacts(),
+    /** A Limitless Pendant's: an Omi never says. */
+    val recording: RecordingState = RecordingState.Unknown,
     /** The phone's free bytes, as last looked. */
     val phoneFree: Long? = null,
     val lastUpload: Long? = null,
@@ -67,6 +75,10 @@ data class PendantStatus(
     val isUploading: Boolean = false,
     /** Records on this phone and not yet on his computer. */
     val queued: Long = 0,
+    /** Some of them can't go before the pendant's next page says when they were recorded (`LimitlessClock.holdsBack`). */
+    val awaitsNextPage: Boolean = false,
+    /** How much one record holds: an Omi's always, a Limitless page on average. */
+    val recordMillis: Long = OmiRecord.MILLIS,
 ) {
     fun after(state: LinkState, now: Long) = when (state) {
         LinkState.LetGo -> copy(link = PendantLink.Resting, apartSince = null, catchUp = null)

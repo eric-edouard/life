@@ -42,7 +42,10 @@ struct ComputerMomentPage<Picture: View>: View {
                     if isLit {
                         DayButton(title: "Next") { leave(.next) }
                     } else {
-                        DayButton(title: "Open it on my computer", isBusy: isTurningOn) { go() }
+                        DayButton(
+                            title: ComputerSignInOffer.steps.contains(step) ? "Sign in" : "Open it on my computer",
+                            isBusy: isTurningOn
+                        ) { go() }
                     }
                 }
             }

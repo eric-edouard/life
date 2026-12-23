@@ -54,6 +54,7 @@ import com.ericedouard.life.R
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.readReporting
 import com.ericedouard.life.connector.setReporting
+import com.ericedouard.life.pendant.PendantStep
 import com.ericedouard.life.shell.ScrollingColumn
 import com.ericedouard.life.toasts.ToastRoom
 import com.ericedouard.life.ui.Brand
@@ -181,7 +182,7 @@ private fun AllSet(app: App) {
         "You’re all set",
         "Life is ready on this phone." + if (left.isEmpty()) "" else " Settings keeps what you left for later: $left.",
     )
-    if (app.store.pendant.recorder != null) QuietNote("Your Omi is paired. The Pendant page shows its last sync.")
+    if (PendantStep.isDone(app)) QuietNote("Your ${app.store.pendant.kind.label} is paired. The Pendant page shows its last sync.")
     Reporting(app)
     Pill("Open Life", primary = true, Modifier.fillMaxWidth(), onClick = app::finishSetup)
 }

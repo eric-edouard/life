@@ -1,7 +1,7 @@
 # apps/android
 
 The Android app: Life's phone, chat first. Two tabs once paired: Life (his thread: read, ask, open a card, with
-one line at the top while something Life needs is broken) and Messaging (his chats, read only: nothing is sent or marked read from here yet), with the pendant and Settings one tap
+one line at the top while something Life needs is broken) and Messaging (his chats: read, marked, and read receipts where he allowed them; no message is sent from here yet), with the pendant and Settings one tap
 from each. Under it, it drains an Omi over Bluetooth, keeps each record on disk and
 sends it raw to the voice server, which decides what is speech and what gets transcribed (`docs/voice/sync.md`, "Raw pages
 from a thin phone"). Kotlin, Jetpack Compose, Android 13 (API 33) and later.
@@ -21,7 +21,7 @@ Pictures of the screens, for a person to look at: `gh workflow run android-pictu
 Add one with a `picture(name, screen, shows) { the taps to it }` test in a class of `Pictures` (`app/src/androidTest`, as `ShellPictures`); what Life answers is `MadeUpLife(mapOf(tool to json))`, else its shared fixture.
 
 The release build is minified (`app/proguard-rules.pro`): a class reached by name, reflection or native code needs a keep rule there,
-and only `release/try.sh`, on the run's emulator, shows a missing one. Its version is Life's (`LIFE_VERSION`), and only GitHub signs it
+and only `release/try.sh`, on the run's emulator, shows a missing one. `LIFE_FIREBASE_KEY` in the environment gives a build its pushes; without it there are none. Its version is Life's (`LIFE_VERSION`), and only GitHub signs it
 (`docs/releasing.md`, "The Android app").
 
 ## Where things go
@@ -29,7 +29,7 @@ and only `release/try.sh`, on the run's emulator, shows a missing one. Its versi
 One package per feature under `com.ericedouard.life`, so a feature is added as files, not as edits to shared ones:
 
 - `<feature>/`: its `…Route.kt` (its pages, wired to `App`), its screen, its model, its `…Store.kt`. Today `thread`, `cards`,
-  `messaging`, `onboarding`, `evidence` (what a `life:` ref names, in Life's words), `share` (what another app shared), `files` (what he puts in a field for his next ask, up to Life and back), `pairing`, `pendant` (with what drains
+  `messaging`, `onboarding`, `evidence` (what a `life:` ref names, in Life's words), `people` and `matters` (a person's, an organization's or a matter's page, kept in memory only), `share` (what another app shared), `files` (what he puts in a field for his next ask, up to Life and back), `pairing`, `pendant` (with what drains
   and uploads its records) and `settings`. `Pairing.kt` stands beside `Store`, in no package of its own.
 - `answers/` decides what is sent in his name, and draws nothing: a card's shapes and rules, its answer, the queue, its words.
   Every screen and notification answers through `Answers` (`Store.answers`), the only caller of `answerRequestForOwner`.
@@ -43,7 +43,7 @@ One package per feature under `com.ericedouard.life`, so a feature is added as f
 - `connector/<Feature>API.kt`: a feature's calls, as extensions of `LifeAPI`, and the shapes it reads.
 
 A new page is a class of `Page` in its feature, opened with `app.pages.open`; a `life:` kind with a page of its own is one
-more case of `App.openRef`.
+more case of `pageOf` (`App.kt`).
 
 ## The shell
 
@@ -68,10 +68,20 @@ more case of `App.openRef`.
   While Messaging is in front one held `events/poll` of `chat.changed` says when to read (`Chats.follow`): its cursor is asked before the list and kept only
   once the list was read. Elsewhere the list is read once a minute. Nobody says when typing stops, so it ends after 15 seconds.
 - An open chat (`messaging/ChatPageModel`) keeps every page read; a change reads its newest page whole and folds it in, and with nothing in
-  common that page stands alone, so there is never a hole. Opening one marks nothing read. Its list counts from the foot (`reverseLayout`, keyed by
+  common that page stands alone, so there is never a hole. Its list counts from the foot (`reverseLayout`, keyed by
   message), so older messages move nothing; only his finger, a jump, or a new message while he is at the newest does.
+- His marks (`messaging/ChatMarking`): one tap is one change in Life, shown at once and taken back with why; the taps lie over what Life said (`Taps`) until
+  a read begun after the save, each list and page dropping its own. Out of reach nothing is asked, nor kept for later.
+- A chat is read once its newest message is on screen with the app in front (`ChatPageModel.keepRead`), at most every 2 s. A read receipt goes only where his
+  switch for the network and the chat both allow it (`readReceipt` alone makes one), and is that chat's read in Life too: never both calls for one chat. One
+  Life answered, or that may have gone, goes again only by his tap (`Chats.receiptsGone`): until the app closes, reading that far again is Life's alone. A sheet or menu over the chat is no reading.
 - A failed read is asked again only by a tap, a wait or a successful read: never by a layout change it caused itself. A poll waits 0 only while something is owed.
 - A face is `ui/Face`; a network's mark comes from `assets/marks/networks`, packed as the app's assets.
+- Life's words are Markdown: `Markdown` reads them (the iPhone's `ContextMarkdown`, same cases), `MarkdownWords` draws them. Their
+  links are made by `linkTo` alone (`Words.kt`), which says where each really goes; HTML is text and an image a link, never fetched. What someone else wrote (`evidence`) is drawn by
+  `WrittenWords`, as written but for the marks that turn text around.
+- Words Life wrote and he taps go under a tapped key (`AskKey`): by its start Life never takes them as his word to send, delete or publish. A
+  question's key is its entry's, the same on each phone, so it is answered once. A new tap that sends words uses one.
 - The look follows his design catalog (`Design`, checked against the iPhone's `design-basics.json`) and the brand
   (`Brand`, checked against `assets/brand/tokens.css`); colours are never Material's own.
 - Every icon button has a spoken name, every heading is one, a gesture has a spoken action too, and what stands side by
@@ -107,8 +117,7 @@ more case of `App.openRef`.
   Connection opens and on Check now, line by line; the first line that failed is the last one shown.
 - `connector/` is Life's connector client, ported from the iPhone's `LifeConnector`: `LifeOAuth` (discovery,
   registration, PKCE, the pairing code as the approval, refresh), `MCPClient` (JSON-RPC tool calls and `events/poll` over POST, JSON
-  or SSE, one retry after a 401, refreshes one at a time), `LifeAPI` with its `…API.kt` files (the one place tool names appear: `read_life_conversation`,
-  `ask_life`, `answer_request_for_owner`, `read_settings`, `change_setting`, `read_integrations`, `mint_pairing_code`, `read_chat_list`, `read_messaging_chat_page`, `read_message_versions`, `read_people_and_organization_pictures`, `open_mac_setup_step`, `sleep_host`, `change_design`, `read_hey_life_readiness`, `read_design_catalog`, `fetch`, `read_instructions`, `apply_owner_instruction`, `delete_from_memory`). `LifeWireTest` decodes Life's real answers in `fixtures/wire/life/`;
+  or SSE, one retry after a 401, refreshes one at a time), `LifeAPI` with its `…API.kt` files (the one place tool names appear). `LifeWireTest` decodes Life's real answers in `fixtures/wire/life/`;
   `ConnectorTest` runs the sign-in and calls against a made-up Life on the loopback.
 - `answers/` ports the iPhone's `LifeActions`, `ActionRuns`, `AnswerRoute`, `AnswerTaps`, `QueuedAnswers` and the rules of
   `RequestForOwner` and `Need`; its tests are the iPhone's cases, on the same fixtures. Change both or say why not.
@@ -141,14 +150,20 @@ more case of `App.openRef`.
   (`AnswerTaps`), so a retry, even after a restart, is the same tap, which Life answers once. A connection that broke
   repeats it; a silence once it left (`LifeError.TimedOut`) never does. A send that may have gone is never offered or sent
   again (`mayHaveGone`), and never shown as sent: Life's own record beats this phone's last try.
+- A run of messages that stopped partway offers nothing more from its card (`isSentInPart`): the rest goes by the Send of the card Life
+  asks for it, which shows exactly that. The iPhone's Try again (`retried`) answers that card from the first one instead.
 - Out of reach, only his word about himself waits (`AnswerQueue`); a send, a sign-in, a check of him or a draft's change is off
   (`SendTap`).
-- `ownerVerified` goes only as an `OwnerProof`, which only a check that passed makes. `OwnerPrompt` is that check: Android's own prompt over
+- A draft he discards leaves every page at once, and `Discards` gives it to Life only once its Undo is over or he leaves the app: an
+  Undo reverses nothing. Then his answer's own state says whether it is gone. Life's record of an answer takes the phone's copy
+  away (`Answers.saw`), so a card he opens again from another device is open here.
+- `ownerVerified` goes only as an `OwnerProof`, which only a check that passed makes: a pass itself (`SaysItIsHim`) can't be made elsewhere without opting in. `OwnerPrompt` is that check: Android's own prompt over
   `MainActivity`, one at a time, each hearing only its own end. What passed counts for the card he tapped alone: `Answers` looks at the
   card as it stands (`cardNow`) before it sends. Unlocking his computer has no key yet, so no option that `unlocksHost` is offered.
 - A send is offered only when the screen draws every field that goes out, verbatim (`DRAWN_DRAFT_FIELDS`, beside
-  `DraftBlock`): a draft holding any other (files, mentions, several messages, a field added later) says "Review and send
-  on iPhone or Mac". Add a field there only with its drawing.
+  `DraftBlock`): a draft holding any other (files, a field added later) says "Review and send
+  on iPhone or Mac". Add a field there only with its drawing. Whom an `@name` notifies is not drawn apart: Life refuses a name that is
+  not theirs as the card is asked (`mentionProblemOf`).
 - Both pairings live in app-private preferences, sealed by a Keystore key (`PairingStore`, `Kept`, no backup). Life's has a pairing id new on
   each pairing: every call, refresh and clear is bound to the pairing it started under (`TokenStore.swap`), and
   pairing again drops the thread and what was under way.
@@ -157,8 +172,7 @@ more case of `App.openRef`.
 - `api/` is the voice server's client, generated at build time from `apps/voice-server/openapi.json` cut to the one call the
   phone makes, the page upload (`api/build.gradle.kts`, `trimSpec`): the whole contract doesn't compile in Kotlin.
   Nothing generated is committed: a contract change needs only a rebuild.
-- Omi only. The Limitless Pendant speaks another protocol (protobuf fragments, `apps/ios/Kit/Sources/PendantProtocol`);
-  porting it is a project of its own. Read `docs/voice/research/omi.md` first, as for any Omi work.
+- Read `docs/voice/research/omi.md` before any Omi work, and `docs/voice/research/pendant.md` before any Limitless work.
 - `Omi.kt` ports the ring commands and notifications of the iPhone's `Omi.swift`; both test suites read
   `fixtures/wire/omi-ring.json`, so a drift fails the Android run. The phone never reads inside a record; the server does.
 - Each Omi is its own source, `android-omi-<its address>` (`Uploader.sourceOf`), whichever phone holds it: never the iPhone's
@@ -199,6 +213,11 @@ more case of `App.openRef`.
 - `InstructionsModel` is the one path that reads and changes what he told Life in his words (exceptions, defaults, earlier ones): one change at a time,
   sent once; an answer lost is settled by what Life holds, read before anything more goes. New words for a line with an effect or an end go to Life as an ask.
 - The automation level is four settings under one name: `AutomationModel` changes them as one (`SettingsModel.changeTogether`), and offers Life's own Undo, sent back as it came, on that visit of the page alone.
+- `AgentsModel` reads and changes his agents. A change is under way until Life's own read shows it (`watch`, while the page is in front): a move by the ask Life gave it, a lost answer by how the agent stands. Stopping one never waits for its move. With the service off Life may name no agent: that is said, never "None yet".
+- AI usage draws T3's own readings (`AiOverview`): a share not known is null, never full nor empty. `SettingSwitch` is one tap to another account with Undo, for that visit of the page alone; `SpendingModel` keeps what Life used, by month. `AiChoicePages` marks an AI first and uses it on a second tap, through the same `SettingSwitch`. `AiAccountActs` sends an act on an account once (a spent reset can't be put back): one that may have happened holds back the next until T3 has read the account again.
+- `NetworksModel` holds how each messaging network stands and how its drafts tell him; `MessagingNetwork` joins that with its sign-in (`Integration.setup`). One he turned off, or never set up, is never flagged.
+- `ChatFiltersModel` holds his chat filters and what each keeps out: one change after the other, each sent once, then Life is read again.
+- `NetworkSignIn` signs in to one, a step at a time, while its page is open. What he types stays in memory until it is sent, once; only a wait, which carries nothing of his, is asked again by itself.
 - `voice/` is what his computer knows of his voice: `OwnerVoiceAPI` calls the voice server's `/owner-voice` routes by hand, over
   the pairing's own way (`Store.ownerVoice`), `OwnerVoice` keeps the answers for every page, `ClipPlayer` plays a clip from
   memory. Recording his voice needs the microphone, which this app doesn't ask for yet.
@@ -218,18 +237,51 @@ more case of `App.openRef`.
   an Omi that is let go of is never connected to more often, unless he taps Sync now (`NextCopy`).
 - `PendantWidget` is the pendant on the home screen: `PendantGlance` shortens the same reading. The app draws it as that changes; the launcher reads resources alone, so its colours are a tested copy of `Brand`'s.
 - `SyncSwitch.access` is Nearby devices for the page and setup alike: refused once, Android still asks; refused for good, or taken back with sync on, only its Settings help (`NearbyAccess`).
+- `PairPendant`, on its page and in setup alike, finds the pendants near and he always picks, even when one is heard; `SyncSwitch.pair` is the one way a pendant becomes this phone's. Android's companion question comes before the sync service gets his pick: an Omi
+  already connected no longer advertises, so it couldn't be found for it. Paired means it answered (`PendantPairing`).
+  A Limitless Pendant is bonded first (`bond`), as he picks it: Android alone shows and keeps that bond, and forgetting the pendant leaves it. `forgetPendant` is the phone's
+  side alone: nothing is ever sent to the Omi, and what waits on the phone still uploads. `PendantLight` is the one table of its lights. A bond that is gone is ended the same way, by "Pair again".
 - `SyncService.start` is the one way in, from the app in front, `BootReceiver` (a reboot, an update) and `PendantPresence` (Android sees the paired Omi in range,
   even after it ended the app; its scan takes an address for a public one, an Omi's is random: not proved to see it). `UploadWorker` sends the outbox, whether or not the service lives.
 - `PendantAlerts` decides what he is told about his Omi (the iPhone's `IncidentReducer` and `PendantChangeReducer`): each alert once, cleared only on
   proof that its problem is over. Those to come (10 minutes lost, a day without contact) wait in WorkManager and are said only if still
-  true. An Omi never says it paused or stopped: those alerts are the Limitless Pendant's.
-- The Limitless Pendant will be a second `serve` for `LinkKeeper` with its own codec, never a second service.
-- Android gets no push yet (Life's pushes go through Apple). Every few minutes the service reads his thread and posts one
-  local notification per answer to his asks he was not told of (`Told`, `ToldStore`). Never a card or an agent's own
-  notice: some are quiet by Life's rules (sensitive, muted), and the wire does not say which yet. The screen in
+  true. The day counts from the last records copied, never from an answer alone. A pendant is restarted its own way (`PendantKind.restart`): a Limitless one
+  held through purple erases itself. One he paused is never missed, however long: no alert but the pause itself. An Omi never says it paused or stopped: those alerts are the Limitless Pendant's.
+- The Limitless Pendant is a second `serve` for `LinkKeeper` (`LimitlessCopies`), never a second service. `Limitless.kt` ports the iPhone's
+  `PendantProtocol` on its fixtures; a command that erases, resets or unpairs is not representable. Its link is held for good: the clock is
+  set, its pages asked for once, and each new one comes by itself. One is freed only once fsync'd here (files found at a start
+  are forced to disk first: a killed app may have left them in memory), every 25 pages and at each look, never across a hole: a missing page is asked for once more, then the link starts over. A page nobody can read is kept, uploaded and
+  freed like any other; the server marks the gap.
+- Its source is `android-limitless`, on the shared timeline. Its outbox entries carry a length, for its pages vary. Each page goes up with the time it
+  opened (`startMs`): its uptime plus the offset of the first page opened after this phone set its clock (`LimitlessClock`). Until that page
+  comes, those of the same start wait while this phone still holds that Pendant (`isAwaited`), and the page says why: the server keeps the first copy it gets. Other bytes at a page held here, or another
+  flash identity in its device info, start a new flash life.
+- He pauses it with the Recording switch (`RecordingControl`, the iPhone's with its tests): done only once its status, asked for after the command,
+  says so; refused or silent for 10 seconds is said as not confirmed, never as done. It also reports "not recording" in plain silence, so that
+  alone is never called a pause. A switch moved with no link up is not kept for a later one.
+- A short press of the button (a single tap on an Omi whose link is held) sends what he just said at once, and pauses nothing. `PressGate` takes a
+  Limitless Pendant's only once: it says its last press again on each link. `SyncService.pressed` keeps it (`Presses`), shows the receipt, sends it
+  before the recordings (`Uploader`, again before each file) and copies a few times while his last words land on the pendant. A press
+  that can't be sent holds no recording back. An Omi's taps go to their own listener (`GattLink.hear`), never among the ring's answers.
+- It takes one Bluetooth bond at a time: `BondLost` when this phone has none, `NoAnswer` when another device holds it.
+- `push/` receives Google's pushes, which hold a kind, a level and ids, never a word (`Push`; never log more). `PushWake` does what the
+  service does every few minutes: it reads his thread (`Store.tellNews`), which notifies what he was not told, so a push that comes twice or late tells nothing twice.
+  No answer in 8 s of Google's 10: the kind's fixed words stand in (`StandIns`), until a later read takes their place without a second sound. With his thread in front, that
+  reads and nothing is notified. `PushToken` is the one use of Firebase: no token before he is paired and lets Life notify, deleted when either
+  ends, before another computer gets one, and never on a phone without Play services. A push counts only while the token held is this pairing's. Firebase starts nothing by itself (the manifest), and no other product of it is added.
+- The read posts one local notification per answer to his asks he was not told of (`Told`, `ToldStore`), never an agent's own notice, and one per card
+  Life lets ring by its `pushLevel` (`CardsTold`: `none` is seen and never rings, no level is not decided yet and not seen). The screen in
   front tells too. A first look notifies nothing. What he was told belongs to the pairing, and pairing again takes the
   old one's notifications down. The app and the service share one connector client (`Store.api`): two refreshing apart
   would end the pairing.
+- A card's notification (`CardNotification` its words and buttons, `SystemCardNotices` the shade) answers through `CardTaps`: it reads
+  the card again and answers only the version it showed, through `Answers`, once. A button stands only when all its words are measured to show;
+  one that needs more than the tap opens the card, and a card that checks him, signs him in or unlocks his computer is never answered there. All but Later need the unlocked phone, checked
+  again at the tap (`CardTaps`) and waited for up to 3 s (`isUnlockedSoon`: a tap on the lock screen comes before Android's lock is gone): an app with notification access presses a button without Android's own check. Android draws every button under a banner's one cut line, even with a layout of the
+  app's own, so the notification that has them never alerts (`GROUP_ALERT_SUMMARY`): a second one without buttons does, for a few seconds, and only for the loudest new card of a read.
+- A reminder's ring (`WireEntry.reminder`) is one notification per reminder, its newest ring's, until he answers it or it no longer matters; Done and
+  Later there and in the thread (`ReminderAnswers`) are `LifeAPI.answerReminder`, which names the ring, so a late or repeated one changes no newer ring.
+  A reply typed on a notification goes through `ReplyActivity`, not exported, into the app's own `ThreadModel.ask`. Both ask again whether the phone is unlocked. Of what comes together only one rings, a reminder first.
 - The brand is Life's (`assets/brand/tokens.css`, `.claude/skills/life-ui-ux-design/SKILL.md`): colours copied in
   `ui/Brand.kt`, the system sans to read, IBM Plex Mono bundled to count (OFL, licence in `fonts/`), no borders but the
   draft's dashed outline.
@@ -239,7 +291,7 @@ more case of `App.openRef`.
 1. Enable USB debugging on the phone, plug it in, then `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
 2. Open Life, tap "Pair with Life", then "Scan the code" (or "Paste the link"), confirm "Pair this phone". Setup opens once Life is
    paired, then the thread; an emulator reaches a Life on the Mac with `adb reverse` and a loopback link.
-3. In setup allow Notifications, then pick Omi, "Look for my Omi", grant Nearby devices and pair yours (or later: the pendant at the top, "Pair a pendant"). Keep the Omi near the phone and away from any other
+3. In setup allow Notifications, then pick Omi, "Pair a pendant", grant Nearby devices and pair yours (or later: the pendant at the top, "Pair a pendant"). Keep the Omi near the phone and away from any other
    phone's Omi app.
 4. Record a minute on the Omi, wait for a copy (up to 5 minutes): the page says "Synced to this phone at" the time, Waiting to upload
    goes to Nothing and Last upload shows the time.

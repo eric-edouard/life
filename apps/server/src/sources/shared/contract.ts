@@ -3,7 +3,12 @@ import type { SourceName } from "../../core/source-name";
 import type { SourceEvent, SourceFile } from "../../records/source";
 import type { IntegrationTerms } from "../../wire/integration";
 import type { MessagingReads, SendPath } from "./chat-contract";
-import type { ChatOpenFacts, Network, ReachHandles } from "./networks";
+import type {
+  ChatOpenFacts,
+  MapEntry,
+  Network,
+  ReachHandles,
+} from "./networks";
 
 // The source contract: what Life knows about each source, in one descriptor. Each reader exports its descriptor; the
 // registry (`memory/units/sources.ts`) lists them in cut order. Code asks a source's kind or what it can do, never its name.
@@ -338,6 +343,15 @@ export type Descriptor = {
   macOnly?: true;
   /** What he calls it. */
   label: string;
+  /** Its place on the computer overview's map, or false: decided for each source, so none is left off by mistake. */
+  onMap: MapEntry | false;
+  /** What Settings calls it in the lists of sources, where that is not its `label`. */
+  settingsLabel?: string;
+  /**
+   * What Activity calls it after "Read" or "Saved" (`host/status/activity-words.ts`), where that is not its name on the
+   * map; `saved`: what one saved unit of it is, for "Saved 2 notes".
+   */
+  activity?: { name?: string; saved?: string };
   /**
    * Its senders are phones or emails however written, a bare number too (Messages, the Phone app; Photos' pictured
    * people, a Contacts field or a name): read through their contact key (`writtenContactKeyOf`). Without it a bare

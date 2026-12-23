@@ -210,7 +210,7 @@ const readNetworkArgument = (name: string): Network | undefined => {
   const n = NETWORKS.find((x): boolean => x.name === name);
   if (!n) {
     console.error(
-      `usage: bun life bridge [status] | add|link|remove <${NETWORKS.map((x): "whatsapp" | "telegram" | "line" | "instagram" | "messenger" | "linkedin" => x.name).join("|")}> [flow]`
+      `usage: bun life bridge [status] | add|link|remove <${NETWORKS.map((x): Network["name"] => x.name).join("|")}> [flow]`
     );
     return;
   }

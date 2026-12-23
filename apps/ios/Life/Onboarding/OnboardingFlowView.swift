@@ -153,7 +153,7 @@ struct OnboardingFlowView: View {
             ComputerMomentPage(
                 words: .init(
                     title: "Let Life answer you",
-                    lead: "Use the plan you already pay for.\nYou sign in at your computer.",
+                    lead: "Use the plan you already pay for.\nSign in right here.",
                     done: "Life can answer you", doneLead: "Ask it anything, out loud or in writing."),
                 step: "agents", isLit: isLit, leave: leave
             ) { AnswerPicture(isAnswered: $0) }

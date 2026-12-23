@@ -39,17 +39,9 @@ const {
 const StepId = z.string().regex(/^(?!\.{1,2}$)[\w.:-]{1,200}$/u);
 
 /** The valid messaging bridge names, in NETWORKS order. */
-const NETWORK_NAMES = NETWORKS.map(
-  (
-    n
-  ):
-    | "whatsapp"
-    | "telegram"
-    | "line"
-    | "instagram"
-    | "messenger"
-    | "linkedin" => n.name
-) as [Network["name"]];
+const NETWORK_NAMES = NETWORKS.map((n): Network["name"] => n.name) as [
+  Network["name"],
+];
 
 export const NetworkSignIn = z
   .object({

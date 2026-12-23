@@ -70,7 +70,8 @@ import kotlinx.serialization.json.JsonNull
     }
 }
 
-/** What Settings keeps on the phone: its own settings, for a start with no computer in reach, and whether Developer shows. */
+/** What Settings keeps on the phone: its own settings, for a start with no computer in reach, what
+ * he put away from the first screen, and whether Developer shows. */
 class SettingsStore(private val prefs: SharedPreferences) {
     private val kept = MutableStateFlow(
         prefs.getString("phoneSettings", null)
@@ -85,7 +86,30 @@ class SettingsStore(private val prefs: SharedPreferences) {
         kept.value = next
     }
 
+    private val putAway = MutableStateFlow(
+        prefs.getString(REMINDERS, null)
+            ?.let { runCatching { Json.decodeFromString<SettingsReminders>(it) }.getOrNull() } ?: SettingsReminders(),
+    )
+    val reminders: StateFlow<SettingsReminders> get() = putAway
+
+    @Synchronized fun changeReminders(by: (SettingsReminders) -> SettingsReminders) {
+        val next = by(putAway.value)
+        if (next == putAway.value) return
+        prefs.edit { putString(REMINDERS, Json.encodeToString(next)) }
+        putAway.value = next
+    }
+
+    /** They were about the computer this phone was paired with: the next one's own trouble shows. */
+    @Synchronized fun forgetReminders() {
+        prefs.edit { remove(REMINDERS) }
+        putAway.value = SettingsReminders()
+    }
+
     var isDeveloperShown: Boolean
         get() = prefs.getBoolean("settingsDeveloperShown", false)
         set(value) = prefs.edit { putBoolean("settingsDeveloperShown", value) }
+
+    companion object {
+        const val REMINDERS = "settingsReminders"
+    }
 }

@@ -117,6 +117,8 @@ export const toldLifeSource: Descriptor = {
   holding: readToldLifeHolding,
   kind: "chat",
   label: "Told Life",
+  onMap: false,
+  activity: { name: "what you told Life" },
   name: "told-life",
   newest: newestToldLife,
   read: readToldLife,

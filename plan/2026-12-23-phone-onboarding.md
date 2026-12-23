@@ -187,9 +187,17 @@ Each is one PR that lands alone.
   number filled in are here. Left: the owner registers Life with Telegram, then the secret `LIFE_TELEGRAM_APP_JSON`.
 - [x] Fewer trips to the computer · D04 (branch `t3/backup-from-phone`): powers 3 and 6. Decided while building: the test
   notification goes to every phone this person paired, by itself once notifications are allowed.
-- [ ] Sign in on the phone · D05: power 5, after its proof.
-- [ ] Leftovers · D06: the `google` Mac step and the Mac window no longer ask to reconnect while offline; `readGoogle`'s
+- [x] Sign in on the phone · D05 (branch `t3/sign-in-on-the-phone`; no real account or real iPhone yet): power 5.
+  Decided while building: the computer replays the caught redirect to whatever waits for it, for every AI provider, so
+  the code never passes through T3's calls; a device code, a pasted code or a key stays on the computer; memory's own AI
+  stays there too, since it signs in apart from the agent accounts; the Google address is a field, filled in; the sheet is
+  `ASWebAuthenticationSession`. Seen in the simulator against a made-up page and computer: its `http://127.0.0.1`
+  redirect reaches the phone's listener.
+- [x] Leftovers · D06: the `google` Mac step and the Mac window no longer ask to reconnect while offline; `readGoogle`'s
   offline mapping gets its test; the privacy link in the app; App Review's demo path (#1955) still reaches the thread.
+  Decided while building: an account Google couldn't be asked about reads "not checked", not waiting on anyone; the
+  privacy link sits in Settings → Privacy; a phone with no Life yet still has no Paste button, so App Review opens its
+  pairing link (from Safari, say) rather than pasting it in the app.
 
 D02 to D05 are independent after D01. The Mac builds one Swift thing at a time, so they run in order; D03 and D04's server
 halves can be written beside.

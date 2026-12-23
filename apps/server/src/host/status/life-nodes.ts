@@ -281,8 +281,6 @@ export function agentsNodeOf(r: AgentsRead): OverviewNode {
 // ── phone ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface PhoneRead {
-  /** The names of the apps he connected, his phone aside. */
-  apps?: readonly string[];
   /** When the phone last reported; null before it ever did; absent when it could not be read. */
   heardAt?: string | null;
   isPaired?: boolean;
@@ -304,14 +302,6 @@ export function phoneNodeOf(r: PhoneRead): OverviewNode {
           ? [unknownFact("Last heard from", undefined)]
           : []),
       unknownFact("Remote access", r.remote && REMOTE[r.remote]),
-      ...(r.apps === undefined
-        ? []
-        : [
-            {
-              label: "Connected apps",
-              value: r.apps.length === 0 ? "None" : r.apps.join(", "),
-            },
-          ]),
     ],
     group: 1,
     icon: "iphone",

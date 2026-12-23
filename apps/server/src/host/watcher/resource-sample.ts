@@ -3,6 +3,7 @@ import { lifeProcessNamed } from "../../core/life-processes";
 import { log } from "../../core/log";
 import { TEST } from "../../core/paths";
 import { exec } from "../../core/proc";
+import type { Network } from "../../sources/shared/networks";
 import { NETWORKS } from "../../sources/shared/networks";
 import { hostPlatform } from "../platform/host-platform";
 import { readProcessFootprint } from "../platform/process-footprint";
@@ -81,19 +82,7 @@ const RULES: [RegExp, (m: RegExpMatchArray) => string | undefined][] = [
 /** A bridge, run as `./bridge` in its folder, named at launch in its environment (`LIFE_BRIDGE`, `RUN_BRIDGES`). */
 const BRIDGE_COMMAND = "./bridge -c config.yaml";
 const BRIDGE = /\bLIFE_BRIDGE=([a-z]+)\b/;
-const BRIDGES = new Set<string>(
-  NETWORKS.map(
-    (
-      n
-    ):
-      | "whatsapp"
-      | "telegram"
-      | "line"
-      | "instagram"
-      | "messenger"
-      | "linkedin" => n.name
-  )
-);
+const BRIDGES = new Set<string>(NETWORKS.map((n): Network["name"] => n.name));
 /**
  * The embedded T3 server (`runtimes/t3/t3-server.ts`: its bundled `bin/node`, the agent service's child), so every
  * registered agent's runtime and every tool it runs, all on that one server: taken only under the agent service.

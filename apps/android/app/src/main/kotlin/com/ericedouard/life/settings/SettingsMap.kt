@@ -73,7 +73,7 @@ object SettingsMap {
     val automationParts =
         listOf("agentService", "agentService.requestedWorkSince", "messaging.agentReplies", "autoAdd")
     private val chatSignals = listOf("messaging.readReceipts", "messaging.typing")
-    private val reports = listOf("reporting.diagnostics", "reporting.analytics", "reporting.setup")
+    val reports = listOf("reporting.diagnostics", "reporting.analytics", "reporting.setup")
 
     /** The AI usage page a setting is changed on. */
     private fun aiPage(key: String): AiPage? = AiPage.entries.firstOrNull { key in keysOn(it) }

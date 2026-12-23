@@ -52,6 +52,12 @@ export interface ChannelEvent {
   /** A payment's payee as the bank names it, whole: read on the Mac to see a card paid (`host/owner-requests/done-seen.ts`), never handed to an agent. */
   payee?: string;
   payload: Record<string, unknown>;
+  /**
+   * What a matter cites and its agent opens, when that isn't the event's id: a conversation's first turn. It was the id
+   * until 23 Dec 2026, so who remembers it heard that conversation. Those checks (`isNew`, `canMatchWatch`, `pollChannels`)
+   * can go once every install has run this for `VOICE_BACK`.
+   */
+  ref?: string;
 }
 
 export interface EventChannel {
@@ -318,7 +324,10 @@ const keepOnly = (wordsRead: WordsRead, closed: ClosedConversation[]) => {
   }
 };
 
-/** A closed conversation as an event: its first turn's ref is its id, so a regrouped conversation keeps it. */
+/**
+ * A closed conversation as an event. Its id is its first turn's ref, which a regrouped conversation keeps, and where it
+ * ended: one whose end moved after it closed is new to who was already woken by it.
+ */
 async function readRecordedChannelEvent(
   c: ClosedConversation,
   people: People | undefined,
@@ -350,7 +359,7 @@ async function readRecordedChannelEvent(
   return {
     at: c.endAt,
     day: localDate(c.endAt),
-    eventId: turn,
+    eventId: `${turn}..${c.endAt}`,
     matchable: isWanted ? { ...matchable, text: await words(c) } : matchable,
     payload: {
       at: c.startAt,
@@ -360,6 +369,7 @@ async function readRecordedChannelEvent(
       turn,
       until: c.endAt,
     },
+    ref: turn,
   };
 }
 
@@ -371,7 +381,7 @@ export const voiceChannelOf = (
   const wordsRead: WordsRead = new Map();
   return {
     about:
-      "a recorded conversation, once the voice server closes it (`conversation.recorded`, minutes after it ends): name `person` (someone on it), `text_matches` (tested on its words, never handed) or a window (`after`, `before`): a bare filter is refused as too wide. `conversation.recorded` gives the first turn (`turn`), span and people. `fetch` opens a turn ref, with optional `at` and `until` for a cut. `read_day` finds existing recordings",
+      "a recorded conversation, once the voice server closes it (`conversation.recorded`, minutes after it ends): name `person` (someone on it), `text_matches` (tested on its words, never handed) or a window (`after`, `before`): a bare filter is refused as too wide. `conversation.recorded` gives the first turn (`turn`), span and people; it comes again, same `turn`, each time its end moves (a different `until`). `fetch` opens a turn ref, with optional `at` and `until` for a cut. `read_day` finds existing recordings",
     // Every poll, only while a wait names it: a read of the local store.
     beat: 0,
     block: () =>

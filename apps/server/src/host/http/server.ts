@@ -34,6 +34,7 @@ import { admittedPort, ownerTokens } from "./auth";
 import { backupRoutes } from "./backup-routes";
 import { chatFileRoutes } from "./chat-files-routes";
 import { computerScreenRoutes } from "./computer-screen-routes";
+import { computerSignInRoutes } from "./computer-sign-in-routes";
 import { watchHolds } from "./gateway-holds";
 import { hostUpdateRoutes, watchServingConnector } from "./host-update-routes";
 import { liveActivityRoutes } from "./live-activity-routes";
@@ -45,10 +46,10 @@ import {
   createPromotableGateway,
   minimalGatewayRoutes,
 } from "./minimal-gateway";
-import { notificationsTestRoute } from "./notifications-test-route";
 import type { IssuerState } from "./oauth";
 import { createIssuer, createIssuerState } from "./oauth";
 import { phoneReportingRoute } from "./phone-reporting-route";
+import { notificationsTestRoute } from "./prove-notifications-route";
 import { signInRoutes } from "./sign-in-routes";
 import { createStatusReads } from "./status-reads";
 import { warmChatFold } from "./tools/messaging-tools";
@@ -407,7 +408,7 @@ export const voiceAddressOf = ({
 
 /**
  * The connector's parts: its issuer, /mcp (behind Life's own tokens) and Life's brand, bodies up to 256 KiB; Ask Life's
- * files (`/files`, his token, any size); a chat message's files (`/chat-files`, his token); the phone's web address proof (`/web-address/proof`, his token); his card's sign-in form (`/sign-in`, `/sign-in/code`, his phone's app only); his phone's onboarding steps (`/reporting/phone`, his phone's app only); and the voice server's routes under `/voice` (`voiceAddressOf`).
+ * files (`/files`, his token, any size); a chat message's files (`/chat-files`, his token); the phone's web address proof (`/web-address/proof`, his token); his card's sign-in form (`/sign-in`, `/sign-in/code`, his phone's app only); his phone's onboarding steps (`/reporting/phone`, his phone's app only); the AI and Google sign-ins he finishes on his phone (`/computer-sign-in`, his phone's app only); and the voice server's routes under `/voice` (`voiceAddressOf`).
  */
 export function publicPortRoutes(
   voice = voiceAddressOf({ own: isOwnLife(), set: settings().voice?.url }),
@@ -452,6 +453,7 @@ export function publicPortRoutes(
     .route("/", hostUpdateRoutes())
     .route("/", notificationsTestRoute())
     .route("/", backupRoutes())
+    .route("/", computerSignInRoutes())
     .use(bodyLimit({ maxSize: BODY }))
     .route("/", life.app)
     .route("/", createMcp(life.issuer))

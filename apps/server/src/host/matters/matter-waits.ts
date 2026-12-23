@@ -197,11 +197,16 @@ export function openWatchesOf(
   });
 }
 
+/** What a watch cites of an event, and its id when the ref alone doesn't tell it apart (a conversation that went on). */
+type WaitSource = RawRef & { eventId?: string };
+
+const eventIdOf = (source: WaitSource) => source.eventId ?? source.ref;
+
 /** An event as a watch sees it: what a filter tests, the source it would cite, and when it happened (a payment booked
  * without an instant: its day alone, `when`). */
 export interface WaitEvent {
   matchable: Matchable;
-  source: RawRef;
+  source: WaitSource;
   when?: { at?: string; day: string };
 }
 
@@ -221,6 +226,7 @@ const canMatchWatch = (
   !(
     (x.isOwnerHeld && !x.canCloseByCode) ||
     matchedKeys.has(matchKeyOf(x, e)) ||
+    seen.has(seenKeyOf(x.watchKey, eventIdOf(e.source))) ||
     seen.has(seenKeyOf(x.watchKey, e.source.ref))
   ) &&
   isOnOrAfter(e.when ?? e.source, x.since) &&
@@ -240,7 +246,7 @@ export function matchesOf(
 ) {
   const taken = new Set(claimed);
   const matchedKeys = new Set<string>();
-  const found = new Map<string, RawRef[]>();
+  const found = new Map<string, WaitSource[]>();
   for (const e of events) {
     const isPayment = e.matchable.channel === PAYMENTS;
     for (const x of waiting) {
@@ -299,8 +305,8 @@ const channelReadAt = new Map<string, number>();
 let looking = false;
 
 /**
- * The events of each event channel a watch names, at most once a beat, as a matter cites them (the event's id, the one
- * ref a deletion of it names: a payment's `payments:<id>`, a conversation's first turn).
+ * The events of each event channel a watch names, at most once a beat, as a matter cites them (the one ref a deletion of
+ * it names: a payment's `payments:<id>`, a conversation's first turn).
  * A channel off or failing is skipped, a failure logged, so the messages still go on.
  */
 async function readChannelsFor(
@@ -326,7 +332,8 @@ async function readChannelsFor(
           source: {
             at: e.at ?? `${e.day}T00:00:00.000Z`,
             channel: c.name,
-            ref: e.eventId,
+            ...(e.ref === undefined ? {} : { eventId: e.eventId }),
+            ref: e.ref ?? e.eventId,
           },
           when: { at: e.at, day: e.day },
         }))
@@ -363,7 +370,7 @@ function isClosedByCode(w: Waiting, source: RawRef, at: string, file: string) {
 /** Applies one matched watch event: code-closes narrow `ends: true` matches or builds a facts-only `matter.woke`. */
 function applyMatchedWatch(
   w: Waiting,
-  source: RawRef,
+  source: WaitSource,
   at: string,
   file: string
 ):
@@ -398,7 +405,7 @@ function applyMatchedWatch(
   return {
     wake: {
       at,
-      eventId: `${w.watchKey}:watch:${source.ref}`,
+      eventId: `${w.watchKey}:watch:${eventIdOf(source)}`,
       ...(w.fallbackReason === undefined
         ? {}
         : { fallbackReason: w.fallbackReason }),
@@ -419,7 +426,7 @@ function applyMatchedWatch(
  * non-ending matches and `until` expiries emit facts-only `matter.woke` wakes.
  */
 export function recordWaitMatches(
-  matched: ReadonlyMap<string, readonly RawRef[]>,
+  matched: ReadonlyMap<string, readonly WaitSource[]>,
   waiting: readonly Waiting[],
   seen: Record<string, string>,
   now: Date,
@@ -439,13 +446,13 @@ export function recordWaitMatches(
     for (const source of sources) {
       const res = applyMatchedWatch(w, source, at, file);
       if ("closed" in res) {
-        seen[seenKeyOf(watchKey, source.ref)] = at;
+        seen[seenKeyOf(watchKey, eventIdOf(source))] = at;
         closed.push(w.id);
         if (res.claimedPayment) {
           claimedPayments.push(res.claimedPayment);
         }
       } else if ("wake" in res) {
-        seen[seenKeyOf(watchKey, source.ref)] = at;
+        seen[seenKeyOf(watchKey, eventIdOf(source))] = at;
         wakes.push(res.wake);
       }
     }

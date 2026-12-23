@@ -34,6 +34,7 @@ enum AID {
     // Revoke, an area's tile and its More, a line in his words
     static func settingsArea(_ id: String) -> String { "settings.area.\(id)" }
     static func settingsMore(_ area: String) -> String { "settings.more.\(area)" }
+    static let privacyPolicy = "settings.privacy.policy"
     static func settingsWords(_ id: String) -> String { "settings.words.\(id)" }
     static let settingsAsk = "settings.ask"
     static let settingsAll = "settings.all"

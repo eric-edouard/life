@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Which Firebase app this is, for Google's push alone (`push/`). None of it is a secret: Google puts the same in every
+     app that takes its pushes. Its `google_api_key` comes from the build (`app/build.gradle.kts`). The key that sends is the relay's. -->
+<resources>
+    <string name="google_app_id" translatable="false">1:316807280042:android:104338b762c9afa97ea7d3</string>
+    <string name="gcm_defaultSenderId" translatable="false">316807280042</string>
+    <string name="project_id" translatable="false">life-oauth-261128</string>
+</resources>

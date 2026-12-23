@@ -26,7 +26,7 @@ const ABSOLUTE_PATH = /^(?:\/|[A-Za-z]:[\\/]|\\\\)/;
 /**
  * The exact message he approves, shown in full on his card (`resolveDraft`). Chat: `to`, then `text` (or `bubbles`),
  * `files`, or a `reaction` (an emoji on `onMessage`, nothing else); `onMessage` alone is a reply; each `mentions` name
- * is an `@name` of the first bubble, in its order; `forwards` is his typed card's alone
+ * is an `@name` of the first bubble, in its order, and a name of its `sender` (`mentionProblemOf`); `forwards` is his typed card's alone
  * (`request-submission.ts`). Mail only: `from`, `subject`, `cc` (`to` then holds addresses).
  */
 export const MessageDraft = z

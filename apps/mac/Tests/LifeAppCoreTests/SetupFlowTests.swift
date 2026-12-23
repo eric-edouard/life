@@ -1457,6 +1457,10 @@ internal func googleSignInCancelled() async throws {
     #expect(replay.ran.contains { $0.starts(with: ["settings", "set", "sources"]) && $0[3].contains("notes") })
 
     #expect(!setup.needsGoogleReconnect)
+    // Offline reads "connecting": still signed in, nothing to reconnect.
+    replay.integrations = [try fixtureIntegration("source:gmail", ["id": "google", "state": "connecting"])]
+    await setup.refresh()
+    #expect(setup.isGoogleConnected && !setup.needsGoogleReconnect)
     for state in ["broken", "waiting_on_user"] {
         replay.integrations = [try fixtureIntegration("source:gmail", ["id": "google", "state": state])]
         await setup.refresh()

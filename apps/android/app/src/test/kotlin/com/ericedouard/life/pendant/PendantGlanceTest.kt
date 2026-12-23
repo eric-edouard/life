@@ -22,6 +22,7 @@ class PendantGlanceTest {
         assertEquals(PendantGlance("Synced", "9:41", "82%", Tone.Fine), glance(fine))
         assertEquals("Pendant. Synced. 9:41. Battery 82%", glance(fine).sentence)
         assertEquals(PendantGlance("Sync is off", "Last synced 9:41", "82%", Tone.Off), glance(fine, isSyncOn = false))
+        assertEquals(PendantGlance("Paused", "Last synced 9:41", "82%", Tone.Off), glance(fine.copy(recording = RecordingState.Paused)))
         assertEquals(PendantGlance("Not synced yet", "", null, Tone.Off), glance(PendantStatus(syncing = true)))
         assertEquals(PendantGlance("No pendant", "Open Life to pair one.", null, Tone.Off), glance(fine, hasPendant = false))
     }
