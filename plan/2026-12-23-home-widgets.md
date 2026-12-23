@@ -1,7 +1,8 @@
 # Home Screen widgets
 
 23 Dec 2026. Design: [2026-12-23-widgets](../docs/design/2026-12-23-widgets/README.md). Branch `thread/life-widgets`, on
-`thread/deep-links` (#4962). Nothing is built yet: this waits for its review.
+`thread/deep-links` (#4962). Reviewed the same day:
+the architecture stands, with twelve changes, all folded in below.
 
 **Goal:** the owner sees on his Home Screen the one thing that needs him, in small, medium and large, and never reads
 something old as if it were current.
@@ -18,8 +19,6 @@ Why the widget doesn't read Life itself, though the notification extension does:
 - **Every phone already paired would have to pair again.** Each process dials the Mac with a key of its own
   (`MacLinkRole`: `app`, `notification`), and the Mac admits only the ids named when it was paired. A `widget` role is
   unknown to it.
-- **A third process would share the refresh token**, which changes on every use. `LifeSession` already carries a repair
-  for two processes racing; a lost race ends the pairing.
 - It would put iroh and the transport under the widget's memory limit.
 
 How the snapshot stays current while the app is closed:
@@ -27,19 +26,25 @@ How the snapshot stays current while the app is closed:
 | What happens | Who wakes the app | Exists? |
 |---|---|---|
 | A card is answered, withdrawn or lapses | `requestsForOwner.removed`, a background push | Yes, and the app already reads the cards again on it |
-| Anything else (an event moves, a step comes due) | The computer's check-in every 15 min (`voice.ready`), a background push | Yes. New: the app also reads the glance on it, at most every 10 min |
+| Anything else (an event moves, a step comes due) | The computer's check-in every 15 min (`voice.ready`), a background push | Yes. New: the app also reads the glance on it, at most every 10 min, beside `sync.pushed()` and never after it (iOS gives about 30 s), and publishes as soon as that read ends |
 | A new card with a notification | `requestForOwner.new` is an alert, which wakes only the extension | One new line in `apps/push-relay/apns-request.ts`: `content-available: 1` beside the alert. The relay must be deployed |
 | He uses the app | Its usual reads | Yes |
 
-- iOS may delay or drop a background push, sends none to an app he force-quit, and advises two or three an hour. So
-  freshness is best effort, and the age rule below carries the honesty.
+- **Background pushes are best effort.** iOS may delay or drop one, sends none to an app he force-quit, and advises two
+  or three an hour. The age rule below carries the honesty.
+- Each publish logs how old the snapshot it replaces was (`home_glance.published`), so his own phone tells whether 60 min
+  is the right limit.
+- Both new background reads pass `sparingResults: true`: reading the cards again also takes down notifications whose card
+  is gone, and a result he hasn't seen must stay. Neither runs while the app is active: its own reads cover it.
+- The card's push stays an alert: push type `alert`, priority 10, `mutable-content`, the same collapse id.
 - The line in the relay replaces the edit to `NotificationService/` that would otherwise wait for #4952. **This plan
   doesn't touch that folder.**
 - **No WidgetKit push.** It only makes WidgetKit ask for the timeline again, which would read the same snapshot. It would
   cost another token, push kind and entitlement for nothing.
 - **Reload budget** (Apple: typically 40 to 70 a day): the app calls `reloadTimelines` only when what is shown changes,
-  never because a read confirmed it. The timeline's policy is `.after` 30 min, when the provider picks up the newer read
-  time from disk.
+  never because a read confirmed it. The timeline asks again about 50 min after the oldest shown
+  part's read, just before it would age, and picks up the newer read time from disk. Every 30 min would spend the whole
+  budget on nothing.
 
 **Age.** Each part (cards, event, work) keeps the time of its own last good read; a failed read changes nothing.
 
@@ -59,24 +64,23 @@ sleeping computer from a phone with no network, so it never names a cause.
   are the rows. "+N" counts the rest of that list: the app's badge less the one shown (for the
   few seconds a discard can be undone, the badge still counts that draft).
 - `questions` and `done` cards don't count, as they don't in the badge.
-- **An event has no place in that order today**, and the approved "leave soon" state needs one. The server decides it:
-  the event read returns `leadsFrom`, one hour before the start. The widget compares two dates and ranks nothing.
-  *For the reviewer:* the strict alternative is that an event shows only when no card waits. I recommend `leadsFrom`,
-  because the approved large size draws an event above a waiting reply.
+- **An event leads in its last hour, only when it has a physical place** (not a link): that is when leaving matters. Any
+  other event is a row. "Start minus one hour" is one constant in `HomeGlance`, not on the wire, and the widget ranks
+  nothing: it compares two dates. While an event leads, small keeps the count of waiting cards.
 
 ### 3. What doesn't exist today
 
 | Drawn | Truth | Built |
 |---|---|---|
-| Next event | The server reads his Google calendar (`readCalendarEvents`), but no app read gives it | New read-only connector tool `read_next_calendar_event`, his token only: `title`, `startsAt`, `endsAt`, `location`, `leadsFrom`, or none |
+| Next event | The server reads his Google calendar (`readCalendarEvents`), but no app read gives it | New read-only connector tool `read_next_calendar_event`, his token only: `title`, `startsAt`, `endsAt`, `location`, or none |
 | "Leave for", "By 14:20" | Life has no leave-by or travel time | Counts down to the **start**: the event's title, "At 14:20", its place |
 | "by bike" | Unknown | Left out |
-| "14 min" | A widget can't redraw each minute reliably (Apple: entries about 5 min apart) | The system's live countdown, "14:32", in the same large type |
+| "14 min" | A widget can't redraw each minute reliably (Apple: entries about 5 min apart) | The system's live text, minutes only, `textVariant(.sizeDependent)`. It rounds down, so it counts to 59 s past the start. Number and unit share one size, chosen per family so "14 min" fits and "14 minutes" doesn't |
 | "I'm late" | It would be a message; nothing safe does it | Left out |
 | "Life is booking the plumber" | `read_agent_work` has it (`doing`, else `title`) | Used as is |
 
-- The event read covers the one calendar Life is given (`appointmentsCalendar`), 24 h ahead. It skips all-day events
-  and those he declined, and keeps the ones Life added. No calendar connected: no event line.
+- The event read covers the one calendar Life is given (`appointmentsCalendar`), 24 h ahead. The event must start after now:
+  a meeting under way is not the next one. It skips all-day events and those he declined, and keeps the ones Life added. No calendar connected: no event line.
 - It is its own tool, not a field of `read_life_conversation`: it runs `gog` over the network, and that read is what
   opens the app.
 - EventKit on the phone was the other way. It needs a new permission and brings in holidays and birthdays.
@@ -89,14 +93,16 @@ The widget never sends, and no button of it answers a card but Later.
 |---|---|
 | The card, or "Open draft" ("Open" when it has no draft) | The existing `life://open?ref=…&life=…&client=…` (`OwnerRequestNotification.deepLink`), built by the app and kept in the snapshot |
 | "Later" | The app's own act (`LifeStore.later`), run in the app's process |
-| The event | New `life://open?screen=next-event`: Apple Calendar on that day (`calshow:`), as the calendar notification does |
-| "Directions", only with a place | New `life://open?screen=next-event/directions`: the app opens Apple Maps |
-| "Ask Life", its mic | `life://open?screen=thread`, `life://open?screen=talk` |
+| The event | `OpenNextEventIntent`, a foreground intent: Apple Calendar on that day (`calshow:`), as the calendar notification does |
+| "Directions", only with a physical place | The same intent, asking for the way: the app opens Apple Maps |
+| "Ask Life" | `life://open?screen=thread` |
+| Its mic | `TalkToLifeIntent`. Never the link: `screen=talk` listens only on his own tap |
 | A work row | `life://open?screen=agent-work` |
 | Nothing waiting | `life://open?screen=thread` |
 
-- A widget's link always opens its own app, so Directions passes through it. The link carries no address: the app takes
-  the place from its own snapshot, so no outside link can choose a destination.
+- **No link opens the next event**: any web page could send one and leave Life for Maps. The intent carries no address;
+  the app takes the place from its own snapshot. On iOS 26 `allowedExecutionTargets` doesn't exist and only the foreground
+  mode brings the tap to the app: a phone on 26.5 has to prove it.
 - **Later shows only when** the app would show it (`laterEffect` gives a return time, never on an "about who" card), the
   cards are fresh, and iOS is 27 or later. Before 27, `allowedExecutionTargets` doesn't exist and the tap would run in
   the widget's process, where it can do nothing. The intent carries the pairing it was drawn for; another pairing
@@ -130,20 +136,20 @@ The widget never sends, and no button of it answers a card but Later.
 
 **Server and relay**
 
-- `host/http/tools/appointment-tools.ts` and a new `host/outputs/next-calendar-event.ts`: the read and `leadsFrom`.
+- `host/http/tools/appointment-tools.ts` and a new `host/outputs/next-calendar-event.ts`: the read.
 - `connector-tool-signatures.ts` and the lists in the connector tests; a wire fixture written by the server's test.
-- `apps/push-relay/apns-request.ts`: `content-available`.
+- `apps/push-relay/apns-request.ts`: `content-available`; `apps/voice-server/src/push/apns.test.ts` checks the exact payloads.
 
 **Shared Swift**
 
-- `LifeWire/…/Models/HomeGlance.swift`: the snapshot, what it is built from, and `shown(at:family:)`.
-- `LifeAPI.swift`: `readNextCalendarEvent`. `LinkAction.swift`: two `ScreenLink` cases.
+- `LifeWire/…/Models/HomeGlance.swift`: the snapshot, and what shows at a given time.
+- `LifeAPI.swift`: `readNextCalendarEvent`. No change to `LinkAction.swift`.
 
 **App**
 
 - `Life/Connector/HomeGlancePublisher.swift`: writes the snapshot, reloads on a change.
 - `LifeStore.swift` (publish after a read, a queued answer, a discard; clear in `startOver`), `LifeApp.swift` (the two
-  pushes), `RootView.swift` (the two links), `Shared/WidgetIntents.swift` (Later), `Shared/AppGroup.swift` (one key).
+  pushes), `Shared/WidgetIntents.swift` (Later, the next event), `Shared/AppGroup.swift` (one key).
 
 **Widget**
 
@@ -157,24 +163,25 @@ what the phone keeps), `docs/voice/architecture.md`.
 **Tests**
 
 - `HomeGlanceTests`: Life's order kept, a queued or discarded card gone, "+N" the rest of the list; the event
-  leading exactly from `leadsFrom` to its start; every row of the age table at its boundary; parts ageing apart; another
+  leading only with a physical place, exactly from an hour before to its start; every row of the age table at its boundary; parts ageing apart; another
   pairing's snapshot refused; Later absent when stale, without a return time, or about who.
-- `LinkActionTests`: the two links, and that an address added to one is ignored.
-- Server: the next event picked, all-day and declined skipped, no calendar gives none, his token only. Relay: the new
+- The publisher and the store: both background reads are sparing, another pairing's publish is dropped.
+- Server: the next event picked, a meeting under way, all-day and declined skipped, no calendar gives none, his token only. Relay: the new
   key on a card's push and on no other alert.
 
 **Only a real phone can prove**
 
 - How often iOS lets the background pushes through, and that a card's alert with `content-available` wakes the app.
 - That Later runs in the app's process with the app closed.
-- Real memory, tinted and clear looks, StandBy, and the countdown in DM Sans.
+- That the event's tap reaches the app on iOS 26.5.
+- Real memory, tinted and clear looks, StandBy, and that the countdown reads "14 min" in DM Sans in each size.
 - That `gog`'s event list carries `location` for his events. If it doesn't, no place and no Directions.
 
 ## Steps
 
 1. Server read, relay line and their tests.
-2. `HomeGlance`, the API call and the links, with tests.
-3. The publisher, the pushes, Later.
+2. `HomeGlance`, and the API call, with tests.
+3. The publisher, the pushes, Later and the next event.
 4. The widget. One hosted build of the finished change, which the root thread starts.
 5. Light and dark captures against the design; the phone checks after install.
 
@@ -184,5 +191,5 @@ Lock Screen sizes, Smart Stack hints, choosing what a widget shows, Android.
 
 ## For the owner to see, since the design doesn't draw them
 
-"14:32" in place of "14 min"; "At 14:20" in place of "Leave for" and "By 14:20, by bike"; no "I'm late"; the "As of
+The countdown's number and unit in one size; "At 14:20" in place of "Leave for" and "By 14:20, by bike"; no "I'm late"; the "As of
 14:10" and "Open Life to catch up." states; "Open" on a card with no draft.
