@@ -4,10 +4,10 @@
   "summary": "Face ID on the iPhone signs a one-time challenge, and the Mac's lock screen checks the signature.",
   "details": "The owner can unlock a locked Mac from the iPhone. An agent that is stopped by the lock screen can ask for it, but only Face ID on the owner's iPhone unlocks.\n\nThe main problem is that agents run in the owner's account, so they could imitate any message inside Life. The decision is therefore made outside Life's normal programs. The iPhone holds a key that only Face ID can use, and a lock screen plug-in checks its signature against files that only the Mac's administrator can change. Life never receives the Mac password, and the password continues to work.\n\nThe feature is off by default. It needs an iPhone with Face ID and a Mac. A Windows PC can be unlocked only at the PC. The Mac must be awake and already logged in: it does not work while the Mac sleeps or just after a restart.",
   "product": [
-    "system"
+    "remote.unlock"
   ],
   "technical": [
-    "host.operations.platform",
+    "host.connectivity.screen",
     "desktop.helpers"
   ],
   "steps": [
@@ -27,8 +27,8 @@
       "id": "key",
       "label": "Key in the Secure Enclave",
       "runs": "phone",
-      "summary": "Creates a P-256 key that cannot leave this iPhone and works only after Face ID.",
-      "details": "The Secure Enclave is a separate, protected part of the iPhone's chip. It creates the private key and signs with it. Life stores only a wrapped reference in the Keychain, which is useless on another device.\n\nThe key is tied to the face data enrolled at that moment (biometryCurrentSet). The iPhone passcode cannot replace Face ID here. Only the 65-byte public half goes to the Mac.",
+      "summary": "Creates a key that cannot leave this iPhone and works only after Face ID.",
+      "details": "The Secure Enclave is a separate, protected part of the iPhone's chip. It creates the private key and signs with it. Life stores only a wrapped reference in the Keychain, which is useless on another device.\n\nThe key is tied to the face data enrolled at that moment. The iPhone passcode cannot replace Face ID here. Only the 65-byte public half goes to the Mac.",
       "code": [
         "apps/ios/Life/Settings/UnlockKey.swift"
       ]
@@ -94,7 +94,7 @@
       "label": "Face ID and signature",
       "runs": "phone",
       "summary": "After Face ID, the Secure Enclave signs a fixed label, the Mac's id and the challenge.",
-      "details": "The iPhone uses the key that the Mac currently trusts. If it holds none, it says so without asking for Face ID.\n\nThe signature is ECDSA with P-256 and SHA-256. It goes to the Mac and contains neither face data nor a password. If the owner cancels Face ID, nothing is sent.",
+      "details": "The iPhone uses the key that the Mac currently trusts. If it holds none, it says so without asking for Face ID.\n\nThe signature goes to the Mac and contains neither face data nor a password. If the owner cancels Face ID, nothing is sent.",
       "code": [
         "apps/ios/Life/Settings/UnlockKey.swift",
         "apps/ios/Life/Connector/LifeStore+Settings.swift",

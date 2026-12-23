@@ -264,7 +264,7 @@
     },
     {
       "step": "compare",
-      "note": "Mia's voice is 0.74 like her profile and far ahead of anyone else: she gets her name. Tom's best match is 0.41, so he gets none."
+      "note": "Mia's voice is 0.74 like her profile and far ahead of anyone else: the turn gets the name Mia. Tom's best match is 0.41, so that turn gets no name."
     },
     {
       "step": "nearby",
@@ -272,11 +272,11 @@
     },
     {
       "step": "group",
-      "note": "At night his voice joins an unnamed voice from last week. Together they are one unknown person."
+      "note": "At night Tom's voice joins an unnamed voice from last week. Together they are one unknown person."
     },
     {
       "step": "ask",
-      "note": "He has said 500 words, so the app plays a clip and asks: “Who is this?”"
+      "note": "Tom has said 500 words, so the app plays a clip and asks: “Who is this?”"
     },
     {
       "step": "answer",

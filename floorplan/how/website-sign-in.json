@@ -15,7 +15,7 @@
     },
     {
       "id": "allowed", "label": "Check before asking", "runs": "computer",
-      "summary": "Code refuses the card if the address is not HTTPS, Chrome is missing, or the owner already declined this site.",
+      "summary": "Code refuses the card if the page's connection is not encrypted, Chrome is missing, or the owner already declined this site.",
       "details": "The computer must be a Mac with desktop Google Chrome. An address that contains a user name or password is refused.\n\nA refusal by the owner is found in the earlier cards of the same task. It covers the whole domain, so an agent cannot ask again for a neighbouring address.",
       "code": ["apps/server/src/memory/needs-owner/submit-owner-request.ts", "apps/server/src/memory/owner-requests/sign-in-refusals.ts", "apps/server/src/memory/asks/sign-in-ready.ts", "apps/server/src/memory/owner-requests/owner-request-problems.ts"]
     },

@@ -242,11 +242,11 @@
   "walk": [
     {
       "step": "app-proof",
-      "note": "Tom pairs his iPhone. In the background, Apple confirms that the app is genuine."
+      "note": "Tom pairs an iPhone. In the background, Apple confirms that the app is genuine."
     },
     {
       "step": "name",
-      "note": "Tom kept a random name, and the web relay reserves it for his Mac."
+      "note": "Tom kept a random name, and the web relay reserves it for Tom's Mac."
     },
     {
       "step": "certificate",
@@ -270,7 +270,7 @@
     },
     {
       "step": "approval",
-      "note": "Tom types the code from his phone on Life’s page. The Mac approves Claude."
+      "note": "Tom types the code from the phone on Life’s page. The Mac approves Claude."
     },
     {
       "step": "tokens",
@@ -278,7 +278,7 @@
     },
     {
       "step": "call-check",
-      "note": "Tom asks when he last saw Mia. The Mac checks Claude’s token before it searches."
+      "note": "Tom asks about the last meeting with Mia. The Mac checks Claude’s token before it searches."
     }
   ]
 }

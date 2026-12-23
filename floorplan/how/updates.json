@@ -54,7 +54,7 @@
       "label": "Download check",
       "runs": "computer",
       "summary": "Checks the downloaded file, then waits for a moment when nothing important is running.",
-      "details": "Windows compares the size and the SHA-256 digest with the list of releases. The Mac checks Sparkle's signature and that the app comes from the same signing team. A file that does not match is not installed.\n\nThe installation waits until setup is finished and no nightly run or import is active.",
+      "details": "Windows compares the size and the SHA-256 digest with the list of releases. On the Mac, Sparkle checks the download before it installs it. A file that does not match is not installed.\n\nThe installation waits until setup is finished and no nightly run or import is active.",
       "code": [
         "apps/server/src/host/windows/update.ts",
         "apps/server/src/host/windows/feed-asset.ts",

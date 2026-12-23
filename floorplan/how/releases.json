@@ -156,7 +156,7 @@
       "label": "Check before installation",
       "runs": "computer",
       "summary": "The installed app checks the downloaded update. It installs only after the user accepts.",
-      "details": "On a Mac, the update program Sparkle looks for a new version every hour. It checks the download against the update key and developer signature of the installed app. Sparkle can accept either match, so the release job requires both before publication. Automatic download and installation are off.\n\nOn Windows, Life looks when it starts and every six hours. It compares the package's size and SHA-256 checksum with the feed. This detects a damaged or different file, but it is not a publisher's signature.\n\nUpdate checks are on by default and can be turned off.",
+      "details": "On a Mac, the update program Sparkle looks for a new version every hour. Sparkle checks the download before it installs it. Before publication, the release job has already checked the update signature and the signer. Automatic download and installation are off.\n\nOn Windows, Life looks when it starts and every six hours. It compares the package's size and SHA-256 checksum with the feed. This detects a damaged or different file, but it is not a publisher's signature.\n\nUpdate checks are on by default and can be turned off.",
       "code": [
         "apps/mac/Sources/LifeApp/MacUpdates.swift",
         "scripts/packaging/app.ts",

@@ -16,7 +16,7 @@
 .life-links a { text-decoration: none; }
 .life-code { display: block; padding: 3px 0; font: 12px/1.5 var(--mono); color: var(--text-2); text-decoration: none; overflow-wrap: anywhere; }
 .life-code:hover { color: var(--text); text-decoration: underline; }
-@media (max-width: 760px) { .life-switch { margin-left: 0; } .life-switch a, .life-switch b { padding: 6px 10px; } }`;
+@media (max-width: 760px) { .life-switch { margin-left: 0; } .life-switch a, .life-switch b { padding: 8px 9px; } }`;
   document.head.append(style);
 
   // A node opens as the view when it has something inside, else as a selected box in its parent's view.

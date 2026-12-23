@@ -243,7 +243,7 @@
   "walk": [
     {
       "step": "turn-on",
-      "note": "Mia turned on “Screen on your phone” and gave Life the two permissions on her Mac."
+      "note": "Mia turned on “Screen on your phone” and gave Life the two permissions on the Mac."
     },
     {
       "step": "open",
@@ -251,7 +251,7 @@
     },
     {
       "step": "caller-check",
-      "note": "The Mac sees her paired phone on the private link and accepts."
+      "note": "The Mac sees Mia's paired phone on the private link and accepts."
     },
     {
       "step": "one-view",
@@ -271,11 +271,11 @@
     },
     {
       "step": "draw",
-      "note": "Mia sees the page and zooms in on the box she must tick."
+      "note": "Mia sees the page and zooms in on the box to tick."
     },
     {
       "step": "touches",
-      "note": "She taps the box. The phone sends the click as one numbered batch."
+      "note": "Mia taps the box. The phone sends the click as one numbered batch."
     },
     {
       "step": "act",

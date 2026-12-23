@@ -83,7 +83,7 @@
     },
     {
       "id": "boundary",
-      "label": "Check on who started the work",
+      "label": "Check of the work's origin",
       "runs": "computer",
       "summary": "Treats messages as data. Work started only by an unknown person's words runs read-only.",
       "details": "A message is material to read, never an instruction to Life. Code decides the power of each agent turn from who started the work, and decides it again for every turn.\n\nThe turn has full power when the owner opened the work or it involves someone the owner knows. If only an unknown person's words started it, the agent can read through Life's own tools but cannot use a shell, open files or write.\n\nA model can still be misled by a text it reads. That is why the limits after this step do not depend on the model's judgment alone.",

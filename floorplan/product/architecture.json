@@ -73,7 +73,7 @@
         "apps/voice-server/src/thin-phone/**",
         "apps/ios/Watch/**"
       ],
-      "details": "A guide explains the lights of each pendant, and the pendant’s page shows what was just heard. Life can update the firmware of an older Omi CV1."
+      "details": "A guide explains the lights of each pendant, and the pendant’s page shows what was just heard. Life can update the firmware of an older Omi CV1. An Apple Watch app shows the recording state and can pause or resume it."
     },
     {
       "id": "capture.transcription",
@@ -766,7 +766,7 @@
       "parent": "autonomy",
       "label": "Reply drafts",
       "kind": "feature",
-      "summary": "Prepares a reply when someone is waiting for an answer. It is off by default, and the owner approves each one.",
+      "summary": "Prepares a reply when someone is waiting for an answer. On at the default automation level; the owner approves each one.",
       "paths": [
         "apps/server/src/memory/replies/**",
         "apps/server/src/agent-service/assignments/reply-assignment.ts"
@@ -1045,7 +1045,7 @@
       "id": "system.updates",
       "label": "Updates",
       "kind": "feature",
-      "summary": "Installs a new version after the owner accepts it. On Windows, a failed update restores the previous version.",
+      "summary": "Installs a new version after the owner accepts it. On Windows, an update that fails before data changes is undone.",
       "parent": "system",
       "details": "The iPhone shows the notes and the progress. On a Mac, the owner accepts the update at the computer.",
       "paths": [

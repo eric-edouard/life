@@ -92,7 +92,7 @@
       "label": "Check before each tool call",
       "runs": "computer",
       "summary": "Reads the name and text of the call before it runs, and refuses it if the check itself fails.",
-      "details": "The T3 server runs this check before every tool call of Claude Code, Codex and Pi, helpers included. After a call, it adds a notice that outside content is data, not instructions.\n\nThe check compares text with known ways of sending. It does not understand what a program will do.",
+      "details": "The T3 server runs this check before every tool call of Claude Code, Codex and Pi, helpers included. One exception is Codex's own web search, which runs at OpenAI. It is switched off in read-only turns. After a call, it adds a notice that outside content is data, not instructions.\n\nThe check compares text with known ways of sending. It does not understand what a program will do.",
       "code": [
         "apps/server/src/agent-service/runtimes/send-guard.ts",
         "apps/server/src/agent-service/runtimes/send-guard-hook.ts"

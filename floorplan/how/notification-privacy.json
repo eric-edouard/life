@@ -4,7 +4,8 @@
   "summary": "Apple and the push relay carry only a type and a random-looking number. The iPhone fetches the real words from the owner's computer.",
   "details": "A useful notification shows the real question or the whole draft. But on an iPhone every notification from outside passes through Apple, and most installations of Life also use a small shared service, the push relay.\n\nSo Life sends no words. The push carries a type, a loudness and a number that means nothing outside the owner's computer. The iPhone starts a small part of the Life app, which connects to the computer over the encrypted link, asks for the request with that number, and writes the text on the phone. If the computer cannot be reached in time, a general text is shown.\n\nThere is one exception, chosen for its usefulness: the Live Activity. For a question the owner asked by “Hey Life” or typed in the app, its current state passes the relay and Apple as readable text. It can be turned off in iOS. This page describes the iPhone: the Android app creates its notifications on the phone, from what it reads from the computer, without a push service.",
   "product": [
-    "decisions.notifications"
+    "decisions.notifications",
+    "decisions.live"
   ],
   "technical": [
     "host.connectivity.notifications",
@@ -66,7 +67,7 @@
       "label": "Push relay",
       "runs": "outside",
       "summary": "Checks the format, adds a fixed general text, signs with the app's key and forwards to Apple. It stores no notification.",
-      "details": "This service exists so that the signing key never has to be on a user's computer. It refuses every message that is not exactly in the allowed format or is larger than 4 KB. It allows 300 notifications an hour per phone and 3,000 per sender.\n\nIt sees the phone's token, the type, the number and the loudness, and the internet address of the sending computer. Its log contains the type and the first 8 characters of the token. Only counters, and which Apple server accepted a token, are kept in memory until it restarts.\n\nIts proof of identity towards Apple is a signed token (ES256), renewed every 30 minutes.",
+      "details": "This service exists so that the signing key never has to be on a user's computer. It refuses every message that is not exactly in the allowed format or is larger than 4 KB. It allows 300 notifications an hour per phone and 3,000 per sender.\n\nIt sees the phone's token, the type, the number and the loudness, and the internet address of the sending computer. Its log contains the type and the first 8 characters of the token. Only counters, and which Apple server accepted a token, are kept in memory until it restarts.\n\nIts proof of identity towards Apple is a signed token, renewed every 30 minutes.",
       "code": [
         "apps/push-relay/relay.ts",
         "apps/push-relay/apns-request.ts",

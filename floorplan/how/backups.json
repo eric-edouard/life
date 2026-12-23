@@ -135,7 +135,7 @@
     },
     {
       "id": "tiering",
-      "label": "Older audio moved to the backup",
+      "label": "Older audio in the backup",
       "runs": "voice",
       "summary": "Makes older speech files smaller, and removes old raw audio from the computer after it is safely stored.",
       "details": "Speech audio is compressed again after 30 days and after 90 days, if the program ffmpeg is on the computer. Raw audio older than 30 days first goes to a permanent snapshot.\n\nThe local raw files are removed only after that snapshot is found in the backup. It is never removed by the retention rule. Without a configured backup, the raw audio stays on the computer.",

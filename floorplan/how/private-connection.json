@@ -251,11 +251,11 @@
   "walk": [
     {
       "step": "computer-key",
-      "note": "Mia installs Life on her PC and starts pairing. The host makes its key."
+      "note": "Mia installs Life on a PC and starts pairing. The host makes its key."
     },
     {
       "step": "pairing-code",
-      "note": "The PC shows a QR code, and Mia scans it with her iPhone."
+      "note": "The PC shows a QR code, and Mia scans it with an iPhone."
     },
     {
       "step": "proof",
@@ -263,11 +263,11 @@
     },
     {
       "step": "dial",
-      "note": "The next day Mia is on a train. The app asks the relay for her PC’s key."
+      "note": "The next day Mia is on a train. The app asks the relay for the PC’s key."
     },
     {
       "step": "iroh-relay",
-      "note": "The relay passes the first encrypted bytes. It sees two IP addresses, not her question."
+      "note": "The relay passes the first encrypted bytes. It sees two IP addresses, not the question."
     },
     {
       "step": "admission",

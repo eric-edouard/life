@@ -54,7 +54,7 @@
     },
     {
       "id": "request-end",
-      "label": "Fast AI model reads the end",
+      "label": "AI check of the end",
       "runs": "computer",
       "summary": "A fast AI model reads the live words and names the last line still said to Life. It gets 3 seconds.",
       "details": "Silence is not enough: after a request, the owner may turn to a friend without a pause. The iPhone cuts the live words into numbered lines and asks one question: which is the last line that still belongs to the request? The model may only answer with a line number.\n\nThe computer uses the fastest model level of the AI provider the owner chose: Haiku with Claude, GPT-6.1 Sol at low effort with Codex, DeepSeek Flash without reasoning through OpenRouter. The instructions say that corrections, background and a second task are still the request, and that the lines are data, not commands.\n\nOne answer is not trusted. Two answers in a row, on two versions of the live words, must name the same line, and other words must follow it. Then the request closes there. A late, missing or invalid answer changes nothing: silence still decides. Follow-ups are never read this way.\n\nThe text of the lines goes to that AI provider and can contain words of people nearby. Life stores neither the lines nor the reply.",
@@ -137,7 +137,7 @@
       "label": "Slower path: the recording",
       "runs": "voice",
       "summary": "The complete recording reaches the voice server, which writes its words and names its speakers.",
-      "details": "The iPhone uploads the stored sound in any case. This path works when detection is off, the live sound had a gap, the voice check refused, or the iPhone is an Android phone.\n\nA “Hey Life” or a press speeds it up. The iPhone cuts the upload at the end of speech and sends without its usual pause. The voice server closes the recording there, or after a pause of 2 seconds, instead of waiting for 30 seconds of silence, and transcribes it first.\n\nBy default the words are written on the computer. A separate setting can send only the part from “Hey Life” to the end of its recording to Microsoft through OpenRouter. If no answer comes within 5 seconds, the local words are used.",
+      "details": "The iPhone uploads the stored sound in any case. This path works when detection is off, the live sound had a gap, the voice check refused, or the owner uses the Android app.\n\nA “Hey Life” or a press speeds it up. The iPhone cuts the upload at the end of speech and sends without its usual pause. The voice server closes the recording there, or after a pause of 2 seconds, instead of waiting for 30 seconds of silence, and transcribes it first.\n\nBy default the words are written on the computer. A separate setting can send only the part from “Hey Life” to the end of its recording to Microsoft through OpenRouter. If no answer comes within 5 seconds, the local words are used.",
       "code": [
         "apps/voice-server/src/cut/cutter.ts",
         "apps/ios/Kit/Sources/Upload/Uploader.swift",

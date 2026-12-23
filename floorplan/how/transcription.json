@@ -111,7 +111,7 @@
       "label": "Local speech models",
       "runs": "voice",
       "summary": "Three models on the computer find who speaks when, the language of each turn, and the words with their times.",
-      "details": "Nemotron 3 divides the block into turns by speaker. VoxLingua107 names the language of each turn of at least one second. Parakeet Ultra writes the words of the whole block with their times. On a Mac they use Apple's MLX for Parakeet; elsewhere the same service uses ONNX on the processor. A Windows PC can use Parakeet v3 instead.\n\nSix languages count as local: English, French, German, Spanish, Italian and Portuguese. In the default mode Parakeet also writes the turns in other languages, and those words can be wrong.\n\nBlocks are heard one at a time and give way to dictation and Hey Life. Models unused for 5 minutes leave memory. A failed block is tried three times, then marked failed; its sound stays.",
+      "details": "Nemotron 3 divides the block into turns by speaker. VoxLingua107 names the language of each turn of at least one second. Parakeet Ultra writes the words of the whole block with their times. The speech model uses the graphics processor on a Mac and the main processor on a PC. A Windows PC can use Parakeet v3 instead.\n\nSix languages count as local: English, French, German, Spanish, Italian and Portuguese. In the default mode Parakeet also writes the turns in other languages, and those words can be wrong.\n\nBlocks are heard one at a time and give way to dictation and Hey Life. Models unused for 5 minutes leave memory. A failed block is tried three times, then marked failed; its sound stays.",
       "code": [
         "apps/voice-identity/app.py",
         "apps/voice-server/src/transcribe/speech-service.ts",

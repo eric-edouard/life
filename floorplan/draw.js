@@ -41,6 +41,25 @@ function stack(cards, left, right, top) {
 function frontLayout(view) {
   const children = [], heads = [], links = [], gap = 22;
   const seen = (ids) => ids.map((id) => `n:${id}`).filter((id) => view.visible.includes(id));
+  if (isPhone()) {
+    // A phone shows one column: large cards over the full width, the other pages of a group two by two.
+    const total = 480;
+    let y = 0;
+    for (const group of FRONT.rows || FRONT.columns) {
+      const own = seen(group.ids || group.pages);
+      heads.push({ x: 0, y: y + 16, label: group.label });
+      y += 40;
+      while (own.length) {
+        const row = own.splice(0, group.ids || weightOf(own[0]) !== 'normal' ? 1 : 2);
+        const width = row.length > 1 || (group.pages && weightOf(row[0]) === 'normal') ? (total - gap) / 2 : total;
+        const height = Math.max(...row.map((id) => sizeOf(id, width).height));
+        row.forEach((id, i) => children.push({ id, x: i * (width + gap), y, width, height }));
+        y += height + gap;
+      }
+      y += 24;
+    }
+    return { id: 'g', children, edges: [], heads, links, width: total, height: y - 46 };
+  }
   if (FRONT.rows) {
     const total = 1480;
     let y = 0;

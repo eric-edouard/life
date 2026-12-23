@@ -109,9 +109,7 @@
   ["capture.calls", "desktop.windows"],
   ["system.backup", "host.operations.backups"],
   ["system.status", "host.operations.status"],
-  ["system.status", "host.operations.updates"],
   ["system.status", "host.operations.processes"],
-  ["system.status", "desktop.recovery"],
   ["system.status", "host.operations.platform"],
   ["system.status", "host.operations.commands"],
   ["ask.conversation", "phone.android"],
@@ -161,5 +159,13 @@
   ["privacy.identity", "host.requests.answers"],
   ["privacy.reports", "host.operations.status"],
   ["system.updates", "host.operations.updates"],
-  ["system.updates", "desktop.recovery"]
+  ["system.updates", "desktop.recovery"],
+  ["remote.assistants", "host.connectivity.remote"],
+  ["remote.assistants", "host.connectivity.pairing"],
+  ["remote.assistants", "assistants"],
+  ["agents.pages", "host.connectivity.remote"],
+  ["capture.calls", "voice.intake"],
+  ["system.updates", "desktop.windows-app"],
+  ["ask.hey", "voice.speakers"],
+  ["ask.hey", "host.agents.main"]
 ]

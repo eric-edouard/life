@@ -1,7 +1,7 @@
 {
   "id": "answer",
   "label": "From a question to an answer",
-  "summary": "A question typed or spoken on the phone becomes an answer with checked components and links to its sources.",
+  "summary": "A question typed or spoken on the phone becomes an answer with checked parts and links to its sources.",
   "details": "The owner types or says a question, and the answer appears piece by piece on the phone. It can hold text, a table, a timeline, a place, a photo, a playable recording or a small interactive picture. A link opens the message, recording or payment it came from.\n\nThe main problem is trust. A model can misremember, or write a number that is in no source. So it searches the owner's memory instead of relying on what it knows, and code checks each component before the phone shows it. Sentences are not checked by code: for those, the links let the owner verify.\n\nThe question, its context and what the model reads go to the AI provider the owner chose. Memory itself, its search and the conversation stay on the computer. Without the computer no answer is possible: the phone keeps the question and sends it later.\n\nThis page describes the iPhone app.",
   "product": ["ask.conversation", "ask.answers"],
   "technical": ["phone.features.thread", "host.agents.main", "host.agents.runtime", "host.memory.search", "host.memory.reads"],
@@ -59,14 +59,14 @@
       "see": "agent-work"
     },
     {
-      "id": "check", "label": "Check of each component", "runs": "computer",
-      "summary": "One catalogue defines the 11 components. Code checks the shape, the links and certain values before showing one.",
+      "id": "check", "label": "Check of each part", "runs": "computer",
+      "summary": "One catalogue defines the 11 kinds of parts. Code checks the shape, the links and certain values before showing one.",
       "details": "The model writes a component as data, for example a table with its rows and its source. The catalogue holds the shape, the limits and an example for each: table, timeline, document, place, photos, phrase to show someone, open items, question, choice of a person, settings, and interactive picture. The same catalogue is used to write the model's instructions and to check its output.\n\nEach number in a table must appear in the source the table names. A wrong total is calculated again. Each line of a receipt or ticket must be in the original. If a value is missing, the component is replaced by a sentence that links to the source.\n\nA link that opens nothing is removed from lists, timelines and pictures. The numbers inside an interactive picture and in plain sentences are not compared with a source.",
       "code": ["apps/server/src/wire/answer-blocks.ts", "apps/server/src/agent-service/main-session/main-session-lines.ts"]
     },
     {
       "id": "stream", "label": "Answer appears", "runs": "phone",
-      "summary": "The phone shows each step, then the words as they are written, and each component once it passed its check.",
+      "summary": "The phone shows each step, then the words as they are written, and each part once it passed its check.",
       "details": "While the model works, the phone shows short descriptions such as “Searching your messages”. Code writes them from the name of the tool, and never includes the search words. When the model looks something up after it began to write, the final answer starts again after that lookup.\n\nAfter a break in the connection, the computer repeats the pieces from the start and the phone skips those it already drew.",
       "code": ["apps/server/src/agent-service/main-session/main-session-lines.ts", "apps/server/src/host/http/mcp-tool.ts", "apps/ios/Kit/Sources/LifeThreadState/Thread/LifeThread.swift", "apps/ios/Life/Thread/AnswerView.swift", "apps/ios/Life/Thread/BlockView.swift"]
     },
@@ -107,7 +107,7 @@
     { "from": "memory", "to": "model", "label": "passages with ids" },
     { "from": "model", "to": "handoff", "label": "longer work" },
     { "from": "handoff", "to": "check", "label": "result, later" },
-    { "from": "model", "to": "check", "label": "words and components" },
+    { "from": "model", "to": "check", "label": "words and parts" },
     { "from": "model", "to": "failure", "label": "interrupted" },
     { "from": "check", "to": "stream", "label": "checked pieces" },
     { "from": "check", "to": "picture", "label": "page without network" },

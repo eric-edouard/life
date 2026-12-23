@@ -152,7 +152,7 @@ svg.lod-mid .look .desc { -webkit-line-clamp: 6 !important; max-height: none; }
 .line-label text { fill: var(--text-2); font: 500 16px Inter, system-ui, sans-serif; dominant-baseline: central; } .line-label.path text { fill: var(--text); }
 #madewith { left: auto; right: 20px; bottom: 14px; transform: none; padding: 0; background: none; backdrop-filter: none; -webkit-backdrop-filter: none; font-size: 12px; opacity: .8; } #madewith .x { display: none; }
 body:not(.no-panel) #madewith { display: none; }
-@media (max-width: 700px) { #context h1 { font-size: 28px; } }
+@media (max-width: 700px) { #context h1 { font-size: 28px; } header #zoom { display: none; } #madewith { padding: 6px 12px; border-radius: 999px; background: var(--bg); } }
 `;
 
 export const frontOf = (map, groups) => ({ ...FRONTS[map], ...(map === "how" ? { columns: groups } : {}) });
