@@ -141,6 +141,40 @@ private func view(_ settings: [(key: String, section: String, value: String)]) t
     }
 }
 
+/// The page names Life's agents are given (`wire/settings/settings-links.json`).
+private struct LinkNames: Decodable {
+    let pages: [String]
+    let listed: [String]
+}
+
+@Test func everyPageAnAgentCanLinkToOpens() throws {
+    var root = URL(filePath: #filePath)
+    for _ in 0..<5 { root.deleteLastPathComponent() }
+    let names = try JSONDecoder().decode(
+        LinkNames.self, from: Data(contentsOf: root.appending(path: "server/src/wire/settings/settings-links.json")))
+    #expect(Set(names.pages) == Set(SettingsLinks.pages.keys))
+    #expect(Set(names.listed) == Set(SettingsLinks.listed.keys))
+    #expect(Set(names.pages).isSuperset(of: PhonePage.allCases.map(\.rawValue)))
+    // A page's name never hides a setting.
+    #expect(Set(try SettingDefinition.all().map(\.key)).isDisjoint(with: names.pages))
+    let view = try view([])
+    #expect(
+        SettingsMap.place(of: "ai-usage/limits", in: view)?.path == [.area(.aiUsage), .more(.aiUsage), .ai(.limits)])
+    #expect(
+        SettingsMap.place(of: "automation/agents/writer", in: view)?.path
+            == [.area(.automation), .more(.automation), .agents, .agent("writer")])
+    #expect(
+        SettingsMap.place(of: "privacy/shared-with/maker", in: view)?.path
+            == [.area(.privacy), .privacy(.sharedWith("maker"))])
+    #expect(SettingsMap.place(of: "automation/agents/", in: view) == nil)
+    #expect(
+        SettingsMap.place(of: "phone/chat-filters/new", in: view)?.path
+            == [.area(.phone), .more(.phone), .chatFilters, .chatFilter(id: nil)])
+    // A page opens with no read of the settings; a setting's key waits for one.
+    #expect(SettingsMap.place(of: "privacy", in: nil)?.path == [.area(.privacy)])
+    #expect(SettingsMap.place(of: "voice.transcriber", in: nil) == nil)
+}
+
 @Test func theExampleFollowsTheFourPartsAndIsNeverGuessed() throws {
     func parts(_ on: [Bool?], app: Bool = true) -> AutomationParts? {
         let known = zip(AutomationParts.keys, on).compactMap { key, isOn in isOn.map { (key, $0) } }

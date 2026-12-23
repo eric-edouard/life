@@ -128,8 +128,9 @@ more case of `App.openRef`.
   again (`mayHaveGone`), and never shown as sent: Life's own record beats this phone's last try.
 - Out of reach, only his word about himself waits (`AnswerQueue`); a send, a sign-in, a check of him or a draft's change is off
   (`SendTap`).
-- `ownerVerified` goes only as an `OwnerProof`, which only a check that passed makes. The checks have no prompt yet
-  (`Store.answers` passes ones that never pass), so no card that needs one is offered.
+- `ownerVerified` goes only as an `OwnerProof`, which only a check that passed makes. `OwnerPrompt` is that check: Android's own prompt over
+  `MainActivity`, one at a time, each hearing only its own end. What passed counts for the card he tapped alone: `Answers` looks at the
+  card as it stands (`cardNow`) before it sends. Unlocking his computer has no key yet, so no option that `unlocksHost` is offered.
 - A send is offered only when the screen draws every field that goes out, verbatim (`DRAWN_DRAFT_FIELDS`, beside
   `DraftBlock`): a draft holding any other (files, mentions, several messages, a field added later) says "Review and send
   on iPhone or Mac". Add a field there only with its drawing.

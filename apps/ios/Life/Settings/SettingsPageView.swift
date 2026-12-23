@@ -1,13 +1,37 @@
 import LifeNavigation
+import LifeReadState
 import LifeUI
+import LifeWire
 import SwiftUI
 
 /// One page of Settings, however it was opened.
 struct SettingsPageView: View {
     let page: SettingsPath
+    @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(ReadStore<InstructionsView>.self) private var instructions
+    @Environment(ReadStore<RegisteredAgents>.self) private var agents
 
     var body: some View {
         content.background(Palette.bg.ignoresSafeArea()).environment(\.settingsAsk, page.ask)
+            .task { await readForLink() }
+    }
+
+    /// A link opens a page with none of the pages above it, whose reads it would have shown: what is missing is read, and
+    /// what this page is about is read again, since Life may just have changed it.
+    private func readForLink() async {
+        let isAboutAgents =
+            switch page {
+            case .agent, .privacy(.sharedWith): true
+            default: false
+            }
+        let (needsSettings, needsInstructions, needsAgents) = (
+            settings.value == nil, instructions.value == nil || page == .history, agents.value == nil || isAboutAgents
+        )
+        async let first: Void = needsSettings ? life.refreshSettings() : ()
+        async let second: Void = needsInstructions ? life.refreshInstructions() : ()
+        async let third: Void = needsAgents ? life.refreshRegisteredAgents() : ()
+        _ = await (first, second, third)
     }
 
     @ViewBuilder private var content: some View {

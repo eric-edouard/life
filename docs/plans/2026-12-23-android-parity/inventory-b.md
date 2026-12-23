@@ -164,7 +164,7 @@ macOS only, on iPhone and Android alike.
 | B109 | Another phone holds the key: said, with Use this phone | `Life/Settings/UnlockState.swift` | `hostUnlock` | missing | Same | none |
 | B110 | A phone without strong biometrics says why it can't | `Life/Settings/UnlockState.swift` | none | missing | `BiometricManager.canAuthenticate(BIOMETRIC_STRONG)`; face unlock is often too weak on Android | none |
 | B111 | An agent's ask to unlock can be answered from its card | `Life/Connector/LifeStore+Actions.swift`, `Kit/LifeTransport/HostUnlock.swift` | `answer_request_for_owner` with `ownerVerified` rules | missing | Same prompt on the card (card itself: area A) | Tool text says Face ID and "paired iPhone" (`owner-request-tools.ts`) |
-| B112 | An identity check asked by the owner is confirmed with biometrics or the passcode | `Life/Connector/LifeStore+Actions.swift` | `request_owner_face_id` card | missing | `BiometricPrompt` with `DEVICE_CREDENTIAL` | Refusal says "No paired iPhone is connected" |
+| B112 | An identity check asked by the owner is confirmed with biometrics or the passcode | `Life/Connector/LifeStore+Actions.swift` | `request_owner_face_id` card | built (A140) | `BiometricPrompt` with `DEVICE_CREDENTIAL` | – |
 
 ## The computer's screen
 
@@ -223,14 +223,14 @@ macOS only, on iPhone and Android alike.
 |---|---|---|---|---|---|---|
 | B147 | A map shows what goes from the sources to the computer to each recipient | `Life/Settings/Areas/PrivacyPage.swift`, `Life/Settings/Areas/DataSharingMap.swift`, `Kit/LifeNavigation/Navigation/PrivacyFacts.swift` | `read_settings` | missing | Compose canvas, readable by TalkBack as a list | none |
 | B148 | Each recipient: what it gets, what it never gets, what it keeps, how to stop it | `Life/Settings/Areas/SharedWithPage.swift`, `Life/Settings/Areas/PrivacySheets.swift`, `Life/Settings/Areas/SharingFacts.swift` | `read_settings` | missing | Screen | Copy exists for Apple only: Android needs a Google entry (push, code scanner) and `SECURITY.md` the same |
-| B149 | Data sources, each with its state | `Life/Settings/Areas/DataSourcesPage.swift`, `Life/Settings/Areas/SourceIcon.swift` | `sources`, `read_integrations` | missing | Grid | none |
-| B150 | Set a source to In memory, Hidden or Off, with a confirmation | `Life/Settings/Areas/SourceSheet.swift`, `LifeWire/Models/HiddenSources.swift` | `sources`, `memory.hiddenSources` | missing | Bottom sheet | none |
-| B151 | Hide what Life already knows from a source | `Life/Settings/Areas/SourceSheet.swift`, `LifeWire/Models/HiddenSources.swift` | `memory.hiddenSources` | missing | Switch in the sheet | none |
+| B149 | Data sources, each with its state | `Life/Settings/Areas/DataSourcesPage.swift`, `Life/Settings/Areas/SourceIcon.swift` | `sources`, `read_integrations` | present: as a list, without the products’ logos | Grid | none |
+| B150 | Set a source to In memory, Hidden or Off, with a confirmation | `Life/Settings/Areas/SourceSheet.swift`, `LifeWire/Models/HiddenSources.swift` | `sources`, `memory.hiddenSources` | present: on the source’s own page | Bottom sheet | none |
+| B151 | Hide what Life already knows from a source | `Life/Settings/Areas/SourceSheet.swift`, `LifeWire/Models/HiddenSources.swift` | `memory.hiddenSources` | present | Switch in the sheet | none |
 | B152 | About you: name to be called, about, languages, goals and what Life may keep | `Life/Settings/Areas/AboutYouPage.swift`, `Life/Settings/ProfilePages.swift` | `change_directory_entry`; fixture | missing | Forms | none |
 | B153 | Goals can be added, edited, reordered and removed | `Life/Settings/ProfilePages.swift` | `change_directory_entry` | missing | Reorderable list | none |
-| B154 | Connected apps, grouped as phone, agent or app | `Life/Settings/Areas/ConnectedAppsPage.swift` | `read_settings` pairings | missing | List | none |
-| B155 | Remove a connected app after a confirmation | `Life/Settings/Areas/ConnectedAppsPage.swift` | `revoke_paired_app` (phone claim); fixture | missing | Dialog | none |
-| B156 | Connect an app from there | `Life/Settings/Areas/ConnectedAppsPage.swift`, `Life/Settings/ConnectorAddress.swift` | `mint_pairing_code` | missing | Same | none |
+| B154 | Connected apps, grouped as phone, agent or app | `Life/Settings/Areas/ConnectedAppsPage.swift` | `read_settings` pairings | present | List | none |
+| B155 | Remove a connected app after a confirmation | `Life/Settings/Areas/ConnectedAppsPage.swift` | `revoke_paired_app` (phone claim); fixture | present | Dialog | none |
+| B156 | Connect an app from there | `Life/Settings/Areas/ConnectedAppsPage.swift`, `Life/Settings/ConnectorAddress.swift` | `mint_pairing_code` | present | Same | none |
 | B157 | Read receipts and typing, per network and per chat, in one grid | `Life/Settings/Areas/ReadReceiptsPage.swift` | `messaging.readReceipts`, `messaging.typing` | missing | Grid of switches | none |
 | B158 | Usage, error and setup reports: three switches, with what was shared as an example | `Life/Settings/Areas/UsageAndDiagnosticsPage.swift` | `reporting.*` | missing | Switches | none |
 | B159 | Report a problem starts an ask to Life | `Life/Settings/Areas/UsageAndDiagnosticsPage.swift` | `ask_life` | missing | Button | none |

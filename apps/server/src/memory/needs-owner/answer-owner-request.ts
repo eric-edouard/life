@@ -623,7 +623,7 @@ type AgentQuestionOptions = {
   end?: EndByHisWord;
   freshen?: Freshen;
   heldNow?: HeldNow;
-  /** Only from his paired iPhone app after Face ID or passcode passed (`isHisPhone` and `ownerVerified: true`). */
+  /** Only from his paired phone app after Face ID, a fingerprint or the phone's lock passed (`isHisPhone` and `ownerVerified: true`). */
   isOwnerVerified?: true;
   /** Only from his card's own sign-in form, once the site showed him signed in (`signInByHisWord`). */
   isSignedIn?: true;

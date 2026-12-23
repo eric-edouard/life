@@ -145,6 +145,14 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
 
     fun seeIcon(name: String) { find(By.desc(name), name) }
 
+    fun waitFor(what: String, isSo: () -> Boolean) {
+        val end = SystemClock.elapsedRealtime() + WAIT_MILLIS
+        while (!isSo()) {
+            check(SystemClock.elapsedRealtime() < end) { "$what never came" }
+            SystemClock.sleep(100)
+        }
+    }
+
     fun waitUntilGone(name: String) = check(device.wait(Until.gone(By.desc(name)), WAIT_MILLIS)) { "“$name” never went" }
 
     /** How far down the screen these words are. */
@@ -153,6 +161,29 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
     fun seeNoKeyboard() = check("mInputShown=true" !in device.executeShellCommand("dumpsys input_method")) { "the keyboard is open" }
 
     fun loseTheComputer() = life!!.close()
+
+    /** What he answered to cards, as the computer got it. */
+    val answers: List<String> get() = life!!.answers
+
+    /** The phone has a screen lock while `then` runs. */
+    fun withScreenLock(then: () -> Unit) {
+        device.executeShellCommand("locksettings set-pin $PIN")
+        try { then() } finally { device.executeShellCommand("locksettings clear --old $PIN") }
+    }
+
+    /** In Android's own prompt, once it is up. */
+    fun enterPin() {
+        find(By.clazz("android.widget.EditText").pkg(SYSTEM), "Android’s field for the PIN")
+        device.executeShellCommand("input text $PIN")
+        device.pressEnter()
+    }
+
+    fun cancelPrompt() {
+        find(By.clazz("android.widget.EditText").pkg(SYSTEM), "Android’s field for the PIN")
+        device.pressBack()
+        // The first back may only have put the keyboard away.
+        if (!device.wait(Until.gone(By.pkg(SYSTEM).clazz("android.widget.EditText")), 2_000)) device.pressBack()
+    }
 
     /** Drawn again between found and tapped, it is found again. */
     private fun click(what: BySelector, words: String) {
@@ -171,5 +202,7 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
     private companion object {
         const val WAIT_MILLIS = 15_000L
         const val TRIES = 3
+        const val PIN = "1234"
+        const val SYSTEM = "com.android.systemui"
     }
 }

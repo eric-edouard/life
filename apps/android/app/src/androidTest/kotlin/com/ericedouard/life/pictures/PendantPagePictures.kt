@@ -81,9 +81,9 @@ class PendantPagePictures : Pictures() {
     }
 
     @Test fun onSettingsHome() = pendant(
-        "settings-pendant-needs-him", "Settings' home while the pendant is out of range: its line says so, and what to do.", "Bring it within",
+        "settings-pendant-needs-him", "Settings' home while the Omi's storage does not answer: its line says what to do.", "Turn the Omi off and on",
         link = "life://open?screen=settings",
-    ) { now -> PendantStatus(syncing = true, apartSince = now - 10 * MINUTE) }
+    ) { fine(it).copy(failure = CopyFailure.StorageNotReady) }
 
     @Test fun storageNotAnswering() = pendant(
         "pendant-storage", "The Omi's storage does not answer: what it means and what to do.", "didn’t answer", Light, Dark, LargeText,

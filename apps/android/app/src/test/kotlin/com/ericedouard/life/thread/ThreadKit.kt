@@ -3,6 +3,7 @@ package com.ericedouard.life.thread
 import com.ericedouard.life.ReadCache
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.HostUnlock
+import com.ericedouard.life.answers.OwnerCheck
 import com.ericedouard.life.answers.MemoryRecords
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
@@ -112,7 +113,7 @@ internal class ThreadKit : AutoCloseable {
     fun model(scope: CoroutineScope, idleMillis: Long = 5_000): ThreadModel {
         val client = MCPClient(store, actionIdleMillis = idleMillis)
         val answers = Answers(
-            { _, _, _, _ -> error("no card here") }, MemoryRecords(), { store.held?.pairingId }, scope, { false }, { HostUnlock.Outcome.Cancelled },
+            { _, _, _, _ -> error("no card here") }, MemoryRecords(), { store.held?.pairingId }, scope, { OwnerCheck.Outcome.NotPassed("") }, { HostUnlock.Outcome.Cancelled },
         )
         return ThreadModel(
             { store.held?.let { LifeAPI(client, it.pairingId) } }, answers, scope, records, reads, now = { clock }, pause = { pauses += it; delay(1); pausing() },

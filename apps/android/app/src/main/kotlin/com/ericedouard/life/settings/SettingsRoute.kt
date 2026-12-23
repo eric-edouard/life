@@ -20,7 +20,7 @@ import com.ericedouard.life.App
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pairing.PairingRoute
 import com.ericedouard.life.pendant.PendantPage
-import com.ericedouard.life.pendant.pendantOnHome
+import com.ericedouard.life.pendant.pendantInShort
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
@@ -67,7 +67,7 @@ private fun Home(app: App) {
         model.refreshIntegrations()
         isReading = false
     }
-    val pendant = pendantOnHome(app)
+    val pendant = pendantInShort(app)
     PageFrame(app, "Settings", field = if (isAskBeside(app)) null else { { AskForChange(app, SettingsAsk.home) } }) { padding ->
         SettingsColumn(padding) {
             if (app.laterVersion.offered != null) Box(Modifier.inset) { NewVersion(app) }
