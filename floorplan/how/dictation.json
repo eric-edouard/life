@@ -54,7 +54,7 @@
       "label": "Check of Apple's result",
       "runs": "phone",
       "summary": "Low confidence, or speech without words, makes the iPhone ask the paired computer.",
-      "details": "When the owner speaks a language the iPhone does not listen for, Apple does not report an error. It writes similar-sounding words with low confidence, or leaves that part out and stays sure of the rest. So Life looks at two things: the average confidence, and how many seconds of voice have no sure word.\n\nSure words are used at once, and nothing leaves the iPhone. Doubtful ones wait for the computer: 4 seconds if the doubt is mild and the computer has not answered yet, 15 seconds otherwise, 90 if Apple gave nothing. Without an answer Apple's words are used. After strong doubt, a line says that some may be wrong and nothing is sent by itself.",
+      "details": "When the owner speaks a language the iPhone does not listen for, Apple does not report an error. It writes similar-sounding words with low confidence, or leaves that part out and stays sure of the rest. So Life looks at two things: the average confidence, and how many seconds of voice have no sure word.\n\nSure words are used at once, and nothing leaves the iPhone. Doubtful ones wait for the computer: 4 seconds if the doubt is mild and the computer has not answered yet, 15 seconds otherwise, 90 if Apple gave nothing. Without an answer Apple's words are used, under a line that says some may be wrong, and nothing is sent by itself.",
       "code": [
         "apps/ios/Kit/Sources/FieldDictation/AppleThenHost.swift",
         "apps/ios/Kit/Sources/FieldDictation/Doubt.swift",

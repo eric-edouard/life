@@ -48,9 +48,10 @@ one in another language, or mixed with one, comes from the computer (right under
   speech, never MAI), and it goes on until stop, which cancels a window still being heard. At stop a sure result lands at once;
   a doubtful one takes the computer's final, which hears the whole recording, so no stitching.
 - D04 · The computer refused, failed, answered nothing or wasn't in time (4 s for mild doubt it never answered before, else
-  15 s): Apple's words land. Mild: as they are. Strong: with the line that some may be wrong, and a run that was to send only fills
+  15 s): Apple's words land with the line that some may be wrong, and a run that was to send only fills
   the field. Apple with no words at all keeps today's 90 s wait and saved recording. A computer that kept a nonlocal
-  phrase on its own local speech says so (`unsure`): its words land as strong doubt's do.
+  phrase on its own local speech says so (`unsure`): its words land the same way. Mild doubt first landed unmarked;
+  the owner had approved "marked as uncertain" for any, so it is marked too.
 - D05 · Every escalation uses the composer route. A final under `mai` goes whole to MAI, checked before the local speech
   service and never for a preview ("Hey Life" shares that function). `hybrid` judges phrases, not speaker turns, so it is
   close to `/dictation/transcript`, not identical. That route, then unused, is removed.
