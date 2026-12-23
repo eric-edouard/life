@@ -144,6 +144,7 @@ test("screen-words-secrets-in-files: names joined by _, AWS key ids, a value und
     [[`DB_PASSWORD=${secret}`], secret],
     [[`export GITHUB_TOKEN="${secret}"`], secret],
     [[`CLIENT_SECRET: ${secret}`], secret],
+    [[`"client_secret": "${secret}",`], secret],
     [[`AWS_SECRET_ACCESS_KEY=${secret}`], secret],
     [[`id ${awsId}`], awsId],
     [["Password", secret], secret],

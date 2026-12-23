@@ -160,18 +160,22 @@ test("screen-words-title-alone: deleting a hit that is only a window's title tak
   ).toBe(true);
 });
 
-test("screen-words-typed: what he had typed so far of a newer hit is not a hit of its own; another day or window is", () => {
+test("screen-words-typed: a sentence typed in steps shows a hit for each step, so deleting every hit shown leaves nothing", async () => {
   const typed = "The Marbeck lease ends in June and starts again";
-  keep(1, ["The Marbeck lease"]);
-  for (let n = 1; n <= 14; n += 1) {
-    keep(30 + n / 60, [typed.slice(0, 17 + 2 * n)]);
+  for (let n = 0; n < 6; n += 1) {
+    keep(8 + n / 60, [typed.slice(0, 17 + 6 * n)]);
   }
-  keep(31, ["The Marbeck lease"], "mail");
-  const found = screenWordsFound("marbeck lease", {});
-  expect(
-    [...found.matchAll(/^- screen-words:(\d+) /gm)].map((m) => m[1])
-  ).toEqual(["16", "15", "1"]);
-  expect(found).not.toContain("the newest 12");
+  const shown = () =>
+    [
+      ...screenWordsFound("marbeck lease", {}).matchAll(
+        /^- (screen-words:\d+) /gm
+      ),
+    ].map((m) => m[1] ?? "");
+  const refs = shown();
+  expect(refs).toEqual([6, 5, 4, 3, 2, 1].map((n) => `screen-words:${n}`));
+  const preview = await deleted({ refs });
+  expect(preview.refs.map((r) => r.id).sort()).toEqual(refs.toSorted());
+  expect(shown()).toEqual([]);
 });
 
 test("screen-words-cut: a phrase cut from one hit is blank everywhere, its other words stay", async () => {
