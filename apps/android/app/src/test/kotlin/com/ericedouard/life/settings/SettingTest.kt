@@ -11,6 +11,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -53,6 +54,22 @@ class SettingTest {
         assertEquals(SettingEditor.Kind.Unknown, setting.control.editor!!.kind)
         assertFalse(setting.changesInOneTap)
         assertEquals(SettingsOpening(listOf(SettingsPath.Value("k"))), SettingsMap.openingOf(setting))
+    }
+
+    // Regression case: android-settings-one-bad-row.
+    @Test fun oneRowThisAppCannotReadIsCountedAndTheRestStands() {
+        val good = """{"key":"a","label":"A","section":"s","isChanged":false}"""
+        val view = settingsOf(
+            """{"sections":[{"id":"s","title":"S"},{"id":3}],"settings":[$good,{"key":"b"},"c",{"key":"d","label":"D","section":"s","isChanged":[]}],
+            "macSteps":[{"id":"backup"}],"automation":"high","hostPower":null}""",
+        )
+        assertEquals(listOf("a"), view.settings.map { it.key })
+        assertEquals(6, view.unread)
+        assertEquals("6 parts of Settings couldn’t be read", view.unreadLine)
+        assertNull(settingsOf("""{"sections":[],"settings":[$good]}""").unreadLine)
+        for (fixture in listOf(wireSettings(), designSettings())) assertEquals(0, fixture.unread)
+        // An answer with no list at all is no answer, never "no settings".
+        assertThrows(IllegalArgumentException::class.java) { settingsOf("""{"sections":[]}""") }
     }
 
     /** What an older computer answers still reads; what came after it is absent. */

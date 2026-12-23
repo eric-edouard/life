@@ -36,6 +36,8 @@ class SettingsHomeTest {
 
     @Test fun allGoodIsSaidOnlyOnceEverythingWasRead() {
         assertEquals("All good", SettingsProblem.calmTitle(nothing, emptyList(), isReading = false))
+        val short = nothing.copy(unread = 2)
+        assertEquals("2 parts of Settings couldn’t be read", SettingsProblem.calmTitle(short, emptyList(), isReading = false))
         assertEquals("One moment", SettingsProblem.calmTitle(nothing, null, isReading = true))
         assertEquals("Unknown right now", SettingsProblem.calmTitle(null, emptyList(), isReading = false))
     }

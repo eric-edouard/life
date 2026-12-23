@@ -8,7 +8,6 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -20,7 +19,7 @@ suspend fun LifeAPI.readSettings(held: SettingsView? = null): SettingsView {
     return withContext(Dispatchers.Default) {
         failingAsLifeError {
             val answer = LifeAPI.json.parseToJsonElement(text).jsonObject
-            held?.takeIf { answer["unchanged"] == JsonPrimitive(true) } ?: LifeAPI.json.decodeFromJsonElement(answer)
+            held?.takeIf { answer["unchanged"] == JsonPrimitive(true) } ?: SettingsView.of(answer, readFrom = pairingId)
         }
     }
 }
@@ -32,7 +31,7 @@ suspend fun LifeAPI.changeSetting(key: String, value: JsonElement, confirmed: Bo
         putJsonArray("changes") { add(JsonObject(mapOf("key" to JsonPrimitive(key), "value" to value))) }
         if (confirmed) put("confirmed", true)
     }
-    call("change_setting", arguments)
+    call("change_setting", arguments, isChange = true)
 }
 
 /** What he connected to Life (`read_integrations`). */

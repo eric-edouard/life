@@ -56,13 +56,14 @@ class MCPClient(
      * The tool's answer text (JSON, as the tool wrote it), from pairing `pairingId` and no other: once the phone is
      * paired again, the call is refused, not sent. `onProgress` gets each progress message of the stream. `answerKey`
      * is the one key of one tap of his, the same on every repeat of it: Life answers a repeat with the first answer's
-     * result.
+     * result. `isChange`: once it went, no answer is `StreamDropped`, never proof that it did not run.
      */
     suspend fun call(
         pairingId: String,
         tool: String,
         arguments: JsonObject = JsonObject(emptyMap()),
         answerKey: String? = null,
+        isChange: Boolean = answerKey != null,
         onProgress: ((String) -> Unit)? = null,
     ): String = withContext(Dispatchers.IO) {
         failingAsLifeError {
@@ -93,7 +94,7 @@ class MCPClient(
                 val response = try {
                     client.newCall(request).execute()
                 } catch (e: IOException) {
-                    throw if (hasGone && answerKey != null) LifeError.StreamDropped else LifeError.Unreachable(e.message)
+                    throw if (hasGone && isChange) LifeError.StreamDropped else LifeError.Unreachable(e.message)
                 }
                 val result = response.use { read(it, progressToken, onProgress) }
                 if (result != null) return@failingAsLifeError result

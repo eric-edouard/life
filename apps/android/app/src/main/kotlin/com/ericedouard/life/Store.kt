@@ -5,10 +5,12 @@ import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.pairing.PairingStore
 import com.ericedouard.life.pendant.PendantStore
+import com.ericedouard.life.settings.SettingsModel
 import com.ericedouard.life.settings.SettingsStore
 import com.ericedouard.life.thread.AnswerKeyStore
 import com.ericedouard.life.thread.SystemThreadNotices
 import com.ericedouard.life.thread.ToldStore
+import kotlinx.coroutines.MainScope
 
 /**
  * What the phone keeps besides the outbox, in app-private preferences (the app opts out of backup): one part per
@@ -23,6 +25,10 @@ class Store(context: Context) {
     val pendant = PendantStore(prefs)
     val told = ToldStore(prefs, pairing, notices)
     val settings = SettingsStore(prefs)
+
+    /** Work that outlives a screen: a turned one never loses his change. */
+    val scope = MainScope()
+    val settingsModel by lazy { SettingsModel(::api, scope, settings::follow) }
 
     private val client by lazy { MCPClient(pairing) }
 

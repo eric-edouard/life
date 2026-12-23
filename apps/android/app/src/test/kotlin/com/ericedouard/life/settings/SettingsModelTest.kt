@@ -30,8 +30,10 @@ import org.junit.Test
 class SettingsModelTest {
     private val life = FakeLife()
     private val store = FakeLife.Memory()
-    private val held = ConcurrentHashMap<String, JsonElement>(mapOf("look" to JsonPrimitive("auto"), "backup" to JsonPrimitive(true), "words" to json("""["a","b"]""")))
+    private val held = ConcurrentHashMap<String, JsonElement>(mapOf("look" to JsonPrimitive("auto"), "share" to JsonPrimitive(true), "backup" to JsonPrimitive(true), "words" to json("""["a","b"]""")))
     @Volatile private var refusal: String? = null
+    /** Life takes the change, then its answer is lost; and reads too when `isDown`. */
+    @Volatile private var isAnswerLost = false
     @Volatile private var isDown = false
     /** Each change Life got: its key, value and whether he confirmed. */
     private val changes = mutableListOf<Triple<String, JsonElement, Boolean>>()
@@ -43,16 +45,18 @@ class SettingsModelTest {
         life.mcp = { exchange, body ->
             val params = Json.parseToJsonElement(body).jsonObject["params"]!!.jsonObject
             var isError = false
-            val text = if (params["name"]!!.jsonPrimitive.content == "change_setting") {
+            val isChange = params["name"]!!.jsonPrimitive.content == "change_setting"
+            val text = if (isChange) {
                 val arguments = params["arguments"]!!.jsonObject
                 val change = arguments["changes"]!!.jsonArray.single().jsonObject
                 val (key, value) = change["key"]!!.jsonPrimitive.content to change["value"]!!
                 changes += Triple(key, value, arguments["confirmed"] != null)
-                refusal?.also { isError = true } ?: "[]".also { held[key] = value }
+                // A proxy's 502 alone (`isDown`) says nothing of whether Life ran it: here it did not.
+                refusal?.also { isError = true } ?: "[]".also { if (!isDown || isAnswerLost) held[key] = value }
             } else {
                 settings()
             }
-            if (isDown) exchange.answer(502)
+            if (isDown || isAnswerLost && isChange) exchange.answer(502)
             else exchange.answer(200, """{"jsonrpc":"2.0","id":1,"result":{"isError":$isError,"content":[{"type":"text","text":${Json.encodeToString(text)}}]}}""")
         }
     }
@@ -60,7 +64,7 @@ class SettingsModelTest {
     private fun settings(): String {
         fun row(key: String, control: String, default: String, rules: String = "") =
             """{"key":"$key","label":"$key","section":"general","control":{"kind":"$control"},"default":$default,"value":${held[key]},"isChanged":true,"rules":[$rules]}"""
-        val rows = listOf(row("look", "pills", "\"auto\""), row("backup", "switch", "true", "\"disable\""), row("words", "list", "null"))
+        val rows = listOf(row("look", "pills", "\"auto\""), row("share", "switch", "false", "\"leaves\""), row("backup", "switch", "true", "\"disable\""), row("words", "list", "null"))
         return """{"sections":[],"settings":[${rows.joinToString(",")}]}"""
     }
 
@@ -147,17 +151,73 @@ class SettingsModelTest {
         assertEquals(1, kept)
     }
 
+    /** The call never left: Life holds what it held, and that is what shows. */
     @Test fun outOfReachChangesNothingAndSaysWhy() = runBlocking<Unit> {
         val model = model()
         model.refresh()
-        isDown = true
+        life.close()
         model.change(model.setting("look"), JsonPrimitive("dark"))
         settled()
+        assertTrue(changes.isEmpty())
         assertEquals(JsonPrimitive("auto"), model.shown(model.setting("look")))
         assertNotNull(model.refusal("look"))
         assertNotNull(model.problem)
         assertNull(model.refresh())
         assertNotNull("what was read stays", model.view)
+    }
+
+    // Regression case: android-setting-lost-answer.
+    @Test fun aLostAnswerIsNeverSaidAsTheOldValueUntilLifeCanBeAsked() = runBlocking<Unit> {
+        for (wasKept in listOf(true, false)) {
+            held["share"] = JsonPrimitive(false)
+            isDown = false
+            val model = model()
+            model.refresh()
+            model.change(model.setting("share"), JsonPrimitive(true))
+            isAnswerLost = wasKept
+            isDown = true
+            model.answer(isYes = true)
+            settled()
+            assertNull("not known", model.shown(model.setting("share")))
+            assertEquals(SettingsModel.UNKNOWN, model.refusal("share"))
+            assertNull(model.refresh())
+            assertNull("still not known", model.shown(model.setting("share")))
+            assertEquals(SettingsModel.UNKNOWN, model.refusal("share"))
+            // Whatever Life holds, turning it on asks again.
+            model.change(model.setting("share"), JsonPrimitive(true))
+            assertNotNull(model.question)
+            model.answer(isYes = false)
+            isAnswerLost = false
+            isDown = false
+            model.refresh()
+            assertEquals(JsonPrimitive(wasKept), model.shown(model.setting("share")))
+            assertEquals(if (wasKept) null else SettingsModel.NOT_KEPT, model.refusal("share"))
+        }
+    }
+
+    @Test fun aLostAnswerThatTheReadShowsKeptIsNoRefusal() = runBlocking<Unit> {
+        val model = model()
+        model.refresh()
+        isAnswerLost = true
+        model.change(model.setting("look"), JsonPrimitive("dark"))
+        settled()
+        assertEquals(JsonPrimitive("dark"), model.shown(model.setting("look")))
+        assertNull(model.refusal("look"))
+    }
+
+    // Regression case: android-setting-off-on-skips-question.
+    @Test fun backOnRightAfterOffAsksThoughLifeStillReadsOn() = runBlocking<Unit> {
+        val model = model()
+        model.refresh()
+        val row = model.setting("share")
+        model.change(row, JsonPrimitive(false))
+        assertNull("narrowing asks nothing", model.question)
+        model.change(row, JsonPrimitive(true))
+        assertNotNull(model.question)
+        model.answer(isYes = true)
+        settled()
+        assertEquals(Triple("share", JsonPrimitive(true), true), changes.last())
+        assertEquals(JsonPrimitive(true), model.setting("share").value)
     }
 
     /** A read under way when he changes something ends after it, with the old value: it is never shown nor followed. */
@@ -195,11 +255,24 @@ class SettingsModelTest {
         val model = model()
         model.refresh()
         val old = model.setting("backup")
+        val words = model.setting("words")
         model.change(old, JsonPrimitive(false))
         val asked = model.question!!
         store.held = life.pair()
         asked.yes()
         settled()
+        // A row still on screen from before: neither before this pairing's first read nor after it.
+        for (isRead in listOf(false, true)) {
+            if (isRead) model.refresh()
+            model.change(old, JsonPrimitive(false))
+            model.changePart(words) { it.with(JsonPrimitive("a"), isIn = false) }
+            model.answer(isYes = true)
+            settled()
+            assertTrue(changes.isEmpty())
+            assertNull(model.question)
+        }
+        store.held = life.pair()
+        model.change(old, JsonPrimitive(false))
         assertTrue(changes.isEmpty())
         assertNull(model.view)
         assertNull(model.refusal("backup"))

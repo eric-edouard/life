@@ -113,6 +113,8 @@ import kotlinx.serialization.json.JsonPrimitive
     /** Its default is read live (a provider Life picks): the reset of a set one asks first. */
     val hasLiveDefault: Boolean = false,
     @SerialName("isUnavailable") private val saidUnavailable: Boolean? = null,
+    /** The pairing it was read from: a tap on it goes to that Life or nowhere. */
+    @Transient internal val readFrom: String = "",
 ) {
     /** What its "i" says. */
     @Serializable data class Info(
@@ -146,6 +148,9 @@ import kotlinx.serialization.json.JsonPrimitive
 
     /** This computer can't have it, or Life couldn't read it: said, never guessed as off. */
     @Transient val isUnavailable: Boolean = saidUnavailable ?: (value == JsonNull && !isChanged && default != JsonNull)
+
+    /** Whether this read shows `sent` kept; `JsonNull` was a reset. */
+    fun hasKept(sent: JsonElement): Boolean = if (sent == JsonNull) !isChanged else value == sent
 
     /** What leaving it empty means, in words. */
     val unsetWords: String get() = SettingNames.unset[key] ?: NOT_SET

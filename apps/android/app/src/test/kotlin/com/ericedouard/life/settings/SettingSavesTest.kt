@@ -23,12 +23,12 @@ class SettingSavesTest {
         val refusals = mutableListOf<String>()
         private val open = CompletableDeferred<Unit>()
 
-        suspend fun send(next: JsonElement): String? {
+        suspend fun send(next: JsonElement): SettingSave {
             sent += next
             open.await()
-            refusals.removeFirstOrNull()?.let { return it }
+            refusals.removeFirstOrNull()?.let { return SettingSave.Refused(it) }
             value = next
-            return null
+            return SettingSave.Saved
         }
 
         fun answerAll() = open.complete(Unit)
@@ -50,7 +50,7 @@ class SettingSavesTest {
         yield()
         val newest = async { saves.pick("level") { life.send(d) } }
         yield()
-        assertEquals("one setting never waits for another", SettingSave.Saved, saves.pick("another") { null })
+        assertEquals("one setting never waits for another", SettingSave.Saved, saves.pick("another") { SettingSave.Saved })
         assertEquals(listOf(b), life.sent)
         assertTrue(saves.isBusy("level") && !saves.isBusy("another"))
         life.answerAll()

@@ -62,7 +62,7 @@ data class SettingsProblem(val kind: Kind, val title: String, val why: String, v
 
         /** The home's title with no problem: "All good" only once everything a problem is read from has been. */
         fun calmTitle(view: SettingsView?, integrations: List<Integration>?, isReading: Boolean): String = when {
-            view != null && integrations != null -> "All good"
+            view != null && integrations != null -> view.unreadLine ?: "All good"
             isReading -> "One moment"
             else -> "Unknown right now"
         }

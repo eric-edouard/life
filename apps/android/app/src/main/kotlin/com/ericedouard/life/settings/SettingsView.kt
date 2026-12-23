@@ -1,20 +1,28 @@
 package com.ericedouard.life.settings
 
+import com.ericedouard.life.connector.LifeAPI
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonArray
 
 /**
  * Life's answer to `read_settings`: the sections in its order, every setting, and what the home and the rows read beside
  * them. Each part is absent from an older computer's answer or a read narrowed past it. The parts only one area draws
  * (his profile, paired apps, AI accounts, yesterday's notifications) are for that area to add.
  */
-@Serializable data class SettingsView(
+data class SettingsView(
     val version: String? = null,
     val sections: List<Section>,
     val settings: List<Setting>,
     val macSteps: List<MacStep> = emptyList(),
     val automation: Automation? = null,
     val hostPower: HostPower? = null,
+    /** How many of its rows and parts this app could not read: left out, and said (`unreadLine`). */
+    val unread: Int = 0,
 ) {
     @Serializable data class Section(val id: String, val title: String)
 
@@ -30,6 +38,14 @@ import kotlinx.serialization.Serializable
     }
 
     fun setting(key: String): Setting? = settings.firstOrNull { it.key == key }
+    /** Said wherever all is said to be well, or a list to be whole. */
+    val unreadLine: String?
+        get() = when (unread) {
+            0 -> null
+            1 -> "1 part of Settings couldn’t be read"
+            else -> "$unread parts of Settings couldn’t be read"
+        }
+
     fun macStep(id: String): MacStep? = macSteps.firstOrNull { it.id == id }
 
     /** The settings this phone lists: a pendant's only with one, and none of `NOT_LISTED`. */
@@ -45,6 +61,29 @@ import kotlinx.serialization.Serializable
             ?.takeIf { it.needsHim || it.status == MacStep.Status.Waiting }
 
     companion object {
+        /** Read row by row: one this app can't read is counted and left out, never the end of the whole read. An answer
+         * without its lists is no answer. */
+        fun of(answer: JsonObject, readFrom: String = ""): SettingsView {
+            var unread = 0
+            fun <T> reading(read: () -> T): T? = try {
+                read()
+            } catch (_: IllegalArgumentException) {
+                unread++
+                null
+            }
+            fun list(name: String) = requireNotNull(answer[name]) { "$name is missing" }.jsonArray
+            fun part(name: String): JsonElement? = answer[name]?.takeIf { it != JsonNull }
+            val sections = list("sections").mapNotNull { reading { LifeAPI.json.decodeFromJsonElement<Section>(it) } }
+            val settings = list("settings").mapNotNull {
+                reading { LifeAPI.json.decodeFromJsonElement<Setting>(it).copy(readFrom = readFrom) }
+            }
+            val macSteps = part("macSteps")?.let { steps -> reading { steps.jsonArray } }.orEmpty()
+                .mapNotNull { reading { LifeAPI.json.decodeFromJsonElement<MacStep>(it) } }
+            val automation = part("automation")?.let { reading { LifeAPI.json.decodeFromJsonElement<Automation>(it) } }
+            val hostPower = part("hostPower")?.let { reading { LifeAPI.json.decodeFromJsonElement<HostPower>(it) } }
+            return SettingsView(answer["version"]?.text, sections, settings, macSteps, automation, hostPower, unread)
+        }
+
         /** How chats are grouped is picked in the chat list. Siri is the iPhone's: this phone has none to turn off, as the
          * iPhone leaves out this phone's pendant sync. */
         private val NOT_LISTED = setOf(PhoneSettings.MESSAGING_ROWS, "phone.siri")

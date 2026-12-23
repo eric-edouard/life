@@ -74,10 +74,11 @@ One package per feature under `com.ericedouard.life`, so a feature is added as f
 - `settings/` is the iPhone's Settings logic, one file per job: `SettingsModel` is the one path that reads and changes a
   setting (asks first, shows the pick at once, puts it back with why), `SettingsMap` says where each is found,
   `SettingsStore` keeps the `phone.*` values this phone uses out of reach. A setting that needs a permission or an
-  upload first is handed over with `carryOut`. A new row in `setting-rows.json` without a place fails `SettingsMapTest`.
+  upload first is handed over with `carryOut`. A change whose answer was lost shows as not known (`shown` is null). A new row in `setting-rows.json` without a place fails `SettingsMapTest`.
 - Sync on is his setting on the Mac (`phone.androidSyncOn`), read and changed through `SettingsModel`: the app follows
-  Life's on every foreground resume without echoing the value back
-  (its own value goes up once, the first time), and `PendantStore.isSyncOn` is the copy a reboot reads. Sync starts again
+  Life's on every foreground resume without echoing the value back. What he sets here holds at once and is owed to Life
+  (`PendantStore.syncOwed`) until Life has it, as is a sync already on before Life held the switch;
+  `PendantStore.isSyncOn` is the copy a reboot reads. Sync starts again
   after a reboot or an update of the app only if it is on (`BootReceiver`) and Nearby devices is still granted.
 - The service connects only to drain, every 5 minutes: an Omi before 3.0.24 drops its audio while a phone holds the link without
   streaming. A wakelock is held only during a cycle.

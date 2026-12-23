@@ -22,7 +22,6 @@ import com.ericedouard.life.pairing.PairingModel
 import com.ericedouard.life.pairing.PairingRoute
 import com.ericedouard.life.pendant.PendantRoute
 import com.ericedouard.life.pendant.SyncSwitch
-import com.ericedouard.life.settings.SettingsModel
 import com.ericedouard.life.thread.ThreadModel
 import com.ericedouard.life.thread.ThreadRoute
 import com.ericedouard.life.ui.Brand
@@ -38,13 +37,12 @@ class MainActivity : ComponentActivity() {
             if (sheet.value == null && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) store.told.shown(pairingId, page)
         }
     }
-    private val settings by lazy { SettingsModel(store::api, lifecycleScope, store.settings::follow) }
     private val pairing by lazy { PairingModel(store.pairing, lifecycleScope, paired = thread::refresh) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val sync = SyncSwitch(this, store.pendant, settings)
+        val sync = SyncSwitch.of(this, store)
         offer(intent)
         setContent {
             val pendantStatus by store.pendant.status.collectAsStateWithLifecycle()
