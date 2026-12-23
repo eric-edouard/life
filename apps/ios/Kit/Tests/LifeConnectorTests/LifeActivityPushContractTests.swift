@@ -45,6 +45,9 @@ struct LifeActivityPushContractTests {
                     provider: "claudeAgent", doing: "Comparing three quotes", title: "Bike repair", done: 3, total: 5),
                 .init(provider: "codex", title: "Trip to Lisbon", isSilent: true),
             ])
+        // An older computer's push for the same ask reads the same (#4806).
+        let older: LifeActivityState = try pushed("heyLife.activity")
+        #expect(older.lead == state.lead)
     }
 
     @Test func aTypedAskDecodes() throws {
