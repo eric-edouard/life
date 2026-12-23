@@ -304,6 +304,8 @@ export type Descriptor = {
   chatOpenOf?: (c: ChatOpenFacts) => string | undefined;
   /** The name the network itself shows for a sender who is in no one's contacts (WhatsApp's push name); none when it shows none. Read from the network's own store, never stored. */
   shownNameOf?: (handle: string) => string | undefined;
+  /** Single implementer (WhatsApp): a message's words as its chat page shows them, without the line its bridge writes over a forward. */
+  shownTextOf?: (text: string) => string;
   /**
    * For a chat or mail source with an ordered store: the messages its store first wrote from row `from` on (none
    * without one), oldest row first, and one past its last row (`events.ts`). An edit, a delete or a second copy of a message is not a new

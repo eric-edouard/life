@@ -4,6 +4,7 @@ import { archiveDb } from "../archive/archived";
 import { matrixSend } from "../matrix/matrix-send";
 import type { Descriptor } from "../shared/contract";
 import { networkNamed } from "../shared/networks";
+import { withoutForwardedLine } from "../shared/normalize";
 import {
   isWhatsappGroup,
   newestWhatsapp,
@@ -90,6 +91,7 @@ const bridgedWhatsappSource: Descriptor = {
       "a new person's id as <digits>@s.whatsapp.net (a group it never saw can't be opened)",
   },
   shownNameOf: (handle: string) => readWhatsappPushName(handle),
+  shownTextOf: withoutForwardedLine,
   silentAfter: 24 * HOUR,
 };
 

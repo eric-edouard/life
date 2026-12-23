@@ -13,6 +13,7 @@ import {
   takesProblemOf,
 } from "../../sources/shared/chat-takes";
 import type { Descriptor } from "../../sources/shared/contract";
+import { whatsappSource } from "../../sources/whatsapp/whatsapp-source";
 import { submitOwnerRequest } from "../needs-owner/submit-owner-request";
 import { resolveDraft } from "../owner-requests/draft-ask";
 import { OWNER_REQUESTS } from "../owner-requests/submitted-request-events";
@@ -88,7 +89,10 @@ const room: SourceEvent = {
 };
 
 let source = message();
-const whatsapp = chatSource("whatsapp", () => [source]);
+const whatsapp: Descriptor = {
+  ...chatSource("whatsapp", () => [source]),
+  shownTextOf: whatsappSource.shownTextOf,
+};
 const forward = (digestShown: string, over: Partial<MessageDraft> = {}) => ({
   channel: "line",
   forwards: { digest: digestShown, message: "msg:whatsapp|wa-1" },
