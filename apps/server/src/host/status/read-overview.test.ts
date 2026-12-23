@@ -119,6 +119,19 @@ test("a well Life is All good", async () => {
   ]);
 });
 
+test("a slow read of what is connected is waited for, never shown as not checked", async () => {
+  const slow = async () => {
+    await Bun.sleep(300);
+    return await well.integrations();
+  };
+  const make = createOverview(
+    ADDRESS,
+    { ...well, integrations: slow },
+    { host: hostPlatformFor(false), waitMs: 200 }
+  );
+  expect(healthOf(Overview.parse(await make()), "ai")).toBe("ok");
+});
+
 test.each(Object.keys(OVERVIEW_READS))(
   "%s failing or hanging costs its own fact, never the answer nor another's health",
   async (key) => {

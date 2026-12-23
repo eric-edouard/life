@@ -3236,12 +3236,17 @@ test.skipIf(!browser)(
     await until(() => asked.length === 2);
     await closed.close();
     held.resolve();
+    // The new page's own sign-in waits, so only the closed page could have saved.
+    held = Promise.withResolvers<void>();
     const again = await openChange();
     try {
+      await until(() => asked.length === 3);
       expect(settings.engine).toBe("claude");
       // Signed in, it is saved.
+      held.resolve();
       await until(() => settings.engine === "codex");
     } finally {
+      held.resolve();
       await again.close();
     }
   },

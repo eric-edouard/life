@@ -6,7 +6,8 @@ import SwiftUI
 /// runs or is about to: one that can't draws its notice (`PageLoadNotice`). What follows fades or rises in once it left
 /// (`Motion.follows`, `arrivesAfterLoading`); nothing ever draws made-up content in its place.
 struct PageLoading: View {
-    private static let wait: TimeInterval = 0.3
+    /// How long a wait stays unseen: a faster read shows no spinner.
+    static let wait: TimeInterval = 0.3
 
     /// Since when he waits: a page that takes over from another loading one passes that one's start, so the spinner
     /// neither blinks nor waits twice.

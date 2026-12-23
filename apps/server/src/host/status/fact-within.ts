@@ -7,7 +7,7 @@ import { errorOf } from "../../core/log-line";
 // means "could not be read", which the overview says or leaves out, never 0.
 
 /** How long the first read of a fact may hold the answer. */
-const WAIT_MS = 2500;
+export const WAIT_MS = 2500;
 /** A read running longer than this hangs: the next ask starts another. */
 const HUNG_MS = 60_000;
 /** A failed read is tried again after this, not on every poll. */
