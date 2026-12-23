@@ -4,39 +4,39 @@ import LifeUI
 import LifeWire
 import SwiftUI
 
-/// The named place of Interruptions, Automation or Privacy: switches in place, the rest open.
+/// The named place of Interruptions, Automation or Privacy: a picture for each thing in it, switches in place.
 struct SettingsMorePage: View {
     let area: SettingsArea
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(ReadStore<InstructionsView>.self) private var instructions
-    @Environment(ReadStore<RegisteredAgents>.self) private var agentsRead
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
-        SettingsPageScaffold(title: area.placeTitle, ask: area.ask) {
-            if settings.value != nil {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-                    if area == .automation {
-                        SettingsRowButton(title: "Agents", detail: agents, id: AID.settingsSection("agents")) {
-                            door.openSettings(.agents)
-                        }
-                    }
-                    if area == .privacy { PrivacyMoreRows() }
-                    NamedPlaceRest(area: area)
-                    if area == .interruptions {
-                        SettingsRowButton(title: "Messages", detail: "Alerts from each app") {
-                            door.openSettings(.messagingNetworks)
-                        }
-                    }
-                    if area == .automation {
-                        SettingsRowButton(
-                            title: "Earlier instructions", detail: "What you changed or ended",
-                            id: AID.instructionsHistory
-                        ) { door.openSettings(.history) }
-                    }
-                    ChangedByYouRow(area: area)
+        let isRead = settings.value != nil
+        NamedPlacePage(area: area) {
+            if isRead {
+                switch area {
+                case .interruptions: AlertsAndWordingTiles()
+                case .automation: AgentsAndAppsTiles()
+                case .privacy: PeopleAndServicesTiles()
+                case .pendant, .phone, .computer, .aiUsage: EmptyView()
                 }
+            }
+        } rows: {
+            if isRead {
+                switch area {
+                case .interruptions:
+                    SettingsRowButton(title: "Messages", detail: "Alerts from each app") {
+                        door.openSettings(.messagingNetworks)
+                    }
+                case .automation:
+                    SettingsRowButton(
+                        title: "Earlier instructions", detail: "What you changed or ended", id: AID.instructionsHistory
+                    ) { door.openSettings(.history) }
+                case .privacy, .pendant, .phone, .computer, .aiUsage: EmptyView()
+                }
+                NamedPlaceFoot(area: area, drawn: drawn)
             } else {
                 ReadWait(state: settings[""])
             }
@@ -47,10 +47,11 @@ struct SettingsMorePage: View {
         }
     }
 
-    private var agents: String? {
-        agentsRead.value.map { read in
-            let count = read.agents.count { !$0.isOver }
-            return count == 0 ? "None yet" : count == 1 ? "1 agent" : "\(count) agents"
+    private var drawn: Set<String> {
+        switch area {
+        case .interruptions: AlertsAndWordingTiles.drawn
+        case .automation: AgentsAndAppsTiles.drawn
+        case .privacy, .pendant, .phone, .computer, .aiUsage: []
         }
     }
 }
@@ -135,3 +136,13 @@ struct DeveloperPage: View {
         }
     }
 }
+
+#if DEBUG
+    #Preview("Alerts and wording") { SettingsMorePage(area: .interruptions).areaPreview() }
+    #Preview("Alerts and wording, dark, all off") {
+        SettingsMorePage(area: .interruptions).areaPreview([
+            "phone.pendantBatteryWarning": "0", "phone.pendantStorageWarning": "0", "openAppAfterMinutes": "0",
+        ]).preferredColorScheme(.dark)
+    }
+    #Preview("Agents and apps, not read yet") { SettingsMorePage(area: .automation).areaPreview(isRead: false) }
+#endif

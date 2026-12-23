@@ -1,4 +1,3 @@
-import LifeMessaging
 import LifeNavigation
 import LifeReadState
 import LifeUI
@@ -76,51 +75,6 @@ struct PrivacyPartView: View {
         case .diagnostics: UsageAndDiagnosticsPage()
         case .sharedWith(let id): SharedWithPage(id: id)
         }
-    }
-}
-
-/// The rows of Privacy's named place.
-struct PrivacyMoreRows: View {
-    @Environment(LifeStore.self) private var life
-    @Environment(ReadStore<SettingsView>.self) private var settings
-    @Environment(MessagingStore.self) private var messaging
-    @Environment(OutsideThreadDoor.self) private var door
-
-    var body: some View {
-        Group {
-            SettingsRowButton(
-                title: "Read receipts and typing", detail: receipts, id: AID.settingsSection("privacy.receipts")
-            ) { door.openSettings(.privacy(.receipts)) }
-            let logins = life.savedLogins.list().count
-            SettingsRowButton(
-                title: "Saved logins", detail: logins == 0 ? "None" : logins == 1 ? "1 login" : "\(logins) logins",
-                id: AID.vault
-            ) { door.openSettings(.vault) }
-            SettingsRowButton(
-                title: "Usage and diagnostics", detail: reports, id: AID.settingsSection("privacy.diagnostics")
-            ) { door.openSettings(.privacy(.diagnostics)) }
-            SettingsRowButton(title: "Other services", detail: "Connection, updates, downloads") {
-                door.open(.privacySheet(.otherServices))
-            }
-        }
-        .task { await messaging.list.refresh() }
-    }
-
-    private var receipts: String {
-        let list = messaging.list
-        guard let networks = list.read.value?.networkReach else { return "Unknown" }
-        let on = networks.filter { network in
-            ChatSignal.allCases.contains { network.takes[$0] && list.isOn($0, in: network) }
-        }
-        return on.isEmpty ? "Off" : on.count == 1 ? "On in \(on[0].label)" : "On in \(on.count) apps"
-    }
-
-    private var reports: String {
-        let known = DataRecipient.reportKeys.compactMap { settings.value?.setting($0) }
-            .filter { !$0.isUnavailable }
-        guard known.count == DataRecipient.reportKeys.count else { return "Unknown" }
-        let on = known.count { $0.value.isOn }
-        return on == 0 ? "Off" : on == known.count ? "On" : "\(on) of \(known.count) on"
     }
 }
 

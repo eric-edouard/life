@@ -2,6 +2,7 @@ import Glance
 import LifeCache
 import LifeActions
 import LifeMessaging
+import LifeNavigation
 import LifeReadState
 import LifeThreadState
 import LifeTransport
@@ -757,6 +758,7 @@ final class LifeStore {
     /// Another Life, or none: nothing of the last one stays (its reads and their copies, files, cards, answers and their
     /// keys), and every read or action of it still under way applies nothing (`PairingGeneration`).
     private func startOver() {
+        SettingsRepairs.startOver(in: .standard)
         hostUpdates.reset()
         homeGlance.clear()
         cache.clear()

@@ -1,4 +1,6 @@
+import LifeReadState
 import LifeUI
+import LifeWire
 import SwiftUI
 
 /// One row that opens something: its name, what it is now, a chevron. It spans the page, its words on the gutter.
@@ -59,5 +61,18 @@ struct SettingsNoteLine: View {
     var body: some View {
         Text(text).font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity)
+    }
+}
+
+/// Over what the computer last said, while it can't be reached: old facts never read as now.
+struct LastKnownLine: View {
+    @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
+
+    var body: some View {
+        if life.isOutOfReach, settings.value != nil {
+            SettingsNoteLine(text: "Last known, from before the connection was lost.")
+                .padding(.bottom, Metrics.Spacing.m)
+        }
     }
 }

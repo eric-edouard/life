@@ -14,9 +14,12 @@ extension SettingsAlert {
         var wayOut: String?
     }
 
-    /// - Parameter window: its window waiting on the computer (`windowWaiting`).
-    func words(lastSeen: Date? = nil, window: FinishStage.State? = nil) -> Words {
+    /// - Parameters:
+    ///   - window: its window waiting on the computer (`windowWaiting`).
+    ///   - didNotHold: it is back within a week of its fix (`SettingsRepairs`).
+    func words(lastSeen: Date? = nil, window: FinishStage.State? = nil, didNotHold: Bool = false) -> Words {
         var words = words(lastSeen: lastSeen)
+        if didNotHold { words.line = Self.didNotHold + words.line }
         if let window {
             words.line =
                 window == .locked
@@ -70,14 +73,35 @@ extension SettingsAlert {
         case .accessGone, .stepStopped: "Computer setup"
         }
     }
+
+    /// When he would be reminded of it, under how long its reminder is off.
+    var about: String {
+        switch self {
+        case .offline, .outOfReach: "When it can’t be reached"
+        case .memoryAIStopped: "When Life can’t learn"
+        case .accessGone: "When its access is gone"
+        case .backupStopped: "When backup stops"
+        case .signedOut(_, let name): "When \(name) is signed out"
+        case .pendantFull: "When it’s full"
+        case .stepStopped(_, let name, _): "When \(name) stops working"
+        }
+    }
 }
 
 extension OutsideThreadDoor {
+    /// Straight to `alert`'s fix, which remembers that he opened it.
+    func fix(_ alert: SettingsAlert, in repairs: Binding<SettingsRepairs>) {
+        let didNotHold = repairs.wrappedValue.didNotHold(alert, now: .now)
+        repairs.wrappedValue.open(alert, now: .now)
+        open(alert.fix.landing, isRepair: true, didNotHold: didNotHold)
+    }
+
     /// The place a fix lands on. The pendant's own page shows the same card, with its sync.
-    func open(_ landing: SettingsFix.Landing, isRepair: Bool) {
+    func open(_ landing: SettingsFix.Landing, isRepair: Bool, didNotHold: Bool = false) {
         switch landing {
         case .page(let path): openSettings(path)
-        case .computerStep(let id): self.open(.setupStep(.init(id: id, isRepair: isRepair)))
+        case .computerStep(let id):
+            self.open(.setupStep(.init(id: id, isRepair: isRepair, didNotHold: didNotHold)))
         case .pairPendant: open(.pendantPair)
         case .interview:
             interviewAsks += 1
@@ -171,6 +195,7 @@ struct SettingsAlertCard: View {
     @Environment(ThreadRequests.self) private var requests
     @Environment(\.dynamicTypeSize) private var size
     @AppStorage(SettingsReminders.key) private var reminders = SettingsReminders()
+    @AppStorage(SettingsRepairs.key) private var repairs = SettingsRepairs()
     @State private var running: Act?
     @State private var failure: String?
 
@@ -178,7 +203,8 @@ struct SettingsAlertCard: View {
 
     var body: some View {
         let window = alert.windowWaiting(in: settings.value)
-        let words = alert.words(lastSeen: requests.readConfirmedAt, window: window)
+        let words = alert.words(
+            lastSeen: requests.readConfirmedAt, window: window, didNotHold: repairs.didNotHold(alert, now: .now))
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             HStack(alignment: .top, spacing: Metrics.Spacing.m) {
                 SettingsAlertMark(size: Metrics.Settings.alertMark)
@@ -221,7 +247,7 @@ struct SettingsAlertCard: View {
 
     private func fix() {
         guard alert.fix.landing == .syncPendant else {
-            door.open(alert.fix.landing, isRepair: true)
+            door.fix(alert, in: $repairs)
             return
         }
         run(.fix) {
@@ -246,6 +272,28 @@ struct SettingsAlertCard: View {
         Task {
             failure = await work()
             running = nil
+        }
+    }
+}
+
+/// On a thing's own page: what needs him there, the same card with the same fix, and whether he is reminded of it. What
+/// he put off is still here.
+struct OwnAlertCard: View {
+    let thing: SettingsArea
+    @Environment(LifeStore.self) private var life
+    @Environment(CaptureStore.self) private var capture
+    @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
+    @AppStorage(SettingsReminders.key) private var reminders = SettingsReminders()
+
+    var body: some View {
+        let mine = SettingsNeeds.now(
+            life: life, capture: capture, onboarding: onboarding, reminders: SettingsReminders()
+        ).alerts.filter { $0.thing == thing }
+        if let alert = mine.first(where: { !reminders.isAway($0.id, now: .now) }) ?? mine.first {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                SettingsAlertCard(alert: alert, isOwn: true).id(alert.id)
+                RemindAgain(ids: [alert.id], about: alert.about)
+            }
         }
     }
 }

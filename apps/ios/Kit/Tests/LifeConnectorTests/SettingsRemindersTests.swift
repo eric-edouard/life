@@ -117,3 +117,71 @@ private func at(_ day: Int, _ hour: Int, _ calendar: Calendar) throws -> Date {
     #expect(try words(17) == "You’ll be reminded on 17 December")
     #expect(SettingsReminders.words(until: .distantFuture, now: now) == "You won’t be reminded")
 }
+
+/// The backup's fix opened on the 10th, and what a read says of it on each day after.
+private func repairs(_ reads: [(day: Int, SolvedNow.Standing?)], _ calendar: Calendar) throws -> SettingsRepairs {
+    var repairs = SettingsRepairs()
+    repairs.open(.backupStopped, now: try at(10, 12, calendar))
+    for (day, standing) in reads { repairs.settle(now: try at(day, 12, calendar)) { _ in standing } }
+    return repairs
+}
+
+@Test func aProblemBackWithinAWeekOfItsFixSaysTheFixDidNotHold() throws {
+    let calendar = try calendar("Europe/Paris")
+    func didNotHold(_ repairs: SettingsRepairs, _ day: Int) throws -> Bool {
+        repairs.didNotHold(.backupStopped, now: try at(day, 12, calendar))
+    }
+    // Solved with no fix of his: nothing to say when it comes back.
+    var none = SettingsRepairs()
+    none.settle(now: try at(10, 12, calendar)) { _ in .working }
+    #expect(try !didNotHold(none, 11))
+    // Opened, and still broken: his first fix has not failed him yet.
+    #expect(try !didNotHold(repairs([(10, nil)], calendar), 11))
+    let worked = try repairs([(10, .working)], calendar)
+    #expect(try didNotHold(worked, 11) && !didNotHold(worked, 17))
+    // Another problem, and a clock set back.
+    #expect(try !worked.didNotHold(.accessGone, now: at(11, 12, calendar)) && !didNotHold(worked, 9))
+    let read = try #require(SettingsRepairs(rawValue: worked.rawValue))
+    #expect(try didNotHold(read, 11) && SettingsRepairs(rawValue: "not ours") == nil)
+    // A week on, it is forgotten.
+    #expect(try repairs([(10, .working), (18, nil)], calendar) == SettingsRepairs())
+}
+
+@Test func turnedOffAfterItsFixAndOnAgainIsNoFailedFix() throws {
+    let calendar = try calendar("Europe/Paris")
+    #expect(try repairs([(10, .off)], calendar) == SettingsRepairs())
+    #expect(try repairs([(10, .working), (11, .off), (12, .working)], calendar) == SettingsRepairs())
+}
+
+@Test func theWeekStartsAtHisTapHoweverLateItIsNoticed() throws {
+    let calendar = try calendar("Europe/Paris")
+    let late = try repairs([(16, .working)], calendar)
+    #expect(try late.didNotHold(.backupStopped, now: at(16, 13, calendar)))
+    #expect(try !late.didNotHold(.backupStopped, now: at(18, 12, calendar)))
+}
+
+@Test func whatRecoveredLongAfterWasNotHisFix() throws {
+    let calendar = try calendar("Europe/Paris")
+    #expect(try repairs([(20, .working)], calendar) == SettingsRepairs())
+}
+
+@Test func anotherComputerStartsWithNoFixes() throws {
+    let suite = "settings.repairs.tests"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    defaults.set(SettingsRepairs().rawValue, forKey: SettingsRepairs.key)
+    SettingsRepairs.startOver(in: defaults)
+    #expect(defaults.string(forKey: SettingsRepairs.key) == nil)
+}
+
+@Test func whatComesAndGoesByItselfWasNeverFixed() {
+    let used = SettingsAlert.memoryAIStopped(.usedUp(name: "Claude", until: .distantFuture))
+    var repairs = SettingsRepairs()
+    for alert in [SettingsAlert.offline, .outOfReach, .pendantFull, used] { repairs.open(alert, now: .now) }
+    #expect(repairs == SettingsRepairs())
+    // Signed in again, then used up: the same card, another cause.
+    repairs.open(.memoryAIStopped(.signedOut(name: "Claude")), now: .now)
+    repairs.settle(now: .now) { _ in .working }
+    #expect(!repairs.didNotHold(used, now: .now))
+    #expect(repairs.didNotHold(.memoryAIStopped(.signedOut(name: "Claude")), now: .now))
+}

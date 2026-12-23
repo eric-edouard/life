@@ -50,6 +50,9 @@ struct ComputerPage: View {
 
     var body: some View {
         PicturePage(title: SettingsArea.computer.title, subtitle: isLost ? "Not connected" : state.words) {
+            // Asleep by his own tap, nothing is wrong.
+            if !isAsleep { OwnAlertCard(thing: .computer) }
+        } picture: {
             ComputerControls(
                 state: state, unlock: .of(settings.value), isOutOfReach: isLost,
                 tapUnlock: { door.open(.computerUnlock) }
@@ -103,12 +106,14 @@ struct ComputerControls: View {
 /// Sleep, backup, updates and the page with the rest.
 struct ComputerRows: View {
     @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(ReadStore<IntegrationList>.self) private var integrations
     @Environment(HostUpdates.self) private var hostUpdates
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
         let view = settings.value
         let sleep = ComputerSleep(view)
+        LastKnownLine()
         SettingsRowButton(
             title: "Computer sleep",
             detail: sleep.needsSetup ? "Setup not finished" : sleep.choice?.title ?? "Unknown",
@@ -122,8 +127,9 @@ struct ComputerRows: View {
             title: "Updates", detail: hostUpdates.trailingSettingsSummary,
             isFlagged: hostUpdates.needsRecoveryAttention, id: AID.settingsRow("updateChecks")
         ) { door.open(.computerUpdates) }
+        let setup = ComputerSetup(view, integrations: integrations.value)
         SettingsRowButton(
-            title: SettingsArea.computer.placeTitle, detail: ComputerSetupPage.summary(of: view?.macSteps ?? []),
+            title: SettingsArea.computer.placeTitle, detail: setup.summary, isFlagged: setup.hasStopped,
             id: AID.connectionAndSetup
         ) { door.openSettings(.connectionAndSetup) }
     }

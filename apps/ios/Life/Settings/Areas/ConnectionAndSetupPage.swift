@@ -29,6 +29,7 @@ private struct ConnectionAndSetupTiles: View {
     private static let openAtLogin = "openAtLogin"
 
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<IntegrationList>.self) private var integrations
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
     @AppStorage(DeveloperPage.shownKey) private var isDeveloperShown = false
@@ -37,7 +38,8 @@ private struct ConnectionAndSetupTiles: View {
         let view = settings.value
         let link = life.link.mark
         let isLinked = link.glyph != .flag && !life.isOutOfReach
-        let steps = view?.macSteps ?? []
+        let setup = ComputerSetup(view, integrations: integrations.value)
+        LastKnownLine()
         PlaceTileGrid {
             PlaceTile(
                 title: "Connection", words: link.word, isFlagged: !isLinked,
@@ -45,10 +47,9 @@ private struct ConnectionAndSetupTiles: View {
             ) { ComputerPlacePicture(what: .link(isUp: isLinked)) }
             .accessibilityIdentifier(AID.settingsSection("devicesAndPairing"))
             PlaceTile(
-                title: "Computer setup", words: ComputerSetupPage.summary(of: steps),
-                isFlagged: steps.contains { $0.status.needsHim || $0.status == .waiting },
+                title: "Computer setup", words: setup.summary, isFlagged: setup.hasStopped,
                 act: { door.openSettings(.computerSetup) }
-            ) { ComputerPlacePicture(what: .steps(steps.map(\.status))) }
+            ) { ComputerPlacePicture(what: .steps(setup.steps.map(\.mark))) }
             PlaceSettingTile(
                 key: SettingsMap.unlockFromPhone, words: "With Face ID", missing: { _ in UnlockState.of(view).word }
             ) { _ in ComputerPlacePicture(what: .unlock) }
@@ -104,7 +105,7 @@ private struct ComputerPlacePicture: View {
     enum What: Equatable {
         case link(isUp: Bool)
         /// A dot for each step, those left first and large.
-        case steps([MacStep.Status])
+        case steps([ComputerSetup.Mark])
         case unlock, screen, calls, login, developer
     }
 
@@ -147,13 +148,12 @@ private struct ComputerPlacePicture: View {
         context.laptop(in: CGRect(x: 72, y: 18, width: 68, height: 45))
     }
 
-    private static func steps(_ steps: [MacStep.Status], in context: GraphicsContext) {
-        let isLeft: (MacStep.Status) -> Bool = { $0.needsHim || $0 == .waiting }
-        let ordered = Array((steps.filter(isLeft) + steps.filter { !isLeft($0) }).prefix(dots))
-        for (index, status) in ordered.enumerated() {
+    private static func steps(_ steps: [ComputerSetup.Mark], in context: GraphicsContext) {
+        let ordered = Array((steps.filter(\.isLeft) + steps.filter { !$0.isLeft }).prefix(dots))
+        for (index, mark) in ordered.enumerated() {
             let center = CGPoint(x: 12 + CGFloat(index % 6) * 23, y: 14 + CGFloat(index / 6) * 26)
-            let radius: CGFloat = isLeft(status) ? 9 : 5
-            let color: Color = !isLeft(status) ? Palette.frame : status == .broken ? Palette.flag : Palette.fg
+            let radius: CGFloat = mark.isLeft ? 9 : 5
+            let color: Color = !mark.isLeft ? Palette.frame : mark == .stopped ? Palette.flag : Palette.fg
             context.block(
                 CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2),
                 radius: radius, color)
@@ -215,7 +215,7 @@ private struct ComputerPlacePicture: View {
                 ComputerPlacePicture(what: .link(isUp: false))
             }
             PlaceTile(title: "Computer setup", words: "1 step stopped working", isFlagged: true) {
-                ComputerPlacePicture(what: .steps([.needed, .needed, .broken, .waiting, .done, .done, .done]))
+                ComputerPlacePicture(what: .steps([.left, .left, .stopped, .waiting, .done, .done, .done]))
             }
             PlaceTile(title: "Unlock from iPhone", words: "With Face ID", isOn: true) {
                 ComputerPlacePicture(what: .unlock)

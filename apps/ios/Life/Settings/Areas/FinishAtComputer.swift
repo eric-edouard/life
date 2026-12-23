@@ -11,6 +11,8 @@ struct FinishAtComputer: View {
     let step: FinishStep
     /// His tap that led here already asked for the window.
     let opensAtOnce: Bool
+    /// It is back within a week of its last fix.
+    let didNotHold: Bool
     let onDone: () -> Void
     @Environment(\.scenePhase) private var scenePhase
     @Environment(LifeStore.self) private var life
@@ -31,13 +33,16 @@ struct FinishAtComputer: View {
     private static let soon = (looks: 120, gap: Duration.seconds(3))
     private static let later = (looks: 216, gap: Duration.seconds(15))
 
-    init(step: FinishStep, opensAtOnce: Bool = false, onDone: @escaping () -> Void) {
-        (self.step, self.opensAtOnce, self.onDone) = (step, opensAtOnce, onDone)
+    init(
+        step: FinishStep, opensAtOnce: Bool = false, didNotHold: Bool = false, onDone: @escaping () -> Void
+    ) {
+        (self.step, self.opensAtOnce, self.didNotHold, self.onDone) = (step, opensAtOnce, didNotHold, onDone)
     }
 
     var body: some View {
         let now = FinishStage(
             step, view: settings.value, isOutOfReach: life.isOutOfReach, hasJustAsked: hasOpened,
+            didNotHold: didNotHold,
             system: ComputerSystem(hostUpdates.platform))
         // Its page of the phone's setup is leaving: it goes as it was.
         let stage = presence.isShown ? now : last ?? now
@@ -153,8 +158,8 @@ extension EnvironmentValues {
     @Entry var isSetupDay = false
 }
 
-/// A setup's one stage: its picture, what it is, its steps and one button.
-struct SetupStage<Picture: View>: View {
+/// A setup's one stage: its picture, what it is, what the page adds (`extra`), its steps and one button.
+struct SetupStage<Picture: View, Extra: View>: View {
     let title: String
     let lead: String
     var lines: [FinishLine] = []
@@ -165,6 +170,8 @@ struct SetupStage<Picture: View>: View {
     let id: String
     let act: () -> Void
     @ViewBuilder let picture: Picture
+    /// What he fills in or uses here, between the words and the steps.
+    @ViewBuilder let extra: Extra
     @Environment(\.isSetupDay) private var isSetupDay
 
     var body: some View {
@@ -173,6 +180,7 @@ struct SetupStage<Picture: View>: View {
                 picture
             } middle: {
                 VStack(spacing: Metrics.Spacing.m) {
+                    extra
                     steps
                     SettingsFailure(text: failure)
                 }
@@ -194,6 +202,7 @@ struct SetupStage<Picture: View>: View {
             }
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
+            extra
             steps
             SettingsFailure(text: failure).frame(maxWidth: .infinity, alignment: .leading)
             action
@@ -217,6 +226,18 @@ struct SetupStage<Picture: View>: View {
                 .disabled(isBusy)
                 .accessibilityIdentifier(id)
         }
+    }
+}
+
+extension SetupStage where Extra == EmptyView {
+    init(
+        title: String, lead: String, lines: [FinishLine] = [], failure: String? = nil, button: String?,
+        isMain: Bool = true, isBusy: Bool = false, id: String, act: @escaping () -> Void,
+        @ViewBuilder picture: () -> Picture
+    ) {
+        self.init(
+            title: title, lead: lead, lines: lines, failure: failure, button: button, isMain: isMain, isBusy: isBusy,
+            id: id, act: act, picture: picture, extra: { EmptyView() })
     }
 }
 
@@ -382,10 +403,12 @@ private struct FinishWindowPicture: View {
     private enum FinishSample {
         static func stage(
             _ step: FinishStep, _ state: FinishStage.State, hasAsked: Bool = true, isRepair: Bool = false,
-            isOpening: Bool = false, failure: String? = nil, system: ComputerSystem = .mac
+            didNotHold: Bool = false, isOpening: Bool = false, failure: String? = nil, system: ComputerSystem = .mac
         ) -> some View {
             FinishStageLook(
-                stage: FinishStage(step, state: state, hasAsked: hasAsked, isRepair: isRepair, system: system),
+                stage: FinishStage(
+                    step, state: state, hasAsked: hasAsked, isRepair: isRepair, didNotHold: didNotHold,
+                    system: system),
                 isOpening: isOpening, failure: failure, act: { /* made up */  }
             )
             .padding(Metrics.gutter)
@@ -424,6 +447,7 @@ private struct FinishWindowPicture: View {
         ScrollView {
             FinishSample.stage(.backup, .ask, hasAsked: false, isRepair: true)
             FinishSample.stage(.backup, .open, isRepair: true)
+            FinishSample.stage(.backup, .ask, hasAsked: false, isRepair: true, didNotHold: true)
         }
     }
     #Preview("Finish: it didn’t open") {

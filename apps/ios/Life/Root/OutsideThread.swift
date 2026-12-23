@@ -97,6 +97,8 @@ enum OutsideThread {
         let id: String
         /// It worked before: said as a fix, never as a first setup.
         var isRepair = false
+        /// It is back within a week of its last fix.
+        var didNotHold = false
     }
 
     /// "Remind me tomorrow", "in a week" or "never", of one thing that needs him.
