@@ -8,7 +8,7 @@ import {
   ModelSelection,
 } from "../../../core/model-selection";
 import { writePrivate } from "../../../core/secret";
-import { READS_THREAD } from "../send-guard";
+import { MAIN_THREAD, READS_THREAD } from "../send-guard";
 
 // The settings Life holds in the embedded T3 server's own settings file (`<base>/userdata/settings.json`, T3's server settings file,
 // `apps/server/src/config.ts` at the pin): each upstream feature that would start work without a turn Life authorized,
@@ -18,9 +18,6 @@ import { READS_THREAD } from "../send-guard";
 // updates are T3's own (the owner's direction of 19 Dec 2026: T3 owns setup, sign-in, installs, updates and the
 // catalog): Life writes none of them; he turns instances on or off, signs in and updates from setup's Agents page
 // (`t3-provider-setup.ts`), through T3's own calls.
-
-/** Thread id prefix of Life's main-session threads: the only threads T3 predicts prompt suggestions for (patch 0010). */
-export const MAIN_THREAD = "life-main-";
 
 /**
  * How long T3 keeps the main session's idle provider session loaded after a turn, so his next words start none (T3's

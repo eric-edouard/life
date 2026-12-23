@@ -15,11 +15,7 @@ import type { T3LifeSettings } from "./t3-settings";
 import { writeT3Settings } from "./t3-settings";
 
 export type { T3LifeSettings } from "./t3-settings";
-export {
-  MAIN_THREAD,
-  T3_SETTINGS_LIFE_HOLDS,
-  t3SettingsOf,
-} from "./t3-settings";
+export { T3_SETTINGS_LIFE_HOLDS, t3SettingsOf } from "./t3-settings";
 
 // The embedded T3 server: Life's private T3 backend, launched by the agent service as an attached foreground child.
 // One launcher at a time holds its base folder;
