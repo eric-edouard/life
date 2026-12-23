@@ -450,8 +450,15 @@ release_phone() {
     fi
 }
 relay_healthy() {
+  local try
   if [[ $t == relay ]]; then
-    child "$t" curl --fail --silent --max-time 10 https://life-push.fly.dev/health >/dev/null
+    # Its machine sleeps between pushes, and a deploy leaves it asleep under a lease that refuses to wake it for up to
+    # 20 s more (23 Dec 2026: a good image was rolled back unstarted). Each request asks Fly to wake it.
+    for try in {1..8}; do
+      child "$t" curl --fail --silent --max-time 10 https://life-push.fly.dev/health >/dev/null && return 0
+      (( try < 8 )) && sleep 5
+    done
+    return 1
   else
     child "$t" fly checks list -a "$app" --json | jq -e '[.[][] | .status] | length > 0 and all(. == "passing")' >/dev/null
   fi

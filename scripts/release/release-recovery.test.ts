@@ -67,6 +67,15 @@ describe("release-recovery", () => {
     expect(result.read("relay.released")).not.toBe(result.head);
     expect(result.read("release.log")).toContain("restored and verified");
   });
+
+  // Regression case: release-relay-probe-waits-for-wake (23 Dec 2026): the push relay's machine was asleep and leased by
+  // the deploy, so one probe failed and a good image was rolled back before it ever started.
+  it.concurrent("release-relay-probe-waits-for-wake: a relay still asleep after its deploy is probed again, not rolled back", async () => {
+    const result = await release({ diverged: false, probesAsleep: 3 });
+    expect(result.read("relay.released")).toBe(result.head);
+    expect(result.read("relay.failed")).toBe("");
+    expect(result.calls).not.toContain("--rollback");
+  });
 });
 
 describe("release-blocked", () => {
