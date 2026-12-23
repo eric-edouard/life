@@ -42,11 +42,7 @@ private struct NotificationWordingContent: View {
         let setting = setting
         let isKnown = setting?.isUnavailable == false
         ScrollViewReader { page in
-            SettingsPageScaffold(
-                title: "Notification wording", question: isKnown ? "Tap one to rewrite it." : nil,
-                // Out of the way while he writes: it would float between the keyboard and the notification.
-                ask: edit == nil ? .interruptions : nil
-            ) {
+            PicturePage(title: "Notification wording", subtitle: isKnown ? "Tap one to rewrite it." : nil) {
                 if settings.value == nil {
                     ReadWait(state: settings[""])
                 } else if !isKnown {
@@ -56,6 +52,7 @@ private struct NotificationWordingContent: View {
                     Text("Default: Usual wording").font(.line).foregroundStyle(Palette.muted)
                         .padding(.top, Metrics.Spacing.l)
                 }
+            } choices: {
             }
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: edit?.kind.id) { show(in: page) }

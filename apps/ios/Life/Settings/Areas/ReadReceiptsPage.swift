@@ -14,22 +14,18 @@ struct ReadReceiptsPage: View {
             if let networks = list.read.value?.networkReach {
                 ReceiptsContent(networks: networks)
             } else {
-                ReceiptsScaffold { ReadWait(state: list.read) }
+                PicturePage(title: receiptsTitle, subtitle: receiptsQuestion) {
+                    ReadWait(state: list.read)
+                } choices: {
+                }
             }
         }
         .task { await list.refresh() }
     }
 }
 
-private struct ReceiptsScaffold<Content: View>: View {
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        SettingsPageScaffold(title: "Read receipts and typing", question: "What can people see?", ask: .privacy) {
-            content
-        }
-    }
-}
+private let receiptsTitle = "Read receipts and typing"
+private let receiptsQuestion = "What can people see?"
 
 /// One app at a time: the other person's phone in it, the apps to pick from, and that app's two switches.
 private struct ReceiptsContent: View {
@@ -43,14 +39,16 @@ private struct ReceiptsContent: View {
     }
 
     var body: some View {
-        ReceiptsScaffold {
+        let network = networks.first { $0.source == picked } ?? networks.first
+        PicturePage(title: receiptsTitle, subtitle: receiptsQuestion) {
             MessagingOutOfReach().padding(.bottom, Metrics.Spacing.l)
-            if let network = networks.first(where: { $0.source == picked }) ?? networks.first {
+            if let network {
                 ReceiptsPicture(networks: networks, network: network, picked: $picked)
-                ReceiptsChoices(network: network).padding(.top, Metrics.Spacing.s)
             } else {
                 Text("Connect a messaging app first.").font(.titleLight).foregroundStyle(Palette.muted)
             }
+        } choices: {
+            if let network { ReceiptsChoices(network: network) }
         }
     }
 }
@@ -64,17 +62,17 @@ private struct ReceiptsPicture: View {
 
     var body: some View {
         VStack(spacing: Metrics.Spacing.m) {
-            let seen = seen(network)
+            let seen = signals(in: network)
             TheirPhone(source: network.source, seen: seen)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(seen.spoken(in: network.label))
                 .accessibilityAddTraits(.isImage)
             SettingsNoteLine(text: "Their phone, in \(network.label)")
-            ReceiptsApps(networks: networks, network: network, seen: seen) { source in picked = source }
+            ReceiptsApps(networks: networks, network: network, seen: signals) { source in picked = source }
         }
     }
 
-    private func seen(_ network: ListedReach) -> SeenSignals {
+    private func signals(in network: ListedReach) -> SeenSignals {
         SeenSignals(in: network) { messaging.list.isOn($0, in: network) }
     }
 }
@@ -89,7 +87,8 @@ private struct TheirPhone: View {
         let look = ChatLook.of(source)
         let sign = ReceiptSign.of(source, isRead: seen.read)
         PhoneTopPicture(
-            height: Metrics.Settings.theirPhone, top: Metrics.Settings.lockTop + Metrics.Spacing.compact
+            height: Metrics.Settings.theirPhone, top: Metrics.Settings.lockTop + Metrics.Spacing.compact,
+            isGrowing: true
         ) {
             VStack(spacing: Metrics.Spacing.tight) {
                 incoming(look) { Text("See you at the market?") }
@@ -137,24 +136,24 @@ private struct TheirPhone: View {
     }
 }
 
-/// His messaging apps, one picked: under each, in a word, what people see there.
+/// His messaging apps, one picked. What people see in each is VoiceOver's alone: for the eye, the picture above says it.
 private struct ReceiptsApps: View {
     let networks: [ListedReach]
     let network: ListedReach
     let seen: (ListedReach) -> SeenSignals
     let pick: (String) -> Void
-    @ScaledMetric(relativeTo: .caption2) private var column = Metrics.Settings.receiptColumn
 
     var body: some View {
-        // One line while each keeps its room, else as many to a line as his text size allows.
+        // One line while each keeps its room, else as many to a line as fit.
         ViewThatFits(in: .horizontal) {
             HStack(spacing: Metrics.Spacing.zero) {
                 ForEach(networks, id: \.source) {
-                    app($0).frame(minWidth: column, maxWidth: Metrics.Settings.receiptColumnMost)
+                    app($0).frame(
+                        minWidth: Metrics.Settings.receiptColumn, maxWidth: Metrics.Settings.receiptColumnMost)
                 }
             }
             LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: column), spacing: Metrics.Spacing.zero)],
+                columns: [GridItem(.adaptive(minimum: Metrics.Settings.receiptColumn), spacing: Metrics.Spacing.zero)],
                 spacing: Metrics.Spacing.s
             ) {
                 ForEach(networks, id: \.source, content: app)
@@ -168,27 +167,21 @@ private struct ReceiptsApps: View {
 
     private func app(_ app: ListedReach) -> some View {
         let isPicked = app.source == network.source
-        let seen = seen(app)
         return Button {
             pick(app.source)
         } label: {
-            VStack(spacing: Metrics.Spacing.compact) {
-                ProductTile(
-                    product: KnownProduct(id: app.source), name: app.label, size: Metrics.Settings.receiptTile)
-                Text(seen.word).font(.meta).foregroundStyle(seen.read || seen.typing ? Palette.fg : Palette.muted)
-                    .fixedSize()
-            }
-            .padding(.vertical, Metrics.Spacing.s)
-            .frame(maxWidth: .infinity)
-            .background(
-                isPicked ? Palette.tint : .clear, in: .rect(cornerRadius: Metrics.Settings.receiptColumnRadius)
-            )
-            .contentShape(.rect)
+            ProductTile(product: KnownProduct(id: app.source), name: app.label, size: Metrics.Settings.receiptTile)
+                .padding(.vertical, Metrics.Spacing.s)
+                .frame(maxWidth: .infinity)
+                .background(
+                    isPicked ? Palette.tint : .clear, in: .rect(cornerRadius: Metrics.Settings.receiptColumnRadius)
+                )
+                .contentShape(.rect)
         }
         .buttonStyle(SpringPressStyle(pressedScale: 0.96))
         .motion(Motion.standard, value: isPicked)
         .accessibilityLabel(app.label)
-        .accessibilityValue(seen.spoken(in: app.label))
+        .accessibilityValue(seen(app).spoken(in: app.label))
         .accessibilityAddTraits(isPicked ? .isSelected : [])
     }
 }

@@ -26,10 +26,10 @@ private func network(takesRead: Bool, takesTyping: Bool) throws -> ListedReach {
 /// A switch left on for what the network can't show from Life shows nothing: nobody sees it.
 @Test internal func onlyWhatANetworkTakesIsSeen() throws {
     let both = SeenSignals(in: try network(takesRead: true, takesTyping: true)) { _ in true }
-    #expect(both.word == "Both")
+    #expect(both.read && both.typing)
     let one = SeenSignals(in: try network(takesRead: false, takesTyping: true)) { _ in true }
-    #expect(one.word == "Typing" && !one.read)
+    #expect(one.typing && !one.read)
     #expect(one.spoken(in: "iMessage") == "In iMessage, people don’t see that you read, and see that you type.")
     let off = SeenSignals(in: try network(takesRead: true, takesTyping: true)) { _ in false }
-    #expect(off.word == "Off")
+    #expect(!off.read && !off.typing)
 }

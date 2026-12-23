@@ -25,16 +25,6 @@ public struct SeenSignals: Equatable, Sendable {
     public let read: Bool
     public let typing: Bool
 
-    /// Under the network's app, in one word.
-    public var word: String {
-        switch (read, typing) {
-        case (true, true): "Both"
-        case (true, false): "Read"
-        case (false, true): "Typing"
-        case (false, false): "Off"
-        }
-    }
-
     public init(in network: ListedReach, isOn: (ChatSignal) -> Bool) {
         read = network.takes[.readReceipts] && isOn(.readReceipts)
         typing = network.takes[.typing] && isOn(.typing)
