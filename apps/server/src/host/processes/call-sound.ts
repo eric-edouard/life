@@ -275,11 +275,11 @@ export function callSound({
     isQuietWhileFailing: true,
     name: "call-sound",
     run: async () => {
-      let sending: unknown;
+      let sending: Error | undefined;
       try {
         await sendCallSound(spool, upload);
       } catch (error) {
-        sending = error;
+        sending = error instanceof Error ? error : new Error(String(error));
       }
       const trouble =
         helperTrouble ??
@@ -301,14 +301,15 @@ export function callSound({
   return {
     /** Both loops, until `signal` (for good without one). */
     async run(signal?: AbortSignal) {
+      const isRunning = () => signal?.aborted !== true;
       const listening = async () => {
-        while (signal?.aborted !== true) {
+        while (isRunning()) {
           listen();
           await Bun.sleep(SECOND);
         }
       };
       const sending = async () => {
-        while (signal?.aborted !== true) {
+        while (isRunning()) {
           await job.run();
           await Bun.sleep(EVERY_MS);
         }
