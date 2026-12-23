@@ -2,6 +2,7 @@ package com.ericedouard.life
 
 import java.net.URI
 import java.net.URLDecoder
+import java.security.MessageDigest
 
 /**
  * The pairing link the Mac shows as a QR code, read as the iPhone reads it (`apps/ios/Kit/Sources/MacLink/PairLink.swift`):
@@ -52,6 +53,12 @@ data class LifePairing(val origin: String, val code: String, val phoneProof: Str
 /** The voice server's half: its URL and this phone's token, which travels in every request. */
 data class Pairing(val server: String, val token: String) {
     val host: String get() = URI(server).host
+
+    /** Which computer this is, whatever address reaches it: a digest of its token, which a computer keeps and gives on
+     * every pairing (`mintVoiceSecrets`), so pairing with it again is the same computer. One that lost its token and made
+     * another reads as another computer: what waits for the old token stays until he sends it on, in Recorder. */
+    val computer: String
+        get() = MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).take(8).joinToString("") { "%02x".format(it) }
 }
 
 /** The Mac's key and the relay that reaches it (iroh): the iPhone's Mac link (`MacLinkAddress.swift`). */

@@ -60,7 +60,12 @@ One package per feature under `com.ericedouard.life`, so a feature is added as f
   `DrainedRun.advanceTo`: one past the run of records the outbox fsync'd from the read's start, never across a hole,
   as ADVANCE_ID with the ring's id when INFO names one, and the link stays up until its ACK (`advanceIdFreed`). CLEAR is not representable. Firmware before 3.0.24 frees
   records on delivery anyway; the owner accepted that risk.
-- The outbox is one file per drain; a file goes once the server answered 200 for its last batch. Cycles never overlap,
+- A record belongs to the computer paired when it was first stored (`Pairing.computer`, in its file's name) and goes to
+  no other. An interrupted drain's records come again: `RingOwners` keeps them with the computer they were first stored
+  for, through any number of new pairings. Records of no computer (drained unpaired, or before files were stamped) and
+  of another one wait until his tap in Recorder sends them on. What the phone had not yet stored when he paired again
+  counts for the new computer.
+- The outbox is one file per drain and computer; a file goes once the server answered 200 for its last batch. Cycles never overlap,
   even across a service stopped and started again (`SyncService.cycleLock`).
 - A record leaves the outbox only on a 200. A 409 `page_conflict` means a cleared ring the drain missed (or a reinstall
   that forgot its band). It names the first index holding other bytes: that page and every later page of its band move

@@ -9,23 +9,46 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 
+/** Records waiting on the phone: for the computer paired now, for another one, for none yet. */
+data class Waiting(val here: Long = 0, val elsewhere: Long = 0, val unclaimed: Long = 0)
+
 /**
- * The records drained from the Omi and not yet with the server: one file per drain, `outbox/<started ms>.bin`, of
- * `[page u64][record]` entries in page order. A record is durable once `append` returns (fsync'd), and only then is it
- * advanced on the Omi. A file goes once the server holds its last page; a crash before that sends it again, which the
+ * The records drained from the Omi and not yet with the server: one file per drain and computer,
+ * `outbox/<started ms>-<computer>.bin`, of `[page u64][record]` entries in page order. The name says whose the records are
+ * (`Pairing.computer`, `RingOwners`), and they go to no other. Those drained with no pairing, or before files were
+ * stamped, have no computer (`<started ms>.bin`): they are kept and never sent until he says whose they are (`claim`).
+ * A record is durable once `append` returns (fsync'd), and only then is it advanced on the Omi. A file goes once the server holds its last page; a crash before that sends it again, which the
  * server accepts. A torn tail (a crash mid-append) ends its file's reading; the next drain writes a new file.
  */
 class Outbox(dir: File) {
     private val dir = File(dir, "outbox").apply { mkdirs() }
 
-    val count: Long get() = files().sumOf { it.length() / ENTRY }
+    /** What waits, in records: for the computer paired now, for another one, and for none yet. */
+    fun waiting(computer: String?): Waiting {
+        fun count(files: List<File>) = files.sumOf { it.length() / ENTRY }
+        val (unclaimed, claimed) = all().partition { computerOf(it) == null }
+        val (here, elsewhere) = claimed.partition { computerOf(it) == computer }
+        return Waiting(count(here), count(elsewhere), count(unclaimed))
+    }
 
-    /** Drained files, oldest first. */
-    fun files(): List<File> = dir.listFiles { f -> f.extension == "bin" }.orEmpty().sortedBy { it.nameWithoutExtension.toLong() }
+    /** The files drained for `computer`, oldest first. */
+    fun files(computer: String): List<File> = all().filter { computerOf(it) == computer }
 
-    /** Gives every stored record the page `move` maps it to, rewriting only the files that change, each atomically. */
-    fun renumber(move: (Long) -> Long) {
-        for (file in files()) {
+    private fun all() = dir.listFiles { f -> f.extension == "bin" }.orEmpty().sortedBy { startedAt(it) }
+
+    /** His word that the files of a computer `whose` holds for are `to`'s. A file never replaces another: one drain can
+     * leave a file for each computer under the same time, so a taken name goes to the next free one. */
+    fun claim(to: String, whose: (String?) -> Boolean) {
+        for (file in all().filter { computerOf(it) != to && whose(computerOf(it)) }) {
+            val free = generateSequence(startedAt(file)) { it + 1 }.map { File(dir, "$it-$to.bin") }.first { !it.exists() }
+            Files.move(file.toPath(), free.toPath(), StandardCopyOption.ATOMIC_MOVE)
+        }
+    }
+
+    /** Gives every record of `computer` the page `move` maps it to, rewriting only the files that change, each
+     * atomically. Another computer's keep their numbers: it may hold some of them already. */
+    fun renumber(computer: String, move: (Long) -> Long) {
+        for (file in files(computer)) {
             val records = records(file).toList()
             if (records.none { (page, _) -> move(page) != page }) continue
             val next = File(dir, "${file.nameWithoutExtension}.next").apply { delete() }
@@ -35,15 +58,15 @@ class Outbox(dir: File) {
         }
     }
 
-    /** A new drain's file, created with its first record. */
-    fun drain() = Drain()
+    /** A new drain's file for `computer` (null: none), created with its first record. */
+    fun drain(computer: String?) = Drain(computer)
 
-    inner class Drain {
+    inner class Drain(private val computer: String?) {
         private var file: File? = null
 
         fun append(records: List<Pair<Long, ByteArray>>) {
             if (records.isEmpty()) return
-            val target = file ?: File(dir, "${System.currentTimeMillis()}.bin").also {
+            val target = file ?: File(dir, "${System.currentTimeMillis()}${computer?.let { "-$it" }.orEmpty()}.bin").also {
                 it.createNewFile()
                 // The new file's entry is durable too before anything in it is advanced on the Omi.
                 FileChannel.open(dir.toPath(), StandardOpenOption.READ).use { d -> d.force(true) }
@@ -63,6 +86,9 @@ class Outbox(dir: File) {
 
     companion object {
         private const val ENTRY = 8 + OmiRecord.SIZE
+
+        private fun startedAt(file: File) = file.nameWithoutExtension.substringBefore('-').toLong()
+        private fun computerOf(file: File) = file.nameWithoutExtension.substringAfter('-', "").ifEmpty { null }
 
         /** A drained file's records, in order. */
         fun records(file: File) = sequence {

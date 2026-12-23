@@ -24,7 +24,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /** The Omi: what the last drain did, the last upload, the queue, and the sync switch. */
 @Composable
-fun PendantSheet(status: PendantStatus, voiceServer: String?, store: PendantStore, sync: (Boolean) -> Unit) {
+fun PendantSheet(
+    status: PendantStatus, voiceServer: String?, store: PendantStore,
+    sendHere: (unlinked: Boolean) -> Unit, sync: (Boolean) -> Unit,
+) {
     val brand = Brand.current
     BasicText("Recorder", style = title(brand.ink))
     BasicText(
@@ -40,9 +43,13 @@ fun PendantSheet(status: PendantStatus, voiceServer: String?, store: PendantStor
                 ?: status.lastUpload?.let { DateUtils.getRelativeTimeSpanString(it).toString() }
                 ?: "None yet",
         )
-        Line("Queue", if (status.queued > 0) brand.ai else brand.ok, "${status.queued} records")
+        Line("Queue", if (status.waiting.here > 0) brand.ai else brand.ok, "${status.waiting.here} records")
         Line("Voice server", if (voiceServer != null) brand.ok else brand.muted, voiceServer ?: "Not paired")
     }
+    LeftBehind("${status.waiting.unclaimed} records on this phone aren’t linked to a computer. They stay here until you choose.",
+        status.waiting.unclaimed, status.claiming, voiceServer?.let { "Send them to $it" }) { sendHere(true) }
+    LeftBehind("${status.waiting.elsewhere} records are for another computer. They go there when you pair with it again.",
+        status.waiting.elsewhere, status.claiming, voiceServer?.let { "Send them to $it instead" }) { sendHere(false) }
     val context = LocalContext.current
     var saved by remember { mutableStateOf(store.recorder) }
     if (status.syncing && saved == null) {
@@ -69,6 +76,16 @@ fun PendantSheet(status: PendantStatus, voiceServer: String?, store: PendantStor
     Pill(if (status.syncing) "Stop syncing" else "Start syncing", primary = !status.syncing, Modifier.fillMaxWidth()) {
         sync(!status.syncing)
     }
+}
+
+/** Records that go nowhere by themselves, and the one tap that sends them to the computer it names. */
+@Composable
+private fun LeftBehind(words: String, records: Long, claiming: Boolean, action: String?, send: () -> Unit) {
+    if (records == 0L) return
+    val brand = Brand.current
+    BasicText(words, style = small(brand.muted))
+    if (claiming) BasicText("Waiting for the sync under way to finish…", style = small(brand.muted))
+    else if (action != null) Pill(action, primary = false, Modifier.fillMaxWidth(), onClick = send)
 }
 
 fun recorderTone(status: PendantStatus, brand: Brand) = when {

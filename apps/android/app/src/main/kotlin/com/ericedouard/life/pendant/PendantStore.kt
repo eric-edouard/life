@@ -4,7 +4,10 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.ericedouard.life.Band
 import com.ericedouard.life.Bands
+import com.ericedouard.life.RingOwners
+import com.ericedouard.life.Waiting
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.serialization.json.Json
 
 /**
  * The recorder's side of what the phone keeps: the paired Omi, the flash life, the last record stored and whether sync
@@ -32,6 +35,11 @@ class PendantStore(private val prefs: SharedPreferences) {
         get() = prefs.getLong("lastSeq", -1)
         set(value) = prefs.edit(commit = true) { putLong("lastSeq", value) }
 
+    /** Whose the records the Omi still holds are. A phone from before this has none: what it reads again is no one's. */
+    var ringOwners: RingOwners
+        get() = prefs.getString("ringOwners", null)?.let { Json.decodeFromString<RingOwners>(it) } ?: RingOwners()
+        set(value) = prefs.edit(commit = true) { putString("ringOwners", Json.encodeToString(value)) }
+
     val lifeBase: Long get() = Band.base(bands.life)
 
     private var bands: Bands
@@ -52,6 +60,7 @@ class PendantStore(private val prefs: SharedPreferences) {
             putLong("life", next.life)
             putLong("bands", next.highest)
             putLong("lastSeq", -1)
+            remove("ringOwners")
             if (ringId != null) putLong("ringId", ringId) else remove("ringId")
         }
     }
@@ -76,5 +85,7 @@ data class PendantStatus(
     val recorderConnected: Boolean = false,
     val lastUpload: Long? = null,
     val uploadError: String? = null,
-    val queued: Long = 0,
+    val waiting: Waiting = Waiting(),
+    /** His tap to send records on waits for the cycle under way. */
+    val claiming: Boolean = false,
 )

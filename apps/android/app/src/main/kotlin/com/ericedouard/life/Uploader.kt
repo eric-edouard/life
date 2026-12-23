@@ -14,12 +14,12 @@ import java.io.File
 import java.security.MessageDigest
 
 /**
- * Sends the outbox's records to the server as raw pages (`PUT /sources/{id}/pages/{firstPage}`), oldest drain first,
+ * Sends the records drained for this pairing's computer to its server as raw pages (`PUT /sources/{id}/pages/{firstPage}`), oldest drain first,
  * through the client generated from `apps/server/openapi.json`. The server decides what is speech and what gets
  * transcribed; a drain's file goes only once a 200 says the server holds its last batch.
  */
 class Uploader(
-    pairing: Pairing,
+    private val pairing: Pairing,
     private val outbox: Outbox,
     private val scratch: File,
     /** A fresh band for the pages from a 409 at the given page on, and its base (`PendantStore.rebandFrom`). */
@@ -33,7 +33,7 @@ class Uploader(
         // A conflict found again in each new band would mean a server answering wrongly: give up after a few.
         for (attempt in 0..MAX_REBANDS) {
             try {
-                for (file in outbox.files()) {
+                for (file in outbox.files(pairing.computer)) {
                     for (batch in batches(Outbox.records(file))) {
                         currentCoroutineContext().ensureActive()
                         send(batch)
@@ -50,7 +50,7 @@ class Uploader(
                 // Nothing of the batch was kept; the pages before the conflict go again as they are, accepted once, so
                 // nothing is stored or paid for twice.
                 val band = rebandFrom(e.page)
-                outbox.renumber { rebanded(it, e.page, band) }
+                outbox.renumber(pairing.computer) { rebanded(it, e.page, band) }
             }
         }
         return uploaded

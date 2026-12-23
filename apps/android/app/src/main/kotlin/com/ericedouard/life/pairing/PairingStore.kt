@@ -14,7 +14,8 @@ import kotlinx.serialization.json.Json
 /** Both pairings, on disk: the voice server's token and Life's connector's. `status` is what the screens show. */
 class PairingStore(private val prefs: SharedPreferences) : TokenStore {
     var pairing: Pairing?
-        get() = prefs.getString("server", null)?.let { Pairing(it, prefs.getString("token", null)!!) }
+        // One snapshot: read one by one around a new pairing, one computer's address could take another's token.
+        get() = prefs.all.let { all -> (all["server"] as? String)?.let { Pairing(it, all["token"] as String) } }
         set(value) = prefs.edit(commit = true) {
             putString("server", value?.server)
             putString("token", value?.token)

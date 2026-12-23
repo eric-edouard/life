@@ -54,7 +54,13 @@ fun nearbyOmis(context: Context) = callbackFlow<BluetoothDevice> {
  * ring, a new life.
  */
 @SuppressLint("MissingPermission") // The service runs only once BLUETOOTH_SCAN and BLUETOOTH_CONNECT are granted.
-class OmiDrain(private val context: Context, private val store: PendantStore, private val outbox: Outbox) {
+class OmiDrain(
+    private val context: Context,
+    private val store: PendantStore,
+    private val outbox: Outbox,
+    /** The computer paired as the drain begins (`Pairing.computer`); null for none. */
+    private val computer: String?,
+) {
     private val gattEvents = GattEvents(IDLE_MILLIS)
 
     /** Drains once; returns the records stored. */
@@ -63,7 +69,6 @@ class OmiDrain(private val context: Context, private val store: PendantStore, pr
         check(saved != null) { "Choose your Omi in Recorder" }
         val device = withTimeout(SCAN_MILLIS) { nearbyOmis(context).first { isConfirmedOmi(saved, it.address) } }
         val gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
-        val file = outbox.drain()
         var progress: DrainedRun? = null
         try {
             gattEvents.await<GattEvents.Event.Connected>()
@@ -83,14 +88,10 @@ class OmiDrain(private val context: Context, private val store: PendantStore, pr
             write(gatt, control, OmiCommand.Info.bytes)
             var info: OmiRingInfo? = null
             while (info == null) info = (next() as? OmiNotification.Info)?.info
-            if (info.startsNewLife(store.lastSeq, store.ringId)) store.newLife(info.ringId)
+            val read = drainedRun(info, computer, store, outbox)
             // From the ring's oldest record, never past it: records skipped would be freed by the ADVANCE unread. One
             // the phone holds already comes again with the same bytes, which the server accepts.
             if (info.read >= info.write) return 0
-            val read = DrainedRun(info.read) { records ->
-                file.append(records.map { (seq, record) -> store.lifeBase + seq to record })
-                store.lastSeq = maxOf(store.lastSeq, records.maxOf { it.first })
-            }
             progress = read
             var flushed = System.currentTimeMillis()
             write(gatt, control, OmiCommand.Read(info.read).bytes)
