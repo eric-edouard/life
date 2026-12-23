@@ -139,7 +139,7 @@ export const isPhoneNumber = (name: string): boolean =>
   PHONE.test(name.replace(PHONE_MARKS, ""));
 
 /**
- * A bare phone number grouped to read ("+66878021106" gives "+66 87 802 1106"); any other name as it is.
+ * A bare phone number grouped to read ("+66800000000" gives "+66 80 000 0000"); any other name as it is.
  * ponytail: country code by ITU length and the rest as (n-7) 3 4, not each country's own grouping; a phone library
  * when a number reads wrong.
  */

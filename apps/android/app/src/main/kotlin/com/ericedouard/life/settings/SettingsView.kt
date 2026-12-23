@@ -1,0 +1,112 @@
+package com.ericedouard.life.settings
+
+import com.ericedouard.life.connector.LifeAPI
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonArray
+
+/**
+ * Life's answer to `read_settings`: the sections in its order, every setting, and what the home and the rows read beside
+ * them. Each part is absent from an older computer's answer or a read narrowed past it. The parts only one area draws
+ * (his profile, paired apps, AI accounts, yesterday's notifications) are for that area to add.
+ */
+data class SettingsView(
+    val version: String? = null,
+    val sections: List<Section>,
+    val settings: List<Setting>,
+    val macSteps: List<MacStep> = emptyList(),
+    val automation: Automation? = null,
+    val hostPower: HostPower? = null,
+    /** How many of its rows and parts this app could not read: left out, and said (`unreadLine`). */
+    val unread: Int = 0,
+) {
+    @Serializable data class Section(val id: String, val title: String)
+
+    /** What never sleep is doing on his computer now: `needsGrant` waits for the computer's own password step. */
+    @Serializable data class HostPower(val state: String)
+
+    /** How much Life does without being asked: four settings under one name. */
+    @Serializable data class Automation(val level: String, val levels: List<Level> = emptyList()) {
+        @Serializable data class Level(val id: String, val label: String)
+
+        /** Null for a level this app can't name. */
+        val title: String? get() = if (level == "custom") "Custom" else levels.firstOrNull { it.id == level }?.label
+    }
+
+    fun setting(key: String): Setting? = settings.firstOrNull { it.key == key }
+    /** Said wherever all is said to be well, or a list to be whole. */
+    val unreadLine: String?
+        get() = when (unread) {
+            0 -> null
+            1 -> "1 part of Settings couldn’t be read"
+            else -> "$unread parts of Settings couldn’t be read"
+        }
+
+    fun macStep(id: String): MacStep? = macSteps.firstOrNull { it.id == id }
+
+    /** The settings this phone lists: a pendant's only with one, and none of `NOT_LISTED`. */
+    val listed: List<Setting>
+        get() {
+            val hasPendant = setting(PhoneSettings.NO_PENDANT)?.value?.isOn != true
+            return settings.filter { it.key !in NOT_LISTED && (it.needs != "pendant" || hasPendant) }
+        }
+
+    /** The step at the computer that a switch he turned on still waits for: until then it does nothing. */
+    fun missingStep(setting: Setting): MacStep? =
+        SettingsMap.setupStep(setting.key)?.takeIf { setting.value.isOn }?.let(::macStep)
+            ?.takeIf { it.needsHim || it.status == MacStep.Status.Waiting }
+
+    companion object {
+        /** Read row by row: one this app can't read is counted and left out, never the end of the whole read. An answer
+         * without its lists is no answer. */
+        fun of(answer: JsonObject, readFrom: String = ""): SettingsView {
+            var unread = 0
+            fun <T> reading(read: () -> T): T? = try {
+                read()
+            } catch (_: IllegalArgumentException) {
+                unread++
+                null
+            }
+            fun list(name: String) = requireNotNull(answer[name]) { "$name is missing" }.jsonArray
+            fun part(name: String): JsonElement? = answer[name]?.takeIf { it != JsonNull }
+            val sections = list("sections").mapNotNull { reading { LifeAPI.json.decodeFromJsonElement<Section>(it) } }
+            val settings = list("settings").mapNotNull {
+                reading { LifeAPI.json.decodeFromJsonElement<Setting>(it).copy(readFrom = readFrom) }
+            }
+            val macSteps = part("macSteps")?.let { steps -> reading { steps.jsonArray } }.orEmpty()
+                .mapNotNull { reading { LifeAPI.json.decodeFromJsonElement<MacStep>(it) } }
+            val automation = part("automation")?.let { reading { LifeAPI.json.decodeFromJsonElement<Automation>(it) } }
+            val hostPower = part("hostPower")?.let { reading { LifeAPI.json.decodeFromJsonElement<HostPower>(it) } }
+            return SettingsView(answer["version"]?.text, sections, settings, macSteps, automation, hostPower, unread)
+        }
+
+        /** How chats are grouped is picked in the chat list. Siri is the iPhone's: this phone has none to turn off, as the
+         * iPhone leaves out this phone's pendant sync. */
+        private val NOT_LISTED = setOf(PhoneSettings.MESSAGING_ROWS, "phone.siri")
+    }
+}
+
+/** A sign-in, key or permission only his computer takes. */
+@Serializable data class MacStep(
+    val id: String,
+    val label: String,
+    val caption: String? = null,
+    val section: String,
+    val status: Status = Status.Unknown,
+    val canOpen: Boolean,
+) {
+    @Serializable enum class Status {
+        @SerialName("done") Done,
+        @SerialName("needed") Needed,
+        @SerialName("waiting") Waiting,
+        @SerialName("broken") Broken,
+        @SerialName("unknown") Unknown,
+    }
+
+    /** Not set up, or stopped working. */
+    val needsHim: Boolean get() = status == Status.Needed || status == Status.Broken
+}

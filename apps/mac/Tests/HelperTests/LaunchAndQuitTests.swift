@@ -26,7 +26,7 @@ internal struct LaunchAndQuitTests {
     @Test("launch-person: Finder, the Dock, Spotlight, Quit & Reopen and a move he agreed to open the window")
     internal func aPersonOpensTheWindow() {
         #expect(origin(event(kAEOpenApplication)) == .person)
-        #expect(origin(event(kAEOpenApplication), [MoveToApplications.relaunched]) == .person)
+        #expect(origin(event(kAEOpenApplication), [LaunchArgument.relaunched]) == .person)
         // An update that never came back does not swallow his own launch an hour later.
         #expect(origin(event(kAEOpenApplication), updated: Date(timeIntervalSinceNow: -3_600)) == .person)
     }
@@ -36,6 +36,31 @@ internal struct LaunchAndQuitTests {
         #expect(origin(event(kAEOpenApplication, prop: keyAELaunchedAsLogInItem)) == .machine)
         #expect(origin(event(kAEOpenApplication), [LaunchArgument.byMachine]) == .machine)
         #expect(origin(event(kAEOpenApplication), updated: Date(timeIntervalSinceNow: -20)) == .machine)
+    }
+
+    @Test(
+        "launch-words-start: no argument, Life's own words, and what macOS or Xcode passes start Life",
+        arguments: [
+            [], [LaunchArgument.byMachine], [LaunchArgument.relaunched], ["-psn_0_12345"],
+            ["-NSDocumentRevisionsDebugMode", "YES"], ["-NSTreatUnknownArgumentsAsOpen", "NO"],
+            ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR"], ["-ApplePersistenceIgnoreState", "YES"],
+            ["-ApplePersistence", "NO", LaunchArgument.byMachine], ["-unheard-of"], ["--"], ["a word"],
+        ])
+    internal func whatStartsLife(arguments: [String]) {
+        #expect(LaunchArgument.use(of: arguments) == .start)
+    }
+
+    @Test("launch-words-refused: a `--` word Life doesn't know never starts it, beside a known one too")
+    internal func whatNeverStartsLife() {
+        #expect(LaunchArgument.use(of: ["--help"]) == .refuse("--help"))
+        #expect(LaunchArgument.use(of: [LaunchArgument.byMachine, "--by-machines"]) == .refuse("--by-machines"))
+        #expect(LaunchArgument.use(of: ["-NSQuitAlwaysKeepsWindows", "NO", "--dry-run"]) == .refuse("--dry-run"))
+    }
+
+    @Test("launch-version: asking the version only prints it")
+    internal func versionNeverStartsLife() {
+        #expect(LaunchArgument.use(of: ["--version"]) == .version)
+        #expect(LaunchArgument.use(of: [LaunchArgument.byMachine, "--version"]) == .version)
     }
 
     @Test("launch-link: a setup link opens its own page, not the map")

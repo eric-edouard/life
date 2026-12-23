@@ -27,7 +27,10 @@ import {
   isFaceIdInlineHold,
   isPushToCome,
 } from "../../memory/owner-requests/owner-request-delivery";
-import { requestInstructionsOf } from "../../memory/owner-requests/owner-request-problems";
+import {
+  requestInstructionsOf,
+  withDraftPerson,
+} from "../../memory/owner-requests/owner-request-problems";
 import { readSubmittedRequestEventsSinceSeq } from "../../memory/owner-requests/owner-request-store";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { DELIVERED_NOTE_MAX } from "../../memory/owner-requests/submitted-request-events";
@@ -36,6 +39,7 @@ import {
   readExchangeCounts,
   replyHourOf,
 } from "../../memory/people/exchange-counts";
+import { readPeople } from "../../memory/people/read-people";
 import { dayNow, dayStart, zoneNow } from "../../memory/time/zone-store";
 import { clip } from "../../memory/units/units";
 import type { AgentService } from "../store/agent-service-writes";
@@ -316,11 +320,13 @@ async function gateCard(
   if (await didSendBackInvalidPaymentCard(d, now)) {
     return;
   }
-  const instructions = requestInstructionsOf({
-    draft: d.draft,
-    matter: d.matter,
-    project: d.project,
-  });
+  const instructions = requestInstructionsOf(
+    withDraftPerson(await readPeople(), {
+      draft: d.draft,
+      matter: d.matter,
+      project: d.project,
+    })
+  );
   const preferences = readPreferences();
   const askedAt = new Date(d.at);
   const replyAt = replyAtOf(d.draft, askedAt);

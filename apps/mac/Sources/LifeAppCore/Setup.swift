@@ -170,7 +170,8 @@ public final class Setup {
     public var returnFromAgents: SetupStep?
     /// Whether the pre-activation DeepSeek memory-only & cost disclosure is currently shown on `AIStep`.
     public var confirmingDeepSeek = false
-    /// Unlock from iPhone: his phone's switch, and whether its admin prompt is up.
+    /// Unlock from iPhone: whether its page installs (never while it is paused: it only removes), and whether its admin
+    /// prompt is up.
     public internal(set) var unlockWanted = false
     public internal(set) var changingUnlock = false
     // Step 8: the copy.
@@ -459,7 +460,6 @@ public final class Setup {
             host.defaults.removeObject(forKey: Self.keptNeverSleep)
         }
         neverSleepAnswered = read.host?.neverSleep
-        unlockWanted = read.host?.unlockFromPhone == true
         screenOnPhone = read.host?.screenOnPhone
         listensToCalls = read.voice?.listensToCalls
         remembersWords = read.screen?.remembersWords

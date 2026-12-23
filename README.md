@@ -182,15 +182,23 @@ For development, follow the [Mac source build](docs/use/install.md#from-source) 
 
 [**Product map**](https://eric-edouard.github.io/life/product.html) · what Life can do.
 [**Technical map**](https://eric-edouard.github.io/life/technical.html) · how the code does it.
+[**How it works**](https://eric-edouard.github.io/life/how.html) · 27 mechanisms, step by step: Hey Life, dictation, the private connection, security, signed releases and more.
 
 <a href="https://eric-edouard.github.io/life/">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="floorplan/images/product-dark.png">
-    <img src="floorplan/images/product-light.png" alt="The Product map: Capture, Memory, Ask Life, Matters &amp; Commitments, Agents, Proactivity &amp; Autonomy, Decisions &amp; Notifications, Messaging, Setup &amp; Operations, and how they connect." width="100%">
+    <img src="floorplan/images/product-light.png" alt="The Product map: Capture, Memory and Ask Life as the main parts, then work and messages, then control and setup, each with its features." width="100%">
   </picture>
 </a>
 
-The switch at the top opens the same place on the other map. [How the maps are made](floorplan/README.md).
+<a href="https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Ahey-life">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="floorplan/images/hey-life-dark.png">
+    <img src="floorplan/images/hey-life-light.png" alt="How Hey Life works: from the live sound of the pendant to the answer on the phone, in nine numbered steps." width="100%">
+  </picture>
+</a>
+
+The switch at the top opens the same place on another map. [How the maps are made](floorplan/README.md).
 
 For expected behavior, read [every journey in OpenSpec](openspec/README.md) or [follow an example path](openspec/paths.md).
 

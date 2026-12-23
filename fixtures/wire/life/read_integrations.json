@@ -116,6 +116,7 @@
         "done": false
       }
     ],
+    "setup": "needs_keys",
     "source": "telegram",
     "state": "waiting_on_user",
     "value": {

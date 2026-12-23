@@ -1,0 +1,270 @@
+{
+  "id": "pages",
+  "label": "Pages and situations",
+  "summary": "Writes lasting pages and short current summaries from stored facts. Every sentence must name the fact or event it comes from.",
+  "details": "The owner gets a page about each important person and each area of life, and a short text about the current state of a person, an organization or a project. Any sentence can be traced to the facts behind it, and from there to the original words.\n\nA summary that is rewritten again and again slowly moves away from the truth. Life prevents this in two ways. A page keeps its existing lines word for word, and the model may only propose changes for new facts. A situation is written again from the evidence, and never from its previous version. In both cases, code removes a sentence that names no valid source.\n\nPages are written only in the nightly run. Situations are updated every half hour. When nothing changed, no model is called. When the AI subscription's allowance is nearly used, the pages wait.\n\nThe personal add-ons (views and health, relationships, personas, histories) are off by default.",
+  "product": [
+    "memory.summaries",
+    "memory.people",
+    "memory.add-ons",
+    "memory.corrections"
+  ],
+  "technical": [
+    "host.memory.pages",
+    "host.memory.people",
+    "host.memory.facts"
+  ],
+  "steps": [
+    {
+      "id": "facts",
+      "label": "New facts",
+      "runs": "stored",
+      "summary": "Provides the facts that were added, replaced or corrected since the page was last written.",
+      "details": "A page uses facts of importance 2 or 3, on a scale of 1 to 3. A conditional statement, such as “if the flat is free, we move”, is not used.",
+      "code": [
+        "apps/server/src/memory/pages/pages.ts",
+        "apps/server/src/memory/observations/record-reading.ts"
+      ],
+      "see": "facts"
+    },
+    {
+      "id": "home",
+      "label": "One page for each fact",
+      "runs": "computer",
+      "summary": "Decides which person or area has a page, and gives each fact exactly one page.",
+      "details": "The owner has a page, and so does each area of life. A person has one if the owner is in regular contact with them, or used to be. Code measures this from up to 3 years of contact. People in the owner's directory have a page until this is known.\n\nA fact about one person goes to that person's page. Otherwise it goes to the area of its project, then to the owner's page. This avoids writing the same thing on several pages, where one copy would become outdated.\n\nA page that no longer qualifies is removed from the folder. The facts stay, and the page's earlier versions stay in the local history.",
+      "code": [
+        "apps/server/src/memory/pages/pages.ts",
+        "apps/server/src/memory/people/closeness.ts"
+      ]
+    },
+    {
+      "id": "changed",
+      "label": "Selection of changed pages",
+      "runs": "computer",
+      "summary": "Compares each page with its facts. A page with no new or changed fact is not sent to a model.",
+      "details": "Before anything is written, code moves old lines to the section “Earlier”: after 21 days for “Now”, 60 days for health, and a year for a relationship. Lines whose fact was replaced also go there. Lines whose facts were all removed disappear. None of this needs a model.\n\nEdits that the owner made in the file are recorded at this moment, before the page can change.",
+      "code": [
+        "apps/server/src/memory/pages/pages.ts",
+        "apps/server/src/memory/pages/page-format.ts"
+      ]
+    },
+    {
+      "id": "addons",
+      "label": "Personal add-ons",
+      "runs": "stored",
+      "summary": "Optional sections and texts of a more personal kind. All are off until the owner turns them on.",
+      "details": "“About me” adds the owner's views and health. “Relationships” adds a section about what is between the owner and a close person. “Personas” and “Histories” write separate texts about how a person is and how things developed over the months.\n\nTurning an add-on off hides its text and deletes nothing.",
+      "code": [
+        "apps/server/src/core/add-ons.ts",
+        "apps/server/src/personal/personal-add-ons.ts",
+        "apps/server/src/personal/personas.ts",
+        "apps/server/src/personal/histories.ts"
+      ]
+    },
+    {
+      "id": "draft",
+      "label": "Proposed page lines",
+      "runs": "outside",
+      "summary": "A model may add a line, mark one as done, or rewrite a line whose facts changed. It cannot touch the others.",
+      "details": "The model runs at the AI provider the owner chose. It receives the current lines and the new facts, and returns only changes. A line that is still right therefore keeps its exact words for months.\n\nThe first section of a page, with the details the owner entered about a person, comes from the owner's directory. The model never edits it.",
+      "code": [
+        "prompts/memory-pages.v6.md",
+        "apps/server/src/memory/pages/pages.ts"
+      ]
+    },
+    {
+      "id": "check",
+      "label": "Check of each line",
+      "runs": "computer",
+      "summary": "Code refuses a line that names no known fact, brings nothing new, repeats another line or has more than 45 words.",
+      "details": "The other lines of the same answer are kept. The check proves that a source exists and that it is a real fact of this page. It cannot prove that the sentence sums it up well, so the sources stay visible.\n\nA page is limited to 800 words for a person or an area, and 2,000 for the owner. The oldest lines move to “Earlier” first.",
+      "code": [
+        "apps/server/src/memory/pages/pages.ts",
+        "apps/server/src/memory/pages/page-format.ts"
+      ]
+    },
+    {
+      "id": "page",
+      "label": "The page",
+      "runs": "stored",
+      "summary": "A text file on the owner's computer. Each line carries the identifiers of the facts it was written from.",
+      "details": "The file can be opened with any text editor. When Life shows a page, it also shows facts that are newer than the page, because the page itself waits for the night.\n\nWhen the owner deletes a fact, Life stops showing the lines that rest on it at once. They leave the file in the next nightly run.",
+      "code": [
+        "apps/server/src/memory/pages/page-format.ts",
+        "apps/server/src/memory/search/index-rows.ts",
+        "apps/server/src/memory/reads/read-person-page.ts",
+        "apps/server/src/memory/reads/read-area-page.ts"
+      ],
+      "see": "deletion"
+    },
+    {
+      "id": "word",
+      "label": "The owner's edits",
+      "runs": "owner",
+      "summary": "A line the owner writes is kept. A generated line the owner removes does not come back on that page.",
+      "details": "Life recognizes the owner's changes by comparing the file with what it had generated. Each change is stored as a correction, so it survives every later rewriting.\n\nThe owner can also say it in a conversation. “That is wrong” removes a fact from everywhere. “That is over” moves it to history. The page follows in the next nightly run.",
+      "code": [
+        "apps/server/src/memory/pages/page-format.ts",
+        "apps/server/src/memory/corrections/record-corrections.ts",
+        "apps/server/src/records/correction.ts"
+      ],
+      "see": "deletion"
+    },
+    {
+      "id": "inputs",
+      "label": "Evidence for a situation",
+      "runs": "computer",
+      "summary": "Collects 30 days of episodes, the facts of the newest 10 days and the page. The same evidence means no new text.",
+      "details": "A situation exists for the owner, for each person with a page, for an organization in the owner's directory, and for a project that is underway. The days are counted back from the newest episode, so a person who was last seen in spring still has a useful text.\n\nCode makes a fingerprint of the evidence. If it is the same as last time, the present text stays and no model is called. Facts that the owner called wrong are included with the owner's words, so that the mistake is not repeated.",
+      "code": [
+        "apps/server/src/memory/pages/situations.ts",
+        "apps/server/src/memory/pages/project-situations.ts"
+      ]
+    },
+    {
+      "id": "current",
+      "label": "Text of the situation",
+      "runs": "outside",
+      "summary": "A model writes what is true now, from the evidence only. It does not see its previous text.",
+      "details": "Starting again each time prevents an old mistake from being copied into the next version. The model names a source for each part, and can link to the people and matters it was shown.",
+      "code": [
+        "prompts/memory-situation.v6.md",
+        "prompts/memory-project-situation.v3.md",
+        "apps/server/src/memory/pages/situations.ts"
+      ]
+    },
+    {
+      "id": "proof",
+      "label": "Check of each part",
+      "runs": "computer",
+      "summary": "Removes a part without a valid source, with a quote that cannot be found, or with a number its source does not contain.",
+      "details": "Quotes of 12 characters or more must appear word for word. Numbers of three digits or more must be in the cited source, because a wrong amount or year does the most harm. Images and web addresses are not accepted either.\n\nIf no part passes, the last good text stays. If the owner deletes something while the model is writing, the new text is thrown away.",
+      "code": [
+        "apps/server/src/memory/pages/situation-parts.ts",
+        "apps/server/src/memory/pages/situations.ts"
+      ]
+    },
+    {
+      "id": "shown",
+      "label": "Situation in use",
+      "runs": "computer",
+      "summary": "Shows only the parts whose sources still exist. Life also reads the owner's situation before it answers a request.",
+      "details": "The check is repeated each time the text is read. If a cited episode was deleted, or turns out to concern another person, that part disappears immediately, without waiting for a new text.",
+      "code": [
+        "apps/server/src/memory/pages/situation-reads.ts",
+        "apps/server/src/memory/pages/situation-parts.ts"
+      ],
+      "see": "answer"
+    }
+  ],
+  "lines": [
+    {
+      "from": "facts",
+      "to": "home",
+      "label": "facts of importance 2 or 3"
+    },
+    {
+      "from": "home",
+      "to": "changed",
+      "label": "facts of each page"
+    },
+    {
+      "from": "changed",
+      "to": "draft",
+      "label": "pages with something new"
+    },
+    {
+      "from": "addons",
+      "to": "draft",
+      "label": "optional sections"
+    },
+    {
+      "from": "draft",
+      "to": "check",
+      "label": "proposed lines"
+    },
+    {
+      "from": "check",
+      "to": "page",
+      "label": "lines with a source"
+    },
+    {
+      "from": "page",
+      "to": "word",
+      "label": "a page to correct"
+    },
+    {
+      "from": "word",
+      "to": "changed",
+      "label": "the owner's corrections"
+    },
+    {
+      "from": "page",
+      "to": "inputs",
+      "label": "the current page"
+    },
+    {
+      "from": "facts",
+      "to": "inputs",
+      "label": "newest facts"
+    },
+    {
+      "from": "inputs",
+      "to": "current",
+      "label": "changed evidence"
+    },
+    {
+      "from": "current",
+      "to": "proof",
+      "label": "text in parts"
+    },
+    {
+      "from": "proof",
+      "to": "shown",
+      "label": "parts with a source"
+    }
+  ],
+  "walk": [
+    {
+      "step": "facts",
+      "note": "Yesterday Mia told the owner that she starts a new job in Lyon in May. This is a new fact of importance 3."
+    },
+    {
+      "step": "home",
+      "note": "Mia is a close friend of the owner and has a page. The fact belongs there."
+    },
+    {
+      "step": "changed",
+      "note": "Mia's page has one new fact, so it is due tonight. Tom's page has none and is left alone."
+    },
+    {
+      "step": "draft",
+      "note": "The model proposes one new line, “Starts a new job in Lyon in May”, and rewrites the line that said she was looking for work."
+    },
+    {
+      "step": "check",
+      "note": "Both lines name a fact of this page. They are accepted, and the other lines keep their exact words."
+    },
+    {
+      "step": "page",
+      "note": "The file is saved. Each line carries the identifier of its fact."
+    },
+    {
+      "step": "inputs",
+      "note": "For the short situation, code collects the last 30 days with Mia. The evidence has changed since the last text."
+    },
+    {
+      "step": "current",
+      "note": "The model writes: Mia is preparing her move and is looking for a flat."
+    },
+    {
+      "step": "proof",
+      "note": "A sentence about a rent of 900 euros is removed, because its source contains no such number."
+    },
+    {
+      "step": "shown",
+      "note": "Before a dinner, the owner reads three checked sentences about Mia, and can open the source of each."
+    }
+  ]
+}

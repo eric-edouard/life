@@ -141,6 +141,8 @@ export async function gogJson<T>(
 export interface GoogleAccount {
   /** Its address, as gog reports it. */
   address: string;
+  /** Its token couldn't be tried (no network, Google down): not `valid`, and nothing says it is refused. */
+  isUnchecked?: true;
   /** Its granted scopes, as their full URLs: a read that needs one checks it here. */
   scopes: string[];
   /** Whether gog could still exchange its refresh token for an access token (the `--check`). */
@@ -209,10 +211,16 @@ export const hasGrant = (account: GoogleAccount, scope: string) =>
 interface AccountsAnswer {
   accounts?: {
     email?: string;
+    /** Why the check failed: the token refused, or anything that kept gog from asking. */
+    error?: string;
     scopes?: string[];
     valid?: boolean;
   }[];
 }
+
+/** What only a new sign-in mends: gog's words for a token Google refused, or one it can't read back. */
+const TOKEN_REFUSED =
+  /invalid_grant|expired or revoked|invalid_client|integrity check failed/i;
 
 /** The accounts in that answer, one per address it holds. */
 export function googleAccountsOf(answer: AccountsAnswer): GoogleAccount[] {
@@ -221,6 +229,11 @@ export function googleAccountsOf(answer: AccountsAnswer): GoogleAccount[] {
       ? [
           {
             address: a.email,
+            ...(a.valid === false &&
+            a.error !== undefined &&
+            !TOKEN_REFUSED.test(a.error)
+              ? { isUnchecked: true as const }
+              : {}),
             scopes: a.scopes ?? [],
             valid: a.valid !== false,
           },
