@@ -27,7 +27,7 @@ One package per feature under `com.ericedouard.life`, so a feature is added as f
 - `Store` only joins the features' parts, all over one preferences file. A value that ends with a pairing starts its
   name with a prefix listed in `PairingStore.OF_PAIRING`.
 - `connector/<Feature>API.kt`: a feature's calls, as extensions of `LifeAPI`, and the shapes it reads.
-- `MainActivity` makes the models and shows the routes, nothing else. A sheet is a value of `Sheet` (`Shell.kt`).
+- `App` holds the models, kept when Android makes the activity again; `MainActivity` shows the routes, nothing else. A sheet is a value of `Sheet` (`Shell.kt`).
 
 ## Worth knowing
 
@@ -65,6 +65,8 @@ One package per feature under `com.ericedouard.life`, so a feature is added as f
 - Both pairings live in app-private preferences, sealed by a Keystore key (`PairingStore`, `Kept`, no backup). Life's has a pairing id new on
   each pairing: every call, refresh and clear is bound to the pairing it started under (`TokenStore.swap`), and
   pairing again drops the thread and what was under way.
+- What the Keystore cannot open now is `unread`, never "none": nothing is written, erased or called "Not paired" for it. A
+  key is dropped only as he pairs, when it fails and another key works (`Seal.renewIfBroken`).
 - `api/` is the voice server's client, generated at build time from `apps/voice-server/openapi.json` cut to the one call the
   phone makes, the page upload (`api/build.gradle.kts`, `trimSpec`): the whole contract doesn't compile in Kotlin.
   Nothing generated is committed: a contract change needs only a rebuild.

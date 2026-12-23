@@ -7,10 +7,11 @@ class FlipSeal(var isBusy: Boolean = false, var isBroken: Boolean = false) : Sea
     override fun close(open: ByteArray) = flip(open)
     override fun open(sealed: ByteArray) = flip(sealed)
     override fun drop() { isBroken = false }
+    override fun doesAnotherWork() = !isBusy
 
     private fun flip(bytes: ByteArray): ByteArray {
         check(!isBusy) { "busy" }
-        if (isBroken) throw Seal.Broken()
+        check(!isBroken) { "broken" }
         return ByteArray(bytes.size) { bytes[it].toInt().inv().toByte() }
     }
 }

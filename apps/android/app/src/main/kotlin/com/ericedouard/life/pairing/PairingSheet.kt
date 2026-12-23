@@ -55,10 +55,10 @@ private fun NoOffer(status: PairingStatus, model: PairingModel, scan: () -> Unit
     }
     Panel {
         for (half in Half.entries) {
-            val address = status.of(half)
-            Line(half.title, if (address != null) brand.ok else brand.muted, address ?: "Not paired")
+            Line(half.title, if (status.of(half) != null) brand.ok else brand.muted, status.words(half))
         }
     }
+    if (status.unread.isNotEmpty()) BasicText(PairingStatus.UNREAD, style = body(brand.ink))
     BasicText("On your computer, click Life in your menu bar or taskbar, then Pair an app. Scan the code it shows.", style = body(brand.muted))
     model.problem?.let { BasicText(it, style = small(brand.flag)) }
     Pill("Scan the code", primary = status.life == null, Modifier.fillMaxWidth(), onClick = scan)
@@ -68,7 +68,7 @@ private fun NoOffer(status: PairingStatus, model: PairingModel, scan: () -> Unit
         val clip = context.getSystemService(ClipboardManager::class.java).primaryClip
         model.offer(clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty())
     }
-    for (half in Half.entries.filter { status.of(it) != null }) {
+    for (half in Half.entries.filter { status.of(it) != null || it in status.unread }) {
         Pill(if (half == Half.Life) "Forget this computer" else "Forget voice server", primary = false, Modifier.fillMaxWidth()) { forgetting = half }
     }
 }
@@ -77,7 +77,7 @@ private fun NoOffer(status: PairingStatus, model: PairingModel, scan: () -> Unit
 private fun Offer(status: PairingStatus, offer: PairOffer, model: PairingModel, paired: () -> Unit) {
     val brand = Brand.current
     // What was paired before this offer: its own success is no pairing replaced.
-    val before = remember(offer) { Half.entries.associateWith(status::of) }
+    val before = remember(offer) { status }
     BasicText(
         when {
             offer.phase == PairOffer.Phase.Confirming -> "Pair with your computer"
@@ -90,7 +90,7 @@ private fun Offer(status: PairingStatus, offer: PairOffer, model: PairingModel, 
     if (offer.phase == PairOffer.Phase.Confirming) {
         Panel { offer.halves.forEach { Line(it.title, brand.ai, offer.address(it)) } }
         if (offer.isEncryptedLink) BasicText("End-to-end encrypted. Your data stays on your computer.", style = small(brand.muted))
-        val replaced = offer.halves.mapNotNull { half -> before[half]?.let { "${half.title} at $it" } }
+        val replaced = offer.halves.mapNotNull { half -> before.of(half)?.let { "${half.title} at $it" } ?: half.title.takeIf { half in before.unread } }
         if (replaced.isNotEmpty()) {
             val moved = if (offer.isElsewhere) " Pair only if it moved to the address above." else ""
             BasicText("This replaces the pairing this phone has now: ${replaced.joinToString(" and ")}.$moved", style = body(brand.ink))
@@ -111,7 +111,7 @@ private fun Offer(status: PairingStatus, offer: PairOffer, model: PairingModel, 
             }
         }
         if (offer.phase == PairOffer.Phase.Done) {
-            offer.reason(half, hadPairing = before[half] != null)?.let { BasicText(it, style = body(brand.flag)) }
+            offer.reason(half, hadPairing = before.of(half) != null)?.let { BasicText(it, style = body(brand.flag)) }
         }
     }
     when {

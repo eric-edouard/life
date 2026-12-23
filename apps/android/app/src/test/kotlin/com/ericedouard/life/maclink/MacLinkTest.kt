@@ -345,14 +345,15 @@ class MacLinkSecretTest {
     /** A seal that opens only what it closed; `isBusy`: the Keystore cannot tell now. */
     private class Flip(var isBusy: Boolean = false, var isBroken: Boolean = false) : Seal {
         override fun drop() { isBroken = false }
+        override fun doesAnotherWork() = !isBusy
         override fun close(open: ByteArray): ByteArray {
             check(!isBusy)
-            if (isBroken) throw Seal.Broken()
+            check(!isBroken)
             return byteArrayOf(1) + open
         }
         override fun open(sealed: ByteArray): ByteArray {
             check(!isBusy)
-            if (isBroken) throw Seal.Broken()
+            check(!isBroken)
             if (sealed.firstOrNull() != 1.toByte()) throw Seal.Unopenable()
             return sealed.drop(1).toByteArray()
         }
@@ -393,5 +394,22 @@ class MacLinkSecretTest {
         val fresh = secret.read()!!
         assertFalse(made.contentEquals(fresh))
         assertArrayEquals(fresh, read(seal))
+    }
+
+    /** A phone short of memory gives a good key the error of a dead one: it passes, and the key stays. */
+    @Test fun aFailureThatPassesDropsNoKey() {
+        class Passing(var failures: Int, val another: Boolean) : Seal {
+            var isDropped = false
+            override fun close(open: ByteArray) = open.also { check(failures-- <= 0) }
+            override fun open(sealed: ByteArray) = sealed
+            override fun drop() { isDropped = true }
+            override fun doesAnotherWork() = another
+        }
+        val wasShort = Passing(failures = 1, another = true)
+        assertFalse(wasShort.renewIfBroken() || wasShort.isDropped)
+        val isDown = Passing(failures = 9, another = false)
+        assertFalse(isDown.renewIfBroken() || isDown.isDropped)
+        val isDead = Passing(failures = 9, another = true)
+        assertTrue(isDead.renewIfBroken() && isDead.isDropped)
     }
 }

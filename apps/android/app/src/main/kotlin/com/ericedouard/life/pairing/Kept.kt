@@ -11,7 +11,10 @@ internal class Kept(private val prefs: SharedPreferences, private val seal: Seal
 
     private val held = HashMap<String, String>()
 
-    /** Null when there is none, or it cannot be opened now: what is stored stays. */
+    /** Stored, though `get` cannot open it: not the same as none. */
+    @Synchronized fun isUnread(name: String) = this[name] == null && prefs.contains(name)
+
+    /** Null when there is none, or it cannot be opened now (`isUnread`): what is stored stays. */
     @Synchronized operator fun get(name: String): String? = held[name] ?: prefs.getString(name, null)?.let { sealed ->
         runCatching { seal.open(Base64.getDecoder().decode(sealed)).decodeToString() }.getOrNull()?.also { held[name] = it }
     }
@@ -32,6 +35,11 @@ internal class Kept(private val prefs: SharedPreferences, private val seal: Seal
             throw NotKept()
         }
         hold(name, value)
+    }
+
+    /** A broken key replaced (`Seal.renewIfBroken`): what was open is sealed again with the new one. */
+    @Synchronized fun renewIfBroken() {
+        if (seal.renewIfBroken()) for ((name, value) in held.toMap()) put(name, value)
     }
 
     /** `value` until the app ends, unwritten. */

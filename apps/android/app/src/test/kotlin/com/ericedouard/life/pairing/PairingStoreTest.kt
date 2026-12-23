@@ -52,10 +52,76 @@ class PairingStoreTest {
         // The Keystore does not answer at first: nothing is lost, and the next start does it.
         restarted(FlipSeal(isBusy = true))
         assertEquals(home.token, prefs.getString("token", null))
+        assertEquals("paired all the same", home.copy(macLink = null), restarted(FlipSeal(isBusy = true)).pairing)
         val sealed = restarted()
         assertEquals(home.copy(macLink = null), sealed.pairing)
         assertEquals(credentials(), sealed.load())
         assertEquals(setOf("sealedVoicePairing", "sealedLifePairing"), prefs.all.keys)
+    }
+
+    /** The Keystore fails at the first start after the update, then he pairs again: the old values never come back. */
+    @Test fun plainValuesNeverReplaceANewerPairing() {
+        prefs.edit().putString("server", "https://old.example").putString("token", "old-token-1234567").putString("mac", "a")
+            .putString("relay", "b").putString("lifeCredentials", Json.encodeToString(credentials("old"))).commit()
+        val late = FlipSeal(isBusy = true)
+        val first = restarted(late)
+        late.isBusy = false
+        first.pairing = home
+        assertEquals("the other half is not written yet", setOf("sealedVoicePairing", "lifeCredentials"), prefs.all.keys)
+        first.save(credentials("new"))
+        assertEquals(setOf("sealedVoicePairing", "sealedLifePairing"), prefs.all.keys)
+        assertEquals(home, restarted().pairing)
+        assertEquals("new", restarted().load()?.pairingId)
+    }
+
+    @Test fun forgettingAHalfNotYetSealedForgetsItsPlainValues() {
+        prefs.edit().putString("server", home.server).putString("token", home.token).commit()
+        restarted(FlipSeal(isBusy = true)).forget(Half.Voice)
+        assertTrue(prefs.all.isEmpty())
+        assertNull(restarted().pairing)
+    }
+
+    /** Stored and unreadable is not "Not paired", and he is paired again as soon as it reads. */
+    @Test fun aPairingThatCannotBeReadSaysSoUntilItCan() {
+        store.pairing = home
+        store.save(credentials())
+        val late = FlipSeal(isBusy = true)
+        val started = restarted(late)
+        assertEquals(PairingStatus(unread = Half.entries.toSet()), started.status.value)
+        assertEquals("Can’t be read right now", started.status.value.words(Half.Life))
+        assertEquals("Not paired", PairingStatus().words(Half.Life))
+        started.look()
+        assertEquals(Half.entries.toSet(), started.status.value.unread)
+        late.isBusy = false
+        started.look()
+        assertEquals(PairingStatus("home.example", "home.example"), started.status.value)
+        late.isBusy = true
+        started.look()
+        assertEquals("once read it stays read", emptySet<Half>(), started.status.value.unread)
+    }
+
+    /** One key seals both halves: replacing it as he pairs one keeps the other. */
+    @Test fun aReplacedKeySealsTheOtherHalfAgain() {
+        // Told apart by what each key adds: a new key opens nothing of the last one's.
+        var key = 1.toByte()
+        var isBroken = false
+        val keyed = object : Seal {
+            override fun close(open: ByteArray) = byteArrayOf(key) + open.also { check(!isBroken) }
+            override fun open(sealed: ByteArray): ByteArray {
+                check(!isBroken)
+                if (sealed.first() != key) throw Seal.Unopenable()
+                return sealed.drop(1).toByteArray()
+            }
+            override fun drop() { key++; isBroken = false }
+            override fun doesAnotherWork() = true
+        }
+        val phone = restarted(keyed)
+        phone.save(credentials())
+        isBroken = true
+        phone.renewIfBroken()
+        phone.pairing = home
+        assertEquals(credentials(), restarted(keyed).load())
+        assertEquals(home, restarted(keyed).pairing)
     }
 
     @Test fun aPairingThePhoneCannotKeepLeavesTheOneBefore() {

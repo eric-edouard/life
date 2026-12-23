@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.os.SystemClock
-import android.security.KeyStoreException
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Log
@@ -18,11 +17,10 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** Seals what the phone keeps; `open` throws `Unopenable` for bytes no key of this phone opens. Both throw `Broken` when
- * the key is there and fails, and the phone says trying again will not help; anything else when it cannot tell now. */
+/** Seals what the phone keeps; `open` throws `Unopenable` for bytes no key of this phone opens, and anything else when it
+ * cannot tell now. */
 interface Seal {
     class Unopenable(cause: Throwable? = null) : Exception(cause)
-    class Broken(cause: Throwable? = null) : Exception(cause)
 
     fun close(open: ByteArray): ByteArray
     fun open(sealed: ByteArray): ByteArray
@@ -30,46 +28,42 @@ interface Seal {
     /** Drops the key: what it sealed is lost, and the next `close` makes another. */
     fun drop()
 
-    /** On his yes to pair, which replaces what the key held: a broken key is dropped. A failure that may pass keeps it. */
-    fun renewIfBroken() {
-        try {
-            open(close(byteArrayOf(0)))
-        } catch (_: Broken) {
-            // Not dropped, it stays broken, and the pairing says so.
-            runCatching(::drop)
-        } catch (_: Exception) {
-        }
-    }
+    /** Whether another key of this phone works now. */
+    fun doesAnotherWork(): Boolean
+
+    fun works() = runCatching { open(close(byteArrayOf(0))) }.isSuccess
+
+    /** On his yes to pair, which replaces what the key held: a broken key is dropped, and whether it was. Android gives a
+     * dead key and a phone short of memory the same error, so a key is broken only when it fails, another works, and it
+     * fails again. */
+    fun renewIfBroken(): Boolean = !works() && doesAnotherWork() && !works() && runCatching(::drop).isSuccess
 }
 
 /** An AES key that never leaves Android's Keystore; what it sealed opens on this phone alone. */
 class KeystoreSeal(private val alias: String) : Seal {
     private val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
-    override fun close(open: ByteArray): ByteArray = sayingBroken {
+    override fun close(open: ByteArray): ByteArray {
         val cipher = Cipher.getInstance(AES).apply { init(Cipher.ENCRYPT_MODE, key() ?: made()) }
-        cipher.iv + cipher.doFinal(open)
+        return cipher.iv + cipher.doFinal(open)
     }
 
     override fun drop() = store.deleteEntry(alias)
 
-    override fun open(sealed: ByteArray): ByteArray = sayingBroken {
+    override fun doesAnotherWork(): Boolean {
+        val another = KeystoreSeal("$alias-another")
+        return another.works().also { runCatching(another::drop) }
+    }
+
+    override fun open(sealed: ByteArray): ByteArray {
         val key = key() ?: throw Seal.Unopenable()
         if (sealed.size <= IV) throw Seal.Unopenable()
-        try {
+        return try {
             Cipher.getInstance(AES).apply { init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, sealed, 0, IV)) }
                 .doFinal(sealed, IV, sealed.size - IV)
         } catch (e: AEADBadTagException) {
             throw Seal.Unopenable(e)
         }
-    }
-
-    /** Android names a failure that may pass (`isTransientFailure`); one it does not name at all may pass too. */
-    private fun <T> sayingBroken(work: () -> T): T = try {
-        work()
-    } catch (e: Exception) {
-        val cause = generateSequence<Throwable>(e) { it.cause }.take(MAX_CAUSES).firstNotNullOfOrNull { it as? KeyStoreException }
-        throw if (cause != null && !cause.isTransientFailure) Seal.Broken(e) else e
     }
 
     private fun key() = store.getKey(alias, null) as SecretKey?
@@ -85,7 +79,6 @@ class KeystoreSeal(private val alias: String) : Seal {
     private companion object {
         const val AES = "AES/GCM/NoPadding"
         const val IV = 12
-        const val MAX_CAUSES = 10
     }
 }
 
@@ -105,6 +98,7 @@ class MacLinkSecret(private val seal: Seal, private val kept: () -> String?, pri
             .takeIf { keep(Base64.getEncoder().encodeToString(seal.close(it))) }
     }.getOrNull()?.also { held = it }
 
+    /** The key replaced, the secret it sealed opens no more: the next `read` makes another. */
     @Synchronized fun renewIfBroken() {
         if (held == null) seal.renewIfBroken()
     }
@@ -134,7 +128,13 @@ object AppMacLink {
         val secret by lazy {
             MacLinkSecret(
                 KeystoreSeal("mac-link"), { prefs.getString("secret", null) },
-                { prefs.edit().putString("secret", it).commit() },
+                { secret ->
+                    val before = prefs.getString("secret", null)
+                    prefs.edit().putString("secret", secret).commit().also { isKept ->
+                        // Android shows a failed write to every later read: one never stored must not be used.
+                        if (!isKept) prefs.edit().putString("secret", before).apply()
+                    }
+                },
             )
         }
         val link = MacLink({ secret.read() }, { secret.renewIfBroken() }, { IrohAndroid.installAndroidContext(context) }, SystemClock::elapsedRealtime, { Log.i("MacLink", it) })

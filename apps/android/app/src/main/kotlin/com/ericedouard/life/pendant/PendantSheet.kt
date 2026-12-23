@@ -13,6 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.ericedouard.life.SCAN_MILLIS
 import com.ericedouard.life.nearbyOmis
+import com.ericedouard.life.pairing.Half
+import com.ericedouard.life.pairing.PairingStatus
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Line
 import com.ericedouard.life.ui.Panel
@@ -24,7 +26,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /** The Omi: what the last drain did, the last upload, the queue, and the sync switch. */
 @Composable
-fun PendantSheet(status: PendantStatus, voiceServer: String?, store: PendantStore, sync: (Boolean) -> Unit) {
+fun PendantSheet(status: PendantStatus, pairing: PairingStatus, store: PendantStore, sync: (Boolean) -> Unit) {
     val brand = Brand.current
     BasicText("Recorder", style = title(brand.ink))
     BasicText(
@@ -41,7 +43,7 @@ fun PendantSheet(status: PendantStatus, voiceServer: String?, store: PendantStor
                 ?: "None yet",
         )
         Line("Queue", if (status.queued > 0) brand.ai else brand.ok, "${status.queued} records")
-        Line("Voice server", if (voiceServer != null) brand.ok else brand.muted, voiceServer ?: "Not paired")
+        Line("Voice server", if (pairing.server != null) brand.ok else brand.muted, pairing.words(Half.Voice))
     }
     val context = LocalContext.current
     var saved by remember { mutableStateOf(store.recorder) }
