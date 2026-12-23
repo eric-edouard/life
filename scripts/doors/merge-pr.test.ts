@@ -342,6 +342,7 @@ describe("reviewed landing proof: refusals and squash", () => {
     const args = mergeArgs({
       admittedBaseOid: BASE,
       baseRefName: "main",
+      credits: ["Co-authored-by: a <1+a@users.noreply.github.com>"],
       expectedTree: BASE,
       headRefOid: HEAD,
       label: "pr",
@@ -351,7 +352,9 @@ describe("reviewed landing proof: refusals and squash", () => {
       repository: "owner/life",
       title: "Change",
     }).join("\n");
-    expect(args).toContain(`Shown-outcome: #${PR_NUMBER} Focused review`);
+    expect(args).toContain(
+      `Shown-outcome: #${PR_NUMBER} Focused review\nCo-authored-by: a <1+a@users.noreply.github.com>`
+    );
     expect(args).not.toContain("example.test");
     expect(args).not.toContain("forged");
   });

@@ -65,6 +65,18 @@ enum FakePage: TabbedPage {
     pages.closeModal(from: 0)
     #expect(pages.isTopLayer(pages.messagingPath.last?.id, in: .messaging))
 
+    // A Settings page is in front only with nothing over it: no page after it, no sheet.
+    #expect(pages.isUncovered(.area(.computer)))
+    pages.open(.settings)
+    pages.settingsPath = [.area(.computer)]
+    #expect(pages.isUncovered(.area(.computer)))
+    pages.settingsPath.append(.computerSleep)
+    #expect(!pages.isUncovered(.area(.computer)))
+    pages.settingsPath.removeLast()
+    pages.open(.forward)
+    #expect(!pages.isUncovered(.area(.computer)))
+    pages.closeModal(from: 0)
+
     // Messaging's back pops its own path only.
     pages.closeOverlays()
     #expect(pages.messagingPath.isEmpty)
@@ -114,7 +126,7 @@ enum FakePage: TabbedPage {
     #expect(pages.selectedTab == .life)
 
     // Every page opened was dropped once, when it closed.
-    #expect(dropped.ids.count == 11)
+    #expect(dropped.ids.count == 13)
     #expect(Set(dropped.ids).count == dropped.ids.count)
 }
 

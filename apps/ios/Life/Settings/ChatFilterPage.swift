@@ -158,7 +158,7 @@ private struct ChatFilterCaught: View {
     private func chat(_ row: ChatRow) -> some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             HStack(spacing: Metrics.Spacing.s) {
-                NetworkMark(network: row.source)
+                ProductTile(product: KnownProduct(id: row.source), name: row.source)
                 Text(row.name).font(.rowTitle).foregroundStyle(Palette.fg)
             }
             if let why = row.caught.first(where: { $0.filter == filter.id })?.why {

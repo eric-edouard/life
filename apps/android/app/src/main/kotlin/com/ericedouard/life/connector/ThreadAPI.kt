@@ -50,13 +50,15 @@ data class ThreadPage(val items: List<ThreadItem>, val opening: Opening?)
 sealed interface ThreadItem {
     val at: String
 
-    /** His words and Life's answer to them (`answer` null while Life is on it). */
+    /** His words and Life's answer to them (`answer` null while Life is on it). With no words of his, what came later:
+     * on his ask `follows`, or a notice of its own when that is null too. */
     @Serializable data class Entry(
         val id: Int,
         override val at: String,
         val words: String? = null,
         val answer: String? = null,
         val error: String? = null,
+        val follows: Int? = null,
     ) : ThreadItem
 
     /** A card Life asks him: answerable while `state` is `needs_you` and it still holds a card. */

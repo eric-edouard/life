@@ -14,24 +14,26 @@ public enum UnlockState: Hashable, Sendable {
     case broken(code: String?)
     /// The switch is on, but the computer never got this iPhone's key.
     case sendKey
-    /// The computer has this iPhone's key and waits for its password; its prompt shows the same code.
-    case approveOnComputer(code: String)
+    /// The computer has this iPhone's new key and waits for its password; its prompt shows the same code.
+    /// `stillUnlocks`: it trusts an earlier key of this iPhone until then.
+    case approveOnComputer(code: String, stillUnlocks: Bool = false)
     /// The computer trusts a key that isn't this iPhone's.
     case otherKey
     case ready
 
-    /// Where it stands, from what Life read and this iPhone's own key's code (pure).
-    public static func of(_ view: SettingsView?, myCode: String?, hasFaceID: Bool) -> UnlockState {
+    /// Where it stands, from what Life read and the codes of the keys this iPhone keeps (pure).
+    public static func of(_ view: SettingsView?, myCodes: [String], hasFaceID: Bool) -> UnlockState {
         guard let view else { return .unknown }
         guard let held = view.hostUnlock else { return .atComputerOnly }
         guard let isOn = view.setting(SettingsMap.unlockFromPhone), !isOn.isUnavailable else { return .unknown }
         guard hasFaceID else { return .noFaceID }
         guard isOn.value.isOn else { return .off }
-        let isSent = myCode != nil && held.pendingCode == myCode
-        let isTrusted = myCode != nil && held.trustedCode == myCode
-        if held.hasRule && !held.isInstalled, isTrusted || !isSent { return .broken(code: isSent ? myCode : nil) }
-        if held.isInstalled, isTrusted { return .ready }
-        if isSent, let myCode { return .approveOnComputer(code: myCode) }
+        let sent = held.pendingCode.flatMap { myCodes.contains($0) ? $0 : nil }
+        let canUnlock = held.isInstalled && held.trustedCode.map(myCodes.contains) == true
+        // The computer keeps a key it agreed to as the last one sent.
+        if let sent, sent != held.trustedCode { return .approveOnComputer(code: sent, stillUnlocks: canUnlock) }
+        if held.hasRule && !held.isInstalled { return .broken(code: sent) }
+        if canUnlock { return .ready }
         return held.trustedCode == nil ? .sendKey : .otherKey
     }
 
@@ -43,12 +45,38 @@ public enum UnlockState: Hashable, Sendable {
     }
 
     /// What a tap on Unlock does. There is always one: the key never leaves the page (the owner, 23 Dec 2026).
-    public func tap(isLocked: Bool) -> Tap { self == .ready && isLocked ? .unlock : .openSheet }
+    public func tap(isLocked: Bool) -> Tap { canUnlock && isLocked ? .unlock : .openSheet }
+
+    /// Whether Face ID opens the computer once it is locked.
+    private var canUnlock: Bool {
+        switch self {
+        case .ready, .approveOnComputer(_, stillUnlocks: true): true
+        default: false
+        }
+    }
+
+    /// Whether he may start over with a new key: it works, or waits at the computer.
+    public var offersSetUpAgain: Bool {
+        switch self {
+        case .ready, .approveOnComputer: true
+        default: false
+        }
+    }
+
+    /// What his tap does, the computer read once more when an old read alone says there is nothing to unlock.
+    @preconcurrency @MainActor
+    public static func freshTap(
+        now: @MainActor () -> (state: UnlockState, isLocked: Bool), reread: @MainActor () async -> Void
+    ) async -> Tap {
+        if now().state.canUnlock, !now().isLocked { await reread() }
+        return now().state.tap(isLocked: now().isLocked)
+    }
 
     /// Under Unlock: why it isn't Face ID right now; nil only when it is.
     public func note(isLocked: Bool) -> String? {
-        switch self {
-        case .ready: isLocked ? nil : "Ready. Works when it’s locked"
+        if tap(isLocked: isLocked) == .unlock { return nil }
+        return switch self {
+        case .ready: "Ready. Works when it’s locked"
         case .off, .sendKey, .otherKey: word.map { "\($0). Tap to turn on" }
         case .broken: word.map { "\($0). Tap to repair" }
         case .atComputerOnly: "Only at the computer"
@@ -63,17 +91,17 @@ public enum UnlockState: Hashable, Sendable {
         public var failed: String {
             switch self {
             case .turnOn: "It couldn’t be turned on."
-            case .sendKey: "Your computer didn’t get this iPhone’s key."
+            case .sendKey: "This iPhone’s key couldn’t be set up."
             case .openOnComputer: "It didn’t open on your computer."
             }
         }
     }
 
     /// What the sheet's one button still has to do, in order. After a failure it is asked again, so it goes on from
-    /// there. Turning it on always sends a new key: that is his way out when Face ID changed.
+    /// there. Once on, what is missing is judged again: a key that still works is left alone (`UnlockSetUp`).
     public var steps: [Step] {
         switch self {
-        case .off: [.turnOn, .sendKey, .openOnComputer]
+        case .off: [.turnOn]
         case .sendKey, .otherKey, .broken(code: nil): [.sendKey, .openOnComputer]
         case .approveOnComputer, .broken: [.openOnComputer]
         case .unknown, .atComputerOnly, .noFaceID, .ready: []
@@ -90,7 +118,7 @@ public enum UnlockState: Hashable, Sendable {
         case .off, .sendKey: "Not set up"
         case .otherKey: "Not set up for this iPhone"
         case .broken: "Needs a fix"
-        case .approveOnComputer(let code): "Finish at your computer. Code \(code)"
+        case .approveOnComputer(let code, _): "Finish at your computer. Code \(code)"
         }
     }
 }

@@ -66,7 +66,7 @@ internal struct NetworkReconnectPage: View {
 
     private var header: some View {
         HStack(spacing: Metrics.Spacing.s) {
-            NetworkMark(network: source)
+            ProductTile(product: KnownProduct(id: source), name: label)
             Text(label).font(.rowTitle).foregroundStyle(Palette.fg)
         }
     }

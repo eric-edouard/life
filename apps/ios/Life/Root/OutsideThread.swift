@@ -205,6 +205,7 @@ extension OutsideThread: TabbedPage {
     var topField: OutsideThread? { pages.topField }
 
     func isTopLayer(_ page: UUID?, in tab: AppTab) -> Bool { pages.isTopLayer(page, in: tab) }
+    func isUncovered(_ path: SettingsPath) -> Bool { pages.isUncovered(path) }
     /// The chat in front of him, nothing over it.
     var chatInFront: ChatPageTarget? {
         guard let top = messagingPath.last, isTopLayer(top.id, in: .messaging), case .chatPage(let shown) = top.what

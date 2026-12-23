@@ -28,6 +28,7 @@ export const MARK = {
   copy: svg("M9 9h11v11H9zM15 9V4H4v11h5", 1.8),
   doc: svg("M7 3h7l5 5v13H7zM14 3v5h5"),
   fold: svg("m6 15 6-6 6 6", 2, true),
+  hidden: svg("M4 4l16 16M9.5 5.8A9.8 9.8 0 0 1 12 5.5c5 0 8.5 4 9.5 6.5a12 12 0 0 1-2.8 3.9M6 7.7A12.5 12.5 0 0 0 2.5 12c1 2.5 4.5 6.5 9.5 6.5 1.5 0 2.9-.4 4.1-.9"),
   forward: svg("M15 4l5 5-5 5M20 9H10a6 6 0 0 0-6 6v5", 2),
   full: svg("M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"),
   info: svg("M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 11v5.5M12 7.5h0"),

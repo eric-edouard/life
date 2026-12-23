@@ -21,9 +21,15 @@ import kotlinx.coroutines.launch
  * His one thread with Life: what the screen holds and the three things it does (read, ask, answer). Everything belongs
  * to one pairing: once the phone is paired again the thread and what was under way are dropped, and an answer to a
  * call of the earlier pairing is ignored. A tap's answer key comes from `keys`, made once and kept until Life answers
- * it, so a retry after a dropped call, a rotation or a restart is the same tap, which Life answers once.
+ * it, so a retry after a dropped call, a rotation or a restart is the same tap, which Life answers once. `read` hears
+ * each page read, with its pairing.
  */
-class ThreadModel(private val api: () -> LifeAPI?, private val keys: AnswerKeys, private val scope: CoroutineScope) {
+class ThreadModel(
+    private val api: () -> LifeAPI?,
+    private val keys: AnswerKeys,
+    private val scope: CoroutineScope,
+    private val read: (String, ThreadPage) -> Unit = { _, _ -> },
+) {
     var page by mutableStateOf<ThreadPage?>(null)
         private set
     var problem by mutableStateOf<String?>(null)
@@ -63,10 +69,11 @@ class ThreadModel(private val api: () -> LifeAPI?, private val keys: AnswerKeys,
     suspend fun refresh() {
         val api = current() ?: return
         try {
-            val read = api.readLifeConversation()
+            val newest = api.readLifeConversation()
             if (holds(api)) {
-                page = read
+                page = newest
                 problem = null
+                read(api.pairingId, newest)
             }
         } catch (e: LifeError) {
             if (holds(api)) problem = e.reason
