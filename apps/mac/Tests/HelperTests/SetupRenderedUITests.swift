@@ -519,6 +519,7 @@ internal struct SetupRenderedUITests {
         let attempts: OSAllocatedUnfairLock<Int> = .init(initialState: 0)
         let flow: NetworkSignIn = .init(
             network: "whatsapp",
+            words: try #require(info.setup.messaging).signIn,
             isDownloadingServer: true,
             streamingCall: { _, onStage in
                 let attempt: Int = attempts.withLock { count in
