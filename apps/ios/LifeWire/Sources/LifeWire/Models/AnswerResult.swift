@@ -2,7 +2,7 @@ import Foundation
 import Wire
 
 /// What `answer_request_for_owner` returns (`host/answer-result.ts`): the proof that his answer was written, what a send did and
-/// whether the asker was told. A field Life adds is ignored; the inbox is read again after every answer.
+/// whether the asker was told. A field Life adds is ignored; the open requests are read again after every answer.
 public struct AnswerResult: Decodable, Sendable, Equatable {
     public enum SendState: String, UnknownTolerant, Sendable {
         case sent, pending
@@ -44,7 +44,7 @@ public struct AnswerResult: Decodable, Sendable, Equatable {
         public let recordedAs: String?
         /// An `ends` answer's end of its step or matter: `error`, Life's reason when it did not end as asked. No end: absent.
         public let ended: Ended?
-        /// "Not yet" or Later on a card: the instant or local day (`YYYY-MM-DD`) it is back in his inbox. Any other answer: absent.
+        /// "Not yet" or Later on a card: the instant or local day (`YYYY-MM-DD`) it asks again. Any other answer: absent.
         public let until: String?
         /// Draft card semantic outcome (`discarded` for Discard; `no_reply_needed` for "No reply needed"). Absent on other answers.
         public let outcome: ReplyOutcome?
@@ -88,7 +88,7 @@ public struct AnswerResult: Decodable, Sendable, Equatable {
     }
 
     /// A line his answer wrote (`done`, the proof): its kind (`answered`, `sent`, `added`, `rated`, `ended`…); a
-    /// new matter's own line has none.
+    /// line of the agent service has none.
     public struct Line: Decodable, Sendable, Equatable {
         public let kind: String?
         public let at: Date?
@@ -129,7 +129,7 @@ public struct AnswerResult: Decodable, Sendable, Equatable {
     /// His Send of a draft's messages that stopped partway. Anything else: absent.
     public let stopped: Stopped?
     public let asker: Asker?
-    /// A new matter's Start: the agent service's start, as `change_registered_agent` gives it. Nothing started: absent.
+    /// A Hand over: the agent service's start, as `change_registered_agent` gives it. Nothing started: absent.
     public let start: AgentChangeResult?
     /// "I've paid": Life's look for the step done, `seen` or `not_found`, beside the answer. No look: absent.
     public let doneSeen: RequestForOwner.DoneSeen?

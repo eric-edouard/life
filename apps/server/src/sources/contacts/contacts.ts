@@ -249,11 +249,12 @@ function readFrom(file: string): Contact[] {
           addresses: places.map((p) => p.line),
           birthday: birthdayOf(r.birthday, r.year),
           cities: Object.fromEntries(
-            places.flatMap(({ city, line }) =>
-              city?.trim() && !MORE_THAN_CITY.test(city)
-                ? [[line, city.trim()]]
-                : []
-            )
+            places.flatMap(({ city, line }) => {
+              const plain = city?.trim() ?? "";
+              return plain === "" || MORE_THAN_CITY.test(plain)
+                ? []
+                : [[line, plain]];
+            })
           ),
           company: person ? r.company : null,
           handles: own.map((h) => h.line),

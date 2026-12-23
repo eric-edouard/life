@@ -1,0 +1,30 @@
+{
+  "base": "e2e/long_thread.json",
+  "items": [
+    {
+      "answer": "Take your vitamins\n\nThey’re by the coffee machine.",
+      "answeredAt": "2026-11-18T09:00:00.000Z",
+      "at": "2026-11-18T09:00:00.000Z",
+      "error": null,
+      "files": [],
+      "follows": null,
+      "handed": [],
+      "id": 901,
+      "kind": "entry",
+      "reactions": [],
+      "refs": [],
+      "timeZone": "UTC",
+      "words": "",
+      "reminder": {
+        "id": "rem_vitamins",
+        "revision": 1,
+        "ring": 1,
+        "state": "waiting",
+        "title": "Take your vitamins",
+        "due": "2026-11-18T09:00:00.000Z",
+        "line": "They’re by the coffee machine."
+      }
+    }
+  ],
+  "version": "reminder_rings"
+}

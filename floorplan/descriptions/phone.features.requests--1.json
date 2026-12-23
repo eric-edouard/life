@@ -76,10 +76,6 @@
       "name": "File viewer page",
       "description": "Shows a file full screen, with photo zoom or the system document preview."
     },
-    "apps/ios/Life/Items/InboxTab.swift": {
-      "name": "Inbox tab",
-      "description": "Lists the requests waiting on the owner in sections."
-    },
     "apps/ios/Life/Items/ItemRow.swift": {
       "name": "Request link in thread",
       "description": "Shows a request as a link with a status dot that opens the full page."

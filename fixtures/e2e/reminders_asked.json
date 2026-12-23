@@ -1,0 +1,49 @@
+{
+  "base": "e2e/long_thread.json",
+  "items": [
+    {
+      "answer": "You have 3 reminders. Calling Lena back is next, today at 18:00.",
+      "answeredAt": "2026-11-18T09:58:00.000Z",
+      "at": "2026-11-18T09:58:00.000Z",
+      "error": null,
+      "files": [],
+      "follows": null,
+      "handed": [],
+      "id": 901,
+      "kind": "entry",
+      "reactions": [],
+      "refs": [],
+      "timeZone": "UTC",
+      "words": "What are my reminders?",
+      "reminders": [
+        {
+          "id": "rem_lena",
+          "revision": 1,
+          "ring": 0,
+          "state": "set",
+          "title": "Call Lena back",
+          "next": "2026-11-18T18:00:00.000Z"
+        },
+        {
+          "id": "rem_standup",
+          "revision": 1,
+          "ring": 0,
+          "state": "set",
+          "title": "Post the stand-up notes",
+          "when": "Weekdays at {10:00}",
+          "next": "2026-11-19T10:00:00.000Z"
+        },
+        {
+          "id": "rem_rent",
+          "revision": 1,
+          "ring": 0,
+          "state": "set",
+          "title": "Pay the rent",
+          "when": "Every month on the 5th at {09:00}",
+          "next": "2026-12-05T09:00:00.000Z"
+        }
+      ]
+    }
+  ],
+  "version": "reminders_asked"
+}

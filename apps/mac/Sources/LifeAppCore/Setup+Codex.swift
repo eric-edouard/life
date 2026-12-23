@@ -1,105 +1,18 @@
 import Foundation
 import LifeAppWire
 
-/// Codex controls: scope reading, explicit linking, models, update, removal and voice sign-in, each one managed action
-/// at a time (`CodexAction`). Its state lives on `Setup` (`Setup.swift`).
+/// Codex controls: models, update and removal, each one managed action at a time (`CodexAction`). Its state lives on
+/// `Setup` (`Setup.swift`).
 extension Setup {
-    /// Parses `life sign-in codex scope` output: `linked` or `separate` on exit 0; any error or other text is unknown.
-    public static func parseCodexScope(_ result: SetupHost.Ran) -> CodexScope {
-        guard result.code == 0 else { return .unknown }
-        switch result.out.trimmed {
-        case "linked": return .linked
-        case "separate": return .separate
-        default: return .unknown
-        }
+    /// Whether `account` is the primary default Codex instance, whose sign-in is Life's one ChatGPT login.
+    public func isPrimaryCodex(_ account: AgentAccount) -> Bool {
+        account.instanceId == "codex" && !account.canRemove
     }
 
-    /// Reads whether Life's memory ChatGPT login is linked with the primary Codex account; never mutates accounts.
-    public func readCodexScope() async {
-        let answer: SetupHost.Ran = await host.run(["sign-in", "codex", "scope"])
-        codexScope = Self.parseCodexScope(answer)
-    }
-
-    /// Whether `account` is the primary default Codex instance sharing Life's private ChatGPT login.
-    public func isLinkedPrimaryCodex(_ account: AgentAccount) -> Bool {
-        codexScope == .linked && account.instanceId == "codex" && !account.canRemove
-    }
-
-    /// Cancels an active managed Codex update, removal, link or model operation while cancellation is allowed.
+    /// Cancels an active managed Codex update, removal or model operation while cancellation is allowed.
     public func cancelCodexAction() {
         guard canCancelCodexAction else { return }
         codexTask?.cancel()
-    }
-
-    /// Explicitly links an existing Mac to use Life's memory ChatGPT login for memory, voice summaries, and the primary
-    /// default Codex account, restarting services after success before showing completion.
-    public func linkCodex() async {
-        guard showsCodexControls,
-            codexScope == .separate || lastFailedCodexAction == .linking,
-            codexScope != .linked,
-            !isAIBusy,
-            agentSignIn == nil
-        else { return }
-        agentChanges += 1
-        await runCodexAction(.linking) { [weak self] in
-            await self?.performLinkCodex()
-        }
-    }
-
-    private func performLinkCodex() async {
-        codexProgress = "Checking Codex…"
-        var didLink = false
-        let code: Int32 = await host.stream(["sign-in", "codex", "link"]) { line in
-            self.applyCodexLinkLine(line, didLink: &didLink)
-        }
-        if Task.isCancelled {
-            failCodex(.linking, why: "Cancelled.")
-            return
-        }
-        host.activate()
-        guard code == 0, didLink else {
-            await readCodexScope()
-            failCodex(.linking, why: "Couldn’t link ChatGPT accounts.")
-            return
-        }
-        await finishLinkCodexRestart()
-    }
-
-    private func applyCodexLinkLine(_ line: String, didLink: inout Bool) {
-        switch line {
-        case "installing": codexProgress = "Installing Codex…"
-        case "reused":
-            codexProgress = "Using your signed-in ChatGPT account…"
-        case "signing-in": codexProgress = "Waiting for sign-in…"
-        case "signing-in-again":
-            codexProgress =
-                "One more ChatGPT sign-in for Life’s private memory home. Your personal Codex settings stay untouched."
-        case "linked":
-            didLink = true
-            codexProgress = "Applying linked login…"
-        default: break
-        }
-    }
-
-    private func finishLinkCodexRestart() async {
-        canCancelCodexAction = false
-        codexProgress = "Restarting Life…"
-        await supervisor.restart()
-        if Task.isCancelled {
-            failCodex(.linking, why: "Cancelled.")
-            return
-        }
-        await refresh()
-        await readCodexScope()
-        if agents != nil { await readAgents() }
-        guard codexScope == .linked else {
-            failCodex(.linking, why: "Couldn’t confirm linked ChatGPT account.")
-            return
-        }
-        codexStatus = "Login linked. Check the account status above."
-        lastCodexFeedbackAction = .linking
-        codexWhy = nil
-        lastFailedCodexAction = nil
     }
 
     /// Loads available models from the managed Codex installation.
@@ -148,7 +61,6 @@ extension Setup {
             }
             selectedCodexModel = picked
             codexStatus = "Model set to \(picked)."
-            lastCodexFeedbackAction = .selectingModel(picked)
             codexWhy = nil
             lastFailedCodexAction = nil
         }
@@ -175,7 +87,6 @@ extension Setup {
                 return
             }
             codexStatus = version.isEmpty ? "Codex is up to date." : "Updated Codex to \(version)."
-            lastCodexFeedbackAction = .updating
             codexWhy = nil
             lastFailedCodexAction = nil
             succeeded = true
@@ -183,27 +94,6 @@ extension Setup {
         }
         if succeeded {
             await loadCodexModels(quietOnEmpty: true)
-        }
-    }
-
-    /// Separate ChatGPT sign-in for voice summaries when accounts are not linked.
-    public func signInForVoice() async {
-        guard showsCodexControls, codexScope != .linked, !isAIBusy, agentSignIn == nil else { return }
-        await runCodexAction(.signingInForVoice) { [weak self, host] in
-            guard let self else { return }
-            let code: Int32 = await host.stream(["voice", "sign-in-chatgpt"]) { _ in () }
-            guard !Task.isCancelled, code == 0 else {
-                failCodex(
-                    .signingInForVoice,
-                    why: Task.isCancelled ? "Cancelled." : "Couldn’t sign in to ChatGPT for voice summaries."
-                )
-                return
-            }
-            codexStatus = "Signed in to ChatGPT for voice summaries."
-            lastCodexFeedbackAction = .signingInForVoice
-            lastFailedCodexAction = nil
-            host.activate()
-            await refresh()
         }
     }
 
@@ -224,14 +114,11 @@ extension Setup {
             }
             codexModels = []
             selectedCodexModel = nil
-            codexUsesInitialSetup = false
             flows["ai"] = nil
             codexStatus = "Codex removed. Your sign-in and pending work were kept."
-            lastCodexFeedbackAction = .removing
             codexWhy = nil
             lastFailedCodexAction = nil
             await refresh()
-            await readCodexScope()
             if agents != nil { await readAgents() }
         }
     }
@@ -240,12 +127,10 @@ extension Setup {
     public func retryCodexAction() async {
         guard let action = lastFailedCodexAction else { return }
         switch action {
-        case .linking: await linkCodex()
         case .signingIn:
             guard showsCodexControls, !isAIBusy, agentSignIn == nil else { return }
             await pick(.codexCLI)
             if showsCodexControls { await loadCodexModels() }
-        case .signingInForVoice: await signInForVoice()
         case .updating: await updateCodex()
         case .removing: await removeCodex()
         case .loadingModels: await loadCodexModels()
@@ -255,7 +140,6 @@ extension Setup {
 
     private func runCodexAction(_ action: CodexAction, work: @escaping @MainActor () async -> Void) async {
         codexAction = action
-        codexProgress = nil
         canCancelCodexAction = true
         codexWhy = nil
         if action != .loadingModels { codexStatus = nil }
@@ -266,7 +150,6 @@ extension Setup {
         await task.value
         codexTask = nil
         codexAction = nil
-        codexProgress = nil
         canCancelCodexAction = true
     }
 
@@ -283,6 +166,5 @@ extension Setup {
     private func failCodex(_ action: CodexAction, why: String) {
         codexWhy = why
         lastFailedCodexAction = action
-        lastCodexFeedbackAction = action
     }
 }

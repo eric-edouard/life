@@ -165,7 +165,7 @@ function matterWorkPlaceOf(
  * Its ref is made from the place they go (`askLifeRefOf` on main session turn `turn`), so the same words to the same
  * place in one ask are told once, however `to` named it. Work handed on is kept with its `kind` on his thread entry
  * and on the ask (`after.entry`, `after.kind`: `recordToldWork`, for `estimateOf`, the item under way and `promote`), with
- * Life's eyes on his words.
+ * Life's eyes on his words. `context` is Life's own note for the agent, kept beside his words, never in them.
  */
 export async function forwardOwnerAskToAgent(
   agentService: AgentService,
@@ -175,7 +175,8 @@ export async function forwardOwnerAskToAgent(
   to?: string,
   kind: HandedKind = "other",
   reportsTo?: string,
-  matter?: string
+  matter?: string,
+  context?: string
 ) {
   const { db } = agentService;
   const answering =
@@ -224,6 +225,7 @@ export async function forwardOwnerAskToAgent(
     };
   }
   const told = await handOn(agentService, destination, said, kind, {
+    context,
     entry:
       entryOfTurn(agentService, turn) === undefined
         ? undefined
@@ -234,10 +236,16 @@ export async function forwardOwnerAskToAgent(
   });
   eyesOn(agentService, turn);
   const running = openTurn(db, agent);
+  const kept = readLedgerAskById(told)?.after.context;
   return {
     agent,
     ask: told,
     assignment: destination,
+    ...(context !== undefined &&
+      kept !== context && {
+        context:
+          "not added: these words were already handed here with an earlier note",
+      }),
     kind,
     next: nextOf(running?.assignment_id, destination),
     ...(kind === "redraft"
@@ -273,11 +281,13 @@ function handOn(
   said: string,
   kind: HandedKind,
   {
+    context,
     entry,
     matter,
     ref,
     reportsTo,
   }: {
+    context?: string;
     entry: number | undefined;
     matter?: string;
     ref: string;
@@ -285,6 +295,7 @@ function handOn(
   }
 ) {
   return tellAssignment(agentService, place, said, {
+    context,
     entry,
     kind,
     matter,

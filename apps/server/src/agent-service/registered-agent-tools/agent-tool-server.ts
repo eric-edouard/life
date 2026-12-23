@@ -181,7 +181,7 @@ export function agentToolRequestHandler(agentService: AgentService) {
       }
       effectiveGrant = childAuth.grant;
     }
-    // A cold inbox or matter read can wait on a shared projection for tens of seconds.
+    // A cold read of the open requests or a matter can wait on a shared projection for tens of seconds.
     // Keep only authenticated reads connected. Never replay a disconnected call.
     if (path === "reads") {
       server?.timeout(req, READS_IDLE_S);

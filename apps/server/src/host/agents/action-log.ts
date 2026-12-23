@@ -228,7 +228,8 @@ function withAgentChangeOutcomes(
     if (!change) {
       return a;
     }
-    const { action: _, ...rest } = change;
+    // Life's note for the worker is no act, and may restate what he deleted since.
+    const { action: _, context: _note, ...rest } = change;
     const row = agentService.get(a.ref);
     let outcome = "not applied yet";
     if (row) {

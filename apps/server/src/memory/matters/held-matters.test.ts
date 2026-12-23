@@ -4,7 +4,7 @@ import { agentForMatterOf } from "../needs-owner/matter-list";
 import type { AgentHold } from "./held-matters";
 import { isHeldOf, MATTER_OVER_OUTCOME, selectWorkerOf } from "./held-matters";
 
-// The one rule of "held", for automatic assignment and the new matter check alike. Made-up steps and agents.
+// The one rule of "held", for automatic assignment and Start alike. Made-up steps and agents.
 
 const END = "2026-11-10T09:00:00.000Z";
 const BEFORE = "2026-11-09T09:00:00.000Z";

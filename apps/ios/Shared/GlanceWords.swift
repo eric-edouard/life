@@ -31,7 +31,6 @@ nonisolated public enum GlanceCopy {
     public static let looking = "Looking…"
     public static let matter = "Matter"
     public static let mayHaveGone = "May have gone"
-    public static let inbox = "Inbox"
     public static let messaging = "Messaging"
     public static let no = "No"
     public static let nothingWaitingOnYou = "Nothing’s waiting on you."

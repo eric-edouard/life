@@ -18,7 +18,7 @@ In this order: each one makes the next one simpler.
    built from its last version plus what is new; search and `read_day` are served from the index; verdicts are split
    by month; digests hold refs, not names, so a rename re-reads nothing; the status check reads a file.
 4. Typed reads for his apps, through the connector (no second API, `docs/architecture.md`, "Pages"): matters, the
-   inbox and his agents are JSON (18 Nov 2026); a day and a person are still prose for a model. One of the two
+   open requests and his agents are JSON (18 Nov 2026); a day and a person are still prose for a model. One of the two
    things called "status reads" gets a new name.
 5. Later: `memory/` split into zones (the readers apart from the model steps), and AGENTS.md cut to the rules that
    protect data.

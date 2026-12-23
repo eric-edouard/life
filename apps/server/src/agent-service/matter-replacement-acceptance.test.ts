@@ -707,7 +707,7 @@ const answerAfterPoll = async (
 };
 
 describe("durable matter card edge cases", () => {
-  it("endAssignment keeps a Matter card whose push is held: it is in his inbox like a delivered one", async () => {
+  it("endAssignment keeps a Matter card whose push is held: it is in the open requests like a delivered one", async () => {
     const s = setup();
     const held = await setupHeldMatterCard(s, "matter_00000000ac22");
     await endAssignment(s.agentService, held.row, "Done for now");

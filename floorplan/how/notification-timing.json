@@ -24,7 +24,7 @@
       "see": "agent-work"
     },
     {
-      "id": "inbox",
+      "id": "in-the-app",
       "label": "Request in the app",
       "runs": "phone",
       "summary": "Shows the request as soon as the rules have looked at it once, whatever they decide about the notification.",
@@ -153,7 +153,7 @@
   "lines": [
     {
       "from": "ask",
-      "to": "inbox",
+      "to": "in-the-app",
       "label": "shown at once"
     },
     {

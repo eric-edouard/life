@@ -16,7 +16,7 @@ import {
   stepsOf,
   voice,
 } from "../../test-data/owner-requests-test-inputs";
-import { openingPartOf } from "../asks/opening-part";
+import { isWaitingOnOwner } from "../asks/what-waits";
 import type { AgentHold } from "../matters/held-matters";
 import * as matters from "../matters/matters";
 import type { RequestInputs } from "../needs-owner/owner-request-context";
@@ -25,21 +25,16 @@ import {
   requestsForOwnerOf,
   requestsOnMatterOf,
 } from "../needs-owner/owner-request-model";
-import { shownStepsOf } from "../needs-owner/owner-request-sentences";
 import type { GuessedQueueItem } from "../people/voice-guesses";
 import { locked } from "../store/memory-lock";
 import { OBSERVATIONS, UNITS } from "../store/memory-paths";
 import { ownerRequestsText } from "./owner-request-text";
-import { CARD_VERSION } from "./owner-request-version";
 import type { RequestForOwner } from "./requests-for-owner";
 
 /** One registered agent on matter `matterId`, active unless `over` says otherwise (`heldByAgents`' facts). */
 const heldOn = (matterId: string, over: Partial<AgentHold> = {}) => [
   holdOn(matterId, over),
 ];
-
-const ASKED_UNTIL_22_NOV =
-  /Next step: Book the plumber\. Asked until .*22 Nov\.\n\n> the boiler is leaking\n\n\*\[16 Nov\]\(life:obs_000000000071\)\*$/;
 
 const ID = "inf_kit";
 const REF = `person:${ID}`;
@@ -303,7 +298,7 @@ test("open requests come first, soonest deadline first, each naming the agent th
   ).toEqual(["dec_00000000000b", "dec_00000000000a"]);
 });
 
-test("every voice in lifelog's queue is a check in the inbox, with its clips and the people it may be", () => {
+test("every voice in lifelog's queue is a check in the open requests, with its clips and the people it may be", () => {
   const items = Array.from({ length: 60 }, (_, i) => voice(`v${i}`));
   // The voice naming guessed Dana: only then is the voice server's suggestion a guess in use.
   const guessed = (id: string, o: Partial<GuessedQueueItem>) =>
@@ -359,8 +354,8 @@ test("every voice in lifelog's queue is a check in the inbox, with its clips and
   expect(byRef("voice:v2")?.context).toContain(
     "> See you Friday\n\n*a recorded conversation,"
   );
-  // A voice to name never blocks (his yes of 26 Nov 2026 to "Voices to name"), a guess in use or not.
-  expect(cards.every((c) => openingPartOf(c) === "questions")).toBe(true);
+  // A voice to name never waits on him now (his yes of 26 Nov 2026 to "Voices to name"), a guess in use or not.
+  expect(cards.some(isWaitingOnOwner)).toBe(false);
   expect(byRef(dana)?.ref.endsWith("~person:dana")).toBe(true);
 });
 
@@ -374,21 +369,15 @@ test("a push id is 16 hex, stable for a ref, and differs under another key", () 
   expect(id).not.toContain("kit");
 });
 
-test("a new matter an agent could move asks 'Start an agent on this?' for 7 days from its first step, with no deadline, until he answers it", () => {
-  const steps = [
-    {
-      at: "2026-11-16T09:00:00.000Z",
-      day: "2026-11-16",
-      quote: "the boiler is leaking",
-      ref: "obs_000000000071",
-    },
-    {
-      at: "2026-11-17T09:00:00.000Z",
-      day: "2026-11-17",
-      quote: "call the plumber",
-      ref: "unit_000000000072",
-    },
-  ];
+test("a matter an agent could move is never offered as a card of its own; his step on it asks at once", () => {
+  const step = {
+    at: "2026-11-17T02:00:00Z",
+    day: "2026-11-17",
+    kind: "to_do" as const,
+    quote: "call the plumber",
+    ref: "obs_000000000072",
+    text: "Call the plumber",
+  };
   const matter = {
     goal: {
       at: "2026-11-17T02:00:00Z",
@@ -398,14 +387,7 @@ test("a new matter an agent could move asks 'Start an agent on this?' for 7 days
     id: "matter_000000000007",
     lifecycle: "open" as const,
     name: "Boiler service",
-    newestOpenStep: {
-      at: "2026-11-17T02:00:00Z",
-      day: "2026-11-17",
-      kind: "to_do" as const,
-      quote: "call the plumber",
-      ref: "unit_000000000072",
-      text: "call the plumber",
-    },
+    newestOpenStep: step,
     nextStep: {
       at: "2026-11-17T02:00:00Z",
       by: "life" as const,
@@ -415,138 +397,20 @@ test("a new matter an agent could move asks 'Start an agent on this?' for 7 days
     owedTo: [],
     projects: [] as string[],
     status: "moving" as const,
-    steps,
+    steps: [step],
     waitingOn: [],
     with: [],
   };
-  const asked = { ...matter, openSteps: [matter.newestOpenStep] };
-  const base = inputs([], { matters: [matter] });
-  expect(requestsForOwnerOf(base)).toEqual([
-    {
-      about: [],
-      asker: "life",
-      at: null,
-      cardVersion: expect.stringMatching(CARD_VERSION),
-      clips: [],
-      confirm: [],
-      context: expect.stringMatching(ASKED_UNTIL_22_NOV),
-      deadline: null,
-      draft: null,
-      goal: "The boiler is serviced.",
-      group: "new matter",
-      kind: "new matter",
-      lifeLinks: [{ kind: "observation", ref: "obs_000000000071" }],
-      likelyPeople: [],
-      links: [],
-      matter: { id: matter.id, name: "Boiler service" },
-      notSent: null,
-      onMatters: [{ id: matter.id, name: "Boiler service" }],
-      // 19 Nov 2026 (review A, B5): it held a sentence where every other kind holds an option id.
-      onSilence: null,
-      options: [
-        expect.objectContaining({ id: "start" }),
-        expect.objectContaining({ id: "dismiss" }),
-      ],
-      question: "Start an agent on this?",
-      ref: matter.id,
-      ridesOn: {
-        matterIds: [matter.id],
-        matters: 1,
-        observations: 0,
-        pages: 0,
-      },
-      // The step it began with, as far as Life knows who said it (a step that is no line has only its day and words).
-      said: {
-        at: "2026-11-16",
-        by: null,
-        channel: null,
-        text: "the boiler is leaking",
-        to: null,
-      },
-      since: null,
-      subject: null,
-      title: "Boiler service",
-    },
-  ]);
-  // Its last day is the 7th from its first step; it never outranks an agent's request.
-  expect(requestsForOwnerOf({ ...base, today: "2026-11-22" })).toHaveLength(1);
-  // An agent that ended holds its matter until a newer step.
-  expect(
-    requestsForOwnerOf({
-      ...base,
-      heldByAgents: heldOn(matter.id, {
-        closedAt: "2026-11-17T01:00:00.000Z",
-      }),
-    })
-  ).toHaveLength(1);
-  const none = (over: Partial<RequestInputs>) =>
-    requestsForOwnerOf({ ...base, ...over });
-  const wait = {
-    ...matter.nextStep,
-    kind: "wait_event" as const,
-    waitsOn: "the plumber",
-  };
-  for (const list of [
-    none({ today: "2026-11-23" }),
-    none({ heldByAgents: null }),
-    none({ heldByAgents: heldOn(matter.id) }),
-    none({
-      heldByAgents: heldOn(matter.id, {
-        closedAt: "2026-11-17T09:00:00.000Z",
-      }),
-    }),
-    // Automatic assignment is on and it is one of his: automatic assignment takes it, no Start.
-    none({ isForAutomaticAssignment: (id) => id === matter.id }),
-    none({ dismissed: new Set([matter.id]) }),
-    none({ isParked: () => true }),
-    // It waits on its expected fact until its next look: neither assigned automatically nor offered.
-    none({ isWaiting: (id) => id === matter.id }),
-    none({ matters: [{ ...matter, goal: undefined }] }),
-    none({ matters: [{ ...matter, nextStep: wait }] }),
-    none({
-      matters: [
-        { ...matter, lifecycle: "closed" as const, status: "done" as const },
-      ],
-    }),
-    none({ matters: [{ ...matter, status: "dormant" as const }] }),
-    // stale-1-finished-matter-offered: nothing left to do (a repair done), though it runs and has a `do` next step.
-    none({ matters: [{ ...matter, newestOpenStep: undefined }] }),
-    // stale-3-plan-past-its-event: its newest open step's date has passed, so it is stuck.
-    none({
-      matters: [
-        {
-          ...matter,
-          newestOpenStep: { ...matter.newestOpenStep, when: "2026-11-17" },
-          status: "stuck" as const,
-        },
-      ],
-    }),
-    // An open request on one of its steps: its next step is his answer.
-    none({
-      requestsForOwner: [
-        request(
-          "dec_00000000000c",
-          "2026-11-25T09:00:00.000Z",
-          "obs_000000000071"
-        ),
-      ],
-    }).filter((c) => c.group === "new matter"),
-    // Card sort (28 Nov 2026): its your move card hidden by matter gate, it is never offered either.
-    ...(["hidden", "quiet"] as const).map((gate) =>
-      none({ matterGateOf: () => gate, matters: [asked] }).filter(
-        (c) => c.kind !== "your move"
-      )
-    ),
-  ]) {
-    expect(list).toEqual([]);
-  }
-  expect(none({ matters: [asked] }).map((c) => c.kind)).toContain("new matter");
+  const groupsOf = (m: RequestInputs["matters"][number]) =>
+    requestsForOwnerOf(inputs([], { matters: [m] })).map((c) => c.group);
+  expect(groupsOf(matter)).toEqual([]);
+  expect(groupsOf({ ...matter, openSteps: [step] })).toEqual(["your move"]);
 });
 
 // 19 Nov 2026 (review A, B3 and R1): a run that took and let go of the lock between two of the watcher's looks never
 // pushed its cards, and every reader read every episode and observation on every call. Then (PR 600's verdict): a key
 // on the lock's release changed with each of the watcher's unit syncs, every 5 minutes.
-test("the inbox is read again only when what it reads changed: not a unit sync; a run's lines, an agent's hold, a new day", async () => {
+test("the open requests are read again only when what it reads changed: not a unit sync; a run's lines, an agent's hold, a new day", async () => {
   const reads = spyOn(matters, "readMatterRecords");
   const day = join(OBSERVATIONS, "2026-11-19.jsonl");
   // Made here and removed after, as other tests expect the made-up data without them.
@@ -569,7 +433,7 @@ test("the inbox is read again only when what it reads changed: not a unit sync; 
     writeFileSync(day, "");
     await readRequestsForOwner(null);
     expect(reads).toHaveBeenCalledTimes(1);
-    // What agents hold keys on its stamp alone: the inbox rebuilds (`held.read`), while the base slice (`readPeople`) stays cached.
+    // What agents hold keys on its stamp alone: the open requests rebuilds (`held.read`), while the base slice (`readPeople`) stays cached.
     let heldReads = 0;
     const held = (stamp: string) => ({
       read: () => {
@@ -600,54 +464,6 @@ test("the inbox is read again only when what it reads changed: not a unit sync; 
       rmSync(d, { force: true, recursive: true });
     }
   }
-});
-
-// Audit of 19 Nov 2026: 12 of 14 open "Work on it?" cards were for matters long over; the next step was drafted before
-// the answer came from outside the matter. A direction that looks over (no next step), or not checked against what
-// happened since (`isDirectionDue`), is not offered.
-test("a matter whose direction looks over, or is not checked against what happened since, is not offered (stale-2-wait-answered-in-other-matter)", () => {
-  const at = "2026-11-17T02:00:00Z";
-  const matter = {
-    goal: { at, by: "life" as const, text: "The deposit is back." },
-    id: "matter_000000000008",
-    lifecycle: "open" as const,
-    name: "Flat deposit",
-    newestOpenStep: {
-      at,
-      day: "2026-11-17",
-      kind: "waiting_on_someone" as const,
-      quote: "waiting for the landlord",
-      ref: "obs_000000000081",
-      text: "waiting for the landlord",
-    },
-    nextStep: {
-      at,
-      by: "life" as const,
-      kind: "do" as const,
-      text: "Ask the landlord for the deposit",
-    },
-    owedTo: [],
-    projects: [] as string[],
-    status: "moving" as const,
-    steps: [
-      {
-        at: "2026-11-17T09:00:00.000Z",
-        day: "2026-11-17",
-        quote: "waiting for the landlord",
-        ref: "obs_000000000081",
-      },
-    ],
-    waitingOn: [],
-    with: [],
-  };
-  const offered = (m: typeof matter | Omit<typeof matter, "nextStep">) =>
-    requestsForOwnerOf(inputs([], { matters: [m] })).filter(
-      (c) => c.group === "new matter"
-    ).length;
-  expect(offered(matter)).toBe(1);
-  // The draft said it looks over (no next step).
-  const { nextStep: _gone, ...over } = matter;
-  expect(offered(over)).toBe(0);
 });
 
 test("a request whose draft goes to a guessed person carries that guess; a matter finds the checks riding on it", () => {
@@ -730,13 +546,4 @@ test("a guessed person's check riding on an open matter through its saved line i
   expect(requestsOnMatterOf([guess as RequestForOwner], m.id)).toEqual([
     guess as RequestForOwner,
   ]);
-});
-
-test("only the new matters' steps are read for their sentences: an old matter's never", () => {
-  const matter = (day: string, ref: string) => ({ steps: [{ day, ref }] });
-  const shown = shownStepsOf({
-    matters: [matter("2026-11-17", "obs_new"), matter("2026-10-01", "obs_old")],
-    today: "2026-11-18",
-  });
-  expect([...shown]).toEqual(["obs_new"]);
 });

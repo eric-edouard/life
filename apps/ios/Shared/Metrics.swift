@@ -82,6 +82,22 @@ public enum Metrics {
         public static let stateDot: CGFloat = 4
     }
 
+    /// Life's questions in the thread (`QuestionsBlock`).
+    public enum Question {
+        /// An answer's circle or square, at his default text size, and its ring.
+        public static let mark: CGFloat = 24
+        public static let ring: CGFloat = 2
+        /// A square's corner and the tick inside, as parts of the mark's side.
+        public static let squareCorner: CGFloat = 0.29
+        public static let tick: CGFloat = 0.62
+        /// A name's column on the answered lines, so their answers align.
+        public static let name: CGFloat = 76
+        /// How far an answered line's tick sits under its words' baseline, as a part of its height.
+        public static let tickDrop: CGFloat = 0.12
+        /// An answer under his finger.
+        public static let pressed: CGFloat = 0.98
+    }
+
     /// Stroke widths and quote rules.
     public enum Stroke {
         /// A draft quote's leading rule width.

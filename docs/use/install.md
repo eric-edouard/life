@@ -65,7 +65,7 @@ If an older copy has no update button, wait for its update prompt or download th
 [latest release](https://github.com/eric-edouard/life/releases/latest). Quit Life, replace Life in Applications
 and open it again.
 
-On your iPhone, **Inbox** tells you which device needs an update. **Settings** shows your installed
+On your iPhone, **Settings** tells you which device needs an update. It shows your installed
 build and compatibility when the paired computer supports checks. Older versions need their first
 update by hand.
 

@@ -6,29 +6,42 @@ import { blockSplitter, parseBlock, questionOf } from "../wire/answer-blocks";
 import { isGoneOf } from "./thread-reads";
 
 // Life's questions in his thread that still wait (`question` blocks): derived from the entries at each read, never
-// stored. One goes once his tap answered it (`questionAskKeyOf`) or a later answer of Life's settles it.
+// stored. One goes once his reply answered it (`questionAskKeyOf`) or a later answer of Life's settles it.
 
-const QUESTION_KEY = "00000000-0000-4000-8000-";
-
-/**
- * The ask key his phone gives his tap on the question of entry `entry`, the same on each of his devices, so a second tap
- * asks nothing (`LifeThread.questionKey` in the app's Kit).
- */
-export const questionAskKeyOf = (entry: number) =>
-  `${QUESTION_KEY}${String(entry).padStart(12, "0")}`;
+const TAP_KEY = /^00000000-[0-9a-f]{4}-4000-8000-/;
+/** `00000000-<which reply, hex>-4000-8000-<entry>`. */
+const QUESTION_KEY = /^00000000-[0-9a-f]{4}-4000-8000-(?<entry>\d{12})$/;
 
 /**
- * Whether an ask's key is his tap on words Life wrote: a question's answer, or any other tap and its retry
- * (`LifeThread.tapKey` in the app's Kit: the same start, then no entry's number).
+ * The ask key his phone gives his `reply`th reply (0 first, more when he changes an answer) to the questions of entry
+ * `entry`, the same on each of his devices, so a second tap asks nothing (`QuestionReply.key` in the app's Kit).
  */
-export const isQuestionAskKey = (key: string | null) =>
-  key?.startsWith(QUESTION_KEY) === true;
+export const questionAskKeyOf = (entry: number, reply = 0) =>
+  `00000000-${reply.toString(16).padStart(4, "0")}-4000-8000-${String(entry).padStart(12, "0")}`;
 
-/** A question still open: its entry, the end of the words before it, and the answers he may tap. */
+const repliedEntryOf = (key: string | null) => {
+  const entry = QUESTION_KEY.exec(key ?? "")?.groups?.entry;
+  return entry === undefined ? undefined : Number(entry);
+};
+
+/**
+ * Whether an ask's key is his tap on words Life wrote, or his own words given as an answer: a reply to its questions, or
+ * any other tap (`LifeThread.tapKey` in the app's Kit: the same start, then no entry's number).
+ */
+export const isQuestionAskKey = (key: string | null) => TAP_KEY.test(key ?? "");
+
+/** Which of `names` his reply answers, by its `<name>: <answer>` lines. */
+export const answeredNamesOf = (words: string, names: readonly string[]) => {
+  const lines = words.split("\n");
+  return names.filter((n) => lines.some((l) => l.startsWith(`${n}: `)));
+};
+
+/** A question still open: its entry, its name when it is one of several, what was asked and the answers he may tap. */
 export interface OpenQuestion {
   answers: string[];
   asked: string;
   entry: number;
+  name?: string;
 }
 
 /** Questions Life asked before they stayed tappable never come back. */
@@ -61,8 +74,8 @@ function questionsIn(answer: string) {
 }
 
 /**
- * Life's open questions, oldest first, however long ago it asked: none he deleted. One entry asks once: a tap is keyed by
- * its entry, so its last question stands.
+ * Life's open questions, oldest first, however long ago it asked: none he deleted. One entry asks once: his reply is keyed by
+ * its entry, so its first block that asks stands, the one the phone draws (`AnswerPart.parts`).
  * shortcut: reads every answer since `QUESTIONS_SINCE`; give the answers that ask an index once that takes over 20 ms.
  */
 export function openQuestionsOf(
@@ -70,33 +83,72 @@ export function openQuestionsOf(
   gone: ReadonlySet<string> = deletionsNow().refs
 ): OpenQuestion[] {
   const rows = db
-    .query<{ answer: string; id: number; refs: string }, [string]>(
-      `select id, answer, refs from thread_entry
-       where asked_at >= ? and deleted_at is null and answer like '%life:question%'
-       order by id`
+    .query<
+      {
+        answer: string | null;
+        ask_key: string | null;
+        deleted_at: string | null;
+        id: number;
+        refs: string;
+        words: string;
+      },
+      [string]
+    >(
+      `select id, ask_key, coalesce(words, '') words, answer, refs, deleted_at from thread_entry
+       where asked_at >= ?
+         and (answer like '%life:question%' or ask_key like '00000000-%')`
     )
     .all(QUESTIONS_SINCE)
-    .filter((e) => !isGoneOf(gone, e));
-  const asked = rows.flatMap((e) =>
-    questionsIn(e.answer).map((q) => ({ ...q, entry: e.id }))
+    // Sorted here: asked of SQLite, it reads the whole table by id instead of the index on `asked_at`.
+    .toSorted((a, b) => a.id - b.id);
+  // A reply he deleted since still answered.
+  const replies = rows.flatMap((e) => {
+    const entry = repliedEntryOf(e.ask_key);
+    return entry === undefined ? [] : [{ entry, words: e.words }];
+  });
+  const blocks = rows
+    .filter((e) => e.deleted_at === null && !isGoneOf(gone, e))
+    .flatMap((e) =>
+      questionsIn(e.answer ?? "").map((q) => ({ ...q, entry: e.id }))
+    );
+  const asking = new Map(
+    blocks
+      .filter((q) => q.body.answers ?? q.body.questions)
+      .toReversed()
+      .map((q) => [q.entry, q])
   );
   // Only a later answer settles a question: one block may settle an older entry and ask anew.
-  const settledAt = new Map(
-    asked.flatMap((q) =>
-      (q.body.settles ?? []).map((s) => [s.entry, q.entry] as const)
-    )
+  const settled = blocks.flatMap((q) =>
+    (q.body.settles ?? []).filter((s) => s.entry < q.entry)
   );
-  const isTapped = db.query<{ id: number }, [string]>(
-    "select id from thread_entry where ask_key = ?"
-  );
-  const lastAsked = new Map(
-    asked.filter((q) => q.body.answers).map((q) => [q.entry, q])
-  );
-  return [...lastAsked.values()].flatMap(({ asked: words, body, entry }) =>
-    body.answers === undefined ||
-    (settledAt.get(entry) ?? 0) > entry ||
-    isTapped.get(questionAskKeyOf(entry)) !== null
-      ? []
-      : [{ answers: body.answers, asked: words, entry }]
-  );
+  return [...asking.values()].toReversed().flatMap(({ asked, body, entry }) => {
+    const questions: OpenQuestion[] =
+      body.questions?.map((q) => ({
+        answers: q.answers.map((a) => a.answer),
+        asked: q.question ?? asked,
+        entry,
+        ...(q.name === undefined ? {} : { name: q.name }),
+      })) ?? (body.answers ? [{ answers: body.answers, asked, entry }] : []);
+    const own = {
+      replies: replies.filter((r) => r.entry === entry),
+      settled: settled.filter((s) => s.entry === entry),
+    };
+    if (questions.length === 1) {
+      return own.replies.length || own.settled.length ? [] : questions;
+    }
+    const names = questions.flatMap((q) => q.name ?? []);
+    const closed = new Set([
+      ...own.replies.flatMap((r) => {
+        const answered = answeredNamesOf(r.words, names);
+        // One that names none of them closes them all: its words are gone.
+        return answered.length ? answered : names;
+      }),
+      ...own.settled.flatMap((s) =>
+        s.name === undefined
+          ? names
+          : names.filter((n) => n.toLowerCase() === s.name?.toLowerCase())
+      ),
+    ]);
+    return questions.filter((q) => q.name === undefined || !closed.has(q.name));
+  });
 }

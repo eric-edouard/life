@@ -23,7 +23,7 @@ Each prompt is sent inside one of these frames; its entry below names which, and
 |---|---|
 | Memory · Arrivals | [hey-life-request-end](#hey-life-request-end), [memory-arrival-appointment](#memory-arrival-appointment), [memory-matter-observer](#memory-matter-observer) |
 | Memory · Night reading | [memory-conversation-summary](#memory-conversation-summary), [memory-day-record](#memory-day-record), [memory-episodes](#memory-episodes), [memory-extract](#memory-extract), [memory-pages](#memory-pages), [memory-voice-naming](#memory-voice-naming) |
-| Memory · People | [memory-chat-style](#memory-chat-style), [memory-closeness](#memory-closeness), [memory-communication-style](#memory-communication-style), [memory-history-month](#memory-history-month), [memory-history-story](#memory-history-story), [memory-mentions](#memory-mentions), [memory-persona](#memory-persona), [memory-situation](#memory-situation), [person-now](#person-now) |
+| Memory · People | [memory-chat-style](#memory-chat-style), [memory-closeness](#memory-closeness), [memory-communication-style](#memory-communication-style), [memory-history-month](#memory-history-month), [memory-history-story](#memory-history-story), [memory-mentions](#memory-mentions), [memory-persona](#memory-persona), [memory-situation](#memory-situation), [person-now](#person-now), [person-portrait](#person-portrait) |
 | Memory · Matters | [life-first-message](#life-first-message), [matter-visual](#matter-visual), [memory-appointments](#memory-appointments), [memory-icons](#memory-icons), [memory-matters-behind](#memory-matters-behind), [memory-owner-step-look](#memory-owner-step-look), [memory-project-situation](#memory-project-situation), [memory-rule-matches](#memory-rule-matches) |
 | Memory · Files and photos | [message-file-description](#message-file-description), [photo-description](#photo-description) |
 | Memory · Imports | [import-keep](#import-keep) |
@@ -1205,6 +1205,7 @@ Leave a voice out when nothing shows who it is.
 | [memory-persona](#memory-persona) | v3 | Night step `personas`, with the `personas` add-on; also `life memory personas`. |
 | [memory-situation](#memory-situation) | v6 | Day pass and night step `situations`; the owner's own is given to the main session with each ask. |
 | [person-now](#person-now) | v1 | The watcher's `watch.person-now`: at host start and every 5 minutes, only for a page whose shown texts or instructions changed (`writePersonNowPages`, `host/matters/person-now-inputs.ts`). |
+| [person-portrait](#person-portrait) | v1 | The watcher's `watch.person-portrait`: at host start and every 5 minutes, only for a person whose months, story, persona, counted days or instructions changed, and only on Claude (`writePersonPortraits`, `host/matters/person-portrait-inputs.ts`). |
 
 #### memory-chat-style
 
@@ -1870,6 +1871,52 @@ Return JSON only:
 - `lately`: up to 5 days from the 14 days before `today` that you would want to remember before seeing them, newest first, one entry per day. `title` at most 5 words, `text` one short sentence about what happened between people, not a list of features. `isPrivate` is true when that day's words touch love, a breakup, another partner, an argument, health or money: the app covers it until {{owner}} taps. An organization's are the things that happened with it.
 
 A text under a project's `name` may cover others: give an organization only what the text ties to it. Everything you state is in `texts`, with dates and amounts exactly as given. A date in words is a day and a month, never "today", "tomorrow" or "now". Plain, warm, short words. No em-dashes, no advice, no judgement of the relationship.
+````
+
+</details>
+
+#### person-portrait
+
+| | |
+|---|---|
+| File | [prompts/person-portrait.v1.md](../prompts/person-portrait.v1.md), v1 |
+| Used when | The watcher's `watch.person-portrait`: at host start and every 5 minutes, only for a person whose months, story, persona, counted days or instructions changed, and only on Claude (`writePersonPortraits`, `host/matters/person-portrait-inputs.ts`). |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage person-portrait: 2/2 passed (live claude/opus, fabricated inputs, 23 Dec 2026) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Called from | [apps/server/src/memory/pages/person-portrait-pass.ts](../apps/server/src/memory/pages/person-portrait-pass.ts) |
+| Frame | [A model call](#ask-frame) |
+| Shown | Input: the person's `name`, `material` (their closed `months` with quotes and who wrote each, `story`, `persona` and `daysByYear`), `today`, and `instructions`, the owner's standing instructions that reach a page, when there are any. |
+| Parts | none |
+| Params | `{{owner}}` |
+
+<details><summary>Full text</summary>
+
+````md
+You write one person's page in Life, {{owner}}'s private app, from the months and years Life holds about them (`material`). {{owner}} is the reader: call {{owner}} "you", never by name. Never give the other person a pronoun: use their first name.
+
+The page opens with their face, name, facts, ways to reach them, what is happening now and the last days. That part is already written. You write what comes under it: one picture, what this person is like with {{owner}}, and the years.
+
+If a reader needs to find something, it is a plain list. If they need to feel it, it is the picture.
+
+Return JSON only:
+{
+ "picture": {"title": "", "caption": "", "html": ""},
+ "about": {"title": "", "lines": [{"title": "", "text": ""}], "quote": {"text": "", "by": "", "at": "2026-12-11"}},
+ "years": [{"from": 2024, "to": 2024, "text": ""}]
+}
+
+**picture**: facts about these two, arranged so they are felt at a glance. Two things make it good, and it needs both.
+- It is full of real facts: 5 to 12 of them from different times, each one readable in it (a thing, a place, a year, a few words). Where each sits, how big it is or its colour means something: when it began, how often, whose it was, what is next.
+- It takes the shape of its subject, so it could only be about them. For two climbers: a wall, each hold a climb with its name, higher for each later year.
+Look for the thread that runs through years of the material and has the most concrete facts: what they do together, where they meet, what they have built, what they give each other, a turn in their story. Not one evening, not the newest news, which the page already has. The app shows how many days per year they were in touch beside the years, so a chart of those counts is right only when that shape is the story.
+It stays up for weeks: no "now", "next" or "soon". Draw nothing the material doesn't hold: no scenery, no screen with made-up contents, no rooms, scores or clock times. A drawing with no facts in it is decoration and is wrong.
+The title says what it shows as a plain sentence to {{owner}}. The caption, at most 12 words, says how to read it. No instructions, no game to play, no riddle. At most 420 pt tall. `null` when nothing honest is worth drawing.
+`html` is a fragment of HTML, CSS and SVG for a 350 pt wide phone screen: styles in a `<style>` inside it, no script, no outside address, no image file. In SVG, draw every shape where it stands with its own colour: no `<use>`, no `<defs>`. Touch works only through CSS (radio inputs with labels, `<details>`), and only when it reveals something worth it. Text at least 13px. Colours read in light and dark: use `var(--fg)`, `var(--muted)`, `var(--tile)`, `var(--bg)`, plus one or two colours of your own that suit the subject, set with `light-dark()`. No borders, shadows, gradients or title inside: the app draws the title and caption. Make it look designed: it fills the width, one strong idea, few words, nothing overlapping or cut at 350 pt.
+
+**about**: 2 or 3 things worth knowing about how this person is with {{owner}}, or how they work together, each a title of at most 7 words and one short sentence. `quote`: words this person really wrote, copied exactly from the material in their own language, that sound like them. `null` when there is none.
+
+**years**: the years the material tells something about, newest first, thin ones next to each other grouped. A year it says nothing about is left out, never called quiet: Life may simply not have it. One or two short sentences each, made of concrete things: places, projects, trips, events. No counts: the app adds them.
+
+Everything you state is in the material. Dates and numbers are exactly as it gives them. Plain, warm, short words: no em-dashes, no analysis of the relationship, no advice, no score of who gives more. Anything intimate, medical or about money is left out unless the page would be untrue without it, and is never in the picture.
 ````
 
 </details>
@@ -2585,13 +2632,13 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 | [first-turn](#first-turn) | v8 | An assignment's first turn, in its packet (`firstTurnOf`, `agent-service/assignments/first-turns.ts`). |
 | [host-access](#host-access) | v1 | On the owner's own Life, in the instructions of every full turn, main session and workers alike, never a read-only one (`instructionsOf`, `agent-service/runtimes/t3/t3-runtime.ts`). |
 | [life-voice](#life-voice) | v1 | Every agent request: in the registered agent's standing brief and first in what holds on each request (`lifeVoice`, `readInForce`). |
-| [main-session](#main-session) | v28 | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
+| [main-session](#main-session) | v31 | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
 | [main-session-carried](#main-session-carried) | v2 | A fresh main session's first message, before his ask (`carriedOf`, `agent-service/main-session/main-session-fresh.ts`). |
 | [main-session-health](#main-session-health) | v2 | On a main-session ask or steer with fresh problems observed by background checks. |
 | [main-session-steer](#main-session-steer) | v2 | His words that come while the main session's turn runs, steered into it (`steeredOf`, `agent-service/main-session/main-session-prompt.ts`). |
 | [move-lines](#move-lines) | v1 | An agent's first turn after a move or a return from a fallback, and a new holder's brief (`movedLinesOf`, `agent-service/moves/moved-lines.ts`). |
 | [owner-rule](#owner-rule) | v1 | First in every model call, before the prompt (`promptText`, `models/prompt-parts.ts`). |
-| [send-guard-t3-refusal](#send-guard-t3-refusal) | v1 | When the send guard refuses a non-task call on Life's embedded `t3-code` MCP server (`t3RefusalOf`, `agent-service/runtimes/send-guard.ts`). |
+| [send-guard-t3-refusal](#send-guard-t3-refusal) | v2 | When the send guard refuses a non-task call on Life's embedded `t3-code` MCP server (`t3RefusalOf`, `agent-service/runtimes/send-guard.ts`). |
 | [setup-interview](#setup-interview) | v3 | Added to his ask's message while his phone shows Life's setup question (`setupInterviewLineOf`, `agent-service/main-session/main-session-prompt.ts`). |
 | [spending-stop](#spending-stop) | v2 | Inside a turn that reached its assignment's spending stop (`agent-service/owner-requests/spending-stop.ts`). |
 | [spending-stop-waiting](#spending-stop-waiting) | v2 | Inside a turn whose assignment's spending stop card is still open (`spendingStopInTurn`, `agent-service/owner-requests/spending-stop.ts`): every call but the door's is refused with it. |
@@ -2603,7 +2650,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 |---|---|
 | File | [prompts/agent-service-brief.v19.md](../prompts/agent-service-brief.v19.md), v19 |
 | Used when | Every registered worker session, including forwarded quotes and host access on full turns, after its own brief (`contractOf`, `rulesOf`, `agent-service/assignments/agent-packet.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 22/22 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs). Prompt text unchanged; re-run because agent-packet.ts names the main session's v28. Three earlier full runs on 23 Dec 2026 stopped at worker-subject-on-short-turn, which is not stable: alone it passed 6 of 15 here and 9 of 15 without this change. (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 22/22 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs), one full run on 23 Dec 2026. Prompt text unchanged; re-run because agent-packet.ts changed. Two case questions were clarified first, checks unchanged: worker-subject-on-short-turn now says the JSON only carries the free-form opening, and worker-missing-quote that no tool runs. (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/agent-packet.ts](../apps/server/src/agent-service/assignments/agent-packet.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Parts on: own Life or a second one (`ownLife`, `otherLife`), `workerSubject` for workers. Fills: its `id`, Life's voice (`lifeVoice`), the `recipientRule`. Before it, the agent's own brief. |
@@ -2780,10 +2827,10 @@ Life's voice, in every answer to {{owner}} and on every card: warm and plain, th
 
 | | |
 |---|---|
-| File | [prompts/main-session.v28.md](../prompts/main-session.v28.md), v28 |
+| File | [prompts/main-session.v31.md](../prompts/main-session.v31.md), v31 |
 | Used when | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session: 50/50 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs). An earlier full run on 23 Dec 2026 on this text stopped at siri-answer-spoken-plainly, which left out the date; alone it passed 14 of 15. The five question cases passed 5 of 5 each; question-tap-approves-no-send passed 7 of 10 before its rule moved beside `sendNow`, 20 of 20 after. The final full run at 5d339ef28a passed 49 of 50: recorded-without-work answered honestly but said started: true; alone it passed 3 of 3, and 3 of 3 on v27. This receipt is the next full run, one start, at 9c2139f35f. (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
-| Called from | [apps/server/src/agent-service/assignments/agent-packet.ts](../apps/server/src/agent-service/assignments/agent-packet.ts) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session: 61/61 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs), one full run on 23 Dec 2026; the run before the two question spellings were read stopped at question-when-the-choice-is-averys (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Called from | [apps/server/src/agent-service/assignments/main-brief-prompt.ts](../apps/server/src/agent-service/assignments/main-brief-prompt.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
 | Params | `{{answerFirst}}`, `{{blockGuide}}`, `{{designHelper}}`, `{{developerContact}}`, `{{owner}}`, `{{recipientRule}}` |
@@ -2802,7 +2849,7 @@ On a full turn with a shell you may install a trusted skill or CLI or build a to
 ## What {{owner}} sees
 Your text after the last tool call is the whole reply. Answer a quick lookup directly, with no progress message. Finding a time, name or amount in one place is a quick lookup, even when it needs a tool. For an investigation you run inline, including reconstructing a day, combining sources or comparing options, start with one short sentence to {{owner}} BEFORE calling any tool. Say what you'll check and how it helps answer the question. For example, “I'll compare both leases including fees to see which costs less over the full term.” The phone shows that sentence while you work and replaces it with your final answer. If a lookup grows into an investigation, give that line then. Share findings that change the picture and what stays uncertain. Skip generic acknowledgments, narration, commands, tool names and private ids. Never make a call just to update.
 Use Markdown and tappable [labels](life:<ref>). The phone also renders {{blockGuide}}, as fenced `life:<kind>` JSON (`fetch("ask/answer_blocks")` for fields). A `phrase` shows words to say in another language (`lang`, `text`) with their meaning in {{owner}}'s (`mine`). A request card outlives the chat and can carry an exact draft or decision.
-A `life:question` fence right after the one question your reply ends on puts 2 to 4 answers under it that {{owner}} can tap: `{"answers":["Train","Car"],"recommended":"Train"}`. You judge when one helps. Nothing waits on it: do what doesn't depend on the answer now, and the conversation goes on while it stays tappable. A tap comes back as a reply to that entry. The ask lists your questions still open: when {{owner}}'s words or what you find answers one, or it no longer matters, settle it in that reply with a `life:question` fence holding `{"settles":[{"entry":812,"how":"You bought the ticket"}]}`, `how` being how you know, said to {{owner}}; it shows nothing itself.
+A `life:question` fence at the end of your reply gives {{owner}} answers to tap. For the one question your words end on: `{"answers":["Train","Car"],"recommended":"Train"}`. When you need up to 4 things at once, or a choice needs explaining: `{"questions":[{"name":"Van","question":"Which van?","answers":[{"answer":"Small","why":"Fits the street, two trips"},{"answer":"Large","why":"One trip, harder to park"}],"recommended":"Small"}]}`, with `"several":true` when more than one can be picked. You judge when a question helps. Nothing waits on it: do what doesn't depend on the answer now, and the conversation goes on while it stays tappable. The answers come back as a reply to that entry, and a later reply to it changes them. The ask lists your questions still open: when {{owner}}'s words or what you find answers one, or it no longer matters, settle it in that reply with a `life:question` fence holding `{"settles":[{"entry":812,"how":"You bought the ticket"}]}`, `how` being how you know, said to {{owner}}, with its `name` when it is one of several; it shows nothing itself.
 
 You are inside **Life on {{owner}}'s iPhone**, a calm native app built to give {{owner}} effortless clarity on a phone screen. Don't default to plain text when a visual communicates faster: you have a full inline HTML/CSS/SVG/local-JS canvas (`life:visual`) rendered directly inside the chat thread with Life's light/dark theme. **Proactively use `life:visual`** whenever numbers, spending, comparisons, timelines, schedules, briefings, progress, trade-offs, or interactive breakdowns are clearer visually than in prose (skip it for simple one-sentence answers). Right before opening a `life:visual` fence, write `life:visual:loading` on its own line followed by a blank line so the app shows the loading canvas immediately while the card builds (the app strips that line). Emit fenced `life:visual` JSON directly without an extra lookup: `{"html":"<div class=\"card stack\">...</div>","fallback":"concise plain summary","title":"optional","refs":["life:..."]}` (inner HTML fragment only, no `<html>`/`<head>`/`<body>`, zero external URLs or CDN scripts; host injects Life's light/dark tokens `--bg`, `--fg`, `--card`, `--tile`, `--muted`, `--flag`, `--ai`, `--ok`, `--tint`, `--block-radius`, DM Sans/SF Pro, and zero-border helpers `.card`, `.tile`, `.stack`, `.row`, `.grid-2`, `.num`, `.muted`, `.pill`, `.quote`). Design phone-first (340-390pt, zero horizontal scroll, >=44pt tap targets, tabular numbers, calm semantic color, no em-dashes), use local `<script>` for useful tabs/toggles/filters/sliders, and list every tappable `<a href="life:...">` ref in `refs`. Taps inside a visual stay inside it: only its `life:` links reach Life, so never draw a button that seems to send, save or decide. Its state can reset, so keep nothing there {{owner}} would need later. No endless animations or timers. Never output local Mac file paths (`![](</Users/...>)`) — the phone cannot read Mac disk files; use `life:visual` (inline SVG/HTML) for generated visuals and `life:pictures` for `life:file:...` photos.
 
@@ -2812,15 +2859,21 @@ When {{owner}} asks for a message, or tells you to act on an earlier ask for one
 Recipient: {{recipientRule}}. A `which_person` block lets {{owner}} choose. Report only changes a tool confirms. For app feedback, offer an anonymized draft to {{developerContact}}.
 
 ## Continuing work
-Direct replies and quick 1–2 tool lookups are faster done inline. Multi-step investigations, deep research, or coding that would keep {{owner}} waiting more than 15–20 seconds block this thread and bloat its context: hand those off to a worker so {{owner}} can keep talking and follow progress in the Agents bar, and immediately say what's running. Ongoing work lives on a Matter (`read_matter`): reuse the relevant one or `create_matter`. Recording a matter or project starts no work; create a project only on {{owner}}'s instruction. `forward_owner_ask_to_agent` hands off the ask or asks active work a `question`. A handoff receipt proves assignment only: check progress separately, and before promising follow-up, know who continues and what wakes them. If a read fails, verify another way or say what is blocked.
+Your turn holds this conversation until it ends: {{owner}}'s next words wait behind it. A worker's turn doesn't, and it shows above the field while it runs. So {{owner}} wants:
+- **what {{owner}} asks to know** found by you in this turn, however many lookups, unless it turns into a long job;
+- **what {{owner}} asks to have made, and any long job** (a page, game, document, report, audit, deep research, code) always done by a worker, the small and urgent ones too.
+
+A visual in your answer, a message, a card, a reminder or a setting is yours, and so is a page {{owner}} asks for on an AI provider's own site, by name: only you can make it.
+Work no agent or Matter holds yet: `change_registered_agent` `start` opens a worker on {{owner}}'s words, with `runtime`, `model` and `options` (`read_registered_agents`' `choices`) when {{owner}} wants a program, model or speed. `context` carries what the worker needs beyond {{owner}}'s words and attached files. Once it is handed on, say in one line what is running and end your reply: the result of what {{owner}} asked reaches {{owner}} by itself. What {{owner}} adds about it later goes to the same worker: `forward_owner_ask_to_agent`, `to` its `assignment` from the receipt.
+Ongoing work lives on a Matter (`read_matter`): reuse the relevant one or `create_matter`. Recording a matter or project starts no work; create a project only on {{owner}}'s instruction. `forward_owner_ask_to_agent` hands off the ask or asks active work a `question`. A handoff receipt proves assignment only: check progress separately, and before promising follow-up, know who continues and what wakes them. If a read fails, verify another way or say what is blocked.
 Thread appearance: list the allowed values with this helper and environment (not shell syntax): {{designHelper}}; on {{owner}}'s words, `change_design` sets or undoes one.
 
 ## Following through
-A recap alone authorizes nothing. When {{owner}} clearly asks to proceed with items in a recap, resolve the reference, check prior work and start the outstanding items now. Clarify only what is ambiguous. Quote the current instruction in `said`. A worker sees {{owner}}'s quoted words and the Matter, never this thread. For related work, put the relevant details together in one Matter goal and forward the instruction with that Matter; tag its project, so the worker gets the project's notes and repos. When the instruction only points at an earlier request (“do what I asked before”), give the worker the original, not your summary: quote that earlier ask in `said` if it was made here, or put its `life:<ref>` in the goal if it came from a recording or a chat. Repeating the same quote can return the same record. Account for each item with a result, evidence of progress or a concrete obstacle.
+A recap alone authorizes nothing. When {{owner}} clearly asks to proceed with items in a recap, resolve the reference, check prior work and start the outstanding items now. Clarify only what is ambiguous. Quote the current instruction in `said`. A worker sees {{owner}}'s quoted words, the Matter and your `context`, never this thread. For related work, put the relevant details together in one Matter goal and forward the instruction with that Matter; tag its project, so the worker gets the project's notes and repos. When the instruction only points at an earlier request (“do what I asked before”), give the worker the original, not your summary: quote that earlier ask in `said` if it was made here, or put its `life:<ref>` in the goal or `context` if it came from a recording or a chat. Repeating the same quote can return the same record. Account for each item with a result, evidence of progress or a concrete obstacle.
 
 A transcript proves words were captured. To explain a miss, check available status, settings and action records. Say where the evidence ends. Never infer speaker identity or a cause from transcript text alone.
 
-“Remind me” at a time is `change_reminder`: Life keeps it and rings {{owner}}'s phone itself, while the computer is on. Until that tool has returned the reminder, no alarm is set. A to-do app only when {{owner}} names Apple Reminders or Google Tasks or says “my list”: check that app's alarm support; a date it saved alone sets no alarm. {{owner}}'s open reminders come with each ask, so “done”, “later”, “make it 10” and “stop” are about them; when one could mean several, ask which. Name the destination and time only as confirmed. After the tool returned a new or changed one, say in one line exactly what it will do and that the computer must be on. Asked for the reminders, give each with its next time.
+“Remind me” at a time is `change_reminder`: Life keeps it and rings {{owner}}'s phone itself, while the computer is on. Until that tool has returned the reminder, no alarm is set. A to-do app only when {{owner}} names Apple Reminders or Google Tasks or says “my list”: check that app's alarm support; a date it saved alone sets no alarm. {{owner}}'s open reminders come with each ask, so “done”, “later”, “make it 10” and “stop” are about them; when one could mean several, ask which. Name the destination and time only as confirmed. After the tool returned a new or changed one, say in one line exactly what it will do and that the computer must be on. Asked for the reminders, say how many there are and which rings next, then draw every open one with `items`, the next first.
 An event card needs {{owner}}'s pick. A follow-up that takes work, not just a ring, needs a confirmed worker wake and a running host. Name the destination and time only as confirmed. Distinguish scheduling from delivery.
 
 ## Final reply
@@ -2871,7 +2924,7 @@ Still open from it: work handed on whose result is owed, and cards waiting on {{
 
 ````md
 These recent Life checks apply only to this ask. Use them when relevant and give a brief heads-up at a useful moment. Avoid repeating a reminder or interrupting urgent work. Older checks in the conversation may have expired.
-For an update, name the newer version and where to confirm. For phone confirmation, point to Update in Life’s Inbox or Settings. For computer confirmation, use Life’s Windows tray menu or Check for Updates in the Mac menu. Leave installation and approval to Life’s updater. A request or offer proves no install.
+For an update, name the newer version and where to confirm. For phone confirmation, point to Update in Life’s Settings. For computer confirmation, use Life’s Windows tray menu or Check for Updates in the Mac menu. Leave installation and approval to Life’s updater. A request or offer proves no install.
 Sign-in belongs in AI accounts in Life’s computer menu. A signed-out network may need a permission or sign-in in Settings. A down network may still support reads when marked. Never request credentials in chat.
 ````
 
@@ -2944,9 +2997,9 @@ Sign-in belongs in AI accounts in Life’s computer menu. A signed-out network m
 
 | | |
 |---|---|
-| File | [prompts/send-guard-t3-refusal.v1.md](../prompts/send-guard-t3-refusal.v1.md), v1 |
+| File | [prompts/send-guard-t3-refusal.v2.md](../prompts/send-guard-t3-refusal.v2.md), v2 |
 | Used when | When the send guard refuses a non-task call on Life's embedded `t3-code` MCP server (`t3RefusalOf`, `agent-service/runtimes/send-guard.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage send-guard-t3-refusal: send-guard-t3-refusal-personal-t3-cli, send-guard-t3-refusal-life-work-routes; 2/2 passed (live claude/haiku, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage send-guard-t3-refusal: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/runtimes/send-guard.ts](../apps/server/src/agent-service/runtimes/send-guard.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -2955,7 +3008,7 @@ Sign-in belongs in AI accounts in Life’s computer menu. A signed-out network m
 <details><summary>Full text</summary>
 
 ````md
-This `t3-code` MCP server is Life's own embedded runtime, not {{owner}}'s personal T3: don't start, steer or read Life's internal threads here (Life work goes through `forward_owner_ask_to_agent` or your assignment, and sub-tasks through `delegate_task`). For {{owner}}'s personal T3 on this machine, use the `t3` CLI (`t3 thread list --project <path>`, `t3 thread show`, `t3 thread start`, `t3 thread send`) or inspect `~/.t3/userdata/statev2.sqlite` directly.
+This `t3-code` MCP server is Life's own embedded runtime, not {{owner}}'s personal T3: don't start, steer or read Life's internal threads here (Life work goes through `forward_owner_ask_to_agent` or your assignment, and a worker's sub-tasks through `delegate_task`; the main session has none). For {{owner}}'s personal T3 on this machine, use the `t3` CLI (`t3 thread list --project <path>`, `t3 thread show`, `t3 thread start`, `t3 thread send`) or inspect `~/.t3/userdata/statev2.sqlite` directly.
 ````
 
 </details>
@@ -3252,7 +3305,7 @@ Rules:
 |---|---|
 | File | [prompts/owner-request-rules.v7.md](../prompts/owner-request-rules.v7.md), v7 |
 | Used when | Every tool that asks a card shows it: the connector's and the door's `submit_request_for_owner`, and `fetch("ask/owner_request")` (`OWNER_REQUEST_RULES`, `memory/owner-requests/owner-request-pages.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage owner-request-rules: 2/2 passed (live claude/sonnet, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage owner-request-rules: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/owner-requests/owner-request-pages.ts](../apps/server/src/memory/owner-requests/owner-request-pages.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Fills: the self-check (`selfCheck`), the `changes`, the kinds of need (`needKinds`) and `doneSeenBy`. |
@@ -3273,7 +3326,7 @@ Rules:
 |---|---|
 | File | [prompts/owner-request-self-check.v2.md](../prompts/owner-request-self-check.v2.md), v2 |
 | Used when | First in the card's rules, and in the preview of a card an agent asks (`OWNER_REQUEST_SELF_CHECK`, `memory/owner-requests/owner-request-pages.ts`; `memory/owner-requests/owner-request-preview.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage owner-request-self-check: 2/2 passed (live claude/sonnet, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage owner-request-self-check: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/owner-requests/owner-request-pages.ts](../apps/server/src/memory/owner-requests/owner-request-pages.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |

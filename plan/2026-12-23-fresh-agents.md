@@ -45,14 +45,18 @@ configuration and rename it `personalConfig`, once, in T3's patch and Life toget
    a person's home. Delete `default-skills.ts` and its state; copies already in a home are the person's now.
 5. The two briefs stop telling an agent to install a skill for later sessions. This bumps their versions: the owner's yes first.
 
-**Second PR: Codex and Pi, each in a home of Life's own.**
+**Second PR: Codex, in a home of Life's own. Third: Pi, by its flags.**
 
 6. Codex: Life's home always, the shared home of added accounts too, by one resolver that usage reads as well.
    `personalConfigOff` is worked out from the resolved home, never a constant. `features.apps` and `features.plugins` false,
    `skills.include_instructions` false, `project_doc_max_bytes` 0. What linking a Mac's Codex needed goes (`codex-linked`,
    `linkedCodexHome`, the link commands); voice's fallback home is decided there. Codex threads restart from a handoff.
-7. Pi: a Life-owned `PI_CODING_AGENT_DIR` with `--no-skills` and `--no-context-files`: its own MCP file and system prompt files
-   stay out. Pi then needs its own sign-in, and T3 offers none: that step is designed before this PR.
+7. Pi: flags on the person's existing Pi sign-in and model list, no home of Life's own and no second sign-in (decided 23 Dec
+   2026): Pi has a flag for each thing to keep out, nobody has a Pi agent set up now, and its last session was on 22 November.
+   `--no-skills --no-prompt-templates --no-context-files --no-approve`, an empty `--system-prompt` and
+   `--append-system-prompt` (the home's `SYSTEM.md` and `APPEND_SYSTEM.md` load whatever the other flags), and `--no-mcp`,
+   with T3's extension bringing Pi's MCP support, on an empty file config, for the settings' servers. Pi's `settings.json` and
+   `models.json` are still read.
 
 **Not built:** linking a service (Drive, analytics). When one is asked for, Life holds the link and gives it to every provider
 through T3's `mcpServers`, as it gives its own tools.
@@ -80,12 +84,25 @@ Reverting restores today's behaviour, and Codex threads hand off once more. No s
 - [ ] Claude loads no personal configuration, its window held by Life · F1
 - [ ] Life's skills read from its own bundle, briefs, rules and SECURITY updated · F2
 - [ ] First PR reviewed and landed, live turns and tokens checked · F3
-- [ ] Codex and Pi in homes of Life's own, reviewed and landed · F4
+- [x] Codex in Life's own home, reviewed and landed (#5136) · F4
+- [ ] Pi keeps the person's setup out by its flags, reviewed and landed · F4
 
-## Next safe action (23 Dec 2026, paused for quota)
+## Second PR, Codex: decided 23 Dec 2026
 
-- Done: first PR (#5076) written and reviewed clear at d2c24980fd; nothing merged.
-- Next: four small fixes, then land: `start` in `t3-runtime.ts` as an expression; the design skill's real path in
-  `create_web_page_draft`'s text (a delegated child has no instructions); `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` in `t3LaunchOf`; a live
-  check that no claude.ai connector loads. For the second PR: T3's `$name` skill match and its sign-in check read nothing personal.
-- Then: read the hosted real Claude Code proof (it must pass, not skip), write the review block, land, check live turns.
+- One ChatGPT login for all of Life: `MACHINE_DIR/codex` (`memoryCodexHome`), for memory, voice summaries and every Codex agent, on
+  every host. The choice between linked and separate goes, with all it needed: the marker, `linkedCodexHome`, `linkCodexHome`,
+  `hasPriorCodexHome`, `voiceCodexHome`'s own folder, `sign-in codex scope|link|setup`, the second sign-in, `voice sign-in-chatgpt`
+  if nothing else needs it, and the Mac app's controls for it. Old folders and logins on disk are left alone, never copied.
+- `LIFE_CODEX_PRIMARY_HOME` is always given to T3. In patch 0009 it is the shared home of added accounts too (`shadowHomePath` set),
+  so none links to a person's `~/.codex`. An explicit `homePath` or `CODEX_HOME` on an instance still wins; it is then not Life's
+  home, so `personalConfigOff` is false for it and Life refuses it with a clear reason.
+- `personalConfigOff` is worked out from the resolved home. Usage reads resolve the home the same way.
+- Codex launches with `features.apps` and `features.plugins` false, `skills.include_instructions` false, `project_doc_max_bytes` 0.
+- The setting is renamed `personalConfig` in the patch and Life together. With it off, T3's `$name` skill match
+  (`userInvocableSkills`) and Claude's sign-in check read no personal settings either.
+- Pi is a PR of its own (approach 7).
+
+## Next safe action (23 Dec 2026)
+
+- #5076 landed. The live checks above are still to run.
+- The Codex PR landed (#5136). Pi is built on `life/fresh-agents-pi`: review and land it.

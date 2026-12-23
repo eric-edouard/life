@@ -339,7 +339,7 @@ test("lost-result-after-refusal: his ask handed to work its scope now refuses ge
     new Date().toISOString(),
     "ask-made-up-1",
   ]);
-  // A card of the worker's whose push still waits: his in his inbox, so it outlives its assignment like a delivered one.
+  // A card of the worker's whose push still waits: his in the open requests, so it outlives its assignment like a delivered one.
   const row = assignmentOf(db, assignment);
   if (!row) {
     throw new Error("Test: no assignment");

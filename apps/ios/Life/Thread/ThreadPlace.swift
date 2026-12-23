@@ -11,9 +11,13 @@ import UIKit
     private var frames: [UUID: CGRect] = [:]
     /// The turn that stands still: the topmost on the screen, so what grows inside it opens downwards.
     private var held: UUID?
+    private(set) var top: CGFloat = 0
+    /// The question last kept in view: again once the keyboard rose for his own words.
+    var question = CGRect.zero
 
     /// He is at `top` now, in the content's own space.
     func reads(at top: CGFloat) {
+        self.top = top
         held = frames.filter { $0.value.maxY > top }.min { $0.value.minY < $1.value.minY }?.key
     }
 

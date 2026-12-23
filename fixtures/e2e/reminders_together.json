@@ -1,0 +1,78 @@
+{
+  "base": "e2e/long_thread.json",
+  "items": [
+    {
+      "answer": "Take your vitamins\n\nThey’re by the coffee machine.",
+      "answeredAt": "2026-11-18T09:00:00.000Z",
+      "at": "2026-11-18T09:00:00.000Z",
+      "error": null,
+      "files": [],
+      "follows": null,
+      "handed": [],
+      "id": 901,
+      "kind": "entry",
+      "reactions": [],
+      "refs": [],
+      "timeZone": "UTC",
+      "words": "",
+      "reminder": {
+        "id": "rem_vitamins",
+        "revision": 1,
+        "ring": 1,
+        "state": "waiting",
+        "title": "Take your vitamins",
+        "due": "2026-11-18T09:00:00.000Z",
+        "line": "They’re by the coffee machine."
+      }
+    },
+    {
+      "answer": "Call the bank about the card\n\nThey open at nine.",
+      "answeredAt": "2026-11-18T09:15:00.000Z",
+      "at": "2026-11-18T09:15:00.000Z",
+      "error": null,
+      "files": [],
+      "follows": null,
+      "handed": [],
+      "id": 902,
+      "kind": "entry",
+      "reactions": [],
+      "refs": [],
+      "timeZone": "UTC",
+      "words": "",
+      "reminder": {
+        "id": "rem_bank",
+        "revision": 1,
+        "ring": 1,
+        "state": "waiting",
+        "title": "Call the bank about the card",
+        "due": "2026-11-18T09:15:00.000Z",
+        "line": "They open at nine."
+      }
+    },
+    {
+      "answer": "Pay the rent\n\n840 euros, to the usual account.",
+      "answeredAt": "2026-11-18T09:30:00.000Z",
+      "at": "2026-11-18T09:30:00.000Z",
+      "error": null,
+      "files": [],
+      "follows": null,
+      "handed": [],
+      "id": 903,
+      "kind": "entry",
+      "reactions": [],
+      "refs": [],
+      "timeZone": "UTC",
+      "words": "",
+      "reminder": {
+        "id": "rem_rent",
+        "revision": 1,
+        "ring": 1,
+        "state": "waiting",
+        "title": "Pay the rent",
+        "due": "2026-11-18T09:30:00.000Z",
+        "line": "840 euros, to the usual account."
+      }
+    }
+  ],
+  "version": "reminders_together"
+}

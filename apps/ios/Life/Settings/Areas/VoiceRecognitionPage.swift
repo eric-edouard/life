@@ -568,6 +568,7 @@ private struct VoiceChoices: View {
                     door.openSettings(.ownerVoice)
                 }
             }
+            WhoRows()
         }
     }
 

@@ -77,7 +77,7 @@ extension LifeStore {
         if let url = way ?? event.calendarURL { await UIApplication.shared.open(url) }
     }
 
-    /// A card as its Inbox row says it: the same title, and the same person, app or icon.
+    /// A card as the widget says it: its own title, and its person, app or icon.
     private static func homeCard(_ request: RequestForOwner, for target: PairingTarget, now: Date) -> HomeGlance.Card {
         let look = AskLook(requestForOwner: request)
         // Words Life is changing are no draft to open yet.

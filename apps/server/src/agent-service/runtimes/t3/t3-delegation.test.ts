@@ -441,7 +441,7 @@ function instancesOf(modelsUrl: string) {
       }),
     },
     codex: {
-      config: { binaryPath: CODEX, homePath: codexHome },
+      config: { binaryPath: CODEX },
       driver: "codex",
       enabled: true,
       environment: env({ FAKE_KEY: "made-up", PATH: path }),
@@ -527,6 +527,8 @@ test.skipIf(!(BUILT && CODEX && CLAUDE))(
           base,
           env: {
             BUN_BE_BUN: "1",
+            // What `providersOf` writes: Life's own Codex home.
+            LIFE_CODEX_PRIMARY_HOME: join(dir, "codex-home"),
             [AGENT_ACTS_ENV]: join(dir, "acts.jsonl"),
             [ROOT_SESSIONS_ENV]: join(dir, "roots.json"),
             [SEND_FACTS_ENV]: JSON.stringify({ ownAddresses: [] }),

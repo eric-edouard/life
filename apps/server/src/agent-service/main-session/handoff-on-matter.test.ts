@@ -2,13 +2,16 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 
 import { assignmentOf } from "../../agent-service-reads/agent-service-read";
+import { askFilePathOf } from "../../agent-service-reads/ask-files";
 import { undeliveredWork } from "../../agent-service-reads/handed-work-reads";
 import { threadEntriesAskedIn } from "../../agent-service-reads/thread-reads";
 import { clock, DAY, MIN } from "../../core/clock";
 import * as platform from "../../core/platform";
 import { setSettings } from "../../core/settings";
 import { MATTER_WOKE } from "../../host/matters/matter-waits";
+import * as corrections from "../../memory/corrections/corrections";
 import { readLedgerAskById } from "../../memory/ledger/ledger-store";
+import { readLedger } from "../../memory/ledger/read-ledger";
 import { LEDGER, MATTER_LOG } from "../../memory/store/memory-paths";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import {
@@ -22,6 +25,7 @@ import {
   saveSpokenAndForwardedOwnerAsksCursor,
 } from "../store/agent-service-writes";
 import { stopAgent } from "../store/agent-session-writes";
+import { readForwardedOwnerAsk } from "../store/forwarded-ask-reads";
 import type { TestAgentService } from "../test-support/test-agent-service";
 import {
   ANA,
@@ -98,9 +102,14 @@ const asked = async (
   t: TestAgentService,
   words: string,
   hand: (main: string) => Promise<string>,
-  answer = "Handed."
+  answer = "Handed.",
+  files?: Parameters<typeof askLife>[1]["files"]
 ): Promise<string> => {
-  const end = askLife(t.agentService, { key: words, words }, () => undefined);
+  const end = askLife(
+    t.agentService,
+    { files, key: words, words },
+    () => undefined
+  );
   await flush();
   const told = await hand(mainOf(t));
   const ref = t.fake.said.at(-1)?.ref ?? "";
@@ -649,4 +658,123 @@ describe("start-in-his-words-is-his-ask", () => {
       ).toBe(1);
     }
   );
+});
+
+// Regression case: handed-work-loses-what-he-meant. A worker got "Put that on a page" with neither what "that" was nor
+// the photo sent with it (review of #5142, 23 Dec 2026).
+test("handed-work-loses-what-he-meant: a worker reads the files he attached and Life's note beside his exact words, on a forward and on a start", async () => {
+  const { t, worker } = opened();
+  const context = "That: the made-up kitchen quotes, 7400 the lowest";
+  const file = {
+    id: `file_${"a".repeat(64)}`,
+    name: "kitchen.jpg",
+    type: "image/jpeg",
+  };
+  const forwarded = "Put that on a page";
+  const started = "Put that on another page";
+  await asked(
+    t,
+    forwarded,
+    handOn(t, { agent: worker, context, matter: TAP, said: forwarded }),
+    undefined,
+    [file]
+  );
+  await tick(t);
+  await endTurn(t, worker);
+  await asked(
+    t,
+    started,
+    async (main) => {
+      // This store is the test's own, which the start's wait never reads: it need not wait.
+      using poll = spyOn(Bun, "sleep");
+      poll.mockResolvedValue(undefined);
+      const done = await call(t, main, "change_registered_agent", {
+        action: "start",
+        context,
+        said: started,
+        step: BIKE,
+      });
+      await applyAgentChanges(t.agentService);
+      return done;
+    },
+    undefined,
+    [file]
+  );
+  await endTurn(t, worker);
+  await tick(t);
+  for (const words of [forwarded, started]) {
+    const told = readLedger().findLast(
+      (a) => a.instruction?.quote === words && a.after.to !== undefined
+    );
+    expect(
+      readForwardedOwnerAsk(
+        t.agentService,
+        { id: String(told?.after.to) },
+        told?.id ?? ""
+      )
+    ).toMatchObject({
+      context,
+      files: [
+        { name: file.name, path: askFilePathOf(file.id), type: file.type },
+      ],
+      words,
+    });
+    // It reaches the turn itself, not only the tool.
+    const turn = t.fake.said.find(
+      (m) =>
+        m.message.includes("read_forwarded_owner_ask") &&
+        m.message.includes(words)
+    );
+    expect(turn?.message).toContain(context);
+    expect(turn?.message).toContain(askFilePathOf(file.id));
+  }
+});
+
+// Regression case: handed-context-outlives-a-deletion (review of #5142, 23 Dec 2026): the note could restate what he
+// deleted before the worker started. A second note under the same words was lost behind a plain receipt.
+test("handed-context-outlives-a-deletion: anything he deletes after asking hides the note, never his words; a second note says it was not added", async () => {
+  const { t, worker } = opened();
+  const said = "Put that on a page";
+  let second = "";
+  let question = "";
+  await asked(t, said, async (main) => {
+    const hand = (context: string, kind = "other") =>
+      call(t, main, "forward_owner_ask_to_agent", {
+        agent: worker,
+        context,
+        kind,
+        matter: TAP,
+        said,
+      });
+    const first = await hand("The made-up secret beacon");
+    second = await hand("Another note");
+    question = await hand("A third note", "question");
+    return first;
+  });
+  expect(second).toContain("not added");
+  expect(question).toContain("a question takes no `context`");
+  await receiveSpokenAndForwardedOwnerAsks(t.agentService);
+  const told = readLedger().findLast(
+    (a) => a.instruction?.quote === said && a.after.to !== undefined
+  );
+  const read = () =>
+    readForwardedOwnerAsk(
+      t.agentService,
+      { id: String(told?.after.to) },
+      told?.id ?? ""
+    );
+  expect(read()).toMatchObject({
+    context: "The made-up secret beacon",
+    words: said,
+  });
+  const deleted = spyOn(corrections, "hasDeletedSince").mockReturnValue(true);
+  try {
+    expect(read()).toMatchObject({ words: said });
+    expect(read()).not.toHaveProperty("context");
+    expect(deleted.mock.calls[0]?.[0].getTime()).toBeLessThanOrEqual(
+      Date.parse(told?.at ?? "")
+    );
+  } finally {
+    deleted.mockRestore();
+  }
 });

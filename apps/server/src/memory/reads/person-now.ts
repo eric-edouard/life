@@ -8,7 +8,7 @@ import { contactKeyOf } from "../../sources/contacts/contacts";
 import type { Party, PictureIndex } from "../identity/party";
 import { OWNER } from "../identity/read-truth";
 import type { MatterRow } from "../needs-owner/matter-list";
-import type { InboxRequestForOwner } from "../needs-owner/owner-request-model";
+import type { OpenRequestForOwner } from "../needs-owner/owner-request-model";
 import { closerOf } from "../people/closeness";
 import type { DetailLine } from "../people/details";
 import { nextBirthday } from "../people/details";
@@ -37,7 +37,7 @@ export type MatterRowNow = MatterRow & {
 /** What a person read is handed, read now by host: the matter rows and his open checks as `read_pending_owner_requests` gives them, each read once. */
 export interface OpenNow {
   matters: MatterRowNow[];
-  requestsForOwner: InboxRequestForOwner[];
+  requestsForOwner: OpenRequestForOwner[];
 }
 
 /** Someone on the list: the party, how close (none until judged), their last exchange with him, and whether anything with them needs him. */
@@ -205,7 +205,7 @@ export interface NowInputs {
   pictures: PictureIndex[string];
   reach: Reach[];
   /** His open checks about them on no matter (`requestsWithoutMatterByPartyOf`), as `read_pending_owner_requests` gives them, in its order. */
-  requestsForOwner: InboxRequestForOwner[];
+  requestsForOwner: OpenRequestForOwner[];
   row: PersonRow;
   situation: SituationPart[];
   today: string;

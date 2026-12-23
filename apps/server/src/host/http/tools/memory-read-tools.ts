@@ -105,7 +105,8 @@ const isPersonNow = (id: string) => {
  * Opens any `fetch` ref with per-request appointment calendar bounds, the server's tool pages among the ask pages. A
  * drawn answer of his Ask Life conversation (`visual:…`) is found for him and his main session alone, as the
  * conversation is (`read_life_conversation`): for any other agent there is none. A person's `now` carries what its page
- * starts with, its counts and a home's city to his phone's app alone (`withPhoneParts`): everyone else reads the text.
+ * starts with, its portrait, its counts and a home's city to his phone's app alone (`withPhoneParts`): everyone else
+ * reads the text.
  */
 const openFetched = async (
   { at, fromTurn, id, limit, until }: z.infer<typeof FetchArgs>,
@@ -233,7 +234,9 @@ export const MEMORY_READ_TOOLS = [
         .min(1)
         .max(DAY_SECTIONS.length)
         .optional()
-        .describe("Optional subset of sections to expand"),
+        .describe(
+          "Optional subset of sections to expand; `open`, only when named: every open to-do and promise on no Matter, whatever its day (with `read_matters`, what else is open)"
+        ),
       view: z
         .enum(["full", "summary"])
         .optional()
@@ -248,7 +251,7 @@ export const MEMORY_READ_TOOLS = [
       'Everything on one day, with ids: what is due, most pressing first (to-dos, promises, replies he owes), birthdays this week, episodes, recorded conversations with their chapters, Matters that ended, key observations, chats and mail. To plan a day (a week: one call per day), review one or see what is due. `view: "summary"` gives counts, highlights and a `cursor`; `sections` expands chosen parts.',
       [
         "To plan a day (a week: one call per day), review a past one, or see what is due: everything on one day, with ids. Birthdays of that day and the next 7 (name, date, days left, age); what is due, most pressing first (to-dos, promises and list items of that day or up to a week late, waiting items on their day, undated ones and replies he owes the day after and 3 days after); its episodes; recorded conversations with their chapters; matters that ended (Done); key observations; chat and mail units.",
-        '`view: "summary"` returns compact counts, highlights and a `cursor`; `sections` expands chosen ones.',
+        '`view: "summary"` returns compact counts, highlights and a `cursor`; `sections` expands chosen ones. For "what else is open?", `sections: ["open"]` lists every open to-do and promise on no Matter, whatever its day; `read_matters` does not have them.',
       ].join(" "),
     ],
     surfaces: ["connector", "reads"],

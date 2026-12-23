@@ -180,6 +180,8 @@ function resolveMatterAgentId(
 
 /** His Start's ask: its id and, when he asked it in his own words through Ask Life, the thread entry they are in. */
 interface StartAsk {
+  /** What Life adds beside his words (`AgentChange.context`). */
+  context?: string;
   entry?: number;
   id: string;
 }
@@ -189,9 +191,10 @@ const tellStart = (
   agentService: AgentService,
   assignment: string,
   words: string,
-  { entry, id }: StartAsk
+  { context, entry, id }: StartAsk
 ) =>
   tellAssignment(agentService, assignment, words, {
+    context,
     ...(entry !== undefined && { entry, kind: "other" as const }),
     ref: `${START_HELD_REF_PREFIX}${id}`,
   });
@@ -212,6 +215,7 @@ function startOnMatter(
       told !== undefined &&
       brief !== "" &&
       (told.entry !== undefined ||
+        told.context !== undefined ||
         requestedWorkSince() !== undefined ||
         brief !== open.said)
     ) {
@@ -228,7 +232,7 @@ function startOnMatter(
     openedBy: "owner",
     said: brief,
   });
-  if (told?.entry !== undefined) {
+  if (told?.entry !== undefined || told?.context !== undefined) {
     tellStart(agentService, opened, brief, told);
   }
   replaceStoppedOnMatter(agentService, matter, resolved.id);
@@ -245,7 +249,10 @@ function startNewWorker(
   const runtime = runtimeOf(c);
   const started = (id: string) => {
     const own = ownAssignmentOf(agentService.db, id);
-    if (told?.entry !== undefined && own !== undefined) {
+    if (
+      (told?.entry !== undefined || told?.context !== undefined) &&
+      own !== undefined
+    ) {
       tellStart(agentService, own, brief, told);
     }
     return { id };
@@ -299,7 +306,9 @@ export function startOnHisWords(
   }: { askId?: string; blocked?: string; entry?: number; taker?: string } = {}
 ): { error: string } | { id: string } {
   const told =
-    askId === undefined || askId === "" ? undefined : { entry, id: askId };
+    askId === undefined || askId === ""
+      ? undefined
+      : { context: c.context, entry, id: askId };
   if (c.matter !== undefined && c.matter !== "") {
     return startOnMatter(agentService, c.matter, brief, told, taker);
   }

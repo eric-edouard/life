@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 
 import {
@@ -7,7 +7,7 @@ import {
   TURN_RECIPIENTS_ENV,
 } from "../../core/agent-acts";
 import { cliEnv } from "../../core/cli-env";
-import { linkedCodexHome } from "../../core/codex-login";
+import { memoryCodexHome } from "../../core/codex-login";
 import {
   AGENT_ACTS,
   LIFE_CODE_DIR,
@@ -70,15 +70,15 @@ export const readGuardEnv = (): Record<string, string> => ({
 
 /**
  * What the embedded T3 server runs with beyond its own launch (`t3LaunchOf`), so its instances and hooks inherit it: his
- * shell's (`cliEnv`: his home and PATH), the linked Mac primary Codex home when chosen, the guard's, the agents'
+ * shell's (`cliEnv`: his home and PATH), Life's own Codex home (made here: Codex refuses a missing one), the guard's, the agents'
  * mark (`UNDER_AGENT`), `LIFE_BUN` (this executable, which runs as Bun under `BUN_BE_BUN=1` so packaged hosts without
  * developer tools can run `bun x` / `bun add -g`), and `BUN_BE_BUN` so a packaged Life's bun runs the guard's script.
  * No secret of Life's.
  */
 export const agentEnvOf = (): Record<string, string> => {
-  const linked = linkedCodexHome();
+  mkdirSync(memoryCodexHome, { mode: 0o700, recursive: true });
   return {
-    ...(linked !== undefined ? { LIFE_CODEX_PRIMARY_HOME: linked } : {}),
+    LIFE_CODEX_PRIMARY_HOME: memoryCodexHome,
     ...cliEnv(),
     ...readGuardEnv(),
     ...UNDER_AGENT,

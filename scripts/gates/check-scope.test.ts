@@ -105,7 +105,7 @@ const nonProductionPaths = [
   ".fallowrc.json",
   ".github/ISSUE_TEMPLATE/help.md",
   ".claude/rules/agent-service.md",
-  ".claude/skills/life-design/SKILL.md",
+  ".claude/skills/life-ui-ux-design/SKILL.md",
   ".claude/agents/ios-builder.md",
   ".claude/workflows/life-architecture-audit.js",
   "tools/close-epic.sh",
@@ -180,7 +180,7 @@ test("non-production scopes stay empty; Swift, fixtures and global configs keep 
     "docs/glossary.md",
     ".github/ISSUE_TEMPLATE/help.md",
     ".claude/rules/agent-service.md",
-    ".claude/skills/life-design/SKILL.md",
+    ".claude/skills/life-ui-ux-design/SKILL.md",
     ".fallowrc.json",
   ]) {
     expect(scopeOf([f])).toStrictEqual({
@@ -442,8 +442,8 @@ test("non-production-diff-runs-gate-tests: gate code runs lint, types and its te
   // Vendored skills are upstream text; Life's own are scrubbed.
   expect(nonProduction([".claude/skills/hono/SKILL.md"]).scrub).toBeUndefined();
   expect(
-    nonProduction([".claude/skills/life-design/SKILL.md"]).scrub
-  ).toStrictEqual(["scrub", ".claude/skills/life-design/SKILL.md"]);
+    nonProduction([".claude/skills/life-ui-ux-design/SKILL.md"]).scrub
+  ).toStrictEqual(["scrub", ".claude/skills/life-ui-ux-design/SKILL.md"]);
   expect(isVendoredSkill(".claude/skills/score-borrowed/SKILL.md")).toBe(false);
 });
 

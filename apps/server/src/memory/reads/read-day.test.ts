@@ -8,13 +8,19 @@ import { appendJsonl } from "../../core/jsonl";
 import { Episode } from "../../records/episode";
 import { Unit } from "../../records/unit";
 import { buildIndex } from "../../test-data/build-index";
-import { observationOf } from "../../test-data/index-history";
+import {
+  appendUnits,
+  clearIndexHistory,
+  observationOf,
+  unitOf,
+} from "../../test-data/index-history";
 import { PAYMENTS_FIXTURE } from "../../test-data/payments-fixture";
 import {
   madeBy,
   verdict as unitVerdict,
   unit as voiceUnit,
 } from "../../test-data/record-fixtures";
+import { OWNER } from "../identity/read-truth";
 import type { Step } from "../runs/run";
 import { episodeLine } from "../search/index-rows";
 import { EPISODES, INDEX, UNITS, ZONES } from "../store/memory-paths";
@@ -375,6 +381,44 @@ describe("read_day opt-in summary", (): void => {
       await rm(INDEX, { force: true });
     }
   });
+});
+
+// The read half of case owner-step-not-a-matter: with no card for it, an old undated promise of his no matter holds was in
+// no read at all once its two days in Due had passed.
+test("read_day-open-on-no-matter: section `open` lists his steps on no matter whatever their day, and only when named", async (): Promise<void> => {
+  const day = "2026-12-16";
+  const unit = unitOf(7001, "2026-10-02");
+  try {
+    appendUnits(
+      [
+        {
+          o: {
+            quote: "I'll bring the ladder back",
+            speaker: OWNER,
+            text: "Bring the ladder back",
+            type: "promise",
+          },
+          u: unit,
+        },
+      ],
+      7001
+    );
+    buildIndex([], INDEX, {
+      corrections: [],
+      live: new Set([unit.id]),
+      retired: new Map(),
+      standing: new Map(),
+    });
+    expect(await readDay(day, { sections: ["open"] })).toContain(
+      "Bring the ladder back"
+    );
+    expect(await readDay(day, { view: "summary" })).toContain(
+      '- open on no matter: 1 (section "open")'
+    );
+    expect(await readDay(day)).not.toContain("Bring the ladder back");
+  } finally {
+    clearIndexHistory();
+  }
 });
 
 describe("read_day oversized section pagination", (): void => {

@@ -160,7 +160,7 @@ struct MessagingNetworkPage: View {
                 if network.canSignInHere {
                     if let ref = life.signInCard(for: source)?.signInPINRef(for: source) {
                         GlassKey(title: PhoneCopy.showSignInPIN, isDisabled: life.isOutOfReach) {
-                            door.openSignInCard(ref)
+                            door.openAsk(.ref(ref))
                         }
                     } else {
                         GlassKey(

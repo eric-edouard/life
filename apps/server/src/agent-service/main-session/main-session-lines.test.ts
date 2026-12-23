@@ -2,7 +2,12 @@ import { describe, expect, test } from "bun:test";
 
 import type { MainSessionLine } from "../../wire/main-session-wire";
 import type { AgentService } from "../store/agent-service-writes";
-import { checkedBlockOf, hearAnswer, stepOf } from "./main-session-lines";
+import {
+  checkedBlockOf,
+  checkedTextOf,
+  hearAnswer,
+  stepOf,
+} from "./main-session-lines";
 
 test("a search step never shows its query (it may hold an address or a number)", () => {
   expect(
@@ -81,6 +86,90 @@ test("main-block-check-throws: a block whose check throws is dropped with its re
     } as never
   );
   expect("why" in c && c.why.startsWith("check: ")).toBe(true);
+});
+
+test("question-block-wrong-fields: a question whose fields have other names is words he can read, never a tap, and never vanishes", async () => {
+  // As the model wrote it on 23 Dec 2026: `label` and `detail` for `answer` and `why`, and no `name`.
+  const questions = [
+    {
+      question: "Which train to Hamburg on Friday?",
+      answers: [
+        {
+          label: "16:40, arriving 19:05",
+          detail: "Earlier evening there, 24 euros more",
+        },
+        {
+          label: "18:40, arriving 21:05",
+          detail: "24 euros cheaper, arrive after nine",
+        },
+      ],
+    },
+    {
+      question: "Which hotel for you and Sam?",
+      answers: [
+        {
+          label: "Hafenblick",
+          detail: "By the harbor, lively, 140 euros a night",
+        },
+        {
+          label: "Stadtgarten",
+          detail: "By the park, quiet, 115 euros a night",
+        },
+      ],
+    },
+    {
+      question: "How full should Saturday be?",
+      answers: [
+        {
+          label: "One plan, rest open",
+          detail: "A single anchor and the rest of the day free",
+        },
+        { label: "Full day", detail: "Planned from morning through evening" },
+      ],
+    },
+  ];
+  const answer = `Three quick choices and I'll put the weekend plan together.\n\n\`\`\`life:question\n${JSON.stringify({ questions })}\n\`\`\``;
+  const said: MainSessionLine[] = [];
+  const h = hearAnswer(
+    service,
+    1,
+    undefined,
+    (l) => {
+      said.push(l);
+    },
+    () => undefined
+  );
+  h.hear({ kind: "words", text: answer });
+  const heard = await h.text();
+  expect(heard).toContain(
+    "Which train to Hamburg on Friday?\n\n- 16:40, arriving 19:05: Earlier evening there, 24 euros more\n- 18:40, arriving 21:05"
+  );
+  expect(heard).toContain("Which hotel for you and Sam?");
+  expect(heard).toContain("- Full day: Planned from morning through evening");
+  expect(heard).not.toContain("life:");
+  expect(said.every((l) => l.kind === "words")).toBe(true);
+  // An agent's late reply says it the same way.
+  expect((await checkedTextOf(service.db, answer)).text).toBe(heard);
+  const textOf = async (json: string) =>
+    (
+      await checkedTextOf(
+        service.db,
+        `Two things.\n\n\`\`\`life:question\n${json}\n\`\`\``
+      )
+    ).text.replaceAll(/\n{3,}/gu, "\n\n");
+  // Cut short: the questions that are whole.
+  expect(
+    await textOf('{"questions":[{"question":"Which van?","answers":[')
+  ).toBe("Two things.\n\nWhich van?");
+  expect(
+    await textOf(
+      '{"answers":["Mon","Tue","Wed","Thu","Fri"],"recommended":"Mon"}'
+    )
+  ).toBe("Two things.\n\n- Mon\n- Tue\n- Wed\n- Thu\n- Fri");
+  // One that only settles older ones shows nothing, right or wrong.
+  expect(await textOf('{"settles":[{"id":4,"how":"You told Sam"}]}')).toBe(
+    "Two things."
+  );
 });
 
 describe("public progress", () => {

@@ -1,3 +1,4 @@
+import LifeMessaging
 import LifeNavigation
 import LifeThreadState
 import LifeUI
@@ -47,6 +48,7 @@ struct AnswerView: View {
 
     @Environment(\.designCatalog) private var catalog
     @Environment(\.openURL) private var openURL
+    @Environment(MessagingStore.self) private var messaging: MessagingStore?
     @Environment(ThreadRequests.self) private var cards: ThreadRequests?
     /// An unrecognized `life:` link tapped in a part unfolds as plain text under it.
     @State private var unfolded: [Int: String] = [:]
@@ -127,8 +129,8 @@ struct AnswerView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Routes asks, matters, and people straight to `RootView` (full-screen views); any other `life:` link unfolds as
-    /// compact text under its paragraph.
+    /// Routes asks, matters, and people straight to `RootView` (full-screen views) and a message to its chat page; any
+    /// other `life:` link, a message with no chat page included, unfolds as compact text under its paragraph.
     private func handleLink(_ url: URL, in part: Int) -> OpenURLAction.Result {
         guard let ref = URL.lifeRef(url) else {
             openURL(url)
@@ -136,7 +138,8 @@ struct AnswerView: View {
         }
         // Resolve destination once: whole matters, profiles, held asks, and card refs (`dec_…`, even before
         // the thread refresh lands) open full-screen; evidence unfolds inline.
-        if LifeRefPage.opensFullScreenFromAnswer(ref, hasHeldAsk: cards?.ask(ref) != nil) {
+        let hasChatPage = MessageRef(ref).map { messaging?.hasChatPage(for: $0) == true } == true
+        if hasChatPage || LifeRefPage.opensFullScreenFromAnswer(ref, hasHeldAsk: cards?.ask(ref) != nil) {
             openURL(url)
             return .handled
         }
