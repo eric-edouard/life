@@ -32,16 +32,14 @@ struct SourceSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             if let source {
-                HStack(spacing: Metrics.Spacing.m) {
-                    SourceIcon(source: source)
-                    VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                        Text(source.name).font(.profileName).foregroundStyle(Palette.fg)
-                            .accessibilityAddTraits(.isHeader)
-                        Text(source.holds ?? (source.isOn ? "Amount unknown" : "Not read")).font(.body15)
-                            .foregroundStyle(Palette.muted)
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
+                SourcePicture(source: source)
+                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                    Text(source.name).font(.settingsFigure).foregroundStyle(Palette.fg)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(source.holds ?? (source.isOn ? "Amount unknown" : "Not read")).font(.titleLight)
+                        .foregroundStyle(Palette.muted)
                 }
+                .fixedSize(horizontal: false, vertical: true)
                 memory(source)
                 if let why = integration?.why, source.isOn, source.problem != nil {
                     Text(why).font(.line).foregroundStyle(Palette.flag).fixedSize(horizontal: false, vertical: true)
@@ -156,21 +154,25 @@ struct SourceSheet: View {
 
     @ViewBuilder private func messaging(_ source: DataSource) -> some View {
         let app = life.messagingNetworks.first { $0.source == id }
-        HStack(spacing: Metrics.Spacing.m) {
-            Text(app?.connection ?? "Not connected").font(.rowTitle)
-                .foregroundStyle(app?.isFlagged == true ? Palette.flag : Palette.fg)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if let ref = life.signInCard(for: id)?.signInPINRef(for: id) {
-                GlassKey(title: PhoneCopy.showSignInPIN) { door.openSignInCard(ref) }
-            } else if integration?.canReconnectFromPhone == true, integration?.needsFullDiskAccess == false {
-                GlassKey(title: network == nil ? "Connect" : PhoneCopy.reconnect) {
-                    close()
-                    door.openSettings(.reconnectNetwork(source: id, label: source.name))
-                }
+        let pin = life.signInCard(for: id)?.signInPINRef(for: id)
+        let canReconnect = integration?.canReconnectFromPhone == true && integration?.needsFullDiskAccess == false
+        if let pin {
+            Button(PhoneCopy.showSignInPIN) { door.openSignInCard(pin) }.buttonStyle(.pill(.filled))
+        } else if canReconnect, network == nil || integration?.needsSignIn == true {
+            Button("Sign in to \(source.name)") { reconnect(source) }.buttonStyle(.pill(.filled))
                 .accessibilityIdentifier(AID.reconnectNetwork(id))
+        } else {
+            HStack(spacing: Metrics.Spacing.m) {
+                Text(app?.connection ?? "Not connected").font(.rowTitle)
+                    .foregroundStyle(app?.isFlagged == true ? Palette.flag : Palette.fg)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if canReconnect {
+                    GlassKey(title: PhoneCopy.reconnect) { reconnect(source) }
+                        .accessibilityIdentifier(AID.reconnectNetwork(id))
+                }
             }
+            .frame(minHeight: Metrics.tapTarget)
         }
-        .frame(minHeight: Metrics.tapTarget)
         if let network {
             let list = messaging.list
             ForEach(ChatSignal.allCases.filter { network.takes[$0] }, id: \.self) { signal in
@@ -185,6 +187,11 @@ struct SourceSheet: View {
             }
             drafts(network, list)
         }
+    }
+
+    private func reconnect(_ source: DataSource) {
+        close()
+        door.openSettings(.reconnectNetwork(source: id, label: source.name))
     }
 
     private func drafts(_ network: ListedReach, _ list: ChatListStore) -> some View {
@@ -204,6 +211,24 @@ struct SourceSheet: View {
                 Text(refusal).font(.line).foregroundStyle(Palette.flag)
             }
         }
+    }
+}
+
+/// The source and Life, with a line between them only while Life reads it, and Life's eye closed while it is hidden.
+private struct SourcePicture: View {
+    let source: DataSource
+
+    var body: some View {
+        HStack(spacing: Metrics.Spacing.content) {
+            ProductTile(
+                product: source.product, name: source.name, size: Metrics.Settings.sourceMark, isOn: source.isOn)
+            Capsule().fill(source.isOn ? Palette.fg : Palette.line)
+                .frame(width: Metrics.Settings.sourceLine, height: Metrics.Settings.sourceLineHeight)
+            ProductTile(product: .life, name: "Life", size: Metrics.Settings.sourceMark, isHidden: source.isHidden)
+        }
+        .frame(maxWidth: .infinity)
+        .motion(Motion.standard, value: source)
+        .accessibilityHidden(true)
     }
 }
 

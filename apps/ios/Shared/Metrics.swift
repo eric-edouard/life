@@ -320,6 +320,19 @@ public enum Metrics {
         public static let stepMark: CGFloat = 22
         public static let stepColumn: CGFloat = 28
         public static let stepRow: CGFloat = 34
+        /// Privacy and you: what he connects and the line to Life, a source's line, his name, the bar of how far back
+        /// and its handle, a quote's rule, and the locked logins.
+        public static let connectDisc: CGFloat = 72
+        public static let connectLine: CGFloat = 64
+        public static let connectLineHeight: CGFloat = 6
+        public static let sourceLine: CGFloat = 92
+        public static let sourceLineHeight: CGFloat = 5
+        public static let sourceMark: CGFloat = 68
+        public static let historyBar: CGFloat = 52
+        public static let historyHandle: CGFloat = 5
+        public static let quoteRule: CGFloat = 3
+        public static let loginPlates: CGFloat = 260
+        public static let loginPlateLine: CGFloat = 9
     }
 
     /// Life's compact tab bar under the field.

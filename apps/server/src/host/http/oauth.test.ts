@@ -11,6 +11,7 @@ import {
   hasPairedPhone,
   isPairedClient,
   isPairedPhone,
+  readOpenPairing,
   readPairedApps,
   revokePairedApp,
 } from "../connector/oauth-store";
@@ -177,6 +178,40 @@ test("an app connects only with the pairing code, and gets the owner's tokens fo
     now: () => Date.now() + 2 * 60_000,
   });
   expect((await refresh(next.refresh_token, later)).status).toBe(400);
+});
+
+test("paired-app-last-use: a code's end shows until it is used, and each sign-in or refresh dates its app's last use", async () => {
+  const started = Date.now();
+  const code = pair();
+  const { openPairingExpiresAt = "" } = readOpenPairing();
+  expect(Date.parse(openPairingExpiresAt) - started).toBeGreaterThanOrEqual(
+    5 * 60_000
+  );
+  expect(JSON.stringify(readOpenPairing())).not.toContain(code);
+  expect(readOpenPairing(started + 6 * 60_000)).toEqual({});
+
+  const { refresh_token } = (await signIn(DOC, code)) as {
+    refresh_token: string;
+  };
+  expect(readOpenPairing()).toEqual({});
+  const lastUse = () =>
+    Date.parse(
+      readPairedApps().find((a) => a.client === DOC)?.lastUsedAt ?? ""
+    );
+  expect(lastUse()).toBeGreaterThanOrEqual(started);
+
+  // A day later the app asks for new tokens: the used one, kept for its grace minute, dates nothing.
+  const day = 24 * 60 * 60_000;
+  const later = createIssuer(ORIGIN, RESOURCE, {
+    now: () => started + day,
+  });
+  const again = await later.app.request(
+    new Request(`${ORIGIN}/auth/oauth2/token`, {
+      ...form({ client_id: DOC, grant_type: "refresh_token", refresh_token }),
+    })
+  );
+  expect(again.status).toBe(200);
+  expect(lastUse()).toBe(started + day);
 });
 
 test("a pairing code is spent once, and a few wrong tries end it", async () => {
@@ -500,6 +535,7 @@ test("revoke-paired-app-ends-its-tokens: his revoke ends an app's tokens and its
   };
   const otherTokens = (await signIn(other, pair())) as { access_token: string };
   expect(readPairedApps()).toContainEqual({
+    lastUsedAt: expect.any(String),
     client: phone,
     isPhone: true,
     name: "Life for iPhone",

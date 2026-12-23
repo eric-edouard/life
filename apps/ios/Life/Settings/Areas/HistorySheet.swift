@@ -1,0 +1,187 @@
+import LifeNavigation
+import LifeReadState
+import LifeUI
+import LifeWire
+import SwiftUI
+
+/// How far back Life reads, over Data sources.
+struct HistorySheet: View {
+    let close: () -> Void
+    @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(OutsideThreadDoor.self) private var door
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+            if let setting = settings.value?.setting(SettingsMap.history) {
+                HistoryPicker(setting: setting)
+                Button {
+                    door.open(.settingsAsk(.privacy))
+                } label: {
+                    Text("Or just ask Life").font(.line).underline().foregroundStyle(Palette.muted)
+                        .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget).contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+            } else {
+                ReadWait(state: settings[""])
+            }
+        }
+        .sheetScroll { SheetHeader(title: "History", close: close) }
+        .fittedSheet()
+    }
+}
+
+/// The bar he drags, the ranges one tap away, any date, and the default. Nothing changes before he says yes.
+struct HistoryPicker: View {
+    let setting: Setting
+    @Environment(LifeStore.self) private var life
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    /// Under his finger, or waiting for his yes.
+    @State private var asked: Int?
+    @State private var date = Date.now
+    @State private var isSaving = false
+    @State private var failure: String?
+
+    /// The day Life holds; nil when he never chose one, and Life reads only what comes in.
+    private var day: Date? { HistoryReach.day(stored: setting.value.text) }
+
+    var body: some View {
+        let months = asked ?? day.map { HistoryReach.months(since: $0, now: life.now()) }
+        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+            if setting.isUnavailable {
+                Text("Unknown").font(.settingsFigure).foregroundStyle(Palette.fg).frame(maxWidth: .infinity)
+            } else {
+                Text(months.map(HistoryReach.words(months:)) ?? "From now on")
+                    .font(.settingsFigure).foregroundStyle(Palette.fg).monospacedDigit()
+                    .contentTransition(.numericText()).multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity).haptic(.selection, trigger: asked)
+                bar(months)
+            }
+            Text(
+                "How far back Life reads messages, mail and notes. Going further back uses more AI, so Life asks before it starts."
+            )
+            .font(.titleLight).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+            if !setting.isUnavailable {
+                ChoiceSelector(
+                    label: "How far back", choices: HistoryReach.choices.map { ($0.months, $0.title) },
+                    selection: months
+                ) { picked in
+                    asked = picked
+                    ask(picked)
+                }
+                anyDate
+                DefaultLine(word: "From now on", differs: day != nil) { askDefault() }
+            }
+            SettingsFailure(text: failure)
+        }
+        .disabled(life.isOutOfReach || isSaving)
+        .onAppear { date = day ?? life.now() }
+        .onChange(of: setting.value) { date = day ?? life.now() }
+    }
+
+    private func bar(_ months: Int?) -> some View {
+        VStack(spacing: Metrics.Spacing.s) {
+            GeometryReader { space in
+                let width: CGFloat = space.size.width
+                let least: CGFloat = Metrics.Settings.historyBar / 2
+                let read: CGFloat = width * CGFloat(months.map(HistoryReach.share(of:)) ?? 0)
+                let shown: CGFloat = min(width, max(least, read))
+                Rectangle().fill(Palette.ai).frame(width: shown)
+                    .overlay(alignment: .leading) {
+                        Capsule().fill(Palette.bg)
+                            .frame(width: Metrics.Settings.historyHandle)
+                            .padding(.vertical, Metrics.Spacing.row).padding(.leading, Metrics.Spacing.s)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .contentShape(.rect)
+                    .gesture(drag(across: width))
+            }
+            .frame(height: Metrics.Settings.historyBar)
+            .background(Palette.tint)
+            .clipShape(.capsule)
+            HStack {
+                Text("Older")
+                Spacer()
+                Text("Today")
+            }
+            .font(.line).foregroundStyle(Palette.muted)
+        }
+        // The ranges and the date under it say and change the same thing.
+        .accessibilityHidden(true)
+    }
+
+    private func drag(across width: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { finger in
+                guard width > 0 else { return }
+                asked = HistoryReach.months(at: 1 - finger.location.x / width)
+            }
+            .onEnded { _ in
+                if let asked { ask(asked) }
+            }
+    }
+
+    private var anyDate: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+            DatePicker("Any date", selection: $date, in: ...life.now(), displayedComponents: .date)
+                .font(.rowTitle).foregroundStyle(Palette.fg).tint(Palette.fg)
+                .frame(minHeight: Metrics.tapTarget)
+            if !Calendar.current.isDate(date, inSameDayAs: day ?? life.now()) {
+                Button("Read from this date") { ask(date) }.buttonStyle(.pill(.quiet))
+            }
+        }
+    }
+
+    // MARK: Writing
+
+    private func ask(_ months: Int) { ask(HistoryReach.day(monthsBack: months, from: life.now())) }
+
+    private func ask(_ from: Date) {
+        let shown = from.formatted(date: .long, time: .omitted)
+        // Dragged or tapped back to where it was: nothing to ask.
+        if let day, Calendar.current.isDate(from, inSameDayAs: day) {
+            asked = nil
+            return
+        }
+        let isShorter = day.map { from > $0 } ?? false
+        confirm(
+            title: isShorter ? "Start from \(shown)?" : "Read back to \(shown)?",
+            message: isShorter
+                ? "Life skips older things it hasn’t read yet. What it already knows stays."
+                : "Life starts reading your older messages, mail and notes, and uses more AI until it is done.",
+            action: isShorter ? "Start from there" : "Start reading",
+            value: .string(from.formatted(SettingValuePage.dayStyle)))
+    }
+
+    private func askDefault() {
+        confirm(
+            title: "Read only what comes in?",
+            message: "Life stops reading older things. What it already knows stays.", action: "Use default",
+            value: .null)
+    }
+
+    /// His no puts the bar back where Life holds it.
+    private func confirm(title: String, message: String, action: String, value: SettingValue) {
+        let back = { Motion.animate { asked = nil } }
+        door?.open(
+            .confirm(
+                .init(title: title, message: message, action: action, cancelled: back) {
+                    (isSaving, failure) = (true, nil)
+                    Task {
+                        failure = await life.changeSetting(setting, to: value, confirmed: true).refusal
+                        isSaving = false
+                        asked = nil
+                    }
+                }))
+    }
+}
+
+#if DEBUG
+    #Preview("History") { PrivacyPreview { HistorySheet { /* made up */  } } }
+    #Preview("History, never chosen, dark") {
+        PrivacyPreview(.long) { HistorySheet { /* made up */  } }.preferredColorScheme(.dark)
+    }
+    #Preview("History, large text") {
+        PrivacyPreview { HistorySheet { /* made up */  } }.dynamicTypeSize(.accessibility3)
+    }
+    #Preview("History, unknown") { PrivacyPreview(.unknown) { HistorySheet { /* made up */  } } }
+#endif

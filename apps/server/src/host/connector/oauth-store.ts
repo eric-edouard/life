@@ -3,7 +3,7 @@ import { dirname } from "node:path";
 
 import { z } from "zod";
 
-import { clock } from "../../core/clock";
+import { clock, DAY } from "../../core/clock";
 import { withSyncLock } from "../../core/lock";
 import { notDone } from "../../core/refused";
 import { SECRETS, writeSecret } from "../../core/secret";
@@ -52,6 +52,9 @@ export const Stored = z.object({
   ),
 });
 export type Stored = z.infer<typeof Stored>;
+
+/** How long a refresh token lives: each use gives the app a new one, so what is left dates its last use. */
+export const REFRESH_MS = 90 * DAY;
 
 export const readOAuthState = (): Stored =>
   existsSync(SECRETS.oauth)
@@ -120,7 +123,8 @@ const isPairedIn = (s: Stored, client: string, now = clock().getTime()) =>
 
 /**
  * His paired apps: each client Life keeps or holds a live refresh token for, with its name, the agent it was paired as
- * (none for a plain app), and whether it has native-phone or existing Mac-link phone authorization.
+ * (none for a plain app), whether it has native-phone or existing Mac-link phone authorization, and when it last asked
+ * for its tokens (about hourly while in use; none for one that holds no live refresh token).
  */
 export function readPairedApps(now = clock().getTime()) {
   const s = readOAuthState();
@@ -131,16 +135,34 @@ export function readPairedApps(now = clock().getTime()) {
     ]),
   ].filter((id) => isPairedIn(s, id, now));
   return ids.map((client) => {
-    const agent = Object.values(s.refresh).find(
-      (r) => r.client === client && r.expires >= now && r.agent
-    )?.agent;
+    const live = Object.values(s.refresh).filter(
+      (r) => r.client === client && r.expires >= now
+    );
+    const agent = live.find((r) => r.agent)?.agent;
+    // A used token is cut to its grace minute, so only the unused ones date a use.
+    const last = Math.max(
+      ...live.filter((r) => !r.uses).map((r) => r.expires - REFRESH_MS)
+    );
     return {
       client,
       name: appNameOf(s, client),
       ...(agent ? { agent } : {}),
       isPhone: isPhoneClient(s, client),
+      ...(Number.isFinite(last)
+        ? { lastUsedAt: new Date(last).toISOString() }
+        : {}),
     };
   });
+}
+
+/** When the code still waiting to be typed runs out, never the code; none once it was used. */
+export function readOpenPairing(now = clock().getTime()): {
+  openPairingExpiresAt?: string;
+} {
+  const expires = readOAuthState().pairing?.expires;
+  return expires !== undefined && expires >= now
+    ? { openPairingExpiresAt: new Date(expires).toISOString() }
+    : {};
 }
 
 export const isPairedClient = (client: string, now = clock().getTime()) =>

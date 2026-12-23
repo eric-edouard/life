@@ -18,7 +18,9 @@ struct SettingValuePage: View {
     var body: some View {
         let setting = settings.value?.setting(key)
         SettingsScroll {
-            if let setting {
+            if let setting, key == SettingsMap.history {
+                HistoryPicker(setting: setting)
+            } else if let setting {
                 LiveSettingEditor(setting: setting, text: $text, day: $day)
             }
             SkipSetupStep(place: .page(.value(key)))
