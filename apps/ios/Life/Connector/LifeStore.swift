@@ -205,6 +205,10 @@ final class LifeStore {
         let threadCache = ReadCache(directory: URL.applicationSupportDirectory.appending(path: "lifelog/life-thread"))
         messaging = MessagingStore(
             api: api, generation: parties.generation, rows: .kept(), cache: chatCache, now: now, event: appEvent)
+        messaging.prepareMessages = { [weak messaging] messages in
+            await MessageTranslations.prepare(
+                messages.compactMap(\.translatable), owner: messaging?.list.read.value?.owner)
+        }
         thumbnailsDrop = NotificationCenter.default.addObserver(
             forName: MessagingStore.decodedChatFilesDropped, object: nil, queue: .main
         ) { _ in MainActor.assumeIsolated { Thumbnails.dropAll() } }

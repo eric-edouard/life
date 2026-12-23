@@ -42,7 +42,9 @@ struct FileBubble: View {
 
     var body: some View {
         if isCaptioned {
-            media.task(id: thumb) { if let thumb { loadedImage = await ImageDecoding.image(thumb, maxPixels: 512) } }
+            media.task(id: thumb) {
+                if let thumb { loadedImage = await ImageDecoding.image(thumb, maxPixels: Thumbnails.maxPixels) }
+            }
         } else {
             Group {
                 if kind == .photo || kind == .video {
@@ -54,7 +56,9 @@ struct FileBubble: View {
                 }
             }
             .messageSide(isMine: isMine)
-            .task(id: thumb) { if let thumb { loadedImage = await ImageDecoding.image(thumb, maxPixels: 512) } }
+            .task(id: thumb) {
+                if let thumb { loadedImage = await ImageDecoding.image(thumb, maxPixels: Thumbnails.maxPixels) }
+            }
         }
     }
 
@@ -78,7 +82,7 @@ struct FileBubble: View {
             if let image {
                 Image(uiImage: image).resizable().scaledToFill()
                     .frame(width: tile.width, height: tile.height).clipped()
-                    .overlay { if kind == .video { PlayDisc() } }
+                    .overlay(alignment: .topTrailing) { if kind == .video { PlayDisc() } }
                     .transition(.opacity)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(kind == .video ? GlanceCopy.video : GlanceCopy.photo)

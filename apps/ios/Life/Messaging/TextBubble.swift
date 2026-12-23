@@ -26,6 +26,8 @@ struct TextBubble<Media: View>: View {
     /// Flashes a soft tint clipped strictly to this bubble's shape after a quote jump.
     internal var isHighlighted: Bool = false
     internal var mentions: [RequestForOwner.Draft.Mention] = []
+    /// What it says in his language, on its own inset under the words.
+    var translation: MessageTranslation?
     var openVersions: () -> Void = {}
     /// The photo or video it captions, drawn edge to edge in the bubble but for a thin rim of its fill.
     @ViewBuilder var media: Media
@@ -45,14 +47,17 @@ struct TextBubble<Media: View>: View {
                     .padding(.top, kCaptionedMediaRim - ChatLook.insetY)
                 if let quote { quoteView(quote) }
                 // The foot after the last line's words, wrapping under them when the line is full.
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .lastTextBaseline, spacing: Metrics.Spacing.s) {
-                        words; foot
+                VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .lastTextBaseline, spacing: Metrics.Spacing.s) {
+                            words; foot
+                        }
+                        VStack(alignment: .trailing, spacing: Metrics.Spacing.optical) {
+                            words.frame(maxWidth: .infinity, alignment: .leading)
+                            foot
+                        }
                     }
-                    VStack(alignment: .trailing, spacing: Metrics.Spacing.optical) {
-                        words.frame(maxWidth: .infinity, alignment: .leading)
-                        foot
-                    }
+                    translation
                 }
             }
         }

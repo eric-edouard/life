@@ -1009,3 +1009,102 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     page.goToFoot()
     #expect(page.isAtNewest && page.footAsks == asks + 1)
 }
+
+/// Regression case `chat-jumps-on-open`: a translation landed after its message and pushed the chat, so a read is drawn
+/// only once its messages are ready, and no later than `readiesWithin`.
+@Test @MainActor func aReadIsDrawnOnceItsMessagesAreReady() async throws {
+    let life = FakeLife()
+    let clock = FakeClock()
+    let page = quietMessaging(life, clock: clock).page(.chat(ben))
+    let translated = Held<Void>()
+    page.prepare = { _ in try? await translated.wait() }
+    let text = try pageText([1, 2])
+    life.paged = { _ in text }
+    let opening = Task { await page.open() }
+    try await until { clock.slept.withLock { $0.contains(ChatPageStore.readiesWithin) } }
+    #expect(page.messages.isEmpty)
+    translated.give(.success(()))
+    await opening.value
+    #expect(page.messages.count == 2)
+}
+
+@Test @MainActor func aSlowTranslationNeverHoldsTheMessages() async throws {
+    let life = FakeLife()
+    let clock = FakeClock()
+    let page = quietMessaging(life, clock: clock).page(.chat(ben))
+    let never = Held<Void>()
+    page.prepare = { _ in try? await never.wait() }
+    let text = try pageText([1, 2])
+    life.paged = { _ in text }
+    let opening = Task { await page.open() }
+    try await until { clock.slept.withLock { $0.contains(ChatPageStore.readiesWithin) } }
+    clock.advance()
+    await opening.value
+    #expect(page.messages.count == 2)
+}
+
+/// Others' messages landing while he is at the newest come in one by one; what a page brings, his own, and a batch from
+/// while he was away are simply there.
+@Test @MainActor func onlyWhatLandsUnderHisEyesArrives() async throws {
+    let life = FakeLife()
+    let store = quietMessaging(life)
+    store.follow(isActive: true, tab: .messaging)
+    let page = store.page(.chat(ben))
+    var text = try pageText([1, 2])
+    life.paged = { [text] _ in text }
+    await page.open()
+    #expect(page.arrivals.isEmpty)
+    text = try pageText([1, 2, 3, 4], fromMe: [4])
+    life.paged = { [text] _ in text }
+    await page.apply(try fact(#""message""#))
+    #expect(page.arrivals == [msg(3)])
+    page.isAtNewest = false
+    text = try pageText([1, 2, 3, 4, 5], fromMe: [4])
+    life.paged = { [text] _ in text }
+    await page.apply(try fact(#""message""#))
+    #expect(page.arrivals == [msg(3)])
+    page.isAtNewest = true
+    text = try pageText(Array(1...12), fromMe: [4])
+    life.paged = { [text] _ in text }
+    await page.apply(try fact(#""message""#))
+    #expect(page.messages.count == 12 && page.arrivals == [msg(3)])
+}
+
+/// Someone reacts to a message of his: a tap when he sees it, else it waits until he does. His own reaction is neither.
+@Test @MainActor func aReactionToHisMessageIsFeltOrWaits() async throws {
+    let life = FakeLife()
+    let store = quietMessaging(life)
+    store.follow(isActive: true, tab: .messaging)
+    let page = store.page(.chat(ben))
+    func reads(_ reactions: [Int: (key: String, mine: Bool)]) throws {
+        let text = try pageText([1, 2, 3], fromMe: [1, 3]) { n, m in
+            m["reactions"] = reactions[n].map { [["key": $0.key, "count": 1, "mine": $0.mine, "names": ["x"]]] } ?? []
+        }
+        life.paged = { _ in text }
+    }
+    try reads([:])
+    await page.open()
+    await page.shows(msg(3), true)
+    try reads([2: ("👍", false), 3: ("😂", true)])
+    await page.apply(try fact(#""edit""#))
+    #expect(page.reactionsInSight == 0 && page.reactionOutOfSight == nil)
+    try reads([1: ("❤️", false), 3: ("🔥", false)])
+    await page.apply(try fact(#""edit""#))
+    #expect(page.reactionsInSight == 1)
+    #expect(page.reactionOutOfSight == .init(message: msg(1), key: "❤️"))
+    await page.shows(msg(1), true)
+    #expect(page.reactionOutOfSight == nil)
+}
+
+/// A held message that changed (a reaction, an edit, a voice note's words) is behind the cursor: the page reads whole.
+@Test @MainActor func aChangeToAHeldMessageReadsThePageWhole() async throws {
+    let life = FakeLife()
+    let page = quietMessaging(life).page(.chat(ben))
+    let resumed = try pageText([1, 2]).replacingOccurrences(of: #""resume":null"#, with: #""resume":"r1""#)
+    life.paged = { _ in resumed }
+    await page.open()
+    await page.apply(try fact(#""message""#, extra: #","newest":{"at":"2027-01-15T08:03:00Z","id":"\#(msg(3))"}"#))
+    await page.apply(try fact(#""message""#, extra: #","newest":{"at":"2027-01-15T08:02:00Z","id":"\#(msg(2))"}"#))
+    await page.apply(try fact(#""edit""#))
+    #expect(life.pageAsks.withLock { $0.map(\.after) } == [nil, "r1", nil, nil])
+}

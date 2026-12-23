@@ -199,6 +199,14 @@ public struct ChatRow: Decodable, Sendable, Equatable {
         public let preview: String
     }
 
+    /// Someone's reaction to a message of his, newer than `last`.
+    public struct Reaction: Decodable, Sendable, Equatable {
+        public let at: Date
+        public let key: String
+        public let senderName: String?
+        public let onMessage: MessageRef
+    }
+
     /// Nil on a merged row, which names its `person` and `merged` chats instead.
     public let ref: ChatRef?
     public let person: String?
@@ -225,6 +233,8 @@ public struct ChatRow: Decodable, Sendable, Equatable {
     public let unread: Int
     public let unreadFrom: UnreadFrom
     public let draft: Draft?
+    /// What its row says in place of its last message while nothing newer came.
+    public let reaction: Reaction?
 }
 
 /// Why one chat filter keeps a chat out of his list, in the model's words.
@@ -513,7 +523,17 @@ public struct ChatMessage: Decodable, Sendable, Equatable, RunItem {
     /// times come on play (`read_voice_note_transcript`).
     public struct Voice: Decodable, Sendable, Equatable {
         public enum State: String, UnknownTolerant, Sendable {
-            case pending, ready, unavailable
+            /// Its words are coming.
+            case pending
+            case ready
+            /// Heard, and nobody speaks in it.
+            case noSpeech = "no_speech"
+            /// It can't be written down; Life won't try again.
+            case failed
+            /// Its recording isn't on his computer.
+            case unavailable
+            /// From before Life wrote them down.
+            case notTranscribed = "not_transcribed"
             case unknown
         }
 
@@ -543,8 +563,63 @@ public struct ChatMessage: Decodable, Sendable, Equatable, RunItem {
     /// The card whose send this message is: his composer's bubble for it stands in for it until it shows here.
     public let sentByCard: String?
     public let voice: Voice?
+    /// Nil: all of it can be shown.
+    public let unavailable: Unavailable?
     /// His hide in Life: shown only when "Show hidden messages" is on.
     public var hidden: Bool
+
+    /// An emoji someone else put on it since it was `before`; nil: none.
+    public func newReaction(since before: ChatMessage) -> String? {
+        func others(_ message: ChatMessage) -> [String: Int] {
+            Dictionary(message.reactions.map { ($0.key, $0.count - ($0.mine ? 1 : 0)) }, uniquingKeysWith: +)
+        }
+        let had = others(before)
+        return others(self).first { $0.value > had[$0.key, default: 0] }?.key
+    }
+
+    /// What Life can't show of it, and why: said in its place, never its `text`.
+    public struct Unavailable: Decodable, Sendable, Equatable {
+        public enum Kind: String, UnknownTolerant, Sendable {
+            case photo, video, voice, sticker, file, location, message
+            case unknown
+        }
+        public enum Reason: String, UnknownTolerant, Sendable {
+            case viewOnce = "view-once"
+            case expired, undecryptable, withheld, unsupported, failed
+            case unknown
+        }
+
+        public let kind: Kind
+        public let reason: Reason
+
+        /// "View-once photo", "Photo no longer available", "Location": what it is, in a line.
+        public var line: String {
+            let what =
+                switch kind {
+                case .photo: "Photo"
+                case .video: "Video"
+                case .voice: "Voice message"
+                case .sticker: "Sticker"
+                case .file: "File"
+                case .location: "Location"
+                case .message, .unknown: "Message"
+                }
+            return switch reason {
+            case .viewOnce: "View-once \(what.lowercased())"
+            case .expired: "\(what) no longer available"
+            case .undecryptable: "Waiting for this message"
+            case .failed: "\(what) didn’t come through"
+            case .withheld, .unsupported, .unknown:
+                kind == .message || kind == .unknown ? "Life can’t show this message" : what
+            }
+        }
+    }
+
+    /// The words he may read translated: another's text, else their voice note's transcript.
+    public var translatable: String? {
+        let words = text.isEmpty ? voice?.transcript ?? "" : text
+        return fromMe || words.isEmpty || unavailable != nil ? nil : words
+    }
 }
 
 /// Where a chat was read through (glossary "read through"): his point (the later of the network's and Life's), and the

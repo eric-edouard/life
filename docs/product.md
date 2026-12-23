@@ -337,8 +337,14 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   archived himself stops them). Pin, Mute, Archive, Read, Unread, Hide in Life and Show in Life again are marks
   in Life only, from swipes and menus; opening a chat at its newest marks it read (and sends a read receipt only where
   he switched them on). A chat page shows every kind of message, reactions, "Edited" versions and others' typing,
-  with Copy and "Open in <app>"; scrolled up, one pill says what waits at the foot: "3 new", or "Draft ready" for a
-  draft out of view. Its bar opens each of its networks' own app; in a merged chat a small mark shows where the network
+  with Copy and "Open in <app>"; a quiet line opens each day ("Yesterday 19:46"). A message that lands while
+  he is at the newest settles in from its side as the chat slides up; scrolled up, nothing moves and one glass pill says
+  what waits: "2 new messages", "❤️ to your message" for a reaction out of view, or "Draft ready", and past a screen with
+  nothing new it is an arrow down. A reaction to a message he is looking at pops onto it with a light tap; the chat's
+  row says "Reacted ❤️ to your message" until something newer comes. A message in another language carries its
+  translation inside its bubble, in its own inset. A voice message is its words, lit as they are heard; a tap on one
+  plays from it. A photo or video with no words is the picture alone, never its file's name; what Life can't show says
+  what it is and opens the chat's own app. Its bar opens each of its networks' own app; in a merged chat a small mark shows where the network
   changes. Its head opens the chat's info sheet (faces, name and network, the network's trouble,
   and under "Only in Life" its draft notifications for this chat and, on a 1:1, for that person (Default, On, Quiet,
   Off), then Pin, Mute, Archive, Unread and "Show hidden messages"). The Messaging tab's badge counts his

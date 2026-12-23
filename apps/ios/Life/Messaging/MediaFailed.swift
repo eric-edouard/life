@@ -31,7 +31,7 @@ struct MediaFailed: View {
 
     private var content: some View {
         VStack(spacing: Metrics.Spacing.s) {
-            Glyph(isVideo ? .playOff : .photo, size: Metrics.Chat.playDisc / 2)
+            Glyph(isVideo ? .playOff : .photo, size: Metrics.Chat.headFace)
             Text(text).font(.meta).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             if let open { ChatOpenLink(open: open) }
             if let time { Text(time).font(.meta).monospacedDigit().frame(maxWidth: .infinity, alignment: .trailing) }

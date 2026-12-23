@@ -55,7 +55,7 @@ struct MessageRow: View {
     @State private var failedThumbnails: Set<String> = []
     /// Read only when his long press lifts it: a plain reference, so a scroll moving it never redraws the row.
     @State private var drawnAt = DrawnAt()
-    /// Translate on: its words or transcript in his language under it.
+    /// Whether his menu hid or showed its translation.
     @State private var translationVisibility = MessageTranslationVisibility.automatic
     /// "+" on the reaction bar: the emoji keyboard, for any emoji.
     @State private var isPickingEmoji = false
@@ -171,6 +171,19 @@ struct MessageRow: View {
                 isHighlighted: isHighlighted)
         } else if message.kind == .system {
             CallLine(text: message.text, isHighlighted: isHighlighted)
+        } else if let unavailable = message.unavailable {
+            MessageBubble(tone: isMine ? .sent : .theirs, look: look, isFirstOfRun: opensRun, isLastOfRun: closesRun) {
+                VStack(alignment: .trailing, spacing: Metrics.Spacing.xs) {
+                    CouldntShow(text: unavailable.line, open: open, mark: Self.mark(of: unavailable.kind))
+                    Text(time).font(.meta).monospacedDigit().opacity(Metrics.Opacity.dim * 1.4)
+                }
+            }
+            .overlay {
+                messageHighlight(
+                    look.bubble(isMine: isMine, isFirstOfRun: opensRun, isLastOfRun: closesRun), isHighlighted)
+            }
+            .messageSide(isMine: isMine)
+            .reactions(reactions, isOnMine: isMine)
         } else {
             VStack(alignment: isMine ? .trailing : .leading, spacing: Metrics.Spacing.optical) {
                 if let sticker = message.sticker {
@@ -186,7 +199,7 @@ struct MessageRow: View {
                         isLastOfRun: closesRun, quote: quote,
                         time: chatTimeOf(message.at, calendar: .autoupdatingCurrent),
                         delivery: page.delivery(of: message), isEdited: item.look.isEdited || hisEdit != nil,
-                        isHighlighted: isHighlighted,
+                        isHighlighted: isHighlighted, translation: translation,
                         openVersions: { door.open(.messageVersions(message.id)) }
                     ) {
                         file(captioned, isCaptioned: true)
@@ -201,7 +214,7 @@ struct MessageRow: View {
                         isLastOfRun: closesRun, quote: quote,
                         time: chatTimeOf(message.at, calendar: .autoupdatingCurrent),
                         delivery: page.delivery(of: message), isEdited: item.look.isEdited || hisEdit != nil,
-                        isHighlighted: isHighlighted,
+                        isHighlighted: isHighlighted, translation: translation,
                         openVersions: { door.open(.messageVersions(message.id)) },
                         media: { EmptyView() }
                     )
@@ -222,17 +235,21 @@ struct MessageRow: View {
             .reactions(reactions, isOnMine: isMine)
             .background { if isPickingEmoji { EmojiKeyboard(picked: react) { isPickingEmoji = false } } }
             .onChange(of: message.reactions) { page.reactionsRead(on: message.id) }
-            if !isMine, let words = translatable, isTranslated {
-                MessageTranslation(
-                    text: words, languages: messaging.list.read.value?.owner.languages,
-                    translateInto: messaging.list.read.value?.owner.translateInto,
-                    visibility: $translationVisibility
-                ).padding(.horizontal, Metrics.Spacing.s).messageSide(isMine: isMine).transition(.opacity)
-            }
             if let actFailure {
                 Text(actFailure).font(.meta).foregroundStyle(Palette.flag).padding(.horizontal, Metrics.Spacing.s)
                     .messageSide(isMine: isMine).transition(.opacity)
             }
+        }
+    }
+
+    private static func mark(of kind: ChatMessage.Unavailable.Kind) -> Glyph.Mark {
+        switch kind {
+        case .photo: .photo
+        case .video: .camera
+        case .voice: .wave
+        case .file: .doc
+        case .location: .pin
+        case .sticker, .message, .unknown: .bubble
         }
     }
 
@@ -268,10 +285,12 @@ struct MessageRow: View {
         }
     }
 
-    /// Its words to translate: its text, else a voice note's transcript.
-    private var translatable: String? {
-        let words = message.text.isEmpty ? message.voice?.transcript ?? "" : message.text
-        return words.isEmpty ? nil : words
+    /// What it says in his language, in its bubble; nil on his own and where he hid it.
+    private var translation: MessageTranslation? {
+        guard let words = message.translatable, translationVisibility.isShown(automatically: isTranslated) else {
+            return nil
+        }
+        return MessageTranslation(text: words, ink: look.ink(.theirs))
     }
 
     /// The one photo or video its words caption, drawn inside their bubble; nil where the network sends the words apart
@@ -321,10 +340,10 @@ struct MessageRow: View {
         } else if file.kind == .voice, file.present {
             VoiceNoteBubble(
                 token: file.token, durationMs: message.voice?.durationMs ?? 0, transcript: message.voice?.transcript,
-                look: look, isMine: isMine, isFirstOfRun: isFirst, isLastOfRun: isLast,
+                state: message.voice?.state, look: look, isMine: isMine, isFirstOfRun: isFirst, isLastOfRun: isLast,
                 read: { try await page.readFile(token: $0, form: .playable) },
                 loadWords: { await messaging.voiceNoteWords(of: message.id) }, time: time,
-                isHighlighted: isHighlighted)
+                isHighlighted: isHighlighted, translation: translation)
         } else {
             let thumb = thumbnail(file.token)
             Button {
@@ -354,9 +373,11 @@ struct MessageRow: View {
 
     private var quote: MessageQuote? {
         guard let reply = message.replyTo else { return nil }
+        // A photo with no words of its own is quoted by what it is.
+        let words = reply.preview.flatMap { $0.isEmpty ? nil : $0 }
         let preview =
             reply.gone
-            ? GlanceCopy.deleted : reply.preview ?? reply.kind.map { ChatPage.word(of: Self.fileKind(of: $0)) } ?? ""
+            ? GlanceCopy.deleted : words ?? reply.kind.map { ChatPage.word(of: Self.fileKind(of: $0)) } ?? ""
         return MessageQuote(sender: reply.senderName, preview: preview) { jump(reply.id, message.chat) }
     }
 
@@ -377,7 +398,8 @@ struct MessageRow: View {
                 .init(title: PhoneCopy.pairAgainToSend) { door.open(.settings(.phone(.pair))) }, at: 0)
         }
         if !message.text.isEmpty {
-            acts.append(.init(title: GlanceCopy.copy, mark: .copy) { UIPasteboard.general.string = message.text })
+            acts.append(
+                .init(title: GlanceCopy.copy, isTile: true, mark: .copy) { UIPasteboard.general.string = message.text })
         }
         if !photos.isEmpty {
             acts.append(.init(title: PhoneCopy.copyImages(photos.count), mark: .photo) { copy(photos) })
@@ -386,18 +408,16 @@ struct MessageRow: View {
             item.look.body == .hidden
                 ? .init(title: PhoneCopy.showInLifeAgain, mark: .undo, isEnabled: !isOff) { hide(false) }
                 : .init(
-                    title: PhoneCopy.hideInLife, subtitle: PhoneCopy.onlyInLife, mark: .minus,
-                    isEnabled: !isOff
+                    title: PhoneCopy.hideInLife, mark: .minus, isEnabled: !isOff
                 ) { hide(true) })
         if let open,
             open.isShown(isInstalled: { isAppInstalled($0, isEveryAppInstalled: isEveryAppInstalled) })
         {
             acts.append(.init(title: open.label, mark: .open) { ChatOpenLink.follow(open, toasts: toasts) })
         }
-        let day = chatDayOf(message.at, now: life.now(), calendar: .autoupdatingCurrent)
         return FocusedMessage(
             id: message.id, frame: drawnAt.frame, isMine: isMine,
-            time: "\(day) \(chatTimeOf(message.at, calendar: .autoupdatingCurrent))", acts: acts,
+            acts: acts,
             bubble: AnyView(drawn), bar: AnyView(bar))
     }
 
@@ -405,21 +425,21 @@ struct MessageRow: View {
     private func entry(_ act: MessageAct, isOff: Bool) -> MessageFocusAct {
         switch act {
         case .reply:
-            return MessageFocusAct(title: PhoneCopy.reply, mark: .reply, isEnabled: !isOff, run: reply)
+            return MessageFocusAct(title: PhoneCopy.reply, isTile: true, mark: .reply, isEnabled: !isOff, run: reply)
         case .edit:
-            return MessageFocusAct(title: GlanceCopy.edit, mark: .paintbrush, isEnabled: !isOff, run: edit)
+            return MessageFocusAct(title: GlanceCopy.edit, mark: .pencil, isEnabled: !isOff, run: edit)
         case .unsend(let window):
             return MessageFocusAct(
                 title: UICopy.unsendForEveryone, mark: .undo, isDestructive: true, isEnabled: !isOff
             ) { confirmUnsend(window: window) }
         case .forward:
             return MessageFocusAct(
-                title: PhoneCopy.forward, mark: .forward, isEnabled: !isOff
+                title: PhoneCopy.forward, isTile: true, mark: .forward, isEnabled: !isOff
             ) { door.open(.forward(ForwardPresentation(message: message))) }
         case .translate:
             return MessageFocusAct(
                 title: translationVisibility.isShown(automatically: isTranslated)
-                    ? "Show original" : "Show translation", mark: .translate
+                    ? "Hide translation" : "Show translation", mark: .translate
             ) {
                 Motion.animate(Motion.standard) { translationVisibility.toggle(automatically: isTranslated) }
             }
@@ -457,7 +477,7 @@ struct MessageRow: View {
 
     /// Whether its words are in a language he reads translated.
     private var isTranslated: Bool {
-        guard let words = translatable else { return false }
+        guard let words = message.translatable else { return false }
         return ChatLanguage.isTranslated(
             ChatLanguage.detect(words),
             owner: messaging.list.read.value?.owner.languages)
@@ -542,7 +562,8 @@ struct MessageRow: View {
             guard !Task.isCancelled else { return }
             let image: UIImage?
             do {
-                image = await ImageDecoding.image(try await page.readFile(token: token, form: .thumb), maxPixels: 512)
+                image = await ImageDecoding.image(
+                    try await page.readFile(token: token, form: .thumb), maxPixels: Thumbnails.maxPixels)
             } catch {
                 // Life has no thumb to give: its tile says it couldn't load.
                 image = nil
@@ -557,7 +578,7 @@ struct MessageRow: View {
         }
     }
 
-    /// The photos themselves (`form=full`), not their 512 px thumbs.
+    /// The photos themselves (`form=full`), not their thumbs.
     private func copy(_ photos: [String]) {
         Task {
             var images: [UIImage] = []

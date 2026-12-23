@@ -92,8 +92,8 @@ struct RightwardPan: UIGestureRecognizerRepresentable {
 /// One entry of a lifted message's menu: what it says, its mark, and what it does.
 struct MessageFocusAct: Identifiable {
     let title: String
-    /// A quiet second line ("Only in Life").
-    var subtitle: String?
+    /// One of the acts he uses most: a tile at the menu's top.
+    var isTile = false
     /// Its mark, where Life draws one that fits; the column stays either way.
     var mark: Glyph.Mark?
     var isDestructive = false
@@ -108,8 +108,6 @@ struct FocusedMessage {
     let id: MessageRef
     let frame: CGRect
     let isMine: Bool
-    /// The menu's header: "Today 21:04".
-    let time: String
     let acts: [MessageFocusAct]
     let bubble: AnyView
     /// Over the bubble: the reaction bar, where its chat takes reactions.

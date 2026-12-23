@@ -104,6 +104,18 @@
             store.withLock { $0 = Store(steps: steps, submits: submits, answers: answers) }
         }
 
+        /// A chat page's newest `limit` messages, as Life answers a page read ahead: the whole page comes at the open.
+        internal static func newest(_ limit: Int?, of page: String) -> String {
+            guard let limit, var read = try? JSONSerialization.jsonObject(with: Data(page.utf8)) as? [String: Any],
+                let messages = read["messages"] as? [Any], messages.count > limit
+            else { return page }
+            read["messages"] = Array(messages.prefix(limit))
+            read["earlier"] = "older"
+            read["isStart"] = false
+            guard let data = try? JSONSerialization.data(withJSONObject: read) else { return page }
+            return String(bytes: data, encoding: .utf8) ?? page
+        }
+
         internal static func isBlockedWrite(_ tool: String) -> Bool { writeTools.contains(tool) }
 
         /// Returns a scripted `events/poll` (`chat.changed`) fixture path once when `step` is reached.

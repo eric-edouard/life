@@ -129,8 +129,6 @@ struct AskField: View {
     /// What he writes about in the draft: one of its messages, or what to change.
     private var draftKey: String? { draftEdit.map { "\($0.ref):\($0.isByHand ? "\($0.bubble)" : "change")" } }
 
-    private var hasBar: Bool { draftEdit != nil || messageTarget != nil }
-
     private var prompt: String {
         switch draftEdit?.kind {
         case .byHand: return "Your message"
@@ -203,12 +201,10 @@ struct AskField: View {
             .font(.ownerMessage).foregroundStyle(Palette.fg)
             .padding(.leading, isAttaching || network != nil ? Metrics.Spacing.s : Metrics.Spacing.l)
             .padding(.trailing, Metrics.Spacing.s)
-            .background(hasBar ? Palette.tint : .clear, in: .rect(cornerRadius: Metrics.Radius.sheet))
-            .padding(.horizontal, hasBar ? Metrics.Spacing.xs : Metrics.Spacing.zero)
-            .padding(.bottom, hasBar ? Metrics.Spacing.xs : Metrics.Spacing.zero)
         }
         // Not `.interactive()`: it takes the taps meant for the +'s menu once the field grows.
         .barGlass(in: .rect(cornerRadius: Metrics.Radius.pill))
+        .motion(Motion.keyboard, value: messageTarget)
         .motion(Motion.standard, value: attachments)
         .motion(Motion.standard, value: attachments.map(\.isUploading))
         .motion(Motion.standard, value: pendantNotice?.id)

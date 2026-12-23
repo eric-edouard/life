@@ -11,7 +11,12 @@ extension ChatRow {
     }
 
     /// Its newest message as the second line says it: "You: …" for his, "Ben: …" in a group, the words alone in a 1:1.
+    /// Someone's newer reaction to a message of his takes its place.
     public var previewLine: String {
+        if let reaction {
+            let act = "eacted \(reaction.key) to your message"
+            return isGroup ? reaction.senderName.map { "\($0) r\(act)" } ?? "R\(act)" : "R\(act)"
+        }
         let who = last.fromMe ? "You" : isGroup ? last.senderName : nil
         return who.map { "\($0): \(last.preview)" } ?? last.preview
     }

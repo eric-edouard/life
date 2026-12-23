@@ -7,6 +7,8 @@ import UIKit
 /// guesses how tall its undrawn rows are, so the offset steps, before the frame is drawn, until the message he reads
 /// stands where it stood.
 @MainActor final class ScrollPlace {
+    /// The coordinate space its frames are in, the chat's content.
+    nonisolated static let content = "chatContent"
     fileprivate weak var scroll: UIScrollView?
     /// Each drawn message's frame in the content, as last laid out.
     var frames: [MessageRef: CGRect] = [:]

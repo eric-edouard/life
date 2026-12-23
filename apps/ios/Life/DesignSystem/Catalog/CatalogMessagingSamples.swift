@@ -172,8 +172,8 @@ extension CatalogView {
             },
             Sample("DateSeparator", route: ("messaging", 12)) {
                 VStack(spacing: Metrics.Spacing.s) {
-                    DateSeparator(day: "Today")
-                    DateSeparator(day: "Tue 3 Dec")
+                    DateSeparator(day: "Today", time: "09:12")
+                    DateSeparator(day: "Tue 3 Dec", time: "19:46")
                 }
             },
             Sample("UnreadDivider", route: ("messaging", 13)) { UnreadDivider() },
@@ -293,9 +293,11 @@ extension CatalogView {
             },
             Sample("NewMessagesPill", route: ("messaging", 19)) {
                 HStack(spacing: Metrics.Spacing.m) {
-                    NewMessagesPill(count: 1) {}
-                    NewMessagesPill(count: 3) {}
-                    NewMessagesPill(count: nil) { /* a sample */  }
+                    NewMessagesPill(waiting: .messages(1)) {}
+                    NewMessagesPill(waiting: .messages(3)) {}
+                    NewMessagesPill(waiting: .reaction("❤️")) {}
+                    NewMessagesPill(waiting: .draft) {}
+                    NewMessagesPill(waiting: .nothing) { /* a sample */  }
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, Metrics.Spacing.m)
@@ -310,11 +312,11 @@ extension CatalogView {
                             FocusedMessage(
                                 id: id,
                                 frame: CGRect(x: Metrics.Spacing.l, y: Metrics.Spacing.l, width: 200, height: 40),
-                                isMine: false, time: "Today 21:04",
+                                isMine: false,
                                 acts: [
-                                    .init(title: "Copy", mark: .copy),
-                                    .init(
-                                        title: PhoneCopy.hideInLife, subtitle: PhoneCopy.onlyInLife, mark: .minus),
+                                    .init(title: PhoneCopy.reply, isTile: true, mark: .reply),
+                                    .init(title: GlanceCopy.copy, isTile: true, mark: .copy),
+                                    .init(title: PhoneCopy.hideInLife, mark: .minus),
                                 ],
                                 bubble: AnyView(
                                     MessageBubble(tone: .theirs, look: whatsapp) { Text("We start at 10") }.font(

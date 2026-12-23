@@ -366,13 +366,15 @@ public struct DraftView: View {
                 if let file = line.file {
                     receivedFile(file)
                 }
-                // Its words, its time at their last line's foot (the prototype's `.tm`).
-                HStack(alignment: .lastTextBaseline, spacing: Metrics.Spacing.s) {
-                    if let text = line.text { Text(text) }
-                    Text(line.at.clock(in: calendar.atZone(line.timeZone).timeZone)).font(.meta).foregroundStyle(
-                        Palette.muted)
+                VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                    // Its words, its time at their last line's foot (the prototype's `.tm`).
+                    HStack(alignment: .lastTextBaseline, spacing: Metrics.Spacing.s) {
+                        if let text = line.text { Text(text) }
+                        Text(line.at.clock(in: calendar.atZone(line.timeZone).timeZone)).font(.meta).foregroundStyle(
+                            Palette.muted)
+                    }
+                    if let text = line.text, !line.isMine { MessageTranslation(text: text) }
                 }
-                if let text = line.text, !line.isMine { MessageTranslation(text: text) }
             }
             .font(.body15)
         }
@@ -458,10 +460,9 @@ public struct DraftView: View {
         let shown = DraftWords(
             text: body, look: look, reveal: reveal.after(index), time: time, isConfirmed: isConfirmed(bubble: index))
         if let translation = inlineTranslation(for: index) {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                 shown
-                Text(translation).font(.meta).opacity(Metrics.Opacity.notSent)
-                    .fixedSize(horizontal: false, vertical: true)
+                TranslationInset(ink: look.ink(isDrafted ? .washed : .sent)) { Text(translation) }
             }
         } else {
             shown
@@ -852,10 +853,18 @@ extension RequestForOwner.Draft.File {
 /// his words into a chat's and back (the composer). The words never leave the phone. It translates only between
 /// languages the phone already holds; else it throws.
 public enum OnDeviceTranslation {
+    #if DEBUG
+        /// Stands in for Apple's in a run on a simulator, which has none.
+        @MainActor public static var standIn: (@Sendable (String) async -> String)?
+    #endif
+
     public static func translate(_ text: String, from source: Locale.Language, to target: Locale.Language) async throws
         -> String
     {
-        try await TranslationSession(installedSource: source, target: target).translate(text).targetText
+        #if DEBUG
+            if let made = await MainActor.run(body: { standIn }) { return await made(text) }
+        #endif
+        return try await TranslationSession(installedSource: source, target: target).translate(text).targetText
     }
 }
 

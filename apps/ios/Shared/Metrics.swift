@@ -50,6 +50,8 @@ public enum Metrics {
         public static let faded = 0.4
         public static let dim = 0.5
         public static let earlier = 0.35
+        /// The page colour over a chat whose message he lifted: its other messages just show through.
+        public static let pageDim = 0.78
         /// The composers' placeholder in light: darker than `pending`, still lighter than typed words (owner,
         /// 17 Dec 2026: "75 OK").
         public static let promptLight = 0.75
@@ -115,8 +117,8 @@ public enum Metrics {
         public static let focusMenu: CGFloat = 250
         public static let sticker: CGFloat = 120
         public static let thumb: CGFloat = 260
-        /// A video thumb's play disc.
-        public static let playDisc: CGFloat = 56
+        /// A video tile's play mark.
+        public static let playDisc: CGFloat = 32
         /// How many faces a group shows before "+N".
         public static let facesShown = 3
     }
@@ -334,16 +336,6 @@ public enum Metrics {
     public enum VoiceNote {
         /// The play disc diameter.
         public static let playDisc: CGFloat = 36
-        /// One waveform bar width.
-        public static let waveformBar: CGFloat = 3
-        /// Waveform bar amplitude cap.
-        public static let waveformAmplitude: CGFloat = 18
-        /// Bars drawn per second of audio.
-        public static let barsPerSecond: Int = 2
-        /// Minimum bar count in the bubble.
-        public static let minBars: Int = 12
-        /// Maximum bar count in the bubble.
-        public static let maxBars: Int = 28
     }
 
     /// The dictation level bars in the microphone disc.

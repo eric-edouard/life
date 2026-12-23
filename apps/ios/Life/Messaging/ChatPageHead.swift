@@ -16,14 +16,18 @@ struct ChatPageHead: View {
     /// Its networks' own chats in their own apps, the bar's trailing buttons (`ChatPageBar`).
     var opens: [ChatNetworkOpen] = []
     var openInfo: () -> Void = {}
+    /// The widest its name runs: what the bar has left (`ChatPageBar`).
+    var wordsRoom = leastWords
 
     /// A trailing button's width, which a long name leaves room for.
     static let openWidth: CGFloat = 36
     private static let height = Metrics.tapTarget
     private static let inset = Metrics.Spacing.xs
     private static let face = height - 2 * inset
-    /// The widest a name runs beside the back button and one network's.
-    private static let words: CGFloat = 168
+    /// The least room its name takes before the bar is measured.
+    static let leastWords: CGFloat = 168
+    /// What the capsule holds beside its name.
+    static let besideWords: CGFloat = height + Metrics.Spacing.s + Metrics.Spacing.content
     private static let typing = "typing…"
 
     private var typingText: String {
@@ -38,9 +42,7 @@ struct ChatPageHead: View {
                 HeadFace(faces: faces, name: name, size: Self.face)
                 words
                     // The bar proposes the item next to no width: it takes its name's own, up to a cap.
-                    .frame(
-                        maxWidth: Self.words - CGFloat(max(opens.count - 1, 0)) * Self.openWidth, alignment: .leading
-                    )
+                    .frame(maxWidth: wordsRoom, alignment: .leading)
                     .fixedSize(horizontal: true, vertical: false)
             }
             .padding(.leading, Self.inset).padding(.trailing, Metrics.Spacing.content)
@@ -66,6 +68,8 @@ struct ChatPageHead: View {
     private var words: some View {
         ZStack(alignment: .leading) {
             Text(name).font(.rowTitle).foregroundStyle(Palette.fg).accessibleLineLimit(1, accessibility: 1)
+                // A long name draws a little smaller before it is cut.
+                .minimumScaleFactor(0.85)
                 .offset(y: isTyping ? -Metrics.Spacing.s : 0)
             // The least the line needs, so a two-letter name leaves it room.
             Text(Self.typing).font(.meta).hidden()
