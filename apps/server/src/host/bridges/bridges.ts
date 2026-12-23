@@ -16,13 +16,12 @@ import { stringify } from "yaml";
 import { forgetCached } from "../../core/cached";
 import { oneAtATimeAcross } from "../../core/lock";
 import { log } from "../../core/log";
-import { LIFE_CODE_DIR, LIFE_STATE_DIR } from "../../core/paths";
-import { SYNAPSE_VERSION, UV_MANAGED_PYTHON_ENV } from "../../core/pinned";
+import { LIFE_STATE_DIR } from "../../core/paths";
+import { UV_MANAGED_PYTHON_ENV } from "../../core/pinned";
 import { bundledBridge } from "../../core/platform";
 import {
   abortError,
   execOk,
-  isAbortError,
   throwIfAborted,
   untilAnswers,
 } from "../../core/proc";
@@ -40,7 +39,6 @@ import { hostPlatform } from "../platform/host-platform";
 import { configPath, needsAppKeys, pendingAppKeys } from "./app-keys";
 import { forgetBridgeChecks } from "./bridge-check";
 import { ensureOwnerHomeserverToken } from "./bridge-homeserver-token";
-import { logInstallRefusal } from "./homeserver-install-refusal";
 import type { PortalJoins } from "./portal-joins";
 import { isPortalJoinGateOpen, readPortalJoins } from "./portal-joins";
 
@@ -373,21 +371,15 @@ export async function healBridges(): Promise<void> {
 /**
  * The homeserver's install, each step a uv call on uv's own Python (`UV_MANAGED_PYTHON_ENV`), never the system's: its
  * venv, then Synapse into it. Privacy: the first run downloads Python from `releases.astral.sh` (Astral's mirror of
- * python-build-standalone; its GitHub release, `github.com`, only when the mirror fails) and the packages Synapse needs
+ * python-build-standalone; its GitHub release, `github.com`, only when the mirror fails) and Synapse with its packages
  * from PyPI (`pypi.org`, `files.pythonhosted.org`), carrying nothing of his but the Mac's IP address; existing homeservers keep their
- * installed version. Off: no messaging network added (SECURITY.md, "What leaves the Mac"). Synapse itself comes with Life.app
- * (`bundleSynapse`; a checkout names its folder in uv's own `UV_FIND_LINKS`): PyPI has none for macOS. Ready builds only
- * (`--only-binary`), never a source one: a Mac without the developer tools can't compile.
+ * installed version. Off: no messaging network added (SECURITY.md, "What leaves the Mac").
  */
 export const homeserverInstallStepsOf = (
   hasVenv: boolean,
   env: Record<string, string | undefined> = Bun.env
 ): { pip: InstallStep; venv?: InstallStep } => {
-  const uvEnv = {
-    UV_FIND_LINKS: join(LIFE_CODE_DIR, "synapse"),
-    ...env,
-    ...UV_MANAGED_PYTHON_ENV,
-  };
+  const uvEnv = { ...env, ...UV_MANAGED_PYTHON_ENV };
   const venv = ["uv", "venv", "-q", "-p", "3.12", ".venv"];
   const pip = [
     "uv",
@@ -396,9 +388,7 @@ export const homeserverInstallStepsOf = (
     "-q",
     "-p",
     PYTHON,
-    "--only-binary",
-    ":all:",
-    `matrix-synapse==${SYNAPSE_VERSION}`,
+    "matrix-synapse==1.164.1",
   ];
   return {
     pip: { cmd: [...pip, "qrcode"], env: uvEnv, timeout: 600_000 },
@@ -411,22 +401,6 @@ interface InstallStep {
   cmd: string[];
   env: Record<string, string | undefined>;
   timeout: number;
-}
-
-/** One install step in `cwd`. A failed one says why and what to do next; uv's own words go to the log. */
-export async function runInstallStep(
-  { cmd, env, timeout }: InstallStep,
-  cwd: string,
-  signal?: AbortSignal
-): Promise<void> {
-  try {
-    await execOk(cmd, { cwd, env, group: true, signal, timeout });
-  } catch (error) {
-    if (isAbortError(error)) {
-      throw error;
-    }
-    throw logInstallRefusal(error);
-  }
 }
 
 /**
@@ -520,14 +494,22 @@ async function addHomeserver(
     log("run.entered", { step: "bridge.homeserver" });
   }
   const install = homeserverInstallStepsOf(hasVenv);
+  const run = (step: InstallStep): Promise<string> =>
+    execOk(step.cmd, {
+      cwd: SYNAPSE_DIR,
+      env: step.env,
+      group: true,
+      signal,
+      timeout: step.timeout,
+    });
   if (install.venv) {
     onStage?.("installing_python");
-    await runInstallStep(install.venv, SYNAPSE_DIR, signal);
+    await run(install.venv);
   }
   // Never downgrade an existing homeserver or change its store while adding another network.
   if (!(await isHomeserverInstalled())) {
     onStage?.("installing_server");
-    await runInstallStep(install.pip, SYNAPSE_DIR, signal);
+    await run(install.pip);
   }
   if (!existsSync(HOMESERVER_YAML)) {
     onStage?.("configuring");
