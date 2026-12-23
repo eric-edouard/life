@@ -4,6 +4,9 @@ import android.content.Context
 import com.ericedouard.life.answers.AnswerStore
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.HostUnlock
+import com.ericedouard.life.connection.PhoneNetwork
+import com.ericedouard.life.connection.ReachStore
+import com.ericedouard.life.connection.SystemComputerNotice
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.answerRequestForOwner
@@ -33,8 +36,11 @@ class Store(context: Context) {
     private val prefs = context.getSharedPreferences("life", Context.MODE_PRIVATE)
 
     private val notices = SystemThreadNotices(context)
+    private val computerNotice = SystemComputerNotice(context)
     val pairing = PairingStore(prefs, KeystoreSeal("pairing"), paired = { UploadWorker.start(context, now = true) }, left = ::left)
+    val network = PhoneNetwork(context)
     val pendant = PendantStore(prefs)
+    val reach = ReachStore(prefs, pairing, computerNotice, pendant::isSyncOn)
     val pendantAlerts = PendantAlerts(prefs, SystemPendantNotices(context), pendant::isSyncOn) { settings.phone.value }
     val outbox by lazy { Outbox(context.filesDir) }
     val reads = ReadCache(File(context.filesDir, "reads"), isUnread = { Half.Life in pairing.status.value.unread }) { pairing.load()?.pairingId }
@@ -50,6 +56,7 @@ class Store(context: Context) {
     /** A pairing with Life ended, the app open or not: its notifications and its kept pages go. */
     private fun left() {
         notices.clear()
+        computerNotice.clear()
         reads.dropOthers()
     }
 

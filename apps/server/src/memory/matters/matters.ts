@@ -416,7 +416,7 @@ function synthesizeStep(
     kind,
     quote: source?.quote ?? titleOfMatter(m),
     ref,
-    text: m.goal,
+    text: step?.text ?? m.goal,
     when: step?.due ?? (m.deadline ? localDate(m.deadline) : undefined),
     with: m.people[0],
   };

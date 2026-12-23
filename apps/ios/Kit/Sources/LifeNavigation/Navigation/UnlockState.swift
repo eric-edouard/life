@@ -20,6 +20,9 @@ public enum UnlockState: Hashable, Sendable {
     /// The computer trusts a key that isn't this iPhone's.
     case otherKey
     case ready
+    /// Life unlocks no computer for now; `isOn`: his switch, which he can still turn off. `isOnComputer`: some of
+    /// it is still there, for Computer setup to remove.
+    case paused(isOn: Bool, isOnComputer: Bool)
 
     /// Where it stands, from what Life read and the codes of the keys this iPhone keeps (pure).
     public static func of(_ view: SettingsView?, myCodes: [String], hasFaceID: Bool) -> UnlockState {
@@ -35,6 +38,14 @@ public enum UnlockState: Hashable, Sendable {
         if held.hasRule && !held.isInstalled { return .broken(code: sent) }
         if canUnlock { return .ready }
         return held.trustedCode == nil ? .sendKey : .otherKey
+    }
+
+    /// Where it stands while Unlock is paused: only what was never unlocked from here, or isn't known, keeps its words.
+    public func paused(isOn: Bool, isOnComputer: Bool) -> UnlockState {
+        switch self {
+        case .unknown, .atComputerOnly: self
+        default: .paused(isOn: isOn, isOnComputer: isOnComputer)
+        }
     }
 
     public enum Tap: Hashable, Sendable {
@@ -80,7 +91,7 @@ public enum UnlockState: Hashable, Sendable {
         case .off, .sendKey, .otherKey: word.map { "\($0). Tap to turn on" }
         case .broken: word.map { "\($0). Tap to repair" }
         case .atComputerOnly: "Only at the computer"
-        case .unknown, .noFaceID, .approveOnComputer: word
+        case .unknown, .noFaceID, .approveOnComputer, .paused: word
         }
     }
 
@@ -104,7 +115,7 @@ public enum UnlockState: Hashable, Sendable {
         case .off: [.turnOn]
         case .sendKey, .otherKey, .broken(code: nil): [.sendKey, .openOnComputer]
         case .approveOnComputer, .broken: [.openOnComputer]
-        case .unknown, .atComputerOnly, .noFaceID, .ready: []
+        case .unknown, .atComputerOnly, .noFaceID, .ready, .paused: []
         }
     }
 
@@ -118,6 +129,7 @@ public enum UnlockState: Hashable, Sendable {
         case .off, .sendKey: "Not set up"
         case .otherKey: "Not set up for this iPhone"
         case .broken: "Needs a fix"
+        case .paused: "Paused"
         case .approveOnComputer(let code, _): "Finish at your computer. Code \(code)"
         }
     }

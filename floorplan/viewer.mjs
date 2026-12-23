@@ -81,6 +81,9 @@ const lookChanges = (map, look) => [
   // The heading: the front page says what the map is about.
   ["`<div class=\"k\">${badge}${h(kind)}</div><h1>${h(i.name)}</h1>", "`${state.container === 'root' ? '' : `<div class=\"k\">${badge}</div>`}<h1>${h(state.container === 'root' ? FRONT.title : i.name)}</h1>"],
 
+  // The guided tour starts only from its button: it dims the map.
+  ["  SC.on('ready', maybeAuto);\n  if (SC.state.layout) maybeAuto();\n", ""],
+
   // A phone starts at a size that can be read, from the top left, and the map moves under the finger.
   ["  const k = Math.min(a.w / (b.w + 40), a.h / (b.h + 20), 1.1);\n  setT({ k, x: a.x + (a.w - b.w * k) / 2 - b.x * k,",
     "  const front = state.container === 'root' && (FRONT.rows || FRONT.columns);\n  const k = Math.max(Math.min(a.w / (b.w + 40), a.h / (b.h + 20), 1.1), isPhone() ? (front ? a.w / b.w : 0.5) : 0);\n  setT({ k, x: a.x + Math.max(0, (a.w - b.w * k) / 2) - b.x * k,"],

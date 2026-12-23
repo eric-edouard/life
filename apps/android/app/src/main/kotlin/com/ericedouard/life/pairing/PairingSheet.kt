@@ -59,7 +59,7 @@ private fun NoOffer(status: PairingStatus, model: PairingModel, scan: () -> Unit
             Line(half.title, if (status.of(half) != null) brand.ok else brand.muted, status.words(half))
         }
     }
-    if (status.unread.isNotEmpty()) BasicText(PairingStatus.UNREAD, style = body(brand.ink))
+    for (words in status.unread.map(status::unreadWords).distinct()) BasicText(words, style = body(brand.ink))
     BasicText(
         (if (isPaired) "To pair again, on your computer click" else "On your computer, click") +
             " Life in your menu bar or taskbar, then Pair an app. Scan the code it shows.",
