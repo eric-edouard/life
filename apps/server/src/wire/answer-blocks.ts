@@ -77,12 +77,12 @@ export const BLOCKS = {
       "words for him to say to someone: `lang`, `text` in that language, `mine` in his, optional `to`",
     since: 1,
   },
-  /** Photos Life holds or pictures just made (`keep_picture`), as file refs. */
+  /** Photos Life holds, as file refs. */
   pictures: {
     body: z.array(LifeRef).min(1).max(20),
     example: ["life:file:whatsapp:1"],
     guide:
-      "photos Life holds, when he asks to see one, or pictures just made (`keep_picture` gives the ref): 1 to 20 file refs (`life:file:…`)",
+      "photos Life holds, when he asks to see one: 1 to 20 file refs (`life:file:…`)",
     since: 1,
   },
   /** Somewhere to go: its name and address, from Life or the web (the phone opens the maps). */
