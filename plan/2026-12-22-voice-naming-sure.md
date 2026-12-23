@@ -90,6 +90,20 @@ its likeness, asks the naming from the talk and the day alone, and reads 1 and 2
 people are not offered either: those stand in for strangers in 4. Condition 3 still rests on his own answers. The
 numbers stay as set. What it can't show: voices the sound recognises may be easier to name than those it doesn't.
 
+**Result against the sound (24 Dec 2026, v5, since 1 Nov).** By voice:
+
+| Trial | `sure` wrong | `sure` without the most frequent person | `likely` wrong |
+| --- | --- | --- | --- |
+| everyone offered (77 calls) | 3 of 213 | 2 of 152 (15 people) | 14 of 336 |
+| true person not offered (37 calls) | 3 of 441 voices got any person at `sure` | | 12 |
+
+Conditions 1 and 2 hold. Every `sure` miss was read: one is the right person saved twice (a duplicate entry, both
+trials), so it was not a naming error; the others can't be settled from the words and stay counted. Condition 3 holds
+(his own answers). Condition 4 does not hold as written: with the true person removed, 2 or 3 voices were still a person
+at `sure` (one a few words long, one a close relative of the person removed). This stand-in is harsher than the
+condition's strangers: on voices he answered "a stranger" or "not relevant", 0 of 29 were a person at `sure`.
+Whether that passes is the owner's call; C waits for it.
+
 ## What the test runs showed (22 Dec 2026)
 
 First run, odd days, A, B and D in place, 50 calls, none failed. By voice:
@@ -141,5 +155,6 @@ Glossary ("voice naming", "voice guess"), `memory.md`, `docs/architecture.md`, `
 - [x] Plan reviewed: A and B clear, C refused as drawn · N1
 - [x] Brief and confidence built · N2
 - [x] Gate read: not passed, too few people and strangers · N3
-- [ ] Gate read again against the sound (`--by-sound`, `--unlisted`), C designed again, reviewed, built · N4
+- [x] Gate read again against the sound: 1 to 3 hold, 4 is the owner's call
+- [ ] C designed again, reviewed, built · N4
 - [ ] Reviewed, landed, checked live · N5
