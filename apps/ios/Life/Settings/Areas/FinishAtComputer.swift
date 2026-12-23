@@ -164,6 +164,8 @@ struct SetupStage<Picture: View>: View {
     var isBusy = false
     let id: String
     let act: () -> Void
+    /// Other ways to do it, quieter, under the button.
+    var others: [SetupChoice] = []
     @ViewBuilder let picture: Picture
     @Environment(\.isSetupDay) private var isSetupDay
 
@@ -211,13 +213,23 @@ struct SetupStage<Picture: View>: View {
     }
 
     @ViewBuilder private var action: some View {
-        if let button {
-            Button(button, action: act)
-                .buttonStyle(.pill(isMain ? .filled : .quiet, isBusy: isBusy))
-                .disabled(isBusy)
-                .accessibilityIdentifier(id)
+        VStack(spacing: Metrics.Spacing.s) {
+            if let button {
+                Button(button, action: act)
+                    .buttonStyle(.pill(isMain ? .filled : .quiet, isBusy: isBusy))
+                    .disabled(isBusy)
+                    .accessibilityIdentifier(id)
+            }
+            ForEach(others, id: \.words) { other in
+                Button(other.words, action: other.act).buttonStyle(.pill(.quiet)).disabled(isBusy)
+            }
         }
     }
+}
+
+struct SetupChoice {
+    let words: String
+    let act: () -> Void
 }
 
 /// One step: its mark, its words, and why it waits or stopped.

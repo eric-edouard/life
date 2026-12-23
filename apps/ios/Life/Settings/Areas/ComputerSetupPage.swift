@@ -61,6 +61,7 @@ struct ComputerStepRow: View {
     let step: MacStep
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var isOpening = false
     @State private var failure: String?
 
@@ -71,6 +72,10 @@ struct ComputerStepRow: View {
     }
 
     private func open() {
+        if step.signsInHere, let door {
+            door.open(.setupStep(step.signInOpening))
+            return
+        }
         (isOpening, failure) = (true, nil)
         Task {
             failure = await life.openMacSetupStep(step.id)
@@ -104,7 +109,7 @@ private struct ComputerStepLine: View {
                     action: open
                 )
                 .accessibilityLabel(isRemoval ? step.label : needsHim ? "Set up \(step.label)" : "Open \(step.label)")
-                .accessibilityHint("Opens on your computer")
+                .accessibilityHint(step.signsInHere ? "Signs in on this iPhone" : "Opens on your computer")
                 .accessibilityIdentifier(AID.macStep(step.id))
             }
         }
