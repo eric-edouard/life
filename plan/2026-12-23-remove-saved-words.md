@@ -28,7 +28,7 @@ No door opens a saved line by its id today, so this has never run.
 2. **The question** Life asked (`told-life:<at>#asked`) goes with its answer.
 3. **Records citing the day's unit.** Life tells agents to link the unit, as a saved line can't be linked by id. A matter
    event citing this unit goes when its quote is found in the removed line (`locate`). Any other matter event or card
-   citing the unit stays and is named by kind.
+   citing the unit stays. The sheet does not mention it: nothing shows it holds this line.
 4. **Copies** in chats, instructions, quiet lines and reminders stay and are named. This includes a chat whose answer
    cites the line or its fact, which today's copy match takes.
 5. **A matter whose opening goes is hidden**, and its to-do items leave the list, as for a matter removed by name. This
@@ -52,16 +52,15 @@ No door opens a saved line by its id today, so this has never run.
 - Copies: "Your chat or instructions still contain these words."
 - Buttons: "Remove", "Cancel". When already gone: "Already removed from memory", with no Remove.
 
-All approved, except the "already gone" line and the two points below.
+All approved.
 
-**P1, needs a decision: matters and cards that only cite the day.** Decision 2 names them "by kind", but most will be
-about another line of that day, so "still contain these words" would often be false. Proposed: "1 matter and 1 card also
-cite that day. They stay."
-
-**P2, needs a yes: when the "said aloud" line shows.** The entry's `spoken` is set only for asks heard through the
-recording pipeline (`SPOKEN_KEY`). A "Hey Life" ask sent by the phone has `wakeStart` and no `spoken`. Proposed: show it
-for either, as `LifeThread.swift` already treats the two alike. Known limit: when the owner types "remember that" about
-something said earlier, the receipt sits on the typed entry, so the line does not show.
+"You said this aloud" shows when the entry has `spoken` or `wakeStart`: `spoken` is set only for asks heard through the
+recording pipeline (`SPOKEN_KEY`), and a "Hey Life" ask sent by the phone has only `wakeStart`. `LifeThread.swift`
+already treats the two alike.
+- **For the reviewer:** I have not confirmed that every ask sent by the phone leaves a recording. If one doesn't, the
+  line would be untrue there.
+- **Limit:** when the owner types "remember that" about something said earlier, the receipt sits on the typed entry, so
+  the line does not show.
 
 ## The answers the phone reads
 
@@ -101,7 +100,7 @@ chat written in the same call would survive it. For `docs/operations.md`:
 
 > Removing a saved line hides every fact that cites it. A fact citing another line may still reflect it. The night
 > rereads that day's saved lines only within its last 7 days. On an older day, such a fact stays, and hidden episodes and
-> day records are not rebuilt.
+> day records are not rebuilt. A matter or card that cites only the day, without words from the line, stays too.
 
 ## Build
 
@@ -128,8 +127,8 @@ Through the real door, on made-up data:
 - The same day after one rereading with new ids, including a line with two facts of the same kind, where `succeedsOf`
   takes over nothing. Run this first, on today's code without a removal: if a matter is already lost there, stop and
   report it, as every reread day would have it.
-- A matter event citing the unit: quote in the removed line, it goes; quote elsewhere or none, it stays and is named. A
-  card citing the unit stays and is named.
+- A matter event citing the unit: quote in the removed line, it goes; quote elsewhere or none, it stays and is not
+  in the preview. A card citing the unit does the same.
 - Exact `shown` keys: a first line with nobody in it hides no person's page; a situation shown the unit is hidden though
   no fact came from the line.
 - A matter that goes takes its to-do items, counted first; one that only loses a source keeps them.
@@ -157,7 +156,8 @@ themselves.
 ## Decisions
 
 - 2026-12-23, coordinator: reach by cited line; copies stay and are named; phone only; older days not reread; a matter
-  that goes takes its to-do items; the sheet lines marked approved above.
+  that goes takes its to-do items; every line of the sheet; matters and cards citing only the day stay and are left out
+  of the sheet; "said aloud" shows for `spoken` or `wakeStart`.
 - 2026-12-23, first plan review (not passed): five gaps, all confirmed against the code and answered above.
 
 ## Milestones
