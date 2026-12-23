@@ -82,6 +82,10 @@ export type MessagingSignals = z.infer<typeof MessagingSignals>;
 /** Explicit transcription mode stored in settings (`voice.transcriber`). */
 export const VoiceTranscriber = z.enum(["local", "hybrid", "mai"]);
 export type VoiceTranscriber = z.infer<typeof VoiceTranscriber>;
+/** Whether his choice needs speech installed on this computer: alone, or beside the cloud's. */
+export const usesLocalSpeech = (
+  transcriber: VoiceTranscriber | undefined
+): boolean => transcriber === "local" || transcriber === "hybrid";
 
 /** Explicit iPhone dictation mode stored in settings (`phone.dictation`). */
 export const PhoneDictation = z.enum(["apple", "host", "remote"]);
@@ -534,10 +538,23 @@ function dropRetiredNumbers(raw: unknown) {
   return true;
 }
 
-const convertSettings = (raw: unknown) => {
-  const flash = convertFlash(raw);
-  return dropRetiredNumbers(raw) || flash;
-};
+/** One-time: "Everything" (`low`) is gone; it becomes "Life decides" (his pick of 22 Dec 2026). */
+function convertEverything(raw: unknown) {
+  if (
+    !(isObject(raw) && isObject(raw.preferences)) ||
+    raw.preferences.minInterruptImpact !== "low"
+  ) {
+    return false;
+  }
+  raw.preferences.minInterruptImpact = "medium";
+  return true;
+}
+
+const convertSettings = (raw: unknown) =>
+  // Each runs, whatever the others changed.
+  [convertFlash, dropRetiredNumbers, convertEverything]
+    .map((convert) => convert(raw))
+    .includes(true);
 
 const WithDailyTodoLimit = z.object({
   preferences: z.object({ autoAddDaily: z.number().int().min(0).max(20) }),
@@ -695,6 +712,10 @@ export const readPreferences = (): Required<Preferences> => ({
   ...PREFERENCE_DEFAULTS,
   ...settings().preferences,
 });
+
+/** Whether he chose Only what I ask: nothing Life thinks of notifies him by itself, whatever sends it. The one check for every sender but the gate, which weighs each card (`gateVerdictOf`). */
+export const isOnlyWhatHeAsks = (): boolean =>
+  readPreferences().minInterruptImpact === "asked";
 
 /** When enabled ("Draft my replies"), reply-owed matters get a worker on his default runtime even under requests-only. */
 export const isAgentRepliesOn = (): boolean =>

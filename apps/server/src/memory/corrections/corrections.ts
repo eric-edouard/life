@@ -137,13 +137,18 @@ const keptDeletions = keptReader(deletionsIn);
 
 export const deletionsNow = (path = CORRECTIONS) => keptDeletions(path);
 
+/** Whether he deleted something at or after `since`. */
+export const hasDeletedSince = (since: Date) => {
+  const last = readCorrections().findLast((c) => c.kind === "deleted");
+  return last !== undefined && Date.parse(last.at) >= since.getTime();
+};
+
 /**
  * Refuses a write resting on words read before `since` (an instant) when he deleted something meanwhile: the words could
  * be among them, and a deletion hides only what was already stored. The next run reads again without them.
  */
 export const refuseIfDeletedSince = (since: Date) => {
-  const last = readCorrections().findLast((c) => c.kind === "deleted");
-  if (last && Date.parse(last.at) >= since.getTime()) {
+  if (hasDeletedSince(since)) {
     throw new Error("something was deleted during the call: read again");
   }
 };

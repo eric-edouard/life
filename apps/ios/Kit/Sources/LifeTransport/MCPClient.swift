@@ -341,7 +341,7 @@ public struct MCPClient: Sendable {
             timeout: 10)
     }
 
-    /// A Hey Life Live Activity push token (`PUT /live-activity-token`), bound to this phone's OAuth client.
+    /// A Live Activity push token (`PUT /live-activity-token`), bound to this phone's OAuth client.
     internal func setLiveActivityToken(_ hex: String, askId: UUID?) async throws {
         struct Body: Encodable {
             internal var askId: UUID?

@@ -43,6 +43,8 @@ export async function reportWorkResult(
       ...checked,
       asks,
       isFailure: false,
+      // The work says it in his conversation now: a card on that ask goes silent (`hisAskOf`).
+      openCards: "ignored",
     });
     return { stillOwed: owedAsks(), to: given };
   });

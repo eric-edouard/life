@@ -8,6 +8,7 @@ struct MatterLinkRow: View {
     var origin: String?
     var client: String?
     @Environment(LifeStore.self) private var life
+    @Environment(ThreadRequests.self) private var cards
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var zoomScope = UUID()
 
@@ -22,7 +23,7 @@ struct MatterLinkRow: View {
                         matterId: matter.id, title: matter.name,
                         origin: origin ?? life.pairedOrigin?.absoluteString,
                         client: client ?? life.pairedClientID,
-                        pairing: life.cards.pairing)),
+                        pairing: cards.pairing)),
                 zoomFrom: zoomID(zoomScope, matter.id))
         }
         .pageZoomSource(zoomID(zoomScope, matter.id))

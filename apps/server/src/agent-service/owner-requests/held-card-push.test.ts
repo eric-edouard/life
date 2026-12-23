@@ -57,7 +57,7 @@ const BAD_UNTIL: number = BASE.getTime() + BAD_WINDOW_MIN * MIN;
 const PAGE_LIMIT = 20;
 
 /** His interruption level in the test's own settings; none, the default. */
-const setLevel = (minInterruptImpact?: "high" | "low" | "medium"): void =>
+const setLevel = (minInterruptImpact?: "asked" | "high" | "medium"): void =>
   writeSettings(SETTINGS, {
     ...settings(),
     preferences: minInterruptImpact === undefined ? {} : { minInterruptImpact },
@@ -92,7 +92,10 @@ const submitCard = (
       recommended: "yes",
       title: "Wire approval",
     },
-    clock()
+    clock(),
+    undefined,
+    // As every agent's card is: the gate reads it, where a paired app's is delivered as it is asked.
+    { assignment: "asg_000000000001" }
   );
 
 const requireCard = (id: string): SubmittedRequestForOwner => {
@@ -262,6 +265,7 @@ describe("held-card-in-inbox: every hold delays the push, never the card", () =>
     ["his quiet", "quiet", () => tell("quiet")],
     ["his batch moment", "batch", () => tell("batch", { times: ["23:00"] })],
     ["Urgent only", "urgent only", () => setLevel("high")],
+    ["Only what I ask", "only what he asks", () => setLevel("asked")],
   ] as const) {
     it(`${name}: in his inbox and thread at once, answerable, not pushed nor marked seen`, async () => {
       await withGateEnv(async (h) => {
@@ -296,9 +300,36 @@ describe("held-card-in-inbox: every hold delays the push, never the card", () =>
       const id = await submitAndGate(h.store, "none");
       expect(await tickAt(h, inHours(1))).toBe(0);
       expect(await readVisibilitySnapshot(id)).toStrictEqual(SHOWN);
-      setLevel("low");
+      setLevel("high");
       expect(await tickAt(h, inHours(2))).toBe(0);
     });
+  });
+
+  it("only-what-i-ask: an urgent card never pushes, not when a bad moment ends nor near its deadline, and stays visible", async () => {
+    await withGateEnv(async (h) => {
+      setLevel("asked");
+      h.setBadUntil(BAD_UNTIL);
+      const id = await submitAndGate(h.store, "now", 8);
+      h.setBadUntil(undefined);
+      for (const hours of [1, 5.1, 7.9]) {
+        expect(await tickAt(h, inHours(hours))).toBe(0);
+        expect(await readVisibilitySnapshot(id)).toStrictEqual(SHOWN);
+      }
+      expect(await tickAt(h, inHours(8) + SECOND)).toBe(0);
+      expect(requireCard(id).delivered).toMatchObject({ silent: true });
+    });
+  });
+
+  it("only-what-i-ask: Life decides lets a waiting card through, and so does his interrupt", async () => {
+    for (const free of [() => setLevel("medium"), () => tell("interrupt")]) {
+      await withGateEnv(async (h) => {
+        setLevel("asked");
+        await submitAndGate(h.store);
+        expect(await tickAt(h, inHours(1))).toBe(0);
+        free();
+        expect(await tickAt(h, inHours(1) + SECOND)).toBe(1);
+      });
+    }
   });
 });
 

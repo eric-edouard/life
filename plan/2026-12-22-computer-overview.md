@@ -115,7 +115,9 @@ A store that cannot be read is "Unknown", never empty: `readAgentWork` answers e
 - `acts-and-sends.md` limits this page to setup's files, reads and commands: that line, `SECURITY.md` and `docs/status-reads.md` change in the same PR.
 
 ### P5 · Life's memory use
-Measured first, tonight. Built after P1 lands, since both touch `watch` and `gateway` and their before and after would mix. Only what keeps every feature, its speed and its quality; cold and warm times of the first search and of "Hey Life" are part of the proof. Anything that trades one is written down for the owner, not done. No heap dump of a live process.
+Measured on 22 Dec: the real footprint is about 4.8 GB with speech idle and 6.6 GB working; RSS showed less because it leaves out swapped memory. No leak over days. Likely cause in `watch`: all parsed `.jsonl` files share a 64 MB budget that three reads alone overflow, so every pass parses everything again.
+Built now, beside P1 since it touches other files: the footprint in the resource sample, the cache, the summary stamp, and extra search workers ending when idle with one kept warm. Every result and speed stays.
+Left to the owner, because each costs speed: restarting speaker recognition when idle (about 500 MB, first use slower), and unloading the speech model after 1 minute instead of 5 (1.24 GB sooner, about 2.3 s to reload).
 
 ## Parity, checked by tests
 - `overview.test.ts`: the fixtures parse, and together hold every action and every health. A new one without a made-up answer fails.
@@ -132,7 +134,7 @@ Measured first, tonight. Built after P1 lands, since both touch `watch` and `gat
 - Live: on the owner's Mac after the automatic update, every fact read against its source.
 
 ## Order
-The contract lands first. Then P1, P2 and P3 side by side; P4 after P1 and #4712; P5 after P1. The Settings thread owns the phone's Settings and #4702.
+The contract lands first. Then P1, P2 and P3 side by side; P4 after P1 and #4712; P5 beside them. The Settings thread owns the phone's Settings and #4702.
 
 ## Not in this plan
 Replacing setup's Sources and Messaging pages; the phone app rebuilt on the Mac; settings on the Mac; memory browsing; a live stream; sounds; telemetry; reading the owner's exports; revoking old pairings.
@@ -142,9 +144,9 @@ Independent plan review, Opus 5.6 in a fresh session, on `cb8b3a93f8`: reshape, 
 
 ## Milestones
 - [x] Contract, fixtures and pictures · P0 (#4713)
-- [ ] The host's answer · P1
-- [ ] The Mac window · P2
-- [ ] Importing ChatGPT and Claude · P3 (in review)
-- [ ] The Windows page · P4
-- [ ] Life's memory use · P5
+- [x] The host's answer · P1 (#4733, #4765, #4781)
+- [ ] The Mac window · P2 (#4738 merged; open until the whole app compiles on GitHub's Mac)
+- [x] Importing ChatGPT and Claude · P3 (#4724)
+- [x] The Windows page · P4 (#4748; not tried on a real PC)
+- [x] Life's memory use · P5 (#4728; the live effect is read in P6)
 - [ ] Live proof on the owner's Mac · P6

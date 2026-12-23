@@ -3,21 +3,21 @@ import type {
   TurnRow,
 } from "../../agent-service-reads/agent-service-read";
 import { agentOf } from "../../agent-service-reads/agent-service-read";
+import { shownEntryOf } from "../../agent-service-reads/thread-reads";
 import { clock } from "../../core/clock";
 import { newId } from "../../core/hash";
 import { log } from "../../core/log";
 import { notDone } from "../../core/refused";
-import { shownEntryOf } from "../../host/life-thread/life-thread";
 import { loadTruth } from "../../memory/identity/read-truth";
 import { readMatterByKey } from "../../memory/matters/matter-index-reads";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { GoalText } from "../../records/matter";
-import { readForwardedOwnerAsk } from "../assignments/forwarded-ask";
 import {
   askLifeRefOf,
   hisWordsIn,
 } from "../main-session/main-session-turn-state";
 import type { AgentService } from "../store/agent-service-writes";
+import { readForwardedOwnerAsk } from "../store/forwarded-ask-reads";
 import { agentToolCapabilitiesOf } from "./registered-agent-tool";
 
 // `create_matter` on the agent tool server (#2443): replaces `promote` and one-off projects with strictly less power.

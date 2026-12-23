@@ -53,6 +53,7 @@ struct AskActionsSection: View {
     let cancelQueued: () -> Void
     let undo: () -> Void
     @Environment(LifeStore.self) private var life
+    @Environment(ThreadRequests.self) private var cards
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
 
     private var isSend: Bool { requestForOwner?.options.first { $0.id == tapped }?.outgoing == true }
@@ -89,10 +90,10 @@ struct AskActionsSection: View {
                 .accessibilityIdentifier(AID.askFailure(ask.ref))
         }
 
-        if life.cards.isQueued(ask.ref) {
+        if cards.isQueued(ask.ref) {
             QueuedAnswerView(
                 chosenLabel: queuedLabel(on: requestForOwner),
-                isSending: life.cards.isSendingQueued(ask.ref, isAnswerRunning: action.isRunning),
+                isSending: cards.isSendingQueued(ask.ref, isAnswerRunning: action.isRunning),
                 cancelID: AID.askCancelQueued(ask.ref),
                 cancel: cancelQueued
             )
@@ -369,7 +370,7 @@ struct AskActionsSection: View {
 
     /// Plain words for the answer waiting in the offline queue for this card, if known.
     private func queuedLabel(on requestForOwner: RequestForOwner?) -> String? {
-        guard let entry = life.cards.queued.entry(for: ask.ref) else { return nil }
+        guard let entry = cards.queued.entry(for: ask.ref) else { return nil }
         if entry.request.options == [AnswerPills.later] { return UICopy.later }
         if let name = entry.request.name, !name.isEmpty { return name }
         guard let first = entry.request.options.first else { return nil }

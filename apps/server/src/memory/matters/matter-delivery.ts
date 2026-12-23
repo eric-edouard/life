@@ -12,14 +12,15 @@ import { sourcesOfMatter } from "../../records/matter-event";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { MATTER_LOG, OUT } from "../store/memory-paths";
-import { matterOverridesNow } from "./instructions";
-import type { MatterOverrides, MinImpact } from "./matter-attention";
+import { effectOf, instructionsOn, matterOverridesNow } from "./instructions";
+import type { InterruptionLevel, MatterOverrides } from "./matter-attention";
 import {
   askLookAtOf,
   attentionGateOf,
   changedSinceShownOf,
   interruptsOf,
   withAttentionInstructions,
+  workLevelOf,
 } from "./matter-attention";
 import { isOwedByHim } from "./matter-due";
 import { isOpenMatter } from "./matter-events";
@@ -159,7 +160,7 @@ export const hasChangedSinceShown = (m: GateMatter) =>
 export const matterGateOf = (
   m: GateMatter,
   now: Date,
-  minImpact?: MinImpact,
+  level?: InterruptionLevel,
   overrides: MatterOverrides = []
 ) =>
   attentionGateOf(
@@ -168,10 +169,17 @@ export const matterGateOf = (
       ...deliveredHoldsOf(m, m.delivered),
       evidence:
         m.evidence ?? (m.origin === "inferred" ? "uncertain" : "strong"),
+      isAsked:
+        m.origin !== "inferred" ||
+        effectOf(
+          instructionsOn(overrides, matterSubjectOf(m)),
+          "interrupt",
+          "quiet"
+        ) === true,
     },
     hasChangedSinceShown(m),
     now,
-    minImpact
+    level
   );
 
 export type AskPreferences = Pick<
@@ -189,21 +197,23 @@ export const askLookOf = (
       s.due && isOwedByHim(s.kind ?? "to_do") && !s.ending ? [s.due] : []
     ),
     m.lastEventAt,
-    (when) => matterGateOf(m, when, minInterruptImpact, overrides) !== undefined
+    (when) =>
+      matterGateOf(m, when, workLevelOf(minInterruptImpact), overrides) !==
+      undefined
   );
 
 /** Whether an indexed open matter may interrupt or wake its leased worker. */
 export const shouldInterrupt = (
   m: GateMatter,
   now: Date,
-  minImpact?: MinImpact,
+  level?: InterruptionLevel,
   overrides: MatterOverrides = []
 ) => {
   const holds = deliveredHoldsOf(m, m.delivered);
   return interruptsOf(
     isOpenMatter(m),
     m.control === "owner",
-    matterGateOf(m, now, minImpact, overrides),
+    matterGateOf(m, now, level, overrides),
     holds.deferredAt !== undefined,
     holds.shown !== undefined,
     holds.snoozedUntil !== undefined,

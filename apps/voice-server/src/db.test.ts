@@ -27,6 +27,46 @@ test("a second server on the same archive stops before it touches it", async () 
   }
 });
 
+test("an archive lock dies with its process: one killed during an import never keeps the server out", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "voice-lock-"));
+  try {
+    const file = join(dir, "archive.sqlite");
+    const importer = Bun.spawn(
+      [
+        process.execPath,
+        "-e",
+        `const { holdArchive } = await import(process.env.DB_MODULE);
+globalThis.lock = holdArchive(process.env.ARCHIVE);
+console.log("held");
+setInterval(() => undefined, 1000);`,
+      ],
+      {
+        env: {
+          ...process.env,
+          ARCHIVE: file,
+          DB_MODULE: import.meta.resolve("@voice/db"),
+        },
+        stdout: "pipe",
+      }
+    );
+    try {
+      const { value } = await importer.stdout.getReader().read();
+      expect(new TextDecoder().decode(value).trim()).toBe("held");
+      expect(() => holdArchive(file)).toThrow("another server holds");
+    } finally {
+      importer.kill("SIGKILL");
+      await importer.exited;
+    }
+    const lock = holdArchive(file);
+    const db = connect(file);
+    migrateDb(db);
+    db.$client.close(true);
+    lock.close();
+  } finally {
+    await rm(dir, { force: true, recursive: true });
+  }
+});
+
 // Each old journal prefix is a real Drizzle DB; no hand-written reverse migration.
 test("voice-migration-recovery-deleted-or-tested: every journal prefix preserves source rows and upgrades once", () => {
   const journal = JSON.parse(

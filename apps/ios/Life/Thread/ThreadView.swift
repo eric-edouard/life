@@ -30,6 +30,7 @@ struct ThreadView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.scenePhase) private var scenePhase
     @Environment(LifeStore.self) private var life
+    @Environment(ThreadRequests.self) private var cards
     @Environment(SyncStore.self) private var sync
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
@@ -37,7 +38,7 @@ struct ThreadView: View {
     /// A quick answer is sent as his words.
     private var actions: BlockActions {
         BlockActions(say: { words in
-            let screen = life.cards.threadScreen(onTop: door?.askPages ?? [])
+            let screen = cards.threadScreen(onTop: door?.askPages ?? [])
             return thread.ask(words, screen: screen) != nil
         })
     }
@@ -105,7 +106,7 @@ struct ThreadView: View {
                     state: entry.phase == .waiting
                         ? .waiting : entry.phase == .failed && entry.canAskAgain ? .failed : .sent,
                     reaction: entry.lifeReaction.flatMap(Reaction.init(rawValue:))
-                ) { thread.askAgain(entry.id, screen: life.cards.threadScreen(onTop: door?.askPages ?? [])) }
+                ) { thread.askAgain(entry.id, screen: cards.threadScreen(onTop: door?.askPages ?? [])) }
                 .modifier(SentBubbleArrival(isNew: turn.id == sentBubbleID))
             }
             if let origin = turn.origin {
@@ -272,9 +273,9 @@ struct ThreadView: View {
 
     /// Nothing said yet: the setup interview's question on a first run, else a calm mark.
     @ViewBuilder private var empty: some View {
-        if life.cards.read.value == nil {
+        if cards.read.value == nil {
             // Not read yet: whether anything was said is unknown (`pageLoading` stands over it).
-            switch life.cards.read.phase {
+            switch cards.read.phase {
             case .failed(let why): PageLoadNotice.failed(why) { Task { await life.refreshItems() } }
             // This read alone got no answer; with all of Life out of reach the app's toast says it.
             case .unreachable where !life.isOutOfReach:
@@ -387,7 +388,7 @@ struct ThreadView: View {
         .contentMargins(
             .trailing, hasTrailingSideBar ? Metrics.Spacing.xs : catalog.number("thread.gutter"), for: .scrollContent
         )
-        .pageLoading(timeline.lines.isEmpty && life.cards.read.isAwaitingFirstValue && !life.isOutOfReach)
+        .pageLoading(timeline.lines.isEmpty && cards.read.isAwaitingFirstValue && !life.isOutOfReach)
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .scrollBounceBehavior(.always, axes: .vertical)
         .scrollDismissesKeyboard(.interactively)
@@ -469,7 +470,7 @@ struct ThreadView: View {
             await RichVisualHeights.measure(
                 answeredVisuals, width: columnWidth, dynamicTypeSize: dynamicTypeSize)
         }
-        .timesFirstRender("thread", ready: life.cards.read.value != nil, rows: thread.entries.count)
+        .timesFirstRender("thread", ready: cards.read.value != nil, rows: thread.entries.count)
     }
 
     private func scrollToPinnedTurn(_ id: UUID) {
@@ -569,6 +570,7 @@ private struct EntryView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.designCatalog) private var catalog
     @Environment(LifeStore.self) private var life
+    @Environment(ThreadRequests.self) private var cards
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var zoomScope = UUID()
     /// Life worked on it while it was on the screen: its answer arrives, part after part.
@@ -615,7 +617,7 @@ private struct EntryView: View {
             .matter(
                 MatterPresentation(
                     matterId: matter, title: nil, origin: life.pairedOrigin?.absoluteString,
-                    client: life.pairedClientID, pairing: life.cards.pairing)),
+                    client: life.pairedClientID, pairing: cards.pairing)),
             zoomFrom: zoomID(zoomScope, "\(offset)"))
     }
 
@@ -740,7 +742,7 @@ private struct EntryView: View {
                                     Spacer(minLength: Metrics.Spacing.xs)
                                     QuietChip("Try again") {
                                         _ = thread.ask(
-                                            entry.words, screen: life.cards.threadScreen(onTop: door?.askPages ?? []))
+                                            entry.words, screen: cards.threadScreen(onTop: door?.askPages ?? []))
                                     }
                                     .fixedSize()
                                 }
@@ -753,7 +755,7 @@ private struct EntryView: View {
                     }
                     if isLatestAsk, entry.isInterrupted {
                         Button {
-                            thread.continueAsk(entry.id, screen: life.cards.threadScreen(onTop: door?.askPages ?? []))
+                            thread.continueAsk(entry.id, screen: cards.threadScreen(onTop: door?.askPages ?? []))
                         } label: {
                             TintPill(title: "Continue")
                         }

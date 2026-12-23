@@ -485,7 +485,7 @@ test("an explicit Desktop import verifies disjoint history only with both indepe
   f.map("$recent", "recent", true, NOW - 500);
   expect(f.copy()).toBe(0);
   expect(readWhatsappCaptureIssue(f.dir)).toContain(
-    "Imports, then Older WhatsApp chats"
+    "WhatsApp, then Import older chats"
   );
   expect(existsSync(f.path)).toBe(false);
   expect(whatsappRoomOf(PN, f.root)).toBeUndefined();

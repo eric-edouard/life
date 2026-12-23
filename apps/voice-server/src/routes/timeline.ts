@@ -15,7 +15,7 @@ import {
   saveTimeline,
   settlePendingPresses,
 } from "../store/index";
-import { json, router, SourceId, sizeLimit } from "./common";
+import { ActivityAskId, json, router, SourceId, sizeLimit } from "./common";
 
 // The longest "Hey Life" a wake mark may span, from the phrase's start to the detector firing.
 const WAKE_PHRASE_MAX_MS = 5000;
@@ -84,7 +84,7 @@ export function timelineRoutes({
                 schema: z
                   .object({
                     // The phone's ask this wake opened or joined (`HeyLifeState.id`): its Live Activity's key.
-                    ask: z.uuid().optional(),
+                    ask: ActivityAskId.optional(),
                     end: OffsetInstant,
                     // The phone already shows that ask's Live Activity (the app in front): no push-to-start.
                     hasActivity: z.boolean().optional(),

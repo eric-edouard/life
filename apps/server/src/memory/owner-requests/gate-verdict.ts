@@ -19,6 +19,9 @@ export const MAX_HOLD = CARD_MAX_HOLD_HOURS * HOUR;
 /** A margin of 0 still pushes before the deadline, never once it passed. */
 const LEAST_MARGIN = 5 * MIN;
 
+/** The rule of a push his Only what I ask keeps back: it waits quietly, and goes only if he changes the level or his words before the deadline. */
+export const ONLY_ASKED = "only what he asks";
+
 /** What code decides; `rules` are the limits and effects that decided it, `decidedBy` his instructions behind them. */
 export type GateVerdict = { decidedBy?: string[]; rules: string[] } & (
   | { silent?: true; verdict: "deliver" }
@@ -42,6 +45,10 @@ export interface GateFacts {
   effect?: "interrupt" | "quiet";
   /** It follows what he just did (`followUpsOf`). */
   isFollowUp?: boolean;
+  /** His thread already gave him, since the card was asked, the result of the ask it answers (`hisAskOf`). */
+  isAlreadyTold?: boolean;
+  /** It brings the result of an ask of his, still owed, as code checked (`hisAskOf`), never its asker's word. */
+  isHisAsk?: boolean;
   /** He marked its matter not useful (his bad mark on one of its cards). */
   isNotUseful?: boolean;
   isSensitive?: boolean;
@@ -67,9 +74,11 @@ export function gateVerdictOf(f: GateFacts): GateVerdict {
 
 /**
  * When a card pushes, the one rule (pure), strongest first. Never: a sensitive subject, a deadline already passed, a
- * matter he marked not useful (but by his `interrupt` or on a follow-up). His `quiet` holds it as long as it lasts, its deadline included. His `interrupt` pushes
- * it. A follow-up to what he just did pushes at any level and moment, but one asked `none`. Then the asker's `push` at his level: `none` never pushes, but at Everything, where it reads as
- * `good_moment`; `good_moment` waits for its deadline's margin at Urgent only. What is left waits for his `batch` moment, a
+ * matter he marked not useful (but by his `interrupt` or on a follow-up), an ask of his his thread already answered (but
+ * by his `interrupt`). His `quiet` holds it as long as it lasts, its deadline included. His `interrupt` pushes
+ * it. A follow-up to what he just did pushes at any level and moment, but one asked `none`. Then the asker's `push` at his
+ * level: `none` never pushes; at Only what I ask nothing does, its deadline included, and at Urgent only `good_moment`
+ * waits for its deadline's margin, but a card that answers an ask of his skips both. What is left waits for his `batch` moment, a
  * bad moment (`MAX_HOLD` at most) and, but for `now`, his reply hour; `now` waits for none that its deadline comes before.
  * No wait but `quiet` goes past the margin before its deadline: there it pushes, even in a bad moment.
  */
@@ -96,12 +105,16 @@ function verdictOf(f: GateFacts): GateVerdict {
   }
   const level = f.level ?? PREFERENCE_DEFAULTS.minInterruptImpact;
   const asked = f.push ?? (deadline - now <= MAX_HOLD ? "now" : "none");
-  if (asked === "none" && level !== "low") {
+  if (asked === "none") {
     return {
       rules: [f.push ? "inbox only" : "no push asked"],
       silent: true,
       verdict: "deliver",
     };
+  }
+  if (level === "asked" && f.isHisAsk !== true) {
+    // A hold, not a silent delivery: a change of his level or words reads the card again.
+    return { rules: [ONLY_ASKED], until: iso(deadline), verdict: "hold" };
   }
   const isUrgent = asked === "now";
   const marginHours =
@@ -123,6 +136,8 @@ function verdictOf(f: GateFacts): GateVerdict {
     : { rules: [wait.rule, "deadline near"], verdict: "deliver" };
 }
 
+/** The rule of a card whose news his thread already gave him: he is told once. */
+export const ALREADY_TOLD = "his thread already told him: no push";
 /** The rule of a card on a subject he keeps off his lock screen. */
 const SENSITIVE = "sensitive: no push";
 
@@ -138,7 +153,13 @@ const neverPushedOf = (
   if (isPastDeadline) {
     return "deadline passed: no push";
   }
-  return f.isNotUseful === true && f.effect !== "interrupt" && !isFollowUp
+  if (f.effect === "interrupt") {
+    return undefined;
+  }
+  if (f.isAlreadyTold === true) {
+    return ALREADY_TOLD;
+  }
+  return f.isNotUseful === true && !isFollowUp
     ? "not useful: no push"
     : undefined;
 };
@@ -162,7 +183,7 @@ function waitsOf(
     ...(isWaiting(f.badUntil) && badEnds > c.now
       ? [{ at: Math.min(f.badUntil, badEnds), rule: BAD_MOMENT }]
       : []),
-    ...(c.level === "high" && !c.isUrgent
+    ...(c.level === "high" && !c.isUrgent && f.isHisAsk !== true
       ? [{ at: c.margin, rule: "urgent only" }]
       : []),
     ...(!c.isUrgent &&

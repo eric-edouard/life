@@ -1,3 +1,4 @@
+import LifeReadState
 import LifeWire
 import LifeUI
 import SwiftUI
@@ -9,10 +10,10 @@ struct MatterCodingStrip: View {
     let work: Matter.Work
     let isOwnerHolding: Bool
     let openLink: ((URL) -> Void)?
-    @Environment(LifeStore.self) private var life: LifeStore?
+    @Environment(ReadStore<RegisteredAgents>.self) private var agents: ReadStore<RegisteredAgents>?
 
     /// Its program as T3 names it now, else its instance id.
-    private var runtimeLabel: String { (life?.agents.value?.choices ?? []).label(of: agent.runtime) }
+    private var runtimeLabel: String { (agents?.value?.choices ?? []).label(of: agent.runtime) }
 
     private var statusLine: String {
         if isOwnerHolding { return "Paused while you’re handling it" }

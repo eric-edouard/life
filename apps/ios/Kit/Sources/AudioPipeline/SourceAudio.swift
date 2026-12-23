@@ -14,6 +14,7 @@ public struct PageScan: Sendable, Equatable {
 
     /// Reads `indices` in batches; memory holds one batch of payloads at a time.
     public static func scan(_ store: SourceStore, deviceID: String, indices: ClosedRange<UInt64>) async throws -> Self {
+        guard DeviceKind(deviceID: deviceID) != nil else { throw AudioPipelineError.unknownDevice(deviceID) }
         var next = indices.lowerBound
         return try await scan {
             guard next <= indices.upperBound else { return [] }
@@ -26,6 +27,7 @@ public struct PageScan: Sendable, Equatable {
 
     /// Reads pages stored or rewritten after `seq`, in store order, in batches.
     public static func scan(_ store: SourceStore, deviceID: String, afterSeq seq: Int64) async throws -> Self {
+        guard DeviceKind(deviceID: deviceID) != nil else { throw AudioPipelineError.unknownDevice(deviceID) }
         var next = seq
         return try await scan {
             let batch = try await store.pages(deviceID: deviceID, afterSeq: next, limit: 256)
@@ -95,7 +97,9 @@ extension ClockAnchor {
 }
 
 private func decoded(_ payload: Data, deviceID: String) throws(DecodeGap.Reason) -> DecodedPage {
-    guard let page = try? DeviceKind(deviceID: deviceID).decodePage(payload) else { throw .unreadablePage }
+    guard let kind = DeviceKind(deviceID: deviceID) else { throw .unreadablePage }
+    let page: DecodedPage
+    do { page = try kind.decodePage(payload) } catch { throw .unreadablePage }
     guard !page.encrypted else { throw .encryptedPage }
     return page
 }

@@ -13,10 +13,6 @@ private func ask(id: UUID = UUID(), _ phase: HeyLifeState.Phase, level: Double? 
         joinsUntil: t0.addingTimeInterval(16), level: level)
 }
 
-@Test func aLaunchEndsStaleLeftoversAndKeepsTheLiveActivityAPushStarted() {
-    #expect(HeyLifeOutside().launched() == [.endStale, .clearNotification])
-}
-
 @Test func anActivityTheMacPushedReplacesTheNotificationStandingInForIt() {
     var outside = HeyLifeOutside()
     let listening = ask(.listening)

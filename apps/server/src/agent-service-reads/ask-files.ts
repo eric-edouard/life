@@ -40,6 +40,12 @@ const HEX = /^[0-9a-f]{64}$/;
 export const askFilePathOf = (id: string) =>
   join(ASK_FILES_DIR, id.slice("file_".length));
 
+/** Whether a write failed because the disk, or his share of it, is full. */
+export const isDiskFull = (error: unknown) =>
+  error instanceof Error &&
+  "code" in error &&
+  (error.code === "ENOSPC" || error.code === "EDQUOT");
+
 /** Why an upload was not kept: only these, never its size. */
 export type UploadRefusal = "cut" | "disk full" | "empty" | "stalled";
 
@@ -90,11 +96,7 @@ export async function storeAskFile(
     }
     return { id, size };
   } catch (error) {
-    if (
-      error instanceof Error &&
-      "code" in error &&
-      (error.code === "ENOSPC" || error.code === "EDQUOT")
-    ) {
+    if (isDiskFull(error)) {
       return { refused: "disk full" };
     }
     throw error;
@@ -104,10 +106,10 @@ export async function storeAskFile(
 }
 
 /** Writes `body` to `file` as it comes, hashing it; its reader is let go however it ends. */
-async function writeUpload(
+export async function writeUpload(
   body: ReadableStream<Uint8Array>,
   file: FileHandle,
-  idleMs: number
+  idleMs = UPLOAD_IDLE_MS
 ): Promise<{ hex: string; size: number } | { refused: UploadRefusal }> {
   const hasher = sha256Hasher();
   const reader = body.getReader();
@@ -153,6 +155,10 @@ export const hasAskFiles = (files: AskFile[]) =>
 /** SQL: whether thread entry `alias` is an ask of his (his words, his files, or both), not a reply with no words. */
 export const isAskSqlOf = (alias: string) =>
   `(${alias}.words != '' or exists (select 1 from thread_entry_file af where af.entry_id = ${alias}.id))`;
+
+/** SQL: the names of the files he sent with thread entry `alias`, null without any. */
+export const askFileNamesSqlOf = (alias: string) =>
+  `(select group_concat(name, ', ') from thread_entry_file f where f.entry_id = ${alias}.id)`;
 
 /** Entry `entry`'s files, in his order. */
 export const askFilesOf = (db: Database, entry: number) =>

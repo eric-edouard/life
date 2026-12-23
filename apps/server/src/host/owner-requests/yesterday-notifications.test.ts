@@ -94,15 +94,15 @@ describe("yesterday's notifications", () => {
       verdict: "deliver",
     });
     const everywhere = (result: AtLevel["result"]): AtLevels => ({
+      asked: { result },
       high: { result },
-      low: { result },
       medium: { result },
     });
     const atLevels = [
       everywhere("pushed"),
       {
+        asked: { isAbout: true, result: "silent" },
         high: { result: "silent" },
-        low: { isAbout: true, result: "pushed" },
         medium: { result: "silent" },
       } satisfies AtLevels,
       undefined,
@@ -128,6 +128,24 @@ describe("yesterday's notifications", () => {
       "held",
     ]);
     expectWire("read_settings_yesterday", yesterday);
+  });
+
+  test("only-what-i-ask: a card that only waited to be asked for is silent, never held until its deadline", () => {
+    const waited = line("2026-12-21T09:00:00.000Z", {
+      isHisAsk: false,
+      rules: ["only what he asks"],
+      until: card.deadline,
+      verdict: "hold",
+    });
+    const row = { at: waited.at, id: card.id, title: card.title };
+    expect(rowOf([waited])).toEqual({ ...row, result: "silent" });
+    // Let through once he picked Life decides: no wait is named, only its push.
+    const at = "2026-12-21T12:00:00.000Z";
+    expect(rowOf([waited, line(at, { verdict: "deliver" })], [at])).toEqual({
+      ...row,
+      at,
+      result: "pushed",
+    });
   });
 
   test("held means a push may still come: its hold ended with nobody back at it, or not; silent once the deadline passed or he settled it", () => {

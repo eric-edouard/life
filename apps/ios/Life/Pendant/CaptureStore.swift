@@ -457,8 +457,8 @@ final class CaptureStore {
         let coordinator = DrainCoordinator(
             transport: transport, sink: store, configuration: CaptureConfiguration(ackPolicy: .acknowledge),
             event: appEvent,
-            onLiveAudioPage: { [heyLifeShadow, heyLifeLiveWords] page in
-                heyLifeShadow.observe(page)
+            onLiveAudioPage: { [heyLifeDetector, heyLifeLiveWords] page in
+                heyLifeDetector.observe(page)
                 heyLifeLiveWords.observe(
                     packets: page.packets, deviceTimeMillis: page.deviceTimeMillis, receivedAt: page.receivedAt,
                     pageIndex: page.pageIndex)
@@ -495,7 +495,7 @@ final class CaptureStore {
     /// What carries his live words stopped: the pendant's link dropped (`pendantDropped`), or the Omi's live audio
     /// ended on a link still up (`liveLost`). A "Hey Life" ask still listening then ends (`HeyLifeAsks.interrupted`).
     @ObservationIgnored var onLiveWordsLost: ((HeyLifeEnd) -> Void)?
-    @ObservationIgnored let heyLifeShadow = HeyLifeShadowDetector()
+    @ObservationIgnored let heyLifeDetector = HeyLifeDetector()
     @ObservationIgnored let heyLifeLiveWords = HeyLifeLiveWords(enabled: false)
     @ObservationIgnored private var serverClient: (@Sendable () -> ServerClient?)?
 
@@ -515,7 +515,7 @@ final class CaptureStore {
         if let lost = new.liveWordsLost(after: old) { onLiveWordsLost?(lost) }
         resetLiveWordsIfNeeded(old: old, new: new)
         if new.connection != old.connection || new.isOmiLive != old.isOmiLive {
-            heyLifeShadow.setConnection(
+            heyLifeDetector.setConnection(
                 new.connection, kind: new.deviceKind, isOmiLive: new.isOmiLive, client: serverClient?())
         }
         if new.backlog != old.backlog {
