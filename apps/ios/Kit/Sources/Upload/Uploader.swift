@@ -215,7 +215,7 @@ public actor Uploader {
         let unsent: CaptureInstant? = try await sendSpeech(
             timeline, heardThrough: heard, state: &state, cutInstants: cuts)
         done("speech")
-        // The part of `speech` spent rendering and putting fragments; the rest read and analyzed audio.
+        // The part of `speech` spent rendering and putting fragments; the rest read, analyzed or rested in the background.
         laps.append("of it sending \(sending.millis)")
         // Every kept second before `unsent` (or all analyzed/heard, with none waiting) went: cuts at or before it did their work.
         if let through = unsent ?? analyzed ?? heard { cutInstants.removeAll { $0 <= through } }
