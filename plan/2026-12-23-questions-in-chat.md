@@ -24,3 +24,9 @@ The owner's yes, 23 Dec 2026: "ok go". Goal: Life asks quick questions in the th
 - **Q1, today's look:** 2 to 7, a new main-session prompt version and a new first-message version, measured on cases (asks when a judgment is his; doesn't ask when it can find out; a settled question goes).
 - **Design:** up to 4 quick questions at once, a short explanation per answer, several picks when it makes sense, his own words always possible. He picks before anything is built.
 - **Q2, several questions:** the block takes them, drawn as picked, iPhone then Android.
+
+## Milestones
+
+- [x] Questions stay tappable, a provider's own ask can't hang a turn (#4999)
+- [x] Several questions, one open at a time, on the iPhone (#5014)
+- [ ] Android (with the Android thread, parked)

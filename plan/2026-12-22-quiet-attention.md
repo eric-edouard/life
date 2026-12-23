@@ -198,8 +198,11 @@ Third review on `fe6837e1a8`: one blocking, for PR 2 only (his own tick or remov
 ## Milestones
 
 - [x] Nothing important slips · A06 (#4747)
-- [ ] No card for what is only noticed · A01 (#4735, next version)
+- [x] No card for what is only noticed · A01 (#4735 closed, done by #5013)
 - [x] Follow less · A02 (#4745)
 - [x] Stronger endings judge · A03 (#4754)
 - [x] Life speaks first · A04 (#4751)
-- [ ] Inbox deleted · A05 (now, after broken setup reaches him)
+- [x] Broken setup reaches him (#4994)
+- [x] Inbox deleted · A05 (#5013)
+- [ ] "Tell now"
+- [ ] A week of real use, measured
