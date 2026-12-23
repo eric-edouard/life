@@ -1,6 +1,6 @@
 # Reminders and notifications
 
-Proposed on 23 December 2026, waiting for the owner's pick. All data is made up. Behavior: `plan/2026-12-23-reminders.md` on `t3/rethink-proactive-life-thread`.
+Approved by the owner on 23 December 2026, with the recommended choices. All data is made up. Behavior: `plan/2026-12-23-reminders.md` on `t3/rethink-proactive-life-thread`.
 
 - `index.html`: the interactive design. Pick a story, play it, or use the phone: click a notification to open it, hold it for its answers, type in the field.
 - `reference/`: every step, light and dark, named `<theme>-<story>-<step>`.
@@ -30,9 +30,9 @@ Life needs no reminders or to-do app. Every list is Life's own answer.
 
 Reused: messages, `question` answers, `place`, the draft, the matter page, the expanded notification and its reply, the field with quick-change chips, the glass toast (the setup line), `SettingsAlertMark`.
 
-## Open choices
+## Choices made
 
-| Choice | Recommended | Other |
+| Choice | Picked | Not picked |
 |---|---|---|
 | 1. What Later does | Asks when: two taps, never a wrong guess | "Later, at 12:30": one tap, wrong when Life guesses wrong |
 | 2. Several in the chat | Together: see them all, tick in any order | One at a time: calmer, but hides what is left |
