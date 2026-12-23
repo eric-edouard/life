@@ -119,7 +119,8 @@ export async function readPeopleAndOrganizations(
   const read = await readPerson(name, o, async () => {
     const { requestsForOwner, rows } = await readRowsAndRequestsNow();
     return {
-      matters: rows.matters,
+      // Only the main session's digest tells a row's last words.
+      matters: rows.matters.map((m) => ({ ...m, lastWords: undefined })),
       requestsForOwner: requestsForOwner.map(requestWithEventZones),
     };
   });

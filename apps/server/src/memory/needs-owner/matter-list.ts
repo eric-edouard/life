@@ -45,7 +45,7 @@ import {
   matterPeopleOf,
 } from "../matters/matter-steps";
 import {
-  isMatterRefVisibleSync,
+  matterRefFilterOf,
   readCachedMatterVisual,
 } from "../matters/matter-visual-cache";
 import type { MatterView } from "../matters/matters";
@@ -98,11 +98,11 @@ export interface MatterRow {
   id: string;
   /** Marked important by his word (`MatterView.important`); left out when not. */
   important?: true;
-  /** The last thing that happened: its newest step that may be shown (`isMatterRefVisibleSync`: never one cut, deleted or hidden) and is not open, whose words say what is still to come true. */
+  /** The last thing that happened: its newest step that may be shown (`matterRefFilterOf`: never one cut, deleted or hidden) and is not open, whose words say what is still to come true. */
   lastStep?: { day: string; text: string };
   lastStepAt?: string;
-  /** The newest words its latest reading rests on, as they were said or written, when they may be shown: what last happened on it, where an open step only says what is still to come. */
-  lastWords?: { day: string; text: string };
+  /** The newest words its latest reading rests on, as they were said or written and by whom (left out when not known), when they may be shown: what last happened on it, where an open step only says what is still to come. Never an observation's, which a correction may have replaced. */
+  lastWords?: { by?: string; day: string; text: string };
   name: string;
   newestOpenStep?: { day: string; text: string };
   nextStep?: Pick<
@@ -145,9 +145,10 @@ const hasHappened = (s: MatterStepNow) =>
 
 function rowOf(
   v: MatterView,
-  { partyOf, truth }: Pick<People, "partyOf" | "truth">,
+  { nameOf, partyOf, truth }: Pick<People, "nameOf" | "partyOf" | "truth">,
   requestsForOwner: ReturnType<typeof openAgentQuestions>,
-  picks: ReturnType<typeof readIconPicks>
+  picks: ReturnType<typeof readIconPicks>,
+  isVisible: ReturnType<typeof matterRefFilterOf>
 ): MatterRow {
   const project = projectOf(truth)(v);
   const next = nextStepNow(v, requestsForOwner);
@@ -157,12 +158,9 @@ function rowOf(
     )
   );
   const end = matterEndOf(v);
-  const deletions = deletionsNow();
-  const last = v.steps.findLast(
-    (s) => hasHappened(s) && isMatterRefVisibleSync(s, deletions)
-  );
+  const last = v.steps.findLast((s) => hasHappened(s) && isVisible(s));
   const said = (v.sources ?? [])
-    .filter((s) => s.quote && isMatterRefVisibleSync(s, deletions))
+    .filter((s) => s.quote && !s.ref.startsWith("obs_") && isVisible(s))
     .toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at))
     .at(-1);
   return {
@@ -179,7 +177,11 @@ function rowOf(
     lastStep: last && { day: last.day, text: last.text },
     lastStepAt: v.steps.at(-1)?.at,
     lastWords: said?.quote
-      ? { day: localDate(said.at), text: said.quote }
+      ? {
+          by: said.by && nameOf(said.by),
+          day: localDate(said.at),
+          text: said.quote,
+        }
       : undefined,
     name: v.name,
     newestOpenStep: v.newestOpenStep && {
@@ -330,6 +332,7 @@ export async function openMatters(
   const head = truth.projects.find((x) => x.id === project);
   const picks = readIconPicks();
   const holders = readOpenMatterHolders();
+  const isVisible = matterRefFilterOf();
   return {
     ...(head && {
       project: {
@@ -347,7 +350,7 @@ export async function openMatters(
     matters: ranked.map((v) => {
       const heldSince = holders.get(v.id) ?? undefined;
       return {
-        ...rowOf(v, people, requestsForOwner, picks),
+        ...rowOf(v, people, requestsForOwner, picks, isVisible),
         agent: agentOf(v.id),
         // Same form as `read_matter`: `control` ("life" | "owner") + `heldSince` when he holds it.
         control: heldSince ? ("owner" as const) : ("life" as const),
@@ -578,7 +581,13 @@ export async function oneMatter<A, S = undefined>(
   if (!v) {
     return;
   }
-  const row = rowOf(v, people, openAgentQuestions(), readIconPicks());
+  const row = rowOf(
+    v,
+    people,
+    openAgentQuestions(),
+    readIconPicks(),
+    matterRefFilterOf()
+  );
   const isWaiting = row.nextStep?.kind === "wait_owner_request";
   const context = isWaiting ? undefined : v.nextStep?.context;
   const stored = readMatterById(v.id);
@@ -616,7 +625,7 @@ function stepsWithUndoOf(v: MatterView, people: People) {
     (c) => c.kind === "move-ended" && c.matter === v.id
   );
   return v.steps
-    .filter((s) => isMatterRefVisibleSync(s, d))
+    .filter(matterRefFilterOf(d))
     .map((s) => ({
       ...s,
       ...(s.with ? { with: people.partyOf(s.with) } : {}),

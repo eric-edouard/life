@@ -582,8 +582,15 @@ test("last-words-told: a row gives the newest quoted words it rests on, never on
   const asked = { at, quote: "Is Friday fine?", ref: "msg:whatsapp|m1" };
   const agreed = {
     at: "2026-12-02T09:00:00.000Z",
+    by: "unknown:Ana",
     quote: "Yes, Friday works",
     ref: "msg:whatsapp|m2",
+  };
+  // An observation may have been corrected since: never quoted.
+  const noted = {
+    at: "2026-12-03T10:00:00.000Z",
+    quote: "Friday at ten",
+    ref: "obs_111111111111",
   };
   const unquoted = { at: "2026-12-03T09:00:00.000Z", ref: "msg:whatsapp|m3" };
   const matter = matterNowFixture({
@@ -591,7 +598,7 @@ test("last-words-told: a row gives the newest quoted words it rests on, never on
     goal: "The shop is met",
     id: "matter_111111111111",
     primary: asked,
-    sources: [agreed, unquoted, asked],
+    sources: [agreed, unquoted, noted, asked],
     steps: [{ kind: "to_do", ref: asked.ref, text: "Meet the shop" }],
     title: "Shop visit",
   });
@@ -612,6 +619,7 @@ test("last-words-told: a row gives the newest quoted words it rests on, never on
   onTestFinished(() => book.mockRestore());
   const wordsNow = async () => (await openMatters({})).matters[0]?.lastWords;
   expect(await wordsNow()).toEqual({
+    by: "Ana",
     day: "2026-12-02",
     text: "Yes, Friday works",
   });
