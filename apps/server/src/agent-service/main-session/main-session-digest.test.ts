@@ -169,7 +169,10 @@ it("names the 20 most pressing, counts the rest, and says a matter ended only on
 it("last-words-told: a matter tells the newest words it rests on, unless a step finished since", () => {
   const lastWords = { day: "2026-10-14", text: "Ana: yes, Friday works" };
   const line = (over: Partial<RunningMatter>) =>
-    JSON.parse(digestLineOf(row("a", { lastWords, ...over })));
+    JSON.parse(digestLineOf(row("a", { lastWords, ...over }))) as {
+      last?: string;
+      said?: string;
+    };
   expect(line({ lastStep: undefined })).toMatchObject({
     said: "2026-10-14 Ana: yes, Friday works",
   });

@@ -67,8 +67,7 @@ import {
 import type { People } from "../people/read-people";
 import { meant, readPeople } from "../people/read-people";
 import { MATTER_LOG } from "../store/memory-paths";
-import { localDate } from "../time/zone-store";
-import { dayNow } from "../time/zone-store";
+import { dayNow, localDate } from "../time/zone-store";
 import type { MoveGate } from "./your-move";
 import { isMoveHiddenOf, isOwnerPayment, moveGateNow } from "./your-move";
 
