@@ -455,8 +455,13 @@ struct ThreadView: View {
             let atBottom = distanceFromBottom <= Metrics.tapTarget
             let above = visibleHeight > 0 ? Int(scrollOffset.top / visibleHeight) : 0
             let scrolledFarUp = visibleHeight > 0 && distanceFromBottom > visibleHeight
+            // While the composer changes size, `containerSize` moves a pass before `contentInsets`. The taller of the two
+            // keeps the pinned turn long enough to stay at the top; the shorter one let it drop by a few points.
+            let insetHeight =
+                geometry.visibleRect.height - geometry.contentInsets.top - geometry.contentInsets.bottom
             return ScrollMetrics(
-                isAtBottom: atBottom, screensAbove: above, viewportHeight: visibleHeight, isScrolledFarUp: scrolledFarUp
+                isAtBottom: atBottom, screensAbove: above, viewportHeight: max(visibleHeight, insetHeight),
+                isScrolledFarUp: scrolledFarUp
             )
         } action: { _, metrics in
             screensAbove = metrics.screensAbove
