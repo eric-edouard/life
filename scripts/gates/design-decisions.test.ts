@@ -23,7 +23,6 @@ const DOOR_THEN_RAIL = `.outsideThreadDoor(door)
         .environment(\\.hasTrailingSideBar`;
 /** The bars' glass of 16 Dec (`clear-bar-glass`), superseded by `soft-glass-composer`. */
 const CLEAR_BAR_RECIPE = /\.clear\.tint|floatingGlass/u;
-const OVER_CONTENT_GLASS = /glassEffect\(\.(?:regular|overContent)/u;
 const SUPERSEDED = /^superseded by `([\w-]+)`$/;
 
 const root = join(import.meta.dir, "../..");
@@ -190,7 +189,7 @@ const checks: Record<string, () => void> = {
       [
         "Life/Messaging/ChatComposer",
         ".glassEffect(.bar, in: .rect(cornerRadius: Metrics.Radius.sheet))",
-        OVER_CONTENT_GLASS,
+        FROSTED_GLASS,
       ],
       [
         "Life/Onboarding/OnboardingFlowView",
@@ -392,14 +391,12 @@ const checks: Record<string, () => void> = {
     expect(components).not.toContain("variants.map");
   },
   "full-conversation-both": () => {
-    // The card's head opens the chat page; the page's open link and a message's menu open the real app.
+    // The card's head opens the chat page; the page's bar and a message's menu open the real app.
     expect(phone("LifeUI/DraftView.swift")).toContain(
       "Button(PhoneCopy.seeFullChat"
     );
-    expect(app("Messaging/MessagingComponents")).toContain(
-      "ChatOpenLink(open: open)"
-    );
-    expect(app("Messaging/MessageRow")).toContain("ChatOpenLink.opens(open)");
+    expect(app("Messaging/ChatPageBar")).toContain("ChatOpenLink.follow(open");
+    expect(app("Messaging/MessageRow")).toContain("ChatOpenLink.follow(open");
   },
   "full-screen-matter-and-ask": () => {
     const ask = askScreen();
@@ -424,7 +421,8 @@ const checks: Record<string, () => void> = {
   },
   "home-three-parts": () => {
     const view = app("Items/InboxTab");
-    expect(view).toContain("ForEach(life.cards.inbox.parts");
+    expect(view).toContain("life.cards.inbox.parts.compactMap");
+    expect(view).toContain("ForEach(parts");
     expect(view).toContain("expanded.insert(part.part)");
   },
   "indigo-chat-links": () => {
@@ -678,10 +676,14 @@ describe("composer", () => {
     );
   });
 
-  test("the app link has its own ground over scrolling translations", () => {
-    const header = app("Messaging/MessagingComponents");
-    const link = header.slice(header.indexOf("ChatOpenLink(open: open)"));
-    expect(link.split("}")[0]).toContain(".background(Palette.bg)");
+  // The owner, 23 Dec 2026: a draft's answers and the chat's "Draft ready" pill in the thread's own glass.
+  test("a draft's answers and the chat's pill are the bars' glass", () => {
+    expect(app("Items/DraftAnswerBar")).toContain(
+      ".glassEffect(glass.interactive(isEnabled), in: .capsule)"
+    );
+    expect(app("Messaging/NewMessagesPill")).toContain(
+      ".glassEffect(.bar.interactive(), in: .capsule)"
+    );
   });
 
   test("the rail is read before either tab appears", () => {

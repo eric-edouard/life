@@ -226,6 +226,13 @@ struct RootView: View {
         ) {
             _, front in life.messaging.follow(isActive: front.isActive, tab: front.tab)
         }
+        // A draft for the chat he is looking at lands on it: no banner says so again.
+        .onAppear {
+            capture.notifier.isChatInFront = { [life, door] chat in
+                guard let front = door.chatInFront else { return false }
+                return front == chat || life.messaging.page(front).merges(chat)
+            }
+        }
         // Suppress thread/Hey Life notification banners & post-send continuations while on the main Life thread.
         .onChange(of: scenePhase == .active && door.isTopLayer(nil, in: .life), initial: true) { _, onThread in
             capture.notifier.isOnMainThread = onThread

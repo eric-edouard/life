@@ -54,6 +54,8 @@ public struct MessageBubble<Content: View>: View {
 /// takes Life's filled look.
 public struct ChatLook {
     public var sent: AnyShapeStyle
+    /// `sent` as one colour, what glass takes: Send's (glass takes no gradient).
+    public var sentTint: Color
     public var text: Color
     public var quoteTint: Color
     /// The network's own colour: a draft's outline and wash, the mark that opens the chat.
@@ -112,7 +114,8 @@ public struct ChatLook {
     public static func of(_ channel: String?) -> ChatLook {
         guard let colours = ChatColours.of(channel) else {
             return ChatLook(
-                sent: AnyShapeStyle(Palette.fg), text: Palette.on, quoteTint: shade(0.22, 0.08), accent: Palette.fg,
+                sent: AnyShapeStyle(Palette.fg), sentTint: Palette.fg, text: Palette.on, quoteTint: shade(0.22, 0.08),
+                accent: Palette.fg,
                 bar: Palette.on, mention: Palette.on, draftMention: Palette.ai)
         }
         let color = { (pair: ChatColours.Pair) in Palette.token(dark: pair.dark, light: pair.light) }
@@ -128,6 +131,7 @@ public struct ChatLook {
             sent: stops.count > 1
                 ? AnyShapeStyle(LinearGradient(colors: stops, startPoint: .topLeading, endPoint: .bottomTrailing))
                 : AnyShapeStyle(stops[0]),
+            sentTint: stops[0],
             text: color(colours.text), quoteTint: shade(quote.dark, quote.light), accent: color(colours.accent),
             bar: color(colours.bar), hasQuoteBar: channel == "whatsapp", mention: color(colours.mention),
             draftMention: color(colours.draftMention), isCaptionApart: channel == "imessage")

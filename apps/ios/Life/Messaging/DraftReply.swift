@@ -97,7 +97,6 @@ import SwiftUI
         // A draft he just discarded goes now: its Undo must not bring it back beside the new one.
         for draft in page.drafts { life.endDiscardUndo(of: draft.requestForOwner) }
         page.goToFoot()
-        page.footWillGrow()
         sends.asked(life.thread.ask(DraftReplyAsk.words, screen: DraftReplyAsk.screen(for: chat)))
     }
 
@@ -137,7 +136,6 @@ struct FollowsDraftReply: ViewModifier {
         content
             .onChange(of: page.read.value == nil ? nil : page.drafts, initial: true) { _, drafts in
                 guard let drafts else { return }
-                page.footWillGrow()
                 sends.reads(drafts)
             }
             .onChange(of: page.messages.last?.id) {

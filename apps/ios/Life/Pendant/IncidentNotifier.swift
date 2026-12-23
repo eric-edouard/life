@@ -39,6 +39,8 @@ final class IncidentNotifier: NSObject {
     var threadArrived: ((_ pushId: String?) async -> Void)?
     /// Whether the main Life thread is currently visible on screen (active, no tab or overlay covering it).
     var isOnMainThread = false
+    /// Whether a chat is in front of him: a draft for it is already on his screen. Set by the root view.
+    var isChatInFront: ((ChatPageTarget) -> Bool)?
     /// Answers a card from its notification, the way its screen does, and says how it went. Set by the app delegate.
     /// It goes to the Life the card was found in (`PairedLife`), captured with the card.
     var answer: ((RequestForOwner, AnswerRequest, PairedLife) async -> (word: String, line: String))?
@@ -291,6 +293,10 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         case .requestForOwner(let pushId, _, _, _, _):
             if cardsFelt.insert(pushId).inserted { Haptics.play(.light) }
             cardArrived?()
+            let userInfo = notification.request.content.userInfo
+            if let chat = OwnerRequestNotification.card(in: userInfo)?.chatPage, isChatInFront?(chat) == true {
+                return []
+            }
         default: await MainActor.run { cardArrived?() }
         }
         return [.banner, .list, .sound, .badge]

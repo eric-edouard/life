@@ -115,9 +115,3 @@ extension View {
 /// One answer of Messaging's search (§10.2 "Search results"): a chat named like the words (its face, name and network),
 /// or a message holding them, under its chat's face and name with who wrote it, when, and the words around the match,
 /// the matched ones in `fg` and strong, the rest muted.
-
-extension Glass {
-    /// Glass over a chat's messages (its "3 new" pill): tinted with the page, so a photo
-    /// or sticker under it never shows through as a blob or swallows its words.
-    static var overContent: Glass { .regular.tint(Palette.bg.opacity(Metrics.Opacity.notSent)) }
-}

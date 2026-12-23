@@ -19,6 +19,11 @@ public final class ChatPageStore {
             if was?.isGroup != now?.isGroup || was?.languages != now?.languages { rebuildDisplay() }
         }
     }
+    /// Whether this page draws `chat` among a person's chats.
+    public func merges(_ chat: ChatPageTarget) -> Bool {
+        guard let chat = chat.chatRef else { return false }
+        return read.value?.chat.merged?.contains { $0.ref == chat } == true
+    }
     /// The page carries reach for its first member only. A network-only update refreshes the list.
     public var networkReach: NetworkReach? {
         guard let chat = read.value?.chat else { return nil }
@@ -71,9 +76,6 @@ public final class ChatPageStore {
         }
     }
     private var pages: [HeldPage] = [] { didSet { rebuildDisplay() } }
-    /// The edge the view keeps still as the page grows or its room changes (the keyboard): the bottom at the newest, the
-    /// top while he reads above, but the bottom while an earlier page goes in over him.
-    public private(set) var keepsBottomOnGrowth = true
     private var later: String?
     private var resume: String?
     private var isStart = false
@@ -178,12 +180,7 @@ public final class ChatPageStore {
 
     /// Whether he is at the newest drawn, as the view says: there, growth keeps the bottom still; above it the top, so
     /// nothing he reads moves.
-    public var isAtNewest = true { didSet { settled() } }
-
-    /// What grew above him (`readEarlier`) is in its place: growth keeps the edge he is at still again.
-    public func settled() {
-        if keepsBottomOnGrowth != isAtNewest { keepsBottomOnGrowth = isAtNewest }
-    }
+    public var isAtNewest = true
 
     /// Asks to show the foot (he started something there): the view scrolls down on each.
     public private(set) var footAsks = 0
@@ -191,10 +188,6 @@ public final class ChatPageStore {
         isAtNewest = true
         footAsks += 1
     }
-
-    /// Called before anything at the foot grows (a draft being written): at the newest it stays in view, above it nothing
-    /// he reads moves, even with an earlier page just in.
-    public func footWillGrow() { settled() }
 
     /// Count messages below the visible anchor for the new messages pill. A missing anchor counts as zero.
     public func shownCount(after id: MessageRef) -> Int {
@@ -381,7 +374,6 @@ public final class ChatPageStore {
             replace(with: page, isTouching: isTouching)
             return
         }
-        settled()
         // The fresh ones join the newest held page, so a close keeps them with it.
         kept[kept.count - 1].messages += page.messages.reversed()
         pages = kept
@@ -392,7 +384,6 @@ public final class ChatPageStore {
             if !messages.isEmpty { (replacements, onScreen) = (replacements + 1, []) }
             isAtNewest = true
         }
-        settled()
         pages = [HeldPage(page.messages.reversed(), page.earlier)]
         (later, isStart) = (page.later, page.isStart)
     }
@@ -417,7 +408,6 @@ public final class ChatPageStore {
                 }), mine == opening, pages.first?.earlier == cursor, let page = parsed(answer)
         else { return }
         let held = Set(messages.map(\.id))
-        keepsBottomOnGrowth = true
         pages.insert(HeldPage(page.messages.reversed().filter { !held.contains($0.id) }, page.earlier), at: 0)
         isStart = page.isStart
     }
@@ -600,7 +590,6 @@ public final class ChatPageStore {
         }
         let added = page.messages.reversed().filter { fresh[$0.id] != nil }
         if !added.isEmpty, !changed.isEmpty {
-            settled()
             changed[changed.count - 1].messages += added
         }
         pages = changed

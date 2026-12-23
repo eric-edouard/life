@@ -47,6 +47,12 @@ struct ChatPage: View {
     @State private var flashed: MessageRef?
     /// How the page moves now: the pinned day shows only while it does, as WhatsApp's.
     @State private var phase = ScrollPhase.idle
+    /// He scrolled since the page opened: before that no earlier page is read.
+    @State private var hasScrolled = false
+    /// Within a screen of the oldest message held: the page before it is due.
+    @State private var isNearTop = false
+    /// The oldest message held as an earlier page was asked: it stays where he sees it as that page goes in over it.
+    @State private var prependAnchor: MessageRef?
     /// The visible top, under the bar, in the content's space: where a pinned day pill sits.
     @State private var visibleTop = VisibleTop()
 
@@ -147,13 +153,7 @@ struct ChatPage: View {
         let dividers = page.unreadDividers
         return ScrollView {
             LazyVStack(spacing: Metrics.Spacing.zero, pinnedViews: .sectionHeaders) {
-                // The top of what is held, reached (a fling outran the rows' own asks): the page before it, at once,
-                // and again while it stays in sight (a page that added no row leaves it there).
-                if page.hasEarlier {
-                    reading(page.isReadingEarlier)
-                        // Its own task: scrolling the sentinel away never cancels a read under way.
-                        .task(id: page.earlierCursor) { Task { await page.readEarlier() } }
-                }
+                if page.hasEarlier { reading(page.isReadingEarlier) }
                 if page.holdsStart, let first = days.first?.items.first {
                     CallLine(text: chat.startLine(since: first.message.at, calendar: .autoupdatingCurrent))
                         .padding(.vertical, Metrics.Spacing.l)
@@ -168,7 +168,11 @@ struct ChatPage: View {
                                 isHighlighted: flashed == item.id
                             )
                             .id(item.id)
-                            .onAppear { if item.index <= Self.earlierAt { Task { await page.readEarlier() } } }
+                            .modifier(
+                                PrependAnchorTracker(
+                                    isAnchor: item.id == prependAnchor && !page.isAtNewest, space: DayPill.content,
+                                    onShift: keepPlace(grown:))
+                            )
                             // Read on open: every bubble reports, so an arrival off screen is never taken as seen.
                             .onScrollVisibilityChange(threshold: 0.5) { isShown in
                                 Task { await page.shows(item.id, isShown) }
@@ -213,24 +217,28 @@ struct ChatPage: View {
         .onScrollPhaseChange { _, phase in
             self.phase = phase
             if Self.isHis(phase) { isHeadedToFoot = false }
+            if phase == .interacting { grabbed() }
             if phase == .idle { settle() }
+            readEarlierIfDue()
         }
-        // What came in above him is laid out: from here growth is below him again.
-        .onScrollGeometryChange(for: CGFloat.self) { geometry in
-            geometry.contentSize.height
-        } action: { _, _ in
-            if phase == .idle { page.settled() }
+        .onScrollGeometryChange(for: Bool.self) { geometry in
+            geometry.contentOffset.y <= geometry.containerSize.height - geometry.contentInsets.top
+        } action: { _, isNear in
+            isNearTop = isNear
+            readEarlierIfDue()
         }
+        // A page that added nothing to see leaves him near the top: the one before it is due at once.
+        .onChange(of: page.earlierCursor) { if page.shown.first?.message.id == prependAnchor { readEarlierIfDue() } }
         // In the content's space: a short chat's bottom anchoring pads the top inset, which alone would hide its day pill.
         .onScrollGeometryChange(for: CGFloat.self) { geometry in
             geometry.contentOffset.y + geometry.contentInsets.top
         } action: { _, top in
             visibleTop.minY = top
         }
-        // Opened at the newest; then the edge he is at stays still (`ChatPageStore.keepsBottomOnGrowth`).
+        // Opened at the newest; then the edge he is at stays still.
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .defaultScrollAnchor(.bottom, for: .alignment)
-        .defaultScrollAnchor(page.keepsBottomOnGrowth ? .bottom : .top, for: .sizeChanges)
+        .defaultScrollAnchor(page.isAtNewest ? .bottom : .top, for: .sizeChanges)
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .onScrollGeometryChange(for: Bool.self) { geometry in
             Self.belowSight(geometry) <= Metrics.tapTarget
@@ -238,15 +246,20 @@ struct ChatPage: View {
             footMoved(isInView: isAtFoot)
         }
         // At the newest the foot sits right over the field. A page zooming open is laid out before its field has its
-        // height, so where it first lands can hide the draft under the field or leave a gap: put right as soon as seen.
+        // height, so where it first lands can hide the draft under the field or leave a gap: put right as soon as seen,
+        // and only until his first scroll.
         .onScrollGeometryChange(for: CGFloat.self) { geometry in
             Self.belowSight(geometry).rounded()
         } action: { _, off in
-            if off != 0, phase == .idle, page.isAtNewest, focus == nil { position.scrollTo(edge: .bottom) }
+            let opens: Bool = !hasScrolled && phase == .idle && page.isAtNewest && focus == nil
+            if off != 0, opens { position.scrollTo(edge: .bottom) }
         }
         // Other messages took these ones' place: a new list at its bottom, never this one's offset past their end.
         .id(page.replacements)
-        .onChange(of: page.replacements) { position = ScrollPosition(idType: MessageRef.self) }
+        .onChange(of: page.replacements) {
+            position = ScrollPosition(idType: MessageRef.self)
+            (hasScrolled, prependAnchor) = (false, nil)
+        }
         .scrollDisabled(focus != nil)
         .overlay(alignment: .bottom) { newPill }
         .overlay { lifted }
@@ -278,6 +291,7 @@ struct ChatPage: View {
         isAtFoot = isInView
         if isInView {
             isHeadedToFoot = false
+            prependAnchor = nil
             page.isAtNewest = true
             Task { await page.readLater() }
         } else if Self.isHis(phase) {
@@ -292,8 +306,26 @@ struct ChatPage: View {
             return
         }
         page.isAtNewest = isAtFoot
-        page.settled()
         showsTyping = isAtFoot
+    }
+
+    /// His finger took the page.
+    private func grabbed() {
+        hasScrolled = true
+        if !page.isReadingEarlier { prependAnchor = nil }
+    }
+
+    /// The page before the oldest held, by the thread's rule: only near the top, once he scrolled, never under his finger.
+    private func readEarlierIfDue() {
+        guard isNearTop, hasScrolled, phase != .interacting, page.hasEarlier, !page.isReadingEarlier else { return }
+        prependAnchor = page.shown.first?.message.id
+        Task { await page.readEarlier() }
+    }
+
+    /// An earlier page went in over him, or its rows took their real heights: he stays on what he reads.
+    private func keepPlace(grown: CGFloat) {
+        visibleTop.minY = max(0, visibleTop.minY + grown)
+        position.scrollTo(y: visibleTop.minY)
     }
 
     /// The message his long press lifted, with its reaction bar and menu.
@@ -389,10 +421,6 @@ struct ChatPage: View {
     }
 
     // MARK: Days
-
-    /// How close to the oldest held message a row asks for the page before it: most of a page ahead, so a fling up
-    /// meets messages, not the top edge.
-    private static let earlierAt = 40
 
     /// The pictures the page shows: the chat's own or its people's, and each group sender's.
     private var pictureIDs: [String] {

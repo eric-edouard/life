@@ -42,8 +42,11 @@ struct DraftAnswerBar: View {
                     .appears(Motion.fade)
             }
             if !state.controls.isEmpty {
-                RightFlow(spacing: Metrics.Spacing.s, lineSpacing: Metrics.Spacing.zero) {
-                    ForEach(state.controls, id: \.self) { control(for: $0).appears(Motion.fade) }
+                // One container, no closer than they stand: neighbours never melt into each other.
+                GlassEffectContainer(spacing: Metrics.Spacing.zero) {
+                    RightFlow(spacing: Metrics.Spacing.s, lineSpacing: Metrics.Spacing.zero) {
+                        ForEach(state.controls, id: \.self) { control(for: $0).appears(Motion.fade) }
+                    }
                 }
                 .padding(.vertical, -DraftPill.margin)
                 .appears(Motion.fade)
@@ -178,7 +181,9 @@ struct DraftAnswerBar: View {
     }
 }
 
-/// One of a draft's three answers: a small capsule inside its 44 pt target, quiet, or filled in the network's own colour.
+/// One of a draft's three answers: a small glass capsule inside its 44 pt target (the owner, 23 Dec 2026), the bars' own
+/// glass, or Send's in the network's colour. The glass answers his touch itself. Off, its words dim and Send's colour
+/// goes, never the glass's opacity (glass fades to a flat pane).
 private struct DraftPill: ButtonStyle {
     static let margin = (Metrics.tapTarget - Metrics.chip) / 2
     var filled: ChatLook?
@@ -187,14 +192,17 @@ private struct DraftPill: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.lineStrong).lineLimit(1)
-            .foregroundStyle(filled?.text ?? Palette.fg)
+            .foregroundStyle(isEnabled ? filled?.text ?? Palette.fg : Palette.muted)
             .padding(.horizontal, Metrics.Spacing.content)
             .frame(minHeight: Metrics.chip)
-            .pillFill(filled?.sent ?? AnyShapeStyle(Palette.tint))
-            .opacity(isEnabled ? (configuration.isPressed ? 0.85 : 1) : 0.4)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .motion(Motion.pillPress, value: configuration.isPressed)
+            .glassEffect(glass.interactive(isEnabled), in: .capsule)
+            .glassEffectTransition(.materialize)
             .motion(Motion.standard, value: isEnabled)
             .frame(minHeight: Metrics.tapTarget).contentShape(.rect)
+    }
+
+    private var glass: Glass {
+        guard isEnabled, let filled else { return .bar }
+        return .regular.tint(filled.sentTint)
     }
 }

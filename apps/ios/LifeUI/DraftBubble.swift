@@ -45,12 +45,12 @@ struct DraftBubble<Content: View>: View {
         .animation(Motion.undrafted, value: isSolid)
         .motion(Motion.standard, value: isChanging)
         .motion(Motion.turn, value: step == nil)
-        // The bubble fits each step; when the words land, the spring above is the one that grows it.
-        .motion(Motion.standard, value: step)
     }
 }
 
-/// Life's step in the bubble, one cross-fading into the next where it stands, a light running across it.
+/// Life's step in the bubble, one cross-fading into the next where it stands, a light running across it. It takes a full
+/// message's width and two lines whatever it says, so steps come and go without the bubble changing size (the owner,
+/// 23 Dec 2026).
 private struct StepShimmer: View {
     let words: String
     let colour: Color
@@ -58,8 +58,9 @@ private struct StepShimmer: View {
 
     var body: some View {
         ZStack(alignment: .leading) {
-            Text(words).lineLimit(1).id(words).appears(Motion.fade)
+            line.id(words).appears(Motion.fade)
         }
+        .motion(Motion.standard, value: words)
         .font(.body15)
         .foregroundStyle(colour)
         .opacity(reduceMotion ? 1 : Metrics.Opacity.pending)
@@ -70,8 +71,7 @@ private struct StepShimmer: View {
                         frame.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: Motion.shimmer)
                         / Motion.shimmer
                     let at = -0.3 + 1.6 * through
-                    Text(words).lineLimit(1).font(.body15).foregroundStyle(colour)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    line.font(.body15).foregroundStyle(colour)
                         .mask {
                             LinearGradient(
                                 stops: [
@@ -83,6 +83,10 @@ private struct StepShimmer: View {
                 .accessibilityHidden(true)
             }
         }
+    }
+
+    private var line: some View {
+        Text(words).lineLimit(2, reservesSpace: true).frame(maxWidth: .infinity, alignment: .topLeading)
     }
 }
 

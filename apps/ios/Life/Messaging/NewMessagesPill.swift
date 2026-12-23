@@ -12,16 +12,16 @@ struct NewMessagesPill: View {
         Button(action: action) {
             HStack(spacing: Metrics.Spacing.xs) {
                 Text(words).font(.lineStrong).monospacedDigit().contentTransition(.numericText())
-                Glyph(.fold, size: Metrics.Chat.badge * 0.75).rotationEffect(.degrees(180))
+                Glyph(.arrowDown, size: Metrics.Chat.badge)
             }
             .foregroundStyle(Palette.fg)
             .padding(.horizontal, Metrics.Spacing.l)
-            .frame(minHeight: Metrics.chip)
-            .glassEffect(.overContent.interactive(), in: .capsule)
-            .frame(minHeight: Metrics.tapTarget)
+            .frame(minHeight: Metrics.disc)
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)
+        // The thread's own arrow-down glass (`RootView.scrollToBottomButton`; the owner, 23 Dec 2026).
+        .glassEffect(.bar.interactive(), in: .capsule)
         .accessibilityLabel(label)
         .accessibilityHint(count == nil ? "Goes to the draft" : "Goes to the newest")
     }

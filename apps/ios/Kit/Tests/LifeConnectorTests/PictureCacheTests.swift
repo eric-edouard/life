@@ -1,6 +1,7 @@
 import LifeCache
 @testable import LifeMessaging
 @testable import LifeReadState
+import LifeTransport
 import Foundation
 import Synchronization
 import Testing
@@ -96,9 +97,9 @@ private func folder() -> URL { URL.temporaryDirectory.appending(path: "pictures-
 /// The faces of the page kept from the last launch are on hand before the tab opens, asked of no one.
 @MainActor @Test func theCachedPagesFacesAreReadFromDiskAtLaunch() async throws {
     let life = FakeLife()
-    let (chats, faces) = (folder(), folder())
+    let (reads, faces) = (folder(), folder())
     let cache = ReadCache(
-        directory: chats, secret: Data(repeating: 7, count: 32), pairing: credentials(host: newHost()).endpoint)
+        directory: reads, secret: Data(repeating: 7, count: 32), pairing: credentials(host: newHost()).endpoint)
     defer { cache.clear() }
     var list = try #require(
         try JSONSerialization.jsonObject(with: Data(listText(["a"]).utf8)) as? [String: Any])

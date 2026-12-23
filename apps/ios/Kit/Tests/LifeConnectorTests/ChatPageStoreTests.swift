@@ -97,7 +97,6 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     #expect(Set(page.messages.map(\.id)).count == 2000)
     #expect(page.messages.first?.id == msg(1) && page.holdsStart)
     #expect(page.messages.last?.id == msg(2000) && !page.hasLater)
-    #expect(page.keepsBottomOnGrowth)
 
     // Closed, its pop still draws all of it; then only the newest page stays, for the next open to show at once.
     page.close()
@@ -112,7 +111,6 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     life.paged = { _ in try wireText("life/read_messaging_chat_page_around.json") }
     await page.open(around: msg(3))
     #expect(page.hasLater)
-    #expect(page.keepsBottomOnGrowth)
     page.close()
     #expect(!page.messages.isEmpty)
     try await popEnds(clock)
@@ -795,9 +793,9 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     #expect(page.hasEarlier)
 }
 
-/// A later page (opened around an older message) grows below him: the view keeps the top still; an earlier page grows
-/// above him: the bottom.
-@Test @MainActor func growthSaysWhichEdgeToKeep() async throws {
+/// A later page (opened around an older message) grows below him: he is above the newest then, and an earlier page
+/// going in over him doesn't change that (the view keeps his place, `PrependAnchorTracker`).
+@Test @MainActor func aPageReadAboveOrBelowLeavesHimWhereHeReads() async throws {
     let life = FakeLife()
     life.paged = { ask in
         if ask.after != nil { return try pageText([10, 11]) }
@@ -807,13 +805,9 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     let page = quietMessaging(life).page(.chat(ben))
     await page.open(around: msg(4))
     await page.readLater()
-    #expect(!page.keepsBottomOnGrowth && !page.isAtNewest && !page.hasLater)
+    #expect(!page.isAtNewest && !page.hasLater)
     await page.readEarlier()
-    #expect(page.keepsBottomOnGrowth)
-    page.settled()  // the earlier page is laid out: he still reads above
-    #expect(!page.keepsBottomOnGrowth)
-    page.isAtNewest = true
-    #expect(page.keepsBottomOnGrowth)
+    #expect(!page.isAtNewest && page.messages.first?.id == msg(1))
 }
 
 /// A long chat read to its start and left keeps only its newest page, which is not the chat's start.
@@ -841,11 +835,11 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     page.isAtNewest = false
     newest.withLock { $0 = try! pageText([2, 3], earlier: "c1") }
     await store.apply(try fact(#""message""#))
-    #expect(!page.keepsBottomOnGrowth)
+    #expect(!page.isAtNewest)
     page.isAtNewest = true
     newest.withLock { $0 = try! pageText([3, 4], earlier: "c1") }
     await store.apply(try fact(#""message""#))
-    #expect(page.keepsBottomOnGrowth)
+    #expect(page.isAtNewest)
 }
 
 // MARK: Opening in place
@@ -899,9 +893,8 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     let page = quietMessaging(life).page(.chat(ben))
     await page.open()
     page.isAtNewest = false
-    #expect(!page.keepsBottomOnGrowth)
     page.close()
-    #expect(page.isAtNewest && page.keepsBottomOnGrowth)
+    #expect(page.isAtNewest)
 }
 
 /// Reopening shows what is held while a whole read (no `resume`) lands into it: earlier messages and the list stay, a
@@ -1003,21 +996,16 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     #expect(page.messages.last?.id == msg(11) && page.replacements == 0)
 }
 
-/// A draft growing at the foot stays in view at the newest and moves nothing above it, even right after an earlier page
-/// came in; asking for the foot goes back to it.
-@Test @MainActor func aDraftGrowingMovesNothingHeReadsAbove() async throws {
+/// An earlier page coming in leaves him reading above; asking for the foot goes back to it.
+@Test @MainActor func askingForTheFootGoesBackToTheNewest() async throws {
     let life = FakeLife()
     life.paged = { ask in ask.before == nil ? try pageText([2, 3], earlier: "c1") : try pageText([1]) }
     let page = quietMessaging(life).page(.chat(ben))
     await page.open()
-    page.footWillGrow()
-    #expect(page.keepsBottomOnGrowth)
     page.isAtNewest = false
     await page.readEarlier()
-    #expect(page.keepsBottomOnGrowth)  // above him: his place holds from the bottom
-    page.footWillGrow()
-    #expect(!page.keepsBottomOnGrowth)
+    #expect(!page.isAtNewest)
     let asks = page.footAsks
     page.goToFoot()
-    #expect(page.isAtNewest && page.keepsBottomOnGrowth && page.footAsks == asks + 1)
+    #expect(page.isAtNewest && page.footAsks == asks + 1)
 }

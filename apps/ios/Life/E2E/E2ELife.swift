@@ -806,7 +806,9 @@ import LifeTransport
                     Self.text(reply), lines: lines, pace: held.scenario.pace)
             default:
                 let path: String? =
-                    E2EReplay.keyedFixture(tool: tool, arguments: arguments, upTo: step)
+                    (arguments["before"] as? String).flatMap { b in
+                        steps.reversed().compactMap { $0.reads?["\(tool).\(b)"] }.first
+                    } ?? E2EReplay.keyedFixture(tool: tool, arguments: arguments, upTo: step)
                     ?? steps.reversed().compactMap { $0.reads?[tool] }.first
                 if path == nil, E2EReplay.isBlockedWrite(tool) {
                     log(["tool": tool, "outcome": "blocked"])
