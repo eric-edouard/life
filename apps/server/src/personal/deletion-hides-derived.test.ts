@@ -258,6 +258,27 @@ test("a chat the makers know with no one they know, a shop or a group, hides no 
   }
 });
 
+test("a room that was 1:1 before someone else wrote there hides everyone known who wrote in it", async () => {
+  await Bun.write(join(PAGES, "people", "test-ben.md"), "# Test Ben\n");
+  mkdirSync(dirname(PERIOD_CURSORS), { recursive: true });
+  const db = new Database(PERIOD_CURSORS);
+  db.run(
+    "create table chats (source text, chat text, first_at text, chat_name text, all_calls integer, senders text, he_wrote integer)"
+  );
+  db.run("insert into chats values ('telegram', 'room-2', '', null, 0, ?, 1)", [
+    JSON.stringify(["Test Ana", "a stranger"]),
+  ]);
+  db.close();
+  const shown = await deleteDay({
+    key: "room-2",
+    people: ["person:me"],
+    source: "telegram",
+  });
+  expect(shown).toContain(personaShownKeyOf(HER));
+  expect(readStyleOf(HER)).toBeUndefined();
+  expect(shown).not.toContain(personaShownKeyOf(BEN));
+});
+
 test("a message on the 1st hides the month before too: its exchange may have started there", async () => {
   const shown = await deleteDay({ date: "2026-10-01" });
   expect(shown).toContain(historyShownKeyOf(HER, "2026-09"));

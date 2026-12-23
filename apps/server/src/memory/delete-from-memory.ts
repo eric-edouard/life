@@ -244,8 +244,8 @@ async function readShownDerived(
 
 /**
  * `units` with everyone whose stored text their words could be in: who each names, as they are now (`unitNow`: a stored
- * unit names its people as its source does), and who its 1:1 chat or thread is with, which a day only he wrote doesn't
- * say. A chat the makers have not read yet could be anyone's with a page: hiding one too many costs its calls, one too
+ * unit names its people as its source does), and who its 1:1 chat or thread is or was with, which a day only he wrote
+ * doesn't say. A chat the makers have not read yet could be anyone's with a page: hiding one too many costs its calls, one too
  * few shows words he deleted.
  */
 async function readUnitsWithWhom(units: readonly Unit[]) {
@@ -259,7 +259,7 @@ async function readUnitsWithWhom(units: readonly Unit[]) {
       known: readChatSenders(db),
       persons: readChatPersons(db, people.resolve),
     }),
-    { known: new Map<string, unknown>(), persons: new Map<string, string>() }
+    { known: new Map<string, string[]>(), persons: new Map<string, string>() }
   );
   const paged = await pagedNow(people);
   return units.map((u) => {
@@ -267,18 +267,22 @@ async function readUnitsWithWhom(units: readonly Unit[]) {
     if (!isWithPeople(kindOf(u.source))) {
       return now;
     }
-    const who = withWhom.persons.get(conversationKeyOf(u));
-    // A chat the makers know with no one they know (a group, a shop) is in no one's text.
+    const one = withWhom.persons.get(conversationKeyOf(u));
+    const senders = withWhom.known.get(conversationKeyOf(u));
+    // Nothing says it was a group: it may have been 1:1 with any of its senders before another wrote there.
+    const isDirectOnce = isDirect(u.source, u.key, 0);
+    // A chat the makers know with no one they know (a shop) is in no one's text.
     const isUnsaid =
-      !withWhom.known.has(conversationKeyOf(u)) &&
-      isDirect(u.source, u.key, 0) &&
-      !u.people.some((p) => p !== OWNER);
+      !senders && isDirectOnce && !u.people.some((p) => p !== OWNER);
+    const wrote = isDirectOnce
+      ? (senders ?? []).map((s) => people.resolve(s, u.source))
+      : [];
     return {
       ...now,
       people: [
         ...new Set([
           ...now.people,
-          ...(who === undefined ? [] : [who]),
+          ...[one, ...wrote].filter((p) => p !== undefined),
           ...(isUnsaid ? paged : []),
         ]),
       ],
