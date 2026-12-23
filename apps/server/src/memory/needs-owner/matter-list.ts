@@ -150,7 +150,10 @@ function rowOf(
   const end = matterEndOf(v);
   const deletions = deletionsNow();
   const last = v.steps.findLast(
-    (s) => !isOpenStep(s) && isMatterRefVisibleSync(s, deletions)
+    (s) =>
+      !isOpenStep(s) &&
+      !(s.ending && "dropped" in s.ending && s.ending.dropped) &&
+      isMatterRefVisibleSync(s, deletions)
   );
   return {
     areas: some(v.areas.map((id) => nameIn(truth.areas, id))),

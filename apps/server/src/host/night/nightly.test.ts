@@ -619,6 +619,8 @@ describe("dayPass", (): void => {
       const { ran } = await passed({}, () => memoryTurn(7, dawn, false));
       expect(ran.slice(0, ALL.length)).toStrictEqual(ALL);
       expect(ran.indexOf("matters")).toBeGreaterThanOrEqual(ALL.length);
+      const forced = await passed({}, () => memoryTurn(7, dawn, true));
+      expect(forced.ran.filter((s) => s === "units")).toHaveLength(1);
     } finally {
       reachable.mockRestore();
     }

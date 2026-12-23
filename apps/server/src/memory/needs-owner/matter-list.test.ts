@@ -3,7 +3,10 @@ import { appendFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
 import { clock, DAY, HOUR } from "../../core/clock";
 import { INFERRED_PREFIX } from "../../records/inferred-person";
-import { gateMatterFixture } from "../../test-data/test-matters";
+import {
+  gateMatterFixture,
+  matterNowFixture,
+} from "../../test-data/test-matters";
 import * as corrections from "../corrections/corrections";
 import { NO_DELETIONS } from "../corrections/deletions";
 import * as icons from "../ledger/icon-picks";
@@ -527,6 +530,50 @@ test("a matter he marked important comes first, with no open step too; its parke
     rank.mockRestore();
   }
 });
+
+// A step made from a message was given the matter's goal as its words: a sent invoice read as one received (23 Dec 2026).
+test.each([
+  ["done", { day: "2026-12-01", text: "Send the invoice" }],
+  ["dropped", undefined],
+] as const)(
+  "goal-told-as-done: beside an open step, a message step %s says its own words, never the goal",
+  async (ending, lastStep) => {
+    const matters = await import("../matters/matters");
+    const at = "2026-12-01T09:00:00.000Z";
+    const sent = { at, ref: "msg:whatsapp|m1" };
+    const received = { at, ref: "msg:whatsapp|m2" };
+    const matter = matterNowFixture({
+      at,
+      goal: "The shop has received the invoice",
+      id: "matter_111111111111",
+      primary: sent,
+      sources: [sent, received],
+      steps: [
+        { ending, kind: "to_do", ref: sent.ref, text: "Send the invoice" },
+        { kind: "to_do", ref: received.ref, text: "Ask whether it came" },
+      ],
+      title: "Shop invoice",
+    });
+    const views = matters.matterBookOf(
+      [matter],
+      {
+        episodeOf: new Map(),
+        isMailer: () => false,
+        ledger: [],
+        observations: [],
+        refOf: (r) => r,
+        retired: new Map(),
+        todoItems: [],
+      },
+      "2026-12-02"
+    );
+    const book = spyOn(matters, "readMatterBook").mockResolvedValue(views);
+    onTestFinished(() => book.mockRestore());
+    const [row] = (await openMatters({})).matters;
+    expect(row?.lastStep).toEqual(lastStep);
+    expect(row?.newestOpenStep?.text).toBe("Ask whether it came");
+  }
+);
 
 test("a scope holds the matters of an area, of a project, or of an area in no project: the one rule of the list and the chips' counts", () => {
   const truth = {
