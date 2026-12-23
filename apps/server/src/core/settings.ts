@@ -405,6 +405,11 @@ export const Settings = z
       })
       .strict()
       .optional(),
+    /**
+     * The setup steps he doesn't need (`wire/settings/setup-step-catalog.ts`), by id, so no phone offers them again. Any
+     * string: a step retired later must never stop the settings from opening.
+     */
+    setupSkipped: z.array(z.string().min(1).max(40)).max(50).optional(),
     /** The sources he turned on, by name: no other is read, searched or shown. */
     sources: z.array(SourceName).default([]),
     /**

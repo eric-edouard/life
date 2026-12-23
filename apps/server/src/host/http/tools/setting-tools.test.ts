@@ -91,6 +91,9 @@ test("settings-reads-budget: read_settings stays under the reads server's 30 KB 
     mayKeep: null,
   });
   expect(connectorRead.settings[0].info).toBeDefined();
+  expect(connectorRead.setupSteps.map((s: { id: string }) => s.id)).toEqual(
+    expect.arrayContaining(["ai", "google", "notifications", "interview"])
+  );
 
   const reads = createMcpHandler(() => buildServer("reads").mcp);
   const callReads = async (args: object) => {
@@ -119,6 +122,7 @@ test("settings-reads-budget: read_settings stays under the reads server's 30 KB 
   const whole = JSON.parse(wholeText);
   expect(whole.cut).toBeUndefined();
   expect(whole.profile).toBeUndefined();
+  expect(whole.setupSteps).toBeUndefined();
   expect(
     whole.settings.every((s: { info?: unknown }) => s.info === undefined)
   ).toBe(true);
@@ -221,4 +225,26 @@ describe("paired agent setting words", (): void => {
     expect(taken.isError).toBe(false);
     expect(readSettings().preferences?.minInterruptImpact).toBe("high");
   });
+});
+
+test("setup-step-skip-and-undo: a step he doesn't need is skipped for every phone, and its undo asks for it again; no list of settings shows it", async () => {
+  const token = await his();
+  const read = async () => {
+    const view = JSON.parse((await call(token, "read_settings", {})).text);
+    expect(
+      view.settings.some((s: { key: string }) => s.key === "setupSkipped")
+    ).toBe(false);
+    return view.setupSteps.find((s: { id: string }) => s.id === "interview");
+  };
+  expect((await read()).state).toBe("unknown");
+  await call(token, "change_setting", {
+    changes: [{ key: "setupSkipped", value: ["interview"] }],
+  });
+  const { state, undo } = await read();
+  expect(state).toBe("skipped");
+  expect(
+    (await call(token, "change_setting", { changes: [undo] })).isError
+  ).toBe(false);
+  expect(readSettings().setupSkipped).toBeUndefined();
+  expect((await read()).state).toBe("unknown");
 });

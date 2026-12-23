@@ -54,7 +54,7 @@ export const PHONE_PAGES = [
 /** What a settings block may name: a setting's key or a phone page. */
 const SETTINGS_BLOCK_KEYS = [
   ...PHONE_PAGES,
-  ...SETTING_DEFINITIONS.map((d) => d.key),
+  ...SETTING_DEFINITIONS.filter((d) => d.isUnlisted !== true).map((d) => d.key),
 ] as const;
 
 export const BLOCKS = {
