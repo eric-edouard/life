@@ -64,6 +64,13 @@ test("Claude on the embedded T3 prices its alias and its whole slug alike: opus 
     expect(listUsdOf(`claude:${slug}`, "2026-12-18", plain)).toBeCloseTo(usd);
     expect(listUsdOf(`claude:${alias}`, "2026-12-18", plain)).toBeCloseTo(usd);
   }
+  // Life's default Claude model, and Opus of the same day, each at its own price.
+  expect(
+    listUsdOf("claudeAgent:claude-sonnet-5-6", "2026-12-23", plain)
+  ).toBeCloseTo(12);
+  expect(
+    listUsdOf("claudeAgent:claude-opus-5-6", "2026-12-23", plain)
+  ).toBeCloseTo(24);
 });
 
 test("a Pi model on OpenRouter (`pi:<provider>/<id>`, T3's catalog slug) is priced at its OpenRouter row; Pi's default at the dearest", () => {

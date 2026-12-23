@@ -79,6 +79,20 @@ export const TOKEN_PRICES: Row<TokenPrice>[] = [
     ...OPUS,
   },
   {
+    from: "2026-12-23",
+    item: "claude:claude-sonnet-5-6",
+    read: "2026-12-23",
+    source: CLAUDE,
+    ...SONNET,
+  },
+  {
+    from: "2026-12-23",
+    item: "claude:claude-opus-5-6",
+    read: "2026-12-23",
+    source: CLAUDE,
+    ...OPUS,
+  },
+  {
     cached: 0.01,
     from: "2026-11-03",
     input: 0.1,

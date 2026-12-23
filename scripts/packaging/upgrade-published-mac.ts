@@ -5,9 +5,8 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
+import { reportLinesSince } from "../../apps/server/src/agent-service-reads/agent-service-read";
 import { STORE_VERSION } from "../../apps/server/src/agent-service-reads/agent-service-shape";
-import { undeletedThreadEntriesOf } from "../../apps/server/src/agent-service-reads/thread-reads";
-import { insertNoticeEntry } from "../../apps/server/src/agent-service/store/thread-writes";
 import { DAY, realTime } from "../../apps/server/src/core/clock";
 import { pairPhone, readGateway } from "../e2e/pair-fixture";
 import { parseScriptArgs } from "../shared/script-cli";
@@ -23,8 +22,8 @@ import {
   must,
   pidsOf,
   PUBLIC,
+  quit,
   reportMac,
-  run,
   say,
   setUp,
   show,
@@ -163,13 +162,11 @@ async function upgrade(zip: string, next: string) {
       ) === 1
   );
   const at = realTime() - DAY;
-  withDb(AGENTS_DB, (db) =>
-    insertNoticeEntry(db, {
-      answer: SAID,
-      at: new Date(at).toISOString(),
-      refs: ["made-up-message", "made-up-matter"],
-    })
-  );
+  answerOf([
+    "agent-service",
+    "report-line",
+    JSON.stringify({ line: SAID, source: "upgrade check" }),
+  ]);
   query(
     VOICE_DB,
     "insert into transcription_jobs (id, admitted_at, audio_sha256, billable_seconds, created_at, prepared_duration_seconds, settings, settings_hash, updated_at) values ('made-up-job', ?, 'made-up', 1, ?, 1, '{}', 'made-up', ?)",
@@ -184,6 +181,12 @@ async function upgrade(zip: string, next: string) {
     at + 1000,
     SAID
   );
+  await phone.close();
+  say(`${old} holds settings, words, voice data and a paired phone`);
+
+  // 2. The new one in its place.
+  await quit();
+  // Read once nothing of the old version writes any more.
   const was = {
     agents: String(one(AGENTS_DB, "pragma user_version")),
     migrations: String(
@@ -191,16 +194,6 @@ async function upgrade(zip: string, next: string) {
     ),
     settings: readFileSync(SETTINGS, "utf8"),
   };
-  await phone.close();
-  say(`${old} holds settings, words, voice data and a paired phone`);
-
-  // 2. The new one in its place.
-  run(["osascript", "-e", 'quit app id "app.life.mac"']);
-  await until(
-    `${old} to quit`,
-    90,
-    () => pidsOf(`^${APP}/Contents/MacOS/Life`).length === 0
-  );
   const owned = readOwned();
   const aside = mkdtempSync(join(tmpdir(), "published-"));
   must(["mv", APP, aside]);
@@ -232,10 +225,10 @@ async function upgrade(zip: string, next: string) {
     assert(one(file, "pragma integrity_check") === "ok", `${file} isn't whole`);
   }
   assert(
-    withDb(AGENTS_DB, undeletedThreadEntriesOf).filter(
-      ({ answer }) => answer === SAID
+    withDb(AGENTS_DB, (db) => reportLinesSince(db, "")).filter(
+      ({ line }) => line === SAID
     ).length === 1,
-    "the conversation's entry is gone"
+    "the agents' report line is gone"
   );
   assert(
     query(VOICE_DB, "select 1 from turns where text = ?", SAID).length === 1,
