@@ -56,7 +56,7 @@ equivalents come from platform knowledge, not a docs check: confirm each API aga
 | C29 | Catch-up bar with time left | `PendantView.swift`, `Kit/Upload/CatchUpProgress.swift` | | present | `CatchUp.kt` | |
 | C30 | Battery %, charging, and low warning | `Kit/Capture/CaptureStatus+Battery.swift` | | present: shown with its time once it is old | `OmiCopies.kt`, `PendantSheet.kt` | |
 | C31 | Battery time left, learned from this pendant | `Kit/SourceStore/BatteryLife.swift` | | present: learned while the phone keeps reading it | `BatteryLife.kt` | |
-| C32 | Pause and resume recording (Limitless), shown done only when the pendant confirms | `Kit/Capture/RecordingControl.swift` | | missing: an Omi has no pause; it comes with the Limitless Pendant’s link (C15) | Switch with a pending state | |
+| C32 | Pause and resume recording (Limitless), shown done only when the pendant confirms | `Kit/Capture/RecordingControl.swift` | | present: `RecordingControl.kt`, not yet run on a Pendant; an Omi has no pause | | |
 | C33 | Sound's journey: pendant, phone, computer, with where it is stuck | `Life/Pendant/SoundJourneyView.swift`, `Kit/Upload/SoundJourney.swift` | `GET /sources/{id}/ingest` | partial: last upload and queue | Same three steps | |
 | C34 | Each problem as a card: what it means, what to do, a fix button | `CaptureCondition+Copy.swift` | | present for what an Omi can say | `PendantProblem` in `PendantReading.kt` | |
 | C35 | "Just heard": the newest words and who said them, live | `LatestTurnsView.swift` | `GET /turns/latest` every 2 s | missing | List while on screen | |

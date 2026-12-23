@@ -51,22 +51,39 @@ class FakeLimitless(var storageInstance: Long = 1) : LimitlessDevice {
 
     override suspend fun battery() = 64
 
-    override suspend fun send(command: LimitlessCommand) {
+    /** What it says of its recording; null: nothing. */
+    var recording: Long? = 1
+
+    /** It takes the command and goes on as it was. */
+    var isDeaf = false
+
+    fun pressLong() {
+        recording = if (recording == 1L) 0 else 1
+        say { message(8) { number(1, 2) } }
+    }
+
+    override suspend fun send(command: LimitlessCommand): Long {
         before(command)
         sent += command
-        if (isSilent) return
+        if (!isSilent) answer(command)
+        return sent.size.toLong()
+    }
+
+    private fun answer(command: LimitlessCommand) {
         when (command) {
             LimitlessCommand.DeviceInfo -> if (saysWhoItIs) say {
                 message(1) { bytes(2, "LP-1".encodeToByteArray()); bytes(3, "1.1.5".encodeToByteArray()); number(5, storageInstance) }
             }
             LimitlessCommand.DeviceStatus -> say {
-                message(5) { message(5) { number(1, pages.keys.firstOrNull() ?: next); number(2, next); number(4, maxOf(capacity - pages.size, 0).toLong()); number(5, capacity.toLong()) } }
+                message(5) { message(5) { number(1, pages.keys.firstOrNull() ?: next); number(2, next); number(4, maxOf(capacity - pages.size, 0).toLong()); number(5, capacity.toLong()) }; recording?.let { message(7) { number(1, it) } } }
             }
             LimitlessCommand.SendPages -> {
                 isSending = true
                 pages.keys.forEach(::push)
             }
             LimitlessCommand.KeepPages -> isSending = false
+            LimitlessCommand.StartRecording -> if (!isDeaf) recording = 1
+            LimitlessCommand.StopRecording -> if (!isDeaf) recording = 0
             is LimitlessCommand.Free -> pages.headMap(command.page + 1).clear()
             else -> {}
         }

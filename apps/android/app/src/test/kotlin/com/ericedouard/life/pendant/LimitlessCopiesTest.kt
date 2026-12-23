@@ -25,6 +25,7 @@ class LimitlessCopiesTest {
     private val alerts = PendantAlerts(FakePreferences(), shade, { true }, { PendantKind.Limitless }, { clock }) { PhoneSettings() }
     private var clock = 1_800_000_000_000L
     private var settled = 0
+    private val state get() = store.status.value.recording
     private val uploads = mutableListOf<Boolean>()
 
     /** One link, until `whileUp` is through; without it, until the link fails by itself. */
@@ -32,7 +33,7 @@ class LimitlessCopiesTest {
         pendant.connect()
         val copies = LimitlessCopies(
             address, store, outbox, alerts, stayAwake = {}, rest = {}, upload = { uploads += it }, phoneFree = { 8L shl 30 },
-            watchedMillis = { 10_000 }, waits = LimitlessCopies.Waits(reply = 300, idle = 80, flush = 10),
+            watchedMillis = { 10_000 }, waits = LimitlessCopies.Waits(reply = 300, idle = 80, flush = 10, confirm = 20),
         )
         val serving = async { runCatching { copies.serve(pendant) { settled++ } }.exceptionOrNull()!! }
         if (whileUp != null) {
@@ -194,6 +195,56 @@ class LimitlessCopiesTest {
         link(FakeLimitless().apply { seal(3) }) { until { settled == 1 } }
         link(FakeLimitless(storageInstance = 7).apply { seal(3) }, address = "B") { until { settled == 2 } }
         assertEquals(6, waiting().toSet().size)
+    }
+
+    @Test fun hisPauseIsDoneOnceThePendantSaysSo() {
+        val pendant = FakeLimitless().apply { seal(3) }
+        link(pendant) {
+            until { settled == 1 && state is RecordingState.Recording }
+            store.recordingAsked.send(false)
+            until { state is RecordingState.Paused }
+            store.recordingAsked.send(true)
+            until { state is RecordingState.Recording }
+        }
+        assertEquals(listOf(LimitlessCommand.StopRecording, LimitlessCommand.StartRecording), pendant.sent.filter { it == LimitlessCommand.StopRecording || it == LimitlessCommand.StartRecording })
+        assertEquals("he saw it here", emptyMap<PendantAlert, String>(), shade.shown)
+    }
+
+    @Test fun aPauseItIgnoresIsSaidToHaveFailed() {
+        val pendant = FakeLimitless().apply { seal(3); isDeaf = true }
+        link(pendant) {
+            until { settled == 1 }
+            store.recordingAsked.send(false)
+            until { state is RecordingState.Asked }
+            until { state is RecordingState.Failed }
+        }
+        assertEquals(setOf(PendantAlert.RecordingUnconfirmed), shade.shown.keys)
+    }
+
+    /** A pause he asked for while it was away would surprise him later. */
+    @Test fun aSwitchTouchedBeforeTheLinkIsNotCarriedOver() {
+        store.recordingAsked.trySend(false)
+        val pendant = FakeLimitless().apply { seal(3) }
+        link(pendant) { until { settled == 1 }; delay(60) }
+        assertTrue(LimitlessCommand.StopRecording !in pendant.sent)
+    }
+
+    @Test fun aPauseMadeOnThePendantIsReflectedAndTold() {
+        val pendant = FakeLimitless().apply { seal(3) }
+        link(pendant) {
+            until { settled == 1 && state is RecordingState.Recording }
+            pendant.pressLong()
+            until { state is RecordingState.Paused }
+        }
+        assertEquals(setOf(PendantAlert.RecordingPaused), shade.shown.keys)
+        assertTrue(LimitlessCommand.StartRecording !in pendant.sent)
+    }
+
+    /** It says "not recording" at every silence. */
+    @Test fun aSilenceIsNotAPause() {
+        val pendant = FakeLimitless().apply { seal(3); recording = 0 }
+        link(pendant) { until { settled == 1 && state is RecordingState.Recording } }
+        assertEquals(emptyMap<PendantAlert, String>(), shade.shown)
     }
 
     /** Started again away from the phone: its pages carry no time until the clock is set, and the first page after it times them all. */

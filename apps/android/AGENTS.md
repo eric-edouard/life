@@ -213,6 +213,9 @@ more case of `App.openRef`.
   opened (`startMs`): its uptime plus the offset of the first page opened after this phone set its clock (`LimitlessClock`). Until that page
   comes, those of the same start wait while this phone still holds that Pendant (`isAwaited`), and the page says why: the server keeps the first copy it gets. Other bytes at a page held here, or another
   flash identity in its device info, start a new flash life.
+- He pauses it with the Recording switch (`RecordingControl`, the iPhone's with its tests): done only once its status, asked for after the command,
+  says so; refused or silent for 10 seconds is said as not confirmed, never as done. It also reports "not recording" in plain silence, so that
+  alone is never called a pause. A switch moved with no link up is not kept for a later one.
 - It takes one Bluetooth bond at a time: `BondLost` when this phone has none, `NoAnswer` when another device holds it.
 - Android gets no push yet (Life's pushes go through Apple). Every few minutes the service reads his thread and posts one
   local notification per answer to his asks he was not told of (`Told`, `ToldStore`). Never a card or an agent's own

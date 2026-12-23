@@ -3,6 +3,7 @@ package com.ericedouard.life.pendant
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.ericedouard.life.pendant.BatteryLife.seeing
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.serialization.json.Json
@@ -55,7 +56,7 @@ class PendantStore(private val prefs: SharedPreferences) {
                 // What was learned is that Omi's own.
                 if (isAnother) { remove("omiFacts"); remove("batterySteps"); remove("lastRecordAt") }
             }
-            if (isAnother) change { it.copy(omi = OmiFacts(), recordMillis = OmiRecord.MILLIS, failure = null, catchUp = null, apartSince = null) }
+            if (isAnother) change { it.copy(omi = OmiFacts(), recordMillis = OmiRecord.MILLIS, recording = RecordingState.Unknown, failure = null, catchUp = null, apartSince = null) }
             chosen.value = value
         }
 
@@ -166,6 +167,12 @@ class PendantStore(private val prefs: SharedPreferences) {
     val status by lazy { MutableStateFlow(PendantStatus(omi = omiFacts, lastUpload = lastUpload.takeIf { it > 0 })) }
 
     val nextCopy = NextCopy()
+
+    /** What is known of a Limitless Pendant's recording, over its links; another one's begins anew (`LimitlessCopies.beginLife`). */
+    @Volatile var recording = RecordingControl()
+
+    /** His Recording switch, true to record: taken by the link that is up, never kept for a later one. */
+    val recordingAsked = Channel<Boolean>(Channel.CONFLATED)
 
     /** Changes what is known, keeping what the pendant said of itself. */
     fun change(next: (PendantStatus) -> PendantStatus) {

@@ -14,7 +14,8 @@ import kotlinx.coroutines.selects.select
 
 /** A Limitless Pendant over one link. Both ways throw once the link is lost. */
 interface LimitlessDevice {
-    suspend fun send(command: LimitlessCommand)
+    /** Its request number, which an answer may carry. */
+    suspend fun send(command: LimitlessCommand): Long
 
     /** One fragment each. */
     val notifications: ReceiveChannel<ByteArray>
@@ -52,6 +53,8 @@ class LimitlessCopies(
         val idle: Long = 5_000,
         /** Pages that come together are stored together. */
         val flush: Long = 500,
+        /** Between two questions whether it paused or resumed. */
+        val confirm: Long = 1_000,
     )
 
     /** What the phone has of the Pendant's pages since it connected; the numbers are the Pendant's own. */
@@ -94,12 +97,16 @@ class LimitlessCopies(
     suspend fun serve(device: LimitlessDevice, settled: () -> Unit): Nothing {
         try {
             stayAwake()
+            // Asked before this link was up, he may have changed his mind since.
+            store.recordingAsked.tryReceive()
             // Set on each link: without it, a Pendant that started again would not record.
             device.send(LimitlessCommand.SetClock(now()))
             val info = ask(device, LimitlessCommand.DeviceInfo) { (it as? LimitlessMessage.Info)?.info }
             beginLife(info)
             while (true) copyLife(device, settled)
         } finally {
+            recording.linkLost()
+            tellRecording()
             outbox.close()
             // What came before the link dropped never waits for the next one.
             upload(false)
@@ -124,6 +131,7 @@ class LimitlessCopies(
     /** Whose pages come, and of which life of its flash: another's never go under numbers already used. */
     private fun beginLife(info: LimitlessInfo?) = synchronized(outbox) {
         val life = info?.flashLife
+        if (store.lifeOmi != pendant) store.recording = RecordingControl()
         val isAnother = store.lifeOmi != pendant || life != null && store.flashLife != null && life != store.flashLife
         if (isAnother) store.newLife(pendant, ringId = null, flashLife = life)
         else if (life != null) store.flashLife = life
@@ -156,7 +164,7 @@ class LimitlessCopies(
         if (!pages.isWhole) report(pages)
         while (!pages.isWhole) {
             val message = next(device, if (waiting.isEmpty()) waits.idle else waits.flush)
-            if (message != null) take(message, pages)
+            if (message != null) take(device, message, pages)
             val isQuiet = message == null && waiting.isEmpty()
             if (waiting.size >= FREE_EVERY || message == null) {
                 if (!flush(pages)) return false
@@ -173,6 +181,8 @@ class LimitlessCopies(
     }
 
     private suspend fun finishCopy(device: LimitlessDevice, pages: Pages, settled: () -> Unit) {
+        recording.paged(sign)
+        tellRecording()
         free(device, pages)
         outbox.close()
         settled()
@@ -203,9 +213,11 @@ class LimitlessCopies(
                 val message = next(device, if (waiting.isEmpty()) null else waits.flush, look)
                 if (message != null) {
                     stayAwake()
-                    take(message, pages)
+                    take(device, message, pages)
                 } else {
                     if (!flush(pages)) return@coroutineScope false
+                    sign?.let(recording::paged)
+                    tellRecording()
                     if (pages.through - pages.freed >= FREE_EVERY) free(device, pages)
                     rest()
                 }
@@ -216,8 +228,9 @@ class LimitlessCopies(
         }
     }
 
-    private fun take(message: LimitlessMessage, pages: Pages?) {
-        when (message) {
+    private suspend fun take(device: LimitlessDevice, reply: LimitlessReply, pages: Pages?) {
+        if (reply.isRefused && reply.request != null && reply.request == confirming?.command) recording.failed(now())
+        when (val message = reply.content) {
             // Before its status said where its pages begin, one is left: it comes again.
             is LimitlessMessage.Page -> if (pages != null) waiting += message.page
             is LimitlessMessage.Status -> {
@@ -230,12 +243,64 @@ class LimitlessCopies(
                     }
                 }
                 isCharging = message.status.isCharging
+                message.status.recording?.let { report ->
+                    val asked = recording.asked
+                    // An answer without a number is to the only question open.
+                    val isAnswer = confirming?.question.let { it != null && (reply.request ?: it) == it }
+                    recording.reported(report, now(), isAnswer)
+                    tellRecording(isHis = asked != null && recording.asked == null)
+                }
+            }
+            LimitlessMessage.HeldButton -> {
+                recording.toggled()
+                tellRecording()
+                device.send(LimitlessCommand.DeviceStatus)
             }
             is LimitlessMessage.Info, LimitlessMessage.Other -> {}
         }
     }
 
     private var isCharging: Boolean? = null
+
+    // Pause and resume.
+
+    private val recording get() = store.recording
+
+    /** What the pages of this link say of its recording. */
+    private var sign: RecordingSign? = null
+
+    /** His request under way: only its status, asked for after the command, says whether it was met. */
+    private class Confirming(val command: Long, val until: Long, var question: Long?, var askAt: Long)
+
+    private var confirming: Confirming? = null
+
+    private suspend fun askRecording(device: LimitlessDevice, toRecord: Boolean) {
+        if (!recording.ask(toRecord, now())) return
+        tellRecording()
+        val command = device.send(if (toRecord) LimitlessCommand.StartRecording else LimitlessCommand.StopRecording)
+        confirming = Confirming(command, until = System.nanoTime() + waits.reply * 1_000_000, question = null, askAt = System.nanoTime())
+    }
+
+    /** It may take a moment to obey: asked until it says so, or its time is over. */
+    private suspend fun confirm(device: LimitlessDevice) {
+        val open = confirming ?: return
+        if (recording.asked == null) confirming = null
+        else if (System.nanoTime() >= open.until) {
+            confirming = null
+            recording.failed(now())
+            tellRecording()
+        } else {
+            open.question = device.send(LimitlessCommand.DeviceStatus)
+            open.askAt = System.nanoTime() + waits.confirm * 1_000_000
+        }
+    }
+
+    /** `isHis`: he asked for it here, so he sees it here. */
+    private fun tellRecording(isHis: Boolean = false) {
+        val state = recording.state
+        if (state != store.status.value.recording) store.change { it.copy(recording = state) }
+        alerts.recording(state, isHis, recording.hasStoppedByItself)
+    }
 
     /** Stores what waits. False when a page came back with other bytes at a number this phone holds: the flash was cleared,
      * and what it now holds goes into a new life. Nothing more is freed in the old one. */
@@ -248,6 +313,7 @@ class LimitlessCopies(
             for (page in durable) {
                 pages.stored(page.index)
                 noteClock(base + page.index, page)
+                page.recordingSign?.let { if (it.at >= (sign?.at ?: 0)) sign = it }
                 millisRead += page.audioMillis
                 pagesRead++
                 hasNew = true
@@ -299,24 +365,29 @@ class LimitlessCopies(
         while (true) {
             val left = (until - System.nanoTime()) / 1_000_000
             val message = (if (left > 0) next(device, left) else null) ?: return null
-            take(message, pages)
-            answer(message)?.let { return it }
+            take(device, message, pages)
+            answer(message.content)?.let { return it }
         }
     }
 
     /** Its next whole message; null once `millis` passed without a notification, or `until` ended. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    private suspend fun next(device: LimitlessDevice, millis: Long?, until: Job? = null): LimitlessMessage? {
+    private suspend fun next(device: LimitlessDevice, millis: Long?, until: Job? = null): LimitlessReply? {
         while (true) {
             currentCoroutineContext().ensureActive()
+            // His switch, and the questions it takes, never wait for a long copy.
+            val question = confirming?.let { maxOf((it.askAt - System.nanoTime()) / 1_000_000, 0) }
             // A notification is taken or left whole: a time that runs out loses none.
             val notification = select<ByteArray?> {
                 device.notifications.onReceive { it }
+                store.recordingAsked.onReceive { toRecord -> askRecording(device, toRecord); NOTHING }
+                if (question != null) onTimeout(question) { confirm(device); NOTHING }
                 if (until != null) until.onJoin { null }
                 if (millis != null) onTimeout(millis) { null }
             } ?: return null
+            if (notification === NOTHING) continue
             try {
-                return LimitlessMessage.of(reassembler.accept(Fragment.of(notification)) ?: continue)
+                return LimitlessReply.of(reassembler.accept(Fragment.of(notification)) ?: continue)
             } catch (_: ProtocolException) {
                 // Garbled: a page lost this way is missed, and asked for again.
             }
@@ -324,6 +395,7 @@ class LimitlessCopies(
     }
 
     companion object {
+        private val NOTHING = ByteArray(0)
         private const val MODEL = "Limitless Pendant"
         const val FREE_EVERY = 25
         private const val BATTERY_EVERY_MILLIS = 60_000L

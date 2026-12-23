@@ -106,6 +106,27 @@ class LimitlessTest {
         assertEquals("the other microphone setting", 20, page({ bytes(5, ByteArray(3)) }).audioMillis)
     }
 
+    @Test fun aPageSaysWhetherItsRecordingIsOn() {
+        fun sign(vararg chunks: ProtoWriter.() -> Unit) = LimitlessPage(
+            ProtoWriter().number(5, 1).message(6) { number(1, 1_000); for (chunk in chunks) message(3, chunk) }.bytes,
+        ).recordingSign
+        fun log(text: String): ProtoWriter.() -> Unit = { number(1, 9); message(10) { bytes(1, text.encodeToByteArray()) } }
+        val sound: ProtoWriter.() -> Unit = { number(1, 5); message(2) { bytes(4, byteArrayOf(1)) } }
+        assertEquals(RecordingSign(true, 1_005), sign(sound))
+        assertEquals(RecordingSign(false, 1_009), sign(sound, log("app: Switching to idle mode")))
+        assertEquals(RecordingSign(true, 1_009), sign(log("app: Waking up from idle mode")))
+        assertNull("the detector writes this at every silence", sign({ message(9) { number(1, 0) } }))
+    }
+
+    @Test fun aReplySaysWhatItAnswers() {
+        val reply = LimitlessReply.of(ProtoWriter().message(5) { message(7) {} }.message(6) { number(1, 12); message(2) { number(1, 1) } }.bytes)
+        assertEquals(12L, reply.request)
+        assertTrue(reply.isRefused)
+        assertEquals("an empty state is 0", RecordingReport.NotRecording, (reply.content as LimitlessMessage.Status).status.recording)
+        assertEquals(LimitlessMessage.HeldButton, LimitlessMessage.of(ProtoWriter().message(8) { number(1, 2) }.bytes))
+        assertEquals("a short press", LimitlessMessage.Other, LimitlessMessage.of(ProtoWriter().message(8) { number(1, 1) }.bytes))
+    }
+
     @Test fun fragmentsJoinInOrderHoweverTheyCome() {
         val payload = ByteArray(1_000) { it.toByte() }
         val pieces = payload.toList().chunked(160).map { it.toByteArray() }
