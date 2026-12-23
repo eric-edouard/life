@@ -45,6 +45,27 @@ class ThreadPictures : Pictures() {
         },
     ) { see("The door code") }
 
+    @Test fun blocks() = picture(
+        "thread-answer-blocks", "Life", "Life's blocks in an answer: a phrase to say or show, a place, people to pick and a question.", Light, Dark, LargeText,
+        life = {
+            fun block(kind: String, body: String) = "```life:$kind\n$body\n```\n"
+            life(MadeUpDay.thread(listOf(MadeUpDay.turn(
+                2, "08:31", "How do I thank the driver?",
+                block("phrase", """{"lang":"th","mine":"Thank you","text":"ขอบคุณ","to":"the driver"}""") + "He drops you here:\n" +
+                    block("place", """{"name":"Made Up Clinic","address":"1 Made Up Road, Testville"}""") + "Who goes with you?\n" +
+                    block("which_person", """{"people":[{"name":"Kit Moreau","line":"Google contact"},{"name":"Kit Laurent","line":"your sister"}]}""") +
+                    block("question", """{"answers":["Yes, tell her","Not now"],"recommended":"Yes, tell her"}""") + block("newer", "{}"),
+            ))))
+        },
+    ) { see("Not now") }
+
+    @Test fun phrase() = picture("thread-phrase-shown", "Life", "A phrase shown full screen, for someone else to read.", life = {
+        life(MadeUpDay.thread(listOf(MadeUpDay.turn(2, "08:31", "Thanks?", "```life:phrase\n{\"lang\":\"th\",\"mine\":\"Thank you\",\"text\":\"ขอบคุณ\"}\n```"))))
+    }) {
+        tapIcon("Show it")
+        see("ขอบคุณ")
+    }
+
     @Test fun failed() = picture("thread-failed", "Life", "An ask that failed: why, and Try again.", Light, Dark, life = {
         life(MadeUpDay.thread(listOf(
             BOILER, MadeUpDay.turn(3, "09:20", MadeUpDay.WORKING, answer = null) + ("error" to JsonPrimitive("The search did not finish. Nothing was booked.")),

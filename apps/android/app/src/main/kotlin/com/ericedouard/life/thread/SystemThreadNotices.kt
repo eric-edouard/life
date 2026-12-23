@@ -9,8 +9,8 @@ import android.content.Intent
 import androidx.core.net.toUri
 import com.ericedouard.life.MainActivity
 import com.ericedouard.life.R
+import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.shell.ScreenLink
-import com.ericedouard.life.ui.Markdown
 
 /** The thread's notifications in Android's shade. A tap opens the thread; none answers or sends anything. */
 class SystemThreadNotices(private val context: Context) : ThreadNotices {
@@ -22,7 +22,7 @@ class SystemThreadNotices(private val context: Context) : ThreadNotices {
         val thread = Intent(Intent.ACTION_VIEW, ScreenLink.THREAD_LINK.toUri(), context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val open = PendingIntent.getActivity(context, 0, thread, PendingIntent.FLAG_IMMUTABLE)
-        val words = Markdown.plainText(news.text)
+        val words = AnswerPart.plainText(AnswerPart.of(news.text)).ifEmpty { "Life answered." }
         val notification = Notification.Builder(context, "thread")
             .setSmallIcon(R.drawable.ic_mark)
             .setContentTitle("Life")
