@@ -140,7 +140,7 @@ The dated rulings below say what each step may and may not do.
 
 ## Every incoming message is screened, and news for a matter always reaches someone who can act
 
-what the arrival gate holds, the night screens (`screenHeldArrivals`); a stopped agent holds no news: its
+what the arrival gate holds, the night screens (`screenHeldArrivals`; what changed instructions made due again, the ticks after it); a stopped agent holds no news: its
 matter is marked offered for automatic assignment (`pollMatterWakes`).
 
 ## Life starts and wakes his registered agents, and nothing else of Life does
