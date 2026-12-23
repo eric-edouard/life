@@ -10,6 +10,9 @@ data class SettingsFind(
     /** Other words it is found by. */
     private val also: List<String> = emptyList(),
 ) {
+    /** False for a page this app doesn't draw yet: a search says so, and nothing leads there. */
+    val isBuilt: Boolean get() = path?.isBuilt != false
+
     fun openingIn(view: SettingsView?): SettingsOpening? =
         if (path != null) SettingsOpening(listOf(path)) else view?.let { SettingsMap.openingOfFound(key!!, it) }
 

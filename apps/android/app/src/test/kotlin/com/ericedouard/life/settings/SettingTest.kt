@@ -46,6 +46,19 @@ class SettingTest {
         assertEquals(JsonPrimitive(3), settingNumber(3.0))
     }
 
+    @Test fun whatThisAppDoesNothingWithYetSaysSo() {
+        val waits = wireSettings().settings.filter { it.notYet != null }
+        assertEquals(
+            setOf(
+                "host.screenOnPhone", "voice.heyLife", "voice.heyLifeThreshold", "voice.heyLifeTranscriber", "phone.dictation",
+                "agentService.promptSuggestions", "openAppAfterMinutes", "phone.pendantLight", "phone.pendantLightOff",
+                "phone.composerScreenCapture",
+            ),
+            waits.map { it.key }.toSet(),
+        )
+        assertTrue(waits.all { it.notYet == "Not on Android yet" })
+    }
+
     @Test fun aControlOrEditorLifeAddsLaterIsUnknownNeverAFailedRead() {
         val setting = settingOf(
             """{"key":"k","label":"L","section":"s","isChanged":false,"control":{"kind":"dial","editor":{"kind":"colour"}},"rules":["later"]}""",

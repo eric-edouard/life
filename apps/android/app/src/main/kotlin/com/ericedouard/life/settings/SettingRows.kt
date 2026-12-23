@@ -111,11 +111,13 @@ fun SettingLine(app: App, view: SettingsView, setting: Setting) {
     }
 }
 
-/** Under a setting: why his last change was not kept, and the step at the computer it still waits for. */
+/** Under a setting: why his last change was not kept, then that this app does nothing with it yet, or the step at the
+ * computer it still waits for. */
 @Composable
 fun Standing(app: App, view: SettingsView, setting: Setting) {
     val model = app.store.settingsModel
     model.refusal(setting.key)?.let { Said(it, isProblem = true) }
+    setting.notYet?.let { return Said(it) }
     view.missingStep(setting, model.shown(setting))?.let { step ->
         Said("Setup not finished. Until then it does nothing.", isProblem = true)
         OnComputer(app, step.id, "Set up on your computer", isPrimary = false)

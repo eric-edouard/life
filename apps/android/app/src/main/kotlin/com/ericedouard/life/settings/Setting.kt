@@ -146,6 +146,9 @@ import kotlinx.serialization.json.JsonPrimitive
     @Transient val label: String = SettingNames.all[key]?.name ?: given
     @Transient val choices: List<Choice>? = givenChoices?.map { it.copy(label = SettingNames.choices[key]?.get(it.label) ?: it.label) }
 
+    /** Said under its control while this app does nothing with it, in place of what Life says it does. */
+    val notYet: String? get() = SettingNames.NOT_YET.takeIf { key in SettingNames.notOnAndroid }
+
     /** This computer can't have it, or Life couldn't read it: said, never guessed as off. */
     @Transient val isUnavailable: Boolean = saidUnavailable ?: (value == JsonNull && !isChanged && default != JsonNull)
 

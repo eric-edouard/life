@@ -142,7 +142,7 @@ private fun AllRows(app: App, view: SettingsView) {
     val words = search.text.trim().toString()
     val withDeveloper = app.store.settings.isDeveloperShown
     val found = remember(view, words, withDeveloper) {
-        if (words.isEmpty()) SettingsFind.all(view, withDeveloper) else SettingsFind.matching(words, view)
+        if (words.isEmpty()) SettingsFind.all(view, withDeveloper).filter { it.isBuilt } else SettingsFind.matching(words, view)
     }
     view.unreadLine?.let { Said(it, isProblem = true) }
     Found(app, view, found)
@@ -150,9 +150,11 @@ private fun AllRows(app: App, view: SettingsView) {
 
 @Composable
 internal fun Found(app: App, view: SettingsView?, found: List<SettingsFind>) {
-    val drawn = found.filter { it.path?.isBuilt != false }
-    if (drawn.isEmpty()) Said("No setting has that name.", isLarge = true)
-    drawn.forEach { item -> SettingsRow(item.title, item.detail) { item.openingIn(view)?.let(app::openSettings) } }
+    if (found.isEmpty()) Said("No setting has that name.", isLarge = true)
+    for (item in found) {
+        if (item.isBuilt) SettingsRow(item.title, item.detail) { item.openingIn(view)?.let(app::openSettings) }
+        else PlainRow(item.title, SettingNames.NOT_YET)
+    }
 }
 
 @Composable
