@@ -20,7 +20,7 @@ struct MessagingNetwork: Identifiable {
         let held = reaches.map {
             MessagingNetwork(
                 source: $0.source, label: $0.label, reach: $0,
-                integration: integrations?.integration("network:\($0.source)"), notify: $0.notify)
+                integration: integrations?.integration(ofNetwork: $0.source), notify: $0.notify)
         }
         let others = (integrations?.messaging ?? []).compactMap { integration -> MessagingNetwork? in
             guard let source = integration.network, integration.isHiddenInSetup != true,
@@ -28,20 +28,27 @@ struct MessagingNetwork: Identifiable {
             else { return nil }
             return MessagingNetwork(source: source, label: integration.name, integration: integration)
         }
-        return held + others
+        // iMessage is no bridge, so it is listed by Life's own source, chats or not.
+        let imessage = integrations?.integration("source:imessage").flatMap { integration -> MessagingNetwork? in
+            held.contains(where: { $0.source == "imessage" }) || integration.state == .off
+                ? nil : MessagingNetwork(source: "imessage", label: integration.name, integration: integration)
+        }
+        return held + others + [imessage].compactMap(\.self)
     }
 
-    var isFlagged: Bool { reach?.isFlaggedInSettings(in: integration) ?? (integration?.needsSignIn == true) }
+    var isFlagged: Bool {
+        reach?.isFlaggedInSettings(in: integration)
+            ?? (integration?.needsSignIn == true || integration?.needsFullDiskAccess == true)
+    }
 
     /// Whether it is signed in, in words.
     var connection: String {
+        if integration?.needsFullDiskAccess == true { return "Needs Full Disk Access" }
         if let reach {
             // The sign-in decides, as on Data sources: "Read only" would hide why.
-            if integration?.needsSignIn == true, integration?.needsFullDiskAccess != true { return "Signed out" }
-            let word = reach.availability(in: integration)
-            return reach.reach.state == .ready && integration?.needsFullDiskAccess != true ? Self.signedIn : word
+            if integration?.needsSignIn == true { return "Signed out" }
+            return reach.reach.state == .ready ? Self.signedIn : reach.availability(in: integration)
         }
-        if integration?.needsFullDiskAccess == true { return "Needs access" }
         if integration?.needsSignIn == true { return "Signed out" }
         return switch integration?.state {
         case .off, .waitingOnUser: "Not connected"
@@ -75,7 +82,7 @@ struct MessagingNetwork: Identifiable {
 
     /// Never connected: it goes under "Add another".
     var isOffered: Bool {
-        reach == nil && !isFlagged && [.off, .waitingOnUser].contains(integration?.state) && !isMessagesAbsent
+        reach == nil && source != "imessage" && !isFlagged && [.off, .waitingOnUser].contains(integration?.state)
     }
 
     /// What needs him first, then the rest in Life's order.

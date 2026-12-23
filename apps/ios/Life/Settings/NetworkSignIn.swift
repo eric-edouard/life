@@ -18,8 +18,8 @@ struct NetworkSignIn: View {
     @Environment(\.openURL) private var openURL
     @State private var store: NetworkReconnectStore?
     @State private var values: [String: String] = [:]
-    /// iMessage, looked for on the computer.
-    @State private var messages: NetworkSignInStage.Messages?
+    /// His look for Messages on the computer.
+    @State private var look: NetworkSignInStage.MessagesLook = .notYet
     @State private var isCopied = false
 
     /// A network's own web page takes the whole height: it scrolls by itself.
@@ -29,16 +29,17 @@ struct NetworkSignIn: View {
     }
 
     var body: some View {
-        Group {
+        // Never a Group: its `onDisappear` would follow each branch, and cancel the sign-in on the way to "Connecting".
+        ZStack {
             if let webStep {
                 NetworkSignInWeb(label: label, step: webStep.step, cookies: webStep.cookies, close: close) {
                     store?.submit($0)
                 }
             } else if let close {
-                look.sheetScroll { SheetHeader(close: close) }.fittedSheet()
+                stageContent.sheetScroll { SheetHeader(close: close) }.fittedSheet()
             } else {
                 SettingsPageScaffold(title: "") {
-                    look
+                    stageContent
                     RemindAgain(ids: ["network:\(source)"], about: "When \(label) is signed out")
                 }
             }
@@ -60,13 +61,13 @@ struct NetworkSignIn: View {
 
     private var stage: NetworkSignInStage {
         source == "imessage"
-            ? NetworkSignInStage(messages: messages ?? (isMessagesFound ? .found : .absent), label: label)
+            ? NetworkSignInStage(messages: .init(integration), look: look, label: label)
             : NetworkSignInStage(
                 source, label: label, phase: store?.phase ?? .idle, hasBegun: store?.hasBegun ?? false,
-                isFirstNetwork: integration?.isHomeserverMissing == true)
+                isFirstNetwork: integration?.canAddFromPhone == true || integration?.isHomeserverMissing == true)
     }
 
-    private var look: some View {
+    private var stageContent: some View {
         VStack(spacing: Metrics.Spacing.l) {
             MessagingOutOfReach()
             NetworkSignInLook(
@@ -79,8 +80,7 @@ struct NetworkSignIn: View {
         }
     }
 
-    private var integration: Integration? { integrations.value?.integration("network:\(source)") }
-    private var isMessagesFound: Bool { integration?.storeAbsent != true && integration?.state == .working }
+    private var integration: Integration? { integrations.value?.integration(ofNetwork: source) }
 
     private func prepare() {
         store = NetworkReconnectStore(
@@ -107,12 +107,9 @@ struct NetworkSignIn: View {
     }
 
     private func lookForMessages() async {
-        messages = .looking
+        look = .looking
         await life.refreshNetworks()
-        messages =
-            life.isOutOfReach
-            ? .stillAbsent("Your computer isn’t answering right now. Try again.")
-            : isMessagesFound ? .found : .stillAbsent(nil)
+        look = .looked(life.isOutOfReach ? "Your computer isn’t answering right now. Try again." : nil)
     }
 }
 
@@ -169,15 +166,24 @@ private struct NetworkSignInLook: View {
         }
     }
 
+    /// What iOS can fill in by itself: the person's own number, their address, or the code just texted to them.
+    private static func content(of field: BridgeSignInStep.Field) -> UITextContentType? {
+        switch field.type?.lowercased() {
+        case "email": .emailAddress
+        case "phone_number": .telephoneNumber
+        case "2fa_code": .oneTimeCode
+        default: field.id.lowercased() == "email" ? .emailAddress : nil
+        }
+    }
+
     private func field(_ field: BridgeSignInStep.Field) -> some View {
         let text = Binding(get: { values[field.id] ?? "" }, set: { values[field.id] = $0 })
-        let isEmail = (field.type ?? "").lowercased() == "email" || field.id.lowercased() == "email"
         return VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             Text(field.name).font(.line).foregroundStyle(Palette.muted)
             if field.isSecret {
                 SignInField(prompt: field.name, text: text, content: .password, isSecret: true)
-            } else if isEmail {
-                SignInField(prompt: field.name, text: text, content: .emailAddress)
+            } else if let content = Self.content(of: field) {
+                SignInField(prompt: field.name, text: text, content: content)
             } else {
                 Field(prompt: field.name, text: text, surface: .sheet)
             }
@@ -212,7 +218,8 @@ private struct NetworkSignInWeb: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             MessagingOutOfReach()
             Text(
-                "Your password goes to \(label), not to Life. Type it, or use a code sent to your phone: autofill and passkeys don’t work here."
+                NetworkSignInStage.webPassword(label)
+                    + " Type it, or use a code sent to your phone: autofill and passkeys don’t work here."
             )
             .font(.line).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, Metrics.gutter)
@@ -334,7 +341,7 @@ private struct SignInLink: View {
     }
     #Preview("Sign in: iMessage, every state") {
         ScrollView {
-            ForEach([NetworkSignInStage.Messages.absent, .looking, .stillAbsent(nil), .found], id: \.self) {
+            ForEach([NetworkSignInStage.Messages.notSetUp, .needsAccess, .empty, .found], id: \.self) {
                 NetworkSignInLook(
                     source: "imessage", label: "iMessage", stage: NetworkSignInStage(messages: $0, label: "iMessage"),
                     values: .constant([:]), act: { /* made up */  }
