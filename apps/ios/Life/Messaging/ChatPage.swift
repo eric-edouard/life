@@ -145,22 +145,26 @@ struct ChatPage: View {
     private func messages(of chat: ChatPageChat) -> some View {
         let days = page.days
         let dividers = page.unreadDividers
+        let side = Metrics.Spacing.l
         return ScrollView {
+            // The side room is each row's own: around them all, a scroll to the foot lines the rows up with the screen's
+            // edge.
             LazyVStack(spacing: Metrics.Spacing.zero, pinnedViews: .sectionHeaders) {
                 if page.hasEarlier { reading(page.isReadingEarlier) }
                 if page.holdsStart, let first = days.first?.items.first {
                     CallLine(text: chat.startLine(since: first.message.at, calendar: .autoupdatingCurrent))
-                        .padding(.vertical, Metrics.Spacing.l)
+                        .padding(.vertical, Metrics.Spacing.l).padding(.horizontal, side)
                 }
                 ForEach(days) { day in
                     Section {
                         ForEach(day.items) { item in
-                            if dividers.contains(item.id) { UnreadDivider() }
+                            if dividers.contains(item.id) { UnreadDivider().padding(.horizontal, side) }
                             MessageRow(
                                 page: page, item: item, chat: chat, isGroup: chat.isGroup, jump: jump(to:in:),
                                 focus: { lift($0) }, isFocused: focus?.id == item.id,
                                 isHighlighted: flashed == item.id
                             )
+                            .padding(.horizontal, side)
                             .id(item.id)
                             // Read on open: every bubble reports, so an arrival off screen is never taken as seen.
                             .onScrollVisibilityChange(threshold: 0.5) { isShown in
@@ -176,8 +180,9 @@ struct ChatPage: View {
                 if page.hasLater { reading(page.isReadingLater) }
                 // At the foot only while he is there: above, the dots coming and going would move what he reads (the
                 // head says who is typing).
-                if showsTyping { typing(in: chat) }
+                if showsTyping { typing(in: chat).padding(.horizontal, side) }
                 ChatPageSends(target: presentation.target, chat: chat)
+                    .padding(.horizontal, side)
                     .onScrollVisibilityChange(threshold: 0.2) { showsSends = $0 }
                     .onDisappear { showsSends = false }
             }
@@ -190,8 +195,6 @@ struct ChatPage: View {
             .background { ScrollPlaceReader(place: place) }
         }
         .contentMargins(.top, Metrics.Spacing.l, for: .scrollContent)
-        // Margins, never padding in the content: a scroll to the foot would line the messages up with the screen's edge.
-        .contentMargins(.horizontal, Metrics.Spacing.l, for: .scrollContent)
         .scrollDismissesKeyboard(.interactively)
         .scrollPosition($position)
         .onChange(of: life.messaging.sends(presentation.target).outgoing.map(\.id)) { old, new in
