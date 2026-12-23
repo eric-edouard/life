@@ -1,0 +1,37 @@
+{
+  "base": "e2e/long_thread.json",
+  "items": [
+    {
+      "answer": "Tuesday is the full day. The rest is light.",
+      "answeredAt": "2026-11-18T10:00:00.000Z",
+      "at": "2026-11-18T10:00:00.000Z",
+      "error": null,
+      "files": [],
+      "follows": null,
+      "handed": [],
+      "id": 901,
+      "kind": "entry",
+      "reactions": [],
+      "refs": [],
+      "timeZone": "UTC",
+      "words": "Plan my week",
+      "askKey": "@askKey"
+    },
+    {
+      "answer": "Your train leaves at six, and the bag isn't packed yet.",
+      "answeredAt": "2026-11-18T10:05:00.000Z",
+      "at": "2026-11-18T10:05:00.000Z",
+      "error": null,
+      "files": [],
+      "follows": null,
+      "handed": [],
+      "id": 902,
+      "kind": "entry",
+      "reactions": [],
+      "refs": [],
+      "timeZone": "UTC",
+      "words": ""
+    }
+  ],
+  "version": "speaks_first_said"
+}

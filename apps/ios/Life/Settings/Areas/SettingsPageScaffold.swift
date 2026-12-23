@@ -23,8 +23,11 @@ struct SettingsPageScaffold<Content: View>: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                    Text(title).font(titleFont).foregroundStyle(Palette.fg)
-                        .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                    // The first screen has none while a card stands in its place.
+                    if !title.isEmpty {
+                        Text(title).font(titleFont).foregroundStyle(Palette.fg)
+                            .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                    }
                     if let question {
                         Text(question).font(.titleLight).foregroundStyle(Palette.muted)
                             .fixedSize(horizontal: false, vertical: true)

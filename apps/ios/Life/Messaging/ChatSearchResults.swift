@@ -44,7 +44,8 @@ struct ChatSearchResults: View {
                         door.open(.chatPage(ChatPagePresentation(target: search.opening(chat), name: chat.name)))
                     } label: {
                         ChatSearchRow(
-                            faces: ChatFace.of(chat.picture, name: chat.name).faces, network: chat.source,
+                            faces: ChatFace.of(chat.picture, name: chat.name, kind: chat.partyKind).faces,
+                            network: chat.source,
                             name: chat.name)
                     }
                     .buttonStyle(.plain)
@@ -96,7 +97,8 @@ struct ChatSearchResults: View {
                 .chatPage(ChatPagePresentation(target: opening.target, name: hit.chat.name, around: opening.around)))
         } label: {
             ChatSearchRow(
-                faces: ChatFace.of(hit.chat.picture, name: hit.chat.name).faces, network: hit.chat.source,
+                faces: ChatFace.of(hit.chat.picture, name: hit.chat.name, kind: hit.chat.partyKind).faces,
+                network: hit.chat.source,
                 name: hit.chat.name,
                 time: chatRowTimeOf(hit.message.at, now: life.now(), calendar: .autoupdatingCurrent),
                 // A 1:1's writer is the chat's own name: said once.

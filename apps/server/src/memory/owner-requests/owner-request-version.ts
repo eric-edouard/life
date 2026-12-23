@@ -25,16 +25,19 @@ const canonicalOf = (value: unknown): unknown => {
   return value;
 };
 
-/** Send-relevant payload of a draft: every field on `StoredDraft` minus display-only fields (`people`, `quoted`, `recent`, `styleDigest`, `translation`, `translations`). */
+/** Send-relevant payload of a draft: every field on `StoredDraft` minus display-only fields (`people`, `quoted` except for edits, `recent`, `styleDigest`, `translation`, `translations`). */
 const draftVersionPayloadOf = ({
   people: _people,
-  quoted: _quoted,
+  quoted,
   recent: _recent,
   styleDigest: _styleDigest,
   translation: _translation,
   translations: _translations,
   ...sent
-}: StoredDraft) => canonicalOf(sent);
+}: StoredDraft) =>
+  canonicalOf(
+    sent.replacesMessage !== undefined && quoted ? { ...sent, quoted } : sent
+  );
 
 /** The send-relevant digest of `draft` alone (16 hex): what an answer stamps (`Answered.draftVersion`) and the send checks again just before it starts. */
 export const draftVersionOf = (draft: StoredDraft) =>

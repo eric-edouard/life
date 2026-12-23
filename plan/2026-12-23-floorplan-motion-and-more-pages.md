@@ -1,4 +1,4 @@
-# Maps: smooth opening, and the other mechanisms [IMPLEMENTING]
+# Maps: smooth opening, and the other mechanisms [DONE]
 
 Created: 2026-12-23
 Branch: t3/maps-motion-and-more
@@ -22,5 +22,5 @@ Follows: 2026-12-23-floorplan-how-it-works.md
 - [x] 1. Motion fixed and measured on all three maps, and seen in Safari's engine
 - [x] 2. Missing mechanisms scouted and chosen (ten pages; left out: how detection learns, because no install can run its training)
 - [x] 3. New pages traced, built and looked at as pictures
-- [ ] 4. Independent review: true, clear, safe to publish
-- [ ] 5. Landed on main, published, checked live
+- [x] 4. Independent review: true, clear, safe to publish
+- [x] 5. Landed on main, published, checked live

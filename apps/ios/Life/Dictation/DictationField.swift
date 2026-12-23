@@ -25,8 +25,11 @@ struct DictationField: View {
     /// submit passes one (a matter's goal or next step, the new agent's goal) in place of its own Save or Start button; a
     /// card's answers stay buttons.
     var send: (() -> Void)?
+    /// The caller's own run, for one that also writes at the caret (`FieldDictationRun.insert`).
+    var heldRun: FieldDictationRun?
 
-    @State private var run = FieldDictationRun()
+    @State private var ownRun = FieldDictationRun()
+    private var run: FieldDictationRun { heldRun ?? ownRun }
 
     var body: some View {
         let dictation = run.dictation
@@ -67,6 +70,7 @@ struct DictationField: View {
     }
 
     @ViewBuilder private var field: some View {
+        @Bindable var run = self.run
         let field = TextField(prompt, text: $text, selection: $run.selection, axis: axis).tint(Palette.fg)
             .accessibilityLabel(label ?? prompt)
         if let focused { field.focused(focused) } else { field }
@@ -100,6 +104,16 @@ struct DictationField: View {
     /// Keeps the caret for the words without toggling the keyboard: focused stays focused, unfocused stays at the bottom.
     private func keepCaret(text: String, focused: FocusState<Bool>.Binding?) {
         caret = (text, selection)
+    }
+
+    /// `words` at his caret, in place of what he selected; the caret goes after them.
+    func insert(_ words: String, in text: Binding<String>) {
+        var picked: Range<String.Index>?
+        if case .selection(let range)? = selection?.indices { picked = range }
+        let now = text.wrappedValue
+        guard let landing = DictatedText.inserting(words, into: now, at: (text: now, selection: picked)) else { return }
+        text.wrappedValue = landing.text
+        selection = TextSelection(insertionPoint: landing.caret)
     }
 
     /// The words at the caret he left, then, for a run stopped by Send, the Send, which reads the text with them.

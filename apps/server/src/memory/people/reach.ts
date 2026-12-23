@@ -5,11 +5,12 @@ import { contactKeyOf } from "../../sources/contacts/contacts";
 import type { ReachHandles } from "../../sources/shared/networks";
 import type { Contact } from "../../sources/shared/normalize";
 import { PHONE_WRITTEN } from "../../sources/shared/normalize";
-import { SOURCES, sourceOf } from "../units/sources";
+import { chatRefOf, deepLinkOf } from "../refs/refs";
+import { enabledSources, SOURCES, sourceOf } from "../units/sources";
 import { readPersonUnitFiles } from "./person-units";
 
 // How to reach someone (docs/glossary.md, "reach"): per app, the accounts Life knows for them, each with the link that
-// opens it on his phone. Worked out when read, from his directory, his Contacts and their chats; never stored.
+// opens it on his phone, in the app or, where no link opens that, in Life's own Messaging. Worked out when read, from his directory, his Contacts and their chats; never stored.
 
 /** One account on an app: what it shows as (`title`), its handle, the link that opens it and their last chat there. */
 export interface ReachAccount {
@@ -20,7 +21,7 @@ export interface ReachAccount {
   title?: string;
 }
 
-/** An app and their accounts on it, newest exchange first. */
+/** An app and their accounts on it, newest chat first. */
 export interface Reach {
   accounts: ReachAccount[];
   label: string;
@@ -29,6 +30,8 @@ export interface Reach {
 
 /** A 1:1 chat Life holds with them: where, by which handle, the name it showed, and when it last held a message. */
 export interface SeenAccount {
+  /** The chat's ref, when Life's Messaging opens it (its source is on and has messaging reads). */
+  chat?: string;
   handle: string;
   lastAt: string;
   shownName?: string;
@@ -44,14 +47,20 @@ const callLinkOf = (handle: string) =>
     ? `tel:${handle.startsWith("+") ? "+" : ""}${digitsOf(handle)}`
     : undefined;
 
-/** The apps a person is reached on, in the People page's order: derived from `Descriptor.reach`, then a call. */
+/** The apps a person can be reached on: `Descriptor.reach` in its order, then every other network Life's Messaging opens (its accounts come from their chats alone), then a call. */
 const APPS: {
   handles: (d: ReachHandles) => string[];
   network: SourceName | "call";
 }[] = [
   ...SOURCES.flatMap((s) =>
-    s.reach
-      ? [{ handles: s.reach.handles, network: s.name, order: s.reach.order }]
+    s.reach || s.messaging
+      ? [
+          {
+            handles: s.reach?.handles ?? (() => []),
+            network: s.name,
+            order: s.reach?.order ?? SOURCES.length,
+          },
+        ]
       : []
   )
     .sort((a, b) => a.order - b.order)
@@ -67,10 +76,24 @@ type Handles = ReachHandles;
 /** A handle once however it is written: a phone or an email by its contact key. */
 const keyOf = (h: string) => contactKeyOf(h) ?? h;
 
+/** When something was last used, as a sort key: never used last. */
+const usedAt = (x: { lastAt?: string } | undefined) =>
+  x?.lastAt ? Date.parse(x.lastAt) : 0;
+
+/** Apps by their newest account's last chat, a call second, the never used last in `APPS`' order. */
+function byLastUse(apps: Reach[]) {
+  const [first, ...rest] = apps
+    .filter((r) => r.network !== "call")
+    .toSorted((a, b) => usedAt(b.accounts[0]) - usedAt(a.accounts[0]));
+  const call = apps.filter((r) => r.network === "call");
+  return first ? [first, ...call, ...rest] : call;
+}
+
 /**
  * Their reach: per app (`APPS`), every account his directory, his Contacts or their own 1:1 chats give, once each, that
- * opens (the source's `chatLinkOf`, a call's `tel:`); its title the name they showed there, else Contacts' label; newest
- * exchange first. An app with no account that opens is left out. Pure.
+ * opens (the source's `chatLinkOf`, else its chat in Life's Messaging, a call's `tel:`); its title the name they showed
+ * there, else Contacts' label; the last used first, accounts and apps alike, a call second (`byLastUse`). An app with no
+ * account that opens is left out. Pure.
  */
 export function reachOf({
   cards,
@@ -95,7 +118,7 @@ export function reachOf({
       Object.entries(c.labels).map(([h, label]) => [keyOf(h), label] as const)
     )
   );
-  return APPS.flatMap(({ handles: of, network }): Reach[] => {
+  const apps = APPS.flatMap(({ handles: of, network }): Reach[] => {
     const theirs = seen.filter((s) => s.source === network);
     const found = new Map<string, ReachAccount>();
     for (const handle of [...theirs.map((s) => s.handle), ...of(directory)]) {
@@ -107,8 +130,8 @@ export function reachOf({
         found.set(key, account);
       }
     }
-    const accounts = [...found.values()].toSorted((a, b) =>
-      (b.lastAt ?? "").localeCompare(a.lastAt ?? "")
+    const accounts = [...found.values()].toSorted(
+      (a, b) => usedAt(b) - usedAt(a)
     );
     return accounts.length > 0
       ? [
@@ -120,6 +143,7 @@ export function reachOf({
         ]
       : [];
   });
+  return byLastUse(apps);
 }
 
 /** One account on `network`, with its newest chat among `theirs` and its Contacts label; none when nothing opens it. */
@@ -129,16 +153,17 @@ function accountOf(
   theirs: readonly SeenAccount[],
   label: string | undefined
 ): ReachAccount | undefined {
+  const [chat] = theirs
+    .filter((s) => keyOf(s.handle) === keyOf(handle))
+    .toSorted((a, b) => usedAt(b) - usedAt(a));
   const url =
     network === "call"
       ? callLinkOf(handle)
-      : sourceOf(network).chatLinkOf?.(handle);
+      : (sourceOf(network).chatLinkOf?.(handle) ??
+        (chat?.chat === undefined ? undefined : deepLinkOf(chat.chat)));
   if (!url) {
     return;
   }
-  const [chat] = theirs
-    .filter((s) => keyOf(s.handle) === keyOf(handle))
-    .toSorted((a, b) => b.lastAt.localeCompare(a.lastAt));
   const title = chat?.shownName ?? label;
   return {
     handle,
@@ -149,18 +174,26 @@ function accountOf(
 }
 
 /**
- * The accounts `ref` wrote from in their newest 1:1 chat-days (`SEEN_UNITS`): one query of the index, then those
- * units' files (never a source). A chat-day whose source holds no handle in its key is left out.
+ * The accounts `ref` wrote from in their newest 1:1 chat-days (`SEEN_UNITS`): one query of the index, then those units'
+ * files. A bridged room holds no handle: its bridge's portal names the one other person. A group with one member left, a
+ * room the bridge no longer has (nothing can be sent there) and one it can't read name none, and are left out.
  */
 export function readSeenAccounts(ref: string): SeenAccount[] {
-  return readPersonUnitFiles([ref], {
+  const chats = readPersonUnitFiles([ref], {
     count: SEEN_UNITS,
     kinds: ["chat"],
-  }).units.flatMap(({ direct, unit: u }) => {
-    const handle = direct && sourceOf(u.source).handleOf?.(u.key);
-    return handle
+  }).units.flatMap(({ direct, unit }) => (direct ? [unit] : []));
+  const on = new Map(enabledSources().map((s) => [s.name, s.messaging]));
+  return chats.flatMap((u) => {
+    const chat = chatRefOf(u.source, u.key);
+    const source = sourceOf(u.source);
+    const handle =
+      source.handleOf?.(u.key) ??
+      (on.get(u.source) ? source.portalHandleOf?.(u.key) : undefined);
+    return handle !== undefined
       ? [
           {
+            ...(on.get(u.source) ? { chat } : {}),
             handle,
             lastAt: u.end,
             ...(u.title === u.key ? {} : { shownName: u.title }),

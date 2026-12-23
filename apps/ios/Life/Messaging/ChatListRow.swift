@@ -87,10 +87,10 @@ struct ChatListRow: View {
                 let small = slot * 0.6
                 // The rest ("+N") on the empty corner opposite the network's mark, on a ring of the page's ground.
                 ZStack {
-                    Face(name: faces[0].name, pictureID: faces[0].pictureID, size: small)
-                        .cutUnder(size: small, at: CGSize(width: slot - small, height: slot - small))
+                    faces[0].drawn(size: small)
+                        .cutUnder(faces[1].kind, size: small, at: CGSize(width: slot - small, height: slot - small))
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    Face(name: faces[1].name, pictureID: faces[1].pictureID, size: small)
+                    faces[1].drawn(size: small)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     if rest > 0 {
                         Text("+\(rest)").font(.metaStrong).monospacedDigit().foregroundStyle(Palette.muted)
@@ -104,7 +104,7 @@ struct ChatListRow: View {
                     }
                 }
             } else if let face = faces.first {
-                Face(name: face.name, pictureID: face.pictureID, size: slot)
+                face.drawn(size: slot)
             } else {
                 // A number no one is known by.
                 Glyph(.person, size: slot / 2).foregroundStyle(Palette.muted)

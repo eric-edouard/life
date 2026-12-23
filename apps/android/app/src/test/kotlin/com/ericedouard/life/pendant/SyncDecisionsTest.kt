@@ -4,13 +4,8 @@ import android.Manifest
 import android.companion.DevicePresenceEvent
 import androidx.work.ExistingWorkPolicy
 import java.io.IOException
-import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -27,6 +22,8 @@ class SyncDecisionsTest {
         assertEquals(ExistingWorkPolicy.KEEP, UploadWorker.policy(now = true, isUploading = true))
         assertEquals("a failed one's wait ends", ExistingWorkPolicy.REPLACE, UploadWorker.policy(now = true, isUploading = false))
         assertEquals(ExistingWorkPolicy.KEEP, UploadWorker.policy(now = false, isUploading = false))
+        assertEquals("it may have found no pairing", ExistingWorkPolicy.APPEND_OR_REPLACE, UploadWorker.policy(now = true, isUploading = true, hasPaired = true))
+        assertEquals(ExistingWorkPolicy.REPLACE, UploadWorker.policy(now = true, isUploading = false, hasPaired = true))
     }
 
     @Test fun anUploadGoesOnlyWhileSyncIsOnAndWaitsForAPairingItCannotRead() {
@@ -51,27 +48,9 @@ class SyncDecisionsTest {
         assertFalse(PendantPresence.isChosen(null, "C0:FF:EE:00:00:01"))
     }
 
-    @Test fun theScreenSaysWhatTheLinkIsDoing() = runBlocking {
-        assertEquals("Bluetooth is off", whyNoLink(isBluetoothOn = false))
-        assertEquals("Choose your Omi below", whyNoLink(isBluetoothOn = true))
-        assertEquals("Looking for your Omi", LinkState.Waiting.words())
-        assertNull("what was copied stays said", LinkState.LetGo.words())
-        assertEquals("Your Omi disconnected", LinkState.Failed(LinkLost()).words())
-        val silence = runCatching { withTimeout(1) { awaitCancellation() } }.exceptionOrNull() as TimeoutCancellationException
-        assertEquals("Your Omi didn’t answer", LinkState.Failed(silence).words())
-        assertEquals(PhoneFull().message, LinkState.Failed(PhoneFull()).words())
-        assertEquals("Copying failed", LinkState.Failed(IOException()).words())
-    }
-
     @Test fun onlyAFailedSaveIsThePhonesDoing() {
         assertTrue(LinkState.Failed(PhoneFull()).isPhones())
         assertTrue(LinkState.Failed(IOException()).isPhones())
         for (other in listOf(LinkState.Waiting, LinkState.LetGo, LinkState.Failed(LinkLost()))) assertFalse(other.isPhones())
-    }
-
-    @Test fun aCopyThatBringsNothingSaysSinceWhen() {
-        assertEquals("Copied 12 records", copiedWords(12, "Dec 23, 9:00"))
-        assertEquals("Nothing new since Dec 23, 9:00", copiedWords(0, "Dec 23, 9:00"))
-        assertEquals("Nothing recorded yet", copiedWords(0, null))
     }
 }

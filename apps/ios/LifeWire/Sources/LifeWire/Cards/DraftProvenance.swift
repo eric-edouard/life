@@ -32,5 +32,7 @@ extension RequestForOwner {
 
 extension RequestForOwner.Draft {
     /// A draft of words alone, every bubble his sent bubble once it goes: no file, no reaction.
-    public var isWordsOnly: Bool { !bubbleWords.isEmpty && (files ?? []).isEmpty && reaction == nil }
+    public var isWordsOnly: Bool {
+        !bubbleWords.isEmpty && (files ?? []).isEmpty && reaction == nil && replacesMessage == nil
+    }
 }

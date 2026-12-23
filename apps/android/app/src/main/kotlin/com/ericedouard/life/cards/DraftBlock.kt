@@ -20,7 +20,7 @@ import com.ericedouard.life.ui.title
 /** The draft's fields `DraftBlock` draws, verbatim. A draft holding any other that goes out (files, mentions, several
  * messages, a field added later) offers no send here (`RequestForOwner.canSend`): add one only with its drawing. */
 val DRAWN_DRAFT_FIELDS = setOf(
-    "channel", "to", "from", "cc", "subject", "text", "reaction", "quoted", "quoted.sender", "quoted.subject", "quoted.text", "quoted.file",
+    "channel", "to", "from", "cc", "subject", "text", "reaction", "replacesMessage", "quoted", "quoted.sender", "quoted.subject", "quoted.text", "quoted.file",
 )
 
 /** A draft in its dashed outline, every field that goes out drawn as it goes: who from, to, cc, the subject, the
@@ -41,7 +41,7 @@ fun DraftBlock(draft: Draft) {
         draft.quoted?.let { quoted ->
             val subject = quoted.subject?.let { " ($it)" }.orEmpty()
             BasicText(
-                "${if (draft.reaction != null) "Reaction to" else "Reply to"} ${quoted.sender}$subject: \"${quoted.text.ifEmpty { quoted.file?.name.orEmpty() }}\"",
+                "${if (draft.replacesMessage != null) "Original message from" else if (draft.reaction != null) "Reaction to" else "Reply to"} ${quoted.sender}$subject: \"${quoted.text.ifEmpty { quoted.file?.name.orEmpty() }}\"",
                 style = small(brand.muted),
             )
         }

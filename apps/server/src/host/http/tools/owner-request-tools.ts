@@ -93,6 +93,7 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
   says: [
     "Ask the owner, as a card in his app, what only he can decide or do: a choice, an exact draft to approve, a payment, Mac access, a calendar event, a worker's sign-in. His tap or words wake the asking worker (a paired app: follow `cursor`). Nothing outward happens before he picks it. If it matters only once something happens (he is home), wait for that first (fallback `until`): his words alone hold no card. Needs `title`, `ask`, `question`, 2-3 `options`, `recommended`, `deadline`, `context`, an agent's `push`; returns `shown`. Rules:",
     [
+      "To propose editing his own sent text, use draft.replacesMessage (bare message id from read_chat_history) with channel, to and replacement text. Always wait for his approval on the phone, even on an explicit ask. Never send a new message as a fallback.",
       `Ask the owner. ${OWNER_REQUEST_RULES} Requests submit directly and return \`shown\` (a mail draft returns a targeted \`recentOwnerMail\` warning first only when he recently emailed the recipients; pass \`acknowledgeRecentMail: true\` if still needed). Workers may name a held matter or step (default: this turn's matter,`,
       `so for \`ends: "step"\` name the open step). A card on another assignment's matter is filed under it, and his answer wakes that one; a matter it does not hold is refused. Or \`withdraw\` (yours; as an agent, this turn's assignment's, or one filed under another, withdrawn from its turn; his word: any) with \`why\`. A draft into a chat another asker's open card holds waits on it (the result's \`waits\`): its holder yields, merges or keeps; silent 10 minutes, yours is asked, replacing that card, and his`,
       "Send withdraws it. Behind a card he asked the main session for, yours waits until that one settles or passes its deadline. The main session's card waits on none: other askers' drafts there are withdrawn for it (not one he edited by hand), its own other open cards stay (`alsoOpen`), and the same draft again in one turn returns the first card with its outcome (`alreadyAsked`). Another card waiting on yours: yield (`withdraw` yours), merge (one card for both: `merges` its id; yours is withdrawn and its asker hears his answer too) or keep (`keep` its id, with `why`: it waits until yours settles, and its asker reads why). A worker only: `draft.contested` wakes it to read that card first (`read_contested_request`); `draft.kept` (the holder kept its card against yours) wakes it to read why (`read_contested_request` yours), then withdraw yours or let it wait. Returns its id and `shown` (what his phone",
@@ -255,6 +256,7 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
     input: z
       .object({
         ...OwnerAnswerFields,
+        approvedEdit: z.string().min(1).max(300).optional(),
         ref: z.string().describe("The request's `ref`"),
         ...AFTER_ANSWER,
         edit: z

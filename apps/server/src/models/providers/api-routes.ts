@@ -8,6 +8,7 @@ import { MIN } from "../../core/clock";
 import { linesFrom } from "../../core/line-stream";
 import { log } from "../../core/log";
 import { FLASH_MODEL } from "../../core/model-selection";
+import { readOpenRouterKey } from "../../core/secret";
 import type { OpenRouterSpeed } from "../../core/settings";
 import { OpenRouterSpeed as OpenRouterSpeedSchema } from "../../core/settings";
 import type { Answer, ModelCall, Tokens } from "../model-call";
@@ -69,6 +70,14 @@ export const ROUTERS = {
   },
 };
 export type Router = keyof typeof ROUTERS;
+/** A router's key by its name, as it is now: OpenRouter's newest sign-in counts at once, without a restart. */
+export const readRouterKey = (
+  name: string,
+  env: Record<string, string | undefined> = process.env
+): string | undefined =>
+  name === ROUTERS.openrouter.key
+    ? readOpenRouterKey(undefined, env)
+    : env[name]?.trim() || undefined;
 const isRouter = (r: string): r is Router => Object.hasOwn(ROUTERS, r);
 /**
  * The routing every OpenRouter request of Life's carries (the router's `provider` field): only `hosts`, in order, never
@@ -315,7 +324,7 @@ async function askHost(
   deadline: AbortSignal
 ) {
   const { key, url } = ROUTERS[router];
-  const secret = process.env[key];
+  const secret = readRouterKey(key);
   if (!secret) {
     throw failureOf("no_key", `${router} needs ${key}`);
   }

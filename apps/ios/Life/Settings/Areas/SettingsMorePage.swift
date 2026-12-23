@@ -17,7 +17,6 @@ struct SettingsMorePage: View {
         SettingsPageScaffold(title: "More", question: area.title, ask: area.ask) {
             if let view = settings.value {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-                    if area == .computer { ComputerMoreRows(view: view) }
                     if area == .automation {
                         SettingsRowButton(title: "Agents", detail: agents, id: AID.settingsSection("agents")) {
                             door.openSettings(.agents)
@@ -26,7 +25,6 @@ struct SettingsMorePage: View {
                     if area == .privacy { PrivacyMoreRows() }
                     if area == .aiUsage { AIAccountRows() }
                     SettingGroups(groups: SettingsMap.groups(of: area, in: visible(view)))
-                    if area == .computer { ComputerMoreEnd() }
                     if area == .aiUsage { AILimitsRow() }
                     ForEach(defaults) { row in LiveSettingRow(setting: row.setting, instruction: row.pick) }
                     if area == .interruptions {

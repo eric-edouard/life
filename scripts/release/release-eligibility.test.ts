@@ -72,6 +72,30 @@ describe("release-mac-hold", () => {
   });
 });
 
+describe("release-mac-queued", () => {
+  // Regression case: release-mac-queued-is-no-failure (23 Dec 2026): Life.app's build waits behind the Mac's one heavy job.
+  const waiting = "[heavy] waiting (lane=mac, slots=1, slot=check.lock)";
+
+  it.concurrent("release-mac-queued-is-no-failure: time spent only in the heavy queue is a wait, tried again later", async () => {
+    const result = await release({ diverged: false, macTimesOut: [waiting] });
+    expect(result.read("mac.failed")).toBe("");
+    expect(Number(result.read("mac.busy-at"))).toBeGreaterThan(0);
+    expect(result.read("release.log")).toContain(
+      "mac waits for the Mac's heavy job"
+    );
+    expect(result.read("relay.released")).toBe(result.head);
+  });
+
+  it.concurrent("release-mac-queued-is-no-failure: a build that started and then hung still fails", async () => {
+    const result = await release({
+      diverged: false,
+      macTimesOut: [waiting, "[0.6s] resources"],
+    });
+    expect(result.read("mac.failed")).toBe(result.head);
+    expect(result.read("mac.busy-at")).toBe("");
+  });
+});
+
 describe("release-mac-moved", () => {
   it.concurrent("release-mac-head-moved-retries: a checkout another agent moved mid-pass leaves the Mac due, with no failure or mail", async () => {
     // regression case: release-mac-head-moved-retries

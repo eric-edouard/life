@@ -25,6 +25,7 @@ import java.time.Instant
     val quoted: Quoted? = null,
     /** The message it answers, drawn through its quote. */
     val onMessage: String? = null,
+    val replacesMessage: String? = null,
     val mentions: List<Mention> = emptyList(),
     val from: String? = null,
     val cc: String? = null,
@@ -77,7 +78,7 @@ import java.time.Instant
     val isMail: Boolean get() = from != null
 
     /** Words alone: every bubble is his sent bubble once it goes. */
-    val isWordsOnly: Boolean get() = bubbleWords.isNotEmpty() && files.isEmpty() && reaction == null
+    val isWordsOnly: Boolean get() = bubbleWords.isNotEmpty() && files.isEmpty() && reaction == null && replacesMessage == null
 
     /** Whether a screen that draws the fields `drawn` shows everything this draft sends: Life sends only a draft exactly
      * as he saw it, so a field the screen does not draw, or one Life adds later, keeps the send off. */

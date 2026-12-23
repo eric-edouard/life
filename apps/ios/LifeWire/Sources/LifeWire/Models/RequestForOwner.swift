@@ -264,6 +264,7 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         public let translations: [String?]?
         public let reaction: String?
         public let files: [File]?
+        public let replacesMessage: String?
         public let quoted: Quoted?
         public let mentions: [Mention]?
         public let from: String?

@@ -30,19 +30,20 @@ public struct AutomationParts: Equatable, Sendable {
 
     /// The parts in one sentence, for Custom.
     public var sentence: String {
-        let todos = addsTodos ? "adds to-dos" : "suggests to-dos"
-        guard works else { return "Automatic work is off. \(drafts ? "Draft replies" : "No drafts"), \(todos)." }
+        let todos = addsTodos ? "adds to-dos" : onlyWhenAsked ? "adds no to-dos" : "suggests to-dos"
+        guard works else { return "Automatic work is off." }
         return
             "\(onlyWhenAsked ? "Works only when asked" : "Works by itself"), \(drafts ? "drafts replies" : "drafts no replies"), \(todos)."
     }
 
     /// Three made-up tasks and who does what of each: the picture under the choice, always labelled Example.
     public var examples: [Example] {
-        let starts = works && !onlyWhenAsked
+        // Off, nothing in Life drafts or adds, whatever the other switches say.
+        let (starts, drafts, addsTodos) = (works && !onlyWhenAsked, works && self.drafts, works && self.addsTodos)
         return [
             Example(
                 task: "Answer Robin about Friday", life: drafts ? "Life writes it" : nil,
-                you: drafts ? "You send" : "You write or ask", share: drafts ? 0.66 : 0),
+                you: drafts ? "You send" : works ? "You write or ask" : "You write it", share: drafts ? 0.66 : 0),
             Example(
                 task: "Buy milk", life: addsTodos ? "Life adds it" : starts ? "Life suggests it" : nil,
                 you: addsTodos ? nil : starts ? "You approve" : "You add it", share: addsTodos ? 1 : starts ? 0.55 : 0),

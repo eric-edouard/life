@@ -514,7 +514,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   Turns under one second and unidentified speech stay local. Detection can make mistakes. Only cloud-only mode sends
   whole recordings. A missing local service never enables this. Choose local speech or turn transcription off to stop sends.
   A previous voice note transcript is reused even when it lacks word times. See [Voice security](docs/voice/SECURITY.md).
-- His calls on this Mac or PC, only while his `voice.listensToCalls` is on (Settings → Computer → More → Listens to calls; off until he
+- His calls on this Mac or PC, only while his `voice.listensToCalls` is on (Settings → Computer → Connection and setup → Listens to calls; off until he
   turns it on, and until then nothing records and no permission is asked): while another app uses the microphone and the
   speakers at once, `life-listen` hears the default microphone and everything the Mac plays, so what the other people on
   the call say, and any film or notification playing meanwhile. Life tells none of them. It starts about a second into
@@ -571,7 +571,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   for Life, or sync off.
 - When he chooses his Omi in the Android app, Android asks him to let Life use it as this phone's companion device: Android then watches for that Omi's Bluetooth
   address and wakes Life when it is near (`apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/PendantPresence.kt`).
-  It stays on the phone; nothing is sent. Off: refuse it, or remove Life's companion device in Android's settings.
+  The watching stays on the phone; nothing is sent. Off: refuse it, or remove Life's companion device in Android's settings.
+- The Omi's Bluetooth address goes to his own computer, inside the name its recordings are kept under (`android-omi-<address>`), so two
+  Omis are never mixed. No one else gets it: a conversation's id carries only a digest of that name.
 - Claude Code and Codex, when Life runs them on his subscription (its model calls), send Anthropic and
   OpenAI their own usage telemetry besides the calls themselves. Off: turn telemetry off in that CLI's own settings.
 - To a registered agent's runtime on the embedded T3: Codex, which sends its turns to OpenAI on his ChatGPT sign-in, or
@@ -610,7 +612,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   draft, its exact text and the files he approved (it leaves the Mac for the network, through its bridge), once, on
   his answer to its outgoing option (his decision of 18 Nov 2026; .claude/rules/acts-and-sends.md); a typed card from his
   app's chat page; a draft's bubbles in order 1 s apart, each once, the rest stopped on a failure or a new message; an
-  edit of his own message's text where the chat allows it; a forward of a message into another chat of his. Each exactly
+  edit of his own message's text where the chat allows it (an agent may propose one, but every edit requires his approval in the paired phone app, even on a direct ask); a forward of a message into another chat of his. Each exactly
   as shown, on his answer (typed cards, bubbles and forwards: his rulings of 8 Dec 2026; the edit of his own message:
   approved by the plan review he delegated it to, D31, and named in the morning mail). Asking a
   card for a new WhatsApp chat sends the number to WhatsApp, through its bridge, to ask whether it has an account.

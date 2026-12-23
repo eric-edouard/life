@@ -185,11 +185,11 @@ export const isKeyUnread = (S) => {
  * @param {unknown} S */
 export const isBackupSet = (S) => {
   const { backupKey, busy, settings } =
-    /** @type {{ backupKey: string | null, busy: unknown, settings?: { backup?: unknown } | null }} */ (
+    /** @type {{ backupKey: string | null, busy: unknown, settings?: { backup?: { repository?: string } } | null }} */ (
       S
     );
   return (
-    Boolean(settings?.backup) &&
+    settings?.backup?.repository !== undefined &&
     (backupKey ?? "") === "" &&
     busy === null &&
     !isKeyUnread(S)

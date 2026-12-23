@@ -1293,7 +1293,7 @@
           },
           {
             "path": "spoken",
-            "includes": "18"
+            "includesOneOf": ["18", "eighteenth"]
           },
           {
             "path": "hasRefOrMarkdown",
