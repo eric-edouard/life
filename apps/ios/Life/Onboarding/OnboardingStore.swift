@@ -50,10 +50,7 @@ final class OnboardingStore {
     }
 
     /// Setup's steps only this phone can tell of, by id: done or not. One he left here, or that it can't tell, is absent.
-    var setupFacts: [String: Bool] { setupFacts(countingLeft: false) }
-
-    /// `countingLeft`: one he left here is not done, for the walk, which offers it again at its end.
-    func setupFacts(countingLeft: Bool) -> [String: Bool] {
+    var setupFacts: [String: Bool] {
         var facts: [String: Bool] = next == .setupInterview ? ["interview": false] : [:]
         if record.answered.contains(.setupInterview), !record.left.contains(.setupInterview) {
             facts["interview"] = true
@@ -62,13 +59,10 @@ final class OnboardingStore {
         for (id, access) in [
             ("health", PhoneAccess.health), ("notifications", .notifications), ("location", .location),
         ]
-        where Self.activeAccesses.contains(access) && (access != .health || permissions.hasReadHealth) {
-            let status = status(access)
-            if status == .skipped {
-                if countingLeft { facts[id] = false }
-            } else {
-                facts[id] = !access.isLeftToDo(status)
-            }
+        where Self.activeAccesses.contains(access) && status(access) != .skipped
+            && (access != .health || permissions.hasReadHealth)
+        {
+            facts[id] = !access.isLeftToDo(status(access))
         }
         return facts
     }

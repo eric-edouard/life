@@ -166,8 +166,6 @@ public enum Metrics {
         public static let xxl: CGFloat = 48
     }
 
-    /// The icon disc of a permission's preview row in onboarding.
-    public static let permissionDisc: CGFloat = 34
     /// A payment code's QR.
     public static let payCode: CGFloat = 168
     /// The Watch remote's buttons, at their smallest.

@@ -18,7 +18,7 @@ import XCTest
     }
 
     func testAnOmiPairsInSetup() {
-        pickOmi(pendant: "neverSetUp")
+        pickOmi(pendant: "omiNeverSetUp")
         appears(text("Your pendant is connected"), "the Omi pairs", within: 30)
         let next = app.buttons["Next"]
         appears(next, "Next, once paired")

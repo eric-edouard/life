@@ -248,6 +248,16 @@ public struct Onboarding: Codable, Equatable, Sendable {
         self.computer = computer ?? self.computer
     }
 
+    /// A "Not now" from the setup before this one is a page left for later: offered at the end of the day, and asked as
+    /// any other there.
+    public mutating func leaveSkippedForLater() {
+        for (access, page) in [
+            (PhoneAccess.health, SetupPage.health), (.notifications, .notifications), (.location, .place),
+        ] where skippedAccesses.remove(access) != nil {
+            laterPages = (laterPages ?? []) + [page.rawValue]
+        }
+    }
+
     /// The step to ask now: the first he has not answered and the phone has no answer for; none before it begins.
     public func next(known: Set<OnboardingStep> = []) -> OnboardingStep? {
         guard isBegun else { return nil }

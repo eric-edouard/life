@@ -534,12 +534,18 @@ final class CaptureStore {
         if new.recording != old.recording, let sourceStore {
             Task { recordingChanges = (try? await sourceStore.recordingChanges(deviceID: Self.deviceID)) ?? [] }
         }
-        if persistKnownDevice, isPairing || hasKnownPendant, !omiUpdate.holdsPairing,
+        if isPairing || hasKnownPendant, !omiUpdate.holdsPairing,
             case .ready(let id) = new.connection,
             old.connection != new.connection || old.deviceKind != new.deviceKind || !hasKnownPendant
         {
-            UserDefaults.standard.set(id.uuidString, forKey: Self.knownDeviceKey)
-            UserDefaults.standard.set(new.deviceKind?.rawValue, forKey: Self.knownKindKey)
+            if persistKnownDevice {
+                UserDefaults.standard.set(id.uuidString, forKey: Self.knownDeviceKey)
+                UserDefaults.standard.set(new.deviceKind?.rawValue, forKey: Self.knownKindKey)
+            } else {
+                #if DEBUG
+                    Self.fakePairedKind = new.deviceKind
+                #endif
+            }
             if !hasKnownPendant { hasKnownPendant = true }
         }
         // In steps, like the status screens read: a Pendant recording catches up every page or two.

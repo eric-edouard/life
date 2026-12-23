@@ -172,5 +172,10 @@ private func freshDefaults() -> UserDefaults {
          "skippedAccesses":["health"]}
         """
     defaults.set(Data(kept.utf8), forKey: Onboarding.key)
-    #expect(Onboarding.read(defaults).showsFlow)
+    var record = Onboarding.read(defaults)
+    #expect(record.showsFlow)
+    // Their "Not now" waits at the end of the day; the pendant he has none of stays out.
+    record.skippedAccesses.insert(.pendant)
+    record.leaveSkippedForLater()
+    #expect(record.laterPages == ["health"] && record.skippedAccesses == [.pendant])
 }

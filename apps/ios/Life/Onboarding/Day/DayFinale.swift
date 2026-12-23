@@ -118,6 +118,13 @@ struct DayFinale: View {
             }
             DayQuiet(title: "Open Life, finish later", act: finishLater)
         }
+        // Woken, it is found without a tap.
+        .task {
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(4)) } catch { return }
+                await onboarding.rereadComputer()
+            }
+        }
     }
 
     /// One moment after the other, once. A finger on the sun, or Reduce Motion, stops it.

@@ -59,7 +59,10 @@ struct OnboardingFlowView: View {
         // Its pairing was taken away at the computer: setup starts from the code again (`resume` sees to its own).
         .onChange(of: life.isPaired) { _, isPaired in
             guard !isPaired, !isResuming else { return }
-            flow.transition(to: .pair, direction: -1) { (visited, showsIntro, isFromDay) = ([], false, false) }
+            flow.transition(to: .pair, direction: -1) {
+                (visited, showsIntro, isFromDay) = ([], false, false)
+                life.pairOffer = nil
+            }
         }
         .onChange(of: flow.stage) { onboarding.reporter.shown(flow.stage) }
         .onDisappear {
@@ -184,6 +187,7 @@ struct OnboardingFlowView: View {
     private func start() {
         guard !hasStarted else { return }
         hasStarted = true
+        onboarding.change { $0.leaveSkippedForLater() }
         if !life.isPaired || life.pairOffer?.isFirst == true {
             flow.reset(to: .pair)
         } else if let page = onboarding.record.page.flatMap(SetupPage.init) {
