@@ -12,7 +12,7 @@ import { allowlistEnv, killGroup } from "../../../core/proc";
 import { EMBEDDED_T3_PORT } from "../../../host/connector/connector-http";
 import { windowsJob } from "../../../host/platform/job-object";
 import type { T3LifeSettings } from "./t3-settings";
-import { unlinkForeignCodexLinks, writeT3Settings } from "./t3-settings";
+import { writeT3Settings } from "./t3-settings";
 
 export type { T3LifeSettings } from "./t3-settings";
 export { T3_SETTINGS_LIFE_HOLDS, t3SettingsOf } from "./t3-settings";
@@ -452,10 +452,6 @@ export async function startT3Server(
       );
     }
     writeT3Settings(join(base, "userdata", "settings.json"), o.settings);
-    const codexHome = o.env?.CODEX_HOME ?? "";
-    if (codexHome !== "") {
-      unlinkForeignCodexLinks(base, codexHome);
-    }
     secrets = newT3LaunchSecrets();
     launch = t3LaunchOf({
       agentEnv: o.env,

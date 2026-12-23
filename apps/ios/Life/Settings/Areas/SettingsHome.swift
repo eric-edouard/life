@@ -2,6 +2,7 @@ import CaptureTypes
 import Incidents
 import LifeNavigation
 import LifeReadState
+import LifeThreadState
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -13,6 +14,7 @@ struct SettingsHome: View {
     @Environment(ReadStore<SettingsView>.self) private var settingsRead
     @Environment(ReadStore<IntegrationList>.self) private var integrationsRead
     @Environment(ReadStore<RegisteredAgents>.self) private var agentsRead
+    @Environment(ThreadRequests.self) private var cards
     @Environment(CaptureStore.self) private var capture
     @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
     @Environment(OutsideThreadDoor.self) private var door
@@ -27,7 +29,8 @@ struct SettingsHome: View {
         let view = settingsRead.value
         let needs = SettingsNeeds.now(
             life: life, capture: capture, onboarding: onboarding, reminders: reminders)
-        let calm = needs.isEmpty ? calm(view, needs) : nil
+        let fixes = life.isOutOfReach ? [] : SettingsAlert.unsaid(cards.fixes, by: needs.all)
+        let calm = needs.isEmpty && !fixes.contains(where: \.isBrokenSetup) ? calm(view, needs) : nil
         SettingsPageScaffold(
             title: calm?.title ?? "", titleFont: .settingsState, question: calm?.line, bar: GlanceCopy.settings,
             ask: .home
@@ -43,6 +46,7 @@ struct SettingsHome: View {
                 } else if let setup = needs.setup {
                     SettingsSetupCard(setup: setup).transition(.opacity)
                 }
+                FixRows(fixes: fixes)
                 things(view, marked: needs.marked)
                 let isReading = settingsRead[""].isAwaitingFirstValue
                 TileGrid {

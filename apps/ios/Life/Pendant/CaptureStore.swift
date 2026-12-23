@@ -55,7 +55,7 @@ final class CaptureStore {
     private(set) var lastCaughtUp: Date?
     /// Where a tapped notification leads: `RootView` opens it and clears this.
     var routeToOpen: NotificationRoute?
-    /// How many pushes of Life's cards came while the app was in front: `RootView` reads the inbox again on each.
+    /// How many pushes of Life's cards came while the app was in front: `RootView` reads the thread again on each.
     private(set) var cardPushes = 0
     /// Free space on the archive's volume, refreshed when a sync settles and when the app comes forward, at most once a
     /// minute (`refreshPhoneFreeSpace`).

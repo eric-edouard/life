@@ -1,4 +1,4 @@
-import { clock, daysBefore } from "../../core/clock";
+import { clock } from "../../core/clock";
 import { readChangeStamp } from "../../core/file-stamp";
 import type { NextStep } from "../../records/matter";
 import type {
@@ -293,13 +293,6 @@ export const readMatterBook = async (
   today: string
 ): Promise<MatterView[]> =>
   (await readMatterBookAndTodoItems(people, today)).book;
-/** How many days from its first step a new matter is offered: Life's "Start an agent on this?" lapses after them, and nothing starts. */
-export const NEW_MATTER_DAYS = 7;
-/** The last day of a matter's offer window (`NEW_MATTER_DAYS` from its first step's day); none for a matter with no step. Pure. */
-export const offerEndOf = (v: { steps: readonly { day: string }[] }) => {
-  const [first] = v.steps;
-  return first && daysBefore(first.day, 1 - NEW_MATTER_DAYS);
-};
 
 /** Read the next step, substituting a derived `wait_owner_request` while an unanswered request names one of its steps. */
 export function nextStepNow(

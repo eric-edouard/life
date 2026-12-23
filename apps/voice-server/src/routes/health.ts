@@ -315,7 +315,7 @@ export function healthRoutes(
       createRoute({
         description:
           "A push to the phone that another app of the owner's asks for (Life: each card, the cards " +
-          "that left its inbox, an appointment it added, each voice ask it heard). Ids only, never a word, " +
+          "no longer open, an appointment it added, each voice ask it heard). Ids only, never a word, " +
           "a name or a count: a `kind` from `apps/push-relay/push.ts` (Life's contract) and its `pushId`, 16 hex, " +
           "which the phone routes on and rewrites the notification from; `level` is Apple's interruption " +
           "level (`passive` makes no sound). Words and a badge are refused. Sent once, recorded as an " +

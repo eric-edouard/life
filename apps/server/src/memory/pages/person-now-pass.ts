@@ -20,7 +20,7 @@ import { pageFileOf, writePageParts } from "./page-pass";
 // to the read that serves it.
 
 export const PERSON_NOW_DIR = join(VISUALS_STATE_DIR, "people");
-export const PERSON_NOW_PROMPT = "person-now.v1";
+export const PERSON_NOW_PROMPT = "person-now.v2";
 
 /** One hung call must not hold every later page. */
 const TIMEOUT_MS = 3 * MIN;
@@ -191,11 +191,16 @@ export const writePersonNow = ({
       if (kept?.inputHash !== personNowHashOf(input)) {
         return false;
       }
-      // Read again and the same: a deletion took nothing of it.
-      if (hasDeletedSince(new Date(kept.readAt))) {
+      // Read again and the same: neither a deletion nor what he switched took anything of it.
+      const rulesHash = rulesHashOf(input);
+      if (
+        kept.rulesHash !== rulesHash ||
+        hasDeletedSince(new Date(kept.readAt))
+      ) {
         writeJson(pageFileOf(dir, ref), {
           ...kept,
           readAt: readAt.toISOString(),
+          rulesHash,
         } satisfies KeptPersonNow);
       }
       return true;

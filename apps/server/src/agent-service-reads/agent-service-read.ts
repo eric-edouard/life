@@ -325,7 +325,7 @@ export const assignmentOfOwnerRequest = (
 /**
  * Where each of `cards` (his open ones) stands with the agent service, by its id: the open assignment that owns it
  * (`requestAssignmentsOf`, durable Matter routing and legacy cards included) and that assignment's agent, its holder, whoever asked it; none for a card
- * no open assignment owns. The one read of a card's holder: the inbox shows it, and an agent's read finds its open card
+ * no open assignment owns. The one read of a card's holder: the open requests show it, and an agent's read finds its open card
  * by its assignment. Batched across `cards`.
  */
 export const requestOwnersOf = (
@@ -471,7 +471,7 @@ export const heldByAgents = (db: Database): AgentHold[] =>
       whyNotStarted: r.why_not_started,
     }));
 
-/** Cheap stamp of `heldByAgents` for the inbox's cache key. */
+/** Cheap stamp of `heldByAgents` for the open requests' cache key. */
 export const heldStampOf = (db: Database) =>
   JSON.stringify(
     db

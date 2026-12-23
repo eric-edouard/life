@@ -23,7 +23,7 @@
       "rg",
       "-n",
       "export async function |observationsNow|episodesNow|readRequestsForOwner",
-      "apps/server/src/memory/asks/opening-part.ts",
+      "apps/server/src/memory/asks/what-waits.ts",
       "apps/server/src/memory/reads",
       "apps/server/src/memory/lookups",
       "apps/server/src/memory/needs-owner",

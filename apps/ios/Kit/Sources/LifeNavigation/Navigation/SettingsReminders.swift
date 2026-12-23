@@ -156,6 +156,8 @@ public struct SolvedNow {
 public struct SettingsNeeds: Hashable, Sendable {
     /// Most serious first, without what he put away.
     public let alerts: [SettingsAlert]
+    /// The same with what he put away.
+    public let all: [SettingsAlert]
     /// Nil: nothing left, not read yet, or put away.
     public let setup: SetupProgress?
     /// Nothing is still so, put away or not: only then "All good".
@@ -164,6 +166,7 @@ public struct SettingsNeeds: Hashable, Sendable {
     public init(all: [SettingsAlert], setup: SetupProgress?, reminders: SettingsReminders, now: Date) {
         let left = setup.flatMap { $0.left.isEmpty ? nil : $0 }
         let isSetupAway = reminders.isAway(SettingsReminders.setup, now: now)
+        self.all = all
         alerts = all.filter { !reminders.isAway($0.id, now: now) }
         self.setup = isSetupAway ? nil : left
         isSettled = all.isEmpty && left == nil

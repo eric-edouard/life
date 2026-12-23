@@ -7,7 +7,6 @@ import {
   readFileSync,
   rmSync,
   readdirSync,
-  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -31,7 +30,7 @@ import {
   t3LaunchOf,
   t3SettingsOf,
 } from "./t3-server";
-import { unlinkForeignCodexLinks, writeT3Settings } from "./t3-settings";
+import { writeT3Settings } from "./t3-settings";
 
 const files = embeddedT3FilesOf("/Applications/Life.app/Contents/Resources/t3");
 const secrets = {
@@ -750,36 +749,3 @@ test("the agents' environment puts Codex in Life's home, whatever home his shell
     }
   }
 });
-
-test.skipIf(process.platform === "win32")(
-  "an added account's links into another Codex home go before T3 starts; their targets, Life's own links and its files stay",
-  () => {
-    const base = mkdtempSync(join(tmpdir(), "life-codex-links-"));
-    try {
-      const home = join(base, "life-codex");
-      const his = join(base, "his-codex");
-      const account = join(
-        base,
-        ...["userdata", "providers", "codex", "codex_a1", "account"]
-      );
-      for (const dir of [home, his, account]) {
-        mkdirSync(dir, { recursive: true });
-      }
-      writeFileSync(join(his, "AGENTS.md"), "made up\n");
-      writeFileSync(join(account, "auth.json"), "{}");
-      symlinkSync(join(his, "AGENTS.md"), join(account, "AGENTS.md"));
-      // Broken, as after he removed it.
-      symlinkSync(join(his, "config.toml"), join(account, "config.toml"));
-      symlinkSync(join(home, "sessions"), join(account, "sessions"));
-      unlinkForeignCodexLinks(base, home);
-      unlinkForeignCodexLinks(base, home);
-      expect(readdirSync(account).toSorted()).toEqual([
-        "auth.json",
-        "sessions",
-      ]);
-      expect(readFileSync(join(his, "AGENTS.md"), "utf8")).toBe("made up\n");
-    } finally {
-      rmSync(base, { force: true, recursive: true });
-    }
-  }
-);

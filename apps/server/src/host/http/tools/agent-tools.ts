@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { hasAskFiles } from "../../../agent-service-reads/ask-files";
+import type { ShownReminder } from "../../../agent-service-reads/reminder-reads";
 import { clock } from "../../../core/clock";
 import { reportToDeveloper } from "../../../core/developer-reporting";
 import { linesFrom } from "../../../core/line-stream";
@@ -98,6 +99,7 @@ export async function askLifeMainSession(
     try {
       return (await res.json()) as {
         done: boolean;
+        reminder?: ShownReminder | null;
         spoke?: boolean;
         why?: string;
       };
@@ -277,7 +279,7 @@ export const AGENT_TOOLS = [
         '`phoneChanges`, what changed on his phone since his last ask (`at`, `key`, `value`, from closed lists; data for the prompt, never his words), and `wroteAt`, when he wrote them (words sent late). With `words`, `matter` identifies the open matter; `wakeStart`, his phone only, the start of the "Hey Life" wake whose live words he sent by his tap in its bubble (with optional `speechStart` carrying the captured audio start independently of wake identity, and `closed` true when that request ended because he turned to something else: a message it asks for then waits for his Send): asked once per wake (an error, its entry named, when that wake is already an entry), and the pendant’s asks of what he said from that wake to his tap then open none. That refusal’s error has `code` `wake_already_asked`. With `words` and a key alone, `siri` true: Siri handed them over, his ask like any, refused while his `phone.siri` setting is off. An ask during a turn steers it unless the runtime refuses, in which case it waits.',
         `Its progress notifications stream what it does as it goes, each a JSON line: \`thinking\` (on acceptance, \`entry\` and, for a steer, \`replyEntry\` holding the shared answer); \`step\` (\`verb\`, \`what\`: what it does now); \`words\` (\`text\`, a chunk of its Markdown); \`block\` (\`type\`, \`block\`: one of Life's components, once checked: ${BLOCK_KINDS}); \`reaction\` (\`with\`: Life's reaction to his words). A \`step\` after words starts the words and blocks again. Returns its answer (JSON): \`reply\` (\`entry\`, its thread`,
         "entry; `text`, its Markdown with its checked blocks fenced as ```life:<type>; `refs`, the `life:` refs it cites; `acts`, what it did, in order: `done`, `agent`, `requestForOwner`, `fix`, `setting` (`key`, `value`: a phone setting to set now); `reaction`) or `error` (`what`; his words stay his to send again). Without `words`: `stop` true stops the ask its tap's `life/answerKey` names (refused without one); `react` (`entry`, `with`) puts his reaction",
-        "on one of Life's entries (never his word for an act, and it starts no turn); neither is his presence on the screen, which warms the runtime without starting a turn (`{done, why}`), nor `opened`, his phone only and alone: he opened the app on the thread, so Life may put its first message there, at most one a day (`{done, spoke}`), nor `reminder`, his phone only and alone: his Done or Later on one ring (`id`, `revision` and `ring` as its entry gives them, `answer` `done`, or `later` with `at` or `minutes`, an hour without), safe to repeat (`{done, why}`). The tap's `life/answerKey` makes a retry ask once. It acts on his words when he asks (his agents, his cards, a matter done, a correction); it never sends a message. Only his explicit choice of the outgoing option on the exact draft authorizes sending.",
+        "on one of Life's entries (never his word for an act, and it starts no turn); neither is his presence on the screen, which warms the runtime without starting a turn (`{done, why}`), nor `opened`, his phone only and alone: he opened the app on the thread, so Life may put its first message there, at most one a day (`{done, spoke}`), nor `reminder`, his phone only and alone: his tap on one (`id`, `revision` and `ring` as its entry gives them, `answer` `done`, `later` with `at` or `minutes`, an hour without, `stop`, or `undo` with the `answeredAt` it shows), safe to repeat (`{done, why, reminder}`, the reminder as it now stands). The tap's `life/answerKey` makes a retry ask once. It acts on his words when he asks (his agents, his cards, a matter done, a correction); it never sends a message. Only his explicit choice of the outgoing option on the exact draft authorizes sending.",
       ].join(" "),
     ],
     surfaces: ["connector"],

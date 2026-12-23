@@ -13,7 +13,7 @@ import { DAY } from "../../core/clock";
 import { OWNER_ASKER } from "../../core/life-names";
 import { mayHaveGone, notSent } from "../../core/refused";
 import { cursorAt } from "../../memory/asks/draft";
-import type { InboxRequestForOwner } from "../../memory/needs-owner/owner-request-model";
+import type { OpenRequestForOwner } from "../../memory/needs-owner/owner-request-model";
 import * as ownerRequestModel from "../../memory/needs-owner/owner-request-model";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { agentQuestionVersionOf } from "../../memory/needs-owner/submitted-request-summary";
@@ -67,10 +67,10 @@ const versionKnown = (ref: string) => {
   return stored ? agentQuestionVersionOf(stored) : VERSION;
 };
 
-const openQuestionInboxOf = async (
+const openQuestionOf = async (
   ref: string,
   deadline: string | null
-): Promise<InboxRequestForOwner> => ({
+): Promise<OpenRequestForOwner> => ({
   about: [],
   asker: "planner",
   at: null,
@@ -90,7 +90,7 @@ const openQuestionInboxOf = async (
   notSent: null,
   onMatters: [],
   onSilence: null,
-  openingPart: null,
+  isWaitingOnOwner: false,
   options: [],
   pushId: "",
   question: "Send Kit the message?",
@@ -112,7 +112,7 @@ beforeEach(() => {
       await Promise.all(
         agentQuestionsNow()
           .filter((d) => d.state === "open")
-          .map((d) => openQuestionInboxOf(d.id, d.deadline))
+          .map((d) => openQuestionOf(d.id, d.deadline))
       )
   );
   sends = spyOn(draftSend, "sendDraft");

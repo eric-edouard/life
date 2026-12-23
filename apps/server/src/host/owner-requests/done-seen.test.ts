@@ -17,7 +17,7 @@ import {
   answerSubmittedRequest,
   recordDoneSeen,
 } from "../../memory/needs-owner/answer-submitted-request";
-import type { InboxRequestForOwner } from "../../memory/needs-owner/owner-request-model";
+import type { OpenRequestForOwner } from "../../memory/needs-owner/owner-request-model";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { submittedRequestOf } from "../../memory/needs-owner/submitted-request-summary";
 import {
@@ -149,7 +149,7 @@ beforeEach(async () => {
             matter: null,
             pushId: "",
             ref: d.id,
-          }) as unknown as InboxRequestForOwner
+          }) as unknown as OpenRequestForOwner
       )
   );
 });

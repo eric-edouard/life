@@ -4,7 +4,7 @@ import type { People } from "./read-people";
 
 // The likely matches the folds leave (life#727): a guess Life uses and someone else going by its whole name, or someone
 // he knows whom Life already knows by the guess's name, never joined by a fact. Asked as one card ("Are these the same
-// person?"), never decided by Life; worked out when the inbox is read, never stored.
+// person?"), never decided by Life; worked out when the open requests are read, never stored.
 
 const REF = /^same:(person:[^~]+)~(person:[^~]+)$/;
 /** A card's ref, bound to both people, so a tap answers only the pair he saw. */

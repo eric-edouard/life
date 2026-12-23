@@ -28,7 +28,7 @@ import {
 import { LedgerEntry } from "../../records/ledger-entry";
 import { action } from "../../test-data/record-fixtures";
 import { seedMatterEvents } from "../../test-data/test-matters";
-import { readPendingOwnerRequests } from "../inbox/inbox";
+import { readPendingOwnerRequests } from "../open-requests/open-requests";
 import { answerWithResult } from "./answer-result";
 
 const NOW = new Date("2026-12-18T10:00:00.000Z");
@@ -98,7 +98,7 @@ const seedCard = (card: {
   ]);
 };
 
-const readInboxCards = async () => {
+const readOpenCards = async () => {
   const res = await readPendingOwnerRequests(50, { his: true });
   return "requestsForOwner" in res ? res.requestsForOwner : [];
 };
@@ -133,7 +133,7 @@ test("S2b follow-up: wire never sets plainNo by id alone on draft cards", async 
     });
   }
 
-  const cards = await readInboxCards();
+  const cards = await readOpenCards();
 
   for (const [index, plainId] of plainNoIds.entries()) {
     const id = `dec_2bf0000000${String(index).padStart(2, "0")}`;
@@ -203,7 +203,7 @@ test("S2b follow-up: wire sets plainNo for asker plain-nos by icon alone, role n
     ],
   });
 
-  const cards = await readInboxCards();
+  const cards = await readOpenCards();
 
   const iconNoCard = cards.find((c) => c.ref === "dec_2bf000000090");
   expect(
@@ -259,7 +259,7 @@ test("an act option whose id is `cancel` or `stop` is no Drop: his pick of it dr
         { id: "keep", label: "Keep it" },
       ],
     });
-    const card = (await readInboxCards()).find((c) => c.ref === ref);
+    const card = (await readOpenCards()).find((c) => c.ref === ref);
     expect(card?.options.find((o) => o.id === id)?.plainNo).toBeUndefined();
     expect(card?.options.find((o) => o.id === "drop")?.plainNo).toBe(true);
     await callAnswer(ref, { cardVersion: card?.cardVersion, options: [id] });
@@ -320,7 +320,7 @@ test("S2b follow-up: Later with no until uses the card's persisted askAgainAt on
     },
   ]);
 
-  const before = await readInboxCards();
+  const before = await readOpenCards();
   const draftCard = before.find((c) => c.ref === draftId);
   const moveCard = before.find(
     (c) => c.group === "your move" && c.matter?.id === matterId
@@ -357,7 +357,7 @@ test("S2b follow-up: Later with no until uses the card's persisted askAgainAt on
   expect(
     readLaterUntil(new Date(Date.parse(stepAskAgainAt) + 1))(moveRef)
   ).toBeUndefined();
-  const after = await readInboxCards();
+  const after = await readOpenCards();
   expect(after.some((c) => c.ref === moveRef)).toBe(false);
 });
 
@@ -392,7 +392,7 @@ test("S2b follow-up: overdue matter card with no askAgainAt snoozes until tomorr
     },
   ]);
 
-  const cards = await readInboxCards();
+  const cards = await readOpenCards();
   const overdueCard = cards.find(
     (c) => c.group === "your move" && c.matter?.id === matterId
   );
@@ -527,7 +527,7 @@ test("S2b follow-up: Later with no until handles missing, past, and at/after-dea
     },
   ]);
 
-  const cards = await readInboxCards();
+  const cards = await readOpenCards();
   const undatedMove = cards.find(
     (c) => c.group === "your move" && c.matter?.id === undatedMatterId
   );

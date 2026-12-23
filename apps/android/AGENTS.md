@@ -1,7 +1,7 @@
 # apps/android
 
-The Android app: Life's phone, chat first. Three tabs once paired: Life (his thread: read, ask, open a card), Inbox (the
-cards waiting on him) and Messaging (not built yet, and it says so), with the pendant and Settings one tap
+The Android app: Life's phone, chat first. Two tabs once paired: Life (his thread: read, ask, open a card, with
+one line at the top while something Life needs is broken) and Messaging (not built yet, and it says so), with the pendant and Settings one tap
 from each. Under it, it drains an Omi over Bluetooth, keeps each record on disk and
 sends it raw to the voice server, which decides what is speech and what gets transcribed (`docs/voice/sync.md`, "Raw pages
 from a thin phone"). Kotlin, Jetpack Compose, Android 13 (API 33) and later.
@@ -29,7 +29,7 @@ and only `release/try.sh`, on the run's emulator, shows a missing one. Its versi
 One package per feature under `com.ericedouard.life`, so a feature is added as files, not as edits to shared ones:
 
 - `<feature>/`: its `…Route.kt` (its pages, wired to `App`), its screen, its model, its `…Store.kt`. Today `thread`, `cards`,
-  `inbox`, `messaging`, `onboarding`, `evidence` (what a `life:` ref names, in Life's words), `pairing`, `pendant` (with what drains
+  `messaging`, `onboarding`, `evidence` (what a `life:` ref names, in Life's words), `pairing`, `pendant` (with what drains
   and uploads its records) and `settings`. `Pairing.kt` stands beside `Store`, in no package of its own.
 - `answers/` decides what is sent in his name, and draws nothing: a card's shapes and rules, its answer, the queue, its words.
   Every screen and notification answers through `Answers` (`Store.answers`), the only caller of `answerRequestForOwner`.
@@ -72,10 +72,10 @@ more case of `App.openRef`.
 
 - Setup opens once, at the first pairing, in place of the tabs (`onboarding/`): `Setup` holds which steps are left and the
   way through them, `SetupRecord` what he answered, kept by the phone and not the pairing.
-  A phone paired before setup existed finds it in Inbox only.
+  A phone paired before setup existed finds it in Settings only.
 - A feature adds its step as a `SetupStep` in its own package, listed in `App.setup`. It says only what the app does
   today, and uses `AskPermission` for a permission: Android asks twice, then only its Settings can allow it; a question closed unanswered counts for nothing (`PermissionRefusals`).
-- "Not now" leaves a step in Inbox's "Set up your phone"; "Not now" from there is for good, except on
+- "Not now" leaves a step in Settings' "Set up your phone"; "Not now" from there is for good, except on
   the pendant's: only "I don't have one" ends it. A permission is asked by its step alone, never beside another.
 - On a thread Life says is empty it asks its first question (`Setup.isInterviewing`), until his first words there or "Later"; words sent under it go from the screen `INTERVIEW_TAB`.
 

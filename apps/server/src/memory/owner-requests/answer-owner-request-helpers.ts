@@ -29,7 +29,7 @@ export interface OwnerAnswer {
   cardVersion?: string;
   /** A new person's name: a voice's, or someone he adds to his directory (`namedIn`); an organization's, his name for it. */
   name?: string;
-  /** His words, verbatim; on a new matter's Start, the goal he saw. */
+  /** His words, verbatim; on a your move's Start, the goal he saw. */
   note?: string;
   /** The option ids he picked: one for a guess of Life's; a request takes several, or none with `note`. */
   options: string[];

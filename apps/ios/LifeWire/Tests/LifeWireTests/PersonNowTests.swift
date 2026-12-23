@@ -67,7 +67,8 @@ struct PersonNowTests {
         #expect(ana.situation.map(\.markdown) == ["She bakes."])
     }
 
-    private static let picture = #""picture":{"title":"Where you sold jam","caption":"Higher is later","html":"<div>2024</div>"}"#
+    private static let picture =
+        #""picture":{"title":"Where you sold jam","caption":"Higher is later","html":"<div>2024</div>"}"#
     private static let about =
         #""about":{"title":"Turns up with the pan","lines":[{"title":"Lends her van","text":"Without being asked."}],"quote":{"text":"rich in eel, poor in sleep","by":"Test Ana","at":"2024-06-08"}}"#
     private static let years =
@@ -124,6 +125,22 @@ struct PersonNowTests {
         var empty = PortraitOpening()
         empty.take(nil)
         #expect(empty.showing(first) == nil)
+    }
+
+    @Test func theTopHoldsTheFirstWordsOfHisNoteAndTheRestStandsBelow() {
+        func party(_ line: String?) -> Party {
+            Party(ref: "person:test-ana", name: "Test Ana", kind: .person, line: line, picture: nil)
+        }
+        for note in [
+            "aunt; lives in Porto; does not speak to Ben", "aunt, lives in Porto", "aunt (mother's side)",
+            "aunt — confirm", "aunt—confirm", "aunt - divorced", "aunt – divorced", "aunt. Was ill in 2024",
+            "aunt: owes you money", "aunt [private]", "aunt/godmother", "aunt\nowes you money",
+        ] {
+            #expect(party(note).shortLine == "aunt" && party(note).lineBelow == note)
+        }
+        #expect(party("co-founder").shortLine == "co-founder")
+        #expect(party("teak supplier").shortLine == "teak supplier" && party("teak supplier").lineBelow == nil)
+        #expect(party(nil).shortLine == nil && party(nil).lineBelow == nil)
     }
 
     @Test func theFactsLineSaysWhatIsKnownAndTheDetailsDontRepeatIt() throws {

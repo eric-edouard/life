@@ -30,7 +30,6 @@ import {
 } from "../host/settings/ai-accounts-overview";
 import type { RequestNeed } from "../memory/asks/needs";
 import { NEED_KINDS } from "../memory/asks/needs";
-import type { OpeningPart } from "../memory/asks/opening-part";
 import { Party } from "../memory/identity/party";
 import type {
   MatterReading,
@@ -233,11 +232,6 @@ const ENUMS: Record<string, readonly string[]> = {
     ready: true,
     signed_out: true,
     unknown: true,
-  }),
-  OpeningPart: valuesOf<OpeningPart>({
-    done: true,
-    now: true,
-    questions: true,
   }),
   "Party.Kind": Party.shape.kind.options,
   "PersonNow.Detail.Kind": valuesOf<DetailLine["kind"]>({

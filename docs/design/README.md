@@ -32,6 +32,7 @@ App v4 is a picked scenario from 26 Nov; later explicit picks govern their scope
 | [Settings, one level down](2026-12-23-settings-depth/index.html) | Approved (23 Dec): the pages under Settings' first screen, and what to do when something is off or not set up. Extends Settings, in pictures and wins where they differ. Corrections to the drawing in its [README](2026-12-23-settings-depth/README.md) |
 | [Reminders](2026-12-23-reminders/index.html) | Approved (23 Dec): how reminders and notifications feel, in eleven stories to play. New parts, the two choices made and what differs from the plan in its [README](2026-12-23-reminders/README.md) |
 | [Home Screen widgets](2026-12-23-widgets/index.html) | Approved (23 Dec): the one thing that needs him, in three sizes and three states. What differs in the build: its [README](2026-12-23-widgets/README.md) |
+| [Questions in the chat](2026-12-23-questions-in-chat/index.html) | Built (23 Dec) on the owner's "end to end without me"; he judges it live. Every question shows, one is open, a tap folds it into one line. Decisions in its [README](2026-12-23-questions-in-chat/README.md) |
 
 ## Parity
 

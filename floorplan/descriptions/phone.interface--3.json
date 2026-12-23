@@ -26,7 +26,7 @@
     },
     "apps/ios/Life/Root/RootView.swift": {
       "name": "Root app screen",
-      "description": "Shows onboarding, then the Life, Inbox and Messaging tabs with their fields, sheets and lifecycle refreshes."
+      "description": "Shows onboarding, then the Life and Messaging tabs with their fields, sheets and lifecycle refreshes."
     },
     "apps/ios/Life/Toasts/ToastHost.swift": {
       "name": "Toast layer",

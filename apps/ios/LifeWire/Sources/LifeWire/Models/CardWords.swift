@@ -1,11 +1,9 @@
 import Foundation
 
 /// The words a card's body reads by its group, one rule for the app and the notification (the owner's lab picks of
-/// 26 Nov): a new matter its goal; an ending one sentence; a guessed person the message the guess rests on; any other
+/// 26 Nov): an ending one sentence; a guessed person the message the guess rests on; any other
 /// card none (its context and draft are drawn around the body).
 public enum CardWord: Sendable, Equatable {
-    /// A new matter's goal, Markdown.
-    case goal(String)
     /// One sentence of Life's, `**bold**` honoured: an ending's "Nora wrote "…". Is **…** done?".
     case sentence(String)
     /// The message a guess rests on, as its chat showed it.
@@ -27,7 +25,6 @@ public enum NeedPart: Sendable, Equatable {
 extension RequestForOwner {
     public var cardWords: [CardWord] {
         switch group {
-        case .newMatter: return goal?.wordsOrNil.map { [.goal($0)] } ?? []
         case .ending:
             guard let since else { return [] }
             return [

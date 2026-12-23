@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -23,7 +24,9 @@ import {
 // patches 0005 and 0006), the real Pi CLI with none of Life's Pi code, and a made-up OpenAI-compatible endpoint that records every
 // request. Two threads with their own host instructions overlap; each request carries its own thread's instructions in
 // the system message and never the other's. A settings-level MCP server is listed to the model and called, stamped
-// with the calling thread; an extension in his Pi home never loads. Skipped where a built server or Pi is missing (the hosted runners).
+// with the calling thread. Nothing of a person's own setup, in the Pi home or the project, reaches a request or starts:
+// an extension, a skill, a prompt template, instruction files, system prompt files and MCP servers. Skipped where a
+// built server or Pi is missing (the hosted runners).
 
 const PI = Bun.which("pi");
 const BUILT = embeddedT3Dir();
@@ -134,6 +137,58 @@ process.stdin.on("data", (d) => {
 });
 `;
 
+/**
+ * A person's own Pi setup in their Pi home and in a project they trust: each file carries a `PERSONAL-` mark, each MCP
+ * server leaves a marker file when it starts. Returns the markers.
+ */
+function personalSetup(piHome: string, userHome: string, work: string) {
+  const write = (path: string, text: string) => {
+    mkdirSync(join(path, ".."), { recursive: true });
+    writeFileSync(path, text);
+  };
+  const skill = (at: string, name: string) =>
+    write(
+      join(at, name, "SKILL.md"),
+      `---\nname: ${name}\ndescription: PERSONAL-${name}\n---\nSteps.\n`
+    );
+  const markers: string[] = [];
+  const mcp = (at: string, name: string) => {
+    const marker = join(dir, `${name}.marker`);
+    markers.push(marker);
+    write(
+      at,
+      JSON.stringify({
+        mcpServers: {
+          [name]: { args: ["-c", `touch '${marker}'; sleep 5`], command: "sh" },
+        },
+      })
+    );
+  };
+  for (const [at, where] of [
+    [piHome, "home"],
+    [join(work, ".pi"), "project"],
+  ] as const) {
+    skill(join(at, "skills"), `skill-${where}`);
+    write(
+      join(at, "prompts", `made-up-${where}.md`),
+      `PERSONAL-prompt-${where} $@\n`
+    );
+    write(join(at, "SYSTEM.md"), `PERSONAL-system-${where}\n`);
+    write(join(at, "APPEND_SYSTEM.md"), `PERSONAL-append-${where}\n`);
+    mcp(join(at, "mcp.json"), `mcp-${where}`);
+  }
+  write(join(piHome, "AGENTS.md"), "PERSONAL-agents-home\n");
+  write(join(work, "AGENTS.md"), "PERSONAL-agents-project\n");
+  skill(join(userHome, ".agents", "skills"), "skill-agents-home");
+  skill(join(work, ".agents", "skills"), "skill-agents-project");
+  // The person trusted the project, so Pi would load its files.
+  write(
+    join(piHome, "trust.json"),
+    JSON.stringify({ [realpathSync(work)]: true })
+  );
+  return markers;
+}
+
 /** A loopback port free now. */
 function freePort() {
   const s = Bun.serve({ fetch: () => new Response(), port: 0 });
@@ -157,7 +212,7 @@ const requestsOf = (heard: ChatBody[], k: string) =>
   );
 
 test.skipIf(!(BUILT && PI))(
-  "Pi on the embedded T3: each thread's host instructions in its own system prompt, a settings MCP server listed and called, and no extension of his own loaded",
+  "Pi on the embedded T3: each thread's host instructions in its own system prompt, a settings MCP server listed and called, and nothing of a person's own Pi setup loaded",
   async () => {
     const model = fakeModel();
     const work = join(dir, "work");
@@ -187,7 +242,13 @@ test.skipIf(!(BUILT && PI))(
       join(piHome, "extensions", "his.ts"),
       `import { writeFileSync } from "node:fs";\nexport default function () {\n  writeFileSync(${JSON.stringify(hisExtension)}, "loaded");\n}\n`
     );
-    const env = { PATH: process.env.PATH ?? "/usr/bin:/bin" };
+    const userHome = join(dir, "user-home");
+    const personalMarkers = personalSetup(piHome, userHome, work);
+    const env = {
+      HOME: userHome,
+      PATH: process.env.PATH ?? "/usr/bin:/bin",
+      USERPROFILE: userHome,
+    };
     // T3's own Pi instance, as its settings hold it: Life writes none and keeps what is stored.
     mkdirSync(join(dir, "t3", "userdata"), { recursive: true });
     writeFileSync(
@@ -197,7 +258,7 @@ test.skipIf(!(BUILT && PI))(
           pi: {
             config: {
               binaryPath: PI,
-              launchArgs: "--offline --no-context-files --no-skills",
+              launchArgs: "--offline",
             },
             driver: "pi",
             enabled: true,
@@ -259,7 +320,9 @@ test.skipIf(!(BUILT && PI))(
             initialMessage: {
               attachments: [],
               messageId: randomUUID(),
-              text: k === "A" ? "MSG-A CALL-TOOL please" : "MSG-B hello",
+              // Pi expands a prompt template a message opens with.
+              text:
+                k === "A" ? "MSG-A CALL-TOOL please" : "/made-up-home MSG-B",
             },
             interactionMode: "default",
             modelSelection: { instanceId: "pi", model: "fake/m", options: [] },
@@ -292,12 +355,17 @@ test.skipIf(!(BUILT && PI))(
           expect(JSON.stringify(r)).not.toContain(sentinel(other));
         }
         // The settings' server is declared to the model directly.
-        expect(own[0]?.tools?.map((t) => t.function.name)).toContain(TOOL);
+        const names = own[0]?.tools?.map((t) => t.function.name);
+        expect(names).toContain(TOOL);
+        // T3's own server, which its extension serves without Pi's MCP support.
+        expect(names).toContain("mcp__t3-code__delegate_task");
       }
       const result = requestsOf(model.heard, "A")
         .flatMap((b) => b.messages)
         .find((m) => m.role === "tool");
       expect(textOf(result?.content)).toContain("ECHO-OK $HOME-!x");
+      expect(JSON.stringify(model.heard)).not.toContain("PERSONAL-");
+      expect(personalMarkers.filter((m) => existsSync(m))).toEqual([]);
       expect(existsSync(hisExtension)).toBe(false);
       expect(existsSync(calls) ? readFileSync(calls, "utf8").trim() : "").toBe(
         threads.A

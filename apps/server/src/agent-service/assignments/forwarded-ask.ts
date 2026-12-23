@@ -28,7 +28,11 @@ export function forwardedWordsOf(
       return [];
     }
     try {
-      const { context, entry, files, words } = readForwardedOwnerAsk(service, s, ask);
+      const { context, entry, files, words } = readForwardedOwnerAsk(
+        service,
+        s,
+        ask
+      );
       // A Start on held work has no thread entry. The authorized quote still belongs here.
       return [
         asDataOf(

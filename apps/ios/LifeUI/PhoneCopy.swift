@@ -63,6 +63,8 @@ nonisolated public enum PhoneCopy {
     public static func confirmPeople(_ count: Int) -> String {
         count == 1 ? "Confirm one person" : "Confirm \(count) people"
     }
+    /// The row every voice to name folds into.
+    public static func nameVoices(_ count: Int) -> String { count == 1 ? "Name one voice" : "Name \(count) voices" }
     /// Forward sheet title naming the destination chat.
     public static func forwardTo(_ chatName: String) -> String { "Forward to \(chatName)" }
     /// While a chat's newest messages load.
@@ -143,10 +145,7 @@ nonisolated public enum PhoneCopy {
     }
     /// Row long-press menu action that copies the row’s title.
     public static let copyTitle: String = "Copy title"
-    /// Subheadings inside the expanded "Done, or still on?" Home section.
-    public static let looksDone: String = "Looks done"
-    public static let stillOpen: String = "Still open"
-    /// Pinned header pill that folds an expanded Home section back to its first rows.
+    /// Folds a list back to its first rows.
     public static let showLess: String = "Show less"
     /// Remaining row count inside the "Show 10 more" pill.
     public static func moreLeft(_ count: Int) -> String { "\(count) left" }

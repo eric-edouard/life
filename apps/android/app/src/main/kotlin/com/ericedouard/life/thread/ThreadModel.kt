@@ -63,7 +63,7 @@ class ThreadModel(
     private val pause: suspend (Long) -> Unit = { delay(it) },
     private val read: suspend (String, ThreadPage) -> Unit = { _, _ -> },
 ) {
-    /** The newest page read: its cards, its opening. */
+    /** The newest page read: its entries and its cards. */
     var page by mutableStateOf<ThreadPage?>(null)
         private set
     var problem by mutableStateOf<String?>(null)

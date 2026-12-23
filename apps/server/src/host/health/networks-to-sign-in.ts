@@ -10,7 +10,8 @@ import type { MatrixLogin as Login } from "../../sources/matrix/matrix-service";
 import { matrixService } from "../../sources/matrix/matrix-service";
 import { NETWORKS } from "../../sources/shared/networks";
 
-const { BRIDGES, isBridgeAdded, readLogins, readPin, signInOf } = matrixService;
+const { areSignedIn, BRIDGES, isBridgeAdded, readLogins, readPin, signInOf } =
+  matrixService;
 
 // The networks he must sign in: the watcher asks each bridge and stores the answer, and every process reads only that.
 // Memory makes their fix asks from it (`fixesNow`).
@@ -30,18 +31,21 @@ export const forgetSignIn = (name: string) =>
 
 /**
  * The networks he must sign in after one read of each added bridge (`logins`, undefined when it could not be read):
- * a failed read keeps that network's last good sign-in (`last`), never a change (Nod's last verified read). Pure.
+ * a failed read, or a bridge still connecting (just restarted, say), keeps that network's last sign-in (`last`), never a
+ * change (Nod's last verified read). Pure.
  */
 export const signInsOf = (
   last: readonly SignIn[],
   reads: readonly { label: string; logins?: Login[]; name: string }[]
 ): SignIn[] =>
   reads.flatMap(({ label, logins, name }) => {
-    if (!logins) {
-      return last.filter((s) => s.name === name);
+    const state = logins && signInOf(logins);
+    if (state) {
+      return [{ label, name, state }];
     }
-    const state = signInOf(logins);
-    return state ? [{ label, name, state }] : [];
+    return logins && areSignedIn(logins)
+      ? []
+      : last.filter((s) => s.name === name);
   });
 
 /** Whether he uses network `name`: one whose source he turned off is never asked to sign in, nor signed back in by Life. */

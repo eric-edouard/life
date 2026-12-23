@@ -430,9 +430,9 @@ const waitOffline = async (f: Fixture, state: string): Promise<number[]> => {
   return reads;
 };
 
-describe("requested-work-restart inbox recovery", () => {
+describe("requested-work-restart recovery", () => {
   it.each(["failed", "missing"])(
-    "recovers the first reply after a %s inbox",
+    "recovers the first reply after a %s read of the open requests",
     async (state) => {
       const f = await restart();
       f.t.write();

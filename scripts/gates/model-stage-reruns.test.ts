@@ -80,7 +80,7 @@ const MODEL_STAGES: readonly Stage[] = [
   {
     file: "memory/pages/person-now-pass.ts",
     key: "each page's digest: the prompt, name, kind, his instructions that reach a page and exactly the texts it shows",
-    prompts: ["person-now.v1"],
+    prompts: ["person-now.v2"],
     rerun:
       "memory/pages/person-now-pass.test.ts::unchanged text asks nothing, and changed text is written again",
     stage: "person-now",

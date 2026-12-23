@@ -18,6 +18,9 @@ import UIKit
         cache.setObject(image, forKey: key as NSString, cost: Int(pixels) * 4)
     }
 
+    /// A deleted file's picture.
+    public static func drop(_ key: String) { cache.removeObject(forKey: key as NSString) }
+
     /// Another pairing's, or a photo he hid: nothing is kept decoded.
     public static func dropAll() { cache.removeAllObjects() }
 }

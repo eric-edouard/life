@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { existsSync, rmSync } from "node:fs";
 
 import {
+  columnsOf,
   hasTable,
   STORE_VERSION,
   storeVersionOf,
@@ -436,6 +437,15 @@ export const STORE_STEPS: readonly StoreStep[] = [
     },
     id: "reminder",
     isBefore: (db) => !hasTable(db, "reminder"),
+  },
+  {
+    change: (db) => {
+      db.run("alter table reminder add column answered_at text");
+      db.run("alter table reminder add column before text");
+    },
+    id: "reminder-undo",
+    isBefore: (db) =>
+      columnsOf(db).get("reminder")?.includes("before") !== true,
   },
 ];
 

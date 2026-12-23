@@ -24,17 +24,17 @@ import { action } from "../../../test-data/record-fixtures";
 import { seedMatterEvents } from "../../../test-data/test-matters";
 import * as speakers from "../../../voice-server/voice-server-speakers";
 import { readAgentsOnMatter } from "../../agents/registered-agents";
+import { matterRowsNowOf } from "../../matters/matter-rows";
+import { readMatterTalk } from "../../matters/matter-talk-read";
 import {
   matterRequestsForOwnerOf,
   readOpenRequests,
   readPendingOwnerRequests,
-} from "../../inbox/inbox";
-import { matterRowsNowOf } from "../../matters/matter-rows";
-import { readMatterTalk } from "../../matters/matter-talk-read";
+} from "../../open-requests/open-requests";
 import { readMatterSpending } from "../../status/spending-read";
 
 // `read_matter` reads one matter's own lines and the requests without the voice server (2026-12-17, Ask Life read
-// latency): what it answers is what the whole book and the whole inbox give. Made-up matters throughout.
+// latency): what it answers is what the whole book and every open request give. Made-up matters throughout.
 
 const DRAFTED = "matter_0000000000d1";
 const CLOSING = "matter_0000000000d2";
@@ -160,7 +160,7 @@ const asAgentReads = (whole: WholeRead) => {
   };
 };
 
-/** `read_matter` as it read before: the matter from the whole book, its requests from the whole inbox. */
+/** `read_matter` as it read before: the matter from the whole book, its requests from every open request. */
 const wholeReadOf = async (id: string, isHis: boolean): Promise<WholeRead> => {
   const matter = await oneMatter([id], {
     agentsOf: readAgentsOnMatter,
@@ -198,7 +198,7 @@ const read = async (
 };
 
 describe("read_matter", () => {
-  it("read-matter-scoped-parity: answers what the whole book and inbox give, to him and to an agent, by a matter's id or a step's", async () => {
+  it("read-matter-scoped-parity: answers what the whole book and open requests give, to him and to an agent, by a matter's id or a step's", async () => {
     // What the matter view leaves out, so the comparison below can tell: the draft's chat as its network shows it.
     expect(await wholeReadOf(DRAFTED, true)).toMatchObject({
       requestsForOwner: expect.arrayContaining([
@@ -273,7 +273,7 @@ describe("read_matter", () => {
     );
   });
 
-  it("read-matter-on-the-rule: read_matter and read_pending_owner_requests show a card only as the one rule says (`readMatter`, `inbox`)", async () => {
+  it("read-matter-on-the-rule: read_matter and read_pending_owner_requests show a card only as the one rule says (`readMatter`, `openRequests`)", async () => {
     const ref =
       (await readOpenRequests()).find(
         (c) => c.group === "agent question" && c.matter?.id === DRAFTED
@@ -294,7 +294,7 @@ describe("read_matter", () => {
     expect(await pendingRefs()).toContain(ref);
     // The rule hides it from one reader at a time: each read follows its own.
     const real = rule.readDraftShown;
-    const hiding = (hidden: "inbox" | "readMatter") =>
+    const hiding = (hidden: "openRequests" | "readMatter") =>
       spyOn(rule, "readDraftShown").mockImplementation((reader, now) => {
         const isShown = real(reader, now);
         return (d) => reader !== hidden && isShown(d);
@@ -306,11 +306,11 @@ describe("read_matter", () => {
     } finally {
       matterHides.mockRestore();
     }
-    const inboxHides = hiding("inbox");
+    const openRequestsHide = hiding("openRequests");
     try {
       expect(await pendingRefs()).not.toContain(ref);
     } finally {
-      inboxHides.mockRestore();
+      openRequestsHide.mockRestore();
     }
   });
 });
