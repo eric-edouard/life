@@ -80,6 +80,10 @@ export const missingOf = (d: Descriptor) =>
     ? undefined
     : d.missing?.();
 
+/** Whether a source's first copy is done, by its own record or, without one, by its archive. */
+const hasFirstCopyOf = (d: Descriptor) =>
+  d.store?.hasFirstCopy?.() ?? missingOf(d) === undefined;
+
 /** Every source's newest item (`Descriptor.newest`), each read by its own module. */
 const newestOf = async () =>
   new Map(
@@ -123,6 +127,11 @@ export async function readNetworkIntegrationReads(now: Date) {
             !d.bridge && on.has(d.name) ? (d.storeAbsent?.() ?? false) : false,
           ])
         ),
+        uncopied: new Set(
+          keptStores()
+            .filter((d) => !hasFirstCopyOf(d))
+            .map((d) => d.name as string)
+        ),
       };
     }),
   ]);
@@ -162,9 +171,10 @@ export type IntegrationReads = Awaited<ReturnType<typeof readIntegrationReads>>;
  */
 export type FactReads = Omit<
   Awaited<ReturnType<typeof readNetworkIntegrationReads>>,
-  "storeAbsent"
+  "storeAbsent" | "uncopied"
 > & {
   storeAbsent?: Map<string, boolean>;
+  uncopied?: Set<string>;
 } & Partial<Pick<IntegrationReads, "google" | "life" | "turn">>;
 
 /** What a source takes as an integration: its own terms', then its bridge's (its keys, its sign-in). */
@@ -343,7 +353,10 @@ export interface HowFarBackChoice {
   usd?: number;
 }
 
-/** "How far back" in the AI's integration: the ranges to read his history from, and the day he picked. */
+/**
+ * "How far back" in the AI's integration: the ranges to read his history from (none while his sources are still
+ * counted), and the day he picked.
+ */
 export interface HowFarBack {
   choices: HowFarBackChoice[];
   picked?: string;
@@ -604,36 +617,59 @@ export function howFarBackOf(o: {
   return { choices, ...(o.picked ? { picked: o.picked } : {}) };
 }
 
+/** "How far back" while its sources are still counted: no range to price yet, but a day he picked stays picked. */
+export const pickedAloneOf = (
+  picked: string | undefined
+): HowFarBack | undefined =>
+  picked === undefined || picked === "" ? undefined : { choices: [], picked };
+
+/** How long a first copy holds the ranges back. ponytail: one that takes longer is priced on what it holds by then. */
+const FIRST_COPY_WAIT_MS = 3 * MIN;
+/** When this process first saw each source's first copy still to come. */
+const uncopiedSince = new Map<string, number>();
+
 /**
- * The sources just turned on whose first copy is still to come: they may be read and their app is here, so they count as
- * not counted yet, never as empty (a range would be priced without them). One that can't be copied holds nothing up. Pure.
+ * The sources just turned on whose first copy isn't done: they may be read, so they count as not counted yet, never as
+ * empty (a range would be priced without them). One that fails, or takes longer than `FIRST_COPY_WAIT_MS`, holds
+ * nothing up.
  */
 export const uncopiedSourcesOf = (
   sources: readonly Descriptor[],
-  reads: Pick<IntegrationReads, "failingStores"> & FactReads
+  reads: Pick<IntegrationReads, "failingStores"> & FactReads,
+  since = uncopiedSince
 ): string[] =>
   sources
-    .filter(
-      (d) =>
+    .filter((d) => {
+      const isWaiting =
         networkOf(d) === undefined &&
-        reads.missing.get(d.name) !== undefined &&
-        reads.storeAbsent?.get(d.name) !== true &&
+        reads.uncopied?.has(d.name) === true &&
         !reads.failingStores.has(d.name) &&
-        requirementsOf(d).every((x) => isDoneOf(x, d.name, reads))
-    )
+        requirementsOf(d).every((x) => isDoneOf(x, d.name, reads));
+      if (!isWaiting) {
+        since.delete(d.name);
+        return false;
+      }
+      const from = since.get(d.name) ?? reads.t;
+      since.set(d.name, from);
+      return reads.t - from < FIRST_COPY_WAIT_MS;
+    })
     .map((d) => d.name);
 
-const holdingSourcesOf = (): {
+/** What each ready source holds. One whose first copy isn't done (`uncopied`) is read afresh, never kept for an hour. */
+const holdingSourcesOf = (
+  uncopied: ReadonlySet<string>
+): {
   hasPendingHoldings: boolean;
   holdingSources: HoldingSource[];
 } => {
   let hasPendingHoldings = false;
   const holdingSources: HoldingSource[] = readySources().map((d) => {
+    const isGrowing = uncopied.has(d.name);
     const state = d.holding
       ? cachedNonBlockingState<Holding | undefined>({
           fallback: undefined,
-          key: `holding:${d.name}`,
-          ms: 60 * MIN,
+          key: `holding:${d.name}${isGrowing ? ":first" : ""}`,
+          ms: isGrowing ? 10_000 : 60 * MIN,
           read: () => d.holding?.() ?? undefined,
           retryNullAfter: 10_000,
         })
@@ -856,7 +892,9 @@ export async function integrationsNow(
       readPayments(now),
       readVoiceStatusFor(deps),
     ]);
-  const { hasPendingHoldings, holdingSources } = holdingSourcesOf();
+  const { hasPendingHoldings, holdingSources } = holdingSourcesOf(
+    reads.uncopied
+  );
   const isStillCounting =
     hasPendingHoldings || uncopiedSourcesOf(keptStores(), reads).length > 0;
   const facts = aiFactsOf(engineCheck, aiTerms);
@@ -885,7 +923,7 @@ export async function integrationsNow(
     facts: { ...facts, requirements },
     group: "ai",
     howFarBack: isStillCounting
-      ? undefined
+      ? pickedAloneOf(from)
       : howFarBackOf({ engine, picked: from, sources: holdingSources, today }),
     icon: engine,
     id: "ai",

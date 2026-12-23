@@ -85,7 +85,10 @@ test("network-setup-own-keys: Telegram is never offered while it can't work, and
 test("network-setup-linked-device: WhatsApp on Windows, which no bridge checks", () => {
   const device = { ...facts, isLinkedDevice: true };
   expect(networkSetupOf(device)).toBe("offered");
-  expect(networkSetupOf({ ...device, isOn: true })).toBe("finish");
+  // A chat import turns the source on and holds messages, with nothing linked.
+  expect(networkSetupOf({ ...device, hasMessages: true, isOn: true })).toBe(
+    "offered"
+  );
   expect(
     networkSetupOf({
       ...device,
