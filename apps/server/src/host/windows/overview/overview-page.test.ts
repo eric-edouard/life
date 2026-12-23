@@ -8,6 +8,7 @@ import type { Browser, Locator, Page } from "playwright-core";
 import { chromium } from "playwright-core";
 import { z } from "zod";
 
+import { WINDOWS } from "../../../core/platform";
 import { settings } from "../../../core/settings";
 import type { OverviewAction } from "../../../wire/overview";
 import {
@@ -301,7 +302,8 @@ test("every action does what Windows already has for it, and refuses the rest in
   });
 
   // A network switched off is turned on again as on a Mac.
-  for (const network of ["telegram", "whatsapp"]) {
+  // Elsewhere, the tests read the Mac's WhatsApp source.
+  for (const network of ["telegram", ...(WINDOWS ? ["whatsapp"] : [])]) {
     const integration = `network:${network}`;
     expect(await press({ integration, kind: "turn_on" })).toEqual({});
     const [, set, name, sources = "[]"] = host.ran.at(-1) ?? [];
