@@ -279,7 +279,7 @@ export const pageWithLooseFacts = (
         "## Facts of these days that sit in no episode (when, who said or wrote it: what), not lines of the page: read them in time order with the episodes",
         ...loose.map(
           (f) =>
-            `- ${f.at}, ${f.by}: ${f.text}${f.ownerSays ? ` (corrected: ${f.ownerSays})` : ""}`
+            `- ${f.at}, ${f.by}: ${f.text}${f.ownerSays === undefined ? "" : ` (corrected: ${f.ownerSays})`}`
         ),
       ]
         .filter(Boolean)
