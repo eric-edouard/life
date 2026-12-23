@@ -3,7 +3,10 @@ import { appendFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
 import { clock, DAY, HOUR } from "../../core/clock";
 import { INFERRED_PREFIX } from "../../records/inferred-person";
-import { gateMatterFixture } from "../../test-data/test-matters";
+import {
+  gateMatterFixture,
+  matterNowFixture,
+} from "../../test-data/test-matters";
 import * as corrections from "../corrections/corrections";
 import { NO_DELETIONS } from "../corrections/deletions";
 import * as icons from "../ledger/icon-picks";
@@ -140,7 +143,8 @@ test("read_matters lists the open matters, of one project when asked; read_matte
     const row = {
       goal: { by: "life", text: "Gran has her watch back" },
       id: "matter_aaaaaaaaaaaa",
-      lastStep: { day: "2026-10-12", text: "Call the shop" },
+      // Never the open promise: its words are still to come true (open-step-told-as-done, 23 Dec 2026).
+      lastStep: { day: "2026-10-02", text: "Gran's watch" },
       lastStepAt: "2026-10-12T10:00:00.000Z",
       name: "Mend Gran's watch",
       newestOpenStep: { day: "2026-10-12", text: "Call the shop" },
@@ -525,6 +529,104 @@ test("a matter he marked important comes first, with no open step too; its parke
     book.mockRestore();
     rank.mockRestore();
   }
+});
+
+// A step made from a message was given the matter's goal as its words: a sent invoice read as one received (23 Dec 2026).
+test.each([
+  ["done", { day: "2026-12-01", text: "Send the invoice" }],
+  ["dropped", undefined],
+] as const)(
+  "goal-told-as-done: beside an open step, a message step %s says its own words, never the goal",
+  async (ending, lastStep) => {
+    const matters = await import("../matters/matters");
+    const at = "2026-12-01T09:00:00.000Z";
+    const sent = { at, ref: "msg:whatsapp|m1" };
+    const received = { at, ref: "msg:whatsapp|m2" };
+    const matter = matterNowFixture({
+      at,
+      goal: "The shop has received the invoice",
+      id: "matter_111111111111",
+      primary: sent,
+      sources: [sent, received],
+      steps: [
+        { ending, kind: "to_do", ref: sent.ref, text: "Send the invoice" },
+        { kind: "to_do", ref: received.ref, text: "Ask whether it came" },
+      ],
+      title: "Shop invoice",
+    });
+    const views = matters.matterBookOf(
+      [matter],
+      {
+        episodeOf: new Map(),
+        isMailer: () => false,
+        ledger: [],
+        observations: [],
+        refOf: (r) => r,
+        retired: new Map(),
+        todoItems: [],
+      },
+      "2026-12-02"
+    );
+    const book = spyOn(matters, "readMatterBook").mockResolvedValue(views);
+    onTestFinished(() => book.mockRestore());
+    const [row] = (await openMatters({})).matters;
+    expect(row?.lastStep).toEqual(lastStep);
+    expect(row?.newestOpenStep?.text).toBe("Ask whether it came");
+  }
+);
+
+// A replaced plan ended without happening: beside the open plan that took its place, it read as the latest event (23 Dec 2026).
+test("replaced-plan-told-as-done: a plan a newer one replaced is not the last thing that happened", async () => {
+  const matters = await import("../matters/matters");
+  const plan = (id: string, date: string, text: string) => ({
+    area: null,
+    at: `${date}T09:00:00.000Z`,
+    date,
+    id,
+    importance: 3,
+    modality: "plan" as const,
+    quote: text,
+    speaker: "person:me",
+    subjects: ["person:p-two"],
+    text,
+    type: "promise" as const,
+    unit: "unit_000000000001",
+    when: null,
+  });
+  const old = plan("obs_00000tuesday", "2026-12-01", "Meet the shop Tuesday");
+  const now = plan("obs_000000friday", "2026-12-02", "Meet the shop Friday");
+  const matter = matterNowFixture({
+    at: now.at,
+    goal: "The shop's order is agreed",
+    id: "matter_111111111111",
+    primary: { at: old.at, ref: old.id },
+    sources: [],
+    steps: [
+      { kind: "promise", ref: old.id },
+      { kind: "promise", ref: now.id },
+    ],
+    title: "Shop order",
+  });
+  const views = matters.matterBookOf(
+    [matter],
+    {
+      episodeOf: new Map(),
+      isMailer: () => false,
+      ledger: [],
+      observations: [old, now],
+      refOf: (r) => r,
+      retired: new Map([
+        [old.id, { at: now.at, replacedBy: now.id, why: now.text }],
+      ]),
+      todoItems: [],
+    },
+    "2026-12-02"
+  );
+  const book = spyOn(matters, "readMatterBook").mockResolvedValue(views);
+  onTestFinished(() => book.mockRestore());
+  const [row] = (await openMatters({})).matters;
+  expect(row?.newestOpenStep?.text).toBe("Meet the shop Friday");
+  expect(row?.lastStep).toBeUndefined();
 });
 
 test("a scope holds the matters of an area, of a project, or of an area in no project: the one rule of the list and the chips' counts", () => {

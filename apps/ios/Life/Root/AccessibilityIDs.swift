@@ -68,8 +68,7 @@ enum AID {
 
     // Unlock on the computer's page, and its sheet's one button
     static let unlockNow = "host.unlock.now"
-    static let unlockSetUp = "host.unlock.setUp"
-    static let unlockSetUpAgain = "host.unlock.setUpAgain"
+    static let unlockDone = "host.unlock.done"
     /// "Finish at your computer"'s one button: open the window there (again), or Done.
     static let finishAct = "host.finish.act"
 
@@ -79,7 +78,6 @@ enum AID {
     static let computerScreenSurface = "computerScreen.surface"
     static let computerScreenClose = "computerScreen.close"
     static let computerScreenOpen = "computerScreen.open"
-    static let computerScreenUnlock = "computerScreen.unlock"
     static let computerScreenKeyboard = "computerScreen.keyboard"
     static let computerScreenDisplays = "computerScreen.displays"
 

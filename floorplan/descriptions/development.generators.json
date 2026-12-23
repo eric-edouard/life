@@ -143,6 +143,14 @@
     "scripts/shared/worker-pool.ts": {
       "name": "Bounded worker pool",
       "description": "Maps items with limited concurrency, returning results in input order."
+    },
+    "scripts/gen/product-evidence.ts": {
+      "name": "Product evidence reader",
+      "description": "Reads the product documents' evidence and test links, and rejects a link that is not valid."
+    },
+    "scripts/gen/product-impact.ts": {
+      "name": "Product impact report",
+      "description": "Lists committed changes between two revisions with the product documents they may affect."
     }
   }
 }

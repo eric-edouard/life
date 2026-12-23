@@ -1,0 +1,131 @@
+package com.ericedouard.life.pictures
+
+import android.content.Intent
+import android.graphics.Bitmap
+import android.os.Build
+import android.os.SystemClock
+import androidx.core.net.toUri
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
+import androidx.test.uiautomator.Until
+import com.ericedouard.life.MainActivity
+import com.ericedouard.life.Store
+import com.ericedouard.life.pairing.Half
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.junit.After
+import org.junit.Before
+import java.io.File
+
+/** How the phone is set for a picture, and the end of its file's name. */
+enum class Look(val suffix: String, val words: String, val isDark: Boolean = false, val textScale: String = "1.0", val size: String? = null) {
+    Light("", "light"),
+    Dark("-dark", "dark", isDark = true),
+    LargeText("-large-text", "light, 200% text", textScale = "2.0"),
+    /** An unfolded phone's inner screen. */
+    Wide("-wide", "light, wide window", size = "2076x2152"),
+}
+
+/** Takes full-screen pictures of the real app against a made-up Life, for a person to look at. Nothing compares them. */
+abstract class Pictures {
+    init {
+        // It pairs the app with a made-up Life and changes the phone's settings.
+        check(Build.HARDWARE == "ranchu") { "Pictures are taken on an emulator only, never on someone's phone." }
+    }
+
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val device = UiDevice.getInstance(instrumentation)
+    private val context = instrumentation.targetContext
+    private val folder = File(InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: error("Run it with Gradle"))
+
+    /**
+     * One picture per look: the app opened (by `link`, else from its icon), paired with `life` (null: not paired), after
+     * `walk` got to the place. `shows` says in plain words what to look at.
+     */
+    fun picture(
+        name: String, screen: String, shows: String, vararg looks: Look = arrayOf(Look.Light),
+        life: () -> MadeUpLife? = { MadeUpLife() }, link: String? = null, walk: Walk.() -> Unit,
+    ) {
+        val missed = looks.mapNotNull { look ->
+            life().use { paired ->
+                set(look)
+                val pairing = Store.of(context).pairing
+                if (paired == null) pairing.forget(Half.Life) else pairing.save(paired.credentials)
+                context.startActivity(
+                    Intent(context, MainActivity::class.java).setData(link?.toUri())
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+                )
+                val miss = runCatching { Walk(device, paired).walk() }.exceptionOrNull()
+                SystemClock.sleep(SETTLE_MILLIS)
+                keep("$name${look.suffix}", screen, if (miss == null) shows else "NOT REACHED (${miss.message}). Meant to show: $shows", look)
+                miss
+            }
+        }
+        missed.firstOrNull()?.let { throw it }
+    }
+
+    private fun keep(name: String, screen: String, shows: String, look: Look) {
+        val shot = instrumentation.uiAutomation.takeScreenshot()
+        File(folder, "$name.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val line = buildJsonObject {
+            put("file", "$name.png")
+            put("screen", screen)
+            put("shows", shows)
+            put("look", look.words)
+        }
+        File(folder, "pictures.jsonl").appendText("$line\n")
+    }
+
+    /** The same minute in every picture. The emulator's image lets the shell set its clock. */
+    @Before fun sameMinute() {
+        val (year, month, day, hour, minute) = MadeUpDay.NOW.split('-', 'T', ':')
+        for (command in listOf(
+            "settings put global auto_time 0", "su 0 date $month$day$hour$minute$year.00", "settings put global hide_error_dialogs 1",
+            "settings put global sysui_demo_allowed 1",
+        )) device.executeShellCommand(command)
+    }
+
+    /** After each change of look: the status bar is drawn again, and forgets it. */
+    private fun quietStatusBar() {
+        val time = MadeUpDay.NOW.substringAfter('T').replace(":", "")
+        for (what in listOf("enter", "clock -e hhmm $time", "notifications -e visible false", "battery -e level 100 -e plugged false", "network -e wifi show -e level 4 -e fully true")) {
+            device.executeShellCommand("am broadcast -a com.android.systemui.demo -e command $what")
+        }
+    }
+
+    @After fun usualPhone() = set(Look.Light)
+
+    private fun set(look: Look) {
+        for (command in listOf(
+            "cmd uimode night ${if (look.isDark) "yes" else "no"}", "settings put system font_scale ${look.textScale}",
+            "wm size ${look.size ?: "reset"}", "wm density ${if (look.size == null) "reset" else "390"}",
+        )) device.executeShellCommand(command)
+        SystemClock.sleep(SETTLE_MILLIS)
+        quietStatusBar()
+    }
+
+    private companion object {
+        const val SETTLE_MILLIS = 1_500L
+    }
+}
+
+/** The way to a place, as he would go: by what is on screen. Each step waits for it. */
+class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
+    fun see(words: String) { find(By.textContains(words), words) }
+    fun tap(words: String) = find(By.text(words), words).click()
+
+    /** An icon, by its spoken name. */
+    fun tapIcon(name: String) = find(By.desc(name), name).click()
+
+    fun loseTheComputer() = life!!.close()
+
+    private fun find(what: BySelector, words: String): UiObject2 =
+        device.wait(Until.findObject(what), WAIT_MILLIS) ?: error("“$words” never showed")
+
+    private companion object {
+        const val WAIT_MILLIS = 15_000L
+    }
+}

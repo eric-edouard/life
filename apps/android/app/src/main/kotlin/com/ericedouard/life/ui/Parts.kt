@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -15,11 +16,16 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -31,8 +37,10 @@ fun Pill(text: String, primary: Boolean, modifier: Modifier = Modifier, onClick:
     val brand = Brand.current
     Box(
         modifier
-            .background(if (primary) brand.ink else brand.tint, RoundedCornerShape(50))
-            .clickable(onClick = onClick)
+            .clip(RoundedCornerShape(50))
+            .background(if (primary) brand.ink else brand.tint)
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 48.dp)
             .padding(horizontal = 20.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -45,6 +53,19 @@ fun small(color: Color) = TextStyle(fontFamily = Brand.sans, fontSize = 14.sp, l
 fun heading(color: Color) = TextStyle(fontFamily = Brand.sans, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = color)
 fun title(color: Color) = TextStyle(fontFamily = Brand.sans, fontWeight = FontWeight.SemiBold, fontSize = 28.sp, color = color)
 
+/** `size` points with `spacing` more between lines than the system's own, as the design catalog counts them. */
+fun TextStyle.sized(size: Float, spacing: Float) = copy(fontSize = size.sp, lineHeight = (size * 1.2f + spacing).sp)
+
+/** What a page says when it has nothing to show, or while it reads. */
+@Composable
+fun QuietNote(words: String) = BasicText(words, style = body(Brand.current.muted))
+
+@Composable
+fun SectionHeading(words: String) = BasicText(words, Modifier.semantics { heading() }, style = heading(Brand.current.ink))
+
+/** From this text size on, what stands side by side is stacked. */
+val isLargeText: Boolean @Composable get() = LocalDensity.current.fontScale >= 1.3f
+
 @Composable
 fun Panel(content: @Composable () -> Unit) {
     Column(
@@ -53,23 +74,31 @@ fun Panel(content: @Composable () -> Unit) {
     ) { content() }
 }
 
-/** A label, then a status dot paired with its word. */
+/** A label, then a status dot paired with its word: side by side, or stacked in large text. */
 @Composable
 fun Line(label: String, tone: Color, value: String) {
     val brand = Brand.current
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        BasicText(label, style = body(brand.muted))
-        // Right-aligned; a long value wraps beside its dot and the label keeps its width.
-        Row(
-            Modifier.weight(1f).padding(start = 16.dp),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+    val words = @Composable { modifier: Modifier ->
+        // A long value wraps beside its dot.
+        Row(modifier, Arrangement.End, Alignment.CenterVertically) {
             Box(Modifier.size(8.dp).background(tone, CircleShape))
             BasicText(
                 value, Modifier.padding(start = 8.dp).weight(1f, fill = false),
                 style = TextStyle(fontFamily = Brand.mono, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = brand.ink),
             )
+        }
+    }
+    // Read as one: "Queue, 0 records".
+    val spoken = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}
+    if (isLargeText) {
+        Column(spoken, Arrangement.spacedBy(4.dp)) {
+            BasicText(label, style = body(brand.muted))
+            words(Modifier)
+        }
+    } else {
+        Row(spoken, verticalAlignment = Alignment.CenterVertically) {
+            BasicText(label, style = body(brand.muted))
+            words(Modifier.weight(1f).padding(start = 16.dp))
         }
     }
 }

@@ -40,9 +40,9 @@
       "name": "Screen touch surface",
       "description": "Recognizes tap, drag, scroll and pinch on the screen picture and receives typed keys."
     },
-    "apps/ios/Life/ComputerScreen/GlassKey.swift": {
-      "name": "Glass key button",
-      "description": "Shows one glass button over the computer screen."
+    "apps/ios/Life/ComputerScreen/ComputerScreenKey.swift": {
+      "name": "Computer screen button",
+      "description": "Draws one glass button over the computer's screen view."
     }
   }
 }

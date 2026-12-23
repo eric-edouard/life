@@ -1,0 +1,12 @@
+{
+  "files": {
+    "apps/mac/Sources/LifeApp/SetupComponents/ReachScene.swift": {
+      "name": "Computer reach animation",
+      "description": "Draws a looping scene where a phone tap clears a check that stops the computer."
+    },
+    "apps/mac/Sources/LifeApp/SetupSteps/ComputerScreenStep.swift": {
+      "name": "Computer reach setup page",
+      "description": "Asks for the three Mac permissions that show the screen on the phone and support calls."
+    }
+  }
+}

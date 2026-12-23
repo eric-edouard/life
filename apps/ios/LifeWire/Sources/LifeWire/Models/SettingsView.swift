@@ -470,8 +470,6 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         /// The rule, the plug-in, the helper and its sudoers rule are all in place.
         public let isInstalled: Bool
         public let isLocked: Bool
-        /// macOS asks for his password now, over the key `pendingCode` names; nil from a computer that can't tell.
-        public let isAskingPassword: Bool?
         /// The short code of the key his phone sent and the Mac has not trusted yet.
         public let pendingCode: String?
         /// The short code of the key the Mac trusts.

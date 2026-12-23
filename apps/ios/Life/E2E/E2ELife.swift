@@ -774,17 +774,17 @@ import LifeTransport
                     ["tool": tool, "words": words, "key": key ?? ""].merging(about.map { ["about": $0] } ?? [:]) { $1 })
                 if held.scenario.isInterrupted == true, arguments["continues"] == nil {
                     return ended(
-                        #"{"kind":"error","entry":3,"what":"Life restarted before it finished this.","code":"interrupted"}"#,
-                        lines: [["kind": "thinking", "entry": 3]])
+                        #"{"kind":"error","entry":903,"what":"Life restarted before it finished this.","code":"interrupted"}"#,
+                        lines: [["kind": "thinking", "entry": 903]])
                 }
-                // The conversation fixture already has entry 2.
+                // Numbers no conversation fixture uses: one it lists as deleted would take his question off the screen.
                 if words == held.scenario.steerWords {
                     let own: [String: Any] = [
-                        "kind": "reply", "entry": 3, "text": held.scenario.steerAnswer ?? "", "refs": [String](),
+                        "kind": "reply", "entry": 903, "text": held.scenario.steerAnswer ?? "", "refs": [String](),
                         "acts": [String](),
                     ]
                     return ended(
-                        Self.text(own), lines: [["kind": "thinking", "entry": 3, "replyEntry": 1]])
+                        Self.text(own), lines: [["kind": "thinking", "entry": 903, "replyEntry": 901]])
                 }
                 let blocks =
                     held.scenario.items.isEmpty
@@ -793,7 +793,7 @@ import LifeTransport
                 let lead = held.scenario.text ?? Self.lead(counting: held.scenario.items.count)
                 let text = lead + blocks
                 let reply: [String: Any] = [
-                    "kind": "reply", "entry": 1, "text": text, "refs": held.scenario.items, "acts": [],
+                    "kind": "reply", "entry": 901, "text": text, "refs": held.scenario.items, "acts": [],
                 ]
                 let spokenWords = lead.split(separator: " ").map(String.init)
                 let spoken: [[String: Any]] =
@@ -808,7 +808,7 @@ import LifeTransport
                 var lines: [[String: Any]] = [["kind": "step", "verb": "Reading", "what": "your asks"]]
                 if held.scenario.steerWords != nil {
                     lines = [
-                        ["kind": "thinking", "entry": 1],
+                        ["kind": "thinking", "entry": 901],
                         ["kind": "step", "verb": "Checking", "what": "your schedule"],
                     ]
                 }

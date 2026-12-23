@@ -1,0 +1,16 @@
+{
+  "files": {
+    "scripts/doors/commit-credits.ts": {
+      "name": "Commit author credits",
+      "description": "Builds the credit lines a squash merge adds for authors other than the pull request's opener."
+    },
+    "scripts/packaging/installed-mac.ts": {
+      "name": "Installed app test helpers",
+      "description": "Gives update checks the paths and commands for an installed Mac app on a disposable GitHub runner."
+    },
+    "scripts/packaging/upgrade-published-mac.ts": {
+      "name": "Published version upgrade check",
+      "description": "Updates each published Mac app to a new build and checks that data and pairing survive."
+    }
+  }
+}

@@ -34,3 +34,13 @@ test("launchd-plist-preserves-schedule-and-identities", (): void => {
     "/com.ericedouard.life.test.plist"
   );
 });
+
+test("the voice jobs he waits on are interactive, the rest are not", (): void => {
+  const interactive = "<key>ProcessType</key><string>Interactive</string>";
+  for (const job of ["voice-server", "voice-identity"]) {
+    expect(plistOf(job, "/tmp", ["life"]).text).toContain(interactive);
+  }
+  for (const job of ["voice-embedder", "bridges"]) {
+    expect(plistOf(job, "/tmp", ["life"]).text).not.toContain("ProcessType");
+  }
+});

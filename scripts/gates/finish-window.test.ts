@@ -30,7 +30,6 @@ const MAC_WINDOWS: Record<string, string[]> = {
     `${APP}/ComputerScreenStep.swift`,
     `${CORE}/SetupComputerScreen.swift`,
   ],
-  unlock: [`${APP}/UnlockStep.swift`, `${CORE}/SetupUnlock.swift`],
 };
 
 test("each window the phone draws has the words of that Mac window", () => {
@@ -75,7 +74,7 @@ test("the page the phone draws for Windows has its setup page's own words", () =
 });
 
 test("Windows opens none of the steps the phone draws no window for", () => {
-  // Never sleep and Unlock have no page there, and its screen needs no permission, so its step is always done.
+  // Never sleep has no page there, and its screen needs no permission, so its step is always done.
   const platform = readFileSync(
     join(
       LIFE_CODE_DIR,
@@ -86,6 +85,6 @@ test("Windows opens none of the steps the phone draws no window for", () => {
   const pages =
     /WINDOWS_PAGES = new Set\(\[([^\]]+)\]/.exec(platform)?.[1] ?? "";
   expect(pages).toContain('"backup"');
-  expect(pages).not.toMatch(/"(?:power|unlock)"/);
+  expect(pages).not.toMatch(/"power"/);
   expect(platform).toContain("asksFullDiskAccess: false");
 });

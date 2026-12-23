@@ -16,8 +16,6 @@ public struct FinishWindow: Hashable, Sendable {
 
     private static func onMac(_ step: FinishStep, isRepair: Bool) -> FinishWindow {
         switch step {
-        case .unlock:
-            FinishWindow(title: "Let your iPhone unlock this computer?", button: "Let my iPhone unlock this computer")
         case .neverSleep: FinishWindow(title: "Keep your computer always on?", button: "Keep it always on")
         case .backup where isRepair: FinishWindow(title: "Life already keeps a copy", button: "Continue")
         case .backup: FinishWindow(title: "Where should Life keep a copy?", button: "Back up here")
@@ -25,7 +23,7 @@ public struct FinishWindow: Hashable, Sendable {
         }
     }
 
-    /// Windows asks for nothing to stay awake or to show its screen, and has no Unlock: only a backup waits there.
+    /// Windows asks for nothing to stay awake or to show its screen: only a backup waits there.
     private static func onWindows(_ step: FinishStep, isRepair: Bool) -> FinishWindow? {
         guard step == .backup else { return nil }
         let tab = "Set up Life"

@@ -11,8 +11,6 @@ struct FinishAtComputer: View {
     let step: FinishStep
     /// His tap that led here already asked for the window.
     let opensAtOnce: Bool
-    /// The page around it is already asking the computer.
-    let isBusy: Bool
     let onDone: () -> Void
     @Environment(\.scenePhase) private var scenePhase
     @Environment(LifeStore.self) private var life
@@ -29,18 +27,17 @@ struct FinishAtComputer: View {
     private static let soon = (looks: 120, gap: Duration.seconds(3))
     private static let later = (looks: 216, gap: Duration.seconds(15))
 
-    init(step: FinishStep, opensAtOnce: Bool = false, isBusy: Bool = false, onDone: @escaping () -> Void) {
-        (self.step, self.opensAtOnce, self.isBusy, self.onDone) = (step, opensAtOnce, isBusy, onDone)
+    init(step: FinishStep, opensAtOnce: Bool = false, onDone: @escaping () -> Void) {
+        (self.step, self.opensAtOnce, self.onDone) = (step, opensAtOnce, onDone)
     }
 
     var body: some View {
-        let unlock = UnlockState.now(settings.value)
         let stage = FinishStage(
-            step, view: settings.value, unlock: unlock, isOutOfReach: life.isOutOfReach,
+            step, view: settings.value, isOutOfReach: life.isOutOfReach,
             system: ComputerSystem(hostUpdates.platform))
         let isWatching = scenePhase == .active && (stage.state.isWaiting || hasOpened && stage.state == .ask)
         FinishStageLook(
-            stage: stage, isOpening: isOpening || isBusy, failure: stage.state == .noAnswer ? nil : failure
+            stage: stage, isOpening: isOpening, failure: stage.state == .noAnswer ? nil : failure
         ) { if [.done, .leftOff].contains(stage.state) { onDone() } else { open() } }
         .onChange(of: stage.state) { _, now in
             failure = nil
@@ -55,16 +52,16 @@ struct FinishAtComputer: View {
         for look in 0..<(Self.soon.looks + Self.later.looks) {
             let gap = look < Self.soon.looks ? Self.soon.gap : Self.later.gap
             do { try await Task.sleep(for: gap) } catch { return }
-            _ = await life.rereadUnlock()
+            await life.refreshSettings()
         }
     }
 
     private func open() {
-        guard !isOpening, !isBusy else { return }
+        guard !isOpening else { return }
         (isOpening, failure) = (true, nil)
         Task {
             // Back on the network since: only a read says so.
-            if life.isOutOfReach { _ = await life.rereadUnlock() }
+            if life.isOutOfReach { await life.refreshSettings() }
             failure = await askTheComputer()
             hasOpened = failure == nil
             opened += 1
@@ -74,7 +71,6 @@ struct FinishAtComputer: View {
 
     /// Nil when the window opened there, or nothing was left to do.
     private func askTheComputer() async -> String? {
-        if step == .unlock { return await life.setUpUnlock(again: false) }
         if step == .screen, let setting = settings.value?.setting(SettingsMap.screenOnPhone), !setting.value.isOn {
             if let why = await life.changeSetting(setting, to: .bool(true), confirmed: false).refusal { return why }
             if settings.value?.macStep(step.rawValue)?.status == .done { return nil }
@@ -134,11 +130,11 @@ struct FinishStageLook: View {
 
     var body: some View {
         SetupStage(
-            title: stage.title, lead: stage.lead, number: stage.numberToCompare, lines: stage.lines, failure: failure,
+            title: stage.title, lead: stage.lead, lines: stage.lines, failure: failure,
             button: stage.button(isOpening: isOpening),
-            isMain: ![.open, .check, .locked].contains(stage.state), isBusy: isOpening, id: AID.finishAct, act: act
+            isMain: ![.open, .locked].contains(stage.state), isBusy: isOpening, id: AID.finishAct, act: act
         ) {
-            FinishPicture(state: stage.state, window: stage.window, number: stage.numberToCompare, system: stage.system)
+            FinishPicture(state: stage.state, window: stage.window, system: stage.system)
                 .frame(maxWidth: Metrics.Settings.finishLaptop)
         }
         .motion(Motion.standard, value: stage)
@@ -149,8 +145,6 @@ struct FinishStageLook: View {
 struct SetupStage<Picture: View>: View {
     let title: String
     let lead: String
-    /// To compare with the computer's, over what to do about it.
-    var number: String?
     var lines: [FinishLine] = []
     var failure: String?
     let button: String?
@@ -166,10 +160,6 @@ struct SetupStage<Picture: View>: View {
             picture
             VStack(spacing: Metrics.Spacing.s) {
                 Text(title).font(.settingsFigure).foregroundStyle(Palette.fg).accessibilityAddTraits(.isHeader)
-                if let number {
-                    Text(number).font(.settingsState).monospacedDigit().foregroundStyle(Palette.fg)
-                        .accessibleLineLimit().minimumScaleFactor(0.5).speechSpellsOutCharacters()
-                }
                 Text(lead).font(.titleLight).foregroundStyle(Palette.muted)
             }
             .multilineTextAlignment(.center)
@@ -241,7 +231,6 @@ private struct FinishLineRow: View {
 struct FinishPicture: View {
     let state: FinishStage.State
     let window: FinishWindow?
-    var number: String?
     var system = ComputerSystem.unknown
 
     var body: some View {
@@ -274,11 +263,6 @@ struct FinishPicture: View {
                     Glyph(.lock, size: LaptopPicture.glass.height * scale * 0.5).foregroundStyle(Palette.fg)
                 }
         case .unknown, .ask, .leftOff: wallpaper
-        case .check:
-            wallpaper.overlay {
-                FinishPromptPicture(number: number ?? "").scaleEffect(scale)
-                    .transition(.opacity.combined(with: .offset(y: Metrics.Spacing.s)))
-            }
         case .open:
             wallpaper.overlay {
                 if let window {
@@ -302,7 +286,6 @@ struct FinishPicture: View {
         case .noAnswer: "Your computer, not answering"
         case .done: "Your computer, done"
         case .unknown, .ask, .leftOff: "Your computer"
-        case .check: "Your computer asks for its password"
         }
     }
 }
@@ -361,29 +344,6 @@ private struct FinishWindowPicture: View {
     }
 }
 
-/// macOS' own password prompt: the number to compare and the password's field, in the laptop's own points.
-private struct FinishPromptPicture: View {
-    let number: String
-    private typealias Size = Metrics.Settings
-
-    var body: some View {
-        VStack(spacing: Metrics.Spacing.s) {
-            Text(number).font(.rowTitle).monospacedDigit().foregroundStyle(Palette.fg)
-            HStack(spacing: Metrics.Spacing.xs) {
-                ForEach(0..<3, id: \.self) { _ in
-                    Circle().fill(Palette.fg).frame(width: Size.finishDot, height: Size.finishDot)
-                }
-            }
-            .padding(.horizontal, Metrics.Spacing.s)
-            .frame(width: Size.finishField.width, height: Size.finishField.height, alignment: .leading)
-            .background(Palette.tint, in: .rect(cornerRadius: Size.finishDot, style: .continuous))
-        }
-        .frame(width: Size.finishPrompt.width, height: Size.finishPrompt.height)
-        .background(Palette.bg, in: .rect(cornerRadius: Metrics.Radius.control, style: .continuous))
-        .fixedSize()
-    }
-}
-
 #if DEBUG
     private enum FinishSample {
         static func stage(
@@ -391,9 +351,7 @@ private struct FinishPromptPicture: View {
             isOpening: Bool = false, failure: String? = nil, system: ComputerSystem = .mac
         ) -> some View {
             FinishStageLook(
-                stage: FinishStage(
-                    step, state: state, hasAsked: hasAsked, isRepair: isRepair,
-                    code: step == .unlock && hasAsked ? "4821-77" : nil, system: system),
+                stage: FinishStage(step, state: state, hasAsked: hasAsked, isRepair: isRepair, system: system),
                 isOpening: isOpening, failure: failure, act: { /* made up */  }
             )
             .padding(Metrics.gutter)
@@ -413,14 +371,8 @@ private struct FinishPromptPicture: View {
         }
     }
 
-    #Preview("Finish: Unlock") { FinishSample.all(.unlock) }
-    #Preview("Finish: Unlock, dark") { FinishSample.all(.unlock).preferredColorScheme(.dark) }
-    #Preview("Finish: Same number on both") { FinishSample.stage(.unlock, .check) }
-    #Preview("Finish: Same number on both, dark") { FinishSample.stage(.unlock, .check).preferredColorScheme(.dark) }
-    #Preview("Finish: Same number on both, large text") {
-        ScrollView { FinishSample.stage(.unlock, .check) }.dynamicTypeSize(.accessibility3)
-    }
     #Preview("Finish: Never sleep") { FinishSample.all(.neverSleep) }
+    #Preview("Finish: Never sleep, dark") { FinishSample.all(.neverSleep).preferredColorScheme(.dark) }
     #Preview("Finish: Sleep as usual, picked there") { FinishSample.stage(.neverSleep, .leftOff) }
     #Preview("Finish: Backup") { FinishSample.all(.backup) }
     #Preview("Finish: the computer’s screen") { FinishSample.all(.screen) }
@@ -444,6 +396,6 @@ private struct FinishPromptPicture: View {
         FinishSample.stage(.neverSleep, .ask, hasAsked: false, failure: "Your computer didn’t answer. Try again.")
     }
     #Preview("Finish: large text") {
-        ScrollView { FinishSample.stage(.unlock, .open) }.dynamicTypeSize(.accessibility3)
+        ScrollView { FinishSample.stage(.neverSleep, .open) }.dynamicTypeSize(.accessibility3)
     }
 #endif

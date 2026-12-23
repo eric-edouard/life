@@ -25,7 +25,7 @@ enum OutsideThread {
     case settingInfo(Setting.Info)
     /// Over Settings: one setting, or a few read as one, changed in place.
     case settingDetail(SettingDetail)
-    /// Over Computer: putting it to sleep, `slept` once it went; its backup; its updates; setting up Unlock.
+    /// Over Computer: putting it to sleep, `slept` once it went; its backup; its updates; why Unlock is paused.
     case computerSleepNow(slept: () -> Void)
     case computerBackup, computerUpdates, computerUnlock
     /// What only the computer can finish, its window opening there at once (`FinishAtComputer`).
