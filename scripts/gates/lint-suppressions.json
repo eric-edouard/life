@@ -5382,7 +5382,7 @@
       "count": 3
     },
     "typescript/strict-boolean-expressions": {
-      "count": 8
+      "count": 6
     }
   },
   "apps/server/src/memory/matters/matter-log-reads.test.ts": {
@@ -5782,12 +5782,6 @@
     }
   },
   "apps/server/src/memory/observer/matter-sweep.ts": {
-    "typescript/consistent-return": {
-      "count": 1
-    },
-    "typescript/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "typescript/strict-boolean-expressions": {
       "count": 5
     }
