@@ -12,7 +12,7 @@ import com.ericedouard.life.App
 val SettingsPath.isBuilt: Boolean
     get() = when (this) {
         is SettingsPath.Phone -> page != PhonePage.Diagnostics && page != PhonePage.PhoneBackup
-        is SettingsPath.ReconnectNetwork, SettingsPath.ChatFilters, SettingsPath.OwnerVoice,
+        SettingsPath.ChatFilters, SettingsPath.OwnerVoice,
         SettingsPath.Updates, SettingsPath.Vault -> false
         else -> true
     }
@@ -56,6 +56,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.TextAndSpacing -> TextAndSpacingContent(app)
     SettingsPath.History -> SettingsFrame(app, "Earlier instructions", "What you changed or ended", SettingsAsk.of(SettingsArea.Automation)) { EarlierInstructions(app) }
     SettingsPath.Agents -> AgentsContent(app)
+    is SettingsPath.ReconnectNetwork -> NetworkSignInContent(app, path.network, path.name)
     SettingsPath.MessagingNetworks -> MessagingNetworksContent(app)
     SettingsPath.All -> SettingsFrame(app, "All settings", "A to Z") { AllRows(app, it) }
     SettingsPath.Developer -> SettingsFrame(app, "Developer", "For building and testing Life") { DeveloperRows(app, it) }
