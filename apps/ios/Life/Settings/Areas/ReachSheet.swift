@@ -11,26 +11,34 @@ struct ReachSheet: View {
     @Environment(ReadStore<SettingsView>.self) private var settings
     @State private var isTrying = true
     @State private var tries = 0
+    /// Everything was read again since it answered.
+    @State private var hasRead = false
 
     var body: some View {
         let state: ReachLook.State =
             isTrying ? .trying : !life.isOutOfReach ? .connected : life.isOffline ? .phoneOffline : .noAnswer
         let address = settings.value?.macStep("reach")?.status
         ReachLook(
-            state: state, isAgain: tries > 1, needsAddress: address?.needsHim == true || address == .waiting
+            state: state, isAgain: tries > 1, isUpToDate: hasRead,
+            needsAddress: address?.needsHim == true || address == .waiting
         ) { if state == .connected { close() } else { isTrying = true } }
         .sheetScroll { SheetHeader(close: close) }
         .fittedSheet()
         .task(id: isTrying) {
             guard isTrying else { return }
+            hasRead = false
             await life.refresh()
+            let isRead = life.isOutOfReach ? false : await life.rereadSettings()
             guard !Task.isCancelled else { return }
             tries += 1
+            hasRead = isRead && !life.isOutOfReach
             isTrying = false
             if !life.isOutOfReach { Haptics.play(.success) }
         }
-        // Back by itself: everything is read again before this says it is up to date.
-        .onChange(of: life.isOutOfReach) { _, isOut in if !isOut { isTrying = true } }
+        // Back by itself, with no try of his running: it is all read again before this says it is up to date.
+        .onChange(of: life.isOutOfReach) { _, isOut in
+            if isOut { hasRead = false } else if !isTrying, !hasRead { isTrying = true }
+        }
     }
 }
 
@@ -40,6 +48,8 @@ struct ReachLook: View {
     let state: State
     /// It was asked twice already: one more thing to do there.
     var isAgain = false
+    /// Connected, and its settings read again.
+    var isUpToDate = false
     /// Life has no web address yet, so it answers at home only.
     var needsAddress = false
     let act: () -> Void
@@ -94,7 +104,7 @@ struct ReachLook: View {
         case .noAnswer:
             "Check these at your computer." + (needsAddress ? " Away from home, it also needs a web address." : "")
         case .phoneOffline: "Turn off Airplane Mode, or join a Wi-Fi network. Life then connects by itself."
-        case .connected: "Life is up to date."
+        case .connected: isUpToDate ? "Life is up to date." : "Life can reach your computer again."
         }
     }
 
@@ -178,6 +188,7 @@ private struct MiddleLine: Shape {
                         ReachLook(state: $0) { /* made up */  }
                     }
                     ReachLook(state: .noAnswer, needsAddress: true) { /* made up */  }
+                    ReachLook(state: .connected, isUpToDate: true) { /* made up */  }
                     ReachLook(state: .noAnswer, isAgain: true) { /* made up */  }
                 }
                 .padding(Metrics.gutter)

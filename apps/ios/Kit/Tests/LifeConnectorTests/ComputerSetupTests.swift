@@ -47,3 +47,22 @@ private func setup(_ steps: [(String, String)], listed: [String: String] = [:]) 
     let all = try setup([("ai", "done"), ("google", "done"), ("power", "done")])
     #expect(all.lead == "Nothing left to do." && all.summary == "All set" && all.doneNames == "AI, GOOGLE and more")
 }
+
+@Test func whatHeTurnedOffIsNotTicked() throws {
+    // Off by his setting: the computer has nothing left to do, and Life's list says why.
+    let setup = try setup([("ai", "done"), ("backup", "done")], listed: ["backup": "skipped"])
+    #expect(setup.skipped.map(\.id) == ["backup"] && setup.done.map(\.id) == ["ai"])
+}
+
+@Test func whatStoppedStaysRedWhileItsWindowIsOpen() throws {
+    let text = """
+        {"sections":[],
+         "settings":[{"key":"backup","label":"Backup","section":"host","value":true,"isChanged":true}],
+         "macSteps":[{"id":"backup","label":"Backup","section":"host","status":"waiting","canOpen":true}],
+         "setupSteps":[{"id":"backup","label":"Backup","gain":"A","state":"waiting","isSkippable":true,"macStep":"backup"}]}
+        """
+    let view = try JSONDecoder.json().decode(SettingsView.self, from: Data(text.utf8))
+    #expect(ComputerSetup(view).hasStopped)
+    // Opened for the first time, it only waits.
+    #expect(try !setup([("power", "waiting")], listed: ["power": "waiting"]).hasStopped)
+}

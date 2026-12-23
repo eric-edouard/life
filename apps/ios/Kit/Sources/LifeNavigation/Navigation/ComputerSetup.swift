@@ -1,3 +1,4 @@
+import Foundation
 import LifeWire
 
 /// Every step that finishes at the computer, as the page and its tile say them: what stopped, what is left, what he
@@ -19,14 +20,24 @@ public struct ComputerSetup: Hashable, Sendable {
     /// In Life's order. Empty: not read, or the computer said none.
     public let steps: [Step]
 
-    public init(_ view: SettingsView?) {
+    /// - Parameter integrations: with them, a step whose card is red stays red here while its window is open there, when
+    ///   the computer itself only says it waits.
+    public init(_ view: SettingsView?, integrations: IntegrationList? = nil, now: Date = .now) {
+        let red = Set(
+            SettingsAlert.inOrder(isOutOfReach: false, view: view, integrations: integrations, now: now)
+                .compactMap { alert -> String? in
+                    guard case .computerStep(let id) = alert.fix.landing else { return nil }
+                    return id
+                })
         steps = (view?.macSteps ?? []).map { step in
             let listed = view?.setupStep(at: step.id)?.state
             let mark: Mark =
                 switch step.status {
+                case .waiting where red.contains(step.id), .needed where red.contains(step.id): .stopped
                 case .waiting: .waiting
                 case .broken: .stopped
-                case .done: listed == .broken ? .stopped : .done
+                // Off by his setting leaves nothing to do there, so the computer says done of it too.
+                case .done: listed == .broken ? .stopped : listed == .skipped ? .skipped : .done
                 case .needed: listed == .skipped ? .skipped : listed == .broken ? .stopped : .left
                 case .unknown: .unknown
                 }

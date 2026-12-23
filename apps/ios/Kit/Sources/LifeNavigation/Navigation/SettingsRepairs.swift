@@ -3,11 +3,12 @@ import Foundation
 /// What he fixed from Settings, and when: a problem back within a week says the last fix didn't hold. Kept on this
 /// phone, beside `SettingsReminders`; it changes no setting.
 public struct SettingsRepairs: Hashable, Sendable {
+    /// When he opened a fix, never when a read noticed it: that can be days later.
     private struct Repair: Hashable, Codable {
-        /// He opened its fix, and nothing has read it solved since.
+        /// The last one, while nothing has read it working since.
         var opened: Date?
-        /// It was last read solved after a fix he opened.
-        var solved: Date?
+        /// The last one that then worked.
+        var worked: Date?
     }
 
     /// Where the phone keeps it.
@@ -18,31 +19,39 @@ public struct SettingsRepairs: Hashable, Sendable {
 
     public init() { /* nothing fixed yet */  }
 
+    /// Another computer, or none: what he fixed there says nothing of the next.
+    public static func startOver(in defaults: UserDefaults) { defaults.removeObject(forKey: key) }
+
     /// His tap on `alert`'s fix.
     public mutating func open(_ alert: SettingsAlert, now: Date) {
         guard alert.isFixedForGood else { return }
         repairs[alert.id, default: Repair()].opened = now
     }
 
-    /// What a read says is solved now, of what he opened a fix for.
-    public mutating func settle(now: Date, _ isSolved: (String) -> Bool) {
+    /// What a read says of each now. Only working proves a fix; what he turned off or skipped is forgotten, and so is
+    /// what is a week old.
+    public mutating func settle(now: Date, _ standing: (String) -> SolvedNow.Standing?) {
         for (id, repair) in repairs {
-            if repair.opened != nil, isSolved(id) {
-                repairs[id] = Repair(solved: now)
-            } else if repair.opened == nil, let solved = repair.solved, !Self.isRecent(solved, now) {
-                repairs[id] = nil
-            }
+            let opened = repair.opened.flatMap { Self.isRecent($0, now) ? $0 : nil }
+            let worked = repair.worked.flatMap { Self.isRecent($0, now) ? $0 : nil }
+            let next: Repair =
+                switch standing(id) {
+                case .off: Repair()
+                case .working: Repair(worked: opened ?? worked)
+                case nil: Repair(opened: opened, worked: worked)
+                }
+            repairs[id] = next == Repair() ? nil : next
         }
     }
 
-    /// `alert` is back within a week of its last fix.
+    /// `alert` is back within a week of the fix he opened, which had worked.
     public func didNotHold(_ alert: SettingsAlert, now: Date) -> Bool {
-        guard alert.isFixedForGood, let solved = repairs[alert.id]?.solved else { return false }
-        return Self.isRecent(solved, now)
+        guard alert.isFixedForGood, let worked = repairs[alert.id]?.worked else { return false }
+        return Self.isRecent(worked, now)
     }
 
-    private static func isRecent(_ solved: Date, _ now: Date) -> Bool {
-        solved <= now && now.timeIntervalSince(solved) < recently
+    private static func isRecent(_ opened: Date, _ now: Date) -> Bool {
+        opened <= now && now.timeIntervalSince(opened) < recently
     }
 }
 

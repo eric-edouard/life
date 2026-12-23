@@ -122,33 +122,48 @@ public struct SolvedNow {
         (self.integrations, self.setup, self.hasPendantRoom) = (integrations, setup, hasPendantRoom)
     }
 
+    /// Why a thing asks nothing of him now.
+    public enum Standing: Sendable { case working, off }
+
     /// Only what was read to work, or to be off by his choice: a check that failed solves nothing.
     /// - Parameter id: `SettingsAlert.id`, or setup's.
-    public func isSolved(_ id: String) -> Bool {
+    public func isSolved(_ id: String) -> Bool { standing(id) != nil }
+
+    /// Nil: still wrong, or not known.
+    public func standing(_ id: String) -> Standing? {
         switch id {
-        case SettingsAlert.offline.id: return !isOffline
-        case SettingsAlert.pendantFull.id: return hasPendantRoom
-        case SettingsAlert.outOfReach.id: return !isOutOfReach
+        case SettingsAlert.offline.id: return isOffline ? nil : .working
+        case SettingsAlert.pendantFull.id: return hasPendantRoom ? .working : nil
+        case SettingsAlert.outOfReach.id: return isOutOfReach ? nil : .working
         default: break
         }
         // What the computer said before it went away may no longer be so.
-        guard !isOutOfReach else { return false }
+        guard !isOutOfReach else { return nil }
         if id == SettingsAlert.memoryAIStopped(.other(why: nil)).id {
-            return isDone("ai") && (view?.aiOverview?.memory.usage?.usedPercent).map { $0 < 100 } == true
+            let hasRoom = (view?.aiOverview?.memory.usage?.usedPercent).map { $0 < 100 } == true
+            return hasRoom ? step("ai") : nil
         }
-        if id == SettingsAlert.accessGone.id { return isDone("full_disk_access") }
-        if id == SettingsAlert.backupStopped.id { return isDone("backup") }
+        if id == SettingsAlert.accessGone.id { return step("full_disk_access") }
+        if id == SettingsAlert.backupStopped.id { return step("backup") }
         if id == SettingsReminders.setup {
-            return setup?.left.isEmpty == true && view?.unreadSteps?.isEmpty == true
+            return setup?.left.isEmpty == true && view?.unreadSteps?.isEmpty == true ? .working : nil
         }
         if id.hasPrefix("network:") {
-            return integrations?.all.contains { $0.id == id && [.working, .off].contains($0.state) } == true
+            return switch integrations?.all.first(where: { $0.id == id })?.state {
+            case .working: .working
+            case .off: .off
+            default: nil
+            }
         }
-        return id.hasPrefix("step:") && isDone(String(id.dropFirst("step:".count)))
+        return id.hasPrefix("step:") ? step(String(id.dropFirst("step:".count))) : nil
     }
 
-    private func isDone(_ step: String) -> Bool {
-        view?.setupSteps?.contains { $0.id == step && [.done, .skipped].contains($0.state) } == true
+    private func step(_ id: String) -> Standing? {
+        switch view?.setupSteps?.first(where: { $0.id == id })?.state {
+        case .done: .working
+        case .skipped: .off
+        default: nil
+        }
     }
 }
 

@@ -29,6 +29,7 @@ private struct ConnectionAndSetupTiles: View {
     private static let openAtLogin = "openAtLogin"
 
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<IntegrationList>.self) private var integrations
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
     @AppStorage(DeveloperPage.shownKey) private var isDeveloperShown = false
@@ -37,7 +38,8 @@ private struct ConnectionAndSetupTiles: View {
         let view = settings.value
         let link = life.link.mark
         let isLinked = link.glyph != .flag && !life.isOutOfReach
-        let setup = ComputerSetup(view)
+        let setup = ComputerSetup(view, integrations: integrations.value)
+        LastKnownLine()
         PlaceTileGrid {
             PlaceTile(
                 title: "Connection", words: link.word, isFlagged: !isLinked,

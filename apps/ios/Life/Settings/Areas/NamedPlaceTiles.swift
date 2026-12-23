@@ -171,7 +171,7 @@ struct AgentsAndAppsTiles: View {
     private func todoApp(_ view: SettingsView?) -> AppMarks.App? {
         switch view?.setting(Self.todoList)?.value.part("backend")?.text {
         case "google": AppMarks.App(name: "Google Tasks", product: .google)
-        case "reminders": AppMarks.App(name: "Reminders", product: .apple)
+        case "reminders": AppMarks.App(name: "Apple Reminders", product: .apple)
         default: nil
         }
     }

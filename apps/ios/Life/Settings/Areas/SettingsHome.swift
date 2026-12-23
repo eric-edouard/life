@@ -115,7 +115,7 @@ struct SettingsHome: View {
                 in: settingsRead.value, phone: onboarding?.setupFacts ?? [:], alerts: needs.alerts),
             hasPendantRoom: isPendantHere && capture.status.storage != nil && !capture.isPendantFull)
         reminders.forgetSolved(now.isSolved)
-        repairs.settle(now: .now, now.isSolved)
+        repairs.settle(now: .now, now.standing)
     }
 
     private func calm(_ view: SettingsView?, _ needs: SettingsNeeds) -> (title: String, line: String?) {

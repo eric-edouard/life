@@ -258,6 +258,16 @@ private func setup(
     #expect(try isSolved("pendantFull", nil, hasRoom: true) && !isSolved("pendantFull", nil))
 }
 
+@Test func whatHeTurnedOffIsNotSaidToWork() throws {
+    func standing(_ state: String) throws -> SolvedNow.Standing? {
+        SolvedNow(
+            isOffline: false, isOutOfReach: false, view: try view(["backup": state]), integrations: nil, setup: nil,
+            hasPendantRoom: false
+        ).standing("backup")
+    }
+    #expect(try standing("done") == .working && standing("skipped") == .off && standing("broken") == nil)
+}
+
 @Test func theInterviewIsAskedWhereHeIsSent() {
     var record = Onboarding()
     #expect(!record.asksInterview(isThreadEmpty: true, isAskedFor: true))

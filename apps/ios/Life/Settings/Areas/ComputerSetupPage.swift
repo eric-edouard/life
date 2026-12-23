@@ -11,14 +11,16 @@ struct ComputerSetupPage: View {
     @Environment(LifeStore.self) private var life
     @Environment(CaptureStore.self) private var capture
     @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(ReadStore<IntegrationList>.self) private var integrations
     @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
     @Environment(OutsideThreadDoor.self) private var door
     @AppStorage(SettingsRepairs.key) private var repairs = SettingsRepairs()
 
     var body: some View {
-        let setup = settings.value.map(ComputerSetup.init)
+        let setup = settings.value.map { ComputerSetup($0, integrations: integrations.value) }
         SettingsPageScaffold(title: "Computer setup", question: setup?.lead, ask: .computer) {
             if let setup {
+                LastKnownLine()
                 RemindAgain(
                     ids: [SettingsReminders.setup, "access", "step:messaging"] + setup.steps.map { "step:\($0.id)" },
                     about: "When a step here is not done, or stops")
