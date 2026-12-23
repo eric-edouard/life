@@ -50,6 +50,9 @@ struct ComputerPage: View {
 
     var body: some View {
         PicturePage(title: SettingsArea.computer.title, subtitle: isLost ? "Not connected" : state.words) {
+            // Asleep by his own tap, nothing is wrong.
+            if !isAsleep { OwnAlertCard(thing: .computer) }
+        } picture: {
             ComputerControls(
                 state: state, unlock: .of(settings.value), isOutOfReach: isLost,
                 tapUnlock: { door.open(.computerUnlock) }
@@ -122,8 +125,9 @@ struct ComputerRows: View {
             title: "Updates", detail: hostUpdates.trailingSettingsSummary,
             isFlagged: hostUpdates.needsRecoveryAttention, id: AID.settingsRow("updateChecks")
         ) { door.open(.computerUpdates) }
+        let setup = ComputerSetup(view)
         SettingsRowButton(
-            title: SettingsArea.computer.placeTitle, detail: ComputerSetupPage.summary(of: view?.macSteps ?? []),
+            title: SettingsArea.computer.placeTitle, detail: setup.summary, isFlagged: setup.hasStopped,
             id: AID.connectionAndSetup
         ) { door.openSettings(.connectionAndSetup) }
     }

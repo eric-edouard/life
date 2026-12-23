@@ -20,6 +20,7 @@ struct SettingsHome: View {
     @State private var accounts: [AccountShare]?
     @State private var hasReadAccounts = false
     @AppStorage(SettingsReminders.key) private var reminders = SettingsReminders()
+    @AppStorage(SettingsRepairs.key) private var repairs = SettingsRepairs()
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.isTopLayer) private var isTopLayer
 
@@ -102,7 +103,7 @@ struct SettingsHome: View {
         forgetSolved()
     }
 
-    /// A reminder put off ends with what it was about; only what is known now can end one.
+    /// A reminder put off ends with what it was about, and a fix he opened has worked; only what is known now says so.
     private func forgetSolved() {
         let needs = SettingsNeeds.now(
             life: life, capture: capture, onboarding: onboarding, reminders: SettingsReminders())
@@ -114,6 +115,7 @@ struct SettingsHome: View {
                 in: settingsRead.value, phone: onboarding?.setupFacts ?? [:], alerts: needs.alerts),
             hasPendantRoom: isPendantHere && capture.status.storage != nil && !capture.isPendantFull)
         reminders.forgetSolved(now.isSolved)
+        repairs.settle(now: .now, now.isSolved)
     }
 
     private func calm(_ view: SettingsView?, _ needs: SettingsNeeds) -> (title: String, line: String?) {

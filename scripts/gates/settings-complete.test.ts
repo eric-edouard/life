@@ -291,6 +291,8 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   haptics: "local cache of phone.haptics, followed by PhoneSettings",
   "settings.reminders":
     "until when he put a first-screen card off with its ✕; it changes no setting and stays on this phone",
+  "settings.repairs":
+    "which fixes he opened from this phone, so one that didn't hold a week says so; it changes no setting",
   "settings.developer.shown":
     "whether Settings lists Developer on this phone; its settings live in Life",
   "messaging.rows":

@@ -52,9 +52,9 @@ struct ComputerStill: View {
         .onChange(of: stills.seenAt) { _, seenAt in
             if seenAt != nil, isOutOfReach { refreshSettings() }
         }
-        // Turned off elsewhere: until the page knows, turning it on again changes nothing it sees, and asks for nothing.
+        // Turned off or no longer allowed, elsewhere: until the page knows, it offers the wrong way back.
         .onChange(of: stills.why) { _, why in
-            if why == .off { refreshSettings() }
+            if why == .off || why == .permission { refreshSettings() }
         }
     }
 

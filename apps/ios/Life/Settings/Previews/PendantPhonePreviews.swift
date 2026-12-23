@@ -95,7 +95,31 @@
                 #""control":{"kind":"page","editor":{"kind":"object","fields":[\#(field("answer", "Answer", editor: words)),\#(field("calendar", "Calendar", editor: words)),\#(field("draftReady", "Draft ready", editor: #"{"kind":"object","fields":[\#(field("title", "Title"))]}"#)),\#(field("newer", "A newer kind", editor: words))]}}"#,
                 "{}"
             ),
+            (
+                "preferences.cardDeadlineMarginHours", "Before a deadline", "notifications",
+                pills([("6 hours", "6"), ("A day", "24")]), "24"
+            ),
+            ("mail", "Emails", "notifications", page("to", "Address"), #"{"to":"me@example.com"}"#),
+            ("agentService", "Life’s agent", "agents", onOff, "true"),
+            ("agentService.requestedWorkSince", "Only work you asked for", "agents", onOff, "false"),
+            ("messaging.agentReplies", "Draft replies", "agents", onOff, "true"),
+            ("autoAdd", "Add to-dos by itself", "agents", onOff, "true"),
+            ("todoList", "To-do list", "agents", page("backend", "App"), #"{"backend":"reminders"}"#),
+            (
+                "appointmentsCalendar", "Appointments", "agents", page("calendar", "Calendar"),
+                #"{"account":"me@example.com","calendar":"Home"}"#
+            ),
+            ("pastCalendar", "Past", "agents", page("calendar", "Calendar"), "null"),
+            (
+                "preferences.calendarReminderMinutes", "Calendar reminder", "agents",
+                pills([("Off", "0"), ("30 min", "30")]), "30"
+            ),
+            ("payments.payWith", "Pay with", "agents", page("app", "App"), "[]"),
         ]
+
+        private static func page(_ key: String, _ label: String) -> String {
+            #""control":{"kind":"page","editor":{"kind":"object","fields":[\#(field(key, label))]}}"#
+        }
 
         static func view(_ values: [String: String], unknown: Set<String>, cloudStep: String) -> SettingsView? {
             let rows = settings.map { row in

@@ -184,7 +184,7 @@ import XCTest
         launch("SE1", open: "life://open?screen=settings")
         tap(AID.settingsArea("automation"))
         tap(AID.settingsMore("automation"))
-        let autoAdd = element(AID.settingsRow("autoAdd")).switches.firstMatch
+        let autoAdd = element(AID.settingsRow("autoAdd"))
         appears(autoAdd, "Auto-add's switch")
         autoAdd.tap()
         poll("one change_setting") { self.calls().filter { $0["tool"] as? String == "change_setting" }.count == 1 }

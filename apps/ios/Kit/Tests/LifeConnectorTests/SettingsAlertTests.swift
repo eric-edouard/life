@@ -421,6 +421,9 @@ private func everySetupStep() throws -> [(id: String, isSkippable: Bool)] {
         let again = ComputerStepStage(id, view: try view([id: "needed"]), isRepair: true, isOutOfReach: false)
         let first = ComputerStepStage(id, view: try view([id: "needed"]), isOutOfReach: false)
         #expect(again.lead != first.lead && again.title.isEmpty == false, "\(id) reads as a first setup")
+        let back = ComputerStepStage(
+            id, view: try view([id: "needed"]), isRepair: true, didNotHold: true, isOutOfReach: false)
+        #expect(back.lead == "The last fix didn’t hold. " + again.lead)
         let away = ComputerStepStage(id, view: try view([id: "needed"]), isOutOfReach: true)
         #expect(away.state == .noAnswer && away.button(isOpening: false) == "Try again")
     }

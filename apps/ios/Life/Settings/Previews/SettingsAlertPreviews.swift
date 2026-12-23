@@ -138,17 +138,6 @@
     #Preview("Waiting for you") {
         HomePreview(backup: "broken", power: "needed", isSignedOut: true, isWaitingOpen: true)
     }
-    #Preview("Try again") {
-        ScrollView {
-            VStack(spacing: Metrics.Spacing.xxl) {
-                ForEach([ReachLook.State.trying, .noAnswer, .phoneOffline, .connected], id: \.self) {
-                    ReachLook(state: $0) { /* made up */  }
-                }
-            }
-            .padding(Metrics.gutter)
-        }
-        .background(Palette.raised)
-    }
     #Preview("Computer step") { StepsPreview() }
     #Preview("Computer step, dark") { StepsPreview().preferredColorScheme(.dark) }
 #endif

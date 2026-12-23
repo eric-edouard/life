@@ -117,3 +117,40 @@ private func at(_ day: Int, _ hour: Int, _ calendar: Calendar) throws -> Date {
     #expect(try words(17) == "You’ll be reminded on 17 December")
     #expect(SettingsReminders.words(until: .distantFuture, now: now) == "You won’t be reminded")
 }
+
+@Test func aProblemBackWithinAWeekOfItsFixSaysTheFixDidNotHold() throws {
+    let calendar = try calendar("Europe/Paris")
+    let fixed = try at(10, 12, calendar)
+    var repairs = SettingsRepairs()
+    func didNotHold(_ day: Int) throws -> Bool { repairs.didNotHold(.backupStopped, now: try at(day, 12, calendar)) }
+    // Solved with no fix of his: nothing to say when it comes back.
+    repairs.settle(now: fixed) { _ in true }
+    #expect(try !didNotHold(11))
+    repairs.open(.backupStopped, now: fixed)
+    // Opened, and still broken: his first fix has not failed him yet.
+    repairs.settle(now: fixed) { _ in false }
+    #expect(try !didNotHold(10))
+    repairs.settle(now: fixed) { $0 == "backup" }
+    #expect(try didNotHold(11) && !didNotHold(17))
+    // Another problem, and a clock set back.
+    #expect(!repairs.didNotHold(.accessGone, now: fixed))
+    #expect(try !didNotHold(9))
+    let read = SettingsRepairs(rawValue: repairs.rawValue)
+    #expect(try read?.didNotHold(.backupStopped, now: at(11, 12, calendar)) == true)
+    #expect(SettingsRepairs(rawValue: "not ours") == nil)
+    // A week on, it is forgotten.
+    repairs.settle(now: try at(18, 12, calendar)) { _ in false }
+    #expect(repairs == SettingsRepairs())
+}
+
+@Test func whatComesAndGoesByItselfWasNeverFixed() {
+    let used = SettingsAlert.memoryAIStopped(.usedUp(name: "Claude", until: .distantFuture))
+    var repairs = SettingsRepairs()
+    for alert in [SettingsAlert.offline, .outOfReach, .pendantFull, used] { repairs.open(alert, now: .now) }
+    #expect(repairs == SettingsRepairs())
+    // Signed in again, then used up: the same card, another cause.
+    repairs.open(.memoryAIStopped(.signedOut(name: "Claude")), now: .now)
+    repairs.settle(now: .now) { _ in true }
+    #expect(!repairs.didNotHold(used, now: .now))
+    #expect(repairs.didNotHold(.memoryAIStopped(.signedOut(name: "Claude")), now: .now))
+}

@@ -310,8 +310,26 @@ public enum Metrics {
         /// A named place: a tile's least height, and its picture's width on a tile as wide as two.
         public static let placeTile: CGFloat = 178
         public static let placePictureWide: CGFloat = 132
+        /// A product's mark in a place's picture, and the ring around an agent's or an empty one.
+        public static let placeMark: CGFloat = 40
+        public static let placeRing: CGFloat = 3
         /// "Changed by you": one setting.
         public static let changedRow: CGFloat = 84
+        /// "Try again": the phone, the link and the computer, and how thick the link is.
+        public static let reachHandset: CGFloat = 104
+        public static let reachLink: CGFloat = 64
+        public static let reachLaptop: CGFloat = 132
+        public static let reachLine: CGFloat = 6
+        /// Computer setup: the ring of its steps, one tick, a step left to do, and a done one.
+        public static let stepsRing: CGFloat = 176
+        public static let stepTick = CGSize(width: 8, height: 26)
+        public static let stepLeft: CGFloat = 80
+        public static let stepButton: CGFloat = 84
+        public static let stepDoneMark: CGFloat = 16
+        /// Updates: the computer, the phone, and the room both stand in.
+        public static let updateLaptop: CGFloat = 120
+        public static let updateHandset: CGFloat = 82
+        public static let updatePicture: CGFloat = 92
         /// "Finish at your computer": its laptop, the Life window drawn on it before it is scaled to the laptop's own
         /// size, a step's mark and its column.
         public static let finishLaptop: CGFloat = 276

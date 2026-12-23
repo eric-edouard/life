@@ -56,20 +56,23 @@ public struct FinishStage: Hashable, Sendable {
     public let isRepair: Bool
     /// What is wrong with it and what to do there, in Life's words.
     public let reason: String?
+    /// The last fix didn't hold (`SettingsRepairs`): said before anything else, while it is his to do.
+    public let didNotHold: Bool
     /// The computer it waits at: which window to look for.
     public let system: ComputerSystem
 
     public init(
         _ step: FinishStep, state: State, hasAsked: Bool = false, isRepair: Bool = false, reason: String? = nil,
-        system: ComputerSystem = .unknown
+        didNotHold: Bool = false, system: ComputerSystem = .unknown
     ) {
         (self.step, self.state, self.hasAsked, self.isRepair) = (step, state, hasAsked, isRepair)
-        (self.reason, self.system) = (reason, system)
+        (self.reason, self.didNotHold, self.system) = (reason, didNotHold, system)
     }
 
     /// Where `step` stands from what Life read (pure).
     public init(
-        _ step: FinishStep, view: SettingsView?, isOutOfReach: Bool, system: ComputerSystem = .unknown
+        _ step: FinishStep, view: SettingsView?, isOutOfReach: Bool, didNotHold: Bool = false,
+        system: ComputerSystem = .unknown
     ) {
         let status = view?.macStep(step.rawValue)?.status
         let isOn = view?.setting(step.setting).flatMap { $0.isUnavailable ? nil : $0.value.isOn }
@@ -95,7 +98,8 @@ public struct FinishStage: Hashable, Sendable {
             }
         self.init(
             step, state: state, hasAsked: isOpen, isRepair: isRepair,
-            reason: isRepair ? view?.setupStep(at: step.rawValue)?.reason : nil, system: system)
+            reason: isRepair ? view?.setupStep(at: step.rawValue)?.reason : nil, didNotHold: didNotHold,
+            system: system)
     }
 
     public var window: FinishWindow? { .of(step, isRepair: isRepair, on: system) }
@@ -142,14 +146,19 @@ public struct FinishStage: Hashable, Sendable {
         case .leftOff:
             step == .screen ? "Life needs nothing more from your computer." : "Life pauses while it sleeps."
         case .ask:
-            switch step {
-            case .neverSleep: "Your computer needs its password once. Until then it can still sleep."
-            case .backup:
-                isRepair
-                    ? reason ?? "Nothing new is being copied. Life’s window says which folder to check."
-                    : "If your computer breaks, your memory is still safe."
-            case .screen: "Its screen on this page, to look at and to use."
-            }
+            didNotHold ? SettingsAlert.didNotHold + asks : asks
+        }
+    }
+
+    /// Why he is asked, before its window opens.
+    private var asks: String {
+        switch step {
+        case .neverSleep: "Your computer needs its password once. Until then it can still sleep."
+        case .backup:
+            isRepair
+                ? reason ?? "Nothing new is copied. A full or unplugged drive stops it."
+                : "If your computer breaks, your memory is still safe."
+        case .screen: "Its screen on this page, to look at and to use."
         }
     }
 
@@ -170,7 +179,8 @@ public struct FinishStage: Hashable, Sendable {
         let lines = [
             FinishLine(isFirstDone ? "This iPhone asked your computer" : "This iPhone asks your computer", mark(0)),
             FinishLine(
-                isRepair ? reason == nil ? "Check the folder it names" : "Fix it there" : pressed, mark(1), note: press),
+                isRepair ? reason == nil ? "Check the drive or folder it copies to" : "Fix it there" : pressed, mark(1),
+                note: press),
         ]
         return isRepair ? lines : lines + [FinishLine(atTheEnd, mark(2))]
     }
