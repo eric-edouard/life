@@ -22,6 +22,7 @@ import { pushIdOf } from "../../core/push-id";
 import { setSettings } from "../../core/settings";
 import { StoredDraft } from "../../memory/asks/draft";
 import { HOW_ASKED } from "../../memory/asks/opening-part";
+import { ICON_PICKS } from "../../memory/ledger/icon-picks";
 import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { agentQuestionCheckOf } from "../../memory/needs-owner/submitted-request-summary";
@@ -29,7 +30,6 @@ import { rateSubmittedRequest } from "../../memory/owner-requests/owner-request-
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
-import { ICON_PICKS } from "../../memory/ledger/icon-picks";
 import { shownCardOf } from "../../memory/refs/refs";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
@@ -778,7 +778,15 @@ it("answered-mid-read: a card he answers and rates while the page is read shows 
   recordDelivered(id, { rules: ["good moment"], verdict: "deliver" }, now);
   for (const cards of [
     [],
-    [{ at: now.toISOString(), group: "agent question", matter: null, onMatters: [], ref: id }],
+    [
+      {
+        at: now.toISOString(),
+        group: "agent question",
+        matter: null,
+        onMatters: [],
+        ref: id,
+      },
+    ],
   ]) {
     await whileOpenRequestsAreRead(cards, async () => {
       if (cards.length === 0) {

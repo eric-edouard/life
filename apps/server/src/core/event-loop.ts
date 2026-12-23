@@ -19,6 +19,7 @@ const HELD_MS = 500;
 /**
  * Logs each time something held this process (`gateway.held`): how long no request could run, and the CPU spent meanwhile.
  * CPU near the hold's length is our own work; far below it, the computer gave this process no time, or slept.
+ * The length can be up to one check short, and the CPU is the whole process's, its workers' too.
  */
 export function watchHolds() {
   let at = performance.now();
