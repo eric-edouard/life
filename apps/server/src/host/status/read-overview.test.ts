@@ -101,6 +101,7 @@ const well: OverviewReads = {
       idleSeconds: 1,
       isGranted: true,
       isHeld: true,
+      isHeldByLife: true,
       isHot: false,
       isOnBattery: false,
     }),
@@ -699,7 +700,7 @@ test("overview-press-then-read: a window already open shows what was just saved,
     });
     let canSee = true;
     const gmail: Integration = {
-      group: "mail",
+      group: "sources",
       icon: "gmail",
       id: "source:gmail",
       name: "Gmail",

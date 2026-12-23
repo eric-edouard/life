@@ -9,11 +9,11 @@ import { clock } from "../../core/clock";
 import type { Engine } from "../../core/engine";
 import { isOn } from "../../core/outputs";
 import { notDone } from "../../core/refused";
+import { readOpenRouterKey } from "../../core/secret";
 import type { Settings } from "../../core/settings";
 import { isBackupOn, readSettings } from "../../core/settings";
 import { appHere, SOURCES } from "../../memory/units/sources";
 import { PROVIDERS, readEngine } from "../../models/llm";
-import { readRouterKey } from "../../models/providers/api-routes";
 import type {
   OverviewAction,
   OverviewControl,
@@ -567,13 +567,10 @@ const MEMORY_AIS = ["openrouter", "claude", "codex"] as const;
 export const readReadyEngines = async (): Promise<Engine[]> => {
   const ready = await Promise.all(
     MEMORY_AIS.map(async (engine) => {
-      const { check, keys } = PROVIDERS[engine];
       if (engine === "openrouter") {
-        return keys.every((k) => readRouterKey(k.name) !== undefined)
-          ? [engine]
-          : [];
+        return readOpenRouterKey() !== undefined ? [engine] : [];
       }
-      const met = await check?.();
+      const met = await PROVIDERS[engine].check?.();
       return met?.installed !== false && met?.signedIn !== false
         ? [engine]
         : [];
