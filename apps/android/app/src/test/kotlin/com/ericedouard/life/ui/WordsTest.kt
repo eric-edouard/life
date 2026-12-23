@@ -5,6 +5,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class WordsTest {
+    /** Life's words as they are drawn: each run, where it leads and what is said of it. */
+    private fun wordPieces(words: String, hasLinks: Boolean = true) =
+        Markdown.blocks(words, hasLinks).flatMap { (it as MarkdownBlock.Words).words }.map { WordPiece(it.text, it.link, it.goesTo) }
+
     private fun links(words: String) = wordPieces(words).filter { it.link != null }.map { it.text to it.link }
 
     @Test fun theWordsAreWholeWhateverTheirLinks() {
@@ -19,7 +23,7 @@ class WordsTest {
         assertEquals("a.test", goesTo("[the page](https://a.test/x)"))
         assertEquals("evil.test", goesTo("[https://bank.test](https://evil.test/bank.test)"))
         assertEquals("evil.test", goesTo("[bank.test](https://bank.test@evil.test/)"))
-        assertEquals("evil.test", goesTo("[bank.test](https://evil.test\\@bank.test/)"))
+        assertEquals("evil.test", goesTo("[bank.test](https://evil.test\\\\@bank.test/)"))
         assertEquals("xn--bnk-6cd.test", goesTo("[bank.test](https://b\u0430nk.test/)"))
         assertEquals("a@b.test", goesTo("[write](mailto:a@b.test?subject=hi)"))
         assertEquals("+155", goesTo("[call](tel:+155)"))
@@ -32,7 +36,7 @@ class WordsTest {
     @Test fun anAddressAsItsOwnLabelStillShowsItsRealHost() {
         val hosts = mapOf(
             "https://b\u0430nk.test/" to "xn--bnk-6cd.test", "https://bank.test@evil.test/" to "evil.test",
-            "https://bank.test:pin@evil.test/" to "evil.test", "https://bank.test\\@evil.test/" to "bank.test",
+            "https://bank.test:pin@evil.test/" to "evil.test", "https://bank.test%5C@evil.test/" to "evil.test",
             "https://bank.test/x" to null, "https://bank.test" to null, "https://bank.test:8443/" to null, "https://bank.test?q=1" to null,
         )
         for ((address, host) in hosts) for (words in listOf(address, "[$address]($address)")) {
@@ -48,13 +52,15 @@ class WordsTest {
             "\u202E[bank](https://evil.test)" to "evil.test", "\u2067pay https://bank.test@evil.test/" to "evil.test",
             "[\u202Ebank\u2069](https://evil.test)" to "evil.test", "\u202E[bank](mailto:\u202Ea@evil.test)" to "a@evil.test",
             "[bank](tel:\u202E+155)" to "+155",
+            // Written as entities, they appear only once read.
+            "&#x202E;[bank](https://evil.test)" to "evil.test", "[&#x202E;bank](https://evil.test)" to "evil.test", "[bank](tel:&#x202E;+155)" to "+155",
         )
         for ((words, goesTo) in turned) {
             val pieces = wordPieces(words)
             assertEquals(words, goesTo, pieces.last().goesTo)
             assertEquals(words, false, pieces.any { piece -> "$piece".any { it in "\u202E\u2067\u2069" } })
         }
-        assertEquals("[bank](https://exa%mple)", wordPieces("\u202E[bank](https://\u202Eexa%mple)").joinToString("") { it.text })
+        assertEquals("bank", wordPieces("\u202E[bank](https://\u202Eexa%mple)").joinToString("") { it.text })
     }
 
     /** Drawn right to left, `bank.test` would come first. */
@@ -92,9 +98,8 @@ class WordsTest {
             listOf("life:msg:whatsapp|1", "mailto:a@b.test", "tel:+155"),
             links("[a](life:msg:whatsapp|1) [b](mailto:a@b.test) [c](tel:+155)").map { it.second },
         )
-        for (words in listOf("[a](javascript:alert)", "[a](file:///etc/hosts)", "[a](intent://x)", "[a](content://x)", "plain", "")) {
-            assertEquals(words, emptyList<Any>(), links(words))
-            assertEquals(words, wordPieces(words).joinToString("") { it.text })
+        for (words in listOf("[a](javascript:alert)", "[a](file:///etc/hosts)", "[a](intent://x)", "[a](content://x)", "a")) {
+            assertEquals(words, listOf(WordPiece("a")), wordPieces(words))
         }
     }
 }

@@ -25,6 +25,7 @@ import com.ericedouard.life.answers.answer
 import com.ericedouard.life.answers.canSend
 import com.ericedouard.life.answers.isHandOver
 import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.MarkdownWords
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
@@ -54,7 +55,7 @@ fun RequestCard(ask: RequestThreadItem, answers: Answers, cardNow: () -> Request
     ) {
         BasicText(ask.title ?: ask.question ?: ask.ref, style = heading(brand.ink))
         ask.question?.takeIf { it != ask.title }?.let { BasicText(it, style = body(brand.ink)) }
-        ask.context?.let { BasicText(it, style = body(brand.muted)) }
+        ask.context?.let { MarkdownWords(it) }
         // Handing over hands the agent this goal: he sees it before he does.
         card?.goal?.takeIf { card.options.any(card::isHandOver) }?.let { BasicText(it, style = body(brand.ink)) }
         ask.draft?.let { DraftBlock(it) }
