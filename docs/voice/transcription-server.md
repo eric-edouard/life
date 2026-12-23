@@ -123,7 +123,7 @@ The server runs on the owner's Mac, inside Life.app (`apps/server/src/host/proce
 binary, the SQLite file and the audio folder under `~/Library/Application Support/Life/voice`, listening on 127.0.0.1
 only. Phones
 reach it through Life's origin over the Mac link (iroh, by the Mac's key in the pairing link), or wherever Life's
-connector is served (`bun life connect` puts it on the owner's tailnet, `--public` too for ChatGPT and Claude.ai).
+connector is served (its web address, for ChatGPT and Claude.ai).
 
 - `bun run --cwd apps/voice-server build:server [out]` writes `voice-server`, one file with its migrations inside; it needs
   no Bun or checkout, and migrates its file at boot. `bun scripts/packaging/app.ts` puts it in the app.

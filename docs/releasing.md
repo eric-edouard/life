@@ -464,6 +464,8 @@ and it does until the first Android release. Until Google Play, people install i
   `apps/android/release/signer.sha256`, a debuggable build, another version or app. The job that builds sees no secret; the job that
   signs runs no build. `android.yml` proves each refusal with a throwaway key and starts the minified app on an emulator (`release/rehearse.sh`, `release/try.sh`).
 - **On a phone's processor.** One file holds arm64 and 32-bit ARM. Without the second, phones that run a 32-bit Android 13 (the Galaxy A13) answer "App not installed".
+- **The offer in the app.** A paired phone asks its own computer (`GET /host-update?phone=android`), which looks for the newest release's `Life.apk` at most hourly while
+  `updateChecks` is on, whatever version the computer runs. A release without its Android file offers nothing.
 - **A build for a tester, before a release:** `gh workflow run android-release.yml --ref production`. Once it ends, `gh run download <run> -n Life-android-<version>`, then
   send them the file. It publishes nothing, but GitHub keeps the file with the run for seven days, where anyone signed in can download it. Its signature is the
   release's, so the next release installs over it. A phone holding a debug build must send its recordings, then uninstall that first. A tester whose build is
@@ -489,11 +491,14 @@ Once, by the maintainer:
 4. Replace the key, as below, and tell people why: a phone keeps trusting the old key until Life is uninstalled.
 
 **The key is lost, or replaced.** Android refuses a file signed by the new one over the old app, so everyone reinstalls once.
+Life's own panel still says "Your pairing stays": that is not true for this one update.
 
-1. Make a new key and put it in 1Password and in both environments (steps 1 to 3 above).
-2. Write its fingerprint in `signer.sha256` (step 4) and bring that to `production`.
-3. Prove it with a tester's build, then set `LIFE_ANDROID_RELEASE` again.
-4. Tell people, before the next release: open Life near your recorder and wait until everything is sent, uninstall it, install the new file, pair again.
+1. Unset `LIFE_ANDROID_RELEASE` first, so no release goes out half changed.
+2. Make a new key and put it in 1Password and in both environments (steps 1 to 3 above).
+3. Write its fingerprint in `signer.sha256` (step 4) and bring that to `production`.
+4. Prove it with a tester's build.
+5. Tell people that Life's panel is wrong this time, and what to do: open Life near your recorder and wait until everything is sent, uninstall it, install the new file, pair again.
+6. Set `LIFE_ANDROID_RELEASE` to `enabled` again.
 
 **Google Play later, without anyone reinstalling.** Play signs what it delivers. By default it makes a new key, which phones holding today's file would refuse. Before the
 first release to open testing or production, choose **Change key** and give Play a copy of this key (Google takes RSA of 2048 bits or more, encrypted by its own tool;

@@ -1,5 +1,6 @@
 import { describe, expect, test as it } from "bun:test";
-import { readdir } from "node:fs/promises";
+import { mkdtemp, readdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { resticRelease } from "@life/server/src/core/pinned";
@@ -26,6 +27,8 @@ const stepSchema = z.object({
 const portableWorkflowSchema = z.object({
   jobs: z.object({
     check: z.object({ steps: z.array(stepSchema) }),
+    compare: z.object({ steps: z.array(stepSchema) }),
+    failed: z.object({ steps: z.array(stepSchema) }),
     plan: z.object({
       outputs: z.record(z.string(), z.string()),
       steps: z.array(stepSchema),
@@ -83,6 +86,8 @@ const classifyMacJob = (
 ): "matrix" | "planned" | "static" | null => {
   const isMatrixMac =
     file === "portable.yml" &&
+    // The `failed` job never hands `baseline` a Mac group (tested below).
+    jobId !== "baseline" &&
     runsOn === expr("matrix.runner") &&
     ALL_HOSTED_MATRIX.some((entry) => entry.runner.startsWith("xcode-"));
   if (isMatrixMac) {
@@ -183,6 +188,55 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
     );
   });
 
+  // Regression case hosted-mac-base-recheck: a failed Mac check took a second Mac for 30 minutes (23 Dec 2026).
+  it("rechecks the base of failed Linux and Windows groups, never of a Mac group", async () => {
+    const { jobs } = portableWorkflowSchema.parse(
+      YAML.parse(await Bun.file(".github/workflows/portable.yml").text())
+    );
+    const select = jobs.failed.steps.find((step) => step.id === "select");
+    const matrix = [
+      ...ALL_HOSTED_MATRIX,
+      { group: "mac", label: "Other Mac", runner: "macos-15" },
+      { group: "windows", label: "Windows", runner: "windows-2025" },
+    ];
+    const selectedOf = async (failed: string[]): Promise<string[]> => {
+      const output = join(await mkdtemp(join(tmpdir(), "failed-")), "output");
+      const { exitCode } = Bun.spawnSync(
+        ["bash", "-ec", `gh() { printf '%s' "$JOBS"; }\n${select?.run}`],
+        {
+          env: {
+            ...Bun.env,
+            GITHUB_OUTPUT: output,
+            JOBS: JSON.stringify({
+              jobs: failed.map((name) => ({ conclusion: "failure", name })),
+            }),
+            MATRIX: JSON.stringify(matrix),
+          },
+        }
+      );
+      expect(exitCode).toBe(0);
+      const text = await Bun.file(output).text();
+      return z
+        .array(z.object({ label: z.string() }))
+        .parse(JSON.parse(text.replace("matrix=", "")))
+        .map(({ label }) => label);
+    };
+    expect(await selectedOf(matrix.map(({ label }) => label))).toStrictEqual(
+      matrix
+        .filter(({ runner }) => /^(?:ubuntu|windows)-/u.test(runner))
+        .map(({ label }) => label)
+    );
+    expect(
+      await selectedOf(["iOS & macOS Swift checks (macOS)"])
+    ).toStrictEqual([]);
+    // With nothing to recheck, GitHub lists the skipped base job; asking for its log would fail the comparison.
+    expect(
+      jobs.compare.steps.some(
+        (step) => step.run?.includes('.conclusion != "skipped"') === true
+      )
+    ).toBe(true);
+  });
+
   // Regression case hosted-linux-restic-is-lifes: Ubuntu's 0.16 left a tagged cold pack looked up by its old id.
   it("tests backups on Linux with the restic Life ships", async () => {
     const source = await Bun.file(".github/workflows/portable.yml").text();
@@ -228,7 +282,7 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
     );
 
     // Literal job identifiers: github.job is null during concurrency evaluation.
-    expect(audit.matrixFallbacks).toHaveLength(2);
+    expect(audit.matrixFallbacks).toHaveLength(1);
     for (const { group, jobId } of audit.matrixFallbacks) {
       expect(group).toContain("matrix.concurrencyGroup || ");
       expect(group).toContain(`unbounded-{0}-${jobId}-{1}`);
@@ -259,7 +313,6 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
       "mac-recovery.yml:rehearse",
       "mac-recovery.yml:upgrade",
       "phone-build.yml:archive",
-      "portable.yml:baseline",
       "portable.yml:check",
       "portable.yml:mac-packaged",
       "release-cache.yml:warm",

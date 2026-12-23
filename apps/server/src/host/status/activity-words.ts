@@ -315,6 +315,7 @@ const WORD_OF_KIND: Record<LogKind, Word> = {
   "agent-service.move": upkeep("Moved an agent"),
   "agent-service.net": upkeep("Agents’ background work"),
   "agent-service.queued": upkeep("Told an agent about news"),
+  "agent-service.reminder": upkeep("Rang a reminder"),
   "agent-service.runtime": (line) =>
     isFailedLine(line)
       ? "An agent had a problem"

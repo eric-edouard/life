@@ -117,7 +117,7 @@ confidence, and another speaker run no turn. Every wake and continuation require
 message or recording, or which payment, with its amount, in EUR too, its currency, whether it is spending and the money app's category, or which arrival, with its time and coordinates, when, why), never the text, a matched one included; it reads the words itself, as data. A wake on a matter also opens with Life's own record of it (its steps as Life derived them, its goal and next step, the assignment's notes; never a quote): Life's reading, never an event's text. On
 his Mac and the web an agent of his own Life is free (his decision of 19 Nov 2026): the agent service runs it in the runtime's
 no-ask mode, approves every ask, and gives it his environment. It can run any command, read, change or delete any
-file, install software, browse, read his mail and messages, and read his secrets (his shell's keys, 1Password), operating with full local autonomy by default to prepare finished local drafts and documents before surfacing a card (his ruling of 9 Dec 2026). On a full turn with a necessary sign-in, a missing password and access to that account’s mailbox, the worker may use password recovery or an email code and must save any replacement in 1Password (9 Dec 2026). The brief leaves recovery optional and tells the worker to honor a declined sign-in across routes for that task (17 Dec 2026). Life also enforces his decline in code on its own sign-in cards (a `signin` need, not asked until Life can sign in on this Mac): any answer but Sign in refuses every later sign-in card to that site for that task, whoever asks (a worker, a paired agent, the main session), with any account, code or reset page, until his Undo (`signInRefusalFor`); this binds only Life's tools, never a worker's independent access. This is an instruction to the worker. It cannot revoke independent access on the Mac. What he asks through Siri is his ask of the main session, like his words in Ask Life (the owner's ruling of 19 Dec 2026: "If I ask Siri to do something within life, it should be able to do so"): `ask_life` with `siri` (his phone's token alone) goes the main session's path, its words his for an act, told to the session as words Siri's model composed from what it heard, and when. Only on his unlocked iPhone: every Siri tool of the phone requires the phone itself unlocked (`authenticationPolicy` `.requiresLocalDeviceAuthentication`, so an unlocked Apple Watch beside a locked phone is not enough; `apps/ios/Life/Siri/SiriIntents.swift`; his "Require unlocked" of the same day), so a locked phone asks nothing; the Mac adds no lock check. The risk he accepted with that ruling: Siri's model may carry into its words text it read (a message or page on his screen), which then reaches the session as his ask; the session is told the words are Siri's composition and weighs an odd ask, and nothing goes out in his name but a card's draft he answers. Sends still go only as a card's draft he answers. His standing word against acting from Siri, if he gives one, is an instruction the session reads, never code. What he tells Life through Siri reaches no model on the Mac: his phone shows him the exact words, and on his yes calls `save_owner_words_to_memory` or adds one to-do (`change_todo_item`). A read-only turn is not free: the power of each turn follows who started its work (`powerOf`,
+file, install software, browse, read his mail and messages, and read his secrets (his shell's keys, 1Password), operating with full local autonomy by default to prepare finished local drafts and documents before surfacing a card (his ruling of 9 Dec 2026). On a full turn with a necessary sign-in, a missing password and access to that account’s mailbox, the worker may use password recovery or an email code and must save any replacement in 1Password (9 Dec 2026). The brief leaves recovery optional and tells the worker to honor a declined sign-in across routes for that task (17 Dec 2026). Life also enforces his decline in code on its own sign-in cards (a `signin` need, not asked until Life can sign in on this Mac): any answer but Sign in refuses every later sign-in card to that site for that task, whoever asks (a worker, a paired agent, the main session), with any account, code or reset page, until his Undo (`signInRefusalFor`); this binds only Life's tools, never a worker's independent access. This is an instruction to the worker. It cannot revoke independent access on the Mac. What he asks through Siri is his ask of the main session, like his words in Ask Life (the owner's ruling of 19 Dec 2026: "If I ask Siri to do something within life, it should be able to do so"): `ask_life` with `siri` (his phone's token alone) goes the main session's path, its words his for an act, told to the session as words Siri's model composed from what it heard, and when. Only on his unlocked iPhone: every Siri tool of the phone requires the phone itself unlocked (`authenticationPolicy` `.requiresLocalDeviceAuthentication`, so an unlocked Apple Watch beside a locked phone is not enough; `apps/ios/Life/Siri/SiriIntents.swift` and `AskLifeShortcut.swift`; his "Require unlocked" of the same day), so a locked phone asks nothing; the Mac adds no lock check. The risk he accepted with that ruling: Siri's model may carry into its words text it read (a message or page on his screen), which then reaches the session as his ask; the session is told the words are Siri's composition and weighs an odd ask, and nothing goes out in his name but a card's draft he answers. Sends still go only as a card's draft he answers. His standing word against acting from Siri, if he gives one, is an instruction the session reads, never code. What he tells Life through Siri reaches no model on the Mac: his phone shows him the exact words, and on his yes calls `save_owner_words_to_memory` or adds one to-do (`change_todo_item`). A read-only turn is not free: the power of each turn follows who started its work (`powerOf`,
 `agent-service/assignments/assignment-power.ts`, read at every turn, never stored): full when he opened the assignment or
 its matter passes the check above, `reads` otherwise. A turn of `reads` power calls its two tool servers alone, no tool of
 its runtime's own. Agents run on the embedded T3
@@ -134,7 +134,7 @@ by the owner's decision of 19 Dec 2026, its context may carry his instruction fi
 servers' tool lists (those servers start for it), while his own plugins and hooks stay out as for every agent (`personalHooksAndPlugins: false`,
 T3 patch 0006); it is told up front which of its tool servers it can call
 (`readsLimitOf`: `agent_service`, and `life_connector` on his own Life), and the
-guard refuses the rest. A reads thread is resumed only by a read-only turn (its reminder), never by a full one. If he
+guard refuses the rest. A reads thread is resumed only by a read-only turn (its nudge), never by a full one. If he
 forks a reads thread in his own T3 app, the fork is an ordinary thread with full power: his own act. T3 gives every session its
 servers (`t3-code`, `t3-code-direct`: launching, steering and reading other threads, `delegate_task`, `t3_thread_wait`)
 and has no setting to withhold them, so the send guard refuses every T3 tool call (`mcp__t3-code__…`,
@@ -164,7 +164,7 @@ server lists the reader's tools alone (`reader` role: a card, its own assignment
 and what he forwarded to or asked of that assignment, never another's),
 so Life's own tools stay that narrow even if a runtime's flag fails, and it reads the connector beside it at `/reads/<agent>`.
 A `reads` turn always starts a fresh session, and a full turn never resumes a session such a turn
-started, even once its work is full (`isReadsSession`; its reminder after a restart stays `reads` too), so
+started, even once its work is full (`isReadsSession`; its nudge after a restart stays `reads` too), so
 a stranger's words never reach a session with his access, nor that session's context a read-only one. Life's
 own Keychain secrets are not handed to it. Its one gate is his rule: anything outward in his name waits for his yes on
 the exact thing. One part of that gate is enforced, sending (his word of 20 Nov 2026, "yes you can add it"): Life's send
@@ -219,7 +219,9 @@ keys or hashes hooks otherwise opens no session. A provider that declares no hoo
 whether he turns it on or off (setup's Agents page, `t3-provider-setup.ts`: T3's own calls). The send guard runs as
 T3's `toolHooks` (`guardToolHooksOf`) before and after every call whatever its server, subagents' included (a Claude
 Code and a Codex subagent's own call was refused, `t3-tool-hooks.test.ts`); a refusal, or any failure of the hook,
-refuses the call and T3 shows the reason to the model. A provider's hosted tools run at the provider, out of the
+refuses the call and T3 shows the reason to the model. It also refuses a provider's own question tool at once
+(`PROVIDER_ASKS`: Claude Code's AskUserQuestion, Codex's request_user_input), which would hold the turn where nobody
+sees it: a question goes in the main session's answer or on a card. A provider's hosted tools run at the provider, out of the
 hooks' reach: Codex's web search runs at OpenAI (already a recipient, "What leaves the Mac"), outside the send guard, on
 a full turn (the owner's decision of 19 Dec 2026 after the limits inventory, "All as recommended", web search on), never
 on a `reads` turn (Life holds `hostedWebSearchOffThreads: ["life-reads-"]`, which T3 patch 0006 applies per thread); Claude Code's WebSearch stays on (its call passes the
@@ -262,8 +264,8 @@ any caller; the pairing
 QR carries the Mac's id; the iPhone dials with one key per process role, derived from one secret kept in its Keychain
 group, and asks to use the local network so the path can go direct; the Android app dials with one key, from a secret
 sealed by a key of Android's Keystore), the web address (`host/http/web-address.ts`: the
-web relay, by its pinned id alone, on `life/web/1` to the TLS port and `life/acme/1` for Let's Encrypt's token), his
-tailnet, optionally a tunnel he controls.
+web relay, by its pinned id alone, on `life/web/1` to the TLS port and `life/acme/1` for Let's Encrypt's token),
+optionally a tunnel he controls.
 
 The embedded T3 server (`apps/server/src/agent-service/runtimes/t3/t3-server.ts`), when the agent service launches it, listens on
 `127.0.0.1` only, at the port after the web address's (`EMBEDDED_T3_PORT`), never a public or LAN address, Tailnet or
@@ -399,7 +401,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
 - To the model provider he chose: the text Life reads, only through the hosts he chose and never one that keeps
   prompts (`docs/operations.md`, "Model engines"): his Claude (Anthropic, `api.anthropic.com`) or Codex (OpenAI, `chatgpt.com`) subscription through its own CLI, or with his
   key OpenRouter (`openrouter.ai`) or allmodels.io (`api.allmodels.io`). Phone & FaceTime call lines reach the model exactly as WhatsApp
-  call lines do (who, when, how long; no content), so nothing new leaves the Mac. His Ask Life words go to the main session's model provider with his own situation (what Life wrote of where he is, what is coming, his people, work, money, home, health and mood, from 30 days of his memory, read through his deletions; the page he sees as his own), whenever it changed since that session was last told, and with the running matters digest (the most pressing matters' names, statuses, next and last steps, read through his hidden sources and deletions), the refs on his screen and his phone changes since his last ask (each permission's state and the screen he last opened: Settings, Connection, Diagnostics, a profile or the pendant; names from a closed list, no content), and when he wrote words sent late (his yes of 30 Nov 2026). The photos and files he attaches to an ask (his ask of 5 Dec 2026) go with it, as he sent them, to the main session's model provider; they are kept on the Mac beside the agent service's store (`agent-service-reads/ask-files.ts`) only while an entry of his thread shows them, and his deletion of that entry removes them at the agent service's next poll. With the `apple-health` source on,
+  call lines do (who, when, how long; no content), so nothing new leaves the Mac. His Ask Life words go to the main session's model provider with his own situation (what Life wrote of where he is, what is coming, his people, work, money, home, health and mood, from 30 days of his memory, read through his deletions; the page he sees as his own), whenever it changed since that session was last told, and with the running matters digest (the most pressing matters' names, statuses, next and last steps, and up to 100 characters of the newest words each rests on, his or someone else's, read through his hidden sources and deletions), the refs on his screen and his phone changes since his last ask (each permission's state and the screen he last opened: Settings, Connection, Diagnostics, a profile or the pendant; names from a closed list, no content), and when he wrote words sent late (his yes of 30 Nov 2026). The photos and files he attaches to an ask (his ask of 5 Dec 2026) go with it, as he sent them, to the main session's model provider; they are kept on the Mac beside the agent service's store (`agent-service-reads/ask-files.ts`) only while an entry of his thread shows them, and his deletion of that entry removes them at the agent service's next poll. With the `apple-health` source on,
   that text includes each day's Apple Health lines (sleep and workouts). With the `photos` source on, it includes each
   day's photo lines: times, Apple's place and address, coordinates to 10 m, scene words, the words Apple found in the
   photos, the names Apple's People gives, his captions and, with `describePhotos` on, Life's own one-paragraph description of each
@@ -536,10 +538,10 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   no other recording goes. Authorized only by the host's `LIFE_WAKE_CLIP_GRANTED` with the OpenRouter key, both passed
   only for that choice (`host/processes/voice.ts`). Set it to On your Mac to stop.
 - To Siri, only while `phone.siri` is on (Settings → Phone → More → Siri, on by default; his yes and his word of 17 Dec 2026): what he asks, Life's
-  spoken answer, the words he tells Life, the names of up to 100 people marked Close or Regular each time Siri looks for someone, and, for the one person he asks to see, how close they are, their last exchange and their picture. Apple's software handles them and may send them to its
-  Private Cloud Compute (the phone's `Life/Siri/`). Nothing is added to Spotlight. Turn it off there and the Mac refuses Siri's
+  spoken answer, the words he tells Life, the names of up to 100 people marked Close or Regular each time Siri looks for someone, and, for the one person he asks to see, how close they are, their last exchange and their picture. Apple's software handles them on the phone or on
+  Apple's servers: Siri AI's tools through its Private Cloud Compute (`Life/Siri/SiriIntents.swift`), the ordinary "Ask Life" shortcut, which carries only the question and the answer, through Siri itself (`AskLifeShortcut.swift`). Nothing is added to Spotlight. Turn it off there and the Mac refuses Siri's
   asks at once.
-- Phone field dictation defaults to Apple on-device Speech (`phone.dictation`: `apple`, `SpeechAnalyzer` after stop with no live streaming). No audio goes to Apple's servers. When Apple can't hear a recording (an `AppleDictationError`, an empty result, or words below 0.5 mean confidence, as another language than the phone's gives), and only then, the phone sends that one recording once, in memory, to the paired computer's `POST /dictation/transcript`, which hears it as its own `transcriber` switch says: locally under `local`, with its nonlocal turns sent to Microsoft MAI via OpenRouter under `hybrid`, or wholly to MAI under `mai` (`AppleThenHost`, the owner's ruling of 21 Dec 2026). An empty result under one second never goes; with no paired computer Apple's own result or error stands. Apple's system `AssetInventory` may download the locale's on-device speech model asset from Apple once when not yet installed; no user audio is sent. While recording, raw 16 kHz PCM is persisted to a local recovery file on the iPhone (`lifelog/dictation-recovery/`, excluded from iCloud backup) until transcribed words land in the draft or the user discards it, and at most 7 days.
+- Phone field dictation defaults to Apple on-device Speech (`phone.dictation`: `phone`, `SpeechAnalyzer` after stop with no live streaming). No audio goes to Apple's servers. When Apple can't hear a recording (an `AppleDictationError`, an empty result, or words below 0.5 mean confidence, as another language than the phone's gives), and only then, the phone sends that one recording once, in memory, to the paired computer's `POST /dictation/transcript`, which hears it as its own `transcriber` switch says: locally under `local`, with its nonlocal turns sent to Microsoft MAI via OpenRouter under `hybrid`, or wholly to MAI under `mai` (`AppleThenHost`, the owner's ruling of 21 Dec 2026). An empty result under one second never goes; with no paired computer Apple's own result or error stands. Apple's system `AssetInventory` may download the locale's on-device speech model asset from Apple once when not yet installed; no user audio is sent. While recording, raw 16 kHz PCM is persisted to a local recovery file on the iPhone (`lifelog/dictation-recovery/`, excluded from iCloud backup) until transcribed words land in the draft or the user discards it, and at most 7 days.
 - When `phone.dictation` is set to `host` in Settings → Pendant → Speech to text → Dictation:
   - Life and Messaging composers stream accumulated Ogg Opus audio to the paired Mac during recording for live previews (`X-Preview: 1`), then send the complete recording after stop (`POST /dictation/composer`). Live previews always go only to the loopback Parakeet Ultra service (`POST /dictate`) with full priority over background voice-pipeline work and no provider fallback. Finals go there too, checked for language phrase by phrase; between two requests the service keeps only the words already settled and a digest of their audio in memory, about a minute at most, never audio. Only a final with a phrase of 2 s or more, or a second of sound left without words, outside the six local languages, when both `voice.transcriber` and `LIFE_CLOUD_SPEECH_SCOPE` are `hybrid`, follows `hybrid` routing (Parakeet locally; identified nonlocal turns of at least one second sent to Microsoft MAI on Azure via OpenRouter with zero data retention); otherwise a recording with no supported stretch returns no words while preserving the recovery audio for retry.
 - When `phone.dictation` is set to `remote` in Settings → Pendant → Speech to text → Dictation:
@@ -559,14 +561,19 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   (`apps/android/app/src/main/kotlin/com/ericedouard/life/pairing/PairingRoute.kt`), which reads the code on the phone; Play
   services may send Google its own usage data about the scanner. Off: open or paste the pairing link instead of
   scanning.
-- The Android app keeps the last page of his thread and his design on the phone, to show before Life answers again
-  (`apps/android/app/src/main/kotlin/com/ericedouard/life/ReadCache.kt`): in the app's own files, never backed up,
-  deleted as the pairing ends (if Android stops the app at that very moment, when it next opens). A link he taps in Life's words opens in the phone's app for it (a browser, mail, the
+- The Android app keeps the last page of his thread, its newest 300 entries and his design on the phone, to show before Life
+  answers again (`apps/android/app/src/main/kotlin/com/ericedouard/life/ReadCache.kt`), his words not sent yet, and his asks until Life's record holds
+  them (`thread/ThreadRecord.kt` beside it): in the app's own files, never backed up, deleted as the pairing ends (if Android
+  stops the app at that very moment, when it next opens).
+  What he deletes goes from the entries kept at the next read. A link he taps in Life's words opens in the phone's app for it (a browser, mail, the
   dialer), which then sees its address.
 - The Android app's notifications of his thread (the words of an answer to his ask, never a card) are made on the phone, from
   what it reads of Life itself: no push service sees them. Android keeps them until he opens the thread, dismisses them
   or pairs again; what was notified is kept as entry ids, never words. Off: Android's notification settings
   for Life, or sync off.
+- The Android app asks Android itself to check it is him (`BiometricPrompt`, the `USE_BIOMETRIC` permission) before it answers
+  a Face ID check card. Android keeps his fingerprint, his face and his screen lock to itself: Life hears only that the check passed
+  or why it did not, and sends only `ownerVerified: true` to his own computer.
 - When he chooses his Omi in the Android app, Android asks him to let Life use it as this phone's companion device: Android then watches for that Omi's Bluetooth
   address and wakes Life when it is near (`apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/PendantPresence.kt`).
   The watching stays on the phone; nothing is sent. Off: refuse it, or remove Life's companion device in Android's settings.
@@ -663,7 +670,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   background speech); an unprovisioned computer stays offline and does not train or download assets.
 - To his own voice server, which Life's helper runs on the Mac: his corrections about recordings, and the pushes to his
   phone, ids only (his yes of 28 Nov 2026; `apps/push-relay/push.ts`): a push kind from a fixed list (a new card, an appointment
-  added to his calendar, a voice ask heard, answered or failed, cards gone from his inbox, the
+  added to his calendar, a voice ask heard, answered or failed, a reminder of his ringing (sent as an answer), cards gone from his inbox, the
   Pendant's audio waiting or processed, a new Life for his computer ready to install: its kind alone, never the version,
   off with `updateChecks`; under his Only what I ask neither the appointment nor the update is pushed), a push level (passive, active or time-sensitive) and opaque push ids of 16 hex characters made with a
   key that never leaves the Mac. Never a word of his or Life's, a ref, a name, a title or a count, and no badge: the
@@ -879,6 +886,10 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   the host IP and fixed public path. No account, device version, Life content or token is sent.
   Turn off `updateChecks` to stop it. Only a build number and expiry are accepted. The file
   cannot change compatibility, select a package or supply a link. The phone opens TestFlight only on tap.
+  For a paired Android phone the computer instead asks `github.com` where the newest release's `Life.apk` is, at most hourly, under
+  the same switch: GitHub sees the host IP, that fixed public address and that release's own address, and only a version number reaches the phone
+  (`apps/server/src/host/status/android-version.ts`). The app itself never contacts GitHub: on his tap, the phone's browser opens
+  that address, and GitHub sees what it sees of any download. Android refuses a file signed with another key.
 - Paired computer updates (owner's instructions of 20 Dec 2026 and 22 Dec 2026). Only the owner's still-paired native phone can read
   `GET /host-update` and post capability-gated decisions: Update, Later or Skip bound to a fresh host-issued `offerId`;
   Retry or Skip bound to a fresh host-issued `recoveryOfferId` on a recoverable failure; or an explicit Check request
@@ -929,10 +940,12 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   when he asked (for example a standing instruction). Its card carries the internal `verifiesOwner` option mark (refused
   on `submit_request_for_owner`, `revises` and hand edits, never `outgoing` so "Life asks no Face ID before a send"
   stays true, and never a notification one-tap). `pickProblemOf` refuses any pick of `verifiesOwner` unless it arrives
-  through `answer_request_for_owner` from his paired iPhone app (`isHisPhone`) with `ownerVerified: true` and no words.
-  **Trust model:** the server trusts his paired iPhone app's own self-report under the phone token (already Life's top
-  authority) that `LAContext.evaluatePolicy(.deviceOwnerAuthentication)` passed; unlike Saved logins, the Keychain does
-  not cryptographically enforce this check. Only `status: "verified"` is proof; words, plain no, Later, expiry,
+  through `answer_request_for_owner` from his paired phone app (`isHisPhone`) with `ownerVerified: true` and no words.
+  **Trust model:** the server trusts his paired phone app's own self-report under the phone token (already Life's top
+  authority): on the iPhone that `LAContext.evaluatePolicy(.deviceOwnerAuthentication)` passed; unlike Saved logins, the Keychain does
+  not cryptographically enforce this check. On Android it is the same, the app's own word and not a signed proof: that Android's
+  `BiometricPrompt` passed with a strong fingerprint or face, or the phone's screen lock, for the very card he tapped
+  (`apps/android/app/src/main/kotlin/com/ericedouard/life/cards/OwnerPrompt.kt`). Only `status: "verified"` is proof; words, plain no, Later, expiry,
   withdrawal and Undo never count. Confirmed in place on his phone's typed Ask Life (`face_id` line), it is the same
   answer through the same guard; the line only names the card to the turn's own live stream (code, no model), and
   his phone starts the check only while its entry is on screen and the app active, and answers only that card.

@@ -1,11 +1,11 @@
 package com.ericedouard.life.connection
 
+import com.ericedouard.life.FakePreferences
 import com.ericedouard.life.connection.ComputerReach.Change
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.pairing.FlipSeal
 import com.ericedouard.life.pairing.PairingStore
-import com.ericedouard.life.thread.MemoryPreferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -13,7 +13,7 @@ import org.junit.Test
 
 /** The iPhone's cases (`MacReachTests.swift`, regression `host-down-notified`), through the store that posts and keeps. */
 class ComputerReachTest {
-    private val prefs = MemoryPreferences()
+    private val prefs = FakePreferences()
     private val posted = mutableListOf<Change>()
     private var isShown = true
     private var isSyncOn = true

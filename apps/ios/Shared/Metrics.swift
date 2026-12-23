@@ -19,6 +19,10 @@ public enum Metrics {
     public static let disc: CGFloat = 40
     /// A profile's face.
     public static let profileFace: CGFloat = 96
+    /// A way to reach someone on their page: its column, wide enough for an app's name.
+    public static let reachButton: CGFloat = 72
+    /// An organization's face: its corner's radius as a part of its side (`Face.outline`).
+    public static let organizationCorner: CGFloat = 0.29
     public static let reactionMark: CGFloat = 24
     /// The disc that opens an ask on its own.
     public static let askDisc: CGFloat = 48
@@ -76,22 +80,6 @@ public enum Metrics {
     public enum Shadow {
         /// A live state dot's shadow radius.
         public static let stateDot: CGFloat = 4
-    }
-
-    /// The timeline block's line and dots.
-    public enum Timeline {
-        /// An event's dot, at his default text size.
-        public static let dot: CGFloat = 10
-        /// The line, and an open dot's ring.
-        public static let line: CGFloat = 2
-        /// An expected stretch's dash and the gap after it.
-        public static let dash: CGFloat = 5
-        public static let dashGap: CGFloat = 4
-        /// An unclear stretch's points and the space from one to the next.
-        public static let point: CGFloat = 3
-        public static let pointGap: CGFloat = 7
-        /// How much quieter than the dots the line is, so each dot stands on it.
-        public static let lineOpacity = 0.7
     }
 
     /// Stroke widths and quote rules.
@@ -296,6 +284,17 @@ public enum Metrics {
         public static let pendantOnPage: CGFloat = 276
         public static let phoneOnPage: CGFloat = 230
         public static let speech: CGFloat = 420
+        /// The "!" of what needs him: on its card, and on the thing it is about.
+        public static let alertMark: CGFloat = 34
+        public static let alertBadge: CGFloat = 24
+        /// "Finish your setup"'s ring on its card, what waits behind the first one, and the list it opens.
+        public static let setupRing: CGFloat = 76
+        public static let waiting: CGFloat = 56
+        public static let waitingTile: CGFloat = 34
+        public static let waitingOverlap: CGFloat = 9
+        public static let waitingCut: CGFloat = 3
+        public static let waitingRow: CGFloat = 72
+        public static let waitingIcon: CGFloat = 40
         /// A notification to rewrite on the lock screen, Life's mark in it and a field's corner; the fade at a picture's foot.
         public static let noticeRadius: CGFloat = 18
         public static let noticeMark: CGFloat = 28

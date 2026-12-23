@@ -80,7 +80,7 @@ enum class RatingMark(override val wire: String) : WireWord {
 }
 
 /**
- * Proof that he was here: made by a check that passed (`OwnerCheck.proof`), or by his unlock of his computer from this
+ * Proof that he was here: made of a check that passed (`OwnerCheck.Outcome.Passed`), or of his unlock of his computer from this
  * phone (`HostUnlock.Outcome.Unlocked`), and by nothing else. It goes as `ownerVerified: true` and is never read back
  * from storage or the wire, so an answer kept for later can never carry one.
  */
@@ -92,8 +92,8 @@ class OwnerProof private constructor() {
     override fun toString() = "OwnerProof"
 
     companion object {
-        /** Runs his check (`check`, the system's prompt): a proof only when it passed, null on anything else. */
-        suspend fun from(check: OwnerCheck, reason: String): OwnerProof? = if (check.passes(reason)) OwnerProof() else null
+        /** The system's prompt said it is him. */
+        fun from(@Suppress("UNUSED_PARAMETER") passed: OwnerCheck.Outcome.Passed): OwnerProof = OwnerProof()
 
         /** His computer unlocked: signing Life's challenge with this phone's key was itself his check. */
         fun from(@Suppress("UNUSED_PARAMETER") unlocked: HostUnlock.Outcome.Unlocked): OwnerProof = OwnerProof()
@@ -106,10 +106,16 @@ class OwnerProof private constructor() {
     }
 }
 
-/** His face, finger or the phone's own screen lock, checked by the system's prompt with `BIOMETRIC_STRONG or
- * DEVICE_CREDENTIAL`, never a weaker class. True only once it passed: a cancel, a lockout, a phone with no lock and an
- * error are all false. */
-fun interface OwnerCheck { suspend fun passes(reason: String): Boolean }
+/** His face, finger or the phone's own screen lock, checked by the system's prompt, `reason` its title (`OwnerPrompt`). */
+fun interface OwnerCheck {
+    suspend fun check(reason: String): Outcome
+
+    sealed interface Outcome {
+        data object Passed : Outcome
+        /** A cancel, a lockout, a phone with no screen lock or an error: `why` in words for him. */
+        data class NotPassed(val why: String) : Outcome
+    }
+}
 
 /** His computer unlocked from this phone by a key only a strong biometric opens. */
 fun interface HostUnlock {

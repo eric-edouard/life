@@ -1,7 +1,11 @@
 package com.ericedouard.life.ui
 
 import android.content.ClipData
+import android.content.ClipDescription
+import android.os.PersistableBundle
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -35,9 +39,12 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 val LocalOpenLink = staticCompositionLocalOf<(String) -> Unit> { {} }
 
 /** Life's words: their links open unless `hasLinks` is false, and they can be selected and copied, links' addresses included
- * (issue #4654). */
+ * (issue #4654). `more` stands beside Copy. */
 @Composable
-fun SelectableWords(words: String, style: TextStyle = body(Brand.current.ink), hasLinks: Boolean = true) {
+fun SelectableWords(
+    words: String, style: TextStyle = body(Brand.current.ink), hasLinks: Boolean = true, copy: String = "Copy",
+    more: @Composable RowScope.() -> Unit = {},
+) {
     val brand = Brand.current
     val open = LocalOpenLink.current
     val linked = remember(words, hasLinks, brand.ai, open) {
@@ -61,26 +68,34 @@ fun SelectableWords(words: String, style: TextStyle = body(Brand.current.ink), h
     }
     Column {
         SelectionContainer { BasicText(linked, style = style) }
-        CopyButton(words)
+        // The icons, not their tap targets, line up with the words above.
+        Row(Modifier.offset(x = (-12).dp)) {
+            CopyButton(words, copy)
+            more()
+        }
     }
 }
 
-/** Copies `words` as Life wrote them. The system itself shows what was copied. */
+/** Puts words on the clipboard as they are written. The system itself shows what was copied, but for a secret. */
 @Composable
-fun CopyButton(words: String) {
+fun copier(isSecret: Boolean = false): (String) -> Unit {
     val clipboard = LocalClipboard.current
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    IconButton(
-        onClick = {
-            scope.launch {
-                clipboard.setClipEntry(ClipData.newPlainText("Life", words).toClipEntry())
-                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-            }
-        },
-        // The icon, not its tap target, lines up with the words above.
-        modifier = Modifier.offset(x = (-12).dp),
-    ) { Icon(painterResource(R.drawable.ic_copy), contentDescription = "Copy", tint = Brand.current.muted) }
+    return { words ->
+        scope.launch {
+            val clip = ClipData.newPlainText("Life", words)
+            if (isSecret) clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+            clipboard.setClipEntry(clip.toClipEntry())
+            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        }
+    }
+}
+
+@Composable
+fun CopyButton(words: String, label: String = "Copy", isSecret: Boolean = false) {
+    val copy = copier(isSecret)
+    IconButton({ copy(words) }) { Icon(painterResource(R.drawable.ic_copy), contentDescription = label, tint = Brand.current.muted) }
 }
 
 /** A run of words, where it leads when it is a link, and that said beside it when the words are not the address itself. */
@@ -114,7 +129,7 @@ fun wordPieces(written: String, hasLinks: Boolean = true): List<WordPiece> = if 
         plain(match.range.first)
         val label = match.groupValues[1].ifEmpty { address }
         val goesTo = when {
-            host != null -> host.takeIf { label != address || !startsWithHost(address, it) }
+            host != null -> host.takeIf { label != address || !startsWithHost(address, it) || mayTurn(address) }
             label == address -> null
             else -> reached(address)
         }
@@ -131,6 +146,13 @@ private fun startsWithHost(address: String, host: String): Boolean {
     return shown.startsWith(host) && (shown.length == host.length || shown[host.length] in "/:?#")
 }
 
+/** Whether a right-to-left letter or digit in `address` may have what follows it drawn before the host. */
+private fun mayTurn(address: String) = address.codePoints().anyMatch {
+    Character.getDirectionality(it) in listOf(
+        Character.DIRECTIONALITY_RIGHT_TO_LEFT, Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC, Character.DIRECTIONALITY_ARABIC_NUMBER,
+    )
+}
+
 /** Whom a mail or a call reaches: every address a mail goes to, wherever it is written, a call's number. Life's own refs
  * stay in the app: nothing to say. */
 private fun reached(address: String): String? {
@@ -145,6 +167,6 @@ private fun reached(address: String): String? {
 /** A bare address without the punctuation of its sentence: a closing parenthesis stays when the address opened it. */
 private fun withoutTail(address: String): String {
     var end = address
-    while (end.last() in ".,;:!?'\"*_”’" || (end.last() == ')' && end.count { it == ')' } > end.count { it == '(' })) end = end.dropLast(1)
+    while (end.last() in ".,;:!?'\"*_`”’" || (end.last() == ')' && end.count { it == ')' } > end.count { it == '(' })) end = end.dropLast(1)
     return end
 }

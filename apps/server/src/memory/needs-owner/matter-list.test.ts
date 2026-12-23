@@ -575,6 +575,67 @@ test.each([
   }
 );
 
+// Beside open steps alone a row told no event at all (23 Dec 2026).
+test("last-words-told: a row gives the newest quoted words it rests on, never ones he deleted", async () => {
+  const matters = await import("../matters/matters");
+  const at = "2026-12-01T09:00:00.000Z";
+  // His ask of Life stores no sender: the words are his.
+  const asked = { at, quote: "Is Friday fine?", ref: "entry_111111111111" };
+  const agreed = {
+    at: "2026-12-02T09:00:00.000Z",
+    by: "unknown:Ana",
+    quote: "Yes, Friday works",
+    ref: "msg:whatsapp|m2",
+  };
+  // An observation may have been corrected since: never quoted.
+  const noted = {
+    at: "2026-12-03T10:00:00.000Z",
+    quote: "Friday at ten",
+    ref: "obs_111111111111",
+  };
+  const unquoted = { at: "2026-12-03T09:00:00.000Z", ref: "msg:whatsapp|m3" };
+  const matter = matterNowFixture({
+    at,
+    goal: "The shop is met",
+    id: "matter_111111111111",
+    primary: asked,
+    sources: [agreed, unquoted, noted, asked],
+    steps: [{ kind: "to_do", ref: asked.ref, text: "Meet the shop" }],
+    title: "Shop visit",
+  });
+  const views = matters.matterBookOf(
+    [matter],
+    {
+      episodeOf: new Map(),
+      isMailer: () => false,
+      ledger: [],
+      observations: [],
+      refOf: (r) => r,
+      retired: new Map(),
+      todoItems: [],
+    },
+    "2026-12-03"
+  );
+  const book = spyOn(matters, "readMatterBook").mockResolvedValue(views);
+  onTestFinished(() => book.mockRestore());
+  const wordsNow = async () => (await openMatters({})).matters[0]?.lastWords;
+  expect(await wordsNow()).toEqual({
+    by: "Ana",
+    day: "2026-12-02",
+    text: "Yes, Friday works",
+  });
+  const gone = spyOn(corrections, "deletionsNow").mockReturnValue({
+    ...NO_DELETIONS,
+    refs: new Set([agreed.ref]),
+  });
+  onTestFinished(() => gone.mockRestore());
+  expect(await wordsNow()).toEqual({
+    by: "Test Owner",
+    day: "2026-12-01",
+    text: "Is Friday fine?",
+  });
+});
+
 // A replaced plan ended without happening: beside the open plan that took its place, it read as the latest event (23 Dec 2026).
 test("replaced-plan-told-as-done: a plan a newer one replaced is not the last thing that happened", async () => {
   const matters = await import("../matters/matters");

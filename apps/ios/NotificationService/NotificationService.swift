@@ -241,6 +241,12 @@ extension UNNotificationContent {
         content.userInfo[ThreadNotification.entryIdKey] = preview.entryId
         content.userInfo[OwnerRequestNotification.lifeKey] = life?.absoluteString
         content.userInfo[OwnerRequestNotification.pairingKey] = client
+        if let reminder = preview.reminder {
+            content.categoryIdentifier = ThreadNotification.reminderCategory
+            content.userInfo[ThreadNotification.reminderKey] = reminder
+            // Its title is what he asked to be told, never a wording of Life's.
+            return content
+        }
         return content.worded(kind: preview.kind, life: life, client: client)
     }
 

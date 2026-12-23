@@ -153,6 +153,8 @@ export const timelineSpans = sqliteTable(
   (t) => [
     primaryKey({ columns: [t.sourceId, t.firstPage] }),
     index("timeline_spans_start_at").on(t.startAt),
+    // A regroup reads what ends after its cut: without it, every span the source ever sent.
+    index("timeline_spans_source_end").on(t.sourceId, t.endAt),
   ]
 );
 

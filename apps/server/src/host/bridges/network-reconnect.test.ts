@@ -750,7 +750,9 @@ describe("phone adds a network", () => {
       const first = await reconnectMessagingNetwork(
         { network: "whatsapp" },
         PHONE,
-        (step) => reports.push(step),
+        (step): void => {
+          reports.push(step);
+        },
         {
           ensureBridgeAdded: async (n) => {
             added.push(n.name);

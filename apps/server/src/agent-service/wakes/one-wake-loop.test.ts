@@ -4,6 +4,7 @@ import {
   expect,
   test as it,
   onTestFinished,
+  spyOn,
 } from "bun:test";
 import { rmSync } from "node:fs";
 
@@ -11,6 +12,7 @@ import {
   assignmentOf,
   queuedEvents,
 } from "../../agent-service-reads/agent-service-read";
+import * as matterWakeReads from "../../agent-service-reads/matter-wake-reads";
 import { clock, MIN } from "../../core/clock";
 import {
   readSettings,
@@ -25,6 +27,7 @@ import type { MatterWake } from "../../host/matters/matter-waits";
 import { MATTER_WOKE } from "../../host/matters/matter-waits";
 import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/matters/instructions";
+import * as matterIndexReads from "../../memory/matters/matter-index-reads";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import type { EventFilter } from "../../records/registered-agent";
@@ -209,6 +212,82 @@ it("agent-service-one-wake-per-message: an unleased matter's wake on a message i
       (e) => e.event_id
     )
   ).toEqual([`${matter}:watch:msg:whatsapp|${m}`]);
+});
+
+// Regression case: waiting-wakes-reread-their-matter. Every pass offers again each wake no agent took: 638 wakes of 40 matters
+// read their matter about 1,200 times, freezing the agent service up to 2 s.
+it("waiting-wakes-reread-their-matter: a pass reads a matter once however many of its wakes wait, and each wake is offered, claimed, heard, moved and refused as before", () => {
+  const t = setup();
+  const matter = "matter_00000000e106";
+  seedOpenMatter(matter, [], [{ chat: "Test Ana" }]);
+  const wakes = Array.from({ length: 30 }, (_, i) =>
+    watchWake(matter, `made-up-${i}`)
+  );
+  const ids = wakes.map((w) => w.eventId);
+  const matterReads = spyOn(matterIndexReads, "readMatterById");
+  const assignmentReads = spyOn(matterWakeReads, "activeAssignmentOfMatter");
+  onTestFinished(() => {
+    matterReads.mockRestore();
+    assignmentReads.mockRestore();
+  });
+  const pass = (isHeld = false) => {
+    matterReads.mockClear();
+    assignmentReads.mockClear();
+    const { queued, unleased } = routeMatterWakes(t.agentService, wakes, {
+      isOwnerHolding: () => isHeld,
+    });
+    // Once for its wakes, once for whether its assignment is a reply he asked for.
+    expect(matterReads.mock.calls.length).toBeLessThanOrEqual(2);
+    // Once more after a claim, which gives the matter its assignment.
+    expect(assignmentReads.mock.calls.length).toBeLessThanOrEqual(2);
+    return {
+      queued: queued.map((w) => w.eventId),
+      unleased: unleased.map((w) => w.eventId),
+    };
+  };
+  const assignments = () =>
+    t.agentService.db
+      .query<{ id: string }, [string]>(
+        "select id from assignment where matter_id = ? order by rowid"
+      )
+      .all(matter);
+  const heard = (id: string) =>
+    agentEvents(t, id)
+      .filter((e) => e.name === MATTER_WOKE)
+      .map((e) => e.event_id);
+
+  // No agent takes them: each pass offers all of them again.
+  expect(pass()).toEqual({ queued: [], unleased: ids });
+  expect(pass()).toEqual({ queued: [], unleased: ids });
+
+  // A worker takes the matter: one assignment hears them all, once.
+  const first = register(t.agentService, {
+    brief: "Test brief: the garage",
+    runtime: "fake",
+  });
+  expect(pass()).toEqual({ queued: ids, unleased: [] });
+  expect(pass()).toEqual({ queued: ids, unleased: [] });
+  expect(assignments()).toHaveLength(1);
+  expect(heard(first)).toEqual(ids);
+
+  // The matter moves to another agent, which has heard none of them.
+  seeding(t.agentService.db).run(
+    "update assignment set closed_at = ?, outcome = 'done' where matter_id = ?",
+    [clock().toISOString(), matter]
+  );
+  const second = register(t.agentService, {
+    brief: "Test brief: the other garage",
+    runtime: "fake",
+  });
+  openAssignment(t.agentService, second, {
+    matter,
+    openedBy: "agent_service",
+  });
+  expect(pass(true)).toEqual({ queued: [], unleased: [] });
+  expect(heard(second)).toEqual([]);
+  expect(pass()).toEqual({ queued: ids, unleased: [] });
+  expect(heard(second)).toEqual(ids);
+  expect(heard(first)).toEqual(ids);
 });
 
 it("agent-service-one-wake-per-message: a model's watch deadline on a leased matter wakes its worker once", () => {

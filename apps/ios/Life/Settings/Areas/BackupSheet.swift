@@ -15,7 +15,7 @@ enum ComputerBackup: Hashable, CaseIterable {
         if step == .needed || step == .waiting {
             self = step == .needed ? .notSetUp : .waiting
         } else if let setting = view?.setting("backup"), !setting.isUnavailable {
-            self = !setting.value.isOn ? .off : step == .broken ? .broken : .on
+            self = !setting.value.isOn ? .off : step == .broken || view?.isStopped("backup") == true ? .broken : .on
         } else {
             self = .unknown
         }
@@ -71,7 +71,10 @@ struct BackupSheet: View {
             if finishing.isShown {
                 FinishAtComputer(step: .backup, opensAtOnce: finishing.asks) { finishing = (false, false) }
             } else {
-                BackupHead(state: state) { computer(state) }
+                BackupHead(state: state, reason: settings.value?.setupStep(at: "backup")?.reason) {
+                    computer(state)
+                    RemindAgain(ids: ["backup"], about: "When backup stops")
+                }
             }
         }
         .onChange(of: state, initial: true) { _, now in
@@ -126,6 +129,8 @@ struct BackupSheet: View {
 /// The computer's copy: whether the drive is joined to it, and what that means for his memory.
 private struct BackupHead<Computer: View>: View {
     let state: ComputerBackup
+    /// What is wrong and what to do there, when Life knows.
+    var reason: String?
     @ViewBuilder let computer: Computer
 
     var body: some View {
@@ -136,7 +141,7 @@ private struct BackupHead<Computer: View>: View {
                 DrivePicture(isBackingUp: state == .on).frame(height: Metrics.Settings.linkedThing)
             }
             Text("Backup").font(.settingsFigure).foregroundStyle(Palette.fg).accessibilityAddTraits(.isHeader)
-            Text(state.means).font(.titleLight).foregroundStyle(Palette.muted)
+            Text(state == .on ? state.means : reason ?? state.means).font(.titleLight).foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
             computer
         }

@@ -10,6 +10,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -123,6 +124,21 @@ class MCPClient(
         }
     }
 
+    /** What Life says in the header `name` as it answers `path`, or null. A refusal ends nothing: the next call finds out why. */
+    suspend fun header(pairingId: String, path: String, name: String): String? = withContext(Dispatchers.IO) {
+        failingAsLifeError {
+            val pairing = store.load()?.takeIf { it.pairingId == pairingId }?.endpoint ?: throw LifeError.NotPaired
+            val request = Request.Builder().url("${pairing.origin}$path").header("authorization", "Bearer ${bearer(pairingId, rejected = null)}").build()
+            val client = http(pairing.macLink).newBuilder().readTimeout(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS).build()
+            runInterruptible {
+                client.newCall(request).execute().use {
+                    if (it.code !in 200..299) throw LifeError.Failed("Life answered ${it.code}.")
+                    it.header(name)
+                }
+            }
+        }
+    }
+
     /** Why a call that went has no answer: it may have run. A tap of his that Life left in silence is told apart from a
      * connection that broke, on every client alike (`SocketTimeoutException`): only a break is worth repeating. */
     private fun cut(error: IOException, isTap: Boolean): LifeError =
@@ -165,7 +181,7 @@ class MCPClient(
             throw e
         } catch (e: LifeError.Failed) {
             // The call itself never left: nothing of his may have gone.
-            throw if (e.isGateways) LifeError.Unreachable else LifeError.Failed(e.reason, hasGone = false)
+            throw if (e.isGateways) LifeError.Unreachable else LifeError.Failed(NOT_SIGNED_IN, hasGone = false)
         }
         if (!store.swap(pairingId, held.copy(tokens = tokens))) throw LifeError.NotPaired
         tokens.access
@@ -175,6 +191,8 @@ class MCPClient(
         const val PROTOCOL_VERSION = "2026-07-28"
         const val READ_TIMEOUT_SECONDS = 10L
         const val ACTION_IDLE_TIMEOUT_MILLIS = 15_000L
+        /** His computer answered, but gave no new token. Never that nothing was sent: an earlier try may have gone. */
+        const val NOT_SIGNED_IN = "Life could not sign this phone in just now."
         private const val MARGIN_MILLIS = 60_000L
         private val json = Json { ignoreUnknownKeys = true }
 
@@ -218,7 +236,11 @@ class MCPClient(
             if (message["id"]?.jsonPrimitive?.intOrNull != 1) return null
             val content = result["content"]?.jsonArray?.firstOrNull() as? JsonObject
             val text = content?.get("text")?.jsonPrimitive?.contentOrNull ?: return null
-            if (result["isError"]?.jsonPrimitive?.booleanOrNull == true) throw LifeError.Refused(text)
+            if (result["isError"]?.jsonPrimitive?.booleanOrNull == true) {
+                // The refusal's kind is read here, never from its words.
+                val kind = ((result["_meta"] as? JsonObject)?.get("life/refusal") as? JsonPrimitive)?.contentOrNull
+                throw LifeError.Refused(text, isInvalid = kind == "invalid_arguments")
+            }
             return text
         }
     }

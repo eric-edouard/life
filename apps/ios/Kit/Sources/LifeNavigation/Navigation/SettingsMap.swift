@@ -65,6 +65,8 @@ public enum SettingsMap {
 
     /// Whether See my computer may open.
     public static let screenOnPhone = "host.screenOnPhone"
+    /// What the computer's screen permission serves.
+    static let computerScreen = [screenOnPhone, "screen.remembersWords", "voice.listensToCalls"]
     /// Unlock from iPhone: turned on and finished in its own sheet, never by its switch alone.
     public static let unlockFromPhone = "host.unlockFromPhone"
     public static let light = "phone.pendantLight"
@@ -156,7 +158,7 @@ public enum SettingsMap {
     /// The step at the computer a switch does nothing without, by the switch's key. Never sleep, Backup, speech to text
     /// and Unlock from iPhone say theirs on their own page or sheet.
     public static func setupStep(of key: String) -> String? {
-        [screenOnPhone, "screen.remembersWords", "voice.listensToCalls"].contains(key) ? "computer_screen" : nil
+        computerScreen.contains(key) ? "computer_screen" : nil
     }
 
     private static let privacy: [PrivacyPart: [Group]] = [
@@ -284,8 +286,11 @@ public enum SettingsMap {
         public var setting: String?
     }
 
-    /// `raw` is a setting's key, an area or a section; nil when Life has none of that name.
-    public static func place(of raw: String, in view: SettingsView) -> Place? {
+    /// `raw` is a page's name (`SettingsLinks`), a setting's key or a section; nil when Life has none of that name. A
+    /// page needs no read of the settings.
+    public static func place(of raw: String, in view: SettingsView?) -> Place? {
+        if let path = SettingsLinks.path(of: raw) { return Place(path: path) }
+        guard let view else { return nil }
         if let setting = view.setting(raw) {
             switch home(of: raw, in: setting.section) {
             case .page where raw == transcriber: return Place(path: [.area(.pendant), .speechToText])
@@ -314,7 +319,6 @@ public enum SettingsMap {
             case .section(let id): return Place(path: [.section(id)])
             }
         }
-        if let area = SettingsArea(rawValue: raw) { return Place(path: [.area(area)]) }
         guard view.sections.contains(where: { $0.id == raw }) else { return nil }
         switch home(ofSection: raw) {
         case .page(let area): return Place(path: [.area(area)])

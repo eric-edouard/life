@@ -1,7 +1,7 @@
 # apps/android
 
 The Android app: Life's phone, chat first. Three tabs once paired: Life (his thread: read, ask, open a card), Inbox (the
-cards waiting on him) and Messaging (not built yet, and it says so), with the pendant and Settings (pairing) one tap
+cards waiting on him) and Messaging (not built yet, and it says so), with the pendant and Settings one tap
 from each. Under it, it drains an Omi over Bluetooth, keeps each record on disk and
 sends it raw to the voice server, which decides what is speech and what gets transcribed (`docs/voice/sync.md`, "Raw pages
 from a thin phone"). Kotlin, Jetpack Compose, Android 13 (API 33) and later.
@@ -29,7 +29,7 @@ and only `release/try.sh`, on the run's emulator, shows a missing one. Its versi
 One package per feature under `com.ericedouard.life`, so a feature is added as files, not as edits to shared ones:
 
 - `<feature>/`: its `…Route.kt` (its pages, wired to `App`), its screen, its model, its `…Store.kt`. Today `thread`, `cards`,
-  `inbox`, `messaging`, `evidence` (what a `life:` ref names, in Life's words), `pairing`, `pendant` (with what drains
+  `inbox`, `messaging`, `onboarding`, `evidence` (what a `life:` ref names, in Life's words), `pairing`, `pendant` (with what drains
   and uploads its records) and `settings`. `Pairing.kt` stands beside `Store`, in no package of its own.
 - `answers/` decides what is sent in his name, and draws nothing: a card's shapes and rules, its answer, the queue, its words.
   Every screen and notification answers through `Answers` (`Store.answers`), the only caller of `answerRequestForOwner`.
@@ -48,7 +48,7 @@ more case of `App.openRef`.
 ## The shell
 
 - A page is pushed on its tab's stack, the pendant and Settings too: nothing draws over the thread but the toasts, and
-  `ToastHost` alone draws them. Any screen posts one through `app.toasts`.
+  `ToastHost` alone draws them. Any screen posts one through `app.toasts`. A page leaves room for one that stands (`ToastRoom`).
 - Only the thread in front tells (`TabbedPages.isThreadInFront`): a page over it, another tab or the app away, and what
   it reads still counts as untold. Uncovered, it reads again at once. A notification opens `ScreenLink.THREAD_LINK`.
 - A link navigates, never acts. One stamped for another pairing opens nothing, nor does a ref holding words or an address
@@ -68,6 +68,17 @@ more case of `App.openRef`.
 - Every icon button has a spoken name, every heading is one, a gesture has a spoken action too, and what stands side by
   side stacks in large text (`isLargeText`). Haptics go through `LocalHapticFeedback`, which his switch turns off.
 
+## Setup
+
+- Setup opens once, at the first pairing, in place of the tabs (`onboarding/`): `Setup` holds which steps are left and the
+  way through them, `SetupRecord` what he answered, kept by the phone and not the pairing.
+  A phone paired before setup existed finds it in Inbox only.
+- A feature adds its step as a `SetupStep` in its own package, listed in `App.setup`. It says only what the app does
+  today, and uses `AskPermission` for a permission: Android asks twice, then only its Settings can allow it; a question closed unanswered counts for nothing (`PermissionRefusals`).
+- "Not now" leaves a step in Inbox's "Set up your phone"; "Not now" from there is for good, except on
+  the pendant's: only "I don't have one" ends it. A permission is asked by its step alone, never beside another.
+- On a thread Life says is empty it asks its first question (`Setup.isInterviewing`), until his first words there or "Later"; words sent under it go from the screen `INTERVIEW_TAB`.
+
 ## Worth knowing
 
 - `Pairing.kt` reads the Mac's pairing link as the iPhone's `PairLink.swift` does, both halves (Life's `life`+`code`,
@@ -83,21 +94,43 @@ more case of `App.openRef`.
   what only a phone shows is `docs/plans/2026-12-23-android-parity/mac-link-proof.md`.
 - Pairing is `PairOffer`, the iPhone's: nothing is asked before his yes; each half is tried, then kept; a half that failed
   leaves the pairing he had, and trying again asks nothing of the half that worked and proves the code no second time.
+- `connection/` asks each half whether it works (`ConnectionCheck`: his thread, the voice server's `/switches`) as Settings'
+  Connection opens and on Check now, line by line; the first line that failed is the last one shown.
 - `connector/` is Life's connector client, ported from the iPhone's `LifeConnector`: `LifeOAuth` (discovery,
   registration, PKCE, the pairing code as the approval, refresh), `MCPClient` (JSON-RPC tool calls over POST, JSON
   or SSE, one retry after a 401, refreshes one at a time), `LifeAPI` with its `…API.kt` files (the one place tool names appear: `read_life_conversation`,
-  `ask_life`, `answer_request_for_owner`, `read_settings`, `change_setting`, `read_integrations`). `LifeWireTest` decodes Life's real answers in `fixtures/wire/life/`;
+  `ask_life`, `answer_request_for_owner`, `read_settings`, `change_setting`, `read_integrations`, `mint_pairing_code`, `open_mac_setup_step`, `sleep_host`, `change_design`, `read_hey_life_readiness`, `read_design_catalog`, `fetch`). `LifeWireTest` decodes Life's real answers in `fixtures/wire/life/`;
   `ConnectorTest` runs the sign-in and calls against a made-up Life on the loopback.
 - `answers/` ports the iPhone's `LifeActions`, `ActionRuns`, `AnswerRoute`, `AnswerTaps`, `QueuedAnswers` and the rules of
   `RequestForOwner` and `Need`; its tests are the iPhone's cases, on the same fixtures. Change both or say why not.
+- `thread/` ports the iPhone's `LifeThreadState` (`ThreadModel` is `LifeThread`): Life's record beside this phone's own asks, with
+  the iPhone's cases as its tests, run over the real client against a scripted Life (`ThreadKit`). Never test it on an error
+  the client cannot make.
+- An ask is on disk before it leaves (`PhoneSide`) and keeps one key through every repeat and restart; Life's word on it makes the
+  next try a new ask. From before its call leaves until Life's own result it may have gone (`ThreadEntry.mayHaveGone`), whatever a
+  later try meets: it keeps its key, and is stopped, never let go. One that never reached Life waits. All go through one door, in the
+  order he wrote them (`ThreadModel.sendWaiting`), each once the one before is Life's. Nothing is tried again while the app
+  is behind: the read of his coming back sends it. Life's record takes an ask over in the same row, matched by its key, never by
+  its words or its time.
+- What Life is at work on for another phone is seen only by reading again: every 10 seconds while `isFollowing`.
+- `ThreadScrollState` alone says how the thread scrolls (`docs/design/thread-scroll-acceptance.md`): its rows run oldest first, so
+  what grows below or is read above never moves what he reads. A streaming answer draws only its own row again, and the last row
+  is always the list's last item: what stands under it is drawn inside it. A row never changes for what comes in above it: the gap
+  and the day over the next row are drawn under it.
+- In a field each key keeps its own place, and what fills the field never moves one under his finger: a second tap never sends or stops.
+- `FieldWords` holds the words not sent of every Ask Life field, on disk as he leaves the app and as he sends. `PhoneNotes` tells Life the page he
+  opened and a permission that changed, with his next words only.
+- An answer that may have gone offers Check (`Answers.checked`): Life's read showing the card open with no answer held settles it,
+  and only that brings Send back.
 - An answer names the version of the card drawn. Its key is made at the tap and kept on disk until Life gives a result
   (`AnswerTaps`), so a retry, even after a restart, is the same tap, which Life answers once. A connection that broke
   repeats it; a silence once it left (`LifeError.TimedOut`) never does. A send that may have gone is never offered or sent
   again (`mayHaveGone`), and never shown as sent: Life's own record beats this phone's last try.
 - Out of reach, only his word about himself waits (`AnswerQueue`); a send, a sign-in, a check of him or a draft's change is off
   (`SendTap`).
-- `ownerVerified` goes only as an `OwnerProof`, which only a check that passed makes. The checks have no prompt yet
-  (`Store.answers` passes ones that never pass), so no card that needs one is offered.
+- `ownerVerified` goes only as an `OwnerProof`, which only a check that passed makes. `OwnerPrompt` is that check: Android's own prompt over
+  `MainActivity`, one at a time, each hearing only its own end. What passed counts for the card he tapped alone: `Answers` looks at the
+  card as it stands (`cardNow`) before it sends. Unlocking his computer has no key yet, so no option that `unlocksHost` is offered.
 - A send is offered only when the screen draws every field that goes out, verbatim (`DRAWN_DRAFT_FIELDS`, beside
   `DraftBlock`): a draft holding any other (files, mentions, several messages, a field added later) says "Review and send
   on iPhone or Mac". Add a field there only with its drawing.
@@ -121,7 +154,8 @@ more case of `App.openRef`.
 - `RingDrain` copies window after window from the ring's oldest record, and frees (the ACK) only up to `DrainedRun.advanceTo`: one
   past the run of records the outbox fsync'd from the window's start, never across a hole, as ADVANCE_ID with the ring's id
   when INFO names one. The next window waits for the ACK. CLEAR is not representable. A ring without an id frees records on
-  delivery anyway (the owner accepted that risk); its windows stay as large, for each stop lengthens a copy during which it may drop audio. `FakeOmi` is the firmware's side in tests.
+  delivery anyway (the owner accepted that risk: if the phone dies in a copy, what came since the last flush, about a second, and what
+  Bluetooth still held is lost, never a whole window); its windows stay as large, for each stop lengthens a copy during which it may drop audio. `FakeOmi` is the firmware's side in tests.
 - INFO answered "storage not ready" is asked again, then said on screen: restarting the Omi is what fixes it (#4635).
 - `Outbox` (one per process, `Store.outbox`) knows every record it holds: one that comes again is not written twice, one that comes back with
   other bytes is a cleared ring, and `count` counts each page once. Its files hold one upload's worth and go once the
@@ -135,10 +169,21 @@ more case of `App.openRef`.
   ADVANCE, when the outbox is the only copy. Custody firmware's ring id makes the clash rare: only a reinstall. A
   re-band takes a fresh band (`Bands`); it moves the active life only when the clash is in it, so an older ring's
   pages never detach the active ring from its id.
+- Settings' pages are `SettingsPathPage(path)` and, for one setting or a few read as one, `SettingDetailPage`; a tap or a link opens
+  them through `App.openSettings`. A new page is a case of `SettingsPathContent` and leaves `isBuilt`'s list: until then no row and
+  no search leads to it. Every row shows `SettingsModel.shown`, never `setting.value`; a value not known
+  says nothing on a row, and `Setting.CANT_TELL` on its own page.
+  "Are you sure?" (`SettingsQuestion`) shows over a `SettingsPlace` alone, and leaving Settings is a no. Pairing is its own `PairPage`.
+- The look (text size, spacing) is Life's design catalog: `Design` holds every basic of the shared `design-basics.json`, which the build puts in the
+  app, and `DesignBasic` names the ones Android draws. Settings offers them all and says which Android doesn't show yet. `LookChanges` sends his changes in order.
+- Light or dark is Android's own night mode for the app (`FollowAppearance`), never a second theme state.
 - `settings/` is the iPhone's Settings logic, one file per job: `SettingsModel` is the one path that reads and changes a
   setting (asks first, shows the pick at once, puts it back with why), `SettingsMap` says where each is found,
   `SettingsStore` keeps the `phone.*` values this phone uses out of reach. A setting that needs a permission or an
   upload first is handed over with `carryOut`. A change whose answer was lost shows as not known (`shown` is null). A new row in `setting-rows.json` without a place fails `SettingsMapTest`.
+- `voice/` is what his computer knows of his voice: `OwnerVoiceAPI` calls the voice server's `/owner-voice` routes by hand, over
+  the pairing's own way (`Store.ownerVoice`), `OwnerVoice` keeps the answers for every page, `ClipPlayer` plays a clip from
+  memory. Recording his voice needs the microphone, which this app doesn't ask for yet.
 - Sync on is his setting on the Mac (`phone.androidSyncOn`), read and changed through `SettingsModel`: the app follows
   Life's on every foreground resume without echoing the value back. What he sets here holds at once and is owed to Life
   (`PendantStore.syncOwed`) until Life has it, as is a sync already on before Life held the switch;
@@ -148,6 +193,12 @@ more case of `App.openRef`.
   Bluetooth controller. It holds the link when INFO says the ring is written meanwhile (`OmiRingInfo.recordsWhileHeld`), copying
   every 5 minutes; an older Omi drops its audio while a phone holds it, so it is let go of between copies. Never
   subscribe to live audio to keep a link: it wakes the phone 50 times a second. A wakelock lasts only while a copy moves.
+- `OmiCopies` is one Omi's copies around the ring: stored, settled and sent on before its battery and version are asked for. `pendantKeeper` joins the
+  link to the page and the alerts. Both are tested without Bluetooth (`OmiCopiesTest`).
+- `PendantStatus` holds facts, `PendantReading` turns them into one line and the problems (the iPhone's `CaptureCondition`), `PendantSheet` draws them. A new problem is
+  one case of `PendantProblem`, with what it means, what to do and its fix. Neither the page nor an alert says what only the pendant knows: that it records, or keeps what it recorded. While the page is in front, a held link is copied every 10 seconds (30 in battery saver);
+  an Omi that is let go of is never connected to more often, unless he taps Sync now (`NextCopy`).
+- `SyncSwitch.access` is Nearby devices for the page and setup alike: refused once, Android still asks; refused for good, or taken back with sync on, only its Settings help (`NearbyAccess`).
 - `SyncService.start` is the one way in, from the app in front, `BootReceiver` (a reboot, an update) and `PendantPresence` (Android sees the paired Omi in range,
   even after it ended the app; its scan takes an address for a public one, an Omi's is random: not proved to see it). `UploadWorker` sends the outbox, whether or not the service lives.
 - `PendantAlerts` decides what he is told about his Omi (the iPhone's `IncidentReducer` and `PendantChangeReducer`): each alert once, cleared only on
@@ -167,11 +218,11 @@ more case of `App.openRef`.
 ## Hand check on a real phone
 
 1. Enable USB debugging on the phone, plug it in, then `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
-2. Open Life, tap "Pair with Life", then "Scan the code" (or "Paste the link"), confirm "Pair this phone". The thread loads once Life is
-   paired; an emulator reaches a Life on the Mac with `adb reverse` and a loopback link.
-3. Tap the pendant at the top, then "Start syncing" and grant Nearby devices and Notifications. Keep the Omi near the phone and away from any other
+2. Open Life, tap "Pair with Life", then "Scan the code" (or "Paste the link"), confirm "Pair this phone". Setup opens once Life is
+   paired, then the thread; an emulator reaches a Life on the Mac with `adb reverse` and a loopback link.
+3. In setup allow Notifications, then pick Omi, "Look for my Omi", grant Nearby devices and pair yours (or later: the pendant at the top, "Pair a pendant"). Keep the Omi near the phone and away from any other
    phone's Omi app.
-4. Record a minute on the Omi, wait for a copy (up to 5 minutes): the page says "Copied N records", Queue goes to 0
-   and Last upload shows the time.
+4. Record a minute on the Omi, wait for a copy (up to 5 minutes): the page says "Synced to this phone at" the time, Waiting to upload
+   goes to Nothing and Last upload shows the time.
 5. On the Mac, `GET /sources/android-omi-<the Omi's address, lower case, no colons>/ingest` shows `highestPage`. Transcripts follow once the server processes page
    sources (`docs/voice/processing.md`).

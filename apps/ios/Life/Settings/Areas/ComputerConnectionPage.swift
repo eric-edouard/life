@@ -16,6 +16,7 @@ struct ComputerConnectionPage: View {
         let view = settings.value
         SettingsPageScaffold(title: "Connection", question: "How this phone reaches Life", ask: .computer) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
+                RemindAgain(ids: ["outOfReach", "offline"], about: "When it can’t be reached")
                 VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                     if let remote = view?.setting("connector.origin") {
                         SettingsRowButton(title: remote.label, detail: remote.now, id: AID.settingsRow(remote.key)) {

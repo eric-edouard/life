@@ -60,7 +60,8 @@ fun heading(color: Color) = TextStyle(fontFamily = Brand.sans, fontWeight = Font
 fun title(color: Color) = TextStyle(fontFamily = Brand.sans, fontWeight = FontWeight.SemiBold, fontSize = 28.sp, color = color)
 
 /** `size` points with `spacing` more between lines than the system's own, as the design catalog counts them. */
-fun TextStyle.sized(size: Float, spacing: Float) = copy(fontSize = size.sp, lineHeight = (size * 1.2f + spacing).sp)
+fun TextStyle.sized(size: Float, spacing: Float, weight: Float) =
+    copy(fontSize = size.sp, lineHeight = (size * 1.2f + spacing).sp, fontWeight = FontWeight(weight.toInt()))
 
 /** What a page says when it has nothing to show, or while it reads. */
 @Composable

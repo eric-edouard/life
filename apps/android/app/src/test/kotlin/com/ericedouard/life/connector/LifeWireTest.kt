@@ -9,6 +9,7 @@ import com.ericedouard.life.answers.Draft
 import com.ericedouard.life.answers.LifeActions
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestThreadItem
+import com.ericedouard.life.answers.SendTap
 import com.ericedouard.life.answers.card
 import com.ericedouard.life.answers.clock24
 import com.ericedouard.life.answers.failed
@@ -16,6 +17,7 @@ import com.ericedouard.life.answers.heldAnswerWords
 import com.ericedouard.life.answers.succeeded
 import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
 import com.ericedouard.life.cards.closedLine
+import com.ericedouard.life.cards.offered
 import com.ericedouard.life.cards.oneTapOptions
 import com.ericedouard.life.cards.primaryOption
 import kotlinx.serialization.json.Json
@@ -25,6 +27,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.time.Instant
 
 /** Life's real answers (`fixtures/wire/life/`, the iPhone's too): a drift in the wire fails here. */
 class LifeWireTest {
@@ -35,18 +38,29 @@ class LifeWireTest {
         assertTrue(names.size >= 8)
         for (name in names) {
             val page = LifeAPI.parseThread(fixture(name))
-            assertTrue(name, page.items.isNotEmpty())
+            assertTrue(name, page.entries.isNotEmpty() || page.cards.isNotEmpty())
             assertTrue(name, page.opening!!.greeting.isNotEmpty())
         }
     }
 
     @Test fun readsAnEntry() {
-        val entry = LifeAPI.parseThread(fixture("read_life_conversation.json")).items.single() as ThreadItem.Entry
-        assertEquals(ThreadItem.Entry(2, "2026-11-18T10:00:00.000Z", "When is the dentist?", "An answer.", null), entry)
+        val entry = LifeAPI.parseThread(fixture("read_life_conversation.json")).entries.single()
+        assertEquals(listOf(2, Instant.parse("2026-11-18T10:00:00Z"), "When is the dentist?", "An answer.", null), listOf(entry.id, entry.at, entry.words, entry.answer, entry.error))
+    }
+
+    /** Work handed over says what it is, and where it stands. */
+    @Test fun readsWorkHandedOver() {
+        val handed = LifeAPI.parseThread(fixture("read_life_conversation_handed.json")).entries.single().handed
+        assertEquals(listOf("Researching it" to "Under way", "Reply" to "Assigned"), handed.map { it.title to it.standing })
+        val matters = listOf("waiting_on_someone" to "Waiting on someone", "closed" to "Matter closed", "stuck" to "Needs attention", "new_word" to "New word")
+        for ((status, words) in matters) assertEquals(words, Handed(matterStatus = status).standing)
+        assertNull(Handed(activity = "reported", matterStatus = "moving").standing)
+        assertEquals("Agent run failed", Handed(activity = "failed").standing)
+        assertEquals("Calling the shop", Handed(kind = "booking", running = true, doing = "Calling the shop").title)
     }
 
     @Test fun readsADraftCard() {
-        val ask = (LifeAPI.parseThread(fixture("read_life_conversation_draft.json")).items.single() as ThreadItem.OwnerRequest).item
+        val ask = LifeAPI.parseThread(fixture("read_life_conversation_draft.json")).cards.single()
         assertTrue(ask.isAnswerable)
         val card = ask.card!!
         assertEquals("Ask Kit", card.title)
@@ -61,14 +75,14 @@ class LifeWireTest {
 
     @Test fun anAskLaterOrOutdatedIsNotAnswerable() {
         for (name in listOf("read_life_conversation_later.json", "read_life_conversation_outdated.json", "read_life_conversation_answered.json")) {
-            val ask = (LifeAPI.parseThread(fixture(name)).items.single() as ThreadItem.OwnerRequest).item
+            val ask = LifeAPI.parseThread(fixture(name)).cards.single()
             assertTrue(name, !ask.isAnswerable)
         }
     }
 
     @Test fun anItemOfAnotherKindIsLeftOut() {
         val page = LifeAPI.parseThread("""{"items":[{"kind":"someday","at":"x"}],"opening":null}""")
-        assertTrue(page.items.isEmpty())
+        assertTrue(page.entries.isEmpty() && page.cards.isEmpty())
     }
 
     @Test fun readsEveryAnswer() {
@@ -115,10 +129,10 @@ class LifeWireTest {
     @Test fun aClosedCardSaysWhenItsSendIsNotConfirmed() {
         val refused = failed(CallError.Refused("Not done: it is no longer open."))
         val at = "2026-11-18T10:00:00.000Z"
-        fun closed(answer: String, sent: String) = (LifeAPI.parseThread(
+        fun closed(answer: String, sent: String) = LifeAPI.parseThread(
             """{"items":[{"kind":"ask","ref":"dec_1","at":"$at","state":"settled","isOpen":false,"requestForOwner":{
             "options":[{"id":"send","label":"Send","outgoing":true},{"id":"wait","label":"Wait"}],"answer":$answer,"sent":$sent}}]}""",
-        ).items.single() as ThreadItem.OwnerRequest).item
+        ).cards.single()
         fun line(ask: RequestThreadItem, state: ActionState?) =
             closedLine(ask, state, AnswerRequest("dec_1", listOf("send")), clock24).let { it.words to it.isProblem }
         val send = """{"options":["send"],"note":null}"""
@@ -155,27 +169,39 @@ class LifeWireTest {
     }
 
     @Test fun anOptionThisPhoneCannotCarryOutIsNotOneTap() {
-        for (mark in listOf("signsIn", "verifiesOwner", "unlocksHost", "showsComputer", "adds")) {
+        for (mark in listOf("signsIn", "verifiesOwner\":true,\"unlocksHost", "unlocksHost", "showsComputer", "adds")) {
             val card = card("""[{"id":"go","label":"Go","$mark":true,"takes":null},{"id":"no","label":"No","takes":null}]""")
             assertEquals(mark, listOf("no"), card.oneTapOptions.map { it.id })
         }
     }
 
+    /** "It's me" is his to give here, at the full width; out of reach it goes, and the card says why. */
+    @Test fun aCheckOfHimIsOfferedOnlyInReach() {
+        val card = card(
+            """[{"id":"confirm","label":"It's me","verifiesOwner":true},{"id":"decline","label":"Not me"}]""", """"recommended":"confirm"""",
+        )
+        assertEquals("confirm", card.primaryOption?.id)
+        assertEquals(listOf("confirm", "decline"), card.offered(null, null, emptyMap(), isOutOfReach = false).map { it.id })
+        assertEquals(listOf("decline"), card.offered(null, null, emptyMap(), isOutOfReach = true).map { it.id })
+        assertEquals("Confirming needs your computer.", card.oneTapOptions.firstNotNullOf { SendTap.outOfReachReason(it, card) })
+    }
+
     @Test fun readsTheAskLines() {
         val lines = Json.parseToJsonElement(fixture("ask_life.json")).jsonArray.map { MainSessionLine.parse(it.toString()) }
-        assertEquals(MainSessionLine.Status("queued"), lines[0])
-        assertEquals(MainSessionLine.Thinking, lines[1])
+        assertEquals(MainSessionLine.Status(isQueued = true), lines[0])
+        assertEquals(MainSessionLine.Thinking(), lines[1])
         assertEquals(MainSessionLine.Step("Opening", "the matter"), lines[2])
         assertEquals(MainSessionLine.Words("Done. "), lines[3])
-        // A block or a reaction: not drawn here yet, and no error.
-        assertNull(lines[4])
+        assertEquals(MainSessionLine.Block, lines[5])
+        // A block on its way, a reaction, a Face ID check: not drawn here yet, and no error.
+        for (index in listOf(4, 6, 7)) assertNull(lines[index])
     }
 
     @Test fun readsTheAskEnd() {
         assertEquals(AskResult.Reply(3, "Hi"), AskResult.parse("""{"kind":"reply","entry":3,"text":"Hi","refs":[]}"""))
         assertEquals(AskResult.Working, AskResult.parse("""{"entry":3}"""))
         assertEquals(
-            AskResult.Error("Run agents is off (settings: agentService)"),
+            AskResult.Error("Run agents is off (settings: agentService)", code = AskCode.SERVICE_OFF),
             AskResult.parse("""{"kind":"error","what":"Run agents is off (settings: agentService)","code":"agent_service_off"}"""),
         )
     }

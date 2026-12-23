@@ -109,8 +109,10 @@ that safe.
     share one grounded finding and the question still open. Keep the words above the line through later
     steps and reconnects. Offline or reconnecting, show that instead of animated work. Once complete,
     the checked reply stands on its own (16 Dec 2026).
-    Only the latest answer's question buttons can be tapped: once he has said more, an earlier answer's questions are
-    stale and are not drawn (his ask of 5 Dec 2026). When the keyboard opens while he reads the end, the chat and a page ride
+    A question's buttons stay under its answer while the chat goes on, and nothing waits on them (his "ok go" of 23 Dec
+    2026, replacing his ask of 5 Dec 2026). They go once he taps one, sent as his reply to that answer, or once a later
+    answer of Life's says the question is settled, never by age. Faces to pick from and offers still take a tap on the latest answer
+    alone. When the keyboard opens while he reads the end, the chat and a page ride
     up with it so their end stays above it; scrolled back to earlier lines, nothing moves (his ask of 6 Dec 2026).
 
 ## The phone
@@ -136,6 +138,19 @@ It ends when the answer lands in the open app. Away, an answer stays 5 minutes a
 on that ask keeps it, 8 hours at most. The phone asleep can't send: after two minutes "Your computer isn’t answering"
 becomes "Open Life to send it". A message he approved that still goes after 3 seconds shows too, when nothing else does:
 "Sending your message", then "Sent" for a minute, or why it wasn't.
+
+### A reminder he asked for
+
+"Remind me to take my vitamins every day at 9" is kept and rung by Life, with no to-do app. Life answers in one line with
+exactly what it will do, and that his computer must be on for it to ring.
+
+- It rings as a notification with its title and one useful line, and as one message in the thread. Both offer Done and
+  Later; the notification takes a reply too. Later without a moment is an hour. Answered in one place, it is answered
+  in the other.
+- A reminder has one message on the thread: a new ring takes the last one's place.
+- A computer that slept through it rings once on waking and says which time it was for, unless it no longer matters.
+- "Make it 10", "not on weekends", "stop", "put it back" and "what are my reminders?" are words, in the chat. "At 9" is 9
+  where he is.
 
 ### A "Hey Life" ask outside Life
 
@@ -173,6 +188,8 @@ his tap sends the words he sees, verbatim, as his ask now, without waiting for h
 transcription. The bubble gives way to his question at once, and the Lock Screen and the toast say "Life is answering"
 with those words. Life asks it once per wake: the pendant's later ask of that wake opens nothing, and words he says
 after the tap reach Life as his continuation, which steers the answer under way. A new "Hey Life" is a new ask.
+While he can still add to it, the thread's working line ends with a quiet "Still listening" and bars at rest; his voice
+moves the bars, his words then show in the composer, and the line fades when Life stops listening. Its room is kept, so nothing moves.
 He needn't tap (his rulings of 21 Dec 2026: hands-free yes, ship live): once his speech ends (2 s of quiet), the paired
 computer checks everything since the wake, waited up to 4 s, and the words go by themselves as Send would send them,
 but only when "Hey Life" opens them in his voice. A later part that is clearly someone else's is left out. A bystander's
@@ -217,6 +234,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
 - The thread is chat-first. Asks and matters in it are text links (`ChatLinkRow`), never cards. A tapped ask, matter
   or person opens full screen over the thread with a blurred backdrop, zoomed from the centre, swiped sideways to close,
   the thread's scroll kept.
+- "Open Life" is a control (Lock Screen, Control Center, Action button) and a circle under the Lock Screen's clock: one tap opens the app, nothing more. "Talk to Life" is a second control: it opens the main chat already listening.
 - A tapped card push opens its Ask at once: no flash of the chat, no keyboard.
 - He tunes Life's pacing by asking Ask Life (his preferences): how many days ahead a step he owes asks him, how near
   a deadline a push breaks through, how long an agent waits on his own promise, the reminder on Life's appointments,
@@ -294,9 +312,11 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   (Vault 3b, his word of 19 Dec 2026).
 - A Face ID check card ("Confirm it's you", asked by `request_owner_face_id` only when he asked for it) draws no new
   visible element: its options (`It's me`, `Not me`) render like any card. `It's me` (`verifiesOwner`) is never a
-  notification one-tap and never queues offline; tapping it in the iPhone app runs Face ID (passcode fallback) and
-  answers with `ownerVerified: true`, while cancelling or failing sends nothing. Android carries no biometric code and
-  gets the server's refusal ("Confirm on your iPhone.").
+  notification one-tap and never queues offline; tapping it runs Face ID (passcode fallback) in the iPhone app,
+  or Android's own prompt (fingerprint, face or screen lock) in the Android app, and
+  answers with `ownerVerified: true`, while cancelling or failing sends nothing. Android then says why under the card, as it does with no
+  screen lock set, or when the card changed or Life went out of reach meanwhile. Out of reach, `It's me` goes and the card
+  reads "Confirming needs your computer." Any other app gets the server's refusal ("Confirm on your phone.").
 - Asked during his own Ask Life ask typed on his phone (not spoken, not Siri, not a worker's), the check is confirmed in
   place on the live answer instead (his pick of 21 Dec 2026, auto-prompt): Life streams a `face_id` line with the card's
   `ref` and `cardVersion`, and the row reads "Confirming it's you" beside the device's own glyph (Face ID, Touch ID or
@@ -502,7 +522,9 @@ Next: [`brand.md`](brand.md) for how it looks.
 
 ### Editing Settings on the phone
 
-Settings opens on how Life is ("All good", else the one problem that needs him and its fix), his pendant, phone and computer, and four areas as pictures: Interruptions, Automation, AI usage and Privacy. Interruptions and Automation each hold one choice in a glass selector, a picture of what it does (yesterday's real notifications, or an example always labelled Example), then his exceptions or instructions in his own words. More holds the rest of an area, Defaults what he changed there. "Ask for any change" floats on every page, hidden while a field on the page itself has the on-screen keyboard: his words go to Ask Life with the page as what was on screen, and its page lists All settings, A to Z with search. A section of settings this version of the app doesn't know is a row of Computer → Connection and setup, so nothing Life adds is ever out of reach. Developer shows under Computer once he turns it on; search finds it either way. A page led by a picture (`PicturePage`) shows its selector, the picture it changes, then its choices, in one column on every phone.
+Settings opens on how Life is ("All good", else a card with the one thing that needs him), his pendant, phone and computer, and four areas as pictures: Interruptions, Automation, AI usage and Privacy. Interruptions and Automation each hold one choice in a glass selector, a picture of what it does (yesterday's real notifications, or an example always labelled Example), then his exceptions or instructions in his own words. More holds the rest of an area, Defaults what he changed there. "Ask for any change" floats on every page, hidden while a field on the page itself has the on-screen keyboard: his words go to Ask Life with the page as what was on screen, and its page lists All settings, A to Z with search. A section of settings this version of the app doesn't know is a row of Computer → Connection and setup, so nothing Life adds is ever out of reach. Developer shows under Computer once he turns it on; search finds it either way. A page led by a picture (`PicturePage`) shows its selector, the picture it changes, then its choices, in one column on every phone.
+
+What stopped working and needs him is one card with a red "!", in place of the title, and a red "!" on the one pendant, phone or computer it is about (`SettingsAlert`): Life doesn't work now (out of reach, Memory AI, Full Disk Access), then something is being lost (Backup, a signed-out messaging app, a full pendant), then any other computer step that broke. What was never set up is never red: it is a step of "Finish your setup" (`SetupProgress`), a calm card of its own with a ring, what the next step gives him and Continue, straight to that step. The rest waits on one line under the card and opens "Waiting for you", each row straight to its fix; alone, the line is the fix. Every button lands where that very thing is solved (`SettingsFix`, one table, tested). "Try again" asks the computer again, then says what to check there. A fix never reads as a first setup, and never opens a page saying the thing is on: the list and the computer's own step read one fact (`shared-setup-facts.ts`), and Backup's page says what stopped the last copy and what to do there. A window left open on the computer is said, with Continue. A computer step opens as a sheet that follows it (`SetupStepSheet`), and "I don't need this", there or at the foot of the page that solves a step (the interview's is in Computer setup), stops the offer on every phone (`setupSkipped`), its window open on the computer or not, with an Undo of that step alone; one that worked and then broke is red whatever was skipped. The interview is asked at the end of the chat with Life, under his last words. The steps are Life's one list (`setupSteps`); the phone answers for its own (Apple Health, notifications, location, the interview). ✕ on either card asks when to be reminded: tomorrow (the next morning), in a week, or never, with an Undo of that one alone. It is kept on this phone (`SettingsReminders`), changes no setting and brings the next one up. Tomorrow and a week also end once a read says the thing works, or is off by his choice, never because a check failed; never stays until he taps "Remind me" on the thing's own page, which always shows it. With everything left put away the title is "Nothing to do now". "All good" needs every answer: with a step the computer couldn't read, or a source or messaging app he uses that is down, it is "Unknown right now", with their names.
 
 An automation level sets four settings at once and says what moved, with Undo; Life refuses an Undo when his settings changed since, and says so. His own mix of the four reads Custom.
 
@@ -535,6 +557,6 @@ An agent's card that needs his hands on the computer can offer "See my computer"
 
 Settings → Privacy → Connected apps lists what is paired with Life, one row per name, each pairing revoked after "Are you sure?". Connect an app shows the address Claude, ChatGPT or any MCP app adds (the connector's `/mcp` on Life's web address) with a copy button, and a "Get a pairing code" button (`mint_pairing_code`, his phone's token only) that mints a fresh one-use 5-minute code for an ordinary app right on the phone, shown large with Copy and its expiry, disabled while out of reach. With no web address yet it says assistants can't reach Life.
 
-Turning Agent service, Backup or Connector off pauses the service and keeps its configuration. Turning it back on restores the same settings and connector origin. Open at login follows the next successful status read without restarting the app.
+Turning Agent service, Backup or Connector off pauses the service and keeps its configuration. Turning it back on restores the same settings and connector origin. Backup can also be turned off before it was ever set up: that is his choice to go without one. Open at login follows the next successful status read without restarting the app.
 
 Settings → AI usage shows how much is left of each AI in use as a bar, a mark across it where an even use would be by now with "Ahead of pace", "On pace" or "Under pace" under it (nothing when the limit's length, use or reset is unknown; ahead, the stretch past what is left is tinted and its words are bold, never red), which account stops what when it is used up, and an account with room to switch to. Memory AI and Agent AI are two pages with one choice each: sliding shows what the AI is handed, what it keeps and its price, and nothing changes until "Use". An unknown share, price or retention reads Unknown, never zero or full. Spending limit is one step below, and More holds the limits, Models and effort, History AI, AI by project and the backup chosen in T3. Account emails never appear, memory quota stays separate from agent limits, and memory never falls back automatically. AI accounts on Mac and Windows opens with the same overview in words. When Ask Life cannot start before calling a model, the thread shows fixed plain wording and one next action (AI usage, AI accounts on your computer, or Sign in on your computer); Continue is offered only for a usage limit or a temporary provider-check failure.

@@ -14,7 +14,11 @@ struct InstructionsHistoryPage: View {
         SettingsScroll {
             if let failure { Text(failure).font(.line).foregroundStyle(Palette.flag) }
             let history = instructions.value?.history ?? []
-            if history.isEmpty { SettingsNote(text: "No earlier instructions") }
+            if instructions.value == nil {
+                ReadWait(state: instructions[""])
+            } else if history.isEmpty {
+                SettingsNote(text: "No earlier instructions")
+            }
             ForEach(history) { line in
                 VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                     Text(line.at.formatted()).font(.line).foregroundStyle(Palette.muted)

@@ -243,7 +243,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         life.thread.onCancelHeyLife = { [weak self] in
             self?.heyLifeRun.cancelCheck()
         }
-        sync.onHeyLifeSwitch = { [capture, weak sync] enabled, threshold, modelSha, client in
+        sync.onHeyLifeSwitch = { [capture, life, weak sync] enabled, threshold, modelSha, client in
+            if !enabled { life.thread.stopSayingStillListening() }
             capture.heyLifeDetector.setEnabled(enabled, threshold: threshold, modelSha: modelSha, client: client)
             capture.heyLifeLiveWords.setEnabled(enabled && (sync?.feed.switches?.transcription ?? false))
         }

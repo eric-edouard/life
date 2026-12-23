@@ -258,6 +258,9 @@ inline fun <T> failingAsLifeError(block: () -> T): T = try {
 
 /** Why a call to Life did not give its answer (`MCPError.swift`). Nothing retries inside the client. */
 sealed class LifeError(val reason: String) : Exception(reason) {
+    /** A change went and its answer did not come back: it may have run. */
+    val isLost get() = this is StreamDropped || this is TimedOut || this is Failed && hasGone
+
     data object Unreachable : LifeError("Your computer cannot be reached.")
     data object NotPaired : LifeError("This phone is not paired with Life.")
     /** The computer refused this phone's Mac link before it read anything (`MacLinkNotPaired`): nothing ran, and the
@@ -266,8 +269,8 @@ sealed class LifeError(val reason: String) : Exception(reason) {
     /** The phone's own key fails (`MacLinkKeyUnusable`): nothing left this phone. */
     data object KeyUnusable : LifeError("This phone cannot use its key for your computer. Try again, or pair again.")
     data object WrongCode : LifeError("That pairing code did not match, or it expired.")
-    /** Life answered `isError`: the text is why. */
-    class Refused(why: String) : LifeError(why)
+    /** Life answered `isError`: the text is why. `isInvalid`: what the phone sent does not fit, so the text is technical. */
+    class Refused(why: String, val isInvalid: Boolean = false) : LifeError(why)
     /** A 5xx (`status`), a JSON-RPC error, an answer that is not what was asked. `hasGone` false: the call itself never
      * left this phone, so nothing ran. */
     class Failed(why: String, status: Int? = null, val hasGone: Boolean = true) : LifeError(why) {

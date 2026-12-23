@@ -33,6 +33,8 @@ public protocol LifeAPI: Sendable {
     func readSettings(ifNot: String?) async throws -> VersionedReadResponse<SettingsView>
     /// What Life asked or told him yesterday: `read_settings` gives it with its notifications section alone.
     func readYesterdayNotifications() async throws -> YesterdayNotifications?
+    /// The setup steps he said he doesn't need: a setting no list shows, read by its key.
+    func readSkippedSetupSteps() async throws -> SettingValue
     /// The AI accounts with each one's plan usage: `read_settings` gives the usage with its AI section alone.
     func readAIAccounts() async throws -> AIAccountsOverview?
     /// `month` is `YYYY-MM`; nil: his current one.
@@ -84,6 +86,8 @@ public protocol LifeAPI: Sendable {
         _ request: MainSessionRequest, answerKey: String?, onProgress: @escaping @Sendable (Data) -> Void
     ) async throws -> String
     func stopNotifiedAsk(key: String, for target: PairingTarget) async throws -> Bool
+    /// His Done or Later on one ring of a reminder, on `target`: whether it stands. Safe to repeat.
+    func answerReminder(_ answer: ReminderAnswer, for target: PairingTarget) async throws -> Bool
     /// His words for Life to remember (`save_owner_words_to_memory`), exactly as he confirmed them.
     func saveOwnerWordsToMemory(_ said: String) async throws -> String
     /// One to-do added to his list (`change_todo_item`): its JSON answer, `line` (what changed) and `result`.
@@ -174,6 +178,16 @@ public protocol LifeAPI: Sendable {
     func sendComputerScreenInput(_ batch: ComputerScreen.Batch) async throws
 }
 
+extension LifeAPI {
+    /// One setup step he doesn't need, or needs again: the others stay as Life holds them now, not as a screen last saw.
+    public func changeSkippedSetupStep(_ id: String, isSkipped: Bool) async throws -> String {
+        let skipped = try await readSkippedSetupSteps()
+        return try await changeSetting(
+            SettingChangeRequest(
+                key: "setupSkipped", value: skipped.with(.string(id), isIn: isSkipped), confirmed: true))
+    }
+}
+
 public struct MCPLifeAPI: LifeAPI {
     let client: MCPClient
 
@@ -249,6 +263,11 @@ public struct MCPLifeAPI: LifeAPI {
     }
     public func readYesterdayNotifications() async throws -> YesterdayNotifications? {
         try SettingsView.parsed(try await client.call("read_settings", ["section": "notifications"])).yesterday
+    }
+    public func readSkippedSetupSteps() async throws -> SettingValue {
+        let read = try SettingsView.parsed(try await client.call("read_settings", ["key": "setupSkipped"]))
+        guard let skipped = read.setting("setupSkipped") else { throw URLError(.cannotParseResponse) }
+        return skipped.value
     }
     public func readAIAccounts() async throws -> AIAccountsOverview? {
         try SettingsView.parsed(try await client.call("read_settings", ["section": "ai"])).aiOverview
@@ -372,8 +391,17 @@ public struct MCPLifeAPI: LifeAPI {
     }
 
     public func stopNotifiedAsk(key: String, for target: PairingTarget) async throws -> Bool {
+        try Self.done(await client.call("ask_life", MainSessionRequest.stop, answerKey: key, for: target))
+    }
+
+    public func answerReminder(_ answer: ReminderAnswer, for target: PairingTarget) async throws -> Bool {
+        try Self.done(
+            await client.call(
+                "ask_life", MainSessionRequest.reminder(answer), answerKey: UUID().uuidString, for: target))
+    }
+
+    private static func done(_ text: String) throws -> Bool {
         struct Result: Decodable { let done: Bool }
-        let text = try await client.call("ask_life", MainSessionRequest.stop, answerKey: key, for: target)
         return try JSONDecoder().decode(Result.self, from: Data(text.utf8)).done
     }
 

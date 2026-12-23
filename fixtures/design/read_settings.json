@@ -63,7 +63,7 @@
       "choices": [
         {
           "label": "On your phone",
-          "value": "apple"
+          "value": "phone"
         },
         {
           "label": "On your computer",
@@ -73,7 +73,7 @@
       "control": {
         "kind": "pills"
       },
-      "default": "apple",
+      "default": "phone",
       "info": {
         "default": "On your phone, fast and private unless it can't hear you.",
         "effect": "On your phone transcribes with Apple's on-device speech; when it can't hear you, the recording goes once to your computer. On your computer sends recorded dictation there instead.",
@@ -86,7 +86,7 @@
       "label": "Dictation",
       "rules": ["typed"],
       "section": "general",
-      "value": "apple"
+      "value": "phone"
     },
     {
       "choices": [

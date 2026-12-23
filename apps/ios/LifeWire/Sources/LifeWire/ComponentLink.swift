@@ -7,7 +7,7 @@ public struct ComponentLink: Hashable, Sendable {
     /// The cap on `props`: a component's values, never a payload.
     public static let maxProps = 16 * 1024
 
-    /// The shown kind's list and its kind in it: `answer block: table` is `answer block`, `table`.
+    /// The shown kind's list and its kind in it: `answer block: place` is `answer block`, `place`.
     public let list, kind: String
     public let state: String?
     /// Valid JSON, at most `maxProps` bytes; nil: the component's defaults.

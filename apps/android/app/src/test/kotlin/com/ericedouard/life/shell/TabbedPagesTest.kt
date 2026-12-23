@@ -135,4 +135,19 @@ class TabbedPagesTest {
 
     @Test fun aReadThatFailsIsTriedSoonerThenEveryThirtySeconds() =
         assertEquals(listOf(30L, 1, 2, 4, 8, 16, 30, 30), (0..7).map { nextReadMillis(it) / 1_000 })
+
+    @Test fun onAWideWindowTheLastListStaysBesideThePageOverIt() {
+        class Sheet(override val isList: Boolean) : Page {
+            @androidx.compose.runtime.Composable override fun Content(app: com.ericedouard.life.App) {}
+        }
+        val pages = TabbedPages()
+        fun beside() = listBeside(pages.stack(Tab.Life))
+        assertEquals("the root alone", -1, beside())
+        pages.open(Sheet(isList = true))
+        assertEquals("the list itself opens beside the root", 0, beside())
+        pages.open(Sheet(isList = false))
+        assertEquals(1, beside())
+        pages.open(Sheet(isList = false))
+        assertEquals(1, beside())
+    }
 }

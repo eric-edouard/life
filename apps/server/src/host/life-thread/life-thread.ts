@@ -7,7 +7,14 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { estimateOf } from "../../agent-service-reads/agent-service-turn-reads";
 import { shownAskFilesOf } from "../../agent-service-reads/ask-files";
+import { openQuestionsOf } from "../../agent-service-reads/open-questions";
 import { readPromptSuggestion } from "../../agent-service-reads/prompt-suggestion-read";
+import {
+  reminderById,
+  reminderPushIdOf,
+  reminderRingsByEntry,
+  undeletedReminders,
+} from "../../agent-service-reads/reminder-reads";
 import type { ThreadEntryRow } from "../../agent-service-reads/thread-reads";
 import {
   deletedThreadEntriesOf,
@@ -34,6 +41,7 @@ import { clock, DAY } from "../../core/clock";
 import { pushIdOf } from "../../core/push-id";
 import { ASK_JOIN_GAP_MS } from "../../core/quiet";
 import { settings } from "../../core/settings";
+import { lap } from "../../core/trace";
 import { wakePartsOf } from "../../core/wake-words";
 import { requestAnswerEventMatchOf } from "../../events/events";
 import { readAccessStatuses } from "../../memory/asks/access";
@@ -65,7 +73,7 @@ import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submi
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { readPeopleStamp } from "../../memory/people/people-stamp";
 import { readPeople } from "../../memory/people/read-people";
-import { threadEntryRefOf } from "../../memory/refs/refs";
+import { isReminderRef, threadEntryRefOf } from "../../memory/refs/refs";
 import { dayNow, readEventZone, zoneAt } from "../../memory/time/zone-store";
 import {
   isVoiceRefusalAsk,
@@ -206,7 +214,8 @@ function wireThreadEntryOf(
     progress: e.progress ?? undefined,
     replyEntry: isHisPhone === true ? (e.replyEntry ?? undefined) : undefined,
     reactions: JSON.parse(e.reactions) as unknown[],
-    refs: JSON.parse(e.refs) as string[],
+    refs: (JSON.parse(e.refs) as string[]).filter((r) => !isReminderRef(r)),
+    ...(e.reminder ? { reminder: e.reminder } : {}),
     ...(isHisPhone === true && e.speechEnd !== undefined
       ? { speechEnd: e.speechEnd }
       : {}),
@@ -335,8 +344,13 @@ export const threadErrorOf = (
     ? STALLED
     : null);
 
-/** Shapes raw thread_entry rows with files, handed work, and grounded in-flight progress. */
-function shapeEntries(db: Database, rows: ThreadEntryRow[], now: Date) {
+/** Shapes raw thread_entry rows with files, handed work, grounded in-flight progress and the reminder each rings; a ring that stopped mattering is left out. */
+function shapeEntries(db: Database, all: ThreadEntryRow[], now: Date) {
+  const rings = reminderRingsByEntry(db);
+  const rows = all.filter((e) => {
+    const until = rings.get(e.id)?.until;
+    return until === undefined || Date.parse(until) > now.getTime();
+  });
   const spoken = spokenAsksOf(rows);
   return rows.map((e) => {
     const source = e.askKey === null ? undefined : spoken.get(e.askKey);
@@ -363,6 +377,7 @@ function shapeEntries(db: Database, rows: ThreadEntryRow[], now: Date) {
     return {
       ...e,
       error,
+      reminder: rings.get(e.id),
       rootWakeStart: e.wakeStart ?? source?.rootWakeStart,
       speechEnd,
       speechStart,
@@ -410,11 +425,15 @@ function shapeEntries(db: Database, rows: ThreadEntryRow[], now: Date) {
   });
 }
 
-/** Finds the exact thread entry matching an opaque thread notification `pushId` (`thread:<id>`), including its shared `replyEntry` when steered. */
+/** Finds the exact thread entry matching an opaque thread notification `pushId` (`thread:<id>`, or a reminder's: its ring standing now), including its shared `replyEntry` when steered. */
 function entryByPushIdOf(db: Database, pushId: string, now: Date) {
-  const id = recentThreadEntryIds(db).find(
-    (entryId) => pushIdOf(`thread:${entryId}`) === pushId
-  );
+  const id =
+    recentThreadEntryIds(db).find(
+      (entryId) => pushIdOf(`thread:${entryId}`) === pushId
+    ) ??
+    [...reminderRingsByEntry(db)].find(
+      ([, r]) => reminderPushIdOf(r.id) === pushId
+    )?.[0];
   if (id === undefined) {
     return null;
   }
@@ -570,11 +589,16 @@ function readThreadStorePage(
     entries: [] as ThreadRow[],
     isOlder: false,
     nextEntryId: undefined as number | undefined,
+    openQuestions: [] as number[],
     deleted: [] as { id: number; askKey: string | undefined }[],
   };
   const agentService = readAgentServiceStore(
     (db) => ({
       ...entriesOf(db, { from, to, now, beforeId: o.beforeId }),
+      openQuestions:
+        o.before === undefined
+          ? openQuestionsOf(db, gone).map((q) => q.entry)
+          : [],
       deleted:
         o.before === undefined
           ? deletedThreadEntriesOf(db, gone).map(({ id, key }) => ({
@@ -702,7 +726,7 @@ function buildConversationItems({
  * first page also holds Life's own open checks, as now (`c.at` when one has it), never a your move card
  * (his pick of 4 Dec 2026: on his opening screen and its matter's page only) or a request. `earlier`: pass it as
  * `before` for the page before, null when there is none. The first page also holds `opening`, what his phone's opening
- * screen shows (`openingOf`). With `ifNot` its version, only `unchangedOf` it.
+ * screen shows (`openingOf`), and `openQuestions`, the entries whose question still waits (`openQuestionsOf`). With `ifNot` its version, only `unchangedOf` it.
  */
 export async function readLifeConversation(
   o: {
@@ -720,15 +744,11 @@ export async function readLifeConversation(
   }
   const to = o.before ?? now.toISOString();
   const from = new Date(Date.parse(to) - PAGE_DAYS * DAY).toISOString();
-  const { entries, isOlder, nextEntryId, deleted } = readThreadStorePage(
-    from,
-    to,
-    now,
-    gone,
-    o
-  );
+  const { entries, isOlder, nextEntryId, openQuestions, deleted } =
+    readThreadStorePage(from, to, now, gone, o);
   const all = agentQuestionsNow(now);
   const offers = rateOffersOf(all);
+  lap("thread", entries.length);
   // An ending check shows on its matter's page, never in the thread or its count (`isInboxRequestForOwner`).
   const allOpen = (
     await readOpenRequests({ coldNamingWaitMs: SHOWN_NAMING_WAIT_MS })
@@ -755,13 +775,16 @@ export async function readLifeConversation(
   );
   const running =
     runningRead.state === "ok" ? runningRead.value : new Set<string>();
+  lap("cards", cards.length);
   const looks = await matterLooks();
+  lap("matter_looks", looks.size);
   const closed = cards.filter((d) => !open.has(d.id));
   // People and Mac access draw only a closed card: a page without one reads neither.
   const closedReads =
     closed.length > 0
       ? { access: readAccessStatuses(), offers, people: await peopleNow() }
       : null;
+  lap("people");
   const laterUntil = readLaterUntil(now);
   const visibleEntries = entries.filter((e) => !isGoneOf(gone, e));
   const promptSuggestion = promptSuggestionFor(visibleEntries, o.before);
@@ -791,10 +814,11 @@ export async function readLifeConversation(
   // An undated request is placed at `to`, the instant of the read: in the version, no two reads would ever match.
   const version = answerVersionOf(
     JSON.stringify(
-      { items, opening, deleted, promptSuggestion },
+      { items, opening, deleted, openQuestions, promptSuggestion },
       (key, value: unknown) => (key === "at" && value === to ? null : value)
     )
   );
+  lap("page", items.length);
   if (o.ifNot === version) {
     return unchangedOf(version);
   }
@@ -809,14 +833,22 @@ export async function readLifeConversation(
         }
       : item;
   const isOlderCard = all.some((d) => d.at < from);
+  const shownItems = items.map(withFiles);
+  const shownOpening = opening && {
+    ...opening,
+    asks: opening.asks.map(withFiles),
+  };
+  lap("files");
   return {
     deleted: deleted.length ? deleted : undefined,
     earlier: isOlder || isOlderCard ? from : null,
     ...(nextEntryId === undefined
       ? {}
       : { nextEntries: { beforeId: nextEntryId, before: to } }),
-    items: items.map(withFiles),
-    opening: opening && { ...opening, asks: opening.asks.map(withFiles) },
+    items: shownItems,
+    // The first page's alone, for every page his phone holds: the entries whose question he can still tap.
+    ...(o.before === undefined ? { openQuestions } : {}),
+    opening: shownOpening,
     ...(promptSuggestion ? { promptSuggestion } : {}),
     askJoinGapMs: ASK_JOIN_GAP_MS,
     version,
@@ -909,7 +941,7 @@ export const isEntryHolding = (
   );
 
 /**
- * The thread entries not yet blanked whose words, answer or refs hold what a deletion removes (`holds`), and the quiet
+ * The thread entries not yet blanked whose words, answer or refs hold what a deletion removes (`holds`), his reminders, and the quiet
  * lines whose words hold it (an agent's `doing` may quote it): its preview's.
  * Every entry is read: a deletion is rare and the thread small (ponytail: a scan; by day if it ever grows large).
  */
@@ -918,13 +950,16 @@ export const threadEntriesHolding: DeletionThreadReads["holding"] = (holds) => {
     (db) => ({
       entries: undeletedThreadEntriesOf(db),
       quiet: quietLinesOf(db),
+      reminders: undeletedReminders(db),
     }),
-    { entries: [], quiet: [] },
+    { entries: [], quiet: [], reminders: [] },
     // A deletion finds its copies while the agent service is off too.
     true
   );
-  const { entries, quiet } =
-    read.state === "ok" ? read.value : { entries: [], quiet: [] };
+  const { entries, quiet, reminders } =
+    read.state === "ok"
+      ? read.value
+      : { entries: [], quiet: [], reminders: [] };
   return [
     ...entries.flatMap((e): DeletionCopy[] =>
       isEntryHolding(holds, e)
@@ -934,6 +969,18 @@ export const threadEntriesHolding: DeletionThreadReads["holding"] = (holds) => {
     ...quiet.flatMap((q): DeletionCopy[] =>
       holds([q.doing], [])
         ? [{ id: quietLineRefOf(q), kind: "quiet line" }]
+        : []
+    ),
+    // A reminder goes with the ask that set it, and with any words it holds.
+    ...reminders.flatMap((r): DeletionCopy[] =>
+      holds(
+        [r.said, r.title, r.line ?? ""],
+        [
+          r.id,
+          ...(r.asked_entry === null ? [] : [threadEntryRefOf(r.asked_entry)]),
+        ]
+      )
+        ? [{ id: r.id, kind: "reminder" }]
         : []
     ),
   ];
@@ -953,4 +1000,12 @@ export const deletionThreadReads: DeletionThreadReads = {
     return read.state === "ok" ? read.value : undefined;
   },
   holding: threadEntriesHolding,
+  reminderWords: (id) => {
+    const read = readAgentServiceStore(
+      (db) => reminderById(db, id)?.title,
+      undefined,
+      true
+    );
+    return read.state === "ok" ? read.value : undefined;
+  },
 };

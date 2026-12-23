@@ -139,7 +139,9 @@ or unreadable one is let go of without reconnecting until the owner updates it a
   ADVANCE_ID past what it fsync'd, a new life on a new ring id) and sends each record raw to the server under the Omi's own source,
   `android-omi-<its address>`. It never subscribes to live audio. The firmware writes the ring for a connected phone that doesn't
   (`transport.c`, `pusher`, the branch for no subscription) at 3.0.23, 3.0.24 and 3.0.26, so there the link is held; at 3.0.20 and
-  3.0.21 that audio is dropped, so the phone lets go between copies, and what is said during a copy is lost.
+  3.0.21 that audio is dropped, so the phone lets go between copies, and what is said during a copy is lost. It writes and
+  fsyncs what came about every second of a window: on firmware that frees on delivery, a phone that dies in a copy loses
+  what came since (about a second) and what Bluetooth still held, never the whole window.
 - **INFO can be refused.** With the SD card not mounted 5 s after INFO, the firmware answers ACK status 9
   (`STORAGE_NOT_READY`), not INFO (`storage.c`, 3.0.21 to 3.0.26). Android waited 15 s more for an INFO, the 20 s "Timed out"
   of #4635; it now asks again and then asks him to restart the Omi.

@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { labelsOf } from "./hosted-failures";
 
@@ -132,6 +135,56 @@ describe("hosted checkout paths", () => {
 });
 
 describe("comparison evidence", () => {
+  test("a failed Mac group, which has no base check, is reported as not compared", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "hosted-failures-"));
+    const steps = [{ conclusion: "failure", name: "Run synthetic checks" }];
+    const jobs = ["Linux", "Mac", "Base / Linux", "Linux missing base"].map(
+      (name, id) => ({
+        conclusion: "failure",
+        id,
+        name,
+        steps,
+      })
+    );
+    await Bun.write(join(dir, "jobs.json"), JSON.stringify({ jobs }));
+    await Bun.write(join(dir, "0.log"), logOf("head", "same error"));
+    await Bun.write(
+      join(dir, "1.log"),
+      logOf("head", "swift error").replace("checked static", "checked apple")
+    );
+    await Bun.write(join(dir, "2.log"), logOf("base", "same error"));
+    await Bun.write(
+      join(dir, "3.log"),
+      logOf("head", "voice error").replace("checked static", "checked voice")
+    );
+    const { exitCode, stdout } = Bun.spawnSync(
+      [process.execPath, join(import.meta.dir, "hosted-failures.ts")],
+      {
+        env: {
+          ...Bun.env,
+          BASE: "base",
+          GITHUB_SHA: "head",
+          MATRIX: JSON.stringify([
+            { group: "static", label: "Linux", runner: "ubuntu-24.04" },
+            { group: "apple", label: "Mac", runner: "macos-15" },
+            {
+              group: "voice",
+              label: "Linux missing base",
+              runner: "ubuntu-24.04",
+            },
+          ]),
+          RUNNER_TEMP: dir,
+        },
+      }
+    );
+    expect(exitCode).toBe(0);
+    expect(stdout.toString().trim().split("\n").toSorted()).toStrictEqual([
+      "Comparing head head with main base base",
+      "inherited: static / types",
+      "new: voice / types: voice error",
+      "not compared: Mac: no base check ran (Mac groups never start one)",
+    ]);
+  });
   test("a killed gate cannot inherit a shared prefix or a different exit code", () => {
     const complete = logOf("base", assertion, "test");
     const head = logOf("head", assertion, "test");
