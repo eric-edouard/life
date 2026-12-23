@@ -60,7 +60,7 @@ import { Project } from "../records/project";
 import { expectWire } from "../test-data/connector/wire-fixture";
 import type { ProjectedAgentStatus } from "../wire/agent-status";
 import type { TimelineBody } from "../wire/answer-blocks";
-import { CATALOG } from "../wire/answer-blocks";
+import { BLOCKS } from "../wire/answer-blocks";
 import { ANSWER_ICONS } from "../wire/answer-icon";
 import type { ChatMessage } from "../wire/chat-message";
 import { ChatFile, ChatMessageKind, StickerFormat } from "../wire/chat-message";
@@ -357,7 +357,10 @@ test("the words his phone decodes are the server's", () => {
   expectWire("server_enums", {
     // Alphabetical, so moving a value in the source is no change here.
     constants: {
-      "LifeBlock.catalog": CATALOG,
+      // The catalog's version is its newest kind's.
+      "LifeBlock.catalog": Math.max(
+        ...Object.values(BLOCKS).map(({ since }) => since)
+      ),
       "LifeLinkRead.heading": asData([]).split("\n")[0],
       "Onboarding.setupInterviewTab": SETUP_INTERVIEW,
     },
