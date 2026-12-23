@@ -9,6 +9,8 @@ import UIKit
     /// Each drawn turn's frame in the content, as last laid out. A tab or page over the thread leaves them: coming back
     /// lays nothing out anew.
     private var frames: [UUID: CGRect] = [:]
+    /// Every line drawn, the requests' rows too.
+    private var drawn: Set<UUID> = []
     /// The turn that stands still: the topmost on the screen, so what grows inside it opens downwards.
     private var held: UUID?
     private(set) var top: CGFloat = 0
@@ -33,11 +35,11 @@ import UIKit
         scroll.contentOffset.y = max(highest, scroll.contentOffset.y + moved)
     }
 
-    func isDrawn(_ turn: UUID) -> Bool { frames[turn] != nil }
+    func isDrawn(_ turn: UUID) -> Bool { drawn.contains(turn) }
 
-    /// Only these turns are drawn now.
-    func draws(_ turns: [UUID]) {
-        let drawn = Set(turns)
+    /// Only these lines are drawn now.
+    func draws(_ lines: [UUID]) {
+        drawn = Set(lines)
         frames = frames.filter { drawn.contains($0.key) }
     }
 }
