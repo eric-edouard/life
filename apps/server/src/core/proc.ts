@@ -224,7 +224,7 @@ export async function execOk(
   }
   if (r.code !== 0) {
     throw new (r.timedOut ? TimedOut : Error)(
-      `${cmd.slice(0, 2).join(" ")}: ${failureTextOf((r.stderr || r.stdout).trim())}`
+      `${cmd.slice(0, 2).join(" ")}: ${failureTextOf(Bun.stripANSI(r.stderr || r.stdout).trim())}`
     );
   }
   return r.stdout;
