@@ -320,6 +320,7 @@ private let later = then.addingTimeInterval(5)
     for (error, why) in [
         (MCPError.failed("HTTP 502"), "Life ran into a problem."),
         (.streamDropped, "The connection dropped before Life answered."),
+        (.unreadable, "Update the app or try again"),
     ] {
         state.apply(.failed(error))
         #expect(state.phase == .failed(why))

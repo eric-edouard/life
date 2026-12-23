@@ -47,7 +47,7 @@ public enum MCPError: Error, Equatable, Sendable {
     /// text. The page's title already says it couldn't open, so this says why.
     public var readReason: String {
         switch self {
-        case .failed: "Life ran into a problem."
+        case .failed where self != .unreadable: "Life ran into a problem."
         default: reason
         }
     }

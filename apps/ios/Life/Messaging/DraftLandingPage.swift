@@ -74,8 +74,8 @@ struct DraftLandingPage: View {
     }
 }
 
-/// The chat page's own bar with only the name known, its initial where the picture will come, so the page that takes
-/// over moves nothing in it.
+/// The chat page's own bar with only the name known, its initial where the picture will come: the name of a chat with
+/// one person stays in place as the page takes over.
 private struct NamedHead: ViewModifier {
     let name: String?
 
