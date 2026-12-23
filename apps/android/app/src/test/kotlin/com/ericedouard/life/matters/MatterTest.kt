@@ -6,6 +6,7 @@ import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.Matter
+import com.ericedouard.life.connector.ThreadFile
 import com.ericedouard.life.thread.ThreadEntry
 import com.ericedouard.life.thread.ThreadEntry.Phase
 import com.ericedouard.life.thread.ThreadKit.Companion.hold
@@ -95,6 +96,14 @@ class MatterTest {
         val asks = told.newAsks(listOf(ask("Call the shop"), ask("Go on"), ask("Elsewhere", matter = null), ask("Another", matter = "matter_bbbbbbbbbbbb")))
         assertEquals("said again days later, it is a new ask", listOf("Go on"), asks.map { it.words })
         assertEquals("Goes when your computer is back", asks.single().standing { "Goes when your computer is back" })
+    }
+
+    /** Life records it with no words: no empty bubble, and it goes on showing by its files. */
+    @Test fun anAskOfFilesAloneShowsByItsFiles() {
+        val matter = made(""""told":[{"at":"2026-10-14T08:00:00Z","words":" ","kind":"ask"}]""")
+        val ask = ThreadEntry("a", now, Phase.Answered, matter = matter.id, files = listOf(ThreadFile("file_aa", "receipt.pdf", "application/pdf")))
+        assertTrue(matter.said.isEmpty())
+        assertEquals(listOf(ask), matter.newAsks(listOf(ask)))
     }
 
     /** Runs `act` on a paired phone's matters to its end. Life answers `says` to `correct_memory` (null: its answer is lost), `after` to `read_matter`. */

@@ -156,8 +156,8 @@ private fun Record(app: App, matter: Matter, clock: HisClock, now: Instant) {
         AnswerParts(app, remember(matter.situation) { AnswerPart.of(matter.situation.joinToString("\n\n") { it.markdown }) }, say = null)
     }
     val asks = matter.newAsks(app.thread.entries)
-    if (matter.told.isNotEmpty() || asks.isNotEmpty()) Section("Conversation") {
-        matter.told.forEach { Told(it.words, listOfNotNull("Redraft".takeIf { _ -> it.kind == "redraft" }, clock.nearMoment(it.at, now)).joinToString(" · ")) }
+    if (matter.said.isNotEmpty() || asks.isNotEmpty()) Section("Conversation") {
+        matter.said.forEach { Told(it.words, listOfNotNull("Redraft".takeIf { _ -> it.kind == "redraft" }, clock.nearMoment(it.at, now)).joinToString(" · ")) }
         asks.forEach { Told(it.words.ifEmpty { it.files.joinToString { file -> file.name } }, it.standing(app.thread::waitsFor)) }
     }
     if (matter.steps.isNotEmpty()) Section("Steps") { matter.steps.forEach { Step(it) } }

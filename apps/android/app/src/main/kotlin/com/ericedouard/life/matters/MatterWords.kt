@@ -79,10 +79,13 @@ fun ThreadEntry.standing(waitsFor: (ThreadEntry) -> String): String = when (phas
     ThreadEntry.Phase.Stopped -> "Stopped"
 }
 
+/** His words on it, as far as there are any: an ask of files alone is recorded with none. */
+val Matter.said: List<Matter.Told> get() = told.filter { it.words.isNotBlank() }
+
 /** His asks on this matter that its record does not hold yet, oldest first. */
 fun Matter.newAsks(entries: List<ThreadEntry>): List<ThreadEntry> = entries.filter { ask ->
     // The same words told days ago are not this ask; the phone's clock may be minutes off Life's.
-    ask.matter == id && told.none { it.words.trim() == ask.words.trim() && it.at > ask.at.minusSeconds(300) }
+    ask.matter == id && said.none { it.words.trim() == ask.words.trim() && it.at > ask.at.minusSeconds(300) }
 }
 
 /** A step's quote, when it says more than the step. */
