@@ -449,7 +449,7 @@ function forwardedOf(
     (x) => x.name === message?.source && x.kind === "chat"
   );
   const found = s && message && findMessageIn(s, message.message);
-  if (!found?.found || found.event.deleted) {
+  if (!s || !found?.found || found.event.deleted) {
     throw notAsked("that message was deleted.");
   }
   const files = found.event.files ?? [];
