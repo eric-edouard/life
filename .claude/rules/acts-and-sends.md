@@ -235,7 +235,7 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
 - An instruction claiming `via: "tap"` requires the verified phone claim; his required `said` still names the words of the tap.
 - Connector settings, design and Mac-step writes require his words unless a verified phone token proves a tap; only that token may confirm. Connector paired-app revocation requires the verified phone confirmation.
 - **Keys, passwords and browser sign-ins are Mac steps only**: never taken from Ask Life's words, a connector argument or a phone field;
-  they are entered on the Mac, where setup's helper verbs keep them (only `reconnect_messaging_network`, above, restarts a non-secret bridge sign-in from his phone's app).
+  they are entered on the Mac, where setup's helper verbs keep them (only `reconnect_messaging_network`, above, signs in to a messaging network from his phone's app).
   One exception (his ruling D1 of 17 Dec 2026): a sign-in card's own form on his phone's app sends his password and code
   to `POST /sign-in` (`signInByHisWord`), which hands them to Life's sign-in browser for that card's site alone and keeps nothing.
   His ruling D4 of 18 Dec 2026: `POST /vault/1password/connect` (`host/http/vault-connect-route.ts`, phone-only) accepts his read-only 1Password service account token once over the Mac link, verifies one vault with `op vault list`, and keeps `{token, vaultId, vaultName}` in `SECRETS.onePassword` (0600).

@@ -734,11 +734,12 @@ const startPhoneReconnect = async (
   deps: PhoneReconnectDeps
 ): Promise<PhoneReconnectAnswer> => {
   const submitSaved = deps.submitRememberedForm ?? submitRememberedForm;
+  const isComplete = deps.hasCompleteBridgeSetup ?? hasCompleteBridgeSetup;
   const needsKeys = notDone(
     `${n.label} needs its setup keys on your computer first.`
   );
   // Nothing is installed for an app that could not go on from here.
-  if (n.appKeys !== undefined && !isBridgeAdded(n.name)) {
+  if (n.appKeys !== undefined && !isComplete(n)) {
     throw needsKeys;
   }
   const chosen = phoneFlowOf(n, requestedFlow);

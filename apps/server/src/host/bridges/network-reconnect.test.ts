@@ -770,7 +770,8 @@ describe("phone adds a network", () => {
 
   test("one that waits for his own keys installs nothing", async (): Promise<void> => {
     await withFakeBridge(async (): Promise<void> => {
-      await rm(join(BRIDGES, "telegram", "config.yaml"), { force: true });
+      // Half added: its keys were still missing when it stopped.
+      await rm(join(BRIDGES, "telegram", "registration.yaml"), { force: true });
       const added: string[] = [];
       await expect(
         reconnectMessagingNetwork({ network: "telegram" }, PHONE, noop, {
