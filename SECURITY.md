@@ -260,7 +260,8 @@ pairing code on `life/pair/1` and binds the phone's endpoint ids (one per app pr
 them; every other id is closed before a byte reaches the connector's port, where the same tokens gate every stream as
 any caller; the pairing
 QR carries the Mac's id; the iPhone dials with one key per process role, derived from one secret kept in its Keychain
-group, and asks to use the local network so the path can go direct), the web address (`host/http/web-address.ts`: the
+group, and asks to use the local network so the path can go direct; the Android app dials with one key, from a secret
+sealed by a key of Android's Keystore), the web address (`host/http/web-address.ts`: the
 web relay, by its pinned id alone, on `life/web/1` to the TLS port and `life/acme/1` for Let's Encrypt's token), his
 tailnet, optionally a tunnel he controls.
 
@@ -944,7 +945,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   reconnects (`reconnect_messaging_network`: phone pairing code, QR, one-time login code, or LINE's remembered Mac form
   PIN) are exposed on `/mcp`, gated to his verified phone token (`isHisPhone`, never agents or other apps).
 - A one-off project's backup carries its working files, not its git history (life#1607), and leaves out any file starting `.env`. A secret kept in another file is in the backup; no scan runs. A vault for project secrets is life#1601.
-- The Mac link's relay forwards the iPhone app's traffic when a direct path fails. It is encrypted end to end between
+- The Mac link's relay forwards the phone app's traffic, iPhone or Android, when a direct path fails. It is encrypted end to end between
   the Mac's and the phone's keys, so the relay can't read it. It sees metadata: the devices' IP addresses, when they
   connect and how much data moves. It is n0's public relay. Only a phone that
   proved a live pairing code reaches the connector's port; revoking a phone (`revokePairedApp`) ends its

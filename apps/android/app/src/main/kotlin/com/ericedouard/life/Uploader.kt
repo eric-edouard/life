@@ -9,9 +9,12 @@ import com.ericedouard.life.api.models.PageBatchPagesInner
 import com.ericedouard.life.api.models.PageConflict as ServerConflict
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runInterruptible
 import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
 
 /**
  * Sends the outbox's records to the server as raw pages (`PUT /sources/{id}/pages/{firstPage}`), oldest drain first,
@@ -22,10 +25,17 @@ class Uploader(
     pairing: Pairing,
     private val outbox: Outbox,
     private val scratch: File,
+    /** The client of this pairing's Mac link, or the direct one (`MacLink.client`). */
+    http: OkHttpClient,
     /** A fresh band for the pages from a 409 at the given page on, and its base (`PendantStore.rebandFrom`). */
     private val rebandFrom: (Long) -> Long,
 ) {
-    private val api = DefaultApi(pairing.server.trimEnd('/')).also { ApiClient.accessToken = pairing.token }
+    private val api = DefaultApi(
+        pairing.server.trimEnd('/'),
+        // As long as its bytes keep going, an upload may last.
+        http.newBuilder().callTimeout(0, TimeUnit.SECONDS)
+            .readTimeout(SILENCE_SECONDS, TimeUnit.SECONDS).writeTimeout(SILENCE_SECONDS, TimeUnit.SECONDS).build(),
+    ).also { ApiClient.accessToken = pairing.token }
 
     /** True when the server confirmed at least one batch. */
     suspend fun upload(): Boolean {
@@ -36,7 +46,7 @@ class Uploader(
                 for (file in outbox.files()) {
                     for (batch in batches(Outbox.records(file))) {
                         currentCoroutineContext().ensureActive()
-                        send(batch)
+                        runInterruptible { send(batch) }
                         uploaded = true
                     }
                     file.delete()
@@ -71,6 +81,7 @@ class Uploader(
             val conflict = json.decodeFromString<ServerConflict>(response.body as String)
             if (conflict.error == ServerConflict.Error.page_conflict && batch.any { it.first == conflict.page }) throw PageConflict(conflict.page)
         }
+        check(response.statusCode != 401) { "Your computer does not know this phone any more. Pair again." }
         check(response.statusCode == 200 && response is Success &&
             (response.data?.highestPage ?: -1L) >= batch.last().first) { "Pages unconfirmed (HTTP ${response.statusCode})" }
     }
@@ -81,6 +92,7 @@ class Uploader(
     companion object {
         /** Android's own source, never the iPhone's `omi-pendant`. */
         const val SOURCE = "android-omi"
+        private const val SILENCE_SECONDS = 60L
         private const val MAX_PAGES = 500
         private const val MAX_REBANDS = 8
 

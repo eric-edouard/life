@@ -23,6 +23,9 @@ android {
     }
 
     buildFeatures.compose = true
+
+    // iroh's jar also carries its desktop libraries (65 MB): the phone's own come from its AAR.
+    packaging.resources.excludes += listOf("darwin-*/**", "linux-*/**", "win32-*/**")
 }
 
 dependencies {
@@ -32,12 +35,17 @@ dependencies {
     implementation(libs.activity.compose)
     implementation(libs.lifecycle.compose)
     implementation(libs.code.scanner)
+    implementation(libs.iroh.android)
     implementation(libs.coroutines.android)
     implementation(libs.coroutines.play)
     testImplementation(libs.junit)
+    // The tests run the real link: iroh's desktop library is in its jar, its loader here.
+    testRuntimeOnly(libs.jna)
 }
 
 // The tests open the shared fixtures by path: a changed fixture must run them again, never restore a cached pass.
 tasks.withType<Test>().configureEach {
+    // iroh's classes are Java 21's.
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
     inputs.dir(rootDir.resolve("../../fixtures/wire")).withPathSensitivity(PathSensitivity.RELATIVE)
 }

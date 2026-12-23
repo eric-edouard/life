@@ -86,6 +86,20 @@ class ConnectorTest {
         assertEquals(null, store.held)
     }
 
+    /** The computer sleeps behind a proxy that answers for it: not reached, nothing sent, the pairing kept. */
+    @Test fun aRefreshAnswered502KeepsThePairingAndSendsNothing() {
+        val held = life.pair().let { it.copy(tokens = it.tokens.copy(expiresAt = 0)) }
+        val store = FakeLife.Memory(held)
+        var asked = 0
+        life.token = { exchange, _ -> asked++; exchange.answer(502) }
+        val error = failure { MCPClient(store).call(held.pairingId, "answer_request_for_owner", answerKey = "tap-1") }
+        assertEquals(LifeError.Unreachable, error)
+        assertEquals("Your computer cannot be reached.", (error as LifeError).reason)
+        assertEquals(2, asked)
+        assertEquals(held, store.held)
+        assertTrue(life.bodies.isEmpty())
+    }
+
     // Pairing again while a call of the last pairing is under way.
 
     @Test fun aRefusalOfTheLastPairingNeverClearsTheNewOne() {

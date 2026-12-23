@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.ericedouard.life.maclink.AppMacLink
 import com.ericedouard.life.pairing.PairingModel
 import com.ericedouard.life.pairing.PairingRoute
 import com.ericedouard.life.pendant.PendantRoute
@@ -37,7 +38,7 @@ class MainActivity : ComponentActivity() {
             if (sheet.value == null && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) store.told.shown(pairingId, page)
         }
     }
-    private val pairing by lazy { PairingModel(store.pairing, lifecycleScope, paired = thread::refresh) }
+    private val pairing by lazy { PairingModel(store.pairing, AppMacLink.of(this), lifecycleScope, paired = thread::refresh) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

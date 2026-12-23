@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.PairLink
+import com.ericedouard.life.addressWords
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Line
 import com.ericedouard.life.ui.Panel
@@ -25,7 +26,6 @@ import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.small
 import com.ericedouard.life.ui.title
-import java.net.URI
 
 /** What the last pairing did, in words; a problem is said in `flag`. */
 data class PairNote(val words: String, val isProblem: Boolean)
@@ -51,7 +51,7 @@ fun PairingSheet(
     if (offered != null) {
         BasicText("Pair this phone with:", style = body(brand.ink))
         Panel {
-            offered.life?.let { Line("Life", brand.ai, URI(it.origin).host) }
+            offered.life?.let { Line("Life", brand.ai, addressWords(it.origin)) }
             offered.server?.let { Line("Voice server", brand.ai, it.host) }
         }
         Pill("Pair", primary = true, Modifier.fillMaxWidth()) { confirm(offered) }

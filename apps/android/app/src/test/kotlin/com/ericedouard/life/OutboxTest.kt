@@ -1,5 +1,6 @@
 package com.ericedouard.life
 
+import com.ericedouard.life.connector.LifeOAuth
 import com.ericedouard.life.pairing.PairingStore
 import com.sun.net.httpserver.HttpServer
 import java.io.IOException
@@ -34,7 +35,7 @@ class OutboxTest {
         }
         server.start()
         try {
-            val uploader = Uploader(Pairing("http://127.0.0.1:${server.address.port}", "test"), outbox, folder.root) {
+            val uploader = Uploader(Pairing("http://127.0.0.1:${server.address.port}", "test"), outbox, folder.root, LifeOAuth.defaultHttp) {
                 error("Unexpected reband")
             }
             repeat(3) {
@@ -141,7 +142,7 @@ class OutboxTest {
         val old = computer("old")
         val new = computer("new")
         try {
-            suspend fun upload() = Uploader(pairings.pairing!!, outbox, folder.root) { error("Unexpected reband") }.upload()
+            suspend fun upload() = Uploader(pairings.pairing!!, outbox, folder.root, LifeOAuth.defaultHttp) { error("Unexpected reband") }.upload()
             pairings.pairing = Pairing("http://127.0.0.1:${old.address.port}", "old-token")
             asked = {
                 asked = {}

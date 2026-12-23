@@ -1,15 +1,16 @@
 package com.ericedouard.life
 
+import kotlinx.serialization.Serializable
 import java.net.URI
 import java.net.URLDecoder
 
 /**
  * The pairing link the Mac shows as a QR code, read as the iPhone reads it (`apps/ios/Kit/Sources/MacLink/PairLink.swift`):
  * `life://pair?life=<origin>&code=<code>&phoneProof=<secret>&url=<origin>/voice&token=<token>&mac=<key>&relay=<url>`. Each half (Life's
- * connector, the voice server) is read on its own; a link with neither is no link. Over the Mac link any address is
+ * connector, the voice server) is read on its own and carries the Mac link its requests go over; a link with neither is no link. Over the Mac link any address is
  * valid; without it HTTPS only, but for Life on the loopback (a demo Life, reached through `adb reverse`).
  */
-data class PairLink(val life: LifePairing?, val server: Pairing?, val macLink: MacLinkAddress?) {
+data class PairLink(val life: LifePairing?, val server: Pairing?) {
     companion object {
         private val tokenShape = Regex("[A-Za-z0-9_-]{16,256}")
         private val phoneProofShape = Regex("[A-Za-z0-9_-]{43}")
@@ -34,27 +35,33 @@ data class PairLink(val life: LifePairing?, val server: Pairing?, val macLink: M
             val life = origin("life", allowsLoopback = true)?.let { origin ->
                 val proof = items["phoneProof"]
                 if (proof != null && !phoneProofShape.matches(proof)) null
-                else items["code"]?.takeIf(codeShape::matches)?.let { LifePairing(origin, it, proof) }
+                else items["code"]?.takeIf(codeShape::matches)?.let { LifePairing(origin, it, proof, macLink) }
             }
             // The token is base64url, as `mint-token` makes it: nothing else reaches a header.
             val server = origin("url", allowsLoopback = false)?.let { url ->
-                items["token"]?.takeIf(tokenShape::matches)?.let { Pairing(url, it) }
+                items["token"]?.takeIf(tokenShape::matches)?.let { Pairing(url, it, macLink) }
             }
             if (life == null && server == null) return null
-            return PairLink(life, server, macLink)
+            return PairLink(life, server)
         }
     }
 }
 
 /** Life's half: its connector's origin and the pairing code its Mac shows (5 minutes). */
-data class LifePairing(val origin: String, val code: String, val phoneProof: String? = null)
+data class LifePairing(val origin: String, val code: String, val phoneProof: String? = null, val macLink: MacLinkAddress? = null)
 
 /** The voice server's half: its URL and this phone's token, which travels in every request. */
-data class Pairing(val server: String, val token: String) {
-    val host: String get() = URI(server).host
+data class Pairing(val server: String, val token: String, val macLink: MacLinkAddress? = null) {
+    val host: String get() = addressWords(server)
 }
 
+/** An address as he reads it: its host. Over the Mac link that is the loopback the computer pipes to, which means
+ * nothing to him. */
+fun addressWords(address: String): String =
+    URI(address).host.let { if (it in setOf("127.0.0.1", "localhost")) "Your computer (encrypted link)" else it }
+
 /** The Mac's key and the relay that reaches it (iroh): the iPhone's Mac link (`MacLinkAddress.swift`). */
+@Serializable
 data class MacLinkAddress(val mac: String, val relay: String) {
     companion object {
         private val keyShape = Regex("[A-Za-z0-9]{32,128}")
@@ -63,27 +70,6 @@ data class MacLinkAddress(val mac: String, val relay: String) {
             if (mac == null || !keyShape.matches(mac) || relay == null) return null
             if (runCatching { URI(relay).scheme }.getOrNull() != "https") return null
             return MacLinkAddress(mac, relay)
-        }
-    }
-}
-
-/**
- * How this phone reaches an address of a pairing link. Android speaks HTTP directly only (no iroh yet): HTTPS (a
- * Tailscale or public name), or plain HTTP on the loopback with no Mac link (`adb reverse` to a Life on the Mac). An
- * address only the Mac link reaches is refused with why, never tried and left to fail.
- */
-object LifeTransport {
-    const val NEEDS_MAC_LINK =
-        "This code reaches your Mac over its Mac link, which Android can't use yet. " +
-            "Turn on an HTTPS address for Life (Tailscale), then show the code again."
-
-    /** Null when this phone can reach `address` directly; else why not, in words. */
-    fun refusal(address: String, macLink: MacLinkAddress?): String? {
-        val uri = URI(address)
-        return if (uri.scheme == "https" || (macLink == null && uri.host in setOf("127.0.0.1", "localhost"))) {
-            null
-        } else {
-            NEEDS_MAC_LINK
         }
     }
 }

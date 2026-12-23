@@ -1,6 +1,9 @@
 package com.ericedouard.life.connector
 
+import com.ericedouard.life.MacLinkAddress
+import com.ericedouard.life.maclink.MacLinkNotPaired
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -47,8 +50,8 @@ interface TokenStore {
  */
 class MCPClient(
     private val store: TokenStore,
-    private val oauth: LifeOAuth = LifeOAuth(),
-    private val http: OkHttpClient = LifeOAuth.defaultHttp,
+    private val http: (MacLinkAddress?) -> OkHttpClient = LifeOAuth.directHttp,
+    private val oauth: LifeOAuth = LifeOAuth(http),
     private val now: () -> Long = System::currentTimeMillis,
     private val actionIdleMillis: Long = ACTION_IDLE_TIMEOUT_MILLIS,
 ) {
@@ -75,7 +78,7 @@ class MCPClient(
             // Whether Life may have the call: once its first byte is written, no answer is no proof that a tap of his did not run.
             var hasGone = false
             // A read gives up after its silence; a call with progress after an idle stretch: its progress keeps it alive.
-            val client = http.newBuilder()
+            val client = http(pairing.macLink).newBuilder()
                 .callTimeout(0, TimeUnit.SECONDS)
                 .readTimeout(if (onProgress == null) READ_TIMEOUT_SECONDS * 1000 else actionIdleMillis, TimeUnit.MILLISECONDS)
                 .eventListener(object : EventListener() {
@@ -92,12 +95,18 @@ class MCPClient(
                     .header("mcp-method", "tools/call")
                     .header("mcp-name", tool)
                     .build()
-                val response = try {
-                    client.newCall(request).execute()
-                } catch (e: IOException) {
-                    throw if (hasGone && answerKey != null) cut(e, isTap = true) else LifeError.Unreachable(e.message)
+                val exchange = {
+                    val response = try {
+                        client.newCall(request).execute()
+                    } catch (e: MacLinkNotPaired) {
+                        throw LifeError.UnknownPhone
+                    } catch (e: IOException) {
+                        throw if (hasGone && answerKey != null) cut(e, isTap = true) else LifeError.Unreachable
+                    }
+                    response.use { read(it, progressToken, isTap = answerKey != null, onProgress) }
                 }
-                val result = response.use { read(it, progressToken, isTap = answerKey != null, onProgress) }
+                // A read ends with the screen that asked; a tap of his goes on, so it is never cut half sent.
+                val result = if (answerKey == null) runInterruptible { exchange() } else exchange()
                 if (result != null) return@failingAsLifeError result
                 if (attempt == 1) throw LifeError.NotPaired
                 bearer = bearer(pairingId, rejected = bearer)
@@ -146,9 +155,9 @@ class MCPClient(
         } catch (e: LifeError.NotPaired) {
             store.swap(pairingId, null)
             throw e
-        } catch (e: LifeError.Failed) {
+        } catch (_: LifeError.Failed) {
             // The call itself never left: nothing of his may have gone.
-            throw LifeError.Unreachable(e.reason)
+            throw LifeError.Unreachable
         }
         if (!store.swap(pairingId, held.copy(tokens = tokens))) throw LifeError.NotPaired
         tokens.access
