@@ -76,7 +76,10 @@ extension Setup {
         hideCode()
         explicit = nil
         // Without voice set up there is no sentence to hear: he meets the voice step once it is.
-        guard !needsTranscriptionSetup else { return end(.connected) }
+        guard !needsTranscriptionSetup else {
+            end(.connected)
+            return
+        }
         forgetPlace()
         Task {
             let isNeeded = await offersVoice()

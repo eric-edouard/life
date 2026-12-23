@@ -615,7 +615,10 @@ public final class Setup {
 
     /// The one way setup ends: never over a recovery key he has not saved, read yet or not.
     func end(_ state: ClosingState) {
-        guard backupKey == nil, !isKeyUnread else { return jump(to: .backup) }
+        guard backupKey == nil, !isKeyUnread else {
+            jump(to: .backup)
+            return
+        }
         closingState = state
     }
 
