@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import com.ericedouard.life.connector.ChatList
 import com.ericedouard.life.connector.ChatRow
+import com.ericedouard.life.connector.ChatTarget
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.PICTURES_AT_ONCE
@@ -38,6 +39,16 @@ class Chats(private val api: () -> LifeAPI?, private val pause: suspend (Long) -
     val list = ChatListModel(api, isArchived = false) { shape }
     val archived = ChatListModel(api, isArchived = true) { shape }
     val pictures = ChatPictures(api)
+
+    /** The chats he opened, the last one last: those closed keep their newest page, `PAGES_KEPT` of them. */
+    private val pages = LinkedHashMap<ChatTarget, ChatPageModel>()
+
+    fun page(target: ChatTarget): ChatPageModel {
+        val page = pages.remove(target) ?: ChatPageModel(api, target)
+        pages[target] = page
+        pages.values.filterNot { it.isOpen || it === page }.dropLast(PAGES_KEPT).forEach { pages -= it.target }
+        return page
+    }
 
     /** Who is typing, by chat. */
     private val typing = mutableStateMapOf<String, List<String>>()
@@ -73,10 +84,12 @@ class Chats(private val api: () -> LifeAPI?, private val pause: suspend (Long) -
     }
 
     /** Who types in `row`: a merged one, in any of its chats. */
-    fun typingIn(row: ChatRow): List<String> = (row.merged?.map { it.ref } ?: listOfNotNull(row.ref)).flatMap { typing[it].orEmpty() }
+    fun typingIn(row: ChatRow): List<String> = typingIn(row.merged?.map { it.ref } ?: listOfNotNull(row.ref))
+
+    fun typingIn(chats: List<String>): List<String> = chats.flatMap { typing[it].orEmpty() }.distinct()
 
     /**
-     * Keeps the list as Life has it for as long as it runs, by one poll held at a time: a change is there within a moment
+     * Keeps the list and the chats open as Life has them for as long as it runs, by one poll held at a time: a change is there within a moment
      * and a quiet hour costs a call a minute. The cursor is asked before the list, so nothing falls between the two, and
      * is kept only once what it told of was read.
      */
@@ -85,8 +98,9 @@ class Chats(private val api: () -> LifeAPI?, private val pause: suspend (Long) -
             while (true) {
                 val api = api() ?: return@coroutineScope
                 val from = cursor
+                val isPageOwed = pages.values.any { it.isOpen && it.problem != null }
                 val news = try {
-                    api.pollChatChanges(from, if (isListOwed) 0 else HELD_MILLIS)
+                    api.pollChatChanges(from, if (isListOwed || isPageOwed) 0 else HELD_MILLIS)
                 } catch (e: LifeError) {
                     // It may refuse the cursor itself. Out of reach says nothing of it.
                     if (e != LifeError.Unreachable) cursor = null
@@ -96,7 +110,9 @@ class Chats(private val api: () -> LifeAPI?, private val pause: suspend (Long) -
                 val facts = news?.events.orEmpty().map { it.data }
                 facts.forEach { if ("typing" in it.changes && it.chat != null) types(it.chat, it.typing) }
                 val isListOld = news == null || isListOwed || facts.any { fact -> fact.changes.any { it != "typing" } }
-                val isRead = !isListOld || list.refresh()
+                // The chat he has open first.
+                val arePagesRead = pages.values.toList().map { it.follow(facts.takeUnless { news == null || from == null }) }.all { it }
+                val isRead = (!isListOld || list.refresh()) && arePagesRead
                 if (news != null) cursor = news.cursor.takeIf { isRead }
                 if (news == null || !isRead) pause(RETRY_MILLIS)
             }
@@ -126,6 +142,8 @@ class Chats(private val api: () -> LifeAPI?, private val pause: suspend (Long) -
         list.forget()
         archived.forget()
         pictures.forget()
+        pages.values.forEach(ChatPageModel::close)
+        pages.clear()
         typing.clear()
         sources = null
         pickedByPerson = null
@@ -136,6 +154,7 @@ class Chats(private val api: () -> LifeAPI?, private val pause: suspend (Long) -
         const val HELD_MILLIS = 50_000L
         const val RETRY_MILLIS = 5_000L
         const val TYPING_MILLIS = 15_000L
+        private const val PAGES_KEPT = 8
     }
 }
 

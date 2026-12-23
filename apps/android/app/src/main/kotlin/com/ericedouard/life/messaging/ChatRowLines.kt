@@ -38,11 +38,13 @@ fun HisClock.rowTime(at: Instant, now: Instant): String {
 }
 
 /** Who is typing, in place of its second line; null: nobody. */
-fun ChatRow.typingLine(names: List<String>): String? = when {
+fun ChatRow.typingLine(names: List<String>): String? = typingLine(names, isGroup)
+
+fun typingLine(names: List<String>, isGroup: Boolean): String? = when {
     names.isEmpty() -> null
     !isGroup -> "typing…"
     names.size == 1 -> "${names[0]} is typing"
-    else -> "${names.dropLast(1).joinToString(", ")} and ${names.last()} are typing"
+    else -> "${listed(names)} are typing"
 }
 
 /** What TalkBack reads for a row, in one breath. */

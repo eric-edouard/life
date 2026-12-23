@@ -71,8 +71,11 @@ data class ChatList(
     @Serializable data class Event(val data: Fact)
 
     /** `changes`: `message`, `edit`, `receipt`, `typing`, `marks`, `draft`, `networkReach`, or `reread` when Life can't say
-     * what since the cursor. `chat` null: of no one chat. `typing`: who is, now; empty, nobody any more. */
-    @Serializable data class Fact(val changes: List<String> = emptyList(), val chat: String? = null, val typing: List<String> = emptyList())
+     * what since the cursor. `chat` null: of no one chat. `typing`: who is, now; empty, nobody any more.
+     * `readThrough`: a receipt's, its other side alone. */
+    @Serializable data class Fact(
+        val changes: List<String> = emptyList(), val chat: String? = null, val typing: List<String> = emptyList(), val readThrough: ReadThrough? = null,
+    )
 }
 
 /** A network Life reads his chats from, and whether it can reach it now. */
@@ -113,7 +116,7 @@ data class ChatList(
     @Serializable data class Marks(val pinned: Int? = null, val mutedUntil: String? = null, val markedUnread: Boolean = false)
 
     @Serializable data class Member(val ref: String, val last: At) {
-        val source: String get() = ref.removePrefix("chat:").substringBefore("|")
+        val source: String get() = sourceOf(ref)
 
         @Serializable data class At(val at: WireInstant)
     }

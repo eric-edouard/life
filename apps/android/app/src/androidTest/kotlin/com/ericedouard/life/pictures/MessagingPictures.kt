@@ -13,6 +13,7 @@ import com.ericedouard.life.pictures.Look.Wide
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -84,6 +85,58 @@ class MessagingPictures : Pictures() {
         see("Inês Carvalho")
     }
 
+    @Test fun chat() = picture(
+        "chat", "A chat", "Two people on one chat: a quoted reply, an edit, a deleted message, reactions, a link, a call, days and what is new.",
+        Light, Dark, LargeText, Wide, life = { withChats(PAGE to MadeUpChats.martas) },
+    ) {
+        tap("Messaging")
+        tapRow("Marta Lindqvist")
+        see("Friday it is")
+    }
+
+    @Test fun olderMessages() = picture("chat-start", "A chat, scrolled up", "The first message Life has, and since when.", life = { withChats(PAGE to MadeUpChats.martas) }) {
+        tap("Messaging")
+        tapRow("Marta Lindqvist")
+        scrollUp()
+        scrollUp()
+        scrollUp()
+        see("Start of your iMessage history")
+    }
+
+    @Test fun groupChat() = picture("chat-group", "A group", "Faces and names over what each wrote in a row.", Light, Dark, life = { withChats(PAGE to MadeUpChats.familia) }) {
+        tap("Messaging")
+        tapRow("Família")
+        see("And there is no bus back")
+    }
+
+    @Test fun mergedChat() = picture(
+        "chat-person", "One person's chats as one", "WhatsApp and Telegram read as one, with a mark where it changes network.",
+        life = { withChats(PAGE to MadeUpChats.inesOnTwo) },
+    ) {
+        tap("Messaging")
+        tapRow("Inês Carvalho")
+        see("Did you see the forecast?")
+    }
+
+    @Test fun editedMessage() = picture(
+        "chat-edited", "An edited message", "Every text it had, and when.",
+        life = { withChats(PAGE to MadeUpChats.martas, "read_message_versions" to MadeUpChats.versions) },
+    ) {
+        tap("Messaging")
+        tapRow("Marta Lindqvist")
+        tap("Edited")
+        see("Version 1")
+    }
+
+    @Test fun chatOutOfReach() = picture("chat-out-of-reach", "A chat never read", "The computer is out of reach: the last message known, and when the chat opens.", life = ::withChats) {
+        tap("Messaging")
+        see("Marta Lindqvist")
+        loseTheComputer()
+        see("Your computer isn’t answering")
+        tapRow("Marta Lindqvist")
+        see("This chat opens when your computer answers")
+    }
+
     private fun withChats(vararg more: Pair<String, String>) = life(
         MadeUpChats.list, MadeUpLife.ARCHIVED_CHATS to MadeUpChats.archived, "read_people_and_organization_pictures" to MadeUpChats.pictures, *more,
     )
@@ -91,6 +144,8 @@ class MessagingPictures : Pictures() {
     private fun life(chats: String, vararg more: Pair<String, String>) =
         MadeUpLife(mapOf("read_life_conversation" to MadeUpDay.thread, "read_chat_list" to chats) + more)
 }
+
+private const val PAGE = "read_messaging_chat_page"
 
 /** Nobody here exists. */
 private object MadeUpChats {
@@ -112,6 +167,108 @@ private object MadeUpChats {
         chat("Yuki", "2026-11-30T08:00", "See you in spring 🌸", network = "line"),
         chat("Studio Norte", "2025-12-20T08:00", "Happy holidays from all of us", network = "instagram", isOrganization = true),
     )
+
+    val martas = page(
+        "Marta Lindqvist",
+        message("Hello, it’s Marta from the boiler company", "2026-12-15T15:02"),
+        message("The part is here. Details: https://example.com/boilers/part-12", "2026-12-15T15:03"),
+        message("Great, thank you", "2026-12-15T15:20", from = null, delivery = "read") { reaction("👍", "Marta") },
+        message("I could come on Thursday", "2026-12-16T11:40") { putJsonObject("deleted") { put("at", "2026-12-16T11:42:00.000Z") } },
+        message("", "2026-12-16T12:05", kind = "call") { putJsonObject("call") { put("missed", true) } },
+        message("Friday would suit me better", "2026-12-16T18:20", from = null, delivery = "read") { putJsonObject("edited") { put("at", "2026-12-16T18:21:00.000Z") } },
+        message("Friday it is", "2026-12-17T08:54") { quote(6, "You", "Friday would suit me better") },
+        message("Friday between 9 and 11, will you be home?", "2026-12-17T08:55"),
+        network = "imessage", isStart = true, mine = 7,
+    )
+
+    val familia = page(
+        "Família",
+        message("Theo has swimming until six today", "2026-12-17T08:40", from = "Inês Carvalho", picture = INES),
+        message("And there is no bus back", "2026-12-17T08:41", from = "Inês Carvalho", picture = INES),
+        message("I’m in a meeting until half past five, so I can be there at six if nobody is nearer", "2026-12-17T09:02", from = null, delivery = "delivered"),
+        message("", "2026-12-17T09:05", from = "Theo", kind = "photo", picture = THEO) { putJsonArray("files") { addJsonObject { put("kind", "photo") } } },
+        message("Who picks up Theo from swimming tonight?", "2026-12-17T09:12", from = "Rui"),
+        network = "whatsapp", isGroup = true, mine = 4,
+    )
+
+    val inesOnTwo = page(
+        "Inês Carvalho",
+        message("Did you see the forecast?", "2026-12-17T08:30", from = "Inês Carvalho", network = "telegram"),
+        message("Rain until noon, then sun", "2026-12-17T08:31", from = null, delivery = "read", network = "telegram"),
+        message("Lunch then? 13:30?", "2026-12-17T09:20", from = null, delivery = "read"),
+        message("Perfect, 13:30 at Café Moinho. I’ll book the table outside if the rain waits", "2026-12-17T09:31", from = "Inês Carvalho"),
+        network = "whatsapp", networks = listOf("whatsapp", "telegram"), mine = 4,
+    )
+
+    val versions = buildJsonObject {
+        putJsonArray("versions") {
+            for ((at, text) in listOf("2026-12-16T18:20:00.000Z" to "Thursday would suit me better", "2026-12-16T18:21:00.000Z" to "Friday would suit me better")) addJsonObject {
+                put("at", at)
+                put("text", text)
+            }
+        }
+    }.toString()
+
+    /** `messages` oldest first, numbered from 1; he had read up to `mine`. */
+    private fun page(
+        name: String, vararg messages: (Int, String) -> JsonObject, network: String, mine: Int, isGroup: Boolean = false, isStart: Boolean = false,
+        networks: List<String>? = null,
+    ) = buildJsonObject {
+        putJsonObject("chat") {
+            put("ref", if (networks == null) "chat:$network|$name" else null)
+            put("person", if (networks == null) null else "person:$name")
+            put("name", name)
+            put("isGroup", isGroup)
+            put("members", if (isGroup) 5 else 2)
+            if (networks != null) putJsonArray("merged") {
+                networks.forEach { source ->
+                    addJsonObject {
+                        put("ref", "chat:$source|$name")
+                        putJsonObject("last") { put("at", "2026-12-17T09:31:00.000Z") }
+                    }
+                }
+            }
+        }
+        put("messages", JsonArray(messages.mapIndexed { index, message -> message(index + 1, name) }.reversed()))
+        put("earlier", JsonNull)
+        put("later", JsonNull)
+        put("isStart", isStart)
+        putJsonObject("readThrough") { put("mine", "msg:$mine") }
+    }.toString()
+
+    /** `from` null: his own; else its writer, the chat's own name by default. */
+    private fun message(
+        words: String, at: String, from: String? = "", kind: String = "text", delivery: String? = null, picture: String? = null, network: String? = null,
+        more: JsonObjectBuilder.() -> Unit = {},
+    ) = { number: Int, chat: String ->
+        buildJsonObject {
+            put("id", "msg:$number")
+            put("chat", "chat:${network ?: if (chat == "Marta Lindqvist") "imessage" else "whatsapp"}|$chat")
+            put("at", "$at:00.000Z")
+            put("fromMe", from == null)
+            if (from != null) putJsonObject("sender") {
+                put("name", from.ifEmpty { chat })
+                if (picture != null) put("picture", one(picture))
+            }
+            put("kind", kind)
+            put("text", words)
+            put("delivery", delivery)
+            more()
+        }
+    }
+
+    private fun JsonObjectBuilder.reaction(key: String, from: String) = putJsonArray("reactions") {
+        addJsonObject {
+            put("key", key)
+            putJsonArray("names") { add(JsonPrimitive(from)) }
+        }
+    }
+
+    private fun JsonObjectBuilder.quote(number: Int, sender: String, words: String) = putJsonObject("replyTo") {
+        put("id", "msg:$number")
+        put("senderName", sender)
+        put("preview", words)
+    }
 
     val oneChat = list(archivedCount = 0, chat("Marta Lindqvist", "08:55", "Friday between 9 and 11, will you be home?"))
 
