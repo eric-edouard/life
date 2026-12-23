@@ -345,6 +345,21 @@ it("a later narrower line overrides a broader one for its scope, and History kee
     { name: "Test Ana", scope: "person:test-ana" },
   ]);
   await cli("end", direct.json.line.id, "--said", "Stop that");
+  // A rule added on her page, his words alone, reads by her name there and nowhere by her id.
+  const words = await cli(
+    "add",
+    "--scope",
+    "person:test-ana",
+    "--text",
+    "Write in French",
+    "--said",
+    "Write in French"
+  );
+  const named = (await read()).groups
+    .flatMap((g: { lines: { id: string }[] }) => g.lines)
+    .find((l: { id: string }) => l.id === words.json.line.id);
+  expect(named).toMatchObject({ name: "Test Ana", scope: "person:test-ana" });
+  await cli("end", words.json.line.id, "--said", "Stop that");
   // The verb comes first, where the agent service's refusal and the send guard read it: flags before it write nothing.
   expect(
     (await cli("--said", "x", "--scope", "all", "--text", "x", "add")).code

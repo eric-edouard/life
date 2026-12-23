@@ -33,6 +33,8 @@ import UIKit
         scroll.contentOffset.y = max(highest, scroll.contentOffset.y + moved)
     }
 
+    func isDrawn(_ turn: UUID) -> Bool { frames[turn] != nil }
+
     /// Only these turns are drawn now.
     func draws(_ turns: [UUID]) {
         let drawn = Set(turns)

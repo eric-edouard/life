@@ -245,10 +245,10 @@
     "rechecked": "none: moved out of code, text unchanged (10 Dec 2026)",
     "sha256": "09cf5c3a1321be6b1087c122f04af8fcbd49f6c199091f613749c35347a7f6d9"
   },
-  "person-now.v1.md": {
+  "person-now.v2.md": {
     "receipt": "prompts/rechecks/person-now.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage person-now: 3/3 passed (live claude/haiku, fabricated inputs, 23 Dec 2026)",
-    "sha256": "0db1a47d9125258de0f111c2f32d257fb9077ec99b3f2774e62f49f585509074"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage person-now: 4/4 passed (live claude/haiku, fabricated inputs, 23 Dec 2026)",
+    "sha256": "8782664c8c1af9587009432c1b51ac6bcb1391c056092f444aa0d58736196ca1"
   },
   "person-portrait.v1.md": {
     "receipt": "prompts/rechecks/person-portrait.json",

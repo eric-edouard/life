@@ -6158,6 +6158,43 @@
     "frozen": {},
     "cases": [
       {
+        "id": "person-now-name-once-and-true-after-the-hour",
+        "input": {
+          "kind": "person",
+          "name": "Test Dana",
+          "texts": [
+            {
+              "label": "situation",
+              "passages": [
+                {
+                  "cites": ["ep_111111111111"],
+                  "markdown": "On 1 May 2026 you sent Dana the check-in steps, and Dana checked in for the flight from Porto to Lyon."
+                },
+                {
+                  "cites": ["ep_111111111111"],
+                  "markdown": "Dana is due to land in Lyon at 12:50 on 2 May 2026. You and Eli plan to leave at 12:20 to pick Dana up."
+                },
+                {
+                  "cites": ["ep_111111111111"],
+                  "markdown": "Dana said Dana had not packed a coat, and you told Dana you would bring one."
+                }
+              ]
+            }
+          ],
+          "today": "2026-05-02"
+        },
+        "checks": [
+          { "path": "headline", "excludes": "Dana" },
+          {
+            "path": "text",
+            "excludes": "Dana[\\s\\S]*Dana|due to|will |about to|today|2026|\\bplan(s|ned)? to"
+          },
+          { "path": "rows.kind=coming.date", "equals": "2026-05-02" },
+          { "path": "rows.kind=todo.text", "excludes": "Dana[\\s\\S]*Dana" },
+          { "path": "lately.0.text", "excludes": "Dana[\\s\\S]*Dana" }
+        ]
+      },
+      {
         "id": "person-now-dates-owed-and-lately",
         "input": {
           "kind": "person",
