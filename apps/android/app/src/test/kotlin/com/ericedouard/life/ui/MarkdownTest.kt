@@ -219,6 +219,25 @@ class MarkdownTest {
     }
 
     /** Words from anywhere: marks nested without end are read, never a crash. */
+    /** CommonMark reads `[x]: y` as a link's address and draws nothing. */
+    @Test fun aNameInBracketsAndWhatFollowsItAreNeverLost() {
+        assertEquals(listOf(words("[Ana]: ok")), Markdown.blocks("[Ana]: ok"))
+        assertEquals("[Ana]: ok", Markdown.plainText("[Ana]: ok"))
+        assertEquals(listOf(Quote(listOf(Inline("[Ana]: ok")), listOf(Inline("Ana, mail")))), Markdown.blocks("> [Ana]: ok\n\n*Ana, mail*"))
+        assertEquals(listOf(ListEntry("•", listOf(Inline("[Ana]: ok")))), lists("- [Ana]: ok").single())
+        assertEquals(listOf(words("[Ana] came.")) + words("[Ana]: ok"), Markdown.blocks("[Ana] came.\n\n[Ana]: ok"))
+        val sources = Markdown.blocks("Sources:\n\n[1]: https://a.test/lease\n[2]: https://a.test/bill")
+        assertEquals(listOf("Sources:", "[1]: https://a.test/lease\n[2]: https://a.test/bill"), sources.map { words((it as Words).words) })
+        assertEquals(listOf("https://a.test/lease", "https://a.test/bill"), (sources.last() as Words).words.mapNotNull { it.link })
+        // One a link opens by has done its work.
+        assertEquals(listOf(Words(listOf(Inline("Read "), Inline("the lease", link = "https://a.test/lease", goesTo = "a.test")))), Markdown.blocks("Read [the lease][1]\n\n[1]: https://a.test/lease"))
+        assertEquals(listOf(CodeLines("[Ana]: ok")), Markdown.blocks("```\n[Ana]: ok\n```"))
+    }
+
+    @Test fun aLinkWithNoWordsShowsItsAddress() {
+        for (label in listOf("", " ")) assertEquals(listOf(Words(listOf(Inline("https://a.test/x", link = "https://a.test/x")))), Markdown.blocks("[$label](https://a.test/x)"))
+    }
+
     @Test fun endlessNestingIsRead() {
         for (mark in listOf("> ", "- ", "*a **b ", "[", "![")) Markdown.blocks(mark.repeat(20_000) + "end")
     }

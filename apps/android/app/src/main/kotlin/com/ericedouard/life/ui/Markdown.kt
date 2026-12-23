@@ -19,6 +19,7 @@ import org.commonmark.node.HtmlInline
 import org.commonmark.node.Image
 import org.commonmark.node.IndentedCodeBlock
 import org.commonmark.node.Link
+import org.commonmark.node.LinkReferenceDefinition
 import org.commonmark.node.ListBlock
 import org.commonmark.node.Node
 import org.commonmark.node.OrderedList
@@ -65,9 +66,7 @@ object Markdown {
         )
         .includeSourceSpans(IncludeSourceSpans.BLOCKS).maxOpenBlockParsers(MAX_NESTING).maxInlineNesting(MAX_NESTING).build()
 
-    /** With `hasLinks` false, the words as written: no link, no formatting. */
-    fun blocks(markdown: String, hasLinks: Boolean = true): List<MarkdownBlock> {
-        if (!hasLinks) return listOf(MarkdownBlock.Words(listOf(Inline(markdown))))
+    fun blocks(markdown: String): List<MarkdownBlock> {
         val nodes = document(markdown).kids
         val blocks = mutableListOf<MarkdownBlock>()
         var at = 0
@@ -111,13 +110,32 @@ object Markdown {
     /** Markdown starts a list right under a line of words only when it starts at 1, so `**Later**` then `4. Call` reads as one
      * paragraph. The blank line such a list needs is added, and the text read again. */
     private fun document(markdown: String): Node {
-        val written = markdown.withoutTurning()
+        val written = withLostLines(markdown.withoutTurning())
         val read = parser.parse(written)
         val lines = written.lines()
         val starts = continuationLines(read).filter { line -> lines.getOrNull(line)?.let { listStart.matchesAt(it, 0) } == true }.toSet()
         if (starts.isEmpty()) return read
         return parser.parse(lines.flatMapIndexed { at, line -> if (at in starts) listOf("", line) else listOf(line) }.joinToString("\n"))
     }
+
+    /** `[Ana]: ok` reads as the address of a link named Ana, and is drawn nowhere. One no link opens by is words: its bracket
+     * is escaped, so its line reads as written. */
+    private fun withLostLines(written: String): String {
+        val nodes = all(parser.parse(written))
+        val opened = nodes.mapNotNull { (it as? Link)?.destination ?: (it as? Image)?.destination }.toSet()
+        fun named(label: String) = label.trim().replace(Regex("\\s+"), " ").lowercase()
+        val names by lazy { Regex("""\[([^\[\]]+)](?!:)""").findAll(written).map { named(it.groupValues[1]) }.toSet() }
+        val lost = nodes.filterIsInstance<LinkReferenceDefinition>()
+            .filterNot { it.destination in opened && named(it.label) in names && linkTo(it.label, it.destination) != null }
+            .mapNotNull { it.sourceSpans.firstOrNull() }.associate { it.lineIndex to it.columnIndex }
+        if (lost.isEmpty()) return written
+        return written.lines().mapIndexed { at, line ->
+            val bracket = lost[at]?.let { line.indexOf('[', it) } ?: -1
+            if (bracket < 0) line else line.replaceRange(bracket, bracket, "\\")
+        }.joinToString("\n")
+    }
+
+    private fun all(node: Node): List<Node> = listOf(node) + node.kids.flatMap(::all)
 
     private val listStart = Regex(" *[0-9]{1,3}[.)] +[^ ]")
 
@@ -210,13 +228,19 @@ object Markdown {
         // A line the agent broke stays broken, as in a chat.
         is SoftLineBreak, is HardLineBreak -> listOf(style.copy(text = "\n"))
         is HtmlInline -> listOf(style.copy(text = if (lineBreak.matches(node.literal)) "\n" else node.literal))
-        is Image -> plain(node).ifEmpty { node.destination.withoutTurning() }.let { listOf(style.linked(it, node.destination).copy(text = it)) }
-        is Link -> node.kids.flatMap { runs(it, style.linked(plain(node), node.destination)) }
+        is Image -> listOf(style.whole(plain(node), node.destination))
+        is Link -> plain(node).let { label ->
+            if (label.isBlank()) listOf(style.whole(label, node.destination)) else node.kids.flatMap { runs(it, style.linked(label, node.destination)) }
+        }
         is StrongEmphasis -> node.kids.flatMap { runs(it, style.copy(isBold = true)) }
         is Emphasis -> node.kids.flatMap { runs(it, style.copy(isItalic = true)) }
         is Strikethrough -> node.kids.flatMap { runs(it, style.copy(isStruck = true)) }
         else -> node.kids.flatMap { runs(it, style) }
     }
+
+    /** A link in one run: its label, or the address of one that has none. */
+    private fun Inline.whole(label: String, address: String): Inline =
+        label.ifBlank { address.withoutTurning() }.let { linked(it, address).copy(text = it) }
 
     private fun Inline.linked(label: String, address: String): Inline {
         val to = linkTo(label, address.withoutTurning())

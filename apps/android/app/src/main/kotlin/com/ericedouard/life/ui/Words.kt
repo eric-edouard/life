@@ -28,15 +28,14 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 /** Opens a link of Life's words: a page of the app for `life:`, else the phone's own app for it. */
 val LocalOpenLink = staticCompositionLocalOf<(String) -> Unit> { {} }
 
-/** Life's words, drawn from their Markdown, with Copy under them (issue #4654) and `more` beside it. With `hasLinks` false they
- * are shown as written: no link, no formatting. */
+/** Life's words, drawn from their Markdown, with Copy under them (issue #4654) and `more` beside it. */
 @Composable
-fun SelectableWords(words: String, isAnswer: Boolean = false, hasLinks: Boolean = true, copy: String = "Copy", more: @Composable RowScope.() -> Unit = {}) {
+fun SelectableWords(words: String, isAnswer: Boolean = false, copy: String = "Copy", more: @Composable RowScope.() -> Unit = {}) {
     Column {
-        MarkdownWords(words, isAnswer, hasLinks = hasLinks)
+        MarkdownWords(words, isAnswer)
         // The icons, not their tap targets, line up with the words above.
         Row(Modifier.offset(x = (-12).dp)) {
-            CopyButton(if (hasLinks) remember(words) { Markdown.plainText(words) } else words, copy)
+            CopyButton(remember(words) { Markdown.plainText(words) }, copy)
             more()
         }
     }
@@ -100,6 +99,22 @@ fun bareLinks(words: String): List<WordPiece> = buildList {
         from = match.range.first + address.length
     }
     if (from < words.length) add(WordPiece(words.substring(from)))
+}
+
+/** Life's own `[label](life:…)`, the ref in <> or with balanced parentheses. */
+private val lifeLink = Regex("""\[([^\[\]]+)]\(\s*(?:<(life:[^<>]+)>|(life:(?:[^\s()]|\([^\s()]*\))+))\s*\)""", RegexOption.IGNORE_CASE)
+
+/** A record's words cut at the web addresses and Life's own links in them, every other character as written; whole, with `hasLinks` false. */
+fun writtenPieces(written: String, hasLinks: Boolean = true): List<WordPiece> = if (!hasLinks) listOf(WordPiece(written)) else buildList {
+    val words = written.withoutTurning()
+    var from = 0
+    for (match in lifeLink.findAll(words)) {
+        val link = linkTo(match.groupValues[1], match.groupValues[2] + match.groupValues[3]) ?: continue
+        addAll(bareLinks(words.substring(from, match.range.first)))
+        add(link)
+        from = match.range.last + 1
+    }
+    addAll(bareLinks(words.substring(from)))
 }
 
 /** Whether a web address shows `host`, the one the browser reads, where he looks for it: not a name before an `@`, nor a

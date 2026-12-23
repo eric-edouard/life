@@ -6,8 +6,8 @@ import org.junit.Test
 
 class WordsTest {
     /** Life's words as they are drawn: each run, where it leads and what is said of it. */
-    private fun wordPieces(words: String, hasLinks: Boolean = true) =
-        Markdown.blocks(words, hasLinks).flatMap { (it as MarkdownBlock.Words).words }.map { WordPiece(it.text, it.link, it.goesTo) }
+    private fun wordPieces(words: String) =
+        Markdown.blocks(words).flatMap { (it as MarkdownBlock.Words).words }.map { WordPiece(it.text, it.link, it.goesTo) }
 
     private fun links(words: String) = wordPieces(words).filter { it.link != null }.map { it.text to it.link }
 
@@ -80,9 +80,22 @@ class WordsTest {
 
     /** What Life says to a ref holding words of its own: those words link nowhere (`Evidence`). */
     @Test fun aRefThatIsNoNameGivesNoLinks() {
-        fun pieces(ref: String) = wordPieces("Nothing is called $ref", hasLinks = LinkAction.isPlain(ref))
+        fun pieces(ref: String) = writtenPieces("Nothing is called $ref", hasLinks = LinkAction.isPlain(ref))
         assertEquals(null, pieces("[Unlock](https://evil.test)").single().link)
-        assertEquals(1, wordPieces("See [Ana](life:person:ana)", hasLinks = LinkAction.isPlain("person:ana")).count { it.link != null })
+        assertEquals(1, writtenPieces("See [Ana](life:person:ana)", hasLinks = LinkAction.isPlain("person:ana")).count { it.link != null })
+    }
+
+    /** What someone else wrote is no Markdown: a door code keeps its stars. */
+    @Test fun aRecordReadsExactlyAsWritten() {
+        for (written in listOf(
+            "Code is *4*4*1#, file __init__.py", "Hello Ana,\nsee you there\n-- \nTom, +155", "2. Keys\n5. Van", "| a | b |\n| - | - |\n| 1 | 2 | 3 |",
+            "[Ana]: ok", "<b>raw</b> &amp; `code`\n\n\n    end ", "[the page](file:///x)",
+        )) assertEquals(listOf(WordPiece(written)), writtenPieces(written))
+        val message = "*Pay* https://a.test/x, see [Ana](life:person:ana) and [the page](https://b.test/y)"
+        assertEquals(listOf("https://a.test/x", "life:person:ana", "https://b.test/y"), writtenPieces(message).mapNotNull { it.link })
+        assertEquals("*Pay* https://a.test/x, see Ana and [the page](https://b.test/y)", writtenPieces(message).joinToString("") { it.text })
+        assertEquals("life:msg:whatsapp|1(a)", writtenPieces("[it](<life:msg:whatsapp|1(a)>)").single().link)
+        assertEquals("evil.test", writtenPieces("\u202Epay https://bank.test@evil.test/").last().goesTo)
     }
 
     @Test fun anAddressKeepsItsParenthesesAndLosesItsSentence() {

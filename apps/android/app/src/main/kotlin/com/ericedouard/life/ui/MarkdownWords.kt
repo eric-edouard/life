@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -48,10 +49,19 @@ import com.ericedouard.life.shell.LinkAction
 /** Life's Markdown, drawn: an answer with the look he set, anything else (a card's context) in the app's own. Its words can
  * be selected and its links open, except while they still come in (`isLive`): half an address leads elsewhere. */
 @Composable
-fun MarkdownWords(words: String, isAnswer: Boolean = false, isLive: Boolean = false, hasLinks: Boolean = true) {
+fun MarkdownWords(words: String, isAnswer: Boolean = false, isLive: Boolean = false) {
     val look = if (isAnswer) answerLook() else contextLook()
-    val blocks = remember(words, hasLinks) { Markdown.blocks(words, hasLinks) }
+    val blocks = remember(words) { Markdown.blocks(words) }
     if (isLive) Blocks(blocks, look, opensLinks = false) else SelectionContainer { Blocks(blocks, look, opensLinks = true) }
+}
+
+/** A record's words exactly as written, with Copy under them (issue #4654): no Markdown is read in what someone else wrote. Their
+ * web addresses and Life's own links open, unless `hasLinks` is false. */
+@Composable
+fun WrittenWords(words: String, hasLinks: Boolean = true) = Column {
+    val runs = remember(words, hasLinks) { writtenPieces(words, hasLinks).map { Inline(it.text, link = it.link, goesTo = it.goesTo) } }
+    SelectionContainer { Words(runs, contextLook(), opensLinks = true) }
+    Row(Modifier.offset(x = (-12).dp)) { CopyButton(words) }
 }
 
 /** How a passage is drawn: its styles, and the gaps between its blocks, in dp. */
@@ -174,6 +184,8 @@ private fun Quote(quote: MarkdownBlock.Quote, look: WordsLook, opensLinks: Boole
 @Composable
 private fun Table(table: MarkdownBlock.Table, look: WordsLook, opensLinks: Boolean, modifier: Modifier) {
     val head = table.head.map { cell -> cell.map { it.copy(isBold = true) } }
+    // A table still coming in has only its head.
+    if (isLargeText && table.rows.isEmpty()) return Column(modifier, Arrangement.spacedBy(look.itemGap)) { for (cell in head) Words(cell, look, opensLinks) }
     if (isLargeText) {
         return Column(modifier, Arrangement.spacedBy(look.gap)) {
             for (row in table.rows) Column(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(look.itemGap)) {
