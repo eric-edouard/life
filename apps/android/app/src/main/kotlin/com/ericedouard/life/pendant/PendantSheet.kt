@@ -99,7 +99,7 @@ fun PendantSheet(
     SyncRow(isSyncOn, setSync)
     Firmware(status.omi)
     BasicText(
-        "Say “Hey Life” and make a request with your Omi. Life can reply after the recording syncs and is transcribed. Android doesn’t give instant feedback yet.",
+        "Say “Hey Life” and make a request with your pendant. Life can reply after the recording syncs and is transcribed. Android doesn’t give instant feedback yet.",
         style = small(brand.muted),
     )
 }

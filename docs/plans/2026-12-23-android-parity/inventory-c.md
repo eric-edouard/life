@@ -34,12 +34,12 @@ equivalents come from platform knowledge, not a docs check: confirm each API aga
 | Id | Feature | iOS source | Calls | Now | Android way | iPhone assumption |
 | --- | --- | --- | --- | --- | --- | --- |
 | C14 | Copies everything an Omi recorded, freeing only what is safely saved | `Kit/Capture/DrainCoordinator+Drain.swift`, `OmiWindow.swift` | `PUT /sources/{id}/pages/{firstPage}` | present: stored, then freed, window by window; an Omi whose storage fails says so | `pendant/RingDrain.kt` | |
-| C15 | Copies everything a Limitless Pendant recorded, freeing only what is safely saved | `Kit/Capture/DrainCoordinator*.swift`, `Kit/PendantProtocol/{Wire,Fragment,Message,Command}.swift` | pages or speech | missing | Port over `BluetoothGatt` with bonding | **S1** |
-| C16 | Limitless audio arrives by itself as it is recorded, no poll | `DrainCoordinator+Drain.swift` (`startTail`, `catchUp`) | | missing | Keep the link in the foreground service | S1 |
+| C15 | Copies everything a Limitless Pendant recorded, freeing only what is safely saved | `Kit/Capture/DrainCoordinator*.swift`, `Kit/PendantProtocol/{Wire,Fragment,Message,Command}.swift` | pages or speech | present: `LimitlessCopies.kt`, not yet run on a Pendant | Pairing it is C02 | **S1** |
+| C16 | Limitless audio arrives by itself as it is recorded, no poll | `DrainCoordinator+Drain.swift` (`startTail`, `catchUp`) | | present: `LimitlessCopies.kt` | | S1 |
 | C17 | Audio saved before a crash or force stop is neither lost nor freed early | `Kit/SourceStore/SourceStore.swift` | | present for Omi | `Outbox.kt`, `FileChannel.force(true)` | |
-| C18 | A cleared or reset pendant starts a new life instead of mixing with old audio | `DrainCoordinator+Drain.swift` (`startNewFlashLife`) | | present for Omi, missing for Limitless | `Bands.kt` | |
-| C19 | An unreadable page becomes a known gap and does not block the rest | `Kit/SourceStore/StorageIncident.swift` | | partial: Omi records pass raw | Same rule for Limitless pages | |
-| C20 | Sets the pendant's clock on connect | `DrainCoordinator.swift`, `Kit/PendantProtocol/Omi.swift` | | present for Omi, missing for Limitless | Same | |
+| C18 | A cleared or reset pendant starts a new life instead of mixing with old audio | `DrainCoordinator+Drain.swift` (`startNewFlashLife`) | | present: `Bands.kt`, `PendantStore.newLife` | | |
+| C19 | An unreadable page becomes a known gap and does not block the rest | `Kit/SourceStore/StorageIncident.swift` | | present: every page goes up as it came, the server marks the gap | | |
+| C20 | Sets the pendant's clock on connect | `DrainCoordinator.swift`, `Kit/PendantProtocol/Omi.swift` | | present | | |
 | C21 | Keeps recording safe with the app closed, after a reboot and after coming back in range | `CaptureStore.swift`, `Kit/Capture/CoreBluetoothTransport.swift` | | present in code: one service holds the link; a phone with an Omi must show it | `connectedDevice` foreground service plus Companion Device presence | |
 | C22 | "Sync now", and pull to refresh | `PendantScreen.swift`, `Life/Sync/SyncStore.swift` | uploads | present: the button and the pull copy and upload at once | `NextCopy.kt` | |
 | C23 | Lets an old Omi go after a drain so it keeps recording | `DrainCoordinator+Drain.swift` (`letGo`) | | present: only while the ring says it needs it | Keep below 3.0.24, change for C24 | |
@@ -66,7 +66,7 @@ equivalents come from platform knowledge, not a docs check: confirm each API aga
 | C39 | Shows the Omi's firmware, and why wireless updates are off on 3.0.20 and 3.0.21 | `PendantScreen.swift` | | present | `OmiFirmware.kt`, `PendantSheet.kt` | |
 | C40 | Warns when the Omi's firmware can lose audio mid-delivery | `OmiCustodyCard` | | present: said while a backlog is copied | `PendantSheet.kt` | |
 | C41 | Live status while the screen is open, slower in battery saver | `DrainCoordinator.swift` (`watchLive`) | | present for an Omi the phone holds: every 10 s, 30 s in battery saver; one it must let go of is not connected to more often | `NextCopy.kt` | |
-| C42 | Encrypted audio waits for "Accept as a gap" with a confirm | `IncidentCards.swift` | | missing | Card and dialog | |
+| C42 | Encrypted audio waits for "Accept as a gap" with a confirm | `IncidentCards.swift` | | not needed: the phone never opens a page, so none blocks; the server marks the gap | | |
 | C43 | Pendant settings: speech to text, voice, names, words, alerts, light guide, replace | `PendantPage.swift`, `PendantMorePage.swift` | `read_settings`, `change_setting` | missing | Settings screens (shared with inventory B) | |
 
 ## 4. Omi firmware update
