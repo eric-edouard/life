@@ -782,7 +782,8 @@ export function chatPageReader(
   readTranslations = pageTranslator()
 ) {
   return async (asked: ChatPageRequest, isHisPhone = false) => {
-    const isByMessage = !(asked.chat || asked.person) && Boolean(asked.around);
+    const isByMessage =
+      ![asked.chat, asked.person].some(Boolean) && Boolean(asked.around);
     if (!isByMessage && Boolean(asked.chat) === Boolean(asked.person)) {
       throw new Error("Not done: name exactly one of chat or person.");
     }
@@ -808,7 +809,7 @@ export function chatPageReader(
     let direction: "before" | "after" | "around" = "before";
     if (request.around) {
       direction = "around";
-    } else if (request.after) {
+    } else if ((request.after ?? "") !== "") {
       direction = "after";
     }
     const page =
