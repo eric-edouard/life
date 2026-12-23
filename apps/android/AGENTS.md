@@ -90,6 +90,18 @@ more case of `App.openRef`.
   `ConnectorTest` runs the sign-in and calls against a made-up Life on the loopback.
 - `answers/` ports the iPhone's `LifeActions`, `ActionRuns`, `AnswerRoute`, `AnswerTaps`, `QueuedAnswers` and the rules of
   `RequestForOwner` and `Need`; its tests are the iPhone's cases, on the same fixtures. Change both or say why not.
+- `thread/` ports the iPhone's `LifeThreadState` (`ThreadModel` is `LifeThread`): Life's record beside this phone's own asks, with
+  the iPhone's cases as its tests, run over the real client against a scripted Life (`ThreadKit`). Never test it on an error
+  the client cannot make.
+- An ask is on disk before it leaves (`PhoneSide`) and keeps one key through every repeat and restart; Life's word on it makes the
+  next try a new ask. From before its call leaves until Life's own result it may have gone (`ThreadEntry.mayHaveGone`), whatever a
+  later try meets: it keeps its key, and is stopped, never let go. One that never reached Life waits. All go through one door, in the
+  order he wrote them (`ThreadModel.sendWaiting`), each once the one before is Life's. Nothing is tried again while the app
+  is behind: the read of his coming back sends it. Life's record takes an ask over in the same row, matched by its key, never by
+  its words or its time.
+- What Life is at work on for another phone is seen only by reading again: every 10 seconds while `isFollowing`.
+- An answer that may have gone offers Check (`Answers.checked`): Life's read showing the card open with no answer held settles it,
+  and only that brings Send back.
 - An answer names the version of the card drawn. Its key is made at the tap and kept on disk until Life gives a result
   (`AnswerTaps`), so a retry, even after a restart, is the same tap, which Life answers once. A connection that broke
   repeats it; a silence once it left (`LifeError.TimedOut`) never does. A send that may have gone is never offered or sent

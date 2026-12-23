@@ -25,8 +25,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.cards.CardRow
-import com.ericedouard.life.connector.ThreadItem
 import com.ericedouard.life.shell.READING_WIDTH
+import com.ericedouard.life.thread.ThreadTimeline.Line
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.DesignBasic
 import com.ericedouard.life.ui.LocalDesign
@@ -46,20 +46,20 @@ fun ThreadScreen(
 ) {
     val brand = Brand.current
     val design = LocalDesign.current
+    val lines = model.timeline.lines
     val page = model.page
-    if (page == null && model.asking == null) {
+    if (page == null && lines.isEmpty()) {
         Column(Modifier.padding(padding).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             QuietNote(model.problem ?: "Reading your thread…")
             if (model.problem != null) Pill("Try again", primary = false, onClick = tryAgain)
         }
         return
     }
-    val items = page?.items.orEmpty().sortedByDescending { it.at }
     val list = rememberLazyListState()
     LaunchedEffect(entryToShow, page, model.pagesRead) {
         if (entryToShow == null || page == null) return@LaunchedEffect
-        val index = items.indexOfFirst { it is ThreadItem.Entry && it.id == entryToShow.id }
-        if (index >= 0) list.scrollToItem(index + listOfNotNull(model.staleBecause, model.asking).size)
+        val index = lines.asReversed().indexOfFirst { it is Line.Turn && it.entry.entry == entryToShow.id }
+        if (index >= 0) list.scrollToItem(index + if (model.staleBecause == null) 0 else 1)
         if (index >= 0 || model.pagesRead > entryToShow.pagesRead) wasShown(index >= 0)
     }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
@@ -81,11 +81,10 @@ fun ThreadScreen(
                     }
                 }
             }
-            model.asking?.let { asking -> item(key = "asking") { Asking(asking) { model.ask(asking.words, asking.from) } } }
-            items(items, key = { it.key }) { item ->
-                when (item) {
-                    is ThreadItem.Entry -> Entry(item)
-                    is ThreadItem.OwnerRequest -> CardRow(item.item, model.answers) { openCard(item.item.ref) }
+            items(lines.asReversed(), key = { it.key }) { line ->
+                when (line) {
+                    is Line.Turn -> Turn(line, model)
+                    is Line.Card -> CardRow(line.card, model.answers) { openCard(line.card.ref) }
                 }
             }
             val greeting = page?.opening?.greeting?.takeIf { it.isNotEmpty() }
@@ -102,48 +101,51 @@ fun ThreadScreen(
     }
 }
 
-/** An entry a link asked for, and how many pages Life had answered with by then. */
-data class EntryToShow(val id: Int, val pagesRead: Int)
-
-private val ThreadItem.key: String
-    get() = when (this) {
-        is ThreadItem.Entry -> "entry-$id"
-        is ThreadItem.OwnerRequest -> "ask-${item.ref}"
-    }
-
 /** His words in a quiet bubble on the right; Life's answer plain on the left, its links open and its words can be copied. */
 @Composable
-private fun Entry(entry: ThreadItem.Entry) {
+private fun Turn(line: Line.Turn, model: ThreadModel) {
+    Column(verticalArrangement = Arrangement.spacedBy(LocalDesign.current[DesignBasic.SpeakerGap].dp)) {
+        if (line.hasQuestion) Bubble(line.entry.words)
+        line.response?.let { Answer(it, model.live[it.id], model) }
+        // Its answer stands under a later ask of his; how the ask itself went still shows under it.
+        if (line.response?.id != line.entry.id && line.entry.phase != ThreadEntry.Phase.Answered) Standing(line.entry, model)
+    }
+}
+
+@Composable
+private fun Answer(entry: ThreadEntry, live: LiveAnswer?, model: ThreadModel) {
     val brand = Brand.current
     val design = LocalDesign.current
-    Turn(entry.words) {
-        when {
-            entry.answer != null ->
-                SelectableWords(entry.answer, body(brand.ink).sized(design[DesignBasic.AnswerSize], design[DesignBasic.AnswerLineSpacing]))
-            entry.error != null -> SelectionContainer { BasicText(entry.error, style = body(brand.flag)) }
-            else -> QuietNote("Life is on it…")
+    val style = body(brand.ink).sized(design[DesignBasic.AnswerSize], design[DesignBasic.AnswerLineSpacing])
+    if (!entry.answer.isNullOrBlank()) return SelectableWords(entry.answer, style)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        live?.runs?.forEach { BasicText(it, style = style) }
+        if (live != null) QuietNote(live.line)
+        Standing(entry, model)
+    }
+}
+
+private val LiveAnswer.line: String
+    get() = when (stage) {
+        LiveAnswer.Stage.Sending -> "Sending…"
+        LiveAnswer.Stage.Received -> "Life has it…"
+        LiveAnswer.Stage.Queued -> "Waiting for your last ask…"
+        LiveAnswer.Stage.Reconnecting -> "Reconnecting…"
+        LiveAnswer.Stage.Thinking -> step?.let { "${it.verb} ${it.what}…" } ?: "Thinking…"
+    }
+
+@Composable
+private fun Standing(entry: ThreadEntry, model: ThreadModel) {
+    when (entry.phase) {
+        ThreadEntry.Phase.Sending -> if (entry.id !in model.live) QuietNote(entry.progress?.let { "${it.verb} ${it.what}…" } ?: "Life is on it…")
+        ThreadEntry.Phase.Waiting -> QuietNote("Waiting for a connection")
+        ThreadEntry.Phase.Stopped -> QuietNote("Stopped")
+        ThreadEntry.Phase.Failed -> {
+            BasicText(entry.failure, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = body(Brand.current.flag))
+            if (entry.isInterrupted) Pill("Continue", primary = false) { model.continueAsk(entry.id) }
+            else if (entry.canAskAgain) Pill("Try again", primary = false) { model.askAgain(entry.id) }
         }
-    }
-}
-
-@Composable
-private fun Asking(asking: ThreadModel.Asking, tryAgain: () -> Unit) {
-    val brand = Brand.current
-    Turn(asking.words) {
-        BasicText(
-            asking.failure ?: asking.line, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            style = body(if (asking.failure != null) brand.flag else brand.muted),
-        )
-        // The same words under the same key: Life takes them once, however often he tries.
-        if (asking.failure != null) Pill("Try again", primary = false, onClick = tryAgain)
-    }
-}
-
-@Composable
-private fun Turn(words: String?, answer: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(LocalDesign.current[DesignBasic.SpeakerGap].dp)) {
-        words?.let { Bubble(it) }
-        answer()
+        ThreadEntry.Phase.Answered -> {}
     }
 }
 

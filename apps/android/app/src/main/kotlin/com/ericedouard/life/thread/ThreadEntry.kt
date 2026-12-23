@@ -1,0 +1,117 @@
+package com.ericedouard.life.thread
+
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.ericedouard.life.answers.WireInstant
+import com.ericedouard.life.connector.AskCode
+import com.ericedouard.life.connector.AskedFrom
+import com.ericedouard.life.connector.Handed
+import com.ericedouard.life.connector.MainSessionLine
+import com.ericedouard.life.connector.WireEntry
+import kotlinx.serialization.Serializable
+
+/** One exchange as the thread shows it: Life's record of one, or an ask of this phone until the record holds it. */
+@Serializable
+data class ThreadEntry(
+    /** The row's own id, the same before and after Life's record takes the ask over: its place on screen never moves. */
+    val id: String,
+    val at: WireInstant,
+    val phase: Phase,
+    val timeZone: String? = null,
+    val words: String = "",
+    /** The key that makes a repeat of the ask one ask. Empty: read from Life's record. */
+    val key: String = "",
+    /** Life's number for it. */
+    val entry: Int? = null,
+    val replyEntry: Int? = null,
+    val answer: String? = null,
+    val why: String? = null,
+    val code: String? = null,
+    val action: String? = null,
+    /** A try under its key may have reached Life, which has not said how it ended: true from before a call leaves, and
+     * until Life's own result. Asked again it keeps its key, and it can be stopped, never let go. */
+    val mayHaveGone: Boolean = false,
+    /** He stopped it while its call was out: ended here at the call's end, or at the app's. */
+    val isStopping: Boolean = false,
+    val screen: AskedFrom? = null,
+    val matter: String? = null,
+    val continues: Int? = null,
+    val follows: Int? = null,
+    val handed: List<Handed> = emptyList(),
+    val progress: WireEntry.Progress? = null,
+    val isSpoken: Boolean = false,
+) {
+    /** `Sending` from its tap to its end, a cut one included; `Waiting`: it never reached Life and goes once Life is back. */
+    enum class Phase { Sending, Waiting, Answered, Failed, Stopped }
+
+    val isUnsettled: Boolean get() = phase == Phase.Sending || phase == Phase.Waiting
+
+    /** Cut while Life worked on it: Continue takes it up. */
+    val isInterrupted: Boolean get() = phase == Phase.Failed && code == AskCode.INTERRUPTED && entry != null
+
+    /** Cut by a provider's limit: neither Continue nor the same words yet. */
+    val isBlocked: Boolean get() = phase == Phase.Failed && code == AskCode.BLOCKED && entry != null
+
+    /** Whether its words may be asked again as they are. What the pendant heard is his to read first, in the field. */
+    val canAskAgain: Boolean get() = phase == Phase.Failed && follows == null && words.isNotEmpty() && !isInterrupted && !isBlocked && !isSpoken
+
+    val failure: String
+        get() = when (code) {
+            AskCode.SERVICE_OFF -> "Life’s agents are off, so nothing can answer yet."
+            AskCode.SERVICE_UNREACHABLE -> "Life’s agents did not answer. Try again in a moment."
+            else -> why?.ifEmpty { null } ?: "I couldn’t answer that."
+        }
+
+    companion object {
+        fun of(w: WireEntry, id: String) = ThreadEntry(
+            id = id, at = w.at, timeZone = w.timeZone, words = w.words.orEmpty(),
+            phase = if (w.error != null) Phase.Failed else if (w.answer == null) Phase.Sending else Phase.Answered,
+            entry = w.id, replyEntry = w.replyEntry, answer = w.answer, why = w.error,
+            code = if (w.canContinue) AskCode.INTERRUPTED else if (w.isBlocked) AskCode.BLOCKED else null,
+            action = w.failureAction, follows = w.follows, handed = w.handed, progress = w.progress, isSpoken = w.spoken != null,
+        )
+    }
+}
+
+/** An answer as it streams, read by its one row alone. */
+@Stable
+class LiveAnswer {
+    /** Where his ask stands, as Life said it: never Thinking before something thinks. */
+    enum class Stage { Sending, Received, Reconnecting, Queued, Thinking }
+
+    val stage: Stage get() = connection ?: progress
+    var step by mutableStateOf<MainSessionLine.Step?>(null)
+        private set
+    /** Its words so far; a step or a block between two runs keeps them apart. */
+    val runs = mutableStateListOf<String>()
+
+    private var progress by mutableStateOf(Stage.Sending)
+    /** What stands between this phone and an ask Life may have; null once its lines come. */
+    internal var connection by mutableStateOf<Stage?>(null)
+    internal var attempt = 0
+    /** How many lines are drawn: Life sends them all again to each try. */
+    internal var lineCount = 0
+    internal var hasBegun = false
+    /** Life said a line about it: it has the ask, and later ones no longer wait for it. */
+    internal var isTaken = false
+    private var startsRun = false
+
+    internal fun draw(line: MainSessionLine) {
+        when (line) {
+            is MainSessionLine.Status ->
+                if (progress == Stage.Sending || progress == Stage.Received) progress = if (line.isQueued) Stage.Queued else Stage.Received
+            is MainSessionLine.Thinking -> { progress = Stage.Thinking; step = null }
+            is MainSessionLine.Step -> { progress = Stage.Thinking; step = line; startsRun = true }
+            MainSessionLine.Block -> startsRun = true
+            is MainSessionLine.Words -> {
+                if (line.text.isEmpty()) return
+                step = null
+                if (runs.isEmpty() || startsRun) runs += line.text else runs[runs.lastIndex] += line.text
+                startsRun = false
+            }
+        }
+    }
+}

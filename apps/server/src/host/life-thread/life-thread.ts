@@ -34,6 +34,7 @@ import { clock, DAY } from "../../core/clock";
 import { pushIdOf } from "../../core/push-id";
 import { ASK_JOIN_GAP_MS } from "../../core/quiet";
 import { settings } from "../../core/settings";
+import { lap } from "../../core/trace";
 import { wakePartsOf } from "../../core/wake-words";
 import { requestAnswerEventMatchOf } from "../../events/events";
 import { readAccessStatuses } from "../../memory/asks/access";
@@ -729,6 +730,7 @@ export async function readLifeConversation(
   );
   const all = agentQuestionsNow(now);
   const offers = rateOffersOf(all);
+  lap("thread", entries.length);
   // An ending check shows on its matter's page, never in the thread or its count (`isInboxRequestForOwner`).
   const allOpen = (
     await readOpenRequests({ coldNamingWaitMs: SHOWN_NAMING_WAIT_MS })
@@ -755,13 +757,16 @@ export async function readLifeConversation(
   );
   const running =
     runningRead.state === "ok" ? runningRead.value : new Set<string>();
+  lap("cards", cards.length);
   const looks = await matterLooks();
+  lap("matter_looks", looks.size);
   const closed = cards.filter((d) => !open.has(d.id));
   // People and Mac access draw only a closed card: a page without one reads neither.
   const closedReads =
     closed.length > 0
       ? { access: readAccessStatuses(), offers, people: await peopleNow() }
       : null;
+  lap("people");
   const laterUntil = readLaterUntil(now);
   const visibleEntries = entries.filter((e) => !isGoneOf(gone, e));
   const promptSuggestion = promptSuggestionFor(visibleEntries, o.before);
@@ -791,6 +796,7 @@ export async function readLifeConversation(
   const version = answerVersionOf(
     JSON.stringify({ items, opening, deleted, promptSuggestion })
   );
+  lap("page", items.length);
   if (o.ifNot === version) {
     return unchangedOf(version);
   }
@@ -805,14 +811,20 @@ export async function readLifeConversation(
         }
       : item;
   const isOlderCard = all.some((d) => d.at < from);
+  const shownItems = items.map(withFiles);
+  const shownOpening = opening && {
+    ...opening,
+    asks: opening.asks.map(withFiles),
+  };
+  lap("files");
   return {
     deleted: deleted.length ? deleted : undefined,
     earlier: isOlder || isOlderCard ? from : null,
     ...(nextEntryId === undefined
       ? {}
       : { nextEntries: { beforeId: nextEntryId, before: to } }),
-    items: items.map(withFiles),
-    opening: opening && { ...opening, asks: opening.asks.map(withFiles) },
+    items: shownItems,
+    opening: shownOpening,
     ...(promptSuggestion ? { promptSuggestion } : {}),
     askJoinGapMs: ASK_JOIN_GAP_MS,
     version,

@@ -41,7 +41,7 @@ class App(application: Application) : AndroidViewModel(application) {
     val store = Store.of(application)
     val pages = TabbedPages()
     val toasts = Toasts()
-    val thread = ThreadModel(store::api, store.answers, viewModelScope, store.reads, { store.network.isThere }) { pairingId, page ->
+    val thread = ThreadModel(store::api, store.answers, viewModelScope, store.askRecords, store.reads, { store.network.isThere }) { pairingId, page ->
         // An ask may end after he left the app, or behind a page: only the thread in front tells him.
         if (pages.isThreadInFront) withContext(Dispatchers.IO) { store.told.shown(pairingId, page) }
     }
@@ -114,6 +114,16 @@ class App(application: Application) : AndroidViewModel(application) {
             design = Design.of(text) ?: return
             withContext(Dispatchers.IO) { store.reads.write(api.pairingId, DESIGN, text) }
         } catch (_: LifeError) {
+        }
+    }
+
+    /** Check, on the card `ref`: Life reads it again and says whether his answer came. */
+    fun check(ref: String) {
+        viewModelScope.launch {
+            if (!thread.refresh()) return@launch toasts.say("Life can’t say yet. Try again when your computer answers.")
+            val card = thread.page?.card(ref) ?: return@launch
+            if (store.answers.isLifesDoubt(card)) toasts.say("Life isn’t sure it went. Look for it before you answer again.")
+            else store.answers.checked(card)
         }
     }
 

@@ -4,7 +4,7 @@ import android.text.format.DateUtils
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -13,7 +13,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.answers.AnswerQueue
-import com.ericedouard.life.thread.ThreadModel
+import com.ericedouard.life.thread.ThreadEntry
 import com.ericedouard.life.toasts.Toast
 import com.ericedouard.life.toasts.Toasts
 
@@ -79,40 +79,31 @@ private const val WEEKDAY = DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_AB
 @Composable
 private fun AskNews(app: App) {
     val haptics = LocalHapticFeedback.current
-    val asking = app.thread.asking
-    // What was already said: the screen made again (a rotation) says it no second time.
-    var last by remember { mutableStateOf(asking) }
-    LaunchedEffect(asking?.key, asking?.failure, asking?.hasBegun) {
-        val turn = askTurn(last, asking, app.thread.answered)
-        last = asking
-        when (turn) {
-            AskTurn.Failed -> haptics.performHapticFeedback(HapticFeedbackType.Reject)
-            AskTurn.Began -> haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
-            else -> {}
-        }
-        // On the thread he sees it himself.
-        if (app.pages.isThreadOnTop) return@LaunchedEffect
+    val thread = app.thread
+    fun say(title: String, detail: String? = null, tone: Toast.Tone = Toast.Tone.Quiet) {
+        if (app.pages.isThreadOnTop) return
         val open = Toast.Action("Open") { app.pages.closeAll(Tab.Life) }
-        when (turn) {
-            AskTurn.Sent -> app.toasts.post(Toast("Life is on it", action = open), ASK)
-            AskTurn.Answered -> app.toasts.post(Toast("Life answered", action = open, tone = Toast.Tone.Done), ASK)
-            AskTurn.Failed ->
-                app.toasts.post(Toast("Your ask didn’t go through", detail = asking?.failure, action = open, tone = Toast.Tone.Problem), ASK)
-            AskTurn.Began, null -> {}
-        }
+        app.toasts.post(Toast(title, detail = detail, action = open, tone = tone), ASK)
+    }
+    OnMore(thread.asksHeld) { say("Waiting for a connection") }
+    OnMore(thread.asksTaken) { say("Life is on it") }
+    OnMore(thread.answersBegun) { haptics.performHapticFeedback(HapticFeedbackType.ContextClick) }
+    OnMore(thread.answersLanded) { say("Life answered", tone = Toast.Tone.Done) }
+    OnMore(thread.asksFailed) {
+        haptics.performHapticFeedback(HapticFeedbackType.Reject)
+        say("Your ask didn’t go through", detail = thread.entries.lastOrNull { it.phase == ThreadEntry.Phase.Failed }?.failure, tone = Toast.Tone.Problem)
     }
 }
 
-internal enum class AskTurn { Sent, Began, Answered, Failed }
-
-/** What became of his ask between `before` and `now`. Gone without Life's reply (`answered`, its key), it says nothing: Life
- * still works on it, or he paired again. */
-internal fun askTurn(before: ThreadModel.Asking?, now: ThreadModel.Asking?, answered: String?): AskTurn? = when {
-    before == now -> null
-    now == null -> AskTurn.Answered.takeIf { before?.key == answered }
-    now.failure != null -> AskTurn.Failed
-    now.hasBegun -> AskTurn.Began
-    else -> AskTurn.Sent
+/** Runs `then` each time `count` grows: not for the count a screen made again finds, nor for one that starts over. */
+@Composable
+private fun OnMore(count: Int, then: () -> Unit) {
+    var last by remember { mutableIntStateOf(count) }
+    LaunchedEffect(count) {
+        val isMore = count > last
+        last = count
+        if (isMore) then()
+    }
 }
 
 private const val CONNECTION = "connection"

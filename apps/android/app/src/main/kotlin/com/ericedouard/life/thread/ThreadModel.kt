@@ -1,32 +1,54 @@
 package com.ericedouard.life.thread
 
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ericedouard.life.ReadCache
+import com.ericedouard.life.answers.AnswerRecords
 import com.ericedouard.life.answers.Answers
+import com.ericedouard.life.connector.AskCode
+import com.ericedouard.life.connector.AskRequest
 import com.ericedouard.life.connector.AskResult
 import com.ericedouard.life.connector.AskedFrom
+import com.ericedouard.life.connector.HistoryCursor
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MainSessionLine
+import com.ericedouard.life.connector.PhoneChange
+import com.ericedouard.life.connector.PromptSuggestion
 import com.ericedouard.life.connector.ThreadPage
 import com.ericedouard.life.connector.askLife
 import com.ericedouard.life.connector.parseThread
 import com.ericedouard.life.connector.readLifeConversationText
+import com.ericedouard.life.thread.ThreadEntry.Phase
+import java.time.Instant
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import java.util.UUID
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
- * His one thread with Life: what the screen holds, read and asked. Everything belongs to one pairing: once the phone is
- * paired again the thread and what was under way are dropped, and an answer to a call of the earlier pairing is ignored.
- * His answers to its cards are `answers`', which hears here whether Life can be reached.
- * `reads` holds the last page read, shown until Life answers again; `read` hears each page Life answers with, never a
- * kept one, with its pairing.
+ * His one thread with Life (`LifeThread.swift`): Life's record of it, this phone's asks until the record holds them, and
+ * their answers as they stream. An ask is on disk before it leaves and keeps one key through every repeat, so it is
+ * asked once, however often the connection breaks. Everything belongs to one pairing: once the phone is paired again
+ * the thread and what was under way are dropped, and an answer to a call of the earlier pairing is ignored.
+ *
+ * His answers to its cards are `answers`', which hears here whether Life can be reached. `reads` holds what was read
+ * last, shown until Life answers again; `read` hears each page Life answers with, never a kept one, with its pairing.
+ * Everything here runs on `scope`'s one thread.
  *
  * One read that failed says nothing yet when a page stands: it is tried again a second later.
  */
@@ -34,23 +56,22 @@ class ThreadModel(
     private val api: () -> LifeAPI?,
     val answers: Answers,
     private val scope: CoroutineScope,
+    private val records: AnswerRecords,
     private val reads: ReadCache? = null,
     private val hasNetwork: () -> Boolean = { true },
+    private val now: () -> Instant = Instant::now,
+    private val pause: suspend (Long) -> Unit = { delay(it) },
     private val read: suspend (String, ThreadPage) -> Unit = { _, _ -> },
 ) {
+    /** The newest page read: its cards, its opening. */
     var page by mutableStateOf<ThreadPage?>(null)
         private set
     var problem by mutableStateOf<String?>(null)
         private set
-    var asking by mutableStateOf<Asking?>(null)
-        private set
     /** How many pages Life has answered with: a page kept from before is none. */
-    var pagesRead by mutableStateOf(0)
+    var pagesRead by mutableIntStateOf(0)
         private set
-    /** The key of the last ask Life answered. */
-    var answered by mutableStateOf<String?>(null)
-        private set
-    private var failuresInARow by mutableStateOf(0)
+    private var failuresInARow by mutableIntStateOf(0)
     private var missedSince by mutableStateOf<Long?>(null)
 
     /** Since when Life cannot be reached (epoch milliseconds); null until a second read in a row failed, and once it
@@ -65,29 +86,117 @@ class ThreadModel(
     /** Why the page on screen is not the newest, when that is not Life out of reach. */
     val staleBecause: String? get() = problem.takeIf { page != null && failuresInARow > 1 && missedSince == null }
 
-    /** The pairing what is held belongs to. */
-    private var pairingId: String? = null
-    private var askGeneration = 0L
+    /** The key of the last ask Life answered. */
+    var answered by mutableStateOf<String?>(null)
+        private set
 
-    /** His words on their way: Life's latest line about them, or why they did not go. */
-    data class Asking(
-        val words: String, val key: String, val line: String, val failure: String? = null, val from: AskedFrom? = null,
-        /** Life's first words of the answer have come. */
-        val hasBegun: Boolean = false,
-    )
+    /** This phone's side of the thread: null while not paired. */
+    private var phone by mutableStateOf<PhoneSide?>(null)
+    private var history by mutableStateOf(History())
+    private val asks: List<ThreadEntry> get() = phone?.asks.orEmpty()
+    /** The row of an ask of this phone that Life's record took over, by Life's number. */
+    private var rows by mutableStateOf(emptyMap<Int, String>())
+
+    /** The answers under way, by row. */
+    val live: Map<String, LiveAnswer> get() = streams
+    private val streams = mutableStateMapOf<String, LiveAnswer>()
+
+    /** Every exchange, oldest first; an agent's later replies are apart (`lateReplies`). */
+    val entries: List<ThreadEntry> by derivedStateOf {
+        val held = asks.mapNotNull { it.entry }.toSet()
+        val keys = asks.map { it.key }.toSet()
+        val recorded = history.entries.filter { it.follows == null && it.id !in held && it.askKey !in keys && phone?.hasRetired(it) != true }
+        (recorded.map { ThreadEntry.of(it, rowOf(it.id)) } + asks).sortedBy { it.at }
+    }
+    private val lateReplies: Map<Int, List<ThreadEntry>> by derivedStateOf {
+        history.entries.filter { it.follows != null }.groupBy({ it.follows!! }) { ThreadEntry.of(it, rowOf(it.id)) }
+    }
+    val timeline: ThreadTimeline by derivedStateOf { ThreadTimeline.of(entries, lateReplies, page?.cards.orEmpty(), ZoneId.systemDefault()) }
+
+    val isWorking: Boolean by derivedStateOf { entries.any { it.phase == Phase.Sending } }
+    val canStop: Boolean get() = asks.any { it.phase == Phase.Sending && !it.isStopping } || runningKey != null
+    private val runningKey: String? get() = history.entries.lastOrNull { !it.isSettled }?.askKey
+
+    /** The one row that says Life is at work: follow-ups sent meanwhile join it until Life says otherwise. */
+    val working: ThreadEntry?
+        get() = entries.firstOrNull {
+            it.phase == Phase.Sending && it.replyEntry == null &&
+                (it.id in streams || it.progress != null || (it.entry != null && it.at.isRecent()))
+        }
+
+    /** Whether Life is at work on something this phone does not hear, asked on another phone or before a restart: only
+     * reading the thread again shows it move. Ten minutes with no new step, and it is left to the next read. */
+    val isFollowing: Boolean get() = working?.let { it.id !in streams && (it.progress?.at ?: it.at).isRecent() } == true
+    private fun Instant.isRecent() = isAfter(now().minusSeconds(FOLLOWED_SECONDS))
+
+    /** What Life thinks he may say next, on the answer it was thought for alone. */
+    private var suggestion by mutableStateOf<PromptSuggestion?>(null)
+    val offeredSuggestion: String?
+        get() = suggestion?.takeIf { offered ->
+            entries.lastOrNull()?.let { it.phase == Phase.Answered && (it.replyEntry ?: it.entry) == offered.entry } == true && !isWorking
+        }?.text
+
+    /** The answer his next words reply to, until he sends or drops it. */
+    var replyingTo by mutableStateOf<ThreadEntry?>(null)
+
+    /** Where the thread is asked to go next, until it went. */
+    var jump by mutableStateOf<Jump?>(null)
+        private set
+    private var jumps = 0L
+
+    /** How many asks Life took from this phone, how many wait for it, how many answers began to show and how many asks failed: what the app says
+     * and feels about them away from the thread. */
+    var asksTaken by mutableIntStateOf(0)
+        private set
+    var asksHeld by mutableIntStateOf(0)
+        private set
+    var answersBegun by mutableIntStateOf(0)
+        private set
+    var answersLanded by mutableIntStateOf(0)
+        private set
+    var asksFailed by mutableIntStateOf(0)
+        private set
+
+    /** Whether older pages are left to read. */
+    val hasEarlier: Boolean get() = cursor != null
+    var isLoadingEarlier by mutableStateOf(false)
+        private set
+    private var cursor by mutableStateOf<HistoryCursor?>(null)
+    /** Moved on when the newest page starts the older ones over: a page asked before it is dropped. */
+    private var cursorTurn = 0
+    private var hasScrolledBack = false
+    private var headCursor: HistoryCursor? = null
+    /** The entries read without a gap from the newest page back. */
+    private var unbroken = emptySet<Int>()
+
+    /** Whether the app is in front: behind, nothing is taken up again until he is back. */
+    var isInFront = true
+    private var isOpening = true
+    private var lastPresence: Instant? = null
+    /** Rows with a call under way: one each. */
+    private val flying = mutableSetOf<String>()
+    /** Rows waiting to be tried again by themselves. */
+    private val pausing = mutableSetOf<String>()
+    /** The asks this launch tried, by key: how one of them ends is news. */
+    private val tried = mutableSetOf<String>()
+    /** The asks he was told wait, by key: once each. */
+    private val held = mutableSetOf<String>()
+    private var isFlushing = false
+    private var lostAsks = 0
+    private var readTurn = 0L
+    private var lastRead = 0L
+    private var newestText: String? = null
+    private val file = reads?.let(::HistoryFile)
+    private var isRestored = false
 
     /** The connector of the pairing held now; another pairing than the last drops everything of the last. */
     private fun current(): LifeAPI? {
         val api = api()
-        if (api?.pairingId != pairingId) {
-            pairingId = api?.pairingId
-            page = null
-            problem = null
-            asking = null
-            failuresInARow = 0
-            missedSince = null
-            isOffline = false
-            answered = null
+        if (api?.pairingId != phone?.pairingId) {
+            startOver()
+            phone = api?.pairingId?.let { PhoneSide.read(records, it) }
+            // Cut off by the app's end: joined again under its key at the first read that finds Life.
+            for (ask in asks) if (ask.phase == Phase.Sending) streams[ask.id] = LiveAnswer().apply { connection = LiveAnswer.Stage.Reconnecting }
         }
         return api
     }
@@ -95,30 +204,50 @@ class ThreadModel(
     /** Whether `api`'s pairing is still the one held: an answer for another is dropped. */
     private fun holds(api: LifeAPI) = current()?.pairingId == api.pairingId
 
+    private fun startOver() {
+        page = null; problem = null; failuresInARow = 0; missedSince = null; isOffline = false
+        history = History(); rows = emptyMap()
+        streams.clear(); flying.clear(); pausing.clear(); tried.clear(); held.clear()
+        suggestion = null; replyingTo = null; jump = null
+        asksTaken = 0; asksHeld = 0; answersBegun = 0; answersLanded = 0; asksFailed = 0
+        cursor = null; headCursor = null; unbroken = emptySet(); hasScrolledBack = false; isLoadingEarlier = false
+        cursorTurn++
+        isFlushing = false; lostAsks = 0; newestText = null; isRestored = false; lastPresence = null
+    }
+
+    // Reading
+
     /** Reads the thread again; false when it could not. What was read last stays on screen, on a failure too. */
     suspend fun refresh(): Boolean {
         val api = current() ?: return true
-        if (page == null && reads != null) {
-            val kept = withContext(Dispatchers.IO) {
-                // A damaged file is no page.
-                reads.read(api.pairingId, KEPT)?.let { runCatching { LifeAPI.parseThread(it) }.getOrNull() }
-            }
-            if (kept != null && holds(api) && page == null) page = kept
-        }
+        restore(api)
+        val turn = ++readTurn
         try {
             val text = api.readLifeConversationText()
             val newest = withContext(Dispatchers.Default) { LifeAPI.parseThread(text) }
-            if (holds(api)) {
+            if (!holds(api)) return true
+            pagesRead++
+            problem = null
+            failuresInARow = 0
+            missedSince = null
+            isOffline = false
+            answers.reached()
+            // A read asked later already answered.
+            if (turn < lastRead) return true
+            lastRead = turn
+            // The same words change nothing, unless an ask of his still waits for its end.
+            if (text != newestText || asks.isNotEmpty()) {
+                newestText = text
                 page = newest
-                pagesRead++
-                problem = null
-                failuresInARow = 0
-                missedSince = null
-                isOffline = false
-                answers.reached()
-                read(api.pairingId, newest)
+                suggestion = newest.suggestion
+                seedCursor(newest)
+                adopt(newest)
                 withContext(Dispatchers.IO) { reads?.write(api.pairingId, KEPT, text) }
+                file?.write(api.pairingId) { history }
+                if (!holds(api)) return true
             }
+            read(api.pairingId, newest)
+            sendWaiting(api)
             return true
         } catch (e: LifeError) {
             if (holds(api)) {
@@ -127,8 +256,8 @@ class ThreadModel(
                 // On every failure: a proxy's 502 while the computer is down came over a network this phone has again.
                 isOffline = !hasNetwork()
                 when (e) {
-                    is LifeError.Unreachable -> {
-                        missedSince = missedSince ?: System.currentTimeMillis()
+                    LifeError.Unreachable -> {
+                        missedSince = missedSince ?: now().toEpochMilli()
                         // From the first miss: no send is offered on a doubt.
                         answers.lost()
                     }
@@ -143,53 +272,459 @@ class ThreadModel(
     /** This phone lost its network: out of reach now, with no read to wait for. */
     fun lostNetwork() {
         if (current() == null) return
-        missedSince = missedSince ?: System.currentTimeMillis()
+        missedSince = missedSince ?: now().toEpochMilli()
         failuresInARow = maxOf(failuresInARow, 2)
         isOffline = true
         answers.lost()
     }
 
-    /** His words to Life, asked from a screen of the app. */
-    fun ask(words: String, from: AskedFrom? = null) {
-        val api = current() ?: return
-        // His words again after a failure are the same ask: the same key.
-        val key = asking?.takeIf { it.words == words && it.from?.open == from?.open }?.key ?: UUID.randomUUID().toString()
-        val generation = ++askGeneration
-        asking = Asking(words, key, "Sending…", from = from)
-        scope.launch {
-            val lines = Channel<MainSessionLine>(Channel.UNLIMITED)
-            val progress = launch {
-                for (line in lines) {
-                    if (holds(api) && askGeneration == generation) asking = asking?.let { it.copy(line = lineOf(line), hasBegun = it.hasBegun || line is MainSessionLine.Words) }
+    /** What the phone kept, shown until Life answers. */
+    private suspend fun restore(api: LifeAPI) {
+        if (isRestored || reads == null) return
+        isRestored = true
+        val kept = withContext(Dispatchers.IO) { reads.read(api.pairingId, KEPT) }?.let { runCatching { LifeAPI.parseThread(it) }.getOrNull() }
+        val older = file?.read(api.pairingId) ?: History()
+        if (!holds(api)) return
+        if (page == null) {
+            page = kept
+            cursor = kept?.earlier
+        }
+        val seen = history.entries.map { it.id }.toSet()
+        history = History((older.entries + kept?.entries.orEmpty()).associateBy { it.id }.values.filter { it.id !in seen } + history.entries)
+            .forgetting(older).forgetting(history).sorted()
+    }
+
+    private fun History.sorted() = copy(entries = entries.sortedBy { it.at })
+
+    /** Takes in the newest page. An entry it lacks is only further back, never deleted: Life says what is (`deleted`). */
+    private fun adopt(newest: ThreadPage) {
+        val gone = History(deletedIds = newest.deleted.map { it.id }.toSet(), deletedKeys = newest.deleted.mapNotNull { it.askKey }.toSet())
+        history = history.forgetting(gone)
+        change { it.copy(asks = it.asks.filterNot { ask -> ask.key in history.deletedKeys || ask.entry in history.deletedIds }) }
+        (streams.keys - asks.map { it.id }.toSet()).forEach(streams::remove)
+        val known = history.entries.associateBy { it.id }
+        // A read asked before Life answered can land after its answer came another way: what is settled stays so.
+        val read = History(newest.entries).forgetting(history).entries.map { new -> known[new.id]?.takeIf { it.isSettled && !new.isSettled } ?: new }
+        val ids = read.map { it.id }.toSet()
+        val newestKnown = history.entries.lastOrNull()?.at
+        history = history.copy(entries = history.entries.filter { it.id !in ids } + read).sorted()
+        // Asked aloud since the last read: the thread goes to it, as to words sent here.
+        val keys = asks.map { it.key }.toSet()
+        if (newestKnown != null) read.filter {
+            it.id !in known && it.at >= newestKnown && it.follows == null && (it.spoken != null || it.wakeStart != null) &&
+                !it.words.isNullOrBlank() && it.askKey !in keys
+        }.maxByOrNull { it.at }?.let { go(Jump.Target.Pin(rowOf(it.id))) }
+
+        for (ask in asks) {
+            if (ask.id in flying) continue
+            val record = read.firstOrNull { it.follows == null && (it.askKey == ask.key || (it.askKey == null && it.id == ask.entry)) } ?: continue
+            when {
+                ask.phase == Phase.Answered -> if (record.isSettled) take(ask, record.id)
+                // Life has it after all.
+                ask.phase == Phase.Failed && ask.mayHaveGone -> take(ask, record.id)
+                // His Stop never came, or came late: Life answered.
+                ask.phase == Phase.Stopped && record.isSettled && record.error == null -> take(ask, record.id)
+                // Its answer came by the record: the stream it was asked on had broken. Never by its words or its time.
+                ask.isUnsettled && record.isSettled -> {
+                    val hadBegun = streams.remove(ask.id)?.hasBegun == true
+                    take(ask, record.id)
+                    // One this launch never tried is history, not news.
+                    if (ask.key !in tried) continue
+                    if (record.error != null) asksFailed++
+                    else if (record.replyEntry == null) {
+                        if (!hadBegun) answersBegun++
+                        answersLanded++
+                    }
                 }
+                ask.phase == Phase.Failed && record.error != null && (record.isBlocked || record.canContinue || record.failureAction != null) ->
+                    update(ask.id) { ThreadEntry.of(record, it.id).copy(at = it.at, key = it.key, screen = it.screen, matter = it.matter, continues = it.continues) }
+                else -> update(ask.id) { it.copy(handed = record.handed) }
             }
-            var isAnswered = false
-            val failure = try {
-                val result = api.askLife(words, key, from) { lines.trySend(it) }
-                isAnswered = result is AskResult.Reply
-                (result as? AskResult.Error)?.what
-            } catch (e: LifeError) {
-                e.reason
-            } finally {
-                lines.close()
-                progress.cancel()
+        }
+        save()
+    }
+
+    /** Life's record holds `ask` now, as its entry `entry`, in the same row. */
+    private fun take(ask: ThreadEntry, entry: Int) {
+        rows = rows + (entry to ask.id)
+        change { it.copy(asks = it.asks.filterNot { other -> other.id == ask.id }) }
+    }
+
+    private fun rowOf(entry: Int) = rows[entry] ?: "entry-$entry"
+
+    /** The newest page starts the older ones over, unless he scrolled back and it still touches what he read. */
+    private fun seedCursor(newest: ThreadPage) {
+        val ids = newest.entries.map { it.id }.toSet()
+        val touches = if (ids.isEmpty() || unbroken.isEmpty()) headCursor == newest.earlier else ids.any { it in unbroken }
+        if (hasScrolledBack && touches) {
+            unbroken = unbroken + ids
+            return
+        }
+        if (cursor != newest.earlier) cursorTurn++
+        cursor = newest.earlier
+        headCursor = newest.earlier
+        unbroken = ids
+        hasScrolledBack = false
+    }
+
+    /** Reads the page before the oldest one, past at most ten with nothing in them (Life's pages are days, some quiet). */
+    suspend fun loadEarlier() {
+        val api = current() ?: return
+        if (isLoadingEarlier) return
+        isLoadingEarlier = true
+        try {
+            repeat(EMPTY_PAGES) {
+                val from = cursor ?: return
+                val turn = cursorTurn
+                val older = withContext(Dispatchers.Default) { LifeAPI.parseThread(api.readLifeConversationText(from)) }
+                if (!holds(api) || turn != cursorTurn || cursor != from) return
+                val known = history.entries.map { it.id }.toSet()
+                val read = History(older.entries).forgetting(history).entries
+                val ids = read.map { it.id }.toSet()
+                unbroken = unbroken + ids
+                history = history.copy(entries = history.entries.filter { it.id !in ids } + read).sorted()
+                cursor = older.earlier
+                hasScrolledBack = true
+                file?.write(api.pairingId) { history }
+                if (read.any { it.follows == null && it.id !in known }) return
             }
-            progress.join()
-            if (!holds(api) || askGeneration != generation) return@launch
-            if (isAnswered) answered = key
-            asking = if (failure == null) null else asking?.copy(failure = failure)
-            refresh()
+        } catch (_: LifeError) {
+            // Pulled again, it is read again.
+        } finally {
+            if (holds(api)) isLoadingEarlier = false
         }
     }
 
-    private fun lineOf(line: MainSessionLine) = when (line) {
-        is MainSessionLine.Status -> if (line.state == "queued") "Waiting for your last ask…" else "Life has it…"
-        MainSessionLine.Thinking -> "Thinking…"
-        is MainSessionLine.Step -> "${line.verb} ${line.what}…"
-        is MainSessionLine.Words -> (asking?.line?.takeIf { !it.endsWith("…") } ?: "") + line.text
+    // Asking
+
+    /** His words to Life. About a thing open on screen (`from.title`), they say so, as on the iPhone. Null: nothing to send. */
+    fun ask(words: String, from: AskedFrom? = null, matter: String? = null, continues: Int? = null): String? {
+        val api = current() ?: return null
+        val said = words.trim().ifEmpty { return null }
+        val reply = replyingTo?.takeIf { from?.open == null }
+        val entry = ThreadEntry(
+            id = UUID.randomUUID().toString(), at = now().truncatedTo(ChronoUnit.MILLIS), phase = Phase.Sending, timeZone = ZoneId.systemDefault().id,
+            words = if (from?.open != null && from.title != null && matter == null) "About ${from.title}: $said" else said,
+            key = UUID.randomUUID().toString(), matter = matter, continues = continues,
+            screen = if (reply?.entry == null) from else Composer.replying(from ?: AskedFrom(), reply.entry, reply.words, reply.answer.orEmpty()),
+        )
+        if (reply != null) replyingTo = null
+        suggestion = null
+        change { it.copy(asks = it.asks + entry) }
+        send(api, entry.id)
+        return entry.id
     }
+
+    /** The same words again, after Life couldn't answer: a new ask, unless Life may still hold the last one. */
+    fun askAgain(row: String) {
+        val api = current() ?: return
+        val failed = entries.firstOrNull { it.id == row }?.takeIf { it.canAskAgain } ?: return
+        if (asks.none { it.id == row }) {
+            val entry = failed.entry ?: return
+            change { it.copy(retiredEntries = it.retiredEntries + entry) }
+            ask(failed.words)
+            return
+        }
+        if (!failed.mayHaveGone) change { it.copy(retiredKeys = it.retiredKeys + failed.key, retiredEntries = it.retiredEntries + setOfNotNull(failed.entry)) }
+        update(row) {
+            it.copy(
+                phase = Phase.Sending, key = if (it.mayHaveGone) it.key else UUID.randomUUID().toString(), entry = null, replyEntry = null,
+                why = null, code = null, action = null,
+            )
+        }
+        send(api, row)
+    }
+
+    /** Takes up an ask cut while Life worked on it: new words naming it, so nothing it did runs twice. */
+    fun continueAsk(row: String) {
+        val cut = entries.firstOrNull { it.id == row }?.takeIf { it.isInterrupted } ?: return
+        if (asks.any { it.continues == cut.entry && it.isUnsettled }) return
+        ask("Continue", from = cut.screen?.copy(open = null, title = null), matter = cut.matter, continues = cut.entry)
+    }
+
+    private fun send(api: LifeAPI, row: String) {
+        go(Jump.Target.Pin(row))
+        // Words before it still wait for Life: it goes after them.
+        val isBehind = asks.any { it.id != row && it.isUnsettled && it.id !in flying && streams[it.id]?.isTaken != true }
+        if (isBehind) update(row) { it.copy(phase = if (it.mayHaveGone) Phase.Sending else Phase.Waiting) }
+        if (asks.any { it.id == row && it.phase == Phase.Sending }) streams.getOrPut(row) { LiveAnswer() }
+        save()
+        sendWaiting(api)
+    }
+
+    /** Lets go of an ask that waits for Life, which never got it. */
+    fun drop(row: String) {
+        if (row in flying || asks.none { it.id == row && it.phase == Phase.Waiting }) return
+        streams.remove(row)
+        update(row) { it.copy(phase = Phase.Stopped) }
+        save()
+    }
+
+    /** Stops the first ask still running, else the one Life runs that this phone did not send. */
+    fun stop() {
+        val api = current() ?: return
+        val running = asks.firstOrNull { it.phase == Phase.Sending && !it.isStopping }
+        val key = running?.key ?: runningKey ?: return
+        if (running != null) {
+            if (running.id in flying) update(running.id) { it.copy(isStopping = true) }
+            else {
+                pausing -= running.id
+                streams.remove(running.id)
+                update(running.id) { it.copy(phase = Phase.Stopped) }
+            }
+            save()
+        }
+        scope.launch { quietly { api.askLife(AskRequest(stop = true), key) } }
+    }
+
+    /** Sends what is still to go, in the order he wrote it, each once the one before is Life's: the one door of an ask. */
+    private fun sendWaiting(api: LifeAPI) {
+        if (isFlushing) return
+        isFlushing = true
+        scope.launch {
+            val gone = mutableSetOf<String>()
+            while (holds(api)) {
+                // Those Life has hold back nothing; one of them whose connection was lost is joined again in its turn.
+                val next = asks.firstOrNull { it.isUnsettled && !(streams[it.id]?.isTaken == true && (it.id in flying || it.id in pausing || it.id in gone)) }?.id
+                    ?: break
+                // Under way another way, or out of reach again: what follows would only overtake it.
+                if (next in flying || next in pausing || !gone.add(next)) break
+                val taken = CompletableDeferred<Unit>()
+                launch {
+                    deliver(api, next) { taken.complete(Unit) }
+                    taken.complete(Unit)
+                }
+                taken.await()
+            }
+            if (!holds(api)) return@launch
+            isFlushing = false
+            // What it held back waits, and says so.
+            for (ask in asks) if (ask.phase == Phase.Sending && !ask.mayHaveGone && ask.id !in flying) {
+                streams.remove(ask.id)
+                update(ask.id) { it.copy(phase = Phase.Waiting) }
+            }
+            for (ask in asks) if (ask.phase == Phase.Waiting && held.add(ask.key)) asksHeld++
+            save()
+        }
+    }
+
+    /** One try of the ask in `row`, under its one key. `taken` runs at Life's first line about it. */
+    private suspend fun deliver(api: LifeAPI, row: String, backoff: Long = 1_000, taken: () -> Unit = {}) {
+        if (!holds(api)) return
+        val ask = asks.firstOrNull { it.id == row }?.takeIf { it.isUnsettled } ?: return
+        if (!flying.add(row)) return
+        pausing -= row
+        tried += ask.key
+        // On disk before it leaves: the app's end mid-call leaves an ask Life may have.
+        update(row) { it.copy(phase = Phase.Sending, mayHaveGone = true) }
+        save()
+        val answer = streams.getOrPut(row) { LiveAnswer() }
+        answer.attempt++
+        if (answer.connection != null) answer.connection = LiveAnswer.Stage.Reconnecting
+        val sent = phone?.changes.orEmpty()
+        val request = AskRequest(
+            words = ask.words, wroteAt = ask.at, screen = ask.screen, matter = ask.matter, continues = ask.continues, phoneChanges = sent.ifEmpty { null },
+        )
+        val outcome: Result<AskResult> = coroutineScope {
+            val lines = Channel<MainSessionLine>(Channel.UNLIMITED)
+            val drawing = launch {
+                var position = 0
+                for (line in lines) {
+                    if (!holds(api) || streams[row] !== answer) break
+                    lostAsks = 0
+                    if (!answer.isTaken) {
+                        answer.isTaken = true
+                        asksTaken++
+                        if (isInFront) sendWaiting(api)
+                    }
+                    taken()
+                    if (line is MainSessionLine.Thinking && line.entry != null) update(row) { it.copy(entry = line.entry, replyEntry = line.replyEntry) }
+                    position++
+                    // Each try hears every line again: only the ones after the last drawn are new.
+                    if (position >= answer.lineCount) answer.connection = null
+                    if (position <= answer.lineCount) continue
+                    answer.lineCount = position
+                    answer.draw(line)
+                    if (answer.runs.isNotEmpty()) began(answer, row)
+                }
+            }
+            try {
+                Result.success(AskResult.parse(api.askLife(request, ask.key) { lines.trySend(it) }))
+            } catch (e: LifeError) {
+                Result.failure(e)
+            } finally {
+                lines.close()
+                drawing.join()
+            }
+        }
+        flying -= row
+        // Paired again, or he deleted it: nothing of it is drawn or kept.
+        if (!holds(api) || streams[row] !== answer) return
+        settle(api, row, answer, outcome, sent, backoff, mayHaveGone = ask.mayHaveGone || answer.isTaken)
+        if (asks.none { it.id == row && it.phase == Phase.Sending }) streams.remove(row)
+        save()
+        if (isInFront && asks.none { it.id == row && it.isUnsettled }) sendWaiting(api)
+    }
+
+    /** `mayHaveGone`: Life may have the ask whatever this try met. Only its own result, which names its entry, says it ended. */
+    private fun settle(
+        api: LifeAPI, row: String, answer: LiveAnswer, outcome: Result<AskResult>, sent: List<PhoneChange>, backoff: Long, mayHaveGone: Boolean,
+    ) {
+        val wasStopped = asks.any { it.id == row && it.isStopping }
+        update(row) { it.copy(isStopping = false) }
+        val error = outcome.exceptionOrNull()
+        when (val result = outcome.getOrNull()) {
+            is AskResult.Reply -> {
+                // Answered on its own it keeps its answer; with none, it shares the earlier ask's.
+                update(row) {
+                    it.copy(
+                        phase = Phase.Answered, entry = result.entry, answer = result.text, mayHaveGone = false,
+                        replyEntry = if (result.text.isEmpty()) it.replyEntry else null,
+                    )
+                }
+                if (result.text.isNotEmpty()) began(answer, row)
+                if (asks.any { it.id == row && it.replyEntry == null }) answersLanded++
+                // Life has the changes it carried; one noted meanwhile goes with his next words.
+                change { it.copy(changes = it.changes - sent.toSet()) }
+                scope.launch { refresh() }
+            }
+            is AskResult.Error if result.code != AskCode.SERVICE_UNREACHABLE -> end(row, wasStopped) {
+                it.copy(
+                    why = result.what, code = result.code, entry = result.entry, action = result.action,
+                    mayHaveGone = mayHaveGone && result.entry == null,
+                )
+            }
+            else -> when {
+                error == LifeError.Unreachable && !wasStopped -> {
+                    // Life may have it: the row stays, to stop or to hear once Life is back, never to let go.
+                    if (mayHaveGone) answer.connection = LiveAnswer.Stage.Reconnecting
+                    else update(row) { it.copy(phase = Phase.Waiting, mayHaveGone = false) }
+                    readSoon(api)
+                }
+                error == null || error == LifeError.Unreachable || error is LifeError.StreamDropped || error is LifeError.TimedOut ->
+                    if (wasStopped) end(row, true) { it.copy(mayHaveGone = mayHaveGone || error != LifeError.Unreachable) } else takeUpAgain(api, row, answer, backoff)
+                else -> end(row, wasStopped) {
+                    it.copy(
+                        why = if ((error as? LifeError.Refused)?.isInvalid == true) INVALID else (error as LifeError).reason,
+                        code = null, action = null, mayHaveGone = mayHaveGone || (error is LifeError.Failed && error.hasGone),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun end(row: String, wasStopped: Boolean, why: (ThreadEntry) -> ThreadEntry) {
+        update(row) { why(it).copy(phase = if (wasStopped) Phase.Stopped else Phase.Failed) }
+        if (!wasStopped) asksFailed++
+        // Life's record says more of it: what it handed over, whether it can go on.
+        scope.launch { refresh() }
+    }
+
+    /** Joins the same ask again after a pause, the thread read first: its answer may be there. A newer try, a stop or a
+     * read that ended it lets this one go. */
+    private fun takeUpAgain(api: LifeAPI, row: String, answer: LiveAnswer, backoff: Long) {
+        answer.connection = LiveAnswer.Stage.Reconnecting
+        pausing += row
+        val attempt = answer.attempt
+        fun isCurrent() = holds(api) && streams[row] === answer && answer.attempt == attempt && row in pausing
+        scope.launch {
+            pause(backoff)
+            if (!isCurrent()) return@launch
+            // Behind another app nothing is tried: the read of his coming back sends it.
+            if (!isInFront) { pausing -= row; return@launch }
+            refresh()
+            if (isCurrent()) deliver(api, row, minOf(backoff * 2, LONGEST_PAUSE))
+        }
+    }
+
+    /** One read soon, which sends what waits once it answers: Life may be back before the app reads again by itself. */
+    private fun readSoon(api: LifeAPI) {
+        val wait = minOf(1_000L shl minOf(lostAsks++, 5), LONGEST_PAUSE)
+        scope.launch {
+            pause(wait)
+            if (isInFront && holds(api) && asks.any { it.isUnsettled && it.id !in flying }) refresh()
+        }
+    }
+
+    private fun began(answer: LiveAnswer, row: String) {
+        if (answer.hasBegun || asks.none { it.id == row && it.replyEntry == null }) return
+        answer.hasBegun = true
+        answersBegun++
+    }
+
+    // What the phone says of itself
+
+    /** A page he opened, for his next words. */
+    fun note(key: String, value: String) {
+        current() ?: return
+        change { it.copy(changes = it.changes.filterNot { c -> c.key == key } + PhoneChange(now().truncatedTo(ChronoUnit.MILLIS), key, value)) }
+        save()
+    }
+
+    /** A permission as it stands: the first look is only remembered, and only a change is told. */
+    fun noteState(key: String, value: String) {
+        current() ?: return
+        val before = phone?.known?.get(key)
+        if (before == value) return
+        change { it.copy(known = it.known + (key to value)) }
+        if (before == null) save() else note(key, value)
+    }
+
+    /** He is about to ask: Life warms up, at most every 15 seconds. */
+    fun keepWarm() {
+        val api = current() ?: return
+        if (missedSince != null || lastPresence?.isAfter(now().minusSeconds(WARM_SECONDS)) == true) return
+        lastPresence = now()
+        scope.launch { quietly { api.askLife(AskRequest()) } }
+    }
+
+    /** He left the app, not only turned the phone: coming back is an opening. */
+    fun wentToBackground() { isOpening = true }
+
+    /** He opened the app: once, and only while he does nothing in the thread (`isAtRest`), Life may have one thing to
+     * say first. The thread is read again only when it did; a failure is silent, and Life keeps the day's message. */
+    suspend fun opened(isAtRest: Boolean) {
+        val api = current() ?: return
+        if (!isOpening) return
+        isOpening = false
+        if (!isAtRest || isWorking || jump != null) return
+        val answer = quietly { api.askLife(AskRequest(opened = true)) } ?: return
+        val spoke = runCatching { LifeAPI.json.parseToJsonElement(answer).jsonObject["spoke"]?.jsonPrimitive?.booleanOrNull }.getOrNull()
+        if (spoke == true && holds(api)) refresh()
+    }
+
+    // The scroll's jumps
+
+    fun go(target: Jump.Target) { jump = Jump(++jumps, target) }
+
+    fun went(jump: Jump) { if (this.jump == jump) this.jump = null }
+
+    // This phone's side
+
+    private inline fun change(to: (PhoneSide) -> PhoneSide) { phone = phone?.let(to) }
+
+    private inline fun update(row: String, to: (ThreadEntry) -> ThreadEntry) =
+        change { side -> side.copy(asks = side.asks.map { if (it.id == row) to(it) else it }) }
+
+    private var saved: PhoneSide? = null
+
+    private fun save() {
+        val side = phone ?: return
+        if (side == saved) return
+        saved = side
+        PhoneSide.write(records, side)
+    }
+
+    /** A call whose failure he never needs to hear of. */
+    private suspend fun <T> quietly(call: suspend () -> T): T? = try { call() } catch (_: LifeError) { null }
+
     private companion object {
         /** The last page read, among what is kept (`ReadCache`). */
         const val KEPT = "thread"
+        const val EMPTY_PAGES = 10
+        const val LONGEST_PAUSE = 30_000L
+        const val FOLLOWED_SECONDS = 600L
+        const val WARM_SECONDS = 15L
+        const val INVALID = "Life couldn’t accept this message. Check the text and attachments, then try again."
     }
 }

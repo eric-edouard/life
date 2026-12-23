@@ -82,6 +82,9 @@ class Store(context: Context) {
         )
     }
 
+    /** His asks to Life not answered yet, on disk like his answers. */
+    val askRecords = AnswerStore(prefs)
+
     companion object {
         @Volatile private var shared: Store? = null
 

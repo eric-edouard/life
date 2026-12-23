@@ -57,6 +57,7 @@ import com.ericedouard.life.toasts.ToastHost
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.LifeTheme
 import com.ericedouard.life.ui.LocalOpenLink
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -181,19 +182,25 @@ private fun opener(app: App): (String) -> Unit {
     }
 }
 
-/** The thread read again while the app is in front: every 30 seconds, sooner after a read that failed, and at once when
- * the thread is uncovered, so an answer read behind a page counts as told now that he sees it, and when the phone gets
- * another network. */
+/** The thread read again while the app is in front: every 30 seconds, sooner after a read that failed or while Life works
+ * on something this phone does not hear, and at once when the thread is uncovered, so an answer read behind a page counts
+ * as told now that he sees it, and when the phone gets another network. */
 @Composable
 private fun KeepUpToDate(app: App, life: String?, cameForward: suspend () -> Unit) {
     val owner = LocalLifecycleOwner.current
     val came by rememberUpdatedState(cameForward)
     LaunchedEffect(owner, life) {
         owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            launch { came() }
-            // An answer that ended changed its card.
-            launch { app.store.answers.settled.collect { app.thread.refresh() } }
-            app.readLook()
+            app.thread.isInFront = true
+            try {
+                launch { came() }
+                // An answer that ended changed its card.
+                launch { app.store.answers.settled.collect { app.thread.refresh() } }
+                app.readLook()
+                awaitCancellation()
+            } finally {
+                app.thread.isInFront = false
+            }
         }
     }
     val network by app.store.network.network.collectAsStateWithLifecycle()
@@ -203,11 +210,13 @@ private fun KeepUpToDate(app: App, life: String?, cameForward: suspend () -> Uni
             var failures = 0
             while (true) {
                 failures = if (app.thread.refresh()) 0 else failures + 1
-                delay(nextReadMillis(failures))
+                delay(if (failures == 0 && app.thread.isFollowing) FOLLOWED_MILLIS else nextReadMillis(failures))
             }
         }
     }
 }
+
+private const val FOLLOWED_MILLIS = 10_000L
 
 /** 1, 2, 4, 8, 16 seconds after the failures in a row, then every 30, as after a read that worked. */
 internal fun nextReadMillis(failures: Int): Long = if (failures in 1..5) 1_000L shl (failures - 1) else 30_000L
