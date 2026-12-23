@@ -80,7 +80,7 @@ const isLeftOut = (look: ScreenLook, leftOut: readonly string[]) => {
 const KEY_NAMES = "(?:secret|access|private) key";
 /** `redact`'s own words for a secret, and more. */
 const NAMES_SECRET = new RegExp(
-  `${SECRET_LINE.source}|\\b(?:${KEY_NAMES}\\b|secret\\s*[=:])`,
+  `${SECRET_LINE.source}|\\b(?:${KEY_NAMES}\\b|secret["'“”‘’]?\\s*[=:])`,
   "i"
 );
 /** A line that ends on a secret's name: its value is the line below. */
