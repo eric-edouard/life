@@ -25,12 +25,16 @@ import {
   readSubmittedRequestById,
 } from "./submitted-requests";
 
-// Non-blocking host startup backfill for open agent requests created before `Ask.visual`.
+// Draws open agent requests that carry no visual of their own, as each is written and at host startup (`watch`).
 // Writes only to `LIFE_STATE_DIR/visuals/asks/<id>.json` (never holds request locks across inference).
 
 const MAX_PER_PASS = 25;
 const CONCURRENCY = 2;
 const MAX_CONSECUTIVE_FAILURES = 3;
+/** A card that failed this often is left as text until the host restarts or the card changes, never asked every pass. */
+const MAX_TRIES = 2;
+/** Failures by input hash, since the host started. */
+const failures = new Map<string, number>();
 
 const BackfillReply = z.object({
   visual: BLOCKS.visual.body.nullable(),
@@ -104,7 +108,8 @@ export async function backfillOpenAskVisuals(
     .filter(
       (d) =>
         isAskVisualBackfillEligible(d) &&
-        readCachedAskVisualEntry(d, dir) === undefined
+        readCachedAskVisualEntry(d, dir) === undefined &&
+        (failures.get(askVisualInputHashOf(d)) ?? 0) < MAX_TRIES
     )
     .slice(0, MAX_PER_PASS);
   if (todo.length === 0) {
@@ -170,6 +175,7 @@ export async function backfillOpenAskVisuals(
       } catch (error) {
         failed += 1;
         consecutiveFailures += 1;
+        failures.set(inputHash, (failures.get(inputHash) ?? 0) + 1);
         log("run.error", {
           ...errorOf(error),
           id: card.id,
