@@ -321,7 +321,7 @@ it("episode-look-never-lifts-protection: it may say one of the four, never a les
     return m?.followedFor;
   };
   expect(await lookSaying("none")).toBeUndefined();
-  expect(await lookSaying("asked")).toBeUndefined();
+  expect(await lookSaying("instruction")).toBeUndefined();
   expect(await lookSaying("money")).toBe("money");
-  expect(await lookSaying("asked")).toBe("money");
+  expect(await lookSaying("instruction")).toBe("money");
 });

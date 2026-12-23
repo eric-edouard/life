@@ -4,6 +4,8 @@ import { z } from "zod";
 
 import { clock } from "../../core/clock";
 import type { Engine } from "../../core/engine";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import type { SourceName } from "../../core/source-name";
 import type { MatterNow } from "../../records/matter-event";
 import {
@@ -47,7 +49,7 @@ import { defaultObserverReaders, runRead } from "./matter-observer-readers";
 import type { ObserverReadResult } from "./matter-reread";
 import { ReadRequest } from "./matter-reread";
 
-// The v12 observer has no native tools: at most 3 rounds / 12 reads, writing MatterNow events.
+// The observer has no native tools: at most 3 rounds / 12 reads, then one more ask when code refused part of its answer.
 
 export const MATTER_OBSERVER_PROMPT = "memory-matter-observer.v19";
 export const MAX_OBSERVER_ROUNDS = 3;
@@ -272,6 +274,7 @@ async function runObserverRounds(params: {
 }) {
   const reads: ObserverReadResult[] = [];
   let finalTurn: z.infer<typeof ObserverTurn> | undefined;
+  let lastPayload: ReturnType<typeof roundPayloadOf> | undefined;
   let parseFailed = false;
   let rounds = 0;
   for (let round = 1; round <= MAX_OBSERVER_ROUNDS; round += 1) {
@@ -286,6 +289,7 @@ async function runObserverRounds(params: {
       params.at,
       round
     );
+    lastPayload = payload;
     const raw = await params.askRound(payload, round);
     const parsed = ObserverTurn.safeParse(raw);
     if (!parsed.success) {
@@ -318,7 +322,119 @@ async function runObserverRounds(params: {
       }
     }
   }
-  return { finalTurn, parseFailed, reads, rounds };
+  return { finalTurn, lastPayload, parseFailed, reads, rounds };
+}
+
+/** A part of an answer that code refused: the action as the model wrote it, and why. */
+interface RefusedPart {
+  action: unknown;
+  why: ObserveRejection;
+}
+
+/** The matter an action is about, as the model names it: its id, or a new one's key. */
+const Target = z
+  .object({ id: z.string() })
+  .or(z.object({ matterKey: z.string() }));
+const targetOf = (action: unknown) => {
+  const t = Target.safeParse(action).data;
+  return t && ("id" in t ? t.id : t.matterKey);
+};
+
+/** What a run has written so far, in the order it was accepted. */
+type Written = Pick<ObserveResult, "applied" | "events">;
+
+/** Checks each action and carries it out onto `into`; the refused ones come back with why. */
+async function carryOut(
+  actions: readonly unknown[],
+  ctx: BuildContext & { readInRun: Map<string, FreshRead> },
+  reads: readonly ObserverReadResult[],
+  readers: ObserverReaders,
+  into: Written
+): Promise<RefusedPart[]> {
+  const refused: RefusedPart[] = [];
+  const parsed: { action: ObserverAction; raw: unknown }[] = [];
+  for (const raw of actions) {
+    const res = ObserverAction.safeParse(raw);
+    if (res.success) {
+      parsed.push({ action: res.data, raw });
+    } else {
+      const form = z.prettifyError(res.error).slice(0, 500);
+      const why = { form, kind: "action", reason: "invalid_schema" } as const;
+      refused.push({ action: raw, why });
+    }
+  }
+  const clean = await rewriteActionRefs(
+    parsed.map((p) => p.action),
+    ctx.byId,
+    reads,
+    readers,
+    ctx.readInRun
+  );
+  for (const [i, action] of clean.entries()) {
+    const raw = parsed[i]?.raw;
+    const built = buildObserverAction(action, ctx);
+    if ("rejection" in built) {
+      refused.push({ action: raw, why: built.rejection });
+      continue;
+    }
+    const { drafts, matterId } = built;
+    const next = projectMatterDrafts(ctx.byId.get(matterId), drafts);
+    if (!next) {
+      const why = {
+        id: matterId,
+        kind: "action",
+        reason: "not_accepted",
+      } as const;
+      refused.push({ action: raw, why });
+      continue;
+    }
+    ctx.byId.set(next.id, next);
+    into.applied.push(next);
+    into.events.push(...drafts);
+  }
+  return refused;
+}
+
+/**
+ * Shows the model the parts code refused, with why, and takes its last answer for those alone: each names its `part`,
+ * answered once. A matter the first answer wrote is taken only where the refused part was about it, so nothing accepted
+ * is written twice.
+ */
+async function secondAnswersFor(
+  refused: readonly RefusedPart[],
+  written: readonly MatterNow[],
+  askAgain: (
+    refused: readonly (ObserveRejection & { action: unknown; part: string })[]
+  ) => Promise<unknown> | undefined
+): Promise<Map<number, unknown>> {
+  const answers = new Map<number, unknown>();
+  const turn = ObserverTurn.safeParse(
+    await askAgain(
+      refused.map(({ action, why }, i) => ({
+        ...why,
+        action,
+        part: `p${i + 1}`,
+      }))
+    )
+  );
+  const taken = new Set(written.flatMap((m) => [m.id, matterKeyOf(m)]));
+  for (const raw of turn.data?.actions ?? []) {
+    const { data } = z.looseObject({ part: z.string() }).safeParse(raw);
+    if (!data) {
+      continue;
+    }
+    const { part, ...action } = data;
+    const n = refused.findIndex((_, i) => part === `p${i + 1}`);
+    const target = targetOf(action);
+    const isWritten =
+      target !== undefined &&
+      taken.has(target) &&
+      target !== targetOf(refused[n]?.action);
+    if (n !== -1 && !answers.has(n) && !isWritten) {
+      answers.set(n, action);
+    }
+  }
+  return answers;
 }
 
 const enrichChatState = (
@@ -380,12 +496,10 @@ export async function observeMatter(
         },
         opts.engine
       );
-  let outcome: Awaited<ReturnType<typeof runObserverRounds>> = {
-    finalTurn: undefined,
-    parseFailed: false,
-    reads: [],
-    rounds: 0,
-  };
+  const written: Written = { applied: [], events: [] };
+  let rejected: ObserveRejection[] = [];
+  let rounds = 0;
+  let parseFailed = false;
   try {
     const sourceReads = readsOf(readItemsOf(input));
     const askRound = (payload: unknown, round: number) =>
@@ -398,7 +512,7 @@ export async function observeMatter(
             reads: sourceReads,
             timeoutMs: opts.timeoutMs,
           });
-    outcome = await runObserverRounds({
+    const outcome = await runObserverRounds({
       askRound,
       at,
       byId,
@@ -419,66 +533,56 @@ export async function observeMatter(
       readInRun,
       roundNotes,
     });
+    ({ parseFailed, rounds } = outcome);
+    const ctx = {
+      at,
+      byId,
+      items: input.items,
+      lookup,
+      nowMs: now.getTime(),
+      policyHashOf: () => policyHash,
+      readInRun,
+      roundNotes,
+    };
+    const carry = (actions: readonly unknown[]) =>
+      carryOut(actions, ctx, outcome.reads, readers, written);
+    let refused = await carry(outcome.finalTurn?.actions ?? []);
+    if (refused.length > 0) {
+      rounds += 1;
+      try {
+        const answers = await secondAnswersFor(
+          refused,
+          written.applied,
+          (parts) =>
+            askRound(
+              {
+                ...outcome.lastPayload,
+                readsRemaining: 0,
+                refused: parts,
+                round: rounds,
+                roundsRemaining: 0,
+              },
+              rounds
+            )
+        );
+        const left = refused.filter((_, i) => !answers.has(i));
+        refused = [...left, ...(await carry([...answers.values()]))];
+      } catch (error) {
+        // What the first answer settled stands: only the refused parts stay refused.
+        log("run.error", { ...errorOf(error), step: "matter-observer.retry" });
+      }
+    }
+    rejected = parseFailed
+      ? [{ kind: "parse", reason: "invalid_turn_json" }]
+      : refused.map((r) => r.why);
   } finally {
-    step?.end({ ok: outcome.parseFailed ? 0 : 1, rounds: outcome.rounds });
-  }
-  const rejected: ObserveRejection[] = [];
-  const parsedActions: ObserverAction[] = [];
-  for (const raw of outcome.finalTurn?.actions ?? []) {
-    const res = ObserverAction.safeParse(raw);
-    if (res.success) {
-      parsedActions.push(res.data);
-    } else {
-      rejected.push({ kind: "action", reason: "invalid_schema" });
-    }
-  }
-  const cleanActions = await rewriteActionRefs(
-    parsedActions,
-    byId,
-    outcome.reads,
-    readers,
-    readInRun
-  );
-  const events: MatterEventDraft[] = [];
-  const applied: MatterNow[] = [];
-  const ctx: BuildContext = {
-    at,
-    byId,
-    items: input.items,
-    lookup,
-    nowMs: now.getTime(),
-    policyHashOf: () => policyHash,
-    readInRun,
-    roundNotes,
-  };
-  for (const action of cleanActions) {
-    const built = buildObserverAction(action, ctx);
-    if ("rejection" in built) {
-      rejected.push(built.rejection);
-      continue;
-    }
-    const next = projectMatterDrafts(byId.get(built.matterId), built.drafts);
-    if (!next) {
-      rejected.push({
-        id: built.matterId,
-        kind: "action",
-        reason: "not_accepted",
-      });
-      continue;
-    }
-    byId.set(next.id, next);
-    applied.push(next);
-    events.push(...built.drafts);
-  }
-  if (outcome.parseFailed) {
-    rejected.push({ kind: "parse", reason: "invalid_turn_json" });
+    step?.end({ ok: parseFailed ? 0 : 1, rounds });
   }
   return {
-    applied,
-    events,
+    ...written,
     readInRun,
     rejected,
     roundNotes,
-    rounds: outcome.rounds,
+    rounds,
   };
 }

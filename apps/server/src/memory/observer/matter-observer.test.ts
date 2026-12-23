@@ -739,7 +739,7 @@ test("voice arrivals keep commitments and can recover every older source by Matt
   expect(result.readInRun.has(target.primary.ref)).toBe(false);
 });
 
-test("followed-for-stored: an open keeps its reason, opens unjudged without one, and opens nothing for `none`", async () => {
+test("followed-for-stored: an open keeps its reason, opens unjudged without one, and opens nothing for `none` or `asked`", async () => {
   const open = (over: object) => ({
     action: "open",
     evidence: "strong",
@@ -775,9 +775,8 @@ test("followed-for-stored: an open keeps its reason, opens unjudged without one,
   const unjudged = await opened({});
   expect(unjudged).toHaveLength(1);
   expect(unjudged[0]?.followedFor).toBeUndefined();
-  expect(ObserverAction.safeParse(open({ followedFor: "none" })).success).toBe(
-    false
-  );
+  expect(await opened({ followedFor: "none" })).toEqual([]);
+  expect(await opened({ followedFor: "asked" })).toEqual([]);
 });
 
 test("followed-for-never-lowered & todo-note-read-before-close: a revise keeps one of the four with the rest of its reading, and a to-do step shows its own note", async () => {
@@ -875,8 +874,8 @@ test("arrivals-never-judge-optional: `none` on a matter not judged is ignored wi
   expect(await judgedWith([item()])).toBeUndefined();
   expect(await judgedWith([])).toBe("none");
 
-  // `asked` lifts it too: only on his own line, and only when that line is cited.
-  const line = item({ text: "Life, keep an eye on the shelf" });
+  // `instruction` lifts it too: only on his own line, and only when that line is cited.
+  const line = item({ text: "Sam asked for the shelf again" });
   const cited = {
     at: line.at,
     channel: line.channel,
@@ -884,8 +883,112 @@ test("arrivals-never-judge-optional: `none` on a matter not judged is ignored wi
     ref: line.ref,
   };
   const theirs = { ...line, sender: "person:p-one" };
-  expect(await judgedWith([theirs], "asked", cited)).toBeUndefined();
-  expect(await judgedWith([line], "asked")).toBeUndefined();
-  expect(await judgedWith([line], "asked", cited)).toBe("asked");
+  expect(await judgedWith([theirs], "instruction", cited)).toBeUndefined();
+  expect(await judgedWith([line], "instruction")).toBeUndefined();
+  expect(await judgedWith([line], "instruction", cited)).toBe("instruction");
   expect(await judgedWith([theirs], "money", cited)).toBe("money");
+  // `asked` is the main session's: echoed on a revise, it is left out and the rest is kept.
+  expect(await judgedWith([line], "asked", cited)).toBeUndefined();
+});
+
+const QUOTE = "Can you pay invoice 42819 (250 EUR) by Friday?";
+const openOf = (key: string, over: object = {}) => ({
+  action: "open",
+  evidence: "strong",
+  followedFor: "money",
+  goal: "Invoice 42819 is paid",
+  impact: "medium",
+  matterKey: key,
+  sources: [
+    {
+      at: "2026-12-02T09:00:00Z",
+      channel: "whatsapp",
+      quote: QUOTE,
+      ref: "msg:whatsapp|m1",
+    },
+  ],
+  steps: [{ kind: "to_do", ref: "msg:whatsapp|m1" }],
+  title: "Pay invoice 42819",
+  ...over,
+});
+/** Never read in the run, so refused. */
+const unread = (key: string) =>
+  openOf(key, {
+    sources: [
+      { at: "2026-12-02T09:00:00Z", quote: QUOTE, ref: "msg:whatsapp|zz" },
+    ],
+  });
+const answering = async (...answers: unknown[]) => {
+  const asked: unknown[] = [];
+  const res = await observeMatter(
+    { items: [item()], matters: [] },
+    {
+      ask: (payload) => {
+        asked.push(payload);
+        const answer = answers[asked.length - 1];
+        return answer instanceof Error
+          ? Promise.reject(answer)
+          : Promise.resolve({ actions: answer });
+      },
+      now: NOW,
+      readers: stubReaders(),
+    }
+  );
+  return { asked, keys: res.applied.map((m) => m.matterKey), res };
+};
+const OTHER = { goal: "The parcel is sent", title: "Send the parcel" };
+
+test("refused-then-repaired: a refused part is shown once more with why, and only it is taken from the second answer", async () => {
+  const { asked, keys, res } = await answering(
+    [openOf("parcel", OTHER), unread("invoice")],
+    [
+      // The accepted part again, unnamed then under the refused part's name, and a part nobody refused.
+      openOf("parcel", OTHER),
+      { ...openOf("parcel", OTHER), part: "p1" },
+      { ...openOf("new"), part: "p2" },
+      { ...openOf("invoice"), part: "p1" },
+      { ...openOf("invoice-again"), part: "p1" },
+    ]
+  );
+  expect(asked).toHaveLength(2);
+  expect(asked[1]).toMatchObject({
+    readsRemaining: 0,
+    refused: [
+      {
+        action: { matterKey: "invoice" },
+        missing: ["msg:whatsapp|zz"],
+        part: "p1",
+        reason: "unverified_sources",
+      },
+    ],
+    roundsRemaining: 0,
+  });
+  expect(keys).toEqual(["parcel", "invoice"]);
+  expect(res.events.filter((e) => e.kind === "opened")).toHaveLength(2);
+  expect(res).toMatchObject({ rejected: [], rounds: 2 });
+});
+
+test("refused-twice: asked again once, never more, and the rest of the answer stands, even when that call fails", async () => {
+  const first = [openOf("parcel", OTHER), unread("invoice")];
+  const twice = await answering(first, [{ ...unread("invoice"), part: "p1" }]);
+  expect(twice.asked).toHaveLength(2);
+  expect(twice.keys).toEqual(["parcel"]);
+  expect(twice.res.rejected.map((r) => r.reason)).toEqual([
+    "unverified_sources",
+  ]);
+  for (const second of [[], new Error("no answer")]) {
+    const left = await answering(first, second);
+    expect(left.keys).toEqual(["parcel"]);
+    expect(left.res.rejected).toHaveLength(1);
+  }
+});
+
+test("refused-form-says-which-field: a part in the wrong form is told the field, and one accepted whole is never asked again", async () => {
+  const { asked, keys } = await answering(
+    [openOf("invoice", { impact: "huge" })],
+    [{ ...openOf("invoice"), part: "p1" }]
+  );
+  expect(JSON.stringify(asked[1])).toContain("impact");
+  expect(keys).toEqual(["invoice"]);
+  expect((await answering([openOf("invoice")])).asked).toHaveLength(1);
 });

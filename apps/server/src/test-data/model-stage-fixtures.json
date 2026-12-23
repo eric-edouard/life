@@ -3966,7 +3966,7 @@
         ]
       },
       {
-        "id": "followed-for-asked",
+        "id": "asked-of-an-agent-opens-nothing",
         "input": {
           "instructions": "",
           "items": [
@@ -3975,7 +3975,49 @@
               "channel": "voice",
               "people": [],
               "ref": "synthjobe:4@2026-12-15T08:10:00Z",
-              "text": "Avery: Life, please follow the bike delivery for me until it arrives, Northside Cycles is bringing it."
+              "text": "Avery: OK, on the settings page, make the background dark, then make the build faster and open a pull request when the tests pass."
+            }
+          ],
+          "matters": [],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": [],
+          "now": "2026-12-15T08:10:00Z"
+        },
+        "checks": [
+          {
+            "path": "actions.length",
+            "equals": 0
+          }
+        ]
+      },
+      {
+        "id": "promise-inside-talk-to-an-agent-opens",
+        "input": {
+          "instructions": "",
+          "items": [
+            {
+              "at": "2026-12-15T08:10:00Z",
+              "channel": "voice",
+              "people": [],
+              "ref": "synthjobe:4@2026-12-15T08:10:00Z",
+              "text": "Avery: OK, on the settings page, make the background dark, then make the build faster and open a pull request when the tests pass."
+            },
+            {
+              "at": "2026-12-15T08:11:00Z",
+              "channel": "voice",
+              "people": ["person:mara"],
+              "ref": "synthjobe:5@2026-12-15T08:11:00Z",
+              "text": "Avery: Yes Mara, I promise, I'll bring you the signed originals before your visa appointment on Thursday, they won't see you without them."
+            },
+            {
+              "at": "2026-12-15T08:12:00Z",
+              "channel": "voice",
+              "people": [],
+              "ref": "synthjobe:6@2026-12-15T08:12:00Z",
+              "text": "Avery: Right, back to it, also fix the login button on the small screen."
             }
           ],
           "matters": [],
@@ -3997,7 +4039,7 @@
           },
           {
             "path": "actions.0.followedFor",
-            "equals": "asked"
+            "equals": "promise"
           }
         ]
       },

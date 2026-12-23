@@ -135,6 +135,11 @@ const ObserverStep = z.strictObject({
   text: str(200).optional(),
 });
 
+/** `asked` is the main session's alone (`create_matter`): the observer never writes it, and one echoed is left out. */
+const JudgedReason = MatterFollowedFor.transform((r) =>
+  r === "asked" ? undefined : r
+);
+
 const sharedFields = {
   areas: z.array(slug).max(8).optional(),
   benefit: str(240).nullable().optional(),
@@ -143,7 +148,7 @@ const sharedFields = {
   delayCost: str(240).nullable().optional(),
   delivery: MatterDelivery.optional(),
   evidence: MatterEvidence.optional(),
-  followedFor: MatterFollowedFor.optional(),
+  followedFor: JudgedReason.optional(),
   goal: goalStr.optional(),
   impact: MatterImpact.optional(),
   materialChange: MaterialChange.optional(),
@@ -166,8 +171,8 @@ export const ObserverAction = z.preprocess(
       ...sharedFields,
       action: z.literal("open"),
       evidence: MatterEvidence,
-      // `none` opens nothing; left out, the matter opens unjudged, so protected, rather than being lost.
-      followedFor: MatterFollowedFor.exclude(["none"]).optional(),
+      // `none` and `asked` open nothing; left out, the matter opens unjudged, so protected, rather than being lost.
+      followedFor: MatterFollowedFor.exclude(["asked", "none"]).optional(),
       goal: goalStr,
       impact: MatterImpact,
       matterKey: str(120),
@@ -210,6 +215,8 @@ type MutateAction = Extract<
 >;
 
 export interface ObserveRejection {
+  /** What is wrong with its form, field by field (`invalid_schema`). */
+  form?: string;
   id?: string;
   kind: "action" | "parse";
   missing?: string[];
@@ -619,8 +626,8 @@ function buildMutateDrafts(
 
 /**
  * Whether the reason `a` gives would lift the protection of `existing` on what `items` show: only a look at the matter
- * itself (no items) may judge it `none`; one not judged yet becomes `asked` or `instruction` only on a line of his own
- * among the items, which `a` cites (never on an episode, Life's own account).
+ * itself (no items) may judge it `none`; one not judged yet becomes `instruction` only on a line of his own among the
+ * items, which `a` cites (never on an episode, Life's own account).
  */
 const isLiftingProtection = (
   a: MutateAction,
