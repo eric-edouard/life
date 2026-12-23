@@ -693,6 +693,14 @@ public struct HeyLifeAsks: Equatable, Sendable {
                 $0.isTapOrVerified && $0.wakeStart.map { Self.isSame($0, activeWake) } == true
             })
         else { return false }
+        // Life already has this wake's entry (the pendant's ask got there first): that entry is what is happening.
+        if tracked[index].entries.contains(where: {
+            $0.entryId != nil && $0.wakeStart.map { Self.isSame($0, activeWake) } == true
+        }) {
+            tracked[index].active = nil
+            rebuildProjected()
+            return false
+        }
         let start = audioStart ?? activeWake
         let end = max(start, audioEnd ?? speechEnd)
         tracked[index].entries.append(
