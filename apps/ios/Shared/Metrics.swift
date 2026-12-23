@@ -322,6 +322,20 @@ public enum Metrics {
         public static let stepMark: CGFloat = 22
         public static let stepColumn: CGFloat = 28
         public static let stepRow: CGFloat = 34
+        /// A limit he drags, on its page and in its sheet, and the handle cut out of it, short of its end.
+        public static let dragBar: CGFloat = 44
+        public static let dragBarInSheet: CGFloat = 52
+        public static let dragHandle: CGFloat = 5
+        public static let dragHandleInset: CGFloat = 13
+        /// How hard an AI thinks: its mark, a dot, and how far a dot rises or falls.
+        public static let thinkingMark: CGFloat = 60
+        public static let thinkingDot: CGFloat = 9
+        public static let thinkingWave: CGFloat = 7
+        /// From a used-up AI to its backup; an AI in a small room; an AI on Accounts and models' tiles; one agent.
+        public static let relayLine: CGFloat = 64
+        public static let roomMark: CGFloat = 36
+        public static let placeMark: CGFloat = 32
+        public static let agentRow: CGFloat = 96
     }
 
     /// Life's compact tab bar under the field.

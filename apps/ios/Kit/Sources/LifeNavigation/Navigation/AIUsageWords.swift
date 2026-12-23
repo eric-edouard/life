@@ -88,6 +88,16 @@ extension AccountShare {
     }
 }
 
+extension AIAccountsOverview.Agents {
+    /// "Claude, Opus", or why his agents run on nothing. Life answers "Off" while automatic work is off, whatever
+    /// accounts he has.
+    public var effectiveWords: String {
+        if effective == "Off" { return "Automatic work is off" }
+        guard hasNoAccount == true else { return effective.replacing(" · ", with: ", ") }
+        return effective == "No account" ? "No account yet" : "Not chosen yet"
+    }
+}
+
 /// What an account keeps of what it reads, and how it is paid.
 public struct AccountTerms: Sendable, Equatable {
     public let dataKept: String

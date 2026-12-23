@@ -15,6 +15,10 @@ enum AISheet {
     /// One of `SettingsMap.limits`.
     case limit(String)
     case model(AIModelTarget)
+    /// AI by project: every area and project with a choice of its own, or one of them by its id.
+    case scopes
+    case scope(String)
+    case agent(String)
 }
 
 /// Whose model and effort he picks.
@@ -27,6 +31,10 @@ enum AIModelTarget: Hashable {
 extension OutsideThreadDoor {
     /// Opens an AI usage setting where it is drawn; false for any other setting.
     func openAISetting(_ key: String) -> Bool {
+        if key == AgentScopes.key {
+            open(.aiSheet(.scopes))
+            return true
+        }
         switch SettingsMap.aiPage(of: key) {
         case .limits: open(.aiSheet(.limit(key)))
         case .agents where key == SettingsMap.askLifeAI: open(.aiSheet(.model(.askLife)))
@@ -53,6 +61,9 @@ struct AISheetView: View {
             }
         case .limit(let key): AILimitSheet(key: key, close: close)
         case .model(let target): AIModelSheet(target: target, close: close)
+        case .scopes: AIScopesSheet(close: close)
+        case .scope(let id): AIScopeSheet(id: id, close: close)
+        case .agent(let id): AgentSheet(id: id, close: close)
         }
     }
 }
@@ -357,137 +368,6 @@ struct AIAccountsSheet: View {
     }
 }
 
-/// The account agents move to when theirs is used up; chosen in T3.
-struct AIBackupSheet: View {
-    let close: () -> Void
-    @Environment(ReadStore<SettingsView>.self) private var settings
-
-    var body: some View {
-        let overview = settings.value?.aiOverview
-        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-            Text("When the usual account reaches its limit, agents continue on this one.").font(.titleLight)
-                .foregroundStyle(Palette.muted)
-            Text(overview.map { $0.backup ?? "None" } ?? "Unknown").font(.header).foregroundStyle(Palette.fg)
-            Text("Choose it in T3 on your computer.").font(.line).foregroundStyle(Palette.muted)
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .sheetScroll { SheetHeader(title: "Backup AI", close: close) }
-        .fittedSheet()
-    }
-}
-
-/// Writes a limit's number as he taps: one write at a time, the last number he left always sent, even once the sheet
-/// is gone.
-@Observable final class AILimitWriter {
-    /// The number he sees before Life has it; null: the default.
-    private(set) var pending: SettingValue?
-    private(set) var failure: String?
-    private var isWriting = false
-
-    func set(_ value: SettingValue, of setting: Setting, life: LifeStore) {
-        (pending, failure) = (value, nil)
-        guard !isWriting else { return }
-        isWriting = true
-        Task {
-            var sent: SettingValue?
-            while let next = pending, next != sent, failure == nil {
-                sent = next
-                failure = await life.changeSetting(setting, to: next, confirmed: false).refusal
-            }
-            (pending, isWriting) = (nil, false)
-        }
-    }
-}
-
-/// One limit: what it does, its number to move or type, and its default.
-struct AILimitSheet: View {
-    let key: String
-    let close: () -> Void
-    @State private var writer = AILimitWriter()
-    @Environment(LifeStore.self) private var life
-    @Environment(ReadStore<SettingsView>.self) private var settings
-    @Environment(OutsideThreadDoor.self) private var door
-
-    var body: some View {
-        let setting = settings.value?.setting(key)
-        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-            if let setting {
-                if let what = setting.info?.what {
-                    Text(what).font(.titleLight).foregroundStyle(Palette.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                let stored = writer.pending ?? setting.value
-                let shown = stored == .null ? setting.default : stored
-                if !setting.isUnavailable, let value = shown.amount, let range = setting.numbers {
-                    let isOwn = writer.pending.map { $0 != .null && $0 != setting.default } ?? setting.isChanged
-                    Text(isOwn ? "Set by you" : "Life’s usual limit").font(.rowTitle).foregroundStyle(Palette.fg)
-                    dial(value, in: range, of: setting)
-                    AmountField(title: "Any number", now: value, range: range) {
-                        writer.set(.number($0), of: setting, life: life)
-                    }
-                    DefaultLine(word: setting.words(setting.default) ?? SettingRow.notSet, differs: isOwn) {
-                        writer.set(.null, of: setting, life: life)
-                    }
-                } else {
-                    Text("Unknown").font(.rowTitle).foregroundStyle(Palette.fg)
-                }
-                SettingsFailure(text: writer.failure)
-                Button {
-                    door.open(.settingsAsk(.aiUsage))
-                } label: {
-                    Text("Or just ask Life").font(.line).underline().foregroundStyle(Palette.muted)
-                        .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget).contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-            } else {
-                ReadWait(state: settings[""])
-            }
-        }
-        .disabled(life.isOutOfReach)
-        .sheetScroll { SheetHeader(title: setting?.label ?? "Limit", close: close) }
-        .fittedSheet()
-    }
-
-    private func dial(_ value: Double, in range: ClosedRange<Double>, of setting: Setting) -> some View {
-        HStack {
-            step(.minus, "Less", from: value, up: false, in: range, of: setting)
-            VStack(spacing: Metrics.Spacing.optical) {
-                Text(setting.unit?.isBefore == true ? setting.words(.number(value)) ?? "" : value.formatted())
-                    .font(.settingsState).monospacedDigit().foregroundStyle(Palette.fg)
-                    .contentTransition(.numericText(value: value)).accessibleLineLimit().minimumScaleFactor(0.5)
-                if let unit = setting.unit, !unit.isBefore {
-                    Text(unit.word == "%" ? "percent" : unit.word).font(.line).foregroundStyle(Palette.muted)
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .accessibilityElement(children: .combine)
-            step(.plus, "More", from: value, up: true, in: range, of: setting)
-        }
-        .frame(maxWidth: .infinity)
-        .haptic(.selection, trigger: value)
-    }
-
-    private func step(
-        _ mark: Glyph.Mark, _ name: String, from value: Double, up: Bool, in range: ClosedRange<Double>,
-        of setting: Setting
-    ) -> some View {
-        let next = SpendingLimits.step(value, up: up, in: range)
-        let isAtEnd = next == value
-        return Button {
-            Motion.animate { writer.set(.number(next), of: setting, life: life) }
-        } label: {
-            Glyph(mark, size: 18).foregroundStyle(Palette.fg)
-                // Dimmed inside the glass: a faded glass loses its material.
-                .opacity(isAtEnd ? Metrics.Opacity.dim : 1)
-                .frame(width: Metrics.askDisc, height: Metrics.askDisc).contentShape(.circle)
-        }
-        .buttonStyle(.plain)
-        .glassEffect(.control.interactive(!isAtEnd), in: .circle)
-        .disabled(isAtEnd)
-        .accessibilityLabel("\(name), \(setting.label)")
-    }
-}
-
 /// The account, the model and the effort of the agents, of Ask Life alone, or of one account's start. A draft until
 /// Save: Life takes one whole choice.
 struct AIModelSheet: View {
@@ -508,7 +388,10 @@ struct AIModelSheet: View {
                     .foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
             }
             if let setting, !setting.isUnavailable {
-                pickers(edited ?? stored(setting))
+                let menu = edited ?? stored(setting)
+                if let account = menu.account { thinking(menu, on: account) }
+                AIChoiceLines(menu: menu, showsAccounts: !isAccount) { next in (edited, failure) = (next, nil) }
+                    .disabled(isSaving)
                 if let edited {
                     Button("Save") { save(edited, setting) }
                         .buttonStyle(.pill(.filled, isBusy: isSaving))
@@ -557,62 +440,12 @@ struct AIModelSheet: View {
 
     private var isAccount: Bool { if case .account = target { true } else { false } }
 
-    private typealias Accounts = [(choice: String?, name: String)]
-    private typealias Efforts = [(choice: SettingValue?, name: String)]
-
-    @ViewBuilder private func pickers(_ menu: AgentMenu) -> some View {
-        let unset: Accounts = menu.account == nil && menu.selected == nil ? [(choice: nil, name: "Choose")] : []
-        let accounts: Accounts = menu.accounts.map {
-            (choice: $0.agent?.instanceId, name: $0.agent?.account ?? $0.label)
-        }
-        let models: Accounts = menu.models.map { (choice: $0.modelId, name: $0.model) }
-        VStack(spacing: Metrics.Spacing.s) {
-            if !isAccount {
-                line("AI") {
-                    RowMenu(title: "AI", choices: unset + accounts, selection: menu.account) { id in
-                        edit(menu) { $0.chooseAccount(id) }
-                    }
-                }
-            }
-            if let account = menu.account {
-                line("Model") {
-                    RowMenu(
-                        title: "Model",
-                        choices: [(choice: nil, name: "Default model")] + models,
-                        selection: menu.model
-                    ) { id in
-                        edit(menu) { if let id { $0.chooseModel(id) } else { $0.chooseDefaultModel(of: account) } }
-                    }
-                }
-                let efforts = menu.efforts.filter { $0.agent?.effort != nil }
-                let isOpen = !efforts.contains { $0.value == menu.selected }
-                let open: Efforts = isOpen ? [(choice: nil, name: "Default")] : []
-                let named: Efforts = efforts.map { (choice: $0.value, name: $0.agent?.effort ?? "") }
-                if !efforts.isEmpty, let model = menu.model {
-                    line("Thinking effort") {
-                        RowMenu(title: "Thinking effort", choices: open + named, selection: menu.selected) { value in
-                            edit(menu) { if let value { $0.chooseEffort(value) } else { $0.chooseModel(model) } }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private func line<Control: View>(_ name: String, @ViewBuilder control: () -> Control) -> some View {
-        LabeledContent {
-            control()
-        } label: {
-            Text(name).font(.rowTitle).foregroundStyle(Palette.fg)
-        }
-        .frame(minHeight: Metrics.tapTarget)
-        .disabled(isSaving)
-    }
-
-    private func edit(_ menu: AgentMenu, _ change: (inout AgentMenu) -> Void) {
-        var next = menu
-        change(&next)
-        (edited, failure) = (next, nil)
+    private func thinking(_ menu: AgentMenu, on account: String) -> some View {
+        let choices = life.agentChoices
+        let name = menu.accounts.compactMap(\.agent).first { $0.instanceId == account }?.account ?? account
+        return ThinkingPicture(
+            product: settings.value?.aiOverview?.product(ofAccount: account, named: name) ?? KnownProduct(id: account),
+            name: name, depth: ThinkingDepth(menu.draft ?? .null, in: choices))
     }
 
     private func save(_ menu: AgentMenu, _ setting: Setting) {
@@ -677,17 +510,6 @@ struct AIModelSheet: View {
     }
     #Preview("Accounts") {
         AIPreview.showing(.long) { AIAccountsSheet(spending: AIPreview.spending, close: { /* made up */  }) }
-    }
-    #Preview("Backup") { AIPreview.showing(.normal) { AIBackupSheet(close: { /* made up */  }) } }
-    #Preview("Limit") {
-        AIPreview.showing(.normal) {
-            AILimitSheet(key: "preferences.workSpendingStopPercent", close: { /* made up */  })
-        }
-    }
-    #Preview("Limit, unknown") {
-        AIPreview.showing(.unknown) {
-            AILimitSheet(key: "preferences.workSpendingStopPercent", close: { /* made up */  })
-        }
     }
     #Preview("Model") { AIPreview.showing(.normal) { AIModelSheet(target: .agents, close: { /* made up */  }) } }
     #Preview("Model, one account") {

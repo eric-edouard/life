@@ -74,7 +74,7 @@ struct AIUsagePage: View {
         _ shares: [AccountShare], in overview: AIAccountsOverview, choices: [Setting.Choice]
     ) -> some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-            if let paused = AccountShare.paused(shares, backup: overview.backup) {
+            if let paused = AccountShare.paused(shares, in: overview) {
                 Text(paused).font(.titleLight).foregroundStyle(Palette.fg).fixedSize(horizontal: false, vertical: true)
             }
             if let offer = AccountShare.offer(shares, in: overview, choices: choices) {
@@ -129,11 +129,6 @@ extension SettingsView {
             providers: [setting(SettingsMap.memoryAI)?.value.text, setting("backfillEngine")?.value.text] + drivers,
             spending: spending)
     }
-}
-
-extension AIAccountsOverview.Agents {
-    /// Life's own words, their parts as one sentence.
-    nonisolated var effectiveWords: String { effective.replacing(" · ", with: ", ") }
 }
 
 /// One AI account: what is left, whose work it does, when it is full again.
