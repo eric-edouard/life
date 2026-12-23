@@ -62,7 +62,7 @@ import { isHeldByLife } from "../platform/never-sleep";
 import { readAIAccountsOverview } from "../settings/ai-accounts-overview";
 import { factWithin, WAIT_MS } from "./fact-within";
 import { readItemsIn } from "./host-activity";
-import { readPhoneStatus, watcherStateOf } from "./life";
+import { readPhoneStatuses, watcherStateOf } from "./life";
 import type { AgentsRead, MemoryRead } from "./life-nodes";
 import {
   agentsNodeOf,
@@ -315,7 +315,7 @@ async function readJobs() {
       health?.consecutiveErrors === 0 &&
       isWatcherPolling(health, now.getTime()),
     nights: readNights(tick),
-    phone: await readPhoneStatus(),
+    phones: await readPhoneStatuses(),
     watcher: watcherOf(
       watcherStateOf(health, listening(), now.getTime()).state,
       holder("watch") !== null
@@ -632,7 +632,7 @@ export function createOverview(
     // As saved now, never as a kept fact had it: a press shows in the very next answer.
     const saved = settings();
     const version = process.env.LIFE_VERSION;
-    const phone = jobs?.phone;
+    const phones = jobs?.phones;
     const remote = origin && web && remoteOf(origin.at, web, now);
     const ai = integrations?.find((i) => i.id === "ai");
     const agentAI =
@@ -687,11 +687,9 @@ export function createOverview(
           ),
           isPaired: paired.hasPhone,
         }),
-        ...(phone === null
-          ? { heardAt: null }
-          : phone && "observedAt" in phone
-            ? { heardAt: phone.observedAt }
-            : {}),
+        ...(Array.isArray(phones) && {
+          heardAt: phones[0]?.observedAt ?? null,
+        }),
         now,
         ...(remote && { remote }),
       }),

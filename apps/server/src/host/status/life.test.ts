@@ -54,7 +54,7 @@ test("the status's time zone is the Mac's read now, never the process's own (a l
 });
 
 // Regression case: status-phone-uploads.
-test("status-phone-uploads: the status passes on the phone's upload report from the voice server's /status/live, as data", async () => {
+test("status-phone-uploads: the status passes on each phone's upload report from the voice server's /status/live, as data", async () => {
   const uploads = {
     failedJobs: 2,
     failing: true,
@@ -66,12 +66,19 @@ test("status-phone-uploads: the status passes on the phone's upload report from 
   };
   const server = voiceServer({
     "/status/live": () => ({
-      phoneHeartbeat: {
-        backlog: { pages: 12 },
-        focus: true,
-        observedAt: "2026-03-02T10:01:00.000Z",
-        uploads,
-      },
+      phoneHeartbeats: [
+        {
+          build: { device: "Pixel 9" },
+          observedAt: "2026-03-02T10:02:00.000Z",
+        },
+        {
+          backlog: { pages: 12 },
+          build: { device: "iPhone18,3" },
+          focus: true,
+          observedAt: "2026-03-02T10:01:00.000Z",
+          uploads,
+        },
+      ],
     }),
   });
   // Past the voice server's cached status, which other reads may have filled.
@@ -79,11 +86,20 @@ test("status-phone-uploads: the status passes on the phone's upload report from 
     performance.now() + DAY
   );
   try {
-    expect((await lifeStatus(new Date())).capture.phone).toEqual({
-      backlog: { pages: 12 },
-      observedAt: "2026-03-02T10:01:00.000Z",
-      uploads,
-    });
+    expect((await lifeStatus(new Date())).capture.phones).toEqual([
+      {
+        backlog: null,
+        model: "Pixel 9",
+        observedAt: "2026-03-02T10:02:00.000Z",
+        uploads: null,
+      },
+      {
+        backlog: { pages: 12 },
+        model: "iPhone18,3",
+        observedAt: "2026-03-02T10:01:00.000Z",
+        uploads,
+      },
+    ]);
   } finally {
     timer.mockRestore();
     server.close();

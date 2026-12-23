@@ -3983,7 +3983,7 @@
   },
   "apps/server/src/host/owner-requests/owner-state.ts": {
     "typescript/strict-boolean-expressions": {
-      "count": 14
+      "count": 13
     }
   },
   "apps/server/src/host/platform/archive-mac.ts": {

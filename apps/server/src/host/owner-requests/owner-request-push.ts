@@ -21,7 +21,6 @@ import {
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
-import type { People } from "../../memory/people/read-people";
 import { readPeople } from "../../memory/people/read-people";
 import { requestSubjectOf } from "../../memory/people/voice-guesses";
 import { chatRefOf } from "../../memory/refs/refs";
@@ -99,6 +98,10 @@ function gateStatesOf(now: Date) {
   const states = open.map((d) => [d.id, deliveryOf(d, now)] as const);
   const isShown = readDraftShown("push", now);
   return {
+    /** The open cards the gate delivered: a card not here (answered meanwhile, still held) has nothing to say. */
+    delivered: new Set(
+      states.flatMap(([id, x]) => (x.state === "delivered" ? [id] : []))
+    ),
     /** Open cards pushes leave out by the one visibility rule (`DRAFT_READERS.push`): put off, deleted, waiting. */
     hidden: new Set(open.flatMap((d) => (isShown(d) ? [] : [d.id]))),
     notDelivered: new Set(
@@ -256,35 +259,68 @@ const settlePendingRemovals = async (
   }
 };
 
-const cardPushesOf = (
-  fresh: readonly Open[],
-  notify: (draft: Open["draft"]) => "off" | "on" | "quiet",
-  projects: ReadonlyMap<string, string>,
-  people: People,
+/** `none`: decided, and it stays quiet for good, like a card already seen, whatever changes after. */
+export type CardPushLevel = PushLevel | "none";
+
+/**
+ * How loud each of `open`'s cards may notify his phone now, by its ref, for a phone that notifies from its own read
+ * (`read_life_conversation`): the push's own rule (`decideLevels`). A card left out is not decided in this read, so it is
+ * neither notified nor seen: Life's own check, one the gate has not delivered, one he put off or deleted, or one
+ * answered since `open` was read.
+ */
+export async function cardPushLevelsNow(
+  open: readonly Omit<Open, "pushId">[],
   now: Date
-): CardPush[] =>
-  fresh.flatMap((c): CardPush[] => {
-    const chat: "off" | "on" | "quiet" = notify(c.draft);
-    return chat === "off"
-      ? []
-      : [
-          {
-            kind: "requestForOwner.new" as const,
-            level: pushLevelOf(
+): Promise<Map<string, CardPushLevel>> {
+  const gates = gateStatesOf(now);
+  return await decideLevels(
+    open.filter((c) => gates.delivered.has(c.ref) && !gates.hidden.has(c.ref)),
+    now,
+    gates,
+    cardNotifyNow
+  );
+}
+
+/** The one rule, on cards the gate let through: `none` for one delivered silent or edited by hand, or whose chat notifies `off`. */
+async function decideLevels(
+  cards: readonly Omit<Open, "pushId">[],
+  now: Date,
+  gates: ReturnType<typeof gateStatesOf>,
+  notifyOf: typeof cardNotifyNow
+): Promise<Map<string, CardPushLevel>> {
+  const agents = cards.filter((c) => c.group === "agent question");
+  const silent = agents.flatMap((c) =>
+    gates.silent.has(c.ref) ? [[c.ref, "none"] as const] : []
+  );
+  const mayPush = agents.filter((c) => !gates.silent.has(c.ref));
+  if (mayPush.length === 0) {
+    return new Map(silent);
+  }
+  const notify = await notifyOf(now);
+  const people = await readPeople();
+  return new Map([
+    ...silent,
+    ...mayPush.map((c) => {
+      const chat = notify(c.draft);
+      return [
+        c.ref,
+        chat === "off"
+          ? "none"
+          : pushLevelOf(
               { deadline: c.deadline, notify: chat },
               requestInstructionsOf(
                 withDraftPerson(people, {
                   draft: c.draft,
                   matter: c.matter?.id,
-                  project: projects.get(c.ref),
+                  project: gates.projects.get(c.ref),
                 })
               ),
               now
             ),
-            pushId: c.pushId,
-          },
-        ];
-  });
+      ] as const;
+    }),
+  ]);
+}
 
 /**
  * Pushes what is new among `open` (in their order) since the last look, then remembers it; the first run (no
@@ -298,7 +334,6 @@ async function pushNew(
   gates = gateStatesOf(now),
   notifyOf = cardNotifyNow
 ) {
-  const { projects, silent } = gates;
   const today = dayNow(now);
   const before = readJson<Seen>(SEEN);
   if (!(before || whole)) {
@@ -344,17 +379,15 @@ async function pushNew(
     );
   }
   await removeEditedNotifications(edited, before);
-  const fresh = open.filter(
-    (c) =>
-      c.group === "agent question" &&
-      !isSeen(c, before.seen) &&
-      !silent.has(c.ref)
-  );
-  if (fresh.length === 0) {
-    return;
-  }
+  const fresh = open.filter((c) => !isSeen(c, before.seen));
+  const levels = await decideLevels(fresh, now, gates, notifyOf);
   await pushInOrder(
-    cardPushesOf(fresh, await notifyOf(now), projects, await readPeople(), now),
+    fresh.flatMap((c): CardPush[] => {
+      const level = levels.get(c.ref);
+      return level === undefined || level === "none"
+        ? []
+        : [{ kind: "requestForOwner.new", level, pushId: c.pushId }];
+    }),
     new Map(fresh.map((c) => [c.pushId, c.ref]))
   );
 }

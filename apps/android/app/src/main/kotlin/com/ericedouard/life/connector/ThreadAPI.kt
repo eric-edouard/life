@@ -78,6 +78,7 @@ data class WireEntry(
     val at: WireInstant,
     val timeZone: String? = null,
     val words: String? = null,
+    val files: List<ThreadFile> = emptyList(),
     val answer: String? = null,
     val answeredAt: WireInstant? = null,
     val error: String? = null,

@@ -52,7 +52,7 @@ After setup, Life disappears into a menu bar icon and nobody can tell what it do
 | Recent changes | the matter index by `changed_at`, through the read that leaves out hidden sources and deletions |
 | Agents: worked today, recent work, failed | today's ended turns in the agent store, joined turn → assignment → matter. Ask Life's own turns do not count |
 | Waiting for your answer | the pending owner requests |
-| Phone last heard from | `lifeStatus().capture.phone.observedAt`; its error is "Unknown" |
+| Phone last heard from | `lifeStatus().capture.phones[0].observedAt`; its error is "Unknown" |
 | Remote access | "On" only when the phone's own way in is proven (the connector's origin and its certificate), else "Not set up" or "Unknown" |
 | Connected apps | `readPairedApps`, apps only, each name once |
 | AI accounts, what is left, when it resets | `aiOverview.accounts` and OpenRouter's credit from #4702. No bar without an honest full |

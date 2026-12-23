@@ -206,8 +206,8 @@ equivalents come from platform knowledge, not a docs check: confirm each API aga
 | C139 | "Remember that" and "Remind me", with a confirmation | same | `save_owner_words_to_memory`, `change_todo_item` | missing | same | S9 |
 | C140 | Show or open a person from the assistant | `Life/Siri/LifePersonEntity.swift` | `read_people_and_organizations` | missing | same, or app search indexing | |
 | C141 | Turn assistant access off, and nothing runs while locked | `SiriIntents.swift` | `phone.siri` | missing | Same setting, keyguard check | S9 |
-| C142 | Share text, links, photos, videos and files into Life's composer. Nothing is sent | `Share/ShareRun.swift`, `Kit/Sharing` (`SharedInbox`) | | partial | Text and links: `App.share`, kept by `share/SharedInbox` until the thread's field holds them. Photos, videos and files next | |
-| C143 | Says which shared items it cannot take and why, and can cancel | same | | partial | Says it takes no files yet. Which and why, and Cancel, with files | |
+| C142 | Share text, links, photos, videos and files into Life's composer. Nothing is sent | `Share/ShareRun.swift`, `Kit/Sharing` (`SharedInbox`) | | done | `App.share`, `share/SharedInbox`, `files/FileIntake` | |
+| C143 | Says which shared items it cannot take and why, and can cancel | same | | done | `files/FileIntake`: each one and why; Cancel while it copies | |
 
 ## 12. Watch
 

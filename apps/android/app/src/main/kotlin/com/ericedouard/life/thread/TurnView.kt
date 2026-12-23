@@ -48,6 +48,7 @@ import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.connector.FailureAction
 import com.ericedouard.life.connector.Handed
+import com.ericedouard.life.files.SentFiles
 import com.ericedouard.life.settings.SettingsPage
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.DesignBasic
@@ -114,7 +115,8 @@ private fun Question(entry: ThreadEntry, app: App, isLatest: Boolean) {
         Modifier.fillMaxWidth().padding(start = design[DesignBasic.OwnerInset].dp),
         verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.End,
     ) {
-        Box {
+        if (entry.files.isNotEmpty()) SentFiles(entry.files, app.tray)
+        if (entry.words.isNotEmpty()) Box {
             BasicText(
                 entry.words,
                 Modifier.clip(RoundedCornerShape(Brand.block)).background(brand.tint)
@@ -148,9 +150,9 @@ private fun Caption(icon: Int, words: String) = Row(horizontalArrangement = Arra
 /** An agent's late reply: his ask as a quiet line, which takes him back to it, then the reply. */
 @Composable
 private fun LateReply(origin: ThreadEntry, late: ThreadEntry, app: App) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-    if (origin.words.isNotEmpty()) {
+    if (origin.isAsked) {
         BasicText(
-            origin.words,
+            origin.words.ifEmpty { origin.files.joinToString { it.name } },
             Modifier.fillMaxWidth().clip(RoundedCornerShape(Brand.control))
                 .clickable(onClickLabel = "Go to your question") { app.thread.go(Jump.Target.Row(origin.id)) }
                 .heightIn(min = 48.dp).padding(vertical = 12.dp),

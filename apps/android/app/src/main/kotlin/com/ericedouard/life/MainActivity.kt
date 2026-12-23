@@ -15,6 +15,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.ericedouard.life.cards.SystemOwnerPrompt
 import com.ericedouard.life.pendant.LocalSyncSwitch
 import com.ericedouard.life.pendant.SyncSwitch
+import com.ericedouard.life.share.Shared
 import com.ericedouard.life.shell.Shell
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -62,7 +63,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun follow(intent: Intent) {
-        if (intent.action == Intent.ACTION_SEND) app.share(intent) else intent.dataString?.let(app::openLink)
+        if (Shared.isOne(intent)) app.share(intent) else intent.dataString?.let(app::openLink)
     }
 
     override fun onStart() {

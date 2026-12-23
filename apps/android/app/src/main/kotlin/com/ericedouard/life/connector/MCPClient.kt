@@ -154,6 +154,58 @@ class MCPClient(
         }
     }
 
+    /**
+     * One HTTP request at `path` under this pairing, outside the tools: a file sent or read. `read` gets Life's yes. It
+     * has no limit in all, only on how long no byte moves; asked once more after a 401, its body written again. Life's
+     * reason for a no is `Failed`'s; a proxy's for a computer it cannot reach, `Unreachable`. Stopped, it is cut.
+     */
+    suspend fun <T> exchange(pairingId: String, path: String, ask: Request.Builder.() -> Request.Builder, read: (Response) -> T): T = withContext(Dispatchers.IO) {
+        failingAsLifeError {
+            val pairing = store.load()?.takeIf { it.pairingId == pairingId }?.endpoint ?: throw LifeError.NotPaired
+            var hasGone = false
+            val client = http(pairing.macLink).newBuilder()
+                .callTimeout(0, TimeUnit.SECONDS).readTimeout(FILE_IDLE_SECONDS, TimeUnit.SECONDS).writeTimeout(FILE_IDLE_SECONDS, TimeUnit.SECONDS)
+                .eventListener(object : EventListener() {
+                    override fun requestHeadersStart(call: Call) { hasGone = true }
+                })
+                .build()
+            var bearer = bearer(pairingId, rejected = null)
+            for (attempt in 0..1) {
+                hasGone = false
+                val request = Request.Builder().url("${pairing.origin}$path").ask().header("authorization", "Bearer $bearer").build()
+                val answer = try {
+                    runInterruptible {
+                        client.newCall(request).execute().use {
+                            when {
+                                it.code == 401 -> null
+                                it.code !in 200..299 -> throw refusal(it)
+                                else -> Answered(read(it))
+                            }
+                        }
+                    }
+                } catch (e: IOException) {
+                    currentCoroutineContext().ensureActive()
+                    val known = LifeError.of(e)
+                    throw if (hasGone && known == LifeError.Unreachable) LifeError.StreamDropped else known
+                }
+                if (answer != null) return@failingAsLifeError answer.value
+                if (attempt == 0) bearer = bearer(pairingId, rejected = bearer)
+            }
+            throw LifeError.NotPaired
+        }
+    }
+
+    private class Answered<T>(val value: T)
+
+    /** Why Life would not: its own few words, never a proxy's page. */
+    private fun refusal(response: Response): LifeError {
+        val status = LifeError.Failed("Life answered ${response.code}.", response.code)
+        if (status.isGateways) return LifeError.Unreachable
+        val words = response.peekBody(MOST_WORDS + 1).string().trim()
+        val isPlain = response.header("content-type")?.startsWith("text/plain") == true
+        return if (isPlain && words.isNotEmpty() && words.length <= MOST_WORDS) LifeError.Failed(words, response.code) else status
+    }
+
     /** Why a call that went has no answer: it may have run. A tap of his that Life left in silence is told apart from a
      * connection that broke, on every client alike (`SocketTimeoutException`): only a break is worth repeating. */
     private fun cut(error: IOException, isTap: Boolean): LifeError =
@@ -205,6 +257,8 @@ class MCPClient(
     companion object {
         const val PROTOCOL_VERSION = "2026-07-28"
         const val READ_TIMEOUT_SECONDS = 10L
+        const val FILE_IDLE_SECONDS = 60L
+        private const val MOST_WORDS = 400L
         const val ACTION_IDLE_TIMEOUT_MILLIS = 15_000L
         /** His computer answered, but gave no new token. Never that nothing was sent: an earlier try may have gone. */
         const val NOT_SIGNED_IN = "Life could not sign this phone in just now."

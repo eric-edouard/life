@@ -595,7 +595,7 @@
           "recording",
           "recordingKnownAt"
         ],
-        "description": "The Pendant as the phone last saw it; null before any heartbeat"
+        "description": "The Pendant as the phone that last knew it saw it; null before any heartbeat"
       },
       "Heartbeat": {
         "allOf": [
@@ -603,7 +603,7 @@
             "$ref": "#/components/schemas/HeartbeatUpload"
           },
           {
-            "type": ["object", "null"],
+            "type": "object",
             "properties": {
               "receivedAt": {
                 "type": "string",
@@ -612,8 +612,7 @@
             },
             "required": ["receivedAt"]
           }
-        ],
-        "description": "The phone's last heartbeat, from whichever iPhone spoke last; null before any"
+        ]
       },
       "Pipeline": {
         "type": "object",
@@ -728,8 +727,12 @@
           "pendant": {
             "$ref": "#/components/schemas/PendantStatus"
           },
-          "phoneHeartbeat": {
-            "$ref": "#/components/schemas/Heartbeat"
+          "phoneHeartbeats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Heartbeat"
+            },
+            "description": "Each phone's last heartbeat of the last day, by model, newest first; none in a day, the last one there is"
           },
           "phones": {
             "type": "array",
@@ -757,7 +760,7 @@
               },
               "required": ["build", "model", "runningSince", "seenAt"]
             },
-            "description": "Each iPhone heard from in the last 30 days, by model, newest first"
+            "description": "Each phone heard from in the last 30 days, by model, newest first"
           },
           "pipeline": {
             "$ref": "#/components/schemas/Pipeline"
@@ -778,7 +781,7 @@
           "backup",
           "identity",
           "pendant",
-          "phoneHeartbeat",
+          "phoneHeartbeats",
           "phones",
           "pipeline",
           "transcription"

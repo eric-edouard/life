@@ -20,7 +20,7 @@ import type { ConversationPosition } from "../store/index";
 import {
   CONVERSATION_FACTS_PAGE,
   inTransaction,
-  latestHeartbeat,
+  latestHeartbeats,
   latestSeqOf,
   liveConversationBatch,
   logChange,
@@ -195,7 +195,7 @@ export function conversationStates(db: Db, inputs: Inputs) {
 
   function pass(now: Date) {
     const on = switches();
-    const recording = pendantRecords(latestHeartbeat(db));
+    const recording = pendantRecords(latestHeartbeats(db, now));
     const creditsOut = inputs.creditsOut();
     const macAble = inputs.macAble();
     const ids = nextPage(JSON.stringify([on, recording, creditsOut, macAble]));

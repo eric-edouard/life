@@ -26,9 +26,11 @@ import {
 } from "./diagnostics";
 import { reportError, serverErrorMessage } from "./error-reporting";
 import {
-  latestHeartbeat,
   latestHeartbeatPerPhone,
+  latestHeartbeats,
   ownerZoneAt,
+  pendantHeartbeat,
+  pendantRecords,
 } from "./heartbeats";
 import {
   DEFAULT_TIME_ZONE,
@@ -120,7 +122,7 @@ test("health reporting needs the owner; /health alone stays public", async () =>
 });
 
 test("a heartbeat is stored once and unknown fields are dropped", async () => {
-  expect(latestHeartbeat(env.db)).toBeNull();
+  expect(latestHeartbeats(env.db)).toEqual([]);
   const id = randomUUID();
   const body = { ...heartbeat(id), transcript: "never stored" };
   expect(await (await post("/health/heartbeat", body)).json()).toEqual({
@@ -133,7 +135,7 @@ test("a heartbeat is stored once and unknown fields are dropped", async () => {
     "/health/heartbeat",
     heartbeat(randomUUID(), "2026-10-08T01:00:00.000Z")
   );
-  const latest = latestHeartbeat(env.db);
+  const [latest] = latestHeartbeats(env.db);
   expect(latest?.id).toBe(id);
   expect(latest?.wakes.last24h).toBe(3);
   expect(latest).not.toHaveProperty("transcript");
@@ -152,7 +154,7 @@ test("each iPhone keeps its own newest build, and since when it runs it", async 
   await beat("iPhone19,4", "20261008.0400", "2026-10-08T05:00:00.000Z");
   await beat("iPhone17,1", "20260801.0900", "2026-08-01T10:00:00.000Z");
   // The newest heartbeat is one phone's; the other's build stays known.
-  expect(latestHeartbeat(env.db)?.build.device).toBe("iPhone19,4");
+  expect(latestHeartbeats(env.db)[0]?.build.device).toBe("iPhone19,4");
   expect(
     latestHeartbeatPerPhone(env.db, new Date("2026-10-09T00:00:00.000Z"))
   ).toEqual([
@@ -169,6 +171,45 @@ test("each iPhone keeps its own newest build, and since when it runs it", async 
       seenAt: "2026-10-06T11:00:00.000Z",
     },
   ]);
+});
+
+// Regression case: phone-heartbeats-hide-each-other.
+test("phone-heartbeats-hide-each-other: each phone's newest heartbeat of the last day, and the one that knows the Pendant speaks for it", async () => {
+  const beat = (device: string, observedAt: string, state: string) =>
+    post("/health/heartbeat", {
+      ...heartbeat(randomUUID(), observedAt),
+      build: { ...build, device },
+      recording: { state },
+    });
+  await beat("iPhone17,1", "2026-10-06T10:00:00.000Z", "paused");
+  await beat("iPhone18,3", "2026-10-08T04:00:00.000Z", "paused");
+  await beat("iPhone18,3", "2026-10-08T05:00:00.000Z", "recording");
+  // A phone without the Pendant speaks last.
+  await beat("Pixel 9", "2026-10-08T05:10:00.000Z", "unknown");
+  const beats = latestHeartbeats(env.db, new Date("2026-10-08T06:00:00.000Z"));
+  expect(beats.map((b) => b.observedAt)).toEqual([
+    "2026-10-08T05:10:00.000Z",
+    "2026-10-08T05:00:00.000Z",
+  ]);
+  expect(pendantHeartbeat(beats)?.build.device).toBe("iPhone18,3");
+  expect(pendantRecords(beats)).toBe(true);
+  // A failed command of a phone that never saw the Pendant record says nothing of it.
+  await beat("Pixel 9", "2026-10-08T05:15:00.000Z", "failed");
+  expect(
+    pendantRecords(
+      latestHeartbeats(env.db, new Date("2026-10-08T06:00:00.000Z"))
+    )
+  ).toBe(true);
+  // It paused since, on the phone that has it now.
+  await beat("Pixel 9", "2026-10-08T05:20:00.000Z", "paused");
+  expect(
+    pendantRecords(
+      latestHeartbeats(env.db, new Date("2026-10-08T06:00:00.000Z"))
+    )
+  ).toBe(false);
+  // Silent for more than a day, the last one there is stays known.
+  const later = latestHeartbeats(env.db, new Date("2026-10-20T00:00:00.000Z"));
+  expect(later.map((b) => b.build.device)).toEqual(["Pixel 9"]);
 });
 
 test("only a fresh, newly observed large speech queue reports a fixed diagnostic", async () => {
@@ -226,7 +267,7 @@ test("a heartbeat keeps the phone's upload side: why speech may be late", async 
   expect(
     (await post("/health/heartbeat", { ...heartbeat(), uploads })).status
   ).toBe(200);
-  expect(latestHeartbeat(env.db)?.uploads).toEqual(uploads);
+  expect(latestHeartbeats(env.db)[0]?.uploads).toEqual(uploads);
   expect(
     (
       await post("/health/heartbeat", {

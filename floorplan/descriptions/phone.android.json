@@ -356,6 +356,34 @@
       "name": "Android Settings page",
       "description": "Shows what this phone is paired with."
     },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/files/AttachKey.kt": {
+      "name": "Android add key",
+      "description": "Opens the camera, the photo picker or the file picker beside the Ask Life field."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/files/AttachmentTray.kt": {
+      "name": "Android files on screen",
+      "description": "Draws the photos and files waiting in a field, and those of an ask already sent."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/files/FileIntake.kt": {
+      "name": "Android file copying",
+      "description": "Copies what the owner picked, took or shared into the app, shrinks pictures and says what stayed out."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/files/FilePictures.kt": {
+      "name": "Android small pictures",
+      "description": "Reads the small picture a file tile shows."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/files/FileTray.kt": {
+      "name": "Android file uploads",
+      "description": "Keeps the files waiting in a field and sends them to Life, three at once, until an ask carries them."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/files/PhoneFiles.kt": {
+      "name": "Android files on disk",
+      "description": "Says where the files of the owner’s asks are kept on the phone, per pairing."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/connector/FilesAPI.kt": {
+      "name": "Android file calls",
+      "description": "Sends a file to Life and reads one of the thread back."
+    },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/share/Shared.kt": {
       "name": "Android share reading",
       "description": "Says what of a share from another app Life takes, and why the rest stays out."

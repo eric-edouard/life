@@ -1,6 +1,7 @@
 package com.ericedouard.life.share
 
 import androidx.compose.foundation.text.input.TextFieldState
+import com.ericedouard.life.files.FileItem
 import com.ericedouard.life.pairing.PairOffer
 import com.ericedouard.life.pairing.PairingStatus
 import com.ericedouard.life.thread.add
@@ -12,22 +13,25 @@ import java.util.UUID
  * share, kept whether or not the phone is paired. Written under a hidden name and renamed once whole, it is never seen
  * half; it goes once the field holds it. Nothing here sends. */
 class SharedInbox(private val folder: File) {
-    class Share internal constructor(internal val folder: File, val words: String)
+    class Share internal constructor(internal val folder: File, val words: String?, val files: List<FileItem>)
 
     init {
-        // Half-written as the app ended.
+        // Cut as they came, by the app's end: their app's leave to read them ended too.
         folder.listFiles()?.filter { it.name.startsWith(".") }?.forEach { it.deleteRecursively() }
     }
 
-    /** Kept, or false: this phone could not. */
-    fun add(words: String, now: Long = System.currentTimeMillis()): Boolean {
+    /** Kept, or false: this phone could not. `copy` puts its files in the folder it is given; with none there
+     * and no words, nothing is kept. */
+    suspend fun add(words: String?, now: Long = System.currentTimeMillis(), copy: suspend (File) -> Unit = {}): Boolean {
         // By time first, so the oldest share is taken first.
         val id = "$now-${UUID.randomUUID()}"
         val hidden = File(folder, ".$id")
         return try {
             if (!hidden.mkdirs()) return false
-            File(hidden, WORDS).writeText(words.trim())
-            hidden.renameTo(File(folder, id))
+            words?.trim()?.let { File(hidden, WORDS).writeText(it) }
+            val files = File(hidden, FILES)
+            copy(files)
+            if (words == null && files.list().isNullOrEmpty()) true else hidden.renameTo(File(folder, id))
         } catch (_: IOException) {
             false
         } finally {
@@ -37,19 +41,22 @@ class SharedInbox(private val folder: File) {
 
     /** The whole shares, oldest first. */
     fun waiting(): List<Share> = folder.listFiles().orEmpty().filter { !it.name.startsWith(".") }.sortedBy { it.name }
-        .mapNotNull { share -> runCatching { Share(share, File(share, WORDS).readText()) }.getOrNull() }
+        .map { Share(it, runCatching { File(it, WORDS).readText() }.getOrNull(), FileItem.all(File(it, FILES))) }
 
-    /** Every share goes to `field`, and from here once `keep` put the field's words on disk: a crash in between loses
-     * nothing, and `add` never doubles it. */
-    fun moveTo(field: TextFieldState, keep: () -> Boolean) {
+    /** Every share goes to `field`, and from here once `keep` put the field's words on disk and `put` moved its files: a
+     * crash in between loses nothing, and `add` never doubles it. */
+    fun moveTo(field: TextFieldState, keep: () -> Boolean, put: (List<FileItem>) -> Boolean) {
         for (share in waiting()) {
-            field.add(share.words)
-            if (!keep()) return
+            share.words?.let(field::add)
+            if (!keep() || !put(share.files)) return
             share.folder.deleteRecursively()
         }
     }
 
-    private companion object { const val WORDS = "words.txt" }
+    private companion object {
+        const val WORDS = "words.txt"
+        const val FILES = "files"
+    }
 }
 
 /** Whether the thread's field can take what he shared. Not over setup, and not while a pairing link is on its page, even
