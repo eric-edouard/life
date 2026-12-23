@@ -30,10 +30,10 @@ public enum CardRow: Codable, Hashable, Sendable {
     /// An `items` block's refs as rows (`rows(of:)`), a ref that opens a whole matter (`LifeRefPage`) as a matter: an
     /// ending check's ref is its matter's id, so one the read holds stays an ask.
     public static func itemsRows(of refs: [String], ask: (String) -> RequestThreadItem?) -> [Self] {
-        rows(of: refs, ask: ask).map { row in
+        // A reminder's row is drawn from its entry (`ThreadEntry.reminders`).
+        rows(of: refs.filter { !$0.hasPrefix("rem_") }, ask: ask).map { row in
             guard case .ask(let ref) = row, LifeRefPage(ref, hasHeldAsk: ask(ref) != nil) == .matter else { return row }
             return .matter(ref)
         }
     }
 }
-

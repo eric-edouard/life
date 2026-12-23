@@ -106,10 +106,10 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
     "sha256": "092938a48841e1fcab87c98e78fb919522dff2b1839ee5ee5104a057ee61300b"
   },
-  "main-session.v30.md": {
+  "main-session.v31.md": {
     "receipt": "prompts/rechecks/main-session.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 59/59 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs), one full run on 23 Dec 2026",
-    "sha256": "c4850c792552f330415b1deb6a6c7acbf2122335d6ffe121b7ddc136ebd7b188"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 61/61 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs), one full run on 23 Dec 2026; the run before the two question spellings were read stopped at question-when-the-choice-is-averys",
+    "sha256": "463f712582e2af2f665c26480852fd97c62dd278113d665c5dca2d47d1657cc6"
   },
   "matter-visual.v1.md": {
     "receipt": "prompts/rechecks/matter-visual.json",

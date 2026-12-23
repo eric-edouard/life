@@ -1004,7 +1004,8 @@ could not run at the agent service's last look, `why` null when it could). Every
 long, it no longer matters), `state` `open`, `done` or `stopped`, `revision` (up on each change of his), `last` (the newest time
 considered, with its zone), `again_at` (when it rings before its next time), `entry_id` (its ring on the thread), `asked_entry` (the ask that
 set it), `ring` (how many times it rang), `since_ring` (the first ring for the time it is on), `due_at` (that time), `answered`
-`done`, `later` or `moved` (its time changed under the ring), `created_at`, `ended_at`, `deleted_at` (blanked by his deletion).
+`done`, `later` or `moved` (its time changed under the ring), `answered_at` (his Undo names it), `before` (JSON: the row as it stood before his newest
+change or answer, for his Undo; null once it rings, is undone or is deleted; store step `reminder-undo`), `created_at`, `ended_at`, `deleted_at` (blanked by his deletion).
 A ring is a `thread_entry` of kind `reminder`.
 
 ## Screen words (`archive/screen.sqlite`, table `screen_words`)

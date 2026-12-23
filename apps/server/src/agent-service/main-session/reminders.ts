@@ -1,12 +1,18 @@
 import type { Database } from "bun:sqlite";
 
-import type { Reminder } from "../../agent-service-reads/reminder-reads";
+import type {
+  Reminder,
+  ShownReminder,
+} from "../../agent-service-reads/reminder-reads";
 import {
+  atTimesBefore,
   isPutOff,
   isRingOver,
+  LATE_AFTER_MS,
   nextTimeOf,
   openRemindersOf,
   reminderById,
+  remindersShown,
   zoneOfReminder,
 } from "../../agent-service-reads/reminder-reads";
 import {
@@ -24,6 +30,8 @@ import { writing } from "../store/agent-service-writes";
 import {
   blankReminders,
   clearRing,
+  keepBefore,
+  restoreBefore,
   ringReminder,
   updateReminder,
 } from "../store/reminder-writes";
@@ -34,9 +42,6 @@ import { startThreadPushRetries } from "./thread-pushes";
 // in requests-only mode (docs/glossary.md, "reminder"). What he set is `change-reminder.ts`'s.
 
 type Zoned = Temporal.ZonedDateTime;
-
-/** Past this, a ring says which time it was for: the computer was asleep or Life was off. */
-const LATE_AFTER_MS = 2 * MIN;
 
 const isPastDue = (at: string | null, now: Date): at is string =>
   at !== null && Date.parse(at) <= now.getTime();
@@ -157,7 +162,53 @@ export const LATER_MINUTES = 60;
 
 /** The ring standing now put off to `at`. */
 export const putOffRing = (db: Database, r: Reminder, at: string) =>
-  updateReminder(db, r.id, { again_at: at, answered: "later", due_at: at });
+  updateReminder(db, r.id, {
+    again_at: at,
+    answered: "later",
+    answered_at: clock().toISOString(),
+    due_at: at,
+  });
+
+/** Reminder `r` stopped. `again_at` stays: put back, his Later still holds. */
+export const stopReminder = (db: Database, r: Reminder, now: Date) => {
+  if (r.state !== "stopped") {
+    updateReminder(db, r.id, {
+      ended_at: now.toISOString(),
+      revision: r.revision + 1,
+      state: "stopped",
+    });
+  }
+};
+
+/**
+ * Takes back his newest change or answer: `before`, or why not. Put back on its old time, or a repeating one after a stop, it
+ * goes on from now: what it missed was his choice. An old time that has passed, with no ring to answer, is refused.
+ */
+const undoNewest = (
+  db: Database,
+  r: Reminder,
+  before: string,
+  now: Date
+): string | undefined => {
+  const back = atTimesBefore(r, before);
+  const zone = zoneOfReminder(back);
+  const last = lastSkippedOf(back, zonedAt(now, zone));
+  const isRetimed =
+    back.zone !== r.zone ||
+    JSON.stringify(back.schedule) !== JSON.stringify(r.schedule);
+  if (
+    isRetimed &&
+    r.entry_id === null &&
+    nextRingOf(back.schedule, zone, last) === undefined
+  ) {
+    return LATER_PASSED;
+  }
+  restoreBefore(db, r.id);
+  if (isRetimed || (r.state === "stopped" && r.schedule.every !== undefined)) {
+    updateReminder(db, r.id, { last });
+  }
+  return undefined;
+};
 
 /** The ring standing now done: a repeating reminder waits for its next time, another is over. */
 export const finishRing = (db: Database, r: Reminder, now: Date) => {
@@ -169,6 +220,7 @@ export const finishRing = (db: Database, r: Reminder, now: Date) => {
   updateReminder(db, r.id, {
     again_at: null,
     answered: "done",
+    answered_at: now.toISOString(),
     last,
     ...(next ? {} : { ended_at: now.toISOString(), state: "done" }),
   });
@@ -179,18 +231,54 @@ const CHANGED = "This reminder changed since. Open Life to see it.";
 const LATER_PASSED = "That time has passed.";
 const RANG_AGAIN = "It rang again since. Answer the new one.";
 
+/** Whether his Undo saw the answer standing now. His phone's clock keeps an instant to a millisecond or so. */
+const isAnswerSeen = (r: Reminder, seen: string | undefined) =>
+  r.answered_at === null || seen === undefined
+    ? r.answered_at === null && seen === undefined
+    : Math.abs(Date.parse(r.answered_at) - Date.parse(seen)) <= 1;
+
 /**
- * His Done or Later on one ring, from his phone alone: why it was refused, or nothing once it stands. Safe to repeat: the
+ * His tap on a reminder, from his phone alone: why it was refused, or nothing once it stands. Safe to repeat: the
  * same answer to the same ring changes nothing the second time (a Later naming another moment moves it), and one to a ring since replaced by the next time's is over.
  */
 export const answerReminder = (
   db: Database,
-  { answer, at, id, minutes, revision, ring }: ReminderAnswer
+  { answer, answeredAt, at, id, minutes, revision, ring }: ReminderAnswer
 ): string | undefined =>
   writing(db, () => {
     const r = reminderById(db, id);
     if (!r || ring > r.ring) {
       return REMINDER_GONE;
+    }
+    const now = clock();
+    if (answer === "undo") {
+      // Sent again after its answer was lost: it stands.
+      if (r.before === null && r.revision === revision + 1) {
+        return undefined;
+      }
+      if (
+        r.before === null ||
+        r.revision !== revision ||
+        r.ring !== ring ||
+        !isAnswerSeen(r, answeredAt)
+      ) {
+        return CHANGED;
+      }
+      return undoNewest(db, r, r.before, now);
+    }
+    if (answer === "stop") {
+      if (r.state === "stopped") {
+        return undefined;
+      }
+      if (r.revision !== revision) {
+        return CHANGED;
+      }
+      keepBefore(db, id);
+      stopReminder(db, r, now);
+      return undefined;
+    }
+    if (r.entry_id === null) {
+      return CHANGED;
     }
     if (
       ring < r.since_ring ||
@@ -208,7 +296,6 @@ export const answerReminder = (
       if (ring < r.ring) {
         return RANG_AGAIN;
       }
-      const now = clock();
       if ((r.answered ?? "later") !== "later" || isRingOver(r, now)) {
         return CHANGED;
       }
@@ -219,12 +306,29 @@ export const answerReminder = (
       if (due <= now.getTime()) {
         return LATER_PASSED;
       }
-      putOffRing(db, r, new Date(due).toISOString());
+      const again = new Date(due).toISOString();
+      // Sent twice: Undo still puts back what stood before the first.
+      if (again === r.again_at && isPutOff(r)) {
+        return undefined;
+      }
+      keepBefore(db, id);
+      putOffRing(db, r, again);
       return undefined;
     }
-    finishRing(db, r, clock());
+    keepBefore(db, id);
+    finishRing(db, r, now);
     return undefined;
   });
+
+/** `answerReminder` as his phone hears it, with the reminder as it now stands: a row on an old page gets no other read. None: it is gone. */
+export const tapReminder = (
+  db: Database,
+  tap: ReminderAnswer
+): { done: boolean; reminder: ShownReminder | null; why?: string } => {
+  const why = answerReminder(db, tap);
+  const reminder = remindersShown(db, [tap.id], "", clock()).at(0) ?? null;
+  return { done: why === undefined, reminder, why };
+};
 
 /** Reminder `r` as the main session is told of it: what it says, when it rings next, and how its last ring stands. */
 export const reminderLineOf = (r: Reminder) => {

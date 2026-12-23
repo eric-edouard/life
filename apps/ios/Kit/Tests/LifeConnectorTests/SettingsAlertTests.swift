@@ -451,7 +451,8 @@ private func everySetupStep() throws -> [(id: String, isSkippable: Bool)] {
     let fixes = try refs.map(fix)
     #expect(SettingsAlert.unsaid(fixes, by: []).map(\.ref) == refs)
     let said: [SettingsAlert] = [
-        .memoryAIStopped(.other(why: nil)), .accessGone, .backupStopped, .signedOut(source: "whatsapp", name: "WhatsApp"),
+        .memoryAIStopped(.other(why: nil)), .accessGone, .backupStopped,
+        .signedOut(source: "whatsapp", name: "WhatsApp"),
         .stepStopped(id: "google", name: "Google", about: nil),
     ]
     #expect(SettingsAlert.unsaid(fixes, by: said).map(\.ref) == Array(refs.suffix(2)))

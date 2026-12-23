@@ -286,7 +286,18 @@ struct RootView: View {
             door.closeAll(animated: false)
         }
         // The field's words go with the page they were for (`AskField`), and so does the answer they reply to.
-        .onChange(of: door.topField == nil) { thread.replyTarget = nil }
+        .onChange(of: door.topField == nil) { (thread.replyTarget, thread.changedReminder) = (nil, nil) }
+        .onChange(of: changedReminder) { _, changed in
+            if changed != nil {
+                isAsking = true
+            } else if door.topField == nil, text.isEmpty, thread.replyTarget == nil {
+                isAsking = false
+            }
+        }
+        // The keyboard put away with nothing written leaves the change.
+        .onChange(of: isAsking) {
+            if !isAsking, text.isEmpty { Motion.animate { thread.changedReminder = nil } }
+        }
         .onChange(of: capture.routeToOpen, initial: true) {
             guard let route = capture.routeToOpen else { return }
             capture.routeToOpen = nil
@@ -590,34 +601,45 @@ struct RootView: View {
             } else {
                 $text
             }
-        return AskField(
-            owner: fieldOwner,
-            text: fieldText,
-            attachments: $attachments, canAttach: !isNaming,
-            canTakeShares: door.isTopLayer(nil, in: .life), startsTalking: $startsTalking,
-            isWorking: thread.canStop && !isNaming,
-            isFocused: $isAsking,
-            contextPrompt: isNaming
-                ? "Type or say their name"
-                : activeOverlayContext?.prompt ?? (isAnsweringQuestion ? "Your answer" : nil),
-            promptSuggestion: thread.offeredPromptSuggestion,
-            pendant: pendantComposer,
-            pendantNotice: activeDraftEdit == nil ? pendantNotice : nil,
-            draftEdit: activeDraftEdit,
-            send: isNaming
-                ? { _ in
-                    let target = life.pairedLife
-                    Task { await life.nameTyped(for: target) }
-                } : send,
-            stop: { Task { await thread.stop() } },
-            cancelDraftEdit: cancelDraftEdit,
-            messageTarget: replyBar,
-            cancelMessageTarget: { Motion.animate { thread.replyTarget = nil } },
-            pickQuickEdit: { label in
-                cards.setDraftEditWords(label)
-                send(label)
+        return VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+            if let changedReminder, changedReminder.asks == .change {
+                ReminderChanges(reminder: changedReminder.reminder) { send($0) }
+                    .disabled(!text.isEmpty)
+                    .appears(Motion.fade)
             }
-        )
+            AskField(
+                owner: fieldOwner,
+                text: fieldText,
+                attachments: $attachments, canAttach: !isNaming,
+                canTakeShares: door.isTopLayer(nil, in: .life), startsTalking: $startsTalking,
+                isWorking: thread.canStop && !isNaming,
+                isFocused: $isAsking,
+                contextPrompt: isNaming
+                    ? "Type or say their name"
+                    : changedReminder?.asks.prompt ?? activeOverlayContext?.prompt
+                        ?? (isAnsweringQuestion ? "Your answer" : nil),
+                spokenPrompt: isNaming ? nil : changedReminder?.spokenPrompt,
+                promptSuggestion: thread.offeredPromptSuggestion,
+                pendant: pendantComposer,
+                pendantNotice: activeDraftEdit == nil ? pendantNotice : nil,
+                draftEdit: activeDraftEdit,
+                send: isNaming
+                    ? { _ in
+                        let target = life.pairedLife
+                        Task { await life.nameTyped(for: target) }
+                    } : send,
+                stop: { Task { await thread.stop() } },
+                cancelDraftEdit: cancelDraftEdit,
+                messageTarget: replyBar,
+                cancelMessageTarget: {
+                    Motion.animate { thread.replyTarget = nil }
+                },
+                pickQuickEdit: { label in
+                    cards.setDraftEditWords(label)
+                    send(label)
+                }
+            )
+        }
         .frame(maxWidth: door.topField == nil ? Metrics.cardReadingWidth : .infinity)
         .frame(maxWidth: .infinity)
         .padding(.leading, Metrics.Spacing.l)
@@ -639,6 +661,11 @@ struct RootView: View {
 
     private var isAnsweringQuestion: Bool {
         if case .answering = replyBar { true } else { false }
+    }
+
+    /// The reminder his next words are about, in the thread's field alone.
+    private var changedReminder: LifeThread.ChangedReminder? {
+        door.topField == nil && !isFieldHeldByPendant ? thread.changedReminder : nil
     }
 
     private var pendantComposer: PendantComposer? {
@@ -962,7 +989,7 @@ struct RootView: View {
         if about == nil, files.isEmpty, let target = thread.replyTarget, let question = target.question,
             thread.answerQuestion(question, in: target.entry, with: words, screen: screen)
         {
-            thread.replyTarget = nil
+            (thread.replyTarget, thread.changedReminder) = (nil, nil)
             text = ""
             isAsking = false
             return
@@ -974,7 +1001,7 @@ struct RootView: View {
                 thread.ask(words, files: files, screen: thread.replying(on: screen))
             }
         guard sent != nil else { return }
-        thread.replyTarget = nil
+        (thread.replyTarget, thread.changedReminder) = (nil, nil)
         text = ""
         isAsking = false
         attachments = []

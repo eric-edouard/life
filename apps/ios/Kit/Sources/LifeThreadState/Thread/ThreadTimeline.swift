@@ -11,6 +11,9 @@ public struct ThreadTimeline {
         public let origin: ThreadEntry?
         /// Keep the original entry for actions even when its answer follows another bubble.
         public fileprivate(set) var response: ThreadEntry?
+        /// The rings standing one after the other with nothing said between, drawn as one message, a row each: this turn's
+        /// own and those before it. Empty for one alone.
+        public fileprivate(set) var rings: [ThreadEntry] = []
 
         init(entry: ThreadEntry, origin: ThreadEntry?) {
             self.entry = entry
@@ -76,6 +79,7 @@ public struct ThreadTimeline {
     public let lines: [Line]
     /// The newest turn in the conversation: only its faces and offers take a tap (a question takes one while it waits, on any turn).
     public let latest: UUID?
+    private let holders: [UUID: UUID]
 
     /// The line a pin holds: the last one, past his answers to the questions above it (they share its room) and past a
     /// spoken wake, which draws nothing.
@@ -111,6 +115,11 @@ public struct ThreadTimeline {
             turns[index].isUnderItsQuestions =
                 above.entry.entry == asked || (above.isUnderItsQuestions && above.entry.answersQuestionsOf == asked)
         }
+        turns = Self.together(turns, apartAt: requests.compactMap(\.at))
+        (latest, holders) = (
+            turns.last?.id,
+            turns.reduce(into: [:]) { holders, turn in for ring in turn.rings { holders[ring.id] = turn.id } }
+        )
         var lines: [Line] = []
         lines.reserveCapacity(turns.count + requests.count)
         var lastDay: DateComponents?
@@ -136,6 +145,21 @@ public struct ThreadTimeline {
         putAsks(before: .distantFuture)
         if let pendingSpokenWakeID { lines.append(.spokenWake(pendingSpokenWakeID)) }
         self.lines = lines
-        latest = turns.last?.id
+    }
+
+    /// The turn drawing entry `id`: itself, or the message several rings share.
+    public func turnID(of id: UUID) -> UUID { holders[id] ?? id }
+
+    /// Rings in a row as one turn, the newest's; a card asked between two (`apartAt`) keeps them apart.
+    private static func together(_ turns: [Turn], apartAt asked: [Date]) -> [Turn] {
+        turns.reduce(into: []) { out, turn in
+            guard turn.origin == nil, turn.entry.reminder != nil, let last = out.last, last.origin == nil,
+                last.entry.reminder != nil,
+                !asked.contains(where: { $0 > last.entry.at && $0 <= turn.entry.at })
+            else { return out.append(turn) }
+            var turn = turn
+            turn.rings = (last.rings.isEmpty ? [last.entry] : last.rings) + [turn.entry]
+            out[out.count - 1] = turn
+        }
     }
 }

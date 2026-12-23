@@ -336,9 +336,14 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     var notifiedRead: ThreadRead?
     let notifiedStops = Mutex<[String]>([])
     let reminderAnswers = Mutex<[ReminderAnswer]>([])
-    func answerReminder(_ answer: ReminderAnswer, for _: PairingTarget) async throws -> Bool {
+    /// What Life says back to each tap, in order; none left: out of reach.
+    let reminderReplies = Mutex<[ReminderAnswered]>([])
+    func answerReminder(_ answer: ReminderAnswer, for _: PairingTarget) async throws -> ReminderAnswered {
         reminderAnswers.withLock { $0.append(answer) }
-        return true
+        guard let reply = reminderReplies.withLock({ $0.isEmpty ? nil : $0.removeFirst() }) else {
+            throw URLError(.cannotConnectToHost)
+        }
+        return reply
     }
     func stopNotifiedAsk(key: String, for _: PairingTarget) async throws -> Bool {
         notifiedStops.withLock { $0.append(key) }

@@ -69,6 +69,7 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public var reactions: [ThreadWireEntry.Reaction]?
     public var progress: ThreadWireEntry.Progress?
     public var reminder: ThreadWireEntry.Reminder?
+    public var reminders: [ThreadWireEntry.Reminder]?
     /// The entry whose questions these words answer (`QuestionReply`).
     public var answersQuestionsOf: Int?
 }
@@ -317,6 +318,8 @@ public final class LifeThread {
     public var hasPendingExchangeReveal: Bool { exchangeReveal != nil }
     private var exchangeReveal: ExchangeReveal?
     private var pinnedEntryID: Int?
+    /// The rings a newer entry took the place of, with their reminder: a notification of one opens where its row is now.
+    @ObservationIgnored private var movedRings: [Int: String] = [:]
 
     /// The answer just received on this phone. Restoring history never sets it.
     public private(set) var latestLandedAnswer: UUID?
@@ -473,6 +476,8 @@ public final class LifeThread {
             return nil
         }
         var screen = screen
+        // These answers are not about a reminder he changes next.
+        if screen.open?.hasPrefix("rem_") == true { screen.open = nil }
         screen.title = ThreadNotification.replyTitle(
             entry: number, words: entry.words, result: wordsBeforeQuestions(in: entry).map { String($0.suffix(200)) })
         ask(
@@ -515,7 +520,18 @@ public final class LifeThread {
         return wordsBeforeQuestions(in: entry)?.components(separatedBy: "\n\n").last
     }
     /// The answer his next words reply to, shown in the bar over the field until he sends or drops it.
-    public var replyTarget: ReplyTarget?
+    public var replyTarget: ReplyTarget? { didSet { if replyTarget != nil { changedReminder = nil } } }
+    /// The reminder his next words are about.
+    public var changedReminder: ChangedReminder? { didSet { if changedReminder != nil { replyTarget = nil } } }
+    public struct ChangedReminder: Equatable, Sendable {
+        /// What the field asks: what to change in it, or when it comes back (Later's own time).
+        public enum Question: Sendable { case change, when }
+        public let reminder: ThreadWireEntry.Reminder
+        public let asks: Question
+        public init(_ reminder: ThreadWireEntry.Reminder, asks: Question) {
+            (self.reminder, self.asks) = (reminder, asks)
+        }
+    }
     public struct ReplyTarget: Equatable, Sendable {
         public let entry: ThreadEntry
         /// The answer's words as the bar shows them, read once.
@@ -526,8 +542,17 @@ public final class LifeThread {
             (self.entry, self.quote, self.question) = (entry, quote, question)
         }
     }
-    /// `screen` naming the answer he replies to, as a notification's Reply does.
+    /// `screen` naming the answer he replies to, as a notification's Reply does, or the reminder he changes.
     public func replying(on screen: MainSessionScreen) -> MainSessionScreen {
+        if let changedReminder {
+            let reminder = changedReminder.reminder
+            var screen = screen
+            screen.open = reminder.id
+            // The screen's title holds 500 UTF-16 units.
+            let title = String(decoding: reminder.title.utf16.prefix(400), as: UTF16.self)
+            screen.title = changedReminder.asks == .when ? "Later for “\(title)”, until when" : title
+            return screen
+        }
         guard let target = replyTarget, let entry = target.entry.entry else { return screen }
         var screen = screen
         screen.title = ThreadNotification.replyTitle(entry: entry, words: target.entry.words, result: target.quote)
@@ -650,7 +675,7 @@ public final class LifeThread {
         historyCursorGeneration &+= 1
         (openQuestions, questionPicks, reopenedQuestions) = ([], [:], [:])
         scroll = ThreadScroll()
-        replyTarget = nil
+        (replyTarget, changedReminder) = (nil, nil)
         cache?.clear()
     }
 
@@ -733,7 +758,7 @@ public final class LifeThread {
             item.memoryReceipt = record.memoryReceipt ?? item.askKey.flatMap { receipts[$0] }
             return item
         }
-        wire = Self.newestRings(wire.filter { !numbers.contains($0.id) } + refreshed).sorted { $0.at < $1.at }
+        wire = newestRings(wire.filter { !numbers.contains($0.id) } + refreshed).sorted { $0.at < $1.at }
         return newPrimaryCount
     }
 
@@ -789,15 +814,18 @@ public final class LifeThread {
         return timelineEntries
     }
 
-    /// When the next unanswered ring stops mattering: the thread is drawn again then (`leaveOverRings`), with no read.
-    public var nextRingEnd: Date? {
+    /// When time alone changes what the thread says: an unanswered ring stops mattering, or a new day makes "Tomorrow"
+    /// today. It is drawn again then (`drawAgain`), with no read.
+    public func nextRedraw(calendar: Calendar) -> Date? {
         _ = threadRevision
         let at = now()
-        return wire.compactMap { w in w.reminder.flatMap { $0.state == .waiting ? $0.until : nil } }
-            .filter { $0 > at }.min()
+        let ends = wire.lazy.flatMap { [$0.reminder].compactMap(\.self) + ($0.reminders ?? []) }
+            .compactMap { $0.state == .waiting ? $0.until : nil }
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: at))
+        return (Array(ends) + [tomorrow].compactMap(\.self)).filter { $0 > at }.min()
     }
 
-    public func leaveOverRings() { invalidateTimeline() }
+    public func drawAgain() { invalidateTimeline() }
 
     /// The late replies of an agent to his ask `entry` (Life's number), oldest first.
     public func lateReplies(to entry: Int) -> [ThreadEntry] {
@@ -844,13 +872,8 @@ public final class LifeThread {
         let current = Dictionary(uniqueKeysWithValues: wire.map { ($0.id, $0) })
         let refreshed: [ThreadWireEntry] = read.map { record in
             if let settled = current[record.id], Self.isSettled(settled), !Self.isSettled(record) { return settled }
-            // His Done or Later stands until Life says the reminder changed: a read begun before it can land after.
-            if let held = current[record.id], let kept = held.reminder, let read = record.reminder,
-                kept.state != .waiting, read.state == .waiting, read.revision <= kept.revision
-            {
-                return held
-            }
             var item: ThreadWireEntry = record
+            if let held = current[record.id] { Self.keepNewerReminders(of: held, in: &item) }
             item.memoryReceipt = record.memoryReceipt ?? item.askKey.flatMap { receipts[$0] }
             return item
         }
@@ -869,7 +892,7 @@ public final class LifeThread {
                     && !($0.words ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                     && $0.askKey.map { !pendingKeys.contains($0) } ?? true
             }.max { $0.at < $1.at }
-        wire = Self.newestRings(wire.filter { !numbers.contains($0.id) } + refreshed)
+        wire = newestRings(wire.filter { !numbers.contains($0.id) } + refreshed)
             .sorted { $0.at < $1.at }
         if let spoken = newSpokenEntry {
             scroll.go(.pin(stableRowID(for: spoken.id)))
@@ -975,15 +998,45 @@ public final class LifeThread {
             failureAction: w.failureAction, follows: w.follows,
             handed: w.handed,
             reactions: w.reactions, progress: w.progress, reminder: w.reminder,
+            reminders: w.reminders?.compactMap { $0.row(at: now()) },
             answersQuestionsOf: QuestionReply.parse(w.askKey)?.entry)
     }
 
-    /// A reminder has one ring on the thread, its newest: Life deletes the one a new ring replaces, and a page never says so.
-    private static func newestRings(_ entries: [ThreadWireEntry]) -> [ThreadWireEntry] {
+    /// A reminder is drawn once, on the newest entry that names it: a ring's whole entry goes when a newer one does, and an
+    /// answer only its row. Life deletes the ring a new one replaces, and a page never says so.
+    private func newestRings(_ entries: [ThreadWireEntry]) -> [ThreadWireEntry] {
         let newest = entries.reduce(into: [String: Int]()) { newest, entry in
-            if let id = entry.reminder?.id { newest[id] = max(newest[id] ?? 0, entry.id) }
+            for id in [entry.reminder?.id].compactMap(\.self) + (entry.reminders ?? []).map(\.id) {
+                newest[id] = max(newest[id] ?? 0, entry.id)
+            }
         }
-        return entries.filter { entry in entry.reminder.map { newest[$0.id] == entry.id } ?? true }
+        return entries.compactMap { entry in
+            if let id = entry.reminder?.id, newest[id] != entry.id {
+                movedRings[entry.id] = id
+                return nil
+            }
+            guard let reminders = entry.reminders else { return entry }
+            var entry = entry
+            entry.reminders = reminders.filter { newest[$0.id] == entry.id }
+            return entry
+        }
+    }
+
+    /// A reminder read again: his tap stands until Life's own record has moved past it, since a read begun before it can
+    /// land after.
+    private static func newer(
+        _ read: ThreadWireEntry.Reminder, than held: ThreadWireEntry.Reminder?
+    ) -> ThreadWireEntry.Reminder {
+        guard let held else { return read }
+        let isStale =
+            read.revision < held.revision
+            || (read.revision == held.revision
+                && (read.ring, read.answeredAt ?? .distantPast) < (held.ring, held.answeredAt ?? .distantPast))
+        return isStale ? held : read
+    }
+    private static func keepNewerReminders(of held: ThreadWireEntry, in entry: inout ThreadWireEntry) {
+        entry.reminder = entry.reminder.map { newer($0, than: held.reminder) }
+        entry.reminders = entry.reminders?.map { read in newer(read, than: held.reminders?.first { $0.id == read.id }) }
     }
 
     private static func isSettled(_ w: ThreadWireEntry) -> Bool {
@@ -1147,6 +1200,7 @@ public final class LifeThread {
         }
         var merged = incoming
         merged.memoryReceipt = incoming.memoryReceipt ?? current.memoryReceipt
+        keepNewerReminders(of: current, in: &merged)
         if !currentSettled && !incomingSettled, let currentProgress = current.progress {
             let incomingAt = incoming.progress?.at ?? .distantPast
             let currentAt = currentProgress.at ?? .distantPast
@@ -1179,7 +1233,7 @@ public final class LifeThread {
         }
         if !merged.isEmpty {
             let incomingIDs = Set(merged.map(\.id))
-            wire = (wire.filter { !incomingIDs.contains($0.id) } + merged).sorted { $0.at < $1.at }
+            wire = newestRings(wire.filter { !incomingIDs.contains($0.id) } + merged).sorted { $0.at < $1.at }
             save()
         }
         _ = revealEntry(targetID, calendar: calendar)
@@ -1205,7 +1259,7 @@ public final class LifeThread {
             keepsBottomOnGrowth = false
         }
         let ids = Set(taken.map(\.id))
-        wire = (wire.filter { !ids.contains($0.id) } + taken).sorted { $0.at < $1.at }
+        wire = newestRings(wire.filter { !ids.contains($0.id) } + taken).sorted { $0.at < $1.at }
         save()
     }
 
@@ -1217,7 +1271,7 @@ public final class LifeThread {
         if let targetID { pinnedEntryID = targetID }
         if !incoming.isEmpty {
             let incomingIDs: Set<Int> = Set(incoming.map(\.id))
-            wire = (wire.filter { !incomingIDs.contains($0.id) } + incoming).sorted { $0.at < $1.at }
+            wire = newestRings(wire.filter { !incomingIDs.contains($0.id) } + incoming).sorted { $0.at < $1.at }
             save()
         }
         if revealEntry(targetID, calendar: calendar) || pendingID == nil { exchangeReveal = nil }
@@ -1233,10 +1287,17 @@ public final class LifeThread {
 
     private func revealEntry(_ id: Int?, calendar _: Calendar, fallbackLatest: Bool = false) -> Bool {
         let found: ThreadEntry? =
-            id.flatMap { target in entries.first { $0.entry == target } } ?? (fallbackLatest ? entries.last : nil)
+            id.flatMap { target in entries.first { $0.entry == target } ?? movedRow(of: target) }
+            ?? (fallbackLatest ? entries.last : nil)
         guard let found else { return false }
         scroll.go(.entry(found.id))
         return true
+    }
+
+    /// The entry whose row now draws the reminder that `ring`, no longer on the thread, was a ring of.
+    private func movedRow(of ring: Int) -> ThreadEntry? {
+        guard let id = movedRings[ring] else { return nil }
+        return entries.last { $0.reminder?.id == id || $0.reminders?.contains { $0.id == id } == true }
     }
 
     /// Submit words or files and preserve the screen for retries.
@@ -1479,24 +1540,34 @@ public final class LifeThread {
         }
     }
 
-    /// His Done or Later on a ring, from the thread or its notification: shown once Life holds it, else nothing changed.
+    /// His tap on a reminder, from the thread or its notification: shown once Life holds it, else nothing changed.
     public func answerReminder(_ answer: ReminderAnswer, paired: PairedLife?) async -> Bool {
         let pairing = currentPairing
-        guard let paired else { return false }
-        let answered: Bool
-        do {
-            answered = try await api.answerReminder(answer, for: paired.target)
-        } catch {
-            return false
-        }
-        guard answered else { return false }
-        guard pairing == currentPairing else { return true }
-        if let at = wire.firstIndex(where: { $0.reminder?.id == answer.id && $0.reminder?.ring == answer.ring }) {
-            wire[at].reminder?.state = answer.answer == .done ? .done : .later
+        let told: ReminderAnswered? =
+            if let paired { try? await api.answerReminder(answer, for: paired.target) } else { nil }
+        let isSaved = told?.done == true
+        guard pairing == currentPairing else { return isSaved }
+        if let told {
+            stand(told.reminder, for: answer.id)
             save()
         }
+        // Lost on the way: the read says how it stands.
         await refreshConversation?()
-        return true
+        return isSaved
+    }
+
+    /// Puts reminder `id` as Life now has it on its row, however old its entry: a page read never reaches that far back. Gone,
+    /// or with nothing to answer on its ring, it leaves.
+    private func stand(_ reminder: ThreadWireEntry.Reminder?, for id: String) {
+        wire = wire.compactMap { entry in
+            var entry = entry
+            if entry.reminder?.id == id {
+                guard let reminder, reminder.state != .set else { return nil }
+                entry.reminder = reminder
+            }
+            entry.reminders = entry.reminders?.compactMap { $0.id == id ? reminder : $0 }
+            return entry
+        }
     }
 
     /// Lets go of an ask still waiting for Life, which never got it: nothing sends it once Life is back.

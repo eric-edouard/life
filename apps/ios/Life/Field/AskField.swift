@@ -90,6 +90,8 @@ struct AskField: View {
     var isFocused: FocusState<Bool>.Binding
     /// Context-aware placeholder when an Ask, Matter, or Profile overlay is open.
     var contextPrompt: String?
+    /// The placeholder as VoiceOver says it, when the screen alone says what it is about.
+    var spokenPrompt: String?
     /// Predicted follow-up prompt offered when the main Life thread composer is empty and idle.
     var promptSuggestion: String?
     /// Active pendant wake-word request shown inside the composer pill while listening or confirming.
@@ -112,7 +114,7 @@ struct AskField: View {
     var network: ComposerNetwork?
     /// A chat's sparkle, in Send's slot while the field is empty.
     var sparkle: ComposerSparkle?
-    /// A tap on one of the open draft's quick edits ("Shorter"), shown as chips while he says what to change.
+    /// A tap on a quick edit of the open draft ("Shorter"), shown as chips while he says what to change.
     var pickQuickEdit: (String) -> Void = { _ in /* no draft, no chips */ }
 
     @Environment(OutsideThreadDoor.self) private var door
@@ -178,7 +180,8 @@ struct AskField: View {
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
             AskComposer(
-                prompt: prompt, promptSuggestion: canOfferPromptSuggestion ? promptSuggestion : nil,
+                prompt: prompt, spokenPrompt: spokenPrompt,
+                promptSuggestion: canOfferPromptSuggestion ? promptSuggestion : nil,
                 pendant: draftEdit == nil ? pendant : nil,
                 pendantNotice: pendantNotice,
                 text: $text, focused: isFocused,

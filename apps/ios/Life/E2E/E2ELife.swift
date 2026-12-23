@@ -42,8 +42,8 @@ import LifeTransport
 
         /// The stores' clock: from the instant `-e2eClock` gives, ticking (a stopped clock dates every read alike, so the
         /// store never sees a newer one).
-        internal static let now: @Sendable () -> Date = {
-            let start = defaults.string(forKey: "e2eClock").flatMap { try? Date($0, strategy: .iso8601) }
+        internal nonisolated static let now: @Sendable () -> Date = {
+            let start = UserDefaults.standard.string(forKey: "e2eClock").flatMap { try? Date($0, strategy: .iso8601) }
             let launched = Date()
             return { start.map { $0 + Date().timeIntervalSince(launched) } ?? Date() }
         }()
@@ -730,6 +730,32 @@ import LifeTransport
             return text.replacing("@askKey", with: ask?["key"] as? String ?? "")
         }
 
+        /// The reminder a tap answers, as Life would have it after: `read`'s own, moved on.
+        private static func answered(_ tap: [String: Any], in read: [String: Any]) -> [String: Any] {
+            let items = read["items"] as? [[String: Any]] ?? []
+            let all = items.flatMap { item in
+                [item["reminder"] as? [String: Any]].compactMap(\.self)
+                    + (item["reminders"] as? [[String: Any]] ?? [])
+            }
+            guard var reminder = all.last(where: { $0["id"] as? String == tap["id"] as? String }) else { return [:] }
+            reminder["revision"] = tap["revision"]
+            let answer = tap["answer"] as? String ?? ""
+            if answer == "undo" {
+                reminder["undo"] = nil
+                reminder["revision"] = (tap["revision"] as? Int ?? 1) + 1
+                return reminder
+            }
+            reminder["state"] = ["done": "done", "later": "later", "stop": "stopped"][answer]
+            reminder["undo"] = true
+            if answer == "stop" {
+                reminder["revision"] = (tap["revision"] as? Int ?? 1) + 1
+            } else {
+                reminder["answeredAt"] = E2E.now().ISO8601Format()
+                reminder["again"] = tap["at"]
+            }
+            return reminder
+        }
+
         /// One `tools/call`.
         private func tool(
             held: Held, step: Int, steps: [E2EScenario.Step], log: ([String: Any]) -> Void
@@ -781,6 +807,12 @@ import LifeTransport
                 }
                 return ended(reply.text, isError: reply.isError, lines: reply.lines, pace: reply.pace)
             case "ask_life":
+                if let reminder = arguments["reminder"] as? [String: Any] {
+                    log(["tool": tool, "reminder": reminder])
+                    let path = steps.reversed().compactMap { $0.reads?["read_life_conversation"] }.first
+                    let read = path.map { fixture($0, in: held) }.flatMap(Self.object) ?? [:]
+                    return ended(Self.text(["done": true, "reminder": Self.answered(reminder, in: read)]))
+                }
                 guard let words = arguments["words"] as? String else {
                     if arguments["opened"] as? Bool == true, steps.last?.speaksFirst == true {
                         Self.advance(from: step, in: held.dir)

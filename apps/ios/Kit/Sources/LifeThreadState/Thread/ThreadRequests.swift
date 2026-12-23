@@ -392,7 +392,8 @@ public final class ThreadRequests {
     /// Who someone is, still to answer (a voice, a name, a guess), for the page that gathers these questions.
     public var whoAsks: [RequestThreadItem] {
         (read.value?.cards ?? []).filter {
-            $0.isAnswerable && $0.requestForOwner?.isAboutWho == true && answeredAsks[$0.ref] == nil && !isQueued($0.ref)
+            $0.isAnswerable && $0.requestForOwner?.isAboutWho == true && answeredAsks[$0.ref] == nil
+                && !isQueued($0.ref)
         }
     }
 

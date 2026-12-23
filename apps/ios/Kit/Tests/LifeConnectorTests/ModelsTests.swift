@@ -62,7 +62,8 @@ private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
     first["asker"] = "owner"
     fields["requestsForOwner"] = [first]
     let owners = try decoded(
-        PendingOwnerRequests.self, try #require(String(bytes: try JSONSerialization.data(withJSONObject: fields), encoding: .utf8)))
+        PendingOwnerRequests.self,
+        try #require(String(bytes: try JSONSerialization.data(withJSONObject: fields), encoding: .utf8)))
     #expect(owners.requestsForOwner[0].isLifesOwn)
     #expect(owners.requestsForOwner[0].ownWordsTitle == "Ask Life…")
 }
@@ -433,7 +434,8 @@ private func asks(
         ]) { $1 }
     }
     let body = wire.merging(["requestsForOwner": ownerRequests, "total": ownerRequests.count]) { $1 }
-    return try decoded(PendingOwnerRequests.self, String(decoding: JSONSerialization.data(withJSONObject: body), as: UTF8.self))
+    return try decoded(
+        PendingOwnerRequests.self, String(decoding: JSONSerialization.data(withJSONObject: body), as: UTF8.self))
 }
 
 @Test func theFilledOptionIsTheFirst() throws {

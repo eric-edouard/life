@@ -88,8 +88,8 @@ public protocol LifeAPI: Sendable {
         _ request: MainSessionRequest, answerKey: String?, onProgress: @escaping @Sendable (Data) -> Void
     ) async throws -> String
     func stopNotifiedAsk(key: String, for target: PairingTarget) async throws -> Bool
-    /// His Done or Later on one ring of a reminder, on `target`: whether it stands. Safe to repeat.
-    func answerReminder(_ answer: ReminderAnswer, for target: PairingTarget) async throws -> Bool
+    /// His tap on a reminder, on `target`: whether it stands, and how the reminder does. Safe to repeat.
+    func answerReminder(_ answer: ReminderAnswer, for target: PairingTarget) async throws -> ReminderAnswered
     /// His words for Life to remember (`save_owner_words_to_memory`), exactly as he confirmed them.
     func saveOwnerWordsToMemory(_ said: String) async throws -> String
     /// One to-do added to his list (`change_todo_item`): its JSON answer, `line` (what changed) and `result`.
@@ -399,10 +399,10 @@ public struct MCPLifeAPI: LifeAPI {
         try Self.done(await client.call("ask_life", MainSessionRequest.stop, answerKey: key, for: target))
     }
 
-    public func answerReminder(_ answer: ReminderAnswer, for target: PairingTarget) async throws -> Bool {
-        try Self.done(
-            await client.call(
-                "ask_life", MainSessionRequest.reminder(answer), answerKey: UUID().uuidString, for: target))
+    public func answerReminder(_ answer: ReminderAnswer, for target: PairingTarget) async throws -> ReminderAnswered {
+        let text = try await client.call(
+            "ask_life", MainSessionRequest.reminder(answer), answerKey: UUID().uuidString, for: target)
+        return try ReminderAnswered.parsed(text)
     }
 
     private static func done(_ text: String) throws -> Bool {

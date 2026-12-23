@@ -146,11 +146,26 @@ becomes "Open Life to send it". A message he approved that still goes after 3 se
 "Remind me to take my vitamins every day at 9" is kept and rung by Life, with no to-do app. Life answers in one line with
 exactly what it will do, and that his computer must be on for it to ring.
 
+Under it stands the reminder's row, drawn as [approved](design/2026-12-23-reminders/README.md): its title and when.
+
 - It rings as a notification with its title and one useful line, and as one message in the thread. Both offer Done and
-  Later; the notification takes a reply too. Later without a moment is an hour. Answered in one place, it is answered
-  in the other.
-- A reminder has one message on the thread: a new ring takes the last one's place.
-- A computer that slept through it rings once on waking and says which time it was for, unless it no longer matters.
+  Later; the notification takes a reply too. Answered in one place, it is answered in the other.
+- Later in the thread asks when, in place: in an hour, the next two of 9:00, 12:30 and 19:00, or another time, which
+  the field asks: "When?", his words the answer. From the notification it is an hour.
+- Answered or stopped, a ring folds into one line: "Done at 9:04", "Back at 12:30" or "Stopped", with Undo until it rings
+  again. An Undo takes back only the answer it stands beside: answered since elsewhere, the row says so instead. One never
+  answered that stopped mattering goes, with no row.
+- Rings with nothing said between them are one message, a row each: "Two left from this morning."
+- A reminder is drawn once, on the newest message that names it: a new ring takes the last one's place, and a change or
+  a list moves its row there.
+- A tap on a row opens Stop and Change. Change puts quick changes over the field, which asks "What should change?"; what
+  he sends is his words, like any. A tap on the row again, or the keyboard put away with nothing written, leaves it. A
+  change or a stop can be undone from its row: a change while nothing was said since. A list asked for later offers no
+  Undo for what he did before it.
+- Every hour is written the way his phone writes it, 12 or 24.
+- "What are my reminders?" answers with a row each. No page keeps them.
+- A computer that slept through it rings once on waking and says which time it was for, unless it no longer matters; in a row, "Late, was at
+  9:00" beside its useful fact.
 - "Make it 10", "not on weekends", "stop", "put it back" and "what are my reminders?" are words, in the chat. "At 9" is 9
   where he is.
 

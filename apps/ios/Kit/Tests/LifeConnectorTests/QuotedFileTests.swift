@@ -25,7 +25,8 @@ internal func draftNotificationPreservesEveryLine() throws {
         """#
     let pushId: String = "0123456789abcdef"
     let json: String = requestForOwnerJSON(pushId: pushId, extra: draft)
-    let note: OwnerRequestNotification = try #require(OwnerRequestNotification.of(pushId: pushId, in: pendingRequests([json])))
+    let note: OwnerRequestNotification = try #require(
+        OwnerRequestNotification.of(pushId: pushId, in: pendingRequests([json])))
     let size: String = 2048.formatted(.byteCount(style: .file))
     #expect(
         note.body == """

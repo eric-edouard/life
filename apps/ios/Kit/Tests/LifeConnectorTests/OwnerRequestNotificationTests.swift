@@ -38,21 +38,24 @@ import UserNotifications
     let draft = #","draft":{"to":"Maya","text":"Thursday works, 8 pm at Lupa?"}"#
     let note = try #require(
         OwnerRequestNotification.of(
-            pushId: "0123456789abcdef", in: pendingRequests([requestForOwnerJSON(pushId: "0123456789abcdef", extra: draft)]))
+            pushId: "0123456789abcdef",
+            in: pendingRequests([requestForOwnerJSON(pushId: "0123456789abcdef", extra: draft)]))
     )
     // A chat draft is a draft-ready notification: whom it goes to in the title, its words whole (spec §8.1).
     #expect(note.title == "Draft for Maya is ready" && note.body == "Thursday works, 8 pm at Lupa?")
     let file = #","draft":{"to":"Maya","files":[{"name":"quote.pdf","size":2048}]}"#
     let sent = try #require(
         OwnerRequestNotification.of(
-            pushId: "0123456789abcdef", in: pendingRequests([requestForOwnerJSON(pushId: "0123456789abcdef", extra: file)])))
+            pushId: "0123456789abcdef",
+            in: pendingRequests([requestForOwnerJSON(pushId: "0123456789abcdef", extra: file)])))
     #expect(sent.body == "To Maya\nFile quote.pdf (2 kB)")
 }
 
 @Test func lifesOwnCheckWithNoMatterIsLifesInLifesThread() throws {
     let note = try #require(
         OwnerRequestNotification.of(
-            pushId: "0123456789abcdef", in: pendingRequests([requestForOwnerJSON(pushId: "0123456789abcdef", asker: "life")])))
+            pushId: "0123456789abcdef",
+            in: pendingRequests([requestForOwnerJSON(pushId: "0123456789abcdef", asker: "life")])))
     #expect(note.subtitle == "Life")
     #expect(note.thread == "life-requests-for-owner")
 }
@@ -185,7 +188,8 @@ let drafted = requestForOwnerJSON(
         + #""quoted":{"sender":"Maya","text":"Can you send the quote?"}}"#
     let note = try #require(
         OwnerRequestNotification.of(
-            pushId: "0123456789abcdef", in: pendingRequests([requestForOwnerJSON(pushId: "0123456789abcdef", extra: parts)])))
+            pushId: "0123456789abcdef",
+            in: pendingRequests([requestForOwnerJSON(pushId: "0123456789abcdef", extra: parts)])))
     #expect(
         note.body == """
             To Maya on WhatsApp: "Here it is"
@@ -197,7 +201,8 @@ let drafted = requestForOwnerJSON(
         + #""cc":"lee@example.test","subject":"Lease"}"#
     let mailed = try #require(
         OwnerRequestNotification.of(
-            pushId: "0123456789abcdef", in: pendingRequests([requestForOwnerJSON(pushId: "0123456789abcdef", extra: mail)])))
+            pushId: "0123456789abcdef",
+            in: pendingRequests([requestForOwnerJSON(pushId: "0123456789abcdef", extra: mail)])))
     #expect(
         mailed.body == """
             To sam@example.test on Mail: "Signed."

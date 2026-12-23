@@ -13,6 +13,7 @@ import {
   reminderById,
   reminderPushIdOf,
   reminderRingsByEntry,
+  remindersShown,
   undeletedReminders,
 } from "../../agent-service-reads/reminder-reads";
 import type { ThreadEntryRow } from "../../agent-service-reads/thread-reads";
@@ -91,6 +92,7 @@ import type { UsageStatusContext } from "../../wire/main-session-wire";
 import {
   presentThreadFailure,
   receiptOfStored,
+  remindersOfActs,
 } from "../../wire/main-session-wire";
 import { turnedOffSetupOf } from "../integrations/integrations";
 import {
@@ -216,8 +218,9 @@ function wireThreadEntryOf(
     progress: e.progress ?? undefined,
     replyEntry: isHisPhone === true ? (e.replyEntry ?? undefined) : undefined,
     reactions: JSON.parse(e.reactions) as unknown[],
-    refs: (JSON.parse(e.refs) as string[]).filter((r) => !isReminderRef(r)),
+    refs: storedRefsOf(e).filter((r) => !isReminderRef(r)),
     ...(e.reminder ? { reminder: e.reminder } : {}),
+    ...(e.reminders.length > 0 ? { reminders: e.reminders } : {}),
     ...(isHisPhone === true && e.speechEnd !== undefined
       ? { speechEnd: e.speechEnd }
       : {}),
@@ -346,7 +349,10 @@ export const threadErrorOf = (
     ? STALLED
     : null);
 
-/** Shapes raw thread_entry rows with files, handed work, grounded in-flight progress and the reminder each rings; a ring that stopped mattering is left out. */
+const storedRefsOf = (e: Pick<ThreadEntryRow, "refs">) =>
+  JSON.parse(e.refs) as string[];
+
+/** Shapes raw thread_entry rows with files, handed work, grounded in-flight progress, the reminder each rings and those its answer names, live; a ring that stopped mattering is left out. */
 function shapeEntries(db: Database, all: ThreadEntryRow[], now: Date) {
   const rings = reminderRingsByEntry(db);
   const rows = all.filter((e) => {
@@ -380,6 +386,19 @@ function shapeEntries(db: Database, all: ThreadEntryRow[], now: Date) {
       ...e,
       error,
       reminder: rings.get(e.id),
+      reminders:
+        rings.has(e.id) || e.answered_at === null
+          ? []
+          : remindersShown(
+              db,
+              [
+                ...remindersOfActs(e.acts),
+                ...storedRefsOf(e).filter(isReminderRef),
+              ],
+              e.answered_at,
+              now,
+              new Set(remindersOfActs(e.acts))
+            ),
       rootWakeStart: e.wakeStart ?? source?.rootWakeStart,
       speechEnd,
       speechStart,
@@ -990,7 +1009,7 @@ export const threadEntriesHolding: DeletionThreadReads["holding"] = (holds) => {
     // A reminder goes with the ask that set it, and with any words it holds.
     ...reminders.flatMap((r): DeletionCopy[] =>
       holds(
-        [r.said, r.title, r.line ?? ""],
+        [r.said, r.title, r.line ?? "", r.before ?? ""],
         [
           r.id,
           ...(r.asked_entry === null ? [] : [threadEntryRefOf(r.asked_entry)]),

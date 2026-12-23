@@ -146,7 +146,7 @@ struct ThreadView: View {
                     turn: turn, isLatest: isLatest, isLatestAsk: isLatestAsk, isNew: turn.id == sentBubbleID,
                     isVoiceConfirmed: turn.response.map(isVoiceConfirmed) ?? false,
                     questions: asked(in: turn).map(thread.questions) ?? [],
-                    gap: catalog.number("thread.speakerGap")
+                    gap: catalog.number("thread.speakerGap"), today: calendar.startOfDay(for: life.now())
                 ) { turnView(turn, isLatest: isLatest, isLatestAsk: isLatestAsk) }
                 .equatable()
             }
@@ -182,7 +182,9 @@ struct ThreadView: View {
                 ) { thread.askAgain(entry.id, screen: cards.threadScreen(onTop: door?.askPages ?? [])) }
                 .modifier(SentBubbleArrival(isNew: turn.id == sentBubbleID))
             }
-            if let origin = turn.origin {
+            if !turn.rings.isEmpty {
+                RingsTogether(rings: turn.rings, thread: thread)
+            } else if let origin = turn.origin {
                 LateReplyView(late: entry, origin: origin, actions: actions) {
                     thread.scroll.go(.entry(origin.id))
                 }
@@ -192,6 +194,7 @@ struct ThreadView: View {
                     entry: response,
                     thread: thread,
                     isLatestAsk: isLatestAsk,
+                    isLatest: isLatest,
                     actions: actions,
                     voiceCandidate: candidate(for: response),
                     isVoiceConfirmed: isVoiceConfirmed(for: response),
@@ -615,7 +618,8 @@ struct ThreadView: View {
                 door?.interviewAsks = 0
                 scrollToPinnedTurn(id)
                 thread.scroll.clear(jump.token)
-            case .entry(let id):
+            case .entry(let entry):
+                let id = timeline.turnID(of: entry)
                 if let target = lines[..<first].firstIndex(where: { $0.turnID == id }) {
                     firstDrawnTurn = lines[max(0, target - Self.drawnTurns)].turnID
                 }
@@ -631,7 +635,7 @@ struct ThreadView: View {
         .onAppear {
             resolveRefusedVoiceCandidates()
         }
-        .task(id: thread.nextRingEnd) {
+        .task(id: thread.nextRedraw(calendar: calendar)) {
             await waitForRingEnd()
         }
         .task(id: visualMeasure) {
@@ -641,10 +645,10 @@ struct ThreadView: View {
     }
 
     private func waitForRingEnd() async {
-        guard let end = thread.nextRingEnd else { return }
+        guard let next = thread.nextRedraw(calendar: calendar) else { return }
         // Just past it, so the ring reads as over.
-        do { try await Task.sleep(for: .seconds(end.timeIntervalSinceNow + 0.5)) } catch { return }
-        thread.leaveOverRings()
+        do { try await Task.sleep(for: .seconds(next.timeIntervalSince(life.now()) + 0.5)) } catch { return }
+        thread.drawAgain()
     }
 
     private func measureVisuals() async {
@@ -729,6 +733,8 @@ private struct UnchangedTurn<Content: View>: View, Equatable {
     let isVoiceConfirmed: Bool
     let questions: [AskedQuestion]
     let gap: CGFloat
+    /// A reminder's row says "Tomorrow" and "Done at 9:04" by the day.
+    let today: Date
     @ViewBuilder let content: () -> Content
 
     var body: some View { content() }
@@ -736,7 +742,7 @@ private struct UnchangedTurn<Content: View>: View, Equatable {
     nonisolated static func == (a: Self, b: Self) -> Bool {
         a.turn == b.turn && a.isLatest == b.isLatest && a.isLatestAsk == b.isLatestAsk && a.isNew == b.isNew
             && a.isVoiceConfirmed == b.isVoiceConfirmed && a.questions == b.questions
-            && a.gap == b.gap
+            && a.gap == b.gap && a.today == b.today
     }
 }
 
@@ -768,6 +774,7 @@ private struct EntryView: View {
     let entry: ThreadEntry
     let thread: LifeThread
     let isLatestAsk: Bool
+    let isLatest: Bool
     let actions: BlockActions
     var voiceCandidate: OwnerVoiceCandidate?
     var isVoiceConfirmed = false
@@ -869,7 +876,9 @@ private struct EntryView: View {
         // Read here, not by the thread: `live` changes only as an ask starts or ends, and a streamed word changes this
         // entry's own `LiveAnswer`, so it redraws this turn alone.
         let live = thread.live[entry.id]
-        let items = answerItems(live: live)
+        // A ring he answered or stopped folds into its row, its words with it.
+        let isFolded = entry.reminder.map { [.done, .later, .stopped].contains($0.state) } == true
+        let items = isFolded ? [] : answerItems(live: live)
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             if live == nil, let receipt = entry.memoryReceipt, !receipt.isEmpty {
                 WriteReceiptRow(receipt: receipt)
@@ -914,7 +923,12 @@ private struct EntryView: View {
                 }
             } else {
                 if entry.answer != nil {
-                    if let reminder = entry.reminder { ReminderAnswers(reminder: reminder, thread: thread) }
+                    if let reminder = entry.reminder, isFolded || reminder.state == .waiting {
+                        ReminderRows(reminders: [reminder], thread: thread, isAlone: true)
+                    }
+                    if let reminders = entry.reminders, !reminders.isEmpty {
+                        ReminderRows(reminders: reminders, thread: thread, isLatest: isLatest)
+                    }
                     if let mine = entry.ownerReaction.flatMap(Reaction.init(rawValue:)) { ReactionMark(reaction: mine) }
                 } else if entry.phase == .failed {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {

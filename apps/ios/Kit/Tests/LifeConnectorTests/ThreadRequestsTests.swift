@@ -6,6 +6,7 @@ import LifeReadState
 @testable import LifeWire
 import Foundation
 import Testing
+import Wire
 
 private let at = Date(timeIntervalSince1970: 1_800_000_000)
 private let lifeB = testURL("https://life-b.example.test")
@@ -966,7 +967,8 @@ private func openAsk(
 @MainActor @Test func everyOpenAskIsReachable() throws {
     let cards = ThreadRequests(cache: nil)
     let asks = [
-        openAsk("dec_1", "agent question", waits: true), openAsk("fix:broken/backup", "fix", waits: true, state: "later"),
+        openAsk("dec_1", "agent question", waits: true),
+        openAsk("fix:broken/backup", "fix", waits: true, state: "later"),
         openAsk("fix:not-linked/line", "fix"), openAsk("voice:v1", "voice"), openAsk("name:sam", "name"),
         openAsk("person:inf_a", "guessed person"), openAsk("m1", "ending"), openAsk("move:m2/s", "your move"),
     ]
@@ -1032,4 +1034,24 @@ private func openAsk(
     #expect(day == nil && timeline.latest == after.id)
     #expect(timeline.lines[1].turnID == lines([]).lines[0].turnID)
     #expect(lines([after]).lines.map(\.id) == ["ask dec_1", after.id.uuidString])
+}
+
+/// Regression case `reminder-rings-grouped-over-a-card`: a card asked between two rings stands between them.
+@Test func ringsWithACardBetweenThemStayTwoMessages() throws {
+    let ask = try #require(
+        ThreadRead.parsed(#"{"items":[\#(openAsk("dec_1", "agent question", waits: true))]}"#).cards.first)
+    let asked = try #require(ask.at)
+    let reminder = try JSONDecoder.wire.decode(
+        ThreadWireEntry.Reminder.self,
+        from: Data(#"{"id":"rem_a1","revision":1,"ring":1,"state":"waiting","title":"Take your vitamins"}"#.utf8))
+    let ring = { (hours: Double) in
+        var entry = ThreadEntry(id: UUID(), at: asked + hours * 3600, words: "", key: "", phase: .answered)
+        entry.reminder = reminder
+        return entry
+    }
+    let (before, after) = (ring(-1), ring(1))
+    let timeline = ThreadTimeline(
+        entries: [before, after], lateReplies: { _ in [] }, calendar: .current, requests: [ask])
+    #expect(timeline.lines.map(\.id) == [before.id.uuidString, "ask dec_1", after.id.uuidString])
+    #expect(timeline.turnID(of: before.id) == before.id)
 }
