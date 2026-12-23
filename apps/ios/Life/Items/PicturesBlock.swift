@@ -115,7 +115,7 @@ private struct MadePicture: View {
             .clipShape(.rect(cornerRadius: Metrics.Radius.block, style: .continuous))
         }
         .buttonStyle(.plain)
-        .disabled(image == nil)
+        .allowsHitTesting(image != nil)  // not `disabled`, which would fade the words that say why
         .frame(maxWidth: .infinity, alignment: .leading)
         .pageZoomSource(zoomID(zoomScope, file.id))
         .accessibilityLabel(isGone ? "Life couldn’t open this picture." : "Picture")

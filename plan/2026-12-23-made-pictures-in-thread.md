@@ -75,6 +75,6 @@ The review of 2378887056 blocked on 1 to 3; each fix below is the reviewer's own
 
 - [x] Plan reviewed, findings taken in · P01
 - [x] Server, tool and block · P02
-- [ ] Phone photo · P03
+- [x] Phone photo · P03
 - [ ] Reviewed and landed · P04
 - [ ] Seen live · P05
