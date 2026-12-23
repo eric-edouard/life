@@ -272,6 +272,23 @@ public enum LifeBlock: Equatable, Sendable {
     public static func whichPersonWords(of party: Party) -> String { "\(party.name) (\(party.line ?? ""))" }
 }
 
+extension ThreadFile {
+    /// The file a `pictures` ref names when it is a picture an agent made (`keep_picture`), under the one name it has on
+    /// Life's computer and here; nil for any other ref.
+    public static func madePicture(_ ref: String) -> ThreadFile? {
+        guard let match = ref.wholeMatch(of: /(?:life:)?file:(file_[0-9a-f]{64})(?:#.*)?/) else { return nil }
+        return ThreadFile(id: String(match.1), name: "picture", type: "image/*")
+    }
+
+    /// The size Life wrote after a made picture's ref (`#1536x1024`), so its room is final before its bytes come.
+    public static func pictureSize(_ ref: String) -> (width: Int, height: Int)? {
+        guard let match = ref.firstMatch(of: /#(\d{1,6})x(\d{1,6})$/), let width = Int(match.1),
+            let height = Int(match.2), width > 0, height > 0
+        else { return nil }
+        return (width, height)
+    }
+}
+
 /// A stretch of an answer: Markdown, or one of Life's blocks.
 public enum AnswerPart: Equatable, Sendable {
     case markdown(String)

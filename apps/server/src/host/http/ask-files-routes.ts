@@ -6,6 +6,7 @@ import { Hono } from "hono";
 
 import { readAgentServiceStore } from "../../agent-service-reads/agent-service-read";
 import {
+  isAskFileId,
   liveAskFileOf,
   storeAskFile,
 } from "../../agent-service-reads/ask-files";
@@ -32,8 +33,6 @@ import { chatFilesDepsNow, posterInto } from "./chat-files-routes";
 // for a tile: a photo as it is, a video's first frame (`posterInto`), never kept on the Mac. With `/chat-files`
 // (`chat-files-routes.ts`), the only routes beside `/mcp` that take his token (.claude/rules/acts-and-sends.md, "Life
 // serves no page").
-
-const ID = /^file_[0-9a-f]{64}$/;
 
 /** Each refused upload's answer; the phone shows the full disk's words as they are. */
 const REFUSED = {
@@ -106,7 +105,7 @@ export function askFileRoutes() {
       liftIdleLimit(c);
       const id = c.req.param("id");
       const gone = deletionsNow().refs;
-      const read = ID.test(id)
+      const read = isAskFileId(id)
         ? readAgentServiceStore(
             (db) => liveAskFileOf(db, id, (e) => isGoneOf(gone, e)),
             undefined
