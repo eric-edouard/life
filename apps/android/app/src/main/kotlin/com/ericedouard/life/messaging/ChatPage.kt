@@ -13,6 +13,7 @@ import com.ericedouard.life.connector.target
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.Tab
+import com.ericedouard.life.shell.TabbedPages
 import kotlinx.coroutines.delay
 
 /** A chat, or a person's chats as one, at the newest or `around` a message. `name`: its row's, shown until it is read. */
@@ -35,9 +36,12 @@ data class ChatPage(val target: ChatTarget, val name: String?, val around: Strin
         }
         DisposableEffect(model) {
             // Another tab, or a page over it, hides it without closing it.
-            onDispose { if (Tab.entries.none { tab -> app.pages.stack(tab).any { (it.page as? ChatPage)?.target == target } }) model.close() }
+            onDispose { if (!app.pages.hasChat(target)) model.close() }
         }
         val chat = model.chat
         PageFrame(app, chat?.name ?: name ?: row?.name ?: "Chat", under = chat?.let { typingLine(app.chats.typingIn(it.chats), it.isGroup) ?: it.subline }) { padding -> ChatPageScreen(app, model, around, hasOpened, row, padding) }
     }
 }
+
+/** Whether a page of this chat is open, on top or not. */
+internal fun TabbedPages.hasChat(target: ChatTarget): Boolean = Tab.entries.any { tab -> stack(tab).any { (it.page as? ChatPage)?.target == target } }

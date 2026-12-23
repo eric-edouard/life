@@ -141,6 +141,53 @@ class ChatPageModelTest {
         assertEquals(numbers(1..27), texts)
     }
 
+    /** A quote older than what Life has: it answers with nothing, or with the chat's calls alone. */
+    @Test fun aMessageLifeDoesNotHaveLeavesWhatHeReads() = runBlocking {
+        paged()
+        val plain = life.answer
+        chat.open()
+        assertFalse(chat.find(id(500)))
+        assertEquals(numbers(71..100), texts)
+        assertFalse(chat.hasLater)
+        assertNull(chat.problem)
+        val call = mapOf("kind" to JsonPrimitive("call"))
+        life.answer = { name -> if ("around" in asked.last()) page(1..2, mapOf(1 to call, 2 to call)) else plain(name) }
+        assertFalse(chat.find(id(500)))
+        assertEquals(numbers(71..100), texts)
+        val opened = ChatPageModel(api, ChatTarget(chat = CHAT))
+        opened.open(around = id(500))
+        assertFalse(opened.isLookingFor)
+        assertEquals("nothing held yet: the newest", numbers(71..100), opened.messages.map { it.text })
+    }
+
+    @Test fun aNewerPageThatFailedWaitsForHisTryAgain() = runBlocking {
+        paged()
+        chat.open(around = id(50))
+        life.mcp = { exchange, _ -> exchange.answer(502) }
+        chat.readLater()
+        assertTrue(chat.isLaterMissing)
+        val failed = life.bodies.size
+        chat.readLater()
+        assertEquals(failed, life.bodies.size)
+        life.mcp = null
+        chat.readLater(isAsked = true)
+        assertFalse(chat.isLaterMissing)
+        assertEquals(numbers(35..95), texts)
+    }
+
+    @Test fun aChatClosedBehindAnotherTabIsLetGo() = runBlocking {
+        val chats = Chats(api) { false }
+        val page = chats.page(ChatTarget(chat = CHAT))
+        paged()
+        page.open()
+        life.answer = { name ->
+            if (name == "chat.changed") store.held = null
+            """{"cursor":"k1","events":[]}"""
+        }
+        chats.follow { false }
+        assertFalse(page.isOpen)
+    }
+
     /** A failed read there would otherwise be owed for ever, and asked without a pause. */
     @Test fun aPageAwayFromTheNewestOwesNothing() = runBlocking {
         paged()

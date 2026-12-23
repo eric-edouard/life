@@ -91,13 +91,14 @@ class Chats(private val api: () -> LifeAPI?, private val pause: suspend (Long) -
     /**
      * Keeps the list and the chats open as Life has them for as long as it runs, by one poll held at a time: a change is there within a moment
      * and a quiet hour costs a call a minute. The cursor is asked before the list, so nothing falls between the two, and
-     * is kept only once what it told of was read.
+     * is kept only once what it told of was read. A chat closed while its tab was hidden (`hasPage` false) is let go here.
      */
-    suspend fun follow() = coroutineScope {
+    suspend fun follow(hasPage: (ChatTarget) -> Boolean = { true }) = coroutineScope {
         try {
             while (true) {
                 val api = api() ?: return@coroutineScope
                 val from = cursor
+                pages.values.filterNot { hasPage(it.target) }.forEach(ChatPageModel::close)
                 val isPageOwed = pages.values.any { it.isOpen && it.problem != null }
                 val news = try {
                     api.pollChatChanges(from, if (isListOwed || isPageOwed) 0 else HELD_MILLIS)
