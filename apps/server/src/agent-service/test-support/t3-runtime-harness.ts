@@ -6,7 +6,7 @@ import type { T3Client, T3Instructions } from "../runtimes/t3/t3-client";
 import { T3CallFailed } from "../runtimes/t3/t3-client";
 import type { T3RuntimeDeps } from "../runtimes/t3/t3-runtime";
 import { REAL_T3_RUNTIME_DEPS, t3RuntimesOf } from "../runtimes/t3/t3-runtime";
-import type { T3Projection, T3Run, T3StreamItem } from "../runtimes/t3/t3-wire";
+import type { T3Run, T3StreamItem } from "../runtimes/t3/t3-wire";
 import { T3TurnItem } from "../runtimes/t3/t3-wire";
 
 // Shared scripted T3 runtime test harness for `t3-runtime*.test.ts`.
