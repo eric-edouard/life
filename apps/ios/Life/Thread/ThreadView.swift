@@ -466,7 +466,6 @@ struct ThreadView: View {
             if phase == .interacting {
                 if !thread.isLoadingEarlier { prependAnchorID = nil }
                 scrollState.beginUserDrag()
-                thread.scroll.dragged()
             } else {
                 if phase == .idle {
                     scrollState.settleScrollIdle()
@@ -490,7 +489,12 @@ struct ThreadView: View {
         }
         .onChange(of: thread.scroll.jump, initial: true) { _, jump in
             guard let jump else { return }
-            scrollState.applyJump(jump.target)
+            if jump.target == .bottom {
+                // A pinned turn gives up its room with the scroll, not in one cut.
+                Motion.animate(Motion.standard) { scrollState.applyJump(.bottom) }
+            } else {
+                scrollState.applyJump(jump.target)
+            }
             thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
             switch jump.target {
             case .bottom:

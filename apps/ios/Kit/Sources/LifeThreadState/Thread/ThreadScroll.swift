@@ -21,18 +21,11 @@ public struct ThreadScroll: Equatable, Sendable {
     }
 
     public private(set) var jump: Jump?
-    /// How many jumps and drags of his began. A tap on the status bar or VoiceOver's scroll is not counted.
-    public private(set) var moves = 0
 
     public init() {}
 
     public mutating func go(_ target: Target) {
         jump = Jump(target: target)
-        moves += 1
-    }
-
-    public mutating func dragged() {
-        moves += 1
     }
 
     public mutating func clear(_ token: UUID) {

@@ -158,31 +158,26 @@ private let fieldAtRest = ComposerRest(text: "", isFocused: false, isDictating: 
         thread.refreshConversation = { jumpAtRead = thread.scroll.jump }
         await thread.opened(field: fieldAtRest)
         #expect(life.askedRequests.withLock { $0 } == [.opened])
-        #expect(jumpAtRead == nil && thread.scroll.jump?.target == (spoke ? .bottom : nil))
+        #expect(thread.scroll.jump?.target == (spoke ? .bottom : nil) && jumpAtRead == thread.scroll.jump)
     }
 }
 
 @MainActor @Test func lifeSpeakingFirstLeavesAThreadThatMovedMeanwhile() async throws {
-    let asked = UUID()
-    let moves: [(@MainActor (LifeThread) -> Void, ThreadScroll.Target?)] = [
-        ({ $0.scroll.dragged() }, nil),
-        ({ $0.scroll.go(.pin(asked)) }, .pin(asked)),
+    let entry = UUID()
+    let moves: [(@MainActor @Sendable (LifeThread) -> Void, ThreadScroll.Target?)] = [
+        ({ $0.isAtBottom = false }, nil),
+        ({ $0.scroll.go(.entry(entry)) }, .entry(entry)),
     ]
     for (move, target) in moves {
-        let thread = threadInFront(FakeLife())
-        thread.refreshConversation = { move(thread) }
+        let life = FakeLife()
+        let thread = threadInFront(life)
+        life.asked = { _ in
+            await move(thread)
+            return #"{"done":true,"spoke":true}"#
+        }
         await thread.opened(field: fieldAtRest)
         #expect(thread.scroll.jump?.target == target)
     }
-    // A tap on the status bar while Life is asked: no drag, but the end left the view.
-    let life = FakeLife()
-    let thread = threadInFront(life)
-    life.asked = { _ in
-        await MainActor.run { thread.isAtBottom = false }
-        return #"{"done":true,"spoke":true}"#
-    }
-    await thread.opened(field: fieldAtRest)
-    #expect(thread.scroll.jump == nil)
 }
 
 @MainActor @Test func onlyALaunchOrAReturnFromTheBackgroundIsAnOpening() async throws {

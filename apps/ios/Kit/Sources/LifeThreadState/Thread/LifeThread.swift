@@ -1294,14 +1294,14 @@ public final class LifeThread {
 
     /// He opened the app on the thread: Life may have one thing to say first (`docs/glossary.md`, first message). Told
     /// once an opening, and only while he does nothing here: `field` at rest, no ask running, the end of the
-    /// thread in view. Otherwise nothing is sent, and Life keeps the day's message. Only when Life spoke is the thread
-    /// read again and moved to its bottom, past an ask pinned at the top (`docs/design/thread-scroll-acceptance.md` #7),
-    /// unless something moved it meanwhile. A failure is silent: the thread opens as usual.
+    /// thread in view. Otherwise nothing is sent, and Life keeps the day's message. Only when Life spoke does the thread
+    /// go to its bottom, past an ask pinned at the top (`docs/design/thread-scroll-acceptance.md` #7), unless he left
+    /// the bottom or asked meanwhile; then it is read again. A failure is silent: the thread opens as usual.
     public func opened(field: ComposerRest) async {
         struct Answer: Decodable { let spoke: Bool? }
         guard !Task.isCancelled, isOpening else { return }
         isOpening = false
-        let (pairing, moves) = (currentPairing, scroll.moves)
+        let pairing = currentPairing
         guard canReconnect, isOnMainThread, !isWorking, field.isAtRest,
             isAtBottom, !hasPendingExchangeReveal, scroll.jump == nil,
             let answer = try? await api.askLife(
@@ -1309,13 +1309,9 @@ public final class LifeThread {
             pairing == currentPairing,
             (try? JSONDecoder().decode(Answer.self, from: Data(answer.utf8)))?.spoke == true
         else { return }
-        // Asked before the read: what Life said can itself put the end out of view. A tap on the status bar is no drag.
-        let isStillAtBottom = isAtBottom
+        // Before the read, so what Life said comes in at the bottom like any entry.
+        if isAtBottom, !isWorking, !hasPendingExchangeReveal, scroll.jump == nil { scroll.go(.bottom) }
         await refreshConversation?()
-        guard pairing == currentPairing, isStillAtBottom, scroll.moves == moves, !hasPendingExchangeReveal else {
-            return
-        }
-        scroll.go(.bottom)
     }
 
     private func isCurrentAttempt(_ id: UUID, marker: LiveAnswer, attempt: Int, in pairing: (Int, Int)) -> Bool {
