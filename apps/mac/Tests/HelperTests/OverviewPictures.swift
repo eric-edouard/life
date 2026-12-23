@@ -19,6 +19,11 @@ internal struct OverviewPictures {
         var testDescription: String { name }
     }
 
+    nonisolated private static let panels: [Pose] =
+        ["agents", "ai", "backup", "linkedin", "memory", "phone-app", "voice", "whatsapp"].map {
+            Pose(name: "panel-\($0)", fixture: "all-good", selected: $0)
+        }
+
     nonisolated internal static let poses: [Pose] =
         [
             Pose(name: "map", fixture: "all-good"), Pose(name: "new", fixture: "new"),
@@ -41,9 +46,7 @@ internal struct OverviewPictures {
                 #expect(fake.model.drop([file], for: "chatgpt"))
             },
         ]
-        + ["agents", "ai", "backup", "linkedin", "memory", "phone-app", "voice", "whatsapp"].map {
-            Pose(name: "panel-\($0)", fixture: "all-good", selected: $0)
-        }
+        + panels
 
     nonisolated private static let found = """
         {"can":"import","file":"chatgpt-export.zip","known":530,"new":212,"source":"chatgpt","usage":"About $0.90"}

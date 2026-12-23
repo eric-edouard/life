@@ -94,7 +94,8 @@ import Testing
         #expect(setup.voice.screen == .known && setup.voiceQuietAnswer == nil)
         let json = try #require(helper.asked.last?.last)
         let sent = try #require(JSONSerialization.jsonObject(with: Data(json.utf8)) as? NSDictionary)
-        #expect(sent == ["jobId": VoiceHelper.job, "turnIndex": 3, "start": 1.5, "end": 11.25])
+        let expected: NSDictionary = ["jobId": VoiceHelper.job, "turnIndex": 3, "start": 1.5, "end": 11.25]
+        #expect(sent == expected)
         setup.leaveVoice()
         #expect(setup.closingState == .connected && setup.voiceQuietAnswer == nil)
     }
@@ -302,8 +303,11 @@ import Testing
     static func silentWAV(seconds: Int) -> Data {
         func bytes(_ value: some FixedWidthInteger) -> Data { withUnsafeBytes(of: value.littleEndian) { Data($0) } }
         let size = UInt32(seconds * 32_000)
-        return Data("RIFF".utf8) + bytes(size + 36) + Data("WAVEfmt ".utf8) + bytes(UInt32(16)) + bytes(UInt16(1))
-            + bytes(UInt16(1)) + bytes(UInt32(16_000)) + bytes(UInt32(32_000)) + bytes(UInt16(2)) + bytes(UInt16(16))
-            + Data("data".utf8) + bytes(size) + Data(count: Int(size))
+        let parts: [Data] = [
+            Data("RIFF".utf8), bytes(size + 36), Data("WAVEfmt ".utf8), bytes(UInt32(16)), bytes(UInt16(1)),
+            bytes(UInt16(1)), bytes(UInt32(16_000)), bytes(UInt32(32_000)), bytes(UInt16(2)), bytes(UInt16(16)),
+            Data("data".utf8), bytes(size), Data(count: Int(size)),
+        ]
+        return Data(parts.joined())
     }
 }
