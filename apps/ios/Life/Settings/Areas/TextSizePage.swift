@@ -74,6 +74,8 @@ private struct TextSizeContent: View {
                 .disabled(life.isOutOfReach)
             resets
         }
+        // A colour he had not rested on yet still goes.
+        .onDisappear(perform: release)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button(action: undo) { Glyph(.undo) }
@@ -140,7 +142,7 @@ private struct TextSizeContent: View {
     private var shownNames: [String] {
         switch pick.mode {
         case .text:
-            pick.style.map { TextDesign.measures(of: $0) } ?? TextDesign.styles.map { "\($0.id).size" }
+            pick.style.map { TextDesign.names(of: $0) } ?? TextDesign.styles.map { "\($0.id).size" }
         case .gaps: TextDesign.gaps.map(\.id)
         case .bubble: TextDesign.bubble.map(\.id) + [TextDesign.position, TextDesign.color]
         }
@@ -171,8 +173,11 @@ private struct TextSizeContent: View {
     }
 
     private func resetAll() {
-        write { await life.changeDesign(.resetAll) }
-        steps.append(1)
+        write {
+            let refused = await life.changeDesign(.resetAll)
+            if refused == nil { steps.append(1) }
+            return refused
+        }
     }
 }
 

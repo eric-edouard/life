@@ -27,7 +27,7 @@ struct TextDesignTests {
     @Test func onlyWhatChangedGoesBackToStandard() {
         let mine = DesignCatalog.builtIn.changing(["answer.body.size": "20", "thread.turnGap": "40"])
         #expect(
-            TextDesign.standards(TextDesign.measures(of: "answer.body"), in: mine) == ["answer.body.size": "17"])
+            TextDesign.standards(TextDesign.names(of: "answer.body"), in: mine) == ["answer.body.size": "17"])
         #expect(TextDesign.standards(TextDesign.all, in: .builtIn).isEmpty)
     }
 

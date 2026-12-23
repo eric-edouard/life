@@ -40,11 +40,11 @@ public enum TextDesign {
         ("size", "Size", 1), ("weight", "Weight", 50), ("lineSpacing", "Line spacing", 1),
     ]
 
-    public static func measures(of style: String) -> [String] { measures.map { "\(style).\($0.id)" } }
+    public static func names(of style: String) -> [String] { measures.map { "\(style).\($0.id)" } }
 
     /// Every basic the page changes, once each.
     public static let all: [String] =
-        styles.flatMap { measures(of: $0.id) } + gaps.map(\.id) + bubble.map(\.id) + [position, color]
+        styles.flatMap { names(of: $0.id) } + gaps.map(\.id) + bubble.map(\.id) + [position, color]
 
     public static func definition(_ name: String) -> DesignCatalog.BasicDefinition? {
         DesignCatalog.basicDefinitions.first { $0.name == name }

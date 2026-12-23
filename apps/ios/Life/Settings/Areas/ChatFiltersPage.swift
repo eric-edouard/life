@@ -15,7 +15,9 @@ struct ChatFiltersPage: View {
 
     var body: some View {
         let isEmpty = list.read.value?.filters.isEmpty == true
-        SettingsPageScaffold(title: "Chat filters", question: isEmpty ? nil : "Which chats stay out of your list?", ask: .home) {
+        SettingsPageScaffold(
+            title: "Chat filters", question: isEmpty ? nil : "Which chats stay out of your list?", ask: .home
+        ) {
             MessagingOutOfReach()
             if let filters = list.read.value?.filters {
                 ChatFilterRows(
@@ -50,7 +52,8 @@ private struct ChatFilterRows: View {
         if filters.isEmpty {
             SetupStage(
                 title: "A shorter list",
-                lead: "Say which chats you don’t want to see. Life finds them and moves them to Archived, in Life only.",
+                lead:
+                    "Say which chats you don’t want to see. Life finds them and moves them to Archived, in Life only.",
                 button: ChatFilterWords.add, canAct: !isOutOfReach, id: AID.chatFilter(nil), act: { open(nil) }
             ) {
                 ShorterListPicture()

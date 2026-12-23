@@ -207,7 +207,8 @@ private struct NetworkList: View {
                     .disabled(isOutOfReach)
                     .accessibilityLabel(
                         hasPIN(network.source)
-                            ? "\(PhoneCopy.showSignInPIN), \(network.label)" : "Sign in to \(network.label)")
+                            ? "\(PhoneCopy.showSignInPIN), \(network.label)" : "Sign in to \(network.label)"
+                    )
                     .accessibilityIdentifier(AID.reconnectNetwork(network.source))
             }
         }
@@ -333,12 +334,14 @@ struct MessagingNetworkPage: View {
             )
         }
 
-        static let offered = [("line", "LINE"), ("instagram", "Instagram"), ("messenger", "Messenger"), ("linkedin", "LinkedIn")]
-            .map { source, name in
-                MessagingNetwork(
-                    source: source, label: name,
-                    integration: integration(source, name, #""state":"off","setup":"offered","canAddFromPhone":true"#))
-            }
+        static let offered = [
+            ("line", "LINE"), ("instagram", "Instagram"), ("messenger", "Messenger"), ("linkedin", "LinkedIn"),
+        ]
+        .map { source, name in
+            MessagingNetwork(
+                source: source, label: name,
+                integration: integration(source, name, #""state":"off","setup":"offered","canAddFromPhone":true"#))
+        }
 
         /// Signed out twice: LINE signs in here, Telegram's keys are the computer's.
         static let held: [MessagingNetwork] =

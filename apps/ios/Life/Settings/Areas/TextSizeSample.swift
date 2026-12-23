@@ -45,7 +45,9 @@ struct TextSizeSample: View {
                     .padding(.top, Metrics.Spacing.l).padding(.bottom, Metrics.Spacing.xl)
                     .padding(.horizontal, catalog.number("thread.gutter"))
                     .overlay(alignment: .leading) {
-                        if pick.mode == .gaps { SampleGap(id: "thread.gutter", isWide: true, pick: pick, choose: choose) }
+                        if pick.mode == .gaps {
+                            SampleGap(id: "thread.gutter", isWide: true, pick: pick, choose: choose)
+                        }
                     }
             }
             .scrollIndicators(.hidden)
