@@ -135,7 +135,10 @@ class AgentsModel(private val api: () -> LifeAPI?, private val scope: CoroutineS
                 // Life did it, however its read words it.
                 sent.isDone -> pending.remove(subject)
                 // Not served, Life may name no agent at all: that says nothing of this one.
-                !read.isServed -> fail(subject, NOT_SERVED)
+                !read.isServed -> {
+                    unsure += subject
+                    fail(subject, NOT_SERVED)
+                }
                 agent == null -> pending.remove(subject)
                 isOwn -> when (move!!.phase) {
                     RegisteredAgent.Move.Phase.Starting -> pending[subject] = sent.copy(ask = move.ask)
@@ -166,6 +169,7 @@ class AgentsModel(private val api: () -> LifeAPI?, private val scope: CoroutineS
             val held = refresh()
             if (!holds(api)) return
             if (held == null) return fail(subject, SettingsModel.UNKNOWN)
+            if (!held.isServed) return fail(subject, NOT_SERVED)
             unsure -= subject
             val agent = held.agent(subject.agent)
             if (agent?.let(change::isIn) == true) {

@@ -35,13 +35,14 @@ sealed interface AiAccountAct {
  * from the main thread.
  */
 class AiAccountActs(
-    private val api: () -> LifeAPI?, private val settings: SettingsModel, private val scope: CoroutineScope, private val now: () -> Instant = Instant::now,
+    private val api: () -> LifeAPI?, private val settings: SettingsModel, private val scope: CoroutineScope,
 ) {
     /** The account an act is on its way for. */
     var busy by mutableStateOf<String?>(null)
         private set
 
-    private data class Unsure(val words: String, val at: Instant)
+    /** `readAt`: the newest reading of the account by the time its answer was known to be missing, by the computer's own clock. */
+    private data class Unsure(val words: String, val readAt: Instant?)
 
     private val unsures = mutableStateMapOf<String, Unsure>()
     private val refusals = mutableStateMapOf<String, String>()
@@ -61,7 +62,10 @@ class AiAccountActs(
     private val isCurrent get() = api()?.pairingId == pairingId
 
     /** Why nobody knows yet how his last act on `account` ended, until T3 has read it since. */
-    fun unsure(account: AiAccount): String? = unsures[account.instanceId].takeIf { isCurrent }?.takeIf { account.checkedAt?.isAfter(it.at) != true }?.words
+    fun unsure(account: AiAccount): String? = unsures[account.instanceId].takeIf { isCurrent }?.takeIf { doubt ->
+        val read = account.checkedAt
+        read == null || doubt.readAt != null && !read.isAfter(doubt.readAt)
+    }?.words
 
     /** Why his last act on it was not done, until his next one. */
     fun refusal(id: String): String? = refusals[id].takeIf { isCurrent }
@@ -84,10 +88,11 @@ class AiAccountActs(
             }
             if (current()?.pairingId != api.pairingId) return@launch
             refusal?.let { refusals[id] = it }
-            doubt?.let { unsures[id] = Unsure(it, now()) }
             // What stands now shows before another act can go.
             settings.refresh()
-            if (current()?.pairingId == api.pairingId) busy = null
+            if (current()?.pairingId != api.pairingId) return@launch
+            doubt?.let { unsures[id] = Unsure(it, listOfNotNull(account.checkedAt, settings.view?.aiOverview?.account(id)?.checkedAt).maxOrNull()) }
+            busy = null
         }
     }
 }

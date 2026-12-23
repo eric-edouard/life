@@ -238,6 +238,24 @@ class AgentsModelTest {
         assertEquals(AgentsModel.NOT_SERVED, model.refusal(ID))
     }
 
+    @Test fun aMoveLostAsTheServiceWentOffIsNeverAskedForTwice() = runBlocking<Unit> {
+        val model = model()
+        isAnswerLost = true
+        takes = { service = "off"; "" }
+        model.change(ID, toTwo)
+        settled()
+        assertEquals(AgentsModel.NOT_SERVED, model.refusal(ID))
+        model.change(ID, toTwo)
+        settled()
+        assertEquals("still off: nothing more goes", AgentsModel.NOT_SERVED, model.refusal(ID))
+        service = "ok"
+        move = moveOf("ask_new", "starting")
+        model.change(ID, toTwo)
+        settled()
+        assertTrue(model.isMoving(ID))
+        assertEquals(1, sent.size)
+    }
+
     @Test fun aMoveAlreadyUnderWayIsFollowedAndNeverAskedForTwice() = runBlocking<Unit> {
         val model = model()
         isAnswerLost = true

@@ -6,7 +6,6 @@ import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeOAuth
 import com.ericedouard.life.connector.MCPClient
 import java.io.File
-import java.time.Instant
 import java.util.Collections
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
@@ -31,7 +30,6 @@ class AiAccountActsTest {
     @Volatile private var answer: String? = fixture("change_ai_account")
     @Volatile private var isRefused = false
     @Volatile private var checkedAt = "2026-12-22T10:00:00Z"
-    private var now = Instant.parse("2026-12-22T10:05:00Z")
 
     @After fun stop() = life.close()
 
@@ -58,7 +56,7 @@ class AiAccountActsTest {
         store.held = life.pair()
         val settings = SettingsModel(::api, this)
         assertNotNull(settings.refresh())
-        return settings to AiAccountActs(::api, settings, this) { now }
+        return settings to AiAccountActs(::api, settings, this)
     }
 
     private suspend fun CoroutineScope.settled() = coroutineContext.job.children.forEach { it.join() }
@@ -80,7 +78,6 @@ class AiAccountActsTest {
     @Test fun oneThatMayHaveGoneHoldsBackTheNextUntilTheAccountIsReadAgain() = runBlocking<Unit> {
         val (settings, acts) = models()
         for ((hour, lost) in listOf("10" to fixture("change_ai_account_unsure"), "11" to null, "12" to "not what was asked")) {
-            now = Instant.parse("2026-12-22T$hour:05:00Z")
             sent.clear()
             answer = lost
             checkedAt = "2026-12-22T$hour:00:00Z"
@@ -96,6 +93,19 @@ class AiAccountActsTest {
             settings.refresh()
             assertNull(acts.unsure(settings.account))
         }
+    }
+
+    @Test fun aReadingHeHadNotSeenBeforeHisActFreesNothing() = runBlocking<Unit> {
+        val (settings, acts) = models()
+        answer = null
+        // Read by T3 since his page was, and before he acted.
+        checkedAt = "2026-12-22T10:04:00Z"
+        acts.act(settings.account, use, settings.readFrom)
+        settled()
+        assertNotNull(acts.unsure(settings.account))
+        checkedAt = "2026-12-22T10:06:00Z"
+        settings.refresh()
+        assertNull(acts.unsure(settings.account))
     }
 
     @Test fun aRefusalSaysWhyAndHoldsNothingBack() = runBlocking<Unit> {

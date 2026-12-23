@@ -102,6 +102,11 @@ class ChatFiltersModel(private val api: () -> LifeAPI?, private val scope: Corou
     /** The changes Life has answered: a read asked before one may be older than what it did. */
     private var answered = 0
 
+    /** The read shown: of which filter's chats, and after how many changes. */
+    private data class Landed(val read: FilteredChats, val id: String?, val after: Int)
+
+    private var newest: Landed? = null
+
     private fun current(): LifeAPI? {
         val api = api()
         if (api?.pairingId != pairingId) {
@@ -112,6 +117,7 @@ class ChatFiltersModel(private val api: () -> LifeAPI?, private val scope: Corou
             running.clear()
             unknowns.clear()
             refusals.clear()
+            newest = null
             turns = Mutex()
         }
         return api
@@ -174,6 +180,7 @@ class ChatFiltersModel(private val api: () -> LifeAPI?, private val scope: Corou
         // One asked before a newer one landed, or before Life answered a change, may be older than what is shown.
         if (!holds(api) || mine < landed || after != answered) return null
         landed = mine
+        newest = Landed(read, id, after)
         filters = read.filters
         if (id != null) caught[id] = read
         problem = null
@@ -216,9 +223,11 @@ class ChatFiltersModel(private val api: () -> LifeAPI?, private val scope: Corou
             e
         }
         if (!holds(api)) return null
-        answered++
+        val mine = ++answered
         unknowns.remove(change.subject)
+        // A read asked later may land first: it tells as well.
         val held = read(api, change.filterId)
+            ?: newest?.takeIf { it.after >= mine && (change !is ChatFilterChange.Keep || it.id == change.filter) }?.read
         return when {
             failure?.isLost == false -> failure.reason
             held != null -> if (change.isIn(held)) null else SettingsModel.NOT_KEPT

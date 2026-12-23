@@ -8,8 +8,10 @@ import com.ericedouard.life.connector.LifeOAuth
 import com.ericedouard.life.connector.MCPClient
 import java.io.File
 import java.util.Collections
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -35,6 +37,8 @@ class ChatFiltersTest {
     private enum class Answer { Kept, Refused, LostKept, LostDropped }
     @Volatile private var answer = Answer.Kept
     @Volatile private var reads = true
+    /** Holds back the next read until it is let go. */
+    @Volatile private var hold: CountDownLatch? = null
 
     @After fun stop() = life.close()
 
@@ -67,6 +71,10 @@ class ChatFiltersTest {
                 if (answer == Answer.Kept || answer == Answer.LostKept) keep(arguments)
             } else {
                 read += arguments
+                hold?.let {
+                    hold = null
+                    it.await(10, TimeUnit.SECONDS)
+                }
             }
             val isLost = if (isChange) answer == Answer.LostKept || answer == Answer.LostDropped else !reads
             val text = if (!isChange) list(arguments) else if (answer == Answer.Refused) "Another filter already says that." else """{"marks":[]}"""
@@ -138,6 +146,19 @@ class ChatFiltersTest {
         assertEquals(false, model.isOn("cf_ads"))
         assertEquals(SettingsModel.NOT_KEPT, model.refusal("cf_ads"))
         assertEquals(2, sent.size)
+    }
+
+    @Test fun aChangeLifeKeptIsKnownWhenALaterReadLandsFirst() = runBlocking<Unit> {
+        val model = model()
+        val own = CountDownLatch(1)
+        hold = own
+        model.change(ChatFilterChange.Turn("cf_ads", false))
+        while (hold != null) delay(1)
+        model.refresh()
+        own.countDown()
+        settled()
+        assertEquals(false, model.isOn("cf_ads"))
+        assertNull(model.refusal("cf_ads"))
     }
 
     @Test fun onlyHisNewestTapOfASwitchThatWaitsIsSent() = runBlocking<Unit> {
