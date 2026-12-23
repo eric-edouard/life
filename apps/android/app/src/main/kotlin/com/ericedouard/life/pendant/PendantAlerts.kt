@@ -4,8 +4,8 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.ericedouard.life.settings.PhoneSettings
 
-/** What he is told about his Omi when the app isn't open, in the iPhone's words (`PhoneCopy.IncidentNotification`). An Omi
- * never says it paused or stopped, so those alerts of the iPhone's are the Limitless Pendant's alone. */
+/** What he is told about his pendant when the app isn't open, in the iPhone's words (`PhoneCopy.IncidentNotification`). An Omi
+ * never says it paused or stopped: the last four are the Limitless Pendant's alone. */
 enum class PendantAlert(val title: String, val body: String) {
     CantSave("Can’t save recordings on this phone", "Free some space on this phone, then open Life."),
     PendantStorageLow("Pendant storage is low", "Keep it near your phone so it can sync."),
@@ -15,6 +15,10 @@ enum class PendantAlert(val title: String, val body: String) {
     BatteryLow("Pendant battery low", "Charge it soon. It stops recording when the battery runs out."),
     Disconnected("Pendant not answering", "Bring it near your phone."),
     Reconnected("Pendant reconnected", "It had nothing new to copy."),
+    RecordingStopped("Pendant stopped recording", "It reported it isn’t recording, and you didn’t pause it."),
+    RecordingUnconfirmed("Pause or resume didn’t take effect", "The Pendant never confirmed it. Open Life to see whether it records."),
+    RecordingPaused("Recording paused on your Pendant", "It reported it isn’t recording. Hold its button about 2 s to resume."),
+    RecordingResumed("Recording resumed on your Pendant", "It reported it’s recording again."),
 }
 
 interface PendantNotices {
@@ -42,7 +46,7 @@ class PendantAlerts(
     private val settings: () -> PhoneSettings,
 ) {
     /** Asked under the lock by all that can tell him something: what was under way when he turned sync off says nothing after
-     * `forget`. A pendant he paused (C32) will be asked about here too. */
+     * `forget`. */
     private fun mayTell() = isSyncOn()
 
     private var told: Set<String>
@@ -58,6 +62,24 @@ class PendantAlerts(
     private var isMet: Boolean
         get() = prefs.getBoolean("pendantMet", false)
         set(value) = prefs.edit(commit = true) { putBoolean("pendantMet", value) }
+
+    /** Whether it recorded, as it last said; null before it did. */
+    private var wasRecording: Boolean?
+        get() = if (prefs.contains("pendantRecording")) prefs.getBoolean("pendantRecording", false) else null
+        set(value) = prefs.edit(commit = true) { if (value != null) putBoolean("pendantRecording", value) else remove("pendantRecording") }
+
+    /** `isHis`: he asked for it in the app, where he sees it. `hasStopped`: it stopped and nobody asked it to. */
+    @Synchronized fun recording(state: RecordingState, isHis: Boolean, hasStopped: Boolean) {
+        if (!mayTell()) return
+        val isOn = when (state) { is RecordingState.Recording -> true; is RecordingState.Paused -> false; else -> null }
+        settle(PendantAlert.RecordingStopped, isActive = hasStopped, isOver = isOn == true)
+        settle(PendantAlert.RecordingUnconfirmed, isActive = state is RecordingState.Failed, isOver = isOn != null)
+        if (isOn == null || isOn == wasRecording) return
+        val isNews = wasRecording != null && !isHis && !hasStopped
+        wasRecording = isOn
+        clearIfTold(if (isOn) PendantAlert.RecordingPaused else PendantAlert.RecordingResumed)
+        if (isNews) settle(if (isOn) PendantAlert.RecordingResumed else PendantAlert.RecordingPaused, isActive = true, isOver = false)
+    }
 
     /** Since when the phone waits for it to connect; null when it doesn't. Never kept: a phone that restarted isn't looking yet. */
     private var lookingSince: Long? = null
@@ -120,7 +142,8 @@ class PendantAlerts(
     }
 
     @Synchronized private fun look() {
-        if (!mayTell() || !isMet || PendantAlert.Disconnected.name in told) return
+        // One last known paused records nothing: losing it loses nothing.
+        if (!mayTell() || !isMet || wasRecording == false || PendantAlert.Disconnected.name in told) return
         lookingSince = now()
         notices.schedule(PendantAlert.Disconnected, DISCONNECTED_MILLIS)
     }
@@ -147,6 +170,7 @@ class PendantAlerts(
         told = emptySet()
         contactAt = 0
         isMet = false
+        wasRecording = null
         lookingSince = null
         storageFailures = 0
     }

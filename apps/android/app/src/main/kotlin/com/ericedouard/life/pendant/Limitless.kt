@@ -42,7 +42,9 @@ sealed class LimitlessCommand(private val field: Int, private val body: ProtoWri
 
 /** Numbers one link's commands. Each fits one fragment: all are under 30 bytes. */
 class LimitlessCommands {
-    private var sent = 0L
+    /** How many, which is the last one's request number. */
+    var sent = 0L
+        private set
 
     fun next(command: LimitlessCommand): ByteArray = Fragment(index = sent, sequence = 0, count = 1, command.message(request = ++sent)).encoded
 }
@@ -93,6 +95,18 @@ class Reassembler(private val maxOpen: Int = 8, private val maxBytes: Int = 64 *
     }
 }
 
+/** One message of the Pendant's: what it says, and which command it answers, when it says so. */
+class LimitlessReply(val content: LimitlessMessage, val request: Long?, val isRefused: Boolean) {
+    companion object {
+        fun of(payload: ByteArray): LimitlessReply {
+            val response = ProtoMessage(payload).message(6)
+            // Sources disagree on whether field 2 is an error or a success, unless it is a message of its own.
+            val isRefused = response?.message(2)?.let { (it.number(1) ?: 0) != 0L } == true
+            return LimitlessReply(LimitlessMessage.of(payload), response?.number(1), isRefused)
+        }
+    }
+}
+
 /** What the Pendant says (`PendantAllMsg`), as far as Life uses it. */
 sealed interface LimitlessMessage {
     /** A page of its flash. */
@@ -100,14 +114,20 @@ sealed interface LimitlessMessage {
     data class Info(val info: LimitlessInfo) : LimitlessMessage
     data class Status(val status: LimitlessStatus) : LimitlessMessage
 
-    /** Its button, battery, answers and whatever else: nothing Life waits for. */
+    /** He held its button about 2 s: it paused or resumed by itself. */
+    data object HeldButton : LimitlessMessage
+
+    /** Its battery, other presses, bare answers and whatever else: nothing Life waits for. */
     data object Other : LimitlessMessage
 
     companion object {
+        private const val LONG_PRESS = 2L
+
         fun of(payload: ByteArray): LimitlessMessage {
             val message = ProtoMessage(payload)
             message.bytes(2)?.let { return Page(LimitlessPage(it)) }
             message.message(5)?.let { return Status(LimitlessStatus.of(it)) }
+            if (message.message(8)?.number(1) == LONG_PRESS) return HeldButton
             message.message(1)?.let { return Info(LimitlessInfo.of(it)) }
             return Other
         }
@@ -128,7 +148,8 @@ data class LimitlessInfo(val serial: String?, val firmware: String?, private val
     }
 }
 
-data class LimitlessStatus(val storage: Storage?, val isCharging: Boolean?) {
+/** `recording` null: it didn't say, which is not "not recording". */
+data class LimitlessStatus(val storage: Storage?, val isCharging: Boolean?, val recording: RecordingReport? = null) {
     /** Its flash, by page numbers. `newest` is the page being written, sent only once sealed; below `oldest` when empty. */
     data class Storage(val oldest: Long, val newest: Long, val freePages: Long, val totalPages: Long) {
         val free: Double? get() = if (totalPages > 0) freePages.toDouble() / totalPages else null
@@ -142,6 +163,7 @@ data class LimitlessStatus(val storage: Storage?, val isCharging: Boolean?) {
             // A zero is left out. `newest` is an int32: negative on an empty flash.
             message.message(5)?.let { Storage(it.number(1) ?: 0, it.number(2) ?: 0, it.number(4) ?: 0, it.number(5) ?: 0) },
             message.message(9)?.let { if (it.number(1) == CHARGING) true else null },
+            message.message(7)?.let { RecordingReport.of(it.number(1) ?: 0) },
         )
     }
 }
@@ -170,7 +192,23 @@ class LimitlessPage(val raw: ByteArray) {
         }
     }.getOrNull()?.times(PACKET_MILLIS) ?: 0
 
+    /** The newest sign on it of whether recording is on: sound or the detector at work, or the firmware's own words. A
+     * NOT_RECORDING mark is none: the detector writes one at every silence. */
+    val recordingSign: RecordingSign? get() = runCatching {
+        var sign: RecordingSign? = null
+        for (chunk in flash?.allBytes(3).orEmpty().map(::ProtoMessage)) {
+            val at = (openedAt ?: return null) + maxOf(chunk.number(1) ?: 0, 0)
+            val sound = chunk.message(2)?.let { it.allBytes(4) + it.allBytes(5) }.orEmpty()
+            if (sound.any { it.isNotEmpty() } || chunk.message(9)?.number(1) == RECORDING) sign = RecordingSign(true, at)
+            val log = chunk.message(10)?.text(1) ?: continue
+            if ("Switching to idle mode" in log || "Device mode set to IDLE_MODE" in log) sign = RecordingSign(false, at)
+            else if ("Waking up from idle mode" in log) sign = RecordingSign(true, at)
+        }
+        sign
+    }.getOrNull()
+
     private companion object {
+        const val RECORDING = 1L
         const val PACKET_MILLIS = 20L
     }
 }

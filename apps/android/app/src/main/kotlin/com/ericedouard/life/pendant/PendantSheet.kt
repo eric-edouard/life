@@ -62,7 +62,7 @@ fun PendantSheet(
         if (isSyncOn) {
             // A scan hears nothing until its problem above is over, and starts anew then.
             if (reading.problems.isEmpty()) OmiPicker(LocalSyncSwitch.current) {}
-            SyncRow(isOn = true, setSync)
+            SwitchRow("Sync with this phone", isOn = true, change = setSync)
         } else {
             BasicText("Life copies what your Omi recorded to this phone, then to your computer.", style = body(brand.muted))
             Pill("Pair a pendant", primary = true, Modifier.fillMaxWidth()) { setSync(true) }
@@ -97,7 +97,10 @@ fun PendantSheet(
         if (status.awaitsNextPage) BasicText(AWAITS_NEXT_PAGE, style = small(brand.muted))
         Line("Voice server", if (pairing.server != null) brand.ok else brand.muted, pairing.words(Half.Voice))
     }
-    SyncRow(isSyncOn, setSync)
+    if (store.kind == PendantKind.Limitless && (status.link == PendantLink.Held || status.link == PendantLink.Copying)) {
+        RecordingRow(status.recording) { store.recordingAsked.trySend(it) }
+    }
+    SwitchRow("Sync with this phone", isSyncOn, change = setSync)
     Firmware(status.omi)
     BasicText(
         "Say “Hey Life” and make a request with your pendant. Life can reply after the recording syncs and is transcribed. Android doesn’t give instant feedback yet.",
@@ -112,15 +115,23 @@ private fun CatchUpLine(catchUp: CatchUp, now: Long, recordMillis: Long) {
     BasicText(catchUpWords(catchUp, now, recordMillis), style = small(brand.muted))
 }
 
+/** Moves at his tap, and says it isn't done until the pendant confirms. */
 @Composable
-private fun SyncRow(isOn: Boolean, setSync: (Boolean) -> Unit) {
+private fun RecordingRow(state: RecordingState, ask: (Boolean) -> Unit) = when (state) {
+    is RecordingState.Asked -> SwitchRow(if (state.toRecord) "Resuming…" else "Pausing…", state.toRecord, isEnabled = false, change = ask)
+    is RecordingState.Failed -> SwitchRow("Recording", !state.toRecord, change = ask)
+    else -> SwitchRow("Recording", state !is RecordingState.Paused, change = ask)
+}
+
+@Composable
+private fun SwitchRow(title: String, isOn: Boolean, isEnabled: Boolean = true, change: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().toggleable(isOn, role = Role.Switch, onValueChange = setSync).heightIn(min = 48.dp),
+        Modifier.fillMaxWidth().toggleable(isOn, enabled = isEnabled, role = Role.Switch, onValueChange = change).heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        BasicText("Sync with this phone", Modifier.weight(1f).padding(end = 16.dp), style = body(Brand.current.ink))
+        BasicText(title, Modifier.weight(1f).padding(end = 16.dp), style = body(Brand.current.ink))
         // The row is the switch.
-        Switch(checked = isOn, onCheckedChange = null)
+        Switch(checked = isOn, onCheckedChange = null, enabled = isEnabled)
     }
 }
 
@@ -161,6 +172,7 @@ internal fun PendantReading.Line.words(clock: (Long) -> String): String = when (
     PendantReading.Line.OutOfRange -> "Out of range"
     PendantReading.Line.NotConnected -> "Not connected"
     PendantReading.Line.Full -> "Full"
+    is PendantReading.Line.Paused -> "Paused at ${clock(at)}"
 }
 
 /** "9:41 AM" never leaves its AM alone on a line. */
