@@ -359,7 +359,7 @@ export async function readTurnsNear(ref: string): Promise<SpokenTurn[]> {
   try {
     const turn = parseTurnRef(ref);
     const found = turn ? await findTurn(ref, turn) : undefined;
-    if (!found?.found) {
+    if (found?.found !== true) {
       return [];
     }
     const { at, conversation } = found.place;
