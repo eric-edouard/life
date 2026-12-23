@@ -39,8 +39,7 @@ import { runtimeFor } from "../runtimes/runtime-for";
 import { issueTurnCredential } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import { closeOpenAssignment, writeWait } from "../store/agent-service-writes";
-import type { OpenCards } from "../store/handed-results";
-import { deliverHandedWork } from "../store/handed-results";
+import { deliverHandedWork, tellStillFailing } from "../store/handed-results";
 import { oweThreadPush } from "../store/thread-push-queue";
 import { endUnansweredEntriesOfTurn } from "../store/thread-writes";
 import {
@@ -51,7 +50,12 @@ import {
   recordTurnUsage,
   setTurnReminded,
 } from "../store/turn-writes";
-import { defaultWaitOf, failuresOf, MAX_HANDED } from "../wakes/wake-rule";
+import {
+  defaultWaitOf,
+  failuresOf,
+  isFailureNews,
+  MAX_HANDED,
+} from "../wakes/wake-rule";
 import {
   activeTurnOf,
   drivenTurnOf,
@@ -319,6 +323,8 @@ const isPassing = (end: RunEnd) =>
 /** What he (or the assignment it reports to) is told when work he asked for ends without a result. */
 const KEPT_FAILING =
   "The agent on this kept running into errors and stopped without a result.";
+const STILL_FAILING =
+  "The agent on this keeps running into errors. No result yet.";
 const NO_RESULT = "The agent on this stopped without giving a result.";
 const NOT_STARTED = "The agent on this could not start.";
 
@@ -327,12 +333,12 @@ const reportNoResult = (
   db: AgentService["db"],
   assignment: string,
   text: string,
-  openCards: OpenCards,
   tellAsk?: (why: string) => void
 ): void => {
   const told = deliverHandedWork(db, assignment, {
     isFailure: true,
-    openCards,
+    // Only a matter's work, or one that never began, ends here: it withdraws none.
+    openCards: "stay",
     refs: [],
     text,
   });
@@ -363,7 +369,7 @@ function workerFailureLineOf(end: RunEnd): string | undefined {
 }
 
 /**
- * After a failed turn of `s`: direct non-Matter tasks fall back to `defaultWaitOf`; Matters never silently invent a
+ * After a failed turn of `s`: direct non-Matter tasks tell him (`tellStillFailing`) and fall back to `defaultWaitOf`; Matters never silently invent a
  * renewal timer. A Matter's run of failures where no turn began (its runtime never started it) is not the agent's: the
  * assignment stays open on its own wait and watch, untouched (a default wait would silence it in requests-only mode),
  * tried again once its next wake comes due (`nextWakeOf`'s floor after spent retries). Work his standing ask
@@ -376,7 +382,7 @@ function afterFailure(
   tellAsk?: (why: string) => void,
   providerLine?: string
 ) {
-  const turns = lastTurns(db, s.id);
+  const turns = lastTurns(db, s.id, 2 * MAX_HANDED);
   const failures = failuresOf(turns);
   if (isWaiting(a, s) && failures >= MAX_HANDED) {
     if (
@@ -386,15 +392,8 @@ function afterFailure(
     ) {
       return;
     }
-    reportNoResult(
-      db,
-      s.id,
-      providerLine ?? KEPT_FAILING,
-      // A direct task stays open: this failure is not its result, which its next run of failures or its finish tells.
-      s.matter_id === null ? "work_open" : "stay",
-      tellAsk
-    );
     if (s.matter_id !== null) {
+      reportNoResult(db, s.id, providerLine ?? KEPT_FAILING, tellAsk);
       closeOpenAssignment(db, s.id, {
         outcome: "failed: released compute without default timer",
       });
@@ -405,6 +404,12 @@ function afterFailure(
         what: "matter.released_after_failure",
       });
       return;
+    }
+    if (isFailureNews(db, s.id, turns)) {
+      tellStillFailing(db, s.id, {
+        stopped: providerLine ?? KEPT_FAILING,
+        text: providerLine ?? STILL_FAILING,
+      });
     }
     writeWait(db, s.id, defaultWaitOf(s, clock().getTime()), true);
   }
@@ -597,7 +602,7 @@ export async function settleAgentTurn(
       // Not when it had closed already or he stopped its agent: that end is not a failure to tell.
       const tell = isWaiting(a, s) ? tellAsk : undefined;
       if (isNotStarted && (providerLine !== undefined || tell)) {
-        reportNoResult(db, s.id, providerLine ?? NOT_STARTED, "stay", tell);
+        reportNoResult(db, s.id, providerLine ?? NOT_STARTED, tell);
       }
       if (ok && !isNotStarted) {
         afterFailure(agentService, a, s, tell, providerLine);
@@ -627,7 +632,7 @@ export async function settleAgentTurn(
         if (s.matter_id === null) {
           writeWait(db, s.id, defaultWaitOf(s, clock().getTime()), true);
         } else {
-          reportNoResult(db, s.id, NO_RESULT, "stay");
+          reportNoResult(db, s.id, NO_RESULT);
           closeOpenAssignment(db, s.id, {
             outcome: "released compute without default timer",
           });

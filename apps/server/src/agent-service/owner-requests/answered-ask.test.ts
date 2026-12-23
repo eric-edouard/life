@@ -7,9 +7,13 @@ import {
   assignmentOf,
   openTurn,
 } from "../../agent-service-reads/agent-service-read";
-import { cardResultsOf } from "../../agent-service-reads/handed-work-reads";
+import {
+  cardResultsOf,
+  handedRecordName,
+  owedWorkOf,
+} from "../../agent-service-reads/handed-work-reads";
 import { threadEntriesAskedIn } from "../../agent-service-reads/thread-reads";
-import { clock, HOUR, MIN } from "../../core/clock";
+import { clock, HOUR, iso, MIN } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import type { Preferences } from "../../core/preferences";
 import { setSettings } from "../../core/settings";
@@ -33,7 +37,7 @@ import {
   closeOpenAssignment,
   saveSpokenAndForwardedOwnerAsksCursor,
 } from "../store/agent-service-writes";
-import { deliverHandedWork } from "../store/handed-results";
+import { deliverHandedWork, takeHandedResults } from "../store/handed-results";
 import { readUnsentThreadPushes } from "../store/thread-push-queue";
 import { blankThreadEntries } from "../store/thread-writes";
 import {
@@ -43,6 +47,7 @@ import {
   flush,
   seeding,
   setup,
+  T0,
 } from "../test-support/test-agent-service";
 import { wakeDue } from "../wakes/wake-due";
 import { pollAnswers } from "./answer-poll";
@@ -90,10 +95,11 @@ function setLevel(minInterruptImpact?: Preferences["minInterruptImpact"]) {
 
 const VISIT = "matter_00000000c0b1";
 
-/** Each agent with his ask handed to it, in a turn its own deadline woke; `isOnMatter`, the plumber's work is a matter's. */
-const handed = async (isOnMatter = false) => {
+/** Each agent with his ask handed to it, in a turn its own deadline woke; `isOnMatter`, the plumber's work is a matter's; `isRequestsOnly`, agents work only on what he asks from now. */
+const handed = async (isOnMatter = false, isRequestsOnly = false) => {
   setSettings({
     agentService: {
+      ...(isRequestsOnly && { requestedWorkSince: iso(T0) }),
       defaultSelection: { instanceId: "claude", model: "default" },
     },
   });
@@ -463,8 +469,12 @@ interface Ending {
   run: (c: Handed) => Promise<string>;
 }
 
-/** A card on his ask that a bad moment holds while `end` runs. */
-const whileHeld = async (c: Handed, end: () => Promise<unknown>) => {
+/** A card on his ask that a bad moment holds while `end` runs, which pushes `thread` times in his thread. */
+const whileHeld = async (
+  c: Handed,
+  end: () => Promise<unknown>,
+  thread = 0
+) => {
   const id = await tagged(c);
   moment.mockResolvedValue({
     badUntil: clock().getTime() + 15 * MIN,
@@ -472,7 +482,7 @@ const whileHeld = async (c: Handed, end: () => Promise<unknown>) => {
   });
   expect((await c.gated(id)).slice(0, 2)).toEqual(["hold", false]);
   await end();
-  expect(c.notified(id)).toEqual({ card: 0, thread: 0 });
+  expect(c.notified(id)).toEqual({ card: 0, thread });
   moment.mockResolvedValue({ line: "available" });
   return id;
 };
@@ -640,88 +650,175 @@ const cutOff = async (c: Handed) => {
   await flush();
 };
 
-/** A direct task whose card notified him, then an outage that spends its retries: it stays open. He answers, and it wakes. */
-const answeredAfterOutage = async (c: Handed) => {
-  const { agentService, plumber } = c;
-  pollAnswers(agentService);
-  const id = await tagged(c);
-  expect((await c.gated(id)).slice(0, 2)).toEqual(["deliver", false]);
-  await failsAgain(c, { why: "a made-up error" });
-  await cutOff(c);
-  // The gate's look right after: the failure settles nothing.
-  await checkPendingOwnerRequests(agentService, clock());
-  expect(
-    assignmentOf(agentService.db, plumber.assignment)?.closed_at
-  ).toBeNull();
-  expect(c.notified(id)).toEqual({ card: 1, thread: 0 });
-  await answerSubmittedRequest(id, ["tue"]);
-  advance(21 * MIN);
-  pollAnswers(agentService);
+const outage = (c: Handed) => failsAgain(c, { why: "a made-up error" });
+
+/** The plumber's next turn, once `wait` passed, and why it woke. */
+const wakesAfter = async (c: Handed, wait: number, cause: string) => {
+  advance(wait);
   await c.tick();
-  expect(openTurn(agentService.db, plumber.agent)?.cause).toBe("answer");
+  expect(openTurn(c.agentService.db, c.plumber.agent)?.cause).toBe(cause);
 };
 
-/** A direct task keeps failing, and stays open with its card: what he hears of it after. */
-const STAYS_OPEN: { name: string; run: (c: Handed) => Promise<void> }[] = [
+/** Its running turn and the three retries after it all fail. */
+const failsThrough = async (c: Handed) => {
+  await cutOff(c);
+  for (const wait of [5, 10, 20]) {
+    await wakesAfter(c, wait * MIN, "retry");
+    await cutOff(c);
+  }
+};
+
+/** His card notified him, then an outage spent the retries; he answers, and the task wakes. */
+const answeredAfterOutage = async (c: Handed) => {
+  pollAnswers(c.agentService);
+  const id = await tagged(c);
+  expect((await c.gated(id)).slice(0, 2)).toEqual(["deliver", false]);
+  await outage(c);
+  await cutOff(c);
+  expect(c.threadPushes()).toEqual(["thread.failed"]);
+  await answerSubmittedRequest(id, ["tue"]);
+  advance(21 * MIN);
+  pollAnswers(c.agentService);
+  await wakesAfter(c, 0, "answer");
+};
+
+const withdraws = (c: Handed, id: string) =>
+  submitOwnerRequest(AGENT_SERVICE_ID, {
+    agent: c.plumber.agent,
+    why: "A made-up reason",
+    withdraw: id,
+  });
+
+/** A direct task spends its retries and stays open: that is news of its own, beside its cards and its result. */
+const STAYS_OPEN: {
+  /** Also with only work he asked for since a moment (`requestedWorkSince`), where a default wait wakes nothing. */
+  isAlsoRequested?: true;
+  /** Whether its result is still owed at the end. */
+  isOwed?: true;
+  name: string;
+  pushes: ("thread.answered" | "thread.failed")[];
+  run: (c: Handed) => Promise<unknown>;
+}[] = [
   {
-    name: "he answers and it finishes: its result, once",
+    isAlsoRequested: true,
+    isOwed: true,
+    name: "its card, which notified him, lapses unanswered",
+    pushes: ["thread.failed"],
+    run: async (c) => {
+      pollAnswers(c.agentService);
+      const id = await tagged(c);
+      expect((await c.gated(id)).slice(0, 2)).toEqual(["deliver", false]);
+      await outage(c);
+      await cutOff(c);
+      expect(c.notified(id)).toEqual({ card: 1, thread: 1 });
+      advance(49 * HOUR);
+      await checkPendingOwnerRequests(c.agentService, clock());
+      pollAnswers(c.agentService);
+      await c.tick();
+    },
+  },
+  {
+    isAlsoRequested: true,
+    isOwed: true,
+    name: "its held card is withdrawn, with no other",
+    pushes: ["thread.failed"],
+    run: async (c) => {
+      const id = await whileHeld(c, () => outage(c), 1);
+      await withdraws(c, id);
+    },
+  },
+  {
+    isOwed: true,
+    name: "its held card is replaced, and the new one notifies him",
+    pushes: ["thread.failed"],
+    run: async (c) => {
+      await withdraws(c, await whileHeld(c, () => outage(c), 1));
+      const id = await tagged(c);
+      expect((await c.gated(id)).slice(0, 2)).toEqual(["deliver", false]);
+    },
+  },
+  {
+    isAlsoRequested: true,
+    name: "he answers its card, and it finishes",
+    pushes: ["thread.failed", "thread.answered"],
     run: async (c) => {
       await answeredAfterOutage(c);
       await c.works(...FINISH);
-      expect(c.threadPushes()).toEqual(["thread.answered"]);
     },
   },
   {
-    name: "he answers and it keeps failing: the failure, once its new retries are spent",
+    isAlsoRequested: true,
+    isOwed: true,
+    name: "he answers its card, and it keeps failing",
+    pushes: ["thread.failed", "thread.failed"],
     run: async (c) => {
       await answeredAfterOutage(c);
-      await cutOff(c);
-      for (const wait of [5, 10, 20]) {
-        expect(c.threadPushes()).toEqual([]);
-        advance(wait * MIN);
-        await c.tick();
-        expect(openTurn(c.agentService.db, c.plumber.agent)?.cause).toBe(
-          "retry"
-        );
-        await cutOff(c);
-      }
-      expect(c.threadPushes()).toEqual(["thread.failed"]);
+      await failsThrough(c);
     },
   },
   {
-    name: "its held card is replaced: the new one notifies him, and nothing says it stopped",
+    name: "with no card, it recovers and finishes",
+    pushes: ["thread.failed", "thread.answered"],
     run: async (c) => {
-      const old = await whileHeld(c, () =>
-        failsAgain(c, { why: "a made-up error" })
-      );
-      await submitOwnerRequest(AGENT_SERVICE_ID, {
-        agent: c.plumber.agent,
-        why: "A made-up reason",
-        withdraw: old,
-      });
-      const id = await tagged(c);
-      expect((await c.gated(id)).slice(0, 2)).toEqual(["deliver", false]);
-      expect(c.notified(old)).toEqual({ card: 0, thread: 0 });
+      await outage(c);
+      await cutOff(c);
+      await wakesAfter(c, 25 * HOUR, "deadline");
+      await c.works(...FINISH);
+    },
+  },
+  {
+    isOwed: true,
+    name: "the same outage goes on past its default wait: told once",
+    pushes: ["thread.failed"],
+    run: async (c) => {
+      await outage(c);
+      await cutOff(c);
+      await wakesAfter(c, 25 * HOUR, "deadline");
+      await failsThrough(c);
     },
   },
 ];
 
 test.each(
   STAYS_OPEN.flatMap((c) =>
-    (["asked", "high", "medium"] as const).map((level) => ({ ...c, level }))
+    (["asked", "high", "medium"] as const).flatMap((level) => [
+      { ...c, isRequestsOnly: false, level },
+      ...(c.isAlsoRequested ? [{ ...c, isRequestsOnly: true, level }] : []),
+    ])
   )
 )(
-  "asked-news-told-once: at $level, a direct task keeps failing, and stays open; $name",
-  async ({ level, run }) => {
-    const c = await handed();
+  "still-failing-is-news: at $level, requests only $isRequestsOnly, $name",
+  async ({ isOwed, isRequestsOnly, level, pushes, run }) => {
+    const c = await handed(false, isRequestsOnly);
+    const { db } = c.agentService;
     setLevel(level);
     await run(c);
-    const told = c.threadPushes();
     await checkPendingOwnerRequests(c.agentService, clock());
-    expect(c.threadPushes()).toEqual(told);
-    expect(cardResultsOf(c.agentService.db)).toEqual([]);
+    expect(c.threadPushes()).toEqual(pushes);
+    expect(owedWorkOf(db, c.plumber.assignment)).toHaveLength(isOwed ? 1 : 0);
+    expect(cardResultsOf(db)).toEqual([]);
   }
 );
+
+test("still-failing-is-news: an ask that reports to other work ends there, once, and he hears nothing of it", async () => {
+  const c = await handed();
+  const { db } = c.agentService;
+  const { ask, assignment, entry } = c.plumber;
+  seeding(db).run(
+    "update cursor set value = json_set(value, '$.reportsTo', ?) where name = ?",
+    [c.painter.assignment, handedRecordName(entry, ask)]
+  );
+  await outage(c);
+  expect(c.threadPushes()).toEqual([]);
+  expect(owedWorkOf(db, assignment)).toEqual([]);
+  expect(takeHandedResults(db, c.painter.assignment, assignment)).toEqual([
+    {
+      entry,
+      isFailure: true,
+      text: "The agent on this kept running into errors and stopped without a result.",
+    },
+  ]);
+});
 
 test("asked-news-told-once: a result left to a card counts as told to who ends the work; one that names no ask never says the work stopped", async () => {
   const c = await handed(true);

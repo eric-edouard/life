@@ -50,10 +50,9 @@ export const owedNow = (db: Database, assignment: string): HandedRow[] =>
 
 /**
  * What becomes of an assignment's open cards as a result of it is delivered: `stay`, one of them can bring it to him;
- * `ignored`, none does (they are withdrawn with the work, or the result is told in words whatever they hold);
- * `work_open`, the work goes on with them: an ask one of them brings stays owed as it was, nothing kept of this text.
+ * `ignored`, none does (they are withdrawn with the work, or the result is told in words whatever they hold).
  */
-export type OpenCards = "ignored" | "stay" | "work_open";
+export type OpenCards = "ignored" | "stay";
 
 /** `OpenCards` when assignment `s` ends: a matter's stay open, a direct task's are withdrawn (`clearEndedAssignmentWork`). */
 export const openCardsAtEndOf = (
@@ -153,13 +152,11 @@ export function deliverHandedWork(
       continue;
     }
     const id =
-      openCards === "ignored"
-        ? undefined
-        : cardOfResult(assignment, row, isFailure);
+      openCards === "stay"
+        ? cardOfResult(assignment, row, isFailure)
+        : undefined;
     if (id === undefined) {
       toHim.push(row);
-    } else if (openCards === "work_open") {
-      cards.add(id);
     } else {
       const card = {
         id,
@@ -215,6 +212,46 @@ export function deliverHandedWork(
   return assignments.length === 0 && cards.size === 0 && reply === null
     ? undefined
     : { assignments, cards: [...cards], ...(reply !== null && { reply }) };
+}
+
+/**
+ * Tells him `text` once in his thread, with its push: `assignment` keeps failing and stays open. News, not its result:
+ * every ask of his stays owed, so its cards and its later result still reach him. An ask that reports to an assignment
+ * ends there with `stopped` instead: a result is given there once, and that one goes on from it.
+ */
+export function tellStillFailing(
+  db: Database,
+  assignment: string,
+  { stopped, text }: { stopped: string; text: string }
+): void {
+  const { reported = [], his = [] } = Object.groupBy(
+    owedNow(db, assignment),
+    ({ record: { reportsTo } }) =>
+      reportsTo !== undefined && isTaking(db, reportsTo) ? "reported" : "his"
+  );
+  if (reported.length > 0) {
+    deliverHandedWork(db, assignment, {
+      asks: reported.map((r) => r.record.ask),
+      isFailure: true,
+      openCards: "ignored",
+      refs: [],
+      text: stopped,
+    });
+  }
+  const [first] = his;
+  const reply =
+    first === undefined
+      ? null
+      : insertLateReplyEntry(db, {
+          answer: text,
+          assignmentId: assignment,
+          at: clock().toISOString(),
+          follows: first.entry,
+          refs: [],
+        });
+  if (reply !== null) {
+    oweThreadPush(db, "thread.failed", reply, clock());
+  }
 }
 
 /** A result as the assignment it reports to reads it. */
