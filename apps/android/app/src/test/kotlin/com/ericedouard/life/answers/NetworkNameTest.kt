@@ -1,5 +1,6 @@
 package com.ericedouard.life.answers
 
+import com.ericedouard.life.messaging.networkName
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -13,5 +14,14 @@ class NetworkNameTest {
             "newer" to "Newer", null to "The chat",
         )
         assertEquals(names, names.keys.associateWith(NetworkName::of))
+    }
+
+    @Test
+    fun `Messaging keeps its own words for a network, mail and an unknown one`() {
+        val names = mapOf(
+            "whatsapp" to "WhatsApp", "imessage" to "iMessage", "messenger" to "Messenger", "instagram" to "Instagram",
+            "linkedin" to "LinkedIn", "telegram" to "Telegram", "line" to "LINE", "gmail" to "Gmail", "newApp" to "NewApp",
+        )
+        assertEquals(names, names.keys.associateWith(::networkName))
     }
 }
