@@ -8,13 +8,13 @@ import com.ericedouard.life.settings.PhoneSettings
  * never says it paused or stopped, so those alerts of the iPhone's are the Limitless Pendant's alone. */
 enum class PendantAlert(val title: String, val body: String) {
     CantSave("Can’t save recordings on this phone", "Free some space on this phone, then open Life."),
-    PendantStorageLow("Pendant storage almost full", "Keep it near your phone so it can sync."),
+    PendantStorageLow("Pendant storage is low", "Keep it near your phone so it can sync."),
     PhoneStorageLow("Phone storage almost full", "Life needs space to save new recordings."),
-    StorageNotReady("Your Omi may not be recording", "It connects, but its storage isn’t answering. Turn the Omi off and on."),
-    NoContact("No sync with your Pendant for a day", "Recordings stay on the Pendant until it syncs. Open Life near your Pendant."),
+    StorageNotReady("Your Omi may not be recording", "Its storage didn’t answer. Turn the Omi off and on."),
+    NoContact("No sync with your Pendant for a day", "Open Life near your Pendant so it can sync."),
     BatteryLow("Pendant battery low", "Charge it soon. It stops recording when the battery runs out."),
-    Disconnected("Pendant not answering", "Away from your phone, it keeps recording. With you, turn it off and on. It keeps every recording."),
-    Reconnected("Pendant reconnected", "Everything it recorded is already on this phone."),
+    Disconnected("Pendant not answering", "If it’s with you, turn it off and on. If not, bring it near your phone."),
+    Reconnected("Pendant reconnected", "It had nothing new to copy."),
 }
 
 interface PendantNotices {
@@ -92,7 +92,11 @@ class PendantAlerts(
 
     /** It connected, and its storage didn't answer: just after a start its card may still be mounting, so said when it lasts. */
     @Synchronized fun storageNotReady() {
-        if (++storageFailures >= STORAGE_FAILURES) settle(PendantAlert.StorageNotReady, isActive = true, isOver = false)
+        if (++storageFailures < STORAGE_FAILURES) return
+        settle(PendantAlert.StorageNotReady, isActive = true, isOver = false)
+        // It is here, and this is what is wrong with it.
+        clearIfTold(PendantAlert.Disconnected)
+        clearIfTold(PendantAlert.NoContact)
     }
 
     /** `connect` waits for the pendant: 10 minutes of that is a pendant that doesn't answer. The phone's own pauses, a
@@ -187,7 +191,7 @@ class PendantAlerts(
         if (!mayTell()) return
         if (isActive && alert.name !in told) {
             told += alert.name
-            if (alert == PendantAlert.Disconnected) clear(PendantAlert.Reconnected)
+            if (alert in ENDS_RETURN) clear(PendantAlert.Reconnected)
             notices.post(alert, body)
         } else if (isOver && alert.name in told) clear(alert)
     }
@@ -204,6 +208,9 @@ class PendantAlerts(
 
         /** Points above a level that count as recovered, so a reading hovering on it warns once. */
         private const val REARM_MARGIN = 10
+
+        /** Once one is said, its return is old news. */
+        private val ENDS_RETURN = setOf(PendantAlert.Disconnected, PendantAlert.NoContact, PendantAlert.StorageNotReady)
 
         /** Its card mounts within a few seconds of a start. */
         private const val STORAGE_FAILURES = 3

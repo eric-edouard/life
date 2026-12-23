@@ -69,7 +69,7 @@ class PendantPagePictures : Pictures() {
     ) {
         val left = 40_000L
         fine(it).copy(
-            link = PendantLink.Copying, queued = 9_000,
+            link = PendantLink.Copying, apartSince = it - 8 * HOUR, queued = 9_000,
             catchUp = CatchUp.of(90_000L, it - 5 * MINUTE).after(left, it),
             omi = omi(it).copy(copiedAt = it - 3 * HOUR),
         )
@@ -80,11 +80,11 @@ class PendantPagePictures : Pictures() {
     }
 
     @Test fun storageNotAnswering() = pendant(
-        "pendant-storage", "The Omi's storage does not answer: what it means and what to do.", "isn’t answering", Light, Dark, LargeText,
+        "pendant-storage", "The Omi's storage does not answer: what it means and what to do.", "didn’t answer", Light, Dark, LargeText,
     ) { fine(it).copy(failure = CopyFailure.StorageNotReady) }
 
     @Test fun phoneFull() = pendant("pendant-phone-full", "This phone has no room left for recordings.", "This phone is full") {
-        fine(it).copy(failure = CopyFailure.PhoneFull, phoneFree = 20L shl 20)
+        fine(it).copy(failure = CopyFailure.PhoneFull, phoneFree = 10L shl 20)
     }
 
     @Test fun noOmiYet() {

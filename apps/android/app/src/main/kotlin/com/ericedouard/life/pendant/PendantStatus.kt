@@ -79,9 +79,9 @@ data class PendantStatus(
         }
     }
 
-    /** `left` records are still on the pendant. */
+    /** `left` records are still on the pendant. It answers: what went wrong before is over, or fails again. */
     fun copying(left: Long, now: Long) = copy(
-        link = PendantLink.Copying,
+        link = PendantLink.Copying, failure = null,
         catchUp = catchUp?.after(left, now) ?: if (left >= CatchUp.BACKLOG) CatchUp.of(left, now) else null,
     )
 

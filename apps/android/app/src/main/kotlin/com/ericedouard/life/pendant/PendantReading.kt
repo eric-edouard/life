@@ -42,22 +42,28 @@ data class PendantReading(val line: Line, val problems: List<PendantProblem>) {
             if (access != NearbyAccess.Allowed) return PendantReading(if (hasPendant) Line.NotConnected else Line.NoPendant, listOf(PendantProblem.NotAllowed))
             if (!hasPendant) return PendantReading(Line.NoPendant, listOfNotNull(PendantProblem.BluetoothOff.takeIf { status.link == PendantLink.BluetoothOff }))
             val isFar = status.apartSince?.let { now - it >= OUT_OF_RANGE_MILLIS } == true
-            // While it is away for hours, a try that went wrong before is no longer the reason.
-            val isFailureOver = isFar && now - status.failedAt >= FAILURE_FRESH_MILLIS &&
-                (status.failure == CopyFailure.NotAnswering || status.failure == CopyFailure.Interrupted)
+            val isFailureOver = when (status.failure) {
+                // While it is away for hours, a try that went wrong before is no longer the reason.
+                CopyFailure.NotAnswering, CopyFailure.Interrupted, CopyFailure.CantSave -> isFar && now - status.failedAt >= FAILURE_FRESH_MILLIS
+                // He made room since: no copy has to tell.
+                CopyFailure.PhoneFull -> status.phoneFree?.let { it > Outbox.MIN_FREE_BYTES } == true
+                else -> false
+            }
             val free = status.omi.storageFree
             val storageLevel = settings.pendantStorageWarning ?: PendantAlerts.STORAGE_WARNING
             val link = when {
                 status.link == PendantLink.BluetoothOff -> PendantProblem.BluetoothOff
+                status.link == PendantLink.Copying -> null
                 status.failure != null && !isFailureOver -> PendantProblem.Copy(status.failure)
                 isFar -> PendantProblem.OutOfRange
                 else -> null
             }
             val problems = listOfNotNull(
                 link,
-                PendantProblem.PhoneStorageLow.takeIf { status.phoneFree?.let { it < PHONE_LOW_BYTES } == true && status.failure != CopyFailure.PhoneFull },
+                PendantProblem.PhoneStorageLow.takeIf { status.phoneFree?.let { it < PHONE_LOW_BYTES } == true && link != PendantProblem.Copy(CopyFailure.PhoneFull) },
                 when {
-                    free == null -> null
+                    // How full it was is no news of a storage that doesn't answer.
+                    free == null || status.failure == CopyFailure.StorageNotReady -> null
                     free < FULL -> PendantProblem.PendantFull
                     storageLevel > 0 && free * 100 < 100 - storageLevel -> PendantProblem.PendantStorageLow
                     else -> null
@@ -97,7 +103,7 @@ sealed class PendantProblem(val means: String, val todo: String, val fix: Pendan
         "Bluetooth is off, so Life can’t reach your pendant.", "Turn on Bluetooth.", PendantFix.TurnOnBluetooth,
     )
 
-    data object OutOfRange : PendantProblem("Your phone can’t reach it. It keeps recording by itself.", "Bring it within a few metres.")
+    data object OutOfRange : PendantProblem("Your phone can’t reach your pendant.", "Bring it within a few metres.")
 
     data object PhoneStorageLow : PendantProblem(
         "Life needs space on this phone to save new recordings.", "Free some space.", PendantFix.FreeSpace,
@@ -105,14 +111,14 @@ sealed class PendantProblem(val means: String, val todo: String, val fix: Pendan
 
     data object PendantStorageLow : PendantProblem("Your pendant’s storage is almost full.", "Keep it near your phone so it can sync.")
 
-    data object PendantFull : PendantProblem("Your Omi’s storage is full, so it is losing its oldest audio.", "Keep it near your phone until it syncs.")
+    data object PendantFull : PendantProblem("Your Omi’s storage is full. New audio replaces the oldest.", "Keep it near your phone until it syncs.")
 
     /** The last copy failed. */
     data class Copy(val failure: CopyFailure) : PendantProblem(
         when (failure) {
             CopyFailure.NotAnswering -> "Your pendant connected but didn’t answer in time."
-            CopyFailure.StorageNotReady -> "Your Omi’s storage isn’t answering, so it may not be recording."
-            CopyFailure.PhoneFull -> "This phone is full, so Life can’t save your recordings. They stay on your pendant."
+            CopyFailure.StorageNotReady -> "Your Omi’s storage didn’t answer, so it may not be recording."
+            CopyFailure.PhoneFull -> "This phone is full, so Life can’t save your recordings."
             CopyFailure.CantSave -> "Life couldn’t save a recording on this phone."
             is CopyFailure.TooOld -> "This Omi runs firmware ${failure.version}, too old for Life to read its recordings."
             CopyFailure.Interrupted -> "The last sync stopped before the end."

@@ -9,6 +9,7 @@ import {
   isLockedOf,
   publicKeyOf,
   removeScriptOf,
+  UNLOCK_FILES,
   shortCodeOf,
   unlockSudoersOf,
 } from "./unlock-mac";
@@ -204,4 +205,14 @@ test("unlock-to-remove: our rule, or any one file left without it; nothing of ou
   expect(hasUnlockToRemove(false, [gone])).toBe(false);
   expect(hasUnlockToRemove(true, [gone])).toBe(true);
   expect(hasUnlockToRemove(false, [gone, import.meta.path])).toBe(true);
+});
+
+test("unlock-remove-all: the removal deletes every file that counts as something to remove", () => {
+  const deleted = removeScriptOf()
+    .split("\n")
+    .filter((line) => line.startsWith("/bin/rm "))
+    .flatMap((line) => line.split(" "));
+  for (const file of UNLOCK_FILES) {
+    expect(deleted).toContain(file);
+  }
 });

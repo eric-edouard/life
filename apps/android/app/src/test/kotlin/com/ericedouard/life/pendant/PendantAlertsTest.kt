@@ -202,6 +202,25 @@ class PendantAlertsTest {
         assertEquals(setOf(Reconnected), shade.shown.keys)
     }
 
+    @Test fun backWithASilentStorageOnlyThatIsSaid() = runBlocking {
+        alerts.answered(0)
+        lose()
+        pass(24 * 60)
+        alerts.due(NoContact)
+        assertEquals(setOf(Disconnected, NoContact), shade.shown.keys)
+        repeat(3) { alerts.storageNotReady() }
+        assertEquals(setOf(StorageNotReady), shade.shown.keys)
+    }
+
+    @Test fun aReturnIsOldNewsOnceItsStorageIsSilent() = runBlocking {
+        alerts.answered(0)
+        lose()
+        alerts.answered(0)
+        assertEquals(setOf(Reconnected), shade.shown.keys)
+        repeat(3) { alerts.storageNotReady() }
+        assertEquals(setOf(StorageNotReady), shade.shown.keys)
+    }
+
     @Test fun aLevelTurnedOffTakesItsAlertDownAtOnce() {
         alerts.battery(5, false)
         alerts.pendantStorage(0.01)

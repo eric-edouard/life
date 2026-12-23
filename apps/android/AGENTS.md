@@ -109,8 +109,9 @@ more case of `App.openRef`.
   porting it is a project of its own. Read `docs/voice/research/omi.md` first, as for any Omi work.
 - `Omi.kt` ports the ring commands and notifications of the iPhone's `Omi.swift`; both test suites read
   `fixtures/wire/omi-ring.json`, so a drift fails the Android run. The phone never reads inside a record; the server does.
-- The source id is `android-omi`, never the iPhone's `omi-pendant`. The server hears a source as one recorder in order: speech of two Omis
-  that overlaps, or comes older, may never be transcribed, though every page is stored (a source per Omi needs the server's part). Page indices are the flash life times 2^40 plus the
+- Each Omi is its own source, `android-omi-<its address>` (`Uploader.sourceOf`), whichever phone holds it: never the iPhone's
+  `omi-pendant`, never one per phone. The server hears a source as one recorder in order, and keeps each Omi's speech apart
+  (`isOwnRecorder`, `@voice/db`). A waiting file's name carries its source. What went to `android-omi`, once every Omi's, stays there (`PendantStore.sharedThrough`). Page indices are the flash life times 2^40 plus the
   ring number; a new ring id (custody firmware, 3.0.24) or a write number at or below the newest stored record starts
   a new life (`PendantStore.newLife`).
 - `RingDrain` copies window after window from the ring's oldest record, and frees (the ACK) only up to `DrainedRun.advanceTo`: one
@@ -147,7 +148,7 @@ more case of `App.openRef`.
 - `OmiCopies` is one Omi's copies around the ring: stored, settled and sent on before its battery and version are asked for. `pendantKeeper` joins the
   link to the page and the alerts. Both are tested without Bluetooth (`OmiCopiesTest`).
 - `PendantStatus` holds facts, `PendantReading` turns them into one line and the problems (the iPhone's `CaptureCondition`), `PendantSheet` draws them. A new problem is
-  one case of `PendantProblem`, with what it means, what to do and its fix. While the page is in front, a held link is copied every 10 seconds (30 in battery saver);
+  one case of `PendantProblem`, with what it means, what to do and its fix. Neither the page nor an alert says what only the pendant knows: that it records, or keeps what it recorded. While the page is in front, a held link is copied every 10 seconds (30 in battery saver);
   an Omi that is let go of is never connected to more often, unless he taps Sync now (`NextCopy`).
 - `SyncService.start` is the one way in, from the app in front, `BootReceiver` (a reboot, an update) and `PendantPresence` (Android sees the paired Omi in range,
   even after it ended the app; its scan takes an address for a public one, an Omi's is random: not proved to see it). `UploadWorker` sends the outbox, whether or not the service lives.
@@ -174,5 +175,5 @@ more case of `App.openRef`.
    phone's Omi app.
 4. Record a minute on the Omi, wait for a copy (up to 5 minutes): the page says "Synced to this phone at" the time, Waiting to upload
    goes to Nothing and Last upload shows the time.
-5. On the Mac, `GET /sources/android-omi/ingest` shows `highestPage`. Transcripts follow once the server processes page
+5. On the Mac, `GET /sources/android-omi-<the Omi's address, lower case, no colons>/ingest` shows `highestPage`. Transcripts follow once the server processes page
    sources (`docs/voice/processing.md`).

@@ -31,9 +31,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -81,27 +78,18 @@ class SyncService : Service() {
         Store.of(this).pendant.change { it.copy(syncing = false, link = PendantLink.Away, apartSince = null, failure = null, catchUp = null) }
     }
 
-    /** Bluetooth off, or another Omi chosen, ends what runs and starts over. A service stopped and started again may
-     * still be letting go: they never overlap. */
+    /** A service stopped and started again may still be letting go: they never overlap. */
     private suspend fun keepLink(store: Store) = linkLock.withLock {
         val awake = wakeLock()
-        combine(isBluetoothOn(), store.pendant.chosen) { isOn, omi -> isOn to omi }.distinctUntilChanged()
-            .collectLatest { (isOn, omi) ->
-                if (!isOn) {
-                    store.pendantAlerts.phoneLetGo()
-                    store.pendant.change { it.copy(link = PendantLink.BluetoothOff, apartSince = null, catchUp = null) }
-                } else if (omi != null) {
-                    pendantKeeper(
-                        store.pendant, store.pendantAlerts,
-                        // Awake already as it connects: the phone may sleep again before the link is set up.
-                        open = { GattLink.open(this, omi, onConnected = { awake.acquire(AWAKE_MILLIS) }) },
-                        serve = { link, settled -> serveOmi(store, link, omi, awake, settled) },
-                        rest = awake::release,
-                    ).hold()
-                } else {
-                    store.pendant.change { it.copy(link = PendantLink.Away) } // Bluetooth may just be back on.
-                }
-            }
+        followLink(isBluetoothOn(), store.pendant, store.pendantAlerts) { omi ->
+            pendantKeeper(
+                store.pendant, store.pendantAlerts,
+                // Awake already as it connects: the phone may sleep again before the link is set up.
+                open = { GattLink.open(this, omi, onConnected = { awake.acquire(AWAKE_MILLIS) }) },
+                serve = { link, settled -> serveOmi(store, link, omi, awake, settled) },
+                rest = awake::release,
+            ).hold()
+        }
     }
 
     private suspend fun serveOmi(store: Store, link: GattLink, address: String, awake: PowerManager.WakeLock, settled: () -> Unit) {

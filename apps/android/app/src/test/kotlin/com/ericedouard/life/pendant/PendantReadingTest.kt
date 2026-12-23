@@ -69,9 +69,31 @@ class PendantReadingTest {
         assertEquals("never hidden by distance", listOf(PendantProblem.Copy(CopyFailure.StorageNotReady)), read(silent).problems)
     }
 
-    @Test fun nothingSaysItKeepsRecordingWhenThatIsUnknown() {
-        assertFalse("its storage may be silent too", "recording" in PendantProblem.BluetoothOff.means)
-        assertTrue("a full Omi overwrites its oldest", "losing" in PendantProblem.PendantFull.means)
+    @Test fun whileItCopiesNothingSaysItIsOutOfReachOrSilent() {
+        val night = NOW - 3 * 3_600_000
+        assertEquals(emptyList<PendantProblem>(), read(copied.after(LinkState.Waiting, night).copying(1_000, NOW)).problems)
+        val back = copied.after(LinkState.Failed(StorageNotReady()), night).copying(1_000, NOW)
+        assertEquals(emptyList<PendantProblem>(), read(back).problems)
+        val gone = back.after(LinkState.Failed(LinkLost()), NOW)
+        assertEquals("its storage answered since", listOf(PendantProblem.OutOfRange), read(gone).problems)
+    }
+
+    @Test fun aPhoneWithRoomAgainIsNotSaidFull() {
+        val full = copied.after(LinkState.Failed(PhoneFull()), NOW - 60_000).copy(phoneFree = 0)
+        assertEquals(listOf(PendantProblem.Copy(CopyFailure.PhoneFull)), read(full).problems)
+        assertEquals(listOf(PendantProblem.PhoneStorageLow), read(full.copying(1_000, NOW)).problems)
+        assertEquals(emptyList<PendantProblem>(), read(full.copy(phoneFree = 8L shl 30)).problems)
+    }
+
+    @Test fun nothingSaysWhatOnlyThePendantKnows() {
+        for (unknown in listOf("keeps", "stay on")) {
+            for (alert in PendantAlert.entries) assertFalse(alert.body, unknown in alert.body)
+            for (problem in listOf(PendantProblem.OutOfRange, PendantProblem.BluetoothOff, PendantProblem.Copy(CopyFailure.PhoneFull))) {
+                assertFalse(problem.means, unknown in problem.means)
+            }
+        }
+        val silent = copied.after(LinkState.Failed(StorageNotReady()), NOW).let { it.copy(omi = it.omi.copy(storageFree = 0.001)) }
+        assertEquals("how full it was is old", listOf(PendantProblem.Copy(CopyFailure.StorageNotReady)), read(silent).problems)
     }
 
     @Test fun storageIsToldAtHisLevel() {

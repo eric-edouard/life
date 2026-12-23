@@ -4,7 +4,7 @@ import { existsSync, statSync } from "node:fs";
 import { openReadOnly } from "@life/server/src/core/sqlite";
 import type { Db } from "@voice/db";
 import { connect, migrateDb } from "@voice/db";
-import { computerOfSql, events } from "@voice/db/schema";
+import { events, ownRecorderOfSql } from "@voice/db/schema";
 import type { SQL } from "drizzle-orm";
 import { desc, eq, sql } from "drizzle-orm";
 
@@ -201,9 +201,9 @@ export function settleArchive(
 }
 
 export function readLiveRanges(db: Db) {
-  return db.all<{ computer: string | null; end: number; start: number }>(
+  return db.all<{ recorder: string | null; end: number; start: number }>(
     sql`select capture_started_at as start, capture_ended_at as end,
-        ${sql.raw(computerOfSql("source_id"))} as computer
+        ${sql.raw(ownRecorderOfSql("source_id"))} as recorder
       from conversations where retired_at is null`
   );
 }

@@ -5,10 +5,11 @@
 // after it; a conversation 5 minutes behind heard-through is closed. Cases:
 // apps/server/fixtures/segmentation/*.json. Reasoning: docs/timeline.md.
 
+import { sha256Hex } from "@life/server/src/core/hash";
 import { CONVERSATION_ENDS_AFTER } from "@life/server/src/core/quiet";
 import type { Db } from "@voice/db";
 import type { conversations, sources } from "@voice/db/schema";
-import { isComputer } from "@voice/db/schema";
+import { isComputer, isOwnRecorder } from "@voice/db/schema";
 
 import { subtracting, unioned } from "../shared/index";
 import {
@@ -182,14 +183,29 @@ export function segment(input: GroupingInput) {
 
 // The phone's `ConversationID.serverID`: the anchor's milliseconds in the last 48 bits of an
 // otherwise zero UUID, version and variant 8 (docs/formats.md).
-// A computer's carry their own version digits: its call and the Pendant's may start on the same millisecond.
+// A recorder of its own marks its ids, for two may start on the same millisecond: a computer by its version digits, an
+// Android phone's Omi by the first 48 bits too, a digest of its source (never the address itself: ids are read by models).
 export const anchorId = (anchor: number, sourceId?: string) =>
-  `00000000-0000-${isComputer(sourceId) ? "8001" : "8000"}-8000-${anchor.toString(16).padStart(12, "0")}`;
+  `${idHead(sourceId)}-8000-${anchor.toString(16).padStart(12, "0")}`;
+function idHead(sourceId?: string) {
+  if (sourceId === undefined || !isOwnRecorder(sourceId)) {
+    return "00000000-0000-8000";
+  }
+  if (isComputer(sourceId)) {
+    return "00000000-0000-8001";
+  }
+  const digest = sha256Hex(sourceId);
+  return `${digest.slice(0, 8)}-${digest.slice(8, 12)}-8002`;
+}
 
 const ANCHOR_ID = /^00000000-0000-8000-8000-([0-9a-f]{12})$/;
 const COMPUTER_ANCHOR_ID = /^00000000-0000-8001-8000-([0-9a-f]{12})$/;
+const ANDROID_OMI_ANCHOR_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-8002-8000-([0-9a-f]{12})$/;
 export function anchorOf(id: string) {
-  const hex = (ANCHOR_ID.exec(id) ?? COMPUTER_ANCHOR_ID.exec(id))?.[1];
+  const hex = (ANCHOR_ID.exec(id) ??
+    COMPUTER_ANCHOR_ID.exec(id) ??
+    ANDROID_OMI_ANCHOR_ID.exec(id))?.[1];
   return hex === undefined ? null : Number.parseInt(hex, 16);
 }
 

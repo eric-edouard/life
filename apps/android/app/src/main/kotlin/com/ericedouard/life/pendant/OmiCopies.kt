@@ -2,6 +2,10 @@ package com.ericedouard.life.pendant
 
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withTimeout
 
 /** An Omi over one link: its ring, its clock and what it says of itself (null when it doesn't). */
@@ -126,3 +130,15 @@ fun <L : AutoCloseable> pendantKeeper(
     },
     pause = { store.nextCopy.pause(it) },
 )
+
+/** `hold`s the link of the pendant he chose while Bluetooth is on. Bluetooth off, or another one chosen, ends what runs and starts over. */
+suspend fun followLink(isBluetoothOn: Flow<Boolean>, store: PendantStore, alerts: PendantAlerts, hold: suspend (omi: String) -> Unit) =
+    combine(isBluetoothOn, store.chosen) { isOn, omi -> isOn to omi }.distinctUntilChanged().collectLatest { (isOn, omi) ->
+        if (!isOn) {
+            alerts.phoneLetGo()
+            store.change { it.copy(link = PendantLink.BluetoothOff, apartSince = null, catchUp = null) }
+        } else {
+            store.change { it.copy(link = PendantLink.Away) }
+            if (omi != null) hold(omi)
+        }
+    }

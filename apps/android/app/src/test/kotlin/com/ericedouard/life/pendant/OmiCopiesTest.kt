@@ -3,9 +3,13 @@ package com.ericedouard.life.pendant
 import com.ericedouard.life.FakePreferences
 import com.ericedouard.life.settings.PhoneSettings
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -97,6 +101,22 @@ class OmiCopiesTest {
         serves.await()
         assertNull("once connected", shade.scheduled[PendantAlert.Disconnected])
         keeper.cancelAndJoin()
+    }
+
+    @Test fun bluetoothOffIsSaidOnlyWhileItIsOffWithAnOmiOrNone() = runBlocking {
+        val isOn = MutableStateFlow(false)
+        val held = MutableStateFlow<String?>(null)
+        val following = launch { followLink(isOn, store, alerts) { held.value = it; awaitCancellation() } }
+        suspend fun says(link: PendantLink) = withTimeout(5_000) { store.status.first { it.link == link } }
+        says(PendantLink.BluetoothOff)
+        isOn.value = true
+        says(PendantLink.Away)
+        assertNull("none chosen", held.value)
+        store.recorder = "A"
+        withTimeout(5_000) { held.first { it == "A" } }
+        isOn.value = false
+        says(PendantLink.BluetoothOff)
+        following.cancelAndJoin()
     }
 
     @Test fun aLinkThatOnlyComesAndGoesCountsAsApart() {

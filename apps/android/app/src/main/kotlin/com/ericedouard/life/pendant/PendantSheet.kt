@@ -189,7 +189,7 @@ private fun batteryTone(omi: OmiFacts, brand: Brand) = when {
 internal fun PendantReading.Line.words(clock: (Long) -> String): String = when (this) {
     PendantReading.Line.NoPendant -> "No pendant"
     PendantReading.Line.SyncOff -> "Sync is off"
-    PendantReading.Line.Checking -> "Looking for your Omi"
+    PendantReading.Line.Checking -> "Not synced yet"
     is PendantReading.Line.Syncing -> "Syncing, $percent%"
     is PendantReading.Line.SyncedAt -> "Synced to this phone at ${clock(at).keptTogether()}"
     PendantReading.Line.OutOfRange -> "Out of range"
