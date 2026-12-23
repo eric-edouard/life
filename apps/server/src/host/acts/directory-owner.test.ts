@@ -99,19 +99,16 @@ test("goals are removed and reordered whole, refused unless every goal is named 
 const send = (change: Record<string, unknown>): Promise<string> =>
   changeDirectoryEntry(DirectoryEntryChange.parse({ ...change, said }));
 
-const THREE_GOALS =
-  "# Me\n\n## Goals\n1. Grow the shop. (`shop`, `farm`)\n2. Open `farm` this year.\n3. Learn Thai.\n";
-const goalsFile = (...goals: string[]): string =>
-  `# Me\n\n## Goals\n${goals.map((g, i) => `${i + 1}. ${g}\n`).join("")}`;
-
-// life#5096 (23 Dec 2026): his app shows a goal without its project ids, so rewording one dropped its projects.
-test("rewording a goal keeps the projects it names, unless the change names them", async (): Promise<void> => {
+/** `me.md` holding `text`, with projects shop and farm in his directory, until the test ends. */
+async function withGoalsAndProjects(text: string): Promise<void> {
   const before = file("me.md");
   const projects = ["farm", "shop"].map((id) =>
     join(TRUTH, "projects", `${id}.md`)
   );
+  const areas = file("areas.yaml");
   onTestFinished(() => {
     writeFileSync(join(TRUTH, "me.md"), before);
+    writeFileSync(join(TRUTH, "areas.yaml"), areas);
     for (const p of projects) {
       rmSync(p, { force: true });
     }
@@ -119,7 +116,17 @@ test("rewording a goal keeps the projects it names, unless the change names them
   await send({ action: "add", kind: "area", name: "Trade" });
   await send({ action: "add", area: "trade", kind: "project", name: "Shop" });
   await send({ action: "add", area: "trade", kind: "project", name: "Farm" });
-  writeFileSync(join(TRUTH, "me.md"), THREE_GOALS);
+  writeFileSync(join(TRUTH, "me.md"), text);
+}
+
+const THREE_GOALS =
+  "# Me\n\n## Goals\n1. Grow the shop. (`shop`, `farm`)\n2. Open `farm` this year.\n3. Learn Thai.\n";
+const goalsFile = (...goals: string[]): string =>
+  `# Me\n\n## Goals\n${goals.map((g, i) => `${i + 1}. ${g}\n`).join("")}`;
+
+// life#5096 (23 Dec 2026): his app shows a goal without its project ids, so rewording one dropped its projects.
+test("rewording a goal keeps the projects it names, unless the change names them", async (): Promise<void> => {
+  await withGoalsAndProjects(THREE_GOALS);
   // What his app sends today: the number and the words, no ids.
   await send({
     action: "edit",
@@ -168,6 +175,99 @@ test("rewording a goal keeps the projects it names, unless the change names them
   });
   expect(file("me.md")).toBe(
     goalsFile("Grow the shop. (`shop`)", "Rest.", "Learn Thai. (`farm`)")
+  );
+});
+
+// #5110's review: Life's refs are written `project:<id>`; one written as given reads back as no project, and a line
+// break in one would add a goal and a section.
+test("a goal's projects are bare ids: anything else is refused, me.md untouched", async (): Promise<void> => {
+  await withGoalsAndProjects(THREE_GOALS);
+  const refused = [
+    "project:farm",
+    "Farm",
+    "farm`)\n2. Another\n## Notes",
+    "farm\n",
+  ].flatMap((id) => [
+    { action: "edit", number: 1, projects: [id], text: "Grow well." },
+    { action: "add", projects: [id], text: "Grow well." },
+  ]);
+  await Promise.all(
+    refused.map((change) =>
+      expect(send({ ...change, kind: "goal" })).rejects.toThrow(
+        "`projects` takes bare project ids"
+      )
+    )
+  );
+  expect(file("me.md")).toBe(THREE_GOALS);
+  await expect(
+    send({
+      action: "edit",
+      kind: "goal",
+      number: 1,
+      projects: ["ghost"],
+      text: "Grow well.",
+    })
+  ).rejects.toThrow("unknown project ghost");
+  expect(file("me.md")).toBe(THREE_GOALS);
+});
+
+test("projects named under a goal are kept, replaced or dropped with the rest, his notes left as they read", async (): Promise<void> => {
+  const goals =
+    "# Me\n\n## Goals\n1. Grow.\n   Ask `shop` first.\n   (`farm`)\n2. Rest.\n";
+  await withGoalsAndProjects(goals);
+  const edit = async (change: object): Promise<string> => {
+    writeFileSync(join(TRUTH, "me.md"), goals);
+    await send({
+      action: "edit",
+      kind: "goal",
+      number: 1,
+      text: "Grow well.",
+      ...change,
+    });
+    return file("me.md").split("## Goals\n")[1] ?? "";
+  };
+  expect(await edit({})).toBe(
+    "1. Grow well.\n   Ask `shop` first.\n   (`farm`)\n2. Rest.\n"
+  );
+  expect(await edit({ projects: [] })).toBe(
+    "1. Grow well.\n   Ask shop first.\n2. Rest.\n"
+  );
+  expect(await edit({ projects: ["farm"] })).toBe(
+    "1. Grow well. (`farm`)\n   Ask shop first.\n2. Rest.\n"
+  );
+  expect(await edit({ text: "Grow `shop` well." })).toBe(
+    "1. Grow `shop` well.\n   Ask `shop` first.\n2. Rest.\n"
+  );
+});
+
+// #5110's review: read from me.md itself, the words carry their ids; and a first goal he indented is a goal too, so the
+// number his app shows and the line written are the same goal.
+test("a goal shown is found by its words however they were read, at the number his app gives it", async (): Promise<void> => {
+  await withGoalsAndProjects(
+    "# Me\n\n## Goals\n\n 1. Grow. (`shop`)\n2. Rest.\n3. Read.\n"
+  );
+  await send({
+    action: "edit",
+    goalsShown: ["Rest."],
+    kind: "goal",
+    number: 2,
+    text: "Rest more.",
+  });
+  await send({
+    action: "edit",
+    goalsShown: ["1. Grow. (`shop`)"],
+    kind: "goal",
+    number: 1,
+    text: "Grow well.",
+  });
+  await send({
+    action: "reorder",
+    goalsShown: ["Grow well.", "Rest more.", "Read."],
+    kind: "goal",
+    order: [3, 1, 2],
+  });
+  expect(file("me.md")).toBe(
+    "# Me\n\n## Goals\n\n1. Read.\n2. Grow well. (`shop`)\n3. Rest more.\n"
   );
 });
 

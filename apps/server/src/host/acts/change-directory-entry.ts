@@ -38,12 +38,11 @@ import { INFERRED_PREFIX } from "../../records/inferred-person";
 import { OrganizationPerson } from "../../records/organizations";
 import {
   ABOUT,
-  GOAL_START,
-  goalProjects,
   goalStartsOf,
-  goalsOf,
+  goalWordsOf,
+  lineNamingOnly,
   ownerSection,
-  parseOwnerText,
+  projectsIn,
 } from "../../records/owner-text";
 import { Bcp47, ME, PictureFrom } from "../../records/people-file";
 import { Project } from "../../records/project";
@@ -121,6 +120,8 @@ type Change = DirectoryEntryChange;
 
 const NEWLINE = /[\r\n]/;
 const HEADING = /^#{1,2} /m;
+/** A goal's own number, at the start of its text. */
+const GOAL_NUMBER = /^\s*\d+\.\s/;
 const CONTINUES = /^(\s|-)/;
 const ME_HEADING = /^# Me\n+/;
 const BLANK_LINE = /\n\s*\n/;
@@ -246,33 +247,55 @@ function checkGoalsShown(me: string, a: Change) {
   if (a.goalsShown === undefined) {
     return;
   }
-  const texts = goalsOf(parseOwnerText(me).goals).map((g) => g.text);
+  // The blocks the change is written to, and both sides cleaned alike: words read from me.md itself match too.
+  const wordsOf = (goal: string) => goalWordsOf(goal.replace(GOAL_NUMBER, ""));
+  const texts = goalBlocksOf(me).blocks.map((b) => wordsOf(b.join("\n")));
   const now =
     a.action === "reorder" ? texts : texts.filter((_, k) => k + 1 === a.number);
-  if (!isDeepStrictEqual(now, a.goalsShown)) {
+  if (!isDeepStrictEqual(now, a.goalsShown.map(wordsOf))) {
     refuse(
       "his goals changed since they were read. Read them again, then make the change."
     );
   }
 }
 
-/** The project ids one goal's line names, without its number. */
-const namedIn = (line: string) => goalProjects(`1. ${line}`)[0] ?? [];
+/** The ids a goal is given, bare: anything else would be written and read back as no project. */
+const goalProjectIdsOf = (projects?: string[]) =>
+  projects?.map((id) =>
+    slug.safeParse(id).success
+      ? id
+      : refuse(
+          `\`projects\` takes bare project ids, like shop; ${JSON.stringify(id)} is not one.`
+        )
+  );
 
 /**
- * A goal's new line, the ids it serves in a bracket at its end when `text` lacks them: `projects`, or the ones its old
- * line named (`was`) when neither the change nor `text` names any. His app shows a goal without its ids.
+ * A goal's lines with `text` as its first, the ones under it (`under`) his notes. The projects the change names, in
+ * `text` or `projects`, are the ones it serves from now on; naming none keeps the ones its old lines (`was`) named: his
+ * app shows a goal without its ids.
  */
-function goalLineOf(text: string, projects?: string[], was = "") {
-  const named = namedIn(text);
-  const serves = projects ?? (named.length > 0 ? [] : namedIn(was));
-  const ids = [...new Set(serves)].filter((id) => !named.includes(id));
-  return ids.length > 0
-    ? `${text.trimEnd()} (${ids.map((id) => `\`${id}\``).join(", ")})`
-    : text;
+function goalLinesOf(text: string, projects?: string[], was: string[] = []) {
+  const [, ...under] = was;
+  const named = projectsIn(text);
+  const given =
+    projects !== undefined || named.length > 0
+      ? [...(projects ?? []), ...named]
+      : undefined;
+  const rest = given
+    ? under.flatMap((line) => {
+        const next = lineNamingOnly(line, given);
+        return next.trim() || !line.trim() ? [next] : [];
+      })
+    : under;
+  const written = projectsIn([text, ...rest].join("\n"));
+  const ids = [...new Set(given ?? projectsIn(was.join("\n")))].filter(
+    (id) => !written.includes(id)
+  );
+  const bracket = ids.map((id) => `\`${id}\``).join(", ");
+  return [bracket ? `${text.trimEnd()} (${bracket})` : text, ...rest];
 }
 
-/** me.md with a numbered goal added at the end of `## Goals`, or goal `number`'s line replaced. */
+/** me.md with a numbered goal added at the end of `## Goals`, or goal `number` reworded. */
 function withGoal(
   me: string,
   text: string,
@@ -280,7 +303,7 @@ function withGoal(
 ) {
   const lines = me.trimEnd().split("\n");
   const goals = ownerSection(lines, "Goals");
-  const body = text.replace(new RegExp(GOAL_START.source), "");
+  const body = text.replace(GOAL_NUMBER, "");
   if (NEWLINE.test(body)) {
     refuse("a goal is one line.");
   }
@@ -288,23 +311,21 @@ function withGoal(
   if (!goals) {
     return number
       ? refuse("me.md has no goals.")
-      : `${lines.join("\n")}\n\n## Goals\n1. ${goalLineOf(body, projects)}\n`;
+      : `${lines.join("\n")}\n\n## Goals\n1. ${goalLinesOf(body, projects).join("\n")}\n`;
   }
   const starts = goalStartsOf(lines, goals);
-  if (number) {
-    const start = starts[number - 1] ?? refuse(`there is no goal ${number}.`);
-    lines.splice(
-      start,
-      1,
-      `${number}. ${goalLineOf(body, projects, lines[start])}`
-    );
-  } else {
-    lines.splice(
-      goals.end,
-      0,
-      `${starts.length + 1}. ${goalLineOf(body, projects)}`
-    );
+  const start = number ? starts[number - 1] : goals.end;
+  if (start === undefined) {
+    return refuse(`there is no goal ${number}.`);
   }
+  const was = number ? lines.slice(start, starts[number] ?? goals.end) : [];
+  const [first, ...under] = goalLinesOf(body, projects, was);
+  lines.splice(
+    start,
+    was.length,
+    `${number ?? starts.length + 1}. ${first}`,
+    ...under
+  );
   return `${lines.join("\n")}\n`;
 }
 
@@ -346,7 +367,7 @@ function withGoalsRewritten(
   const head = lines.slice(goals.at + 1, first);
   const body = order.flatMap((n, k) => {
     const [line = "", ...rest] = blocks[n - 1] ?? [];
-    return [line.replace(GOAL_START, `${k + 1}. `), ...rest];
+    return [line.replace(GOAL_NUMBER, `${k + 1}. `), ...rest];
   });
   lines.splice(goals.at + 1, goals.end - goals.at - 1, ...head, ...body);
   return `${lines.join("\n")}\n`;
@@ -596,7 +617,10 @@ function writeOf(a: Change, read: Read): readonly [string, string | null] {
     }
     return [
       "me.md",
-      withGoal(me, need(a.text, "`text`"), { number, projects: a.projects }),
+      withGoal(me, need(a.text, "`text`"), {
+        number,
+        projects: goalProjectIdsOf(a.projects),
+      }),
     ] as const;
   }
   if (a.kind === "may_keep") {

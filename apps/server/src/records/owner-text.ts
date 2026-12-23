@@ -3,7 +3,7 @@ export const ABOUT = /^# Me\n\n((?!#)[^\n]+(?:\n(?!#)[^\n]+)*)/;
 /** The projects a goal serves: the ids in backticks it names. */
 const PROJECT_ID = /`([a-z0-9-]+)`/g;
 /** Where a numbered goal starts. */
-export const GOAL_START = /^\d+\.\s/m;
+const GOAL_START = /^\d+\.\s/m;
 /** A bracket holding only project ids, with the space before it: "(`shop`, `farm`)". */
 const ID_BRACKET = /\s*\((?:\s*`[a-z0-9-]+`\s*,?)+\)/g;
 const SPACES = /\s+/g;
@@ -48,32 +48,48 @@ function sectionText(text: string, heading: string) {
     : undefined;
 }
 
-/** The lines where each goal of `## Goals` starts (`section`'s bounds). */
-export const goalStartsOf = (
+/** The lines where each goal of `## Goals` starts (`section`'s bounds): the goals `goalsOf` counts, a first one he indented too. */
+export function goalStartsOf(
   lines: string[],
   goals: { at: number; end: number }
-) =>
-  lines.flatMap((l, i) =>
-    i > goals.at && i < goals.end && GOAL_START.test(l) ? [i] : []
+) {
+  const first = lines.findIndex((l, i) => i > goals.at && l.trim() !== "");
+  return lines.flatMap((l, i) =>
+    i > goals.at &&
+    i < goals.end &&
+    GOAL_START.test(i === first ? l.trimStart() : l)
+      ? [i]
+      : []
   );
+}
 
-/**
- * His goals, in his order: each one's words as he reads them (a bracket of only project ids left out, other ids as plain
- * words, on one line) and the project ids it names. The one parse of `## Goals`.
- */
+/** The project ids a goal's text names, in backticks. */
+export const projectsIn = (goal: string) =>
+  [...goal.matchAll(PROJECT_ID)].map((m) => m[1] ?? "");
+
+/** A goal's text as he reads it: a bracket of only project ids left out, other ids as plain words, on one line. */
+export const goalWordsOf = (goal: string) =>
+  goal
+    .replace(ID_BRACKET, "")
+    .replace(PROJECT_ID, "$1")
+    .replace(SPACES, " ")
+    .replace(SPACE_BEFORE_STOP, "$1")
+    .trim();
+
+/** One line of a goal naming no project but `ids`: a bracket of only ids goes, any other id he wrote stays as a plain word. */
+export const lineNamingOnly = (line: string, ids: string[]) =>
+  line
+    .replace(ID_BRACKET, "")
+    .replace(PROJECT_ID, (named, id: string) =>
+      ids.includes(id) ? named : id
+    );
+
+/** His goals, in his order: each one's words as he reads them and the project ids it names. The one parse of `## Goals`. */
 export const goalsOf = (goals = "") =>
   goals
     .split(GOAL_START)
     .slice(1)
-    .map((g) => ({
-      projects: [...g.matchAll(PROJECT_ID)].map((m) => m[1] ?? ""),
-      text: g
-        .replace(ID_BRACKET, "")
-        .replace(PROJECT_ID, "$1")
-        .replace(SPACES, " ")
-        .replace(SPACE_BEFORE_STOP, "$1")
-        .trim(),
-    }));
+    .map((g) => ({ projects: projectsIn(g), text: goalWordsOf(g) }));
 
 /** The project ids each of his goals names, in his order: what ranks an open item by the first goal it serves. */
 export const goalProjects = (goals = "") =>
