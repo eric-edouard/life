@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import { agentOf } from "../../agent-service-reads/agent-service-read";
+import { lifeSkillFileOf } from "../../core/paths";
 import { notDone } from "../../core/refused";
 import {
   publicPagePathOf,
@@ -249,7 +250,7 @@ export function artifactToolsOf(
         }
       },
       says: [
-        "Store a private draft of a web page (`markdown` or `html`; `life:artifact:<id>/<rev>`), then `publish_web_page` when the owner asked for a page. Making a page takes minutes: the main session hands it to a worker, which publishes it too, and does only a quick fix itself. Before writing `html`, read Life's `frontend-design` skill (its file is in your instructions), unless the owner asked for another skill or look.",
+        `Store a private draft of a web page (\`markdown\` or \`html\`; \`life:artifact:<id>/<rev>\`), then \`publish_web_page\` when the owner asked for a page. Making a page takes minutes: the main session hands it to a worker, which publishes it too, and does only a quick fix itself. Before writing \`html\`, read Life's \`frontend-design\` skill (\`${lifeSkillFileOf("frontend-design")}\`), unless the owner asked for another skill or look.`,
         [
           "Looks: the owner's own words and standing instructions win over the skill and over this. Design for this very subject, from a phone's width up, in light and dark, by touch and by keyboard. Life's own look is the ground to start from (its colours, type and spacing as CSS variables, body padding, headings, links, tables): keep its calm where the subject asks for nothing else, and override what the design does not want, like the padding on a full-bleed page or a game that must fit the screen. Life adds the footer after the page, its mark included: never draw another, and leave it room.",
           "Use the project's own brand when the page is for one of the owner's projects, with `useLifeTheme` off in `style`. `style` changes this page only, never the owner's defaults.",

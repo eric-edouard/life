@@ -17,6 +17,7 @@ import {
 } from "../../../core/model-selection";
 import {
   LIFE_CODE_DIR,
+  lifeSkillFileOf,
   ROOT_SESSIONS,
   TURN_RECIPIENTS,
 } from "../../../core/paths";
@@ -173,12 +174,11 @@ export const REAL_T3_RUNTIME_DEPS: T3RuntimeDeps = {
     setTurnRecipients(TURN_RECIPIENTS, threadId, recipients),
   prepare: prepareT3Settings,
   spendingStop: inTurnSpendingStop,
-  start: (t3Settings) => {
-    return startT3Server(REAL_T3_SERVER_DEPS, {
+  start: (t3Settings) =>
+    startT3Server(REAL_T3_SERVER_DEPS, {
       env: agentEnvOf(),
       settings: t3Settings,
-    });
-  },
+    }),
   usdOf: (instanceId, model, usage) => runningUsdOf(instanceId, model, usage),
 };
 
@@ -190,11 +190,8 @@ export const readsLimitOf = (servers: string[]) =>
 const DELEGATED_TASKS =
   "Tasks you delegate with `delegate_task` live within this turn: it stays open until each has delivered its result to you, and Stop stops them with it.";
 
-const skillFileOf = (name: "frontend-design" | "web-automation") =>
-  join(LIFE_CODE_DIR, "assets", "default-skills", name, "SKILL.md");
-
 /** Life's own skills, named by file: no provider lists them, and none of the owner's own reaches an agent on Claude. */
-const LIFE_SKILLS = `Life's skills, each a file to read before that work: browsing or using a website, \`${skillFileOf("web-automation")}\`; writing a web page's \`html\`, \`${skillFileOf("frontend-design")}\`.`;
+const LIFE_SKILLS = `Life's skills, each a file to read before that work: browsing or using a website, \`${lifeSkillFileOf("web-automation")}\`; writing a web page's \`html\`, \`${lifeSkillFileOf("frontend-design")}\`.`;
 
 /**
  * A turn's own instructions: the agent's standing rules, then what holds on every request (`Agent.inForce`: Life's

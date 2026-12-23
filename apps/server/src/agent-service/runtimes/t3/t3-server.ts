@@ -129,6 +129,7 @@ export interface T3Launch {
  * - `T3CODE_TELEMETRY_ENABLED=false` and `DO_NOT_TRACK=1`: no product analytics;
  * - `shellEnvironmentPrepared: true`: it doesn't read his login shell's environment;
  * - `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`: Claude reads and writes no memory of its own; Life's is the one memory;
+ * - `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`: Claude keeps its task list, which the turn's plan is read from;
  * - `CLAUDE_CODE_AUTO_COMPACT_WINDOW`: where Claude compacts a conversation, the owner's own number, which came from his
  *   settings file until agents stopped reading it (`AUTO_COMPACT_WINDOW`);
  * - `MCP_CONNECTION_NONBLOCKING=1`: a resumed Claude session answers at once, as a fresh one does, and MCP servers join
@@ -260,6 +261,7 @@ export function t3LaunchOf(
       CLAUDE_CODE_AUTO_COMPACT_WINDOW: AUTO_COMPACT_WINDOW,
       CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
       CLAUDE_CODE_DISABLE_CRON: "1",
+      CLAUDE_CODE_ENABLE_TODO_TOOLS: "1",
       DO_NOT_TRACK: "1",
       HOME: agentEnv.HOME ?? home,
       MCP_CONNECTION_NONBLOCKING: "1",

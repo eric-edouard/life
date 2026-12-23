@@ -143,6 +143,7 @@ describe("the launch", () => {
       "CLAUDE_CODE_AUTO_COMPACT_WINDOW",
       "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
       "CLAUDE_CODE_DISABLE_CRON",
+      "CLAUDE_CODE_ENABLE_TODO_TOOLS",
       "DO_NOT_TRACK",
       "HOME",
       "MCP_CONNECTION_NONBLOCKING",
@@ -161,6 +162,7 @@ describe("the launch", () => {
     // His settings file is no longer read: the window it set is held here, and Claude keeps no memory of its own.
     expect(launch.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe("400000");
     expect(launch.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe("1");
+    expect(launch.env.CLAUDE_CODE_ENABLE_TODO_TOOLS).toBe("1");
     // A resumed Claude session boots without waiting on MCP servers (T3 blocks on them unless told).
     expect(launch.env.MCP_CONNECTION_NONBLOCKING).toBe("1");
     // A kept Claude process holds no scheduled job of its own.
