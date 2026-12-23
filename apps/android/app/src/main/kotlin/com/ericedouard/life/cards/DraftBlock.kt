@@ -64,7 +64,8 @@ fun DraftBlock(draft: Draft, card: RequestForOwner?, clock: HisClock) {
         val name = DraftDestination.shownName(card?.recipientName ?: draft.to, isGuessed)
         val network = card?.head?.network ?: draft.channel?.let(NetworkName::of) ?: "Mail".takeIf { draft.isMail }
         BasicText(
-            listOfNotNull(name, network, draft.people?.let { "$it people" }).joinToString(" · "),
+            // 1 may only mean its network gave no count.
+            listOfNotNull(name, network, draft.people?.let { if (it > 1) "$it people" else "Group" }).joinToString(" · "),
             style = small(brand.muted).copy(fontWeight = FontWeight.SemiBold),
         )
         if (draft.isMail) MailDraft(draft, isGuessed, card?.draftNote, clock) else ChatDraft(draft, card?.draftNote, clock)
