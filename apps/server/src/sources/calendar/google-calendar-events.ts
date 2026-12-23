@@ -28,6 +28,7 @@ export interface CalendarEvent {
   end?: { date?: string; dateTime?: string };
   extendedProperties?: { private?: Record<string, string> };
   id: string;
+  location?: string;
   start?: { date?: string; dateTime?: string };
   status?: string;
   summary?: string;
