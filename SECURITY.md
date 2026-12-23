@@ -220,7 +220,9 @@ T3's `toolHooks` (`guardToolHooksOf`) before and after every call whatever its s
 Code and a Codex subagent's own call was refused, `t3-tool-hooks.test.ts`); a refusal, or any failure of the hook,
 refuses the call and T3 shows the reason to the model. It also refuses a provider's own question tool at once
 (`PROVIDER_ASKS`: Claude Code's AskUserQuestion, Codex's request_user_input), which would hold the turn where nobody
-sees it: a question goes in the main session's answer or on a card. A provider's hosted tools run at the provider, out of the
+sees it: a question goes in the main session's answer or on a card. It refuses a provider's own publishing the same way
+(`PROVIDER_PUBLISHES`: Claude Code's claude.ai pages, cloud agents, projects and app notices; the owner's ruling of 23 Dec 2026):
+something to show goes in Life's thread, a link to share on Life's own web pages. A provider's hosted tools run at the provider, out of the
 hooks' reach: Codex's web search runs at OpenAI (already a recipient, "What leaves the Mac"), outside the send guard, on
 a full turn (the owner's decision of 19 Dec 2026 after the limits inventory, "All as recommended", web search on), never
 on a `reads` turn (Life holds `hostedWebSearchOffThreads: ["life-reads-"]`, which T3 patch 0006 applies per thread); Claude Code's WebSearch stays on (its call passes the

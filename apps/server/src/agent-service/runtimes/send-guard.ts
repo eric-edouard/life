@@ -154,6 +154,23 @@ export const providerAskRefusalOf = (threadId: string, toolName: string) => {
 };
 
 /**
+ * A provider's own tools that put content on its servers or show it in its apps, by the names Claude Code gives them:
+ * a hosted page and what goes with it, a cloud agent, a claude.ai project, a file or notice in the provider's own app.
+ * Codex's are its apps and plugins, off in Life's sessions; Pi has none.
+ */
+const PROVIDER_PUBLISHES =
+  /^(?:Artifact\w*|PushNotification|RemoteTrigger|SendToProject\w*|SendUserFile)$/;
+
+/**
+ * Why a provider's own way to publish or show something is refused, on every thread (the owner's ruling of 23 Dec 2026,
+ * after an agent put a picture on a claude.ai page). It says what shows it instead. Undefined for any other tool. Pure.
+ */
+export const providerPublishRefusalOf = (toolName: string) =>
+  PROVIDER_PUBLISHES.test(toolName)
+    ? "Life's send guard refused this (a provider's own publishing): it leaves Life. Show it in the answer or result, a drawing as `life:visual`; a link to share is Life's own web page (`create_web_page_draft`), published only when the owner asks."
+    : undefined;
+
+/**
  * T3's task tools, the one part of its servers an agent uses (native delegation, any provider on this Mac: the owner's
  * ruling of 18 Dec 2026). Life stops what is left when the turn ends (`t3-runtime.ts`).
  */

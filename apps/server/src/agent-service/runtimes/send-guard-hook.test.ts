@@ -60,6 +60,31 @@ const shell = (toolName: string, input: unknown): Call => ({
   toolName,
 });
 
+test("provider-publishing-refused: a provider's own page, cloud agent, project or app notice is refused on any turn, and told what to use; a tool of Life's with a like name runs", async () => {
+  const published = await Promise.all(
+    [
+      "Artifact",
+      "ArtifactData",
+      "PushNotification",
+      "RemoteTrigger",
+      "SendToProjectContext",
+      "SendUserFile",
+    ].map((toolName) => run({ input: {}, toolName }))
+  );
+  for (const refused of published) {
+    expect(refused.code).toBe(2);
+    expect(refused.stderr).toContain("life:visual");
+    expect(refused.stderr).toContain("create_web_page_draft");
+  }
+  for (const toolName of [
+    "mcp__agent_service__create_web_page_draft",
+    "SendMessage",
+    "Read",
+  ]) {
+    expect((await run({ input: {}, toolName })).code).toBe(0);
+  }
+});
+
 test("Codex's shell, as Bash with a string or an argv command: a send refused with its reason, a read let through", async () => {
   const send = await run(
     shell("Bash", { command: "gog gmail send --to someone@example.com" })
