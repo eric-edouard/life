@@ -75,8 +75,8 @@ export interface IntegrationHealth {
   word: string;
 }
 
-/** A requirement with whether it is met now; undefined (left out of the answer) when Life couldn't check. */
-export type MetRequirement = Requirement & { done: boolean | undefined };
+/** A requirement with whether it is met now. `isUnread`: his credits' balance couldn't be read, which proves nothing of it. */
+export type MetRequirement = Requirement & { done: boolean; isUnread?: true };
 
 /** What an integration's health reads (the reads are the caller's, `host/integrations/integrations.ts`). */
 export type IntegrationFacts = {
@@ -125,12 +125,10 @@ const unmetRequirementHealthOf = (
   f: IntegrationFacts
 ): IntegrationHealth | undefined => {
   // A device is no step of its own to wait on: the voice server's own `missing` and the phone's silence judge it. An
-  // optional key never blocks, and neither does what Life couldn't check.
+  // optional key never blocks.
   const unmet = f.requirements.find(
     (r): r is MetRequirement & StepRequirement =>
-      r.kind !== "device" &&
-      !(r.kind === "key" && r.optional) &&
-      r.done === false
+      r.kind !== "device" && !(r.kind === "key" && r.optional) && !r.done
   );
   if (!unmet) {
     return undefined;

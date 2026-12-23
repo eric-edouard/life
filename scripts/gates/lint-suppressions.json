@@ -4561,16 +4561,16 @@
       "count": 2
     },
     "typescript/no-unsafe-argument": {
-      "count": 3
+      "count": 2
     },
     "typescript/no-unsafe-assignment": {
       "count": 3
     },
     "typescript/no-unsafe-call": {
-      "count": 6
+      "count": 5
     },
     "typescript/no-unsafe-member-access": {
-      "count": 34
+      "count": 32
     },
     "typescript/no-unsafe-return": {
       "count": 10

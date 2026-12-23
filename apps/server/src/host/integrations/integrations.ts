@@ -176,11 +176,11 @@ export function requirementsOf(d: Descriptor): readonly Requirement[] {
   ];
 }
 
-/** Whether one of the AI's terms' requirements is met, by the engine check; undefined when the check failed. */
+/** Whether one of the AI's terms' requirements is met, by the engine check. */
 function isEngineDoneOf(
   r: Requirement,
   e: Awaited<ReturnType<typeof readEngineCheck>>
-): boolean | undefined {
+) {
   switch (r.kind) {
     case "install": {
       return e.installed;
@@ -189,11 +189,9 @@ function isEngineDoneOf(
       return e.signedIn;
     }
     case "credits": {
-      if (e.credits !== null) {
-        return e.credits > 0;
-      }
-      // With its key set, no balance is a check that failed: unknown, not unpaid.
-      return e.keys.every((k) => k.set) ? undefined : false;
+      return e.credits === null
+        ? !e.online && e.keys.every((k) => k.set)
+        : e.credits > 0;
     }
     default: {
       return true;
@@ -239,7 +237,7 @@ export const isHiddenInSetupOf = (d: Descriptor, r: IntegrationReads) =>
 interface BaseFacts {
   missing: string | undefined;
   on: boolean;
-  requirements: MetRequirement[];
+  requirements: (Requirement & { done: boolean })[];
 }
 
 const pendantFactsOf = (
@@ -770,6 +768,9 @@ export function aiFactsOf(
       ...terms.requirements.map((r) => ({
         ...r,
         done: isEngineDoneOf(r, check),
+        ...(r.kind === "credits" &&
+          check.credits === null &&
+          check.keys.every((k) => k.set) && { isUnread: true as const }),
       })),
     ],
   };

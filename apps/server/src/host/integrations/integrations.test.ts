@@ -607,7 +607,7 @@ test("fresh-source-omits-everything-range: howFarBackOf omits Everything when no
   expect(howFarBack.choices.some((c) => c.from === "2026-12-06")).toBe(false);
 });
 
-test("openrouter-zero-vs-unknown-credits: unset key or online null/zero credits are not done, while a failed check with the key set is unknown and never asks for a payment", () => {
+test("openrouter-zero-vs-unknown-credits: unset key or online null/zero credits are not done, while offline with key set stays done", () => {
   const openrouterKey = (set: boolean) => [
     {
       name: "OPENROUTER_API_KEY",
@@ -615,7 +615,7 @@ test("openrouter-zero-vs-unknown-credits: unset key or online null/zero credits 
       set,
     },
   ];
-  const factsOf = (o: {
+  const creditsOf = (o: {
     credits: number | null;
     keySet: boolean;
     online: boolean;
@@ -630,28 +630,20 @@ test("openrouter-zero-vs-unknown-credits: unset key or online null/zero credits 
         signedIn: true,
       },
       providerOf("openrouter").integration
-    );
-  const check = (o: Parameters<typeof factsOf>[0]) =>
-    factsOf(o).requirements.find((r) => r.kind === "credits")?.done;
+    ).requirements.find((r) => r.kind === "credits");
+  const check = (o: Parameters<typeof creditsOf>[0]) => creditsOf(o)?.done;
+  const isUnread = (o: Parameters<typeof creditsOf>[0]) =>
+    creditsOf(o)?.isUnread === true;
 
   expect(check({ credits: null, keySet: false, online: true })).toBe(false);
   expect(check({ credits: 0, keySet: true, online: true })).toBe(false);
-  expect(check({ credits: null, keySet: true, online: true })).toBeUndefined();
-  expect(check({ credits: null, keySet: true, online: false })).toBeUndefined();
+  expect(check({ credits: null, keySet: true, online: true })).toBe(false);
+  expect(check({ credits: null, keySet: true, online: false })).toBe(true);
   expect(check({ credits: 10, keySet: true, online: true })).toBe(true);
-
-  // The balance read failed: DeepSeek still works. Known empty, it waits on him.
-  const stateOf = (o: Parameters<typeof factsOf>[0]) =>
-    integrationHealthOf(factsOf(o)).state;
-  expect(stateOf({ credits: null, keySet: true, online: true })).toBe(
-    "working"
-  );
-  expect(stateOf({ credits: null, keySet: true, online: false })).toBe(
-    "broken"
-  );
-  expect(stateOf({ credits: 0, keySet: true, online: true })).toBe(
-    "waiting_on_user"
-  );
+  // Only a balance that couldn't be read says so: never one with no key, nor one that is empty.
+  expect(isUnread({ credits: null, keySet: true, online: true })).toBe(true);
+  expect(isUnread({ credits: null, keySet: false, online: true })).toBe(false);
+  expect(isUnread({ credits: 0, keySet: true, online: true })).toBe(false);
 });
 
 test("WhatsApp needs a link for both reading and sending, with phone recovery after installation", async () => {

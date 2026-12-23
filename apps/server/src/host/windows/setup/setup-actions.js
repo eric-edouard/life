@@ -7,6 +7,7 @@ import {
   aiIntegration,
   aiPicks,
   creditsDone,
+  hasAiToKeep,
   OPENROUTER_CREDITS,
   phoneOriginProblem,
   picked,
@@ -735,15 +736,9 @@ export function createSetupActions(rawCtx) {
     S.popupBlocked = false;
     S.ai = choice;
     S.needsAI = true;
-    const memoryAi = /** @type {{ state?: string } | undefined} */ (
-      /** @type {unknown} */ (aiIntegration())
-    );
-    // One that waits on him was never signed in: nothing to keep. "Claude and DeepSeek" always changes what agents
-    // use, even over DeepSeek.
+    // "Claude and DeepSeek" always changes what agents use, even over DeepSeek.
     S.keepsAI =
-      S.app?.started === true &&
-      !["off", "waiting_on_user"].includes(memoryAi?.state ?? "") &&
-      (choice === "both" || S.settings.engine !== choice);
+      hasAiToKeep() && (choice === "both" || S.settings.engine !== choice);
     S.flows.ai = {
       at: 0,
       cancellable: true,

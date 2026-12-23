@@ -205,7 +205,8 @@ async function readState(quick = false) {
   }
 }
 /** Memory works on the pick he saved: a sign-in or a payment that landed after its failure, whose old words must go.
- * DeepSeek's needs its credits seen, and says nothing of Claude's sign-in in "Claude and DeepSeek". */
+ * DeepSeek's needs its credits seen, and says nothing of Claude's sign-in: the first two lines of "Claude and
+ * DeepSeek". */
 function settleFailedAi() {
   const flow = S.flows.ai;
   const ai = /** @type {{ state?: string } | undefined} */ (aiIntegration());
@@ -216,7 +217,8 @@ function settleFailedAi() {
     S.needsAI !== true &&
     S.app?.started === true &&
     ai?.state === "working" &&
-    (S.ai === "openrouter" ? creditsDone() : S.ai !== "both")
+    (!["both", "openrouter"].includes(S.ai) || creditsDone()) &&
+    (S.ai !== "both" || flow.at >= 2)
   ) {
     Object.assign(flow, { done: true, why: "" });
   }

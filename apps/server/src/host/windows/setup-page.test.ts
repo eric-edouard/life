@@ -584,7 +584,6 @@ const openSources = async (browserNow: Browser) => {
   return { google, page, seen, writes };
 };
 
-/** Waits until `isDone` holds. */
 /** Waits for `count` more reads of `/integrations`, each drawn before the next one starts. */
 const integrationReads = async (page: Page, count: number): Promise<void> => {
   for (let read = 0; read < count; read += 1) {
@@ -592,6 +591,7 @@ const integrationReads = async (page: Page, count: number): Promise<void> => {
   }
 };
 
+/** Waits until `isDone` holds. */
 const until = async (isDone: () => boolean): Promise<void> => {
   while (!isDone()) {
     await Bun.sleep(20);
@@ -755,7 +755,17 @@ for (const [id, name] of [
         );
         await page.route("**/integrations", (route) =>
           route.fulfill({
-            json: [{ id: "ai", state, why: waiting }],
+            json: [
+              {
+                id: "ai",
+                requirements:
+                  id === "openrouter"
+                    ? [{ done: state === "working", kind: "credits" }]
+                    : [],
+                state,
+                why: waiting,
+              },
+            ],
           })
         );
         await page.route("**/run", async (route) => {
@@ -3245,8 +3255,9 @@ test.skipIf(!browser)(
       return;
     }
     const settings = { engine: "claude" };
-    const ai: { id: string; requirements?: object[]; state: string } = {
+    const ai: { id: string; requirements: object[]; state: string } = {
       id: "ai",
+      requirements: [],
       state: "working",
     };
     const credits = Promise.withResolvers<void>();
@@ -3264,8 +3275,7 @@ test.skipIf(!browser)(
         }
         if (args[0] === "ai") {
           settings.engine = args[1] ?? "";
-          // Saved, but the balance isn't read yet: "working" is still the word of the AI before it.
-          ai.requirements = [{ kind: "credits" }];
+          // Saved, but not read again yet: "working" is still the word of the AI before it, which has no credits.
         }
         return undefined;
       }
@@ -3418,14 +3428,65 @@ test.skipIf(!browser)(
 );
 
 test.skipIf(!browser)(
-  "A failed first sign-in stays failed while DeepSeek works, until it answers for that sign-in",
+  "DeepSeek with a balance nobody could read is kept until the new AI is signed in",
   async () => {
     if (!browser) {
       return;
     }
-    const stays = async (choice: string, done: true | undefined) => {
-      const ai: { id: string; requirements?: object[]; state: string } = {
+    const ran: string[] = [];
+    const claude = Promise.withResolvers<void>();
+    const page = await openOver(
+      browser,
+      "ai",
+      {
+        app: { started: true },
+        integrations: [
+          {
+            id: "ai",
+            requirements: [{ done: false, isUnread: true, kind: "credits" }],
+            state: "waiting_on_user",
+          },
+        ],
+        settings: { engine: "openrouter" },
+      },
+      async (args) => {
+        ran.push(args.join(" "));
+        if (args.join(" ") === "sign-in claude") {
+          await claude.promise;
+        }
+        return undefined;
+      }
+    );
+    try {
+      await stayOnAiStep(page);
+      await page.locator('[data-ai="claude"]').click();
+      await until(() => ran.includes("sign-in claude"));
+      await page.locator('[data-cancel="ai"]').click();
+      await page.getByText("Cancelled.").first().waitFor();
+      expect(ran.filter((line) => line.startsWith("ai "))).toEqual([]);
+    } finally {
+      claude.resolve();
+      await page.close();
+    }
+  },
+  25_000
+);
+
+test.skipIf(!browser)(
+  "A stopped setup ends well only once DeepSeek's credits are seen, and never for Claude's own sign-in",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    const credits = [{ done: true, kind: "credits" }];
+    const endOf = async (
+      choice: "both" | "openrouter",
+      failsAt: "claude" | "credits",
+      requirements: object[]
+    ) => {
+      const ai: { id: string; requirements: object[]; state: string } = {
         id: "ai",
+        requirements: [],
         state: "off",
       };
       const page = await openOver(
@@ -3434,11 +3495,16 @@ test.skipIf(!browser)(
         { app: { started: true }, integrations: [ai] },
         (args) =>
           Promise.resolve(
-            args[0] === "sign-in" ? "error: sample\nexit: 1" : undefined
+            failsAt === "claude" && args.join(" ") === "sign-in claude"
+              ? "error: sample\nexit: 1"
+              : undefined
           )
       );
       try {
         await stayOnAiStep(page);
+        await page.evaluate(() => {
+          window.open = () => null;
+        });
         if (choice === "both") {
           await page.getByText("More options").click();
         }
@@ -3448,16 +3514,27 @@ test.skipIf(!browser)(
             .locator("#go", { hasText: "Continue with DeepSeek" })
             .click();
         }
+        if (failsAt === "credits") {
+          await page.getByText("Waiting for your credits…").waitFor();
+          await page.locator('[data-cancel="ai"]').click();
+        }
         await page.locator(".steps li.bad").waitFor();
-        ai.requirements = [{ done, kind: "credits" }];
+        ai.requirements = requirements;
         ai.state = "working";
         await integrationReads(page, 2);
-        expect(await page.locator(".steps li.bad").count()).toBe(1);
+        return await page.locator(".steps li.bad").count();
       } finally {
         await page.close();
       }
     };
-    await Promise.all([stays("both", true), stays("openrouter", undefined)]);
+    expect(
+      await Promise.all([
+        endOf("both", "claude", credits),
+        endOf("both", "credits", credits),
+        endOf("openrouter", "credits", []),
+        endOf("openrouter", "credits", credits),
+      ])
+    ).toEqual([1, 0, 1, 0]);
   },
   25_000
 );
