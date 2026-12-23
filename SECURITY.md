@@ -763,6 +763,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   and requested files. The offline check uses a bundled sample. Inference uses local files.
   Skip the speech step to avoid these downloads. Cloud transcription requires its own selection. A Mac under 16 GB
   fetches the same software and the speaker model from the same hosts once cloud transcription is chosen.
+  ONNX Runtime's usage reports to Microsoft are off (`load_onnxruntime`, `apps/voice-identity/app.py`). On Windows it may
+  write a start event about itself to Windows' own log first; Windows' diagnostic data setting decides whether that leaves.
 - Downloads, which carry nothing of his but the Mac's IP address: the local semantic search model (EmbeddingGemma-300M,
   ~318 MB, `EMBEDDER_FILE`, `host/processes/embedder-model.ts`) downloaded on demand on macOS as soon as setup is
   complete and a phone is paired (`isSetUp() && hasPairedPhone()`) from Hugging Face
