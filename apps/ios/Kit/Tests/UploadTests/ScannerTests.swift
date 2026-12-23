@@ -126,6 +126,18 @@ struct ScannerFixture {
     }
 }
 
+@Test func uploadReusesLabelsWithoutIncludingSpeechPastTheWholePage() async throws {
+    let fixture = try ScannerFixture()
+    try await fixture.store(0..<15)
+    try await fixture.label(speech: [0..<2, 4..<6, 9..<12])
+    let timeline = try await fixture.scanner().scan()
+    let analysis = try await timeline.uploadAnalysis(in: at(2)..<at(13), wholeThrough: at(9))
+    let whole = at(2)..<at(9)
+    let original = try await timeline.windows(overlapping: [whole]).speech()
+    #expect(original == [at(4)..<at(6)])
+    #expect(analysis.speech == original)
+}
+
 @Test func sidecarsAnOlderBuildNeverIndexedAreIndexedByTheMigration() async throws {
     let fixture = try ScannerFixture()
     // timeline.sqlite as the build before left it, and a run it cut after the worker: the sidecars are on disk only,

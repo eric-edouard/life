@@ -325,6 +325,7 @@ test("every kind's push: the words, the category, and no id or word of ours besi
         title: "Life needs your answer",
       },
       category: "life.requestForOwner",
+      "content-available": 1,
       "interruption-level": "active",
       "mutable-content": 1,
       sound: "default",

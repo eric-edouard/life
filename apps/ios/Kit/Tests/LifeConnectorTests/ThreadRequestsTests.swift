@@ -880,6 +880,27 @@ private func threadListing(_ ref: String) throws -> ThreadRead {
     }
 }
 
+/// Regression case `resolved-card-stays-open` (23 Dec 2026): a request that came and resolved itself between two equal
+/// reads leaves after his tap on its notification, though Life answers the read "unchanged".
+@MainActor @Test func anUnchangedReadAfterHisTapWithdrawsAResolvedCard() async throws {
+    let cards = ThreadRequests(cache: nil)
+    let held = try ThreadRead.parsed(#"{"items":[],"version":"v1"}"#)
+    cards.readStore.apply(.succeeded(held, at))
+    let ask = try #require(try threadListing("dec_00000000000d").cards.first)
+    let tap = at.addingTimeInterval(60)
+    #expect(cards.hold(ask, at: tap))
+    await cards.readStore.read(
+        now: { tap.addingTimeInterval(1) }, parse: ThreadRead.parsed,
+        fetch: { version in
+            #expect(version == "v1")
+            return #"{"version":"v1","unchanged":true}"#
+        })
+    #expect(cards.read.loadedAt == at)
+    cards.reconcile(try #require(cards.read.value), asked: try #require(cards.readConfirmedAt))
+    #expect(cards.isWithdrawn(ask.ref))
+    #expect(cards.ask(ask.ref) == nil)
+}
+
 /// Regression case `matter-check-answered-settles`: his answer to a check only its matter's page lists shows settled
 /// there at once, and its matter id never becomes an ask for routing.
 @MainActor @Test func anAnsweredMatterCheckSettlesOnItsMatter() throws {

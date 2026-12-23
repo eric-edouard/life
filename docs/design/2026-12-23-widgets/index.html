@@ -1,0 +1,85 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Life widgets</title><style>
+
+.bar{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;margin-bottom:12px}
+.seg{display:flex;background:var(--secondary);border-radius:99px;padding:3px}
+.seg button{font:500 13px var(--font-sans);border:0;background:none;color:var(--muted-foreground);padding:7px 13px;border-radius:99px;cursor:pointer;min-height:34px}
+.seg button[aria-pressed=true]{background:var(--background);color:var(--foreground)}
+.seg button:focus-visible{outline:2px solid var(--ring)}
+.wall{border-radius:28px;padding:26px 8px;display:flex;justify-content:center;transition:background .4s}
+.grid{display:grid;grid-template-columns:158px 158px;gap:22px;width:338px}
+.wide{grid-column:1/3}
+@media(min-width:720px){.grid{grid-template-columns:158px 158px 338px;width:auto}.grid .large{grid-column:3;grid-row:1/3}.grid .medium{grid-column:1/3;grid-row:2}}
+.wall.dark{background:#2a2b2e;
+--bg:#000;--fg:#fff8ea;--muted:#a39e94;--tint:rgba(255,248,234,.13);--flag:#f0896f;--ai:#9aa8ec;--ok:#78b88a;--rose:#ee8fb1;--teal:#6cd0c4;--sky:#86c5f0;--amber:#f2ad5b;--on:#000;--g:.5}
+.wall.light{background:#d9d9dc;
+--bg:#f8f8f7;--fg:#0d0e11;--muted:#57544f;--tint:rgba(13,14,17,.08);--flag:#b3412b;--ai:#33468f;--ok:#2c7a4b;--rose:#a3345e;--teal:#126e66;--sky:#1f5f8b;--amber:#8f5510;--on:#f8f8f7;--g:.3}
+.w{position:relative;overflow:hidden;border-radius:24px;background:var(--bg);color:var(--fg);font-family:-apple-system,BlinkMacSystemFont,system-ui,sans-serif;isolation:isolate}
+.small{height:158px;padding:14px;box-sizing:border-box;display:flex;flex-direction:column}
+.medium{height:158px;padding:14px 16px;box-sizing:border-box;display:flex;gap:16px}
+.large{height:354px;padding:16px;box-sizing:border-box;display:flex;flex-direction:column}
+.t{font:600 17px/1.2 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;letter-spacing:-.01em;margin:0;text-wrap:balance}
+.h{font:600 24px/1.06 "DM Sans",sans-serif;letter-spacing:-.03em;margin:0;text-wrap:balance}
+.q{border-left:3px solid var(--tint);padding-left:10px;margin:8px 0 0;font-size:14px;line-height:1.3;color:var(--fg)}
+.l{font-size:12.5px;line-height:1.3;color:var(--muted);margin:3px 0 0}
+.sp{flex:1}
+.face{position:relative;border-radius:50%;display:grid;place-items:center;font:600 calc(var(--s)*.42) "DM Sans",sans-serif;width:var(--s);height:var(--s);flex:none;color:#fff;background:color-mix(in srgb,var(--c) 60%,#000)}
+.face i{position:absolute;right:-3px;bottom:-3px;width:calc(var(--s)*.38);height:calc(var(--s)*.38);border-radius:32%;background:#25d366;box-shadow:0 0 0 2.5px var(--bg);display:grid;place-items:center}
+.face i svg{width:64%}
+.big{font:600 58px/.86 "DM Sans",sans-serif;letter-spacing:-.06em;font-variant-numeric:tabular-nums}
+.big small{font-size:17px;letter-spacing:-.02em;margin-left:3px}
+.row{display:flex;align-items:center;gap:10px;min-height:42px;font-size:14.5px}
+.row b{font-weight:500;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row span.m{font-size:12px;color:var(--muted);white-space:nowrap}
+.disc{width:28px;height:28px;border-radius:50%;background:var(--tint);display:grid;place-items:center;flex:none}
+.disc svg{width:15px}
+.btns{display:flex;gap:8px}
+.btn{height:34px;border-radius:99px;padding:0 16px;display:grid;place-items:center;font-size:14px;font-weight:600;background:var(--tint);white-space:nowrap}
+.btn.p{background:var(--fg);color:var(--on)}
+.top{display:flex;align-items:flex-start;justify-content:space-between}
+.more{font-size:12px;font-weight:600;color:var(--muted);padding-top:2px}
+.ask{display:flex;align-items:center;height:44px;border-radius:99px;background:var(--tint);padding:0 6px 0 16px;color:var(--muted);font-size:15px;margin-top:10px}
+.ask .mic{margin-left:auto;width:34px;height:34px;border-radius:50%;background:var(--fg);color:var(--on);display:grid;place-items:center}
+.ask .mic svg{width:17px}
+.hero{display:flex;gap:14px;align-items:center;min-height:74px}
+.hero{align-items:center}
+.ring .big{font-size:calc(var(--s)*.4)} .ring small{display:block;font:500 11px -apple-system,sans-serif;letter-spacing:0;color:var(--muted);text-align:center;margin:3px 0 0}
+.L{width:22px;fill:var(--fg)}
+.name{text-align:center;color:var(--fg);font:500 12px -apple-system,sans-serif}
+</style></head><body>
+<div class="bar"><div class="seg" id="s" role="group" aria-label="What is waiting"><button data-v="reply">A reply</button><button data-v="leave">Leave soon</button><button data-v="calm">Nothing</button></div>
+<div class="seg" id="m" role="group" aria-label="Appearance"><button data-v="dark">Dark</button><button data-v="light">Light</button></div></div>
+<div class="wall dark" id="wall"><div class="grid" id="grid"></div></div>
+<script>
+const st='fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';
+const mic=`<svg viewBox="0 0 24 24" ${st}><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg>`;
+const bill=`<svg viewBox="0 0 24 24" ${st}><path d="M5 3v18l3-2 2 2 2-2 2 2 2-2 3 2V3zM9 8h6M9 12h6"/></svg>`;
+const wrench=`<svg viewBox="0 0 24 24" ${st}><path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 18l3 3 6.500-6.300a4 4 0 0 0 5.200-5.400L15 12l-3-3z"/></svg>`;
+const cal=`<svg viewBox="0 0 24 24" ${st}><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>`;
+const wa=`<svg viewBox="0 0 24 24" fill="#fff"><path d="M12 3a9 9 0 0 0-7.800 13.400L3 21l4.700-1.200A9 9 0 1 0 12 3z"/></svg>`;
+const L=`<svg class="L" viewBox="0 0 492 625"><path transform="matrix(1 0 0 -1 0 625)" d="M14 0Q12 0 12.0 6.0Q12 12 14.478260869565217 12Q40.91304347826087 12 54.95652173913044 17.0Q69 22 76.23809523809524 37.0Q83.47619047619048 52 88 81L170 544Q178 587 168.0 600.0Q158 613 119.6 613Q118 613 118.0 619.0Q118 625 120.24242424242425 625Q142.66666666666666 625 170.13636363636363 623.5Q197.6060606060606 622 229 622Q261.1829268292683 622 290.5914634146342 623.5Q320 625 342 625Q344 625 344.0 619.0Q344 613 342 613Q315 613 301.0 607.5Q287 602 280.2142857142857 587.0Q273.42857142857144 572 268 543L187 85Q180 44.88059701492537 187.5 32.940298507462686Q195 21 223 21H249Q323 21 379.0 57.5Q435 94 480 171Q482 173 487.0 172.0Q492 171 491 168Q483 137 472.4347826086956 94.1826923076923Q461.8695652173913 51.36538461538461 456 15Q452.9162790697674 0 439.553488372093 0Z"/></svg>`;
+const face=(n,c,s,b)=>`<div class="face" style="--s:${s}px;--c:var(--${c})">${n}${b?`<i>${wa}</i>`:''}</div>`;
+const big=n=>`<div class="big" style="font-size:${n}px">14<small>min</small></div>`;
+const row=(i,t,m)=>`<div class="row">${i}<b>${t}</b><span class="m">${m}</span></div>`;
+const d=i=>`<div class="disc">${i}</div>`;
+const leo=face('L','teal',28),mai=face('M','rose',28,0);
+const ask=`<div class="ask">Ask Life<div class="mic">${mic}</div></div>`;
+const S={
+reply:{
+ s:`<div class="top">${face('M','rose',52,1)}<span class="more">+3</span></div><div class="sp"></div><p class="h">Saturday with Mai?</p>`,
+ m:`${face('M','rose',64,1)}<div style="flex:1;display:flex;flex-direction:column"><p class="h">Saturday with Mai?</p><p class="q">Yes! 7 at the usual place?</p><div class="sp"></div><div class="btns"><div class="btn p">Open draft</div><div class="btn">Later</div></div></div>`,
+ l:`<div class="hero">${face('M','rose',64,1)}<p class="h" style="font-size:28px">Saturday with Mai?</p></div><p class="q">Yes! 7 at the usual place?</p><div class="btns" style="margin:14px 0 8px"><div class="btn p" style="flex:1">Open draft</div><div class="btn">Later</div></div>${row(d(bill),'Phone bill, €32','Today')}${row(leo,'Send Leo the trip photos','Tomorrow')}<div class="sp"></div>${ask}`},
+leave:{
+ s:`${big(60)}<div class="sp"></div><p class="t">Leave for the dentist</p><p class="l">By 14:20, by bike</p>`,
+ m:`<div style="flex:1;display:flex;flex-direction:column"><div class="top">${big(68)}<div class="btn p">Directions</div></div><div class="sp"></div><p class="t">Leave for the dentist</p><p class="l">By 14:20, by bike</p></div>`,
+ l:`${big(84)}<p class="t" style="margin-top:14px">Leave for the dentist</p><p class="l">By 14:20, by bike</p><div class="btns" style="margin:14px 0 8px"><div class="btn p" style="flex:1">Directions</div><div class="btn">I’m late</div></div>${row(mai,'Saturday with Mai?','Draft ready')}<div class="sp"></div>${ask}`},
+calm:{
+ s:`${L}<div class="sp"></div><p class="h" style="font-size:24px">Nothing’s waiting.</p><p class="l">Dinner at 19:30</p>`,
+ m:`<div style="flex:1;display:flex;flex-direction:column">${L}<div class="sp"></div><p class="h">Nothing’s waiting on you.</p><p class="l">Dinner with Noa at 19:30</p></div>`,
+ l:`${L}<p class="h" style="font-size:36px;margin-top:24px">Nothing’s waiting on you.</p><div class="sp"></div>${row(d(cal),'Dinner with Noa','19:30')}${row(d(wrench),'Life is booking the plumber','Working')}${ask}`}};
+let s='reply',m='dark';
+function draw(){const x=S[s];wall.className='wall '+m;
+ grid.innerHTML=`<div class="w small">${x.s}</div><div class="w small">${S[s==='reply'?'leave':'reply'].s}</div><div class="w medium wide">${x.m}</div><div class="w large wide">${x.l}</div>`;
+ document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===s||b.dataset.v===m))}
+const wall=document.getElementById('wall'),grid=document.getElementById('grid');
+document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{b.closest('.seg').id==='s'?s=b.dataset.v:m=b.dataset.v;draw()});draw();
+</script></body></html>

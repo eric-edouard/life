@@ -68,7 +68,7 @@ export type T3HooksProvider = "codex" | "claude" | "pi";
 
 export interface T3HooksCall {
   input: Record<string, unknown>;
-  /** A built-in Claude Code defers behind its tool search: called by its name though the request doesn't list it. */
+  /** A built-in Claude Code or Codex defers behind its tool search: called by its name though the request doesn't list it. */
   isDeferred?: boolean;
   /** A tool of the `probe` MCP server, which a provider may defer behind its tool search. */
   isMcp?: boolean;
@@ -186,7 +186,9 @@ function codexAnswer(
       ) ??
       (call.isMcp === true
         ? { name: call.name, namespace: `mcp__${call.server ?? "probe"}` }
-        : undefined))
+        : call.isDeferred === true
+          ? { name: call.name }
+          : undefined))
     : undefined;
   const item =
     call && tool
@@ -520,8 +522,11 @@ export function createT3ToolHooksHarness() {
       writeFileSync(
         config,
         `model = "gpt-5.5"\nmodel_provider = "fake"\n${hisTables}\n[model_providers.fake]\nname = "fake"\nbase_url = "${modelsUrl}/v1"\nenv_key = "FAKE_KEY"\nwire_api = "responses"\n${
-          // Subagents, as a real model's home offers them (the fake model's has no catalog entry to turn them on).
-          his ? "" : "[features]\nmulti_agent_v2 = true\n"
+          // Subagents, as a real model's home offers them (the fake model's has no catalog entry to turn them on), and
+          // Codex's own ask of its user, off by default outside Plan mode: on here so the guard is what stops it.
+          his
+            ? ""
+            : "[features]\nmulti_agent_v2 = true\ndefault_mode_request_user_input = true\n"
         }`
       );
       return {

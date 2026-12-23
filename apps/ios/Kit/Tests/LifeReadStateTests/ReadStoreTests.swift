@@ -36,6 +36,36 @@ private final class ReadSnapshot: Sendable, VersionedRead {
         #expect(publications.withLock { $0 } == 0)
     }
 
+    /// Regression case `checked-hours-ago` (23 Dec 2026): "Check now" answered "unchanged" kept saying "Checked 3 hours ago".
+    /// `loadedAt` stays, so a look for news only stays quiet.
+    @Test func unchangedMovesTheConfirmedTimeAndNotTheLoadedOne() async {
+        let store = ReadStore<ReadSnapshot>(generation: PairingGeneration())
+        let loaded = Date(timeIntervalSince1970: 1000)
+        let checked = loaded.addingTimeInterval(3 * 3600)
+        store.apply(.succeeded(ReadSnapshot(), loaded))
+        #expect(store.confirmedAt() == loaded)
+        let redraws = Mutex(0)
+        withObservationTracking {
+            _ = store[""]
+        } onChange: {
+            redraws.withLock { $0 += 1 }
+        }
+        await store.read(
+            now: { checked }, parse: { _ in ReadSnapshot() }, fetch: { _ in #"{"version":"v1","unchanged":true}"# })
+        #expect(store.confirmedAt() == checked)
+        #expect(store[""].loadedAt == loaded)
+        #expect(redraws.withLock { $0 } == 0)
+        await store.read(
+            now: { checked.addingTimeInterval(60) }, parse: { _ in ReadSnapshot() },
+            fetch: { _ in throw MCPError.unreachable })
+        #expect(store.confirmedAt() == checked)
+        let news = checked.addingTimeInterval(120)
+        store.apply(.succeeded(ReadSnapshot(), news))
+        #expect(store.confirmedAt() == news)
+        store.startOver()
+        #expect(store.confirmedAt() == nil)
+    }
+
     @Test func keyedReadsKeepFortyAndRetainTheNewestKey() {
         let store = ReadStore<Int>(generation: PairingGeneration(), capacity: 40)
         for i in 0..<100 { store.apply(.succeeded(i, Date(timeIntervalSince1970: Double(i))), key: String(i)) }

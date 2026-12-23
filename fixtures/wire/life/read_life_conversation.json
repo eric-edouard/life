@@ -1,5 +1,12 @@
 {
-  "deleted": [{ "id": 1 }, { "id": 3 }],
+  "deleted": [
+    {
+      "id": 1
+    },
+    {
+      "id": 3
+    }
+  ],
   "earlier": null,
   "items": [
     {
@@ -18,6 +25,7 @@
       "words": "When is the dentist?"
     }
   ],
+  "openQuestions": [],
   "opening": {
     "asks": [],
     "greeting": "Hi",

@@ -170,6 +170,7 @@
     "owner-requests/submitted-requests.ts",
     "pages/page-format.ts",
     "pages/pages.ts",
+    "pages/person-now-pass.ts",
     "pages/project-situations.ts",
     "pages/situation-reads.ts",
     "pages/situations.ts",

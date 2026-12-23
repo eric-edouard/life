@@ -126,6 +126,33 @@ export const readsRefusalOf = (threadId: string, toolName: string) =>
     ? `Life's send guard refused this (a read-only turn): this turn may use only Life's tools (\`${AGENT_TOOL_PREFIX}*\`, \`${CONNECTOR_TOOL}*\`) and your provider's tool-schema lookup; answer from them.`
     : undefined;
 
+/** The start of the main session's T3 thread ids, the only threads whose answers reach the owner's thread as written. */
+export const MAIN_THREAD = "life-main-";
+
+/** A provider's own ask of its user, by exact name: Claude Code's, Codex's two, and the name Pi's extensions give theirs. */
+const PROVIDER_ASKS = new Set([
+  "AskUserQuestion",
+  "request_user_input",
+  "request_user_input_async",
+  "ask_user_question",
+]);
+
+/**
+ * Why a provider's own ask of its user is refused, on every thread: it holds the turn until someone answers it in the
+ * provider's dialog, which Life never shows. It says what asks him instead. Undefined for any other tool. Pure.
+ */
+export const providerAskRefusalOf = (threadId: string, toolName: string) => {
+  // Codex may name it under a namespace (`message_user.request_user_input`).
+  if (!PROVIDER_ASKS.has(toolName.split(/\.|__/u).at(-1) ?? "")) {
+    return undefined;
+  }
+  return `Life's send guard refused this (a provider's own question): nobody sees it, and a turn waits on its answer forever. ${
+    threadId.startsWith(MAIN_THREAD)
+      ? "Ask in your answer instead, with a `life:question` block: nothing waits on it, and an answer may come at any time."
+      : "Ask on a request card instead (`submit_request_for_owner`), or in your result when you have no such tool, and go on with what doesn't depend on it."
+  }`;
+};
+
 /**
  * T3's task tools, the one part of its servers an agent uses (native delegation, any provider on this Mac: the owner's
  * ruling of 18 Dec 2026). Life stops what is left when the turn ends (`t3-runtime.ts`).
@@ -200,6 +227,10 @@ export function delegationRefusalOf(
 
 /** Why an embedded T3 tool call `c` is refused: any but a task tool, or a task in another environment. */
 function t3RefusalOf(c: GuardedCall, f: SendFacts) {
+  // 23 Dec 2026: refused here with the thread tools' words, the main session ended its turn and its render died with it.
+  if (c.tool_name.endsWith("__t3_background_wait")) {
+    return "This wait does nothing here: background commands stop when your turn ends. Stay in the turn until the command is done and its result delivered, or hand the work on. For a reply or a date, use Life's own wait if you have one.";
+  }
   if (!T3_TASK_TOOL.test(c.tool_name)) {
     return briefText("send-guard-t3-refusal.v1", [], {
       owner: f.owner ?? "the owner",

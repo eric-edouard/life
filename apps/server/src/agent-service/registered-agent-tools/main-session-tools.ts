@@ -65,7 +65,7 @@ export function mainSessionToolsOf(
           active === undefined ||
           active.isStopped === true ||
           active.isTap ||
-          !active.words.some((w) => w.text.includes(said))
+          !active.words.some((w) => w.isTap !== true && w.text.includes(said))
         ) {
           throw notDone(
             "quote the owner's update request from the current turn."

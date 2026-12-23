@@ -6,13 +6,13 @@ import { join } from "node:path";
 import { clock, DAY, MIN } from "../../core/clock";
 import * as models from "../../models/llm";
 import * as voices from "../../voice-server/voice-server-speakers";
-import { findRef, readsOnce } from "../lookups/find-refs";
+import { canOpenRefWith, readsOnce } from "../lookups/find-refs";
 import { ownerRequestsAndKeyNow } from "../needs-owner/owner-request-model";
 import { submitOwnerRequest } from "../needs-owner/submit-owner-request";
+import { withOpenRefsOnly } from "../runs/visual-cache";
 import {
   allowedCardRefsOf,
   backfillOpenAskVisuals,
-  sanitizeBackfilledVisual,
 } from "./ask-visual-backfill";
 import {
   askVisualInputHashOf,
@@ -131,14 +131,14 @@ describe("ask-visual-cache & backfill hygiene", () => {
 
     // Invented/unresolvable refs are stripped cleanly.
     const reads = readsOnce();
-    const sanitized = await sanitizeBackfilledVisual(
+    const sanitized = await withOpenRefsOnly(
       {
         fallback: "€600",
         html: "<div>€600</div>",
         refs: ["life:matter_999999999999", "life:msg:whatsapp|invented"],
       },
       allowed,
-      (ref) => findRef(ref, reads)
+      canOpenRefWith(reads)
     );
     expect(sanitized.refs).toBeUndefined();
   });

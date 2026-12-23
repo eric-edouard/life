@@ -361,18 +361,16 @@ public actor Uploader {
             // Kept audio a little past the last whole page, so speech going on across its end is seen as such; every
             // held page read, open ones too, is taken out of it.
             let reach = min(whole.advanced(by: 10_000), end)
-            let free = SpeechFragment.unheld(
-                kept: from < reach ? try await timeline.kept(in: from..<reach) : [], runs: all
-            ) { $0 < cursor || held.contains(Int($0)) }
+            let analysis = try await timeline.uploadAnalysis(in: from..<reach, wholeThrough: whole)
+            let free = SpeechFragment.unheld(kept: analysis.kept, runs: all) { $0 < cursor || held.contains(Int($0)) }
             let runs = free.runs.filter { !open.contains($0.page) }
             // Where this pass stops: the speech of this window waits.
             func waiting() -> CaptureInstant? {
                 unsentSpeech = .milliseconds(free.kept.reduce(0) { $0 + $1.millis })
                 return free.kept.first?.lowerBound
             }
-            let speech = try await timeline.windows(overlapping: [from..<whole]).speech()
             if let fragment = SpeechFragment.next(
-                kept: free.kept, runs: runs, speech: speech, heardThrough: heardThrough,
+                kept: free.kept, runs: runs, speech: analysis.speech, heardThrough: heardThrough,
                 cutInstants: cutInstants)
             {
                 if !fragment.segments.isEmpty {
