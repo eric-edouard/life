@@ -1,6 +1,7 @@
 import { dirname, join, resolve } from "node:path";
 
 import type { LifeCommand } from "../../core/life-processes";
+import { SYNAPSE_VERSION } from "../../core/pinned";
 import { isMac, permissionsHelperPath } from "../../core/platform";
 import { exec, execOk } from "../../core/proc";
 import { keepAppsOpen } from "./archive-mac";
@@ -39,7 +40,14 @@ const helperInApp = (name: string) => {
 
 export const MAC_HOST: HostPlatform = {
   asksFullDiskAccess: true,
-  bridgeFiles: { canReplaceRunning: true, exe: "", scripts: "bin" },
+  bridgeFiles: {
+    canReplaceRunning: true,
+    exe: "",
+    scripts: "bin",
+    synapse: SYNAPSE_VERSION,
+    // Life.app puts its own first on the PATH (`Helper.swift`).
+    uv: "uv",
+  },
   callListener: () => helperInApp("life-listen"),
   callsNotAllowed:
     "Life can't hear calls: Screen & System Audio Recording is off for Life in System Settings",

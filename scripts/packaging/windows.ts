@@ -441,9 +441,10 @@ async function build(version: string) {
   await pruneAndVerifyBundledGit(gitDir);
   if (process.env.LIFE_WINDOWS_LOCAL_SPEECH === "1") {
     await stageLocalSpeech(APP);
-    const uv = await cachedDownload(UV_WINDOWS, CACHE);
-    await execOk([TAR, "-xf", uv, "-C", APP, "uv.exe"], { timeout: 300_000 });
   }
+  // It installs the messaging server, and local speech where that is packaged.
+  const uv = await cachedDownload(UV_WINDOWS, CACHE);
+  await execOk([TAR, "-xf", uv, "-C", APP, "uv.exe"], { timeout: 300_000 });
   await stageWhatsApp(APP);
   if (isWindows) {
     await stageScreen(APP);
