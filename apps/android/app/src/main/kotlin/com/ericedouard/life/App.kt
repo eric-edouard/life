@@ -202,6 +202,7 @@ class App(application: Application) : AndroidViewModel(application) {
         look.forget()
         voice.forget()
         sleptComputer.forget()
+        store.pairedApps.forget()
         withContext(Dispatchers.IO) { store.reads.dropOthers() }
     }
 

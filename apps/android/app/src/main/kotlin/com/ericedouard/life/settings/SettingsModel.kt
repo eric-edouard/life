@@ -220,6 +220,12 @@ class SettingsModel(
         return save
     }
 
+    /** A question in a page's own words, about what `asked` shows; his yes runs `yes`, under that pairing alone. */
+    fun ask(asked: SettingsView, title: String, message: String, action: String, isDestructive: Boolean, yes: (LifeAPI) -> Unit) {
+        val api = current()?.takeIf { it.pairingId == asked.readFrom } ?: return
+        question = SettingQuestion(title, message, action, isDestructive) { if (holds(api)) yes(api) }
+    }
+
     /** His answer to `question`: only a yes sends anything. */
     fun answer(isYes: Boolean) {
         val asked = question ?: return
