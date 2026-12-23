@@ -1854,10 +1854,10 @@
     "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change The owner's direction of 19 Dec 2026 (Life writes no instance; agents run on T3's own provider instances and his picks from T3's catalog, no fallback; hard one-time migrations, no compatibility aliases; .claude/rules/agent-service.md, #3705): the tool's text names an agent's T3 selection, not a runtime. Then the owner's ruling of 19 Dec 2026 in chat: Siri asks are his asks of the main session on an unlocked iPhone; the `siri` role and its read-only session are retired."
   },
   {
-    "after": ["sha256:717d78a8c11adea7"],
+    "after": ["sha256:c681daf2def0d1d0"],
     "before": ["sha256:ad19158e459a0daa"],
     "key": "tool:submit_request_for_owner",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change; its sign-in need page states a Drop closes the whole site for the task (ask-sign-in-page v2, owner-approved 19 Dec 2026) Then the owner's nuke of Apify (19 Dec 2026): \"apify nuke, this is opiniontated, agents should anturally suggest if need\"; the description no longer lists a paid web run. Then the owner's decision of 19 Dec 2026 after the limits inventory (\"All as recommended\"): the card hold names his `cardMaxHoldHours` preference (#3704), worded within 600 characters (#3718). Then the owner's agent choices by scope (19 Dec 2026: \"anything that relates to work, should be through Claude, anything that relates to personal should be through Codex\"): its settings block lists the new `agentService.scopes` key. 22 Dec 2026, plan/2026-12-22-asked-messages-and-standing-asks.md A (\"make plan for all, neon review, full send\"): a message he asks for is the main session's own card, waiting on no other. The eight pacing numbers are constants of their rules: the owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6). The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6): an agent's card names its `push`; to ask once something happens, wait for it first, then ask. The owner said yes on 23 Dec 2026 (\"Yes to all six decisions\"): the same rules in fewer words, within 600 characters (#4797). Then: The owner approved setup's page \"Let your computer reach you\" and \"See my computer\" on a card on 23 Dec 2026 (plan/2026-12-22-computer-reaches-you.md, C2): one line offers `showsComputer` when only his hands can go on."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change; its sign-in need page states a Drop closes the whole site for the task (ask-sign-in-page v2, owner-approved 19 Dec 2026) Then the owner's nuke of Apify (19 Dec 2026): \"apify nuke, this is opiniontated, agents should anturally suggest if need\"; the description no longer lists a paid web run. Then the owner's decision of 19 Dec 2026 after the limits inventory (\"All as recommended\"): the card hold names his `cardMaxHoldHours` preference (#3704), worded within 600 characters (#3718). Then the owner's agent choices by scope (19 Dec 2026: \"anything that relates to work, should be through Claude, anything that relates to personal should be through Codex\"): its settings block lists the new `agentService.scopes` key. 22 Dec 2026, plan/2026-12-22-asked-messages-and-standing-asks.md A (\"make plan for all, neon review, full send\"): a message he asks for is the main session's own card, waiting on no other. The eight pacing numbers are constants of their rules: the owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6). The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6): an agent's card names its `push`; to ask once something happens, wait for it first, then ask. The owner said yes on 23 Dec 2026 (\"Yes to all six decisions\"): the same rules in fewer words, within 600 characters (#4797). Then: The owner approved setup's page \"Let your computer reach you\" and \"See my computer\" on a card on 23 Dec 2026 (plan/2026-12-22-computer-reaches-you.md, C2): one line offers `showsComputer` when only his hands can go on. Owner, 23 Dec 2026 (#4983): \"Let agents propose edits on a card. Require my approval for every edit.\" The tool now explains the message ID and mandatory phone approval."
   },
   {
     "after": null,
@@ -3497,5 +3497,23 @@
     "before": ["512"],
     "key": "const:THUMB_PX",
     "ruling": "Approved by the Unblocker (thread 3e4de0be) on the owner's delegation, 23 Dec 2026; the number is the builder's (260 pt at 3x, #4877). Not the owner's own ruling. His words on chat photos and videos, 23 Dec 2026, 06:09 UTC, thread \"Chat UI overhaul\" (63233384): \"And then the media should just show beautifully.\""
+  },
+  {
+    "after": ["[\"forwards\"]"],
+    "before": ["[\"forwards\",\"replacesMessage\"]"],
+    "key": "const:TYPED_ONLY",
+    "ruling": "Owner, 23 Dec 2026 (#4983): \"Let agents propose edits on a card. Require my approval for every edit.\" Forwards stay phone-only."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not asked: ${problem}.",
+    "ruling": "Owner, 23 Dec 2026 (#4983): \"Let agents propose edits on a card. Require my approval for every edit.\" The shared edit check now reports the network limit through notAsked at proposal and notSent at handoff."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not asked: `replacesMessage` ${id} isn't a message of his still in ${name}.",
+    "ruling": "Owner, 23 Dec 2026 (#4983): \"Let agents propose edits on a card. Require my approval for every edit.\" The shared edit check refuses the same invalid targets without echoing the message ID or chat name."
   }
 ]

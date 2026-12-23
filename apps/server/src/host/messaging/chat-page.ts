@@ -30,6 +30,7 @@ import {
   chatRowNameOf,
   marksInLifeOf,
   marksOf,
+  partyKindOf,
   personOfChat,
   previewOf,
 } from "./chat-list";
@@ -388,6 +389,7 @@ function senderOf(fold: ChatFoldNow, m: ChatMessage, source: SourceName) {
   const party = ref ? fold.people.partyOf(ref) : undefined;
   return {
     name: party?.name ?? m.senderName ?? m.sender,
+    ...(party ? { partyKind: party.kind } : {}),
     picture: party?.picture ?? null,
     ref,
   };
@@ -652,6 +654,7 @@ function headerOf(
       name: party.name,
       networkReach,
       open: openOf(head),
+      partyKind: party.kind,
       person: request.person,
       personNotify: personNotifyOf(fold, request.person),
       picture: party.picture ?? null,
@@ -670,6 +673,7 @@ function headerOf(
     name: e ? chatRowNameOf(e, fold.people) : (head?.key ?? ""),
     networkReach,
     open: openOf(head),
+    ...(e ? partyKindOf(e, fold.people) : {}),
     personNotify: personNotifyOf(fold, e && personOfChat(e, fold.people)),
     picture: e ? chatPictureOf(e, fold) : null,
     ref: head?.ref ?? null,

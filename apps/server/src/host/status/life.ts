@@ -14,7 +14,7 @@ import { processingSince } from "../../memory/store/memory-lock";
 import { INDEX } from "../../memory/store/memory-paths";
 import { keptStores, listening } from "../../memory/units/sources";
 import { readVoiceServerStatus } from "../../voice-server/voice-server-status";
-import { readBackup } from "../backups/backup";
+import { readBackup } from "../health/backup-status";
 import { readJobStatuses } from "../health/job-status";
 import { safe } from "../health/safe-read";
 import { isWatcherPolling, readWatcherHealth } from "../health/watcher-health";

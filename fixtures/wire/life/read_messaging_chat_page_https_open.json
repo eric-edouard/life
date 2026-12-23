@@ -1,5 +1,10 @@
 {
   "chat": {
+    "open": {
+      "label": "Open in Instagram",
+      "url": "https://www.instagram.com/direct/t/123/",
+      "fallback": "instagram://direct-inbox"
+    },
     "isGroup": false,
     "languages": ["fr"],
     "marks": {
@@ -14,11 +19,7 @@
     "networkReach": {
       "state": "unknown"
     },
-    "open": {
-      "label": "Open in Instagram",
-      "url": "https://www.instagram.com/direct/t/123/",
-      "fallback": "instagram://direct-inbox"
-    },
+    "partyKind": "person",
     "personNotify": {
       "notify": null,
       "person": "person:ben"

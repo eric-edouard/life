@@ -26,6 +26,7 @@ import com.ericedouard.life.thread.ToldStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.io.File
 
 /**
@@ -37,7 +38,7 @@ class Store(context: Context) {
 
     private val notices = SystemThreadNotices(context)
     private val computerNotice = SystemComputerNotice(context)
-    val pairing = PairingStore(prefs, KeystoreSeal("pairing"), paired = { UploadWorker.start(context, now = true) }, left = ::left)
+    val pairing = PairingStore(prefs, KeystoreSeal("pairing"), paired = { UploadWorker.start(context, now = true, hasPaired = true) }, left = ::left)
     val network = PhoneNetwork(context)
     val pendant = PendantStore(prefs)
     val reach = ReachStore(prefs, pairing, computerNotice, pendant::isSyncOn)
@@ -49,6 +50,11 @@ class Store(context: Context) {
 
     /** Work that outlives a screen: a turned one never loses his change. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    init {
+        // An alert whose level he turned off goes at once, not at the next copy.
+        scope.launch(Dispatchers.IO) { settings.phone.collect { pendantAlerts.levelsChanged() } }
+    }
+
     val settingsModel by lazy { SettingsModel(::api, scope, settings::follow) }
 
     private val client by lazy { MCPClient(pairing, AppMacLink.of(context)::client) }

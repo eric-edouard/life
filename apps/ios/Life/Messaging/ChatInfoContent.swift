@@ -94,7 +94,7 @@ struct ChatInfoContent: View {
             if faces.count > 1 {
                 StackedFaces(faces: faces, size: Metrics.Chat.rowFace, more: more)
             } else {
-                Face(name: faces.first?.name ?? name, pictureID: faces.first?.pictureID, size: Metrics.profileFace)
+                (faces.first ?? ChatFace(name: name, kind: nil)).drawn(size: Metrics.profileFace)
             }
             Text(name).font(.profileName).foregroundStyle(Palette.fg).multilineTextAlignment(.center)
                 .padding(.top, Metrics.Spacing.xs)

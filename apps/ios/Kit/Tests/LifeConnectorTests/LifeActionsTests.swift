@@ -68,6 +68,9 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     /// What `read_settings` answers (the design's by default): a test turns a switch, or fails it.
     var settingsRead: @Sendable () throws -> String = { try designText("read_settings") }
     func readYesterdayNotifications() async throws -> YesterdayNotifications? { nil }
+    /// `setupSkipped` as Life holds it.
+    let skippedSteps = Mutex(SettingValue.null)
+    func readSkippedSetupSteps() async throws -> SettingValue { skippedSteps.withLock { $0 } }
     func readAIAccounts() async throws -> AIAccountsOverview? { nil }
     func readModelSpending(month _: String?) async throws -> ModelSpending { ModelSpending(openRouter: nil) }
     func readSettings(ifNot _: String?) async throws -> VersionedReadResponse<SettingsView> {
@@ -85,7 +88,12 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         added.withLock { $0.append(item) }
         return try toldAnswer()
     }
-    func changeSetting(_: SettingChangeRequest) -> String { "[]" }
+    func changeSetting(_ request: SettingChangeRequest) -> String {
+        for change in request.changes where change.key == "setupSkipped" {
+            skippedSteps.withLock { $0 = change.value }
+        }
+        return "[]"
+    }
     func readInstructions(history _: Bool, ifNot _: String?) async throws -> VersionedReadResponse<InstructionsView> {
         try await VersionedReadResponse.decoded(try designText("read_instructions"), parse: InstructionsView.parsed)
     }
@@ -825,4 +833,13 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
     #expect(DraftDelivery(state) == .handed(bubbles: 2) && DraftDelivery(state).isDrafted(bubble: 2))
     state.apply(.passed("confirmed", at: at.addingTimeInterval(3), detail: ["part": "3", "of": "3"]))
     #expect(DraftDelivery(state) == .sent)
+}
+
+@Test func undoingOneSkipKeepsTheOthers() async throws {
+    let life = FakeLife()
+    _ = try await life.changeSkippedSetupStep("power", isSkipped: true)
+    _ = try await life.changeSkippedSetupStep("reach", isSkipped: true)
+    // The first one's Undo, tapped after the second skip.
+    _ = try await life.changeSkippedSetupStep("power", isSkipped: false)
+    #expect(try await life.readSkippedSetupSteps() == .list([.string("reach")]))
 }
