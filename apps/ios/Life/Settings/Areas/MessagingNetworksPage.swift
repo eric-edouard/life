@@ -103,6 +103,7 @@ struct MessagingNetworksPage: View {
                 }
             }
             NetworkRows(networks: networks) { door.openSettings(.messagingNetwork($0.source)) }
+            SkipSetupStep(place: .page(.messagingNetworks))
         }
         .refreshes { await life.refreshNetworks() }
         .task { await life.refreshNetworks() }

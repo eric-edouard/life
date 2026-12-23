@@ -23,6 +23,7 @@ import {
   readMacStepStatuses,
   transcriptionStepStatus,
 } from "./mac-steps";
+import { readSettingsView } from "./settings-view";
 
 // Mac steps: the closed list, and "Waiting for your Mac" from the moment one opens until its status changes.
 
@@ -89,6 +90,20 @@ test("a Mac step opened reads waiting until its status changes, an hour at most;
   expect(opened).toEqual(["pair"]);
 });
 
+test("a step just opened reads waiting in Settings at once, never the status kept from before the tap", async () => {
+  const readPair = async () =>
+    (await readSettingsView({ section: "devicesAndPairing" })).macSteps?.find(
+      (s) => s.id === "pair"
+    )?.status;
+  try {
+    expect(await readPair()).toBe("needed");
+    await openMacSetupStep("pair", undefined, () => Promise.resolve());
+    expect(await readPair()).toBe("waiting");
+  } finally {
+    rmSync(join(LIFE_STATE_DIR, "mac-steps-opened.json"), { force: true });
+  }
+});
+
 test("an integration in connecting or working counts as a done Mac step", () => {
   expect(macStepStatusOf("working")).toBe("done");
   expect(macStepStatusOf("connecting")).toBe("done");
@@ -140,6 +155,50 @@ test("saved history alone does not count as a WhatsApp link", async () => {
     () => false
   );
   expect(statuses.get("network:whatsapp")).toBe("needed");
+});
+
+test("going without a backup is settled: never asked again, while one never answered still is", async () => {
+  const steps = macStepsOf().filter((step) => step.id === "backup");
+  const statusOf = async (settings: object) =>
+    (
+      await readMacStepStatuses(
+        steps,
+        Date.parse("2026-12-09T10:00:00Z"),
+        Settings.parse(settings)
+      )
+    ).get("backup");
+  expect(await statusOf({ backup: { off: true } })).toBe("done");
+  expect(await statusOf({})).toBe("needed");
+});
+
+test("the memory's AI was never set up until Life learned something; after that, signed out, it stopped working", async () => {
+  const steps = macStepsOf().filter((step) => step.id === "ai");
+  const statusOf = async (
+    state: "waiting_on_user" | "working",
+    hasLearned: boolean
+  ) =>
+    (
+      await readMacStepStatuses(
+        steps,
+        Date.parse("2026-12-09T10:00:00Z"),
+        Settings.parse({}),
+        () => Promise.resolve([{ id: "ai", state }]),
+        undefined,
+        () => hasLearned
+      )
+    ).get("ai");
+  expect(await statusOf("waiting_on_user", false)).toBe("needed");
+  expect(await statusOf("waiting_on_user", true)).toBe("broken");
+  expect(await statusOf("working", true)).toBe("done");
+});
+
+test("a computer he lets sleep has no Never sleep setup left", async () => {
+  const statuses = await readMacStepStatuses(
+    macStepsOf().filter((step) => step.id === "power"),
+    Date.parse("2026-12-09T10:00:00Z"),
+    Settings.parse({ host: { neverSleep: false } })
+  );
+  expect(statuses.get("power")).toBe("done");
 });
 
 test("a paused backup remains set up without reading its password", async () => {

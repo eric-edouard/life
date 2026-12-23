@@ -45,6 +45,25 @@ private let whole = #""hasRule":true,"isInstalled":true,"isLocked":true"#
     #expect(UnlockState.of(try read(false, nothing), myCodes: [], hasFaceID: false) == .noFaceID)
 }
 
+/// From the prompt to installed, read at each moment of the root script: the number, then ready, and never a step back.
+@Test func installingEndsByItselfWithTheNumberGone() throws {
+    let asks = #","isAskingPassword":true,"pendingCode":"4821-77""#
+    let trusted = #","trustedCode":"4821-77""#
+    func stage(_ held: String) throws -> FinishStage {
+        let view = try read(true, held.replacingOccurrences(of: #""isLocked":true"#, with: #""isLocked":false"#))
+        let state = UnlockState.of(view, myCodes: [mine], hasFaceID: true)
+        return FinishStage(.unlock, view: view, unlock: state, isOutOfReach: false)
+    }
+    for held in [nothing + asks, nothing + asks + trusted, half + asks + trusted] {
+        let now = try stage(held)
+        #expect(now.state == .check && now.numberToCompare == mine)
+    }
+    for held in [whole + asks + trusted, whole + trusted + #","isAskingPassword":false,"pendingCode":"4821-77""#] {
+        let now = try stage(held)
+        #expect(now.state == .done && now.numberToCompare == nil && now.title == "Unlock is ready")
+    }
+}
+
 @Test func everyStateOfUnlockHasItsStepsItsTapAndItsWords() {
     let cases: [(state: UnlockState, steps: [UnlockState.Step])] = [
         (.ready, []),
@@ -62,6 +81,7 @@ private let whole = #""hasRule":true,"isInstalled":true,"isLocked":true"#
     for (state, steps) in cases {
         #expect(state.steps == steps)
         #expect((state.word == nil) == (state == .ready))
+        #expect(state.word?.contains(/[0-9]|[Cc]ode/) != true)
         // Never gone and never silent: Face ID now, or a tap to its sheet with why under it.
         for isLocked in [true, false] {
             let isNow = isLocked && (state == .ready || state == .approveOnComputer(code: mine, stillUnlocks: true))
@@ -258,4 +278,59 @@ private func setUpAgainNeverLosesAKeyThatWorks(stop: Bench.Stop?) async throws {
     #expect(UnlockKeys.signer([old, mine], trusted: "9999-99") == nil)
     #expect(UnlockKeys.signer([old, mine], trusted: nil) == nil)
     #expect(UnlockKeys.current([old, mine], trusted: "9999-99") == [old, mine])
+}
+
+@MainActor @Test func aKeyThePromptWasOpenedForStillUnlocksAfterSetUpAgainTwice() async throws {
+    let bench = try Bench(isOn: true, phone: [old], trusted: old)
+    #expect(await bench.run(again: true) == nil)
+    #expect(await bench.run(again: true) == nil)
+    // The prompt opened for the first of the two is the one he answers.
+    bench.trusted = "0001-00"
+    try bench.look()
+    #expect(bench.signer == "0001-00")
+    #expect(bench.state == .approveOnComputer(code: "0002-00", stillUnlocks: true))
+    #expect(bench.phone == ["0001-00", "0002-00"])
+}
+
+@Test func theKeysKeptBesideTheTrustedOneAreFew() {
+    let codes = ["old", "trusted", "a", "b", "c", "d", "e"]
+    #expect(UnlockKeys.kept(codes, trusted: "trusted", pending: "a") == ["trusted", "a", "b", "c", "d", "e"])
+    #expect(UnlockKeys.kept(codes, trusted: "trusted", pending: "e") == ["trusted", "b", "c", "d", "e"])
+    #expect(UnlockKeys.kept(codes, trusted: nil, pending: nil) == ["b", "c", "d", "e"])
+    #expect(UnlockKeys.kept(codes, trusted: "another", pending: nil) == ["b", "c", "d", "e"])
+}
+
+@Test func theStoredKeysReadBackAnOldSingleOneAndSkipABadLine() {
+    let (one, two) = (Data([1, 2, 3]), Data([4, 5]))
+    #expect(UnlockKeys.keys(in: UnlockKeys.stored([one, two])) == [one, two])
+    #expect(UnlockKeys.keys(in: one.base64EncodedString()) == [one])
+    #expect(
+        UnlockKeys.keys(in: "\(one.base64EncodedString())\nnot a key!\n\(two.base64EncodedString())") == [one, two])
+    #expect(UnlockKeys.keys(in: "").isEmpty)
+}
+
+@Test func faceIDGoesStraightAheadOnlyOnAFreshRead() {
+    let now = Date(timeIntervalSince1970: 1000)
+    #expect(UnlockKeys.isFresh(readAt: now.addingTimeInterval(-5), now: now))
+    #expect(!UnlockKeys.isFresh(readAt: now.addingTimeInterval(-60), now: now))
+    #expect(!UnlockKeys.isFresh(readAt: now.addingTimeInterval(60), now: now))
+    #expect(!UnlockKeys.isFresh(readAt: nil, now: now))
+}
+
+@Test func theKeyFillsAsSetupReallyAdvances() {
+    let states: [UnlockState] = [.off, .sendKey, .approveOnComputer(code: mine), .ready]
+    #expect(states.map { $0.progress(isLocked: true) } == [0, 0.3, 0.55, 1])
+    // Full means Face ID opens it now, whatever the state.
+    for state in states + [.otherKey, .broken(code: nil), .noFaceID, .atComputerOnly, .unknown] {
+        for isLocked in [true, false] {
+            #expect((state.progress(isLocked: isLocked) == 1) == (state.tap(isLocked: isLocked) == .unlock))
+        }
+    }
+}
+
+@Test func aStoppedSetupMarksTheStepThatStopped() {
+    #expect(UnlockState.off.setupLines(failure: nil).map(\.mark) == [.now, .next, .next])
+    #expect(UnlockState.sendKey.setupLines(failure: "Offline.").map(\.mark) == [.failed, .next, .next])
+    #expect(UnlockState.broken(code: mine).setupLines(failure: "Offline.").map(\.mark) == [.done, .failed, .next])
+    #expect(UnlockState.ready.setupLines(failure: nil).isEmpty)
 }

@@ -124,9 +124,13 @@ export const submitRememberedForm = async (
 /**
  * The watcher's minute, its one caller: each network with a remembered form whose bridge signed him out gets a sign-in
  * started with that form (at most every `RETRY_EVERY`), its PIN written for `readPin`. `onLinked` runs once he confirmed.
+ * Never for a network that is not `isWanted` (its source is off): he would get a PIN for an app he stopped using.
  * A form the network refuses is forgotten: his next sign-in keeps the new one.
  */
-export async function signBackIn(onLinked: (n: Network) => void) {
+export async function signBackIn(
+  onLinked: (n: Network) => void,
+  isWanted: (n: Network) => boolean = () => true
+) {
   if (isStarting) {
     return;
   }
@@ -135,7 +139,7 @@ export async function signBackIn(onLinked: (n: Network) => void) {
     const forms = readForms();
     const now = clock().getTime();
     for (const n of NETWORKS as readonly Network[]) {
-      const form = n.remembersForm ? forms[n.name] : undefined;
+      const form = n.remembersForm && isWanted(n) ? forms[n.name] : undefined;
       const last = readStarted()[n.name];
       if (form && !(last && now < last.retryAt)) {
         await startWith(n, form, now, onLinked);

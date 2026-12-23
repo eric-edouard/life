@@ -305,3 +305,12 @@ enum FakePage: TabbedPage {
     #expect(!KeyboardNotice.isOnScreen(end: CGRect(x: 0, y: 951, width: 669, height: 351), screen: screen))
     #expect(KeyboardNotice.isOnScreen(end: CGRect(x: 0, y: 600, width: 669, height: 351), screen: nil))
 }
+
+@Test func onlyAKeyboardWithItsKeysShowingHasKeys() {
+    let screen = CGRect(x: 0, y: 0, width: 402, height: 874)
+    #expect(KeyboardNotice.hasKeys(end: CGRect(x: 0, y: 538, width: 402, height: 336), screen: screen))
+    // A hardware keyboard: a thin bar, alone or atop a keyboard kept under the screen; and none at all.
+    #expect(!KeyboardNotice.hasKeys(end: CGRect(x: 0, y: 805, width: 402, height: 69), screen: screen))
+    #expect(!KeyboardNotice.hasKeys(end: CGRect(x: 0, y: 805, width: 402, height: 336), screen: screen))
+    #expect(!KeyboardNotice.hasKeys(end: CGRect(x: 0, y: 874, width: 402, height: 336), screen: screen))
+}

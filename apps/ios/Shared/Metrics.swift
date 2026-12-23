@@ -290,13 +290,38 @@ public enum Metrics {
         public static let computer: CGFloat = 240
         public static let roundKey: CGFloat = 62
         /// A round key's line of what is missing.
-        public static let roundKeyNote: CGFloat = 136
+        public static let roundKeyNote: CGFloat = 92
         public static let sleepLaptop: CGFloat = 150
         public static let hours: CGFloat = 108
         /// The pendant and the phone on their own pages, and where speech goes at its widest.
         public static let pendantOnPage: CGFloat = 276
         public static let phoneOnPage: CGFloat = 230
         public static let speech: CGFloat = 420
+        /// The "!" of what needs him: on its card, and on the thing it is about.
+        public static let alertMark: CGFloat = 34
+        public static let alertBadge: CGFloat = 24
+        /// "Finish your setup"'s ring on its card, what waits behind the first one, and the list it opens.
+        public static let setupRing: CGFloat = 76
+        public static let waiting: CGFloat = 56
+        public static let waitingTile: CGFloat = 34
+        public static let waitingOverlap: CGFloat = 9
+        public static let waitingCut: CGFloat = 3
+        public static let waitingRow: CGFloat = 72
+        public static let waitingIcon: CGFloat = 40
+        /// "Finish at your computer": its laptop, the Life window drawn on it before it is scaled to the laptop's own
+        /// size, a step's mark and its column; and Unlock's phone, key and computer.
+        public static let finishLaptop: CGFloat = 276
+        public static let finishWindow = CGSize(width: 278, height: 192)
+        public static let finishDot: CGFloat = 5
+        /// Life's L at the head of Windows' setup page.
+        public static let finishMark: CGFloat = 20
+        /// macOS' password prompt drawn on that laptop, and its field.
+        public static let finishPrompt = CGSize(width: 96, height: 64)
+        public static let finishField = CGSize(width: 76, height: 15)
+        public static let stepMark: CGFloat = 22
+        public static let stepColumn: CGFloat = 28
+        public static let stepRow: CGFloat = 34
+        public static let unlockScene = CGSize(width: 337, height: 150)
     }
 
     /// Life's compact tab bar under the field.
