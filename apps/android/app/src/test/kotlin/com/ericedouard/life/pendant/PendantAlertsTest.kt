@@ -187,17 +187,19 @@ class PendantAlertsTest {
         }
     }
 
-    @Test fun storageThatKeepsSilentIsSaidAndNeverCalledSafe() {
+    @Test fun storageThatKeepsSilentIsSaidAndNeverCalledSafe() = runBlocking {
         alerts.answered(0)
         repeat(2) { alerts.storageNotReady() }
         assertEquals("its card may still be mounting", emptyList<PendantAlert>(), shade.posts)
         repeat(2) { alerts.storageNotReady() }
         assertEquals(listOf(StorageNotReady), shade.posts)
+        lose()
+        assertEquals("he walked off with it", StorageNotReady.body, shade.shown[Disconnected])
         pass(24 * 60)
         alerts.due(NoContact)
         assertEquals("nothing says its recordings are on it", StorageNotReady.body, shade.shown[NoContact])
         alerts.answered(0)
-        assertEquals(emptySet<PendantAlert>(), shade.shown.keys)
+        assertEquals(setOf(Reconnected), shade.shown.keys)
     }
 
     @Test fun aLevelTurnedOffTakesItsAlertDownAtOnce() {

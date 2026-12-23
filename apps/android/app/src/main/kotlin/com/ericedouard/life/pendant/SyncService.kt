@@ -98,6 +98,8 @@ class SyncService : Service() {
                         serve = { link, settled -> serveOmi(store, link, omi, awake, settled) },
                         rest = awake::release,
                     ).hold()
+                } else {
+                    store.pendant.change { it.copy(link = PendantLink.Away) } // Bluetooth may just be back on.
                 }
             }
     }

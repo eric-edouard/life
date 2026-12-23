@@ -168,7 +168,7 @@ class PendantAlerts(
             else -> false
         }
         // Its storage answers nothing: what it recorded since may not be on it.
-        val body = if (alert == PendantAlert.NoContact && PendantAlert.StorageNotReady.name in told) PendantAlert.StorageNotReady.body else alert.body
+        val body = if (PendantAlert.StorageNotReady.name in told) PendantAlert.StorageNotReady.body else alert.body
         if (isTrue) settle(alert, isActive = true, isOver = false, body)
     }
 

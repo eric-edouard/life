@@ -1,20 +1,32 @@
 package com.ericedouard.life.pictures
 
 import android.Manifest
+import androidx.compose.runtime.Composable
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
+import com.ericedouard.life.App
+import com.ericedouard.life.MainActivity
 import com.ericedouard.life.Pairing
 import com.ericedouard.life.Store
 import com.ericedouard.life.pendant.CatchUp
 import com.ericedouard.life.pendant.CopyFailure
+import com.ericedouard.life.pendant.NearbyAccess
 import com.ericedouard.life.pendant.OmiFacts
 import com.ericedouard.life.pendant.PendantLink
+import com.ericedouard.life.pendant.PendantReading
+import com.ericedouard.life.pendant.PendantSheet
 import com.ericedouard.life.pendant.PendantStatus
 import com.ericedouard.life.pictures.Look.Dark
 import com.ericedouard.life.pictures.Look.LargeText
 import com.ericedouard.life.pictures.Look.Light
 import com.ericedouard.life.pictures.Look.Wide
 import com.ericedouard.life.settings.PhoneSettings
+import com.ericedouard.life.shell.Page
+import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScreenLink
+import com.ericedouard.life.shell.ScrollingColumn
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -73,6 +85,46 @@ class PendantPagePictures : Pictures() {
 
     @Test fun phoneFull() = pendant("pendant-phone-full", "This phone has no room left for recordings.", "This phone is full") {
         fine(it).copy(failure = CopyFailure.PhoneFull, phoneFree = 20L shl 20)
+    }
+
+    @Test fun noOmiYet() {
+        store.pendant.recorder = null
+        pendant("pendant-none", "Sync is on and no Omi chosen or heard: look again, or turn sync off.", "Sync with this phone") {
+            PendantStatus(syncing = true)
+        }
+    }
+
+    @Test fun noOmiAndBluetoothOff() {
+        store.pendant.recorder = null
+        pendant("pendant-none-bluetooth-off", "No Omi chosen and Bluetooth off: said, with its button and the sync switch.", "Turn on Bluetooth", Light, Dark) {
+            PendantStatus(syncing = true, link = PendantLink.BluetoothOff)
+        }
+    }
+
+    /** Taking a permission back ends the app, so the page is handed that state. */
+    @Test fun nearbyDevicesTakenBack() = picture(
+        "pendant-none-not-allowed", "Pendant", "No Omi chosen and Nearby devices taken back: how to allow it, and the sync switch.", Light, LargeText,
+    ) {
+        see(MadeUpDay.WORKING)
+        store.pendant.recorder = null
+        instrumentation.runOnMainSync {
+            val activity = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).single() as MainActivity
+            ViewModelProvider(activity)[App::class.java].pages.open(NotAllowedPage)
+        }
+        see("Open settings")
+    }
+
+    private object NotAllowedPage : Page {
+        @Composable override fun Content(app: App) = PageFrame(app, "Pendant") { padding ->
+            ScrollingColumn(padding) {
+                val now = System.currentTimeMillis()
+                val status = PendantStatus()
+                PendantSheet(
+                    PendantReading.of(status, hasPendant = false, isSyncOn = true, NearbyAccess.NotAsked, PhoneSettings(), now),
+                    status, isSyncOn = true, app.store.pairing.status.value, app.store.pendant, now, setSync = {}, syncNow = {}, fix = {},
+                )
+            }
+        }
     }
 
     private fun pendant(name: String, shows: String, says: String, vararg looks: Look = arrayOf(Light), status: (Long) -> PendantStatus) =

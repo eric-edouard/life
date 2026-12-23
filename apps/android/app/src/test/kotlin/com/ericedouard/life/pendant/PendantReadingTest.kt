@@ -41,13 +41,37 @@ class PendantReadingTest {
         assertEquals(emptyList<PendantProblem>(), read(copied).problems)
         assertEquals(listOf(PendantProblem.NotAllowed), read(copied, access = NearbyAccess.NotAsked).problems)
         assertEquals("asked for before anything else", listOf(PendantProblem.NotAllowed), read(copied, hasPendant = false, access = NearbyAccess.Refused).problems)
-        assertEquals(emptyList<PendantProblem>(), read(copied, hasPendant = false, access = NearbyAccess.NotAsked).problems)
         assertEquals(listOf(PendantProblem.BluetoothOff), read(copied.copy(link = PendantLink.BluetoothOff)).problems)
         val full = read(copied.after(LinkState.Failed(PhoneFull()), NOW - 300_000).copy(phoneFree = 0))
         assertEquals("not twice, nor as out of range", listOf(PendantProblem.Copy(CopyFailure.PhoneFull)), full.problems)
         assertEquals(Line.NotConnected, full.line)
         val old = PendantProblem.Copy(CopyFailure.of(FirmwareTooOld("3.0.19"))!!)
         assertTrue(old.means, "3.0.19" in old.means)
+    }
+
+    @Test fun withNoOmiWhatStopsTheSearchIsSaid() {
+        fun without(access: NearbyAccess, isSyncOn: Boolean = true, link: PendantLink = PendantLink.Away) =
+            read(PendantStatus(link = link), hasPendant = false, isSyncOn, access)
+        assertEquals("turning sync on asks", emptyList<PendantProblem>(), without(NearbyAccess.NotAsked, isSyncOn = false).problems)
+        assertEquals("taken back later", listOf(PendantProblem.NotAllowed), without(NearbyAccess.NotAsked).problems)
+        assertEquals(listOf(PendantProblem.NotAllowed), without(NearbyAccess.Refused).problems)
+        assertEquals(listOf(PendantProblem.BluetoothOff), without(NearbyAccess.Allowed, link = PendantLink.BluetoothOff).problems)
+        assertEquals("it is searched for", emptyList<PendantProblem>(), without(NearbyAccess.Allowed).problems)
+        for (access in NearbyAccess.entries) assertEquals(Line.NoPendant, without(access).line)
+    }
+
+    @Test fun anOldTimeoutIsNotWhyItIsAway() {
+        fun timedOut(ago: Long) = copied.after(LinkState.Failed(IllegalStateException()), NOW - ago).copy(failure = CopyFailure.NotAnswering)
+        assertEquals("it still connects", Line.NotConnected, read(timedOut(4 * 60_000)).line)
+        assertEquals(listOf(PendantProblem.OutOfRange), read(timedOut(3 * 3_600_000)).problems)
+        assertEquals(Line.OutOfRange, read(timedOut(3 * 3_600_000)).line)
+        val silent = copied.after(LinkState.Failed(StorageNotReady()), NOW - 3 * 3_600_000)
+        assertEquals("never hidden by distance", listOf(PendantProblem.Copy(CopyFailure.StorageNotReady)), read(silent).problems)
+    }
+
+    @Test fun nothingSaysItKeepsRecordingWhenThatIsUnknown() {
+        assertFalse("its storage may be silent too", "recording" in PendantProblem.BluetoothOff.means)
+        assertTrue("a full Omi overwrites its oldest", "losing" in PendantProblem.PendantFull.means)
     }
 
     @Test fun storageIsToldAtHisLevel() {

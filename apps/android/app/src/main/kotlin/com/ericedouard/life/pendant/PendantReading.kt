@@ -30,16 +30,26 @@ data class PendantReading(val line: Line, val problems: List<PendantProblem>) {
         private const val FULL = 0.01
         private const val PHONE_LOW_BYTES = 1L shl 30
 
+        /** One that still connects fails again within this: tries are at most `COPY_EVERY_MILLIS` apart. */
+        private const val FAILURE_FRESH_MILLIS = 2 * LinkKeeper.COPY_EVERY_MILLIS
+
         fun of(status: PendantStatus, hasPendant: Boolean, isSyncOn: Boolean, access: NearbyAccess, settings: PhoneSettings, now: Long): PendantReading {
-            if (!hasPendant) return PendantReading(Line.NoPendant, listOfNotNull(PendantProblem.NotAllowed.takeIf { access == NearbyAccess.Refused }))
-            if (!isSyncOn) return PendantReading(Line.SyncOff, listOfNotNull(PendantProblem.NotAllowed.takeIf { access == NearbyAccess.Refused }))
-            if (access != NearbyAccess.Allowed) return PendantReading(Line.NotConnected, listOf(PendantProblem.NotAllowed))
+            // With sync off, turning it on asks.
+            if (!isSyncOn) {
+                val line = if (hasPendant) Line.SyncOff else Line.NoPendant
+                return PendantReading(line, listOfNotNull(PendantProblem.NotAllowed.takeIf { access == NearbyAccess.Refused }))
+            }
+            if (access != NearbyAccess.Allowed) return PendantReading(if (hasPendant) Line.NotConnected else Line.NoPendant, listOf(PendantProblem.NotAllowed))
+            if (!hasPendant) return PendantReading(Line.NoPendant, listOfNotNull(PendantProblem.BluetoothOff.takeIf { status.link == PendantLink.BluetoothOff }))
             val isFar = status.apartSince?.let { now - it >= OUT_OF_RANGE_MILLIS } == true
+            // While it is away for hours, a try that went wrong before is no longer the reason.
+            val isFailureOver = isFar && now - status.failedAt >= FAILURE_FRESH_MILLIS &&
+                (status.failure == CopyFailure.NotAnswering || status.failure == CopyFailure.Interrupted)
             val free = status.omi.storageFree
             val storageLevel = settings.pendantStorageWarning ?: PendantAlerts.STORAGE_WARNING
             val link = when {
                 status.link == PendantLink.BluetoothOff -> PendantProblem.BluetoothOff
-                status.failure != null -> PendantProblem.Copy(status.failure)
+                status.failure != null && !isFailureOver -> PendantProblem.Copy(status.failure)
                 isFar -> PendantProblem.OutOfRange
                 else -> null
             }
@@ -84,7 +94,7 @@ sealed class PendantProblem(val means: String, val todo: String, val fix: Pendan
     )
 
     data object BluetoothOff : PendantProblem(
-        "Bluetooth is off. Your pendant keeps recording, and Life syncs when it’s back.", "Turn on Bluetooth.", PendantFix.TurnOnBluetooth,
+        "Bluetooth is off, so Life can’t reach your pendant.", "Turn on Bluetooth.", PendantFix.TurnOnBluetooth,
     )
 
     data object OutOfRange : PendantProblem("Your phone can’t reach it. It keeps recording by itself.", "Bring it within a few metres.")
@@ -95,7 +105,7 @@ sealed class PendantProblem(val means: String, val todo: String, val fix: Pendan
 
     data object PendantStorageLow : PendantProblem("Your pendant’s storage is almost full.", "Keep it near your phone so it can sync.")
 
-    data object PendantFull : PendantProblem("Your pendant’s storage is full.", "Keep it near your phone until it syncs.")
+    data object PendantFull : PendantProblem("Your Omi’s storage is full, so it is losing its oldest audio.", "Keep it near your phone until it syncs.")
 
     /** The last copy failed. */
     data class Copy(val failure: CopyFailure) : PendantProblem(

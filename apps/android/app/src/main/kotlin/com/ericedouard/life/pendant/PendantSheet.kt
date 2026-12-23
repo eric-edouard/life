@@ -65,7 +65,14 @@ fun PendantSheet(
         }
     }
     if (reading.line == PendantReading.Line.NoPendant) {
-        NoPendant(isSyncOn, store, setSync)
+        if (isSyncOn) {
+            // A scan hears nothing until its problem above is over, and starts anew then.
+            if (reading.problems.isEmpty()) OmiChoice(store)
+            SyncRow(isOn = true, setSync)
+        } else {
+            BasicText("Life copies what your Omi recorded to this phone, then to your computer.", style = body(brand.muted))
+            Pill("Pair a pendant", primary = true, Modifier.fillMaxWidth()) { setSync(true) }
+        }
         return
     }
     if (status.catchUp != null && OmiFirmware.freesOnDelivery(status.omi.firmware)) {
@@ -79,11 +86,14 @@ fun PendantSheet(
     if (isSyncOn && status.catchUp == null && reading.problems.none { it.fix != null }) {
         Pill("Sync now", primary = false, Modifier.fillMaxWidth(), onClick = syncNow)
     }
+    val batterySteps = remember(status.omi.batteryAt) { store.batterySteps }
     Panel {
         status.omi.battery?.let {
-            Line("Battery", batteryTone(status.omi, brand), batteryWords(status.omi, store.batterySteps.millisLeft(it, now), now) { at -> moment(context, at) })
+            Line("Battery", batteryTone(status.omi, brand), batteryWords(status.omi, batterySteps.millisLeft(it, now), now) { at -> moment(context, at) })
         }
-        Line("Last recording", brand.muted, store.lastRecordAt.takeIf { it > 0 }?.let { moment(context, it) } ?: "None yet")
+        val lastRecordAt = store.lastRecordAt
+        // A first copy that stopped halfway brought some all the same: what waits says it.
+        if (lastRecordAt > 0 || status.queued == 0L) Line("Last recording", brand.muted, if (lastRecordAt > 0) moment(context, lastRecordAt) else "None yet")
         Line("Waiting to upload", if (status.queued > 0) brand.ai else brand.ok, if (status.queued > 0) audioWords(status.queued) else "Nothing")
         Line(
             "Last upload",
@@ -136,15 +146,9 @@ private fun Firmware(omi: OmiFacts) {
     }
 }
 
-/** No Omi yet: sync first asks for Nearby devices, then he picks his from those in range. */
+/** He picks his Omi from those in range. */
 @Composable
-private fun NoPendant(isSyncOn: Boolean, store: PendantStore, setSync: (Boolean) -> Unit) {
-    val brand = Brand.current
-    if (!isSyncOn) {
-        BasicText("Life copies what your Omi recorded to this phone, then to your computer.", style = body(brand.muted))
-        Pill("Pair a pendant", primary = true, Modifier.fillMaxWidth()) { setSync(true) }
-        return
-    }
+private fun OmiChoice(store: PendantStore) {
     val context = LocalContext.current
     val confirm = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {}
     var devices by remember { mutableStateOf(setOf<String>()) }
@@ -164,7 +168,7 @@ private fun NoPendant(isSyncOn: Boolean, store: PendantStore, setSync: (Boolean)
             PendantPresence.watch(context, address) { confirm.launch(IntentSenderRequest.Builder(it).build()) }
         }
     }
-    if (scanning) BasicText("Looking for your Omi…", style = body(brand.muted))
+    if (scanning) BasicText("Looking for your Omi…", style = body(Brand.current.muted))
     else Pill("Scan again", primary = false, Modifier.fillMaxWidth()) { scanning = true }
 }
 

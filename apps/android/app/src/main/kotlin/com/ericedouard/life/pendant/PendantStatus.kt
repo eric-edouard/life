@@ -56,6 +56,7 @@ data class PendantStatus(
     /** Since when the phone waits for it, with no copy ended meanwhile: a link that only comes and goes counts as apart. */
     val apartSince: Long? = null,
     val failure: CopyFailure? = null,
+    val failedAt: Long = 0,
     /** A backlog being copied; null on a routine copy. */
     val catchUp: CatchUp? = null,
     val omi: OmiFacts = OmiFacts(),
@@ -72,8 +73,10 @@ data class PendantStatus(
     fun after(state: LinkState, now: Long) = when (state) {
         LinkState.LetGo -> copy(link = PendantLink.Resting, apartSince = null, catchUp = null)
         LinkState.Waiting -> copy(link = PendantLink.Away, apartSince = apartSince ?: now, catchUp = null)
-        is LinkState.Failed ->
-            copy(link = PendantLink.Away, apartSince = apartSince ?: now, catchUp = null, failure = CopyFailure.of(state.cause) ?: failure)
+        is LinkState.Failed -> {
+            val away = copy(link = PendantLink.Away, apartSince = apartSince ?: now, catchUp = null)
+            CopyFailure.of(state.cause)?.let { away.copy(failure = it, failedAt = now) } ?: away
+        }
     }
 
     /** `left` records are still on the pendant. */
