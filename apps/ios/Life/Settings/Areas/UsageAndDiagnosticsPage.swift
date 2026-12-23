@@ -12,9 +12,11 @@ struct UsageAndDiagnosticsPage: View {
 
     /// Each switch in plain words, and one thing it really sends (`core/developer-reporting.ts`).
     private static let reports: [String: (detail: String, sent: String)] = [
-        "reporting.diagnostics": ("Crashes and what kind of error", "Sync failed"),
-        "reporting.analytics": ("When you ask or search, never the words", "Asked a question"),
-        "reporting.setup": ("Which step works or stalls", "Setup finished in 9 minutes"),
+        "reporting.diagnostics": ("Crashes and what kind of error", "An update failed"),
+        "reporting.analytics": (
+            "When you ask or search, and how phone setup, sync and updates go. Never the words.", "Asked a question"
+        ),
+        "reporting.setup": ("Which setup step on your computer works or stalls", "Setup finished in 9 minutes"),
     ]
 
     var body: some View {

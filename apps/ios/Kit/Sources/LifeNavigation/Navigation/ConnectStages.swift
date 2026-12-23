@@ -15,6 +15,9 @@ public struct ConnectAppStage: Hashable, Sendable {
         case start, code, ranOut
         /// A newer code was made somewhere else, so this one no longer works.
         case replaced
+        /// Too many wrong codes were typed, so this one no longer works.
+        case wrongTries
+        /// His computer says this very code was used.
         case connected
     }
 
@@ -31,16 +34,18 @@ public struct ConnectAppStage: Hashable, Sendable {
             state = view.connectorAddress == nil ? .noAddress : .start
             return
         }
-        let waiting = view.openPairingExpiresAt.map { $0.timeIntervalSince(codeEnds) }
-        let isWaiting = waiting.map { abs($0) < 1 } ?? false
-        let made = codeEnds.addingTimeInterval(-Self.codeSeconds)
-        let isUsed =
-            !isWaiting
-            && view.pairedApps.contains {
-                !$0.isPhone && $0.agent == nil && ($0.lastUsedAt.map { $0 >= made } ?? false)
-            }
+        /// How long after this phone's code another one ends; the same code within a second.
+        func after(_ end: Date?) -> TimeInterval? { end.map { $0.timeIntervalSince(codeEnds) } }
+        func isThisCode(_ end: Date?) -> Bool { after(end).map { abs($0) < 1 } ?? false }
+        let ends = [view.openPairingExpiresAt, view.lockedPairingExpiresAt, view.usedPairingExpiresAt]
         state =
-            isUsed ? .connected : now >= codeEnds ? .ranOut : (waiting ?? 0) >= 1 ? .replaced : .code
+            if isThisCode(view.usedPairingExpiresAt) {
+                .connected
+            } else if ends.contains(where: { (after($0) ?? 0) >= 1 }) {
+                .replaced
+            } else if now >= codeEnds {
+                .ranOut
+            } else if isThisCode(view.lockedPairingExpiresAt) { .wrongTries } else { .code }
     }
 
     /// It can still change by itself, so it is read again.
@@ -50,7 +55,7 @@ public struct ConnectAppStage: Hashable, Sendable {
         switch state {
         case .code: .trying
         case .connected: .joined
-        case .noAddress, .start, .ranOut, .replaced: .apart
+        case .noAddress, .start, .ranOut, .replaced, .wrongTries: .apart
         }
     }
 
@@ -60,6 +65,7 @@ public struct ConnectAppStage: Hashable, Sendable {
         case .code: "Now in the other app"
         case .ranOut: "The code ran out"
         case .replaced: "A newer code was made"
+        case .wrongTries: "Too many wrong tries"
         case .connected: "Connected"
         }
     }
@@ -73,6 +79,7 @@ public struct ConnectAppStage: Hashable, Sendable {
         // Without an answer from his computer, whether something connected is not known.
         case .ranOut: isOutOfReach ? "Codes work for 5 minutes." : "Nothing was connected. Codes work for 5 minutes."
         case .replaced: "Only the newest one works."
+        case .wrongTries: "This code no longer works. Get a new one."
         case .connected: "It can read your memory. Revoke it here at any time."
         }
     }
@@ -89,7 +96,7 @@ public struct ConnectAppStage: Hashable, Sendable {
                 FinishLine("Get a code here", .now), FinishLine("Add Life in the other app", .next),
                 FinishLine("Type the code there", .next),
             ]
-        case .code, .ranOut, .replaced, .connected: []
+        case .code, .ranOut, .replaced, .wrongTries, .connected: []
         }
     }
 
@@ -97,7 +104,7 @@ public struct ConnectAppStage: Hashable, Sendable {
         switch state {
         case .noAddress: "Get a web address"
         case .start: "Get a code"
-        case .code, .ranOut, .replaced: "Get a new code"
+        case .code, .ranOut, .replaced, .wrongTries: "Get a new code"
         case .connected: "Done"
         }
     }

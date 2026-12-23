@@ -29,6 +29,11 @@ struct SourceSheet: View {
         messaging.list.read.value?.networkReach.first { $0.source == id }
     }
 
+    /// The chat list was read without this app, and nothing says it works: unread, it says nothing.
+    private var isAbsent: Bool {
+        messaging.list.read.value != nil && network == nil && integration?.state != .working
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             if let source {
@@ -158,12 +163,12 @@ struct SourceSheet: View {
         let canReconnect = integration?.canReconnectFromPhone == true && integration?.needsFullDiskAccess == false
         if let pin {
             Button(PhoneCopy.showSignInPIN) { door.openSignInCard(pin) }.buttonStyle(.pill(.filled))
-        } else if canReconnect, network == nil || integration?.needsSignIn == true {
+        } else if canReconnect, integration?.needsSignIn == true || isAbsent {
             Button("Sign in to \(source.name)") { reconnect(source) }.buttonStyle(.pill(.filled))
                 .accessibilityIdentifier(AID.reconnectNetwork(id))
         } else {
             HStack(spacing: Metrics.Spacing.m) {
-                Text(app?.connection ?? "Not connected").font(.rowTitle)
+                Text(app?.connection ?? "Unknown").font(.rowTitle)
                     .foregroundStyle(app?.isFlagged == true ? Palette.flag : Palette.fg)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if canReconnect {

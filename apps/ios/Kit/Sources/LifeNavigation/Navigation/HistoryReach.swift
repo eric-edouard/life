@@ -4,6 +4,9 @@ import Foundation
 /// months given most of the room, where he is likely to choose.
 public enum HistoryReach {
     public static let mostMonths = 120
+    /// The days Life reads each night while he picked no start (`DAYS`, `memory/units/gather.ts`).
+    public static let usualDays = 7
+    public static let usual = "The last \(usualDays) days"
     /// The ranges one tap away.
     public static let choices: [(months: Int, title: String)] = [(3, "3 months"), (12, "1 year"), (60, "5 years")]
 

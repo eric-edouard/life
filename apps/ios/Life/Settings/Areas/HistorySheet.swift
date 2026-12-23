@@ -35,25 +35,27 @@ struct HistoryPicker: View {
     let setting: Setting
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
-    /// Under his finger, or waiting for his yes.
+    /// Under his finger: gone with the touch, however it ends.
+    @GestureState private var dragged: Int?
+    /// Waiting for his yes.
     @State private var asked: Int?
     @State private var date = Date.now
     @State private var isSaving = false
     @State private var failure: String?
 
-    /// The day Life holds; nil when he never chose one, and Life reads only what comes in.
+    /// The day Life holds; nil when he never chose one, and Life reads its usual days.
     private var day: Date? { HistoryReach.day(stored: setting.value.text) }
 
     var body: some View {
-        let months = asked ?? day.map { HistoryReach.months(since: $0, now: life.now()) }
+        let months = dragged ?? asked ?? day.map { HistoryReach.months(since: $0, now: life.now()) }
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             if setting.isUnavailable {
                 Text("Unknown").font(.settingsFigure).foregroundStyle(Palette.fg).frame(maxWidth: .infinity)
             } else {
-                Text(months.map(HistoryReach.words(months:)) ?? "From now on")
+                Text(months.map(HistoryReach.words(months:)) ?? HistoryReach.usual)
                     .font(.settingsFigure).foregroundStyle(Palette.fg).monospacedDigit()
                     .contentTransition(.numericText()).multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity).haptic(.selection, trigger: asked)
+                    .frame(maxWidth: .infinity).haptic(.selection, trigger: dragged ?? asked)
                 bar(months)
             }
             Text(
@@ -69,7 +71,7 @@ struct HistoryPicker: View {
                     ask(picked)
                 }
                 anyDate
-                DefaultLine(word: "From now on", differs: day != nil) { askDefault() }
+                DefaultLine(word: HistoryReach.usual, differs: day != nil) { askDefault() }
             }
             SettingsFailure(text: failure)
         }
@@ -111,13 +113,16 @@ struct HistoryPicker: View {
 
     private func drag(across width: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 0)
-            .onChanged { finger in
-                guard width > 0 else { return }
-                asked = HistoryReach.months(at: 1 - finger.location.x / width)
+            .updating($dragged) { finger, dragged, _ in dragged = months(under: finger, across: width) }
+            .onEnded { finger in
+                guard let months = months(under: finger, across: width) else { return }
+                asked = months
+                ask(months)
             }
-            .onEnded { _ in
-                if let asked { ask(asked) }
-            }
+    }
+
+    private func months(under finger: DragGesture.Value, across width: CGFloat) -> Int? {
+        width > 0 ? HistoryReach.months(at: 1 - finger.location.x / width) : nil
     }
 
     private var anyDate: some View {
@@ -154,7 +159,7 @@ struct HistoryPicker: View {
 
     private func askDefault() {
         confirm(
-            title: "Read only what comes in?",
+            title: "Read only the last \(HistoryReach.usualDays) days?",
             message: "Life stops reading older things. What it already knows stays.", action: "Use default",
             value: .null)
     }

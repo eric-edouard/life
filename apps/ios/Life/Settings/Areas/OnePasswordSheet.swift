@@ -1,6 +1,7 @@
 import LifeNavigation
 import LifeTransport
 import LifeUI
+import LifeWire
 import SwiftUI
 
 extension VaultOnePassword.Status {

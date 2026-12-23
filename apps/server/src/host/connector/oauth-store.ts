@@ -50,11 +50,15 @@ export const Stored = z.object({
       uses: z.number().optional(),
     })
   ),
+  // When the code last used would have run out, never the code: it tells the phone that showed it that it was used.
+  usedPairingExpires: z.number().optional(),
 });
 export type Stored = z.infer<typeof Stored>;
 
 /** How long a refresh token lives: each use gives the app a new one, so what is left dates its last use. */
 export const REFRESH_MS = 90 * DAY;
+/** How many wrong codes end the one waiting. */
+export const PAIRING_TRIES = 5;
 
 export const readOAuthState = (): Stored =>
   existsSync(SECRETS.oauth)
@@ -155,14 +159,27 @@ export function readPairedApps(now = clock().getTime()) {
   });
 }
 
-/** When the code still waiting to be typed runs out, never the code; none once it was used. */
-export function readOpenPairing(now = clock().getTime()): {
+/**
+ * What became of the pairing codes, each told by when it runs out, never by the code: the one waiting to be typed
+ * (`open`), the one `PAIRING_TRIES` wrong tries ended before its time (`locked`), and the one last used (`used`).
+ */
+export function readPairingCodeEnds(now = clock().getTime()): {
+  lockedPairingExpiresAt?: string;
   openPairingExpiresAt?: string;
+  usedPairingExpiresAt?: string;
 } {
-  const expires = readOAuthState().pairing?.expires;
-  return expires !== undefined && expires >= now
-    ? { openPairingExpiresAt: new Date(expires).toISOString() }
-    : {};
+  const { pairing: p, usedPairingExpires: used } = readOAuthState();
+  const end = p && p.expires >= now ? new Date(p.expires).toISOString() : "";
+  return {
+    ...(p && end !== ""
+      ? p.tries >= PAIRING_TRIES
+        ? { lockedPairingExpiresAt: end }
+        : { openPairingExpiresAt: end }
+      : {}),
+    ...(used === undefined
+      ? {}
+      : { usedPairingExpiresAt: new Date(used).toISOString() }),
+  };
 }
 
 export const isPairedClient = (client: string, now = clock().getTime()) =>

@@ -60,8 +60,11 @@ struct ConnectAppFlow: View {
     private func act(_ stage: ConnectAppStage) {
         switch stage.state {
         case .noAddress: door.open(.setupStep(.init(id: "reach", isRepair: false)))
-        case .connected: done()
-        case .start, .code, .ranOut, .replaced: getCode()
+        case .connected:
+            // The app asks for its tokens just after the code: the list behind then shows it.
+            Task { await life.refreshSettings() }
+            done()
+        case .start, .code, .ranOut, .replaced, .wrongTries: getCode()
         }
     }
 
@@ -148,7 +151,10 @@ struct ConnectAppLook: View {
                 .accessibilityValue(code.code.map(String.init).joined(separator: ", "))
                 .accessibilityIdentifier(AID.pairingCodeValue)
                 .frame(maxWidth: .infinity)
-            CopyButton(text: code.code, label: "Copy code")
+            // Gone from the clipboard with the code, by this phone's own clock.
+            CopyButton(
+                text: code.code, label: "Copy code",
+                expiresAt: Date.now.addingTimeInterval(code.expiresAt.timeIntervalSince(now())))
         }
         .privacySensitive()
     }
@@ -170,13 +176,14 @@ struct ConnectAppLook: View {
         private static let now = Date(timeIntervalSince1970: 1_800_000_000)
         let address: Bool
         let ends: Double?
-        var apps = ""
+        /// What his computer says became of the code, by when it ends.
+        var said = ""
 
         var body: some View {
             let place = address ? #","connectorAddress":"https://life.example.com/mcp""# : ""
             let view = madeUp {
                 try SettingsView.parsed(
-                    #"{"sections":[],"settings":[],"pairedApps":[\#(apps)]\#(place)}"#)
+                    #"{"sections":[],"settings":[],"pairedApps":[]\#(place)\#(said)}"#)
             }
             ScrollView {
                 ConnectAppLook(
@@ -197,8 +204,11 @@ struct ConnectAppLook: View {
     #Preview("Connect: ran out, dark") { ConnectAppStates(address: true, ends: -1).preferredColorScheme(.dark) }
     #Preview("Connect: connected") {
         ConnectAppStates(
-            address: true, ends: 200,
-            apps: #"{"client":"c","name":"Claude","isPhone":false,"lastUsedAt":"2027-01-15T08:00:00Z"}"#)
+            address: true, ends: 200, said: #","usedPairingExpiresAt":"2027-01-15T08:03:20Z""#)
+    }
+    #Preview("Connect: too many wrong tries") {
+        ConnectAppStates(
+            address: true, ends: 200, said: #","lockedPairingExpiresAt":"2027-01-15T08:03:20Z""#)
     }
     #Preview("Connect: start, large text") {
         ConnectAppStates(address: true, ends: nil).dynamicTypeSize(.accessibility3)
