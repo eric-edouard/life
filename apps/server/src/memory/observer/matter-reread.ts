@@ -226,6 +226,20 @@ async function readObservationNow(id: string): Promise<FreshRead | undefined> {
   };
 }
 
+/** A voice turn's own line, never the turns around it: its time is that line's alone. */
+async function readTurnNow(
+  ref: string,
+  turn: NonNullable<ReturnType<typeof parseTurnRef>>
+): Promise<FreshRead | undefined> {
+  const found = await findTurn(ref, turn);
+  if (!found.found) {
+    return;
+  }
+  const { at, offset } = found.place;
+  const text = await readFetch(ref, offset, 1);
+  return FETCH_MISSING.test(text) ? undefined : { at, text };
+}
+
 async function readSourceNow({
   at,
   ref,
@@ -237,20 +251,18 @@ async function readSourceNow({
     const ep = (await episodesAround(at)).find((e) => e.id === ref);
     return ep ? episodeRead(ep) : undefined;
   }
-  // Parse ref before voice-turn fallback so mail refs with colons are never read as voice turns (`mail-source-read-as-voice-turn`).
+  // By `parseRef`'s kind, so mail refs with colons are never read as voice turns (`mail-source-read-as-voice-turn`).
   const key = parseRef(ref);
-  if (!("error" in key)) {
-    const found = key.kind === "message" ? readMessageById(key) : undefined;
-    return found?.found === true && found.kind === "message"
+  if ("error" in key) {
+    return;
+  }
+  if (key.kind === "message") {
+    const found = readMessageById(key);
+    return found.found && found.kind === "message"
       ? { at: found.event.at, text: found.event.text }
       : undefined;
   }
-  const read =
-    parseTurnRef(ref) === null
-      ? undefined
-      : await readUnitForObserver({ kind: "unit", unitId: ref });
-  const turn = read?.fresh[ref];
-  return turn?.text === undefined ? undefined : turn;
+  return key.kind === "turn" ? await readTurnNow(ref, key) : undefined;
 }
 
 type Readable = [ref: string, read: FreshRead];

@@ -173,7 +173,7 @@
   },
   "memory-owner-step-look.v1.md": {
     "rechecked": "not run on this text yet: it changed after its review and the 13 cases of scripts/evals/prompt-versions.ts --run-cases --stage memory-owner-step-look come next",
-    "sha256": "3c28943e82a38c50ec0533e2a39098ade9dcf7698d90c7da878d5fb61bf06050"
+    "sha256": "5291a0f27b711b72210ecfe243eeebab2271e4dc655a84defbe2e467329c3444"
   },
   "memory-pages.v6.md": {
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",

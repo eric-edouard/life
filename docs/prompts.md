@@ -2068,7 +2068,7 @@ You have no tools. When a step could deserve `follow`, look for what happened si
 
 ## Input
 
-- `steps`, each `{id, kind, words, due, notes, …}`: `words` and `notes` as they stand, `due` its dates, `saidBy`, `people` involved, `source` the line it came from.
+- `steps`, each `{id, kind, words, due, notes, …}`: `words` and `notes` as they stand, `due` its dates, `saidBy`, `people` involved, `source` the line it came from. With `"kept":true` that line opens no more: its `quote` is what it said, checked when it was read, and it counts like any other; its `unit` may still show what was around it.
 - `matters`, each `{id, title, goal, …}`: every open matter.
 - `instructions`, `now`, and `reads` from earlier rounds.
 - `refused`, only on a second try: the `steps` you still see, each with why code refused your verdict (`reason`). Judge them again and put that right; it is the last try. `number_not_in_source`: leave out `numbers`, or say it without them. `proof_…`: the proof does not hold, so judge the step as still open. `form:<field>`: that field is missing or in the wrong form.

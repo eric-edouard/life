@@ -16,7 +16,14 @@ import {
   RawRef,
   titleOfMatter,
 } from "../../records/matter-event";
-import { sourceRefOf } from "../corrections/deletions";
+import type { Observation } from "../../records/observation";
+import { deletionsNow } from "../corrections/corrections";
+import {
+  isObservationDeleted,
+  refKeyOf,
+  sourceRefOf,
+} from "../corrections/deletions";
+import { isSourceHidden } from "../corrections/hidden-sources";
 import { policyHashOf, standingInstructionsFor } from "../matters/instructions";
 import { readOpenMatters } from "../matters/matter-index-reads";
 import type { MatterReading } from "../matters/matter-steps";
@@ -95,11 +102,17 @@ const readWorld = async (now: Date) => {
     dayNow(now)
   );
   const standing = standingInstructionsFor({ step: "observer" }, now);
+  const observations = new Map(records.observations.map((o) => [o.id, o]));
   return {
     instructions: standing.block,
     nameOf: people.nameOf,
-    observations: new Map(records.observations.map((o) => [o.id, o])),
-    ownerSteps: new Map(ownerSteps.map((s) => [s.id, s])),
+    observations,
+    // The book is raw: a step from a source he hid is looked at once he shows it again.
+    ownerSteps: new Map(
+      ownerSteps
+        .filter((s) => !isSourceHidden(observations.get(s.id)?.source.channel))
+        .map((s) => [s.id, s])
+    ),
     policyHash: policyHashOf(standing.lines),
     todoItems: new Map(records.todoItems.map((t) => [t.key, t])),
   };
@@ -124,6 +137,8 @@ const digestOf = (step: MatterReading, world: World) =>
 
 interface ShownStep {
   digest: string;
+  /** Its line opens no more: it stands on the quote kept when it was read. */
+  isKept?: boolean;
   /** The to-do items linked to it: his own records, so what they say is evidence too. */
   items: RawRef[];
   /** The raw line it rests on: a to-do item he typed is its own. */
@@ -135,17 +150,39 @@ interface ShownStep {
 }
 
 /**
- * A step's raw line read again now: by its ref, else in the unit it was read from, for a source that opens no message by
- * its id (Notes, Told Life, an imported assistant chat). His deletions are applied on both ways.
+ * The raw line a step rests on, holding its quote: read again by its ref, else found in the unit it was read from, by
+ * its key then by its words (Notes and Told Life open no message by id; a recording cut again moves its turns; a mail is
+ * kept under another source's name). None left: the quote extraction checked, as kept (`isKept`).
  */
-async function readLine(line: RawRef, unit: string, readers: ObserverReaders) {
-  return (
-    (await readers.source(line)) ??
-    (await readers.unit({ kind: "unit", unitId: unit })).fresh[line.ref]
-  );
+async function readLine(
+  o: Pick<Observation, "at" | "quote" | "source" | "unit">,
+  readers: ObserverReaders
+) {
+  const { channel } = o.source;
+  const line = {
+    at: o.at,
+    channel,
+    quote: o.quote.slice(0, 300),
+    // A turn keeps its instant: without it no reader opens it.
+    ref:
+      channel === "voice" ? o.source.ref : sourceRefOf(channel, o.source.ref),
+  };
+  const isHeldBy = (ref: string, read: FreshRead) =>
+    hasRawSupportOf([{ ...line, ref }], new Map([[ref, read]]));
+  const exact = await readers.source(line);
+  if (exact && isHeldBy(line.ref, exact)) {
+    return { isKept: false, line, read: exact };
+  }
+  const { fresh } = await readers.unit({ kind: "unit", unitId: o.unit });
+  const held = Object.entries(fresh).filter(([ref, r]) => isHeldBy(ref, r));
+  const [ref, read] =
+    held.find(([r]) => refKeyOf(r) === refKeyOf(line.ref)) ?? held[0] ?? [];
+  return ref !== undefined && read
+    ? { isKept: false, line: { ...line, ref }, read }
+    : { isKept: true, line, read: { at: o.at, text: o.quote } };
 }
 
-/** One owner step with the raw line it rests on read again now; none when that line can't be read. */
+/** One owner step with the raw line it rests on; none once he deleted its words, whatever the run read before. */
 async function readShown(
   step: MatterReading,
   world: World,
@@ -179,21 +216,22 @@ async function readShown(
       }
     );
   }
-  const line = {
-    at: o.at,
-    channel: o.source.channel,
-    quote: o.quote.slice(0, 300),
-    ref: sourceRefOf(o.source.channel, o.source.ref),
-  };
-  const read = await readLine(line, o.unit, readers);
-  if (!(read && hasRawSupportOf([line], new Map([[line.ref, read]])))) {
+  const { isKept, line, read } = await readLine(o, readers);
+  // The run read its records once, at its start, and a kept quote is one of them.
+  if (isObservationDeleted(o, deletionsNow())) {
     return undefined;
   }
-  fresh.set(line.ref, read);
+  // Two steps may rest on one line, one by its words and one by a kept quote: both stay evidence.
+  const other = fresh.get(line.ref)?.text;
+  fresh.set(
+    line.ref,
+    other === undefined ? read : { ...read, text: `${other}\n${read.text}` }
+  );
   // Its dates alone: a title may name the year of a step due next year, which the raw line leaves out.
   fresh.set(o.id, { record: "derived", text: words.due.join("\n") });
   return {
     ...base,
+    isKept,
     line,
     own: { at: o.at, ref: o.id },
     shown: {
@@ -203,7 +241,7 @@ async function readShown(
         ...new Set([...step.owedTo, ...step.waitingOn, ...step.with]),
       ].map(world.nameOf),
       saidBy: world.nameOf(o.speaker),
-      source: line,
+      source: { ...line, ...(isKept && { kept: true }) },
       unit: o.unit,
     },
   };
@@ -292,10 +330,12 @@ interface Refusal {
 export interface OwnerStepLook {
   calls: number;
   failed: number;
+  /** Steps judged on the quote kept when they were read, their line opening no more. */
+  keptQuotes: number;
   /** Due and not reached: the reserve, `limit` or a failed call stopped the run. */
   left: number;
   tokens: { cached: number; input: number; output: number };
-  /** Each step looked at that got no usable answer, its retry included, or whose own source can't be read: due again. */
+  /** Each step looked at that got no usable answer, its retry included, or whose words he deleted meanwhile: due again. */
   unresolved: (Refusal & { ref: string; words: string })[];
   verdicts: OwnerStepVerdict[];
 }
@@ -386,11 +426,14 @@ async function proofProblemOf(
     !cited ||
     steps.some(
       (s) =>
-        [s.own, s.line, ...s.items].some((r) => r.ref === cited.ref) ||
+        [s.own, s.line, ...s.items].some(
+          (r) => refKeyOf(r.ref) === refKeyOf(cited.ref)
+        ) ||
         // A voice turn is read with the turns around it, the step's own among them.
         (cited.quote !== undefined &&
           s.line.quote !== undefined &&
-          isQuoteIn(cited.quote, s.line.quote))
+          (isQuoteIn(cited.quote, s.line.quote) ||
+            isQuoteIn(s.line.quote, cited.quote)))
     )
   ) {
     return "proof_is_own_line";
@@ -644,6 +687,7 @@ export async function lookAtOwnerSteps(opts: {
   const result: OwnerStepLook = {
     calls: 0,
     failed: 0,
+    keptQuotes: 0,
     left: due.length,
     tokens: { cached: 0, input: 0, output: 0 },
     unresolved: [],
@@ -697,10 +741,11 @@ export async function lookAtOwnerSteps(opts: {
     const steps = read.filter((s) => s !== undefined);
     for (const [i, s] of batch.entries()) {
       if (!read[i]) {
-        unresolved(s, { reason: "unreadable" });
+        unresolved(s, { reason: CHANGED });
       }
     }
     result.left -= batch.length;
+    result.keptQuotes += steps.filter((s) => s.isKept).length;
     if (steps.length === 0) {
       mark(batch, {});
       continue;
@@ -763,6 +808,7 @@ export async function lookAtOwnerSteps(opts: {
     calls: result.calls,
     dry,
     failed: result.failed,
+    keptQuotes: result.keptQuotes,
     left: result.left,
     opened: new Set(
       result.verdicts.flatMap((v) => (v.verdict === "follow" ? [v.matter] : []))
