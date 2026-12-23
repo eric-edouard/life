@@ -1,5 +1,6 @@
 import LifeWire
 import SwiftUI
+import WidgetKit
 
 /// Someone's face: their picture when Life gave one and it is on hand, else their initial in their hue, a person's round
 /// and an organization's a rounded square (`outline`).
@@ -50,7 +51,9 @@ public struct Face: View {
         let drawn = self.drawn
         ZStack {
             if let drawn {
-                Image(drawn.image, scale: 1, label: Text(name)).resizable().scaledToFill()
+                Image(drawn.image, scale: 1, label: Text(name)).resizable()
+                    // A tinted Home Screen would paint it over as one flat disc.
+                    .widgetAccentedRenderingMode(.desaturated).scaledToFill()
                     .frame(width: size, height: size)
                     .id(drawn.id)
                     .appears(Motion.fade)

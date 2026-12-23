@@ -53,6 +53,13 @@ public struct TypeStep: Equatable {
     /// A Settings page's title, and a sheet's or a figure's inside it.
     public static let settingsTitle = TypeStep(size: 30, weight: 600, style: .title1, isDisplay: true)
     public static let settingsFigure = TypeStep(size: 26, weight: 600, style: .title2, isDisplay: true)
+    /// The Home Screen widget: a card's title in small and medium, then in large; its largest words, and the minutes to an
+    /// event in small; those minutes in medium, then in large.
+    public static let widgetTitle = TypeStep(size: 24, weight: 600, style: .title2, isDisplay: true)
+    public static let widgetTitleLarge = TypeStep(size: 28, weight: 600, style: .title1, isDisplay: true)
+    public static let widgetHeadline = TypeStep(size: 36, weight: 600, style: .largeTitle, isDisplay: true)
+    public static let widgetMinutes = TypeStep(size: 56, weight: 600, style: .largeTitle, isDisplay: true)
+    public static let widgetMinutesLarge = TypeStep(size: 84, weight: 600, style: .largeTitle, isDisplay: true)
     /// Full-screen onboarding headline and supporting lead copy.
     public static let onboardingTitle = TypeStep(
         size: 30, weight: 650, style: .largeTitle, isDisplay: true, lineSpacing: 2)

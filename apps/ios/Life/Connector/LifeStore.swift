@@ -96,6 +96,8 @@ final class LifeStore {
     @ObservationIgnored let settingSaves = SettingSaves()
     /// His act on an AI account is on its way: no second one starts, wherever he tries.
     var isActingOnAIAccount = false
+    /// What the Home Screen widget draws.
+    @ObservationIgnored let homeGlance = HomeGlancePublisher()
     /// Everyone the reads name, and their pictures.
     let parties: PartyBook
     /// The Messaging tab's reads, noted in this store's one `LifeConnection` through the reach seam.
@@ -322,6 +324,7 @@ final class LifeStore {
         Task { await refreshDesignCatalog() }
         // His settings may have changed on the Mac or by his words: the phone carries out its own.
         Task { await refreshSettings() }
+        Task { await refreshNextEvent() }
         // A read kept from the last launch is not one of this launch: Life may be gone since, and only a read says so.
         if hasReadSinceLaunch, let read = cards.readConfirmedAt,
             now().timeIntervalSince(read) < Self.foregroundReadsAfter
@@ -468,9 +471,13 @@ final class LifeStore {
             if let gap = read.askJoinGapMs { thread.askJoinGap = TimeInterval(gap) / 1000 }
             thread.adopt(read.entries)
             thread.setPromptSuggestion(read.promptSuggestion)
+            publishHomeCards()
             thread.setOpenQuestions(read.openQuestions)
             let open = Set(read.cards.compactMap(\.openPushId))
-            await Self.removeNotifications(deliveredBefore: asked, sparingResults: sparingResults) {
+            // Nor does any read while he is out of the app: an answer from a notification or the widget reads the cards
+            // too, and he hasn't seen its result.
+            let isSparing = sparingResults || UIApplication.shared.applicationState == .background
+            await Self.removeNotifications(deliveredBefore: asked, sparingResults: isSparing) {
                 !open.contains($0)
             }
         }
@@ -559,7 +566,9 @@ final class LifeStore {
     }
 
     func refreshAgentWork() async {
-        await read(agentWorkStore) { [api] in try await api.readAgentWork(ifNot: $0) }
+        if await read(agentWorkStore, fetch: { [api] in try await api.readAgentWork(ifNot: $0) }) == .succeeded {
+            publishHomeWork()
+        }
     }
 
     /// Reads the thread again while it waits on what no push brings (`LifeThread.rereadsEvery`, looked at
@@ -593,8 +602,15 @@ final class LifeStore {
         await store.read(now: now, fetch: fetch, keep: keep) { [self] event, asked in
             recordConnection(event, asked: asked)
             if case .succeeded(let value, _) = event {
-                parties.remember(value.parties, at: asked, pairing: parties.generation.current)
+                let pictures = parties.remember(value.parties, at: asked, pairing: parties.generation.current)
                 if let view = value as? SettingsView { appliesSettings(view) }
+                // A face's first picture reaches the widget once it is on this phone.
+                if value is ThreadRead, let pictures {
+                    Task {
+                        await pictures.value
+                        publishHomeCards()
+                    }
+                }
             }
             if case .failed(.notPaired) = event { forgetPairing() }
         }
@@ -710,6 +726,7 @@ final class LifeStore {
     /// keys), and every read or action of it still under way applies nothing (`PairingGeneration`).
     private func startOver() {
         hostUpdates.reset()
+        homeGlance.clear()
         cache.clear()
         ThreadNotificationCache.clearExchanges(in: AppGroup.defaults)
         ThreadNotificationCache.clearPendingWake(in: AppGroup.defaults)

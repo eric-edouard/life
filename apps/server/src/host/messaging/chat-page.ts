@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import type { FilePart } from "../../core/chat-file-token";
 import { byInstant } from "../../core/clock";
+import { notDone } from "../../core/refused";
 import { readMessagingSignals } from "../../core/settings";
 import type { SourceName } from "../../core/source-name";
 import {
@@ -12,10 +13,10 @@ import {
   replyShownOf,
 } from "../../memory/corrections/chat-deletions";
 import { messageRefOf } from "../../memory/corrections/deletions";
-import { chatRefOf } from "../../memory/refs/refs";
+import { chatRefOf, parseRef } from "../../memory/refs/refs";
 import { decode, encode } from "../../memory/store/page-cursor";
 import { filesReadSince } from "../../memory/units/gather";
-import { enabledSources } from "../../memory/units/sources";
+import { enabledSources, idPartsOfSource } from "../../memory/units/sources";
 import type { SourceEvent } from "../../records/source";
 import { writtenContactKeyOf } from "../../sources/contacts/contacts";
 import type { MessagingReads } from "../../sources/shared/chat-contract";
@@ -52,7 +53,7 @@ const EPOCH = new Date(0);
 /** A source whose calls merge into 1:1 chat pages (glossary "calls with"). */
 export type CallSource = Pick<Descriptor, "callsWith" | "name">;
 
-/** What `read_messaging_chat_page` asks: exactly one of `chat` or `person`, at most one of `before`, `after` or `around`. */
+/** What `read_messaging_chat_page` asks: one of `chat` or `person` (neither with `around` alone), at most one of `before`, `after` or `around`. */
 export interface ChatPageRequest {
   after?: string | null;
   around?: string | null;
@@ -746,20 +747,45 @@ const membersOf = (fold: ChatFoldNow, request: ChatPageRequest) =>
         .map((e) => memberOf(fold, e.ref));
 
 /**
+ * The chat holding the message a ref names, for a page asked by `around` alone (a tapped `msg:` link): its source's read
+ * id, or its own lookup where the id carries no chat (iMessage). Refused for a chat Messaging lists no more.
+ */
+function chatAround(fold: ChatFoldNow, around: string) {
+  const ref = parseRef(around);
+  if ("error" in ref || ref.kind !== "message") {
+    throw notDone(`"${around}" is no message.`);
+  }
+  const { message, source } = ref;
+  const chat =
+    idPartsOfSource(source, message)?.chat ??
+    fold.messagingOf(source)?.chatOfMessage?.(message);
+  const member = chat ? memberOf(fold, chatRefOf(source, chat)) : undefined;
+  if (!member?.entry) {
+    throw notDone(`no chat Messaging lists holds "${around}".`);
+  }
+  return member.ref;
+}
+
+/**
  * A chat page (`read_messaging_chat_page`), over the fold `readFold` keeps and each source in `callSources` with calls: one chat
- * (`chat`) or one person's 1:1 chats merged (`person`), before, after or around a message, at most 60.
+ * (`chat`) or one person's 1:1 chats merged (`person`), before, after or around a message, at most 60. `around` alone
+ * reads the chat holding that message.
  */
 export function chatPageReader(
   readFold: () => Promise<ChatFoldNow>,
   callSources: () => CallSource[] = () =>
     enabledSources().filter((d) => d.callsWith)
 ) {
-  return async (request: ChatPageRequest) => {
-    if (Boolean(request.chat) === Boolean(request.person)) {
+  return async (asked: ChatPageRequest) => {
+    const isByMessage = !(asked.chat || asked.person) && Boolean(asked.around);
+    if (!isByMessage && Boolean(asked.chat) === Boolean(asked.person)) {
       throw new Error("Not done: name exactly one of chat or person.");
     }
-    const limit = Math.min(request.limit ?? 50, LIMIT_MAX);
+    const limit = Math.min(asked.limit ?? 50, LIMIT_MAX);
     const fold = await readFold();
+    const request = isByMessage
+      ? { ...asked, chat: chatAround(fold, asked.around ?? "") }
+      : asked;
     const members = membersOf(fold, request);
     const pageChat = members[0]?.ref ?? "";
     const keys = [

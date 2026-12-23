@@ -70,6 +70,7 @@ test("tools/list gives the connector's tools in their families' order, then the 
     "read_design_catalog",
     "read_open_todo_items",
     "read_life_calendar_appointment",
+    "read_next_calendar_event",
     "read_model_spending",
     "read_chat_list",
     "read_messaging_chat_page",
@@ -185,6 +186,7 @@ const PHONE_KEYS: Record<string, string[]> = {
   ],
   open_mac_setup_step: ["step"],
   read_life_calendar_appointment: ["pushId", "appointment"],
+  read_next_calendar_event: [],
   read_chat_list: ["archived", "before", "ifNot", "merged", "sources"],
   read_messaging_chat_page: [
     "chat",
