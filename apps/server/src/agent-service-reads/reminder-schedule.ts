@@ -7,7 +7,7 @@ import { MIN } from "../core/clock";
 // in now, so a trip moves it by itself.
 
 const WALL = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/u;
-const HM = /^(?:[01]\d|2[0-3]):[0-5]\d$/u;
+const RING_TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/u;
 const DAY_NAMES = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 const DAYS_IN_WEEK = 7;
 /** Where a wall time's hour starts. */
@@ -25,7 +25,7 @@ const isWall = (s: string) => {
 export const WallTime = z
   .string()
   .refine(isWall, "a wall time, YYYY-MM-DDTHH:MM, with no offset");
-const HourMinute = z.string().regex(HM, "HH:MM");
+const HourMinute = z.string().regex(RING_TIME, "HH:MM");
 
 /** A schedule's fields, before they are checked together (`ReminderSchedule`). */
 export const ScheduleFields = z.strictObject({

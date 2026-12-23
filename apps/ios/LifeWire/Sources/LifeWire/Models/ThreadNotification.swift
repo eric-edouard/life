@@ -1,4 +1,5 @@
 import Foundation
+import Wire
 
 /// A spoken/thread notification rewritten locally on the phone from an authenticated
 /// `read_life_conversation(pushId:)` response. Zero owner text ever leaves through APNs or the push relay.

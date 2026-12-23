@@ -18,13 +18,15 @@ struct ReminderAnswers: View {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                 HStack(spacing: Metrics.Spacing.s) {
                     chip("Done", .done)
-                    chip("Later", .later)
+                    chip(UICopy.later, .later)
                 }
                 if hasFailed { said("Couldn’t save it. Try again.") }
             }
         case .done: said("Done")
         case .later:
-            said(reminder.again.map { "Later, at \($0.formatted(date: .omitted, time: .shortened))" } ?? "Later")
+            said(
+                reminder.again.map { "\(UICopy.later), at \($0.formatted(date: .omitted, time: .shortened))" }
+                    ?? UICopy.later)
         case .over, .unknown: EmptyView()
         }
     }

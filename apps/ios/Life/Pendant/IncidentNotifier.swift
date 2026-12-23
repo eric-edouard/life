@@ -96,9 +96,10 @@ final class IncidentNotifier: NSObject {
     private static let reminderCategory = UNNotificationCategory(
         identifier: ThreadNotification.reminderCategory,
         actions: [
-            UNNotificationAction(identifier: ThreadNotification.done, title: "Done", options: [.authenticationRequired]),
             UNNotificationAction(
-                identifier: ThreadNotification.later, title: "Later", options: [.authenticationRequired]),
+                identifier: ThreadNotification.done, title: "Done", options: [.authenticationRequired]),
+            UNNotificationAction(
+                identifier: ThreadNotification.later, title: UICopy.later, options: [.authenticationRequired]),
             threadReply,
         ], intentIdentifiers: [], options: [.hiddenPreviewsShowTitle])
     private static let endedThreadCategory = UNNotificationCategory(
@@ -331,12 +332,12 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
             let awake = Awake()
             awake.id = UIApplication.shared.beginBackgroundTask(withName: "thread action") { awake.end() }
             defer { awake.end() }
-            let action = Self.threadAction(response)
-            guard let action, let route = NotificationRoute(userInfo: userInfo),
+            let asked = Self.threadAction(response)
+            guard let action = asked, let route = NotificationRoute(userInfo: userInfo),
                 await actOnThread?(action, route) == true
             else {
                 let title =
-                    switch action {
+                    switch asked {
                     case .stop: "Couldn’t confirm Stop"
                     case .reply: "Reply wasn’t sent"
                     case .reminder, nil: "Couldn’t save your answer"

@@ -161,9 +161,9 @@ export const finishRing = (db: Database, r: Reminder, now: Date) => {
   });
 };
 
-const GONE = "This reminder is gone.";
+const REMINDER_GONE = "This reminder is gone.";
 const CHANGED = "This reminder changed since. Open Life to see it.";
-const PASSED = "That time has passed.";
+const LATER_PASSED = "That time has passed.";
 const RANG_AGAIN = "It rang again since. Answer the new one.";
 
 /**
@@ -177,7 +177,7 @@ export const answerReminder = (
   writing(db, () => {
     const r = reminderById(db, id);
     if (!r || ring > r.ring) {
-      return GONE;
+      return REMINDER_GONE;
     }
     if (
       ring < r.since_ring ||
@@ -204,7 +204,7 @@ export const answerReminder = (
           ? now.getTime() + (minutes ?? LATER_MINUTES) * MIN
           : Date.parse(at);
       if (due <= now.getTime()) {
-        return PASSED;
+        return LATER_PASSED;
       }
       putOffRing(db, r, new Date(due).toISOString());
       return undefined;
