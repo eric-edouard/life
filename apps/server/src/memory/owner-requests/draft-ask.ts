@@ -272,11 +272,10 @@ function mentionProblemOf(
   people: People
 ): string | undefined {
   const theirs = there.filter((e) => !e.fromMe);
-  const written = theirs.find((e) => e.sender === sender);
-  if (!written) {
-    return `${sender} never wrote in ${chatName}: \`mentions\` takes the \`sender\` of a message there.`;
-  }
-  const who = people.readingNow(sender, written.source);
+  const who = people.readingNow(
+    sender,
+    theirs.find((e) => e.sender === sender)?.source
+  );
   if (!who || who.by === "guess") {
     return `Life doesn't know for sure who ${sender} is, so his card can't show who @${name} notifies: write the name without the mention.`;
   }
@@ -340,9 +339,17 @@ async function readWhere(
     else if (redact(original) !== original)
       throw notAsked("Life can't show the full original text for approval.");
   }
+  const stranger = draft.mentions?.find(
+    (m) => !there.some((e) => !e.fromMe && e.sender === m.sender)
+  );
+  if (stranger) {
+    throw notDone(
+      `${stranger.sender} never wrote in ${name}: \`mentions\` takes the \`sender\` of a message there.`
+    );
+  }
   for (const mention of draft.mentions ?? []) {
     const problem = mentionProblemOf(mention, there, name, people);
-    if (problem) {
+    if (problem !== undefined) {
       throw notDone(problem);
     }
   }
