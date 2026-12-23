@@ -98,7 +98,7 @@ The design data (`fixtures/design/`, one JSON file per connector read, wire shap
 - The phone's quiet ranges are `OwnerIntent`s sent with `SyncStore.perform`, queued in the outbox. Every setting is
   drawn from Life's `read_settings` and written through `change_setting` (`LifeStore+Settings`), with `confirmed`
   after "Are you sure?"; a setting's key lives in Swift only in the page map (`SettingsMap`: which
-  area shows it; an unmapped key goes under its section's More, an unknown section is a row of Computer's More), the phone's shorter names (`SettingNames`), the `phone.*` keys the phone carries out
+  area shows it; an unmapped key goes under its section's More, an unknown section is a row of Computer's Connection and setup), the phone's shorter names (`SettingNames`), the `phone.*` keys the phone carries out
   itself (`PhoneSettingValues`, applied from each read by `PhoneSettings`), and `memory.hiddenSources`, which Privacy's
   Data sources draws per source by the source name Life sends (`HiddenSources`, the owner's exception of 21 Dec 2026). Settings draws only the design system's rows and pills.
 - Pairing goes one way: a `life://pair` link (Camera or pasted) is opened by `RootView` as `LifeStore.pairOffer`,

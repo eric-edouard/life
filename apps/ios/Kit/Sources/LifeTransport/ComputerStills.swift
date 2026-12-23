@@ -24,6 +24,9 @@ import Observation
             (self.isAwake, self.isLocked, self.isOutOfReach) = (isAwake, isLocked, isOutOfReach)
             (self.isOn, self.givesStills) = (isOn, givesStills)
         }
+
+        /// Out of reach, it still may: only a switch turned off or sleep ends it.
+        public var mayShow: Bool { isOn == true && givesStills && isAwake != false }
     }
 
     /// What the drawn laptop shows: an old picture always says when, and nothing is guessed.
@@ -95,6 +98,11 @@ import Observation
 
     /// Leaving the app: nothing of his screen stays, in its switcher either.
     public func forget() { (picture, before, seenAt, isOld, why) = (nil, nil, nil, false, nil) }
+
+    /// The page learned more: turned off or asleep, what the screen showed goes and never comes back as if it were new.
+    public func learn(_ known: Known) {
+        if !known.mayShow { forget() }
+    }
 
     private func take(_ still: ComputerScreen.Still?) {
         switch still {

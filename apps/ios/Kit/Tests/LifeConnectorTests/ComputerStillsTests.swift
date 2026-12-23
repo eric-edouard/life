@@ -103,7 +103,8 @@ import Testing
     }
 
     @Test(arguments: [
-        (ComputerScreen.Ending.locked, ComputerStills.Shown.locked), (.permission, .notAllowed), (.noDisplay, .displayOff),
+        (ComputerScreen.Ending.locked, ComputerStills.Shown.locked), (.permission, .notAllowed),
+        (.noDisplay, .displayOff),
         (.off, .off), (.unsupported, .drawn), (.revoked, .drawn),
     ])
     func aRefusalShowsItsReason(why: ComputerScreen.Ending, shown: ComputerStills.Shown) async {
@@ -112,6 +113,24 @@ import Testing
         let stills = ComputerStills(wait: { _ in throw CancellationError() })
         await stills.watch(api)
         #expect(stills.shown(Self.open) == shown)
+    }
+
+    @Test(arguments: [
+        ComputerStills.Known(isAwake: true, isLocked: false, isOn: false, givesStills: true),
+        ComputerStills.Known(isAwake: false, isOn: true, givesStills: true),
+    ])
+    func turnedOffOrAsleepItsPictureGoesForGood(gone: ComputerStills.Known) async {
+        let (stills, _, _) = await visit([.picture(Data([1])), .picture(Data([2]))])
+        stills.learn(gone)
+        #expect(stills.picture == nil && stills.before == nil && stills.seenAt == nil)
+        stills.learn(Self.open)
+        #expect(stills.shown(Self.open) == .first)
+    }
+
+    @Test func aDroppedLinkKeepsThePictureWithItsTime() async {
+        let (stills, _, _) = await visit([.picture(Data([1]))])
+        stills.learn(ComputerStills.Known(isOutOfReach: true, isOn: true, givesStills: true))
+        #expect(stills.picture == Data([1]))
     }
 
     @Test func whatThePageKnowsComesBeforeAnyPicture() async {

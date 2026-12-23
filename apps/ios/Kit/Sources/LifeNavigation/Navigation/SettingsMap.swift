@@ -137,7 +137,8 @@ public enum SettingsMap {
         ],
         .computer: [
             Group(
-                title: "", entries: [unlockFromPhone, screenOnPhone, "voice.listensToCalls", "openAtLogin"].map(Entry.one))
+                title: "",
+                entries: [unlockFromPhone, screenOnPhone, "voice.listensToCalls", "openAtLogin"].map(Entry.one))
         ],
     ]
 
