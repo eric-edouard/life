@@ -898,9 +898,10 @@ export async function integrationsNow(
       readPayments(now),
       readVoiceStatusFor(deps),
     ]);
+  // Asked before the counts: a copy that ends in between holds the ranges for one more read, never prices a part.
+  const isCopying = uncopiedSourcesOf(keptStores(), reads).length > 0;
   const { hasPendingHoldings, holdingSources } = holdingSourcesOf();
-  const isStillCounting =
-    hasPendingHoldings || uncopiedSourcesOf(keptStores(), reads).length > 0;
+  const isStillCounting = hasPendingHoldings || isCopying;
   const facts = aiFactsOf(engineCheck, aiTerms);
   const requirements = [...facts.requirements];
   const holding = new Map([

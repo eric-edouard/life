@@ -62,7 +62,6 @@ const reads = (over: Partial<IntegrationReads> = {}): IntegrationReads => ({
   storeAbsent: new Map(),
   t: Date.parse("2026-11-28T09:00:00.000Z"),
   turn: { ok: true, value: null },
-  uncopied: new Set(),
   ...over,
 });
 
