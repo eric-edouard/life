@@ -83,16 +83,15 @@ fun liveLine(state: ActionState?, given: AnswerRequest?, card: RequestForOwner?,
     }
 }
 
-/** Where the draft on `ask` stands: Life's record, else this phone's own send of the very words drawn. */
+/** Where the draft on `ask` stands: Life's record, else this phone's own send of the very words drawn. That its last try
+ * here sent nothing never covers a doubt since: he may have sent it from another device. */
 fun deliveryOf(ask: RequestThreadItem, state: ActionState?, given: AnswerRequest?, unsureSends: Map<String, UnsureSend>): DraftDelivery {
     if (ask.closed?.sent != null) return DraftDelivery.Sent
     val card = ask.card ?: ask.asked ?: return DraftDelivery.NotSent
     val isOfThese = given != null && given.cardVersion == card.cardVersion && card.isSend(given)
-    return when {
-        isOfThese && state != null -> DraftDelivery.of(state)
-        ask.isSendUnconfirmed || unsureSends[ask.ref]?.cardVersion == card.cardVersion -> DraftDelivery.MayHaveGone
-        else -> DraftDelivery.NotSent
-    }
+    val own = if (isOfThese && state != null) DraftDelivery.of(state) else DraftDelivery.NotSent
+    val isDoubted = ask.isSendUnconfirmed || unsureSends[ask.ref]?.cardVersion == card.cardVersion
+    return if (own == DraftDelivery.NotSent && state?.isRunning != true && isDoubted) DraftDelivery.MayHaveGone else own
 }
 
 /** The word on the button of `option`: a send whose last try surely sent nothing is tried again. */

@@ -447,6 +447,18 @@ class AnswersTest {
         assertEquals("he answered something else since", listOf("May have gone", "May have gone"), drawn(null, null, mapOf("dec_1" to UnsureSend(card.cardVersion, false))))
         val notSent = failed(CallError.Refused("Not sent"))
         assertEquals(listOf("Draft", "Draft"), drawn(notSent))
+        val brokeAfterHandOver = first.applying(ActionEvent.Failed(notSent.failure))
+        assertEquals(listOf("May have gone", "May have gone"), drawn(brokeAfterHandOver))
+        assertEquals("Send", label(brokeAfterHandOver))
+        // Not sent here, then sent from his iPhone: Life's doubt stands over this phone's older try.
+        val sentElsewhere = RequestThreadItem(
+            "dec_1", state = RequestThreadItem.State.SETTLED, isOpen = false, asked = card,
+            closed = RequestThreadItem.Closed(options = card.options, answer = RequestThreadItem.Closed.Answer(options = listOf("send"))),
+        )
+        assertTrue(sentElsewhere.isSendUnconfirmed)
+        assertEquals("May have gone", deliveryOf(sentElsewhere, notSent, send, emptyMap()).spoken(0))
+        assertEquals("one still going says so", "Sending", deliveryOf(sentElsewhere, first, send, emptyMap()).spoken(0))
+        assertEquals("a running send not handed over yet", "Draft", deliveryOf(sentElsewhere, ActionState.Running(), send, emptyMap()).spoken(0))
         assertEquals(listOf("Send", "Try again", "Send"), listOf(label(null, null), label(notSent), label(mayHaveGone)))
         // Another answer's end, or a send of other words, says nothing of this draft.
         for (other in listOf(card.answer(card.option("wait"))!!, send.copy(cardVersion = "another"))) {
