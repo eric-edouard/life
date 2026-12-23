@@ -86,12 +86,13 @@ public struct HeyLifeState: Codable, Hashable, Sendable, Identifiable {
     /// True when a straddling preview snapshot was cleared while transcribing and uncovered audio should be re-heard
     /// once. Phone-local (omitted from push payloads).
     public var needsPreviewRehear: Bool?
-    /// Latest covered or submitted audio end instant in this wake, so Smart Turn never re-cuts already-submitted audio.
+    /// Latest covered or submitted audio end instant in this wake, so nothing re-cuts already-submitted audio.
     /// Phone-local (omitted from push payloads).
     public var speechCutoff: Date?
 
     /// From this live level on, the phone counts what the pendant hears as his speech: Life joins speech within its
-    /// join gap of his last, so the window stays open while he talks. A guess from loudness alone (no voice check).
+    /// join gap of his last, so the window stays open while he talks. While an ask is heard, `HeyLifeVoice` puts a frame on the side
+    /// of it that a voice check says; the loudness alone is a guess.
     public static let speechLevel: Double = 0.42
 
     public init(
@@ -130,7 +131,7 @@ public struct HeyLifeState: Codable, Hashable, Sendable, Identifiable {
         }
     }
 
-    /// Whether the phone still keeps the level listener and Smart Turn armed for this ask at `now`: stays armed
+    /// Whether the phone still keeps the level listener armed for this ask at `now`: stays armed
     /// through `joinsUntil` independently of `sent` and answer phase while continued speech is accepted, so follow-up
     /// speech after a verified send, tap, or early answer is heard and cut cleanly.
     public func isHearing(at now: Date) -> Bool {
