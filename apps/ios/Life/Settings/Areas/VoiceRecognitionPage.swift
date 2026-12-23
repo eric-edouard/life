@@ -709,11 +709,5 @@ extension ReadAlongSource {
     #Preview("Voice, large text") {
         VoiceSample(clips: sampleClips).areaPreview().dynamicTypeSize(.accessibility2)
     }
-    #Preview("Voice, Duo sideways", traits: .fixedLayout(width: 852, height: 786)) {
-        VoiceSample(samples: 55, clips: sampleClips).areaPreview()
-    }
-    #Preview("Voice, not known yet, Duo sideways, dark", traits: .fixedLayout(width: 852, height: 786)) {
-        VoiceSample(state: .needed, samples: 0).areaPreview().preferredColorScheme(.dark)
-    }
     #Preview("Voice, one more ray") { VoiceRaySample() }
 #endif
