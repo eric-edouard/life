@@ -71,7 +71,7 @@ struct DraftLandingPage: View {
         let pushId: String
         switch presentation.subject {
         case .message(let message):
-            return await messaging.chatHolding(message).map { NotifiedDraft.chat(.chat($0.chat), name: $0.name) }
+            return try await messaging.chatHolding(message).map { NotifiedDraft.chat(.chat($0.chat), name: $0.name) }
         case .draft(let id, _): pushId = id
         }
         switch await life.lookUpNotifiedCard(pushId: pushId, life: presentation.life, client: presentation.client) {

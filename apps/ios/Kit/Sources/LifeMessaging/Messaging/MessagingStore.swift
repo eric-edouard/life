@@ -307,12 +307,11 @@ public final class MessagingStore {
     }
 
     /// The chat a tapped `msg:` ref opens on, by its page around it: nil where no chat page shows the message (gone,
-    /// deleted, hidden, a chat no longer listed, Messaging off, no way to Life), which stays evidence.
-    public func chatHolding(_ message: MessageRef) async -> (chat: ChatRef, name: String)? {
-        guard
-            let page = try? await api.readMessagingChatPage(
-                nil, before: nil, after: nil, around: message, limit: 1),
-            let chat = page.chat.ref,
+    /// deleted or hidden). Throws what the read did (a chat no longer listed, Messaging off, no way to Life). Both end in
+    /// evidence.
+    public func chatHolding(_ message: MessageRef) async throws -> (chat: ChatRef, name: String)? {
+        let page = try await api.readMessagingChatPage(nil, before: nil, after: nil, around: message, limit: 1)
+        guard let chat = page.chat.ref,
             page.messages.contains(where: { $0.id == message && !$0.hidden })
         else { return nil }
         return (chat, page.chat.name)

@@ -1016,13 +1016,13 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     let life = FakeLife()
     life.paged = { _ in try pageText([1, 2, 3]) { n, m in m["hidden"] = n == 2 } }
     let store = quietMessaging(life)
-    #expect(await store.chatHolding(msg(3))?.chat == ben)
+    #expect(try await store.chatHolding(msg(3))?.chat == ben)
     #expect(life.pageAsks.withLock { $0.last?.target } == nil)
     #expect(life.pageAsks.withLock { $0.last?.around } == msg(3))
-    #expect(await store.chatHolding(msg(2))?.chat == nil)
-    #expect(await store.chatHolding(msg(9))?.chat == nil)
+    #expect(try await store.chatHolding(msg(2))?.chat == nil)
+    #expect(try await store.chatHolding(msg(9))?.chat == nil)
     life.paged = { _ in throw MCPError.unreachable }
-    #expect(await store.chatHolding(msg(3))?.chat == nil)
+    await #expect(throws: MCPError.self) { _ = try await store.chatHolding(msg(3)) }
 }
 
 /// Case `message-link-opens-chat`: only a source Messaging's list names may have a chat page, told with no read; mail,
