@@ -6,12 +6,11 @@ import { isOtherOpenRouterModel } from "../../core/model-selection";
 // full power). Pure: the rules over one tool call and the facts its row passes (`SendFacts`), and `agentActOf`, what a
 // call does for the action log. Its hook (`send-guard-hook.ts`) runs as the embedded T3's tool hooks before every tool
 // call of every driver whatever its name, so a tool that comes later is guarded as it comes; nothing goes in his own config.
-// Partial on purpose (SECURITY.md): it reads a call's text, so a tab already open on a messaging site, a script that
+// Partial on purpose (SECURITY.md): it reads a call's text, so any other app or site, a tab already open on WhatsApp, a script that
 // builds its address, `gh api` or `curl` to a service's API, or another program the agent starts get past it.
 import { changesOf } from "../../core/session-exchanges";
 import { CONNECTOR_WRITES, OWNER_WRITES } from "../../core/write-allowlists";
 import { briefText } from "../../models/prompt-parts";
-import { NETWORKS } from "../../sources/shared/networks";
 import { AGENT_TOOL_PREFIX, CONNECTOR_TOOL } from "./tool-results";
 
 /** A tool call as the guard reads it (`send-guard-hook.ts` maps T3's call to it): a shell's is `Bash`. */
@@ -31,20 +30,9 @@ export interface SendFacts {
 /** The environment variable that carries `SendFacts` to the guard outside the agent service's process (the hook). */
 export const SEND_FACTS_ENV = "LIFE_SEND_FACTS";
 
-const GUARDED = NETWORKS.map((n) => n.guard);
-/** The message pages and the apps an agent never opens or drives: each network's own (`NETWORKS`), then the rest. */
-export const MESSAGING_SITES = new RegExp(
-  `\\b(${[
-    ...GUARDED.flatMap((g): readonly string[] => g.sites),
-    "mail.google.com",
-  ]
-    .map((site) => site.replaceAll(".", "\\."))
-    .join("|")})`,
-  "i"
-);
-export const MESSAGING_APPS = new RegExp(
-  `\\b(${[...GUARDED.flatMap((g): readonly string[] => g.apps), "Messages", "Mail", "Beeper", "Signal"].join("|")})\\b`
-);
+/** WhatsApp's pages, never opened, and the two apps never driven (his word of 24 Dec 2026: "cut it back"). */
+export const MESSAGING_SITES = /\b(web\.whatsapp\.com|wa\.me)/i;
+export const MESSAGING_APPS = /\b(Messages|WhatsApp)\b/;
 const COMPUTER_USE = /computer.?use/i;
 const AGENT_DESKTOP = /\bagent-desktop\b/;
 const SEND_TOOL = /(^|_)(send|reply|forward)(_|$)/i;
@@ -336,19 +324,19 @@ const SEND_RULES: {
       T3_OWN_TOOL.test(c.tool_name) ? t3RefusalOf(c, f) : undefined,
   },
   {
-    name: "a messaging site",
+    name: "WhatsApp on the web",
     why: (_c, text) =>
       MESSAGING_SITES.test(text)
-        ? `Agents don't open a messaging site. ${CARD}`
+        ? `Agents don't open WhatsApp on the web. ${CARD}`
         : undefined,
   },
   {
-    name: "a messaging app driven",
+    name: "Messages or WhatsApp driven",
     why: (c, text) =>
       (COMPUTER_USE.test(c.tool_name) ||
         (c.tool_name === "Bash" && AGENT_DESKTOP.test(text))) &&
       MESSAGING_APPS.test(text)
-        ? `Agents don't drive a messaging app. ${CARD}`
+        ? `Agents don't drive Messages or WhatsApp. ${CARD}`
         : undefined,
   },
   {

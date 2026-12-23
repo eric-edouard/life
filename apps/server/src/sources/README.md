@@ -77,8 +77,7 @@ It has no folder and no descriptor of its own.
 5. **Add it to the lists that must be written by hand**: the Windows window's marks (`overview-draw.js` and
    `../host/windows/overview/overview-page.ts`), the release's bridges (`release.yml`) and the links the iPhone may open (`project.yml`,
    and `Info.plist`, which XcodeGen writes from it). `scripts/gates/network-lists.test.ts` names each one it is missing from.
-6. **Update what two tests expect**: the send guard's patterns (`../agent-service/runtimes/send-guard.test.ts`) and the order of the chats
-   (`../memory/units/sources.test.ts`).
+6. **Update what one test expects**: the order of the chats (`../memory/units/sources.test.ts`).
 7. **Say what it reads** in `docs/sources.md`, `docs/use/bridges.md` and `SECURITY.md`.
 
 Optional, each with a fallback: its sign-in words (`../wire/settings/messaging-words.ts`), and on the phone its colour, receipt sign and

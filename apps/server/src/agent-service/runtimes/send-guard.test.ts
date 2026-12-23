@@ -5,8 +5,6 @@ import type { GuardedCall } from "./send-guard";
 import {
   agentActOf,
   delegationRefusalOf,
-  MESSAGING_APPS,
-  MESSAGING_SITES,
   programsOf,
   READS_THREAD,
   readsRefusalOf,
@@ -80,24 +78,11 @@ const REFUSED: [string, GuardedCall][] = [
     mcp("claude-in-chrome__navigate", { url: "https://web.whatsapp.com/" }),
   ],
   [
-    "a browser opening Gmail",
-    mcp("playwriter__execute", {
-      code: "page.goto('https://mail.google.com')",
-    }),
-  ],
-  [
     "playwriter CLI opening WhatsApp",
     bash(
       `playwriter -s 1 -e 'await state.page.goto("https://web.whatsapp.com")'`
     ),
   ],
-  [
-    "playwriter CLI opening Gmail",
-    bash(
-      `playwriter -s 1 -e 'await state.page.goto("https://mail.google.com")'`
-    ),
-  ],
-  ["a shell opening a DM", bash("open https://www.instagram.com/direct/t/1")],
   [
     "computer use on Messages",
     mcp("computer-use__app_type", { app: "Messages" }),
@@ -240,6 +225,24 @@ const LET_THROUGH: [string, GuardedCall][] = [
     bash(`playwriter -s 1 -e 'await state.page.goto("https://example.com")'`),
   ],
   ["computer use on Notes", mcp("computer-use__app_type", { app: "Notes" })],
+  // His word of 24 Dec 2026 ("cut it back"): only Messages and WhatsApp stay closed.
+  ...["Telegram", "LINE", "Messenger", "Mail", "Signal", "Beeper"].map(
+    (app): [string, GuardedCall] => [
+      `computer use on ${app}`,
+      mcp("computer-use__app_type", { app }),
+    ]
+  ),
+  ...[
+    "https://mail.google.com",
+    "https://www.instagram.com/direct/t/1",
+    "https://www.messenger.com",
+    "https://web.telegram.org",
+    "https://www.linkedin.com/messaging",
+    "https://chat.line.biz",
+  ].map((url): [string, GuardedCall] => [
+    `a shell opening ${url}`,
+    bash(`open ${url}`),
+  ]),
   ["a command", bash("ls ~/Documents && git status")],
   ["gog reading mail", bash("gog --account x gmail search 'from:y'")],
   [
@@ -562,23 +565,4 @@ test("a task delegated under a scope that limits its recipients names one of the
     delegationRefusalOf("mcp__t3-code__task_status", {}, ["codex"])
   ).toBeUndefined();
   expect(delegationRefusalOf("Bash", to("pi"), ["codex"])).toBeUndefined();
-});
-
-test("send-guard-patterns-whole: the two patterns built from the networks are exactly the ones guarded, bounds, dots and case included", () => {
-  /** A pattern with its alternatives in one order. */
-  const sorted = ({ flags, source }: RegExp) => [
-    source.replace(/\((.+)\)/, (_, all: string) =>
-      all.split("|").toSorted().join("|")
-    ),
-    flags,
-  ];
-  expect(sorted(MESSAGING_SITES)).toEqual(
-    sorted(
-      /\b(web\.whatsapp\.com|wa\.me|messenger\.com|instagram\.com\/direct|mail\.google\.com|linkedin\.com\/messaging|web\.telegram\.org|line\.me|chat\.line\.biz)/i
-    )
-  );
-  // Instagram's and LinkedIn's apps are not guarded: issue #4820, the owner's to decide.
-  expect(sorted(MESSAGING_APPS)).toEqual(
-    sorted(/\b(Messages|WhatsApp|Mail|Telegram|LINE|Beeper|Signal|Messenger)\b/)
-  );
 });

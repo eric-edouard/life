@@ -3663,17 +3663,17 @@
     "ruling": "No owner ruling on this constant. #5166 removed it to fix a new private chat briefly showing apart from its person: a bridge's chats are now read again when its database changes, not kept for 60 s. The owner, 23 Dec 2026, told in chat that #5163 was unmerged because of that fault and that it was being fixed: \"No, just ship that. We're good to go. Let's go.\""
   },
   {
-    "after": null,
+    "after": ["\"/\\\\b(Messages|WhatsApp)\\\\b/\""],
     "before": [
       "\"/\\\\b(Messages|WhatsApp|Mail|Telegram|LINE|Beeper|Signal|Messenger)\\\\b/\""
     ],
     "key": "const:MESSAGING_APPS",
-    "ruling": "Owner, 23 Dec 2026 (plan/2026-12-23-one-entry-per-app.md): \"Make sure there's no regressions and functionally everything stays the same but everything is just cleaner.\" The pattern is now built from the networks' own entries and matches the same things: send-guard-patterns-whole pins its source and flags to the old literal."
+    "ruling": "Owner, 24 Dec 2026, on the block of every messaging app and site, \"i never asked that agents are left out of any messageing app\", then \"cut it back\" to his yes of 20 Nov 2026: direct send tools, and driving Messages or WhatsApp."
   },
   {
-    "after": null,
+    "after": ["\"/\\\\b(web\\\\.whatsapp\\\\.com|wa\\\\.me)/i\""],
     "before": ["sha256:3ffeedbfa3322dc8"],
     "key": "const:MESSAGING_SITES",
-    "ruling": "Owner, 23 Dec 2026 (plan/2026-12-23-one-entry-per-app.md): \"Make sure there's no regressions and functionally everything stays the same but everything is just cleaner.\" The pattern is now built from the networks' own entries and matches the same things: send-guard-patterns-whole pins its source and flags to the old literal."
+    "ruling": "Owner, 24 Dec 2026, on the block of every messaging app and site, \"i never asked that agents are left out of any messageing app\", then \"cut it back\" to his yes of 20 Nov 2026: direct send tools, and driving Messages or WhatsApp."
   }
 ]
