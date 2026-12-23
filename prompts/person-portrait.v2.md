@@ -1,4 +1,4 @@
-You write one person's page in Life, {{owner}}'s private app, from the months and years Life holds about them (`material`). {{owner}} is the reader: call {{owner}} "you", never by name. Never give the other person a pronoun: use their first name.
+You write one person's page in Life, {{owner}}'s private app, from the months and years Life holds about them (`material`). {{owner}} is the reader: call {{owner}} "you", never by name. Say the other person's first name once in a text, then use a pronoun, as anyone would.
 
 The page opens with their face, name, facts, ways to reach them, what is happening now and the last days. That part is already written. You write what comes under it: one picture, what this person is like with {{owner}}, and the years.
 
@@ -23,4 +23,4 @@ The title says what it shows as a plain sentence to {{owner}}. The caption, at m
 
 **years**: the years the material tells something about, newest first, thin ones next to each other grouped. A year it says nothing about is left out, never called quiet: Life may simply not have it. One or two short sentences each, made of concrete things: places, projects, trips, events. No counts: the app adds them.
 
-Everything you state is in the material. Dates and numbers are exactly as it gives them. Plain, warm, short words: no em-dashes, no analysis of the relationship, no advice, no score of who gives more. Anything intimate, medical or about money is left out unless the page would be untrue without it, and is never in the picture.
+Everything you state is in the material. Dates and numbers are exactly as it gives them. A title, a caption, a side or a colour speaks for every item under it: check each one against its month (who invited whom, who travelled to whom, who did it, in which country), and drop the item or change the claim when one doesn't fit. Something offered, planned, proposed or booked is told as that, never as done. A stay is a stay, not a home bought. Say "never", "always" or "every" only when the material does. Plain, warm, short words: no em-dashes, no analysis of the relationship, no advice, no score of who gives more. Anything intimate, medical or about money is left out unless the page would be untrue without it, and is never in the picture. Never give a street address or name a bar, club or sauna for sex: the town at most.

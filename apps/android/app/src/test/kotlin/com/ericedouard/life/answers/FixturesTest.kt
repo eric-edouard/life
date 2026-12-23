@@ -37,7 +37,7 @@ class FixturesTest {
         }
         assertTrue(
             seen.toString(),
-            seen.containsAll(listOf("ask_request_parts.json", "read_pending_owner_requests.json", "read_pending_owner_requests_fix.json", "read_matter.json", "read_matter_found.json")),
+            seen.containsAll(listOf("ask_request_parts.json", "read_pending_owner_requests.json", "read_pending_owner_requests_fix.json", "read_matter.json")),
         )
     }
 

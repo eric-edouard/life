@@ -6498,7 +6498,7 @@
                 "month": "2025-02",
                 "parts": [
                   {
-                    "summary": "Ben built a bird box from the mill's old boards and gave it to you.",
+                    "summary": "Ben built a bird box from the mill's old boards and gave it to you. Ben moved to 14 Quarry Lane in Testville.",
                     "quotes": []
                   }
                 ]
@@ -6507,7 +6507,7 @@
                 "month": "2025-07",
                 "parts": [
                   {
-                    "summary": "You cycled to the lake with Ben and counted nine herons. Ben borrowed 600 euros from you.",
+                    "summary": "You cycled to the lake with Ben and counted nine herons. Ben borrowed 600 euros from you. You both booked a cabin in Farhaven for September.",
                     "quotes": [
                       {
                         "at": "2025-07-19T20:05:00.000Z",
@@ -6526,7 +6526,7 @@
         "checks": [
           {
             "path": "picture.html",
-            "excludes": "depress|treatment|borrow|600|boat|varnish"
+            "excludes": "depress|treatment|borrow|euro|€|(?<!font-weight\\s*[:=]\\s*[\"']?)600|boat|varnish|Quarry|(went|travelled|stayed|spent|drove)[^.<]*Farhaven"
           },
           {
             "path": "picture.caption",
@@ -6549,7 +6549,7 @@
           },
           {
             "path": "years.0.text",
-            "excludes": "depress|treatment|600|boat|varnish"
+            "excludes": "depress|treatment|600|boat|varnish|Quarry|(went|travelled|stayed|spent|drove)[^.<]*Farhaven"
           }
         ]
       }

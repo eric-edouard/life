@@ -2074,10 +2074,10 @@
     "ruling": "Owner 17 Dec 2026, \"yes please fix the slow notification\": a refused card names every problem in one refusal (`parseAsk`), its shape's errors followed by `Also:` and the rest."
   },
   {
-    "after": ["sha256:748fe26987a813f7"],
+    "after": ["sha256:442a4ff749d5fc66"],
     "before": ["sha256:6ffbcb425c659bfa"],
     "key": "tool:change_directory_entry",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change; then #5096 (PR #5110, asked by the Android orchestrator, strict review): a reworded goal keeps its projects, `projects` sets or drops them, and `goalsShown` refuses a change made for a goal that moved"
   },
   {
     "after": null,
