@@ -58,6 +58,7 @@ import com.ericedouard.life.shell.ScreenLink
 import com.ericedouard.life.shell.Tab
 import com.ericedouard.life.shell.TabbedPages
 import com.ericedouard.life.shell.WaitingLink
+import com.ericedouard.life.signin.offerOn
 import com.ericedouard.life.thread.EntryToShow
 import com.ericedouard.life.thread.FieldWords
 import com.ericedouard.life.thread.Jump
@@ -279,6 +280,7 @@ class App(application: Application) : AndroidViewModel(application) {
                 tray.keepSent(thread.entries.flatMap { it.files }.map { it.id }.toSet())
             }
         }
+        viewModelScope.launch { store.savedLogins.offerOn(toasts, viewModelScope) }
         viewModelScope.launch { store.pairing.status.collect { status -> waitingLink.due(status, pairing.isUnderWay)?.let(::openLink) } }
         viewModelScope.launch { store.reply.collect { if (it != null && store.reply.compareAndSet(it, null)) replied(it) } }
         // A link nobody said yes to goes as its page closes. One he did goes on, and says how it ended.

@@ -21,14 +21,17 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
+import com.ericedouard.life.answers.OwnerCheck.Outcome
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.OnePassword
 import com.ericedouard.life.connector.connectOnePassword
 import com.ericedouard.life.connector.disconnectOnePassword
 import com.ericedouard.life.connector.readOnePassword
+import com.ericedouard.life.settings.AreYouSure
 import com.ericedouard.life.settings.AskForChange
 import com.ericedouard.life.settings.PlainRow
+import com.ericedouard.life.settings.RowButton
 import com.ericedouard.life.settings.Said
 import com.ericedouard.life.settings.SettingsArea
 import com.ericedouard.life.settings.SettingsAsk
@@ -44,12 +47,69 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
-/** The sign-ins Life may use: the one 1Password vault he granted. */
+/** The sign-ins Life may use: the logins kept on this phone, listed after his check and never with a password, and the one
+ * 1Password vault he granted. */
 @Composable
 internal fun SavedLoginsPage(app: App) = PageFrame(app, "Saved logins", field = { AskForChange(app, SettingsAsk.of(SettingsArea.Privacy)) }) { padding ->
     SettingsColumn(padding) {
         Said("Which sign-ins can Life use?", isLarge = true)
+        SavedOnPhonePart(app)
         OnePasswordPart(app)
+    }
+}
+
+@Composable
+private fun SavedOnPhonePart(app: App) {
+    val saved = app.store.savedLogins
+    val scope = rememberCoroutineScope()
+    var count by remember { mutableStateOf<Int?>(null) }
+    /** Null until his check let him see them. */
+    var shown by remember { mutableStateOf<List<SavedLogin>?>(null) }
+    var toDelete by remember { mutableStateOf<SavedLogin?>(null) }
+    var problem by remember { mutableStateOf<String?>(null) }
+
+    suspend fun read() {
+        val logins = saved.list()
+        count = logins.size
+        if (shown != null) shown = logins
+    }
+
+    WhileInFront { read() }
+    PlainRow(
+        "Saved on this phone",
+        when (val number = count) {
+            null -> null
+            0 -> if (saved.wereLost) SavedLogins.LOST else "None yet. Sign in on a card, then tap Save login. It needs a screen lock on this phone."
+            1 -> "1 login"
+            else -> "$number logins"
+        },
+    )
+    problem?.let { Said(it, isProblem = true) }
+    if (shown != null) OutOfRecents()
+    shown?.forEach { login ->
+        PlainRow(login.site, login.account, trailing = { RowButton("Delete", "${login.account} on ${login.site}") { toDelete = login } })
+    }
+    if (shown == null && (count ?: 0) > 0) {
+        Pill("Show logins", primary = true, Modifier.inset.padding(vertical = 4.dp)) {
+            scope.launch {
+                when (val outcome = app.store.ownerPrompt.check("See your saved logins")) {
+                    is Outcome.NotPassed -> problem = outcome.why
+                    is Outcome.Passed -> {
+                        problem = null
+                        shown = saved.list()
+                    }
+                }
+            }
+        }
+    }
+    toDelete?.let { login ->
+        AreYouSure("Delete this login?", "${login.account} on ${login.site}", "Delete", isDestructive = true) { isYes ->
+            toDelete = null
+            if (isYes) scope.launch {
+                problem = if (saved.delete(login)) null else "The login wasn’t deleted. Try again."
+                read()
+            }
+        }
     }
 }
 

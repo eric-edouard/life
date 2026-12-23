@@ -1,5 +1,7 @@
 package com.ericedouard.life.pictures
 
+import android.content.Context
+import androidx.test.platform.app.InstrumentationRegistry
 import com.ericedouard.life.pictures.Look.Dark
 import com.ericedouard.life.pictures.Look.LargeText
 import com.ericedouard.life.pictures.Look.Light
@@ -7,9 +9,15 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
+import org.junit.Before
 import org.junit.Test
 
 class SignInPictures : Pictures() {
+    @Before fun noSavedLogin() {
+        InstrumentationRegistry.getInstrumentation().targetContext.getSharedPreferences("life", Context.MODE_PRIVATE)
+            .edit().remove("savedLogins").remove("savedLoginsLost").commit()
+    }
+
     @Test fun form() = picture("sign-in-form", "A sign-in card", "The site, his account filled in, a hidden password, then Sign in.", Light, Dark, LargeText, life = ::life) {
         open()
         writeLast("made-up-password")
@@ -40,6 +48,54 @@ class SignInPictures : Pictures() {
         see("Sign in to accounts.example.com")
     }
 
+    @Test fun saveLogin() = picture("sign-in-save-login", "A sign-in card", "He typed his password and it signed in: the toast offers to save the login.", life = ::signedIn) {
+        withScreenLock {
+            open()
+            writeLast("made-up-password")
+            tap("Sign in")
+            see("Save login")
+        }
+    }
+
+    /** With Android's real key: only the PIN lets it seal the password, and open it. The lock removed, the logins are gone. */
+    @Test fun savedLogin() {
+        picture("sign-in-saved-login", "A sign-in card", "The site, then the login he saved on this phone for it, full width, then Sign in.", life = ::signedIn) {
+            withScreenLock {
+                save()
+                tapIcon("Back")
+                tap(TITLE)
+                tap(SAVED)
+                enterPin()
+                waitFor("the saved password") { signIns.size == 2 }
+                check("\"password\":\"made-up-password\"" in signIns.last()) { "It sent something else" }
+                tapIcon("Back")
+                tap(TITLE)
+                scrollTo(SAVED)
+                see("Sign in to accounts.example.com")
+            }
+        }
+        at("saved-logins-gone", "Settings, Saved logins", "The screen lock was removed: the saved logins are gone, and why.", "privacy", life = {
+            vault(NO_VAULT)
+        }) {
+            tap("Saved logins")
+            see("Your saved logins are gone")
+        }
+    }
+
+    @Test fun savedLoginsShown() = picture("saved-logins-on-phone", "Settings, Saved logins", "After the PIN: the site and account of the login saved on this phone, and Delete.", life = ::signedIn) {
+        withScreenLock {
+            save()
+            tapIcon("Back")
+            tapIcon("Settings")
+            scrollTo("Privacy")
+            tap("Privacy")
+            tap("Saved logins")
+            tap("Show logins")
+            enterPin()
+            see("ines@example.com")
+        }
+    }
+
     @Test fun onePasswordConnected() = at("saved-logins", "Settings, Saved logins", "1Password connected to one vault, and Disconnect.", "privacy", Light, Dark, life = {
         vault("""{"connected":true,"opFound":true,"opSupported":true,"opVersion":"2.30.0","vaultName":"For Life"}""")
     }) {
@@ -64,6 +120,15 @@ class SignInPictures : Pictures() {
 
     private fun vault(status: String) = MadeUpLife(plain = mapOf("/vault/1password" to status))
 
+    private fun Walk.save() {
+        open()
+        writeLast("made-up-password")
+        tap("Sign in")
+        tap("Save login")
+        enterPin()
+        see("Login saved")
+    }
+
     private fun Walk.open() {
         tap(TITLE)
         tap("Sign in")
@@ -71,6 +136,8 @@ class SignInPictures : Pictures() {
         // In large text the fields are further down.
         scrollTo("Your password goes only")
     }
+
+    private fun signedIn() = life("""{"outcome":"signedIn","why":"the site's sign-in form is gone"}""")
 
     private fun life() = life("""{"outcome":"codeNeeded","why":"the site asks for a one-use code"}""")
 
@@ -84,11 +151,13 @@ class SignInPictures : Pictures() {
         val asked = JsonObject(card.getValue("requestForOwner").jsonObject + ("needs" to needs))
         return MadeUpLife(
             mapOf("read_life_conversation" to MadeUpDay.thread(listOf(JsonObject(card + ("requestForOwner" to asked))))),
-            plain = mapOf("/sign-in" to answer, "/sign-in/matches" to matches),
+            plain = mapOf("/sign-in" to answer, "/sign-in/matches" to matches, "/vault/1password" to NO_VAULT),
         )
     }
 
     private companion object {
+        const val NO_VAULT = """{"connected":false,"opFound":true,"opSupported":true}"""
         const val TITLE = "A login for the train site"
+        const val SAVED = "Sign in with saved login · ines@example.com"
     }
 }

@@ -41,10 +41,14 @@ class MadeUpLife(
     /** The arguments of each answer he gave to a card. */
     val answers = CopyOnWriteArrayList<String>()
 
+    /** The body of each sign-in the phone sent. */
+    val signIns = CopyOnWriteArrayList<String>()
+
     private val closing = CountDownLatch(1)
     private val server = MockWebServer().apply {
         dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
+                if (request.url.encodedPath == "/sign-in") signIns += request.body?.utf8().orEmpty()
                 (voice + plain)[request.url.encodedPath]?.let {
                     return MockResponse.Builder().addHeader("content-type", "application/json").addHeader("Life-Protocol", "1-1").body(it).build()
                 }

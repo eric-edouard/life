@@ -192,6 +192,9 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
     /** What he answered to cards, as the computer got it. */
     val answers: List<String> get() = life!!.answers
 
+    /** The body of each sign-in the phone sent. */
+    val signIns: List<String> get() = life!!.signIns
+
     /** The phone has a screen lock while `then` runs. */
     fun withScreenLock(then: () -> Unit) {
         device.executeShellCommand("locksettings set-pin $PIN")

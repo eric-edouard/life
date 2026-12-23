@@ -1,5 +1,6 @@
 package com.ericedouard.life.signin
 
+import com.ericedouard.life.answers.Need
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
@@ -21,7 +22,8 @@ import kotlinx.coroutines.launch
 
 /**
  * The sign-ins he has open on cards, for as long as the app lives: he may leave to read a code and come back to it (the
- * iPhone's `SiteSignIn.Flow`). What he types is never here: it is given to one request and nothing repeats it.
+ * iPhone's `SiteSignIn.Flow`). What he types is never here: it is given to one request, which nothing repeats, and to
+ * `saved`, which holds it for his Save alone.
  */
 class SiteSignIns(
     /** Life under that pairing. */
@@ -29,6 +31,7 @@ class SiteSignIns(
     /** The pairing held now; null when not paired. */
     private val pairing: () -> String?,
     private val scope: CoroutineScope,
+    val saved: SavedLogins,
     /** Keeps the app running until no step does, though he left it. */
     private val stayAwake: () -> Unit,
 ) {
@@ -52,15 +55,22 @@ class SiteSignIns(
     }
 
     /** The pairing ended. */
-    fun forget() { held.value = emptyMap() }
+    fun forget() {
+        held.value = emptyMap()
+        saved.drop()
+    }
 
     /** The card is off his screen: one that ended is over. */
     fun left(ref: String) = held.update { if (it[ref]?.isSignedIn == true) it - ref else it }
 
-    fun startOver(ref: String) = change(ref) { if (it.isBusy) it else it.copy(step = Step.Login, said = null) }
+    fun startOver(ref: String) {
+        saved.drop(ref)
+        change(ref) { if (it.isBusy) it else it.copy(step = Step.Login, said = null) }
+    }
 
-    fun signIn(ref: String, account: String?, password: String) {
-        take(ref) { signIn(ref, it.cardVersion, account, password) }
+    /** `account`: only one he changed from the card's. */
+    fun signIn(ref: String, need: Need, account: String?, password: String) {
+        take(ref, before = { saved.began(ref, need.url, account ?: need.signInAccount, password) }) { signIn(ref, it.cardVersion, account, password) }
     }
 
     fun enterCode(ref: String, code: String) {
@@ -70,7 +80,25 @@ class SiteSignIns(
     /** His tap on one of 1Password's logins for the card. */
     fun signInWith(card: RequestForOwner, match: OnePasswordMatch) {
         open(card)
-        take(card.ref) { signInWithOnePassword(card.ref, it.cardVersion, match) }
+        take(card.ref, before = { saved.drop() }) { signInWithOnePassword(card.ref, it.cardVersion, match) }
+    }
+
+    /** His tap on a login saved on this phone, for the card's very site: his check, then the form's own path. */
+    fun signInWith(card: RequestForOwner, need: Need, login: SavedLogin) {
+        if (siteOf(need.url) != login.site) return
+        open(card)
+        val opened = held.value[card.ref]?.takeIf { !it.isBusy } ?: return
+        scope.launch {
+            val read = saved.read(login)
+            // Meanwhile the card or the pairing may be another: its password goes nowhere.
+            held.value[card.ref]?.takeIf { !it.isBusy && it.pairingId == opened.pairingId && it.cardVersion == opened.cardVersion } ?: return@launch
+            when (read) {
+                is SavedLogins.Read.Not -> change(card.ref) { it.copy(said = read.why) }
+                is SavedLogins.Read.Password -> take(card.ref, before = { saved.drop() }) {
+                    signIn(card.ref, it.cardVersion, login.account.takeIf { account -> account != need.signInAccount }, read.words)
+                }
+            }
+        }
     }
 
     /** 1Password's logins for the card, kept by whoever drew them and nowhere else; null when not paired. */
@@ -84,8 +112,9 @@ class SiteSignIns(
         }
     }
 
-    private fun take(ref: String, step: suspend LifeAPI.(Flow) -> SiteSignInAnswer) {
+    private fun take(ref: String, before: () -> Unit = {}, step: suspend LifeAPI.(Flow) -> SiteSignInAnswer) {
         val flow = held.value[ref]?.takeIf { !it.isBusy && !it.isSignedIn } ?: return
+        before()
         change(ref) { it.copy(isBusy = true, said = null) }
         scope.launch {
             stayAwake()
@@ -95,7 +124,10 @@ class SiteSignIns(
                 flow.after(e)
             }
             // Another pairing's sign-in on a card of the same name is not this one.
+            if (held.value[ref]?.pairingId != flow.pairingId) return@launch
             change(ref) { if (it.pairingId == flow.pairingId) ended else it }
+            // A code he is asked for keeps what he typed waiting.
+            if (ended.isSignedIn) saved.signedIn(ref) else if (ended.step == Step.Login) saved.drop(ref)
         }
     }
 

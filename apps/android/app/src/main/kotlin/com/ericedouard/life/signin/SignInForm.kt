@@ -73,7 +73,7 @@ fun SignInForm(ref: String, need: Need, flow: Flow, signIns: SiteSignIns, isOutO
     }
     fun send() {
         val typed = taken(password) ?: return
-        signIns.signIn(ref, account.text.trim().toString().takeIf { it.isNotEmpty() && it != need.signInAccount }, typed)
+        signIns.signIn(ref, need, account.text.trim().toString().takeIf { it.isNotEmpty() && it != need.signInAccount }, typed)
     }
     fun verify() { taken(code)?.let { signIns.enterCode(ref, it.trim()) } }
 
@@ -116,7 +116,7 @@ fun SignInForm(ref: String, need: Need, flow: Flow, signIns: SiteSignIns, isOutO
                 signIns.startOver(ref)
             }
         }
-        BasicText("Your password goes only to $site, through your computer. Life doesn’t keep it.", style = small(brand.muted))
+        BasicText("Your password goes only to $site, through your computer. Life keeps it only if you tap Save, on this phone.", style = small(brand.muted))
     }
 }
 
