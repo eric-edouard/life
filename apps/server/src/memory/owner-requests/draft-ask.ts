@@ -15,6 +15,7 @@ import type { Descriptor, SentMail } from "../../sources/shared/contract";
 import { isMailAddress, messageIdOfMail } from "../../sources/shared/normalize";
 import type { Cursor, RecentMessage, StoredDraft } from "../asks/draft";
 import {
+  bubblesOf,
   cursorAt,
   draftProblemOf,
   forwardDigestOf,
@@ -23,6 +24,11 @@ import {
   secondOf,
   shownRecentFileNameOf,
 } from "../asks/draft";
+import { readOwnerLanguages } from "../identity/languages";
+import {
+  isForeignChat,
+  loadReadability,
+} from "../identity/message-readability";
 import { directOf } from "../people/closeness";
 import type { People } from "../people/read-people";
 import { readPeople } from "../people/read-people";
@@ -139,6 +145,10 @@ async function stampFile(path: string) {
   };
 }
 
+/** Whether a chat is a group by its own id (WhatsApp, iMessage) or its bridge's record, however few are left in it. */
+const isRecordedGroup = (s: Descriptor, chat: string) =>
+  s.group?.(chat) ?? s.isPortalGroup?.(chat) === true;
+
 /** A 1:1 chat with no real stored name (absent, or only a phone number / handle) by the known person there, never its key; none for a group or a chat he alone wrote in. */
 function oneToOneNameOf(
   chat: string | undefined,
@@ -162,7 +172,7 @@ function oneToOneNameOf(
       return party.name;
     }
   }
-  if (send.people?.(chat) !== 2) {
+  if (isRecordedGroup(s, chat) || send.people?.(chat) !== 2) {
     return undefined;
   }
   const parties = events
@@ -378,7 +388,10 @@ async function readStoredDraftCopy(
     archiveOnlyOf(send),
     now
   );
-  const { files: _none, ...fields } = draft;
+  const { files: _none, ...fields } = await withoutNeedlessTranslation(
+    draft,
+    recent
+  );
   return {
     ...fields,
     channel: s.name,
@@ -387,6 +400,38 @@ async function readStoredDraftCopy(
     sendBlocked: block,
     to: name,
   };
+}
+
+/**
+ * A draft without the translation its agent gave one written in a language he reads (`readOwnerLanguages`): only what he
+ * can't read is translated for him, whatever the agent judged. One too short to tell is read as its chat's last messages are.
+ */
+export async function withoutNeedlessTranslation(
+  draft: MessageDraft,
+  recent: StoredDraft["recent"],
+  languages = readOwnerLanguages()
+): Promise<MessageDraft> {
+  const isTranslated =
+    draft.translation !== undefined || draft.translations !== undefined;
+  if (!(isTranslated && languages)) {
+    return draft;
+  }
+  const readabilityOf = await loadReadability();
+  const text = bubblesOf(draft).join("\n");
+  const told = readabilityOf(text, languages);
+  const isForeign =
+    told === "foreign" ||
+    (told === "unsure" &&
+      isForeignChat(
+        (recent ?? []).map((m) => ({ text: m.text ?? "" })),
+        languages,
+        readabilityOf
+      ));
+  if (isForeign) {
+    return draft;
+  }
+  const { translation: _one, translations: _each, ...rest } = draft;
+  return rest;
 }
 
 /**
@@ -404,7 +449,7 @@ function forwardedOf(
     (x) => x.name === message?.source && x.kind === "chat"
   );
   const found = s && message && findMessageIn(s, message.message);
-  if (!found?.found || found.event.deleted) {
+  if (!s || !found?.found || found.event.deleted) {
     throw notAsked("that message was deleted.");
   }
   const files = found.event.files ?? [];
@@ -414,7 +459,10 @@ function forwardedOf(
       `that message's file ${away.name ?? away.ref} isn't on this Mac.`
     );
   }
-  const text = messageWordsOf(found.event.text);
+  // As the chat page shows it: the preview's digest is of those words.
+  const text = messageWordsOf(
+    s.shownTextOf?.(found.event.text) ?? found.event.text
+  );
   if (!(text || files.length)) {
     throw notAsked("that message has no words or files to forward.");
   }
@@ -483,7 +531,10 @@ export async function resolveDraft(
     origin
   );
   onSeen?.(since);
-  const { files: paths, ...fields } = draft;
+  const { files: paths, ...fields } = await withoutNeedlessTranslation(
+    draft,
+    recent
+  );
   const files: Awaited<ReturnType<typeof stampFile>>[] = [];
   for (const path of paths ?? []) {
     files.push(await stampFile(path));
@@ -492,12 +543,17 @@ export async function resolveDraft(
     draft,
     files.map((f) => f.sha256)
   );
+  // Kept on a group's draft only, so a phone reads any count as "Send to group": over 2 with him, or a group by its
+  // id or its bridge's record, however few are left.
   const people = chat ? (s.send.people?.(chat) ?? 0) : 0;
+  const isGroup =
+    people > 2 ||
+    (chat !== undefined && chat !== "" && isRecordedGroup(s, chat));
   const stored: StoredDraft = {
     ...fields,
     channel: s.name,
     ...(chat ? { chat } : {}),
-    ...(people > 2 ? { people } : {}),
+    ...(isGroup ? { people: Math.max(people, 1) } : {}),
     ...(files.length > 0 ? { files } : {}),
     ...(quoted ? { quoted } : {}),
     recent,

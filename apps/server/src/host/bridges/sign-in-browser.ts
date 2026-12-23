@@ -1,4 +1,6 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,10 +17,12 @@ import { held } from "../../core/lock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { sleepAbortable, untilAnswers } from "../../core/proc";
+import { thrownErrorOf } from "../../core/thrown-error";
 import type { MatrixCookieStep as CookieStep } from "../../sources/matrix/matrix-service";
+import { attachToPage, pipeOf } from "../platform/browser-pipe";
 
 // A sign-in browser for a bridge's cookie step (`bun life bridge link`): verified desktop Google Chrome (Edge
-// on a PC without it) in a fresh profile of its own, its DevTools port picked by Chrome (`DevToolsActivePort`, so never another browser's), sent to
+// on a PC without it) in a fresh profile of its own, driven over its own pipe (`host/platform/browser-pipe.ts`), sent to
 // the step's page as the browser the bridge claims to be (`openingCalls`). He signs in as usual; Life reads what each
 // field names (a cookie, a header or body of the page's own requests, local storage, the step's `extract_js`) and,
 // once every required field has a value and the page reached `wait_for_url_pattern`, closes the window. The
@@ -30,9 +34,8 @@ export const hasSignInBrowser = () => findSignInBrowser() !== undefined;
 const LEADING_DOT = /^\./;
 const SIGN_IN_WAIT_MS = 10 * 60_000;
 const PROFILE = "life-signin-";
-/** In a profile, the pid of the Life that made it and of its browser, each read as a lock (`held`). */
+/** In a profile, the pid of the Life that made it, read as a lock (`held`). */
 const MADE_BY = "life.pid";
-const OPENED = "life-browser.pid";
 const CLOSED = "The sign-in window was closed before the sign-in finished";
 
 type Field = NonNullable<CookieStep["fields"]>[number];
@@ -49,53 +52,6 @@ interface Seen {
   extracted: Record<string, string>;
   requests: Request[];
   storage: Record<string, string>;
-}
-
-/** A DevTools connection to one page: its calls (each refused once the page is gone), and the events it sends. */
-function devtools(
-  ws: WebSocket,
-  on: (method: string, params: Record<string, unknown>) => void
-) {
-  let next = 0;
-  const waiting = new Map<
-    number,
-    (r: { error?: { message: string }; result?: unknown }) => void
-  >();
-  ws.addEventListener("message", (e) => {
-    const m = JSON.parse(String(e.data)) as {
-      error?: { message: string };
-      id?: number;
-      method?: string;
-      params?: Record<string, unknown>;
-      result?: unknown;
-    };
-    if (m.id && waiting.has(m.id)) {
-      waiting.get(m.id)?.(m);
-      waiting.delete(m.id);
-    } else if (m.method) {
-      on(m.method, m.params ?? {});
-    }
-  });
-  ws.addEventListener("close", () => {
-    for (const settle of waiting.values()) {
-      settle({ error: { message: CLOSED } });
-    }
-    waiting.clear();
-  });
-  return (method: string, params: Record<string, unknown> = {}) =>
-    new Promise<Record<string, unknown>>((resolve, reject) => {
-      if (ws.readyState !== WebSocket.OPEN) {
-        reject(new Error(CLOSED));
-        return;
-      }
-      next += 1;
-      waiting.set(next, (r) =>
-        r.error
-          ? reject(new Error(r.error.message))
-          : resolve((r.result ?? {}) as Record<string, unknown>)
-      );
-      ws.send(JSON.stringify({ id: next, method, params }));
-    });
 }
 
 const lower = (headers: unknown) =>
@@ -193,7 +149,7 @@ async function deleteProfile(profile: string) {
   }
 }
 
-/** Stops the browser and deletes the profile of each sign-in whose Life is gone. Never throws. */
+/** Deletes the profile of each sign-in whose Life is gone: its browser closed with Life's end of the pipe. Never throws. */
 export async function forgetLeftSignIns(parent = tmpdir()): Promise<void> {
   try {
     const profiles = (await readdir(parent))
@@ -201,10 +157,6 @@ export async function forgetLeftSignIns(parent = tmpdir()): Promise<void> {
       .map((name) => join(parent, name))
       .filter((profile) => held(join(profile, MADE_BY)) === null);
     for (const profile of profiles) {
-      const browser = held(join(profile, OPENED));
-      if (browser) {
-        process.kill(Number(browser.pid), "SIGKILL");
-      }
       await deleteProfile(profile);
     }
   } catch (error) {
@@ -213,11 +165,14 @@ export async function forgetLeftSignIns(parent = tmpdir()): Promise<void> {
 }
 
 /** Stops the browser: asked first, killed when it is still there after 5 s. */
-async function stop(browser: Bun.Subprocess) {
+async function stop(browser: ChildProcess, exited: Promise<void>) {
   for (const how of ["SIGTERM", "SIGKILL"] as const) {
     browser.kill(how);
-    await Promise.race([browser.exited, Bun.sleep(5 * SECOND)]);
-    if (browser.exitCode !== null || browser.signalCode !== null) {
+    const isGone = await Promise.race([
+      exited.then(() => true),
+      Bun.sleep(5 * SECOND).then(() => false),
+    ]);
+    if (isGone) {
       return;
     }
   }
@@ -252,131 +207,134 @@ export async function signInWithChrome(
     options.waitMs ?? SIGN_IN_WAIT_MS
   );
   const profile = mkdtempSync(join(tmpdir(), PROFILE));
-  let browser: Bun.Subprocess | undefined;
+  let browser: ChildProcess | undefined;
+  let exited = Promise.resolve();
   try {
     writeFileSync(join(profile, MADE_BY), String(process.pid));
-    browser = Bun.spawn(
+    const opened = spawn(
+      found.path,
       [
-        found.path,
         `--user-data-dir=${profile}`,
-        "--remote-debugging-port=0",
+        "--remote-debugging-pipe",
         "--no-first-run",
         "--no-default-browser-check",
-        // Edge may sign a new profile in to the PC's Microsoft account by itself.
+        // No browser account's sync in this profile.
         "--disable-sync",
         "--new-window",
         "about:blank",
       ],
-      // None of Life's secrets: only what the browser needs to start.
+      // None of Life's secrets: only what the browser needs to start. Never `windowsHide`: he must see this window.
       {
         env: chromeEnvOf(),
-        onExit: () => over.abort(new Error(CLOSED)),
-        stderr: "ignore",
-        stdout: "ignore",
-        windowsHide: true,
+        stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"],
       }
     );
-    writeFileSync(join(profile, OPENED), String(browser.pid));
+    browser = opened;
+    exited = new Promise((resolve) => {
+      const gone = () => {
+        over.abort(new Error(CLOSED));
+        resolve();
+      };
+      opened.on("exit", gone);
+      opened.on("error", gone);
+    });
     return await Promise.race([
       new Promise<never>((_, reject) => {
         over.signal.addEventListener(
           "abort",
-          () =>
-            reject(
-              over.signal.reason instanceof Error
-                ? over.signal.reason
-                : new Error(String(over.signal.reason))
-            ),
+          () => reject(thrownErrorOf(over.signal.reason)),
           { once: true }
         );
       }),
-      collect(step, profile, over.signal),
+      collect(step, opened, over),
     ]);
   } finally {
     clearTimeout(timer);
     signal.removeEventListener("abort", cancel);
     // Stopped first, then its profile deleted: a browser still closing writes its cookies back.
     if (browser) {
-      await stop(browser);
+      await stop(browser, exited);
     }
     await deleteProfile(profile);
   }
 }
 
 /** What the window gives, polled every 2 s until the step is satisfied or the sign-in is `over`. */
-async function collect(step: CookieStep, profile: string, over: AbortSignal) {
-  // The browser writes the port it picked, then its own path, once it listens.
-  const port = await untilAnswers(
-    // async: a file not there yet is a try that failed, not a throw.
-    async () =>
-      readFileSync(join(profile, "DevToolsActivePort"), "utf8").split(
-        "\n"
-      )[0] || undefined,
+async function collect(
+  step: CookieStep,
+  browser: ChildProcess,
+  over: AbortController
+) {
+  const pipe = pipeOf(browser, () => over.signal.aborted);
+  const { sessionId } = await untilAnswers(
+    () => attachToPage(pipe.send),
     "The sign-in window",
     30 * SECOND,
     SECOND,
-    over
+    over.signal
   );
-  const page = await untilAnswers(
-    () =>
-      fetch(`http://127.0.0.1:${port}/json/list`, { signal: over })
-        .then(
-          (r) =>
-            r.json() as Promise<
-              { type: string; webSocketDebuggerUrl?: string }[]
-            >
-        )
-        .then(
-          (list) => list.find((t) => t.type === "page")?.webSocketDebuggerUrl
-        ),
-    "The sign-in window's page",
-    30 * SECOND,
-    SECOND,
-    over
-  );
-  const ws = new WebSocket(page);
-  await new Promise((resolve, reject) => {
-    ws.addEventListener("open", resolve);
-    ws.addEventListener("error", () => reject(new Error(CLOSED)));
+  const send = async (
+    method: string,
+    params: Record<string, unknown> = {},
+    callMs?: number
+  ) =>
+    (await pipe.send(method, params, sessionId, callMs)) as Record<
+      string,
+      unknown
+    >;
+  // His closing the window: the browser itself may run on.
+  pipe.listen("Target.detachedFromTarget", () => {
+    over.abort(new Error(CLOSED));
   });
   const requests = new Map<string, Request>();
   const extracted: Record<string, string> = {};
-  const send = devtools(ws, (method, p) => {
-    const id = String(p.requestId ?? "");
-    if (method === "Network.requestWillBeSent") {
-      const r = p.request as {
-        headers?: unknown;
-        postData?: string;
-        url: string;
-      };
-      // Its extra info (the headers really sent) may have come first: kept, over these.
-      const known = requests.get(id)?.headers ?? new Map();
-      requests.set(id, {
-        body: r.postData,
-        headers: new Map([...lower(r.headers), ...known]),
-        url: r.url,
-      });
-    } else if (method === "Network.requestWillBeSentExtraInfo") {
-      // The headers the browser really sent, its cookies among them.
-      const r = requests.get(id) ?? { headers: new Map(), url: "" };
-      requests.set(id, {
-        ...r,
-        headers: new Map([...r.headers, ...lower(p.headers)]),
-      });
-    }
+  const listen = (
+    method: string,
+    on: (id: string, p: Record<string, unknown>) => void
+  ) => {
+    pipe.listen(method, (params) => {
+      const p = params as Record<string, unknown>;
+      on(String(p.requestId), p);
+    });
+  };
+  listen("Network.requestWillBeSent", (id, p) => {
+    const r = p.request as {
+      headers?: unknown;
+      postData?: string;
+      url: string;
+    };
+    // Its extra info (the headers really sent) may have come first: kept, over these.
+    const known = requests.get(id)?.headers ?? new Map();
+    requests.set(id, {
+      body: r.postData,
+      headers: new Map([...lower(r.headers), ...known]),
+      url: r.url,
+    });
+  });
+  listen("Network.requestWillBeSentExtraInfo", (id, p) => {
+    // The headers the browser really sent, its cookies among them.
+    const r = requests.get(id) ?? { headers: new Map(), url: "" };
+    requests.set(id, {
+      ...r,
+      headers: new Map([...r.headers, ...lower(p.headers)]),
+    });
   });
   await send("Network.enable");
-  await send("Page.enable");
   for (const [method, params] of openingCalls(step)) {
-    await send(method, params);
+    // A slow site answers `Page.navigate` late: the sign-in's own limit holds.
+    await send(method, params, SIGN_IN_WAIT_MS);
   }
   if (step.extract_js) {
     // It resolves once it finds its fields: in the background, while he signs in.
-    send("Runtime.evaluate", {
-      awaitPromise: true,
-      expression: step.extract_js,
-      returnByValue: true,
-    })
+    send(
+      "Runtime.evaluate",
+      {
+        awaitPromise: true,
+        expression: step.extract_js,
+        returnByValue: true,
+      },
+      SIGN_IN_WAIT_MS
+    )
       .then((r) =>
         Object.assign(
           extracted,
@@ -428,9 +386,8 @@ async function collect(step: CookieStep, profile: string, over: AbortSignal) {
       fields.every((f) => !f.required || values.has(f.id)) &&
       (!reached || reached.test(url))
     ) {
-      ws.close();
       return values;
     }
-    await sleepAbortable(2000, over);
+    await sleepAbortable(2000, over.signal);
   }
 }

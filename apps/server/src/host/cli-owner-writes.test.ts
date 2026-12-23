@@ -41,7 +41,6 @@ test("settings-setup-cli-owner-gates: the CLI refuses owner writes by agents bef
   const cases = [
     ["change-directory-entry", "{}"],
     ["ai", "claude"],
-    ["voice", "sign-in-chatgpt"],
     ["voice", "owner-confirm", "{}"],
     ["sign-in", "claude"],
     ["chat-sync", "join-proof"],
@@ -147,6 +146,7 @@ test("cli-owner-writes-all-forms: every OWNER_WRITES entry is refused in 4 forms
         ["settings", "set", "mail", "true", "--said", "ok"],
         ["settings", "reset", "mail", "--said", "ok"],
         ["settings", "mac-step", "fda"],
+        ["settings", "choose", "limit", "none", "--confirmed"],
         ["settings", "setup-report", "computer"],
       ].map((args) =>
         expect(
@@ -161,6 +161,27 @@ test("cli-owner-writes-all-forms: every OWNER_WRITES entry is refused in 4 forms
       process.env.LIFE_AGENT_SERVICE_AGENT = prev;
     }
   }
+});
+
+test("cli-memory-writes-owner-only: a registered agent is refused before the call is read; the owner's own shell reaches its door", async () => {
+  // Each names nothing real, so its own door refuses it and nothing is written.
+  const calls: [args: string[], door: string][] = [
+    [["delete", '{"said":"that goes"}'], "a deletion names refs or cuts"],
+    [["correct", '{"kind":"deleted"}'], "goes through `delete_from_memory`"],
+    [
+      ["answer-request-for-owner", "person:inf_kit", "this-is"],
+      "this ask is no longer open",
+    ],
+  ];
+  for (const [args, door] of calls) {
+    const agent = await runInProcess(["memory", ...args], "test-agent");
+    expect(agent.code, args[0]).toBe(2);
+    expect(agent.error).toContain("Life's own agents never write as him");
+    const owner = await runInProcess(["memory", ...args]);
+    expect(owner.error).toContain(door);
+    expect(owner.error).not.toContain("never write as him");
+  }
+  expect(isPreParseOwnerWrite(["memory", "search", "delete"])).toBe(false);
 });
 
 test("cli-subcommand-usage-exit-2: subcommand usage error exits 2 cleanly", async () => {

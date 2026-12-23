@@ -71,8 +71,7 @@
       "summary": "Creates a random key that opens Life's tools for this turn only, and cancels it at the end.",
       "details": "The key is tied to one turn, one agent, one assignment and one level of access. It is held in memory and never stored. A tool call that arrives after the turn is refused.\n\nEach helper agent gets its own key with the same limits, cancelled together with the turn.",
       "code": [
-        "apps/server/src/agent-service/runtimes/session-tool-credentials.ts",
-        "apps/server/src/agent-service/runtimes/t3/t3-tool-claims.ts"
+        "apps/server/src/agent-service/runtimes/session-tool-credentials.ts"
       ]
     },
     {
@@ -106,7 +105,7 @@
       "details": "It refuses tools and commands that send, reply or forward, answers to invitations, and events with other people. It also refuses to open messaging sites or control messaging apps, and to write as the owner through Life's tools.\n\nIt sometimes refuses too much, for example a harmless call that names a messaging site. The refusal tells the agent how to ask the owner instead.",
       "code": [
         "apps/server/src/agent-service/runtimes/send-guard.ts",
-        "prompts/send-guard-t3-refusal.v1.md"
+        "prompts/send-guard-t3-refusal.v2.md"
       ]
     },
     {

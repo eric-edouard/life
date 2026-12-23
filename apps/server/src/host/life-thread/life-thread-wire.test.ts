@@ -73,19 +73,20 @@ const KIT = {
   name: "Kit Moreau",
   ref: "person:inf_kit",
 };
-/** Who the cards' chats resolve to, as the inbox's `withNetworkIdentities` reads them. */
+/** Who the cards' chats resolve to, as the open requests' `withNetworkIdentities` reads them. */
 const PEOPLE = {
+  isGuess: () => false,
   nameOf: () => "Sam",
   partyOf: () => KIT,
   resolve: () => KIT.ref,
 } as never;
 
-/** The ids of the cards the inbox holds open now. */
+/** The ids of the cards the open requests hold open now. */
 let open: string[] = [];
 
-/** `read_life_conversation` with the cards of `open` as the inbox holds them (`submittedRequestOf`: the card's own part). */
-const thread = async () => {
-  const page = (await readLifeConversation()) as { items: unknown[] };
+/** `read_life_conversation` with the cards of `open` as the open requests hold them (`submittedRequestOf`: the card's own part). */
+const thread = async (o: { isHisPhone?: boolean } = {}) => {
+  const page = (await readLifeConversation(o)) as { items: unknown[] };
   return { ...page, version: "fixed" };
 };
 
@@ -93,7 +94,7 @@ beforeEach(async () => {
   open = [];
   spies.push(
     spyOn(
-      await import("../inbox/inbox"),
+      await import("../open-requests/open-requests"),
       "readOpenRequests"
     ).mockImplementation(async () => {
       const { agentQuestionsNow } =
@@ -122,7 +123,7 @@ beforeEach(async () => {
               onSilence: d.onSilence,
               ...submittedRequestOf(d),
               confirm: [],
-              openingPart: "now",
+              isWaitingOnOwner: true,
               pushId: `push-${d.id}`,
               question: d.question,
               ref: d.id,
@@ -138,8 +139,8 @@ beforeEach(async () => {
       "readPeople"
     ).mockResolvedValue(PEOPLE),
     spyOn(
-      await import("../../memory/matters/matters"),
-      "readMatterBook"
+      await import("../../memory/needs-owner/owner-request-model"),
+      "readRequestMatters"
     ).mockResolvedValue([]),
     spyOn(
       await import("../../memory/owner-requests/draft-send"),
@@ -205,7 +206,34 @@ test("an open draft card, a sent iMessage draft with no Undo and a card that wen
   expectWire("read_life_conversation_outdated", outdated, true);
 });
 
-test("an open card his Later holds is later, with the day it comes back, and on no part of his opening screen", async () => {
+test("card-push-level: his phone alone reads how loud an open card may notify it; read unsuccessfully it has no level", async () => {
+  const id = await card("whatsapp", "Ask Kit");
+  open = [id];
+  const levelNow = async () =>
+    (
+      (await thread({ isHisPhone: true })).items as { pushLevel?: string }[]
+    ).map((i) => i.pushLevel);
+  expect(await levelNow()).toEqual(["active"]);
+  expectWire(
+    "read_life_conversation_push_level",
+    await thread({ isHisPhone: true }),
+    true
+  );
+  expect(JSON.stringify(await thread())).not.toContain("pushLevel");
+  // His thread still shows when the levels can't be read.
+  const marks = spyOn(
+    await import("../messaging/chat-marks"),
+    "readChatMarks"
+  ).mockImplementation(() => {
+    throw new Error("made up");
+  });
+  expect(await levelNow()).toEqual([undefined]);
+  marks.mockRestore();
+  recordDelivered(id, { silent: true, verdict: "deliver" });
+  expect(await levelNow()).toEqual(["none"]);
+});
+
+test("an open card his Later holds is later, with the day it comes back", async () => {
   const held = await card("whatsapp", "Ask Kit");
   open = [held];
   const later = spyOn(
@@ -215,11 +243,6 @@ test("an open card his Later holds is later, with the day it comes back, and on 
   const page = await thread();
   later.mockRestore();
   expect(JSON.stringify(page)).toContain('"later"');
-  expect((page as unknown as { opening: unknown }).opening).toMatchObject({
-    greeting: "Hi",
-    parts: [],
-    subtitle: "Nothing's waiting on you.",
-  });
   expectWire("read_life_conversation_later", page, true);
 });
 

@@ -67,9 +67,10 @@ public struct FinishStage: Hashable, Sendable {
         (self.reason, self.system) = (reason, system)
     }
 
-    /// Where `step` stands from what Life read (pure).
+    /// Where `step` stands from what Life read, and whether this iPhone just asked for its window (pure).
     public init(
-        _ step: FinishStep, view: SettingsView?, isOutOfReach: Bool, system: ComputerSystem = .unknown
+        _ step: FinishStep, view: SettingsView?, isOutOfReach: Bool, hasJustAsked: Bool = false,
+        system: ComputerSystem = .unknown
     ) {
         let status = view?.macStep(step.rawValue)?.status
         let isOn = view?.setting(step.setting).flatMap { $0.isUnavailable ? nil : $0.value.isOn }
@@ -94,7 +95,7 @@ public struct FinishStage: Hashable, Sendable {
                 status == nil || status == .unknown ? .unknown : .ask
             }
         self.init(
-            step, state: state, hasAsked: isOpen, isRepair: isRepair,
+            step, state: state, hasAsked: isOpen || hasJustAsked, isRepair: isRepair,
             reason: isRepair ? view?.setupStep(at: step.rawValue)?.reason : nil, system: system)
     }
 
@@ -181,9 +182,13 @@ public struct FinishStage: Hashable, Sendable {
         case .unknown: nil
         case .done, .leftOff: "Done"
         case .open, .locked, .noAnswer: isOpening ? "Opening it there" : "Open the window again"
-        case .ask: isOpening ? "Opening it there" : "Open it on my computer"
+        case .ask:
+            isOpening ? "Opening it there" : hasAsked ? "Open the window again" : "Open it on my computer"
         }
     }
+
+    /// The next thing to do is at the computer: the button here only asks again.
+    public var isTheirs: Bool { [.open, .locked].contains(state) || state == .ask && hasAsked }
 
     private var pressed: String { step == .backup ? "Choose where the copy goes" : "Press the button in this window" }
 

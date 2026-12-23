@@ -56,8 +56,14 @@ export function dataGitEnvOf(
 }
 
 /** One git command in the repo at `path`, synchronously, `stdin` on its input. */
-export const git = (path: string, args: string[], stdin?: string) =>
+export const git = (
+  path: string,
+  args: string[],
+  stdin?: string,
+  env?: Record<string, string>
+) =>
   Bun.spawnSync(["git", "-C", path, ...args], {
+    env: { ...process.env, ...env },
     stderr: "pipe",
     stdin: stdin === undefined ? undefined : Buffer.from(stdin),
     stdout: "pipe",

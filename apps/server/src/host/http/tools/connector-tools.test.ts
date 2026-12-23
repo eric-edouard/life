@@ -70,6 +70,7 @@ test("tools/list gives the connector's tools in their families' order, then the 
     "read_design_catalog",
     "read_open_todo_items",
     "read_life_calendar_appointment",
+    "read_next_calendar_event",
     "read_model_spending",
     "read_chat_list",
     "read_messaging_chat_page",
@@ -104,7 +105,7 @@ test("tools/list gives the connector's tools in their families' order, then the 
 
 /**
  * Every argument key Life's own clients send (the phone's `MCPLifeAPI` in `LifeAPI.swift` and the structs it encodes;
- * the embedded T3's tool bridge sends only the agent tool server's own tools' arguments, `read_agent_turn_context` with none): each is in its tool's
+ * the embedded T3's MCP gateway sends only the agent tool server's own tools' arguments, `read_agent_turn_context` with none): each is in its tool's
  * input, so a strict input never refuses one of his apps' calls. A key the phone starts sending is added here first.
  */
 const PHONE_KEYS: Record<string, string[]> = {
@@ -185,6 +186,7 @@ const PHONE_KEYS: Record<string, string[]> = {
   ],
   open_mac_setup_step: ["step"],
   read_life_calendar_appointment: ["pushId", "appointment"],
+  read_next_calendar_event: [],
   read_chat_list: ["archived", "before", "ifNot", "merged", "sources"],
   read_messaging_chat_page: [
     "chat",

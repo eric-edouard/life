@@ -1,4 +1,5 @@
 import LifeMessaging
+import LifeReadState
 import LifeThreadState
 import LifeWire
 import LifeUI
@@ -32,6 +33,7 @@ struct DraftCard: View {
     @Environment(LifeThread.self) private var thread
     @Environment(MessagingStore.self) private var messaging
     @Environment(ThreadRequests.self) private var cards
+    @Environment(ReadStore<AgentWorkNow>.self) private var agentWork
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.isTopLayer) private var isTopLayer
     @Environment(\.openURL) private var openURL
@@ -76,6 +78,7 @@ struct DraftCard: View {
             if let draft = shownDraft, !isDiscarded { content(draft).appears(Motion.fade) }
         }
         .motion(Motion.turn, value: isDiscarded)
+        .task(id: isRedrafting) { await followSteps() }
         .onChange(of: card.cardVersion, initial: true) { old, new in
             takeSweep()
             // A new version (his edit anywhere, a redraft): what failed was the one before.
@@ -163,6 +166,20 @@ struct DraftCard: View {
         else { return false }
         return card.isRedrafting || change?.state == .redoing || sends?.redrafting.contains(card.ref) == true
     }
+    /// What the agent rewriting it says it is doing (its matter's turn under way), once it says; until then that it is.
+    private var step: String {
+        let doing = agentWork.value?.running.first { $0.matter != nil && $0.matter == card.matter }?.doing
+        return doing.flatMap { $0.isEmpty ? nil : $0 } ?? DraftAnswerBar.rewriting
+    }
+    /// How often the agents' steps are read while one rewrites this draft: the app's own reads come too far apart.
+    private static let stepsEvery: Duration = .seconds(3)
+    private func followSteps() async {
+        while !Task.isCancelled, isRedrafting {
+            await life.refreshAgentWork()
+            do { try await Task.sleep(for: Self.stepsEvery) } catch { return }
+        }
+    }
+
     /// His answer out of reach waits for Life (never a send): the card says so, with Cancel.
     private var isQueued: Bool { card.active == nil && cards.isQueued(card.ref) }
     private var barState: DraftBarState {
@@ -216,7 +233,7 @@ struct DraftCard: View {
             card: card.ref, draft: draft, recipient: card.recipient, context: context, delivery: delivery,
             note: card.note, isHandEdited: card.isHandEdited, isSending: state == .sending,
             confirmed: ChatPageSends.confirmedCount(of: action, total: draft.bubbleWords.count), step: card.step,
-            reveal: reveal, time: isInChat ? chatTimeOf(life.now(), calendar: .autoupdatingCurrent) : nil,
+            reveal: reveal,
             isRedrafting: isRedrafting,
             // While he says what to change, its bubbles only show what that is about.
             edit: isOpen && card.canHandEdit && !isAsking && !life.isOutOfReach ? { beginEdit($0) } : nil,
@@ -234,7 +251,7 @@ struct DraftCard: View {
             ref: card.ref, context: context, answers: answers,
             destination: DraftDestination(
                 draft: draft, name: card.recipient.name, network: network, isGuessed: card.isGuessed),
-            look: .of(draft.channel), state: state,
+            look: .of(draft.channel), state: state, step: step,
             // The matter page draws no head: only Send says who it goes to.
             isMessageEdit: draft.replacesMessage != nil, namesRecipient: card.isGuessed || context == .matter,
             notice: taps.refusal(of: card.ref, cardVersion: card.cardVersion) ?? (isNotChanged ? "Not changed" : nil),
@@ -244,10 +261,10 @@ struct DraftCard: View {
             canEdit: editing == nil && !life.isOutOfReach,
             // A discard names the version he sees: not while a save makes another.
             canDiscard: !isSavingEdit && sends?.answeringDrafts.contains(card.ref) != true,
-            // The change is asked of what is saved: not while a save runs, nor while his words still translate.
+            // The change is asked of what is saved: not while a save runs, nor before his words are translated.
             canChange: !isAsking && !life.isOutOfReach && !action.isRunning
                 && sends?.answeringDrafts.contains(card.ref) != true
-                && cards.captureDraftEditSubmission(in: field)?.isTranslating != true,
+                && cards.captureDraftEditSubmission(in: field)?.needsTranslation != true,
             stop: { stop() }, check: opensNetworkApp,
             // Only his edit open here: one left in a chat never dims this card's Send on its card or matter page. One on
             // its way holds Send everywhere: what goes is what Life has.

@@ -12,6 +12,11 @@ import {
   zoneOfReminder,
 } from "../../agent-service-reads/reminder-reads";
 import {
+  isAlarmRefused,
+  isNeitherAllowed,
+  isPhoneRinging,
+} from "../../agent-service-reads/reminder-ringing";
+import {
   nextRingOf,
   ReminderSchedule,
   ScheduleFields,
@@ -23,12 +28,18 @@ import { newId } from "../../core/hash";
 import { notDone } from "../../core/refused";
 import { isTimeZone } from "../../core/time-zone";
 import { writing } from "../store/agent-service-writes";
-import { insertReminder, updateReminder } from "../store/reminder-writes";
 import {
-  finishRing,
+  insertReminder,
+  keepBefore,
+  updateReminder,
+} from "../store/reminder-writes";
+import {
   LATER_MINUTES,
+  finishRing,
   putOffRing,
   reminderLineOf,
+  stopReminder,
+  tellRingingPhones,
 } from "./reminders";
 
 // What the main session writes of his reminders, on his words (`change_reminder`): set, change, stop, and his answer in
@@ -60,6 +71,12 @@ type When = z.infer<typeof When>;
 
 export const ReminderChange = z.strictObject({
   action: z.enum(["set", "change", "done", "later", "stop"]),
+  alarm: z
+    .boolean()
+    .optional()
+    .describe(
+      "True when he asks to be woken or for an alarm, or says not to let him miss it: it rings on his iPhone as an alarm, through silent mode and Focus. False: a notification again. Left out: a notification when set, unchanged otherwise"
+    ),
   reminder: z
     .string()
     .max(40)
@@ -213,6 +230,7 @@ function setReminder(
   const id = newId("rem");
   insertReminder(db, {
     again_minutes: c.ringAgainMinutes ?? null,
+    alarm: c.alarm === true ? 1 : null,
     asked_entry: askedEntry,
     created_at: now.toISOString(),
     id,
@@ -246,6 +264,7 @@ function editReminder(
   const schedule = c.when ? scheduleOf(c.when, here, now) : r.schedule;
   const isNothingNamed =
     c.title === undefined &&
+    c.alarm === undefined &&
     c.line === undefined &&
     c.ringAgainMinutes === undefined &&
     c.staleMinutes === undefined;
@@ -266,6 +285,7 @@ function editReminder(
   const isWaiting = answered === null && isStanding(changed, now);
   updateReminder(db, r.id, {
     again_minutes: againMinutes,
+    ...(c.alarm === undefined ? {} : { alarm: c.alarm ? 1 : null }),
     answered,
     revision: r.revision + 1,
     said,
@@ -289,6 +309,25 @@ function editReminder(
       : {}),
   });
 }
+
+/** How reminder `r` reaches him, for Life's one line at set or change: never that an alarm is set, only what will be. */
+const howItRingsOf = (r: Reminder) => {
+  if (r.alarm !== 1) {
+    return isPhoneRinging()
+      ? "that his iPhone rings it even with his computer off, once it has picked it up"
+      : "that his computer must be on for it to ring";
+  }
+  if (r.schedule.every?.unit === "minute") {
+    return "that it rings as a notification: an alarm can't repeat every minute";
+  }
+  if (isNeitherAllowed()) {
+    return "that it won't ring on his iPhone: it lets neither Life's alarms nor its notifications through; he can allow them in iPhone Settings";
+  }
+  if (isAlarmRefused()) {
+    return "that it rings as a notification, because his iPhone doesn't allow Life's alarms; he can allow them in iPhone Settings";
+  }
+  return "that it will ring as an alarm, through silent mode and Focus, once his iPhone has picked it up (not that it is set)";
+};
 
 const DONE_LINES = {
   change: "Reminder changed",
@@ -330,7 +369,7 @@ export function changeReminder(
   said: string,
   askedEntry: number | null
 ) {
-  return writing(db, () => {
+  const out = writing(db, () => {
     const now = clock();
     const before =
       c.reminder === undefined ? undefined : reminderById(db, c.reminder);
@@ -344,6 +383,9 @@ export function changeReminder(
         );
       }
       id = before.id;
+      if (c.action !== "stop" || before.state !== "stopped") {
+        keepBefore(db, id);
+      }
       answerInWords(db, before, c, said, now);
     }
     const r = reminderById(db, id);
@@ -359,14 +401,18 @@ export function changeReminder(
           : {}),
         ...(c.action === "set" || c.action === "change"
           ? {
-              tellHim:
-                "In one line, exactly what it will do, from `nextTimes`, and that his computer must be on for it to ring.",
+              tellHim: `In one short line, when it starts, from \`nextTimes\`, and ${howItRingsOf(r)}. His phone draws its title and schedule under your words.`,
             }
           : {}),
       },
       what: `${DONE_LINES[c.action]}: ${r.title}`,
     };
   });
+  // A new one has rung nowhere: the answer's push has the phones ask.
+  if (c.action !== "set") {
+    tellRingingPhones([out.result.id]);
+  }
+  return out;
 }
 
 function answerInWords(
@@ -382,14 +428,7 @@ function answerInWords(
     return;
   }
   if (c.action === "stop") {
-    if (r.state !== "stopped") {
-      // `again_at` stays: put back, his Later still holds.
-      updateReminder(db, r.id, {
-        ended_at: now.toISOString(),
-        revision: r.revision + 1,
-        state: "stopped",
-      });
-    }
+    stopReminder(db, r, now);
     return;
   }
   if (r.state !== "open") {

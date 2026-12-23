@@ -17,8 +17,9 @@ use crate::rules::{self, Act, Bounds, Codec, Display, End, Hand, Line, Picture, 
 use crate::sign::{Said, Sign};
 use crate::{hands, pc};
 
-/// The host answers the phone's every word on stdin; its own limit is shorter, so this only ends a view it lost.
-const LONGEST_SILENCE: f64 = 15.0;
+/// This only ends a view the host lost: past the host's own limits, up to 15 s for the first picture, then 10 s for the
+/// phone's first word, each noticed within a second (`START_MS`, `hearEveryMs`).
+const LONGEST_SILENCE: f64 = 30.0;
 const BEAT: f64 = 1.0;
 const BETWEEN_PICTURES: f64 = 1.0 / 30.0;
 /// An encoder silent this long for one picture is given the next: some need a second one before the first comes out.

@@ -2,7 +2,6 @@ import AudioPipeline
 import BackgroundTasks
 import Capture
 import CaptureTypes
-import FieldDictation
 import Foundation
 import Glance
 import Health
@@ -58,8 +57,10 @@ final class SyncStore {
     /// Uploads are failing, sent only before this instant, since the second: a "Hey Life" ask whose words are among
     /// those not sent ends once that held a while (`HeyLifeAsks.uploadsFailing`). Told on every read while they fail.
     @ObservationIgnored var onUploadsFailing: ((Date?, Date) -> Void)?
+    /// Told on every read how far the uploads reached the computer (`UploadStatus.sentThrough`).
+    @ObservationIgnored var onSentThrough: ((Date) -> Void)?
     /// Since when uploads have failed, read by read (`UploadStatus.failingSince`); nil while they go through.
-    private(set) var uploadsFailingSince: Date?
+    private var uploadsFailingSince: Date?
     /// Called on server forget or pairing change so any cached wake model is cleared.
     @ObservationIgnored var onHeyLifePairingReset: (() -> Void)?
     /// Live conversations waiting, by the feed's reason.
@@ -163,9 +164,10 @@ final class SyncStore {
     /// `ended`: no ask comes of this wake, as the voice server says: it turned the mark down (Hey Life is off on the
     /// Mac, `wakeRefused`), or its words wait on something only he can change (`transcriptionOff`).
     /// `ask`: the phone's ask this wake opened or joined; `hasActivity`: its Live Activity shows already, so the Mac
-    /// starts none by push.
+    /// starts none by push. `notPosted`: the post failed.
     func wakeTriggered(
         source: String, start: Date, end: Date, ask: UUID?, hasActivity: Bool,
+        notPosted: @escaping @MainActor (any Error) -> Void,
         ended: @escaping @MainActor (HeyLifeEnd) -> Void
     ) {
         guard feed.switches?.heyLife == true else { return }
@@ -184,6 +186,12 @@ final class SyncStore {
         } else {
             run(preempting: true)
         }
+        // Uploads failing since about the wake are said once that held (`HeyLifeAsks.uploadsFailing`), with no page to
+        // start a run by then, unless iOS suspends the app first.
+        Task {
+            try? await Task.sleep(for: .seconds(HeyLifeEnd.holds + 5))
+            run(audio: false)
+        }
         if let client {
             Task {
                 let isAccepted: Bool
@@ -192,6 +200,7 @@ final class SyncStore {
                         source: source, start: start, end: end, ask: ask, hasActivity: hasActivity)
                 } catch {
                     appEvent("wake.post_failed", ["error": "\(error)"])
+                    notPosted(error)
                     run(audio: false)
                     return
                 }
@@ -430,7 +439,6 @@ final class SyncStore {
         let afterServerID = DeviceToken.app.pinned?.serverID
         await stopPairingWork()
         if beforeServerID != afterServerID {
-            PhoneDictationMode.noteVoiceServerChanged()
             capture.notifier.pairedAnotherMac()
             try? await library?.resetServerState()
             if let uploader = driver?.uploader {
@@ -449,7 +457,6 @@ final class SyncStore {
     func forgetPairing() async {
         await stopPairingWork()
         DeviceToken.app.clear()
-        PhoneDictationMode.noteVoiceServerChanged()
         resetPairingRead()
     }
 
@@ -613,6 +620,7 @@ final class SyncStore {
             uploads = (try? await uploader.status()) ?? uploads
             uploadsFailingSince = uploads?.failingSince(was: uploadsFailingSince, now: .now)
             if let since = uploadsFailingSince { onUploadsFailing?(uploads?.sentThrough, since) }
+            if let through = uploads?.sentThrough { onSentThrough?(through) }
             backup = (try? await uploader.backupStatus()) ?? backup
             if let uploads {
                 var failedJobs = 0

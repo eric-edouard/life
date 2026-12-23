@@ -106,3 +106,16 @@ test("Messaging's host files (host/messaging/chat-*.ts) name no source at all", 
     )
   ).toEqual([]);
 });
+
+// A stamp keeps the file open for the process, and Windows can't delete an open file: the network could not be removed.
+test("a bridge's database is stamped through bridgeStampOf alone", () => {
+  const stamped = repoFiles(LIFE_CODE_DIR, ["apps/server/src"], [".ts"]).filter(
+    (f) =>
+      /(?:readStoreStamp|readOnlyKept|readOnlyNativeKept)\(\s*bridgeDbFile\(/u.test(
+        readFileSync(join(LIFE_CODE_DIR, f), "utf8")
+      )
+  );
+  expect(stamped).toEqual([
+    "apps/server/src/sources/matrix/matrix-homeserver.ts",
+  ]);
+});

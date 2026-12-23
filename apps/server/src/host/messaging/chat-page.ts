@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import type { FilePart } from "../../core/chat-file-token";
 import { byInstant } from "../../core/clock";
+import { notDone } from "../../core/refused";
 import { readMessagingSignals } from "../../core/settings";
 import type { SourceName } from "../../core/source-name";
 import {
@@ -12,16 +13,16 @@ import {
   replyShownOf,
 } from "../../memory/corrections/chat-deletions";
 import { messageRefOf } from "../../memory/corrections/deletions";
-import { chatRefOf } from "../../memory/refs/refs";
+import { chatRefOf, parseRef } from "../../memory/refs/refs";
 import { decode, encode } from "../../memory/store/page-cursor";
 import { filesReadSince } from "../../memory/units/gather";
-import { enabledSources } from "../../memory/units/sources";
+import { enabledSources, idPartsOfSource } from "../../memory/units/sources";
 import type { SourceEvent } from "../../records/source";
 import { writtenContactKeyOf } from "../../sources/contacts/contacts";
 import type { MessagingReads } from "../../sources/shared/chat-contract";
 import type { Descriptor } from "../../sources/shared/contract";
 import { voiceServerMissing } from "../../voice-server/voice-server-call";
-import type { ChatMessage } from "../../wire/chat-message";
+import type { ChatMessage, MessageTranslation } from "../../wire/chat-message";
 import { ChatCursor, voiceNoteOf } from "../../wire/chat-message";
 import type { ChatEntry, ChatFoldNow } from "./chat-fold";
 import {
@@ -38,6 +39,7 @@ import { chatOf, foldedMarksOf, isPast, readIdOf } from "./chat-marks";
 import { pageDraftsOf } from "./chat-page-drafts";
 import type { MediaFacts } from "./media-facts";
 import { readMediaFacts } from "./media-facts";
+import { pageTranslator } from "./message-translations";
 
 // A chat page (glossary, `read_messaging_chat_page`): one chat's history, or one person's 1:1 chats merged (a merged chat), newest
 // first, paged by `(at, id)` keysets. A 1:1 chat's Phone & FaceTime calls (a source's `callsWith`, never its name) merge
@@ -52,7 +54,7 @@ const EPOCH = new Date(0);
 /** A source whose calls merge into 1:1 chat pages (glossary "calls with"). */
 export type CallSource = Pick<Descriptor, "callsWith" | "name">;
 
-/** What `read_messaging_chat_page` asks: exactly one of `chat` or `person`, at most one of `before`, `after` or `around`. */
+/** What `read_messaging_chat_page` asks: one of `chat` or `person` (neither with `around` alone), at most one of `before`, `after` or `around`. */
 export interface ChatPageRequest {
   after?: string | null;
   around?: string | null;
@@ -376,8 +378,16 @@ function replyOf(
       parent?.unavailable && quote.preview !== null
         ? previewOf(parent)
         : quote.preview,
-    senderName: parent?.fromMe ? "You" : (parent?.senderName ?? null),
+    senderName: parent ? quotedNameOf(fold, parent, source) : null,
   };
+}
+
+/** Who a quote is from: as Life knows them, else as they call themselves there; never a bare handle. */
+function quotedNameOf(fold: ChatFoldNow, m: ChatMessage, source: SourceName) {
+  const name = m.fromMe ? "You" : senderOf(fold, m, source)?.name;
+  return name === undefined || (name === m.sender && !m.senderName)
+    ? null
+    : name;
 }
 
 /** Who wrote a message, as Life knows them: none for his own. */
@@ -483,14 +493,15 @@ function deliveryReader(taken: Read[], members: Member[]) {
 
 /**
  * Each message as its page shows it (newest first): deletions applied, quotes, reactions, senders, his hidden ones, a
- * voice note's transcript, and the card that sent one of his (`sentByCard`).
+ * voice note's transcript, the translation of one he can't read, and the card that sent one of his (`sentByCard`).
  */
 function shownOf(
   fold: ChatFoldNow,
   taken: Read[],
   members: Member[],
   texts: ReadonlyMap<string, { durationMs?: number; text?: string }>,
-  facts: FactsOfFiles
+  facts: FactsOfFiles,
+  translations: ReadonlyMap<string, MessageTranslation>
 ) {
   const pageChat = members[0]?.ref ?? "";
   const deliveryOf = deliveryReader(taken, members);
@@ -507,6 +518,7 @@ function shownOf(
     const isCall = stream.key.startsWith("calls:");
     const chat = isCall ? pageChat : stream.key;
     const parentId = isCall ? null : shown.replyTo;
+    const translation = translations.get(messageRefOf(stream.source, shown.id));
     return [
       {
         at: shown.at,
@@ -531,6 +543,7 @@ function shownOf(
           : null,
         sticker: shown.sticker,
         text: shown.text,
+        ...(translation ? { translation } : {}),
         unavailable: shown.unavailable ?? null,
         voice: voiceOf(
           shown,
@@ -746,20 +759,48 @@ const membersOf = (fold: ChatFoldNow, request: ChatPageRequest) =>
         .map((e) => memberOf(fold, e.ref));
 
 /**
+ * The chat holding the message a ref names, for a page asked by `around` alone (a tapped `msg:` link): its source's read
+ * id, or its own lookup where the id carries no chat (iMessage). Refused for a chat Messaging lists no more.
+ */
+function chatAround(fold: ChatFoldNow, around: string) {
+  const ref = parseRef(around);
+  if ("error" in ref || ref.kind !== "message") {
+    throw notDone(`"${around}" is no message.`);
+  }
+  const { message, source } = ref;
+  const chat =
+    idPartsOfSource(source, message)?.chat ??
+    fold.messagingOf(source)?.chatOfMessage?.(message);
+  const member =
+    chat === undefined ? undefined : memberOf(fold, chatRefOf(source, chat));
+  if (!member?.entry) {
+    throw notDone(`no chat Messaging lists holds "${around}".`);
+  }
+  return member.ref;
+}
+
+/**
  * A chat page (`read_messaging_chat_page`), over the fold `readFold` keeps and each source in `callSources` with calls: one chat
- * (`chat`) or one person's 1:1 chats merged (`person`), before, after or around a message, at most 60.
+ * (`chat`) or one person's 1:1 chats merged (`person`), before, after or around a message, at most 60. `around` alone
+ * reads the chat holding that message. `isHisPhone`: his own app reads it, so the translations it lacks are asked for (`pageTranslator`).
  */
 export function chatPageReader(
   readFold: () => Promise<ChatFoldNow>,
   callSources: () => CallSource[] = () =>
-    enabledSources().filter((d) => d.callsWith)
+    enabledSources().filter((d) => d.callsWith),
+  readTranslations = pageTranslator()
 ) {
-  return async (request: ChatPageRequest) => {
-    if (Boolean(request.chat) === Boolean(request.person)) {
+  return async (asked: ChatPageRequest, isHisPhone = false) => {
+    const named = [asked.chat, asked.person].filter(Boolean).length;
+    const isByMessage = named === 0 && Boolean(asked.around);
+    if (!isByMessage && named !== 1) {
       throw new Error("Not done: name exactly one of chat or person.");
     }
-    const limit = Math.min(request.limit ?? 50, LIMIT_MAX);
+    const limit = Math.min(asked.limit ?? 50, LIMIT_MAX);
     const fold = await readFold();
+    const request = isByMessage
+      ? { ...asked, chat: chatAround(fold, asked.around ?? "") }
+      : asked;
     const members = membersOf(fold, request);
     const pageChat = members[0]?.ref ?? "";
     const keys = [
@@ -777,7 +818,7 @@ export function chatPageReader(
     let direction: "before" | "after" | "around" = "before";
     if (request.around) {
       direction = "around";
-    } else if (request.after) {
+    } else if ((request.after ?? "") !== "") {
       direction = "after";
     }
     const page =
@@ -801,7 +842,19 @@ export function chatPageReader(
         page.taken,
         members,
         fold.fileTexts(),
-        await readFactsOf(page.taken)
+        await readFactsOf(page.taken),
+        await readTranslations(
+          fold,
+          members.map((x) => ({
+            chat: x.ref,
+            key: x.key,
+            messages: page.taken
+              .filter((r) => r.stream.key === x.ref)
+              .map((r) => r.m),
+            source: x.source.name,
+          })),
+          isHisPhone
+        )
       ),
       readThrough: readThroughOf(single ? members[0] : undefined),
     };

@@ -42,7 +42,7 @@ import { hasReader, sourceOf } from "../units/sources";
 
 // Strict positive provenance for payment details (`account`, `qr` needs) on submitted owner-request cards:
 // every account number and QR code must be backed by a cited, readable, non-deleted Life message, attachment,
-// unit or observation (fail closed on missing, deleted or unreadable sources). Synchronous so inbox and matter
+// unit or observation (fail closed on missing, deleted or unreadable sources). Synchronous so the open requests and matter
 // readers preserve their synchronous contracts.
 
 type LiveSource =

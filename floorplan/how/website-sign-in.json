@@ -54,7 +54,7 @@
       "id": "chrome", "label": "Separate Chrome", "runs": "computer",
       "summary": "Life starts a new, invisible Chrome with an empty profile, controlled through a private pipe.",
       "details": "Life first checks Google's signature on the program. The owner's normal Chrome, with its open accounts, is not used.\n\nPrograms often control Chrome through a network port, which any other program on the computer could try to use. A pipe exists only between Life and this Chrome. The profile is a temporary folder and is deleted when the browser closes.",
-      "code": ["apps/server/src/host/site-sign-in/site-sign-in.ts", "apps/server/src/host/site-sign-in/site-sign-in-cdp.ts", "apps/server/src/core/chrome.ts"]
+      "code": ["apps/server/src/host/site-sign-in/site-sign-in.ts", "apps/server/src/host/platform/browser-pipe.ts", "apps/server/src/core/chrome.ts"]
     },
     {
       "id": "fill", "label": "Exact address check", "runs": "computer",

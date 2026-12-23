@@ -113,7 +113,7 @@ public struct DataRecipient: Identifiable, Equatable, Sendable {
         return runner == .openCode || runner == .pi ? nil : runner
     }
 
-    public static let speechKeys = ["voice.transcriber", "phone.dictation", "voice.heyLifeTranscriber"]
+    public static let speechKeys = ["voice.transcriber", "voice.heyLifeTranscriber"]
     public static let reportKeys = ["reporting.diagnostics", "reporting.analytics", "reporting.setup"]
 
     /// Everyone who receives something, and in words what Life couldn't read, so a gap is never drawn as nobody.
@@ -183,8 +183,7 @@ public struct DataRecipient: Identifiable, Equatable, Sendable {
             default: nil
             }
         return [
-            recordings, value("phone.dictation") == "remote" ? "Dictation" : nil,
-            value("voice.heyLifeTranscriber") == "mai" ? "“Hey Life” questions" : nil,
+            recordings, value("voice.heyLifeTranscriber") == "mai" ? "“Hey Life” questions" : nil,
         ].compactMap(\.self)
     }
 

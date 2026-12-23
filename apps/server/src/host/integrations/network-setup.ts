@@ -22,11 +22,11 @@ export interface NetworkSetupFacts {
   check: BridgeCheck | undefined;
   /** Whether Life holds messages of it. */
   hasMessages: boolean;
-  /** Linked as a device of its own, no bridge (WhatsApp on Windows). */
+  /** Read by an old link of its own or by imports, its bridge not added (WhatsApp on Windows). */
   isLinkedDevice: boolean;
   /** Its source is on. */
   isOn: boolean;
-  /** It takes keys the person makes on its own site before it can be added. */
+  /** It takes keys the person makes on its own site: this build carries none of Life's for it. */
   takesOwnKeys: boolean;
 }
 

@@ -163,6 +163,13 @@ Life ships Anthropic's `frontend-design` agent skill
 assets/default-skills/frontend-design/. It is licensed under the Apache License,
 Version 2.0, whose text is its LICENSE.txt.
 
+Life for Windows carries Synapse (https://github.com/element-hq/synapse), Copyright
+2014-2017 OpenMarket Ltd, 2017 Vector Creations Ltd, 2017-2025 New Vector Ltd and
+2025 Element Creations Ltd, changed by Life, under the GNU Affero General Public
+License v3. Its complete changed source, that license's text and a notice of the
+change are in resources/synapse, with the Rust libraries compiled into it and
+their licenses in its RUST-LICENSES.
+
 Life for Windows' helpers (life-screen.exe and life-listen.exe) link these Rust
 crates, unchanged, and Rust's standard library (https://github.com/rust-lang/rust):
 

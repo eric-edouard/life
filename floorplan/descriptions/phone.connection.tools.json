@@ -4,9 +4,9 @@
       "name": "Offline read cache",
       "description": "Saves the last answer of each read on the phone, shown as stale when the computer is out of reach."
     },
-    "apps/ios/Kit/Sources/LifeReadState/HeyLifeReadinessModel.swift": {
-      "name": "Hey Life readiness state",
-      "description": "Orders what currently blocks the Hey Life voice request from working, for the readiness card."
+    "apps/ios/Kit/Sources/LifeReadState/HeyLifeSetup.swift": {
+      "name": "Hey Life setup state",
+      "description": "Works out the next missing step of “Hey Life” from what the phone and the computer know."
     },
     "apps/ios/Kit/Sources/LifeReadState/HostUpdates.swift": {
       "name": "Computer update tracking",

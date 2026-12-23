@@ -104,6 +104,32 @@ export const MATURIN: Pin = {
   url: "https://github.com/PyO3/maturin/releases/download/v1.17.0/maturin-aarch64-apple-darwin.tar.gz",
 };
 
+/** Synapse on Windows: the same source with Life's patch (`scripts/packaging/windows-synapse.ts`), so its version says so. */
+export const SYNAPSE_WINDOWS_VERSION = `${SYNAPSE_VERSION}+life.1`;
+
+const RUST_FOR_WINDOWS = "1.100.1-x86_64-pc-windows-msvc.tar.xz";
+/** `RUST_PARTS` for Windows (x64). */
+export const RUST_WINDOWS_PARTS: Pin[] = [
+  {
+    sha256: "89d7f3846c892f5c025dfbb8b9a0291895cf51c80441b9e9e4a1139b7218ea6c",
+    url: `${RUST}/rustc-${RUST_FOR_WINDOWS}`,
+  },
+  {
+    sha256: "d0c5ef973943cc926f5d57716ffbaec82f94f30557da4607a668ba9b09b922a6",
+    url: `${RUST}/rust-std-${RUST_FOR_WINDOWS}`,
+  },
+  {
+    sha256: "2b11b1e1838b7a4725d3a1c9a8ada9224725a288a7aefaa2f63a172f2428fc1c",
+    url: `${RUST}/cargo-${RUST_FOR_WINDOWS}`,
+  },
+];
+
+/** `MATURIN` for Windows (x64); the archive holds `maturin.exe`. */
+export const MATURIN_WINDOWS: Pin = {
+  sha256: "a64caafd9e0426b406ac341cc00fc0d65b90dca2953eec7e613d912ee0bcdce9",
+  url: "https://github.com/PyO3/maturin/releases/download/v1.17.0/maturin-x86_64-pc-windows-msvc.zip",
+};
+
 /** restic on Windows (x64), from its release: a zip holding `restic.exe`. */
 export const RESTIC_WINDOWS: Pin = {
   sha256: "da948ad707ed690426473aaba2046cd61f8f90f6f0e7dab6be0d5796531de67d",

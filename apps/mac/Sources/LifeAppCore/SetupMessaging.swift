@@ -1,4 +1,5 @@
 import Foundation
+import LifeAppWire
 import LifeWire
 
 extension Setup {
@@ -13,7 +14,9 @@ extension Setup {
         let ran = await host.run(["bridge", "restart"])
         if ran.code != 0 {
             let err = ran.err.trimmed
-            saveWhy = err.isEmpty ? "Life couldn’t restart \(integration.name). Try again." : err
+            saveWhy =
+                err.isEmpty
+                ? catalog?.messaging.map { MessagingWords.on($0.restartFailed, app: integration.name) } : err
         }
         await refresh()
     }

@@ -1,7 +1,15 @@
 package com.ericedouard.life.pictures
 
 import android.Manifest
+import android.widget.FrameLayout
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
@@ -14,10 +22,12 @@ import com.ericedouard.life.pendant.CatchUp
 import com.ericedouard.life.pendant.CopyFailure
 import com.ericedouard.life.pendant.NearbyAccess
 import com.ericedouard.life.pendant.OmiFacts
+import com.ericedouard.life.pendant.PendantGlance
 import com.ericedouard.life.pendant.PendantLink
 import com.ericedouard.life.pendant.PendantReading
 import com.ericedouard.life.pendant.PendantSheet
 import com.ericedouard.life.pendant.PendantStatus
+import com.ericedouard.life.pendant.PendantWidget
 import com.ericedouard.life.pictures.Look.Dark
 import com.ericedouard.life.pictures.Look.LargeText
 import com.ericedouard.life.pictures.Look.Light
@@ -105,6 +115,37 @@ class PendantPagePictures : Pictures() {
         pendant("pendant-none-bluetooth-off", "No Omi chosen and Bluetooth off: said, with its button and the sync switch.", "Turn on Bluetooth", Light, Dark) {
             PendantStatus(syncing = true, link = PendantLink.BluetoothOff)
         }
+    }
+
+    /** Drawn by the layout the launcher draws, on a page of the app: no launcher here to place it on. */
+    @Test fun widget() = picture(
+        "pendant-widget", "Home screen", "The Pendant widget as it can be, small and wide: in sync, out of range, off, none.", Light, Dark, LargeText,
+    ) {
+        see(MadeUpDay.WORKING)
+        instrumentation.runOnMainSync {
+            val activity = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).single() as MainActivity
+            ViewModelProvider(activity)[App::class.java].pages.open(WidgetPage)
+        }
+        see("Widget")
+    }
+
+    private object WidgetPage : Page {
+        private val glances = listOf(
+            PendantGlance("Synced", "9:41", "82%", PendantGlance.Tone.Fine),
+            PendantGlance("Out of range", "Bring it within a few metres.", "18% at 8:02", PendantGlance.Tone.NeedsHim),
+            PendantGlance("Sync is off", "Last synced 9:41", "82%", PendantGlance.Tone.Off),
+            PendantGlance("No pendant", "Open Life to pair one.", null, PendantGlance.Tone.Off),
+        )
+
+        @Composable override fun Content(app: App) = PageFrame(app, "Widget") { padding ->
+            ScrollingColumn(padding) {
+                for (pair in glances.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { for (glance in pair) Widget(glance, 160.dp, 160.dp) }
+                Widget(glances[1], 320.dp, 100.dp)
+            }
+        }
+
+        @Composable private fun Widget(glance: PendantGlance, width: Dp, height: Dp) =
+            AndroidView({ context -> FrameLayout(context).also { it.addView(PendantWidget.views(context, glance).apply(context, it)) } }, Modifier.size(width, height))
     }
 
     /** Taking a permission back ends the app, so the page is handed that state. */

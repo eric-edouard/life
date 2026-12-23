@@ -332,6 +332,7 @@ const V0_14_0_HOST_CONTRACT: Record<
     paged: false,
   },
   read_model_spending: { args: ["month"], paged: false },
+  read_next_calendar_event: { args: [], paged: false },
   read_pending_owner_requests: {
     args: ["after", "ifNot", "limit", "pushId"],
     paged: true,
@@ -402,6 +403,8 @@ const KNOWN_V0_14_0_TOOL_GAPS: Record<string, string> = {
     "added with the AI usage page's saved reset (#4659); an older host answers an unknown tool and the phone says to update Life on the computer.",
   sleep_host:
     "added in #4277 (Settings' Sleep now); an older host answers an unknown tool and the phone shows the failure.",
+  read_next_calendar_event:
+    "added with the Home Screen widget; an older host answers an unknown tool and the widget shows no event.",
   read_agent_work:
     "added with the agent work overview; an older host answers an unknown tool and the phone shows no pill.",
   read_hey_life_readiness:
@@ -419,6 +422,8 @@ const KNOWN_V0_14_0_ARG_GAPS: Record<string, string> = {
     "added in #4768; sent alone, only when he taps Stop on a draft being changed: an older host refuses it, the change goes on, and answers are unaffected.",
   "ask_life.closed":
     "v0.14.0 MainSessionAskFields was .strict() and rejected closed; sent only with wakeStart on a Hey Life request that ended because he turned to something else (omitted otherwise); normal asks are unaffected.",
+  "ask_life.fromNotification":
+    "v0.14.0 MainSessionAskFields was .strict() and rejects fromNotification; sent only with a tap on a question's answer in a notification: an older host refuses that tap and the phone keeps it to send from the app; normal asks are unaffected.",
   "ask_life.opened":
     "v0.14.0 and v0.17.0 MainSessionAskFields was .strict() and rejects opened (#4751); sent alone, once when he opens the app on the thread: the phone ignores the refusal and never repeats it, so Life's first message doesn't appear there; normal asks are unaffected.",
   "ask_life.reminder":

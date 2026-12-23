@@ -2,6 +2,7 @@
   "action": "start",
   "agent": null,
   "ask": "entry_000000000001",
+  "assignment": null,
   "failed": {
     "reason": "claude does not answer: claude: command not found",
     "stage": "agent_service_accepted"

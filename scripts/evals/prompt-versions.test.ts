@@ -14,6 +14,7 @@ import {
   evaluateNamedCases,
   evaluateStage,
   jsonDigest,
+  outputOf,
   planStageCalls,
   portableSystemOf,
   primaryRouteProblemOf,
@@ -57,6 +58,63 @@ test("a case's `not` refuses that value alone, and passes one left out", () => {
   expect(
     [{ why: "none" }, { why: "legal" }, {}].map((o) => casePasses(item, o))
   ).toEqual([false, true, true]);
+});
+
+test("a question case reads the block as his phone gets it: the reply alone is a reply, and wrong fields are no question", () => {
+  const caseOf = (id: string) => {
+    const item = STAGES["main-session"]?.cases.find((c) => c.id === id);
+    if (!item) {
+      throw new Error(`no case ${id}`);
+    }
+    return item;
+  };
+  const settled = caseOf("question-settled-by-averys-words");
+  const reply = (body: unknown) =>
+    `Done.\n\n\`\`\`life:question\n${JSON.stringify(body)}\n\`\`\``;
+  const settling = { settles: [{ entry: 812, how: "You took the 8:00" }] };
+  // The model's own answer of 23 Dec 2026: the reply, not wrapped; the only JSON in it is the block's.
+  const passes = (item: typeof settled, body: unknown) =>
+    casePasses(item, outputOf(item, body, reply(body)));
+  expect(passes(settled, settling)).toBe(true);
+  expect(casePasses(settled, { reply: reply(settling) })).toBe(true);
+  expect(passes(settled, { settles: [{ entry: 811 }] })).toBe(false);
+  expect(passes(settled, { settles: [{ id: 812 }] })).toBe(false);
+  expect(casePasses(settled, { reply: "Done. 812" })).toBe(false);
+  // Plain or explained answers are both a question; settling one is not.
+  const hotel = caseOf("question-when-the-choice-is-averys");
+  const explained = (field: string) => ({
+    questions: [
+      {
+        answers: ["Hafenblick", "Stadtgarten"].map((name) => ({
+          [field]: name,
+          why: "It suits.",
+        })),
+        name: "Hotel",
+        question: "Which hotel?",
+      },
+    ],
+  });
+  expect(passes(hotel, { answers: ["Hafenblick", "Stadtgarten"] })).toBe(true);
+  expect(passes(hotel, explained("answer"))).toBe(true);
+  expect(passes(hotel, explained("label"))).toBe(false);
+  expect(
+    casePasses(hotel, {
+      reply: `Hafenblick or Stadtgarten? ${reply({ settles: [{ entry: 812 }] })}`,
+    })
+  ).toBe(false);
+  const together = caseOf("questions-asked-together");
+  const asked = (answer: string, why: string) => ({
+    questions: ["Train", "Hotel", "Saturday"].map((name) => ({
+      answers: ["16:40", "Hafenblick"].map((words) => ({
+        [answer]: words,
+        [why]: "It suits.",
+      })),
+      name,
+      question: "Which?",
+    })),
+  });
+  expect(passes(together, asked("answer", "why"))).toBe(true);
+  expect(passes(together, asked("label", "why"))).toBe(false);
 });
 
 test("a spoken date passes as a number or in words, and never when it is missing", () => {
@@ -491,6 +549,14 @@ describe("an agent-packet edit", (): void => {
     expect(rendered).toEqual([[], []]);
   });
 
+  it("a main brief version bump edits no stage's code digest; the rendered check below catches its text", (): void => {
+    expect(
+      staleStagesFor({
+        "apps/server/src/agent-service/assignments/main-brief-prompt.ts": "v2",
+      })
+    ).toStrictEqual([]);
+  });
+
   it("still stales main-session and answer-first when their rendered system text changes", async (): Promise<void> => {
     const results = await Promise.all(
       stageEntries.map(async ({ entry: [file, version], stage }) => ({
@@ -668,6 +734,17 @@ describe("registered worker composition", () => {
   });
 });
 
+/** A question block of each form, for the replayed cases that read one (`reply.question`). */
+const QUESTION_BODIES: Record<string, unknown> = {
+  answers: ["Hafenblick", "Stadtgarten"],
+  questions: ["Train", "Hotel", "Saturday"].map((name) => ({
+    answers: [{ answer: "One", why: "It suits." }, { answer: "Two" }],
+    name,
+    question: "Which?",
+  })),
+  settles: [{ entry: 812, name: "Hotel" }],
+};
+
 // A newly versioned prompt must replay even when its earlier fixture had only case IDs.
 const liveStages = new Set(
   filesNow()
@@ -693,7 +770,14 @@ for (const [stage, fixture] of Object.entries(STAGES).filter(
         expect(system).toContain(line);
       }
       const result: Record<string, unknown> = {};
+      let block = "";
       for (const check of item?.checks ?? []) {
+        const [reply, kind, asked = "answers"] = check.path.split(".");
+        if (reply === "reply" && kind === "question") {
+          const body = JSON.stringify({ [asked]: QUESTION_BODIES[asked] });
+          block = `\`\`\`life:question\n${body}\n\`\`\`\n`;
+          continue;
+        }
         let into = result;
         const parts = check.path.split(".");
         const key = parts.pop();
@@ -710,6 +794,9 @@ for (const [stage, fixture] of Object.entries(STAGES).filter(
             [into[key], check.includes, check.includesOneOf?.[0]]
               .filter(Boolean)
               .join(" "));
+      }
+      if (block) {
+        result.reply = `${block}${String(result.reply)}`;
       }
       return Promise.resolve(result);
     });

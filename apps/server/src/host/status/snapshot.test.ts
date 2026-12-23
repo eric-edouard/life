@@ -87,17 +87,27 @@ test(
   "a phone silent 12 h is red, so the tick mails it: its app or its way to lifelog is down, not him quiet",
   async () => {
     const knownAt = new Date(Date.now() - 13 * HOUR).toISOString();
+    let phoneHeartbeats = [{ observedAt: knownAt }];
     const server = voiceServer({
-      "/status/live": () => ({ pendant: { knownAt, recording: "recording" } }),
+      "/status/live": () => ({
+        pendant: { knownAt, recording: "recording" },
+        phoneHeartbeats,
+      }),
     });
     // Past the snapshot's cache of the voice server's status, which earlier tests filled.
-    const later = performance.now() + DAY;
-    const timer = spyOn(performance, "now").mockReturnValue(later);
+    let later = performance.now() + DAY;
+    const timer = spyOn(performance, "now").mockImplementation(() => later);
+    const word = async () =>
+      redCards(await snapshot()).find((c) => c.id === "pendant")?.word;
     try {
-      const red = redCards(await snapshot());
-      expect(red.find((c) => c.id === "pendant")?.word).toBe(
-        "phone not reporting"
-      );
+      expect(await word()).toBe("phone not reporting");
+      // Regression case: phone-heartbeats-hide-each-other. The phone that has the Pendant is off, another reports.
+      phoneHeartbeats = [
+        { observedAt: new Date(Date.now() - MIN).toISOString() },
+        { observedAt: knownAt },
+      ];
+      later += MIN;
+      expect(await word()).not.toBe("phone not reporting");
     } finally {
       timer.mockRestore();
       server.close();

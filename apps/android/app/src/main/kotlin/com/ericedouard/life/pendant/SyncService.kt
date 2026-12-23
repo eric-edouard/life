@@ -173,6 +173,13 @@ class SyncService : Service() {
             }
         }
 
+        /** He asks: the copy due next comes now, and what waits goes up. */
+        fun syncNow(context: Context) {
+            start(context)
+            Store.of(context).pendant.nextCopy.ask()
+            UploadWorker.start(context, now = true)
+        }
+
         fun mayRun(context: Context) =
             mayRun(Store.of(context).pendant.isSyncOn) { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 

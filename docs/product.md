@@ -54,11 +54,13 @@ that safe.
 6. Ask well, so as to ask less. One decision per card: what, why, and what each answer does. The likely answer
    ready to tap. Never ask what Life can read, never ask twice what was answered, and never remind someone of what they
    already know. Code holds the card's part of this (`OWNER_REQUEST_SELF_CHECK`, `memory/owner-requests/request-submission.ts`).
-   But an open step of the person's stays asked until it ended or their word, never hidden by its age, date, sender
+   But an open step of the person's on a matter stays asked until it ended or their word, never hidden by its age, date, sender
    or a stopped agent (his rule of 27 Nov 2026; `open-steps-asked.test.ts` walks every path). Only their own words
    ("don't ask me about code work"), or its being someone else's or their own work done elsewhere, move it to its
    matter's page alone; never a promise to a person, a due day or money without their words. A bill owed for
    something delivered, with no due day, blocks a week on, until they say it is paid (his words of 28 Nov 2026).
+   A lone to-do or promise no matter holds is only noticed: no card, no badge, there when they ask what else is open
+   (his ruling of 22 Dec 2026, "by default life should be a bit more silent").
 7. A few things stay on screen. Where the stakes are immediate, a button beats a conversation: what is waiting on the
    person, the pendant (its dot opens its page, with Pause as a switch that acts at once; his ruling of 27 Nov 2026) and
    what is broken. While it catches up on a long backlog (a first sync of a used pendant can take hours), its page
@@ -73,22 +75,26 @@ that safe.
    Pairing checks the version on the current link. When an
    update applies, pairing waits for verification. A person can cancel before transfer or after a failure.
    Earlier audio syncs in the background. The person can finish setup without waiting for it.
-   Onboarding and Your voice explain that “Hey Life” requests can be answered after sync and transcription.
-   Instant feedback acknowledges detection on a connected phone. The answer comes later. Detection starts off until you choose instant feedback or turn it on in Settings.
-   Choosing instant feedback turns it on even after an earlier opt-out. Leaving setup preserves the current setting.
-   Saving three practice cues in one sample for future training is optional and separate.
-   Android’s recorder explains delayed replies. When Android supports phone detection, use the same choice in setup.
-   A confirmed profile immediately clears invitations for that computer, even if an earlier read finishes late. Below that state, the pendant's page shows where his sound is (pendant, phone, computer) with the one
+   “Hey Life” is one page in three places: a page of the phone's setup, a row on the Pendant page and a row in Settings →
+   Pendant. The row says where it stands (`HeyLifeSetup`) and opens the page at the step still missing: speech into words
+   at the computer, his voice, saying it once, then ready. A fact that wasn't read never makes a step. One sample is enough:
+   more of his voice is asked for only when his computer turned his “Hey Life” down as often as it took it. A pendant he paused
+   is no problem to solve. Without a pendant the page teaches his voice through the iPhone and ends there.
+   His voice: he reads a few lines, listens back, and **Only me** alone sends the sample to his computer. A pendant still
+   sending older recordings starts by itself after them, or he uses his iPhone at once. Saving with a pendant turns
+   detection on, even after an earlier opt-out, and the page says so before he does. Leaving changes nothing.
+   Trying it: the phone shows it heard him, then that Hey Life is ready. Whether the voice was his is his computer's to
+   say, a minute or more later: nobody waits for it, and “It’s you” or “Life wasn’t sure it’s you” shows only once it did.
+   After 20 seconds without hearing it the page says so. He can always go on.
+   Off, Life still hears “Hey Life” once the recording syncs, and answers later. Three practice cues for future training stay
+   optional and separate. Android’s recorder explains delayed replies. When Android supports phone detection, use the same
+   choice in setup. Below that state, the pendant's page shows where his sound is (pendant, phone, computer) with the one
    thing to say about it, then the last things heard, live: at most a day, about 40 turns. Words show as soon as they
    exist; a voice not listened to yet, a guess and a voice nobody knows each look like what they are, and nothing unknown
-   is said as fine. These few are the only fixed points; everything else Life brings up. The phone opens on them (his yes
-   of 26 Nov 2026): on a first launch, or back after 5 minutes away (relaunch included; his yes of 6 Dec 2026), a clean
-   screen greets him, then Life's parts in order (what waits on him now, its questions, then "Done, or still on?": what Life has evidence is done first, then every
-   other step of his, quiet and private matters included, each with Done, Not now and Drop and, when newer than the step, when it was last mentioned and where, linked ("Last mentioned 12 Oct, in your chat with Mia."); his picks of 5 and 6 Dec
-   2026: the app is his inbox, his to clean), each Life's sentence, at most 3 rows and a muted "Show N more" pill on the left that unfolds the rest in
-   place; the greeting is "Hi"; an empty part is left out; the count stays the open "now" total. Show earlier brings
-   back a day at a time. Back sooner, the sitting continues (after a force close, scrolled to the latest). Unsent
-   words stay in the field while the app stays running.
+   is said as fine. These few are the only fixed points; everything else Life brings up.
+   The phone opens on the chat, where he left it. What waits on him has no page of its own (the owner, 23 Dec 2026):
+   each thing is said once where it belongs ("What waits on him" below). Unsent words stay in the field while the app
+   stays running.
 8. Life's insides never show; what it did always can. No agents, roles, models or prompts on screen (agent health
    lives only in Settings' diagnostics); while Life works, one quiet step line that changes with each read ("Reading
    your chats") (his decision of 28 Nov 2026). What was done is always findable, and undoable where it can be.
@@ -109,9 +115,13 @@ that safe.
     share one grounded finding and the question still open. Keep the words above the line through later
     steps and reconnects. Offline or reconnecting, show that instead of animated work. Once complete,
     the checked reply stands on its own (16 Dec 2026).
-    A question's buttons stay under its answer while the chat goes on, and nothing waits on them (his "ok go" of 23 Dec
-    2026, replacing his ask of 5 Dec 2026). They go once he taps one, sent as his reply to that answer, or once a later
-    answer of Life's says the question is settled, never by age. Faces to pick from and offers still take a tap on the latest answer
+    Life's questions stay under their answer while the chat goes on, and nothing waits on them (his "ok go" of 23 Dec
+    2026, replacing his ask of 5 Dec 2026). One plain question has two buttons. Several, or answers that need a line of
+    explanation, all show with one open (`docs/design/2026-12-23-questions-in-chat/`): a tap folds it into its name and
+    answer, in place of his bubble, and opens the next; "Something else" takes his own words. His answers stay on the
+    phone and go as one reply to that answer: after the last, before what he says next, or when he leaves the chat. An
+    answered line opens again, and the new answer is a new reply. One that a later answer of Life's settles becomes a
+    line saying how Life knows, with "Not right?"; none goes by age. Faces to pick from and offers still take a tap on the latest answer
     alone. When the keyboard opens while he reads the end, the chat and a page ride
     up with it so their end stays above it; scrolled back to earlier lines, nothing moves (his ask of 6 Dec 2026).
 
@@ -142,13 +152,44 @@ becomes "Open Life to send it". A message he approved that still goes after 3 se
 ### A reminder he asked for
 
 "Remind me to take my vitamins every day at 9" is kept and rung by Life, with no to-do app. Life answers in one line with
-exactly what it will do, and that his computer must be on for it to ring.
+exactly what it will do, and that his computer must be on for it to ring; once his iPhone rings them by itself, that it
+rings with the computer off too, once the phone has picked it up.
+
+Each of his iPhones that allows notifications sets the next rings as its own at every contact with Life (each
+reminder's next one first, then the soonest repeats),
+and an answer of Life's wakes it to do so. They ring with the computer off, and again as the reminder says. A ring a phone
+holds is not pushed to that phone. Done and Later, from a notification or in the app, stand with no network and are sent
+when it's back; a Reply typed then waits in the chat and is sent. Once an answer, a change or a deletion stands, a silent
+push has every iPhone ask again; one iOS doesn't wake, or that can't reach Life, can still ring the old way until it next
+does. With Life open on the thread and the computer off, a ring shows as its notification.
+
+One he asks to be woken by, or not to miss, rings as an alarm: the system's full screen, through silent mode and Focus,
+where Stop is Done and Later is ten minutes. iOS asks him once, at the first one, with Life open; refused, or repeating
+every minute, it rings as a notification and Life says so. Life calls it set only once his iPhone says it holds it.
+An alarm set for a clock time follows him to a new zone by itself once it is within a day. One further out keeps the old
+zone's moment if Life never runs on his iPhone after he travels. Crossing the date line with Life not running, an alarm
+can ring on the wrong day until Life next runs.
+
+Under it stands the reminder's row, drawn as [approved](design/2026-12-23-reminders/README.md): its title and when.
 
 - It rings as a notification with its title and one useful line, and as one message in the thread. Both offer Done and
-  Later; the notification takes a reply too. Later without a moment is an hour. Answered in one place, it is answered
-  in the other.
-- A reminder has one message on the thread: a new ring takes the last one's place.
-- A computer that slept through it rings once on waking and says which time it was for, unless it no longer matters.
+  Later; the notification takes a reply too. Answered in one place, it is answered in the other.
+- Later in the thread asks when, in place: in an hour, the next two of 9:00, 12:30 and 19:00, or another time, which
+  the field asks: "When?", his words the answer. From the notification it is an hour.
+- Answered or stopped, a ring folds into one line: "Done at 9:04", "Back at 12:30" or "Stopped", with Undo until it rings
+  again. An Undo takes back only the answer it stands beside: answered since elsewhere, the row says so instead. One never
+  answered that stopped mattering goes, with no row.
+- Rings with nothing said between them are one message, a row each: "Two left from this morning."
+- A reminder is drawn once, on the newest message that names it: a new ring takes the last one's place, and a change or
+  a list moves its row there.
+- A tap on a row opens Stop and Change. Change puts quick changes over the field, which asks "What should change?"; what
+  he sends is his words, like any. A tap on the row again, or the keyboard put away with nothing written, leaves it. A
+  change or a stop can be undone from its row: a change while nothing was said since. A list asked for later offers no
+  Undo for what he did before it.
+- Every hour is written the way his phone writes it, 12 or 24.
+- "What are my reminders?" answers with a row each. No page keeps them.
+- A computer that slept through it rings once on waking and says which time it was for, unless it no longer matters; in a row, "Late, was at
+  9:00" beside its useful fact.
 - "Make it 10", "not on weekends", "stop", "put it back" and "what are my reminders?" are words, in the chat. "At 9" is 9
   where he is.
 
@@ -158,8 +199,10 @@ The same Live Activity follows it, started
 by the phone itself while Life is in front, else by the Mac's push the moment his wake reaches it; the Mac pushes each
 later state to it, so it moves on with Life asleep. "Life is listening…" (after the owner's "Hey Life request heard"
 alert; the pendant's live level while Life is in front;
-"You can keep talking." only while Life would still join his speech, two minutes at most), Transcribing… (at once
-when the phone hears his speech end, two seconds of quiet after it), Life is
+"You can keep talking." only while Life would still join his speech, two minutes at most), then, once the phone
+hears his speech end (two seconds of quiet after it), only what is true: "Confirming it’s you…" while the phone's
+own check runs, "Sending it to your computer…" while the pendant's audio is still on its way, "Transcribing…" once
+the computer says it is writing it down or has the audio; the words cross-fade in place. Then Life is
 answering (as above), Life answered you (the answer's first line), or ended with the reason in
 full. One mark
 carries it, changing form: level bars, one writing line, Life's L, a calm tick, or the flag. The whole
@@ -191,7 +234,7 @@ after the tap reach Life as his continuation, which steers the answer under way.
 While he can still add to it, the thread's working line ends with a quiet "Still listening" and bars at rest; his voice
 moves the bars, his words then show in the composer, and the line fades when Life stops listening. Its room is kept, so nothing moves.
 He needn't tap (his rulings of 21 Dec 2026: hands-free yes, ship live): once his speech ends (2 s of quiet), the paired
-computer checks everything since the wake, waited up to 4 s, and the words go by themselves as Send would send them,
+computer checks everything since the wake, waited up to 12 s, and the words go by themselves as Send would send them,
 but only when "Hey Life" opens them in his voice. A later part that is clearly someone else's is left out. A bystander's
 "Hey Life", a part that could be his or not, one too short to tell, or no answer in time sends nothing, and the
 pendant's ask stays his ask, as before. Speaking on
@@ -199,10 +242,10 @@ before it goes puts the ask back to Listening, and the next end checks it all ag
 
 ### iPhone updates
 
-The paired iPhone checks on foreground and while active. Inbox says which side to update when the
+The paired iPhone checks on foreground and while active. Settings says which side to update when the
 phone protocol generation ranges do not overlap. A newer external pilot build alone offers TestFlight
 without claiming incompatibility. Settings shows the installed build and what the computer knows.
-The Inbox badge counts each device needing attention once. Turning off update checks stops remote
+Turning off update checks stops remote
 lookups and offers while the paired devices still compare their local protocol ranges.
 Missing information stays unknown. No warning blocks recording, pairing or computer recovery.
 
@@ -211,8 +254,7 @@ Missing information stays unknown. No warning blocks recording, pairing or compu
 Ask Life to check for an update on the paired computer. With checks enabled, Life can reopen the desktop prompt
 even after Later. Confirm there or on the phone when offered. A queued check only means the request was recorded.
 
-On his instruction of 20 Dec 2026, the paired phone shows a computer update in the Inbox tab
-and in Settings. It reads the live offer, with the current and offered versions and release notes.
+On his instruction of 20 Dec 2026, the paired phone shows a computer update in Settings. It reads the live offer, with the current and offered versions and release notes.
 It creates no request in memory. An eligible offer gives Update and Later. Later quiets the reminder and
 leaves the offer in Settings. Unsupported or unverified installs direct the owner to the computer.
 The phone gets one notification per new version, never for a deferred one nor under Only what I ask (it is announced once he
@@ -225,9 +267,11 @@ verified success or recovery. A prolonged loss of contact leaves the outcome unc
 The dated picks behind each line are in [`design/philosophy.md`](design/philosophy.md).
 
 - When an Ask Life turn confirms writes, the phone shows them above the reply (and even if the turn later fails or
-  stops): each other change inline with a calm tick (folding past 3 behind "Show N more"), and "Saved to memory"
-  collapsed below them (tap to read the exact words kept, in order; owner's pick of 17 Dec 2026). Receipts come from
-  the writers, never model text, and persist with the turn across history reads.
+  stops): a row per change with a green tick, folding past 3 behind "Show N more". An instruction or saved words show
+  his words as a link, with "New instruction", "Instruction changed", "Instruction ended" or "Saved to memory" under
+  them. A tap opens that exact thing over the chat: the instruction in force now, to edit or remove ("Earlier
+  instructions" once it ended or was deleted); the saved words, to read or remove ("Remove this from memory?" says what goes and what stays; words saved before 23 Dec 2026 are read only); a matter, person or project on its page. A
+  change with nothing to open is plain text (owner, 23 Dec 2026). Receipts come from the writers, never model text, and persist with the turn across history reads.
 - When he opens the app on the thread (not a glance at Control Center, and not while he types, dictates or reads further up), Life may have put one short message there, at most once a day: the one to three
   things that matter now, each a link to its record, as an ordinary message of Life's. Often there is none. It never
   notifies, scrolls or covers the thread, and "yes, do that" answers it.
@@ -235,6 +279,13 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   or person opens full screen over the thread with a blurred backdrop, zoomed from the centre, swiped sideways to close,
   the thread's scroll kept.
 - "Open Life" is a control (Lock Screen, Control Center, Action button) and a circle under the Lock Screen's clock: one tap opens the app, nothing more. "Talk to Life" is a second control: it opens the main chat already listening.
+- The Home Screen widget (small, medium, large; `apps/ios/Widgets/HomeWidget.swift`, [design](design/2026-12-23-widgets/README.md))
+  shows the one thing that needs him: the first card waiting, in Life's order. In its last hour, an event with a place
+  leads instead, counting down. With neither, "Nothing’s waiting on you." and what comes next. Large adds two rows and "Ask Life".
+  - It draws the copy the app keeps, refreshed when he uses the app, when a card comes or goes, and on the computer's
+    check-ins. Over an hour old it says "As of 14:10"; over twelve, "Open Life to catch up."
+  - No tap on it sends. A card opens in the app, Later is the app's own (iOS 27), an event opens Calendar or the way in
+    Maps, and the microphone opens Life listening.
 - A tapped card push opens its Ask at once: no flash of the chat, no keyboard.
 - He tunes Life's pacing by asking Ask Life (his preferences): how many days ahead a step he owes asks him, how near
   a deadline a push breaks through, how long an agent waits on his own promise, the reminder on Life's appointments,
@@ -330,17 +381,38 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   ID signs the computer's challenge) and answers the card only once the computer unlocked; a cancel sends nothing, a
   failure shows its reason under the card and sends nothing. Out of reach it reads "Unlocking needs your computer."
 - A phrase shown to someone fills the screen while the field and the top controls fade.
-- The last iPhone onboarding screen offers [voice setup](use/voice.md#help-life-recognize-your-voice) when the
-  paired computer needs a profile. Closing it returns to onboarding and checks again. **Open Life** works throughout
-  the wait. Pendant setup and the final screen distinguish a remembered pairing, a live link and the last completed
-  pendant sync on this iPhone. **Cancel pairing and finish later** stops this attempt. Pair again in Settings.
-- Once paired, the phone has three tabs, Life, Inbox and Messaging (no tab bar during onboarding). There is no sidebar. On an iPhone and on the
-  Duo open upright they are three small icons centred under the field, the chosen one on a flat quiet pill that turns
-  to clear glass only while it moves, Inbox's and Messaging's with their counts; they hide while he types and on a chat page. On the Duo open
+- **The phone's setup is one day** (owner's pick of 23 Dec 2026, `docs/design/2026-12-23-phone-onboarding/`): after
+  pairing, one page for each moment, from the night to the evening, with a sun on its way above. A page switches one
+  thing on. `SetupWalk` (Kit) picks the pages from what the computer and this iPhone say now: what is done, chosen off
+  or unreadable is never asked. Scanning the code pairs at once on a phone without Life; a link opened from elsewhere is
+  shown first.
+- **Later** leaves a page for the end, never for good. Closing the app comes back to the same page. The day plays once at
+  the end, each moment lit or dim, with **Set this up** on what is off and **Open Life** always in the same place under it. While the computer hasn't answered, setup can't
+  end: **Open Life, finish later** sets it aside until the next launch. A phone that finished setup never sees it
+  again, unless it is paired with another computer.
+- What only the computer can do opens there from the phone, which says what to do and moves on by itself. Once a phone
+  is paired, the computer's own setup ends on "Go on with your iPhone" and asks nothing more beside it.
+- The pendant's page looks only for the model he picked and never offers Next before it is paired; its first sync goes on
+  in the background. "I don't have one" is an answer; **Later** isn't.
+- Pages arrive part by part and leave the same way, reversed going back; within a page only the words change. Reduce
+  Motion fades.
+- **Setup from the phone** (his "Yes, to all" of 23 Dec 2026): Backup's page starts it from the phone in a cloud folder his
+  computer offers. Its key goes into his Keychain by itself; "Show backup key", behind Face ID or his passcode, is in
+  Settings → Backup and in the pairing page's help, so it works with no computer. With no folder to offer, or on "Do it on
+  my computer", the computer's window does it. Once he allows notifications, one real one arrives: "Notifications work".
+- Once paired, the phone has two tabs, Life and Messaging (no tab bar during onboarding). There is no sidebar. On an iPhone and on the
+  Duo open upright they are two small icons centred under the field, the chosen one on a flat quiet pill that turns
+  to clear glass only while it moves, Messaging's with its count; they hide while he types and on a chat page. On the Duo open
   on its side, or folded and held sideways, they are the system's own tabs in the vertical bar on the right edge, with
-  the Pendant and Settings above them. It opens on Life after a
+  the Pendant and Settings above them; anywhere else Settings is at the top left of each tab and the Pendant at the top
+  right. It opens on Life after a
   cold launch or 5 minutes or more away, else on the tab he left; a link or push opens on its own tab. A `chat:` link
-  (in an answer or a card's context) opens that chat in Messaging; a `msg:` link still opens the message as evidence.
+  (in an answer or a card's context) opens that chat in Messaging; a `msg:` link to a chat message (an answer, a card,
+  a matter, a person's page, `life://open?ref=`) opens that chat on the message, highlighted, as a search hit does.
+  The tap answers at once: Messaging opens with Life's spinner while Life names the chat, then the chat page; Back
+  leaves it, and a late answer does nothing. Where that page can't show it (deleted or hidden, a chat Messaging no
+  longer lists, no answer), its evidence takes the spinner's place. Mail, calls and a computer out of reach open
+  evidence at once, as before. A search hit or alert whose message is gone shows evidence too, never other messages.
 - Messaging lists his chats from every network Life reads on his Mac: a network filter, pinned chats first, then the
   rest, and "Archived (N)" last; search finds chats and messages (newest first). A network's
   filter keeps everyone with a chat there. The filter row is one line: a
@@ -356,10 +428,24 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   filter off nothing is read. Chats kept out can still get drafted replies while Draft my replies is on (only a chat he
   archived himself stops them). Pin, Mute, Archive, Read, Unread, Hide in Life and Show in Life again are marks
   in Life only, from swipes and menus; opening a chat at its newest marks it read (and sends a read receipt only where
-  he switched them on). A chat page shows every kind of message, reactions, "Edited" versions and others' typing,
-  with Copy and "Open in <app>"; scrolled up, one pill says what waits at the foot: "3 new", or "Draft ready" for a
-  draft out of view. Its bar opens each of its networks' own app; in a merged chat a small mark shows where the network
-  changes. Its head opens the chat's info sheet (faces, name and network, the network's trouble,
+  he switched them on). A row's picture carries the marks of up to four apps that person is on, stacked, the newest one on
+  top. The filters are round glass; under them, and under the tabs, the list softens in iOS's own scroll edge.
+  A chat's header is as wide as its name, from its first frame, up to a small gap before the apps' marks, each of which
+  opens the chat in its app. "New messages" stands over what came since he last read or answered, on any device. A
+  forwarded message shows its own words only. A chat page shows every kind of message, reactions, "Edited" versions and others' typing,
+  with Copy and "Open in <app>"; a quiet line opens each day ("Yesterday 19:46"), and again after an hour of quiet. No bubble
+  shows a time (his ask of 23 Dec 2026): a long press opens the menu on the message's day and time, and only his newest
+  message says how far it is ("Sending…", "Sent", "Delivered", "Read") under it. His own bubble rises from the field, up and a little to the right; theirs drops straight down, the same motion. A message that lands while
+  he is at the newest drops into place as the chat slides up; scrolled up, nothing moves and one glass pill says
+  what waits: "2 new messages", "❤️ to your message" for a reaction out of view, or "Draft ready", and past a screen with
+  nothing new it is an arrow down. A reaction to a message he is looking at pops onto it with a light tap; the chat's
+  row says "Reacted ❤️ to your message" until something newer comes. A message in another language carries its
+  translation inside its bubble, in its own inset, made on his computer as the message arrives; one still being made holds
+  its room ("Translating…"). A voice message is its words, lit as they are heard; a tap on one
+  plays from it. A photo or video with no words is the picture alone, never its file's name; what Life can't show says
+  what it is and opens the chat's own app. Its bar opens each of its networks' own app, by its mark alone, and the name takes all the room up to them; in a merged chat a small mark shows where the network
+  changes. Its head opens who he is talking to, the person's or the organization's page, whose last row, "Chat settings", opens
+  the chat's info sheet; a group's, or someone's Life doesn't know, opens that sheet at once (faces, name and network, the network's trouble,
   and under "Only in Life" its draft notifications for this chat and, on a 1:1, for that person (Default, On, Quiet,
   Off), then Pin, Mute, Archive, Unread and "Show hidden messages"). The Messaging tab's badge counts his
   chats with unread, read while Life is in front too; while Messaging is in front one held poll keeps the list and the
@@ -376,7 +462,9 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   - Sparkle, only where Life can change the draft: the field is empty and asks "What should Life change?". "Life changes the draft"
     and its quick edits as chips stand over it, on one line as high as the pencil's, so going from one to the other moves
     nothing; its key is the sparkle. It answers the draft's own card, never Ask Life. What he had written himself is
-    saved first, so Life changes that.
+    saved first, so Life changes that. While Life rewrites it the words stay where they are, muted, a light running
+    through them, and "Rewriting your draft…", then what the agent is doing, stands beside Stop in the row already
+    there; the new words sweep in and nothing else moves.
   - Either opens straight from the other. Words he wrote and did not save are never dropped: leaving for another draft
     or page keeps them for when he writes in that draft again, and a save Life refuses gives them back with why. Only ✕
     and the trash let them go, once its Undo is over.
@@ -400,13 +488,19 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
 - A draft he sends from a chat page is the same bubble throughout: written, waiting, sending, then solid in place as his
   message, so the page never jumps and no words show twice. One that may have gone offers only "Check in <app>", never a
   second Send. A draft sent from another page or a notification still leaves the page once answered.
-- A chat's composer is one row: on a merged chat the network it sends on, the words, the microphone, and a sparkle that
-  drafts a reply and becomes Send once he writes. With a draft open the sparkle is in the draft's row alone.
-- A chat page has its composer and a failed send stays as "Not sent" with Try again. Long press lifts a message with
-  its reaction bar; swipe replies, and the menu offers Forward and Translate. Voice notes light their words as they play.
+- A chat's composer is one row: the +, the words, the microphone, and a sparkle that drafts a reply and becomes Send
+  once he writes. On a merged chat Send wears the small mark of the app it sends through on its lower right corner; a
+  tap sends, a long press opens the others, picked by gliding the finger or with a tap (the owner, 23 Dec 2026). With a draft open the sparkle is in the draft's row alone.
+- A chat page has its composer and a failed send stays as "Not sent" with Try again. Long press lifts a message over
+  the blurred page with its reaction bar and one menu, always whole on screen; swipe replies, and the menu offers Forward
+  and Translate. Voice notes light their words as they play.
 - Above the composer, “Pair again to send from Messaging” appears when this phone is not paired to send, with Pair again opening pairing in Settings.
 - Above the composer, “<who> wrote since this draft. Life is redrafting…” appears when a new message stops an agent’s draft while Life prepares its replacement.
-- “Better wording” appears in the composer’s translation row when translation is on and ready; it asks his provider to improve the translated bubbles in his writing style, and is unavailable while Life is out of reach.
+- In a chat in a language he doesn't write, a translate switch sits beside the microphone (on by default; off, his words
+  go as typed). While it is on, Send opens a review over the blurred chat before anything goes: his words, the message in
+  the chat's language, what it says back in his, then “Says the same” or what a reader would take differently. Send there
+  sends exactly that; Edit, or a tap outside, goes back to his words. Life's main model writes it as he writes in that
+  chat; if it can't, his iPhone translates and the review says so. Words already in the chat's language go straight.
 - “Unsend for everyone” appears in his own message’s long-press menu while its network supports it and its allowed time remains; tapping it asks for confirmation before removing the message for everyone in that chat.
 - Settings → Automation → More → Draft my replies (`messaging.agentReplies`) starts on in a fresh installation, at “Asks first”. When on, a reply matter opened when
   someone writes and a reply is owed goes to an agent on his default agent runtime (even while Only what I ask for is
@@ -422,16 +516,20 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   password, LINE's saved form PIN or email and password, or a non-persistent web view (Instagram, Messenger, LinkedIn),
   with Copy on codes and PINs and a status refresh once connected. A sign-in fix card (`fix:signed-out/…`,
   `fix:not-linked/…`) opens from Home or a notification. "Sign in on this phone" opens the same page without answering the card. A pending PIN takes its place.
-  Only installing a bridge or adding Telegram’s keys appears as computer setup, below the network controls.
+  In the phone's setup a network not added yet is added on his tap (`canAddFromPhone`). Only Telegram’s keys (in a build without Life's registration) and, on this
+  page, installing a bridge appear as computer setup, below the network controls.
   An optional network never marks the whole Messaging section as needing a computer.
 - An agent's chat-draft card notifies as "Draft for Mai is ready", every bubble whole in its body and its expanded view,
-  never a chat strip or picture. None shows while that chat is in front of him. Its actions are Send, Edit… (opens the chat) and Later; no Send on a card that asks who it goes to or whose draft is being redone. Send reads the draft again
+  never a chat strip, with its recipient's picture only when Life knows exactly who it goes to and the phone already
+  holds it (never a guess or a group). None shows while that chat is in front of him. Its actions are Send, Edit… (opens the chat) and Later; no Send on a card that asks who it goes to or whose draft is being redone. Send reads the draft again
   first and sends nothing if it changed ("That draft changed. Open the chat"); "Mai wrote since" stops it as Life words
   it. A tap opens on Messaging at once, under the chat's name with Life's spinner while the draft is read (never the last screen, no keyboard), then the chat page takes its place; a
   card with no chat draft opens the card. A draft already answered says "That draft was already handled" atop its chat
   page, or Messaging's list when the read names no chat. Out of reach, it shows the out-of-reach notice in the spinner's place and
   reads again once Life answers; a read that fails, or 15 s with no answer, ends on Messaging's list with "Couldn't open
   that draft: <reason>". Messages themselves never notify: the real apps do.
+  Any other card on a matter shows the picture of the one person its matter is with, under the same rule; a payment, a
+  sign-in and a question about who someone is show none.
 - First loads look alike everywhere: what the phone already knows (a title, a face, a name, what it kept) draws at once and
   never moves; the rest waits under Life's own spinner, centred, once 0.3 s passed; then the spinner leaves and the
   sections come in from the top. Nothing made up is ever drawn in place of what is coming, and a read that can't run
@@ -444,8 +542,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   success or error tap (none when he cancels), and a finished pairing the success tap. Settings → Phone → Haptics (`phone.haptics`, on by default, also
   `bun life settings set phone.haptics false --said "<his words>"`) turns off every haptic Life's app makes;
   notifications, the iPhone's own controls and the Watch keep theirs.
-- Toasts are small capsules of the bars' clear glass floating at the top, just under the top bars, over both tabs and
-  every page pushed on them; the screen never moves for one. Its glass forms as it settles into place, with a light tap of the haptics (the success tap
+- Toasts are small capsules of the bars' clear glass floating at the top, right under the header of the page in front, however
+  tall it is (a chat's name, a tab's title and filters), over both tabs and every page pushed on them; on another page they glide to its header, and the screen never moves for one. A long step is cut on one line, so the capsule keeps its shape as the steps change. Its glass forms as it settles into place, with a light tap of the haptics (the success tap
   for good news), and dissolves as it lifts off. Several stack, newest on top, three at most (older ones wait for room). A new one
   about the same thing changes the words in place. A swipe up or sideways puts one away; one about something still true
   then stays quiet until that ends. News goes by itself, its time stopped while a finger holds it or its second line is open.
@@ -462,7 +560,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   the marks are off: rows
   don't swipe and every menu entry, Mute's included, is greyed, while the chats he holds stay at full contrast to read
   and open; a network signed out on his Mac keeps its Life-only marks.
-- An agent's card is in his inbox at once; when it buzzes follows his choice (`minInterruptImpact`) and what its asker
+- An agent's card is open at once; when it buzzes follows his choice (`minInterruptImpact`) and what its asker
   asked (`push`):
 
   | Asked | Only what I ask | Urgent only | Life decides (default) |
@@ -505,6 +603,28 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
 - A spoken ask has one notification: "heard" at once, then the answer, or what went wrong, in its place (his "Replace with
   answer", 17 Dec 2026). A tap on an exact alert opens the message it matched. "Open in Calendar" on an appointment Life
   can't read says why and offers to open Calendar.
+- What waits on him (the owner, 23 Dec 2026). No page lists it: each thing reaches him where it belongs, and "what's
+  waiting on me?" always gives the whole list.
+
+  | What | Where he finds it |
+  | --- | --- |
+  | Broken setup | one line at the top of the chat, and its notification |
+  | An agent's draft or decision, a sign-in, Face ID or payment it needs | its notification, the chat or matter it belongs to, and one row in the chat with Life at the time it was asked, until he answers |
+  | His own steps | no card: Life brings up the few that matter; "what's open?" gives the rest |
+  | Whose voice, who is this | the person's page, and "Who is this?" on the voices page in Settings |
+  | Undo and Rate | the matter, or by asking Life |
+  | An update, setup left to finish, what only works with less | Settings |
+
+  The app's badge counts agents' questions and broken setup, never his own steps.
+- Broken setup (the owner, 23 Dec 2026): when the AI, Full Disk Access, voice, Life's checking, a messaging network, Google
+  or the backup worked and stopped, and Life's own repair did not bring it back within 10 minutes, he gets one
+  notification ("WhatsApp is signed out"; the backup's only after a day) and one line at the top of the chat until it works.
+  A tap opens the fix. Several are one line, "2 things need you", which opens Settings. Fixed, the line says so with a tick
+  and goes. No Later. Only a clear "it is broken" raises it and only a clear "it works", or turning it off, clears it: a
+  read that failed, or one made offline, changes nothing. Never set up is not broken; what worked before Life first looked
+  is, by what it left in memory. Several networks signed out at once are one notification that names them. Voice and
+  Life's checking are mended on the computer, and say so: "Open Life on your computer". It writes nothing in the chat, so
+  it never uses up Life's first message. With voice stopped no push can leave: the line says it alone. Out of reach keeps its own toast.
 - When his Mac stops answering the phone's syncs for 2 minutes while the phone has a network, one notification says
   so ("Your computer isn't answering"), and its next answer replaces it with "Your computer is back" (his ask of 8 Dec 2026). The
   phone watches because a Mac that is down can't speak; it judges only when it runs, so without the Pendant waking it,
@@ -528,7 +648,7 @@ What stopped working and needs him is one card with a red "!", in place of the t
 
 An automation level sets four settings at once and says what moved, with Undo; Life refuses an Undo when his settings changed since, and says so. His own mix of the four reads Custom.
 
-Settings → Pendant → More → Voice recognition draws his voice: one ray for each sample his computer holds, around a round key. A clip that may be him plays from the key, the rays moving and its words lit as they are said; "That's me" adds a ray once his computer counts it, "Not me" only puts the clip away. Recording happens on the same page: the rays follow the microphone, he stops after 10 seconds or more (it stops by itself at 20), hears it back, and only "That's me" sends it to his computer. With no sample it says "Read a few lines, and Life knows you" and shows the lines. What his computer hasn't said reads Unknown, never zero. Under it: Hey Life, Speech to text, recording with the pendant and practising "Hey Life". Still under Reduce Motion.
+Settings → Pendant → More → Voice recognition draws his voice: one ray for each sample his computer holds, around a round key. A clip that may be him plays from the key, the rays moving and its words lit as they are said; "That's me" adds a ray once his computer counts it, "Not me" only puts the clip away. Recording happens on the same page: the rays follow the microphone, he stops after 10 seconds or more (it stops by itself at 20), hears it back, and only "That's me" sends it to his computer. With no sample it says "Read a few lines, and Life knows you" and shows the lines. What his computer hasn't said reads Unknown, never zero. Under it: Hey Life, Speech to text, and recording with the pendant and practising "Hey Life", both on Hey Life's own page. Still under Reduce Motion.
 
 A line in his own words opens as he said it, with how Life understands it. Save changes it, Remove deletes it. An edit of a line Life acts on by code (a quiet time, an alert) goes to Ask Life, which reads the new words. Automation → More → Earlier instructions shows earlier wording and asks before replacing the current version. An expired one restored without an end date stays active.
 
@@ -551,7 +671,7 @@ Settings → Computer draws his computer as it is, awake, locked, asleep or unkn
 
 "Finish at your computer" (`FinishAtComputer`) is the one stage for what only the computer can finish: Never sleep, Backup and its screen. It draws the Life window to look for, with the words that window shows (`FinishWindow`, checked against the Mac app and Windows' setup page by `scripts/gates/finish-window.test.ts`): a Mac window, or on Windows the page in a browser, where only Backup ever waits. A computer that never said which it is gets a plain window with neither's marks. Under the window are the same three steps, in the same order whatever the computer does. A locked computer shows its lock, "Unlock your computer there"; one the phone can't reach shows a black screen and "No answer". "Open the window again" opens it there again. "Sleep as usual" picked in Never sleep's window settles its stage at once: "It can sleep as usual". It reads again by itself while the window waits, up to an hour, and shows it done when the computer says so. Every "Finish on your computer" button opens it as a sheet, the window opening at once; Backup's sheet turns into it.
 
-Setup asks "Let your computer reach you" right after Full Disk Access on a Mac, and right after Welcome on Windows: a small scene (a check on the computer, solved from the phone; still under Reduce Motion), three rows (Screen and computer sound, Microphone, Control), and one main button that asks for what is missing, one permission at a time (Turn it on, Next: Microphone, Next: Control), then Continue. A row is ticked once it is allowed, says "Waiting for you to allow Life…" while he is asked, and else what its "off" costs, with Open again. Quit & Reopen comes back to it. Not now leaves it all off and it is never asked again; a computer set up before finds it at Settings → Computer → Connection and setup → Computer setup, where it ends with Done, which leaves his calls and screen words as he had them unless he just turned it on. Windows leaves out finding things on the screen, which it can't do yet.
+Setup asks "Let your computer reach you" right after Full Disk Access on a Mac, and right after Welcome on Windows: a small scene (a check on the computer, solved from the phone; still under Reduce Motion), three rows (Screen and computer sound, Microphone, Control), and one main button that asks for what is missing, one permission at a time (Turn it on, Next: Microphone, Next: Control), then Continue. A row is ticked once it is allowed, says "Waiting for you to allow Life…" while he is asked, and else what its "off" costs, with Open again. Quit & Reopen comes back to it. Not now leaves it all off and it is never asked again; a computer set up before finds it at Settings → Computer → Connection and setup → Computer setup, where it ends with Done, which leaves his calls and screen words as he had them unless he just turned it on.
 
 An agent's card that needs his hands on the computer can offer "See my computer", which opens the computer's screen over the card; closing it returns to the card, still open.
 

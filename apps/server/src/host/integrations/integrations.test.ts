@@ -5,14 +5,15 @@ import { join } from "node:path";
 
 import { forgetCached } from "../../core/cached";
 import { Engine } from "../../core/engine";
-import { writeJson } from "../../core/files";
 import { FLASH_MODEL } from "../../core/model-selection";
+import { WINDOWS } from "../../core/platform";
 import { SECRETS, writeSignInKey } from "../../core/secret";
+import { readSettings, setSettings } from "../../core/settings";
 import { readsOf } from "../../memory/runs/run";
+import { registeredSourcesOf } from "../../memory/units/source-registry";
 import { appHere, SOURCES } from "../../memory/units/sources";
 import { askOnce, providerOf, readEngineCheck } from "../../models/llm";
 import { writeCopierCheckpoint } from "../../sources/archive/archive-checkpoints";
-import { archiveCheckpointPath } from "../../sources/archive/archived";
 import { hasCopiedGmail } from "../../sources/mail/gmail-copy";
 import { hasCopiedNotes } from "../../sources/notes/notes-copy";
 import { hasCopiedPhone } from "../../sources/phone/phone-copy";
@@ -24,6 +25,7 @@ import type {
 import { NETWORKS } from "../../sources/shared/networks";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import type { IntegrationTerms } from "../../wire/integration";
+import { isLinkedDevice } from "../bridges/bridge-check";
 import { networkReachOf } from "../messaging/network-reach";
 import type { HoldingSource } from "./backfill-estimate";
 import { googleMissingOf, integrationHealthOf } from "./integration-health";
@@ -92,10 +94,12 @@ test("every source but Told Life and Agents carries its terms, a bridged one's i
     }
     terms.push(d.integration);
   }
-  // Every network is one source's bridge.
-  expect(SOURCES.filter((d) => d.bridge).map((d) => d.bridge)).toEqual(
-    expect.arrayContaining([...NETWORKS])
-  );
+  // Every network is one source's bridge on a Mac.
+  expect(
+    registeredSourcesOf(false)
+      .filter((d) => d.bridge)
+      .map((d) => d.bridge)
+  ).toEqual(expect.arrayContaining([...NETWORKS]));
   for (const engine of Engine.options) {
     terms.push(providerOf(engine).integration);
   }
@@ -482,6 +486,48 @@ test("OpenRouter works with its own key even when a separate optional key is mis
   expect(integrationHealthOf(facts).state).toBe("working");
 });
 
+test("portraits on Claude beside another engine: the AI's row says what goes there and what Claude still needs, and keeps its own state", async () => {
+  const before = readSettings();
+  let isClaudeReady = false;
+  const aiRow = async () => {
+    const rows = await integrationsNow(new Date("2026-12-14T00:00:00.000Z"), {
+      readEngineCheck: (engine) =>
+        Promise.resolve({
+          credits: 5,
+          host: "example.com",
+          installed: engine !== "claude" || isClaudeReady,
+          keys: [],
+          online: true,
+          signedIn: engine !== "claude" || isClaudeReady,
+        }),
+      voiceStatus: () => Promise.resolve({ line: "Off" }),
+    });
+    return rows.find((row) => row.group === "ai");
+  };
+  try {
+    setSettings({ engine: "openrouter", portraitEngine: null });
+    const alone = await aiRow();
+    expect(alone?.privacy).not.toContain("portraits");
+
+    setSettings({ portraitEngine: "claude" });
+    const both = await aiRow();
+    expect(both?.state).toBe(alone?.state);
+    expect(both?.privacy).toContain("portraits");
+    expect(both?.privacy).toContain(providerOf("claude").label);
+    const added = both?.requirements.slice(alone?.requirements.length) ?? [];
+    expect(added.length).toBeGreaterThan(0);
+    expect(added.every((r) => !r.done)).toBe(true);
+
+    isClaudeReady = true;
+    expect((await aiRow())?.requirements).toEqual(alone?.requirements ?? []);
+  } finally {
+    setSettings({
+      engine: before.engine ?? null,
+      portraitEngine: before.portraitEngine ?? null,
+    });
+  }
+});
+
 test("retired sources (git, github) are marked retired so new installs never see them in setup", () => {
   expect(sourceOf("git").retired).toBe(true);
   expect(sourceOf("github").retired).toBe(true);
@@ -766,7 +812,7 @@ test("WhatsApp needs a link for both reading and sending, with phone recovery af
   try {
     addedSpy.mockReturnValue(false);
     expect(await readBridgeCheck(wa)).toMatchObject({
-      text: "Link WhatsApp in Messaging on your Mac.",
+      text: "Link WhatsApp in Messaging on your computer.",
       needsSignIn: true,
       signedIn: false,
     });
@@ -822,22 +868,7 @@ test("WhatsApp needs a link for both reading and sending, with phone recovery af
     expect(waIntegration?.canReconnectFromPhone).toBe(true);
     expect(waIntegration?.needsSignIn).toBe(true);
 
-    // When connected, a capture issue from the source's store surfaces on the bridge check.
-    const issueFile = archiveCheckpointPath("whatsapp-bridge-issue");
     loginsSpy.mockResolvedValue([{ state: { state_event: "CONNECTED" } }]);
-    writeJson(issueFile, {
-      reason: "Link the WhatsApp account used by this archive.",
-    });
-    try {
-      expect(await readBridgeCheck(wa)).toMatchObject({
-        isAdded: true,
-        ok: false,
-        signedIn: true,
-        text: "Link the WhatsApp account used by this archive.",
-      });
-    } finally {
-      rmSync(issueFile, { force: true });
-    }
     expect(await readBridgeCheck(wa)).toMatchObject({
       isAdded: true,
       ok: true,
@@ -860,6 +891,7 @@ test("WhatsApp needs a link for both reading and sending, with phone recovery af
   }
 });
 
+// Life.app's fixture: a Mac's rows, Apple's Notes among them. Never skipped: it writes the app's wire fixture.
 test("mac-status-integrations-decodes: `/status/integrations` rows as Life.app decodes them (its LifeAppWireTests read this fixture)", () => {
   const terms = providerOf("openrouter").integration;
   const ai = integrationOf({
@@ -1022,17 +1054,15 @@ test("network-setup-served: each messaging row says what its setup asks next, an
   expect(setupOf(rows, "network:whatsapp")).toBe("offered");
   const canAdd = (from: ReturnType<typeof networkIntegrationsOf>) =>
     from.filter((i) => i.canAddFromPhone).map((i) => i.id);
-  expect(canAdd(rows)).toContain("network:whatsapp");
+  expect(canAdd(rows).includes("network:whatsapp")).toBe(!WINDOWS);
   expect(canAdd(rows)).not.toContain("network:telegram");
   expect(setupOf(rows, "network:telegram")).toBeUndefined();
   const windows = networkIntegrationsOf(
     reads({ on: new Set() }),
-    () => ({ holds: "3 messages since 2026" }),
-    { bridges: false, sources: SOURCES }
+    undefined,
+    registeredSourcesOf(true)
   );
-  expect(setupOf(windows, "network:telegram")).toBeUndefined();
-  // WhatsApp there is a device of its own, linked at the computer.
-  expect(canAdd(windows)).toEqual([]);
+  expect(canAdd(windows)).toEqual(canAdd(rows));
 });
 
 describe("a first messaging sign-in", () => {
@@ -1067,9 +1097,15 @@ describe("google-revoked-second-account", () => {
 });
 
 test("each messaging network reads the source of its own name: Your data hides it by that name", () => {
-  for (const n of NETWORKS) {
-    const bridged = SOURCES.filter((d) => d.bridge === n);
-    expect(bridged.map((d) => d.name)).toEqual([n.name]);
+  for (const windows of [false, true]) {
+    const sources = registeredSourcesOf(windows);
+    for (const n of NETWORKS) {
+      // WhatsApp on Windows is a linked device, under the same name.
+      const reading = sources.filter(
+        (d) => d.bridge === n || (isLinkedDevice(d) && d.name === n.name)
+      );
+      expect(reading.map((d) => d.name)).toEqual([n.name]);
+    }
   }
 });
 

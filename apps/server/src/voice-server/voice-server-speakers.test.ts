@@ -63,7 +63,7 @@ const answerGet = async (list: unknown) => {
 const shows = async (id: string) =>
   ids(await readNamingQueue()).join(",") === id;
 
-test("the inbox's queue: the first read waits, then the last list comes at once with one read behind it; a failure keeps it and the next read retries", async () => {
+test("the open requests' queue: the first read waits, then the last list comes at once with one read behind it; a failure keeps it and the next read retries", async () => {
   // One process for every test file: another may have kept a list first, so this server's shows on a later read.
   await until(() => shows("job-1:speaker_1"));
   holdQueue();
@@ -174,7 +174,7 @@ describe("voice-queue-progress", () => {
   const jobs = new Set([DANA]);
   const full = (filter: string | null): unknown =>
     filter === DANA ? [match] : [match, other];
-  it("scoped reads keep the inbox whole and large reads stay complete", async () => {
+  it("scoped reads keep the open requests whole and large reads stay complete", async () => {
     queue = full;
     await until(() => shows("match,other"));
     expect(ids(await readNamingQueue(jobs))).toStrictEqual(["match"]);

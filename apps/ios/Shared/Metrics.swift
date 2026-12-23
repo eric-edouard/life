@@ -13,10 +13,16 @@ public enum Metrics {
     public static let tapTarget: CGFloat = 44
     /// A quiet chip's capsule (`QuietChip`), inside its `tapTarget`.
     public static let chip: CGFloat = 32
+    /// A round glass filter over the chat list.
+    public static let filter: CGFloat = 40
+    /// An app's mark in it.
+    public static let filterMark: CGFloat = 22
     /// A row of a list (a grouped inset card): the asks, the matters, the people.
     public static let listRow: CGFloat = 60
     /// A round icon disc leading a thread row; a reaction's corner mark; a still pie (small, and in a line); a colour swatch.
     public static let disc: CGFloat = 40
+    /// A toast on one line.
+    public static let toast: CGFloat = 34
     /// A profile's face.
     public static let profileFace: CGFloat = 96
     /// A way to reach someone on their page: its column, wide enough for an app's name.
@@ -54,6 +60,8 @@ public enum Metrics {
         public static let faded = 0.4
         public static let dim = 0.5
         public static let earlier = 0.35
+        /// The page colour over a chat whose message he lifted: its other messages just show through.
+        public static let pageDim = 0.55
         /// The composers' placeholder in light: darker than `pending`, still lighter than typed words (owner,
         /// 17 Dec 2026: "75 OK").
         public static let promptLight = 0.75
@@ -82,6 +90,22 @@ public enum Metrics {
         public static let stateDot: CGFloat = 4
     }
 
+    /// Life's questions in the thread (`QuestionsBlock`).
+    public enum Question {
+        /// An answer's circle or square, at his default text size, and its ring.
+        public static let mark: CGFloat = 24
+        public static let ring: CGFloat = 2
+        /// A square's corner and the tick inside, as parts of the mark's side.
+        public static let squareCorner: CGFloat = 0.29
+        public static let tick: CGFloat = 0.62
+        /// A name's column on the answered lines, so their answers align.
+        public static let name: CGFloat = 76
+        /// How far an answered line's tick sits under its words' baseline, as a part of its height.
+        public static let tickDrop: CGFloat = 0.12
+        /// An answer under his finger.
+        public static let pressed: CGFloat = 0.98
+    }
+
     /// Stroke widths and quote rules.
     public enum Stroke {
         /// A draft quote's leading rule width.
@@ -97,14 +121,16 @@ public enum Metrics {
     public enum Chat {
         public static let rowFace: CGFloat = 52
         public static let badge: CGFloat = 16
+        /// How much of the next network's badge each one covers.
+        public static let badgeOverlap: CGFloat = 5
         public static let stackedFace: CGFloat = 20
         public static let headFace: CGFloat = 28
         /// A lifted message's menu.
         public static let focusMenu: CGFloat = 250
         public static let sticker: CGFloat = 120
         public static let thumb: CGFloat = 260
-        /// A video thumb's play disc.
-        public static let playDisc: CGFloat = 56
+        /// A video tile's play mark.
+        public static let playDisc: CGFloat = 32
         /// How many faces a group shows before "+N".
         public static let facesShown = 3
     }
@@ -150,8 +176,6 @@ public enum Metrics {
         public static let xxl: CGFloat = 48
     }
 
-    /// The icon disc of a permission's preview row in onboarding.
-    public static let permissionDisc: CGFloat = 34
     /// A payment code's QR.
     public static let payCode: CGFloat = 168
     /// The Watch remote's buttons, at their smallest.
@@ -319,7 +343,33 @@ public enum Metrics {
         public static let finishMark: CGFloat = 20
         public static let stepMark: CGFloat = 22
         public static let stepColumn: CGFloat = 28
-        public static let stepRow: CGFloat = 34
+    }
+
+    /// The Home Screen widget's.
+    public enum HomeWidget {
+        /// The face in medium and large, and its app's badge; small takes a chat row's (`Chat.rowFace`).
+        public static let face: CGFloat = 64
+        public static let badge: CGFloat = 20
+        /// What fills a face's disc when it is no person: its share of the disc.
+        public static let markShare: CGFloat = 0.5
+        /// Life's L where nothing waits.
+        public static let mark: CGFloat = 22
+        public static let pill: CGFloat = 34
+        /// The microphone in "Ask Life".
+        public static let mic: CGFloat = 34
+        public static let micGlyph: CGFloat = 17
+        public static let row: CGFloat = 42
+        public static let rowFace: CGFloat = 28
+        /// The pixels a face's picture is decoded to: the largest face on a 3x screen.
+        nonisolated public static let picturePixels = 192
+        /// How wide the minutes to an event may go, by size: "60 min" fits and "1 minute" does not, so iOS never
+        /// spells the unit out nor cuts it to "m".
+        public static let minutesSmall: CGFloat = 120
+        public static let minutes: CGFloat = 180
+        public static let minutesLarge: CGFloat = 270
+        /// Line heights, as a share of the type size: a title's lines, and the minutes alone on theirs.
+        public static let titleLine: CGFloat = 1.08
+        public static let minutesLine: CGFloat = 1
     }
 
     /// Life's compact tab bar under the field.
@@ -342,10 +392,6 @@ public enum Metrics {
         public static let gap: CGFloat = 16
         /// From the pill to the screen's edge.
         public static let edge: CGFloat = 26
-        /// How far above their room the blur behind them starts, so it has no edge of its own: the field's middle.
-        public static let veilRise: CGFloat = 36
-        /// The page's colour over that blur.
-        public static let veil = 0.85
     }
 
     /// Onboarding-only sizes from the pairing flow mockups.
@@ -370,20 +416,41 @@ public enum Metrics {
         public static let optionCardPressScale: CGFloat = 0.98
     }
 
+    /// The phone's setup, a day from its night to its evening.
+    public enum Day {
+        /// The column on a wide phone, and a page's lead in it.
+        public static let column: CGFloat = 480
+        public static let lead: CGFloat = 330
+        /// The least a page's picture gets, and its foot, so the button stays where it is from page to page.
+        public static let picture: CGFloat = 240
+        public static let foot: CGFloat = 104
+        /// The sun's way on top of a page, and the sun on it.
+        public static let trackWidth: CGFloat = 168
+        public static let track: CGFloat = 4
+        public static let sun: CGFloat = 7
+        /// The whole day at the end: its sun, and a moment on it.
+        public static let bigSun: CGFloat = 12
+        public static let dot: CGFloat = 11
+        public static let dotLine: CGFloat = 2.5
+        /// A chat app to pick, and its mark.
+        public static let app: CGFloat = 76
+        public static let appMark: CGFloat = 62
+        /// A voice's rays: how wide they stand, one ray, how far out it starts, and the disc they stand around.
+        public static let rays: CGFloat = 286
+        public static let ray: CGFloat = 4
+        public static let rayStart: CGFloat = 67
+        public static let key: CGFloat = 96
+        /// The same rays, small, under the lines being read.
+        public static let smallRays: CGFloat = 120
+        public static let lockScreen: CGFloat = 270
+        /// An iPhone Settings row's drawing.
+        public static let settingsRows: CGFloat = 300
+    }
+
     /// A chat voice note bubble.
     public enum VoiceNote {
         /// The play disc diameter.
         public static let playDisc: CGFloat = 36
-        /// One waveform bar width.
-        public static let waveformBar: CGFloat = 3
-        /// Waveform bar amplitude cap.
-        public static let waveformAmplitude: CGFloat = 18
-        /// Bars drawn per second of audio.
-        public static let barsPerSecond: Int = 2
-        /// Minimum bar count in the bubble.
-        public static let minBars: Int = 12
-        /// Maximum bar count in the bubble.
-        public static let maxBars: Int = 28
     }
 
     /// The dictation level bars in the microphone disc.

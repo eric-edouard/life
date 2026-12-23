@@ -612,14 +612,14 @@ test("typed phone settings are never set on spoken words", async () => {
   const d = agentServiceOf();
   const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
   try {
-    spoken("use Mac dictation");
+    spoken("show my screen on my phone");
     await d.receive();
     const ref = await d.toldMain(1);
     const main = agentInRole(d.s.agentService.db, "main")?.id ?? "";
     expect(
       await callAgentToolOf(d.s, main, "change_setting", {
-        changes: [{ key: "phone.dictation", value: "host" }],
-        said: "use Mac dictation",
+        changes: [{ key: "host.screenOnPhone", value: true }],
+        said: "show my screen on my phone",
       })
     ).toContain("Not done");
     d.s.fake.exit(ref, true);

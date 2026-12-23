@@ -165,19 +165,19 @@ private func shown(_ state: ReadState<[Int]>) -> String {
     }
 }
 
-/// Two inbox reads asked one after the other: the older lists an answered card, the newer not. The newer waits for the
+/// Two reads asked one after the other: the older lists an answered card, the newer not. The newer waits for the
 /// older and runs after it, so the older can never land last and bring the card back.
 @MainActor @Test func aLaterReadRunsAfterTheOneRunningSoTheOlderNeverLandsLast() async {
     let flights = ReadFlights(generation: PairingGeneration())
     let reads = Reads()
     let first = Task {
-        await flights.run("inbox") {
+        await flights.run("asks") {
             await reads.read(); reads.shown.apply(.succeeded([1], then))
         }
     }
     while reads.started < 1 { await Task.yield() }
     let second = Task {
-        await flights.run("inbox") {
+        await flights.run("asks") {
             await reads.read(); reads.shown.apply(.succeeded([], then.addingTimeInterval(1)))
         }
     }
@@ -197,14 +197,14 @@ private func shown(_ state: ReadState<[Int]>) -> String {
     let reads = Reads()
     var done: [String] = []
     let first = Task {
-        await flights.run("inbox", reads.read); done.append("first")
+        await flights.run("asks", reads.read); done.append("first")
     }
     while reads.started < 1 { await Task.yield() }
     let second = Task {
-        await flights.run("inbox", reads.read); done.append("second")
+        await flights.run("asks", reads.read); done.append("second")
     }
     let third = Task {
-        await flights.run("inbox", reads.read); done.append("third")
+        await flights.run("asks", reads.read); done.append("third")
     }
     let other = Task {
         await flights.run("matters", reads.read); done.append("other")
@@ -234,7 +234,7 @@ private func shown(_ state: ReadState<[Int]>) -> String {
     #expect(state.showing([7, 1], at: then).loadedAt == then.addingTimeInterval(5))
 }
 
-/// An inbox read queued behind the running one, then he pairs again (the same Life): the queued read never begins,
+/// A read queued behind the running one, then he pairs again (the same Life): the queued read never begins,
 /// and the new pairing's read runs at once on its own pass, never joining the old one. Only the first read is held, so
 /// a queue that let the old read through, or made the new one wait, fails here instead of hanging.
 @MainActor @Test func aReadQueuedBeforeAPairingNeverRunsUnderTheNewOne() async {
@@ -244,7 +244,7 @@ private func shown(_ state: ReadState<[Int]>) -> String {
     let ran = Mutex<[String]>([])
     let isAsked = Mutex(false)
     let running = Task {
-        await flights.run("inbox") {
+        await flights.run("asks") {
             ran.withLock { $0.append("old running") }
             await reads.read()
         }
@@ -253,11 +253,11 @@ private func shown(_ state: ReadState<[Int]>) -> String {
     // On the main actor its ask is queued before its task first waits: seen asked, it is in the queue.
     let queued = Task {
         isAsked.withLock { $0 = true }
-        await flights.run("inbox") { ran.withLock { $0.append("old queued") } }
+        await flights.run("asks") { ran.withLock { $0.append("old queued") } }
     }
     while !isAsked.withLock({ $0 }) { await Task.yield() }
     generation.next()
-    let fresh = Task { await flights.run("inbox") { ran.withLock { $0.append("new") } } }
+    let fresh = Task { await flights.run("asks") { ran.withLock { $0.append("new") } } }
     var tries = 0
     while !ran.withLock({ $0.contains("new") }), tries < 1_000 {
         tries += 1
@@ -304,7 +304,7 @@ private let later = then.addingTimeInterval(5)
     #expect(connection.lost == nil)
 }
 
-/// Reads of two kinds overlap: a matter's read asked first times out after the inbox's, asked later, landed.
+/// Reads of two kinds overlap: a matter's read asked first times out after the thread's, asked later, landed.
 @Test func anOlderReadLandingLateChangesNothing() {
     var connection = LifeConnection()
     connection.note(ReadState<[Int]>.Event.succeeded([1], later), asked: later)

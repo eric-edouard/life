@@ -410,7 +410,6 @@ export function settingsWithOf(
 
 // Choices ranked by how much leaves the Mac, the narrowest (also the default) at 0: only a move up widens.
 const LEAVING_RANKS: Record<string, Record<string, number>> = {
-  "phone.dictation": { phone: 0, host: 1, remote: 2 },
   "voice.heyLifeTranscriber": { local: 0, mai: 1 },
 };
 

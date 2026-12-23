@@ -74,7 +74,7 @@ public enum SettingsMap {
     /// Where recordings are transcribed: the one choice of the Speech to text page.
     public static let transcriber = "voice.transcriber"
     /// The other settings of that page, in its order.
-    public static let speechToText = ["phone.dictation", "voice.heyLifeTranscriber", "transcription"]
+    public static let speechToText = ["voice.heyLifeTranscriber", "transcription"]
     public static let speakerNames = ["voice.speakers", "voiceNaming", "voiceGuessesShown"]
     public static let customWords = "vocabulary"
     public static let appearance = "phone.appearance"
@@ -108,7 +108,9 @@ public enum SettingsMap {
     private static let more: [SettingsArea: [Group]] = [
         .aiUsage: [
             Group(title: "Agents", entries: [.one(accountDefaults), .one("agentService.scopes")]),
-            Group(title: "Memory", entries: [.one("backfillEngine"), .one("search.semanticModel")]),
+            Group(
+                title: "Memory",
+                entries: [.one("backfillEngine"), .one("portraitEngine"), .one("search.semanticModel")]),
         ],
         .pendant: [
             Group(

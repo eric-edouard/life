@@ -37,7 +37,7 @@ class FixturesTest {
         }
         assertTrue(
             seen.toString(),
-            seen.containsAll(listOf("ask_request_parts.json", "read_pending_owner_requests.json", "read_pending_owner_requests_fix.json", "read_matter.json", "read_matter_found.json")),
+            seen.containsAll(listOf("ask_request_parts.json", "read_pending_owner_requests.json", "read_pending_owner_requests_fix.json", "read_matter.json")),
         )
     }
 
@@ -83,7 +83,6 @@ class FixturesTest {
             "AnswerIcon" to AnswerIcon.entries,
             "AnswerResult.SendState" to AnswerResult.SendState.entries,
             "FileKind" to Draft.FileKind.entries,
-            "OpeningPart" to OpeningPart.entries,
             "Party.Kind" to Party.Kind.entries,
             // `looking` is the phone's own, while the answer runs.
             "RequestForOwner.DoneSeen.State" to RequestForOwner.DoneSeen.State.entries - RequestForOwner.DoneSeen.State.LOOKING,

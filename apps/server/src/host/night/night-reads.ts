@@ -18,7 +18,7 @@ import type { LedgerEntry } from "../../records/ledger-entry";
 import { isListed } from "../../records/ledger-entry";
 import type { Observation } from "../../records/observation";
 import { TOP_AT } from "../../records/unit";
-import { readInboxRequestsForOwner } from "../inbox/inbox";
+import { readListedRequests } from "../open-requests/open-requests";
 
 /** The nightly report's Actions rows: listed ledger actions from the last 24 h. */
 export const listedActionsForNight = (
@@ -31,7 +31,8 @@ export const readRequestsForNightReport = async (
   rec: Pick<RunRecorder, "error">
 ) => {
   try {
-    return await readInboxRequestsForOwner();
+    // Whether a step is done is Life's to judge or ask in the chat, never a row in the mail.
+    return (await readListedRequests()).filter((c) => c.group !== "ending");
   } catch (e) {
     rec.error(e, { step: "memory.nightly.checks" });
     return [];

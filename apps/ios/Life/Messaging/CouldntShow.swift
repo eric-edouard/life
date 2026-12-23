@@ -12,11 +12,12 @@ struct CouldntShow: View {
 
     let text: String
     let open: ChatOpen?
+    var mark = Glyph.Mark.alert
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             HStack(spacing: Metrics.Spacing.xs) {
-                Glyph(.alert, size: Metrics.Chat.badge)
+                Glyph(mark, size: Metrics.Chat.badge)
                 Text(text).font(.lineStrong).accessibleLineLimit()
             }
             .fixedSize()

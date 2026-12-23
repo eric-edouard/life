@@ -36,6 +36,11 @@ test("a failed bridge read is never a change: it keeps the network's last good s
   expect(signInsOf([], read([]))).toEqual([
     { label: "LINE", name: "line", state: "never-linked" },
   ]);
+  // Regression (#4994): a bridge just restarted has no state yet, then connects, before it says he is out again.
+  for (const login of [{}, { state: { state_event: "CONNECTING" } }]) {
+    expect(signInsOf([signedOut], read([login]))).toEqual([signedOut]);
+    expect(signInsOf([], read([login]))).toEqual([]);
+  }
 });
 
 test("a PIN the watcher got shows at once, before the bridges' read sees LINE signed out", () => {

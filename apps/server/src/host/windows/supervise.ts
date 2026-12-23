@@ -27,6 +27,7 @@ import {
 import { isBackupKeyUnsaved } from "../backups/backup";
 import { hasPairedPhone } from "../connector/oauth-store";
 import { integrationsNow } from "../integrations/integrations";
+import { readRestartAsked } from "../platform/bridge-restart";
 import {
   onLines,
   openInBrowser,
@@ -418,7 +419,7 @@ export function lifeUrlOf(
   return setupPageUrlOf(url, trayStepOf("set-up-life", readState));
 }
 
-/** How often the Windows supervisor checks `computer-handoffs.json` for newly queued steps so ack latency stays under ~2s. */
+/** How often the Windows supervisor checks for newly queued steps (`computer-handoffs.json`) and a bridges' restart asked. */
 const HANDOFF_POLL_MS = 2 * SECOND;
 
 /**
@@ -676,7 +677,9 @@ export async function superviseCommand(): Promise<number> {
         readVoiceFingerprint("server"),
         readVoiceFingerprint("identity"),
       ]);
+      const restart = readRestartAsked();
       return {
+        ...(restart !== undefined && { "bridge run": restart }),
         ...(server !== undefined && { "voice run server": server }),
         ...(identity !== undefined && { "voice run identity": identity }),
       };
@@ -687,10 +690,13 @@ export async function superviseCommand(): Promise<number> {
         diagnostics.integrations(await integrationsNow()),
         readComputerHandoffs()
       ),
-    start: (name, args) => {
+    start: (name, args, fingerprint) => {
       const child = startChild(
         name,
-        args,
+        // The runner says back which restart it was started for.
+        name === "bridge run" && fingerprint !== undefined
+          ? [...args, fingerprint]
+          : args,
         name === "archive" ? whatsapp : undefined
       );
       if (name === "gateway") {
@@ -853,6 +859,11 @@ export async function superviseCommand(): Promise<number> {
     }
     updates.heartbeat();
     try {
+      whatsapp.retire();
+    } catch (error) {
+      log("run.error", { ...errorOf(error), step: "windows.whatsapp-retire" });
+    }
+    try {
       publishLinkFailure(whatsapp.failure());
     } catch {
       // Settings may be unavailable. A failed health observation must not interrupt supervision.
@@ -946,6 +957,7 @@ export async function superviseCommand(): Promise<number> {
 
   // The menu's own items (Set up, Pair, Quit) before the first reconcile, which may take a while: never an empty tray.
   tell(lastMenu);
+  let lastRestart = readRestartAsked();
   // If minimal startup state couldn't be read, the first successful reconcile recovers and opens setup once.
   const first = await supervisor.reconcile().catch((error: unknown) => {
     failedAt("first_reconcile")(error);
@@ -961,6 +973,11 @@ export async function superviseCommand(): Promise<number> {
   void updates.look();
   handoffTimer = setInterval(() => {
     handoffWrites.flush();
+    const restart = readRestartAsked();
+    if (restart !== undefined && restart !== lastRestart) {
+      lastRestart = restart;
+      reconcileOnMutate();
+    }
     const version = computerHandoffsVersionOf(readComputerHandoffs());
     if (version !== lastHandoffsVersion) {
       lastHandoffsVersion = version;

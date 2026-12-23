@@ -17,13 +17,22 @@
   "Export": ["Root"],
   "Field": ["Connector", "Dictation", "Items", "Messaging", "Root", "Toasts"],
   "Health": ["Sync"],
+  "HeyLife": [
+    "Connector",
+    "Dictation",
+    "Onboarding",
+    "Pendant",
+    "Playback",
+    "Root",
+    "Settings",
+    "Sync"
+  ],
   "Intents": ["Pendant", "Siri", "Sync"],
   "Items": [
     "Blocks",
     "Connector",
     "Dictation",
     "Messaging",
-    "Onboarding",
     "People",
     "Playback",
     "Profile",
@@ -39,6 +48,7 @@
     "Field",
     "Items",
     "Playback",
+    "Profile",
     "Root",
     "Settings",
     "Toasts"
@@ -47,6 +57,7 @@
     "Connection",
     "Connector",
     "Health",
+    "HeyLife",
     "Items",
     "Pendant",
     "Root",
@@ -64,7 +75,7 @@
   ],
   "People": ["Root"],
   "Playback": ["Root", "Sync"],
-  "Profile": ["Connector", "Items", "Settings", "Thread"],
+  "Profile": ["Blocks", "Connector", "Items", "Root", "Settings", "Thread"],
   "Root": [
     "AgentWork",
     "ComputerScreen",
@@ -92,6 +103,7 @@
     "Dictation",
     "Export",
     "Health",
+    "HeyLife",
     "Items",
     "Messaging",
     "Onboarding",
@@ -114,6 +126,7 @@
     "Playback",
     "Root",
     "Settings",
-    "Sync"
+    "Sync",
+    "Toasts"
   ]
 }

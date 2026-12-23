@@ -125,8 +125,10 @@ const READ_PATHS: Record<
   ownAccounts: "plan",
   photos: "plan",
   pictures: "plan",
+  isPortalGroup:
+    "no: the bridge's own portals, read whole once its database moved",
   portalHandleOf:
-    "no: the bridge's own portals, read whole at most once a minute",
+    "no: the bridge's own portals, read whole once its database moved",
   proveAutomation: "no: Messages.app automation, on his tap",
   reach: "no: pure, handles from a directory entry",
   read: "plan",
@@ -136,6 +138,7 @@ const READ_PATHS: Record<
   readSentTo: "plan",
   send: "no: a card's send, never a read",
   shownNameOf: "plan",
+  shownTextOf: "no: pure, a message's words from its text",
   stints: "no: the screen read, planned as `read`",
   store: "no: the copier's app store, its reads in the copier tests",
   storeAbsent: "no: a local file's ENOENT check",

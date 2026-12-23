@@ -19,6 +19,7 @@ import { log } from "../../core/log";
 import { requestAnswerEventIdOf } from "../../events/events";
 import { answerRevisionOf } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
+import { CUT_BY_RESTART } from "../../wire/main-session-wire";
 import { endAssignment, stopOpenRun } from "../assignments/assignment-writes";
 import { withdrawOrphanedRequests } from "../owner-requests/owner-request-asks";
 import type { RunEnd, Runtime } from "../runtimes/contract";
@@ -29,6 +30,7 @@ import {
   runAgentServiceTransaction,
 } from "../store/agent-service-writes";
 import { deliverHandedWork, openCardsAtEndOf } from "../store/handed-results";
+import { endWaitingNotificationAsks } from "../store/thread-writes";
 import {
   BEGIN_WITHIN_MS,
   failuresOf,
@@ -260,7 +262,7 @@ export function endTurnsCutByRestart(agentService: AgentService) {
 
 /**
  * The agent service helper's one reconciliation at its start, before its first tick: the turns a restart cut ended
- * (`endTurnsCutByRestart`), then what a crash left undone after an assignment ended or an agent stopped, derived from
+ * (`endTurnsCutByRestart`), his asks from a notification no turn had taken yet too, then what a crash left undone after an assignment ended or an agent stopped, derived from
  * the store and never queued: his pending cards whose assignment is closed or whose agent is stopped withdrawn
  * (`withdrawOrphanedRequests`). Each write is checked first, so a second run writes nothing. Bounded by his pending
  * cards. A matter's watch is never swept here: the log keeps no writer for it, so a sweep would also clear the matter
@@ -270,6 +272,11 @@ export const reconcileAgentService = async (
   agentService: AgentService
 ): Promise<void> => {
   endTurnsCutByRestart(agentService);
+  endWaitingNotificationAsks(
+    agentService.db,
+    CUT_BY_RESTART,
+    clock().toISOString()
+  );
   await withdrawOrphanedRequests(agentService.db);
 };
 

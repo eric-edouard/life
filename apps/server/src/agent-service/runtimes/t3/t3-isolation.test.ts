@@ -50,7 +50,7 @@ function freePort() {
 
 const sentinel = (k: string) => `SENTINEL-${k}-7Q`;
 const agentOf = (k: string, over: Partial<Agent> = {}): Agent => ({
-  // A permanent key arms no tool bridge: this test is about instructions alone.
+  // A permanent key names no turn: this test is about instructions alone.
   agentToolConnection: { key: `permanent-${k}`, url: "http://127.0.0.1:1/mcp" },
   folder: join(dir, "work"),
   id: `agt_${k}`,
@@ -150,7 +150,7 @@ for (const provider of ["codex", "claude"] as const) {
             provider === "codex"
               ? {
                   codex: {
-                    config: { binaryPath: CODEX, homePath: codexHome },
+                    config: { binaryPath: CODEX },
                     driver: "codex",
                     enabled: true,
                     environment: environment({}),
@@ -191,6 +191,7 @@ for (const provider of ["codex", "claude"] as const) {
             base,
             env: {
               BUN_BE_BUN: "1",
+              CODEX_HOME: codexHome,
               [AGENT_ACTS_ENV]: join(dir, `acts-${provider}.jsonl`),
               [ROOT_SESSIONS_ENV]: join(dir, `roots-${provider}.json`),
               [SEND_FACTS_ENV]: JSON.stringify({ ownAddresses: [] }),

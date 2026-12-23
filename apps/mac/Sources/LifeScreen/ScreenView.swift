@@ -6,8 +6,9 @@ import ScreenRules
 /// One view, from its start to `finish`, which every end goes through: it lets go of what his hands hold, says why, and
 /// ends the process.
 @MainActor final class ScreenView {
-    /// The host answers the phone's every word on stdin; its own limit is shorter, so this only ends a view it lost.
-    private static let longestSilence = 15.0
+    /// This only ends a view the host lost: past the host's own limits, up to 15 s for the first picture, then 10 s for
+    /// the phone's first word, each noticed within a second (`START_MS`, `hearEveryMs`).
+    private static let longestSilence = 30.0
 
     private let capture = Capture()
     private var hands = ScreenHand()

@@ -30,7 +30,11 @@ import {
 import { TAKES_ALL } from "../../test-data/messaging-fake";
 import { StoredDraft } from "../asks/draft";
 import { readPeople } from "../people/read-people";
-import { chatTakesLinesOf, resolveDraft } from "./draft-ask";
+import {
+  chatTakesLinesOf,
+  resolveDraft,
+  withoutNeedlessTranslation,
+} from "./draft-ask";
 import { sendDraft } from "./draft-send";
 import { cloneToSend } from "./send-files";
 
@@ -82,6 +86,36 @@ test("a draft is refused when asked: two chats for one person, or a source that 
   await expect(
     resolveDraft({ channel: "sendnet", to: "Test Ana" }, NOW, [two])
   ).rejects.toThrow("needs `text`");
+});
+
+test("bridged-group-left-with-one: a draft into a group by its bridge's record says it is one, however few are left, and takes no member's name", async () => {
+  const sendnet: Descriptor = {
+    ...source("sendnet", [
+      draftSourceLine("!pair:life.local", "Ana, Ben"),
+      {
+        ...draftSourceLine("!kit:life.local", "Test Kit"),
+        chatName: undefined,
+      },
+    ]),
+    isPortalGroup: () => true,
+  };
+  const read = (to: string) =>
+    resolveDraft({ channel: "sendnet", text: hi, to }, NOW, [sendnet]);
+  expect(await read("!pair:life.local")).toMatchObject({
+    people: 2,
+    to: "Ana, Ben",
+  });
+  expect((await read("!kit:life.local")).to).toBe("!kit:life.local");
+  // As it is stored, and a network that tells a group by its id.
+  const byId = { ...sendnet, group: () => true, isPortalGroup: undefined };
+  for (const s of [sendnet, byId]) {
+    const draft = await resolveDraft(
+      { channel: "sendnet", text: hi, to: "!pair:life.local" },
+      NOW,
+      [s]
+    );
+    expect(StoredDraft.parse(draft).people).toBe(2);
+  }
 });
 
 // Regression case draft-1-bridge-off-copy-card.
@@ -580,4 +614,42 @@ test("a file still being written while its card is asked is refused, never stamp
     clearInterval(timer);
     rmSync(dir, { force: true, recursive: true });
   }
+});
+
+test("a draft in a language he reads keeps no translation, whatever its agent gave; one he can't read keeps it (regression case french-draft-translated)", async () => {
+  const kept = async (
+    words: { bubbles?: string[]; text?: string },
+    said = "Tu viens dîner avec nous demain soir ?"
+  ) => {
+    const draft = {
+      channel: "sendnet",
+      to: "Test Ana",
+      ...words,
+      ...(words.bubbles
+        ? { translations: words.bubbles.map(() => "in English") }
+        : { translation: "in English" }),
+    };
+    const recent: StoredDraft["recent"] = [
+      {
+        at: NOW.toISOString(),
+        sender: { kind: "person", name: "Test Ana", ref: "person:test-ana" },
+        text: said,
+      },
+    ];
+    const left = await withoutNeedlessTranslation(draft, recent, ["en", "fr"]);
+    return !(left.translation === undefined && left.translations === undefined);
+  };
+  expect(
+    await kept({ text: "Merci, bien vu ! Je regarde ça avec elle demain." })
+  ).toBe(false);
+  expect(
+    await kept({
+      bubbles: ["Merci, bien vu !", "Je regarde ça avec elle demain matin."],
+    })
+  ).toBe(false);
+  expect(await kept({ text: "ok" })).toBe(false);
+  expect(await kept({ text: "พรุ่งนี้ไปกินข้าวกันไหม" })).toBe(true);
+  expect(await kept({ text: "gracias" }, "¿Vienes mañana por la noche?")).toBe(
+    true
+  );
 });

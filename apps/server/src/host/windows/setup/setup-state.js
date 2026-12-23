@@ -14,7 +14,6 @@ import {
 /** The Mac's pages Windows has none of, each with why: any other page of the catalog must be here too. */
 export const MAC_ONLY = new Map([
   ["full_disk_access", "Windows asks no permission to read his own files."],
-  ["messaging", "On Windows, WhatsApp links on the Sources page."],
   ["power", "On Windows, Always on is on the About you page."],
   ["unlock", "Unlocking from iPhone needs a macOS plug-in."],
 ]);
@@ -106,6 +105,8 @@ export const S = {
   langsRead: false,
   // His choice to send the languages this PC doesn't cover to the cloud, beside `speechChoice`'s model.
   isCloudForOthers: false,
+  // The Messaging page was reached from Sources, so Back leads there.
+  isAfterSources: storage?.getItem("afterSources") === "true",
   link: "",
   loadingCode: false,
   lost: false,
@@ -280,11 +281,14 @@ export const live = () => {
 };
 
 /** Saving an answer can remove the current page before the next page is selected. Returns null past the last step.
- * `far` stays inline inside the deferred source-connection flow (`sources -> far`) when sources are enabled and no
+ * `far` stays inline inside the deferred source-connection flow (`sources -> messaging -> far`) when sources are enabled and no
  * historical range has been picked yet. */
 export function nextStep() {
   const current = stepNow();
-  if (current === "sources" && hasEnabledSources() && !isKnown("far")) {
+  if (current === "sources") {
+    return "messaging";
+  }
+  if (current === "messaging" && hasEnabledSources() && !isKnown("far")) {
     return "far";
   }
   const at = FIRST_RUN_STEPS.indexOf(current);
@@ -345,6 +349,20 @@ export function isAnswerOff() {
 /** The step's place among the ones he still has to answer. */
 export const stepAt = () => live().indexOf(String(stepNow()));
 
+const sourceFlow = /** @type {{ isAfterSources: boolean }} */ (
+  /** @type {unknown} */ (S)
+);
+
+/** Kept through a reload, as the step is. @param {boolean} isAfterSources */
+export function keepAfterSources(isAfterSources) {
+  sourceFlow.isAfterSources = isAfterSources;
+  storage?.setItem("afterSources", String(isAfterSources));
+}
+
+/** The Messaging page reached from Sources: it has a Back and the flow's dots; opened by itself it has neither. */
+export const isInSourceFlow = () =>
+  stepNow() === "messaging" && sourceFlow.isAfterSources;
+
 /** A page opened by itself (the closing screen, the tray, a Mac step): Back has nowhere to go, and its answer closes it. The
  * computer's screen is one of setup's pages too: alone once Life is set up. */
 export const isAlone = () => {
@@ -353,22 +371,23 @@ export const isAlone = () => {
     explicitStep !== "" &&
     explicitStep === stepNow() &&
     explicitStep !== "far" &&
+    !isInSourceFlow() &&
     (!FIRST_RUN_STEPS.some((step) => step === explicitStep) ||
       (explicitStep === "computer_screen" && started()))
   );
 };
 
-/** Progress dots shown in the footer: first-run steps during initial setup, `sources -> far` during deferred source
+/** Progress dots shown in the footer: first-run steps during initial setup, `sources -> messaging -> far` during deferred source
  * connection, and empty on standalone outside pages (backup, langs, address, agents). */
 export function progressSteps() {
   const current = String(stepNow());
   if (
     !FIRST_RUN_STEPS.some((id) => id === "sources") &&
-    (current === "sources" || current === "far")
+    (current === "sources" || current === "far" || isInSourceFlow())
   ) {
     return isKnown("far") || !hasEnabledSources()
-      ? ["sources"]
-      : ["sources", "far"];
+      ? ["sources", "messaging"]
+      : ["sources", "messaging", "far"];
   }
   const { explicitStep } = /** @type {{ explicitStep: string }} */ (
     /** @type {unknown} */ (S)
@@ -397,13 +416,23 @@ export function sources() {
   ];
 }
 
+/** The messaging networks setup signs in through a bridge. */
+export function messagingApps() {
+  const { ints } =
+    /** @type {{ ints: { group?: string, id: string, state?: string }[] }} */ (
+      /** @type {unknown} */ (S)
+    );
+  return ints.filter((x) => x.group === "messaging");
+}
+
 export const hasEnabledSources = () => {
   const { settings } = /** @type {{ settings?: { sources?: string[] } }} */ (
     /** @type {unknown} */ (S)
   );
   return (
     (settings?.sources?.includes("whatsapp") ?? false) ||
-    sources().some((x) => x.state !== "off")
+    sources().some((x) => x.state !== "off") ||
+    messagingApps().some((x) => x.state !== "off")
   );
 };
 

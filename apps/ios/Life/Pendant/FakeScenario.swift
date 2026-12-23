@@ -29,6 +29,8 @@
         case firstSync
         /// An Omi on firmware 3.0.21, which frees records on delivery: drained, then let go until the next sync.
         case omi
+        /// First setup of an Omi that needs no update.
+        case omiNeverSetUp
         /// First setup of an Omi on 3.0.19, 80 % battery: Life offers its update before the first sync.
         case omiOldFirmware
         /// The same at 12 %, off the charger: the update waits for power.
@@ -56,12 +58,12 @@
             UserDefaults.standard.string(forKey: launchKey).flatMap(FakeScenario.init)
         }
 
-        /// Every scenario but `neverSetUp`, `severalNearby`, `bluetoothUnauthorized` and the first setups of an old Omi
-        /// is a Pendant paired before, like a relaunch.
+        /// Every scenario but `neverSetUp`, `omiNeverSetUp`, `severalNearby`, `bluetoothUnauthorized` and the
+        /// first setups of an old Omi is a Pendant paired before, like a relaunch.
         var isSetUp: Bool {
             ![
                 .neverSetUp, .severalNearby, .bluetoothUnauthorized, .lookingForUnknown,
-                .omiOldFirmware, .omiOldFirmwareLowBattery, .omiOldFirmwareBatteryUnread,
+                .omiNeverSetUp, .omiOldFirmware, .omiOldFirmwareLowBattery, .omiOldFirmwareBatteryUnread,
             ]
             .contains(self)
         }
@@ -69,7 +71,8 @@
         /// The simulated device and its Bluetooth identifier.
         func makeTransport() async -> (any PendantTransport, UUID) {
             switch self {
-            case .omi, .omiOldFirmware, .omiOldFirmwareLowBattery, .omiOldFirmwareBatteryUnread, .omiUpdateAvailable:
+            case .omi, .omiNeverSetUp, .omiOldFirmware, .omiOldFirmwareLowBattery, .omiOldFirmwareBatteryUnread,
+                .omiUpdateAvailable:
                 let omi = FakeOmiTransport(custody: self == .omiUpdateAvailable)
                 await omi.record(600)
                 if [.omiOldFirmware, .omiOldFirmwareLowBattery, .omiOldFirmwareBatteryUnread].contains(self) {
@@ -156,7 +159,8 @@
                 // fake.connectionCount, so Replace forgets oldID, discovers fake.id with needsPairing=true (Not paired),
                 // and Try again retries the exact same fake.id with needsPairing=false (Paired).
                 return (fake, UUID())
-            case .omi, .omiOldFirmware, .omiOldFirmwareLowBattery, .omiOldFirmwareBatteryUnread, .omiUpdateAvailable:
+            case .omi, .omiNeverSetUp, .omiOldFirmware, .omiOldFirmwareLowBattery, .omiOldFirmwareBatteryUnread,
+                .omiUpdateAvailable:
                 break
             }
             return (fake, fake.id)

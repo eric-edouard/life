@@ -7,6 +7,9 @@ export const APPLE_EPOCH_S = 978_307_200;
 export const fromAppleS = (s: number) => new Date((s + APPLE_EPOCH_S) * 1000);
 export const toAppleS = (ms: number) => ms / 1000 - APPLE_EPOCH_S;
 export const DIRECTION_MARKS = /[\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
+/** A message's words without the line WhatsApp's bridge writes over what was forwarded: no words of the message's. */
+export const withoutForwardedLine = (text: string) =>
+  text.replace(/^↷ Forwarded\n\n/u, "");
 export const stripDirectionMarks = (s: string) =>
   s.replace(DIRECTION_MARKS, "");
 export const PHONE_MARKS = /[\s().-]/g;
@@ -46,6 +49,8 @@ export const fileMimeOf = (
 export interface Contact {
   addresses: string[];
   birthday: string | null;
+  /** The city of each of `addresses`, by its line, where the card has one of its own (Google's cards here have none). */
+  cities?: Record<string, string>;
   company: string | null;
   handles: string[];
   id: string;

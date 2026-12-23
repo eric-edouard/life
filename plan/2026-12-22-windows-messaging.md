@@ -16,7 +16,7 @@ Done when, on an installed Windows build, a real account of each network signs i
 
 ## What is known
 
-Run 51165169334 on GitHub's Windows x64, made-up data. Its driver, patch and workflow are kept in [`2026-12-22-windows-messaging/`](2026-12-22-windows-messaging/) as text; W2 turns them into the real ones and deletes the folder.
+Run 51165169334 on GitHub's Windows x64, made-up data. W2 turned its driver, patch and workflow into the real ones.
 
 - Patched Synapse 1.164.1 builds in 112 s into an 8.3 MB wheel, installs with uv alone in 5 s, starts in 6 s, listens on 127.0.0.1 only, and keeps a message and a file through a hard stop.
 - The Messenger bridge builds, answers and restarts. Both end with the supervisor's job.
@@ -129,15 +129,15 @@ Installer and disk figures are estimates from the Mac.
 
 Each lands alone. "Runner" is GitHub's Windows with made-up data.
 
-- [ ] Module path · W1: the PowerShell fix. *Runner:* a planted module that approves everything is ignored; a fake Chrome is refused, a real one accepted.
-- [ ] Package · W2: patch, wheel, source, notice and the five bridges in the installer. *Runner:* from the installed app with no developer tools, the server installs, starts, keeps a message and a file through a hard stop; every refused name is refused; every bridge starts and listens on 127.0.0.1 only; Defender scans the installed files clean. Installer size recorded. *Real PC, before it lands* (main releases by itself): that installer installs and starts with Defender on.
-- [ ] Runner · W3: `life bridge run`, the restart stamp, `chat-sync`, `bridges: true`, the phone's reconnect, `SECURITY.md`. Networks can be added by command. *Runner:* killing only the runner leaves one Synapse and one of each bridge; a killed bridge returns; kills during writes leave both databases sound and unfinished messages arrive; adding a network restarts once; Quit leaves no process; N to N+1 replaces a bridge and keeps the message and archive; a held file keeps the old bridge and the daily restart still runs; with Life closed, adding a network fails in 60 s.
-- [ ] Browser window · W4: cookie sign-in on Chrome, then Edge. *Runner:* a made-up site's cookies come back from each, the profile is deleted, a wrongly signed browser is refused.
-- [ ] Page · W5: the Messaging page and docs. *Runner:* each state drawn from a made-up bridge, compared with the Mac's. **First useful release for users.**
-- [ ] WhatsApp · W6: the bridge for new and linked people. *Runner:* a made-up linked archive is adopted with no row lost or doubled, with the old link still writing, its logout failing, or already signed out; Yes adopts, No changes nothing.
+- [x] Module path · W1: the PowerShell fix. *Runner:* a planted module that approves everything is ignored; a fake Chrome is refused, a real one accepted.
+- [x] Package · W2: patch, wheel, source, notice and the five bridges in the installer. *Runner:* from the installed app with no developer tools, the server installs, starts, keeps a message and a file through a hard stop; every refused name is refused; every bridge starts and listens on 127.0.0.1 only; Defender scans the installed files clean. Installer size recorded. *Real PC, not done, now before the release that carries it*: that installer installs and starts with Defender on.
+- [x] Runner · W3: `life bridge run`, the restart stamp, `chat-sync`, `bridges: true`, the phone's reconnect, `SECURITY.md`. Networks can be added by command. *Runner:* killing only the runner leaves one Synapse and one of each bridge; a killed bridge returns; kills during writes leave both databases sound and unfinished messages arrive; adding a network restarts once; Quit leaves no process; N to N+1 replaces a bridge and keeps the message and archive; a held file keeps the old bridge and the daily restart still runs; with Life closed, adding a network fails in 60 s.
+- [x] Browser window · W4: cookie sign-in on Chrome, then Edge. *Runner:* a made-up site's cookies come back from each, the profile is deleted, a wrongly signed browser is refused.
+- [x] Page · W5: the Messaging page and docs. *Runner:* each state drawn from a made-up bridge, compared with the Mac's. **First useful release for users.**
+- [x] WhatsApp · W6: the bridge for new and linked people. *Runner:* a made-up linked archive is adopted with no row lost or doubled, with the old link still writing, its logout failing, or already signed out; Yes adopts, No changes nothing.
 - [ ] Old link gone · W7: a release later, delete the helper, with the small cleanup above. *Runner:* an install that never moved asks for a scan and keeps its chats.
 
-**Needs a real Windows PC**: Defender and SmartScreen before W2 lands; memory, sleep and reboot before W5 is released. Windows pilots are paused since 19 Dec 2026, so this is one PC the owner chooses.
+**Needs a real Windows PC**, before the release that carries it: Defender and SmartScreen, memory, sleep and reboot. Windows pilots are paused since 19 Dec 2026, so this is one PC the owner chooses.
 **Needs real accounts** (before W5 and W6 are released): one login per network, a message each way, one deletion, catch-up after a Quit, and one linked WhatsApp moving over.
 
 **Recovery**: an added network that misbehaves is removed as on the Mac; its archive stays. A bad release is fixed forward.
@@ -149,7 +149,7 @@ Each lands alone. "Runner" is GitHub's Windows with made-up data.
 - Whether antivirus objects to unsigned bridges (a real PC only).
 - ARM PCs: not planned. The installer is x64 today.
 
-**Next step:** W1, which is useful even if the rest waits.
+**Next step:** W1 to W6 landed on 23 Dec 2026 (#5031, #5154), proven on GitHub's Windows with made-up accounts. Then a real PC and real accounts, before the release that carries it; W7 one release later.
 
 ## Decided
 

@@ -69,6 +69,9 @@ public struct HeyLifeState: Codable, Hashable, Sendable, Identifiable {
     /// What his question row says while his sent words are not on their way (waiting for a connection, failed,
     /// stopped): every surface says the same, never that Life is answering them. Nil while they are sending.
     public var sendHeld: String?
+    /// What `transcribing` really waits on, as only this phone knows it; nil: his computer has his words and writes them
+    /// down, which is also all a state it pushes can mean. Phone-local, like `words`.
+    public var waitingOn: HeyLifeWait?
     /// True when this state presents an active continuation speech interval after an earlier interval of the same wake
     /// was already submitted or entered. Phone-local (omitted from push payloads).
     public var isContinuation: Bool?
@@ -218,6 +221,14 @@ public struct HeyLifeState: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
+/// What an ask that says no more of his speech is waiting on before it is written down.
+public enum HeyLifeWait: String, Codable, Hashable, Sendable {
+    /// The paired computer's voice check of this ask is in flight.
+    case confirming
+    /// No check is in flight, and the pendant's audio has not reached the computer yet.
+    case sending
+}
+
 /// Why a wake ended with no answer, as only the phone can know it. An ended entry shows its own line instead
 /// (`HeyLifeState.Phase.entryEnded`), so no copy of Life's reasons lives here. Phone-local: never on a wire.
 public enum HeyLifeEnd: Codable, Hashable, Sendable, CaseIterable {
@@ -296,7 +307,8 @@ extension HeyLifeState {
             }
         if let last, !isFinalClosing {
             if last == self { return .skip }
-            if last.phase == phase, last.words == words, last.sent == sent, last.sendHeld == sendHeld,
+            if last.phase == phase, last.waitingOn == waitingOn, last.words == words, last.sent == sent,
+                last.sendHeld == sendHeld,
                 last.isContinuation == isContinuation, last.acceptsContinuation == acceptsContinuation,
                 let lastAt,
                 now.timeIntervalSince(lastAt) < HeyLifeActivityStep.levelEvery
@@ -372,8 +384,12 @@ public struct HeyLifePresentation: Hashable, Sendable {
             )
             entry = nil
         case .transcribing:
-            let label = state.words == nil ? "Transcribing…" : "Confirming it’s you…"
-            let compact = state.words == nil ? "Transcribing" : "Confirming"
+            let (label, compact) =
+                switch state.waitingOn {
+                case .confirming: ("Confirming it’s you…", "Confirming")
+                case .sending: ("Sending it to your computer…", "Sending")
+                case nil: ("Transcribing…", "Transcribing")
+                }
             (title, subline, glyph, action, word) = (label, nil, .transcribing, nil, compact)
             entry = nil
         case .answering(let id, let step):

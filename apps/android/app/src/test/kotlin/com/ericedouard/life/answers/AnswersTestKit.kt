@@ -24,7 +24,7 @@ internal val clock12 = HisClock(ZoneOffset.UTC, is24Hour = false)
 internal class MemoryRecords : AnswerRecords {
     val held = mutableMapOf<String, String>()
     override fun read(name: String) = held[name]
-    override fun write(name: String, text: String) { held[name] = text }
+    override fun write(name: String, text: String) = true.also { held[name] = text }
 }
 
 /** A Life whose answers a test scripts, each one hearing how to report progress. */
@@ -72,7 +72,7 @@ internal fun cardsOf(file: String): List<RequestForOwner> {
 
 /** One card at least of every group but `fix`, as Life's own server tests wrote them. */
 internal val everyKind: List<RequestForOwner> by lazy {
-    cardsOf("read_pending_owner_requests.json") + cardsOf("read_matter_found.json") +
+    cardsOf("read_pending_owner_requests.json") +
         cardsOf("read_matter.json").filter { it.group == RequestForOwnerGroup.ENDING }
 }
 

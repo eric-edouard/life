@@ -41,7 +41,7 @@ const observe = (now = at) =>
     dir,
     path,
     {
-      sources: ["whatsapp", "telegram"],
+      sources: ["line", "telegram"],
     },
     null
   );
@@ -133,9 +133,9 @@ test("background evidence reaches ordinary asks, voice and steers as data only, 
   };
   let now = at;
   const reaches = new Map<string, NetworkReach>([
-    ["whatsapp", { state: "down", reads: true, why: "private" }],
+    ["line", { state: "down", reads: true, why: "private" }],
     ["telegram", { state: "connecting" }],
-    ["line", { state: "signed_out" }],
+    ["whatsapp", { state: "signed_out" }],
   ]);
   const check = () =>
     reachPass(chat, {
@@ -151,7 +151,7 @@ test("background evidence reaches ordinary asks, voice and steers as data only, 
     const health = mainSessionHealthAt(at);
     expect(health?.signIn).toEqual(["Claude Code"]);
     expect(health?.networks).toEqual([
-      { source: "whatsapp", state: "down", reads: true },
+      { source: "line", state: "down", reads: true },
     ]);
     for (const { text } of [
       messageOf(db, ask),
@@ -173,7 +173,7 @@ test("background evidence reaches ordinary asks, voice and steers as data only, 
     writeFileSync(file, "{");
     observe(now);
     expect(mainSessionHealthAt(now)?.networks).toEqual(health?.networks);
-    reaches.set("whatsapp", { state: "ready" });
+    reaches.set("line", { state: "ready" });
     await check();
     observe(now);
     expect(mainSessionHealthAt(now)).toBeUndefined();
@@ -185,6 +185,40 @@ test("background evidence reaches ordinary asks, voice and steers as data only, 
   } finally {
     chat.close();
     db.close();
+  }
+});
+
+test("a failed link of WhatsApp's is told once, even where its reach is published too", async () => {
+  const local = mkdtempSync(join(dir, "link-once-"));
+  const signal = join(local, "health.json");
+  const changes = join(local, "changes.sqlite");
+  const chat = openChatChanges(changes);
+  try {
+    await reachPass(chat, {
+      now: () => at,
+      reaches: () =>
+        Promise.resolve(
+          new Map<string, NetworkReach>([["whatsapp", { state: "down" }]])
+        ),
+      stamp: join(local, "stamp"),
+    });
+    publishLinkFailure("down", signal, at);
+    refreshMainSessionHealth(
+      at,
+      local,
+      changes,
+      { sources: ["whatsapp"], updateChecks: false },
+      signal
+    );
+    expect(mainSessionHealthAt(at)?.networks).toEqual([
+      {
+        recovery: "Life retries automatically",
+        source: "whatsapp",
+        state: "down",
+      },
+    ]);
+  } finally {
+    chat.close();
   }
 });
 
@@ -267,7 +301,7 @@ test("Windows reports only active linked sync failures without chat-sync, accoun
         source: "whatsapp",
         state: "signed_out",
         recovery:
-          "Windows tray > Set up Life > Review setup (if shown) > WhatsApp > Link WhatsApp",
+          "Windows tray > Set up Life > Review setup (if shown) > Messaging > WhatsApp",
       },
     ]);
     await link.command("link");

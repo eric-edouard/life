@@ -1,11 +1,12 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { FULL, synapseWith } from "../../test-data/matrix-homeserver-fixture";
 import {
   BRIDGES,
+  bridgeStampOf,
   chatPicturesOf,
   configOf,
   ghostOf,
@@ -14,7 +15,9 @@ import {
   readInvitedRooms,
   roomFeaturesOf,
   roomPeopleOf,
+  withBridgeDb,
 } from "./matrix-homeserver";
+import { BRIDGE_LOGIN_SHAPE } from "./matrix-login";
 
 test("the homeserver's rooms are the ones it holds: version 12 ids have no server part and archived rooms may be absent", () => {
   const dir = join(BRIDGES, "..", `hs-${crypto.randomUUID()}`);
@@ -164,4 +167,36 @@ test("mediaOf resolves valid mxc:// URLs and rejects traversal or separator payl
   ]) {
     expect(mediaOf(bad, synapse)).toBeUndefined();
   }
+});
+
+test("where an open file can't be deleted, reading a bridge's database leaves nothing open to block its removal", () => {
+  const bridges = join(BRIDGES, "..", `removed-${crypto.randomUUID()}`);
+  const folder = join(bridges, "line");
+  mkdirSync(folder, { recursive: true });
+  const made = new Database(join(folder, "line.db"));
+  made.run("create table user_login (id text)");
+  made.close();
+  const used: Database[] = [];
+  const read = () =>
+    withBridgeDb(
+      "line",
+      (db) => {
+        used.push(db);
+        return db.query("select id from user_login").all();
+      },
+      BRIDGE_LOGIN_SHAPE,
+      bridges,
+      false
+    );
+  expect(read()).toEqual([]);
+  // Its stamp opens nothing either: opening a file that is no database throws.
+  mkdirSync(join(bridges, "broken"));
+  writeFileSync(join(bridges, "broken", "broken.db"), "no".repeat(999));
+  expect(() => bridgeStampOf("broken", bridges, true)).toThrow();
+  expect(bridgeStampOf("broken", bridges, false)).toMatch(/^\d+$/u);
+  expect(() => used[0]?.query("select id from user_login").all()).toThrow();
+  rmSync(folder, { recursive: true });
+  expect(existsSync(folder)).toBe(false);
+  // No bridge: nothing, as with a kept one.
+  expect(read()).toBeUndefined();
 });

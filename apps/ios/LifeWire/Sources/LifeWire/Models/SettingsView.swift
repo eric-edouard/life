@@ -543,10 +543,6 @@ public struct SettingChangeRequest: Encodable, Sendable {
     /// Choosing instant feedback changes only phone detection, independent of sample retention.
     public static let enableHeyLife = SettingChangeRequest(key: "voice.heyLife", value: .bool(true), confirmed: false)
 
-    /// Dictation back to its default, on the phone: cleared, never named, so any computer takes it.
-    public static let clearDictation = SettingChangeRequest(
-        key: PhoneSettingValues.Key.dictation, value: .null, confirmed: false)
-
     public struct Change: Encodable, Sendable, Equatable {
         public let key: String
         public let value: SettingValue
@@ -568,10 +564,8 @@ public struct SettingChangeRequest: Encodable, Sendable {
 /// The settings the phone itself carries out (`phone.*`); nil when Life holds no value.
 public struct PhoneSettingValues: Equatable, Sendable {
     public enum Appearance: String, Sendable { case auto, dark, light }
-    public enum Dictation: String, Sendable { case appleOnDevice = "phone", pairedHost = "host", remote = "remote" }
 
     public let appearance: Appearance?
-    public let dictation: Dictation?
     public let messagingRows: MessagingRows?
     public let pendantLight: Int?
     public let pendantBatteryWarning: Int?
@@ -584,11 +578,11 @@ public struct PhoneSettingValues: Equatable, Sendable {
     public let isHapticsOn: Bool?
 
     public init(
-        appearance: Appearance? = nil, dictation: Dictation? = nil, messagingRows: MessagingRows? = nil,
+        appearance: Appearance? = nil, messagingRows: MessagingRows? = nil,
         pendantLight: Int? = nil, pendantBatteryWarning: Int? = nil, pendantStorageWarning: Int? = nil,
         hasNoPendant: Bool? = nil, isPendantLightOff: Bool? = nil, isHapticsOn: Bool? = nil
     ) {
-        (self.appearance, self.dictation, self.messagingRows) = (appearance, dictation, messagingRows)
+        (self.appearance, self.messagingRows) = (appearance, messagingRows)
         (self.pendantLight, self.hasNoPendant) = (pendantLight, hasNoPendant)
         (self.isPendantLightOff, self.isHapticsOn) = (isPendantLightOff, isHapticsOn)
         (self.pendantBatteryWarning, self.pendantStorageWarning) = (pendantBatteryWarning, pendantStorageWarning)
@@ -596,7 +590,6 @@ public struct PhoneSettingValues: Equatable, Sendable {
 
     enum Key {
         static let appearance = "phone.appearance"
-        static let dictation = "phone.dictation"
         static let messagingRows = "phone.messagingRows"
         static let pendantLight = "phone.pendantLight"
         static let pendantBatteryWarning = "phone.pendantBatteryWarning"
@@ -614,7 +607,7 @@ public struct PhoneSettingValues: Equatable, Sendable {
     public func only(_ keys: Set<String>) -> PhoneSettingValues {
         func kept<T>(_ value: T?, _ key: String) -> T? { keys.contains(key) ? value : nil }
         return PhoneSettingValues(
-            appearance: kept(appearance, Key.appearance), dictation: kept(dictation, Key.dictation),
+            appearance: kept(appearance, Key.appearance),
             messagingRows: kept(messagingRows, Key.messagingRows), pendantLight: kept(pendantLight, Key.pendantLight),
             pendantBatteryWarning: kept(pendantBatteryWarning, Key.pendantBatteryWarning),
             pendantStorageWarning: kept(pendantStorageWarning, Key.pendantStorageWarning),
@@ -624,7 +617,6 @@ public struct PhoneSettingValues: Equatable, Sendable {
     fileprivate var byKey: [(key: String, value: SettingValue?)] {
         [
             (Key.appearance, appearance.map { .string($0.rawValue) }),
-            (Key.dictation, dictation.map { .string($0.rawValue) }),
             (Key.messagingRows, messagingRows.map { .string($0.rawValue) }),
             (Key.pendantLight, pendantLight.map { .number(Double($0)) }),
             (Key.pendantBatteryWarning, pendantBatteryWarning.map { .number(Double($0)) }),
@@ -640,7 +632,6 @@ extension SettingsView {
         func value(_ key: String) -> SettingValue? { setting(key).map(\.value).flatMap { $0 == .null ? nil : $0 } }
         return PhoneSettingValues(
             appearance: value(Key.appearance)?.text.flatMap(PhoneSettingValues.Appearance.init),
-            dictation: value(Key.dictation)?.text.flatMap(PhoneSettingValues.Dictation.init(rawValue:)),
             messagingRows: value(Key.messagingRows)?.text.flatMap(MessagingRows.init),
             pendantLight: value(Key.pendantLight)?.number,
             pendantBatteryWarning: value(Key.pendantBatteryWarning)?.number,

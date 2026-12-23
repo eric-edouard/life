@@ -18,8 +18,7 @@ import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";
 import { AGENT_SERVICE_PARKED } from "../../core/paths";
 import { systemZone } from "../../core/platform";
-import { settings } from "../../core/settings";
-import { nowCountOf } from "../../memory/asks/opening-part";
+import { isBackupOn, settings } from "../../core/settings";
 import { hiddenSourcesNow } from "../../memory/corrections/hidden-sources";
 import {
   readLatestMatterChanges,
@@ -43,12 +42,11 @@ import type { Descriptor, Holding } from "../../sources/shared/contract";
 import { readCaughtUpStore, storeFiles } from "../../voice-server/voice-store";
 import { conversationsHeldIn } from "../../voice-server/voice-turns";
 import type { Overview } from "../../wire/overview";
-import { latestBridgeChecks } from "../bridges/bridge-check";
+import { isReadByOldLink, latestBridgeChecks } from "../bridges/bridge-check";
 import { connectorOrigin } from "../connector/connector-http";
-import { readPairedApps } from "../connector/oauth-store";
+import { readConnectedApps, readPairedApps } from "../connector/oauth-store";
 import { readBackup } from "../health/backup-status";
 import { isWatcherPolling, readWatcherHealth } from "../health/watcher-health";
-import { readInboxRequestsForOwner } from "../inbox/inbox";
 import {
   holdingCacheOf,
   integrationsNow,
@@ -58,11 +56,13 @@ import {
   ASSISTANTS,
   assistantImportNow,
 } from "../integrations/unfinished-imports";
+import { readWaitingCount } from "../open-requests/open-requests";
 import { hostPlatform } from "../platform/host-platform";
+import { isHeldByLife } from "../platform/never-sleep";
 import { readAIAccountsOverview } from "../settings/ai-accounts-overview";
 import { factWithin, WAIT_MS } from "./fact-within";
 import { readItemsIn } from "./host-activity";
-import { readPhoneStatus, watcherStateOf } from "./life";
+import { readPhoneStatuses, watcherStateOf } from "./life";
 import type { AgentsRead, MemoryRead } from "./life-nodes";
 import {
   agentsNodeOf,
@@ -72,8 +72,23 @@ import {
   memoryNodeOf,
   phoneNodeOf,
 } from "./life-nodes";
+import type { ControlsRead } from "./overview-controls";
+import {
+  aiControlsOf,
+  appControlsOf,
+  backupControlsOf,
+  catalogNow,
+  computerControlsOf,
+  drawn,
+  readReadyEngines,
+  sourceControlOf,
+} from "./overview-controls";
 import { headlineOf } from "./overview-headline";
-import { durationWordsOf, nodeOnThisComputer } from "./overview-words";
+import {
+  durationWordsOf,
+  nodeOnThisComputer,
+  overviewNodeOf,
+} from "./overview-words";
 import type { OverviewHost } from "./source-nodes";
 import { sourceNodesOf } from "./source-nodes";
 import { readPaidThisMonth } from "./spending-read";
@@ -247,13 +262,19 @@ export const connectionsOf = (
   sources: readonly Descriptor[] = SOURCES
 ) => ({
   checking: sources.flatMap((s) =>
-    s.bridge?.hasOwnArchive === true && !checks.has(s.bridge.name)
+    s.bridge?.hasOwnArchive === true &&
+    // Without a check there, Windows holds an import alone: nothing is being checked.
+    s.linked === undefined &&
+    !checks.has(s.bridge.name)
       ? [s.name as string]
       : []
   ),
   down: [...checks].flatMap(([name, c]) =>
     c.ok || c.needsKeys === true ? [] : [name]
   ),
+  linked: sources
+    .filter((s) => isReadByOldLink(s, checks.get(s.name)))
+    .map((s) => s.name as string),
 });
 
 /** The nightly review as it stands, from its own small state file: a failure counts until a later one succeeds. */
@@ -294,7 +315,7 @@ async function readJobs() {
       health?.consecutiveErrors === 0 &&
       isWatcherPolling(health, now.getTime()),
     nights: readNights(tick),
-    phone: await readPhoneStatus(),
+    phones: await readPhoneStatuses(),
     watcher: watcherOf(
       watcherStateOf(health, listening(), now.getTime()).state,
       holder("watch") !== null
@@ -420,6 +441,19 @@ export const OVERVIEW_READS = {
   bridges: async () => connectionsOf(await latestBridgeChecks()),
   changes: async () =>
     await readLatestMatterChanges(RECENT, await readPeople()),
+  /** Asked only while something he turned on needs it. */
+  screenAccess: async () =>
+    settings().host?.screenOnPhone === true ||
+    settings().voice?.listensToCalls === true ||
+    settings().screen?.remembersWords === true
+      ? (await hostPlatform.screenAccess.read()).screen_recording === "done"
+      : true,
+  engines: readReadyEngines,
+  /** Whose hold it is, read with whether there is one: apart, a hold just lifted would be blamed on another app. */
+  power: async () => {
+    const isLifes = isHeldByLife();
+    return { ...(await hostPlatform.power.read()), isHeldByLife: isLifes };
+  },
   credits: async () => {
     const engine = readEngine();
     return engine === "openrouter"
@@ -438,12 +472,15 @@ export const OVERVIEW_READS = {
   integrations: () => integrationsNow(),
   jobs: readJobs,
   origin: () => ({ at: connectorOrigin() }),
-  paired: () => readPairedApps(),
+  paired: () => ({
+    apps: readConnectedApps(),
+    hasPhone: readPairedApps().some((a) => a.isPhone),
+  }),
   people: async () => (await readPeople()).truth.people.length,
   spending: () => readPaidThisMonth(),
   today: readToday,
-  // The number on his phone's badge: his own steps and what can wait are in the inbox, not in it.
-  waiting: async () => nowCountOf(await readInboxRequestsForOwner()),
+  // The number on his phone's badge.
+  waiting: readWaitingCount,
   work: readAgentWork,
 };
 type Read<T> = () => Promise<T | undefined> | T | undefined;
@@ -492,6 +529,7 @@ export function createOverview(
     bridges: factWithin("bridges", reads.bridges, kept(5 * S)),
     changes: factWithin("changes", reads.changes, kept(30 * S)),
     credits: factWithin("credits", reads.credits, kept(MIN)),
+    engines: factWithin("engines", reads.engines, kept(5 * MIN)),
     google: factWithin("google", reads.google, kept(30 * S)),
     holdings: factWithin("holdings", reads.holdings, kept(5 * MIN, 24 * HOUR)),
     imports: factWithin("imports", reads.imports, kept(5 * S)),
@@ -514,8 +552,12 @@ export function createOverview(
     ),
     jobs: factWithin("jobs", reads.jobs, kept(5 * S)),
     origin: factWithin("origin", reads.origin, kept(5 * S)),
-    paired: factWithin("paired", reads.paired, kept(5 * S)),
+    // Read at each ask: an app just disconnected is gone from the very next answer.
+    paired: factWithin("paired", reads.paired, kept(0)),
     people: factWithin("people", reads.people, kept(5 * MIN)),
+    power: factWithin("power", reads.power, kept(15 * S)),
+    // Read at each ask: a control just turned on says at once that macOS still has to allow it.
+    screenAccess: factWithin("screen access", reads.screenAccess, kept(0)),
     spending: factWithin("spending", reads.spending, kept(MIN, 10 * MIN)),
     today: factWithin("today", reads.today, kept(30 * S)),
     waiting: factWithin("waiting", reads.waiting, kept(15 * S)),
@@ -529,6 +571,7 @@ export function createOverview(
       bridges,
       changes,
       creditUsd,
+      engines,
       google,
       holdings,
       imports,
@@ -537,6 +580,8 @@ export function createOverview(
       origin,
       paired,
       people,
+      power,
+      isScreenAllowed,
       spending,
       today,
       work,
@@ -547,6 +592,7 @@ export function createOverview(
       facts.bridges(),
       facts.changes(),
       facts.credits(),
+      facts.engines(),
       facts.google(),
       facts.holdings(),
       facts.imports(),
@@ -555,6 +601,8 @@ export function createOverview(
       facts.origin(),
       facts.paired(),
       facts.people(),
+      facts.power(),
+      facts.screenAccess(),
       facts.spending(),
       facts.today(),
       facts.work(),
@@ -581,7 +629,10 @@ export function createOverview(
       ...(jobs?.watcher && { watcher: jobs.watcher }),
     };
     const isNew = isNewMemory(memoryRead);
-    const phone = jobs?.phone;
+    // As saved now, never as a kept fact had it: a press shows in the very next answer.
+    const saved = settings();
+    const version = process.env.LIFE_VERSION;
+    const phones = jobs?.phones;
     const remote = origin && web && remoteOf(origin.at, web, now);
     const ai = integrations?.find((i) => i.id === "ai");
     const agentAI =
@@ -590,7 +641,7 @@ export function createOverview(
         : accounts?.agents.effective;
     const sources = sourceNodesOf(
       {
-        bridges: bridges ?? { checking: [], down: [] },
+        bridges: bridges ?? { checking: [], down: [], linked: [] },
         engine: { id: engine, label },
         ...(google && { google }),
         hidden: hiddenSourcesNow(),
@@ -616,10 +667,7 @@ export function createOverview(
         registered
           .filter(
             (s) =>
-              s.integration !== undefined &&
-              s.retired !== true &&
-              appHere(s) &&
-              (s.bridge === undefined || host.bridges)
+              s.integration !== undefined && s.retired !== true && appHere(s)
           )
           .map((s) => s.name as string)
       )
@@ -634,20 +682,14 @@ export function createOverview(
       }),
       phoneNodeOf({
         ...(paired && {
-          apps: [
-            ...new Set(
-              paired
-                .filter((a) => !a.isPhone && a.agent === undefined)
-                .map((a) => a.name)
-            ),
-          ].toSorted((a, b) => a.localeCompare(b)),
-          isPaired: paired.some((a) => a.isPhone),
+          apps: [...new Set(paired.apps.map((a) => a.name))].toSorted((a, b) =>
+            a.localeCompare(b)
+          ),
+          isPaired: paired.hasPhone,
         }),
-        ...(phone === null
-          ? { heardAt: null }
-          : phone && "observedAt" in phone
-            ? { heardAt: phone.observedAt }
-            : {}),
+        ...(Array.isArray(phones) && {
+          heardAt: phones[0]?.observedAt ?? null,
+        }),
         now,
         ...(remote && { remote }),
       }),
@@ -677,11 +719,65 @@ export function createOverview(
         ...(spending && { spending }),
         zone: zoneNow() ?? systemZone() ?? "UTC",
       }),
-      backupNodeOf({ ...(backup && { backup }), now }),
+      backupNodeOf({
+        ...(backup && { backup }),
+        isPaused: saved.backup !== undefined && !isBackupOn(saved),
+        now,
+      }),
     ];
+    const controls: ControlsRead = {
+      ...(paired && { apps: paired.apps }),
+      ...catalogNow(),
+      ...(engines && { engines }),
+      host,
+      ...(isScreenAllowed !== undefined && { isScreenAllowed }),
+      ...(power && { power }),
+      settings: saved,
+    };
+    const lifeControls: Record<string, ReturnType<typeof aiControlsOf>> = {
+      ai: isNew ? [] : aiControlsOf(controls),
+      backup: backupControlsOf(controls),
+      "phone-app": appControlsOf(controls),
+    };
     const nodes = {
-      life: life.map((n) => nodeOnThisComputer(n, host.computerWord)),
-      sources: sources.map((n) => nodeOnThisComputer(n, host.computerWord)),
+      computer: nodeOnThisComputer(
+        overviewNodeOf({
+          about: "Where Life runs and keeps everything.",
+          controls: drawn(computerControlsOf(controls), host.computerWord),
+          facts:
+            version === undefined ? [] : [{ label: "Version", value: version }],
+          group: 0,
+          health: "ok",
+          icon: "computer",
+          id: "computer",
+          line: "",
+          name: host.computerWord === "Mac" ? "This Mac" : "This PC",
+          status: "Life is running",
+        }),
+        host.computerWord
+      ),
+      life: life.map((n) => ({
+        ...nodeOnThisComputer(n, host.computerWord),
+        controls: drawn(lifeControls[n.id] ?? [], host.computerWord),
+      })),
+      sources: sources.map((n) => {
+        // One never connected has its own button and nothing to hide yet.
+        const isKnown =
+          saved.sources.some((s) => s === n.id) ||
+          (holdings?.held.get(n.id)?.count ?? 0) > 0;
+        const node = nodeOnThisComputer(n, host.computerWord);
+        return isKnown && integrations !== undefined
+          ? {
+              ...node,
+              // The control turns it on: one way to do it.
+              action: node.action?.does.kind === "turn_on" ? null : node.action,
+              controls: drawn(
+                [sourceControlOf(controls, n)],
+                host.computerWord
+              ),
+            }
+          : node;
+      }),
     };
     const sumOf = (ids: (id: string, group: number) => boolean) => {
       const mine = nodes.sources.filter((n) => ids(n.id, n.group));

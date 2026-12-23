@@ -107,7 +107,7 @@ public enum SiteSignIn {
         }
     }
 
-    /// Visual emphasis for saved-login and manual-submit pills on a sign-in card (`life-design`).
+    /// Visual emphasis for saved-login and manual-submit pills on a sign-in card (`life-ui-ux-design`).
     public enum ChoiceEmphasis: Equatable, Sendable {
         case primary
         case secondary

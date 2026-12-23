@@ -73,7 +73,7 @@ export interface Night {
   paged: Result<typeof pages> | null;
   /** His engine's quota as the night ended (`quotaLine`), when it has one. */
   quota?: string;
-  /** What waits on his word (`readRequestsForNightReport`: all but the ending checks), in his inbox's order (`inboxOrderOf`): every one, none left out. */
+  /** What waits on his word (`readRequestsForNightReport`: all but the ending checks), in their order (`requestOrderOf`): every one, none left out. */
   requestsForOwner: RequestForOwner[];
   /** Observations retired since the last good night: hand runs' included. */
   retired: number;
@@ -351,6 +351,25 @@ export const actFailedReport = (a: LedgerEntry) =>
     subject: `could not ${a.kind}: ${a.after.title ?? a.target}`,
     verdict: "FAILED",
   });
+
+/** The alert for to-dos a deletion could not take off his list, each by its title and why: the deletion stands, so he takes them off by hand. */
+export const todosLeftReport = (
+  at: string,
+  left: readonly { error: string; title: string }[]
+) => {
+  const count = `${left.length} to-do${left.length === 1 ? "" : "s"}`;
+  return alert(at, "Life action", {
+    failure: {
+      error: left.map((l) => `“${l.title}”: ${l.error}`).join("\n"),
+      step: "take to-dos off your list",
+    },
+    notes: ["The deletion is done. Take these off your list by hand."],
+    preheader: `Still on your list: ${left.map((l) => l.title).join(", ")}`,
+    stats: [{ label: "at", value: time(at) }],
+    subject: `${count} still on your list after a deletion`,
+    verdict: "FAILED",
+  });
+};
 
 /**
  * The cards in red, something of Life's broken now: the alert mails them (`redReport`); amber and idle don't. A crash

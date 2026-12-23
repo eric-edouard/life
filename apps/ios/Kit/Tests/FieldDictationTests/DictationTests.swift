@@ -18,21 +18,21 @@ import Testing
 
 @Test func theAnswerOutwaitsTheServersSlotWaitAndItsHearing() throws {
     let client = ServerClient(server: { URL(string: "https://wire.test") }) { "t" }
-    let composer: URLRequest = try client.dictationRequest(.composer)
-    #expect(composer.url?.path() == "/dictation/composer" && composer.httpMethod == "POST")
-    let request = try client.dictationRequest(.field)
-    #expect(request.url?.path() == "/dictation/transcript" && request.httpMethod == "POST")
+    let request = try client.dictationRequest(isPreview: false)
+    #expect(request.url?.path() == "/dictation/composer" && request.httpMethod == "POST")
     #expect(request.timeoutInterval > 60 + 120)
 }
 
 @Test internal func emptyDictationKeepsTheComposerDraftUnsent() {
     for words in ["", "  \n"] {
-        let empty: Dictation.Landed = .init(words: words, sends: true, recoveryID: nil)
+        let empty: Dictation.Landed = .init(.init(text: words), sends: true, recoveryID: nil)
         #expect(!empty.shouldSend(to: .composer))
         #expect(empty.shouldSend(to: .field))
     }
-    #expect(Dictation.Landed(words: "hello", sends: true, recoveryID: nil).shouldSend(to: .composer))
-    #expect(!Dictation.Landed(words: "hello", sends: false, recoveryID: nil).shouldSend(to: .composer))
+    #expect(Dictation.Landed(.init(text: "hello"), sends: true, recoveryID: nil).shouldSend(to: .composer))
+    #expect(!Dictation.Landed(.init(text: "hello"), sends: false, recoveryID: nil).shouldSend(to: .composer))
+    let unsure: Dictation.Landed = .init(.init(text: "hello", isUnsure: true), sends: true, recoveryID: nil)
+    #expect(!unsure.shouldSend(to: .composer) && !unsure.shouldSend(to: .field), "he looks at them first")
 }
 
 @Test func dictatedWordsGoWhereTheCaretIsWithASpaceWhereAWordWouldTouch() {
@@ -91,16 +91,17 @@ import Testing
             self.recording = recording
             return DictationRun(
                 level: { 0.1 },
-                previewAudio: { Data("window".utf8) },
+                audioSoFar: { Data("so far".utf8) },
                 finish: {
                     self.finished += 1
                     return recording.bytes
                 })
         },
         words: { ogg in
-            try await withCheckedContinuation { continuation in
-                Task { @MainActor in self.asks.append((ogg, continuation)) }
-            }.get()
+            .init(
+                text: try await withCheckedContinuation { continuation in
+                    Task { @MainActor in self.asks.append((ogg, continuation)) }
+                }.get())
         },
         refused: { self.refused })
 }
@@ -308,7 +309,7 @@ private final class Recording: Sendable {
         begin: { _ in DictationRun(level: { 0.1 }) { Data("ogg".utf8) } },
         words: { _ in
             try await answer.wait()
-            return "never"
+            return .init(text: "never")
         },
         refused: { false })
     dictation.waitForAnswerTimeout = deadline.wait
@@ -321,7 +322,7 @@ private final class Recording: Sendable {
     #expect(dictation.problem == nil)
     deadline.waits[1].finish()
     try await until { dictation.problem != nil }
-    #expect(dictation.problem == .notReached(Data("ogg".utf8)) && dictation.phase == .rest)
+    #expect(dictation.problem == .localUnavailable(Data("ogg".utf8)) && dictation.phase == .rest)
     #expect(answer.cancelled == 1, "the stalled Mac answer was cancelled")
 }
 
@@ -334,7 +335,7 @@ private final class Recording: Sendable {
             if opens == 1 { throw Dictation.StartFailure.busy }
             return DictationRun(level: { 0 }, finish: { Data() })
         },
-        words: { _ in "later words" }, refused: { false })
+        words: { _ in .init(text: "later words") }, refused: { false })
     dictation.start()
     dictation.send()
     #expect(dictation.isSending)
@@ -368,53 +369,82 @@ private final class Recording: Sendable {
     #expect(rig.asks.count == 1)
 }
 
-@MainActor @Test func aLatePreviewCannotReplaceTheFinalOrCrossRuns() async throws {
-    let rig = Rig()
-    let run = rig.dictation
-    run.isLocal = true
-    run.target = .composer
-    run.hasLivePreview = true
-    run.previewEvery = .milliseconds(5)
-    run.start()
-    try await until { rig.begins.count == 1 }
-    rig.begins[0].resume()
-    try await until { rig.asks.count == 1 }
-    #expect(rig.asks[0].ogg == Data("window".utf8))
-    run.send()
-    try await until { rig.asks.count == 2 }
-    #expect(rig.asks[1].ogg == Data("run 1".utf8))
-    rig.asks[1].answer.resume(returning: .success("final"))
-    try await until { run.landed != nil }
-    run.start()
-    try await until { rig.begins.count == 2 }
-    rig.begins[1].resume()
-    try await until { rig.asks.count == 3 }
-    rig.asks[0].answer.resume(returning: .success("stale"))
-    rig.asks[2].answer.resume(returning: .success("fresh"))
-    try await until { rig.asks.count == 4 }
-    rig.asks[3].answer.resume(returning: .success("fresh"))
-    try await until { run.preview == "fresh" }
-    run.cancel()
-    #expect(run.preview.isEmpty && run.landed?.words == "final")
+extension Dictation {
+    /// The same microphone and words, in a composer.
+    func composes(listenAhead: (@Sendable (Data) async -> Void)? = nil) {
+        configure(for: .composer, begin: begin, words: words, listenAhead: listenAhead)
+    }
 }
 
-@MainActor @Test func macFinalGoesAtOnceBesideAPreviewStillOut() async throws {
+/// While he speaks the recording so far is heard ahead, never two at once; stopping ends that, and only the whole
+/// recording's words land.
+@MainActor @Test func theRecordingSoFarIsHeardAheadUntilHeStops() async throws {
     let rig = Rig()
+    let ahead = ManualWait()
     let run = rig.dictation
-    run.target = .composer
-    run.hasLivePreview = true
-    run.previewEvery = .milliseconds(5)
+    run.composes { _ in try? await ahead.wait() }
+    run.aheadEvery = .milliseconds(5)
     run.start()
     try await until { rig.begins.count == 1 }
     rig.begins[0].resume()
-    try await until { rig.asks.count == 1 }
-    run.send()
-    try await until { rig.asks.count == 2 }
-    #expect(rig.asks[1].ogg == Data("run 1".utf8))
-    rig.asks[0].answer.resume(returning: .success("preview"))
+    try await until { ahead.waits.count == 1 }
     try await Task.sleep(for: .milliseconds(30))
-    #expect(run.preview.isEmpty && run.phase == .writing)
-    rig.asks[1].answer.resume(returning: .success("complete"))
+    #expect(ahead.waits.count == 1, "one at a time")
+    ahead.waits[0].finish()
+    try await until { ahead.waits.count == 2 }
+    run.send()
+    try await until { ahead.cancelled == 1 && rig.asks.count == 1 }
+    #expect(rig.asks[0].ogg == Data("run 1".utf8))
+    rig.asks[0].answer.resume(returning: .success("complete"))
     try await until { run.landed != nil }
-    #expect(run.landed?.words == "complete" && run.landed?.sends == true)
+    #expect(run.landed?.words == "complete" && run.landed?.shouldSend(to: .composer) == true)
+    try await Task.sleep(for: .milliseconds(30))
+    #expect(ahead.waits.count == 2)
+}
+
+@MainActor @Test func anEmptyFinalNeverSendsAnExistingComposerDraftAndKeepsAudioForRetry() async throws {
+    let audio = Data(count: 16_000)
+    let run = Dictation(
+        begin: { _ in DictationRun(level: { 0 }, finish: { audio }) }, words: { _ in .init(text: " ") },
+        refused: { false })
+    run.composes()
+    run.start()
+    try await until { run.phase == .listening }
+    run.send()
+    try await until { run.phase == .rest }
+    #expect(run.landed == nil && run.problem == .notWrittenRetry(audio))
+}
+
+/// Unsure words are marked where they landed, until he changes them or speaks again.
+@MainActor @Test func theUnsureMarkStaysUntilHeChangesTheWords() async throws {
+    let run = Dictation(
+        begin: { _ in DictationRun(level: { 0 }, finish: { Data(count: 16_000) }) },
+        words: { _ in .init(text: "sound alike", isUnsure: true) }, refused: { false })
+    run.composes()
+    run.start()
+    try await until { run.phase == .listening }
+    run.send()
+    try await until { run.landed != nil }
+    #expect(run.landed?.isUnsure == true && run.landed?.shouldSend(to: .composer) == false)
+    run.markUnsure()
+    #expect(run.problem == .unsure && run.problem?.fix == nil && run.problem?.hasSavedAudio == false)
+    run.clearUnsure()
+    #expect(run.problem == nil)
+    run.markUnsure()
+    run.start()
+    #expect(run.problem == nil)
+}
+
+@MainActor @Test(arguments: [Dictation.StartFailure.unsupportedDevice, .unsupportedLanguage])
+func aPhoneThatCannotHearSaysWhichWithoutAskingForWords(_ failure: Dictation.StartFailure) async throws {
+    let run = Dictation(
+        begin: { _ in throw failure },
+        words: { _ in
+            Issue.record("nothing was recorded")
+            return .init(text: "")
+        },
+        refused: { false })
+    run.start()
+    try await until { run.problem != nil }
+    #expect(run.problem == Dictation.Problem(failure) && run.problem?.fix == nil)
 }

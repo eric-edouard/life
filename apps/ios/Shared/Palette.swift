@@ -80,3 +80,15 @@ extension Palette {
         token(dark: 0xd9b48a, light: 0xd9b48a),
     ]
 }
+
+extension Palette {
+    /// The lock screen in setup's day, the same in both themes: a made-up wallpaper, and a notification on it. A
+    /// picture's colours, not the brand's: typed, so `brand.test.ts` doesn't look for them in tokens.css.
+    public static let dawn: [Color] = [
+        token(dark: 0x24566c, light: 0x24566c), token(dark: 0x4d938b, light: 0x4d938b),
+        token(dark: 0xd3b07c, light: 0xd3b07c),
+    ]
+    public static let notice: Color = token(dark: 0xf6f6f8, light: 0xf6f6f8)
+    public static let noticeInk: Color = token(dark: 0x0d0e11, light: 0x0d0e11)
+    public static let noticeMuted: Color = token(dark: 0x4c4c50, light: 0x4c4c50)
+}

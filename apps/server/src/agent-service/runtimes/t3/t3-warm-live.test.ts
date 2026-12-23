@@ -127,7 +127,7 @@ async function startLife(isControl: boolean) {
   const port = await freePort();
   let server: Awaited<ReturnType<typeof startT3Server>> | undefined;
   const unloaded: string[] = [];
-  const bridge = (path: string) => ({
+  const door = (path: string) => ({
     enabled: true,
     transport: { type: "http", url: `${doors.url}/${path}/host-armed` },
   });
@@ -161,8 +161,8 @@ async function startLife(isControl: boolean) {
     prepare: () =>
       Promise.resolve({
         mcpServers: {
-          agent_service: bridge("mcp"),
-          life_connector: bridge("reads"),
+          agent_service: door("mcp"),
+          life_connector: door("reads"),
         },
         toolHooks: guardToolHooksOf(GUARD),
       }),

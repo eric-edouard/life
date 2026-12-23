@@ -94,6 +94,9 @@ const ascIssuerId = await secret(
   "ASC_ISSUER_ID",
   "App Store Connect API key/issuer id"
 );
+// Life's registration with Telegram: optional, since a build without it asks each person for keys of their own.
+const telegramApp = process.env.LIFE_TELEGRAM_APP_JSON ?? "";
+delete process.env.LIFE_TELEGRAM_APP_JSON;
 // The appcast's EdDSA signature: a base64 Ed25519 seed, on generate_appcast's stdin.
 const sparklePrivateKey = await secret(
   "SPARKLE_ED_PRIVATE_KEY",
@@ -148,7 +151,11 @@ await timedStep("app build", () =>
       ["bun", join(ROOT, "scripts", "packaging", "app.ts"), out],
       {
         cwd: ROOT,
-        env: { ...env, LIFE_GOOGLE_CLIENT: googleFile },
+        env: {
+          ...env,
+          LIFE_GOOGLE_CLIENT: googleFile,
+          LIFE_TELEGRAM_APP_JSON: telegramApp,
+        },
         timeout: HOUR,
       }
     );

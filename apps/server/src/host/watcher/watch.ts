@@ -1,10 +1,15 @@
 import { clock, isMeasuredCopy, MIN, SECOND } from "../../core/clock";
-import { fileAt, onFileChange } from "../../core/file-trigger";
+import { fileAt, foldersOf, onFileChange } from "../../core/file-trigger";
+import { writeJson } from "../../core/files";
 import { hold } from "../../core/lock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";
-import { LIFE_CODE_DIR } from "../../core/paths";
+import {
+  CHAT_CHANGES_WRITTEN,
+  LIFE_CODE_DIR,
+  MESSAGE_TRANSLATIONS_WRITTEN,
+} from "../../core/paths";
 import { settings } from "../../core/settings";
 import type { Truth } from "../../memory/identity/read-truth";
 import type { RecentVoice } from "../../memory/intake/arrival-intake";
@@ -12,9 +17,13 @@ import { readRecentVoice } from "../../memory/intake/arrival-intake";
 import { nameVoicesOnArrival } from "../../memory/intake/voice-naming-on-arrival";
 import { askItemsOf, ICON_PICKS } from "../../memory/ledger/icon-picks";
 import { pickIconsOnArrival } from "../../memory/ledger/pick-icons";
-import { findRef, readsOnce } from "../../memory/lookups/find-refs";
+import {
+  canOpenRefWith,
+  findRef,
+  readsOnce,
+} from "../../memory/lookups/find-refs";
 import { convertInstructionsAtStart } from "../../memory/matters/convert-instructions-v2";
-import { recordInboxDelivered } from "../../memory/matters/matter-delivery";
+import { recordShownWithoutAgents } from "../../memory/matters/matter-delivery";
 import { isOpenMatter } from "../../memory/matters/matter-events";
 import { backfillOpenMatterVisuals } from "../../memory/matters/matter-visual-backfill";
 import {
@@ -30,7 +39,6 @@ import { runMatterArrival } from "../../memory/observer/matter-arrival";
 import { backfillOpenAskVisuals } from "../../memory/owner-requests/ask-visual-backfill";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import type { readPeople } from "../../memory/people/read-people";
-import { parseRef } from "../../memory/refs/refs";
 import {
   arrivalsGate,
   headroomEveryFiveMinutes,
@@ -49,8 +57,10 @@ import { openStore } from "../../voice-server/voice-store";
 import { supervisedJob } from "../health/job-status";
 import type { WatcherHealth } from "../health/watcher-health";
 import { readWatcherHealth, WATCHER_HEALTH } from "../health/watcher-health";
-import { readOpenRequests } from "../inbox/inbox";
 import { hostObserverReaders } from "../matters/observer-readers";
+import { writePersonNowPages } from "../matters/person-now-inputs";
+import { writePersonPortraits } from "../matters/person-portrait-inputs";
+import { readOpenRequests } from "../open-requests/open-requests";
 import {
   OWNER_REQUESTS_TRIGGER,
   pushNewRequestsIfChanged,
@@ -71,8 +81,13 @@ import {
 } from "./hearing-queue";
 import { endSilentMarkedWakes } from "./marked-wake-ends";
 import { startTodoListRead } from "./todo-list-read";
-import { earliest, publishToday, syncVoiceIndex } from "./watch-index";
-import { appointmentsEvery, WATCH_JOBS } from "./watch-jobs";
+import {
+  earliest,
+  publishToday,
+  syncVoiceIndex,
+  voiceSyncWait,
+} from "./watch-index";
+import { appointmentsEvery, receivedMessages, WATCH_JOBS } from "./watch-jobs";
 
 // `bun life watch` (kept running by the app): long-polls the voice server's change feed into the store and, when a page changed
 // anything, rewrites the voice units from where it touched and their index rows; the whole index when a unit went
@@ -109,6 +124,9 @@ export function afterPoll(
     lastPollAt: at.toISOString(),
   };
 }
+
+const writeHealth = (health: WatcherHealth) =>
+  writeJson(WATCHER_HEALTH, health);
 
 /** How often today's units from every source but the voice server are built (`gather`) without news: a message archived (`MESSAGES_ARRIVED`) builds them sooner. */
 const TODAY_EVERY = 5 * MIN;
@@ -159,6 +177,31 @@ export const watchMessagesArrived = () => [
     },
   }),
 ];
+
+const translationsJob = supervisedJob({
+  every: MIN,
+  name: "watch.message-translations",
+  persistRuns: false,
+  run: () => receivedMessages.look(),
+});
+/** How long a burst of messages settles before it is translated, one call for all of it. */
+const TRANSLATE_SETTLE_MS = SECOND;
+/**
+ * What others wrote put in his language (`message-translator.ts`): once `chat-sync` told a chat moved, a page he opened
+ * asked for more, or a minute passed. Its calls run on their own. Its stops.
+ */
+const watchReceivedMessages = () =>
+  foldersOf([CHAT_CHANGES_WRITTEN, MESSAGE_TRANSLATIONS_WRITTEN]).map((f) =>
+    onFileChange({
+      debounceMs: TRANSLATE_SETTLE_MS,
+      fallbackMs: MIN,
+      job: translationsJob.name,
+      ...f,
+      run: async () => {
+        await translationsJob.run();
+      },
+    })
+  );
 
 /**
  * When a message arrives (`watchMessagesArrived`), else on its timer, one at a time: today's units read outside the
@@ -226,18 +269,12 @@ const startArrivalReader = supervisedJob({
       { mayStart: mayScreenArrivals, readers: hostObserverReaders() }
     );
     if (!isOn("agentService")) {
-      recordInboxDelivered();
+      recordShownWithoutAgents();
     }
     if (!isMeasuredCopy()) {
-      const reads = readsOnce();
       unlessOverReserve(() =>
         backfillOpenMatterVisuals({
-          canOpenRef: async (bare) => {
-            const parsed = parseRef(bare);
-            return "error" in parsed
-              ? false
-              : (await findRef(parsed, reads)).found;
-          },
+          canOpenRef: canOpenRefWith(readsOnce()),
         })
       ).catch((error: unknown) =>
         log("run.error", {
@@ -289,6 +326,22 @@ const cardVisuals = supervisedJob({
     ),
 });
 
+/** Writes the top of each person's page whose texts changed; an unchanged one costs no call. */
+const personNow = supervisedJob({
+  every: TODAY_EVERY,
+  isOn: () => !isMeasuredCopy(),
+  name: "watch.person-now",
+  run: () => unlessOverReserve(writePersonNowPages),
+});
+
+/** Draws each person's portrait whose months, story or persona changed; its own engine's reserve is read by the pass. */
+const personPortraits = supervisedJob({
+  every: TODAY_EVERY,
+  isOn: () => !isMeasuredCopy(),
+  name: "watch.person-portrait",
+  run: () => writePersonPortraits(),
+});
+
 const startIconPicks = supervisedJob({
   every: TODAY_EVERY,
   name: "watch.icons",
@@ -313,15 +366,9 @@ export async function watch(
     installCodex("startup").catch((error: unknown) =>
       log("run.error", { ...errorOf(error), step: "watch.codex" })
     );
-    const matterReads = readsOnce();
     unlessOverReserve(() =>
       backfillOpenMatterVisuals({
-        canOpenRef: async (bare) => {
-          const parsed = parseRef(bare);
-          return "error" in parsed
-            ? false
-            : (await findRef(parsed, matterReads)).found;
-        },
+        canOpenRef: canOpenRefWith(readsOnce()),
       })
     ).catch((error: unknown) =>
       log("run.error", {
@@ -336,7 +383,13 @@ export async function watch(
   for (const job of WATCH_JOBS) {
     job.start();
   }
-  const timers = WATCH_JOBS.map((job) => setInterval(job.run, job.every));
+  personNow.start();
+  personPortraits.start();
+  const timers = [
+    ...WATCH_JOBS.map((job) => setInterval(job.run, job.every)),
+    setInterval(personNow.start, personNow.every),
+    setInterval(personPortraits.start, personPortraits.every),
+  ];
   // Never sleep is matched at once: an update's restart must not leave a lid-closed Mac a minute to fall asleep.
   void WATCH_JOBS.find((job) => job.name === "watch.never-sleep")?.run();
   const stops = [
@@ -367,6 +420,7 @@ export async function watch(
         ]),
     stopTodoListRead,
     ...watchMessagesArrived(),
+    ...watchReceivedMessages(),
   ];
   try {
     return await (listening()
@@ -533,6 +587,7 @@ async function listen(
   let owed: Date | null = new Date(0);
   // The first poll answers at once, so health and units are fresh at start; later ones hold for news.
   let more = true;
+  let syncedAt = 0;
   const pollJob = supervisedJob({
     every: MIN,
     name: "watch.poll",
@@ -543,6 +598,11 @@ async function listen(
       if (!more) {
         const held = holdFor(pending, clock().getTime(), speech);
         waitS = pendingPresses.size > 0 ? Math.min(2, held) : held;
+        // Units owed are written on time though nothing more is said; a night holding the lock is waited for as ever.
+        if (owed && !isLocked()) {
+          const wait = voiceSyncWait(syncedAt, clock().getTime());
+          waitS = Math.min(waitS, Math.max(1, Math.ceil(wait / SECOND)));
+        }
       }
       const page = await poll(store, waitS);
       const nextMore = page.more;
@@ -551,9 +611,11 @@ async function listen(
       owed = await hearPage(store, pending, pendingPresses, page, owed);
       // The nightly rewrites the same unit files and index: while it holds the lock (`isLocked` spares the log a line
       // each poll), `owed` keeps the sync due.
-      if (!(more || isLocked())) {
+      const isSyncDue = voiceSyncWait(syncedAt, clock().getTime()) === 0;
+      if (isSyncDue && !(more || isLocked())) {
         const afterSync = await syncVoiceIndex(store, owed);
         owed = afterSync;
+        syncedAt = clock().getTime();
       }
       return { cursor: page.cursor };
     },
@@ -574,7 +636,7 @@ async function listen(
     if ("error" in result && health.consecutiveErrors === 1) {
       log("run.error", { ...failure, step: "watch" });
     }
-    await Bun.write(WATCHER_HEALTH, `${JSON.stringify(health, null, 2)}\n`);
+    writeHealth(health);
     if ("error" in result) {
       await Bun.sleep(RETRY_MS);
     }
@@ -583,12 +645,25 @@ async function listen(
   return { state: "restarting" };
 }
 
+/** With no voice to poll, the health record still says the watcher runs: a stopped one is noticed all the same (`look-for-broken-setup.ts`). */
+export const beatQuiet = () => {
+  const health = readWatcherHealth();
+  const cursor = health?.cursor ?? "0";
+  writeHealth(afterPoll(health, clock(), { cursor }));
+};
+
 /** No voice source: nothing to hear or fold; the to-do minute runs on its timer until new code. */
 async function quiet(
   running: string,
   emit: (event: "quiet" | "restarting") => void
 ): Promise<{ state: "restarting" }> {
   emit("quiet");
-  await untilNewCode(running, LIFE_CODE_DIR);
+  beatQuiet();
+  const beat = setInterval(beatQuiet, MIN);
+  try {
+    await untilNewCode(running, LIFE_CODE_DIR);
+  } finally {
+    clearInterval(beat);
+  }
   return { state: "restarting" };
 }

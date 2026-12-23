@@ -589,6 +589,7 @@ export function createStepsUI(ctx) {
     computerScreenPage,
     hasEnabledSources,
     integrationWithId,
+    messagingPage,
     phoneOriginProblem,
     picked,
     provider,
@@ -688,6 +689,7 @@ export function createStepsUI(ctx) {
   };
   return {
     /** The voice step keeps its own state (`setup-voice.js`). */
+    messaging: () => /** @type {() => string} */ (messagingPage)(),
     voice: () => /** @type {() => string} */ (voicePage)(),
     agents: () => agentsPage(S, memoryControls(true)),
     ai: () =>
@@ -1080,7 +1082,7 @@ export function createStepsUI(ctx) {
                   : null;
       const heading = isPaired ? "You’re connected" : "Almost ready";
       const lead = isPaired
-        ? "Life is running on this PC and connected to your iPhone."
+        ? "Life is running on this PC. Go on with your iPhone."
         : "Life is running on this PC, and your iPhone isn’t paired yet.";
       const phoneRow = isPaired
         ? ""

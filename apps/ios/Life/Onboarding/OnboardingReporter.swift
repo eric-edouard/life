@@ -26,7 +26,7 @@ final class OnboardingReporter {
     func left(_ stage: OnboardingStage, isSkipped: Bool, now: Date = .now) {
         let seconds = stepShownAt.map { now.timeIntervalSince($0) } ?? 0
         // Going on without a pendant ends its pairing's story: a later connection is no part of it.
-        if isSkipped, stage == .access(.pendant) { pairing = nil }
+        if isSkipped, stage == .page(.pendant) { pairing = nil }
         send(.step(isSkipped ? "skipped" : "done", Self.stepName(stage), seconds: seconds))
     }
 
@@ -98,8 +98,8 @@ final class OnboardingReporter {
     static func stepName(_ stage: OnboardingStage) -> String {
         switch stage {
         case .pair: "pair"
-        case .access(let access): access.rawValue
-        case .allSet: "all_set"
+        case .page(let page): page.rawValue
+        case .day: "all_set"
         }
     }
 }

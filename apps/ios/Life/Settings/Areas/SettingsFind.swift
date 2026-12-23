@@ -25,7 +25,7 @@ struct SettingsFind: Identifiable {
         page("Diagnostics", .phone, .phone(.diagnostics), ["Log", "Report a problem"]),
         page("Recordings on this phone", .phone, .phone(.phoneBackup), ["Backup", "Phone backup"]),
         page("Voice recognition", .pendant, .voiceRecognition, ["Your voice", "Hey Life"]),
-        page("Practice “Hey Life”", .pendant, .ownerVoice, ["Instant feedback", "Voice setup"]),
+        page("Hey Life", .pendant, .ownerVoice, ["Practice", "Instant feedback", "Voice setup"]),
         page("Pair with your computer", .computer, .phone(.pair), ["Pairing code"]),
         SettingsFind(
             title: "See my computer", detail: "Its screen, to tap and type from here", target: .computerScreen,

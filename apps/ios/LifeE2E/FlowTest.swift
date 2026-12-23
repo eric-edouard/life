@@ -16,7 +16,9 @@ class FlowTest: XCTestCase {
     /// `bun run e2e:phone --watch <flow>`: animations on, a pause after each step, for a person watching.
     private static let isWatched: Bool = ProcessInfo.processInfo.environment["E2E_WATCH"] != nil
     /// Flows that keep animations on: with them off the system never ends a swipe back, nor does a jump travel.
-    private static let animatedFlows: Set<String> = ["NP1SwipeBackTests", "SF1SpeaksFirstTests"]
+    private static let animatedFlows: Set<String> = [
+        "C24LongAnswerAfterRelaunchTests", "NP1SwipeBackTests", "SF1SpeaksFirstTests",
+    ]
     private func watchPause() { if Self.isWatched { Thread.sleep(forTimeInterval: 1.5) } }
 
     override func setUp() async throws {
@@ -57,6 +59,12 @@ class FlowTest: XCTestCase {
     /// Moves the scenario to its step `n` (Life's state changes, the app reads again).
     func step(_ n: Int) { try? String(n).write(to: dir.appending(path: "step"), atomically: true, encoding: .utf8) }
 
+    /// Life's slow answers wait, from now until `letSlowAnswersLand`: a scene set by hand is never in a race with one.
+    internal func holdSlowAnswers() { XCTAssertNoThrow(try Data().write(to: dir.appending(path: "held"))) }
+    internal func letSlowAnswersLand() {
+        XCTAssertNoThrow(try FileManager.default.removeItem(at: dir.appending(path: "held")))
+    }
+
     func element(_ id: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: id).firstMatch }
 
     /// Waits for `element` by polling every tenth of a second, never a fixed sleep.
@@ -84,8 +92,10 @@ class FlowTest: XCTestCase {
 
     /// The field at the bottom of the thread: shown once the thread is.
     var field: XCUIElement {
-        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Ask Life or hold to talk"))
-            .firstMatch
+        app.descendants(matching: .any).matching(
+            NSPredicate(format: "label IN %@", ["Ask Life or hold to talk", "Ask Life…"])
+        )
+        .firstMatch
     }
 
     /// His words to Life, typed and sent; the fake Life answers with the scenario's `items` (or `text`).
@@ -116,15 +126,24 @@ class FlowTest: XCTestCase {
         rows.element(boundBy: rows.count - 1).tap()
     }
 
-    /// A new draft arrives in Inbox (the scenario's step 1 adds it): opens Inbox, taps the ask, sends in one tap, and
-    /// verifies the settled row stays visible in Inbox so Undo/Rate remain reachable.
+    /// Opens a card in the running app by its link, as its notification does.
+    func openCard(_ ref: String = FlowTest.ask) { openLink("life://open?ref=\(ref)") }
+
+    func openLink(_ link: String) {
+        guard let url = URL(string: link) else {
+            XCTFail("no link: \(link)")
+            return
+        }
+        app.open(url)
+    }
+
+    /// A new draft arrives (the scenario's step 1 adds it): opens its card and sends in one tap.
     func sendTheBroughtDraft() {
         appears(field, "the thread")
         step(1)
-        tap(AID.inboxTab)
-        tap(AID.askRow(Self.ask))
+        openCard()
         tap(AID.askAnswer(Self.ask, "send"))
-        rowSays(Self.settled)
+        poll("the send, asked of Life") { !self.answers().isEmpty }
         vanishes(back, "the ask's page, closed once sent")
     }
 
@@ -140,6 +159,11 @@ class FlowTest: XCTestCase {
     /// Words on the screen, in a label or in Life's selectable text (a text view).
     func text(_ words: String) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+    }
+
+    /// The element that says exactly `words`: a draft's message is a button while a tap on it edits, else plain text.
+    func saying(_ words: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", words)).firstMatch
     }
 
     static let settled = "Settled"

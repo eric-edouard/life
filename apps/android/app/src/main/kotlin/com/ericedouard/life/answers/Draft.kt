@@ -126,7 +126,7 @@ data class DraftDestination(val name: String, val network: String?, val people: 
     val sentTo: String get() = if (network == null) "To $name" else "To $name on $network"
 
     val sendLabel: String get() {
-        if ((people ?: 0) > 2) return "Send to group"
+        if (people != null) return "Send to group"
         val first = if (name.startsWith("~")) name else name.split(" ").firstOrNull { it.isNotEmpty() } ?: name
         val copies = cc?.split(",")?.count { it.isNotEmpty() } ?: 0
         return "Send to $first" + if (copies > 0) " + $copies" else ""

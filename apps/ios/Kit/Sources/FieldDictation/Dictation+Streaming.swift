@@ -1,150 +1,16 @@
 import Foundation
 import ServerAPI
 
-/// Stabilizer for accumulated dictation previews (LocalAgreement-2): words are committed once two consecutive
-/// hypotheses agree on them, and once committed they never mutate or retract, so earlier text never jumps; the words
-/// after them show at once (`shown`).
-public struct StablePreview: Equatable, Sendable {
-    private static let trailingPausePunctuation = CharacterSet(charactersIn: ".,;:")
-
-    public private(set) var committed: [String] = []
-    private var previous: [String] = []
-    /// Index in `previous` right after the last committed word; tracks hypothesis merges/splits without drifting.
-    private var consumed: Int = 0
-
-    public init() {}
-
-    public var text: String { committed.joined(separator: " ") }
-
-    /// What he reads: the committed words, then the newest ones, shown at once and corrected in place until committed.
-    public var shown: String {
-        var tail: [String] = Array(previous.dropFirst(consumed))
-        if let last = tail.popLast() {
-            let cleaned: String = Self.stripTrailingPausePunctuation(last)
-            if !cleaned.isEmpty { tail.append(cleaned) }
-        }
-        return (committed + tail).joined(separator: " ")
-    }
-
-    /// Feeds the next accumulated hypothesis and returns the committed preview text.
-    @discardableResult
-    public mutating func ingest(_ hypothesis: String) -> String {
-        let current: [String] = hypothesis.split(whereSeparator: \.isWhitespace).map(String.init)
-        guard !current.isEmpty else { return text }
-        guard !previous.isEmpty else {
-            previous = current
-            return text
-        }
-
-        let prevStart: Int = consumed
-        let currStart: Int = alignedStart(in: current)
-        guard currStart < current.count else {
-            // Keep `previous` and `consumed` intact on retractions shorter than our anchor;
-            // only advance if `current` actually ends on the last committed anchor word.
-            if currStart == current.count, let anchor: String = committed.last,
-                let last: String = current.last, Self.spelling(last) == Self.spelling(anchor)
-            {
-                previous = current
-                consumed = currStart
-            }
-            return text
-        }
-        guard prevStart < previous.count else {
-            previous = current
-            consumed = currStart
-            return text
-        }
-
-        var matched: Int = 0
-        while prevStart + matched < previous.count,
-            currStart + matched < current.count,
-            Self.spelling(previous[prevStart + matched]) == Self.spelling(current[currStart + matched])
-        {
-            matched += 1
-        }
-        if matched > 0 {
-            var batch: [String] = Array(current[currStart..<(currStart + matched)])
-            // A thinking pause can make the recognizer append a tentative period to the final word;
-            // strip pause punctuation at the hypothesis tail so resumed speech never reads "word. next".
-            if currStart + matched == current.count, let last = batch.last {
-                let cleaned: String = Self.stripTrailingPausePunctuation(last)
-                if !cleaned.isEmpty { batch[batch.count - 1] = cleaned }
-            }
-            committed.append(contentsOf: batch)
-        }
-        previous = current
-        consumed = currStart + matched
-        return text
-    }
-
-    private func alignedStart(in tokens: [String]) -> Int {
-        guard let anchor: String = committed.last, consumed > 0 else { return 0 }
-        let expected: Int = consumed - 1
-        let target: String = Self.spelling(anchor)
-        if expected < tokens.count, Self.spelling(tokens[expected]) == target {
-            return expected + 1
-        }
-        let low: Int = max(0, expected - 2)
-        let high: Int = min(tokens.count - 1, expected + 2)
-        if low <= high {
-            for offset in 1...2 {
-                let forward: Int = expected + offset
-                if forward >= low, forward <= high, Self.spelling(tokens[forward]) == target {
-                    return forward + 1
-                }
-                let backward: Int = expected - offset
-                if backward >= low, backward <= high, Self.spelling(tokens[backward]) == target {
-                    return backward + 1
-                }
-            }
-        }
-        return min(consumed, tokens.count)
-    }
-
-    private static func stripTrailingPausePunctuation(_ word: String) -> String {
-        var scalars: Substring.UnicodeScalarView = word[...].unicodeScalars
-        while let last = scalars.last, trailingPausePunctuation.contains(last) {
-            scalars = scalars.dropLast()
-        }
-        return String(scalars)
-    }
-
-    private static func spelling(_ word: String) -> String {
-        let stripped: String = word.trimmingCharacters(in: .punctuationCharacters).lowercased()
-        return stripped.isEmpty ? word : stripped
-    }
-}
-
 extension Dictation {
-    func startPreviewIfEnabled(_ activeRun: DictationRun, current: Int) {
-        guard hasLivePreview, let audio: @MainActor () throws -> Data? = activeRun.previewAudio else { return }
-        previewWhileListening(audio, current: current)
-    }
-
-    /// One preview at a time, `previewEvery` apart, or as soon as a slower answer is in. Superseded recordings
-    /// and late replies after Stop can never paint the next run or become its final words.
-    func previewWhileListening(
-        _ audio: @escaping @MainActor () throws -> Data?, current: Int
-    ) {
-        let hear: @Sendable (Data) async throws -> String = previewWords ?? words
-        let interval: Duration = previewEvery
-        previewing = Task { [weak self] in
-            var stabilizer = StablePreview()
-            var next: ContinuousClock.Instant = ContinuousClock.now.advanced(by: interval)
+    /// Hands `listenAhead` the recording so far every `aheadEvery`, one at a time, until he stops.
+    func listenAheadWhileListening(_ activeRun: DictationRun, current: Int) {
+        guard let listenAhead, let audio = activeRun.audioSoFar else { return }
+        let interval: Duration = aheadEvery
+        listeningAhead = Task { [weak self] in
             while !Task.isCancelled {
-                do { try await Task.sleep(until: next, clock: .continuous) } catch { return }
+                do { try await Task.sleep(for: interval) } catch { return }
                 guard self?.run == current, self?.phase == .listening else { return }
-                next = ContinuousClock.now.advanced(by: interval)
-                let window: Data?
-                do { window = try audio() } catch { window = nil }
-                guard let window else { continue }
-                let text: String?
-                do { text = try await hear(window) } catch { text = nil }
-                guard !Task.isCancelled, self?.run == current, self?.phase == .listening else { return }
-                let heard: String = (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !heard.isEmpty, let self else { continue }
-                stabilizer.ingest(heard)
-                if preview != stabilizer.shown { preview = stabilizer.shown }
+                do { if let heard = try audio() { await listenAhead(heard) } } catch { /* the next one may read */  }
             }
         }
     }
@@ -182,16 +48,6 @@ extension Dictation {
         }
     }
 
-    func preparedRecoveryAudio() -> Data? {
-        guard let pcm: Data = loadActiveRecoveryPCM(), let prepare = prepareRecoveredAudio else { return nil }
-        do {
-            let prepared: Data = try prepare(pcm)
-            return prepared.isEmpty ? nil : prepared
-        } catch {
-            return nil
-        }
-    }
-
     /// `work`'s result, or a timeout once the deadline has passed (the work is cancelled).
     func bounded<T: Sendable>(_ work: @escaping @Sendable () async throws -> T) async throws -> T {
         let waitForAnswerTimeout: @Sendable () async throws -> Void = waitForAnswerTimeout
@@ -212,7 +68,7 @@ extension Dictation {
     /// Inert runs for the component catalog's listening and progress controls.
     public static func catalogSample(_ phase: Phase, sends: Bool = false) -> Dictation {
         let sample = Dictation(
-            begin: { _ in throw StartFailure.notStarted }, words: { _ in "" }, refused: { false })
+            begin: { _ in throw StartFailure.notStarted }, words: { _ in .init(text: "") }, refused: { false })
         sample.phase = phase
         sample.isSending = sends
         sample.levels = [0.15, 0.4, 0.65, 0.8, 0.5, 0.3, 0.6, 0.2]

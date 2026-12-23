@@ -8,6 +8,7 @@ import {
   ImportPreview,
   Overview,
   OverviewAction,
+  OverviewControl,
   OverviewNode,
 } from "./overview";
 
@@ -26,8 +27,8 @@ const overviews = readdirSync(DIR)
 test.each(overviews)(
   "%s is an answer the host may give, and its headline's node exists",
   (_name, json) => {
-    const { life, needsHim, sources } = Overview.parse(json);
-    const nodes = [...sources, ...life];
+    const { computer, life, needsHim, sources } = Overview.parse(json);
+    const nodes = [computer, ...sources, ...life];
     expect(new Set(nodes.map((n) => n.id)).size).toBe(nodes.length);
     const broken = nodes.filter((n) => n.health === "broken");
     expect(needsHim === null).toBe(broken.length === 0);
@@ -39,12 +40,21 @@ test.each(overviews)(
 
 test("the made-up answers hold every action and every health, so no app can miss one", () => {
   const nodes = overviews.flatMap(([, json]) => {
-    const { life, sources } = Overview.parse(json);
-    return [...sources, ...life];
+    const { computer, life, sources } = Overview.parse(json);
+    return [computer, ...sources, ...life];
   });
+  const controls = nodes.flatMap((n) => n.controls);
   expect(
-    new Set(nodes.flatMap((n) => (n.action ? [n.action.does.kind] : [])))
+    new Set(
+      [
+        ...nodes.flatMap((n) => n.action ?? []),
+        ...controls.flatMap((c) => [...c.choices, ...(c.fix ? [c.fix] : [])]),
+      ].map(({ does }) => does.kind)
+    )
   ).toEqual(new Set(OverviewAction.options.map((o) => o.shape.kind.value)));
+  expect(new Set(controls.map((c) => c.look))).toEqual(
+    new Set(OverviewControl.shape.look.options)
+  );
   expect(new Set(nodes.map((n) => n.health))).toEqual(
     new Set(OverviewNode.shape.health.options)
   );

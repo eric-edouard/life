@@ -29,6 +29,7 @@ const NAMED_JOB_TIMEOUTS = {
   "chat-sync.index": undefined,
   "chat-sync.reach": undefined,
   "chat-sync.sync": 2 * MIN,
+  "chat-sync.translations": undefined,
   "chat-sync.typing": undefined,
   "gateway.start": POLL_GRACE_MINUTES * MIN,
   nightly: NIGHT_MAX_HOURS * HOUR,
@@ -55,8 +56,13 @@ const NAMED_JOB_TIMEOUTS = {
   "watch.icons": undefined,
   "watch.lock": undefined,
   "watch.matter-waits": undefined,
+  "watch.message-translations": undefined,
   "watch.never-sleep": undefined,
   "watch.paused-imports": undefined,
+  // The first pass writes everyone's page, two calls at a time.
+  "watch.person-now": HOUR,
+  // Up to 10 minutes a person, two at a time: the first pass draws everyone.
+  "watch.person-portrait": 3 * HOUR,
   "watch.pictures": undefined,
   "watch.poll": POLL_GRACE_MINUTES * MIN,
   "watch.process-logs": undefined,

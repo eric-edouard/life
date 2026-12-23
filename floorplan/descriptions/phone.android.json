@@ -108,9 +108,17 @@
       "name": "Android stored pairings",
       "description": "Keeps the host's and the voice server's credentials and drops what belonged to the last pairing."
     },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/PendantGlance.kt": {
+      "name": "Android pendant at a glance",
+      "description": "Shortens what the Pendant page says to two lines and a battery for the widget."
+    },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/PendantRoute.kt": {
       "name": "Android pendant page",
       "description": "Opens the recorder's status and sync switch."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/PendantWidget.kt": {
+      "name": "Android pendant widget",
+      "description": "Draws the pendant on the home screen as what it says changes; a tap opens its page."
     },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/PendantSheet.kt": {
       "name": "Android pendant status",
@@ -336,13 +344,9 @@
       "name": "Android memory reference page",
       "description": "Shows in words what a link into the owner's memory names."
     },
-    "apps/android/app/src/main/kotlin/com/ericedouard/life/inbox/InboxRoute.kt": {
-      "name": "Android Inbox tab",
-      "description": "Lists the cards that wait on the owner."
-    },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/MessagingRoute.kt": {
       "name": "Android Messaging tab",
-      "description": "Says the owner's chats are not on Android yet."
+      "description": "Opens the owner's chats and the archived ones, and keeps both read while he looks."
     },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/ReadCache.kt": {
       "name": "Android last answers on disk",
@@ -351,6 +355,50 @@
     "apps/android/app/src/main/kotlin/com/ericedouard/life/settings/SettingsRoute.kt": {
       "name": "Android Settings page",
       "description": "Shows what this phone is paired with."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/files/AttachKey.kt": {
+      "name": "Android add key",
+      "description": "Opens the camera, the photo picker or the file picker beside the Ask Life field."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/files/AttachmentTray.kt": {
+      "name": "Android files on screen",
+      "description": "Draws the photos and files waiting in a field, and those of an ask already sent."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/files/FileIntake.kt": {
+      "name": "Android file copying",
+      "description": "Copies what the owner picked, took or shared into the app, shrinks pictures and says what stayed out."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/files/FilePage.kt": {
+      "name": "Android file page",
+      "description": "Shows one file of the thread full page: a photo to zoom, or any other file to open in the phone's app for it."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/files/FilePictures.kt": {
+      "name": "Android small pictures",
+      "description": "Reads the small picture a file tile shows."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/files/FileTray.kt": {
+      "name": "Android file uploads",
+      "description": "Keeps the files waiting in a field and sends them to Life, three at once, until an ask carries them."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/files/PhoneFiles.kt": {
+      "name": "Android files on disk",
+      "description": "Says where the files of the owner’s asks are kept on the phone, per pairing."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/connector/FilesAPI.kt": {
+      "name": "Android file calls",
+      "description": "Sends a file to Life and reads one of the thread back."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/share/Shared.kt": {
+      "name": "Android share reading",
+      "description": "Says what of a share from another app Life takes, and why the rest stays out."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/share/SharedInbox.kt": {
+      "name": "Android shares waiting",
+      "description": "Keeps what the owner shared to Life on the phone until the thread's field holds it."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/shell/Shortcuts.kt": {
+      "name": "Android app shortcuts",
+      "description": "Offers Ask Life, Sync now and Pendant status when the app's icon is held."
     },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/shell/LifeRef.kt": {
       "name": "Android reference kinds",
@@ -378,7 +426,7 @@
     },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/thread/AskField.kt": {
       "name": "Android Ask Life field",
-      "description": "Takes the owner's words to Life on the thread, Inbox and a card."
+      "description": "Takes the owner's words to Life on the thread and a card."
     },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/toasts/ToastHost.kt": {
       "name": "Android toast view",
@@ -434,7 +482,7 @@
     },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/onboarding/SetupRow.kt": {
       "name": "Android setup leftovers and first question",
-      "description": "Lists in Inbox what setup still has to ask, and asks the first question on an empty thread."
+      "description": "Lists in Settings what setup still has to ask, and asks the first question on an empty thread."
     },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/thread/NotificationsStep.kt": {
       "name": "Android notifications step",
@@ -466,7 +514,7 @@
     },
     "apps/android/app/src/androidTest/kotlin/com/ericedouard/life/pictures/ShellPictures.kt": {
       "name": "Android main screen pictures",
-      "description": "Takes pictures of pairing, the thread, Inbox, Messaging, Settings and an unreachable computer."
+      "description": "Takes pictures of pairing, the thread, Messaging, Settings and an unreachable computer."
     },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/connection/ComputerReach.kt": {
       "name": "Computer silence decision",
@@ -547,6 +595,62 @@
     "apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/Uploader.kt": {
       "name": "Android recording upload",
       "description": "Sends saved Omi records to the voice server in batches and renumbers pages that conflict."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/Chats.kt": {
+      "name": "Android chat lists",
+      "description": "Holds the owner's chats page after page, in memory only, with the pictures of the ones on screen."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/ChatPage.kt": {
+      "name": "Android chat page",
+      "description": "Opens one chat, or a person's chats as one, over the Messaging tab."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/ChatPageScreen.kt": {
+      "name": "Android chat page screen",
+      "description": "Draws a chat from its foot up, follows new messages, jumps to one, and lists an edited message's versions."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/ChatPageModel.kt": {
+      "name": "An open Android chat",
+      "description": "Holds a chat's pages in memory, folds changes in, and knows how far each side has read."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/ChatPageLines.kt": {
+      "name": "What an Android chat page says",
+      "description": "Words the days, calls, networks and quotes of a chat, and finds web links in messages."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/MessageRows.kt": {
+      "name": "Android message grouping",
+      "description": "Works out where a run of messages, a day, a network or what is new begins."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/MessageView.kt": {
+      "name": "Android message",
+      "description": "Draws one message: its bubble, quote, ticks, reactions and links."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/connector/ChatPageAPI.kt": {
+      "name": "Android chat page reads",
+      "description": "Reads a page of a chat and an edited message's versions from Life."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/ui/ChatColours.kt": {
+      "name": "Android chat colours",
+      "description": "Gives the owner's bubble each network's colours, light and dark."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/ChatListScreen.kt": {
+      "name": "Android chat list screen",
+      "description": "Draws the chats, what is wrong with a network, and the way to the archived ones."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/ChatFilters.kt": {
+      "name": "Android chat filters",
+      "description": "Picks which networks' chats show over the list, and whether a row is a person or a chat."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/ChatRowLines.kt": {
+      "name": "What an Android chat row says",
+      "description": "Works out a chat's second line, its time, its networks and what is read aloud."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/connector/ChatsAPI.kt": {
+      "name": "Android chat reads",
+      "description": "Reads the chat list and people's pictures from Life."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/ui/Face.kt": {
+      "name": "Android face",
+      "description": "Draws someone's picture, or their initial in their own colour."
     }
   }
 }

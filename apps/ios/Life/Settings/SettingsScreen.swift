@@ -19,11 +19,6 @@ struct SettingsScreen: View {
     var body: some View {
         if isPushed {
             SettingsHome()
-        } else if initial == .ownerVoice {
-            // First setup, which has no tab to push on.
-            OwnerVoicePage()
-                .toolbar { CloseItem { dismiss() } }
-                .sheetStack()
         } else if case .reconnectNetwork(let source) = initial {
             // A card or chat opens sign-in directly. Done returns to where the owner tapped.
             NetworkReconnectPage(source: source, label: NetworkName.name(source))
@@ -52,7 +47,7 @@ struct SettingsScreen: View {
         guard !hasOpenedInitial, door.settingsPath.isEmpty, let initial else { return }
         switch initial {
         case .phone(let page): door.settingsPath = SettingsLinks.pages[page.rawValue] ?? [.phone(page)]
-        case .ownerVoice, .reconnectNetwork: return
+        case .reconnectNetwork: return
         case .setting(let key):
             let view = settings.value
             guard let place = SettingsMap.place(of: key, in: view) else {

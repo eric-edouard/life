@@ -103,7 +103,7 @@ step with its regression case, never a `correct` line, even when he confirms it.
 
 ## Anything a person sees
 
-Follow the [local design brief](.claude/skills/life-design/SKILL.md) and [surface rules](.claude/rules/surfaces.md).
+Anything that touches pixels or words on a screen goes through the [`life-ui-ux-design` skill](.claude/skills/life-ui-ux-design/SKILL.md): read it before designing, building, fixing or reviewing, however small the change. Then the [surface rules](.claude/rules/surfaces.md).
 The newest explicit choice wins in its scope. See [sources of truth](docs/design/sources-of-truth.md).
 
 - Default to the best UX: the user always knows what is happening, as fast and as reliably as the platform allows. Combine options to get there rather than offering him a weaker trade-off (the owner, 21 Dec 2026).

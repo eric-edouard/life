@@ -8,6 +8,7 @@ struct OverviewIcon: View {
     private static let symbols = [
         "waveform": "waveform", "heart": "heart.fill", "memory": "square.stack.3d.up", "agents": "sparkles",
         "iphone": "iphone", "brain": "brain", "drive": "externaldrive",
+        "computer": "macbook",
     ]
     @MainActor private static var marks: [String: NSImage] = [:]
 

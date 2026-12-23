@@ -179,7 +179,7 @@ internal fun batteryWords(omi: OmiFacts, millisLeft: Long?, now: Long, clock: (L
     }
 }
 
-private const val BATTERY_FRESH_MILLIS = 15 * 60_000L
+internal const val BATTERY_FRESH_MILLIS = 15 * 60_000L
 
 /** How much audio `records` hold: "40 sec", "12 min", "1 hr 5 min". */
 internal fun audioWords(records: Long): String {

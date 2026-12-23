@@ -132,6 +132,25 @@ class ConnectorTest {
         assertEquals(ReportingChange(true, "Not changed. Not now."), api.setReporting(false))
     }
 
+    @Test fun aPollNamesItsEventAndNoTool() = runBlocking {
+        val credentials = life.pair()
+        val client = MCPClient(FakeLife.Memory(credentials))
+        val heads = mutableListOf<List<String?>>()
+        val news = """{"cursor":"k1","events":[]}"""
+        life.mcp = { exchange, _ ->
+            heads += listOf("mcp-method", "mcp-name").map(exchange.requestHeaders::getFirst)
+            exchange.answer(200, """{"jsonrpc":"2.0","id":1,"result":$news}""")
+        }
+        assertEquals(news, client.poll(credentials.pairingId, "chat.changed", cursor = null, waitMillis = 0))
+        client.poll(credentials.pairingId, "chat.changed", cursor = "k1", waitMillis = 50_000)
+        assertEquals(List(2) { listOf("events/poll", null) }, heads)
+        val sent = life.bodies.map { Json.parseToJsonElement(it).jsonObject }
+        assertEquals(List(2) { JsonPrimitive("events/poll") }, sent.map { it["method"] })
+        val (first, held) = sent.map { it["params"]!!.jsonObject - "_meta" }
+        assertEquals(setOf("name", "arguments"), first.keys)
+        assertEquals(JsonPrimitive("k1") to JsonPrimitive(50_000), held["cursor"] to held["wait"])
+    }
+
     @Test fun aWrongCodeIsSaid() {
         assertThrows(LifeError.WrongCode::class.java) { LifeOAuth().pair(LifePairing(life.origin, "ZZZ999")) }
     }

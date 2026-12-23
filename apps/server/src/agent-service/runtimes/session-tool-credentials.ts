@@ -10,7 +10,7 @@ import type { AgentPower } from "./contract";
 // Each managed turn's tool-server credential:
 // Managed turns started by the agent service receive an ephemeral random turn token (`trn_<hex>`) bound to
 // `(turnId, agentId, assignmentId, subjectId)` and revoked immediately when the turn settles, cancels, rolls back,
-// or changes subject. Only a live `trn_` credential arms the embedded T3 bridge (`t3-runtime.ts`) and authenticates
+// or changes subject. Only a live `trn_` credential arms the embedded T3's MCP doors (`t3-turn.ts`) and authenticates
 // against the agent tool server.
 
 /** Prefix identifying a turn-scoped revocable bearer token, the only credential the agent tool server accepts. */
@@ -30,7 +30,7 @@ export interface TurnCredentialGrant {
 }
 
 // A turn ID is unique only inside the service database that claimed it. A turn holds its own grant and the keys of the
-// threads its agent delegated to (`t3-tool-claims.ts`): each child its own random key, the turn's binding and power,
+// threads its agent delegated to (`agent-tool-server.ts`): each child its own random key, the turn's binding and power,
 // revoked with the turn.
 interface TurnGrants {
   childKeys: Set<string>;

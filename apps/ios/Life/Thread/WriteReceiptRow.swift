@@ -1,51 +1,51 @@
+import LifeNavigation
+import LifeReadState
 import LifeUI
 import LifeWire
 import SwiftUI
 
-/// A receipt for this reply's confirmed writes: each writer-generated change line inline above the answer (folding past
-/// `inlineChangesCap`), followed by the collapsible "Saved to memory" row when words were kept. All text is literal.
+/// A receipt for this reply's confirmed writes, above the answer, folding past `inlineChangesCap`: each its words with
+/// a green tick, a link to the exact thing it changed when one opens, else plain. All text is literal.
 struct WriteReceiptRow: View {
     static let inlineChangesCap = 3
-    private static let iconWidth: CGFloat = 20
+    private static let iconWidth: CGFloat = 17
     private static let detailSize: CGFloat = 14
     private static let closedAngle = 90.0
     private static let openAngle = 180.0
 
     let receipt: MemoryReceipt
-    @State private var isChangesExpanded = false
-    @State private var isWordsExpanded = false
+    @Environment(LifeStore.self) private var life: LifeStore?
+    @Environment(ReadStore<InstructionsView>.self) private var instructions: ReadStore<InstructionsView>?
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    @Environment(Toasts.self) private var toasts: Toasts?
+    @Environment(\.openURL) private var openURL
+    @State private var isExpanded = false
+    /// The instruction being looked up, its row faded until it opens.
+    @State private var opening: String?
     @ScaledMetric(relativeTo: .footnote) private var tickDrop: CGFloat = 1.5
 
-    private var hiddenChangeCount: Int { max(0, receipt.changes.count - Self.inlineChangesCap) }
-    private var visibleChanges: ArraySlice<String> {
-        isChangesExpanded ? receipt.changes[...] : receipt.changes.prefix(Self.inlineChangesCap)
-    }
+    private var hiddenCount: Int { max(0, receipt.rows.count - Self.inlineChangesCap) }
 
     var body: some View {
         if !receipt.isEmpty {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                if !receipt.changes.isEmpty {
-                    changesStack
+                let shown = isExpanded ? receipt.rows[...] : receipt.rows.prefix(Self.inlineChangesCap)
+                ForEach(Array(shown.enumerated()), id: \.offset) { _, row in
+                    if let destination = row.destination {
+                        ChatLinkRow(
+                            title: row.title, marker: .confirmed, face: .mark(.tick),
+                            isFaded: opening != nil && opening == row.ref, detail: row.detail
+                        ) { open(destination) }
+                    } else {
+                        plainLine(row.title)
+                    }
                 }
-                if !receipt.words.isEmpty {
-                    savedMemoryDisclosure
-                }
+                if hiddenCount > 0 { toggle }
             }
         }
     }
 
-    private var changesStack: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-            ForEach(Array(visibleChanges.enumerated()), id: \.offset) { _, line in
-                changeLine(line)
-            }
-            if hiddenChangeCount > 0 {
-                changesToggle
-            }
-        }
-    }
-
-    private func changeLine(_ line: String) -> some View {
+    private func plainLine(_ line: String) -> some View {
         let drop = tickDrop
         return HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.s) {
             Glyph(.tick, size: Self.detailSize)
@@ -61,14 +61,14 @@ struct WriteReceiptRow: View {
         }
     }
 
-    private var changesToggle: some View {
+    private var toggle: some View {
         Button {
-            Motion.animate { isChangesExpanded.toggle() }
+            Motion.animate { isExpanded.toggle() }
         } label: {
             HStack(spacing: Metrics.Spacing.s) {
-                Text(isChangesExpanded ? "Show less" : "Show \(hiddenChangeCount) more").font(.lineStrong)
+                Text(isExpanded ? "Show less" : "Show \(hiddenCount) more").font(.lineStrong)
                 Glyph(.fold, size: Self.detailSize)
-                    .rotationEffect(.degrees(isChangesExpanded ? Self.openAngle : Self.closedAngle))
+                    .rotationEffect(.degrees(isExpanded ? Self.openAngle : Self.closedAngle))
                     .accessibilityHidden(true)
             }
             .foregroundStyle(Palette.muted)
@@ -76,46 +76,38 @@ struct WriteReceiptRow: View {
             .frame(minHeight: Metrics.tapTarget).contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityValue(isChangesExpanded ? UICopy.expanded : UICopy.collapsed)
-        .accessibilityHint(isChangesExpanded ? "Hide extra changes" : "Show \(hiddenChangeCount) more changes")
+        .accessibilityValue(isExpanded ? UICopy.expanded : UICopy.collapsed)
+        .accessibilityHint(isExpanded ? "Hide extra changes" : "Show \(hiddenCount) more changes")
     }
 
-    private var savedMemoryDisclosure: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-            Button {
-                Motion.animate { isWordsExpanded.toggle() }
-            } label: {
-                HStack(spacing: Metrics.Spacing.s) {
-                    Glyph(.bookmark, size: Self.iconWidth)
-                        .overlay(alignment: .trailing) {
-                            Glyph(.tick, size: Self.detailSize).foregroundStyle(Palette.ok).offset(
-                                x: Metrics.Spacing.xs)
-                        }
-                        .accessibilityHidden(true)
-                    Text("Saved to memory").font(.lineStrong)
-                    Glyph(.fold, size: Self.detailSize)
-                        .rotationEffect(.degrees(isWordsExpanded ? Self.openAngle : Self.closedAngle))
-                        .accessibilityHidden(true)
-                }
-                .foregroundStyle(Palette.muted)
-                .frame(minHeight: Metrics.tapTarget).contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityValue(isWordsExpanded ? UICopy.expanded : UICopy.collapsed)
-            .accessibilityHint(isWordsExpanded ? "Hide saved words" : "Show saved words")
-            if isWordsExpanded {
-                savedLines.transition(.opacity)
-            }
+    private func open(_ destination: MemoryReceipt.Row.Destination) {
+        switch destination {
+        case .instruction(let id): openInstruction(id)
+        case .savedWords(let words, let ref): door?.open(.savedWords(words, ref: ref))
+        case .record(let ref): if let url = URL.lifeOpen(ref) { openURL(url) }
         }
     }
 
-    private var savedLines: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            ForEach(receipt.words.indices, id: \.self) { index in
-                Text(verbatim: receipt.words[index]).font(.body15).foregroundStyle(Palette.fg)
-                    .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+    /// Read first: the instruction may have changed since this reply, in another chat or in Settings.
+    private func openInstruction(_ id: String) {
+        guard let life, let door, opening == nil else { return }
+        opening = id
+        Task {
+            let isFresh = await life.rereadInstructions()
+            opening = nil
+            // He opened something else meanwhile.
+            guard door.isTopLayer(nil, in: .life) else { return }
+            // An old copy would open the wrong words, or none.
+            guard isFresh, let view = instructions?.value else {
+                let why = life.whyOutOfReach ?? "Your computer didn’t answer. Try again."
+                toasts?.post(Toast(mark: .alert, title: why), about: .notice("receipt"), stay: .seconds(5))
+                return
+            }
+            if let line = view.inForce(for: id) {
+                door.open(.ownWords(OwnWords(line: line)))
+            } else {
+                door.openSettings(.history)
             }
         }
-        .padding(.leading, Self.iconWidth + Metrics.Spacing.s)
     }
 }

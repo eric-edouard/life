@@ -21,6 +21,7 @@ import { ENGINE_CHOICES } from "../../core/engine";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isObject, settings } from "../../core/settings";
+import { forgetBridgeChecks } from "../bridges/bridge-check";
 import {
   connectorOrigin,
   phonePairProblemOf,
@@ -45,12 +46,18 @@ import { createSetupReporter } from "../setup/setup-reporting";
 import { appAnswer, setupCatalogOf } from "../status/app-answer";
 import { overviewFileOf, overviewRoutes } from "./overview/overview-page";
 import type { OverviewPageHost } from "./overview/overview-page";
+import type { NetworkSignInHost } from "./setup-network-sign-in";
+import {
+  NETWORK_SIGN_IN_HOST,
+  networkSignInLines,
+} from "./setup-network-sign-in";
 import setupHtml from "./setup/index.html" with { type: "file" };
 import setupActionsJs from "./setup/setup-actions.js" with { type: "file" };
 import setupAddressJs from "./setup/setup-address.js" with { type: "file" };
 import setupAgentsJs from "./setup/setup-agents.js" with { type: "file" };
 import setupComputerScreenJs from "./setup/setup-computer-screen.js" with { type: "file" };
 import setupHandlersJs from "./setup/setup-handlers.js" with { type: "file" };
+import setupMessagingJs from "./setup/setup-messaging.js" with { type: "file" };
 import setupRunJs from "./setup/setup-run.js" with { type: "file" };
 import setupStateJs from "./setup/setup-state.js" with { type: "file" };
 import setupStepsJs from "./setup/setup-steps.js" with { type: "file" };
@@ -59,6 +66,7 @@ import setupWhatsappJs from "./setup/setup-whatsapp.js" with { type: "file" };
 import setupJs from "./setup/setup.js" with { type: "file" };
 import { speechInstallation } from "./speech-installation";
 import { importWhatsappUpload } from "./whatsapp-import";
+import { answerWhatsappAccount, readWhatsappSetup } from "./whatsapp-move";
 
 import tokensCss from "../../../../../assets/brand/tokens.css" with { type: "file" };
 import setupCss from "./setup/setup.css" with { type: "file" };
@@ -128,6 +136,10 @@ const STATIC: Record<string, { file: string; type: string }> = {
   },
   "/setup-handlers.js": {
     file: setupHandlersJs,
+    type: "text/javascript; charset=utf-8",
+  },
+  "/setup-messaging.js": {
+    file: setupMessagingJs,
     type: "text/javascript; charset=utf-8",
   },
   "/setup-voice.js": {
@@ -202,6 +214,7 @@ const WHOLE_COMMANDS = new Set([
   "backup folders",
   "backup key-saved",
   "backup unsaved-key",
+  "bridge restart",
   "computer-screen ask microphone",
   "computer-screen status",
   "pair --link",
@@ -420,6 +433,7 @@ const STOPS_WITH_PAGE = new Set(["agent-service", "connect-google", "sign-in"]);
  * being made has none: its key must reach him, however late. */
 const LIMITS_MS = new Map([
   ["ai", 5 * MIN],
+  ["bridge", 2 * MIN],
   ["init", 5 * MIN],
   ["settings", MIN + 5 * SECOND],
   ["setup-languages", 2 * MIN + 5 * SECOND],
@@ -487,6 +501,10 @@ async function runStreamedCommand(opts: {
     });
   }
   const { code, error } = ended;
+  // Another process changed the bridges: this one's own last check is out of date.
+  if (code === 0 && opts.args[0] === "bridge") {
+    forgetBridgeChecks();
+  }
   if (code === 0 && !isReadOnly) {
     opts.onMutate?.();
   }
@@ -616,7 +634,8 @@ export function serveSetup(
   reporter: SetupReporter = createSetupReporter(),
   whatsapp?: ReturnType<typeof whatsappLive>,
   isAdmitted: () => boolean = () => true,
-  overviewHost?: OverviewPageHost
+  overviewHost?: OverviewPageHost,
+  signInHost: NetworkSignInHost = NETWORK_SIGN_IN_HOST
 ): SetupServer {
   const key = keyRefusal();
   const speech = speechInstallation(run, reporter, onMutate, () => {
@@ -634,6 +653,11 @@ export function serveSetup(
     run,
     whatsapp,
   });
+  // The rows are read again right after: never from the check made before he signed in or out.
+  const onSignInChanged = () => {
+    forgetBridgeChecks();
+    onMutate?.();
+  };
   const app = new Hono()
     .use(async (c, next): Promise<Response | undefined> => {
       if (!isOwnHost(c.req.header("host"), port)) {
@@ -656,18 +680,39 @@ export function serveSetup(
     // What the page asks is small. An upload counts its own bytes (`whatsapp-import.ts`, `export-upload.ts`).
     .on(
       "POST",
-      ["/run", "/event", "/overview/press", "/overview/import"],
+      [
+        "/run",
+        "/event",
+        "/network/sign-in",
+        "/overview/press",
+        "/overview/import",
+        "/whatsapp/account",
+      ],
       bodyLimit({
         maxSize: 1024 * 1024,
         onError: () => text("too large", 413),
       })
     )
-    .get("/whatsapp", () => {
-      const { state, qr } = whatsapp?.status() ?? { state: "idle", qr: "" };
-      return Response.json(
-        { state, ...(qr && { image: renderSVG(qr) }) },
-        { headers: { "cache-control": "no-store" } }
+    .get("/whatsapp", () =>
+      Response.json(readWhatsappSetup(whatsapp), {
+        headers: { "cache-control": "no-store" },
+      })
+    )
+    .post("/whatsapp/account", async (c) => {
+      if (!isOwnOrigin(c.req.header("origin") ?? null, port)) {
+        return text("not this page", 403);
+      }
+      if (!whatsapp) {
+        return text("unavailable", 503);
+      }
+      const status = await answerWhatsappAccount(
+        await c.req.json().catch(() => null),
+        whatsapp
       );
+      if (status === 204) {
+        onSignInChanged();
+      }
+      return new Response(null, { status });
     })
     .post("/whatsapp/:action", async (c) => {
       if (!isOwnOrigin(c.req.header("origin") ?? null, port)) {
@@ -685,7 +730,8 @@ export function serveSetup(
           }
           return result;
         }
-        if (!(await whatsapp.command(action))) {
+        // Messaging links the bridge: the old text-only link is never made anew.
+        if (action === "link" || !(await whatsapp.command(action))) {
           return text("not available", 409);
         }
         onMutate?.();
@@ -721,6 +767,12 @@ export function serveSetup(
     })
     .post("/run", (c) =>
       runSetupCommand(c.req.raw, run, port, speech, reporter, turns, onMutate)
+    )
+    // One step of a messaging network's sign-in, on the Messaging page (`setup-network-sign-in.ts`).
+    .post("/network/sign-in", (c) =>
+      isOwnOrigin(c.req.header("origin") ?? null, port)
+        ? networkSignInLines(c.req.raw, signInHost, onSignInChanged)
+        : text("not our page", 403)
     )
     // The page reached a step: reported while setup is unfinished and `reporting.setup` is on (`setup-reporting.ts`).
     .post("/event", async (c) => {

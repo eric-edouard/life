@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 
 import { z } from "zod";
 
@@ -21,15 +21,11 @@ import {
   REAL_T3_RUNTIME_DEPS,
   readsLimitOf,
   t3RuntimesOf,
-  toolBridgesOf,
+  toolDoorsOf,
 } from "./t3-runtime";
-import { claimT3Tools, disarmT3Tools, t3BridgeSecret } from "./t3-tool-claims";
 
 test("every session gets the agent tool server's host-armed HTTP door, by the names its tools take", () => {
-  const bridges = toolBridgesOf(
-    "/bridge.js",
-    "http://127.0.0.1:9/t3-tools/claim"
-  );
+  const doors = toolDoorsOf("http://127.0.0.1:9");
   const agentService = z
     .object({
       enabled: z.literal(true),
@@ -38,7 +34,7 @@ test("every session gets the agent tool server's host-armed HTTP door, by the na
         url: z.string(),
       }),
     })
-    .parse(bridges.agent_service);
+    .parse(doors.agent_service);
   expect(agentService.transport.url).toBe("http://127.0.0.1:9/mcp/host-armed");
 });
 
@@ -85,7 +81,7 @@ test("a read-only turn runs on a thread the send guard holds to Life's tools: a 
   expect(readsRefusalOf(full.ref, "Bash")).toBeUndefined();
 });
 
-test("a Claude ask runs on T3's Claude instance at its effort, with its rules given to its thread alone and the turn's credential armed", async () => {
+test("a Claude ask runs on T3's Claude instance at its effort, with its rules given to its thread alone", async () => {
   const f = fakeT3();
   const rt = t3RuntimeOf(f.deps, "claudeAgent");
   const r = await rt.talk(
@@ -111,12 +107,7 @@ test("a Claude ask runs on T3's Claude instance at its effort, with its rules gi
   expect(f.instructionsSet).toHaveLength(1);
   expect(f.instructionsSet[0]?.subject).toBe("agt_test");
   expect(f.instructionsSet[0]?.threadId).toBe(r.ref);
-  expect(f.instructionsSet[0]?.text).toMatch(
-    /^Test rules\.\n\nTasks you delegate/
-  );
-  expect((await claimT3Tools(r.ref, "mcp", t3BridgeSecret()))?.key).toBe(
-    "trn_test_a"
-  );
+  expect(f.instructionsSet[0]?.text).toMatch(/^Test rules\.\n\nLife's skills/);
   f.run(r.ref, "id_2", "completed");
   await r.ended;
 });
@@ -313,51 +304,79 @@ test("instructions-per-thread: each turn's revision is later than the one before
   await second.ended;
 });
 
-test("instructions-per-thread: a turn whose instructions T3 refuses never starts, and its credential is never armed", async () => {
+test("instructions-per-thread: a turn whose instructions T3 refuses never starts", async () => {
   const f = fakeT3({ refuseInstructions: true });
   const rt = t3RuntimeOf(f.deps);
-  disarmT3Tools("id_1");
   await expect(
     rt.talk(agent(), null, "go", () => undefined)
   ).rejects.toBeInstanceOf(PrePromptCancelled);
   expect(
     f.calls.some((c) => c.kind === "launch" || c.kind === "dispatch")
   ).toBe(false);
-  expect(await claimT3Tools("id_1", "mcp", t3BridgeSecret())).toBeUndefined();
 });
 
 test.each(["Windows", "macOS"])(
   "instructionsOf identifies %s without promising tools",
   (host) => {
-    const words = instructionsOf({ power: "full" }, [], host);
+    const words = instructionsOf({ power: "full" }, [], host, true);
     expect(words).toContain(`Current host: ${host}.`);
-    expect(words).toContain("verify availability and account access");
+    expect(words).toContain("Check what is there; never assume it is");
+    // Life's skills are files an agent can open, on every provider.
+    const skills = [...words.matchAll(/`([^`]+SKILL\.md)`/gu)].map((m) => m[1]);
+    expect(skills).toHaveLength(2);
+    expect(skills.filter((file) => !existsSync(file ?? ""))).toEqual([]);
+    // A page to share is Life's own, whatever the AI provider offers.
+    expect(words).toContain("`create_web_page_draft`, then `publish_web_page`");
     const second = instructionsOf(
       { power: "full", rules: "You have your registered agent tools only." },
       ["agent_service"],
-      host
+      host,
+      false
     );
+    expect(second).not.toContain("The computer you run on");
     expect(second).toContain("registered agent tools only");
     expect(second).not.toContain("1Password");
     expect(
-      instructionsOf({ power: "reads" }, ["agent_service"], host)
+      instructionsOf({ power: "reads" }, ["agent_service"], host, true)
     ).toContain("only the tools of");
   }
 );
 
+// 23 Dec 2026: a browser tool answered "not connected" once, and the main session stopped there.
+test("a full turn is told the computer is its to use and a closed app is its to open; a read-only turn never is", () => {
+  const full = instructionsOf({ power: "full" }, [], "macOS", true);
+  // The same day: a made picture went to a provider's page, for want of a way into the thread.
+  expect(full).toContain("`keep_picture`");
+  expect(instructionsOf({ power: "full" }, [], "macOS", false)).not.toContain(
+    "`keep_picture`"
+  );
+  expect(full).toContain("Open the app or the right profile yourself");
+  expect(full).toContain("This is about effort, never permission.");
+  // The same day: a render left in the background was promised, then stopped by the turn's end.
+  expect(full).toContain(
+    "background commands, monitors and timers die with it"
+  );
+  expect(
+    instructionsOf({ power: "reads" }, ["agent_service"], "macOS", true)
+  ).not.toContain("The computer you run on");
+});
+
 test("instructionsOf puts the rules first, then what holds on every request, then a full turn's delegated tasks' facts; nothing blank", () => {
-  const tasks = instructionsOf({ power: "full" }, []).split("\n\n");
-  expect(tasks).toHaveLength(1);
-  expect(tasks[0]).toContain("delegate_task");
+  const tasks = instructionsOf({ power: "full" }, []);
+  expect(tasks).toStartWith("Tasks you delegate with `delegate_task`");
   expect(
     instructionsOf(
       { inForce: " Voice. ", power: "full", rules: " Rules. " },
       []
     )
-  ).toBe(`Rules.\n\nVoice.\n\n${tasks[0]}`);
+  ).toBe(`Rules.\n\nVoice.\n\n${tasks}`);
   expect(
     instructionsOf({ inForce: "  ", power: "full", rules: "Rules." }, [])
-  ).toBe(`Rules.\n\n${tasks[0]}`);
+  ).toBe(`Rules.\n\n${tasks}`);
+  // The main session delegates nothing inside its turn: it is told of no such task.
+  expect(
+    instructionsOf({ isMainSession: true, power: "full" }, [])
+  ).not.toContain("delegate_task");
   // A read-only turn can't delegate: it is told its own limit, never the tasks' facts.
   expect(
     instructionsOf({ power: "reads", rules: "Rules." }, ["agent_service"])
@@ -398,8 +417,6 @@ test("prompt suggestions: completed main-session turn ignores stale replay, capt
   f.run(r.ref, "id_2", "running");
   f.run(r.ref, "id_2", "completed");
   await r.ended;
-  // Tool credentials are already disarmed before the suggestion wait even finishes.
-  expect(await claimT3Tools(r.ref, "mcp", t3BridgeSecret())).toBeUndefined();
   // Still attached while waiting for T3's suggestion.
   await Bun.sleep(10);
   expect(dispatched(f, "provider-session.detach")).toHaveLength(0);

@@ -1,9 +1,11 @@
 import { afterAll, expect, test } from "bun:test";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -14,9 +16,10 @@ import { z } from "zod";
 
 import { AgentChoices } from "../../../agent-service-reads/agent-choices";
 import { builtInOf } from "../../../agent-service-reads/agent-service-read";
+import { memoryCodexHome } from "../../../core/codex-login";
 import { AGENT_CHOICES } from "../../../core/paths";
 import { embeddedT3Dir } from "../../../core/platform";
-import { guardToolHooksOf } from "../send-guard-env";
+import { agentEnvOf, guardToolHooksOf } from "../send-guard-env";
 import { REAL_T3_CLIENT_DEPS, t3ClientOf } from "./t3-client";
 import type { ProviderRow } from "./t3-provider-setup";
 import { REAL_T3_RUNTIME_DEPS, t3RuntimesOf } from "./t3-runtime";
@@ -29,8 +32,11 @@ import {
 // Another account, end to end: the real embedded T3 server a build made (`LIFE_EMBEDDED_T3_DIR`, with Life's patch 0007)
 // and the real Codex, on a made-up home in a scratch folder. Setup's "Add another account" asks T3 for a second instance
 // of the Codex one; T3 builds it from its driver's defaults, its sign-in in a home of its own. Once that account signs in
-// (a made-up API key), both are in the owner's agent choices and pass the turn's check. Skipped where a built server or
-// Codex is missing (the hosted runners).
+// (a made-up API key), both are in the owner's agent choices and pass the turn's check. The server gets the agents'
+// environment as Life gives it (`agentEnvOf`), so Codex runs where Life says: the first account in Life's home, its
+// sign-in terminal included, and the added one in its own, whatever `CODEX_HOME` the server itself was given. A Codex
+// wrapper records each process's home; a made-up model endpoint records whose key a turn carried. Skipped where a
+// built server or Codex is missing (the hosted runners).
 
 const CODEX = Bun.which("codex");
 const BUILT = embeddedT3Dir();
@@ -60,13 +66,38 @@ test.skipIf(!(BUILT !== undefined && CODEX !== null))(
   "Add another account: T3 makes a second Codex instance with its own sign-in; both are listed and selectable",
   async () => {
     const base = join(dir, "t3");
-    // T3's own home (its launch's HOME, never his): Codex's default home there holds the first account.
-    const codexHome = join(base, "home", ".codex");
+    // Life's own Codex home (the test run's, never a real one): it holds the first account, and every added one
+    // shares it.
+    const codexHome = memoryCodexHome;
+    expect(codexHome).toContain("life-tests-");
     mkdirSync(codexHome, { recursive: true });
+    const keys: string[] = [];
+    const model = Bun.serve({
+      fetch: (request) => {
+        keys.push(request.headers.get("authorization") ?? "");
+        return new Response("made up", { status: 400 });
+      },
+      port: 0,
+    });
     writeFileSync(
       join(codexHome, "config.toml"),
-      'model = "gpt-fake"\nopenai_base_url = "http://127.0.0.1:9/v1"\n'
+      `model = "gpt-fake"\nopenai_base_url = "http://127.0.0.1:${model.port}/v1"\n`
     );
+    // His own Codex home, which nothing may run on.
+    const userHome = join(base, "his-home");
+    const hisCodexHome = join(userHome, ".codex");
+    mkdirSync(hisCodexHome, { recursive: true });
+    writeFileSync(join(hisCodexHome, "AGENTS.md"), "made up\n");
+    const homes = join(dir, "codex-homes");
+    writeFileSync(homes, "");
+    const bin = join(dir, "bin");
+    mkdirSync(bin, { recursive: true });
+    // No proxy answers, so a sign-in the test starts reaches no one.
+    writeFileSync(
+      join(bin, "codex"),
+      `#!/bin/sh\necho "$CODEX_HOME" >> '${homes}'\nHTTPS_PROXY=http://127.0.0.1:9 exec '${CODEX}' "$@"\n`
+    );
+    chmodSync(join(bin, "codex"), 0o755);
     const firstKey = JSON.stringify({ OPENAI_API_KEY: "sk-made-up-first" });
     writeFileSync(join(codexHome, "auth.json"), firstKey);
     mkdirSync(join(base, "userdata"), { recursive: true });
@@ -75,23 +106,33 @@ test.skipIf(!(BUILT !== undefined && CODEX !== null))(
       userSettings,
       JSON.stringify({
         providerInstances: {
-          // As T3's default instance on his Mac: Codex on T3's PATH, in its default home.
+          // As T3's default instance: Codex on T3's PATH, naming no home of its own.
           codex: { driver: "codex", enabled: true },
         },
       })
     );
     let server: Awaited<ReturnType<typeof startT3Server>> | undefined;
+    let endpoint: Parameters<typeof t3ClientOf>[0] | undefined;
     const runtimes = t3RuntimesOf({
       ...REAL_T3_RUNTIME_DEPS,
-      clientOf: (endpoint) => t3ClientOf(endpoint, REAL_T3_CLIENT_DEPS),
+      clientOf: (at) => {
+        endpoint = at;
+        return t3ClientOf(at, REAL_T3_CLIENT_DEPS);
+      },
+      holdTurnSession: () => true,
+      keepTurnPlan: () => undefined,
       prepare: () =>
         Promise.resolve({ mcpServers: {}, toolHooks: guardToolHooksOf(GUARD) }),
       start: async (settings) => {
         server = await startT3Server(REAL_T3_SERVER_DEPS, {
           base,
           env: {
-            BUN_BE_BUN: "1",
-            PATH: [join(CODEX ?? "", ".."), "/usr/bin", "/bin"].join(delimiter),
+            ...agentEnvOf(),
+            HOME: userHome,
+            PATH: [bin, join(CODEX ?? "", ".."), "/usr/bin", "/bin"].join(
+              delimiter
+            ),
+            SHELL: "/bin/sh",
           },
           files: embeddedT3FilesOf(BUILT ?? ""),
           port: freePort(),
@@ -109,6 +150,58 @@ test.skipIf(!(BUILT !== undefined && CODEX !== null))(
           throw new TypeError("expected provider rows");
         }
         return result;
+      };
+      /** The `CODEX_HOME` a terminal of `instanceId` gets: where `codex login` typed there signs in. */
+      const terminalHomeOf = async (instanceId: string) => {
+        if (endpoint === undefined) {
+          throw new TypeError("no server");
+        }
+        const client = t3ClientOf(endpoint, REAL_T3_CLIENT_DEPS);
+        const out = join(dir, `terminal-${instanceId}`);
+        const ids = { terminalId: "term-1", threadId: `login-${instanceId}` };
+        await client.rpc("terminal.open", {
+          ...ids,
+          cols: 80,
+          cwd: dir,
+          providerInstanceId: instanceId,
+          rows: 24,
+        });
+        // A shell drops what is typed before it is up.
+        await Bun.sleep(3000);
+        await client.rpc("terminal.write", {
+          ...ids,
+          data: `echo "home=$CODEX_HOME" > '${out}'\r`,
+        });
+        for (let i = 0; i < 120 && !existsSync(out); i++) {
+          await Bun.sleep(250);
+        }
+        await Bun.sleep(100);
+        return readFileSync(out, "utf8").trim();
+      };
+      /** Waits for a turn on `instanceId` to reach the model with `key`; every key seen meanwhile. */
+      const turnKeysOf = async (instanceId: string, key: string) => {
+        keys.length = 0;
+        await runtimes.runtime(instanceId).start(
+          {
+            agentToolConnection: {
+              key: `permanent-${instanceId}`,
+              url: "http://127.0.0.1:1/mcp",
+            },
+            folder: dir,
+            id: `agt_${instanceId}`,
+            inForce: "Made-up priority.",
+            isMainSession: false,
+            power: "full",
+            rules: "Made-up brief.",
+            selection: { instanceId, model: null },
+            title: "Made-up agent",
+          },
+          "made-up ask"
+        );
+        for (let i = 0; i < 120 && !keys.includes(key); i++) {
+          await Bun.sleep(250);
+        }
+        return [...new Set(keys)];
       };
       /** T3's rows once `isDone` holds of them: T3 probes an instance after it lists it. */
       const listedOnce = async (isDone: (rows: ProviderRow[]) => boolean) => {
@@ -129,6 +222,7 @@ test.skipIf(!(BUILT !== undefined && CODEX !== null))(
         canRemove: false,
         signedIn: true,
       });
+      expect(await terminalHomeOf("codex")).toBe(`home=${codexHome}`);
 
       await rowsOf({ instanceId: "codex", op: "add-account" });
       // T3 starts the new instance once its settings hold it, then lists it.
@@ -159,7 +253,9 @@ test.skipIf(!(BUILT !== undefined && CODEX !== null))(
       ).providerInstances[id];
       const accountHome = stored?.config?.shadowHomePath ?? "";
       expect(accountHome.startsWith(base)).toBe(true);
-      expect(existsSync(join(accountHome, "config.toml"))).toBe(true);
+      expect(realpathSync(join(accountHome, "config.toml"))).toBe(
+        realpathSync(join(codexHome, "config.toml"))
+      );
       expect(existsSync(join(accountHome, "auth.json"))).toBe(false);
       // He signs it in (here a made-up key in its own home); the first account's sign-in is untouched.
       writeFileSync(
@@ -211,6 +307,35 @@ test.skipIf(!(BUILT !== undefined && CODEX !== null))(
         )
       ).toEqual([undefined, undefined]);
 
+      // The added account's sessions, sign-in terminal, sign-in and sign-out run in its own home, not the inherited one.
+      const [first, second] = [
+        "Bearer sk-made-up-first",
+        "Bearer sk-made-up-second",
+      ];
+      expect(await turnKeysOf(id, second)).toEqual([second]);
+      // The added account's turn may still be retrying beside this one.
+      expect(await turnKeysOf("codex", first)).toContain(first);
+      expect(await terminalHomeOf(id)).toBe(`home=${accountHome}`);
+      await rowsOf({ instanceId: "codex", op: "disable" });
+      await Bun.sleep(2000);
+      writeFileSync(homes, "");
+      await rowsOf({ instanceId: id, op: "sign-out" });
+      expect(existsSync(join(accountHome, "auth.json"))).toBe(false);
+      expect(readFileSync(join(codexHome, "auth.json"), "utf8")).toBe(firstKey);
+      // Sign-out ran Codex there; only what the sign-in starts is counted from here.
+      expect(readFileSync(homes, "utf8")).toContain(accountHome);
+      writeFileSync(homes, "");
+      // A sign-in answers with its step, not the rows; the server's stop ends it.
+      await runtimes.providerSetup({ instanceId: id, op: "sign-in" });
+      for (let i = 0; i < 120 && readFileSync(homes, "utf8") === ""; i++) {
+        await Bun.sleep(250);
+      }
+      expect([
+        ...new Set(readFileSync(homes, "utf8").trim().split("\n")),
+      ]).toEqual([accountHome]);
+      expect(existsSync(join(hisCodexHome, "auth.json"))).toBe(false);
+      await rowsOf({ instanceId: "codex", op: "enable" });
+
       // Removing the added account drops it from T3 and from the owner's choices.
       await rowsOf({ instanceId: id, op: "remove-account" });
       const afterRemove = await listedOnce((rows) =>
@@ -225,6 +350,7 @@ test.skipIf(!(BUILT !== undefined && CODEX !== null))(
         "codex",
       ]);
     } finally {
+      void model.stop(true);
       await server?.stop();
     }
   },

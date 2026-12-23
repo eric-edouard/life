@@ -8,9 +8,8 @@ private let kCaptionedMediaRim: CGFloat = 3
 private let kQuoteHighlightMultiplier: Double = 1.5
 
 /// One message of words in its network's bubble: the photo or video it captions (inside the bubble, as the network
-/// draws it), the quote it replies to, then its words with their links in `ai`, and at their last line's foot the time,
-/// "Edited" (a tap lists the versions) and, on his, how far it went: one tick sent, two delivered, two in `ai` read. Every
-/// bubble has its foot, as each network's app draws it.
+/// draws it), the quote it replies to, then its words with their links in `ai`. No time in it (the owner, 23 Dec 2026):
+/// his long press says when, and `MessageCaption` under it how far his newest went.
 struct TextBubble<Media: View>: View {
     internal let text: String
     let look: ChatLook
@@ -18,15 +17,12 @@ struct TextBubble<Media: View>: View {
     var isFirstOfRun = true
     var isLastOfRun = true
     var quote: MessageQuote?
-    /// "21:04".
-    let time: String
-    var delivery: ChatMessage.Delivery?
     var isPending = false
-    var isEdited = false
     /// Flashes a soft tint clipped strictly to this bubble's shape after a quote jump.
     internal var isHighlighted: Bool = false
     internal var mentions: [RequestForOwner.Draft.Mention] = []
-    var openVersions: () -> Void = {}
+    /// What it says in his language, on its own inset under the words.
+    var translation: ChatTranslation?
     /// The photo or video it captions, drawn edge to edge in the bubble but for a thin rim of its fill.
     @ViewBuilder var media: Media
 
@@ -34,7 +30,12 @@ struct TextBubble<Media: View>: View {
 
     var body: some View {
         MessageBubble(tone: tone, look: look, isFirstOfRun: isFirstOfRun, isLastOfRun: isLastOfRun) {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+            // With a quote, as wide as the wider of the two: a short reply stays a short bubble.
+            let column =
+                quote == nil
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: Metrics.Spacing.xs))
+                : AnyLayout(HuggingColumn(spacing: Metrics.Spacing.xs))
+            column {
                 media
                     .clipShape(
                         look.bubble(
@@ -44,15 +45,9 @@ struct TextBubble<Media: View>: View {
                     .padding(.horizontal, kCaptionedMediaRim - ChatLook.insetX)
                     .padding(.top, kCaptionedMediaRim - ChatLook.insetY)
                 if let quote { quoteView(quote) }
-                // The foot after the last line's words, wrapping under them when the line is full.
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .lastTextBaseline, spacing: Metrics.Spacing.s) {
-                        words; foot
-                    }
-                    VStack(alignment: .trailing, spacing: Metrics.Spacing.optical) {
-                        words.frame(maxWidth: .infinity, alignment: .leading)
-                        foot
-                    }
+                VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                    words
+                    translation
                 }
             }
         }
@@ -72,24 +67,6 @@ struct TextBubble<Media: View>: View {
     private var words: some View {
         Text(Self.linked(text, in: Palette.ai, mentions: mentions, mentionColour: look.mention(tone)))
             .tint(Palette.ai).textSelection(.disabled)
-    }
-
-    private var foot: some View {
-        HStack(spacing: Metrics.Spacing.xs) {
-            if isEdited {
-                Button(GlanceCopy.edited, action: openVersions).buttonStyle(.plain)
-                    .accessibilityHint("Shows every version")
-            }
-            Text(time).monospacedDigit().opacity(isPending ? 0 : 1)
-            if isPending {
-                Glyph(.clock, size: Metrics.pieSmall).accessibilityHidden(true)
-            } else if let delivery {
-                DeliveryTicks(delivery: delivery)
-            }
-        }
-        .font(.meta)
-        .foregroundStyle(look.ink(tone).opacity(Metrics.Opacity.dim * 1.4))
-        .fixedSize()
     }
 
     private func quoteView(_ quote: MessageQuote) -> some View {
@@ -148,5 +125,33 @@ struct TextBubble<Media: View>: View {
             words[start..<end].foregroundColor = colour
         }
         return words
+    }
+}
+
+/// Rows one under the other, each as wide as the widest needs: a row that fills its width (a quote) fills theirs, never
+/// the room there is.
+private struct HuggingColumn: Layout {
+    let spacing: CGFloat
+
+    private func width(_ room: CGFloat?, _ rows: Subviews) -> CGFloat {
+        rows.map { row in
+            let own = row.sizeThatFits(.unspecified).width
+            return row.sizeThatFits(.init(width: min(own, room ?? own), height: nil)).width
+        }.max() ?? 0
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
+        let width = width(proposal.width, subviews)
+        let heights = subviews.map { $0.sizeThatFits(.init(width: width, height: nil)).height }
+        return CGSize(width: width, height: heights.reduce(0, +) + spacing * CGFloat(max(subviews.count - 1, 0)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+        var y = bounds.minY
+        let room = ProposedViewSize(width: bounds.width, height: nil)
+        for row in subviews {
+            row.place(at: CGPoint(x: bounds.minX, y: y), proposal: room)
+            y += row.sizeThatFits(room).height + spacing
+        }
     }
 }

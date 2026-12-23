@@ -99,6 +99,9 @@ const PhoneChanges = z
 /** What his tap on a "Hey Life" bubble's Send hears when that wake is already an entry (an earlier tap, or the spoken ask). */
 export const WAKE_ALREADY_ASKED = "Life already has this request.";
 
+/** What his tap in a notification hears when that question no longer waits for it. */
+export const QUESTION_CLOSED = "That question is closed.";
+
 /** What he sees when an ask's turn ended before its answer because its runtime failed. */
 export const COULD_NOT_FINISH =
   "Life was interrupted. Continue to check what finished.";
@@ -632,29 +635,68 @@ export const isAskOf = (a: { files?: unknown[]; words?: string }) =>
 /** A reaction: one emoji. */
 const Reaction = z.string().min(1).max(16);
 
-/** His Done or Later on one ring of a reminder: the ring as his phone showed it, so a repeat or a late tap changes nothing else. */
+/** A ring his phone has set: its reminder at that revision and when it sounds (`PhoneRing`); `repeat`: every time from then on. */
+export const HeldRing = z.strictObject({
+  /** Set as an alarm, not a notification. */
+  alarm: z.literal(true).optional(),
+  at: z.iso.datetime({ offset: true }),
+  id: z.string().min(1).max(40),
+  repeat: z.literal(true).optional(),
+  revision: z.number().int().min(1),
+  /** Set by his wall clock, as `PhoneRing.wall`: it follows him to a new zone. */
+  wall: z.string().max(16).optional(),
+});
+
+export type HeldRing = z.infer<typeof HeldRing>;
+
+/** A phone asking what to ring by itself: whether it may show notifications, and, once it has set them, what it holds. */
+export const PhoneRinging = z.strictObject({
+  held: z.array(HeldRing).max(64).optional(),
+  /** Whether he refused Life's alarms; left out: iOS hasn't asked him. */
+  isAlarmRefused: z.boolean().optional(),
+  isAllowed: z.boolean(),
+  /** Its push token, so a ring it holds is not pushed to it. */
+  pushToken: z.string().max(512).optional(),
+});
+export type PhoneRinging = z.infer<typeof PhoneRinging>;
+
+/** His tap on a reminder: Done or Later on its ring, Stop, or Undo of the newest of these or of his change. It names the reminder as his phone showed it, so a repeat or a late tap changes nothing else. */
 export const ReminderAnswer = z
   .strictObject({
-    answer: z.enum(["done", "later"]),
+    answer: z.enum(["done", "later", "stop", "undo"]),
+    /** The answer an Undo saw, as its reminder gives it: a newer one is never taken back. With a Later: when he said it. */
+    answeredAt: z.iso.datetime({ offset: true }).optional(),
     /** When a Later rings again, or `minutes` from now; neither: an hour. */
     at: z.iso.datetime({ offset: true }).optional(),
+    /** The time the ring was for, when his phone rang it by itself: Life may not have rung it yet, its `ring` unknown. */
+    due: z.iso.datetime({ offset: true }).optional(),
     id: z.string().min(1).max(40),
     minutes: z.number().int().min(1).optional(),
     revision: z.number().int().min(1),
-    ring: z.number().int().min(1),
+    /** Its newest ring; 0: it never rang. */
+    ring: z.number().int().min(0),
   })
   .refine(
     (r) =>
       (r.at === undefined && r.minutes === undefined) ||
       (r.answer === "later" && (r.at === undefined || r.minutes === undefined)),
     "`at` or `minutes`, one of them, goes with `later` alone"
+  )
+  .refine(
+    (r) => r.due === undefined || r.answer === "done" || r.answer === "later",
+    "`due` goes with `done` and `later`"
+  )
+  .refine(
+    (r) =>
+      r.answeredAt === undefined || r.answer === "undo" || r.answer === "later",
+    "`answeredAt` goes with `undo` and `later`"
   );
 export type ReminderAnswer = z.infer<typeof ReminderAnswer>;
 
 /**
  * His ask (`MainSessionAskFields`, its fields; `MainSessionAsk`, checked whole): his words, the files he attached (`files`, with his words or alone), his screen, the catalog version his phone draws, and the key that makes a retry ask once; `tap`: his words are what he tapped (a quick edit's label, an offer), so a redraft on them is `edit:tap` (a question's answer goes without it, under the question's own key, `questionAskKeyOf`); with his words or files, `phoneChanges`, `wroteAt` (when he wrote them, his phone's clock: words sent late, offline) and `matter` (the matter open on his screen, carried alongside words and files into Ask Life) and `continues` (the entry of an interrupted ask his Continue takes up: his new words, never a replay). `siri`: Siri handed these words over (his phone's intent, on his unlocked iPhone), so they go with a key and nothing else; they are his ask like any. Or, with
  * no words: `stop` (the ask its `key` names cancelled; refused without one), `react` (his reaction to one of Life's entries, null to take it off: kept
- * on it, one at a time, never his word for an act, and it starts no turn), `opened` (his phone's app opened on the thread, alone: Life may say its first message), `reminder` (his Done or Later on a ring, alone), or nothing (foreground or composing: prepare T3 without a turn).
+ * on it, one at a time, never his word for an act, and it starts no turn), `opened` (his phone's app opened on the thread, alone: Life may say its first message), `reminder` (his tap on a reminder, alone), or nothing (foreground or composing: prepare T3 without a turn).
  */
 export const MainSessionAskFields = z
   .object({
@@ -663,6 +705,8 @@ export const MainSessionAskFields = z
     closed: z.literal(true).optional(),
     continues: z.number().int().min(1).optional(),
     files: z.array(AskFile).min(1).optional(),
+    /** His tap on an answer to Life's question in a notification, under that question's key: nobody watches the chat, so its ending always owes his phone a push, and a question that no longer waits refuses it. */
+    fromNotification: z.literal(true).optional(),
     key: z.string().min(1).max(200).optional(),
     matter: MatterId.optional(),
     opened: z.literal(true).optional(),
@@ -672,6 +716,7 @@ export const MainSessionAskFields = z
       .strict()
       .optional(),
     reminder: ReminderAnswer.optional(),
+    ringing: PhoneRinging.optional(),
     screen: MainSessionScreen.optional(),
     siri: z.literal(true).optional(),
     /** Captured audio start of a tapped or verified "Hey Life" ask (may precede `wakeStart` by pre-roll); only with `wakeStart`. Over `WAKE_TOLERANCE_MS` after it, the ask is a follow-up of that wake. */
@@ -735,6 +780,11 @@ export const MainSessionAsk = MainSessionAskFields.refine(
       reminder === undefined || Object.keys(rest).length === 0,
     { message: "`reminder` goes alone" }
   )
+  .refine(
+    ({ key: _key, ringing, ...rest }) =>
+      ringing === undefined || Object.keys(rest).length === 0,
+    { message: "`ringing` goes alone" }
+  )
   .refine((a) => a.speechStart === undefined || a.wakeStart !== undefined, {
     message: "`speechStart` goes only with `wakeStart`",
   })
@@ -743,13 +793,19 @@ export const MainSessionAsk = MainSessionAskFields.refine(
       a.closed === undefined ||
       (a.wakeStart !== undefined && a.words !== undefined),
     { message: "`closed` goes only with `wakeStart` and `words`" }
+  )
+  .refine(
+    (a) =>
+      a.fromNotification === undefined ||
+      (a.key !== undefined && a.words !== undefined),
+    { message: "`fromNotification` goes only with `words` and a key" }
   );
 export type MainSessionAsk = z.infer<typeof MainSessionAsk>;
 
 /**
  * What the main session did on a turn, as recorded by the agent tool server from what each act wrote (never declared
  * by the session): `done` (a confirmed change: `what`, the writer's own plain line of it, and `ref`, what it changed when
- * one opens; on matter `matter` when it named one; `savedWords`, words kept to memory), `agent` (his word about an agent,
+ * one opens; on matter `matter` when it named one; `savedWords`, his words it kept, to memory or as an instruction), `agent` (his word about an agent,
  * or his words to it: its name and his words), `card` (a card asked as his: its id), `fix` (a Life change handed to
  * T3), `setting` (one of his phone's own settings changed: his phone reads `read_settings` again).
  */
@@ -758,6 +814,8 @@ export type MainSessionAct =
       kind: "done";
       matter?: string;
       ref?: string;
+      /** The reminder it set, changed or stopped: his phone draws it, live, in place of the line. */
+      reminder?: string;
       savedWords?: string;
       what?: string;
     }
@@ -796,25 +854,30 @@ const ACTS: Record<MainSessionAct["kind"], true> = {
   setting: true,
 };
 /**
- * An answer's receipt (`MemoryReceipt` on the phone): the words it kept to memory and the writers' lines of every other
- * change it confirmed, in order; none when it confirmed nothing, so a reply claiming work shows no receipt.
+ * An answer's receipt (`MemoryReceipt` on the phone): a row per change it confirmed, in order, each its writer's line
+ * (`what`), the words it kept and what it opens (`ref`); none when it confirmed nothing, so a reply claiming work shows
+ * no receipt.
  */
 export function receiptOf(acts: readonly MainSessionAct[]) {
-  const words: string[] = [];
-  const changes: string[] = [];
-  for (const a of acts) {
+  const rows = acts.flatMap((a) => {
     if (a.kind !== "done") {
-      continue;
+      return [];
     }
-    if (a.savedWords) {
-      words.push(a.savedWords);
-    } else if (a.what) {
-      changes.push(a.what);
-    }
-  }
-  return words.length > 0 || changes.length > 0
-    ? { changes, words }
-    : undefined;
+    const { ref, savedWords } = a;
+    // A save kept before each write named itself has its words alone.
+    const what =
+      a.what ?? (savedWords === undefined ? undefined : "Saved to memory");
+    return what === undefined
+      ? []
+      : [
+          {
+            what,
+            ...(savedWords !== undefined && { savedWords }),
+            ...(ref !== undefined && { ref }),
+          },
+        ];
+  });
+  return rows.length > 0 ? { rows } : undefined;
 }
 
 const isAct = (a: unknown): a is MainSessionAct =>
@@ -823,17 +886,28 @@ const isAct = (a: unknown): a is MainSessionAct =>
   "kind" in a &&
   typeof a.kind === "string";
 
-/** `receiptOf` a thread entry's stored `acts` (JSON). */
-export function receiptOfStored(acts: string) {
+const storedActsOf = (acts: string): MainSessionAct[] => {
   const stored: unknown = JSON.parse(acts);
-  return Array.isArray(stored) ? receiptOf(stored.filter(isAct)) : undefined;
-}
+  return Array.isArray(stored) ? stored.filter(isAct) : [];
+};
+
+/** The reminders a thread entry's stored `acts` (JSON) set, changed or stopped. */
+export const remindersOfActs = (acts: string) =>
+  storedActsOf(acts).flatMap((a) =>
+    a.kind === "done" && a.reminder !== undefined ? [a.reminder] : []
+  );
+
+/** `receiptOf` a thread entry's stored `acts` (JSON), as his phone shows it: a reminder's row says it instead of its line. */
+export const receiptOfStored = (acts: string) =>
+  receiptOf(
+    storedActsOf(acts).filter(
+      (a) => !(a.kind === "done" && a.reminder !== undefined)
+    )
+  );
 
 /** A returning session needs proof of each save, without recopying the saved words into its context. */
 export function confirmedChangesOf(acts: string) {
-  const receipt = receiptOfStored(acts);
-  if (!receipt) return undefined;
-  return [...receipt.changes, ...receipt.words.map(() => "Saved to memory")];
+  return receiptOf(storedActsOf(acts))?.rows.map((r) => r.what);
 }
 
 export const MAIN_SESSION_ACT_KINDS = Object.keys(
@@ -863,6 +937,7 @@ export type MainSessionAnswer =
         | "agent_service_unreachable"
         | "interrupted"
         | "blocked"
+        | "question_closed"
         | "wake_already_asked";
       entry?: number;
       kind: "error";

@@ -1,6 +1,7 @@
 import type { AutomationAct } from "../../core/imessage-automation";
 import { AUTOMATION_ACTS } from "../../core/imessage-automation";
 import WORDS from "./mac-step-words.json";
+import { MESSAGING_WORDS } from "./messaging-words";
 import type { SettingSection } from "./setting-sections";
 import { TEACH_VOICE_WORDS } from "./teach-voice-words";
 
@@ -75,7 +76,7 @@ const AUTOMATION_ACT_WORDS: Record<AutomationAct, string> = {
 /** The one setup catalog, read by Life.app (in `life app`'s answer) and Windows' setup page (`setup-catalog.js`): the
  * pages in order and those a Mac step opens, the languages offered (with the code a computer reports for each), the
  * three answers of "How far back" by the range's place, the AI's picks (`init --engine`'s names) with their
- * words, the web address's suffix, the acts iMessage automation's test proves, and the voice step's words. */
+ * words, the web address's suffix, the acts iMessage automation's test proves, and the messaging and voice steps' words. */
 export const SETUP_CATALOG = {
   addressSuffix: ".hostedbyme.app",
   aiPicks: [
@@ -121,6 +122,7 @@ export const SETUP_CATALOG = {
     { code: "pt", name: "Portuguese" },
     { name: "Other" },
   ],
+  messaging: MESSAGING_WORDS,
   outsidePages: SETUP_PAGES,
   teachVoice: TEACH_VOICE_WORDS,
 };

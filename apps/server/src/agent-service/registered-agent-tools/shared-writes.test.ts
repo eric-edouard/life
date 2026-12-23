@@ -487,14 +487,14 @@ describe("typed-only settings through a worker", (): void => {
   test("worker-typed-only-setting: a worker never changes a typed-only setting, for it can't show he typed the words; an ordinary one it does", async (): Promise<void> => {
     const worker = callerForRole(
       "worker",
-      "Dictate on my phone and remind me 5 minutes ahead"
+      "Show my screen on my phone and remind me 5 minutes ahead"
     );
     try {
       await expect(
         CHANGE_SETTING.run(
           {
-            changes: [{ key: "phone.dictation", value: "phone" }],
-            said: "Dictate on my phone",
+            changes: [{ key: "host.screenOnPhone", value: true }],
+            said: "Show my screen on my phone",
           },
           worker
         )
@@ -657,11 +657,12 @@ test("the reads beside an agent tool server open the tool pages of the shared wr
 });
 
 test("a deletion asks for his words as consent, which an answer he only tapped never is", async () => {
-  const caller = {
-    hisWords: (_said: string | undefined, mode?: string) => {
+  const caller: WriteCaller = {
+    ...callerForRole("main"),
+    hisWords: (_said, mode) => {
       throw new Error(`asked for ${mode}`);
     },
-  } as unknown as WriteCaller;
+  };
   await expect(
     DELETE_FROM_MEMORY.run({ refs: ["thread:1"], said: "Yes" }, caller)
   ).rejects.toThrow("asked for consent");

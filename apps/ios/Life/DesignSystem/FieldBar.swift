@@ -9,6 +9,8 @@ import SwiftUI
 struct FieldBar: View {
     enum Kind: Equatable {
         case replying(to: String, quote: String)
+        /// He answers one of Life's questions in his own words.
+        case answering(question: String)
         case editingMessage(original: String)
         /// He rewrites message `message` (from 1) of a draft's `of` himself.
         case editingDraft(message: Int, of: Int)
@@ -31,6 +33,7 @@ struct FieldBar: View {
         if isWaiting { return "Another answer is running…" }
         return switch kind {
         case .replying(let name, _): "Replying to \(name)"
+        case .answering: "Your answer"
         case .editingMessage: "Editing message"
         case .editingDraft(_, of: 1): "Editing the draft"
         case .editingDraft(let message, let count): "Editing message \(message) of \(count)"
@@ -44,8 +47,17 @@ struct FieldBar: View {
     private var cancelLabel: String {
         switch kind {
         case .replying: "Cancel reply"
+        case .answering: "Back to the answers"
         case .editingMessage, .editingDraft: "Cancel edit"
         case .changingDraft: "Cancel change"
+        }
+    }
+
+    /// A message's words, on their own quiet card inside the field's glass, which stays as it is around them.
+    private var hasQuote: Bool {
+        switch kind {
+        case .replying, .answering, .editingMessage: true
+        case .editingDraft, .changingDraft: false
         }
     }
 
@@ -71,7 +83,7 @@ struct FieldBar: View {
             VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                 Text(heading).font(.metaStrong).foregroundStyle(isWaiting ? Palette.flag : Palette.muted)
                 switch kind {
-                case .replying(_, let words), .editingMessage(let words):
+                case .replying(_, let words), .answering(let words), .editingMessage(let words):
                     Text(words).font(.line).foregroundStyle(Palette.muted).accessibleLineLimit(
                         Self.quotePreviewLines, accessibility: Metrics.messagePreviewLines)
                 case .editingDraft, .changingDraft: EmptyView()
@@ -93,9 +105,15 @@ struct FieldBar: View {
             }
             .buttonStyle(.plain).accessibilityLabel(cancelLabel)
         }
-        .padding(.leading, Metrics.Spacing.l).padding(.trailing, Metrics.Spacing.xs).padding(
-            .vertical, Metrics.Spacing.xs
+        .padding(.leading, hasQuote ? Metrics.Spacing.m : Metrics.Spacing.l)
+        .padding(.trailing, hasQuote ? Metrics.Spacing.zero : Metrics.Spacing.xs)
+        .padding(.vertical, Metrics.Spacing.xs)
+        .background(
+            Palette.fg.opacity(hasQuote ? Metrics.Opacity.well / 2 : 0),
+            in: .rect(cornerRadius: Metrics.Radius.pill - Metrics.Spacing.s)
         )
+        .padding(.horizontal, hasQuote ? Metrics.Spacing.s : Metrics.Spacing.zero)
+        .padding(.top, hasQuote ? Metrics.Spacing.s : Metrics.Spacing.zero)
     }
 }
 

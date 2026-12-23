@@ -1,0 +1,332 @@
+package com.ericedouard.life.messaging
+
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import com.ericedouard.life.connector.ChatList
+import com.ericedouard.life.connector.ChatRow
+import com.ericedouard.life.connector.ChatTarget
+import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.connector.PICTURES_AT_ONCE
+import com.ericedouard.life.connector.pollChatChanges
+import com.ericedouard.life.connector.readChatList
+import com.ericedouard.life.connector.readPictures
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+/** His chats, in memory only: closing the app forgets them (`SECURITY.md` lists no chat among what this phone keeps). */
+class Chats(private val api: () -> LifeAPI?, private val pause: suspend (Long) -> Unit = { delay(it) }, private val keptByPerson: () -> Boolean) {
+    /** Only these networks; null: all. Kept until he changes it, or the app closes. */
+    var sources by mutableStateOf<List<String>?>(null)
+        private set
+    /** His pick, shown at once and until what this phone holds of Life's settings says the same. */
+    private var pickedByPerson by mutableStateOf<Boolean?>(null)
+    val isByPerson: Boolean get() = pickedByPerson ?: keptByPerson()
+    private val shape get() = ChatListShape(isByPerson, sources)
+
+    val list = ChatListModel(api, isArchived = false) { shape }
+    val archived = ChatListModel(api, isArchived = true) { shape }
+    val pictures = ChatPictures(api)
+
+    /** The chats he opened, the last one last: those closed keep their newest page, `PAGES_KEPT` of them. */
+    private val pages = LinkedHashMap<ChatTarget, ChatPageModel>()
+
+    fun page(target: ChatTarget): ChatPageModel {
+        val page = pages.remove(target) ?: ChatPageModel(api, target)
+        pages[target] = page
+        pages.values.filterNot { it.isOpen || it === page }.dropLast(PAGES_KEPT).forEach { pages -= it.target }
+        return page
+    }
+
+    /** Who is typing, by chat. */
+    private val typing = mutableStateMapOf<String, List<String>>()
+    /** Where the last poll ended; null: nothing is known of what happened since the list was read. */
+    private var cursor: String? = null
+    /** The list is to be read whatever a poll tells: one that failed is not known to be old, nor new. */
+    private val isListOwed get() = cursor == null || list.problem != null || !list.isShapeRead
+
+    /** A row per person, or one per app's chat; `save` keeps it in Life, and says whether it did. */
+    suspend fun showBy(person: Boolean, save: suspend () -> Boolean) {
+        pickedByPerson = person
+        var isSaved = false
+        try {
+            isSaved = save()
+        } finally {
+            if (!isSaved && pickedByPerson == person) pickedByPerson = null
+        }
+        settingsRead()
+    }
+
+    fun settingsRead() {
+        if (pickedByPerson == keptByPerson()) pickedByPerson = null
+    }
+
+    /** `source` shown or not beside the others picked; none left is all of them. */
+    fun toggle(source: String) {
+        val picked = sources.orEmpty()
+        sources = (if (source in picked) picked - source else picked + source).ifEmpty { null }
+    }
+
+    fun showOnly(source: String) {
+        sources = listOf(source)
+    }
+
+    /** Who types in `row`: a merged one, in any of its chats. */
+    fun typingIn(row: ChatRow): List<String> = typingIn(row.merged?.map { it.ref } ?: listOfNotNull(row.ref))
+
+    fun typingIn(chats: List<String>): List<String> = chats.flatMap { typing[it].orEmpty() }.distinct()
+
+    /**
+     * Keeps the list and the chats open as Life has them for as long as it runs, by one poll held at a time: a change is there within a moment
+     * and a quiet hour costs a call a minute. The cursor is asked before the list, so nothing falls between the two, and
+     * is kept only once what it told of was read. A chat closed while its tab was hidden (`hasPage` false) is let go here.
+     */
+    suspend fun follow(hasPage: (ChatTarget) -> Boolean = { true }) = coroutineScope {
+        try {
+            while (true) {
+                val api = api() ?: return@coroutineScope
+                val from = cursor
+                pages.values.filterNot { hasPage(it.target) }.forEach(ChatPageModel::close)
+                val isPageOwed = pages.values.any { it.isOpen && it.problem != null }
+                val news = try {
+                    api.pollChatChanges(from, if (isListOwed || isPageOwed) 0 else HELD_MILLIS)
+                } catch (e: LifeError) {
+                    // It may refuse the cursor itself. Out of reach says nothing of it.
+                    if (e != LifeError.Unreachable) cursor = null
+                    null
+                }
+                if (api()?.pairingId != api.pairingId) return@coroutineScope
+                val facts = news?.events.orEmpty().map { it.data }
+                facts.forEach { if ("typing" in it.changes && it.chat != null) types(it.chat, it.typing) }
+                val isListOld = news == null || isListOwed || facts.any { fact -> fact.changes.any { it != "typing" } }
+                // The chat he has open first.
+                val arePagesRead = pages.values.toList().map { it.follow(facts.takeUnless { news == null || from == null }) }.all { it }
+                val isRead = (!isListOld || list.refresh()) && arePagesRead
+                if (news != null) cursor = news.cursor.takeIf { isRead }
+                if (news == null || !isRead) pause(RETRY_MILLIS)
+            }
+        } finally {
+            // Nothing says when they stop, from here on.
+            typing.clear()
+            coroutineContext.cancelChildren()
+        }
+    }
+
+    private fun CoroutineScope.types(chat: String, names: List<String>) {
+        if (names.isEmpty()) {
+            typing -= chat
+            return
+        }
+        // A list of its own each time, so that only the last one's end takes it away.
+        val now = names.toMutableList()
+        typing[chat] = now
+        launch {
+            pause(TYPING_MILLIS)
+            if (typing[chat] === now) typing -= chat
+        }
+    }
+
+    /** Paired again, or no more: nothing of the last Life stays. */
+    fun forget() {
+        list.forget()
+        archived.forget()
+        pictures.forget()
+        pages.values.forEach(ChatPageModel::close)
+        pages.clear()
+        typing.clear()
+        sources = null
+        pickedByPerson = null
+        cursor = null
+    }
+
+    companion object {
+        const val HELD_MILLIS = 50_000L
+        const val RETRY_MILLIS = 5_000L
+        const val TYPING_MILLIS = 15_000L
+        private const val PAGES_KEPT = 8
+    }
+}
+
+/** Which rows a list has: one per person or per app's chat, of these networks (null: all). */
+data class ChatListShape(val isByPerson: Boolean = false, val sources: List<String>? = null) {
+    /** As Life's own list decides it. */
+    fun takes(row: ChatRow) = sources == null || row.source in sources || row.merged?.any { it.source in sources } == true
+}
+
+/**
+ * A list of his chats (`read_chat_list`), page after page as he scrolls. One read at a time. A change of any chat is a
+ * new version of the whole list, so a read that finds one reads every page shown again and swaps them at once: no chat
+ * is ever twice on it, nor between two pages. A read that fails leaves the list as it was. Another `shape` shows what is
+ * held of it until its own read. Used from the main thread.
+ */
+class ChatListModel(private val api: () -> LifeAPI?, val isArchived: Boolean, private val shape: () -> ChatListShape) {
+    private var pages by mutableStateOf<List<ChatList>>(emptyList())
+    /** The shape `pages` were read in. */
+    private var shapeRead by mutableStateOf(ChatListShape())
+    /** The last pages read of every network. */
+    private var every by mutableStateOf<List<ChatList>>(emptyList())
+    private val reading = Mutex()
+
+    /** Whether Life has answered for the shape asked: only then is an empty list a fact. */
+    val isShapeRead: Boolean get() = pages.isNotEmpty() && shapeRead == shape()
+    val rows by derivedStateOf {
+        val asked = shape()
+        val held = if (shapeRead == asked) pages else every
+        held.flatMap { it.chats }.distinctBy { it.key }.filter(asked::takes)
+    }
+    /** The newest page, for the counts and the networks; null until one was read. */
+    val newest: ChatList? get() = pages.firstOrNull()
+    /** The tab's count: Life's own. None without a network, whatever it says. */
+    val unreadChats: Int get() = newest?.takeIf { it.networks.isNotEmpty() }?.unreadChats ?: 0
+    var isReadingEarlier by mutableStateOf(false)
+        private set
+    /** The next page did not come. */
+    var isEarlierMissing by mutableStateOf(false)
+        private set
+    /** Why the last read of what is shown failed. */
+    var problem by mutableStateOf<String?>(null)
+        private set
+    private var failuresInARow by mutableIntStateOf(0)
+    /** Why the rows shown may be old: one miss says nothing. */
+    val staleBecause: String? get() = problem.takeIf { pages.isNotEmpty() && (failuresInARow > 1 || !isShapeRead) }
+
+    /** Reads what is shown again; whether it could. */
+    suspend fun refresh(): Boolean = reading.withLock {
+        val api = api() ?: return@withLock false
+        val asked = shape()
+        val held = pages.takeIf { asked == shapeRead }.orEmpty()
+        val read = attempt(api) {
+            val newest = api.readChatList(isArchived, asked.isByPerson, asked.sources, held = held.firstOrNull())
+            if (newest === held.firstOrNull()) return@attempt held
+            buildList {
+                add(newest)
+                while (size < held.size) add(api.readChatList(isArchived, asked.isByPerson, asked.sources, before = last().earlier ?: break))
+            }
+        } ?: return@withLock false
+        // He left the tab meanwhile (`keepNewest`).
+        pages = if (pages.size < held.size) read.take(1) else read
+        shapeRead = asked
+        if (asked.sources == null) every = pages
+        isEarlierMissing = false
+        true
+    }
+
+    /** The row `key` is the last on screen: near the end, the next page is read. */
+    suspend fun reached(key: String) {
+        if (isNearEnd(key)) readEarlier { isNearEnd(key) }
+    }
+
+    /** The next page, his Try again too. `isWanted`: still, once what was being read is. */
+    suspend fun readEarlier(isWanted: () -> Boolean = { true }): Unit = reading.withLock {
+        val cursor = pages.lastOrNull()?.earlier
+        val api = api()
+        if (cursor == null || api == null || !isWanted()) return@withLock
+        isReadingEarlier = true
+        isEarlierMissing = false
+        val read = try {
+            api.readChatList(isArchived, shapeRead.isByPerson, shapeRead.sources, before = cursor)
+        } catch (_: LifeError) {
+            null
+        } finally {
+            isReadingEarlier = false
+        }
+        // Paired again meanwhile, or he left the tab (`keepNewest`): it would follow nothing.
+        if (api()?.pairingId != api.pairingId || pages.lastOrNull()?.earlier != cursor) return@withLock
+        if (read != null) pages += read else isEarlierMissing = true
+    }
+
+    /** One that failed waits for his tap, or for the list to be read again. */
+    private fun isNearEnd(key: String): Boolean {
+        // Another shape's rows, until its own are read.
+        if (!isShapeRead || isEarlierMissing || pages.last().earlier == null) return false
+        return rows.indexOfFirst { it.key == key } >= rows.size - FROM_END
+    }
+
+    /** He is elsewhere: only the newest page is kept up to date, however far down he went. */
+    fun keepNewest() {
+        pages = pages.take(1)
+        every = every.take(1)
+        isEarlierMissing = false
+    }
+
+    fun forget() {
+        pages = emptyList()
+        isEarlierMissing = false
+        every = emptyList()
+        problem = null
+        failuresInARow = 0
+    }
+
+    /** What `read` answered; null when it failed, or when another Life was paired meanwhile. */
+    private suspend fun <T> attempt(api: LifeAPI, read: suspend () -> T): T? {
+        val (answer, error) = try {
+            read() to null
+        } catch (e: LifeError) {
+            null to e
+        }
+        if (api()?.pairingId != api.pairingId) return null
+        problem = error?.reason
+        failuresInARow = if (error == null) 0 else failuresInARow + 1
+        return answer
+    }
+
+    private companion object {
+        const val FROM_END = 15
+    }
+}
+
+/** The pictures of the chats on screen, the last `KEPT` he scrolled past. */
+class ChatPictures(private val api: () -> LifeAPI?, private val decode: (ByteArray) -> ImageBitmap? = ::pictureOf) {
+    private val shown = mutableStateMapOf<String, ImageBitmap>()
+    /** Every id asked, the last wanted last. One Life had no picture for is here only, and not asked again. */
+    private val wanted = LinkedHashSet<String>()
+    private val reading = Mutex()
+
+    operator fun get(id: String?): ImageBitmap? = shown[id]
+
+    /** Reads the ones of `ids` not read yet. One that failed is asked again the next time it is wanted. */
+    suspend fun want(ids: List<String>): Unit = reading.withLock {
+        val api = api() ?: return@withLock
+        // One id Life would refuse, and it refuses them all.
+        val asked = ids.filter(PICTURE_ID::matches).distinct()
+        val missing = asked.filterNot(wanted::contains)
+        for (batch in missing.chunked(PICTURES_AT_ONCE)) {
+            val read = try {
+                api.readPictures(batch)
+            } catch (_: LifeError) {
+                return@withLock
+            }
+            val pictures = withContext(Dispatchers.Default) { read.mapNotNull { (id, bytes) -> decode(bytes)?.let { id to it } } }
+            if (api()?.pairingId != api.pairingId) return@withLock
+            wanted += batch
+            shown += pictures
+        }
+        wanted -= asked.toSet()
+        wanted += asked
+        val gone = wanted.take((wanted.size - KEPT).coerceAtLeast(0)).toSet()
+        wanted -= gone
+        shown -= gone
+    }
+
+    fun forget() {
+        shown.clear()
+        wanted.clear()
+    }
+
+    internal companion object {
+        const val KEPT = 200
+        val PICTURE_ID = Regex("[0-9a-f]{32}")
+    }
+}

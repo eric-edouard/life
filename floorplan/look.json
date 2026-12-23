@@ -350,7 +350,7 @@
   "matters.closed": "circle-check-big",
   "notification-timing": "bell-ring",
   "notification-timing.ask": "circle-question-mark main",
-  "notification-timing.inbox": "inbox minor",
+  "notification-timing.in-the-app": "inbox minor",
   "notification-timing.once": "copy-check",
   "notification-timing.never": "bell-off",
   "notification-timing.rules": "scroll-text",

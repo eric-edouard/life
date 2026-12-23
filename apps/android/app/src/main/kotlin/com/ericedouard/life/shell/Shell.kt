@@ -51,7 +51,7 @@ import androidx.navigation3.scene.SinglePaneSceneStrategy
 import androidx.navigation3.ui.NavDisplay
 import com.ericedouard.life.App
 import com.ericedouard.life.R
-import com.ericedouard.life.inbox.InboxRoute
+import com.ericedouard.life.messaging.KeepChatsUpToDate
 import com.ericedouard.life.messaging.MessagingRoute
 import com.ericedouard.life.onboarding.SetupScreen
 import com.ericedouard.life.settings.FollowAppearance
@@ -74,6 +74,7 @@ import kotlinx.coroutines.launch
 fun Shell(app: App, cameForward: suspend () -> Unit) {
     val pairing by app.store.pairing.status.collectAsStateWithLifecycle()
     KeepUpToDate(app, pairing.life, cameForward)
+    KeepChatsUpToDate(app, pairing.life)
     FollowAppearance(app)
     LifeTheme(app.design, hasHaptics = { app.store.settings.phone.value.isHapticsOn != false }) {
         val haptics = LocalHapticFeedback.current
@@ -86,7 +87,10 @@ fun Shell(app: App, cameForward: suspend () -> Unit) {
         NavigationSuiteScaffold(
             navigationItems = {
                 Tab.entries.forEach { tab ->
-                    val waiting = if (tab == Tab.Inbox) app.thread.page?.waiting?.size ?: 0 else 0
+                    val (waiting, what) = when (tab) {
+                        Tab.Life -> (app.thread.page?.waiting?.size ?: 0) to "waiting on you"
+                        Tab.Messaging -> app.chats.list.unreadChats to "unread"
+                    }
                     NavigationSuiteItem(
                         selected = app.pages.selected == tab,
                         onClick = {
@@ -97,7 +101,7 @@ fun Shell(app: App, cameForward: suspend () -> Unit) {
                         label = { TabWords { Text(tab.name, maxLines = 1) } },
                         navigationSuiteType = type,
                         badge = if (waiting == 0) null else {
-                            { TabWords { Badge(Modifier.semantics { contentDescription = "$waiting waiting on you" }) { Text("$waiting") } } }
+                            { TabWords { Badge(Modifier.semantics { contentDescription = "$waiting $what" }) { Text("$waiting") } } }
                         },
                     )
                 }
@@ -120,7 +124,7 @@ fun Shell(app: App, cameForward: suspend () -> Unit) {
     }
 }
 
-/** A tab's words grow with his text size, up to what three tabs side by side can hold. */
+/** A tab's words grow with his text size, up to what tabs side by side can hold. */
 @Composable
 private fun TabWords(content: @Composable () -> Unit) {
     val density = LocalDensity.current
@@ -130,7 +134,6 @@ private fun TabWords(content: @Composable () -> Unit) {
 private val Tab.icon
     get() = when (this) {
         Tab.Life -> R.drawable.ic_mark
-        Tab.Inbox -> R.drawable.ic_inbox
         Tab.Messaging -> R.drawable.ic_chat
     }
 
@@ -171,7 +174,6 @@ private fun Pages(app: App) {
 @Composable
 private fun Root(app: App, tab: Tab) = when (tab) {
     Tab.Life -> ThreadRoute(app)
-    Tab.Inbox -> InboxRoute(app)
     Tab.Messaging -> MessagingRoute(app)
 }
 

@@ -20,7 +20,8 @@ public struct ThreadNotification: Sendable, Equatable {
     public static let localWakeId = "life.hey-life.local"
     public static let localWakeUserInfo: [String: String] = ["kind": "thread.heard"]
     public enum Action: Sendable, Equatable {
-        case reply(String)
+        /// His typed words; `about`, the reminder they answer, for when its entry can't be read.
+        case reply(String, about: String? = nil)
         case stop
         case reminder(ReminderAnswer)
     }

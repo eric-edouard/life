@@ -1,14 +1,11 @@
 import { settings } from "../../core/settings";
 import type { AccessStatuses } from "../../memory/asks/access";
-import type { OpeningPart } from "../../memory/asks/opening-part";
-import { openingPartOf } from "../../memory/asks/opening-part";
 import { withoutUnsafePaymentDetails } from "../../memory/lookups/payment-evidence";
 import { isMoveEndBack } from "../../memory/matters/matter-controls";
 import type { MoveEnded } from "../../memory/matters/move-ended";
 import { shownMoveEndsOf } from "../../memory/matters/move-ended";
 import { agentQuestionCheckOf } from "../../memory/needs-owner/submitted-request-summary";
 import type { rateOffersOf } from "../../memory/owner-requests/owner-request-after-answer";
-import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
 import { LIFE_OWNER_REQUESTS } from "../../memory/owner-requests/requests-for-owner";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { shownOutcomeOf } from "../../memory/owner-requests/submitted-request-events";
@@ -19,7 +16,7 @@ import { shownCardOf } from "../../memory/refs/refs";
 import { readEventZone } from "../../memory/time/zone-store";
 import type { Correction } from "../../records/correction";
 import { answerIconOf } from "../../wire/answer-icon";
-import { requestWithEventZones } from "../inbox/inbox";
+import { requestWithEventZones } from "../open-requests/open-requests";
 import { undoOf } from "../owner-requests/answer-undo";
 
 /** When his answer's send ended with the draft sent; null when it sent nothing. */
@@ -106,7 +103,7 @@ const endedMoveItemOf = (e: MoveEnded) => ({
   timeZone: readEventZone(e.at),
 });
 
-/** His your move cards he ended, settled on his opening screen while their Undo shows (`shownMoveEndsOf`). */
+/** His your move cards he ended, settled while their Undo shows (`shownMoveEndsOf`). */
 export function endedMoveItemsOf(
   corrections: readonly Correction[],
   now: Date,
@@ -124,61 +121,3 @@ export function endedMoveItemsOf(
     )
   );
 }
-
-/** Life's own request that shows in his thread: every one but an agent's request (its card is placed by its delivery) and his your move card. */
-export const isLifeThreadRequest = (c: RequestForOwner) =>
-  c.group !== "agent question" && c.group !== "your move";
-
-/** His opening screen's parts, in the order Life says them, each with its line (his words of 4 Dec 2026; the last, 6 Dec 2026). */
-const OPENING_PARTS: readonly { part: OpeningPart; says: string }[] = [
-  { part: "now", says: "Here's what's waiting on you right now:" },
-  {
-    part: "questions",
-    says: "When you have a moment, I have a few questions:",
-  },
-  { part: "done", says: "Done, or still on?" },
-];
-
-/**
- * What his phone's opening screen shows (his ask of 4 Dec 2026), as Life says it: `greeting` ("Hi", his pick of 5 Dec 2026);
- * `subtitle` ("Nothing's waiting on you." when `parts` is empty, omitted otherwise);
- * `parts`, each of `OPENING_PARTS` with its line and the refs of the open checks in it (`openingPartOf`), in his inbox's
- * order (`inboxOrderOf`), an empty one left out; `asks`, the item (`itemOf`) of each of those refs `inThread` lacks (a
- * your move card, an ending check), so the phone draws every row from this read, then his your move cards he ended
- * still to undo (`ended`, settled, on no part). An agent's request shows only once
- * delivered (in the thread): the gate may hold it; an ask his Later holds (`isWaiting` false) shows on no part, so
- * with every ask held he hears that nothing waits. Pure.
- */
-export const openingOf = <I, E>(
-  requestsForOwner: readonly RequestForOwner[],
-  inThread: ReadonlySet<string>,
-  isWaiting: (c: RequestForOwner) => boolean,
-  itemOf: (c: RequestForOwner) => I,
-  ended: readonly E[] = []
-) => {
-  const byPart = Map.groupBy(
-    requestsForOwner.filter(
-      (c) =>
-        isWaiting(c) && (c.group !== "agent question" || inThread.has(c.ref))
-    ),
-    (c) => openingPartOf(c)
-  );
-  // What Life has evidence is done (an ending check) before the steps only he can say are.
-  const inPart = (part: OpeningPart) =>
-    (byPart.get(part) ?? []).toSorted(
-      (a, b) => Number(a.group !== "ending") - Number(b.group !== "ending")
-    );
-  const parts = OPENING_PARTS.flatMap(({ part, says }) => {
-    const refs = inPart(part).map((c) => c.ref);
-    return refs.length > 0 ? [{ part, refs, says }] : [];
-  });
-  return {
-    asks: OPENING_PARTS.flatMap(({ part }) => inPart(part))
-      .filter((c) => !inThread.has(c.ref))
-      .map((c): I | E => itemOf(c))
-      .concat(ended),
-    greeting: "Hi",
-    parts,
-    ...(parts.length === 0 ? { subtitle: "Nothing's waiting on you." } : {}),
-  };
-};

@@ -1,7 +1,7 @@
 import { describe, expect, setSystemTime, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
-import { clock, daysBefore } from "../../core/clock";
+import { clock } from "../../core/clock";
 import { writeWhole } from "../../core/files";
 import {
   holdOn,
@@ -10,12 +10,10 @@ import {
 } from "../../test-data/owner-requests-test-inputs";
 import {
   HOW_ASKED,
-  inboxOf,
-  inboxOrderOf,
-  isInboxRequestForOwner,
-  nowCountOf,
-  openingPartOf,
-} from "../asks/opening-part";
+  requestCountsOf,
+  requestOrderOf,
+  isListedRequest,
+} from "../asks/what-waits";
 import type { RequestForOwner } from "../owner-requests/requests-for-owner";
 import { ZONES } from "../store/memory-paths";
 import { noteZones } from "../time/note-zones";
@@ -28,7 +26,7 @@ import {
   withPayeeAccountsOf,
 } from "./your-move";
 
-// An owner step stays in the inbox until completed, reassigned or deferred.
+// His step on a matter stays in the open requests until completed, reassigned or deferred. One on no matter never enters it.
 
 const OWN = {
   at: "2026-10-20T09:00:00.000Z",
@@ -124,18 +122,6 @@ test("a dormant matter whose open step is his shows one your move card: his step
   ]);
   const roles = card?.options.map((o) => o.role ?? "none");
   expect(roles).toEqual(["none", "start", "not-yet", "none"]);
-  // One card per matter: while it is offered as a new matter, that card asks first; once the offer ends, his move.
-  const running = { matters: [{ ...MATTER, status: "moving" as const }] };
-  expect(
-    requestsForOwnerOf({ ...base, ...running, today: "2026-10-22" }).map(
-      (c) => c.group
-    )
-  ).toEqual(["new matter"]);
-  expect(
-    requestsForOwnerOf({ ...base, ...running, today: "2026-10-30" }).map(
-      (c) => c.group
-    )
-  ).toEqual(["your move"]);
 });
 
 test("a pure wait on someone, a closed matter, a parked project or an open request show no your move card", () => {
@@ -163,10 +149,9 @@ test("a pure wait on someone, a closed matter, a parked project or an open reque
   }
 });
 
-// wait-shown-as-his-move: waiting on others hides the inbox request. Waiting on the owner keeps it visible.
+// wait-shown-as-his-move: waiting on others hides the open requests request. Waiting on the owner keeps it visible.
 test("wait-shown-as-his-move: a matter waiting on an event never asks him; its card stays on its page", () => {
   const today = "2026-10-20";
-  // Due tomorrow: without the wait it would block, in his now part.
   const due = { ...OWN, when: "2026-10-21" };
   const waiting = moves({
     matters: [
@@ -184,14 +169,12 @@ test("wait-shown-as-his-move: a matter waiting on an event never asks him; its c
   });
   expect(waiting).toHaveLength(1);
   expect(waiting[0]?.[HOW_ASKED]).toEqual({
-    isBlocking: false,
     isMoveHidden: true,
   });
-  expect(waiting.filter(isInboxRequestForOwner)).toEqual([]);
-  expect(waiting.map(openingPartOf)).toEqual([null]);
+  expect(waiting.filter(isListedRequest)).toEqual([]);
   // Automatic assignment reads the same rule: no Start offered on a card that is not asked.
   expect(
-    isMoveHiddenOf({ today })({
+    isMoveHiddenOf({})({
       ...MATTER,
       nextStep: { ...MATTER.nextStep, kind: "wait_event" },
       openSteps: [due, WAIT],
@@ -208,7 +191,7 @@ test("wait-shown-as-his-move: a matter waiting on an event never asks him; its c
       ],
       today,
     });
-    expect(card?.[HOW_ASKED]?.isBlocking).toBe(true);
+    expect(card?.[HOW_ASKED]?.isMoveHidden).toBe(false);
   }
 });
 
@@ -296,7 +279,7 @@ test("its step due first is shown, due to the last instant of its own day, a mis
 });
 
 // A step of his stays asked until it ended or his word (his rules of 27 and 28 Nov 2026): its age, a missed day or its
-// sender never hides it, only his words or its being his work elsewhere or someone else's (`askOfStep`); the walk over every path is
+// sender never hides it, only his words or its being his work elsewhere or someone else's (`isMoveHiddenOf`); the walk over every path is
 // `open-steps-asked.test.ts`. Made-up matters.
 test("a to-do item open in his list is his move, like his own task", () => {
   const item = {
@@ -314,31 +297,17 @@ test("a to-do item open in his list is his move, like his own task", () => {
   expect(card?.lifeLinks).toEqual([{ kind: "matter", ref: item.ref }]);
 });
 
-test("quote-todo-unlinked: a to-do item no matter holds (an owner step) quotes its day unlinked: its key opens nothing", () => {
+test("quote-todo-unlinked: a to-do item no matter holds (an owner step) raises no card, so none links a key that opens nothing", () => {
   const item = {
     ...OWN,
     kind: "todo_item" as const,
     ref: "entry_000000000002",
     text: "Return the library books",
   };
-  const [card] = moves({
-    matters: [],
-    ownerSteps: [
-      {
-        ...MATTER,
-        id: item.ref,
-        name: item.text,
-        openSteps: [item],
-        steps: [item],
-      },
-    ],
-  });
-  expect(card).toMatchObject({ question: item.text, subject: item.ref });
-  expect(card?.context).toEndWith("\n\n*20 Oct*");
-  expect(card?.lifeLinks).toEqual([]);
+  expect(moves({ matters: [], ownerSteps: [{ steps: [item] }] })).toEqual([]);
 });
 
-test("quote-owner-step-entry-unlinked: an owner step's newer to-do item is mentioned unlinked: no matter holds its key", () => {
+test("quote-owner-step-entry-unlinked: an owner step's newer to-do item raises no card; held by a matter, its mention opens it", () => {
   const item = {
     ...OWN,
     at: "2026-10-25T09:00:00.000Z",
@@ -347,17 +316,11 @@ test("quote-owner-step-entry-unlinked: an owner step's newer to-do item is menti
     ref: "entry_000000000003",
     text: "Buy paint",
   };
-  const owner = {
-    ...MATTER,
-    id: OWN.ref,
-    openSteps: [OWN],
-    steps: [OWN, item],
-  };
-  const [card] = moves({ matters: [], ownerSteps: [owner] });
-  expect(card?.context).toContain("Last mentioned 25 Oct.");
-  expect(card?.context).not.toContain(`life:${item.ref}`);
-  // Held by a matter, the same key opens it.
-  const [held] = moves({ matters: [{ ...owner, id: MATTER.id }] });
+  const steps = [OWN, item];
+  expect(moves({ matters: [], ownerSteps: [{ steps }] })).toEqual([]);
+  const [held] = moves({
+    matters: [{ ...MATTER, openSteps: [OWN], steps }],
+  });
   expect(held?.context).toContain(`[25 Oct](life:${item.ref})`);
 });
 
@@ -416,49 +379,28 @@ test("card sort: a matter-hidden matter is on its matter's page only, with no St
   const [card] = moves({ ...solo, ...hiddenByMatter });
   expect(card).toMatchObject({ subject: REFACTOR.ref });
   expect(card?.[HOW_ASKED]?.isMoveHidden).toBe(true);
-  // Never on the wire: `openingPart` says where it stands.
+  // Never on the wire.
   expect(JSON.stringify(card)).not.toContain("isMoveHidden");
   const request = card as RequestForOwner;
-  expect(isInboxRequestForOwner(request)).toBe(false);
+  expect(isListedRequest(request)).toBe(false);
   expect(requestsOnMatterOf([request], MATTER.id)).toHaveLength(1);
   expect(idsOf(card)).toEqual(["done", "not-yet", "drop"]);
   // Not hidden: asked as before.
   expect(moves(solo)[0]?.[HOW_ASKED]?.isMoveHidden).toBe(false);
 });
 
-// Regression case preferences-ask-within-days: his step blocks his inbox from 3 days before its due day.
-test("preferences-ask-within-days: his step blocks from 3 days before its due day", () => {
-  const dueIn = (days: number) => ({
-    matters: [
-      {
-        ...MATTER,
-        openSteps: [{ ...OWN, when: daysBefore("2026-11-28", -days) }],
-      },
-    ],
-    today: "2026-11-28",
-  });
-  const blocks = (over: Partial<RequestInputs>) =>
-    moves(over)[0]?.[HOW_ASKED]?.isBlocking;
-  expect(blocks(dueIn(4))).toBe(false);
-  expect(blocks(dueIn(3))).toBe(true);
-  expect(blocks(dueIn(-1))).toBe(true);
-});
-
-// Regression case private-matter-never-in-inbox: a private matter's move was on its page only, so he could never clean it up.
-test("private-matter-never-in-inbox: a quiet matter's card is in his inbox, after the rest, never blocking, with no Start", () => {
+// Regression case private-matter-stays-listed: a private matter's move was on its page only, so he could never clean it up.
+test("private-matter-stays-listed: a quiet matter's card is in the open requests, after the rest, with no Start", () => {
   const solo = {
     matters: [{ ...MATTER, openSteps: [{ ...OWN, when: "2026-11-29" }] }],
     today: "2026-11-28",
   };
   const [quiet] = moves({ ...solo, matterGateOf: () => "quiet" });
   const [loud] = moves(solo);
-  expect(isInboxRequestForOwner(quiet as RequestForOwner)).toBe(true);
-  // Due tomorrow, yet never in his `now` part nor the badge: done or still on.
-  expect(openingPartOf(quiet as RequestForOwner)).toBe("done");
-  expect(openingPartOf(loud as RequestForOwner)).toBe("now");
+  expect(isListedRequest(quiet as RequestForOwner)).toBe(true);
   expect(idsOf(quiet)).toEqual(["done", "not-yet", "drop"]);
   // After every other card, however long it waited.
-  const order = inboxOrderOf(
+  const order = requestOrderOf(
     [
       { ...(quiet as RequestForOwner), day: "2026-01-01", ref: "quiet" },
       { ...(loud as RequestForOwner), day: "2026-11-01", ref: "loud" },
@@ -485,22 +427,9 @@ test("private-matter-never-in-inbox: a quiet matter's card is in his inbox, afte
   } as never);
   expect(bare?.context).toContain(`Last mentioned [21 Oct](life:${msg}).`);
   // Never assigned automatically, even with no step of his.
-  const hidden = isMoveHiddenOf({
-    matterGateOf: () => "quiet",
-    today: "2026-11-28",
-  });
+  const hidden = isMoveHiddenOf({ matterGateOf: () => "quiet" });
   expect(hidden(solo.matters[0] as never)).toBe(true);
   expect(hidden({ ...MATTER, openSteps: [WAIT] })).toBe(true);
-});
-
-test("card sort: with no reading, a step due within 3 days blocks; one due later does not", () => {
-  const due = (when: string) =>
-    moves({
-      matters: [{ ...MATTER, openSteps: [{ ...OWN, when }] }],
-      today: "2026-11-28",
-    }).map((c) => openingPartOf(c));
-  expect(due("2026-12-01")).toEqual(["now"]);
-  expect(due("2026-12-02")).toEqual(["done"]);
 });
 
 test("a card due today counts in deadlinesToday on its day", () => {
@@ -509,14 +438,18 @@ test("a card due today counts in deadlinesToday on its day", () => {
     const [card] = moves({
       matters: [{ ...MATTER, openSteps: [{ ...OWN, when: "2026-11-18" }] }],
     });
-    const counts = inboxOf([card as RequestForOwner], clock(), zoneNow());
+    const counts = requestCountsOf(
+      [card as RequestForOwner],
+      clock(),
+      zoneNow()
+    );
     expect(counts.deadlinesToday).toBe(1);
   } finally {
     setSystemTime();
   }
 });
 
-test("a card's due day and the inbox count use the new zone before the historical day cut", () => {
+test("a card's due day and the open requests count use the new zone before the historical day cut", () => {
   const saved = readFileSync(ZONES, "utf8");
   const now = new Date("2026-11-30T20:00:00.000Z");
   try {
@@ -529,14 +462,14 @@ test("a card's due day and the inbox count use the new zone before the historica
       today: "2026-11-30",
     });
     expect(card?.deadline).toBe("2026-12-01T07:59:59.999Z");
-    const counts = inboxOf([card as RequestForOwner], now, zoneNow());
+    const counts = requestCountsOf([card as RequestForOwner], now, zoneNow());
     expect(counts.deadlinesToday).toBe(1);
   } finally {
     writeWhole(ZONES, saved);
   }
 });
 
-test("your move takes its place among every ask by deadline, then importance, then the longest waiting, after every agent's ask; the badge counts it when it blocks", () => {
+test("your move takes its place among every ask by deadline, then importance, then the longest waiting, after every agent's ask", () => {
   setSystemTime(new Date("2026-11-28T05:00:00.000Z"));
   const card = (
     ref: string,
@@ -563,13 +496,10 @@ test("your move takes its place among every ask by deadline, then importance, th
       deadline: "2026-12-30T16:59:59.999Z",
       important: true,
     }),
-    {
-      ...card("move-due", "your move", {
-        deadline: "2026-11-30T16:59:59.999Z",
-        matter: "matter_shared",
-      }),
-      [HOW_ASKED]: { isBlocking: true, isMoveHidden: false },
-    },
+    card("move-due", "your move", {
+      deadline: "2026-11-30T16:59:59.999Z",
+      matter: "matter_shared",
+    }),
     card("guess", "guessed person"),
     card("request", "agent question"),
     // A name on the same important matter as a dated move: the move never rides ahead of the request with it.
@@ -577,7 +507,7 @@ test("your move takes its place among every ask by deadline, then importance, th
   ];
   // His agent's ask first, even undated (his pick of 4 Dec 2026: 62 missed days of his own buried his agents' fresh
   // asks); then the dated move (its matter's name with it), the next deadline, the important one, the longest waiting.
-  expect(inboxOrderOf(list, clock()).map((c) => c.ref)).toEqual([
+  expect(requestOrderOf(list, clock()).map((c) => c.ref)).toEqual([
     "request",
     "move-due",
     "name",
@@ -586,16 +516,6 @@ test("your move takes its place among every ask by deadline, then importance, th
     "move-old",
     "guess",
   ]);
-  expect(list.map((c) => openingPartOf(c))).toEqual([
-    "done",
-    "done",
-    "done",
-    "now",
-    "questions",
-    "now",
-    "now",
-  ]);
-  expect(nowCountOf(list)).toBe(3);
   setSystemTime();
 });
 
@@ -647,7 +567,7 @@ test("among your move cards, his ranking beats a deadline: a low-ranked dated st
     move("dated-low", 9, "2026-11-02T16:59:59.999Z"),
     move("undated-high", 1, null),
   ];
-  const order = inboxOrderOf(cards, clock()).map((c) => c.ref);
+  const order = requestOrderOf(cards, clock()).map((c) => c.ref);
   expect(order).toEqual(["undated-high", "dated-low"]);
 });
 
@@ -705,8 +625,8 @@ describe("direct payments", () => {
     expect(idsOf(card)).toStrictEqual(["done", "not-yet", "drop"]);
     expect(cards("Payer la boutique.", true, true)[0]?.group).toBe("your move");
     // Regression (reads audit #3): English words alone no longer decide it.
-    expect(cards("Pay the shop 650 baht.", false)[0]?.group).toBe("new matter");
-    expect(cards("Check the bill.", false)[0]?.group).toBe("new matter");
+    expect(idsOf(cards("Pay the shop 650 baht.", false)[0])).toContain("start");
+    expect(idsOf(cards("Check the bill.", false)[0])).toContain("start");
   });
 });
 

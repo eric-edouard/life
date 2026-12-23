@@ -14,25 +14,27 @@ struct ToastView: View {
     @State private var offset = CGSize.zero
     /// Ends with the touch, however it ends: the system may take a gesture away without ending it.
     @GestureState private var isHeld = false
-    @ScaledMetric private var markSize: CGFloat = 15
+    @ScaledMetric private var markSize: CGFloat = 13
 
     private struct Time: Equatable {
         let posting: Int
         let isStopped: Bool
     }
 
+    private static let detailRoom: CGFloat = 150
     private var toast: Toast { entry.content }
 
     var body: some View {
         words
-            .padding(.horizontal, Metrics.Spacing.l)
-            .padding(.vertical, Metrics.Spacing.s)
-            .frame(minHeight: Metrics.tapTarget)
+            .padding(.horizontal, Metrics.Spacing.m)
+            .padding(.vertical, Metrics.Spacing.xs)
+            .frame(minHeight: Metrics.toast)
             // A capsule on one line; its corners stay as it opens to more lines.
-            .glassEffect(.bar.interactive(), in: .rect(cornerRadius: Metrics.tapTarget / 2))
+            .glassEffect(.bar.interactive(), in: .rect(cornerRadius: Metrics.toast / 2))
             // Formed in place: the morph out of a neighbour (the default) starts a narrow capsule off to one side.
             .glassEffectTransition(.materialize)
-            .contentShape(.rect(cornerRadius: Metrics.tapTarget / 2))
+            // Smaller than a finger: touched a little around it too.
+            .contentShape(Rectangle().inset(by: (Metrics.toast - Metrics.tapTarget) / 2))
             .onTapGesture { toggle() }
             .simultaneousGesture(swipe)
             .offset(offset)
@@ -90,12 +92,16 @@ struct ToastView: View {
     private var isReason: Bool { toast.heyLife?.glyph == .ended }
 
     private var title: some View {
-        Text(toast.title).font(isReason ? .line : .lineStrong).foregroundStyle(Palette.fg)
+        Text(toast.title).font(isReason ? .line : .heading).foregroundStyle(Palette.fg)
             .lineLimit(isReason ? 2 : nil)
     }
 
     @ViewBuilder private var detail: some View {
-        if let detail = toast.detail { Text(detail).font(.line).foregroundStyle(Palette.muted) }
+        if let detail = toast.detail {
+            // One line, cut where it is long: the steps of a run change inside it, never the toast's shape.
+            Text(detail).font(.meta).foregroundStyle(Palette.muted).accessibleLineLimit().contentTransition(.opacity)
+                .frame(maxWidth: Self.detailRoom, alignment: .leading).fixedSize(horizontal: true, vertical: false)
+        }
     }
 
     @ViewBuilder private var actionButton: some View {
@@ -109,7 +115,7 @@ struct ToastView: View {
                 toasts.dismiss(entry.subject)
                 action.run()
             }
-            .font(.lineStrong)
+            .font(.heading)
             .foregroundStyle(Palette.ai)
             .buttonStyle(.plain)
             .padding(.leading, Metrics.Spacing.xs)

@@ -155,13 +155,13 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
   first (`sendBubbles`, `memory/owner-requests/draft-send-parts.ts`); each bubble its own send id. Stopped after some went, the card
   stays answered (`may have gone:`) and, when the rest surely did not go, `sendOnAnswer` asks a remainder card
   holding only the unsent bubbles; none when the next may have gone.
-- His notification's Send (phone or Watch) is the same `answer_request_for_owner`; a card that asks who its recipient is has none.
+- His notification's Send (phone or Watch) is the same `answer_request_for_owner`; a card that asks who its recipient is has none. An open notification never changes card under him, and a tap iOS names for another card, or for other words, answers nothing and opens Life (`NotificationViewController`).
 - Nothing is sent when anyone wrote in the chat since the card was asked or his last failed attempt; his own message
   there withdraws the card (life#731). Only his typed reaction or any edit skips it (`isChatCheckedOf`); a reaction or edit, typed or an agent's, withdraws no
   other card and holds no chat (`isNewMessageDraft`).
 - His typed card (glossary): what he types in a chat page is his own card, asked and answered only from his phone (the
   `phone` claim) by the connector's `typed` part, delivered silent in the same append as its ask (never pushed, never
-  in his inbox); a new-message typed card preempts an agent's pending card in that chat through the existing Send
+  among his open requests); a new-message typed card preempts an agent's pending card in that chat through the existing Send
   withdrawal, a reaction or edit never contests; it checks the chat from its `seenUpTo`, his own sends exempt by id
   (`ownIdsOf`); one send per chat at a time (`oneAtATimePer`, the `send-started` line), until 5.5 minutes after the network took its
   last message (`TURN_AFTER_HANDED_MS`): a large file then waits for its own outcome while the next send goes. `bun life memory answer-request-for-owner`
@@ -174,10 +174,11 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
   card (his own word does: his app, or the main session on his ask, `withdrawRequestForOwner`); a send his answer started holds its chat until it ends.
 - Messages he asks for (22 Dec 2026, `plan/2026-12-22-asked-messages-and-standing-asks.md` A): a card of the main
   session's own tool caller (`mainSession`, never `asker === "owner"`: his other apps and the CLI keep the contest)
-  waits on none, and withdraws every other asker's card into its chat in the same append, but one he edited by hand
-  (`contestOfMainSessionAsk`). Its own cards stay open side by side; `revises` replaces one. The same draft again in one
+  waits on none, and withdraws every other asker's card into its chat in the same append, but one he edited or had
+  changed (`isShapedByHim`, `contestOfMainSessionAsk`). Its own cards stay open side by side; `revises` replaces one. The same draft again in one
   turn is the first card and its outcome, never a second send (`askCardInTurn`). An agent's card never overtakes one he
-  asked for before its deadline (`hisOpenCardsOf`), and a Send withdraws only what it replaces (`isReplacedBySendOf`).
+  asked for before its deadline (`hisOpenCardsOf`), unless he shaped it, and a Send withdraws only what it replaces: of two
+  messages of his, asked for or shaped, neither (`isReplacedBySendOf`).
 - Agents hold no send tool, and the send guard refuses their own sends (`agent-service/runtimes/send-guard.ts`); the main
   session's `sendNow` (above) is Life's own answer of its card, not a send tool. A session in his own app
   sends only this way too: it asks the card as `owner` and answers it once he approved the exact text in that chat,
@@ -193,7 +194,7 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
 Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`, "The connector"):
 
 - reads; his corrections and fact-check answers; `save_owner_words_to_memory`; `submit_request_for_owner` (submitted directly with `shown`; an agent's mail draft warns first only when he recently emailed the recipients, overridden with `acknowledgeRecentMail: true`; refuses the internal `verifiesOwner` mark on both doors); `request_owner_face_id` (its write is one fixed confirmation card carrying `verifiesOwner`, 10-minute deadline, off by default and used only when he asked; waits up to ~50 s in a lock-free read loop; `verifiesOwner` is answered only from his paired phone app after Face ID, a fingerprint or the phone's own lock with `ownerVerified: true`); `ask_owner_to_unlock_host` (the owner's "go ahead, build it" of 21 Dec 2026: the same machinery, `requestOwnerFaceId` with its own fixed card, "Unlock your computer", whose Unlock option also carries the internal `unlocksHost` mark, refused on `submit_request_for_owner` like `verifiesOwner`; an agent, the main session or a connected app may ask; only his Face ID tap on his phone unlocks: his phone answers it only after its own Face ID-signed unlock, never inline in Ask Life; its result reads the lock screen again once he answered, or says why it couldn't be asked)
-- `answer_request_for_owner`, his token only, through each kind's own writer: a draft's send, Start on a new matter (asks the
+- `answer_request_for_owner`, his token only, through each kind's own writer: a draft's send, Hand over on a your move card (asks the
   agent service), `adds` (`addEventByHisWord`), an access card's `looks` (`lookAtMac`), `ends` and his Mark step done or Drop on a your move
   card (`endByHisWord`) and his Undo of it (`undoMoveEnd`: exactly what its `move-ended` line closed, while nothing moved since), a new directory entry, his hand edit of a draft (`editDraftByHand`: his
   words on the same card, every bubble he changed in one call, sent only on his later pick), his "Change something…" on a draft card (`askRevision`: his words to its asker,
@@ -211,10 +212,12 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   speech end only the words the paired computer verified as his (`POST /dictation/hey-life/verified`, the owner's rulings of 21 Dec 2026), asked once per wake, his phone only: the pendant's asks of
   what he said from that wake to that send then open no entry, and what he said after it is asked on its own); with `opened` alone, his phone only, his app opened on the thread (a cold launch or back from the background, his field and thread at rest: `LifeThread.opened`): writes at most one entry in his day (`ownerDayAt`: from his first opening or ask after a rest, not midnight),
   Life's first message (`speakFirstOnOpen`), prepared by a call with no tools (`prepareFirstMessage`), its records re-read
-  first and refused when closed, deleted or changed since; no turn, no push, no act; with `reminder` alone, his phone only: his Done
-  or Later on one ring (`{id, revision, ring, answer}`, Later with `at` or `minutes`, an hour without), once, safe to repeat, no turn
+  first and refused when closed, deleted or changed since; no turn, no push, no act; with `reminder` alone, his phone only: his Done,
+  Later, Stop or Undo on one (`{id, revision, ring, answer}`, Later with `at` or `minutes`, an hour without; Undo with the `answeredAt` it saw, a newer answer never taken back), once, safe to repeat, no turn,
+  answered with the reminder as it now stands; with `due` (a ring his phone sounded itself) it is first rung here if it
+  was not; with `ringing` alone, his phone only: which rings it holds and its push token, kept in `reminder-phones.json`, answered with the next ones to set (`reminder-ringing.ts`); no memory write, no turn, no send
 - `change_directory_entry`; `delete_from_memory` (his token, or the main session through the agent tool server on his words; preview,
-  then the write on its digest; an instruction by its `ins_…`)
+  then the write on its digest; an instruction by its `ins_…`; a saved line on his phone's token only)
 - `apply_owner_instruction` (his token, his screen's tap included, `via: "tap"`; or the main session through the agent tool server on his
   words), through `applyInstruction` alone, the one way in for every door (`bun life instructions` too)
 - Messaging's reads, `read_chat_list`, `read_messaging_chat_page`, `read_message_versions`, `search_chat_messages`,
@@ -243,6 +246,7 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
 - Connector settings, design and Mac-step writes require his words unless a verified phone token proves a tap; only that token may confirm. Connector paired-app revocation requires the verified phone confirmation.
 - **Keys, passwords and browser sign-ins are Mac steps only**: never taken from Ask Life's words, a connector argument or a phone field;
   they are entered on the Mac, where setup's helper verbs keep them (only `reconnect_messaging_network`, above, signs in to a messaging network from his phone's app).
+  Backup from the phone (his "Yes, to all" of 23 Dec 2026, `host/http/backup-routes.ts`): his phone's app alone, over the Mac link alone, starts the backup in a cloud folder the computer offers and is told its key until it says it kept it (`GET /backup`, `POST /backup/start`, `POST /backup/key-saved`); never a connector tool, never an agent.
   One exception (his ruling D1 of 17 Dec 2026): a sign-in card's own form on his phone's app sends his password and code
   to `POST /sign-in` (`signInByHisWord`), which hands them to Life's sign-in browser for that card's site alone and keeps nothing.
   His ruling D4 of 18 Dec 2026: `POST /vault/1password/connect` (`host/http/vault-connect-route.ts`, phone-only) accepts his read-only 1Password service account token once over the Mac link, verifies one vault with `op vault list`, and keeps `{token, vaultId, vaultName}` in `SECRETS.onePassword` (0600).
@@ -262,7 +266,7 @@ It can reopen a deferred desktop prompt. It cannot answer it or the paired-phone
 
 ## Life serves no page but a public web page
 
-Only `/mcp`, its OAuth, the paired phone's `GET /host-update` and `POST /host-update`, private web page preview reads (`GET /artifacts/:artifactId/revisions/:revisionId/manifest` and `/preview`, his phone's app only: the `phone` claim, immutable SHA-256 verified offline snapshot delivered as an `application/octet-stream` attachment with `nosniff`, never as a web page; `http/artifact-routes.ts`), the web pages he asked to publish (`GET /p/<token>`, public by an unguessable link, sandboxed by its headers; written only by `publish_web_page` and `take_down_web_page`, which refuse without his own words), Ask Life's files (`/files`, his app's token only, never an agent's: an upload of any size, streamed to disk (also a typed card's files, stamped into `draft-files/` by `host/owner-requests/draft-files.ts`), a download of a file his thread still shows, and of a card's draft file as stamped when asked, while his deletion hides neither; `http/ask-files-routes.ts`), a chat message's files (`/chat-files/<token>`, his app's token only, a sealed chat file token the only key; `http/chat-files-routes.ts`), the phone's web address proof (`POST /web-address/proof`, his app's token only: the relay's challenge out, the App Attest proof in; `http/web-address.ts`), his card's sign-in routes (`POST /sign-in`, `POST /sign-in/code`, `POST /sign-in/matches`, `POST /sign-in/1password`, his phone's app only: the `phone` claim; `http/sign-in-routes.ts`), Vault 1Password routes (`GET /vault/1password`, `POST /vault/1password/disconnect` in `http/vault-routes.ts`, and `POST /vault/1password/connect` in `http/vault-connect-route.ts` under his ruling D4, his phone's app only: the `phone` claim), unlocking his Mac (`POST /unlock/key`, `/unlock/challenge`, `/unlock/grant`, his phone's app only: the `phone` claim, while his switch is on; `http/unlock-routes.ts`), his computer's screen and his hands on it (`GET /computer-screen`, `GET /computer-screen/still`, `POST /computer-screen/input`, his phone's app only: the `phone` claim, over the Mac link only; `http/computer-screen-routes.ts`), his phone's onboarding and pendant pairing steps for developer reporting (`POST /reporting/phone`, his phone's app only, fixed enums alone; `http/phone-reporting-route.ts`), the voice server's routes under `/voice` (forwarded as they came, their own tokens the only auth, never its map page;
+Only `/mcp`, its OAuth, the paired phone's `GET /host-update` and `POST /host-update`, private web page preview reads (`GET /artifacts/:artifactId/revisions/:revisionId/manifest` and `/preview`, his phone's app only: the `phone` claim, immutable SHA-256 verified offline snapshot delivered as an `application/octet-stream` attachment with `nosniff`, never as a web page; `http/artifact-routes.ts`), the web pages he asked to publish (`GET /p/<token>`, public by an unguessable link, sandboxed by its headers; written only by `publish_web_page` and `take_down_web_page`, which refuse without his own words), Ask Life's files (`/files`, his app's token only, never an agent's: an upload of any size, streamed to disk (also a typed card's files, stamped into `draft-files/` by `host/owner-requests/draft-files.ts`), a download of a file his thread still shows, and of a card's draft file as stamped when asked, while his deletion hides neither; `http/ask-files-routes.ts`), a chat message's files (`/chat-files/<token>`, his app's token only, a sealed chat file token the only key; `http/chat-files-routes.ts`), the phone's web address proof (`POST /web-address/proof`, his app's token only: the relay's challenge out, the App Attest proof in; `http/web-address.ts`), his card's sign-in routes (`POST /sign-in`, `POST /sign-in/code`, `POST /sign-in/matches`, `POST /sign-in/1password`, his phone's app only: the `phone` claim; `http/sign-in-routes.ts`), Vault 1Password routes (`GET /vault/1password`, `POST /vault/1password/disconnect` in `http/vault-routes.ts`, and `POST /vault/1password/connect` in `http/vault-connect-route.ts` under his ruling D4, his phone's app only: the `phone` claim), unlocking his Mac (`POST /unlock/key`, `/unlock/challenge`, `/unlock/grant`, his phone's app only: the `phone` claim, while his switch is on; `http/unlock-routes.ts`), his computer's screen and his hands on it (`GET /computer-screen`, `GET /computer-screen/still`, `POST /computer-screen/input`, his phone's app only: the `phone` claim, over the Mac link only; `http/computer-screen-routes.ts`), his phone's onboarding and pendant pairing steps for developer reporting (`POST /reporting/phone`, his phone's app only, fixed enums alone; `http/phone-reporting-route.ts`), backup from his phone (`GET /backup`, `POST /backup/start`, `POST /backup/key-saved`, his phone's app only: the `phone` claim, over the Mac link only; `http/backup-routes.ts`), setup's one test notification with fixed words (`POST /notifications-test`, his phone's app only; `http/notifications-test-route.ts`), the voice server's routes under `/voice` (forwarded as they came, their own tokens the only auth, never its map page;
 `voice-forward.ts`), the status reads, local messaging sign-in (`POST /network/sign-in`), setup's web address asks (`/web-address`), the agent service's reads of the running matters and his situation (`GET /running-matters`, `GET /owner-situation`) and the agent tool server's use of a card's signed-in browser (`POST /sign-in/use`, `readSignedInSite`) behind the local key (loopback `Host`, no `Origin`), and the agent tool server on loopback (`/mcp`, `/reads`, `/spending` under each live turn's revocable grant,
 `trn_…`; `/main-session`, `/t3-pair` and setup's agent accounts `/t3-providers` behind the local key). Never take the
 local key on the public port (`docs/architecture.md`, "Pages").
@@ -272,8 +276,12 @@ of the system's choosing, behind the local key, with its own `Host` and the page
 own files and reads, and runs setup's commands and nothing else (`isSetupCommand`). Never a page for anything but him.
 Life's window (`/overview`, `overview/`) is a page of the same server, under the same checks: it passes on the gateway's
 three overview reads, runs only what an `OverviewAction` names (`overview-actions.ts`: setup's commands, setup's pages,
-starting a stopped part again) and imports an export he gives it. It never sends, deletes or shows a word as markup, and
+starting a stopped part again, `life settings choose` with `--confirmed` only on his yes in the page) and imports an export he gives it. It never sends, deletes or shows a word as markup, and
 no action of it is an agent's.
+
+Life's window on both computers saves a panel's control (`bun life settings choose`, `host/status/overview-controls.ts`)
+as his tap, through `changeSetting`, a choice that asks first only with his yes, and disconnects one paired app
+(`revokePairedApp`), never a phone or an agent. No agent may run it (`OWNER_WRITES`).
 
 ## Life signs its own tokens
 

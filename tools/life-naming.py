@@ -120,7 +120,7 @@ UNRELATED_OK_FILES = ("StateGlyph.swift", "StatusLine.swift", "RegisteredAgent.s
 DECISION_WIRE_PATH = re.compile(
     r"^fixtures/(?:wire/life|design)/|OwnerRequestNotification|NotificationRoute|RequestThreadItem|"
     r"MainSessionWire|LifeAPI\.kt|work-tools\.ts|agent-tool-(?:server|caller)|owner-request|"
-    r"AnswerWordsTests|AskAnswerTests|ComposerAndAskScreenTests|LifeActionsTests|OpeningScreenTests|"
+    r"AnswerWordsTests|AskAnswerTests|ComposerAndAskScreenTests|LifeActionsTests|"
     r"ChatStripTests|QuotedFileTests|ThreadRequestsTests|WakeLineTests|life-thread|"
     r"submit-owner-request|answer-submitted-request|submitted-request"
 )
@@ -704,11 +704,13 @@ def main():
         "change_ai_account",
         "create_web_page_draft",
         "end_matter_steps",
+        "keep_picture",
         "mint_pairing_code",
         "publish_web_page",
         "read_agent_work",
         "read_hey_life_readiness",
         "read_hey_life_request_end",
+        "read_next_calendar_event",
         "read_signed_in_site",
         "read_web_pages",
         "change_reminder",

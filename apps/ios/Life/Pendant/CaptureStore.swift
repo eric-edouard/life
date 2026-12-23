@@ -55,7 +55,7 @@ final class CaptureStore {
     private(set) var lastCaughtUp: Date?
     /// Where a tapped notification leads: `RootView` opens it and clears this.
     var routeToOpen: NotificationRoute?
-    /// How many pushes of Life's cards came while the app was in front: `RootView` reads the inbox again on each.
+    /// How many pushes of Life's cards came while the app was in front: `RootView` reads the thread again on each.
     private(set) var cardPushes = 0
     /// Free space on the archive's volume, refreshed when a sync settles and when the app comes forward, at most once a
     /// minute (`refreshPhoneFreeSpace`).
@@ -469,7 +469,7 @@ final class CaptureStore {
                 heyLifeDetector.observe(page)
                 heyLifeLiveWords.observe(
                     packets: page.packets, deviceTimeMillis: page.deviceTimeMillis, receivedAt: page.receivedAt,
-                    pageIndex: page.pageIndex)
+                    pageIndex: page.pageIndex, boot: page.boot, uptimeMillis: page.uptimeMillis)
             })
         self.transport = transport
         self.sourceStore = store
@@ -534,12 +534,18 @@ final class CaptureStore {
         if new.recording != old.recording, let sourceStore {
             Task { recordingChanges = (try? await sourceStore.recordingChanges(deviceID: Self.deviceID)) ?? [] }
         }
-        if persistKnownDevice, isPairing || hasKnownPendant, !omiUpdate.holdsPairing,
+        if isPairing || hasKnownPendant, !omiUpdate.holdsPairing,
             case .ready(let id) = new.connection,
             old.connection != new.connection || old.deviceKind != new.deviceKind || !hasKnownPendant
         {
-            UserDefaults.standard.set(id.uuidString, forKey: Self.knownDeviceKey)
-            UserDefaults.standard.set(new.deviceKind?.rawValue, forKey: Self.knownKindKey)
+            if persistKnownDevice {
+                UserDefaults.standard.set(id.uuidString, forKey: Self.knownDeviceKey)
+                UserDefaults.standard.set(new.deviceKind?.rawValue, forKey: Self.knownKindKey)
+            } else {
+                #if DEBUG
+                    Self.fakePairedKind = new.deviceKind
+                #endif
+            }
             if !hasKnownPendant { hasKnownPendant = true }
         }
         // In steps, like the status screens read: a Pendant recording catches up every page or two.

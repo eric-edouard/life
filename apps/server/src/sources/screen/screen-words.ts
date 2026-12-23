@@ -21,12 +21,14 @@ export interface ScreenLook {
 }
 
 /**
- * Apps never looked at, by bundle id (its helpers' too) or name. Life's own window and the iPhone's mirrored one: Life's
- * words never come back into memory. And password managers, whose windows show secrets no text field hides.
+ * Apps never looked at, by bundle id (its helpers' too), Windows program (with or without `.exe`) or name. Life's own
+ * window and the iPhone's mirrored one: Life's words never come back into memory. And password managers, whose windows show secrets no text field hides.
  */
 const NEVER_LOOKED_AT = [
   "app.life",
+  "life.exe",
   "com.apple.ScreenContinuity",
+  "PhoneExperienceHost.exe",
   "com.1password",
   "com.agilebits",
   "com.apple.Passwords",
@@ -58,7 +60,18 @@ const NEVER_LOOKED_AT = [
   "Strongbox",
   "Secrets",
   "KeeWeb",
+  "KeePass",
+  "ProtonPass.exe",
+  "iCloudPasswords.exe",
+  "CredentialUIBroker.exe",
 ];
+/**
+ * Life's own pages in a browser (its window on Windows, setup, the voices), by their title. It ends there (Safari, and
+ * Chrome on a Mac), or the browser goes on: " - Google Chrome", " — Mozilla Firefox", and Edge's count of its other
+ * tabs (" and 3 more pages - Personal - Microsoft Edge"). Each language words and punctuates that its own way, so any
+ * number before Edge's name counts: better to miss a stranger's page than to keep Life's own.
+ */
+const LIFES_PAGE = /(?:· |^Set up )Life\p{Cf}*(?:$| [-–—] | .*\p{N}.*Edge)/u;
 
 /** Every app left out: Life's own list and his (`screen.excludedApps`). */
 export const appsLeftOut = (his: readonly string[] = []) => [
@@ -71,6 +84,7 @@ const isLeftOut = (look: ScreenLook, leftOut: readonly string[]) => {
   const name = look.appName.toLowerCase();
   return (
     app === "" ||
+    LIFES_PAGE.test(look.title) ||
     leftOut
       .map((x) => x.toLowerCase())
       .some((x) => app === x || app.startsWith(`${x}.`) || name === x)

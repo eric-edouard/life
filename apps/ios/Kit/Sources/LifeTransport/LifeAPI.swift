@@ -47,6 +47,9 @@ public protocol LifeAPI: Sendable {
     func applyOwnerInstruction(_ request: InstructionRequest) async throws -> String
     /// His Delete of an instruction (`delete_from_memory` on its id): a preview, then the write on its `confirm`.
     func deleteInstruction(_ id: String, said: String) async throws -> String
+    /// His Remove of one saved line (`delete_from_memory` on its `msg:told-life|…`): with no `confirm`, or one of a set
+    /// that has changed, what would go; with it, removed.
+    func removeSavedLine(_ ref: String, said: String, confirm: String?) async throws -> SavedLineAnswer
     /// His tap on a Mac step: it opens on his Mac (`open_mac_setup_step`).
     func openMacSetupStep(_ step: String) async throws -> String
     /// His revoke of a paired app, after "Are you sure?" (`revoke_paired_app`).
@@ -65,6 +68,8 @@ public protocol LifeAPI: Sendable {
     func readRegisteredAgents(ifNot: String?) async throws -> VersionedReadResponse<RegisteredAgents>
     /// What his workers are doing now, besides Ask Life (`read_agent_work`): the pill and its page.
     func readAgentWork(ifNot: String?) async throws -> VersionedReadResponse<AgentWorkNow>
+    /// The next event of the calendar Life is given (`read_next_calendar_event`), for the Home Screen widget.
+    func readNextCalendarEvent() async throws -> NextCalendarEvent
     func changeRegisteredAgent(_ change: AgentSettingChange) async throws -> String
 
     /// His answer, to the Life it was decided for (`target`) and no other.
@@ -86,8 +91,10 @@ public protocol LifeAPI: Sendable {
         _ request: MainSessionRequest, answerKey: String?, onProgress: @escaping @Sendable (Data) -> Void
     ) async throws -> String
     func stopNotifiedAsk(key: String, for target: PairingTarget) async throws -> Bool
-    /// His Done or Later on one ring of a reminder, on `target`: whether it stands. Safe to repeat.
-    func answerReminder(_ answer: ReminderAnswer, for target: PairingTarget) async throws -> Bool
+    /// His tap on a reminder, on `target`: whether it stands, and how the reminder does. Safe to repeat.
+    func answerReminder(_ answer: ReminderAnswer, for target: PairingTarget) async throws -> ReminderAnswered
+    /// What this phone is to ring by itself on `target`, or which rings it holds (`ask_life`'s `ringing`).
+    func ringing(_ ringing: PhoneRinging, for target: PairingTarget) async throws -> PhoneRings
     /// His words for Life to remember (`save_owner_words_to_memory`), exactly as he confirmed them.
     func saveOwnerWordsToMemory(_ said: String) async throws -> String
     /// One to-do added to his list (`change_todo_item`): its JSON answer, `line` (what changed) and `result`.
@@ -117,11 +124,9 @@ public protocol LifeAPI: Sendable {
     ) async throws -> VersionedReadResponse<ChatList>
     /// One chat page (`read_messaging_chat_page`), as `ChatPage`: the newest, or before or after a cursor, or around a message.
     func readMessagingChatPage(
-        _ target: ChatPageTarget, before: String?, after: String?, around: MessageRef?, limit: Int?
+        _ target: ChatPageTarget?, before: String?, after: String?, around: MessageRef?, limit: Int?
     )
         async throws -> ChatPage
-    /// His messages matching `q` (`search_chat_messages`), as `ChatSearch`, before `earlier`, only these networks.
-    func searchChatMessages(q: String, before: String?, sources: [String]?) async throws -> ChatSearch
     /// Every version of an edited message (`read_message_versions`), as `MessageVersions`.
     func readMessageVersions(message: MessageRef) async throws -> VersionedReadResponse<MessageVersions>
     /// His Life-only marks changed (`change_local_chat_state`), as `ChatMarksResult`.
@@ -136,7 +141,7 @@ public protocol LifeAPI: Sendable {
     func reconnectMessagingNetwork(_ request: NetworkReconnectRequest) async throws -> NetworkReconnectReply
     /// A chat voice note's words with their times (`read_voice_note_transcript`), as `VoiceNoteWords`.
     func readVoiceNoteTranscript(message: MessageRef) async throws -> VoiceNoteWords
-    /// His `text` in `into` (BCP 47) as he writes in `chat` (`adapt_message_to_chat_language`, his provider), as `TranslatedText`.
+    /// His `text` in `into` (BCP 47) as he writes in `chat` (`adapt_message_to_chat_language`, his provider), with what it says back.
     func adaptMessageToChatLanguage(_ text: String, into: String, chat: ChatRef) async throws -> TranslatedText
     /// Submit the owner's message to the chosen pairing and return its reference and version.
     func submitOwnerComposedMessage(_ card: OwnerComposedMessage, for target: PairingTarget) async throws
@@ -161,6 +166,14 @@ public protocol LifeAPI: Sendable {
     func connectOnePassword(_ connect: VaultOnePassword.Connect) async throws -> VaultOnePassword.Status
     /// Disconnect 1Password (`POST /vault/1password/disconnect`).
     func disconnectOnePassword() async throws -> VaultOnePassword.Status
+    /// The computer's backup and the cloud folders it could go in (`GET /backup`), over the Mac link only.
+    func readHostBackup() async throws -> HostBackup
+    /// Starts it in one of them and answers its key, the same one until this phone says it has it (`POST /backup/start`).
+    func startHostBackup(_ folder: String) async throws -> String
+    /// This phone keeps the key: the computer never tells it again (`POST /backup/key-saved`).
+    func saidBackupKeyKept() async throws
+    /// One real notification with fixed words, to prove they arrive: whether Apple took it (`POST /notifications-test`).
+    func sendTestNotification() async throws -> Bool
     /// One onboarding or pendant pairing step for Life's developer (`POST /reporting/phone`).
     func reportToDeveloper(_ report: PhoneReport) async throws
     /// A Live Activity push token (hex): push-to-start when `askId` is nil, else one ask's (`PUT /live-activity-token`).
@@ -193,7 +206,7 @@ public struct MCPLifeAPI: LifeAPI {
 
     public init(client: MCPClient) { self.client = client }
 
-    /// Only the card a push names (none once answered), with the inbox's counts: what a notification reads.
+    /// Only the card a push names (none once answered), with the counts: what a notification reads.
     public func readPendingOwnerRequests(pushId: String, for target: PairingTarget) async throws -> String {
         try await readPendingOwnerRequests(pushId: pushId, for: target, timeout: nil)
     }
@@ -289,16 +302,17 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.call("apply_owner_instruction", request)
     }
     public func deleteInstruction(_ id: String, said: String) async throws -> String {
-        struct Deletion: Encodable, Sendable {
-            let refs: [String]
-            let said: String
-            var confirm: String?
-        }
         struct Preview: Decodable { let confirm: String }
         var deletion = Deletion(refs: [id], said: said)
         let preview = try await client.call("delete_from_memory", deletion)
         deletion.confirm = try JSONDecoder.json().decode(Preview.self, from: Data(preview.utf8)).confirm
         return try await client.call("delete_from_memory", deletion)
+    }
+    public func removeSavedLine(_ ref: String, said: String, confirm: String?) async throws -> SavedLineAnswer {
+        // It takes the cards back, reads the day again and changes the to-do list before it answers.
+        let text = try await client.call(
+            "delete_from_memory", Deletion(refs: [ref], said: said, confirm: confirm), timeout: 60)
+        return try await decodeWire(text, as: SavedLineAnswer.self)
     }
 
     public func openMacSetupStep(_ step: String) async throws -> String {
@@ -324,7 +338,7 @@ public struct MCPLifeAPI: LifeAPI {
             return try await decodeWire(text, as: AIAccountChanged.self)
         } catch {
             switch MCPError.of(error) {
-            case .refused, .invalidArguments, .notPaired, .wrongCode, .offline: throw error
+            case .refused, .invalidArguments, .alreadyRemoved, .notPaired, .wrongCode, .offline: throw error
             // An older Life has no such tool (the MCP SDK's words): nothing was asked.
             case .failed("Tool change_ai_account not found"):
                 throw MCPError.refused("Update Life on your computer to do this from your iPhone.")
@@ -346,6 +360,9 @@ public struct MCPLifeAPI: LifeAPI {
     public func readAgentWork(ifNot: String?) async throws -> VersionedReadResponse<AgentWorkNow> {
         try await VersionedReadResponse.decoded(
             try await client.call("read_agent_work", ReadPageRequest(ifNot: ifNot)), parse: AgentWorkNow.parsed)
+    }
+    public func readNextCalendarEvent() async throws -> NextCalendarEvent {
+        try NextCalendarEvent.parsed(try await client.call("read_next_calendar_event", [String: String]()))
     }
     public func changeRegisteredAgent(_ change: AgentSettingChange) async throws -> String {
         try await client.call("change_registered_agent", change)
@@ -394,10 +411,15 @@ public struct MCPLifeAPI: LifeAPI {
         try Self.done(await client.call("ask_life", MainSessionRequest.stop, answerKey: key, for: target))
     }
 
-    public func answerReminder(_ answer: ReminderAnswer, for target: PairingTarget) async throws -> Bool {
-        try Self.done(
-            await client.call(
-                "ask_life", MainSessionRequest.reminder(answer), answerKey: UUID().uuidString, for: target))
+    public func answerReminder(_ answer: ReminderAnswer, for target: PairingTarget) async throws -> ReminderAnswered {
+        let text = try await client.call(
+            "ask_life", MainSessionRequest.reminder(answer), answerKey: UUID().uuidString, for: target)
+        return try ReminderAnswered.parsed(text)
+    }
+
+    public func ringing(_ ringing: PhoneRinging, for target: PairingTarget) async throws -> PhoneRings {
+        try PhoneRings.parsed(
+            await client.call("ask_life", MainSessionRequest.ringing(ringing), answerKey: nil, for: target))
     }
 
     private static func done(_ text: String) throws -> Bool {
@@ -462,21 +484,16 @@ public struct MCPLifeAPI: LifeAPI {
     }
 
     public func readMessagingChatPage(
-        _ target: ChatPageTarget, before: String?, after: String?, around: MessageRef?, limit: Int?
+        _ target: ChatPageTarget?, before: String?, after: String?, around: MessageRef?, limit: Int?
     ) async throws -> ChatPage {
         var arguments = ChatPageArguments(before: before, after: after, around: around, limit: limit)
         switch target {
-        case .chat(let chat): arguments.chat = chat
-        case .person(let person): arguments.person = person
+        case .chat(let chat)?: arguments.chat = chat
+        case .person(let person)?: arguments.person = person
+        case nil: break  // `around` alone: Life names the chat holding the message
         }
 
         return try await decodeWire(try await client.call("read_messaging_chat_page", arguments), as: ChatPage.self)
-    }
-
-    public func searchChatMessages(q: String, before: String?, sources: [String]?) async throws -> ChatSearch {
-        try await decodeWire(
-            try await client.call("search_chat_messages", ChatSearchArguments(q: q, before: before, sources: sources)),
-            as: ChatSearch.self)
     }
 
     public func readMessageVersions(message: MessageRef) async throws -> VersionedReadResponse<MessageVersions> {
@@ -575,6 +592,14 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.sendComputerScreenInput(batch)
     }
 
+    public func readHostBackup() async throws -> HostBackup { try await client.readHostBackup() }
+
+    public func startHostBackup(_ folder: String) async throws -> String { try await client.startHostBackup(folder) }
+
+    public func saidBackupKeyKept() async throws { try await client.saidBackupKeyKept() }
+
+    public func sendTestNotification() async throws -> Bool { try await client.sendTestNotification() }
+
     public func reportToDeveloper(_ report: PhoneReport) async throws {
         try await client.reportToDeveloper(report)
     }
@@ -624,13 +649,6 @@ private struct SignalChange: Encodable {
     let changes: [Change]
 }
 
-/// `search_chat_messages`' arguments.
-private struct ChatSearchArguments: Encodable {
-    let q: String
-    let before: String?
-    let sources: [String]?
-}
-
 /// `correct_memory`'s arguments for a correction on a whole matter.
 private struct MatterCorrection: Encodable {
     let kind = "memory"
@@ -652,4 +670,10 @@ public struct MatterHolderAnswer: Decodable, Sendable {
 /// `read_pending_owner_requests`' arguments for one push's card.
 private struct PushRead: Encodable, Sendable {
     let pushId: String
+}
+
+private struct Deletion: Encodable, Sendable {
+    let refs: [String]
+    let said: String
+    var confirm: String?
 }

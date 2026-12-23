@@ -43,6 +43,8 @@ describe("Windows install proof planning", () => {
       "scripts/e2e/windows-install.ps1",
       "scripts/packaging/check-windows-tray.ps1",
       "scripts/packaging/check-windows-speech.ts",
+      "scripts/packaging/bundled-tools.ts",
+      "apps/server/src/sources/shared/networks.ts",
     ].map(
       (file) =>
         [

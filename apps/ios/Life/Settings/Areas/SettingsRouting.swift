@@ -25,7 +25,6 @@ extension OutsideThreadDoor {
     /// as a sheet stays for a link from outside, and here for a setting no read has placed yet.
     internal func openPage(_ place: SettingsPlace, in view: SettingsView?, zoomFrom: String?) {
         switch place {
-        case .ownerVoice: openSettings(.ownerVoice, zoomFrom: zoomFrom)
         case .phone(let page): openSettings(.phone(page), zoomFrom: zoomFrom)
         case .reconnectNetwork: open(.settings(place))
         case .setting(let key):

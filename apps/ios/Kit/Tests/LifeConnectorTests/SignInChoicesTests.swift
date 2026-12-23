@@ -2,7 +2,7 @@ import Foundation
 import LifeTransport
 import Testing
 
-/// Regression tests for `SiteSignIn.Flow`: saved-login hierarchy under `life-design`, single-shot initial matching,
+/// Regression tests for `SiteSignIn.Flow`: saved-login hierarchy under `life-ui-ux-design`, single-shot initial matching,
 /// Face ID cancellation, 1Password failure + refresh without automatic retries, and explicit manual entry.
 @Suite("Sign-in saved-login flow and hierarchy")
 internal struct SignInChoicesTests {

@@ -802,6 +802,45 @@ test("changing voice server launch fingerprint restarts only the voice child wit
   expect(started.length).toBe(4);
 });
 
+test("a restart of the bridges starts their runner once, as the one asked for, even while the last one waits to come back", async () => {
+  const { children, machine, started, stopped, waits } = waitingMachine(
+    answerOf({ supervised: [["archive"], ["bridge", "run"]] })
+  );
+  let stamp = "never";
+  const startedAs: (string | undefined)[] = [];
+  const { start } = machine;
+  machine.start = (name, args, fingerprint) => {
+    if (name === "bridge run") {
+      startedAs.push(fingerprint);
+    }
+    return start(name, args);
+  };
+  machine.fingerprints = () => Promise.resolve({ "bridge run": stamp });
+  const supervisor = supervisorOf(machine);
+  await supervisor.reconcile();
+  stamp = "added-line";
+  await supervisor.reconcile();
+  await supervisor.reconcile();
+  expect(stopped).toEqual([2]);
+  expect(startedAs).toEqual(["never", "added-line"]);
+
+  // It crashed, and another network is added before it is back: it starts at once, as the newest restart.
+  children[2]?.ended(1);
+  await later();
+  await supervisor.reconcile();
+  expect(startedAs).toHaveLength(2);
+  stamp = "added-signal";
+  await supervisor.reconcile();
+  expect(startedAs).toEqual(["never", "added-line", "added-signal"]);
+  expect(supervisor.failures()).toEqual([]);
+  // The old delay, ending late, starts no second one.
+  waits.at(-1)?.();
+  await later();
+  await supervisor.reconcile();
+  expect(startedAs).toEqual(["never", "added-line", "added-signal"]);
+  expect(started).toHaveLength(4);
+});
+
 test("Quit keeps the supervisor's page until its nightly ended: a start meanwhile finds it running, never starts a second", async () => {
   const { children, machine } = fakeMachine(
     answerOf({ nightlyEveryMinutes: 1 })

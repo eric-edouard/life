@@ -1,18 +1,24 @@
-import { daysBefore } from "../../core/clock";
+import { clock, daysBefore, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";
 import { closeJunkedMatters } from "../../memory/matters/close-junked-matters";
-import { recordInboxDelivered } from "../../memory/matters/matter-delivery";
+import { recordShownWithoutAgents } from "../../memory/matters/matter-delivery";
 import { isOpenMatter } from "../../memory/matters/matter-events";
 import { readOpenMatters } from "../../memory/matters/matter-index-reads";
 import { liveMatterBook, readMatterBook } from "../../memory/matters/matters";
-import { runMatterArrival } from "../../memory/observer/matter-arrival";
+import {
+  MAX_FAILED_TRIES,
+  runMatterArrival,
+} from "../../memory/observer/matter-arrival";
 import { showEpisodesToMatters } from "../../memory/observer/matter-episodes";
 import { sweepMatters } from "../../memory/observer/matter-sweep";
 import { lookAtOwnerSteps } from "../../memory/observer/owner-step-look";
 import { readPeople } from "../../memory/people/read-people";
-import { readHeadroom } from "../../memory/runs/schedule";
+import {
+  headroomEveryFiveMinutes,
+  readHeadroom,
+} from "../../memory/runs/schedule";
 import { dayNow } from "../../memory/time/zone-store";
 import type { Window } from "../../memory/time/zone-time";
 import { gather } from "../../memory/units/gather";
@@ -24,26 +30,29 @@ const HELD_DAYS = 30;
 const HELD_PASSES = 25;
 
 /**
- * The night's catch-up after days off can be weeks of messages: it stops at the subscription's reserve, read again before
- * each call, and with no reading takes `UNREAD_CALLS` a night. What it leaves stays unseen and due.
+ * The night's catch-up after days off can be weeks of messages: it stops at the subscription's reserve, read again every
+ * five minutes, and with no reading takes `UNREAD_CALLS` a night. What it leaves stays unseen and due.
  */
 const UNREAD_CALLS = 4;
 
-export const nightGate = (read = readHeadroom) => {
+export const nightGate = (
+  read = headroomEveryFiveMinutes(),
+  unreadCalls = UNREAD_CALLS
+) => {
   let unread = 0;
   return async (): Promise<boolean> => {
     const headroom = await read();
     if (headroom === "unknown") {
       unread += 1;
     }
-    return headroom !== "over" && unread <= UNREAD_CALLS;
+    return headroom !== "over" && unread <= unreadCalls;
   };
 };
 
 /** The owner step look's groups a night, few enough to leave the passes after it their turn. The rest stays due. */
 const OWNER_STEP_GROUPS = 10;
 
-export const ownerStepGate = (read = readHeadroom) => {
+export const ownerStepGate = (read = headroomEveryFiveMinutes()) => {
   const mayStart = nightGate(read);
   let left = OWNER_STEP_GROUPS;
   return async (): Promise<boolean> => {
@@ -54,7 +63,8 @@ export const ownerStepGate = (read = readHeadroom) => {
 
 const screenHeldArrivals = async (
   now: Date,
-  mayStart: () => Promise<boolean>
+  mayStart: () => Promise<boolean>,
+  { onlyNew, stuckPasses }: { onlyNew: boolean; stuckPasses: number }
 ) => {
   const today = dayNow(now);
   const people = await readPeople();
@@ -64,19 +74,46 @@ const screenHeldArrivals = async (
     { files: false, log: quietly, voice: false }
   );
   let left = Number.POSITIVE_INFINITY;
+  let stuck = 0;
+  let hasRead = false;
   for (let pass = 0; pass < HELD_PASSES; pass += 1) {
     const { items } = await runMatterArrival(evidence, people, {
       mayStart,
       night: true,
       now,
+      onlyNew,
       readers: hostObserverReaders(now),
     });
-    if (items === 0 || items >= left) {
-      return;
+    hasRead ||= items < left && left !== Number.POSITIVE_INFINITY;
+    stuck = items < left ? 0 : stuck + 1;
+    if (items === 0 || stuck === stuckPasses) {
+      return hasRead;
     }
     left = items;
   }
+  return hasRead;
 };
+
+/** Short: an app update waits while a tick runs. */
+const REREAD_TURN_MS = 10 * MIN;
+
+/** `mayStart` until `ms` have passed from now. */
+export const turnGate = (mayStart: () => Promise<boolean>, ms: number) => {
+  const until = clock().getTime() + ms;
+  return async () => clock().getTime() < until && (await mayStart());
+};
+
+/**
+ * A change to his standing instructions makes the last 30 days due again, hours of calls: read a turn a tick once the
+ * night is done, never inside it (23 Dec 2026: 3,222 re-reads kept every night from finishing between two restarts).
+ * One call a turn with no quota reading. A chunk that keeps failing is given up within the turn: the count of its tries
+ * dies with the tick. Whether it read any.
+ */
+export const rereadHeldArrivals = (now: Date) =>
+  screenHeldArrivals(now, turnGate(nightGate(undefined, 1), REREAD_TURN_MS), {
+    onlyNew: false,
+    stuckPasses: MAX_FAILED_TRIES,
+  });
 
 export const runNightlyMatterSweep = async (now: Date) => {
   // First, a bounded share on a gate of its own: held arrivals and the sweep can use up what the reserve leaves.
@@ -87,7 +124,10 @@ export const runNightlyMatterSweep = async (now: Date) => {
   }).catch((e: unknown) =>
     log("run.error", { ...errorOf(e), step: "owner-step-look" })
   );
-  await screenHeldArrivals(now, nightGate()).catch((e: unknown) =>
+  await screenHeldArrivals(now, nightGate(), {
+    onlyNew: true,
+    stuckPasses: 1,
+  }).catch((e: unknown) =>
     log("run.error", { ...errorOf(e), step: "matter.held" })
   );
   // A matter resting only on mail Mail since moved to junk or trash closes (case junked-mail-closes-matter).
@@ -110,7 +150,7 @@ export const runNightlyMatterSweep = async (now: Date) => {
     log("run.error", { ...errorOf(e), step: "matter.sweep" })
   );
   if (!isOn("agentService")) {
-    recordInboxDelivered(now);
+    recordShownWithoutAgents(now);
   }
 };
 

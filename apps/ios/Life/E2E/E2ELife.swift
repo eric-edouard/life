@@ -1,7 +1,9 @@
 import Wire
 import LifeTransport
 #if DEBUG
+    import LifeUI
     import Foundation
+    import LifeWire
     import MacLink
     import ServerAPI
     import Sharing
@@ -42,8 +44,8 @@ import LifeTransport
 
         /// The stores' clock: from the instant `-e2eClock` gives, ticking (a stopped clock dates every read alike, so the
         /// store never sees a newer one).
-        internal static let now: @Sendable () -> Date = {
-            let start = defaults.string(forKey: "e2eClock").flatMap { try? Date($0, strategy: .iso8601) }
+        nonisolated internal static let now: @Sendable () -> Date = {
+            let start = UserDefaults.standard.string(forKey: "e2eClock").flatMap { try? Date($0, strategy: .iso8601) }
             let launched = Date()
             return { start.map { $0 + Date().timeIntervalSince(launched) } ?? Date() }
         }()
@@ -133,6 +135,8 @@ import LifeTransport
             guard removeCaches else { return }
             // A clean start plays clips at 1×, as a fresh install does.
             UserDefaults.standard.removeObject(forKey: SpeedPill.key)
+            // Setup another flow left halfway would cover the chat.
+            UserDefaults.standard.removeObject(forKey: Onboarding.key)
             let support = URL.applicationSupportDirectory.appending(path: "lifelog")
             for name in ["life-reads", "life-thread"] {
                 try? FileManager.default.removeItem(at: support.appending(path: name))
@@ -216,6 +220,8 @@ import LifeTransport
         var items: [String] = []
         /// The answer's words before its block (`life:` links to open a page from); by default a line that counts the asks ("Five things wait on you:").
         var text: String?
+        /// Life's answers to what he says after his first words, in order; the last one stands for the rest.
+        internal var replies: [String]?
         /// Also paired to the fake voice server (`FakeLife.voiceHost`), which answers a cited turn and conversation from
         /// the server's wire fixtures (`turn-clip`, `conversation`).
         internal var voice: VoiceServer?
@@ -259,6 +265,8 @@ import LifeTransport
             var used: Set<Int> = []
             /// An answered ask's first result: a repeat of the same answer gets it, under any key.
             var answered: [String: String] = [:]
+            /// The keys of his asks so far, in order: a scenario's `replies` go by it.
+            var askKeys: [String] = []
             /// What Settings’ Messaging networks wrote and Life kept: each network's notify level (nil: the default) and each
             /// signal's per network, served by every later `read_chat_list` (`kept(in:)`).
             var notify: [String: String?] = [:]
@@ -280,6 +288,10 @@ import LifeTransport
             contents(of: dir.appending(path: "step"))
                 .flatMap { Int(String(decoding: $0, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)) }
                 ?? 0
+        }
+        /// The test's `held` file is there: what comes slowly waits until the test takes it away.
+        private static func isHeld() -> Bool {
+            state.withLock { $0?.dir }.flatMap { contents(of: $0.appending(path: "held")) } != nil
         }
         private static func advance(from step: Int, in dir: URL) {
             do {
@@ -351,7 +363,14 @@ import LifeTransport
             // Never block URLProtocol's loading queue. A second ask can arrive mid-answer.
             let paced: Task<Void, Never> = Task { @Sendable [self, reply, pace] in
                 for chunk in reply.chunks {
-                    do { try await Task.sleep(for: .seconds(pace)) } catch { return }
+                    do {
+                        try await Task.sleep(for: .seconds(pace))
+                        while Self.isHeld() {
+                            // A blank line, so the app never takes the wait for a computer gone silent.
+                            client?.urlProtocol(self, didLoad: Data("\n".utf8))
+                            try await Task.sleep(for: .milliseconds(100))
+                        }
+                    } catch { return }
                     client?.urlProtocol(self, didLoad: chunk)
                 }
                 // A long poll has a delay too, but is not an answer.
@@ -449,6 +468,20 @@ import LifeTransport
                 guard request.httpMethod != "POST" else { return Reply(status: 202) }
                 guard let body = Self.contents(of: status) else { return Reply(status: 404) }
                 return Reply(headers: ["content-type": "application/json", "Life-Protocol": "1-1"], chunks: [body])
+            // Backup from the phone: the folders the server's test wrote, then a made-up key, never logged.
+            case "/backup":
+                return Self.contents(of: held.fixtures.appending(path: "wire/life/backup.json")).map {
+                    Reply(headers: ["content-type": "application/json"], chunks: [$0])
+                } ?? Reply(status: 404)
+            case "/backup/start":
+                log(["backup": "started"])
+                return Self.json(["key": "made-up-backup-key"])
+            case "/backup/key-saved":
+                log(["backup": "key_saved"])
+                return Self.json(["isKeyUnsaved": false])
+            case "/notifications-test":
+                log(["testNotification": true])
+                return Self.json(["sent": true])
             case "/sign-in/matches":
                 return Self.json(["matches": []])
             // His card's sign-in form: the password asks a code, the code signs him in and the card settles (the
@@ -501,9 +534,11 @@ import LifeTransport
             log(["voice": url.path()])
             switch url.path() {
             case "/owner-voice":
-                return json(["state": held.scenario.voice?.ownerVoice ?? "needed"])
+                let state = held.scenario.voice?.ownerVoice ?? "needed"
+                return json(["state": state, "exemplars": state == "ready" ? 4 : 0])
             case "/owner-voice/wake-seeds":
                 return json(["state": "needed", "count": 0, "target": 3])
+            case "/notifications/push-token": return json([:])
             default: break
             }
             let file: String? =
@@ -615,6 +650,14 @@ import LifeTransport
             return text(E2EChatFilters.applied(to: list, caught: chats, filter: arguments["filter"] as? String))
         }
 
+        private static func order(ofAsk key: String) -> Int {
+            state.withLock { held in
+                if let at = held?.askKeys.firstIndex(of: key) { return at }
+                held?.askKeys.append(key)
+                return (held?.askKeys.count ?? 1) - 1
+            }
+        }
+
         private static func object(_ text: String) -> [String: Any]? {
             object(Data(text.utf8))
         }
@@ -718,6 +761,32 @@ import LifeTransport
             return text.replacing("@askKey", with: ask?["key"] as? String ?? "")
         }
 
+        /// The reminder a tap answers, as Life would have it after: `read`'s own, moved on.
+        private static func answered(_ tap: [String: Any], in read: [String: Any]) -> [String: Any] {
+            let items = read["items"] as? [[String: Any]] ?? []
+            let all = items.flatMap { item in
+                [item["reminder"] as? [String: Any]].compactMap(\.self)
+                    + (item["reminders"] as? [[String: Any]] ?? [])
+            }
+            guard var reminder = all.last(where: { $0["id"] as? String == tap["id"] as? String }) else { return [:] }
+            reminder["revision"] = tap["revision"]
+            let answer = tap["answer"] as? String ?? ""
+            if answer == "undo" {
+                reminder["undo"] = nil
+                reminder["revision"] = (tap["revision"] as? Int ?? 1) + 1
+                return reminder
+            }
+            reminder["state"] = ["done": "done", "later": "later", "stop": "stopped"][answer]
+            reminder["undo"] = true
+            if answer == "stop" {
+                reminder["revision"] = (tap["revision"] as? Int ?? 1) + 1
+            } else {
+                reminder["answeredAt"] = E2E.now().ISO8601Format()
+                reminder["again"] = tap["at"]
+            }
+            return reminder
+        }
+
         /// One `tools/call`.
         private func tool(
             held: Held, step: Int, steps: [E2EScenario.Step], log: ([String: Any]) -> Void
@@ -744,7 +813,9 @@ import LifeTransport
             switch tool {
             case "submit_request_for_owner":
                 let scripted: E2EReplay.SubmitReply? = E2EReplay.nextSubmit()
-                log(["tool": tool, "outcome": scripted?.outcome ?? "blocked"])
+                let typed = arguments["typed"] as? [String: Any]
+                let channel = (typed?["draft"] as? [String: Any])?["channel"] as? String
+                log(["tool": tool, "outcome": scripted?.outcome ?? "blocked", "channel": channel ?? ""])
                 guard let scripted else { return ended("Blocked in inert E2E mode.", isError: true) }
                 return ended(scripted.text, isError: scripted.isError)
             case "answer_request_for_owner":
@@ -769,6 +840,12 @@ import LifeTransport
                 }
                 return ended(reply.text, isError: reply.isError, lines: reply.lines, pace: reply.pace)
             case "ask_life":
+                if let reminder = arguments["reminder"] as? [String: Any] {
+                    log(["tool": tool, "reminder": reminder])
+                    let path = steps.reversed().compactMap { $0.reads?["read_life_conversation"] }.first
+                    let read = path.map { fixture($0, in: held) }.flatMap(Self.object) ?? [:]
+                    return ended(Self.text(["done": true, "reminder": Self.answered(reminder, in: read)]))
+                }
                 guard let words = arguments["words"] as? String else {
                     if arguments["opened"] as? Bool == true, steps.last?.speaksFirst == true {
                         Self.advance(from: step, in: held.dir)
@@ -798,9 +875,11 @@ import LifeTransport
                     ? ""
                     : "\n\n```life:items\n" + Self.text(held.scenario.items) + "\n```"
                 let lead = held.scenario.text ?? Self.lead(counting: held.scenario.items.count)
-                let text = lead + blocks
+                let nth = held.scenario.replies == nil ? 0 : Self.order(ofAsk: key ?? words)
+                let later = held.scenario.replies.flatMap { nth == 0 ? nil : $0.dropFirst(nth - 1).first ?? $0.last }
+                let text = later ?? lead + blocks
                 let reply: [String: Any] = [
-                    "kind": "reply", "entry": 901, "text": text, "refs": held.scenario.items, "acts": [],
+                    "kind": "reply", "entry": 901 + nth, "text": text, "refs": held.scenario.items, "acts": [],
                 ]
                 let spokenWords = lead.split(separator: " ").map(String.init)
                 let spoken: [[String: Any]] =
@@ -835,6 +914,7 @@ import LifeTransport
                 var read = path.map { fixture($0, in: held) } ?? "{}"
                 if tool == "read_agent_work" { read = Self.relativeTimes(read) }
                 if tool == "read_life_conversation" { read = Self.withLastAskKey(read, in: held.dir) }
+                if tool == "read_messaging_chat_page" { read = E2EReplay.newest(arguments["limit"] as? Int, of: read) }
                 let caught = steps.reversed().compactMap { $0.reads?["read_chat_list.filter"] }.first
                 let text =
                     tool == "read_chat_list"

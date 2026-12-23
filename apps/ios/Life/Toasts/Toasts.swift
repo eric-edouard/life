@@ -63,6 +63,15 @@ struct Toast: Equatable {
     private(set) var stack = Stack()
     /// The last toast to land: felt as a tap, said by VoiceOver.
     private(set) var arrival: Arrival?
+    /// Where the header of the page in front ends, from the top of the screen (`toastsUnderHeader`); nil: not said yet.
+    private(set) var headerFoot: CGFloat?
+
+    /// Another page or another header: the toasts glide under it.
+    func settle(under foot: CGFloat) {
+        guard foot != headerFoot else { return }
+        Motion.animate(Motion.toast) { headerFoot = foot }
+    }
+
     func post(_ toast: Toast, about subject: Toast.Subject, stay: Stack.Stay) {
         let said = stack.content(about: subject)
         Motion.animate(Motion.toast) { stack.post(toast, about: subject, stay: stay) }

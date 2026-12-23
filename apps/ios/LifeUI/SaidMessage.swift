@@ -10,7 +10,7 @@ public struct SaidMessage: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                 Text(text).font(.body15).foregroundStyle(Palette.fg).textSelection(.enabled)
                 MessageTranslation(text: text)
             }

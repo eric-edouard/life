@@ -41,6 +41,7 @@ import {
   openChatChanges,
   startChatSync,
   TYPING_MS,
+  translationsPass,
 } from "./chat-sync";
 
 const dirs: string[] = [];
@@ -109,6 +110,7 @@ function made(more: Partial<ChatSyncDeps> = {}) {
     sources: () => sources,
     stamp: join(dir, "chat-changes.stamp"),
     sync: () => new Promise(() => undefined),
+    translations: () => ({ chats: [], to: 0 }),
     ...more,
   };
   return {
@@ -813,4 +815,29 @@ test("chats-of-files: a file is found in its own source's messages, its chat und
     )
   ).toEqual([{ chat: "ben-phone", source: "whatsapp" }]);
   expect(asked).toEqual(["whatsapp"]);
+});
+
+test("a translation that landed is one `edit` fact for its chat, told once, a restart included", (): void => {
+  const chat = "chat:line|!line-room";
+  let news = { chats: [chat], to: 3 };
+  const asked: number[] = [];
+  const m = made({
+    translations: (after) => {
+      asked.push(after);
+      return after === news.to ? { chats: [], to: news.to } : news;
+    },
+  });
+  const pass = () => {
+    const db = openChatChanges(m.deps.path);
+    translationsPass(db, m.deps);
+    db.close();
+  };
+  pass();
+  pass();
+  expect(asked).toStrictEqual([0, 3]);
+  expect(rowsOf(m.deps.path)).toStrictEqual([{ changes: ["edit"], chat }]);
+  // The store was made again, so its count starts over: what is new is told still.
+  news = { chats: [chat], to: 1 };
+  pass();
+  expect(rowsOf(m.deps.path)).toHaveLength(2);
 });

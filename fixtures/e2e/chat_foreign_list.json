@@ -1,0 +1,85 @@
+{
+  "archivedCount": 0,
+  "chats": [
+    {
+      "caught": [],
+      "draft": null,
+      "isGroup": false,
+      "last": {
+        "at": "2026-11-17T22:20:00.000Z",
+        "deleted": false,
+        "fromMe": false,
+        "id": "msg:whatsapp|plan43",
+        "kind": "text",
+        "preview": "Une nouvelle",
+        "senderName": null
+      },
+      "lastIncoming": {
+        "at": "2026-11-17T22:20:00.000Z",
+        "id": "msg:whatsapp|plan43"
+      },
+      "marks": {
+        "archived": false,
+        "markedUnread": false,
+        "mutedUntil": null,
+        "notify": null,
+        "pinned": null
+      },
+      "members": 2,
+      "merged": null,
+      "name": "Ben",
+      "network": {
+        "archived": null,
+        "markedUnread": null,
+        "mutedUntil": null,
+        "pinned": null
+      },
+      "picture": null,
+      "ref": "chat:whatsapp|33600000001@s.whatsapp.net",
+      "source": "whatsapp",
+      "unread": 4,
+      "unreadFrom": "network",
+      "signals": {
+        "readReceipts": false
+      },
+      "takes": {
+        "readReceipts": false
+      },
+      "open": null
+    }
+  ],
+  "earlier": null,
+  "filters": [
+    {
+      "id": "cf_ads",
+      "on": true,
+      "words": "Ads, promotions and marketing",
+      "caught": 0,
+      "toRead": 1
+    }
+  ],
+  "networkReach": [
+    {
+      "label": "WhatsApp",
+      "notify": null,
+      "signals": {
+        "readReceipts": false,
+        "typing": false
+      },
+      "source": "whatsapp",
+      "state": "ready",
+      "takes": {
+        "readReceipts": false,
+        "typing": false
+      },
+      "unread": 4
+    }
+  ],
+  "owner": {
+    "languages": ["en"],
+    "sendsFromHere": true,
+    "translateInto": "en"
+  },
+  "unreadChats": 1,
+  "version": "v_6bd3bc3f70c5"
+}

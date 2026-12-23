@@ -28,11 +28,47 @@ export const updateReminder = (db: Database, id: string, fields: Fields) => {
   );
 };
 
+/** What his change or answer may write of a reminder: Undo puts back all of it. */
+const UNDONE = [
+  "again_at",
+  "again_minutes",
+  "alarm",
+  "answered",
+  "answered_at",
+  "due_at",
+  "ended_at",
+  "last",
+  "line",
+  "said",
+  "schedule",
+  "stale_minutes",
+  "state",
+  "title",
+  "zone",
+] as const satisfies readonly (keyof Reminder)[];
+
+/** Keeps reminder `id` as it stands, just before his change or answer is written. */
+export const keepBefore = (db: Database, id: string) =>
+  runWrite(
+    db,
+    `update reminder set before = json_object(${UNDONE.map((c) => `'${c}', ${c}`).join(", ")}) where id = ? and deleted_at is null`,
+    [id]
+  );
+
+/** Puts reminder `id` back as `keepBefore` kept it, once. */
+export const restoreBefore = (db: Database, id: string) =>
+  runWrite(
+    db,
+    `update reminder set ${UNDONE.map((c) => `${c} = before ->> '${c}'`).join(", ")}, before = null, revision = revision + 1 where id = ? and before is not null and deleted_at is null`,
+    [id]
+  );
+
 export const insertReminder = (
   db: Database,
   r: Pick<
     Reminder,
     | "again_minutes"
+    | "alarm"
     | "asked_entry"
     | "created_at"
     | "id"
@@ -47,7 +83,7 @@ export const insertReminder = (
 ) =>
   runWrite(
     db,
-    "insert into reminder (id, said, title, line, schedule, zone, again_minutes, stale_minutes, asked_entry, last, created_at, state, revision) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', 1)",
+    "insert into reminder (id, said, title, line, schedule, zone, again_minutes, stale_minutes, asked_entry, last, created_at, alarm, state, revision) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', 1)",
     [
       r.id,
       r.said,
@@ -60,6 +96,7 @@ export const insertReminder = (
       r.asked_entry,
       stored(r.last),
       r.created_at,
+      r.alarm,
     ]
   );
 
@@ -101,6 +138,8 @@ export const ringReminder = (
     updateReminder(db, r.id, {
       ...next,
       answered: null,
+      answered_at: null,
+      before: null,
       entry_id: entry,
       ring: r.ring + 1,
     });
@@ -125,8 +164,8 @@ export const blankReminders = (
   writing(db, () =>
     ids.flatMap((id) => {
       const gone = db
-        .query<{ entry: number | null }, [string, string]>(
-          "update reminder set said = '', title = '', line = null, state = 'stopped', again_at = null, ended_at = coalesce(ended_at, ?1), deleted_at = ?1 where id = ?2 and deleted_at is null returning entry_id as entry"
+        .query<{ entry: number | null; id: string }, [string, string]>(
+          "update reminder set said = '', title = '', line = null, before = null, state = 'stopped', again_at = null, ended_at = coalesce(ended_at, ?1), deleted_at = ?1 where id = ?2 and deleted_at is null returning id, entry_id as entry"
         )
         .get(at, id);
       return gone ? [gone] : [];

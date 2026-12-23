@@ -13,16 +13,16 @@
     "connector": "371eb2a55cb5fbab"
   },
   "change_directory_entry": {
-    "agentTool": "03b50a926ff0bb61",
-    "connector": "49f3e493f9fad3ed"
+    "agentTool": "2e40ec0c23b6e53e",
+    "connector": "df5ac05163fb4fb8"
   },
   "change_local_chat_state": {
     "agentTool": "70b267d4ec390619",
     "connector": "6edf663bb07b9dbd"
   },
   "change_registered_agent": {
-    "agentTool": "48f54d9225becd22",
-    "connector": "440a6add8842c587"
+    "agentTool": "411f9b53cce974c4",
+    "connector": "1b3e37336b583deb"
   },
   "change_setting": {
     "agentTool": "f789104a28bc7f42",

@@ -25,8 +25,11 @@ nonisolated public enum PhoneCopy {
     public static let paired = "Paired"
     public static let notPaired = "Not paired"
     public static let pairAgainToSend = "Pair again to send from Messaging"
-    /// Sheet title for alternate pairing paths.
-    public static let pairOtherWaysTitle: String = "Other ways to pair"
+    /// Where the pairing code is, for who doesn't see it.
+    public static let pairWhereTitle: String = "It hides behind the L"
+    /// The way to it: the L is Life's own mark in the bar.
+    public static let pairWhereMessage: String =
+        "Click the L in your computer’s menu bar or taskbar, then Pair an app."
     /// Camera pairing option title.
     public static let pairCameraScanTitle: String = "Scan with iPhone Camera"
     /// Camera pairing option explanation.
@@ -63,6 +66,8 @@ nonisolated public enum PhoneCopy {
     public static func confirmPeople(_ count: Int) -> String {
         count == 1 ? "Confirm one person" : "Confirm \(count) people"
     }
+    /// The row every voice to name folds into.
+    public static func nameVoices(_ count: Int) -> String { count == 1 ? "Name one voice" : "Name \(count) voices" }
     /// Forward sheet title naming the destination chat.
     public static func forwardTo(_ chatName: String) -> String { "Forward to \(chatName)" }
     /// While a chat's newest messages load.
@@ -80,7 +85,7 @@ nonisolated public enum PhoneCopy {
     /// Message action: reply.
     public static let reply: String = "Reply"
     /// Message action: forward.
-    public static let forward: String = "Forward…"
+    public static let forward: String = "Forward"
     /// Unsend confirmation title.
     public static let unsendForEveryone: String = "Unsend for everyone?"
     /// Message action: unhide.
@@ -143,10 +148,7 @@ nonisolated public enum PhoneCopy {
     }
     /// Row long-press menu action that copies the row’s title.
     public static let copyTitle: String = "Copy title"
-    /// Subheadings inside the expanded "Done, or still on?" Home section.
-    public static let looksDone: String = "Looks done"
-    public static let stillOpen: String = "Still open"
-    /// Pinned header pill that folds an expanded Home section back to its first rows.
+    /// Folds a list back to its first rows.
     public static let showLess: String = "Show less"
     /// Remaining row count inside the "Show 10 more" pill.
     public static func moreLeft(_ count: Int) -> String { "\(count) left" }

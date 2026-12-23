@@ -55,11 +55,13 @@ const LiveStatus = z
       .unknown()
       .describe("Whether model calls run on this computer now, and why not"),
     pendant: PendantStatus.nullable().describe(
-      "The Pendant as the phone last saw it; null before any heartbeat"
+      "The Pendant as the phone that last knew it saw it; null before any heartbeat"
     ),
-    phoneHeartbeat: Heartbeat.nullable().describe(
-      "The phone's last heartbeat, from whichever iPhone spoke last; null before any"
-    ),
+    phoneHeartbeats: z
+      .array(Heartbeat)
+      .describe(
+        "Each phone's last heartbeat of the last day, by model, newest first; none in a day, the last one there is"
+      ),
     phones: z
       .array(
         z.object({
@@ -76,7 +78,7 @@ const LiveStatus = z
         })
       )
       .describe(
-        "Each iPhone heard from in the last 30 days, by model, newest first"
+        "Each phone heard from in the last 30 days, by model, newest first"
       ),
     pipeline: Pipeline,
     switches: z.unknown().describe("The owner's switches"),
@@ -315,14 +317,16 @@ export function healthRoutes(
       createRoute({
         description:
           "A push to the phone that another app of the owner's asks for (Life: each card, the cards " +
-          "that left its inbox, an appointment it added, each voice ask it heard). Ids only, never a word, " +
+          "no longer open, an appointment it added, each voice ask it heard). Ids only, never a word, " +
           "a name or a count: a `kind` from `apps/push-relay/push.ts` (Life's contract) and its `pushId`, 16 hex, " +
           "which the phone routes on and rewrites the notification from; `level` is Apple's interruption " +
-          "level (`passive` makes no sound). Words and a badge are refused. Sent once, recorded as an " +
+          "level (`passive` makes no sound). Words and a badge are refused. `except`, a comma list of push token " +
+          "digests, leaves out phones that need none (`reason` `excepted` when none is left). Sent once, recorded as an " +
           "`apns.*` event of kind `notice`; `stored` is true even when no push is sent; `sent` says whether Apple took it.",
         method: "post",
         path: "/notifications",
         request: {
+          query: z.object({ except: z.string().max(2000).optional() }),
           body: {
             content: {
               "application/json": {
@@ -340,7 +344,10 @@ export function healthRoutes(
         },
       }),
       async (c) => {
-        const answer = await s.notice(c.req.valid("json"));
+        const answer = await s.notice(
+          c.req.valid("json"),
+          c.req.valid("query").except?.split(",")
+        );
         return c.json({ ...answer, stored: true }, 200);
       }
     )

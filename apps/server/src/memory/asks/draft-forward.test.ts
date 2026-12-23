@@ -13,6 +13,7 @@ import {
   takesProblemOf,
 } from "../../sources/shared/chat-takes";
 import type { Descriptor } from "../../sources/shared/contract";
+import { whatsappSource } from "../../sources/whatsapp/whatsapp-source";
 import { submitOwnerRequest } from "../needs-owner/submit-owner-request";
 import { resolveDraft } from "../owner-requests/draft-ask";
 import { OWNER_REQUESTS } from "../owner-requests/submitted-request-events";
@@ -88,7 +89,10 @@ const room: SourceEvent = {
 };
 
 let source = message();
-const whatsapp = chatSource("whatsapp", () => [source]);
+const whatsapp: Descriptor = {
+  ...chatSource("whatsapp", () => [source]),
+  shownTextOf: whatsappSource.shownTextOf,
+};
 const forward = (digestShown: string, over: Partial<MessageDraft> = {}) => ({
   channel: "line",
   forwards: { digest: digestShown, message: "msg:whatsapp|wa-1" },
@@ -120,6 +124,18 @@ test("forward-copies-at-ask: a WhatsApp message forwards into a LINE chat, its w
   await expect(
     resolveDraft(forward(shown), NOW, [whatsapp, line])
   ).rejects.toThrow("Not asked: that message changed since you previewed it");
+});
+
+test("a WhatsApp message itself forwarded goes on without its bridge's line, as the chat page previews it", async () => {
+  const line = chatSource("line", () => [room]);
+  source = message({ text: "↷ Forwarded\n\nBoat leaves at 7" });
+  const words = await resolveDraft(forward(shown), NOW, [whatsapp, line]);
+  expect(words.text).toBe("Boat leaves at 7");
+  source = message({ text: "↷ Forwarded\n\n" });
+  const photoAlone = forward(forwardDigestOf("", [photoSha]));
+  const alone = await resolveDraft(photoAlone, NOW, [whatsapp, line]);
+  expect(alone.text ?? "").toBe("");
+  expect(alone.files?.map((f) => f.sha256)).toEqual([photoSha]);
 });
 
 test("a forward of a message he deleted, or one no reader finds, is refused", async () => {

@@ -15,7 +15,6 @@ const TABS_ONCE_SET_UP =
 /** A bar drawing its own frosted glass instead of the `Glass.bar` token (`soft-glass-composer`). */
 const FROSTED_GLASS = /glassEffect\(\.regular/u;
 /** The system's own search field and glass button, frosted (`clear-nav-glass`). */
-const SYSTEM_SEARCH = /\.searchable\(/u;
 const SYSTEM_GLASS = /buttonStyle\(\.glass/u;
 /** The rail's flag set around the door, whose sheets read it (`phone` drops whole-line comments, not their line ends). */
 const DOOR_THEN_RAIL = `.outsideThreadDoor(door)
@@ -121,14 +120,9 @@ const checks: Record<string, () => void> = {
     expect(linkRow).toContain("ItemDisc(face: face, bare: faceSize)");
     expect(linkRow).not.toContain("Circle()");
     expect(app("Items/ItemRow")).toContain("face: face");
-    const lifeThreadItems = read(
-      "apps/server/src/host/life-thread/life-thread-items.ts"
-    );
-    expect(lifeThreadItems).toContain('greeting: "Hi"');
-    expect(lifeThreadItems).toContain('subtitle: "Nothing\'s waiting on you."');
   },
   "brief-authority": () => {
-    const brief = read(".claude/skills/life-design/SKILL.md");
+    const brief = read(".claude/skills/life-ui-ux-design/SKILL.md");
     expect(brief).toContain("Newest explicit pick wins within scope");
     expect(brief).toContain("Label gaps picked/not built");
   },
@@ -182,11 +176,6 @@ const checks: Record<string, () => void> = {
         FROSTED_GLASS,
       ],
       [
-        "Life/Messaging/ChatComposer",
-        ".glassEffect(.bar, in: .rect(cornerRadius: Metrics.Radius.sheet))",
-        FROSTED_GLASS,
-      ],
-      [
         "Life/Onboarding/OnboardingFlowView",
         ".glassEffect(.bar.interactive(), in: .circle)",
         FROSTED_GLASS,
@@ -209,15 +198,13 @@ const checks: Record<string, () => void> = {
     }
   },
   "clear-nav-glass": () => {
-    // Search and Close: Life's own in the bars' glass, the system's kept for the Duo's rail. Back stays the system's.
+    // Close: Life's own in the bars' glass, the system's kept for the Duo's rail. Back stays the system's.
     const problems = barGlassProblemsOf([
       [
         "Life/DesignSystem/Sheets",
         ".glassEffect(.bar.interactive(), in: .circle)",
         FROSTED_GLASS,
       ],
-      ["Life/Messaging/BarSearchField", ".barGlass(in:", FROSTED_GLASS],
-      ["Life/Messaging/MessagingTab", "BarSearchField(", SYSTEM_SEARCH],
       ["Life/DesignSystem/Sheets", "clearClose(close)", SYSTEM_GLASS],
       // The Duo's rail: the system's own Close, read inside the door's sheets too.
       ["Life/DesignSystem/Sheets", "Button(role: .close, action: close)"],
@@ -227,6 +214,21 @@ const checks: Record<string, () => void> = {
     if (problems.length > 0) {
       throw new Error(problems.join("\n"));
     }
+  },
+  "bare-message-bubbles": () => {
+    // No bubble says when: the menu does, and one quiet line under his newest how far it went.
+    for (const bubble of ["TextBubble", "FileBubble", "VoiceNoteBubble"]) {
+      expect(app(`Messaging/${bubble}`)).not.toContain("chatTimeOf");
+    }
+    expect(app("Messaging/ChatPage")).toContain("isNewest: item.id == newest");
+    expect(app("Messaging/MessageRow")).toContain("chatTimeOf(message.at");
+  },
+  "no-inbox": () => {
+    const root = app("Root/RootView");
+    expect(root.match(/\bTab\(/g)).toHaveLength(2);
+    expect(
+      phone("Kit/Sources/LifeNavigation/Navigation/AppTab.swift")
+    ).not.toMatch(/inbox/i);
   },
   "bare-lens-tabs": () => {
     // No sidebar anywhere. With no vertical bar on the side (an iPhone, the Duo open upright): Life's bare tabs drawn
@@ -254,28 +256,28 @@ const checks: Record<string, () => void> = {
       expect(bar).toContain(part);
     }
     expect(bar).not.toContain("glassEffect");
-    // What scrolls behind them is blurred into the page, under the field and never taking its touches.
-    const slot = app("Root/CompactTabsSlot");
-    for (const part of [
-      "AnyShapeStyle(.ultraThinMaterial)",
-      ".zIndex(-1)",
-      ".allowsHitTesting(false)",
-    ]) {
-      expect(slot).toContain(part);
-    }
-    expect(app("Items/InboxTab")).toContain("CompactTabsSlot()");
+    // What scrolls behind them softens in the system's own scroll edge, nothing of Life's.
+    expect(app("Root/CompactTabsSlot")).not.toContain(".background");
     expect(app("Messaging/MessagingTab")).toContain("CompactTabsSlot()");
+  },
+  "settings-left-pendant-right": () => {
+    // Off the Duo's rail. Titles never fold: a large one over the chat list's filters made it tremble.
+    expect(app("Root/PhoneControls")).toContain(
+      "ToolbarItem(placement: rail == nil ? .topBarLeading : .topBarTrailing)"
+    );
+    expect(app("Messaging/MessagingTab")).toContain(
+      ".navigationBarTitleDisplayMode(.inline)"
+    );
+    expect(app("Messaging/MessagingTab")).not.toContain("search");
   },
   "native-soft-edges": () => {
     // Content softens under the top and bottom bars in iOS's own soft edge, which follows each `safeAreaBar` and shows
-    // what scrolls under it through the glass; nothing of Life's is drawn over the scroll but behind its own tabs.
+    // what scrolls under it through the glass; nothing of Life's is drawn over the scroll.
     for (const screen of [
       "Thread/ThreadView",
-      "Items/InboxTab",
       "DesignSystem/PageShell",
       "Messaging/ChatListScreen",
       "Messaging/ChatPage",
-      "Messaging/ChatSearchResults",
     ]) {
       expect(app(screen)).toContain(
         ".scrollEdgeEffectStyle(.soft, for: .vertical)"
@@ -315,7 +317,7 @@ const checks: Record<string, () => void> = {
     expect(rootView).toContain(".overlay(alignment: .top) { ToastHost() }");
     expect(rootView).toContain(".connectionToast()");
     expect(app("Items/Notices")).not.toContain("isOutOfReach");
-    for (const screen of ["ChatListScreen", "ChatPage", "ChatSearchResults"]) {
+    for (const screen of ["ChatListScreen", "ChatPage"]) {
       expect(app(`Messaging/${screen}`)).not.toContain("MessagingOutOfReach()");
     }
     for (const sheet of ["ChatInfoSheet", "ForwardSheet", "MessageVersions"]) {
@@ -412,20 +414,6 @@ const checks: Record<string, () => void> = {
     expect(matter).toContain("MatterStepRow(");
     expect(matter).toContain("MatterEvidenceRow(");
   },
-  "home-done-or-still-on": () => {
-    expect(
-      read("apps/server/src/host/life-thread/life-thread-items.ts")
-    ).toContain('says: "Done, or still on?"');
-    expect(read("apps/server/src/memory/asks/opening-part.ts")).toContain(
-      'return c[HOW_ASKED]?.isBlocking ? "now" : "done";'
-    );
-  },
-  "home-three-parts": () => {
-    const view = app("Items/InboxTab");
-    expect(view).toContain("cards.inbox.parts.compactMap");
-    expect(view).toContain("ForEach(parts");
-    expect(view).toContain("expanded.insert(part.part)");
-  },
   "indigo-chat-links": () => {
     expect(app("Items/ChatLinkRow")).toContain(
       ".foregroundStyle(isSettled || marker == .later ? Palette.muted : Palette.ai)"
@@ -437,23 +425,11 @@ const checks: Record<string, () => void> = {
     expect(words).toContain("Text(c.styled(bodyFaces).forText)");
   },
   "inline-qr-pairing": () => {
-    const primitives = [
-      "OnboardingPairStage",
-      "PairMenuBarInstruction",
-      "PairOtherOptionsSheet",
-    ]
+    const primitives = ["OnboardingPairStage", "PairOtherOptionsSheet"]
       .map((name) => app(`Onboarding/${name}`))
       .join("\n");
     expect(primitives).toContain("struct OnboardingPairStage");
-    expect(primitives).toContain("struct PairMenuBarInstruction");
     expect(primitives).toContain("struct PairOtherOptionsSheet");
-  },
-  "inline-setup-card": () => {
-    const view = app("Onboarding/OnboardingView");
-    expect(view).toContain("Row(");
-    expect(view).toContain("AllSetInlineCard(");
-    expect(view).toContain("isOpen: whyOpen == access");
-    expect(app("DesignSystem/PageShell")).toContain("struct PageShell");
   },
   "later-asks-when": () => {
     const pills = app("Items/AnswerPills");
@@ -483,7 +459,7 @@ const checks: Record<string, () => void> = {
     });
   },
   "latest-suggestions": () => {
-    expect(read(".claude/skills/life-design/SKILL.md")).toContain(
+    expect(read(".claude/skills/life-ui-ux-design/SKILL.md")).toContain(
       "follow-ups only under latest answer; no rotating empty-field suggestions"
     );
   },
@@ -516,7 +492,7 @@ const checks: Record<string, () => void> = {
     );
   },
   "messaging-not-doing-scope": () => {
-    expect(read(".claude/skills/life-design/SKILL.md")).toContain(
+    expect(read(".claude/skills/life-ui-ux-design/SKILL.md")).toContain(
       "Messaging's chats are his real chats"
     );
   },
@@ -697,10 +673,7 @@ describe("composer", () => {
     expect(app("Messaging/ChatPage")).toContain("!old.contains(last)");
     expect(app("Messaging/ChatListScreen")).toContain("Pull down to try again");
   });
-  test("dictation previews stay separate from the final text", () => {
-    const composer = app("Field/AskComposer");
-    expect(composer).toContain("dictation.preview");
-    expect(composer).not.toContain("text = dictation.preview");
+  test("a dictation is sent only as it landed", () => {
     expect(app("Dictation/DictationField")).toContain(
       "if landed.shouldSend(to: target) { send?(completed) }"
     );

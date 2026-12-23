@@ -12,15 +12,14 @@ import { runImport } from "./export-upload";
 // What a button of the computer overview does on Windows: the same setup commands and pages the tray and setup already
 // have. The host names the action; the page only passes it back.
 
-/** The source an integration's id names, when Windows can turn it on: no Mac app, no bridged network, none linked by a code. */
+/** The source an integration's id names, when Windows can turn it on: no Mac app. */
 const sourceHere = (integration: string) =>
   SOURCES.find(
     (s) =>
-      `source:${s.name}` === integration &&
+      integration ===
+        (s.bridge ? `network:${s.bridge.name}` : `source:${s.name}`) &&
       s.macOnly !== true &&
-      s.retired !== true &&
-      s.bridge === undefined &&
-      s.linked === undefined
+      s.retired !== true
   )?.name;
 
 /** What a press came to: a page of setup to show, or why it did not work. Neither: done. */
@@ -95,7 +94,8 @@ export function overviewActions({
   /** `signal`: the page's own. Only a sign-in, which waits on him in a browser, stops with it. */
   return async (
     does: OverviewAction,
-    signal: AbortSignal
+    signal: AbortSignal,
+    isConfirmed = false
   ): Promise<Pressed> => {
     switch (does.kind) {
       case "page": {
@@ -103,21 +103,17 @@ export function overviewActions({
           ? { page: does.page }
           : NOT_HERE;
       }
-      // Both are setup's Sources page: its WhatsApp part links by a code and imports an exported chat.
+      // Setup's Messaging page connects each network and imports an exported WhatsApp chat.
       case "older_chats": {
-        return { page: "sources" };
+        return { page: "messaging" };
       }
       case "sign_in": {
-        // A first Google account's address is asked for there too.
-        if (
-          does.with === "whatsapp" ||
-          (does.with === "google" && does.account === null)
-        ) {
-          return { page: "sources" };
+        if (does.with !== "google") {
+          return { page: "messaging" };
         }
-        // No bridge runs on Windows.
-        if (does.with !== "google" || does.account === null) {
-          return NOT_HERE;
+        // A first Google account's address is asked for there.
+        if (does.account === null) {
+          return { page: "sources" };
         }
         return GOOGLE_ACCOUNT.test(does.account)
           ? await setUp(
@@ -145,6 +141,22 @@ export function overviewActions({
             AbortSignal.timeout(SAVE_MS)
           )
         );
+      }
+      case "choose": {
+        const { why } = await inTurn(() =>
+          setUp(
+            [
+              "settings",
+              "choose",
+              does.control,
+              does.choice,
+              ...(isConfirmed ? ["--confirmed"] : []),
+            ],
+            "Life couldn’t save this.",
+            AbortSignal.timeout(SAVE_MS)
+          )
+        );
+        return why === undefined ? {} : { why: why.replace("Not done: ", "") };
       }
       case "retry": {
         // Windows links WhatsApp itself; every other part is a child of the supervisor's.

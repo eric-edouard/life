@@ -22,7 +22,7 @@ test("claude-quota-reserve-stops-heavy-work: usage reads the fullest subscriptio
       reply(
         [
           "Current session: 24% used · resets Dec 10 at 1:30pm (UTC)",
-          "Current week (all models): 81% used · resets Dec 16 at 12pm (UTC)",
+          "Current week (all models): 81% used · day 1 of 7 · resets Dec 16 at 12pm (UTC)",
           "Current week (Fable): 99% used · resets Dec 16 at 12pm (UTC)",
         ].join("\n")
       ),
@@ -123,3 +123,29 @@ describe("the claude provider's login", () => {
     }
   });
 });
+
+test.each([
+  [`echo '{"loggedIn":true,"authMethod":"claude.ai"}'`, true, undefined],
+  [`echo '{"loggedIn":false}'; exit 1`, false, undefined],
+  // Regression (#4994): a crash or words that aren't its answer read as signed out, and told him so.
+  ["exit 1", false, true],
+  ["echo 'Segmentation fault'; exit 139", false, true],
+  ["kill -9 $$", false, true],
+] as const)(
+  "claude-unread-is-not-signed-out: `%s` is signed in %p, unread %p",
+  async (script, signedIn, isUnread) => {
+    const bin = await mkdtemp(join(tmpdir(), "life-claude-"));
+    await writeFile(join(bin, "claude"), `#!/bin/sh\n${script}\n`, {
+      mode: 0o755,
+    });
+    const path = Bun.env.PATH;
+    Bun.env.PATH = `${bin}:${path}`;
+    try {
+      const check = await claude.check?.();
+      expect([check?.signedIn, check?.isUnread]).toEqual([signedIn, isUnread]);
+    } finally {
+      Bun.env.PATH = path;
+      await rm(bin, { force: true, recursive: true });
+    }
+  }
+);

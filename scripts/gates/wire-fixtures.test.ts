@@ -101,6 +101,7 @@ const APPLE_CLIENT_TOOLS = [
   "read_message_versions",
   "read_messaging_chat_page",
   "read_model_spending",
+  "read_next_calendar_event",
   "read_pending_owner_requests",
   "read_people_and_organization_pictures",
   "read_people_and_organizations",
@@ -111,7 +112,6 @@ const APPLE_CLIENT_TOOLS = [
   "remove_or_restore_life_appointment",
   "revoke_paired_app",
   "save_owner_words_to_memory",
-  "search_chat_messages",
   "sleep_host",
   "submit_request_for_owner",
 ];

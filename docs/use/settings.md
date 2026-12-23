@@ -48,8 +48,9 @@ bun life settings set deviceNames '{"ED032E56-…":"iPhone Duo","33DF71A7-…":"
 ## What was on your screen
 
 Turn on **Remembers your screen** under **Settings → Privacy → Data sources** and Life keeps the words of the window you are using, never
-pictures, so you can ask "where did I read about the lease?". It needs Screen Recording for Life in the Mac's System
-Settings. Add an app under **Apps left out** and Life never reads its windows; do that for a browser you use privately,
+pictures, so you can ask "where did I read about the lease?". A Mac needs Screen Recording for Life in System
+Settings. A Windows PC asks for nothing, but reads in one language: the first of your Windows languages that has text recognition installed.
+Life reads nothing while a password field is in use. On Windows it has to ask the app you are in, so an app that gets that wrong is still read. Apps running as administrator are never read. Add an app under **Apps left out** and Life never reads its windows; do that for a browser you use privately,
 since Life can't tell a private window. To delete, ask Life: "forget what was on my screen this morning", or "everything
 from Mail". Turning it off stops it at once and keeps what is there.
 
@@ -78,6 +79,13 @@ Parts of Life about you and the people close to you, each off until you turn it 
   and each person with a page, from your one-to-one chats and mail; a month is read again only when its messages
   change. Your assistant sees it on each person's page. Before turning it on or moving `from` back,
   `bun life memory histories --from 2026-09` prints how many people, months and model calls that is, calling no model.
+
+With `histories` on, a person's page can also show a portrait: one picture, what they are like with you and your years
+together. Only Claude draws it, so with another memory provider there is none until you pick Claude for it:
+
+```sh
+bun life settings set portraitEngine claude --said "draw the portraits with Claude" --yes
+```
 
 ## Memory language
 

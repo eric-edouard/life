@@ -25,9 +25,11 @@ import {
   llmFor,
   llmOverride,
   llmSpec,
+  mainSessionLlm,
   quota,
   readEngine,
   readEngineCheck,
+  readPortraitEngine,
 } from "./llm";
 import type { CallReads } from "./model-call";
 import { extractJson, TIERS } from "./model-call";
@@ -106,6 +108,8 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
     cut?: string[];
     /** The hosts that put a stray word in their reply (5 Nov 2026: refuseless on 21 Oct). */
     garbled?: string[];
+    /** The hosts that finish without a word (23 Dec 2026: deepinfra). */
+    silent?: string[];
     /** The connection stays open after [DONE]. */
     open?: boolean;
     /** A host's own status, over `status`. */
@@ -147,7 +151,9 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
       expect(Object.hasOwn(body, forbidden)).toBe(false);
     }
     asked.push({ body, url });
-    const [host] = body.provider.only;
+    const host = String(body.provider.only[0]);
+    const isSilent = reply.silent?.includes(host) === true;
+    const lastWords = reply.garbled?.includes(host) ? " 继续}" : " true}";
     // Each host serves its own reply, unless the test names another.
     const served = reply.provider ?? host.split("/")[0];
     const opened = {
@@ -159,14 +165,14 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
       : [
           opened,
           {
-            choices: [{ delta: { content: '{"ok":' } }],
+            choices: [{ delta: { content: isSilent ? "" : '{"ok":' } }],
             provider: served,
           },
           {
             choices: [
               {
                 delta: {
-                  content: reply.garbled?.includes(host) ? " 继续}" : " true}",
+                  content: isSilent ? "" : lastWords,
                 },
                 finish_reason: reply.finish,
               },
@@ -267,7 +273,14 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
     await expect(ask()).rejects.toThrow("hopper: allmodels: not JSON");
     expect(lastLine()).toContain('"errorType":"not_json"');
     hostsAsked();
-    reply = { ...reply, garbled: [], provider: "Experiential Labs" };
+    // Regression case silent-host-gives-way: a finished reply without a word ended the call.
+    reply = { ...reply, garbled: [], silent: ["refuseless"] };
+    expect(await ask()).toEqual({ ok: true });
+    expect(hostsAsked()).toEqual(["refuseless", "hopper"]);
+    reply = { ...reply, silent: ["refuseless", "hopper"] };
+    await expect(ask()).rejects.toThrow("hopper: allmodels: stopped (stop)");
+    hostsAsked();
+    reply = { ...reply, provider: "Experiential Labs", silent: [] };
     await expect(ask()).rejects.toThrow("served by Experiential Labs");
     // Refused, yet spent: its tokens are in the log, its words never (a model's error keeps its type).
     // Regression case run-error-names-its-kind: a failed run logged only "Error", so no one could tell a missing key from a refusal.
@@ -747,7 +760,7 @@ const isUsingClaudeSdk = (text: string) =>
   text.includes("@anthropic-ai/claude-agent-sdk");
 
 // Life's own model calls are its providers' (`models/providers/`); the agent service's runtimes run inside the embedded T3, never a model CLI of their own;
-// voice-command.ts runs managed Codex's own sign-in (`codex login`, never a model call); voice.ts stopped spawning processes directly in #4193;
+// voice.ts stopped spawning processes directly in #4193;
 // host/setup/provider-sign-in.ts installs Claude Code and runs its own sign-in, never a model call.
 test("only Life's providers and voice start the model CLIs", async () => {
   const code = repoFiles(
@@ -766,7 +779,6 @@ test("only Life's providers and voice start the model CLIs", async () => {
           STARTS_MODEL.some((p) => p.test(texts[i] ?? "")))
     )
   ).toEqual([
-    "apps/server/src/host/commands/voice-command.ts",
     "apps/server/src/host/setup/provider-sign-in.ts",
     "apps/server/src/models/providers/claude.ts",
     "apps/server/src/models/providers/codex/codex-component.ts",
@@ -968,5 +980,49 @@ test("subscription memory runs on the cheapest level unless he picks another, wh
     }
   } finally {
     setSettings({ memoryTier: before ?? null });
+  }
+});
+
+test("a single call for the main session runs on the model he picked for it, else on his engine's judge", () => {
+  const picked = (instanceId: string, model?: string) =>
+    mainSessionLlm({ defaultSelection: { instanceId, model } }).model;
+  expect(picked("claudeAgent", "claude-sonnet-5-6")).toBe("claude-sonnet-5-6");
+  expect(
+    mainSessionLlm({
+      defaultSelection: { instanceId: "claudeAgent" },
+      instanceDefaults: { claudeAgent: { model: "claude-opus-5-6" } },
+    })
+  ).toMatchObject({ engine: "claude", model: "claude-opus-5-6" });
+  expect(
+    mainSessionLlm({
+      defaultSelection: { instanceId: "claudeAgent", model: "claude-opus-5-6" },
+      roleSelections: { main: { instanceId: "codex", model: "gpt-6.3-astra" } },
+    })
+  ).toMatchObject({ engine: "codex", model: "gpt-6.3-astra" });
+  expect(picked("opencode", "some-model")).toBe(llmFor("judge").model);
+  expect(mainSessionLlm(undefined).model).toBe(llmFor("judge").model);
+});
+
+test("a pinned level keeps its model past his pick of memory's level, and the portraits' engine follows his main one unless he picks", () => {
+  const before = settings();
+  try {
+    for (const memoryTier of [null, "fast", "main"] as const) {
+      setSettings({ memoryTier });
+      expect(llmFor("deep", "claude", { isTierPinned: true }).model).toBe(
+        "opus"
+      );
+      expect(llmFor("deep", "claude").model).not.toBe("opus");
+    }
+    setSettings({ engine: "openrouter", portraitEngine: null });
+    expect(readPortraitEngine()).toBe("openrouter");
+    setSettings({ portraitEngine: "claude" });
+    expect(readPortraitEngine()).toBe("claude");
+    expect(readEngine()).toBe("openrouter");
+  } finally {
+    setSettings({
+      engine: before.engine ?? null,
+      memoryTier: before.memoryTier ?? null,
+      portraitEngine: before.portraitEngine ?? null,
+    });
   }
 });

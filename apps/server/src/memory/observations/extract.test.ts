@@ -429,6 +429,40 @@ test("a chat read at 4 messages and grown to 7 is continued from 4; an edited ea
   ).toBe(7);
 });
 
+test("a day that loses one line is read whole on its next reading, which alone replaces the facts of its other lines", () => {
+  const before = chat(U1, words.slice(0, 3));
+  // His second line goes; the last one going, or a reading continued since, reads whole the same way.
+  const after = chat(U1, ["a", "c"]);
+  const chain = [
+    read(chat(U1, words.slice(0, 2))),
+    read(before, { continues: true, run: "r2" }),
+  ];
+  // Made-up: a fact citing line "c", written by a call that was shown line "b" too.
+  const informed = {
+    madeBy: { run: "r2", unitHash: before.unit.hash },
+    unit: U1,
+  };
+  const live = new Set([U1]);
+  // Until the day is read again, the fact stands although its unit's hash moved.
+  expect(isCurrent({ live, standing: standingReadings(chain) }, informed)).toBe(
+    true
+  );
+  for (const left of [after, chat(U1, words.slice(0, 2))]) {
+    const verdicts = ledger([verdict(left.unit, { importance: 3 })]);
+    const standing = standingReadings(chain);
+    expect(
+      toExtract([left], verdicts, standing, "memory-extract.v11").pending
+    ).toHaveLength(1);
+    expect(continuedFrom(left, standing, none, "memory-extract.v11")).toBe(0);
+    const reread = standingReadings([...chain, read(left, { run: "r3" })]);
+    expect(isCurrent({ live, standing: reread }, informed)).toBe(false);
+  }
+  // Its only line gone, the day has no unit and no fact of it stands.
+  expect(
+    isCurrent({ live: new Set(), standing: standingReadings(chain) }, informed)
+  ).toBe(false);
+});
+
 test("a file described before its unit's first read lets it be continued; one described after makes it read whole once", () => {
   const tag = "[photo IMG.HEIC, not on this Mac]";
   const done = "[photo IMG.HEIC, described by Life: a beach]";

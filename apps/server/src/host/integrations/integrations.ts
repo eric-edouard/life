@@ -11,6 +11,7 @@ import {
   readGoogleAccounts,
   readGoogleConsentRevision,
 } from "../../core/gog";
+import { isOn } from "../../core/outputs";
 import { systemZone } from "../../core/platform";
 import { settings } from "../../core/settings";
 import { readMemoryHoldings } from "../../memory/reads/memory-holdings";
@@ -22,7 +23,12 @@ import {
   readySources,
   SOURCES,
 } from "../../memory/units/sources";
-import { providerOf, readEngine, readEngineCheck } from "../../models/llm";
+import {
+  providerOf,
+  readEngine,
+  readEngineCheck,
+  readPortraitEngine,
+} from "../../models/llm";
 import { payments } from "../../payments/backend";
 import { archiveDb } from "../../sources/archive/archived";
 import type {
@@ -35,10 +41,15 @@ import { NETWORKS } from "../../sources/shared/networks";
 import { readVoiceServerStatus } from "../../voice-server/voice-server-status";
 import { newestTurn } from "../../voice-server/voice-store";
 import type { IntegrationTerms, Requirement } from "../../wire/integration";
-import { latestBridgeChecks } from "../bridges/bridge-check";
+import { takesOwnKeys } from "../bridges/app-keys";
+import {
+  isLinkedDevice,
+  isReadByOldLink,
+  latestBridgeChecks,
+} from "../bridges/bridge-check";
 import { isHomeserverInstalled } from "../bridges/bridges";
+import { wantsSignIn } from "../health/networks-to-sign-in";
 import { safe } from "../health/safe-read";
-import { hostPlatform } from "../platform/host-platform";
 import { readFullDiskAccess } from "../platform/mac-access";
 import { archiveFailing } from "../processes/archive";
 import { voiceStatus } from "../processes/voice";
@@ -64,15 +75,6 @@ import {
 import type { NetworkSetup } from "./network-setup";
 import { networkSetupOf } from "./network-setup";
 import { pausedImportsNow } from "./paused-imports";
-
-/** Whether the host links the source's own device, with no bridge (WhatsApp on Windows). */
-const isLinkedDevice = (d: Descriptor) =>
-  d.linked !== undefined && d.bridge === undefined;
-
-/** The messaging network a source is: its bridge's, or its linked device's. */
-const networkOf = (d: Descriptor): Network | undefined =>
-  d.bridge ??
-  (isLinkedDevice(d) ? NETWORKS.find((n) => n.name === d.name) : undefined);
 
 /** What keeps a source from being read. A linked device's archive is made by its first message: none yet is no fault. */
 export const missingOf = (d: Descriptor) =>
@@ -182,10 +184,10 @@ export type FactReads = Omit<
 
 /** What a source takes as an integration: its own terms', then its bridge's (its keys, its sign-in). */
 export function requirementsOf(d: Descriptor): readonly Requirement[] {
-  const n = networkOf(d);
+  const n = d.bridge;
   return [
     ...(d.integration?.requirements ?? []),
-    ...(n?.appKeys
+    ...(n?.appKeys && takesOwnKeys(n)
       ? [{ kind: "key" as const, name: n.name, opens: n.appKeys.opens }]
       : []),
     ...(n ? [{ kind: "sign_in" as const, with: "network" as const }] : []),
@@ -262,6 +264,11 @@ const pendantFactsOf = (
   r: FactReads
 ): IntegrationFacts => {
   const pendant = pendantOf(r);
+  // Any phone's report: the one that has the Pendant may be put away while he uses another.
+  const phoneAt =
+    r.life?.ok === true
+      ? r.life.value.phoneHeartbeats?.[0]?.observedAt
+      : undefined;
   // Silence counts from the start of his waking hours at the earliest (a night is not silence).
   const woke = wokeAt(r.now, systemZone())?.toISOString();
   const spokeAt = r.turn?.ok ? (r.turn.value ?? null) : null;
@@ -270,8 +277,7 @@ const pendantFactsOf = (
     heardAt: spokeAt && woke && woke > spokeAt ? woke : spokeAt,
     kind: "pendant",
     now: r.t,
-    phoneSilent:
-      !!pendant?.knownAt && r.t - Date.parse(pendant.knownAt) > PHONE_SILENT_MS,
+    phoneSilent: !!phoneAt && r.t - Date.parse(phoneAt) > PHONE_SILENT_MS,
     readable: r.turn?.ok === true,
     recording: pendant?.recording === "recording",
     silentAfter: woke ? d.silentAfter : Number.POSITIVE_INFINITY,
@@ -289,7 +295,7 @@ const sourceFactsOf = (
   };
   const bridge = r.bridges.get(d.name);
   const failing = r.failingStores.get(d.name);
-  const hasOwnArchive = networkOf(d)?.hasOwnArchive === true;
+  const hasOwnArchive = d.bridge?.hasOwnArchive === true;
   const archiveError = archiveWhyOf(d.label);
   return {
     ...base,
@@ -494,7 +500,7 @@ const GOOGLE_TERMS: IntegrationTerms = {
 };
 
 /** Whether anything of Life's reads Google: the Gmail source, his appointments calendar, a Google past calendar or a Google to-do list. */
-function isGoogleSet(on: ReadonlySet<string>) {
+export function isGoogleSet(on: ReadonlySet<string>) {
   const s = settings();
   return (
     SOURCES.some((g) => g.googleAccount && on.has(g.name)) ||
@@ -502,6 +508,25 @@ function isGoogleSet(on: ReadonlySet<string>) {
     !!s.pastCalendar?.account ||
     s.todoList?.backend === "google"
   );
+}
+
+export const needsAccess = (d: Parameters<typeof requirementsOf>[0]) =>
+  requirementsOf(d).some((r) => r.kind === "permission");
+
+/** The broken setup he switched off himself, by the fix ask's ref: one that ends this way was not fixed. */
+export function turnedOffSetupOf(): string[] {
+  const on = enabledSources();
+  return [
+    ...NETWORKS.filter((n) => !wantsSignIn(n)).map(
+      (n) => `fix:signed-out/${n.name}`
+    ),
+    ...(on.some(needsAccess) ? [] : ["fix:broken/access"]),
+    ...(isOn("backup") ? [] : ["fix:broken/backup"]),
+    ...(isGoogleSet(new Set(on.map((d) => d.name)))
+      ? []
+      : ["fix:broken/google"]),
+    ...(on.some((d) => d.kind === "voice") ? [] : ["fix:broken/voice"]),
+  ];
 }
 
 const COUNT = new Intl.NumberFormat("en-US");
@@ -654,7 +679,7 @@ export const uncopiedSourcesOf = (
   return sources
     .filter((d) => {
       const isWaiting =
-        networkOf(d) === undefined &&
+        d.bridge === undefined &&
         !hasFirstCopy(d) &&
         !reads.failingStores.has(d.name) &&
         requirementsOf(d).every((x) => isDoneOf(x, d.name, reads));
@@ -750,7 +775,7 @@ export const sourceIntegrationsOf = (
     holds?: string;
   } = () => ({})
 ) =>
-  SOURCES.filter((d) => d.integration && !networkOf(d) && appHere(d))
+  SOURCES.filter((d) => d.integration && !d.bridge && appHere(d))
     .map((d) => ({ d, lines: linesFor(d) }))
     // A retired source shows only while on or while it still holds something of his.
     .filter(
@@ -772,8 +797,7 @@ export const sourceIntegrationsOf = (
     );
 
 /**
- * Each messaging network as an integration, in NETWORKS order. On a host that runs no bridges, a bridged one shows only
- * while it still holds something of his, off and with nothing to connect. `host`: a test's in place of this one.
+ * Each messaging network as an integration, in NETWORKS order. `sources`: a test's in place of this host's.
  */
 export const networkIntegrationsOf = (
   reads: IntegrationReads,
@@ -781,55 +805,42 @@ export const networkIntegrationsOf = (
     backfill?: string;
     holds?: string;
   } = () => ({}),
-  host: { bridges: boolean; sources: readonly Descriptor[] } = {
-    bridges: hostPlatform.bridges,
-    sources: SOURCES,
-  }
+  sources: readonly Descriptor[] = SOURCES
 ) =>
   NETWORKS.flatMap((n: Network) =>
-    host.sources
-      .filter((d) => networkOf(d) === n && appHere(d))
-      .map((d) => ({
-        canLink: host.bridges || isLinkedDevice(d),
-        d,
-        lines: linesFor(d),
-        n,
-      }))
-  )
-    .filter(({ canLink, lines }) => canLink || lines.holds !== undefined)
-    .map(({ canLink, d, lines, n }) => {
-      const b = reads.bridges.get(n.name);
-      const read = integrationFactsOf(d, reads);
-      const facts = { ...read, on: read.on && canLink };
-      const setup = canLink
-        ? networkSetupOf({
-            check: b,
-            hasMessages: lines.holds !== undefined,
-            isLinkedDevice: !host.bridges,
-            isOn: facts.on,
-            takesOwnKeys: n.appKeys !== undefined,
-          })
-        : undefined;
-      return integrationOf({
-        ...lines,
-        // A device of its own (WhatsApp on Windows) is linked at the computer.
-        ...(setup === "offered" && host.bridges && { canAddFromPhone: true }),
-        ...(canLink ? { bridgeLinked: b?.signedIn === true } : {}),
-        facts,
-        group: "messaging",
-        icon: n.name,
-        id: `network:${n.name}`,
-        isHomeserverMissing: host.bridges
-          ? reads.isHomeserverMissing
-          : undefined,
-        name: n.label,
-        ...((facts.on || !n.hasOwnArchive) &&
-          b?.needsSignIn && { needsSignIn: true }),
-        setup,
-        source: d.name,
-        terms: d.integration as IntegrationTerms,
-      });
-    });
+    sources
+      .filter((d) => d.bridge === n && appHere(d))
+      .map((d) => {
+        const lines = linesFor(d);
+        const b = reads.bridges.get(n.name);
+        const facts = integrationFactsOf(d, reads);
+        const setup = networkSetupOf({
+          check: b,
+          hasMessages: lines.holds !== undefined,
+          isLinkedDevice: isLinkedDevice(d) && b?.isAdded !== true,
+          isOn: facts.on,
+          takesOwnKeys: takesOwnKeys(n),
+        });
+        return integrationOf({
+          ...lines,
+          ...(setup === "offered" && { canAddFromPhone: true }),
+          bridgeLinked: b?.signedIn === true,
+          facts,
+          group: "messaging",
+          icon: n.name,
+          id: `network:${n.name}`,
+          isHomeserverMissing: isReadByOldLink(d, b)
+            ? undefined
+            : reads.isHomeserverMissing,
+          name: n.label,
+          ...((facts.on || !n.hasOwnArchive) &&
+            b?.needsSignIn && { needsSignIn: true }),
+          setup,
+          source: d.name,
+          terms: d.integration as IntegrationTerms,
+        });
+      })
+  );
 
 /** The AI's facts, from its engine check and terms: the keys he makes first, then what its terms ask. */
 export function aiFactsOf(
@@ -869,6 +880,25 @@ export interface IntegrationsDeps {
   voiceStatus?: typeof voiceStatus;
 }
 
+/** What the portraits' own provider still needs, and what it is sent, when it isn't memory's: both join the AI's row. */
+export function portraitTermsOf(
+  engine: Engine,
+  portraitEngine: Engine,
+  check: Awaited<ReturnType<typeof readEngineCheck>> | undefined
+) {
+  if (portraitEngine === engine || check === undefined) {
+    return undefined;
+  }
+  const { integration, label } = providerOf(portraitEngine);
+  return {
+    privacy: `For the portraits on people’s pages, the summaries, quotes and descriptions Life holds of each person go to ${label}.`,
+    // Only what is missing: memory works without it, so the AI's own state never waits on it.
+    requirements: aiFactsOf(check, integration).requirements.filter(
+      (r) => !r.done
+    ),
+  };
+}
+
 /** `target`'s check, asked at most once a minute whoever reads it. */
 export const readEngineCheckFor = (
   target: Engine,
@@ -894,13 +924,17 @@ export async function integrationsNow(
   deps: IntegrationsDeps = {}
 ): Promise<Integration[]> {
   const engine = readEngine();
+  const portraitEngine = readPortraitEngine();
   const { integration: aiTerms, label } = providerOf(engine);
   const today = localDate(now.toISOString());
   const from = settings().backfillFrom;
-  const [reads, engineCheck, state, paused, paymentsRead, v] =
+  const [reads, engineCheck, portraitCheck, state, paused, paymentsRead, v] =
     await Promise.all([
       readIntegrationReads(now),
       readEngineCheckFor(engine, deps),
+      portraitEngine === engine
+        ? undefined
+        : readEngineCheckFor(portraitEngine, deps),
       readBackfillState(),
       pausedImportsNow(),
       readPayments(now),
@@ -911,7 +945,7 @@ export async function integrationsNow(
   const { hasPendingHoldings, holdingSources } = holdingSourcesOf();
   const isStillCounting = hasPendingHoldings || isCopying;
   const facts = aiFactsOf(engineCheck, aiTerms);
-  const requirements = [...facts.requirements];
+  const portraits = portraitTermsOf(engine, portraitEngine, portraitCheck);
   const holding = new Map([
     ...offHoldingsOf(reads.on, deps.readMemoryHoldings),
     ...holdingSources.map((s) => [s.name, s.holding] as const),
@@ -922,7 +956,7 @@ export async function integrationsNow(
     const isPaused = pausedNames.has(d.name);
     return sourceLinesOf(held, isPaused);
   };
-  const ai: Integration = integrationOf({
+  const memoryAi = integrationOf({
     backfill: backfillLineOf({
       engine,
       from,
@@ -933,7 +967,7 @@ export async function integrationsNow(
       state,
       today,
     }),
-    facts: { ...facts, requirements },
+    facts,
     group: "ai",
     howFarBack: isStillCounting
       ? pickedAloneOf(from)
@@ -943,6 +977,13 @@ export async function integrationsNow(
     name: label,
     terms: aiTerms,
   });
+  const ai: Integration = portraits
+    ? {
+        ...memoryAi,
+        privacy: `${memoryAi.privacy} ${portraits.privacy}`,
+        requirements: [...memoryAi.requirements, ...portraits.requirements],
+      }
+    : memoryAi;
   const voiceSource = SOURCES.find((d) => d.kind === "voice");
   const voice = integrationOf({
     facts: {

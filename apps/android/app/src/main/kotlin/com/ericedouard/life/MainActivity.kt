@@ -15,7 +15,9 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.ericedouard.life.cards.SystemOwnerPrompt
 import com.ericedouard.life.pendant.LocalSyncSwitch
 import com.ericedouard.life.pendant.SyncSwitch
+import com.ericedouard.life.share.Shared
 import com.ericedouard.life.shell.Shell
+import com.ericedouard.life.shell.Shortcuts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -35,7 +37,7 @@ class MainActivity : ComponentActivity() {
         splashScreen.setOnExitAnimationListener { it.animate().alpha(0f).withEndAction(it::remove) }
         // Made again (another text size, a restart) or reopened from Recents, its link was already followed.
         val isReopened = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
-        if (!isReopened) intent.dataString?.let(app::openLink)
+        if (!isReopened) follow(intent)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 // Android's Keystore may fail for a while: he is paired as soon as it answers.
@@ -58,11 +60,20 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        intent.dataString?.let(app::openLink)
+        follow(intent)
+    }
+
+    private fun follow(intent: Intent) {
+        when {
+            Shared.isOne(intent) -> app.share(intent)
+            intent.action == Shortcuts.ASK -> app.ask()
+            else -> intent.dataString?.let(app::openLink)
+        }
     }
 
     override fun onStart() {
         super.onStart()
+        Shortcuts.offer(this)
         app.pages.cameBack(SystemClock.elapsedRealtime())
     }
 

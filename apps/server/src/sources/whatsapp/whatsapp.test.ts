@@ -646,8 +646,14 @@ test("a message id of Life's is the bridge's one message of that chat ending in 
   expect(
     whatsappEventOf(kit, `whatsapp:${kit}/AAA1`, join(bridges, "nowhere"))
   ).toBeUndefined();
-  // What the bridge sent comes back as the id the Mac app will give it.
-  expect(whatsappIdOf(kit, "$two", bridges)).toBe(`whatsapp:${kit}/BBB2`);
+  // whatsapp-sent-id-names-the-lid-chat: a chat drafted by its phone whose room the bridge keeps by `@lid`: the sent
+  // message's id is the one the archive files it under, or his phone draws it twice.
+  expect(whatsappIdOf(kit, "$two", bridges)).toBe("whatsapp:900@lid/BBB2");
+  // And a reply, a reaction or an unsend on that id finds its message; another chat's `@lid` never does.
+  expect(whatsappEventOf(kit, "whatsapp:900@lid/BBB2", bridges)).toBe("$two");
+  expect(
+    whatsappEventOf(kit, "whatsapp:901@lid/AAA1", bridges)
+  ).toBeUndefined();
   expect(whatsappIdOf(kit, "$unknown", bridges)).toBe("$unknown");
 });
 

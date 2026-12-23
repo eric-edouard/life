@@ -40,11 +40,10 @@ import Testing
             == .send(isLit: true))
 }
 
-@Test func theWordsTakeTheirOwnRowOnceHeIsInTheFieldHoldsWordsOrDictatesWithLivePreview() {
-    #expect(!Composer.isStacked(showsDictationPreview: false, isFocused: false, text: ""))
-    #expect(Composer.isStacked(showsDictationPreview: false, isFocused: true, text: ""))
-    #expect(Composer.isStacked(showsDictationPreview: false, isFocused: false, text: "Hi"))
-    #expect(Composer.isStacked(showsDictationPreview: true, isFocused: false, text: ""))
+@Test func theWordsTakeTheirOwnRowOnceHeIsInTheFieldOrHoldsWords() {
+    #expect(!Composer.isStacked(isFocused: false, text: ""))
+    #expect(Composer.isStacked(isFocused: true, text: ""))
+    #expect(Composer.isStacked(isFocused: false, text: "Hi"))
 }
 
 @Test func promptSuggestionOffersWhenEmptyAndAcceptsOnLeadingSpace() throws {
@@ -135,8 +134,9 @@ private func ask(_ state: String, card: String = "{}", at: String? = nil, later:
     let now = Date(timeIntervalSince1970: 1_800_000_000)
     let decoder = JSONDecoder()
     decoder.dateDecodingStrategy = .iso8601
-    let inbox = try decoder.decode(Inbox.self, from: Data(wireText("life/read_pending_owner_requests.json").utf8))
-    let step = RequestThreadItem(requestForOwner: try #require(inbox.requestsForOwner.first { $0.group == .yourMove }))
+    let open = try decoder.decode(
+        PendingOwnerRequests.self, from: Data(wireText("life/read_pending_owner_requests.json").utf8))
+    let step = RequestThreadItem(requestForOwner: try #require(open.requestsForOwner.first { $0.group == .yourMove }))
     let line = { (pick: String) in
         step.answered(AnswerRequest(ref: step.ref, options: [pick]), at: now.addingTimeInterval(-60))
             .standingLine(now: now, recipient: nil, waitingOn: nil) ?? ""

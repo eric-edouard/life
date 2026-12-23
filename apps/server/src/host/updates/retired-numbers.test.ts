@@ -421,7 +421,7 @@ const FOLDERS = {
 
 for (const { kept, version, written } of PUBLIC_VERSIONS) {
   for (const [host, { agents, repos }] of Object.entries(FOLDERS)) {
-    test(`settings-from-a-public-version: ${version} on ${host} keeps every choice but the eight numbers and Everything, dictation's under its new name, once`, async () => {
+    test(`settings-from-a-public-version: ${version} on ${host} keeps every choice but the eight numbers and Everything, and the dictation engine, once`, async () => {
       const on = (whole: typeof written, preferences: object) => ({
         ...whole,
         agentService: { ...whole.agentService, agentsRepo: agents },
@@ -448,8 +448,8 @@ for (const { kept, version, written } of PUBLIC_VERSIONS) {
             pastMonthWakeDelayMinutes: 30,
             workSpendingStopPercent: 20,
           }),
-          // The rename of 23 Dec 2026: the same choice, under its new name.
-          phone: { ...V0_17.phone, dictation: "phone" },
+          // Dictation has no engine to choose since 23 Dec 2026.
+          phone: without(V0_17.phone, "dictation"),
         });
         const [line] = life.instructions();
         expect(line?.text).toContain("at most 5 to-dos a day");

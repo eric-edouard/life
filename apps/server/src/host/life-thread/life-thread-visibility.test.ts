@@ -21,7 +21,7 @@ import { recordDelivered } from "../../memory/owner-requests/owner-request-deliv
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import * as peopleMod from "../../memory/people/read-people";
-import * as inboxMod from "../inbox/inbox";
+import * as openRequestsMod from "../open-requests/open-requests";
 import { readLifeConversation } from "./life-thread";
 
 // Made-up asks, answers and cards throughout.
@@ -41,7 +41,9 @@ beforeEach(async () => {
   db = new Database(AGENT_SERVICE_STORE, { create: true, strict: true });
   db.run(SCHEMA);
   const people = await peopleMod.readPeople();
-  const openSpy = spyOn(inboxMod, "readOpenRequests").mockResolvedValue([]);
+  const openSpy = spyOn(openRequestsMod, "readOpenRequests").mockResolvedValue(
+    []
+  );
   const peopleSpy = spyOn(peopleMod, "readPeople").mockResolvedValue(people);
   const bookSpy = spyOn(matters, "readMatterBook").mockResolvedValue([]);
   restorers.push(
@@ -185,6 +187,46 @@ it("openQuestions names the entries whose question waits, on the first page alon
   expect(await readLifeConversation({ ifNot: one.version })).toMatchObject({
     openQuestions: [],
   });
+});
+
+it("an agent's open card and Life's own open question wait side by side, each there once", async () => {
+  // This card is really open: the stub of every other test here says nothing waits.
+  spyOn(openRequestsMod, "readOpenRequests").mockRestore();
+  const asked = new Date(Date.now() - 60_000);
+  const { id } = await submitOwnerRequest(
+    "agent_service",
+    {
+      agent: "agt_0a0a",
+      context: "A made-up reason to ask.",
+      deadline: new Date(Date.now() + 2 * DAY).toISOString(),
+      onSilence: null,
+      options: [
+        { id: "yes", label: "Yes" },
+        { icon: "drop", id: "no", label: "No" },
+      ],
+      question: "Order the cake?",
+      title: "Order the cake",
+    },
+    asked
+  );
+  recordDelivered(id, { rules: ["good moment"], verdict: "deliver" }, asked);
+  const now = clock().toISOString();
+  db.run(
+    "insert into thread_entry (id, asked_at, words, answer, answered_at) values (1, ?, 'Plan my trip', ?, ?)",
+    [
+      now,
+      'Train or car?\n\n```life:question\n{"answers":["Train","Car"]}\n```\n',
+      now,
+    ]
+  );
+  const read = await readLifeConversation({ isHisPhone: true });
+  if (!("items" in read)) {
+    throw new Error("the whole thread was read");
+  }
+  expect(read).toMatchObject({ openQuestions: [1] });
+  expect(
+    read.items.flatMap((i) => ("ref" in i && i.ref === id ? [i.state] : []))
+  ).toEqual(["needs_you"]);
 });
 
 it("promptSuggestion is included only for the latest answered reply entry (steered turns included), bumps version, and hides on older pages or deletions", async () => {

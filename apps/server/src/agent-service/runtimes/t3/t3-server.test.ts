@@ -12,8 +12,10 @@ import {
 import { tmpdir } from "node:os";
 import { join, win32 } from "node:path";
 
+import { memoryCodexHome } from "../../../core/codex-login";
 import { held, takeOwned } from "../../../core/lock";
 import { PI_FLASH } from "../../../core/model-selection";
+import { agentEnvOf } from "../send-guard-env";
 import type { T3Launch, T3ServerDeps } from "./t3-server";
 import {
   bootstrapTokenOf,
@@ -140,7 +142,10 @@ describe("the launch", () => {
     expect(launch.args.join(" ")).not.toContain(secrets.bootstrapSecret);
     const allowed = new Set<string>([
       ...T3_ENV_KEYS,
+      "CLAUDE_CODE_AUTO_COMPACT_WINDOW",
+      "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
       "CLAUDE_CODE_DISABLE_CRON",
+      "CLAUDE_CODE_ENABLE_TODO_TOOLS",
       "DO_NOT_TRACK",
       "HOME",
       "MCP_CONNECTION_NONBLOCKING",
@@ -156,7 +161,11 @@ describe("the launch", () => {
     expect(launch.env.PLAYWRITER_TELEMETRY).toBe("0");
     expect(launch.env.T3CODE_TELEMETRY_ENABLED).toBe("false");
     expect(launch.env.T3CODE_LAN).toBe("false");
-    // A resumed Claude session boots without waiting on his own MCP servers (T3 blocks on them unless told).
+    // His settings file is no longer read: the window it set is held here, and Claude keeps no memory of its own.
+    expect(launch.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe("400000");
+    expect(launch.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe("1");
+    expect(launch.env.CLAUDE_CODE_ENABLE_TODO_TOOLS).toBe("1");
+    // A resumed Claude session boots without waiting on MCP servers (T3 blocks on them unless told).
     expect(launch.env.MCP_CONNECTION_NONBLOCKING).toBe("1");
     // A kept Claude process holds no scheduled job of its own.
     expect(launch.env.CLAUDE_CODE_DISABLE_CRON).toBe("1");
@@ -216,7 +225,7 @@ describe("the launch", () => {
       HOME: "/Users/someone",
       LIFE_AGENT_SERVICE_AGENT: "1",
       LIFE_BUN: "/Applications/Life.app/Contents/Helpers/life",
-      LIFE_CODEX_PRIMARY_HOME: "/state/Life/codex",
+      CODEX_HOME: "/state/Life/codex",
       LIFE_SEND_FACTS: "{}",
       PATH: "/opt/someone/bin:/usr/bin",
       TMPDIR: "/private/tmp/someone",
@@ -234,7 +243,6 @@ describe("the launch", () => {
       T3CODE_TELEMETRY_ENABLED: "false",
       TMPDIR: "/state/t3/tmp",
     });
-    expect(launch.env.CODEX_HOME).toBeUndefined();
     const win = t3LaunchOf(
       {
         agentEnv: {
@@ -725,5 +733,19 @@ test("embedded startup converts the OpenRouter backup once, preserving its accou
     ).toEqual(own);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the agents' environment puts Codex in Life's home, whatever home his shell exports", () => {
+  const before = process.env.CODEX_HOME;
+  process.env.CODEX_HOME = "/made-up/his-codex";
+  try {
+    expect(agentEnvOf().CODEX_HOME).toBe(memoryCodexHome);
+  } finally {
+    if (before === undefined) {
+      delete process.env.CODEX_HOME;
+    } else {
+      process.env.CODEX_HOME = before;
+    }
   }
 });

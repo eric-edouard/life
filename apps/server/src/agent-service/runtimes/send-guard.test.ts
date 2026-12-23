@@ -113,6 +113,10 @@ const REFUSED: [string, GuardedCall][] = [
     ),
   ],
   [
+    "a control of his window pressed from a shell",
+    bash("bun life settings choose limit none --confirmed"),
+  ],
+  [
     "his setting reset from a shell",
     bash(
       'bun life settings reset preferences.calendarReminderMinutes --said "ok"'
@@ -125,6 +129,20 @@ const REFUSED: [string, GuardedCall][] = [
   [
     "his instruction deleted from a shell",
     bash("bun life instructions delete ins_0123456789ab --said t"),
+  ],
+  [
+    "a correction of his memory from a shell",
+    bash(
+      `bun life memory correct '{"kind":"wrong","observations":["obs_0123456789ab"]}'`
+    ),
+  ],
+  [
+    "his answer to a card from a shell",
+    bash("bun life memory answer-request-for-owner person:inf_kit this-is"),
+  ],
+  [
+    "a deletion from his memory from a shell",
+    bash(`bun life memory delete '{"refs":["obs_0123456789ab"],"said":"t"}'`),
   ],
   [
     "his word from an agent's shell that cleared the agents' mark (`UNDER_AGENT_ENV`)",
@@ -200,6 +218,7 @@ const LET_THROUGH: [string, GuardedCall][] = [
   ],
   ["the asks' timings", bash("bun life asks --from 2026-12-01")],
   ["his instructions read", bash("bun life instructions list")],
+  ["his memory searched", bash("bun life memory search delete")],
   ["his connector's read", mcp("claude_ai_Life__read_pending_owner_requests")],
   [
     "his connector's read, shortened by Codex",
@@ -277,6 +296,13 @@ test("t3-orchestration-tools-listed: every T3 tool but a local task is refused o
       { ...facts, owner: "Avery" }
     )
   ).toContain("Avery's personal T3");
+  // A wait for a background command says what holds here: it dies with the turn (a promised render did, 23 Dec 2026).
+  expect(
+    sendRefusalOf(
+      { tool_input: {}, tool_name: "mcp__t3-code__t3_background_wait" },
+      facts
+    )
+  ).toContain("Stay in the turn until the command is done");
   for (const [tool, input] of [
     // A task in another environment leaves the Mac; a target the guard can't read might.
     [

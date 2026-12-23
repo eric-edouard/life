@@ -17,6 +17,7 @@ import {
   apnsPusher,
   apnsRequestOf,
   http2Post,
+  pushTokenDigest,
 } from "@life/push-relay/apns-request";
 import { Push, RelayPush } from "@life/push-relay/push";
 import { sha256Hex } from "@life/server/src/core/hash";
@@ -325,6 +326,7 @@ test("every kind's push: the words, the category, and no id or word of ours besi
         title: "Life needs your answer",
       },
       category: "life.requestForOwner",
+      "content-available": 1,
       "interruption-level": "active",
       "mutable-content": 1,
       sound: "default",
@@ -374,6 +376,7 @@ test("every kind's push: the words, the category, and no id or word of ours besi
     aps: {
       alert: { body: "Tap to read the answer.", title: "Life answered you" },
       category: "life.thread",
+      "content-available": 1,
       "mutable-content": 1,
       sound: "default",
       "thread-id": "life-thread",
@@ -418,6 +421,17 @@ test("every kind's push: the words, the category, and no id or word of ours besi
     },
     kind: "hostUpdate.available",
   });
+  expect(payload({ kind: "notifications.test" })).toEqual({
+    aps: {
+      alert: {
+        body: "This is how Life reaches you.",
+        title: "Notifications work",
+      },
+      "mutable-content": 1,
+      sound: "default",
+    },
+    kind: "notifications.test",
+  });
   // Local wording needs the kind, never an id for this alert.
   expect(payload({ kind: "voice.waiting" })).toEqual({
     aps: {
@@ -435,7 +449,7 @@ test("every kind's push: the words, the category, and no id or word of ours besi
     "apns-push-type": "alert",
     "apns-topic": TOPIC,
   });
-  // Background: the ids of what left his inbox, or that what waits is ready.
+  // Background: the ids of what is no longer open, or that what waits is ready.
   expect(
     payload({ kind: "requestsForOwner.removed", removed: [PUSH_ID] })
   ).toEqual({
@@ -456,6 +470,35 @@ test("every kind's push: the words, the category, and no id or word of ours besi
       "apns-topic": TOPIC,
     });
   }
+});
+
+test("a phone named in `except` gets nothing; with none left the notice is done", async () => {
+  const app = appWith(pusher());
+  const other = "c".repeat(64);
+  await putToken(app, PUSH_TOKEN);
+  await putToken(app, other);
+  const notify = async (...tokens: string[]) => {
+    const response = await app.request(
+      `/notifications?except=${tokens.map(pushTokenDigest).join(",")}`,
+      {
+        body: JSON.stringify({ kind: "thread.answered", pushId: PUSH_ID }),
+        headers: {
+          Authorization: "Bearer test-life-token",
+          "Content-Type": "application/json",
+        },
+        method: "POST",
+      }
+    );
+    const body: unknown = await response.json();
+    return body;
+  };
+  expect(await notify(PUSH_TOKEN)).toMatchObject({ sent: true });
+  expect(sent.map((s) => s.request.path.endsWith(other))).toEqual([true]);
+  expect(await notify(PUSH_TOKEN, other)).toMatchObject({
+    reason: "excepted",
+    sent: false,
+  });
+  expect(sent).toHaveLength(1);
 });
 
 test("the route takes a kind and its id, and refuses any word or a badge", async () => {

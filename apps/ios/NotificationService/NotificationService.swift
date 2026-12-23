@@ -145,7 +145,11 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
                 ])
         }
         held.deliver(
-            card.map { held.original.written(by: $0, life: life, client: client, badge: badge) }
+            card.map {
+                NotificationFace.adding(
+                    $0.face, to: held.original.written(by: $0, life: life, client: client, badge: badge),
+                    from: AppGroup.pictures)
+            }
                 ?? held.original.stamped(life: held.life, client: held.client, badge: badge))
     }
 
@@ -194,7 +198,7 @@ extension UNNotificationContent {
 
     /// Stamps a fallback notification with the receipt-time pairing `(life, client)` so a same-Mac re-pair never
     /// authorizes actions from an offline or timed-out push.
-    /// `badge`: the inbox's count when it was read but the card is gone, so an answered card's push still corrects it.
+    /// `badge`: the count waiting on him when it was read but the card is gone, so an answered card's push still corrects it.
     nonisolated fileprivate func stamped(life: URL?, client: String?, badge: Int? = nil) -> UNNotificationContent {
         guard life != nil || client != nil || badge != nil, let content = mutableCopy() as? UNMutableNotificationContent
         else {

@@ -19,7 +19,7 @@ import {
 import { aboutNow } from "../people/read-people";
 import { foldsOf, namedIn } from "../people/who";
 import type { Source } from "./quote-check";
-import { locate, parseObservations } from "./quote-check";
+import { holdsWholeWords, locate, parseObservations } from "./quote-check";
 import { areaLookup } from "./tags";
 
 const source: Source = {
@@ -766,4 +766,30 @@ test("a text names the people and projects whose name, alias or words it uses, a
     "person:me",
     "project:shed",
   ]);
+});
+
+test.each([
+  ["the team met", "tea", false],
+  ["Steam it", "tea", false],
+  ["Tea, then a team", "tea", true],
+  ["No iceberg", "no ice", false],
+  ["room 301", "30", false],
+  ["room 30.", "30", true],
+  // Accents fold, on the words and on their neighbours, composed or not.
+  ["Un THÉ glacé", "the\u0301", true],
+  ["la théière", "thé", false],
+  ["aé", "a", false],
+  ["чайник", "чай", false],
+  ["Пью чай.", "чай", true],
+  // Written without spaces, a plain match; a Latin word beside them is still whole.
+  ["私はお茶が好き", "お茶", true],
+  ["ฉันชอบชา", "ชา", true],
+  ["teaを飲む", "tea", true],
+  ["teamを見る", "tea", false],
+  // A Korean particle joins its word; another syllable is another word.
+  ["커피를 마셔", "커피", true],
+  ["찬물", "차", false],
+  ["is 3+4 (a|b)?", "3+4 (a|b)?", true],
+])("whole-words: %s holds %s: %p", (text, words, held) => {
+  expect(holdsWholeWords(text, words)).toBe(held);
 });

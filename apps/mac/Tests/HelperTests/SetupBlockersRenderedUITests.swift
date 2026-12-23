@@ -410,13 +410,18 @@ internal final class Page {
         await settle(until: ready)
     }
 
+    /// Longer than the page's last part takes to rise in (`Part`: 0.35 s, each starting 0.05 s after the one before).
+    private static let riseTime: Duration = .milliseconds(900)
+
     /// Waits for `ready`, then for the page's parts to finish rising in.
     func settle(until ready: () -> Bool) async {
         for _ in 0..<25 {
             await RenderedSetupHarness.pump(hosting)
             if ready() { break }
         }
-        for _ in 0..<8 { await RenderedSetupHarness.pump(hosting) }
+        // One wait: on GitHub's busy Macs each of a pump's short ones lasts about five times its length.
+        try? await Task.sleep(for: Self.riseTime)
+        await RenderedSetupHarness.pump(hosting)
     }
 
     func close() {

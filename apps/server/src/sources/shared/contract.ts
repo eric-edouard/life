@@ -158,8 +158,12 @@ export interface ExportDoor {
     isKeptText: (text: string) => boolean;
     plan: (folder: string) => JudgedImportPlan;
   };
-  /** Keeps it in his data, never replacing an earlier one. */
-  keep: (path: string, ctx: ExportContext) => KeptExport;
+  /** Keeps it in his data, never replacing an earlier one. `requireMessages`: refuses one Life reads no message in. */
+  keep: (
+    path: string,
+    ctx: ExportContext,
+    options?: { requireMessages?: boolean }
+  ) => KeptExport;
   /** The kept copies Life cannot read now, each with its shape report and when it was copied: reported as paused (`offerPausedImportReports`). `dirs` names other places than his data's own (a test). */
   paused?: (dirs: { archive?: string; data?: string }) => {
     at: string;
@@ -244,10 +248,12 @@ export type Descriptor = {
     idOfMessage: (message: string) => string | undefined;
     readSkipped: (ids: readonly string[]) => ReadonlySet<string>;
   };
-  /** Single implementer (WhatsApp): linked-device archive appender and text-upload import door (`host/platform/whatsapp-live.ts`, `host/windows/whatsapp-import.ts`, `host/windows/connect-whatsapp.ts`). */
+  /** Single implementer (WhatsApp on Windows): the old text-only link until the bridge replaces it (`append`, `isReplaced`), and the account it asks about (`askedLogin`, `adopt`: his Yes) (`host/platform/whatsapp-live.ts`, `host/windows/whatsapp-move.ts`). */
   linked?: {
+    adopt: (login: string) => boolean;
     append: (value: unknown, archive?: string) => boolean;
-    keepExport: (path: string, ctx: ExportContext) => KeptExport;
+    askedLogin: () => string | undefined;
+    isReplaced: () => boolean;
   };
   /** Mail accounts owned by this source (`mail`, `gmail`), composed by `memory/units/sources.ts` for event filters and the send guard. */
   ownAccounts?: () => {
@@ -288,6 +294,8 @@ export type Descriptor = {
   group?: (chat: string) => boolean;
   /** The handle a 1:1 chat's key holds (who wrote a fact that predates `speakerFrom`). */
   handleOf?: (key: string) => string | undefined;
+  /** Whether a bridge's own record names a room a group (its portal has no one other person): then never 1:1, however few are left in it. */
+  isPortalGroup?: (key: string) => boolean;
   /** The one other person's id in a bridged 1:1 room, from its bridge's portal; none for a group, or a room the bridge doesn't have. */
   portalHandleOf?: (key: string) => string | undefined;
   /** The network's own link that opens a 1:1 chat with a handle (WhatsApp's `wa.me`, Messages' `sms:`, Telegram's `t.me`, Mail's `mailto:`); none for a handle it can't open, or a network without one (reach then opens the chat in Life's own Messaging). */
@@ -296,6 +304,8 @@ export type Descriptor = {
   chatOpenOf?: (c: ChatOpenFacts) => string | undefined;
   /** The name the network itself shows for a sender who is in no one's contacts (WhatsApp's push name); none when it shows none. Read from the network's own store, never stored. */
   shownNameOf?: (handle: string) => string | undefined;
+  /** Single implementer (WhatsApp): a message's words as its chat page shows them, without the line its bridge writes over a forward. */
+  shownTextOf?: (text: string) => string;
   /**
    * For a chat or mail source with an ordered store: the messages its store first wrote from row `from` on (none
    * without one), oldest row first, and one past its last row (`events.ts`). An edit, a delete or a second copy of a message is not a new

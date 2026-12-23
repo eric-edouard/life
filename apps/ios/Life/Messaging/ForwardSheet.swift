@@ -35,7 +35,7 @@ struct ForwardSheet: View {
             List {
                 ForEach(chats, id: \.into) { chat in
                     NavigationLink(value: chat.into) {
-                        ChatSearchRow(
+                        ForwardRow(
                             faces: ChatFace.of(chat.row.picture, name: chat.row.name, kind: chat.row.partyKind).faces,
                             network: chat.into.source,
                             name: chat.row.name)

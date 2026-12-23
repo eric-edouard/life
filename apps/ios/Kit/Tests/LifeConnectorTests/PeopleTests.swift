@@ -28,6 +28,9 @@ private func row(_ name: String, _ level: String?, kind: String = "person", need
     #expect(now.row.needsYou == true)
     #expect(now.asks == ["at:person:test-bakery~person:test-ana~babe3050"])
     #expect(now.situation.map(\.cites) == [["person:test-ana"]])
+    // Her portrait whole, as Life serves it.
+    #expect(now.portrait?.picture?.visual != nil && now.portrait?.about?.quote != nil)
+    #expect(now.portrait?.years.map(\.label) == ["2026"])
     #expect(now.parties.map(\.ref) == ["person:test-ana"])
 }
 

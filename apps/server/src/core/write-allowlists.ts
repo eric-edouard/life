@@ -35,9 +35,11 @@ export const OWNER_WRITES: Record<string, true | readonly string[]> = {
   "imessage-automation": ["off", "check"],
   init: true,
   instructions: ["add", "replace", "end", "delete", "convert-v2"],
+  memory: ["answer-request-for-owner", "correct", "delete"],
   // Pairing, including listing grants, belongs to the owner; registered agents use their existing door.
   pair: true,
   settings: [
+    "choose",
     "set",
     "reset",
     "mac-step",
@@ -48,7 +50,7 @@ export const OWNER_WRITES: Record<string, true | readonly string[]> = {
   "setup-languages": true,
   "sign-in": true,
   // Whose voice Life obeys is his to say: an agent could save anyone's as his.
-  voice: ["owner-confirm", "sign-in-chatgpt"],
+  voice: ["owner-confirm"],
   "web-address": ["pick", "change", "own-domain"],
 };
 

@@ -88,7 +88,7 @@ function storedMatter(primary: RawRef = { at: AT, ref: KEPT }) {
       (r) => goneRefs.has(refKeyOf(r)),
       copyMatchOf(words, []),
       file
-    );
+    ).map((e) => e.id);
     return deletionsOf([
       Correction.parse({
         at: "2026-12-02T09:00:00Z",
@@ -243,7 +243,7 @@ it("matter-deletion-cited-quotes: opening primary and every citing-event quote a
       () => false,
       copyMatchOf(["secret closing quote"], []),
       s.file
-    )
+    ).map((e) => e.id)
   ).toEqual([quoted.id]);
   expect(s.read(s.deletion([], ["secret opening quote"]))).toBeUndefined();
   expect(s.read(s.deletion([], ["secret closing quote"]))?.lifecycle).toBe(
@@ -282,7 +282,7 @@ it("matter-deletion-preserves-later-rejections: deleting an older closure ref pr
       (r) => r === CLOSE,
       () => false,
       s.file
-    )
+    ).map((e) => e.id)
   ).not.toContain(pin.id);
   expect(
     projectMatterLog(d, undefined, s.file).matters[0]?.rejectedClosures

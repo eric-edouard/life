@@ -331,7 +331,6 @@ At the newest its foot stays in view as it grows; above, what he reads stays sti
 an earlier page is read only within a screen of the top, never under his finger, and the message he reads stays where it is as it goes in
 (`ScrollPlace`: the offset moves by what was added in the same layout, so a fling keeps its speed). Opening a page leaves list refreshes to the held poll while it runs.
 Each chat is read by its enabled receipt act, which also records Life's read point, or by the marks writer, never both.
-`ChatSearchStore` shows loaded name matches immediately, cancels superseded searches and reads after a 150 ms pause.
 `LifeToken` caches Keychain credentials in process, invalidated on save, clear and a 401 reload.
 Only list page one persists, through encrypted `ReadCache`, protected with complete file protection and excluded
 from backup. Its key derives from the install's Keychain secret and pairing; pairing changes, edit/marks/reread facts
@@ -442,6 +441,12 @@ module still need a reachable HTTPS origin. In a build configured with a release
 **Later**, downloads and verifies the package only after acceptance for that version, and hands it to `Update.exe` once
 idle (`host/windows/update.ts`).
 
+The messaging bridges and their homeserver are one background job on a Mac, which outlives Life. On Windows the supervisor
+keeps the [bridge runner](glossary.md) (`life bridge run`) instead, so they stop with Life. The runner puts itself in a
+job object of its own: killed alone, it takes its programs with it and never leaves a second set. Windows won't replace a running
+program, so the runner copies each packaged bridge before it starts any. Whoever changes a bridge asks for a restart with
+the [restart stamp](glossary.md), one of the supervisor's fingerprints.
+
 ## Pages
 
 Life serves no web pages but the ones he publishes (`GET /p/<token>`, `host/http/artifact-routes.ts`) and Windows' setup
@@ -484,6 +489,6 @@ in JSON, sent once as text; it acts through the same tools (`answer_request_for_
 Everything Life shows follows Life's brand, one source in `assets/brand/tokens.css`: where each surface takes it is
 `docs/brand.md`.
 
-Messaging reads keep voice-note duration with the hearing in `FileEntry`; the chat page reads that ledger and never calls the voice server. A card stamps each recent chat message's source id; its card reads share `host/inbox/owner-request-chat-files.ts` to mint sealed chat-file tokens after version checks (`read_pending_owner_requests`, `read_matter`, `read_life_conversation`), and `/chat-files` rechecks the source and deletions when opened. Neither a token nor an attachment path is written back into the card.
+Messaging reads keep voice-note duration with the hearing in `FileEntry`; the chat page reads that ledger and never calls the voice server. A card stamps each recent chat message's source id; its card reads share `host/open-requests/owner-request-chat-files.ts` to mint sealed chat-file tokens after version checks (`read_pending_owner_requests`, `read_matter`, `read_life_conversation`), and `/chat-files` rechecks the source and deletions when opened. Neither a token nor an attachment path is written back into the card.
 
 The permissions helper checks and requests Life's permission to control Messages before the iMessage live test. Its silent status and explicit ask use Apple's Automation API; bun never requests that grant itself.

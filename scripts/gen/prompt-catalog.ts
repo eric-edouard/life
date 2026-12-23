@@ -162,6 +162,12 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Briefs",
     when: "An assignment's first turn, in its packet (`firstTurnOf`, `agent-service/assignments/first-turns.ts`).",
   },
+  "host-access": {
+    frame: "brief",
+    input: "Fills: the `host` (macOS or Windows).",
+    subgroup: "Briefs",
+    when: "On the owner's own Life, in the instructions of every full turn, main session and workers alike, never a read-only one (`instructionsOf`, `agent-service/runtimes/t3/t3-runtime.ts`).",
+  },
   "import-keep": {
     input:
       "Input: the `assistant`'s name and its `conversations` (`id`, `title`, `text`). Context: the owner and their areas.",
@@ -360,11 +366,17 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Chat filters",
     when: "Each minute in the watcher while a chat filter is on, for chats with news or not yet asked about a filter (`host/watcher/chat-filter-reader.ts`), at most 20 calls an hour.",
   },
+  "messaging-translate-received": {
+    input:
+      "Input: the target language, the languages he reads, and a stretch of one chat oldest first, each message to translate with an `id`.",
+    subgroup: "Replies",
+    when: "In the watcher, when a message in a language he doesn't read arrives in a chat he follows, or when he opens a chat with one not translated yet (`host/watcher/message-translator.ts`).",
+  },
   "messaging-translate": {
     input:
       "Input: his text, the target language, the chat's communication style and its last 10 messages oldest first.",
     subgroup: "Replies",
-    when: "On his tap of Better wording in a chat's composer (`adapt_message_to_chat_language`, `host/messaging/translate-text.ts`).",
+    when: "On his tap of Send in a chat he writes to in another language, for him to read over before it goes (`adapt_message_to_chat_language`, `host/messaging/translate-text.ts`).",
   },
   "move-lines": {
     frame: "brief",
@@ -379,6 +391,18 @@ export const CATALOG: Record<string, Entry> = {
       "Read as written, once: the filled `{{owner}}` slot is the call's own (`OWNER_RULE`).",
     subgroup: "Briefs",
     when: "First in every model call, before the prompt (`promptText`, `models/prompt-parts.ts`).",
+  },
+  "person-now": {
+    input:
+      "Input: the page's `name`, `kind`, its shown `texts` (its situation, an organization's projects), `today`, and `instructions`, the owner's standing instructions that reach a page, when there are any.",
+    subgroup: "People",
+    when: "The watcher's `watch.person-now`: at host start and every 5 minutes, only for a page whose shown texts or instructions changed (`writePersonNowPages`, `host/matters/person-now-inputs.ts`).",
+  },
+  "person-portrait": {
+    input:
+      "Input: the person's `name`, `material` (their closed `months` with quotes and who wrote each, `story`, `persona` and `daysByYear`), `today`, and `instructions`, the owner's standing instructions that reach a page, when there are any.",
+    subgroup: "People",
+    when: "The watcher's `watch.person-portrait`: at host start and every 5 minutes, only for a person whose months, story, persona, counted days or instructions changed, and only on Claude (`writePersonPortraits`, `host/matters/person-portrait-inputs.ts`).",
   },
   "photo-description": {
     frame: "local",

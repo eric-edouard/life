@@ -46,7 +46,7 @@ class SetupTest {
     }
 
     // Regression case: android-setup-over-an-old-pairing.
-    @Test fun aPhonePairedBeforeSetupExistedFindsItInInboxOnly() {
+    @Test fun aPhonePairedBeforeSetupExistedFindsItInSettingsOnly() {
         val setup = setup().apply { beginClosed() }
         assertFalse(kept.isOpen)
         assertEquals(listOf(first, pendant, last), setup.left)
@@ -84,7 +84,7 @@ class SetupTest {
         assertEquals(listOf(pendant, last), again.asked)
     }
 
-    @Test fun whatHeLeftStaysInInboxUntilHeLeavesItThereToo() {
+    @Test fun whatHeLeftStaysInSettingsUntilHeLeavesItThereToo() {
         val setup = setup().apply { begin() }
         for (step in listOf(first, pendant, last)) setup.leave(step)
         assertEquals(listOf(first, pendant, last), setup.left)
@@ -120,7 +120,7 @@ class SetupTest {
     }
 
     // Regression case: android-setup-finish-later-was-never.
-    @Test fun thePendantLeftForLaterFromInboxStaysThere() {
+    @Test fun thePendantLeftForLaterFromSettingsStaysThere() {
         val setup = setup().apply { beginClosed() }
         repeat(2) {
             setup.reopen()
@@ -137,7 +137,7 @@ class SetupTest {
         assertEquals(listOf(last), setup.left)
     }
 
-    /** A pairing link stands before the first setup, and he looks at Inbox. */
+    /** A pairing link stands before the first setup, and he looks at Settings. */
     @Test fun reopenedWhileOpenItStaysTheFirstOne() {
         val setup = setup().apply { begin() }
         setup.reopen()

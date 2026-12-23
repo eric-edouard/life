@@ -11,6 +11,7 @@ import {
   providerOf,
   quota,
   readEngine,
+  readEngineCheck,
   readMemoryLoginStamp,
 } from "../../models/llm";
 import type { Quota } from "../../models/model-call";
@@ -141,17 +142,33 @@ export async function spareQuota(engine?: Engine) {
     : undefined;
 }
 
-/** What memory's subscription can still give: `spare`, `over` its reserve, or `unknown` when no reading came. A metered engine always has room here. */
-export const readHeadroom = async (): Promise<"over" | "spare" | "unknown"> => {
-  if (historyLimitOf(llmFor("main").engine) === undefined) {
+/** What the subscription of `engine` (memory's, unless said) can still give: `spare`, `over` its reserve, or `unknown` when no reading came. A metered engine always has room here. */
+export const readHeadroom = async (
+  engine?: Engine
+): Promise<"over" | "spare" | "unknown"> => {
+  if (historyLimitOf(llmFor("main", engine).engine) === undefined) {
     return "spare";
   }
   try {
-    return (await spareQuota()) ? "spare" : "unknown";
+    return (await spareQuota(engine)) ? "spare" : "unknown";
   } catch {
     return "over";
   }
 };
+
+/** Whether `engine` can be asked now: installed, reachable, signed in (or its key set and in credit), and under its reserve. */
+export async function mayAskEngine(engine = readEngine()) {
+  const { credits, installed, isKeyRefused, keys, online, signedIn } =
+    await readEngineCheck(engine);
+  const isReady =
+    installed &&
+    online &&
+    signedIn &&
+    isKeyRefused !== true &&
+    keys.every((k) => k.set || k.optional === true) &&
+    (credits === null || credits > 0);
+  return isReady && (await readHeadroom(engine)) !== "over";
+}
 
 const HEADROOM_READ_EVERY = 5 * MIN;
 

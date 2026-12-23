@@ -150,7 +150,6 @@ export const drawnAs: Record<string, RegExp> = {
   "request group: contacts card": /case \.contactsCard\b/,
   "request group: ending": /case [^:\n]*\.ending[,:]/,
   "request group: name": /\.personOrName\b/,
-  "request group: new matter": /case [^:\n]*\.newMatter[,:]/,
   "request group: same person": /\.samePerson\b/,
   "request group: voice": /case \.voice:/,
   "request line: draft-edited": /\.handEditedAt\b/,

@@ -1,4 +1,3 @@
-import FieldDictation
 import LifeNavigation
 import LifeReadState
 import LocalAuthentication
@@ -13,10 +12,7 @@ extension LifeStore {
     /// His pick of `setting`'s whole value (null: its default), `confirmed` once he said "Are you sure?". A pick passed
     /// by a newer one while it waited is not sent, and says so.
     func changeSetting(_ setting: Setting, to value: SettingValue, confirmed: Bool) async -> SettingSave {
-        PhoneDictationMode.applyOwnerSelection(
-            settingKey: setting.key, value: value,
-            lifeOrigin: pairedOrigin?.absoluteString, lifeClientID: pairedClientID)
-        return await settingSaves.pick(setting.key) { await sendSetting(setting.key, value, confirmed: confirmed) }
+        await settingSaves.pick(setting.key) { await sendSetting(setting.key, value, confirmed: confirmed) }
     }
 
     /// "Screen on your phone", from where its screen would be: nil once it is on, else why not.
@@ -135,11 +131,6 @@ extension LifeStore {
 
     func enableHeyLife() async -> String? {
         await write({ try await $0.changeSetting(.enableHeyLife) }) { await self.refreshSettings() }
-    }
-
-    /// Life's `phone.dictation` back to its default. Nil when done, else why not.
-    func clearDictation() async -> String? {
-        await write({ try await $0.changeSetting(.clearDictation) }) { await self.refreshSettings() }
     }
 
     /// The phone's own picks Life doesn't hold yet (`SettingsView.phoneChanges`), written up together. Nil when done or

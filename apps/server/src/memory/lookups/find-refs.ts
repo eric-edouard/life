@@ -148,7 +148,7 @@ export function findChat(
   const m = source?.messaging;
   const chat = m?.readChatKeyOf()(ref.chat) ?? ref.chat;
   const summary = m
-    ?.chatList(clock(), undefined, { chats: [chat] })
+    ?.chatList(clock(), undefined, { chats: [chat], only: true })
     .find((c) => c.chat === chat);
   return source && table && summary
     ? hit({
@@ -245,6 +245,14 @@ export function isOpenableRef(
     refusalOf(ref) === undefined
   );
 }
+
+/** Whether a bare ref opens now (`findRef`): what a drawing's links are checked with, `reads` shared between them. */
+export const canOpenRefWith =
+  (reads: SharedReads) =>
+  async (bare: string): Promise<boolean> => {
+    const ref = parseRef(bare);
+    return !("error" in ref) && (await findRef(ref, reads)).found;
+  };
 
 /** Whether `ref` names something that exists, by its kind's reader. */
 export async function findRef(

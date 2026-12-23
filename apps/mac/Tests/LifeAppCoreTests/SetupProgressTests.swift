@@ -76,7 +76,7 @@ import Testing
                 // Stream output is ignored for sign-in provider mapping checks.
             }
         }
-        _ = await host.stream(["sign-in", "codex", "setup"]) { line in
+        _ = await host.stream(["sign-in", "codex"]) { line in
             #expect(line == "private URL")
         }
         await host.progress.pending?.value

@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+
 import { digest } from "../../core/hash";
 import { isOn } from "../../core/outputs";
 import { readOpenRouterKey } from "../../core/secret";
@@ -5,6 +7,7 @@ import { settings } from "../../core/settings";
 import { readOwner, readOwnerEntry } from "../../memory/identity/read-truth";
 import { SETUP_CATALOG } from "../../wire/settings/mac-step-catalog";
 import { isBackupKeyUnsaved } from "../backups/backup";
+import { HOMESERVER_YAML } from "../bridges/bridges";
 import {
   connectorAddressOf,
   connectorOrigin,
@@ -37,13 +40,12 @@ import { transcriptionStepStatus } from "../setup/mac-steps";
 /** Windows supervises what the launch table permits: the voice server, and what the speech service runs beside it. */
 export const readSupervisedVoice = () => {
   try {
-    const { phone, voice } = settings();
+    const { voice } = settings();
     const capable = hostPlatform.isCapableHere();
     const canRunVoiceServer = canRunVoiceServerOf({
       at: voicePathsHere(),
       capable,
       openRouterKey: readOpenRouterKey(),
-      phoneDictation: phone?.dictation,
       transcriber: voice?.transcriber,
     });
     return {
@@ -117,6 +119,7 @@ export function appAnswer() {
     supervised: supervisedOf({
       agentService,
       callSound: wantsCallSound(),
+      hasHomeserver: existsSync(HOMESERVER_YAML),
       ...readSupervisedVoice(),
       windows: hostPlatform.windows,
     }),

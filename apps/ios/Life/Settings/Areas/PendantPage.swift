@@ -16,20 +16,31 @@ struct PendantPage: View {
     @Environment(LifeStore.self) private var life
     @Environment(SyncStore.self) private var sync
     @Environment(CaptureStore.self) private var capture
+    @State private var readiness: HeyLifeReadiness?
+    @State private var isReading = true
 
     var body: some View {
-        PendantPageContent(isVoiceUnknown: sync.voiceChecks.hasProfile == false, isFull: capture.isPendantFull)
-            .task {
-                async let settings: Void = life.refreshSettings()
-                async let voice = sync.readVoice()
-                _ = await (settings, voice)
-            }
+        let facts = CaptureFacts(capture)
+        PendantPageContent(
+            heyLife: HeyLifeSetup(
+                sync: sync, capture: capture, life: life, readiness: readiness,
+                isPendantAway: facts.isAway(facts.reading(at: .now))),
+            isReading: isReading, isFull: capture.isPendantFull
+        )
+        .task {
+            async let settings: Void = life.refreshSettings()
+            async let voice = sync.readVoice()
+            readiness = await HeyLifeSetup.readReadiness(using: life.api)
+            _ = await (settings, voice)
+            isReading = false
+        }
     }
 }
 
 private struct PendantPageContent: View {
-    /// His computer said it doesn't know his voice, so Hey Life can't open.
-    var isVoiceUnknown = false
+    /// Where Hey Life stands; its row leads to the step still missing.
+    let heyLife: HeyLifeSetup
+    var isReading = false
     /// Its storage is full, heard from it now.
     var isFull = false
     @Environment(ReadStore<SettingsView>.self) private var settings
@@ -58,13 +69,10 @@ private struct PendantPageContent: View {
                         title: setting.label, detail: SpeechPlace.now(setting), id: AID.settingsRow(setting.key)
                     ) { door.openSettings(.speechToText) }
                 }
-                AreaSettingLine(key: SettingsMap.heyLife)
-                if isVoiceUnknown, view.setting(SettingsMap.heyLife)?.value.isOn == true {
-                    SettingsRowButton(
-                        title: "Voice recognition", detail: "Hey Life works once your voice is confirmed",
-                        isFlagged: true
-                    ) { door.openSettings(.voiceRecognition) }
-                }
+                SettingsRowButton(
+                    title: "Hey Life", detail: heyLife.line(isReading: isReading), isFlagged: heyLife.next.needsHim,
+                    id: AID.settingsRow(SettingsMap.heyLife)
+                ) { door.openSettings(.ownerVoice) }
                 SettingsRowButton(
                     title: "More", detail: "Voice, names, custom words, alerts",
                     id: AID.settingsMore(SettingsArea.pendant.rawValue)
@@ -97,10 +105,17 @@ private struct PendantPageContent: View {
 }
 
 #if DEBUG
+    extension PendantPageContent {
+        /// Over a made-up Hey Life, all well unless said.
+        init(_ voice: HeyLifeSetup.Voice? = .known) {
+            self.init(heyLife: .preview(voice))
+        }
+    }
+
     #Preview("Pendant") { PendantPageContent().areaPreview() }
     #Preview("Pendant, dark") { PendantPageContent().areaPreview().preferredColorScheme(.dark) }
     #Preview("Pendant, voice not confirmed") {
-        PendantPageContent(isVoiceUnknown: true).areaPreview(["voice.heyLife": "true"])
+        PendantPageContent(.unknown).areaPreview(["voice.heyLife": "true"])
     }
     #Preview("Pendant, light off") {
         PendantPageContent().areaPreview(["phone.pendantLightOff": "true", "voice.transcriber": #""hybrid""#])

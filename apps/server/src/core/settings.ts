@@ -89,10 +89,6 @@ export const usesLocalSpeech = (
   transcriber: VoiceTranscriber | undefined
 ): boolean => transcriber === "local" || transcriber === "hybrid";
 
-/** Where his dictation is transcribed (`phone.dictation`): on the phone, on this computer, or in the cloud. */
-export const PhoneDictation = z.enum(["phone", "host", "remote"]);
-export type PhoneDictation = z.infer<typeof PhoneDictation>;
-
 /** Only for recognizing saved choices during the one-time Flash conversion. */
 export const OPENROUTER_MODEL_PATTERN =
   /^(?:~deepseek\/deepseek-(?:flash|pro)-latest|deepseek\/deepseek-v4(?:\.\d+)?-(?:flash|pro)(?:-\d{4})?)$/u;
@@ -120,6 +116,8 @@ export const Settings = z
       .optional(),
     /** The model runner for imports and historical model backfills; absent, his `engine` (`readBackfillEngine`). */
     backfillEngine: Engine.optional(),
+    /** Who draws the portraits on people's pages; absent, his `engine`, and only when that is Claude (`readPortraitEngine`). No other engine draws one. */
+    portraitEngine: Engine.extract(["claude"]).optional(),
     /**
      * The local day (`YYYY-MM-DD`) the backfill reads his history from: absent means no backfill. His pick of a range in
      * setup is the approval; the month's amount and the quota's reserve bound it (`host/night/backfill.ts`).
@@ -358,8 +356,6 @@ export const Settings = z
         /** Android only: the Omi sync runs, and starts again after a restart. */
         androidSyncOn: z.boolean().optional(),
         appearance: z.enum(["auto", "dark", "light"]).optional(),
-        /** Where his dictation is transcribed: by the phone's own speech recognition (`phone`, default, no streaming), Mac Parakeet Ultra (`host`, streaming), or Remote Microsoft MAI via OpenRouter (`remote`, chunked streaming). */
-        dictation: PhoneDictation.optional(),
         /** The app's taps and buzzes; on unless false. */
         haptics: z.boolean().optional(),
         /** How Messaging lists his chats: one row per chat, or one per person, their 1:1 chats merged. */
@@ -657,15 +653,17 @@ function convertEverything(raw: unknown) {
   return true;
 }
 
-/** One-time: dictation on the phone was stored as `apple`; an Android phone has its own recognizer. */
-function convertPhoneDictation(raw: unknown) {
+/** One-time drop of `phone.dictation` (his yes of 23 Dec 2026): the phone hears it, and asks when in doubt. */
+function dropPhoneDictation(raw: unknown) {
   if (
     !(isObject(raw) && isObject(raw.phone)) ||
-    raw.phone.dictation !== "apple"
+    raw.phone.dictation === undefined
   ) {
     return false;
   }
-  raw.phone.dictation = "phone";
+  const { dictation: _, ...kept } = raw.phone;
+  if (Object.keys(kept).length > 0) raw.phone = kept;
+  else delete raw.phone;
   return true;
 }
 
@@ -676,7 +674,7 @@ const convertSettings = (raw: unknown) =>
     convertFlash,
     dropRetiredNumbers,
     convertEverything,
-    convertPhoneDictation,
+    dropPhoneDictation,
   ]
     .map((convert) => convert(raw))
     .includes(true);

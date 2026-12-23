@@ -13,10 +13,10 @@ enum AID {
     static let lifeTab = "life.tab"
     static let answerCopy = "thread.answer.copy"
     static let answerReply = "thread.answer.reply"
+    static let answerShare = "thread.answer.share"
     /// The Face ID check confirmed in place on a live answer: its line and its Try again.
     static let faceIDLine = "thread.faceID"
     static let faceIDTryAgain = "thread.faceID.tryAgain"
-    static let inboxTab = "inbox.tab"
     /// The agents' pill above the Life tab's field, and the "Working on" page it opens (`AgentWorkPill`, `AgentWorkPage`).
     static let agentWorkPill = "agentWork.pill"
     static let pageLoading = "page.loading"
@@ -27,9 +27,8 @@ enum AID {
     static let chatRow = "messaging.chat"
     static let chatPage = "messaging.chatPage"
     static let chatComposer = "messaging.chatComposer"
-    /// Messaging's search answers, and each of them.
-    static let chatSearch = "messaging.search"
-    static let chatHit = "messaging.search.hit"
+    /// Send on the review of a translated message.
+    static let sendTranslation = "messaging.sendTranslation"
 
     // Settings (`SettingsScreen`): a section's row on the root, a setting's row, a Mac step's button, a paired app's
     // Revoke, an area's tile and its More, a line in his words
@@ -98,6 +97,7 @@ enum AID {
     static let connectionAndSetup = "settings.connectionAndSetup"
 
     // The notices at the top of the thread (`Notices`)
+    static let setupLine = "thread.setupLine"
     static let noticeOutOfReach = "notice.outOfReach"
     static let noticeBack = "notice.back"
 
@@ -130,6 +130,17 @@ enum AID {
     static func personPick(_ ref: String) -> String { "person.pick.\(ref)" }
     static func askRate(_ ref: String, _ mark: String) -> String { "ask.rate.\(ref).\(mark)" }
 
-    // The onboarding's pills and buttons (`OnboardingView`), by their word
+    // A page of setup's day (`DayPage`): its one button, and what is beside it
+    static let dayAct = "day.act"
+    static let dayQuiet = "day.quiet"
+    static let dayLater = "day.later"
+
+    // Hey Life's page, and its row on the Pendant screen and in Settings
+    static let heyLifeRow = "heyLife.row"
+    static let heyLifePendantWait = "heyLife.pendantWait"
+    static let heyLifeNotifications = "heyLife.notifications"
+    static func dayMoment(_ id: String) -> String { "day.moment.\(id)" }
+
+    // The setup interview's pills (`ThreadView`), by their word
     static func onboarding(_ answer: String) -> String { "onboarding-\(answer)" }
 }

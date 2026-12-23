@@ -173,7 +173,14 @@ export function overviewRoutes({
     .post("/overview/press", async (c) => {
       const does = OverviewAction.safeParse(await readBody(c.req.raw));
       return does.success
-        ? c.json(await press(does.data, c.req.raw.signal))
+        ? c.json(
+            await press(
+              does.data,
+              c.req.raw.signal,
+              // His yes to the question the choice asks first.
+              c.req.query("confirmed") !== undefined
+            )
+          )
         : text("not an action", 400);
     })
     .post("/overview/export", async (c) => {

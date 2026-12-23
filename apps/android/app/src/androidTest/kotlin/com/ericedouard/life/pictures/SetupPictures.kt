@@ -15,10 +15,10 @@ class SetupPictures : Pictures() {
     /** One walk in four pictures: each starts where the last one stopped, as setup goes on after a restart. The last closes it. */
     @Test fun setup() {
         picture(
-            "setup-notifications", "Setup, opened from Inbox", "What notifications are for, with an example, and Android's question behind one button.",
+            "setup-notifications", "Setup, opened from Settings", "What notifications are for, with an example, and Android's question behind one button.",
             life = at(SetupRecord(isBegun = true)),
         ) {
-            tap("Inbox")
+            tapIcon("Settings")
             tap("Set up your phone")
             see("Allow notifications")
         }
@@ -52,6 +52,8 @@ class SetupPictures : Pictures() {
         see("Tell me who matters most")
         write("Ana, and the move")
         tapIcon("Send")
+        // Until then the words could be the field's own.
+        waitUntilUnsaid("Tell me who matters most")
         see("Ana, and the move")
         check(Store.of(InstrumentationRegistry.getInstrumentation().targetContext).setup.record.isInterviewDone) { "the interview would come back" }
     }

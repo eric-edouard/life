@@ -1,21 +1,26 @@
-import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { DAY } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { whatsappFixture } from "../../test-data/store-fixtures";
-import { openWhatsapp } from "../archive/archive-store";
+import {
+  edit,
+  NOW,
+  PEER,
+  PN,
+  SELF,
+  textMessageOf,
+  whatsappBridgeFixture as fixture,
+} from "../../test-data/whatsapp-bridge-fixture";
 import { archiveCheckpointPath } from "../archive/archived";
 import { mediaOf, OWNER } from "../matrix/matrix-homeserver";
 import { toAppleS } from "../shared/normalize";
@@ -26,136 +31,23 @@ import {
   whatsappNewChatHandleOf,
   whatsappRoomOf,
 } from "./whatsapp-bridge";
-import { copyWhatsappBridge, whatsappCheckpoint } from "./whatsapp-bridge-copy";
 import { whatsappMessaging } from "./whatsapp-chats";
 import {
   whatsappHistory,
   copyRequestedWhatsappHistory,
 } from "./whatsapp-history";
 
-const NOW = 1_800_000_000_000;
-const PEER = "@whatsapp_lid-22:life.local";
-const SELF = "@whatsapp_lid-11:life.local";
-const PN = "2@s.whatsapp.net";
-const text = (body: string) => ({ msgtype: "m.text", body });
-const edit = (event_id: string, body: string) => ({
-  "m.relates_to": { event_id, rel_type: "m.replace" },
-  "m.new_content": text(body),
-});
-function fixture() {
-  const machine = mkdtempSync(join(tmpdir(), "wa-copy-"));
-  const root = join(machine, "bridges");
-  mkdirSync(root);
-  const dir = join(machine, "archive");
-  const synapse = join(root, "homeserver.db");
-  const hs = new Database(synapse);
-  hs.exec(`create table events(stream_ordering integer primary key,event_id text,room_id text,type text,sender text,origin_server_ts integer,rejection_reason text,outlier integer default 0);
- create table stream_positions(stream_name text,instance_name text,stream_id integer);
- insert into stream_positions values ('events','master',0);
- create table event_json(event_id text,json text);
- create table current_state_events(room_id,type,event_id);
- create table room_memberships(room_id,user_id,membership,display_name,event_stream_ordering);`);
-  mkdirSync(join(root, "whatsapp"));
-  writeFileSync(
-    join(root, "whatsapp/config.yaml"),
-    "appservice:\n  username_template: whatsapp_{{.}}\n"
-  );
-  const db = new Database(join(root, "whatsapp/whatsapp.db"));
-  db.exec(`create table user_login(id text,user_mxid text,metadata text);
- insert into user_login values ('1','@owner:life.local','{"logged_in_at":1799999999}');
- create table whatsmeow_lid_map(pn text,lid text);insert into whatsmeow_lid_map values ('1','11'),('2','22');
- create table portal(id text,receiver text,mxid text,name text);
- insert into portal values ('22@lid','1','!dm','Peer'),('55@g.us','','!group','Friends');
- create table user_portal(portal_id text,portal_receiver text,login_id text,user_mxid text);
- insert into user_portal select id,receiver,'1','@owner:life.local' from portal;
- create table message(id text,mxid text,room_id text,room_receiver text,sender_id text,timestamp integer);`);
-  const archive = openWhatsapp(dir);
-  function event(
-    id: string,
-    content: object,
-    sender = PEER,
-    room = "!dm",
-    ts = NOW,
-    type = "m.room.message"
-  ) {
-    hs.run(
-      "insert into events(event_id,room_id,sender,origin_server_ts,type) values (?,?,?,?,?)",
-      [id, room, sender, ts, type]
-    );
-    hs.run("insert into event_json values (?,?)", [
-      id,
-      JSON.stringify({ content }),
-    ]);
-    hs.run(
-      "update stream_positions set stream_id=(select max(stream_ordering) from events)"
-    );
-  }
-  function map(
-    id: string,
-    stanza: string,
-    own = false,
-    at = NOW,
-    group = false
-  ) {
-    const chat = group ? "55@g.us" : "22@lid";
-    db.run("insert into message values (?,?,?,?,?,?*1000000)", [
-      `${chat}:${own ? "11" : "22"}@lid:${stanza}`,
-      id,
-      chat,
-      group ? "" : "1",
-      own ? "lid-11" : "lid-22",
-      at,
-    ]);
-  }
-  const path = archiveCheckpointPath("whatsapp-bridge", dir);
-  const state = () =>
-    whatsappCheckpoint.parse(JSON.parse(readFileSync(path, "utf8")));
-  const copy = (now = NOW) =>
-    copyWhatsappBridge(dir, now, synapse, root).messages;
-  const rows = () =>
-    archive
-      .query<
-        {
-          chat: string;
-          id: string;
-          type: number;
-          text: string;
-          media: string;
-          fromMe: number;
-        },
-        []
-      >("select * from messages order by rowid")
-      .all();
-  const remove = (id: string, target: string, at = NOW) =>
-    event(id, { redacts: target }, PEER, "!dm", at, "m.room.redaction");
-  return {
-    dir,
-    root,
-    hs,
-    db,
-    archive,
-    event,
-    map,
-    copy,
-    rows,
-    state,
-    path,
-    remove,
-    synapse,
-  };
-}
-
 test("a missing owner send cannot hold new traffic, pending originals precede edits and get a final lookup after sleep", () => {
   const f = fixture();
-  f.event("$failed", text("unsent"), OWNER);
-  f.event("$late", text("A"));
+  f.event("$failed", textMessageOf("unsent"), OWNER);
+  f.event("$late", textMessageOf("A"));
   f.event("$edit", edit("$late", "B"));
   f.event("$again", edit("$late", "A"));
-  f.event("$old", text("old"));
+  f.event("$old", textMessageOf("old"));
   f.map("$old", "OLD", false, NOW - 2000);
-  f.event("$own", text("echo"), SELF);
+  f.event("$own", textMessageOf("echo"), SELF);
   f.map("$own", "ECHO", true);
-  f.event("$group", text("https://example.test"), PEER, "!group");
+  f.event("$group", textMessageOf("https://example.test"), PEER, "!group");
   f.map("$group", "GROUP", false, NOW, true);
   expect(f.copy()).toBe(3);
   expect(f.rows().map((r) => r.fromMe)).toEqual([0, 1, 0]);
@@ -188,28 +80,28 @@ test("a missing owner send cannot hold new traffic, pending originals precede ed
 
 test("wrong author, room, bot, malformed events, fake calls and reactions cannot supply a message or an edit", () => {
   const f = fixture();
-  f.event("$ok", text("A"));
+  f.event("$ok", textMessageOf("A"));
   f.map("$ok", "A");
   f.event("$bad", edit("$ok", "wrong"), SELF);
   f.event("$other", edit("$ok", "wrong"), PEER, "!group");
-  f.event("$misplaced", text("wrong portal"));
+  f.event("$misplaced", textMessageOf("wrong portal"));
   f.map("$misplaced", "MISPLACED", false, NOW, true);
   f.remove("$redacted", "$misplaced");
-  f.event("$bot", text("bot"), "@whatsapp_bot:life.local");
+  f.event("$bot", textMessageOf("bot"), "@whatsapp_bot:life.local");
   f.map("$bot", "BOT");
-  f.event("$wrong", text("wrong sender"), PEER);
+  f.event("$wrong", textMessageOf("wrong sender"), PEER);
   f.map("$wrong", "WRONG", true);
-  f.event("$malformed", text("bad"));
+  f.event("$malformed", textMessageOf("bad"));
   f.hs.run("update event_json set json='{' where event_id='$malformed'");
   f.event("$call", {
-    ...text("call"),
+    ...textMessageOf("call"),
     "com.beeper.action_message": { type: "call" },
   });
   f.map("$call", "CALL");
-  f.event("$fake", text("fake"));
+  f.event("$fake", textMessageOf("fake"));
   f.map("$fake", "FAKE::call");
-  f.event("$reaction", text("bad"), PEER, "!dm", NOW, "m.reaction");
-  f.event("$else", text("bad"), PEER, "!else");
+  f.event("$reaction", textMessageOf("bad"), PEER, "!dm", NOW, "m.reaction");
+  f.event("$else", textMessageOf("bad"), PEER, "!else");
   f.map("$else", "ELSE");
   expect(f.copy()).toBe(1);
   expect(f.rows()[0]?.text).toBe("A");
@@ -232,14 +124,14 @@ test("adoption proves an outgoing DM, keeps exact stored aliases, quiets catch-u
     "insert into messages values ('S',?,null,null,null,1,?,0,'native','','seen'), ('A',?,null,null,null,0,?,0,'original','','seen')",
     [PN, at, PN, at]
   );
-  f.event("$s", text("sent"), OWNER);
+  f.event("$s", textMessageOf("sent"), OWNER);
   f.map("$s", "S", true, NOW - 1000);
-  f.event("$a", text("wrong"));
+  f.event("$a", textMessageOf("wrong"));
   f.map("$a", "A", false, NOW - 5000);
   f.event("$oldEdit", edit("$a", "before"), PEER, "!dm", NOW - 2000);
-  f.event("$history", text("history"));
+  f.event("$history", textMessageOf("history"));
   f.map("$history", "H", false, NOW - 500);
-  f.event("$oldGone", text("gone"), PEER, "!dm", NOW - 5000);
+  f.event("$oldGone", textMessageOf("gone"), PEER, "!dm", NOW - 5000);
   f.remove("$r1", "$oldGone");
   expect(f.copy()).toBe(0);
   expect(readWhatsappCaptureIssue(f.dir)).toContain("sent");
@@ -252,7 +144,7 @@ test("adoption proves an outgoing DM, keeps exact stored aliases, quiets catch-u
   f.db.run("update user_login set id='9'");
   f.event("$edit", edit("$a", "after"));
   f.remove("$r2", "$a");
-  f.event("$gone", text("missing"));
+  f.event("$gone", textMessageOf("missing"));
   f.remove("$r3", "$gone");
   expect(f.copy()).toBe(0);
   expect(f.state().after).toBe(6);
@@ -281,9 +173,9 @@ test("export-only archives admit a fresh link and already redacted incoming orig
   f.archive.run(
     "insert into messages values ('export:x','export:x',null,null,null,1,'old',0,'export','','seen')"
   );
-  f.event("$in", text("received"));
+  f.event("$in", textMessageOf("received"));
   f.remove("$gone", "$in");
-  f.event("$out", text("failed"), OWNER);
+  f.event("$out", textMessageOf("failed"), OWNER);
   f.event(
     "$redact",
     { redacts: "$out" },
@@ -369,7 +261,7 @@ test("local files only, voice, file names, captions and HD replacements", () => 
 
 test("a failed slice rolls back and resumes without replaying edits after a committed slice", () => {
   const f = fixture();
-  f.event("$a", text("A"));
+  f.event("$a", textMessageOf("A"));
   f.map("$a", "A", false, NOW - 2000);
   f.event("$edit", edit("$a", "B"));
   f.event("$again", edit("$a", "A"));
@@ -392,9 +284,9 @@ test("a failed slice rolls back and resumes without replaying edits after a comm
 
 test("a redaction waits for its pending original and uses a real mapping that arrived while asleep", () => {
   const f = fixture();
-  f.event("$a", text("first"));
+  f.event("$a", textMessageOf("first"));
   f.remove("$r", "$a");
-  f.event("$b", text("second"));
+  f.event("$b", textMessageOf("second"));
   f.map("$b", "B");
   expect(f.copy()).toBe(1);
   f.map("$a", "A");
@@ -418,7 +310,7 @@ test("slow-own-file: his own file is waited for a day and its upload, however sl
   f.event("$theirs", file("theirs.mp4", 100_000_000));
   f.event("$unsaid", file("unsaid.mp4"), OWNER);
   expect(f.copy()).toBe(0);
-  f.event("$text", text("meanwhile"));
+  f.event("$text", textMessageOf("meanwhile"));
   f.map("$text", "TEXT");
   f.event("$r", { redacts: "$gone" }, OWNER, "!dm", NOW, "m.room.redaction");
   expect(f.copy(NOW + 1000)).toBe(1);
@@ -466,9 +358,9 @@ test("capture reads one bounded fresh slice per tick", () => {
   const f = fixture();
   f.hs.transaction(() => {
     for (let i = 0; i < 500; i++)
-      f.event(`$${i}`, text("bot"), "@bot:life.local");
+      f.event(`$${i}`, textMessageOf("bot"), "@bot:life.local");
   })();
-  f.event("$next", text("next"));
+  f.event("$next", textMessageOf("next"));
   f.map("$next", "NEXT");
   expect(f.copy()).toBe(0);
   expect(f.state().after).toBe(500);
@@ -484,7 +376,7 @@ test("an explicit Desktop import verifies disjoint history only with both indepe
     "insert into messages values ('old',?,null,null,null,1,?,0,'before','','seen')",
     [PN, at]
   );
-  f.event("$recent", text("after"), SELF);
+  f.event("$recent", textMessageOf("after"), SELF);
   f.map("$recent", "recent", true, NOW - 500);
   expect(f.copy()).toBe(0);
   expect(readWhatsappCaptureIssue(f.dir)).toContain(
@@ -523,7 +415,7 @@ test("an explicit Desktop import verifies disjoint history only with both indepe
   desktop.wa.run("update ZWAMESSAGE set ZISFROMME=1 where Z_PK=1");
   expect(run()).toBe("done");
   expect(f.state().baseline).toBe(1);
-  f.event("$new", text("live"));
+  f.event("$new", textMessageOf("live"));
   f.map("$new", "new");
   expect(f.copy()).toBe(2);
   expect(readWhatsappCaptureIssue(f.dir)).toBeUndefined();
@@ -537,12 +429,12 @@ test("an explicit Desktop import verifies disjoint history only with both indepe
 
 test("a later visible event cannot advance past a still uncommitted WhatsApp message", () => {
   const f = fixture();
-  f.event("$other", text("other"), OWNER, "!other");
+  f.event("$other", textMessageOf("other"), OWNER, "!other");
   f.hs.run("update events set stream_ordering=2");
   f.hs.run("update stream_positions set stream_id=0");
   expect(f.copy()).toBe(0);
   expect(f.state().after).toBe(0);
-  f.event("$late", text("sent earlier"));
+  f.event("$late", textMessageOf("sent earlier"));
   f.hs.run("update events set stream_ordering=1 where event_id='$late'");
   f.hs.run("update stream_positions set stream_id=2");
   f.map("$late", "LATE");
@@ -556,13 +448,13 @@ test("other networks' backlogs and owner echoes stay out of WhatsApp pages and r
   const f = fixture();
   f.hs.transaction(() => {
     for (let i = 0; i < 550; i++)
-      f.event(`$other${i}`, text("other"), OWNER, "!other");
+      f.event(`$other${i}`, textMessageOf("other"), OWNER, "!other");
   })();
-  f.event("$dm", text("now"));
+  f.event("$dm", textMessageOf("now"));
   f.map("$dm", "NOW");
   expect(f.copy()).toBe(1);
   expect(f.state()).toMatchObject({ pending: [], skipped: 0, after: 551 });
-  f.event("$before", text("race"), PEER, "!new");
+  f.event("$before", textMessageOf("race"), PEER, "!new");
   expect(f.copy()).toBe(0);
   expect(f.state().pending).toHaveLength(1);
   f.db.run("update portal set mxid='!new' where id='22@lid'");
@@ -600,13 +492,13 @@ function everyKind(f: ReturnType<typeof fixture>) {
     f.event(`$${name}`, content, PEER, "!dm", NOW, type);
     f.map(`$${name}`, name);
   };
-  say("asked", text("Lunch?"));
+  say("asked", textMessageOf("Lunch?"));
   say("reply", {
-    ...text("Yes"),
+    ...textMessageOf("Yes"),
     "m.relates_to": { "m.in_reply_to": { event_id: "$asked" } },
   });
   say("link", {
-    ...text("https://example.test/a"),
+    ...textMessageOf("https://example.test/a"),
     "com.beeper.linkpreviews": [
       {
         matched_url: "https://example.test/a",
@@ -616,7 +508,10 @@ function everyKind(f: ReturnType<typeof fixture>) {
       },
     ],
   });
-  say("bare", { ...text("no preview"), "com.beeper.linkpreviews": [] });
+  say("bare", {
+    ...textMessageOf("no preview"),
+    "com.beeper.linkpreviews": [],
+  });
   say(
     "sticker",
     {
@@ -658,7 +553,7 @@ function everyKind(f: ReturnType<typeof fixture>) {
   );
   say("album", notice("Sent an album with 2 images:"));
   f.event("$ring", {
-    ...text("Incoming call. Use the WhatsApp app to answer."),
+    ...textMessageOf("Incoming call. Use the WhatsApp app to answer."),
     "com.beeper.action_message": { type: "call" },
   });
   f.db.run(
@@ -844,7 +739,7 @@ test("whatsapp-refill-is-history: restored messages wake no agent, interrupted o
   f.event("$place", { body: "Cafe", msgtype: "m.location" });
   f.map("$place", "PLACE");
   f.event("$moved", edit("$place", "Moved"));
-  f.event("$waiting", text("soon"));
+  f.event("$waiting", textMessageOf("soon"));
   f.copy();
   asEarlierCopierLeft(f, "PLACE");
   const ids = () => incomingWhatsapp(1, f.dir).rows.map((r) => r.id);

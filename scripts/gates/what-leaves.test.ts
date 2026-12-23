@@ -75,6 +75,8 @@ const NOT_CALLED: Record<string, string> = {
   "download.pytorch.org":
     "the voice identity app's torch index on Linux builds, fetched by uv at install; nothing of his is sent",
   "elevenlabs.io": "the source for historical transcription rates",
+  "go.dev":
+    "Go for Windows, downloaded by a pinned SHA-256 while building the Windows package (scripts/packaging/windows-bridges.ts), never by the installed app",
   "hostedbyme.app":
     "the web relay's apex: each Mac's address is `<name>.hostedbyme.app`, reached through the relay; Life dials only relay.hostedbyme.app",
   "ig.me":
@@ -85,6 +87,8 @@ const NOT_CALLED: Record<string, string> = {
     "tsconfig.json's $schema, read by editors, never by Life",
   "life.local":
     "the Mac's own Matrix homeserver's name, in its user ids; never resolved",
+  "made-up.local":
+    "the made-up Matrix server name of the Windows bridges' check; never resolved",
   "maps.apple.com": "a link to a place, opened by him",
   "matrix.to": "a link inside a message, parsed",
   "my.telegram.org": "where he makes his Telegram app keys, shown to him",
@@ -94,6 +98,8 @@ const NOT_CALLED: Record<string, string> = {
   "play.google.com": "a bank app's Google Play page, opened by his tap",
   "schemas.android.com":
     "the Android XML namespace in a vector drawable, written by scripts/gen/draw-life-l.ts; never fetched",
+  "synapse.app.homeserver":
+    "the Python module the Matrix server runs as, not a host",
   "t.me": "a Telegram link, parsed or shown",
   "wa.me": "a WhatsApp link, parsed or shown",
   "www.apple.com": "a plist's DTD",
