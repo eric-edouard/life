@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
@@ -18,8 +18,28 @@ import { createPromotableGateway } from "./minimal-gateway";
 // His computer on his phone, over the real `pipe` and a real listener, with a made-up `life-screen`: it writes what it
 // is told to a file, shows two pictures, and leaves as its first line says.
 
+const secondsIn = (path: string, limit: RegExp) =>
+  Number(
+    limit.exec(
+      readFileSync(join(import.meta.dir, "../../../../..", path), "utf8")
+    )?.[1]
+  );
+/** How long the real helpers wait for a word before they end a view themselves: the shorter of the two. */
+const HELPER_SILENCE_MS =
+  1000 *
+  Math.min(
+    secondsIn(
+      "apps/windows-screen/src/view.rs",
+      /LONGEST_SILENCE: f64 = ([\d.]+)/u
+    ),
+    secondsIn(
+      "apps/mac/Sources/LifeScreen/ScreenView.swift",
+      /longestSilence = ([\d.]+)/u
+    )
+  );
+
 const HELPER = `
-import { appendFileSync, existsSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 const [log, verb] = process.argv.slice(2);
 const say = (line) => appendFileSync(log, line + "\\n");
 const frame = (kind, content) => {
@@ -37,6 +57,17 @@ process.stdout.on("error", () => undefined);
 if (verb === "release") { say("release"); process.exit(0); }
 if (verb === "still") { say("still"); frame(7, Buffer.from("a small picture")); process.exit(0); }
 say("start");
+const clock = () => (existsSync(log + ".now") ? Number(readFileSync(log + ".now", "utf8")) : 0);
+let heard = clock();
+const silence = setInterval(() => {
+  const now = clock();
+  if (now - heard > ${HELPER_SILENCE_MS}) {
+    frame(5, Buffer.from('{"why":"closed"}'));
+    clearInterval(silence);
+  }
+  writeFileSync(log + ".seen", String(now));
+}, 5);
+silence.unref();
 while (existsSync(log + ".late")) { await Bun.sleep(5); }
 picture(1);
 let rest = "";
@@ -46,6 +77,7 @@ for await (const chunk of process.stdin) {
   rest = lines.pop();
   for (const line of lines) {
     say(line);
+    heard = clock();
     const { display } = JSON.parse(line);
     if (display === 66) { frame(5, Buffer.from('{"why":"stopped"}')); }
     if (display === 77) { process.exit(3); }
@@ -234,6 +266,20 @@ function rig(change: Partial<ComputerScreenDeps> = {}) {
     at,
     exchange,
     helper: () => readFileSync(log, "utf8").trim().split("\n"),
+    /** The clock moves on, and the helper acts on it before the host does. */
+    isNow: async (now: number) => {
+      at.now = now;
+      writeFileSync(`${log}.now`, String(now));
+      while (
+        !existsSync(`${log}.seen`) ||
+        readFileSync(`${log}.seen`, "utf8") !== String(now)
+      ) {
+        await Bun.sleep(5);
+      }
+      // What it said then is on its way to the host.
+      await Bun.sleep(20);
+      check();
+    },
     /** Its helper holds its first picture back, until `false`. */
     isLate: (is: boolean) =>
       is ? writeFileSync(`${log}.late`, "") : rmSync(`${log}.late`),
@@ -507,34 +553,34 @@ test("computer-screen-opening: the phone's ten seconds don't start before the he
   expect(never.helper()).toEqual([""]);
 });
 
-test("computer-screen-slow-start: a computer slow to its first picture is waited for, and one that gives none says it failed", async () => {
-  const hasStarted = async (r: ReturnType<typeof rig>) => {
-    while (r.helper()[0] !== "start") {
-      await Bun.sleep(5);
-    }
-  };
+const hasStarted = async (r: ReturnType<typeof rig>) => {
+  while (r.helper()[0] !== "start") {
+    await Bun.sleep(5);
+  }
+};
+
+test("computer-screen-slow-start: a computer slow to its first picture is waited for, then the phone has its ten seconds", async () => {
   const slow = rig();
   slow.isLate(true);
   const opening = slow.view();
   await hasStarted(slow);
-  slow.at.now = 14_900;
-  slow.tick();
+  await slow.isNow(14_900);
   slow.isLate(false);
   const view = await opening;
-  // The phone's ten seconds start with that picture.
-  slow.at.now = 24_800;
-  slow.tick();
+  // The phone's ten seconds start with that picture, the helper's own limit notwithstanding.
+  await slow.isNow(24_800);
   expect(await slow.post({ ack: 1, batch: 1, view: view.id })).toBe(200);
-  slow.at.now = 34_801;
-  slow.tick();
+  await slow.isNow(34_801);
   expect(await view.why()).toBe("closed");
+});
 
+test("computer-screen-no-picture: a computer that gives no picture says it failed, never that he closed it", async () => {
   const none = rig();
   none.isLate(true);
   const waiting = none.view();
   await hasStarted(none);
-  none.at.now = 15_001;
-  none.tick();
+  // The host looks once a second: at its latest, and after the helper did.
+  await none.isNow(16_000);
   expect(await (await waiting).why()).toBe("failed");
   none.isLate(false);
   await helperGone(none);
