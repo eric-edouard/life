@@ -4,7 +4,7 @@ import { dirname, isAbsolute, join } from "node:path";
 import { z } from "zod";
 
 import { AgentRole } from "./agent-role";
-import { buildNumber } from "./clock";
+import { clock } from "./clock";
 import { Reporting } from "./developer-reporting";
 import { Engine } from "./engine";
 import { keptReader } from "./file-read-cache";
@@ -749,7 +749,7 @@ export function migrateSettingsFile(
     if (changed) {
       copyFileSync(
         path,
-        `${path}.before-conversion-${buildNumber()}-${crypto.randomUUID()}`,
+        `${path}.before-conversion-${clock().toISOString().replaceAll(/[T:]/g, "-")}-${crypto.randomUUID()}`,
         constants.COPYFILE_EXCL
       );
       writeSettings(path, raw);
