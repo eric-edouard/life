@@ -33,7 +33,7 @@ Life keeps syncing on that version. Otherwise you can finish setup without pairi
 Omi CV1 versions 3.0.20 and 3.0.21 can sync and stream live audio. Life skips wireless updates on
 these versions because some units can’t install them.
 
-In **Settings → Phone → More → Diagnostics**, **Live audio** means your iPhone has opened the Omi audio stream.
+In **Settings → Phone → Text and messaging → Diagnostics**, **Live audio** means your iPhone has opened the Omi audio stream.
 To check that recordings are reaching your computer, compare **Audio waiting on the phone** with the
 latest time in **Just heard** on the Pendant page. The time to catch up at the top covers only the
 transfer from the pendant to the phone.
@@ -48,11 +48,11 @@ Life's menu.
 You can also do it on your iPhone:
 
 On the last iPhone setup screen, tap **Set up** under **Help Life recognize your voice**.
-If your computer is still getting ready, tap **Open Life** and use **Settings → Pendant → More → Voice recognition** later.
+If your computer is still getting ready, tap **Open Life** and use **Settings → Pendant → Voice and alerts → Voice recognition** later.
 **Skip** hides the invitation for that computer. Pairing your first pendant can bring it back.
 Life acts on “Hey Life” only in your voice, so until your voice is set up it answers each one with
 **Life hasn’t recognized your voice yet** and says where to teach it: Life’s setup on your computer, or
-**Settings → Pendant → More → Voice recognition** on iPhone.
+**Settings → Pendant → Voice and alerts → Voice recognition** on iPhone.
 Closing voice setup returns you to onboarding. You can try again if you haven’t saved a profile.
 
 In **Voice recognition** you can record on the spot: tap **Record your voice**, talk for at least 10 seconds, then

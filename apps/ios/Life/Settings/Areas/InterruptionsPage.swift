@@ -60,12 +60,7 @@ struct InterruptionsPage: View {
                 door.open(.settingsAsk(.exception))
             }
             if let level { SettingsAside(text: level.rest) }
-            SettingsRowButton(
-                title: "More", detail: "Alerts, notification wording",
-                id: AID.settingsMore(SettingsArea.interruptions.rawValue)
-            ) {
-                door.openSettings(.more(.interruptions))
-            }
+            NamedPlaceRow(area: .interruptions)
         }
         .onChange(of: InterruptionLevel.now(in: view)) { _, now in if now == pending { pending = nil } }
         .task {

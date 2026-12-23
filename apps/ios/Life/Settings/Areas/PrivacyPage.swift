@@ -52,10 +52,7 @@ struct PrivacyPage: View {
         row(
             "Connected apps", apps == 0 ? "None" : apps == 1 ? "1 app can reach Life" : "\(apps) apps can reach Life",
             .connectedApps)
-        SettingsRowButton(
-            title: "More", detail: "Read receipts, logins, diagnostics",
-            id: AID.settingsMore(SettingsArea.privacy.rawValue)
-        ) { door.openSettings(.more(.privacy)) }
+        NamedPlaceRow(area: .privacy)
     }
 
     private func row(_ title: String, _ detail: String, _ part: PrivacyPart) -> some View {
@@ -82,7 +79,7 @@ struct PrivacyPartView: View {
     }
 }
 
-/// More's own rows in Privacy.
+/// The rows of Privacy's named place.
 struct PrivacyMoreRows: View {
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
