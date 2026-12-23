@@ -20,6 +20,8 @@ It runs in two lanes, so an iPhone build never holds the Mac: `tick` is the comp
 - **Need your change on his Mac now?** From the live checkout, run `tools/release-main.sh now mac`. It only asks: the
   release job skips the 10-minute rest and does everything else as usual, at most once every 15 minutes, so your turn
   can end safely. Never run `build-and-swap.sh` yourself.
+  The same ask is **Check for Updates…** in Life's menu bar on that Mac (`MainUpdate.swift`): `build-and-swap.sh` writes
+  this script's path into the app, which a public release never carries (it uses Sparkle).
 - **Pause the Mac alone** (to run a public release on it): `tools/release-main.sh hold mac "<reason>"`. It waits out a
   swap under way, then prints the commit the Mac runs. Install only a public release that contains it: an older app
   can't read newer data. `tools/release-main.sh resume mac` brings main back, even at a commit it already released.
