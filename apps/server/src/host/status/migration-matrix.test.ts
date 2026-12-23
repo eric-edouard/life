@@ -579,6 +579,7 @@ describe("Phase 5 continuous migration proof & verification matrix", () => {
         enabled: () => true,
         now: () => at,
         paired: (id) => id === "phone",
+        android: () => undefined,
         pilot: () => "20261222.1200",
       }),
       verify
