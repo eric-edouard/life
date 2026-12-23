@@ -176,6 +176,31 @@ class AskingTest {
         assertEquals(listOf(at(0), at(1)).map { it.toString() }, kit.asks.map { it.arguments["wroteAt"]!!.jsonPrimitive.content })
     }
 
+    /** `ReplyActivity`'s words reach `ask` with what the notification said (`App.replied`): his own, under a written key, and
+     * no reply to the answer the field was replying to. */
+    @Test fun aReplyTypedInANotificationIsHisWordAndGoesOnceAfterARestart() {
+        kit.isAway = true
+        kit.run { thread ->
+            // The first look at the pairing drops a reply in the field: taken before there is one.
+            thread.refresh()
+            thread.replyingTo = ThreadEntry("a", at(0), Phase.Answered, words = "Call them?", entry = 3, answer = "Shall I?")
+            thread.ask("Yes, call them", AskedFrom(tab = "thread", title = "Reminder: the vet"))
+            until("it waits") { thread.phases == listOf(Phase.Waiting) }
+        }
+        assertTrue(kit.asks.isEmpty())
+        kit.isAway = false
+        kit.run { thread ->
+            then({ reply(4, "Noted.") })
+            thread.refresh()
+            until("its answer") { thread.phases == listOf(Phase.Answered) }
+            thread.refresh()
+        }
+        val sent = kit.asks.single()
+        assertEquals("Yes, call them", sent.words)
+        assertFalse(AskKey.isTapped(sent.key))
+        assertEquals("Reminder: the vet", sent.arguments.getValue("screen").jsonObject.getValue("title").jsonPrimitive.content)
+    }
+
     /** An ask waiting behind a long one reaches Life once the long one is Life's, not once it is answered. */
     @Test fun aWaitingAskDoesNotWaitForTheAnswerBeforeIt() = kit.run { thread ->
         kit.isAway = true
