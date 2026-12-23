@@ -6,6 +6,8 @@ import Lottie
 import SwiftUI
 import UIKit
 
+/// A message's time on its picture (a bare photo, a video, a sticker), as WhatsApp lays it: white on a dark capsule in
+/// the corner. It sits on the picture, not the page, so it is the same in both themes.
 struct MediaTime: View {
     let time: String
 

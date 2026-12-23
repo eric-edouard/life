@@ -3,6 +3,9 @@ import LifeUI
 import SwiftUI
 import UIKit
 
+/// What a chat list says where its rows would be (§10.2), one look for every Messaging empty state: no messaging source
+/// yet, a filter with no chats, nothing archived. Its mark in a quiet disc, a title (no full stop) and one muted line
+/// saying what fills it, centred a fixed step under what is above, so "Archived (N)" follows at the list's spacing.
 struct ChatListEmpty: View {
     let title: String
     let message: String

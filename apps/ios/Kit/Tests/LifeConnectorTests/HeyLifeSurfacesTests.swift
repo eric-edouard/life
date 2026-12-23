@@ -525,6 +525,26 @@ private func opens(_ url: URL) -> ScreenLink? {
     #expect(life.askedRequests.withLock { $0.count } == 1)
 }
 
+/// By his tap or the voice check: Life leaves a closed request's message card for his Send, a quiet one's goes.
+@MainActor @Test(arguments: [true, false], [true, false])
+func aSendSaysWhetherItsRequestClosed(turnedAway: Bool, byTap: Bool) async throws {
+    let life = FakeLife()
+    life.asked = { _ in #"{"kind":"reply","entry":9,"text":"Ready.","refs":[],"acts":[]}"# }
+    let thread = LifeThread(api: life, cache: nil, now: { t0.addingTimeInterval(6) })
+    thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
+    let ask = try #require(thread.heyLife.shown?.id)
+    let end = t0.addingTimeInterval(3)
+    thread.heardWords("tell Kit yes", start: t0, end: end, ask: ask)
+    thread.speechEnded(wakeStart: t0, at: end, request: turnedAway ? "tell Kit yes" : nil)
+    let sent =
+        byTap
+        ? thread.sendHeyLifeWords(screen: MainSessionScreen())
+        : thread.sendHeyLifeWords("tell Kit yes", ask: ask, speechEnd: end)
+    #expect(sent != nil)
+    try await until { life.askedRequests.withLock { !$0.isEmpty } }
+    #expect(life.askedRequests.withLock { $0.last }?.closed == (turnedAway ? true : nil))
+}
+
 @MainActor @Test func heKeepsSpeakingWhileItsVerifiedAndNothingGoes() async throws {
     let life = FakeLife()
     let thread = LifeThread(api: life, cache: nil, now: { t0.addingTimeInterval(4) })

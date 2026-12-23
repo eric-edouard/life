@@ -14,9 +14,7 @@
           "title": "Arrival in Lyon",
           "what": "Avery arrives in Lyon and sleeps at Dana's flat.",
           "place": null,
-          "people": [
-            "Dana"
-          ]
+          "people": ["Dana"]
         },
         {
           "id": "ep_bbbbbbbbbbbb",
@@ -50,16 +48,11 @@
       "parts": [
         {
           "markdown": "**Now**\n- You are in Lyon and staying at Hotel Mimosa, room 12, until 7 November; you checked in on 5 November for two nights.",
-          "cites": [
-            "ep_bbbbbbbbbbbb"
-          ]
+          "cites": ["ep_bbbbbbbbbbbb"]
         },
         {
           "markdown": "**People**\n- You arrived in Lyon on 3 November and slept at Dana's flat, then left Dana's flat on 5 November.",
-          "cites": [
-            "ep_aaaaaaaaaaaa",
-            "ep_bbbbbbbbbbbb"
-          ]
+          "cites": ["ep_aaaaaaaaaaaa", "ep_bbbbbbbbbbbb"]
         }
       ]
     },
@@ -81,9 +74,7 @@
           "title": "Lunch with Dana",
           "what": "Dana says the bakery in Porto is sold and that Dana now runs a bookshop in Lisbon.",
           "place": null,
-          "people": [
-            "Dana"
-          ],
+          "people": ["Dana"],
           "facts": [
             {
               "at": "2026-11-04 12:20",
@@ -109,15 +100,11 @@
       "parts": [
         {
           "markdown": "Dana is a friend of yours since school.",
-          "cites": [
-            "person:dana"
-          ]
+          "cites": ["person:dana"]
         },
         {
           "markdown": "You had lunch with Dana on 4 Nov. Dana told you that the Porto bakery is sold and that Dana has run a bookshop in Lisbon since 1 Nov 2026.",
-          "cites": [
-            "ep_aaaaaaaaaaaa"
-          ]
+          "cites": ["ep_aaaaaaaaaaaa"]
         }
       ]
     },

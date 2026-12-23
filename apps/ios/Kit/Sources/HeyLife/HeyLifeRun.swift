@@ -2,11 +2,12 @@ import AudioPipeline
 import Foundation
 import Glance
 import Synchronization
+import Timeline
 
-/// Runs one "Hey Life" ask on the phone, from its wake to his words going out: where his speech ends (quiet, or no
-/// more pages), the cut there, and the voice check that lets the words go by themselves. It decides and
-/// orders; `HeyLifeAsks` alone keeps where the ask is, and `Needs` is everything outside it. Entry page:
-/// `docs/voice/hey-life.md`.
+/// Runs one "Hey Life" ask on the phone, from its wake to his words going out: where his speech ends (quiet, no more
+/// pages, or his talk turning to something else, `HeyLifeRequestEnd`), the cut there, and the voice check that lets the
+/// words go by themselves. It decides and orders; `HeyLifeAsks` alone keeps where the ask is, and `Needs` is everything
+/// outside it. Entry page: `docs/voice/hey-life.md`.
 @preconcurrency
 @MainActor
 public final class HeyLifeRun {
@@ -23,7 +24,7 @@ public final class HeyLifeRun {
 
     public typealias VerifiedWords =
         @Sendable (
-            _ ask: UUID, _ within: Duration, _ onSkip: @escaping @Sendable (String) -> Void,
+            _ ask: UUID, _ through: Date, _ within: Duration, _ onSkip: @escaping @Sendable (String) -> Void,
             _ verify: @escaping HeyLifeLiveWords.Verify
         ) async -> HeyLifeLiveWords.VerifiedWords?
 
@@ -49,13 +50,16 @@ public final class HeyLifeRun {
         /// Previews his live words for the ask, or stops when `ask` is nil.
         public var followWords:
             @MainActor @Sendable (_ ask: UUID?, _ since: Date?, _ isContinuation: Bool, _ rehearOnce: Bool) -> Void
-        /// The kept audio of the ask, checked by `verify` (`HeyLifeLiveWords.verifiedWords`).
+        /// The number of the last of these lines that is still his request, by the paired computer; nil for no answer.
+        public var requestEnd: @Sendable (_ lines: [String]) async -> Int?
+        /// The kept audio of the ask up to `through`, checked by `verify` (`HeyLifeLiveWords.verifiedWords`).
         public var verifiedWords: VerifiedWords
         /// The paired computer's voice check.
         public var verdict: @Sendable (_ ogg: Data, _ from: Date, _ to: Date, _ isContinuation: Bool) async -> Verdict
         public var heardLevel: @MainActor @Sendable (_ level: Double, _ at: Date) -> Void
         public var heardWords: @MainActor @Sendable (HeyLifeLiveWords.Preview) -> Void
-        public var speechEnded: @MainActor @Sendable (_ wakeStart: Date, _ at: Date) -> Void
+        /// His speech ended there. `request`: its words, when he turned to something else, so nothing later joins it.
+        public var speechEnded: @MainActor @Sendable (_ wakeStart: Date, _ at: Date, _ request: String?) -> Void
         public var dismissHeld: @MainActor @Sendable (_ ask: UUID) -> Void
         /// Sends his checked words; false when the ask no longer waits for them.
         public var send:
@@ -76,12 +80,13 @@ public final class HeyLifeRun {
                 @escaping @MainActor @Sendable (
                     _ ask: UUID?, _ since: Date?, _ isContinuation: Bool, _ rehearOnce: Bool
                 ) -> Void,
+            requestEnd: @escaping @Sendable (_ lines: [String]) async -> Int?,
             verifiedWords: @escaping VerifiedWords,
             verdict:
                 @escaping @Sendable (_ ogg: Data, _ from: Date, _ to: Date, _ isContinuation: Bool) async -> Verdict,
             heardLevel: @escaping @MainActor @Sendable (_ level: Double, _ at: Date) -> Void,
             heardWords: @escaping @MainActor @Sendable (HeyLifeLiveWords.Preview) -> Void,
-            speechEnded: @escaping @MainActor @Sendable (_ wakeStart: Date, _ at: Date) -> Void,
+            speechEnded: @escaping @MainActor @Sendable (_ wakeStart: Date, _ at: Date, _ request: String?) -> Void,
             dismissHeld: @escaping @MainActor @Sendable (_ ask: UUID) -> Void,
             send:
                 @escaping @MainActor @Sendable (_ words: HeyLifeLiveWords.VerifiedWords, _ ask: UUID, _ speechEnd: Date)
@@ -97,6 +102,7 @@ public final class HeyLifeRun {
             self.retained = retained
             self.frames = frames
             self.followWords = followWords
+            self.requestEnd = requestEnd
             self.verifiedWords = verifiedWords
             self.verdict = verdict
             self.heardLevel = heardLevel
@@ -122,6 +128,11 @@ public final class HeyLifeRun {
             ask?.isContinuation == true, rehearOnce)
         guard let ask, ask.isHearing(at: needs.now()) else {
             needs.listen(false)
+            if let ask, ask.phase == .transcribing, ask.sent == nil, let open = speechEnd, open.end.ended == nil,
+                open.wake == Self.activeWake(of: ask)
+            {
+                turnRecord?.ended(speechEnd: needs.now(), decidedAt: needs.now(), by: .limit)
+            }
             speechEnd = nil
             silenceWatchdog?.cancel()
             silenceWatchdog = nil
@@ -312,13 +323,82 @@ public final class HeyLifeRun {
     private var verifyingTask: Task<Void, Never>?
 
     /// His speech after `wake` ended at `end`: moves the ask to "Transcribing", ends its fragment, and runs fast
-    /// owner-voice verification for both initial wakes and continuations.
-    private func cut(ask: UUID, wake: HeyLifeState.Wake, at end: Date, isContinuation: Bool) {
+    /// owner-voice verification for both initial wakes and continuations. `request`: its words when he turned to
+    /// something else there, so nothing he says later joins it; nil after a quiet, when a follow-up still may.
+    private func cut(
+        ask: UUID, wake: HeyLifeState.Wake, at end: Date, isContinuation: Bool, request: String? = nil
+    ) {
         silenceWatchdog?.cancel()
         silenceWatchdog = nil
-        needs.speechEnded(wake.start, end)
+        needs.speechEnded(wake.start, end, request)
         verifyingTask?.cancel()
-        verifyingTask = Task { await sendVerifiedWords(ask: ask, speechEnd: end, isContinuation: isContinuation) }
+        verifyingTask = Task {
+            await sendVerifiedWords(
+                ask: ask, speechEnd: end,
+                // A quiet end keeps the padding the recording's fragment keeps: a word may trail off too softly to count as a voice.
+                through: request == nil ? end.addingTimeInterval(Self.speechPadding) : end,
+                isContinuation: isContinuation)
+        }
+    }
+
+    private static let speechPadding = Double(SpeechPolicy().paddingMillis) / 1000
+
+    /// The lines heard and what was answered about them (`HeyLifeRequestEnd`), the moment they count in, and whether a
+    /// question of it is with the paired computer now.
+    private var requestEnd = HeyLifeRequestEnd()
+    private var requestMoment: Moment?
+    private var isAskingRequestEnd = false
+
+    /// What a question about the request's end was asked of: a new wake, a cut or a cancel makes it another moment.
+    private struct Moment: Equatable {
+        let ask: UUID
+        let wake: HeyLifeState.Wake
+        let after: Date
+    }
+
+    /// Now, while an ask's own request is heard. Never a follow-up: its lines open on no "Hey Life", which the paired
+    /// computer's reading was measured on. Never during a dictation.
+    private var moment: Moment? {
+        guard let shown = needs.shown(), shown.phase == .listening, shown.sent == nil, shown.isContinuation != true,
+            let speechEnd, speechEnd.wake == Self.activeWake(of: shown), speechEnd.end.ended == nil,
+            !needs.isDictating()
+        else { return nil }
+        return Moment(ask: shown.id, wake: speechEnd.wake, after: speechEnd.end.after)
+    }
+
+    /// Asks where his request ends in `preview`'s lines, one question at a time, and cuts there once two answers in a
+    /// row agree. The quiet rules run on beside it: no answer, or a late one, changes nothing.
+    private func followRequestEnd(_ preview: HeyLifeLiveWords.Preview) {
+        let moment = moment.flatMap { $0.ask == preview.ask ? $0 : nil }
+        if moment != requestMoment {
+            // What was asked before is moot, and so is what was answered.
+            (requestMoment, isAskingRequestEnd) = (moment, false)
+            requestEnd.forget()
+        }
+        requestEnd.heard(preview)
+        askRequestEnd()
+    }
+
+    private func askRequestEnd() {
+        guard !isAskingRequestEnd, let asked = requestMoment, let question = requestEnd.next() else { return }
+        isAskingRequestEnd = true
+        Task {
+            let last = await needs.requestEnd(question.lines.map(\.text))
+            guard requestMoment == asked else { return }
+            isAskingRequestEnd = false
+            guard moment == asked, !needs.isQuiet(question.audio) else { return requestEnd.forget() }
+            // A line before his newest "Hey Life" cannot be where the request it opened ends.
+            if let request = requestEnd.answered(last, to: question), let end = request.last?.end, end > asked.wake.end
+            {
+                speechEnd = nil
+                turnRecord?.ended(speechEnd: end, decidedAt: needs.now(), by: .over)
+                cut(
+                    ask: asked.ask, wake: asked.wake, at: end, isContinuation: false,
+                    request: request.map(\.text).joined(separator: " "))
+            } else {
+                askRequestEnd()
+            }
+        }
     }
 
     /// How long his ask waits at its speech end for the paired computer's verdict before the pendant's ask stays his
@@ -329,7 +409,7 @@ public final class HeyLifeRun {
     /// goes once to the paired computer, which gives his words only when the wake phrase opens them and every turn
     /// is his voice (`POST /dictation/hey-life/verified`). Those words go as his ask with their exact submitted audio
     /// bounds (`LifeThread.sendHeyLifeWords(_:ask:speechEnd:audioStart:audioEnd:)`).
-    private func sendVerifiedWords(ask: UUID, speechEnd: Date, isContinuation: Bool) async {
+    private func sendVerifiedWords(ask: UUID, speechEnd: Date, through: Date, isContinuation: Bool) async {
         let why = VerdictWhy()
         let verify: HeyLifeLiveWords.Verify = { [needs] ogg, from, to in
             let verdict = await needs.verdict(ogg, from, to, isContinuation)
@@ -337,7 +417,7 @@ public final class HeyLifeRun {
             return verdict.text
         }
         let localSkip = VerdictWhy()
-        let verified = await needs.verifiedWords(ask, Self.verdictWait, { localSkip.set($0) }, verify)
+        let verified = await needs.verifiedWords(ask, through, Self.verdictWait, { localSkip.set($0) }, verify)
         // Seconds and a reason only, never the words: live tuning of the verified send.
         let since = String(format: "%.1f", needs.now().timeIntervalSince(speechEnd))
         guard let verified else {
@@ -394,6 +474,7 @@ public final class HeyLifeRun {
 
     public func heardLiveWords(_ preview: HeyLifeLiveWords.Preview) {
         needs.heardWords(preview)
+        followRequestEnd(preview)
         guard liveWordsLogged != preview.ask, let shown = needs.shown(), shown.id == preview.ask,
             let wake = shown.wakes.first
         else { return }

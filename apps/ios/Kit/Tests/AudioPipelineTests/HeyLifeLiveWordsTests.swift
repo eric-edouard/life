@@ -1,6 +1,7 @@
 @testable import AudioPipeline
 import Foundation
 import Synchronization
+import Timeline
 import Testing
 
 // A "Hey Life" ask's live words, with made-up pages: 20 ms packets each.
@@ -757,4 +758,96 @@ private func page(
     // Lost over the wake itself, or after it: his words may be missing.
     #expect(await verify([(-0.5, 10), (0.1, 100)]).1 == "packet_gap_400ms")
     #expect(await verify([(-0.5, 5), (-0.1, 55), (1.2, 50)]).1 == "packet_gap_200ms")
+}
+
+// MARK: Checked up to where his speech ended
+
+@Test func onlyWhatHeSaidUpToTheCutIsCheckedAndTheRestStaysForHisFollowUp() async throws {
+    let live = HeyLifeLiveWords(every: .seconds(60))
+    let hearings = Hearings()
+    let ask = UUID()
+    live.follow(listening: ask, since: wakeAt, hear: hearings.hear, words: hearings.said)
+    for second in 1...4 { page(live, at: Double(second), pageIndex: UInt64(700 + second)) }
+    // A page lost after the cut is no gap in his request.
+    page(live, at: 6, pageIndex: 706)
+    let verdicts = Verdicts("Hey Life, call the bank")
+    let cut = wakeAt.addingTimeInterval(2.5)
+    let verified = await live.verifiedWords(ask: ask, through: cut, within: .seconds(10), verify: verdicts.verify)
+    #expect(verified?.audioStart == wakeAt && verified?.audioEnd == cut)
+    #expect(verdicts.asked.withLock { $0.count } == 1)
+    let kept = live.retainedChunks(since: cut)
+    #expect(kept.map(\.start) == [cut, wakeAt.addingTimeInterval(5)])
+    // The hole after the cut still counts against a follow-up that would run over it.
+    live.follow(
+        listening: ask, since: cut, isContinuation: true, hear: hearings.hear, words: hearings.said)
+    #expect(await live.verifiedWords(ask: ask, within: .seconds(10), verify: verdicts.verify) == nil)
+}
+
+@Test(arguments: [(1.2, "quiet_drop"), (3.2, nil)] as [(TimeInterval, String?)])
+func aDictationAfterTheCutRefusesNothingAndOneBeforeItStillDoes(dictatedAt: TimeInterval, why: String?) async {
+    let live = HeyLifeLiveWords(every: .seconds(60))
+    let hearings = Hearings()
+    let dictated = Mutex(false)
+    live.setQuietGuard(.init(isActiveDictation: { _ in dictated.withLock { $0 } }, quietRanges: { _ in [] }))
+    let ask = UUID()
+    live.follow(listening: ask, since: wakeAt, hear: hearings.hear, words: hearings.said)
+    for second in 1...5 {
+        dictated.withLock { $0 = Double(second) == dictatedAt.rounded(.up) }
+        page(live, at: Double(second), pageIndex: UInt64(720 + second))
+    }
+    let reason = Mutex<String?>(nil)
+    let verified = await live.verifiedWords(
+        ask: ask, through: wakeAt.addingTimeInterval(2.5), within: .seconds(10),
+        onSkip: { why in reason.withLock { $0 = why } }, verify: Verdicts("Hey Life, call the bank").verify)
+    #expect(reason.withLock { $0 } == why)
+    #expect((verified != nil) == (why == nil))
+    // His follow-up from the cut on runs over the dictation: never joined across it.
+    guard why == nil else { return }
+    live.follow(
+        listening: ask, since: wakeAt.addingTimeInterval(2.5), isContinuation: true, hear: hearings.hear,
+        words: hearings.said)
+    _ = await live.verifiedWords(
+        ask: ask, within: .seconds(10), onSkip: { why in reason.withLock { $0 = why } },
+        verify: Verdicts("and the notary").verify)
+    #expect(reason.withLock { $0 } == "quiet_drop")
+}
+
+@Test func aQuietRangePutOverWhatCameAfterTheCutRefusesNothing() async {
+    let live = HeyLifeLiveWords(every: .seconds(60))
+    let hearings = Hearings()
+    let ask = UUID()
+    live.follow(listening: ask, since: wakeAt, hear: hearings.hear, words: hearings.said)
+    for second in 1...4 { page(live, at: Double(second), pageIndex: UInt64(740 + second)) }
+    let range = CaptureInstant(wakeAt.addingTimeInterval(3))..<CaptureInstant(wakeAt.addingTimeInterval(4))
+    live.setQuietGuard(
+        .init(isActiveDictation: { _ in false }, quietRanges: { span in span.overlaps(range) ? [range] : [] }))
+    let verdicts = Verdicts("Hey Life, call the bank")
+    let verified = await live.verifiedWords(
+        ask: ask, through: wakeAt.addingTimeInterval(2.5), within: .seconds(10), verify: verdicts.verify)
+    #expect(verified?.audioEnd == wakeAt.addingTimeInterval(2.5))
+}
+
+@Test func eachWordIsPlacedOnThePendantsClockEvenPastAGapTheAudioJoined() async throws {
+    let live = HeyLifeLiveWords(every: .milliseconds(10))
+    let hearings = Hearings()
+    // Heard as 2 s of audio: 1 s from the wake, then, after 3 s the pendant never sent, 1 s more.
+    hearings.answer.withLock {
+        $0 = .words(
+            "Hey Life stop",
+            timed: [
+                .init(text: "Hey", start: 0.1, end: 0.4), .init(text: "Life", start: 0.5, end: 1),
+                .init(text: "stop", start: 1.25, end: 1.75),
+            ])
+    }
+    live.follow(listening: UUID(), since: wakeAt, hear: hearings.hear, words: hearings.said)
+    page(live, at: 1, pageIndex: 760)
+    page(live, at: 5, pageIndex: 764)
+    let both = { hearings.previews.withLock { $0.first { $0.audioEnd == wakeAt.addingTimeInterval(5) } } }
+    for _ in 0..<1000 where both() == nil { try await Task.sleep(for: .milliseconds(5)) }
+    let timed = try #require(both()).timed
+    let seconds = timed.map { word in
+        [word.start, word.end].map { (($0.timeIntervalSince(wakeAt)) * 100).rounded() / 100 }
+    }
+    #expect(seconds == [[0.1, 0.4], [0.5, 1], [4.25, 4.75]])
+    live.reset()
 }

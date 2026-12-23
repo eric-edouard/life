@@ -35,6 +35,7 @@ import {
   voiceServer,
   voiceStore,
 } from "../../test-data/store-fixtures";
+import { voiceDbOf } from "../../test-data/voice-store-test-db";
 import { apply } from "../../voice-server/voice-server-feed";
 import * as speakers from "../../voice-server/voice-server-speakers";
 import { openStore } from "../../voice-server/voice-store";
@@ -76,6 +77,7 @@ import { readSpokenEvidence } from "./spoken-evidence";
 import {
   answerEntry,
   endEntryWith,
+  isRequestClosed,
   openEntry,
   tappedEntryHolding,
   wakeEntryOf,
@@ -1786,6 +1788,102 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
       expect(speechLine).not.toContain("add test oat milk");
     } finally {
       t.restore();
+    }
+  });
+
+  test("a turn he said after his request closed is never asked, even when the hearing already joined it to his ask", async () => {
+    const t = await tapped(10_000, 3000);
+    const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+    const recording = openStore();
+    try {
+      // The close came late: the hearing had already made one span of both turns.
+      apply(
+        recording,
+        pageFixture({
+          jobs: [
+            {
+              id: "job-closed",
+              wakeRange: {
+                closed: true,
+                end: ago(9000),
+                speechEnd: ago(3000),
+                start: ago(10_000),
+              },
+            },
+          ],
+        }),
+        ago(0)
+      );
+      const across = pendantAsk(
+        "add test oat milk are you coming to dinner",
+        10_000,
+        t.wakeStart,
+        {
+          turnsSaid: [
+            { at: ago(10_000), quote: "hey Life, add test oat milk" },
+            { at: ago(1000), quote: "are you coming to dinner" },
+          ],
+          turns: [0, 1],
+        }
+      );
+      await t.receive();
+      await settle();
+      expect(t.entryOf(across)).toBeNull();
+      expect(t.s.fake.said).toHaveLength(1);
+    } finally {
+      voiceDbOf(recording).run(
+        "delete from transcription_jobs where id = 'job-closed'"
+      );
+      recording.close();
+      t.restore();
+    }
+  });
+
+  test("a request his phone says closed keeps that mark, also when its recording was asked first", async () => {
+    const t = await tapped();
+    const { db } = t.s.agentService;
+    try {
+      const send = (key: string, wakeStart: string) =>
+        askLife(
+          t.s.agentService,
+          { closed: true, key, wakeStart, words: "tell Kit yes" },
+          () => undefined
+        );
+      const id = t.entry?.id ?? 0;
+      expect(isRequestClosed(db, id)).toBe(false);
+      expect(await send("closed-late", t.wakeStart)).toMatchObject({
+        code: "wake_already_asked",
+        entry: id,
+      });
+      expect(isRequestClosed(db, id)).toBe(true);
+    } finally {
+      t.restore();
+    }
+  });
+
+  test("a recording's own ask reads its request's close from the voice store", () => {
+    const d = agentServiceOf();
+    const recording = openStore();
+    try {
+      const wake = new Date(Date.now() - 10_000).toISOString();
+      const id = openEntry(d.s.agentService.db, {
+        key: pendantAsk("tell Kit yes", 10_000, wake),
+        words: "tell Kit yes",
+      });
+      const mark = (closed: number) =>
+        voiceDbOf(recording).run(
+          "insert or replace into transcription_jobs (id, wake_start_at, wake_end_at, wake_speech_end_at, wake_closed) values ('job-its-close', ?, ?, ?, ?)",
+          [wake, wake, wake, closed]
+        );
+      mark(0);
+      expect(isRequestClosed(d.s.agentService.db, id)).toBe(false);
+      mark(1);
+      expect(isRequestClosed(d.s.agentService.db, id)).toBe(true);
+    } finally {
+      voiceDbOf(recording).run(
+        "delete from transcription_jobs where id = 'job-its-close'"
+      );
+      recording.close();
     }
   });
 

@@ -8,6 +8,9 @@ import Lottie
 import SwiftUI
 import UIKit
 
+/// A sticker (D10, §10.4): no bubble, `Metrics.Chat.sticker` square, drawn by its format. An image from its full bytes
+/// (animated by ImageIO), a video sticker as a muted loop, a Lottie one by lottie-ios, each read once; its alt emoji when
+/// the format is unknown or its form fails to load, parse or play.
 struct StickerView: View {
     /// The form the phone asks for, set by the Mac from the file's type.
     let format: Sticker.Format

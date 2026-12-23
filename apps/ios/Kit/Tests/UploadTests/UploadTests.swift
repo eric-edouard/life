@@ -101,7 +101,10 @@ final class RebuildServer: URLProtocol {
         var held = #"{"handedOver":true,"blocks":[]}"#
         var backup = #"{"packs":[]}"#
         var feed = #"{"cursor":"1","more":false}"#
-        var heyLifeWords = #"{"text":"Hey Life, check my flights"}"#
+        var heyLifeWords = #"""
+            {"text":"Hey Life, check my flights",
+             "words":[{"start":0.5,"end":0.8,"text":"Hey"},{"start":0.8,"end":1.1,"text":"Life, check my flights"}]}
+            """#
         var heyLifeVerified = #"{"text":"Hey Life, check my flights"}"#
         var failures: [String: [Int]] = [:]
         /// The code a 409 answers with.
