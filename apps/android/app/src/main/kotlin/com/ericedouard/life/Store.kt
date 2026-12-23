@@ -28,9 +28,12 @@ import com.ericedouard.life.settings.PairedApps
 import com.ericedouard.life.settings.AutomationModel
 import com.ericedouard.life.settings.InstructionsModel
 import com.ericedouard.life.settings.AgentsModel
+import com.ericedouard.life.settings.SettingSwitch
+import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsModel
 import com.ericedouard.life.settings.SettingsStore
 import com.ericedouard.life.settings.SleepChoices
+import com.ericedouard.life.settings.SpendingModel
 import com.ericedouard.life.share.SharedInbox
 import com.ericedouard.life.thread.SystemThreadNotices
 import com.ericedouard.life.thread.ToldStore
@@ -78,6 +81,8 @@ class Store(context: Context) {
     val instructions by lazy { InstructionsModel(::api, scope) }
     val automation by lazy { AutomationModel(settingsModel, scope) }
     val agents by lazy { AgentsModel(::api, scope) }
+    val spending by lazy { SpendingModel(::api) }
+    val agentSwitch by lazy { SettingSwitch(settingsModel, scope, SettingsMap.AGENT_AI) }
     val sleepChoices by lazy { SleepChoices(settingsModel, scope) }
     val pairedApps by lazy { PairedApps(settingsModel, scope) { pairing.load()?.endpoint?.clientId } }
 

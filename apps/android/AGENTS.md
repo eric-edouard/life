@@ -108,7 +108,7 @@ more case of `App.openRef`.
 - `connector/` is Life's connector client, ported from the iPhone's `LifeConnector`: `LifeOAuth` (discovery,
   registration, PKCE, the pairing code as the approval, refresh), `MCPClient` (JSON-RPC tool calls and `events/poll` over POST, JSON
   or SSE, one retry after a 401, refreshes one at a time), `LifeAPI` with its `…API.kt` files (the one place tool names appear: `read_life_conversation`,
-  `ask_life`, `answer_request_for_owner`, `read_settings`, `change_setting`, `read_integrations`, `mint_pairing_code`, `read_chat_list`, `read_messaging_chat_page`, `read_message_versions`, `read_people_and_organization_pictures`, `open_mac_setup_step`, `sleep_host`, `change_design`, `read_hey_life_readiness`, `read_design_catalog`, `fetch`, `read_instructions`, `apply_owner_instruction`, `delete_from_memory`, `read_registered_agents`, `read_agent_work`, `change_registered_agent`). `LifeWireTest` decodes Life's real answers in `fixtures/wire/life/`;
+  `ask_life`, `answer_request_for_owner`, `read_settings`, `change_setting`, `read_integrations`, `mint_pairing_code`, `read_chat_list`, `read_messaging_chat_page`, `read_message_versions`, `read_people_and_organization_pictures`, `open_mac_setup_step`, `sleep_host`, `change_design`, `read_hey_life_readiness`, `read_design_catalog`, `fetch`, `read_instructions`, `apply_owner_instruction`, `delete_from_memory`, `read_registered_agents`, `read_agent_work`, `change_registered_agent`, `read_model_spending`). `LifeWireTest` decodes Life's real answers in `fixtures/wire/life/`;
   `ConnectorTest` runs the sign-in and calls against a made-up Life on the loopback.
 - `answers/` ports the iPhone's `LifeActions`, `ActionRuns`, `AnswerRoute`, `AnswerTaps`, `QueuedAnswers` and the rules of
   `RequestForOwner` and `Need`; its tests are the iPhone's cases, on the same fixtures. Change both or say why not.
@@ -200,6 +200,7 @@ more case of `App.openRef`.
   sent once; an answer lost is settled by what Life holds, read before anything more goes. New words for a line with an effect or an end go to Life as an ask.
 - The automation level is four settings under one name: `AutomationModel` changes them as one (`SettingsModel.changeTogether`), and offers Life's own Undo, sent back as it came, on that visit of the page alone.
 - `AgentsModel` reads and changes his agents. A change is under way until Life's own read shows it (`watch`, while the page is in front): a move by the ask Life gave it, a lost answer by how the agent stands. Stopping one never waits for its move. With the service off Life may name no agent: that is said, never "None yet".
+- AI usage draws T3's own readings (`AiOverview`): a share not known is null, never full nor empty. `SettingSwitch` is one tap to another account with Undo, for that visit of the page alone; `SpendingModel` keeps what Life used, by month.
 - `voice/` is what his computer knows of his voice: `OwnerVoiceAPI` calls the voice server's `/owner-voice` routes by hand, over
   the pairing's own way (`Store.ownerVoice`), `OwnerVoice` keeps the answers for every page, `ClipPlayer` plays a clip from
   memory. Recording his voice needs the microphone, which this app doesn't ask for yet.

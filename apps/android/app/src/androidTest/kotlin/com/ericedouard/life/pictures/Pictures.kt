@@ -137,6 +137,9 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
     /** An icon, by its spoken name. */
     fun tapIcon(name: String) = click(By.desc(name), name)
 
+    /** A row that is spoken as one: by how its words begin. */
+    fun tapSpoken(start: String) = click(By.descStartsWith(start), start)
+
     /** Down the page, already on screen, until these words show. */
     fun scrollTo(words: String) {
         repeat(8) {
