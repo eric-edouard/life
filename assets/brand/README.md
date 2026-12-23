@@ -20,6 +20,7 @@ Platforms want their files in their own folders, so these are generated there. N
 | iPhone and Watch app icon, notifications | [`AppIcon.icon`](../../apps/ios/Life/AppIcon.icon/Assets/glyph.svg) | <img src="app-icon-180.png" width="48" alt=""> |
 | iPhone install page | [`app-icon-180.png`](app-icon-180.png), [`app-icon-512.png`](app-icon-512.png) | <img src="app-icon-180.png" width="48" alt=""> |
 | iPhone launch screen | [`LaunchL`](../../apps/ios/Life/Marks.xcassets/LaunchL.imageset) | <img src="../../apps/ios/Life/Marks.xcassets/LaunchL.imageset/launch-l-light@3x.png" width="30" alt=""> |
+| iPhone controls (Lock Screen, Control Center) | [`life.mark.svg`](../../apps/ios/Shared/ProviderMarks.xcassets/life.mark.symbolset/life.mark.svg) | the L as a symbol |
 | iPhone Life tab | [`tab.life.svg`](../../apps/ios/Life/Marks.xcassets/tab.life.imageset/tab.life.svg) | <img src="../../apps/ios/Life/Marks.xcassets/tab.life.imageset/tab.life.svg" width="30" alt=""> |
 | Inside the iPhone app: onboarding, Hey Life, the share sheet, widgets | [`LifeLMark.swift`](../../apps/ios/LifeUI/LifeLMark.swift), as `Glyph(.life)` | |
 | Android launcher | [`ic_launcher_foreground.xml`](../../apps/android/app/src/main/res/drawable/ic_launcher_foreground.xml) | |

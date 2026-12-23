@@ -33,3 +33,16 @@ struct SetRecordingIntent: SetValueIntent {
         return .result()
     }
 }
+
+/// Opens Life where he left it: the button he puts on the Lock Screen, in Control Center or on the Action button.
+struct OpenLifeIntent: AppIntent {
+    static let title: LocalizedStringResource = "Open Life"
+    // periphery:ignore - read by the system (AppIntent)
+    static let description = IntentDescription("Opens Life.")
+    @available(iOS 27.0, *)
+    static var allowedExecutionTargets: IntentExecutionTargets { .main }
+    // periphery:ignore - read by the system (AppIntent)
+    static var supportedModes: IntentModes { .foreground }
+
+    func perform() async throws -> some IntentResult { .result() }
+}

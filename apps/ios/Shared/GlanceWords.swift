@@ -37,6 +37,7 @@ nonisolated public enum GlanceCopy {
     public static let off = "Off"
     public static let on = "On"
     public static let open = "Open"
+    public static let openLife = "Open Life"
     public static let openSettings = "Open Settings"
     public static let outOfReach = "Out of reach"
     public static let pair = "Pair"
