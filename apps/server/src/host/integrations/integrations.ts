@@ -18,6 +18,7 @@ import { localDate } from "../../memory/time/zone-store";
 import {
   appHere,
   enabledSources,
+  keptStores,
   readySources,
   SOURCES,
 } from "../../memory/units/sources";
@@ -60,6 +61,8 @@ import {
   quietestAt,
   wokeAt,
 } from "./integration-health";
+import type { NetworkSetup } from "./network-setup";
+import { networkSetupOf } from "./network-setup";
 import { pausedImportsNow } from "./paused-imports";
 
 /** Whether the host links the source's own device, with no bridge (WhatsApp on Windows). */
@@ -76,6 +79,19 @@ export const missingOf = (d: Descriptor) =>
   isLinkedDevice(d) && !existsSync(archiveDb(d.name))
     ? undefined
     : d.missing?.();
+
+/** Whether a source's first copy is done, by its own record or, without one, by its archive. */
+const hasFirstCopyOf = (d: Descriptor) =>
+  d.store?.hasFirstCopy?.() ?? missingOf(d) === undefined;
+
+/**
+ * Where a source's count is kept, and how long: an hour, but one taken before its first copy is done is kept apart and
+ * for 10 s, so it never stands for the whole. Every reader of `Descriptor.holding` caches it here.
+ */
+export const holdingCacheOf = (d: Descriptor) =>
+  d.store === undefined || hasFirstCopyOf(d)
+    ? { key: `holding:${d.name}`, ms: 60 * MIN }
+    : { key: `holding:${d.name}:first`, ms: 10_000 };
 
 /** Every source's newest item (`Descriptor.newest`), each read by its own module. */
 const newestOf = async () =>
@@ -340,7 +356,10 @@ export interface HowFarBackChoice {
   usd?: number;
 }
 
-/** "How far back" in the AI's integration: the ranges to read his history from, and the day he picked. */
+/**
+ * "How far back" in the AI's integration: the ranges to read his history from (none while his sources are still
+ * counted), and the day he picked.
+ */
 export interface HowFarBack {
   choices: HowFarBackChoice[];
   picked?: string;
@@ -370,6 +389,8 @@ export interface Integration {
   needsSignIn?: true;
   privacy: string;
   requirements: MetRequirement[];
+  /** On a messaging integration: what setting it up asks next (`network-setup.ts`); none when this host can't offer it. */
+  setup?: NetworkSetup;
   state: IntegrationState;
   /** The source it reads (`SourceName`), a messaging network's its own: what Your data's Hide from memory names (`memory.hiddenSources`); none for the AI or payments. */
   source?: string;
@@ -415,6 +436,7 @@ export function integrationOf(
     ...(o.needsSignIn ? { needsSignIn: true } : {}),
     privacy: o.terms.privacy,
     requirements: [...o.facts.requirements],
+    ...(o.setup === undefined ? {} : { setup: o.setup }),
     ...(o.source === undefined ? {} : { source: o.source }),
     state: h.state,
     ...(o.facts.kind === "source" && o.facts.storeAbsent === true
@@ -598,6 +620,53 @@ export function howFarBackOf(o: {
   return { choices, ...(o.picked ? { picked: o.picked } : {}) };
 }
 
+/** "How far back" while its sources are still counted: no range to price yet, but a day he picked stays picked. */
+export const pickedAloneOf = (
+  picked: string | undefined
+): HowFarBack | undefined =>
+  picked === undefined || picked === "" ? undefined : { choices: [], picked };
+
+/** How long a first copy holds the ranges back. ponytail: one that takes longer is priced on what it holds by then. */
+const FIRST_COPY_WAIT_MS = 3 * MIN;
+/** When this process first saw each source's first copy still to come. */
+const uncopiedSince = new Map<string, number>();
+
+/**
+ * The sources just turned on whose first copy isn't done: they may be read, so they count as not counted yet, never as
+ * empty (a range would be priced without them). One that fails, or takes longer than `FIRST_COPY_WAIT_MS`, holds
+ * nothing up.
+ */
+export const uncopiedSourcesOf = (
+  sources: readonly Descriptor[],
+  reads: Pick<IntegrationReads, "failingStores"> & FactReads,
+  since = uncopiedSince,
+  hasFirstCopy = hasFirstCopyOf
+): string[] => {
+  // Turned off since: turned on again, it waits anew.
+  for (const name of since.keys()) {
+    if (!sources.some((d) => d.name === name)) {
+      since.delete(name);
+    }
+  }
+  return sources
+    .filter((d) => {
+      const isWaiting =
+        networkOf(d) === undefined &&
+        !hasFirstCopy(d) &&
+        !reads.failingStores.has(d.name) &&
+        requirementsOf(d).every((x) => isDoneOf(x, d.name, reads));
+      if (!isWaiting) {
+        since.delete(d.name);
+        return false;
+      }
+      const from = since.get(d.name) ?? reads.t;
+      since.set(d.name, from);
+      return reads.t - from < FIRST_COPY_WAIT_MS;
+    })
+    .map((d) => d.name);
+};
+
+/** What each ready source holds. */
 const holdingSourcesOf = (): {
   hasPendingHoldings: boolean;
   holdingSources: HoldingSource[];
@@ -607,8 +676,7 @@ const holdingSourcesOf = (): {
     const state = d.holding
       ? cachedNonBlockingState<Holding | undefined>({
           fallback: undefined,
-          key: `holding:${d.name}`,
-          ms: 60 * MIN,
+          ...holdingCacheOf(d),
           read: () => d.holding?.() ?? undefined,
           retryNullAfter: 10_000,
         })
@@ -653,8 +721,7 @@ export const offHoldingsOf = (
       }
       const archived = cachedNonBlockingState<Holding | undefined>({
         fallback: undefined,
-        key: `holding:${d.name}`,
-        ms: 60 * MIN,
+        ...holdingCacheOf(d),
         read: () => d.holding?.() ?? undefined,
         retryNullAfter: 10_000,
       }).value;
@@ -744,6 +811,15 @@ export const networkIntegrationsOf = (
         name: n.label,
         ...((facts.on || !n.hasOwnArchive) &&
           b?.needsSignIn && { needsSignIn: true }),
+        setup: canLink
+          ? networkSetupOf({
+              check: b,
+              hasMessages: lines.holds !== undefined,
+              isLinkedDevice: !host.bridges,
+              isOn: facts.on,
+              takesOwnKeys: n.appKeys !== undefined,
+            })
+          : undefined,
         source: d.name,
         terms: d.integration as IntegrationTerms,
       });
@@ -822,7 +898,10 @@ export async function integrationsNow(
       readPayments(now),
       readVoiceStatusFor(deps),
     ]);
+  // Asked before the counts: a copy that ends in between holds the ranges for one more read, never prices a part.
+  const isCopying = uncopiedSourcesOf(keptStores(), reads).length > 0;
   const { hasPendingHoldings, holdingSources } = holdingSourcesOf();
+  const isStillCounting = hasPendingHoldings || isCopying;
   const facts = aiFactsOf(engineCheck, aiTerms);
   const requirements = [...facts.requirements];
   const holding = new Map([
@@ -848,8 +927,8 @@ export async function integrationsNow(
     }),
     facts: { ...facts, requirements },
     group: "ai",
-    howFarBack: hasPendingHoldings
-      ? undefined
+    howFarBack: isStillCounting
+      ? pickedAloneOf(from)
       : howFarBackOf({ engine, picked: from, sources: holdingSources, today }),
     icon: engine,
     id: "ai",

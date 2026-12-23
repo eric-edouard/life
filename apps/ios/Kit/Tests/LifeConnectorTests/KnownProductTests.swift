@@ -105,19 +105,24 @@ func aKnownProductHasAnAssetAndReadsOnItsTile(product: KnownProduct) {
             [{"instanceId":"codex_a1b2c3","label":"Work","models":[]},{"instanceId":"x","label":"Claude","models":[]}]
             """.utf8))
     #expect(KnownProduct(runtime: "codex_a1b2c3", choices: choices, overview: overview) == .chatgpt)
-    // Before the settings are read: the id, then the account's name.
-    #expect(KnownProduct(runtime: "codex_a1b2c3", choices: choices, overview: nil) == nil)
+    // Before the settings are read, or for an account they don't list: the id, then the account's name.
+    #expect(KnownProduct(runtime: "codex_a1b2c3", choices: choices, overview: nil) == .chatgpt)
+    #expect(KnownProduct(runtime: "claudeAgent_0123456789ab", choices: choices, overview: overview) == .claude)
+    #expect(overview.product(ofAccount: "codex_0123456789ab", named: "Claude") == .chatgpt)
+    #expect(KnownProduct(id: "someday_0123456789ab") == nil && KnownProduct(id: "_codex") == nil)
     #expect(KnownProduct(runtime: "claudeAgent", choices: choices, overview: nil) == .claude)
     #expect(KnownProduct(runtime: "x", choices: choices, overview: nil) == .claude)
 }
 
-@Test func theMapsRowsAreEvenAndEndFull() {
-    #expect(DataSource.mapRows(0).isEmpty)
-    #expect(DataSource.mapRows(1) == [1] && DataSource.mapRows(7) == [7] && DataSource.mapRows(8) == [8])
-    #expect(DataSource.mapRows(9) == [4, 5] && DataSource.mapRows(20) == [6, 7, 7])
+@Test func eachColumnOfTheMapEndsAtItsLastIcon() {
+    #expect(DataSource.mapColumns(0).isEmpty)
+    #expect(DataSource.mapColumns(1) == [0] && DataSource.mapColumns(8) == Array(0..<8))
+    // 5 and 4, then 7, 7 and 6: the last column ends a row above.
+    #expect(DataSource.mapColumns(9) == [5, 6, 7, 8, 4])
+    #expect(DataSource.mapColumns(20) == [14, 15, 16, 17, 18, 19, 13])
     for count in 1...60 {
-        let rows = DataSource.mapRows(count)
-        #expect(rows.reduce(0, +) == count && rows.allSatisfy { (1...8).contains($0) }, "\(count)")
-        #expect(rows.max() == rows.last, "\(count) ends on a short row")
+        let columns = DataSource.mapColumns(count)
+        #expect(columns.count <= 8 && columns.sorted() == Array(count - columns.count..<count), "\(count)")
+        #expect(columns.enumerated().allSatisfy { $1 % columns.count == $0 }, "\(count)")
     }
 }

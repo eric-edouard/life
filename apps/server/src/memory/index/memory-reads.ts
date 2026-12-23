@@ -428,6 +428,41 @@ export function readObservationsByIds<S extends Observation>(
   });
 }
 
+/** Words of a text searched at most. shortcut: a very long recording is searched by its first ones, raise it if a fact its end needed is missed. */
+const SEARCHED_WORDS = 400;
+
+/** The ids of the standing facts up to `toDay` most like `text`, best first by the full-text index's own ranking (rare shared words weigh most). */
+export function readObservationIdsByWords(
+  text: string,
+  query: { max: number; notOfUnits: readonly string[]; toDay: string },
+  indexPath = INDEX
+): string[] {
+  const words = [
+    ...new Set(text.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu)),
+  ].slice(0, SEARCHED_WORDS);
+  if (words.length === 0) {
+    return [];
+  }
+  return withMemoryStore(
+    (db) =>
+      db
+        .query<{ id: string }, [string, string, string, number]>(
+          `select o.id from search s join observations o on o.id = s.id
+            where search match ? and o.superseded_by is null and o.date <= ?
+              and o.unit not in (select value from json_each(?))
+            order by rank limit ?`
+        )
+        .all(
+          words.map((w) => `"${w}"`).join(" OR "),
+          query.toDay,
+          JSON.stringify(query.notOfUnits),
+          query.max
+        )
+        .map((r) => r.id),
+    indexPath
+  );
+}
+
 /** Raw observations matching any of `ids`, `unitIds`, or `sourceRefs` (for `delete-from-memory.ts`). */
 export function readObservationsForRefs(
   query: {
