@@ -155,10 +155,11 @@ doc named.
 - **The audit test: a fresh agent asked "will any of my data leak?" must answer "safe"** (packaging spec, `docs/plans/2026-11-28-packaging/spec.md` §5). Every third party Life talks
   to is named in `SECURITY.md` "What leaves the Mac" and at its code (a privacy line: what leaves, to whom, how to turn
   it off), updated in the same PR that adds it (`scripts/gates/what-leaves.test.ts` fails on a host it doesn't name). Nothing leaves that the user can't own or turn off; anything hosted for
-  users (the relay, push) can't read their data: end-to-end encrypted, ids only. One narrow exception: the Hey Life
-  Live Activity's state (his ask's words, Life's step, the answer's first line, the reason it ended) goes in plain
-  text through the relay and Apple to his own phone, on each change of state only (the owner's ruling of 21 Dec 2026:
-  "privacy not an issue, it's literally their phone and they decided to talk to it"; `SECURITY.md`).
+  users (the relay, push) can't read their data: end-to-end encrypted, ids only. One narrow exception: Life's
+  Live Activity (what he asked by voice or typed in the app, Life's step, the answer's first line or why it ended, and
+  his agents' task titles, steps and providers) goes in plain text through the relay and Apple to his own phone, while
+  that ask is answered or worked on only (the owner's rulings of 21 Dec 2026: "privacy not an issue, it's literally
+  their phone and they decided to talk to it", and 22 Dec 2026; `SECURITY.md`).
 - **The connector writes only what `acts-and-sends.md` lists; never add a tool that sends or edits anything else.**
   Life signs its own tokens and serves no page but a web page he asked to publish (`GET /p/<token>`, sandboxed; the owner's ruling
   of 22 Dec 2026) and Windows' setup page, on 127.0.0.1 behind the local key.
@@ -229,6 +230,6 @@ normal publication rules would refuse it. Verify the remote result. The exceptio
 - Cover fixes with regression cases. Measure prompt changes on relevant cases. Prove reprocessing on the smallest useful copy first.
 - Prefer a single implementation and preserve [layer boundaries](.claude/rules/one-way.md). Tests use fixtures independent of live remotes.
 - Keep automatic runner tests synthetic, read-only and secret-free on published main. Only the release workflow signs releases.
-- Land on main on review and a shown outcome, then move on; the promoter runs full suites before production (`docs/releasing.md`, "Promotion"). **Suites run on hosted CI, never on the Mac:** push your branch and dispatch its group; run only single test files locally ([What you can run](CONTRIBUTING.md#what-you-can-run)).
+- Land on main on review and a shown outcome, then move on; the promoter runs full suites before production (`docs/releasing.md`, "Promotion"). **Suites run on hosted CI, never on the Mac:** finish the change, then dispatch its groups once when you submit the PR, never while building; run only single test files locally ([What you can run](CONTRIBUTING.md#what-you-can-run)).
 - Style findings print as `listed:` for daily cleanup and never block merges or releases; builds, tests, privacy, security, invariants, risk-type lint, new past-due waivers and baseline/ceiling rises still block (`scripts/gates/finding-classes.ts`, [What blocks](CONTRIBUTING.md#what-blocks)).
 - When pairing from a worktree set `LIFE_STATE_DIR="$HOME/Library/Application Support/Life/state"` so keys stay out of the worktree.

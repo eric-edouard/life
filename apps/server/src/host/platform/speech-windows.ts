@@ -16,7 +16,7 @@ import { errorOf } from "../../core/log-line";
 import { UV_MANAGED_PYTHON_ENV } from "../../core/pinned";
 import { APP_MACHINE_DIR } from "../../core/platform";
 import { exec } from "../../core/proc";
-import { settings } from "../../core/settings";
+import { settings, usesLocalSpeech } from "../../core/settings";
 import type { SpeechMode } from "./computer-facts";
 import {
   bytesUnder,
@@ -409,9 +409,12 @@ function collectSpeechFiles(
 }
 
 /** Whether his transcription choice still wants what is being installed. */
-const isStillChosen = (choice: Choice) =>
-  settings().voice?.transcriber ===
-  (choice === "recognition" ? "mai" : "local");
+const isStillChosen = (choice: Choice) => {
+  const transcriber = settings().voice?.transcriber;
+  return choice === "recognition"
+    ? transcriber === "mai"
+    : usesLocalSpeech(transcriber);
+};
 
 // Privacy: on his choice of a transcription alone (local, or the cloud's for recognition), uv downloads Python from
 // Astral and locked packages from PyPI. The service downloads pinned files from Hugging Face and

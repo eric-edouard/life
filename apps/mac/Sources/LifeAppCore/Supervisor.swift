@@ -102,6 +102,11 @@ public final class Supervisor {
     public var loginItemNeedsApproval = false
     public var onOpenAtLogin: ((Bool) -> Void)?
     public var onOpenLoginItems: (() -> Void)?
+    /// `life voice export|import`'s exit when its place already holds something (`RECORDINGS_OCCUPIED`,
+    /// voice-recordings-export.ts).
+    private static let recordingsOccupied: Int32 = 3
+    /// The archive actions refused for that: trying again can't work.
+    private var occupied: Set<Operation> = []
     public var onUpdateChecks: ((Bool) -> Void)?
     public var onFirstInfo: ((Info) -> Void)?
 
@@ -122,8 +127,14 @@ public final class Supervisor {
             switch operation {
             case .computer, .automation: reason = "Life couldn't check this Mac."
             case .voiceRefresh: reason = "Life couldn't refresh voice."
-            case .voiceExport: reason = "Life couldn't export these recordings."
-            case .voiceImport: reason = "Life couldn't import these recordings."
+            case .voiceExport:
+                reason =
+                    occupied.contains(operation)
+                    ? "Choose an empty folder." : "Life couldn't export these recordings."
+            case .voiceImport:
+                reason =
+                    occupied.contains(operation)
+                    ? "This computer already has recordings." : "Life couldn't import these recordings."
             default: reason = "Life couldn't read its status."
             }
             rows.append(
@@ -437,7 +448,9 @@ public final class Supervisor {
     }
 
     public func perform(_ operation: Operation, command: @MainActor () async -> Int32) async {
-        report(HelperRead.failure(code: await command()), for: operation)
+        let code = await command()
+        if code == Self.recordingsOccupied { occupied.insert(operation) } else { occupied.remove(operation) }
+        report(HelperRead.failure(code: code), for: operation)
     }
 
     public func start() async { isStopped = false; await refresh() }

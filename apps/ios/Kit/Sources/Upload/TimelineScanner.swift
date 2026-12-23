@@ -23,7 +23,7 @@ public struct TimelineSnapshot: Sendable {
     /// Recordings whose times overlap still have independent speech, labels and audio.
     func recording(at page: UInt64) -> Self {
         var copy = self
-        if scanner.deviceID == DeviceKind.omi.deviceID { copy.band = FlashLife.band(containing: page) }
+        if scanner.hasOverlappingRecordings { copy.band = FlashLife.band(containing: page) }
         return copy
     }
 
@@ -67,6 +67,10 @@ public struct TimelineSnapshot: Sendable {
 /// back to there (`factsFrom`).
 public actor TimelineScanner {
     nonisolated public let deviceID: String
+    /// Whether its recordings can cover the same time twice (`DeviceTraits.hasOverlappingRecordings`).
+    nonisolated var hasOverlappingRecordings: Bool {
+        DeviceKind(deviceID: deviceID)?.traits.hasOverlappingRecordings == true
+    }
     /// The kept-audio rule uploads follow (`SpeechPolicy.keptAudio`), the one fragments pad by.
     nonisolated public let policy: SpeechPolicy
     private let source: SourceStore
@@ -204,7 +208,7 @@ public actor TimelineScanner {
     /// A time watermark cannot pass an earlier recording that is later in page order.
     func pendingStart(from page: UInt64) throws -> CaptureInstant? {
         guard let run = try firstRun(from: page) else { return nil }
-        guard deviceID == DeviceKind.omi.deviceID,
+        guard hasOverlappingRecordings,
             let other = try store.earliestStart(deviceID: deviceID, above: run.page)
         else { return run.start }
         return min(run.start, other)
@@ -268,10 +272,12 @@ public actor TimelineScanner {
             model.errorBound(deviceMillis: $0.interval.lowerBound.millis, pageIndex: $0.pages.lowerBound)
         }
         let slack = bounds.compactMap { $0 }.max() ?? 0
-        // Omi never produces clock anchors. Use its timeline placement for quiet ranges below, or the first
-        // phone dictation silences every later recording. Keep withholding unanchored Limitless speech (#802).
+        // A device that anchors no clock never will (Omi). Use its timeline placement for quiet ranges below, or the
+        // first phone dictation silences every later recording. Keep withholding unanchored Limitless speech (#802).
         let placed: [CaptureSpan]
-        if deviceID != DeviceKind.omi.deviceID, bounds.contains(nil), try await library.hasPhoneDictation() {
+        if DeviceKind(deviceID: deviceID)?.traits.anchorsClock != false, bounds.contains(nil),
+            try await library.hasPhoneDictation()
+        {
             placed = zip(spans, bounds).compactMap { $1 == nil ? nil : $0 }
         } else {
             placed = spans
@@ -321,8 +327,7 @@ public actor TimelineScanner {
         var dirty = ([state.dirtyPage] + [gaps.subtracting(state.gaps).min()]).compactMap(\.self).min()
         let clock = try await readClock(rescanFrom: state.dirtyPage)
         if let moved = clock.moved { dirty = min(dirty ?? moved, moved) }
-        let omi = deviceID == DeviceKind.omi.deviceID
-        if omi, !checkedPlacement {
+        if hasOverlappingRecordings, !checkedPlacement {
             if let displaced = try store.displacedBand(deviceID: deviceID) {
                 dirty = min(dirty ?? displaced, displaced)
             } else {
@@ -336,11 +341,11 @@ public actor TimelineScanner {
         let cached = try store.pages(deviceID: deviceID, from: from)
         let spans = CaptureTimeline.spans(
             pages: cached.pages, clock: clock.model, knownGaps: gaps.union(cached.unreadable), after: seed,
-            independentBandWidth: omi ? FlashLife.width : nil)
+            independentBandWidth: hasOverlappingRecordings ? FlashLife.width : nil)
         state.gaps = gaps.sorted()
         state.dirtyPage = nil
         state.pull(seed?.interval.upperBound ?? CaptureInstant(millis: .min))
-        if omi { state.pull(spans.map(\.interval.lowerBound).min()) }
+        if hasOverlappingRecordings { state.pull(spans.map(\.interval.lowerBound).min()) }
         try store.replaceSpans(from: from, with: spans, clock: clock.changed, state: state, deviceID: deviceID)
         checkedPlacement = true
     }

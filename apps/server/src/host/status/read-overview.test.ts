@@ -9,6 +9,7 @@ import { INDEX, OUT } from "../../memory/store/memory-paths";
 import { SOURCES } from "../../memory/units/sources";
 import { archiveDb } from "../../sources/archive/archived";
 import { Overview } from "../../wire/overview";
+import { hostPlatformFor } from "../platform/host-platform";
 import type { OverviewReads } from "./read-overview";
 import {
   coveredMsOf,
@@ -76,7 +77,7 @@ const read = async (own: Partial<OverviewReads> = {}, isWindows = false) =>
     await createOverview(
       ADDRESS,
       { ...well, ...own },
-      { isWindows, waitMs: 40 }
+      { host: hostPlatformFor(isWindows), waitMs: 40 }
     )()
   );
 const healthOf = (o: Overview, id: string) =>

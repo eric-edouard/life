@@ -4,6 +4,8 @@ import LifeUI
 import SwiftUI
 import UIKit
 
+/// His question heads its turn, in a trailing bubble in the threaded layout. `waiting` goes when he is back, `failed` is
+/// tapped to ask again; Life's mark sits on the bubble's top corner, as a message reaction does, and pops in.
 struct ThreadTurnQuestion: View {
     enum State { case sent, waiting, failed }
     let words: String

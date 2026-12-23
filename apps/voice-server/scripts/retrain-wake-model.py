@@ -53,7 +53,7 @@ MIN_INDEPENDENT_HOLDOUT = 15
 HOLDOUT_MOD = 5  # 2/5 (40%) of distinct recording jobs go to the frozen independent holdout
 CHUNK_SAMPLES = 1280  # 80 ms @ 16 kHz
 CHUNK_MS = 80
-REFRACTORY_MS = 2000  # Exact 2.0 s refractory matching iOS HeyLifeShadowDetector
+REFRACTORY_MS = 2000  # Exact 2.0 s refractory matching iOS HeyLifeDetector
 
 PACKED_PHRASE_SET_NAME = "hey_life"
 DEFAULT_ENCODERS_TAG = "v2.0.0"

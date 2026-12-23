@@ -397,11 +397,15 @@ const KNOWN_V0_14_0_TOOL_GAPS: Record<string, string> = {
     "added with the agent work overview; an older host answers an unknown tool and the phone shows no pill.",
   read_hey_life_readiness:
     "added in #4349 (owner voice teaching); an older host answers an unknown tool and the phone hides the clip teaching flow.",
+  read_hey_life_request_end:
+    "added in #4664; an older host answers an unknown tool, the phone reads that as no answer, and quiet alone ends the ask.",
 };
 
 const KNOWN_V0_14_0_ARG_GAPS: Record<string, string> = {
   "answer_request_for_owner.ownerVerified":
     "v0.14.0 did not accept ownerVerified; sent only on verifiesOwner cards from host >= 0.14.x (omitted when nil).",
+  "ask_life.closed":
+    "v0.14.0 MainSessionAskFields was .strict() and rejected closed; sent only with wakeStart on a Hey Life request that ended because he turned to something else (omitted otherwise); normal asks are unaffected.",
   "ask_life.speechStart":
     "v0.14.0 MainSessionAskFields was .strict() and rejected speechStart; sent only with wakeStart on Hey Life tap/verified sends (omitted when nil); normal asks are unaffected.",
   "ask_life.wakeStart":

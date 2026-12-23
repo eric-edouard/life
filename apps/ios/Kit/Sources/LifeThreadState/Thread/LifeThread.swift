@@ -44,6 +44,8 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public var wakeStart: Date?
     /// Actual captured audio start of a tapped or verified "Hey Life" send (may precede `wakeStart` by pre-roll).
     public var speechStart: Date?
+    /// That request ended for good because he turned to something else: Life leaves its message card for his Send.
+    public var closed: Bool?
     /// Interrupted while Life worked on it: Continue takes it up, and its words are never sent again.
     public var isInterrupted: Bool { phase == .failed && code == .interrupted && entry != nil }
     /// Interrupted during an active provider block with no alternative: never raw-retried as a fresh ask.
@@ -189,6 +191,61 @@ public final class LifeThread {
     }
     /// The newest ask changed: the Live Activity (or its notification) follows it.
     @ObservationIgnored public var onHeyLifeChange: ((HeyLifeState?) -> Void)?
+    /// Whether what entry `entry` handed over is still to be done, by an agent at work or one yet to begin; nil when no
+    /// read has shown that entry (the thread is read only in front).
+    public func isWorkRunning(on entry: Int?) -> Bool? {
+        wire.first { $0.id == entry }?.handed.contains { $0.activity == nil }
+    }
+
+    /// The newest ask he typed on this phone moved, for what shows it outside Life (`AskedOutside`); nil once the thread
+    /// starts over.
+    @ObservationIgnored public var onAskedChange: ((AskedAsk?) -> Void)?
+    /// What stands between this phone and Life, as the store last found it.
+    @ObservationIgnored public var reach = AskedAsk.Reach.here {
+        didSet { if reach != oldValue { tellAsked() } }
+    }
+    /// The key of the newest ask he typed since launch, and what was last told of it.
+    @ObservationIgnored private var askedKey: String?
+    @ObservationIgnored private var toldAsked: AskedAsk?
+
+    private func tellAsked() {
+        // Between two writes the ask can be in neither list: nothing is told until it is in one again.
+        guard let onAskedChange, let askedKey, let ask = asked(askedKey), ask != toldAsked else { return }
+        toldAsked = ask
+        onAskedChange(ask)
+    }
+
+    private func asked(_ key: String) -> AskedAsk? {
+        guard let id = UUID(uuidString: key) else { return nil }
+        let (row, saved) = (pending.first { $0.key == key }, wire.last { $0.askKey == key })
+        guard let words = row?.words ?? saved?.words else { return nil }
+        // Life's own record says the most: whether it settled, and what it handed over. One sharing an earlier ask's
+        // answer has an empty one of its own.
+        if let saved {
+            let isSettled = saved.error != nil || saved.answer?.isEmpty == false
+            return AskedAsk(
+                id: id, words: words,
+                standing: isSettled
+                    ? .settled(isWorkRunning: isWorkRunning(on: saved.id) ?? false) : .taken(entry: saved.id))
+        }
+        guard let row else { return nil }
+        let standing: AskedAsk.Standing =
+            switch (row.phase, row.entry) {
+            case (.stopped, _), (.failed, .some): .settled(isWorkRunning: false)
+            case (.failed, nil): .notSent(line: row.failure)
+            case (_, let entry?): .taken(entry: entry)
+            case (.waiting, nil): .waiting(count: unsentCount, isOffline: reach != .computerNotAnswering)
+            case (_, nil):
+                reach == .here ? .sending : .waiting(count: unsentCount, isOffline: reach == .offline)
+            }
+        return AskedAsk(id: id, words: words, standing: standing)
+    }
+
+    /// His asks that wait for Life to be back.
+    private var unsentCount: Int {
+        pending.count { $0.entry == nil && ($0.phase == .waiting || $0.phase == .sending) }
+    }
+
     /// The newest ask while no entry of Life's shows it: listening, transcribing, or ended for a reason only the phone
     /// knows, which stays until anything newer lands in the thread. What the thread's bubble and the toast draw.
     public var heyLifeBubble: HeyLifeState? {
@@ -305,13 +362,19 @@ public final class LifeThread {
     @ObservationIgnored private var countedSpokenAnswers: Set<Int> = []
     /// Pairing running `sendWaiting`, so overlapping foreground and reconnect flushes stay strictly in order.
     private var sendingWaitingPairing: (Int, Int)?
-    private var pending: [ThreadEntry] { didSet { invalidateTimeline() } }
+    private var pending: [ThreadEntry] {
+        didSet {
+            invalidateTimeline()
+            tellAsked()
+        }
+    }
     /// Retained history, reconciled by entry id.
     private var wire: [ThreadWireEntry] {
         didSet {
             invalidateTimeline()
             traceUnmatchedSpokenEntries(new: wire, old: oldValue)
             heyLife.received(wire)
+            tellAsked()
         }
     }
     /// His reactions given since the last read, by entry: shown until Life's record says them.
@@ -368,6 +431,8 @@ public final class LifeThread {
         deletedKeys.removeAll()
         pendingWakeCancels.removeAll()
         awaitedWake = nil
+        (askedKey, toldAsked) = (nil, nil)
+        onAskedChange?(nil)
         heyLife.startOver()
         for key in traces.keys { endTrace(key, .reset) }
         (
@@ -803,8 +868,8 @@ public final class LifeThread {
     }
 
     /// His speech after the wake at `wakeStart` ended (`HeyLifeAsks.speechEnded`).
-    public func speechEnded(wakeStart: Date, at end: Date? = nil) {
-        heyLife.speechEnded(wakeStart: wakeStart, at: end)
+    public func speechEnded(wakeStart: Date, at end: Date? = nil, request: String? = nil) {
+        heyLife.speechEnded(wakeStart: wakeStart, at: end, request: request)
     }
 
     /// The pendant's live level (0 to 1) now, while an ask listens (`HeyLifeAsks.heard(level:at:joinGap:)`).
@@ -931,7 +996,8 @@ public final class LifeThread {
     /// Submit words or files and preserve the screen for retries.
     @discardableResult public func ask(
         _ text: String, files: [ThreadFile] = [], screen: MainSessionScreen, tap: Bool = false, matter: String? = nil,
-        continues: Int? = nil, wakeStart: Date? = nil, speechStart: Date? = nil, at: Date? = nil, key: String? = nil
+        continues: Int? = nil, wakeStart: Date? = nil, speechStart: Date? = nil, closed: Bool = false,
+        at: Date? = nil, key: String? = nil
     ) -> UUID? {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !files.isEmpty else { return nil }
@@ -939,8 +1005,9 @@ public final class LifeThread {
             id: UUID(), at: at ?? now(), timeZone: TimeZone.current.identifier, words: text,
             files: files.isEmpty ? nil : files,
             key: key ?? UUID().uuidString, phase: .sending, tap: tap ? true : nil, matter: matter, continues: continues,
-            wakeStart: wakeStart, speechStart: speechStart, screen: screen)
+            wakeStart: wakeStart, speechStart: speechStart, closed: closed ? true : nil, screen: screen)
         promptSuggestion = nil
+        if wakeStart == nil { askedKey = entry.key }
         pending.append(entry)
         traces[entry.key] = AskTrace(began: entry.at)
         if wakeStart == nil { asksSent += 1 }
@@ -964,7 +1031,7 @@ public final class LifeThread {
         guard let bounds = heyLife.sent(ask: shown.id, words: preview.words, localKey: key) else { return nil }
         return ask(
             preview.words, screen: screen, wakeStart: bounds.wakeStart,
-            speechStart: min(bounds.start, bounds.wakeStart),
+            speechStart: min(bounds.start, bounds.wakeStart), closed: heyLife.isClosed(ask: shown.id),
             at: bounds.end,
             key: key)
     }
@@ -1004,7 +1071,8 @@ public final class LifeThread {
                 localKey: key)
         else { return nil }
         return ask(
-            words, screen: MainSessionScreen(), wakeStart: wake, speechStart: min(start, wake), at: end, key: key)
+            words, screen: MainSessionScreen(), wakeStart: wake, speechStart: min(start, wake),
+            closed: heyLife.isClosed(ask: id), at: end, key: key)
     }
 
     /// Called synchronously when the owner cancels an active "Hey Life" wake so the app can abort in-flight verification.
@@ -1112,7 +1180,9 @@ public final class LifeThread {
         }
         let pairing = currentPairing
         (pending[at].entry, pending[at].replyEntry, pending[at].memoryReceipt) = (nil, nil, nil)
-        (pending[at].phase, pending[at].key, pending[at].why) = (.sending, UUID().uuidString, nil)
+        let key = UUID().uuidString
+        askedKey = key
+        (pending[at].phase, pending[at].key, pending[at].why) = (.sending, key, nil)
         traces[pending[at].key] = AskTrace(began: now())
         asksSent += 1
         scroll.go(.pin(id))
@@ -1289,7 +1359,7 @@ public final class LifeThread {
                 .ask(
                     e.words, files: e.files ?? [], screen: e.screen ?? screen, tap: e.tap == true, wroteAt: e.at,
                     phoneChanges: sent, matter: e.matter, continues: e.continues, wakeStart: e.wakeStart,
-                    speechStart: e.speechStart),
+                    speechStart: e.speechStart, closed: e.closed == true),
                 answerKey: e.key
             ) { feed.yield($0) }
             outcome = .success(MainSessionResult(text))

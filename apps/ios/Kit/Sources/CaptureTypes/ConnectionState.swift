@@ -38,7 +38,7 @@ public enum ConnectionState: Sendable, Equatable {
     /// Link lost; a pending reconnect is open.
     case disconnected(UUID, DisconnectReason)
     /// Let go between drains, with no pending connect: an Omi before 3.0.24 drops its audio while a phone is connected
-    /// (`DeviceKind.holdsLink`). The next sync connects again.
+    /// (`DeviceTraits.pushesPages`). The next sync connects again.
     case resting(UUID)
 }
 

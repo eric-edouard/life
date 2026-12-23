@@ -97,7 +97,7 @@ type JobPassage = {
  * A wake his phone marked and the jobs after it on the same source, each starting within Life's join gap
  * (`ASK_JOIN_GAP_MS`) of the passage's last word, are one passage: the cutter closes a marked job at a short pause (the
  * fast track), so one stretch of his talk would otherwise read as two. A job with its own wake starts a passage of its
- * own, as Life hears a new ask. Every word stays, in the order spoken; a joined job's turn numbers follow the ones
+ * own, as Life hears a new ask, and so does one starting after the request closed (`closed`). Every word stays, in the order spoken; a joined job's turn numbers follow the ones
  * before it, so a passage's are unique.
  */
 function joinWakes(db: Db, passages: JobPassage[]) {
@@ -119,13 +119,17 @@ function joinWakes(db: Db, passages: JobPassage[]) {
     const source = job?.sourceId;
     const head = typeof source === "string" ? latestOf.get(source) : undefined;
     const headJob = head && jobs.get(head.jobId);
+    const wake = headJob?.settings.wake;
+    const isPastClose =
+      wake?.closed === true && startOf(p) > (wake.speechEnd ?? Infinity);
     const lastWord = Math.max(
       0,
       ...(head?.all.map((t) => t.endAt.getTime()) ?? [])
     );
     if (
       head &&
-      headJob?.settings.wake !== undefined &&
+      wake !== undefined &&
+      !isPastClose &&
       job?.settings.wake === undefined &&
       startOf(p) - lastWord <= ASK_JOIN_GAP_MS
     ) {

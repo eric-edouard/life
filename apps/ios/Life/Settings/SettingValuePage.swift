@@ -2,6 +2,8 @@ import LifeWire
 import LifeUI
 import SwiftUI
 
+/// A setting typed, picked from a list or with parts, on its own page: its name and "i", then its editor by control
+/// kind; a value with parts reads as its lines (changed through Ask Life).
 struct SettingValuePage: View {
     let key: String
     @Environment(LifeStore.self) private var life

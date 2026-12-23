@@ -95,6 +95,15 @@ struct SourcesStep: View {
             }
             .font(Brand.sans(Brand.TextSize.line))
             .foregroundStyle(Brand.muted)
+        } else if setup.needsGoogleReconnect {
+            Tile {
+                Field(label: "Reconnect Google", text: $setup.extraGoogle)
+                    .disabled(setup.sourceProgress != nil)
+                Lead(Setup.googleUnverifiedNote)
+                Chip(words: "Connect account") { connectAnotherGoogle() }
+                    .disabled(setup.sourceProgress != nil)
+                    .opacity(setup.sourceProgress != nil ? Brand.Opacity.disabled : Brand.Opacity.opaque)
+            }
         } else if setup.ticked.contains("google") {
             Tile {
                 Field(label: "Google email address", text: $setup.googleEmail)

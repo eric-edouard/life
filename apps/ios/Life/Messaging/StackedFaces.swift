@@ -3,6 +3,8 @@ import LifeUI
 import SwiftUI
 import UIKit
 
+/// A group's faces, overlapping by a quarter, at most `Metrics.Chat.facesShown`, then "+N" for the rest. Each is cut
+/// where the next sits, so they part on any page with no ring drawn, and every initial stays whole.
 struct StackedFaces: View {
     let faces: [ChatFace]
     var size: CGFloat = Metrics.Chat.stackedFace

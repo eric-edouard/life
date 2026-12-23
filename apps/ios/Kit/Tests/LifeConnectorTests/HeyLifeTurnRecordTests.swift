@@ -69,6 +69,13 @@ private func end(_ record: inout HeyLifeTurnRecord) {
     #expect(record.fields["ends"] == "2")
 }
 
+@Test func anEndForGoodIsTheOneSaidEvenAfterAQuietHeSpokeOnFrom() {
+    var record = HeyLifeTurnRecord(after: wakeEnd)
+    end(&record)
+    record.ended(speechEnd: at(9), decidedAt: at(12), by: .over)
+    #expect(record.fields == ["ends": "2", "by": "over", "end_ms": "7500", "decided_ms": "10500"])
+}
+
 @Test func theFieldsHoldNumbersAndItsCodeOnly() {
     var record = HeyLifeTurnRecord(after: wakeEnd)
     hear(&record, [allLoud, allLoud, page { $0 < 13 }, page { $0 >= 12 }] + Array(repeating: allQuiet, count: 11))
