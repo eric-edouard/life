@@ -24,6 +24,7 @@ import {
 import { hostPlatformFor } from "../platform/host-platform";
 import { bridgeProgram, HOMESERVER_PYTHON } from "./bridge-programs";
 import {
+  hasBridgeFiles,
   HOMESERVER_YAML,
   isAdded,
   placeBridge,
@@ -186,13 +187,14 @@ test("removing a bridge deletes its folder only once its programs restarted with
       })
     ).rejects.toBe(STOP);
     look();
-    // The retry finishes it.
+    // The retry finishes it: what is left of it still counts as here.
+    expect(hasBridgeFiles(line)).toBe(true);
     await removeBridge(line, () => {
       look();
       return Promise.resolve();
     });
     expect(seen).toEqual([stopped, stopped, stopped]);
-    expect(existsSync(LINE)).toBe(false);
+    expect(hasBridgeFiles(line)).toBe(false);
   } finally {
     rmSync(HOMESERVER_YAML, { force: true });
   }

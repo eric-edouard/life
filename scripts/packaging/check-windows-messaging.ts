@@ -13,7 +13,6 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 
-import { stringify } from "yaml";
 import { z } from "zod";
 
 import { NETWORKS } from "../../apps/server/src/sources/shared/networks";
@@ -398,8 +397,8 @@ for (const [i, network] of names.filter((n) => n !== FIRST).entries()) {
           api_hash: "0123456789abcdef0123456789abcdef",
           api_id: 12_345,
         };
-        // Written as Life writes it: the bridges can't read YAML on one line.
-        writeFileSync(configPath(network), stringify(config));
+        // JSON is YAML the bridge reads; what Bun.YAML writes on one line is not.
+        writeFileSync(configPath(network), JSON.stringify(config));
         await lifeOk(["bridge", "restart"], 2 * MIN);
       }
       const found = await until(`${network}'s bridge`, MIN, async () => ({

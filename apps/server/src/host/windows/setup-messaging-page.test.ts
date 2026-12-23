@@ -644,7 +644,9 @@ inChrome(
     );
     await connect("instagram");
     await see("The sign-in window was closed before the sign-in finished.");
-    windowOf = fails("Edge failed publisher verification");
+    windowOf = fails(
+      "Edge isn't signed by Microsoft, so Life didn't open it. Reinstall Edge, then try again."
+    );
     await press(SIGN_IN.tryAgain);
     await page.getByText("Reinstall Edge, then try again.").waitFor();
     await captureOf(page, "12-unproven-browser");

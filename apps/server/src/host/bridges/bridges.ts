@@ -613,6 +613,9 @@ export function setRegistration(path: string, on: boolean): void {
   });
 }
 
+/** Whether anything of `n`'s bridge is still here: a removal that stopped halfway leaves its folder. */
+export const hasBridgeFiles = (n: Network) => existsSync(join(BRIDGES, n.name));
+
 /**
  * Takes `n`'s bridge off: no longer listed nor added, then its programs restarted without it, and only then its folder
  * deleted, which Windows refuses while the bridge runs. A deletion that fails leaves it removed, its files for a retry.

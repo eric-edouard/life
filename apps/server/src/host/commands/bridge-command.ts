@@ -16,6 +16,7 @@ import {
   afterLinked,
   changeBridgeSource,
   ensureBridgeAdded,
+  hasBridgeFiles,
   inBridgeTurn,
   isAdded,
   removeBridge,
@@ -221,7 +222,9 @@ export function buildBridgeCommand(slot: ExitSlot): Command {
     if (!n) {
       return 2;
     }
-    if (verb !== "add" && !isAdded(n)) {
+    // A removal whose files another program held is tried again: its folder is what is left of it.
+    const isHere = verb === "remove" ? hasBridgeFiles(n) : isAdded(n);
+    if (verb !== "add" && !isHere) {
       console.error(`${n.label} isn't added: bun life bridge add ${n.name}`);
       return 2;
     }

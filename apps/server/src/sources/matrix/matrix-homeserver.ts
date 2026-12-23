@@ -7,10 +7,10 @@ import { z } from "zod";
 
 import { keptReader } from "../../core/file-read-cache";
 import { parseJsonWith } from "../../core/json";
-import { MACHINE_DIR } from "../../core/platform";
+import { canDeleteOpenFiles, MACHINE_DIR } from "../../core/platform";
 import { SECRETS } from "../../core/secret";
 import type { StoreShape } from "../../core/sqlite";
-import { readOnlyNativeKept } from "../../core/sqlite";
+import { openNativeStore, readOnlyNativeKept } from "../../core/sqlite";
 import type { Picture } from "../shared/contract";
 import type { RoomFeatures } from "./matrix-content";
 import { chatTakesOf } from "./matrix-content";
@@ -226,13 +226,29 @@ export function withHomeserver<T>(
 export const bridgeDbFile = (bridge: string, bridges = BRIDGES) =>
   join(bridges, bridge, `${bridge}.db`);
 
-/** A bridge's own database (`bridgeDbFile`, kept open, `readOnlyNativeKept`) for `read`; none when the bridge isn't on this Mac. */
+/**
+ * A bridge's own database (`bridgeDbFile`) for `read`; none when the bridge isn't here. Kept open (`readOnlyNativeKept`)
+ * only where `canDeleteOpenFiles`: elsewhere every process of Life that ever read it would block the bridge's removal.
+ */
 export function withBridgeDb<T>(
   bridge: string,
   read: (db: Database) => T,
   shape: StoreShape,
-  bridges = BRIDGES
+  bridges = BRIDGES,
+  isKept = canDeleteOpenFiles
 ) {
+  if (!isKept) {
+    const file = bridgeDbFile(bridge, bridges);
+    if (!existsSync(file)) {
+      return undefined;
+    }
+    const opened = openNativeStore(file, `bridge:${bridge}`, shape);
+    try {
+      return read(opened);
+    } finally {
+      opened.close();
+    }
+  }
   const db = readOnlyNativeKept(
     bridgeDbFile(bridge, bridges),
     `bridge:${bridge}`,

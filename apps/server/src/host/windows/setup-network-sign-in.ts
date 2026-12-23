@@ -69,8 +69,6 @@ type Reply = Exclude<z.infer<typeof Line>, { stage: string }>;
 
 /** What stops a sign-in, in words the page shows as they are. */
 class SignInStopped extends Error {}
-/** A browser whose publisher isn't its own (`verifyChrome`): only a new install of it helps. */
-const UNPROVEN_BROWSER = /^(\w+) failed publisher verification$/u;
 const NOT_ANSWERING = "Life isn’t answering on this PC right now.";
 const UNREADABLE = "Life’s sign-in response couldn’t be read.";
 
@@ -182,12 +180,6 @@ async function answersFrom(
     );
   } catch (error) {
     const why = error instanceof Error ? error.message : "";
-    const [, unproven] = UNPROVEN_BROWSER.exec(why) ?? [];
-    if (unproven !== undefined) {
-      throw new SignInStopped(
-        `Life couldn’t confirm that ${unproven} on this PC is the real one, so it didn’t open it. Reinstall ${unproven}, then try again.`
-      );
-    }
     throw new SignInStopped(
       why === ""
         ? "The sign-in window didn’t finish. Try again."
