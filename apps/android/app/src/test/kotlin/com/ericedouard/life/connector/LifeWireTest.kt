@@ -155,7 +155,7 @@ class LifeWireTest {
         val stopped = failed(CallError.Refused("Not sent")).let {
             it.copy(failure = it.failure.copy(stopped = AnswerResult.Stopped(sent = 1, of = 3, why = "Kit wrote since", remainder = "dec_2")))
         }
-        assertEquals("1 of 3 sent. The rest did not go: Kit wrote since. It waits on a card of its own." to true, line(unsure, stopped))
+        assertEquals("1 of 3 sent. The rest did not go: Kit wrote since. Life asked it on a card of its own." to true, line(unsure, stopped))
         assertEquals("Sent" to false, line(closed(send, """{"at":"$at"}"""), stopped))
         // Life saw it go: an earlier failure on this phone never covers that.
         assertEquals("Sent" to false, line(closed(send, """{"at":"$at"}"""), refused))
