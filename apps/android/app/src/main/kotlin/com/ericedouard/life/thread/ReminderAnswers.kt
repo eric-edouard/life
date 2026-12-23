@@ -28,7 +28,6 @@ import com.ericedouard.life.connector.Reminder
 import com.ericedouard.life.connector.ReminderAnswer
 import com.ericedouard.life.connector.ReminderAnswer.Word
 import com.ericedouard.life.connector.answerReminder
-import com.ericedouard.life.pendant.attempt
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 import java.time.Instant
@@ -91,17 +90,14 @@ data class ReminderTap(val pairingId: String, val answer: ReminderAnswer) {
     }
 }
 
-/** A button of a reminder's notification: Android alone calls it (not exported). The notification goes once Life holds his answer. */
+/** A button of a reminder's notification: Android alone calls it (not exported). */
 class ReminderTapReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val tap = intent.data?.let(ReminderTap::of) ?: return
         val store = Store.of(context)
         val api = store.api()?.takeIf { it.pairingId == tap.pairingId } ?: return
         runAwake(context, store.scope) {
-            // Android's own shade asks for the unlocked phone; an app he lets read his notifications can press their buttons without it.
-            val isUnlocked = !context.getSystemService(KeyguardManager::class.java).isDeviceLocked
-            if (isUnlocked && attempt { api.answerReminder(tap.answer) }.getOrDefault(false)) store.told.answered(tap.answer.id)
-            else store.told.notAnswered(tap.pairingId, tap.answer.id)
+            store.told.answer(tap, isLocked = { context.getSystemService(KeyguardManager::class.java).isDeviceLocked }) { api.answerReminder(it) }
         }
     }
 }

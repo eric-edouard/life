@@ -573,7 +573,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   an app need not. He sees and stops those apps in Android's Settings, Notifications, Device and app notifications. An answer tapped on a card's
   notification goes to his computer as one tapped in the app does: only for the version it showed, and, but for Later, only
   while the phone is unlocked, whoever pressed it. So does his Done or Later on a reminder, and a reply he types on an answer, sent as his words
-  in the thread: only while the phone is unlocked too. Android keeps them until he opens or dismisses them, the card is answered or he pairs again;
+  in the thread: only while the phone is unlocked too. Android keeps them until he opens or dismisses them, the card or the reminder is
+  answered, the reminder's time is over or he pairs again;
   what was notified is kept as entry and card ids, never words. Off: Android's notification settings for Life, or sync off.
 - The Android app asks Android itself to check it is him (`BiometricPrompt`, the `USE_BIOMETRIC` permission) before it answers
   a Face ID check card. Android keeps his fingerprint, his face and his screen lock to itself: Life hears only that the check passed

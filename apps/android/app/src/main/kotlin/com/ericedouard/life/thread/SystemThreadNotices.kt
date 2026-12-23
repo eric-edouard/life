@@ -37,10 +37,14 @@ class SystemThreadNotices(private val context: Context, private val pairingId: (
         manager.notify(news.tag, 0, notification.addAction(reply(news, pairingId)).build())
     }
 
-    override fun notAnswered(tag: String) = manager.notify(
-        tag, 0,
-        builder(isReminder = true).setContentTitle("Couldn’t save your answer").setContentText("Open Life to answer it.").setOnlyAlertOnce(true).build(),
-    )
+    override fun notAnswered(tag: String) {
+        val title = manager.activeNotifications.firstOrNull { it.tag == tag }?.notification?.extras?.getCharSequence(Notification.EXTRA_TITLE)
+        manager.notify(
+            tag, 0,
+            builder(isReminder = true).setContentTitle(title ?: "Reminder").setContentText("Couldn’t save your answer. Open Life to answer it.")
+                .setOnlyAlertOnce(true).build(),
+        )
+    }
 
     override fun remove(tag: String) = manager.cancel(tag, 0)
     override fun clearAnswers() = clear { it.startsWith(Told.TAG) }

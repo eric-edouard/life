@@ -5,6 +5,7 @@ import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.Reminder
+import com.ericedouard.life.connector.ReminderAnswer
 import com.ericedouard.life.connector.ThreadPage
 import com.ericedouard.life.connector.WireEntry
 import com.ericedouard.life.connector.parseThread
@@ -12,6 +13,7 @@ import com.ericedouard.life.pairing.FlipSeal
 import com.ericedouard.life.pairing.PairingStore
 import java.io.File
 import java.time.Instant
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -109,6 +111,10 @@ class ToldStoreTest {
 
     @After fun stop() = life.close()
 
+    private val done = ReminderAnswer(ReminderAnswer.Word.DONE, "rem_1", 1, 1)
+    private fun tap(isLocked: () -> Boolean = { false }, pause: () -> Unit = {}, save: (ReminderAnswer) -> Boolean) =
+        runBlocking { told.answer(ReminderTap("A", done), isLocked, { pause() }) { save(it) } }
+
     private fun pair(id: String) = pairing.save(life.pair().copy(pairingId = id))
 
     @Test fun `what the service reads is notified once, and the screen takes it down`() {
@@ -149,11 +155,28 @@ class ToldStoreTest {
 
     @Test fun `an answer that was not saved is said under its own pairing alone`() {
         pair("A")
-        told.notAnswered("A", "rem_1")
+        tap { false }
         assertEquals(listOf("not saved"), shade.values.toList())
         pair("B")
-        told.notAnswered("A", "rem_1")
+        tap { false }
         assertEquals(0, shade.size)
+    }
+
+    @Test fun `Done on the lock screen is saved once his PIN opens the phone, once`() {
+        pair("A")
+        told.notify("A", page())
+        told.notify("A", page(ring(1)))
+        var waits = 0
+        val saved = mutableListOf<ReminderAnswer>()
+        tap(isLocked = { waits < 5 }, pause = { waits++ }) { saved.add(it) }
+        assertEquals(listOf(done), saved)
+        assertEquals(0, shade.size)
+    }
+
+    @Test fun `on a phone that stays locked nothing is saved, and he is told`() {
+        pair("A")
+        tap(isLocked = { true }) { error("nothing goes") }
+        assertEquals(listOf("not saved"), shade.values.toList())
     }
 
     @Test fun `new tokens keep what he was told and its notification`() {
