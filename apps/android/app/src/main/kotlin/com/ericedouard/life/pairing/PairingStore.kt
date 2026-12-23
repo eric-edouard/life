@@ -3,9 +3,9 @@ package com.ericedouard.life.pairing
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.ericedouard.life.Pairing
+import com.ericedouard.life.answers.AnswerStore
 import com.ericedouard.life.connector.LifeCredentials
 import com.ericedouard.life.connector.TokenStore
-import com.ericedouard.life.thread.AnswerKeyStore
 import java.net.URI
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -45,7 +45,7 @@ class PairingStore(private val prefs: SharedPreferences) : TokenStore {
 
     private companion object {
         /** What belongs to one pairing with Life, by the start of its name: gone in the same write as the pairing. */
-        val OF_PAIRING = listOf(AnswerKeyStore.PREFIX)
+        val OF_PAIRING = listOf(AnswerStore.PREFIX)
     }
 }
 

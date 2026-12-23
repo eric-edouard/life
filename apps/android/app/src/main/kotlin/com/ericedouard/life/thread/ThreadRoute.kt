@@ -7,6 +7,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private const val REFRESH_MILLIS = 30_000L
 
@@ -16,6 +17,7 @@ fun ThreadRoute(model: ThreadModel, life: String?, cameForward: suspend () -> Un
     val owner = LocalLifecycleOwner.current
     LaunchedEffect(owner, life) {
         owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            launch { model.answers.settled.collect { model.refresh() } }
             cameForward()
             while (true) {
                 model.refresh()

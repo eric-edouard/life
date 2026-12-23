@@ -27,7 +27,7 @@ class FakeLife : AutoCloseable {
     var token: ((HttpExchange, Map<String, String>) -> Unit)? = null
     var discovery: String? = null
 
-    class Memory(var held: LifeCredentials? = null) : TokenStore, MemoryAnswerKeys() {
+    class Memory(var held: LifeCredentials? = null) : TokenStore {
         override fun load() = held
         override fun save(credentials: LifeCredentials) { held = credentials }
         override fun swap(pairingId: String, credentials: LifeCredentials?): Boolean {
@@ -113,12 +113,4 @@ class FakeLife : AutoCloseable {
             k to URLDecoder.decode(v, "UTF-8")
         }
     }
-}
-
-/** Answer keys in memory, as `Store` keeps them on disk. */
-open class MemoryAnswerKeys : com.ericedouard.life.thread.AnswerKeys {
-    val keys = mutableMapOf<String, String>()
-    override fun keyOf(pairingId: String, ref: String, option: String) =
-        keys.getOrPut("$pairingId/$ref/$option") { java.util.UUID.randomUUID().toString() }
-    override fun forget(pairingId: String, ref: String, option: String) { keys.remove("$pairingId/$ref/$option") }
 }

@@ -30,7 +30,7 @@ import com.ericedouard.life.ui.OutsideThread
 class MainActivity : ComponentActivity() {
     private val sheet = mutableStateOf<Sheet?>(null)
     private val store by lazy { Store.of(this) }
-    private val thread by lazy { ThreadModel(store::api, store.answerKeys, lifecycleScope) }
+    private val thread by lazy { ThreadModel(store::api, store.answers, lifecycleScope) }
     private val pairing by lazy { PairingModel(store.pairing, lifecycleScope, paired = thread::refresh) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
