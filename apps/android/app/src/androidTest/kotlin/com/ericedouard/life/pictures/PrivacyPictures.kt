@@ -24,6 +24,20 @@ class PrivacyPictures : Pictures() {
         see("Not shared")
     }
 
+    @Test fun diagnostics() = at("settings-diagnostics", "Settings, Usage and diagnostics", "The three switches, what goes now and what never does.", "privacy", Light, Dark, LargeText) {
+        scrollTo("Usage and diagnostics")
+        tap("Usage and diagnostics")
+        see("Not shared")
+    }
+
+    @Test fun problemReport() = at("settings-problem-report", "Settings, Report a problem", "His words go to Life, which drafts the report for him to read.", "privacy", Light, LargeText) {
+        scrollTo("Usage and diagnostics")
+        tap("Usage and diagnostics")
+        scrollTo("Send a problem report")
+        tap("Send a problem report")
+        see("Say what went wrong")
+    }
+
     @Test fun sources() = at("settings-sources", "Settings, Data sources", "What Life reads now, each with its state, then what else it could.", "privacy", Light, Dark, LargeText) {
         scrollTo("Data sources")
         tap("Data sources")

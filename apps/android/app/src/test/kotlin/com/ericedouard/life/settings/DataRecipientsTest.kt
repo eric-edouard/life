@@ -162,6 +162,16 @@ class DataRecipientsTest {
         assertEquals("Claude" to "Set by your plan", claude.name to DataRecipient.dataKept(claude, wireSettings().aiOverview))
     }
 
+    @Test fun lifesDeveloperIsSaidToReceiveOnlyWhatIsKnownToBeOn() {
+        fun shared(vararg rows: String) = sharedWithDeveloper(view(*rows)) { it.value }
+        assertEquals(emptyList<String>() to emptyList<String>(), shared())
+        assertEquals(emptyList<String>() to emptyList<String>(), shared(row("reporting.setup", "false"), row("reporting.analytics", "null", ""","isUnavailable":true""")))
+        assertEquals(
+            listOf("Kinds of errors", "Which features you use", "Your internet address and a random ID") to listOf("Sync failed, twice"),
+            shared(row("reporting.diagnostics", "true"), row("reporting.analytics", "true"), row("reporting.setup", "false")),
+        )
+    }
+
     @Test fun theMapsColumnsStayEven() {
         assertEquals(emptyList<Int>(), mapColumns(0))
         assertEquals(listOf(0, 1, 2), mapColumns(3))

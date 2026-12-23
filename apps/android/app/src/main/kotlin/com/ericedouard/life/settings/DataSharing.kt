@@ -225,7 +225,7 @@ data class SharedWithPage(val id: String) : SettingsPlace {
 }
 
 @Composable
-private fun Received(items: List<String>, notShared: String?) {
+internal fun Received(items: List<String>, notShared: String?) {
     items.forEach { PlainRow(it) }
     if (notShared == null) return
     SettingsHeading("Not shared")
