@@ -238,24 +238,24 @@ In the same change, stop reading `pending`, "may have gone" and a stopped run as
 
 | Id | Feature | iPhone source | Calls; fixtures | Android today | On Android | Assumes an iPhone |
 | --- | --- | --- | --- | --- | --- | --- |
-| A173 | A matter's page: status, project, due date, goal, overview | `L/Items/MatterFullScreenView`, `W/Models/Matter` | read_matter; *read_matter, read_matter_found* | missing | Destination | – |
+| A173 | A matter's page: status, project, due date, goal, overview | `L/Items/MatterFullScreenView`, `W/Models/Matter` | read_matter; *read_matter, read_matter_found* | present | Destination | – |
 | A174 | Its cards and its draft are answered there | `L/Items/MatterFullScreenView`, `L/Items/DraftCard` | read_matter, answer_request_for_owner; *read_matter* | missing | Same components | – |
 | A175 | Who moves next: "I'm handling it" or "Let Life handle it" | `L/Items/MatterControlBar`, `L/Connector/LifeStore+Actions` | correct_memory (`matter-holder`); *correct_memory* | missing | Button | – |
 | A176 | Mark matter done, or Drop it, each confirmed first | `L/Items/MatterControlBar`, `L/Root/OutsideThread` | correct_memory; *correct_memory* | missing | AlertDialog | – |
 | A177 | Briefing as a visual, with Sources and Details | `L/Items/MatterFullScreenView`, `L/Blocks/RichVisualView` | read_matter; *read_matter* | missing | WebView | – |
-| A178 | What it waits for and since when | `L/Items/MatterWaitStrip` | read_matter; *read_matter* | missing | Row | – |
-| A179 | The agent's work: step, branch, result, link | `L/Items/MatterCodingStrip` | read_matter; *read_matter* | missing | Row | – |
+| A178 | What it waits for and since when | `L/Items/MatterWaitStrip` | read_matter; *read_matter* | present | Row | – |
+| A179 | The agent's work: step, branch, result, link | `L/Items/MatterCodingStrip` | read_matter; *read_matter* | present; its program is not named | Row | – |
 | A180 | Talk to the matter: his words go to its worker and show in its conversation | `L/Items/MatterConversationList`, `K/LifeThreadState/Thread/LifeThread` | ask_life (`matter`); *fetch_matter_thread* | missing | The field | – |
-| A181 | Steps with who does each, ticks and quotes | `L/Items/MatterStepRow` | read_matter; *read_matter* | missing | Row | – |
-| A182 | Evidence rows open or play their source | `L/Items/MatterEvidenceRow` | fetch; *read_matter* | missing | Row | – |
-| A183 | Closed matter: what proves it ended | `L/Items/MatterProof` | read_matter; *read_matters_closed* | missing | Column | – |
+| A181 | Steps with who does each, ticks and quotes | `L/Items/MatterStepRow` | read_matter; *read_matter* | present | Row | – |
+| A182 | Evidence rows open or play their source | `L/Items/MatterEvidenceRow` | fetch; *read_matter* | opens the source in Life’s words; playing waits for A083 | Row | – |
+| A183 | Closed matter: what proves it ended | `L/Items/MatterProof` | read_matter; *read_matters_closed* | present | Column | – |
 | A184 | How Life handles this matter: his instructions, added or changed here | `L/Settings/HowLifeHandles` | read_instructions, apply_owner_instruction; *read_instructions, apply_owner_instruction* | missing | Editor | – |
 
 ## 11. People and agent work
 
 | Id | Feature | iPhone source | Calls; fixtures | Android today | On Android | Assumes an iPhone |
 | --- | --- | --- | --- | --- | --- | --- |
-| A185 | A person's page: face, line, their cards, open matters, Life's reading, details | `L/Profile/ProfileView`, `L/Profile/ProfileFullScreenView`, `W/Models/People` | read_people_and_organizations; *read_people_and_organizations_now, read_people_and_organizations_organization* | present; a matter opens in Life’s words until its own page | Destination | – |
+| A185 | A person's page: face, line, their cards, open matters, Life's reading, details | `L/Profile/ProfileView`, `L/Profile/ProfileFullScreenView`, `W/Models/People` | read_people_and_organizations; *read_people_and_organizations_now, read_people_and_organizations_organization* | present | Destination | – |
 | A186 | Reach them in each app they use | `L/Profile/ProfileView` | –; *read_people_and_organizations_now* | present; a chat Life’s Messaging holds opens in Life’s words until chats open | View intents, no visibility query: a link nothing opens says so | – |
 | A187 | How Life handles this person: his instructions | `L/Settings/HowLifeHandles` | apply_owner_instruction; *apply_owner_instruction* | missing | Editor | – |
 | A188 | Someone Life does not know yet shows as the network names them, with Open chat | `L/People/NetworkIdentityRow` | –; *read_pending_owner_requests* | present; the chat opens in its app | Row | – |
