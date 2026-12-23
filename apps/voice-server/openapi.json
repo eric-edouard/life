@@ -603,7 +603,7 @@
             "$ref": "#/components/schemas/HeartbeatUpload"
           },
           {
-            "type": ["object", "null"],
+            "type": "object",
             "properties": {
               "receivedAt": {
                 "type": "string",

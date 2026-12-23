@@ -78,13 +78,15 @@ export const pendantRecording = (beat: z.infer<typeof Heartbeat>) => ({
   recording: beat.recording.lastKnown ?? beat.recording.state,
   recordingKnownAt: beat.recording.lastKnownAt ?? beat.observedAt,
 });
-/** The heartbeat that speaks for the Pendant: of the phone that knew last whether it records, a phone without it knowing
- * nothing; when none knows, the newest. */
+/** What a phone saw of the Pendant itself: a request or a failure on the phone's side says nothing of it. */
+const SEEN = new Set(["recording", "not_recording", "listening", "paused"]);
+/** The heartbeat that speaks for the Pendant: of the phone that saw last whether it records, a phone without it having
+ * seen nothing; when none has, the newest. */
 export const pendantHeartbeat = (beats: z.infer<typeof Heartbeat>[]) => {
   const knownAt = (b: z.infer<typeof Heartbeat>) =>
     Date.parse(pendantRecording(b).recordingKnownAt);
-  const [first, ...others] = beats.filter(
-    (b) => pendantRecording(b).recording !== "unknown"
+  const [first, ...others] = beats.filter((b) =>
+    SEEN.has(pendantRecording(b).recording)
   );
   return first === undefined
     ? (beats[0] ?? null)
@@ -105,21 +107,28 @@ export function latestHeartbeats(
   db: Db,
   now = clock()
 ): z.infer<typeof Heartbeat>[] {
-  const newest = (since?: Date) =>
-    db
-      .select({
-        // SQLite reads the other columns from the row that holds this maximum.
-        at: sql<number>`max(${heartbeats.observedAt})`,
-        body: heartbeats.body,
-        receivedAt: heartbeats.receivedAt,
-      })
-      .from(heartbeats)
-      .where(since ? gte(heartbeats.observedAt, since) : undefined)
-      .groupBy(phoneModel)
-      .all()
-      .toSorted((a, b) => b.at - a.at);
-  const lastDay = newest(new Date(now.getTime() - DAY));
-  return (lastDay.length > 0 ? lastDay : newest().slice(0, 1)).map((row) => ({
+  const said = { body: heartbeats.body, receivedAt: heartbeats.receivedAt };
+  const lastDay = db
+    .select({
+      // SQLite reads the other columns from the row that holds this maximum.
+      at: sql<number>`max(${heartbeats.observedAt})`,
+      ...said,
+    })
+    .from(heartbeats)
+    .where(gte(heartbeats.observedAt, new Date(now.getTime() - DAY)))
+    .groupBy(phoneModel)
+    .all()
+    .toSorted((a, b) => b.at - a.at);
+  const rows =
+    lastDay.length > 0
+      ? lastDay
+      : db
+          .select(said)
+          .from(heartbeats)
+          .orderBy(desc(heartbeats.observedAt))
+          .limit(1)
+          .all();
+  return rows.map((row) => ({
     ...(row.body as z.infer<typeof HeartbeatUpload>),
     receivedAt: row.receivedAt.toISOString(),
   }));

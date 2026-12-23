@@ -580,6 +580,8 @@ test("voice-host-polls-status-live: the phone's zone reads /status/live (never /
     // An answer it can't read is the voice server unreadable: a throw, never a guess.
     beat = "not a heartbeat";
     await expect(readPhoneZone()).rejects.toThrow();
+    beat = undefined;
+    await expect(readPhoneZone()).rejects.toThrow();
   } finally {
     server.close();
   }

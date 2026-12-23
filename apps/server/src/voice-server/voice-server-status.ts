@@ -64,12 +64,16 @@ export const readVoiceServerStatus = async () =>
 
 /**
  * The phone's zone, from its newest heartbeat; null when the voice server is not set up or that heartbeat names no zone Intl
- * knows. Throws when the voice server can't be read.
+ * knows. Throws when the voice server can't be read, or gives no heartbeats at all (another build's, mid-update).
  */
 export async function readPhoneZone() {
   if (voiceServerMissing()) {
     return null;
   }
-  const beat = (await readVoiceServerStatus()).phoneHeartbeats?.[0];
+  const { phoneHeartbeats } = await readVoiceServerStatus();
+  if (!phoneHeartbeats) {
+    throw new Error("The voice server gave no phone heartbeats");
+  }
+  const [beat] = phoneHeartbeats;
   return beat?.timeZone && isTimeZone(beat.timeZone) ? beat.timeZone : null;
 }

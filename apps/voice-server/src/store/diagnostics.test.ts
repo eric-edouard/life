@@ -193,6 +193,13 @@ test("phone-heartbeats-hide-each-other: each phone's newest heartbeat of the las
   ]);
   expect(pendantHeartbeat(beats)?.build.device).toBe("iPhone18,3");
   expect(pendantRecords(beats)).toBe(true);
+  // A failed command of a phone that never saw the Pendant record says nothing of it.
+  await beat("Pixel 9", "2026-10-08T05:15:00.000Z", "failed");
+  expect(
+    pendantRecords(
+      latestHeartbeats(env.db, new Date("2026-10-08T06:00:00.000Z"))
+    )
+  ).toBe(true);
   // It paused since, on the phone that has it now.
   await beat("Pixel 9", "2026-10-08T05:20:00.000Z", "paused");
   expect(
