@@ -28,6 +28,8 @@
     "affects": "Installs one system update",
     "command": ["/usr/sbin/softwareupdate", "--install", "--all"],
     "kind": "admin",
+    "commandLine": "/usr/sbin/softwareupdate --install --all",
+    "computer": "Office Mac",
     "line": "As administrator: /usr/sbin/softwareupdate --install --all\nThe agent says it affects: Installs one system update"
   },
   {

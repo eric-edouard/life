@@ -1,3 +1,5 @@
+import { hostname } from "node:os";
+
 import { z } from "zod";
 
 import type { PayWith } from "../../core/settings";
@@ -314,11 +316,17 @@ const payWithNeedOf = (needs: readonly RequestNeed[], payWith: PayWith) => {
 export const needsShownOf = (
   needs: readonly RequestNeed[] = [],
   access: AccessStatuses = { statuses: {} },
-  payWith: PayWith = []
+  payWith: PayWith = [],
+  computer = hostname().replace(/\.local$/u, "")
 ) =>
   [...needs, ...payWithNeedOf(needs, payWith)].map((n) => {
     if (n.kind === "qr") {
       return { ...n, line: needLineOf(n), ...qrAsksOf(n, amountOf(needs)) };
+    }
+    // The command as Life writes it, quoted, and the computer it runs on: his app draws both as sent.
+    if (n.kind === "admin") {
+      const commandLine = commandLineOf(n.command);
+      return { ...n, commandLine, computer, line: needLineOf(n) };
     }
     if (n.kind !== "access") {
       return { ...n, line: needLineOf(n) };

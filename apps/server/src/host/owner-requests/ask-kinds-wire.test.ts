@@ -112,7 +112,11 @@ const NEEDS: Record<(typeof NEED_KINDS)[number], RequestNeed> = {
 
 test("every kind of need, as a card shows it", () => {
   expect(Object.keys(NEEDS).toSorted()).toEqual(NEED_KINDS.toSorted());
-  expectWire("ask_needs", needsShownOf(NEED_KINDS.map((k) => NEEDS[k])));
+  const needs = NEED_KINDS.map((k) => NEEDS[k]);
+  expectWire(
+    "ask_needs",
+    needsShownOf(needs, undefined, undefined, "Office Mac")
+  );
 });
 
 test("every kind of answer block, its catalog example as the server checks it", () => {
