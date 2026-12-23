@@ -151,8 +151,10 @@ struct LiveSwitch<Look: View>: View {
                     title: "Keep awake while agents work", detail: "Already covered by Never sleep", isOn: true,
                     failure: "Your computer didn’t answer."
                 ) { _ in /* made up */ }
-                SettingsRowButton(title: "Telegram", detail: "Signed out", isFlagged: true, network: "telegram")
-                { /* made up */  }
+                SettingsRowButton(
+                    title: "Telegram", detail: "Signed out", isFlagged: true,
+                    tile: ProductTile(product: .telegram, name: "Telegram")
+                ) { /* made up */  }
             }
             .padding(.horizontal, Metrics.gutter)
         }

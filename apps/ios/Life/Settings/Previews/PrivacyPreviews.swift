@@ -8,6 +8,8 @@
     /// Made-up reads for Privacy's previews, decoded as Life's own are.
     enum PrivacySample {
         case normal, long, empty
+        /// How many sources are on; twenty also has a recipient for every line.
+        case one, twenty
         /// Nothing was read yet.
         case unknown
 
@@ -25,7 +27,9 @@
             case .unknown: nil
             case .empty: Self.decoded(#"{"sections":[],"settings":[\#(Self.sources([]))]}"#)
             case .normal: Self.decoded(Self.full(isLong: false))
-            case .long: Self.decoded(Self.full(isLong: true))
+            case .long: Self.decoded(Self.full(isLong: true, on: 11))
+            case .one: Self.decoded(Self.full(isLong: false, on: 1))
+            case .twenty: Self.decoded(Self.full(isLong: false, on: 20, hasEveryRecipient: true))
             }
         }
 
@@ -49,6 +53,9 @@
             ("whatsapp", "WhatsApp"), ("imessage", "iMessage"), ("mail", "Apple Mail"), ("notes", "Apple Notes"),
             ("photos", "Apple Photos"), ("telegram", "Telegram"), ("voice", "Pendant"), ("phone", "Phone & FaceTime"),
             ("gmail", "Gmail"), ("screen", "Screen Time"), ("apple-health", "Apple Health"), ("git", "Git"),
+            ("line", "LINE"), ("instagram", "Instagram"), ("messenger", "Messenger"), ("linkedin", "LinkedIn"),
+            ("github", "GitHub"), ("claude", "Claude chats"), ("chatgpt", "ChatGPT chats"), ("told-life", "Told Life"),
+            ("agent", "Agent reports"),
         ]
 
         private static func sources(_ on: [String]) -> String {
@@ -61,12 +68,16 @@
             #"{"key":"\#(key)","label":"\#(key)","section":"x","value":\#(value),"default":null,"isChanged":false,"rules":[],"control":{"kind":"switch"}\#(more)}"#
         }
 
-        private static func full(isLong: Bool) -> String {
+        private static func full(isLong: Bool, on: Int = 7, hasEveryRecipient: Bool = false) -> String {
             let settings = [
-                sources(names.prefix(isLong ? 11 : 7).map(\.0)), row("memory.hiddenSources", #"["photos"]"#),
+                sources(names.prefix(on).map(\.0)), row("memory.hiddenSources", #"["telegram"]"#),
+                row(
+                    "agentService.scopes",
+                    hasEveryRecipient ? #"{"garden":{"selection":{"instanceId":"codex"}}}"# : "{}"),
                 row("reporting.diagnostics", "true"), row("reporting.analytics", "true"),
                 row("reporting.setup", isLong ? "true" : "false"),
-                row("voice.transcriber", isLong ? #""mai""# : "null"), row("phone.dictation", #""apple""#),
+                row("voice.transcriber", isLong || hasEveryRecipient ? #""mai""# : "null"),
+                row("phone.dictation", #""apple""#),
                 row("voice.heyLifeTranscriber", #""local""#), row("phone.siri", "true"),
                 row("personal.aboutMe", "false"), row("personal.personas", "true"),
                 row(
@@ -81,7 +92,7 @@
             let about =
                 isLong ? "Architect, two children, cooks on Sundays and keeps bees behind the old mill" : "Architect"
             let apps = (0..<(isLong ? 6 : 2)).map { index in
-                let name = index < 2 ? "Life on iPhone" : "Travel planner \(index)"
+                let name = index < 2 ? "Life for iPhone" : "Travel planner \(index)"
                 return #"{"client":"c\#(index)","name":"\#(name)","isPhone":\#(index < 2)}"#
             }
             return """

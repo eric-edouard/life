@@ -206,6 +206,8 @@ extension OutsideThread: TabbedPage {
 
     func isTopLayer(_ page: UUID?, in tab: AppTab) -> Bool { pages.isTopLayer(page, in: tab) }
     func isUncovered(_ path: SettingsPath) -> Bool { pages.isUncovered(path) }
+    /// Nothing over Settings' pages: no modal, or only the Settings sheet holding them.
+    var isSettingsUncovered: Bool { modals.last.map { $0.what.modalNavigation == .settings } ?? true }
     /// The chat in front of him, nothing over it.
     var chatInFront: ChatPageTarget? {
         guard let top = messagingPath.last, isTopLayer(top.id, in: .messaging), case .chatPage(let shown) = top.what

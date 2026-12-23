@@ -22,6 +22,8 @@ One package per feature under `com.ericedouard.life`, so a feature is added as f
 
 - `<feature>/`: its `…Route.kt` (what `MainActivity` shows, wired to the store), its screen, its model, its `…Store.kt`.
   Today `thread`, `cards` (a card and its draft, drawn), `pairing`, `pendant`. `ui` holds the brand and the shared parts.
+- `answers/` decides what is sent in his name, and draws nothing: a card's shapes and rules, its answer, the queue, its words.
+  Every screen and notification answers through `Answers` (`Store.answers`), the only caller of `answerRequestForOwner`.
 - `Store` only joins the features' parts, all over one preferences file. A value that ends with a pairing starts its
   name with a prefix listed in `PairingStore.OF_PAIRING`.
 - `connector/<Feature>API.kt`: a feature's calls, as extensions of `LifeAPI`, and the shapes it reads.
@@ -39,10 +41,19 @@ One package per feature under `com.ericedouard.life`, so a feature is added as f
   or SSE, one retry after a 401, refreshes one at a time), `LifeAPI` with its `…API.kt` files (the one place tool names appear: `read_life_conversation`,
   `ask_life`, `answer_request_for_owner`, `read_settings`, `change_setting`). `LifeWireTest` decodes Life's real answers in `fixtures/wire/life/`;
   `ConnectorTest` runs the sign-in and calls against a made-up Life on the loopback.
-- A card's tap carries an answer key made once per tap and kept on disk until Life answers (`AnswerKeyStore`): a retry,
-  even after a rotation or a restart, is the same tap, which Life answers once.
-- A draft shows every field that goes out, verbatim (`Draft.of`); a draft holding anything this phone doesn't draw
-  (files, mentions, a field added later) offers no send here: "Review and send on iPhone or Mac".
+- `answers/` ports the iPhone's `LifeActions`, `ActionRuns`, `AnswerRoute`, `AnswerTaps`, `QueuedAnswers` and the rules of
+  `RequestForOwner` and `Need`; its tests are the iPhone's cases, on the same fixtures. Change both or say why not.
+- An answer names the version of the card drawn. Its key is made at the tap and kept on disk until Life gives a result
+  (`AnswerTaps`), so a retry, even after a restart, is the same tap, which Life answers once. A connection that broke
+  repeats it; a silence once it left (`LifeError.TimedOut`) never does. A send that may have gone is never offered or sent
+  again (`mayHaveGone`), and never shown as sent: Life's own record beats this phone's last try.
+- Out of reach, only his word about himself waits (`AnswerQueue`); a send, a sign-in, a check of him or a draft's change is off
+  (`SendTap`).
+- `ownerVerified` goes only as an `OwnerProof`, which only a check that passed makes. The checks have no prompt yet
+  (`Store.answers` passes ones that never pass), so no card that needs one is offered.
+- A send is offered only when the screen draws every field that goes out, verbatim (`DRAWN_DRAFT_FIELDS`, beside
+  `DraftBlock`): a draft holding any other (files, mentions, several messages, a field added later) says "Review and send
+  on iPhone or Mac". Add a field there only with its drawing.
 - Life's tokens live in app-private preferences beside the voice token (`PairingStore`, no backup), with a pairing id new on
   each pairing: every call, refresh and clear is bound to the pairing it started under (`TokenStore.swap`), and
   pairing again drops the thread and what was under way.
@@ -73,9 +84,15 @@ One package per feature under `com.ericedouard.life`, so a feature is added as f
   pages never detach the active ring from its id.
 - Sync on is his setting on the Mac (`phone.androidSyncOn`): his switch goes to Life, the app follows Life's on every foreground resume without echoing the value back
   (its own value goes up once, the first time), and `PendantStore.isSyncOn` is the copy a reboot reads. Sync starts again
-  after a reboot only if it is on (`BootReceiver`) and Nearby devices is still granted.
+  after a reboot or an update of the app only if it is on (`BootReceiver`) and Nearby devices is still granted.
 - The service connects only to drain, every 5 minutes: an Omi before 3.0.24 drops its audio while a phone holds the link without
   streaming. A wakelock is held only during a cycle.
+- Android gets no push yet (Life's pushes go through Apple). After each cycle the service reads his thread and posts one
+  local notification per answer to his asks he was not told of (`Told`, `ToldStore`). Never a card or an agent's own
+  notice: some are quiet by Life's rules (sensitive, muted), and the wire does not say which yet. The screen in
+  front tells too. A first look notifies nothing. What he was told belongs to the pairing, and pairing again takes the
+  old one's notifications down. The app and the service share one connector client (`Store.api`): two refreshing apart
+  would end the pairing.
 - The brand is Life's (`assets/brand/tokens.css`, `.claude/skills/life-design/SKILL.md`): colours copied in
   `ui/Brand.kt`, the system sans to read, IBM Plex Mono bundled to count (OFL, licence in `fonts/`), no borders but the
   draft's dashed outline.

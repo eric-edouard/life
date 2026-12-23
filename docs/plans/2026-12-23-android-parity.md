@@ -55,7 +55,6 @@ One file per area, one row per behaviour, each with its state on Android:
   `IrohAndroid.installAndroidContext` runs before any endpoint, and the version stays the server's, 1.2.0.
 - One endpoint key for the whole Android app: it is one process, so the proof names one id. The iPhone needs two only
   because its notification extension is its own process. The secret is wrapped by a Keystore key.
-- Audio belongs to the pairing it was recorded for. Each outbox file is stamped with it, and goes to no other computer.
 - One foreground service of type `connectedDevice`. `location` joins once background location is granted. Never
   `microphone`: Hey Life hears the pendant, and dictation runs on screen.
 - The unlock signs with a hardware Keystore key, strong biometrics each time. A software-only key is refused.
@@ -101,7 +100,7 @@ Every inventory row has exactly one home. One PR each, or several where an area 
 - [x] A card's answer works and an unsure send says so · P00 · A126
 - [ ] Android builds and tests on hosted Linux, its "parked" marks leave the gates, the pilot's PRs are in · P01
 - [ ] iroh proved on a real phone · P02a
-- [ ] The Mac link and pairing, audio bound to its pairing · P02b · B01-B20 B41-B44 B49 B54 C51 C56 C57
+- [ ] The Mac link and pairing · P02b · B01-B20 B41-B44 B49 B54 C51 C56 C57
 - [ ] Connection states, offline reads and queued edits · P02c · B45-B48 B50-B53 B55 B56 C52-C55
 - [ ] Shell: tabs, routes, links, toasts, theme, accessibility · P03a · A001-A020 B211-B217 C157
 - [ ] Onboarding's frame, each later feature adding its own step · P03b · B21-B40

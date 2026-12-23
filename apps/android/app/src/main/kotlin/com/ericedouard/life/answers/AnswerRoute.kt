@@ -1,0 +1,118 @@
+package com.ericedouard.life.answers
+
+import com.ericedouard.life.answers.RequestForOwner.DoneSeenBy
+import com.ericedouard.life.answers.RequestForOwner.Option
+import com.ericedouard.life.answers.RequestForOwner.Option.Role
+import kotlinx.serialization.Serializable
+import java.security.MessageDigest
+import java.util.UUID
+
+/** Whether a tap may wait for Life to be back, or must be tried live. */
+enum class DeliveryMode { SEND_NOW, QUEUE_IF_OUT_OF_REACH }
+
+/** How one of his answers goes, decided as he gives it. Never two answers of one card at once: one running there is
+ * never replaced or queued over. */
+sealed interface AnswerRoute {
+    /** No Life paired and nothing running on the card: refused on the card, before anything leaves. */
+    data object Refused : AnswerRoute
+    /** Decided for no Life while one runs on the card, or for a pairing that is gone: the card stays as it is. */
+    data object NotPaired : AnswerRoute
+    /** The same answer already runs on the card. */
+    data object SameAnswerRunning : AnswerRoute
+    data object AnotherAnswerRunning : AnswerRoute
+    /** Life out of reach: kept for pairing `pairingId`, sent when it is back. */
+    data class Queued(val pairingId: String) : AnswerRoute
+    data class SendNow(val pairingId: String) : AnswerRoute
+
+    companion object {
+        /** The route of `request`, decided for the pairing `target` (null: none) while `pairing` holds. `running` is the
+         * answer known to run on its card (`isRunning`). An Undo is never kept. */
+        fun of(
+            request: AnswerRequest, target: String?, pairing: String?, isRunning: Boolean, running: AnswerRequest?,
+            delivery: DeliveryMode, isOutOfReach: Boolean,
+        ): AnswerRoute = when {
+            target == null -> if (isRunning) NotPaired else Refused
+            target != pairing -> NotPaired
+            isRunning -> if (running == request) SameAnswerRunning else AnotherAnswerRunning
+            delivery == DeliveryMode.QUEUE_IF_OUT_OF_REACH && isOutOfReach && !request.isUndo -> Queued(target)
+            else -> SendNow(target)
+        }
+    }
+}
+
+/** Which taps act outside Life: off with a plain reason while it is out of reach, never kept for later. */
+object SendTap {
+    /** Why `option` is off while Life is out of reach; null for his word about himself, which waits instead. */
+    fun outOfReachReason(option: Option, card: RequestForOwner): String? = when {
+        option.outgoing -> "Sending needs your computer."
+        option.signsIn -> "Signing in needs your computer."
+        option.showsComputer -> "Seeing it needs your computer."
+        option.unlocksHost -> "Unlocking needs your computer."
+        option.verifiesOwner -> "Confirming needs your computer."
+        option.adds -> "Adding to Calendar needs your computer."
+        option.role == Role.RUN_CHECK -> "Checking this needs your computer."
+        option.role == Role.SHOW_ON_COMPUTER -> "Needs your computer to answer."
+        card.doneSeenBy == DoneSeenBy.ACCESS && option.looks -> "Checking this needs your computer."
+        else -> null
+    }
+
+    fun isOutwardAction(option: Option, card: RequestForOwner): Boolean = outOfReachReason(option, card) != null
+
+    /** Never an outward act, nor a change of a draft, which is of the words he sees now. With no card to tell what an
+     * option does, only Later waits. */
+    fun delivery(request: AnswerRequest, card: RequestForOwner?): DeliveryMode {
+        val mayWait = when {
+            request.changesDraft || request.ownerVerified != null -> false
+            card == null -> request.options == listOf(AnswerRequest.LATER)
+            else -> card.picked(request).none { isOutwardAction(it, card) }
+        }
+        return if (mayWait) DeliveryMode.QUEUE_IF_OUT_OF_REACH else DeliveryMode.SEND_NOW
+    }
+}
+
+/** Where the phone keeps what must outlive the app (`answer_taps`, `queued_answers`): on the phone's own private storage,
+ * and on disk before `write` returns, since a call leaves right after. */
+interface AnswerRecords {
+    fun read(name: String): String?
+    fun write(name: String, text: String)
+}
+
+/**
+ * The key of each card's answer in flight: made at his tap, kept while the same tap repeats after a failed connection or
+ * after the app was stopped (the call may have run, and Life then returns its first result), and new after any result Life
+ * gave or for any other answer to the card, since Life returns the first result to whatever carries a key it knows.
+ */
+class AnswerTaps(private val records: AnswerRecords, private val make: () -> String = { UUID.randomUUID().toString() }) {
+    /** `answer`: the answer's digest, never his words. */
+    @Serializable private data class Tap(val pairingId: String, val ref: String, val answer: String, val key: String)
+
+    private var held: List<Tap> = records.read(NAME)?.let { runCatching { wireJson.decodeFromString<List<Tap>>(it) }.getOrNull() }.orEmpty()
+        set(value) {
+            if (value == field) return
+            field = value
+            records.write(NAME, wireJson.encodeToString(value))
+        }
+
+    fun key(request: AnswerRequest, pairingId: String): String {
+        val answer = digest(request)
+        held.firstOrNull { it.pairingId == pairingId && it.ref == request.ref && it.answer == answer }?.let { return it.key }
+        val tap = Tap(pairingId, request.ref, answer, make())
+        held = held.filterNot { it.ref == request.ref } + tap
+        return tap.key
+    }
+
+    /** The tap ended as `state`: only a failure of the connection keeps its key. */
+    fun ended(request: AnswerRequest, state: ActionState) {
+        if ((state as? ActionState.Failed)?.failure?.isSameTap == true) return
+        held = held.filterNot { it.ref == request.ref }
+    }
+
+    fun startOver() { held = emptyList() }
+
+    private fun digest(request: AnswerRequest): String = sha256(request.arguments.toString())
+
+    private companion object { const val NAME = "answer_taps" }
+}
+
+internal fun sha256(text: String): String =
+    MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }

@@ -74,7 +74,7 @@ private struct TextSizeContent: View {
     @State private var isWriting = false
 
     var body: some View {
-        SettingsPageScaffold(title: TextSizePage.title, ask: .phone) {
+        PicturePage(title: TextSizePage.title) {
             ExampleFigure(
                 caption: "Example",
                 spoken: "You: When is my train? Life: At 14:10. It leaves from platform 4. Leave home by 13:30."
@@ -88,7 +88,7 @@ private struct TextSizeContent: View {
                     .foregroundStyle(Palette.fg).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .padding(.bottom, Metrics.Spacing.l)
+        } choices: {
             if let failure {
                 Text(failure).font(.line).foregroundStyle(Palette.flag).fixedSize(horizontal: false, vertical: true)
             }
