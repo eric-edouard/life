@@ -1,4 +1,4 @@
-# Settings inside Life's window, on the panel of the thing they change [DRAFTING]
+# Settings inside Life's window, on the panel of the thing they change [IMPLEMENTING]
 
 Created: 2026-12-23
 Updated: 2026-12-23
@@ -38,14 +38,14 @@ Later, not here: developer folders. Phone only: how much Life interrupts, instru
 1. **The host decides, both apps draw.** `OverviewNode` gains `controls`, a list of `{id, label, detail, look, now, choices, fix}`. A choice is `{id, label, does, confirm}`; `confirm` is `{title, words, button}` or null; `fix` is a button shown under the control when its choice can't take effect yet (a missing permission), or null. `Overview` gains `computer`, one more node. No app holds a setting's key, value, words or rule.
 2. **A choice is an action like any button.** `OverviewAction` gains `{kind: "choose", control, choice}`; `permission` also takes `microphone`, `screen_recording` and `accessibility` (Life.app already asks for each: `life computer-screen ask`). The present press path (one at a time per panel, words while it runs, why it failed, a fresh read) serves both apps.
 3. **One helper verb writes.** `life settings choose <control> <choice> [--confirmed]` turns ids into setting changes with one table, `host/settings/overview-choices.ts`, and saves through `changeSetting` as a tap. Choice ids name the wanted state, never a flip, so a stale window can't invert anything. The value already set writes nothing and logs nothing. The verb joins `OWNER_WRITES` and the send guard: no registered agent can run it.
-4. **Lists change by adding or removing, inside the settings lock.** A `SettingChange` value may be a function of the value stored now; the gate checks its result and applies it again to what the file holds under `settings.lock`, exactly as `changeBridgeSource` does. No new lock. Both lists of a source go in one call, one file write. "Off" leaves the hidden mark as it is, as the phone does. A phone that sends its whole list at the same instant can still win, as today. The window's `turn_on` uses the same verb on both apps where the source needs no other step, and Windows' own list building goes.
-5. **Each switch saves only its own key.** Never through setup's computer-screen page, whose "Turn it on" also shares the screen. The choice is saved, then macOS is asked for the one missing permission, the order the phone has; `fix` stays under the control until it is given.
+4. **Lists change by adding or removing, inside the settings lock.** A `SettingChange` value may be a function of the value stored now; the gate resolves it before anything else (so Photos keeps its start day), checks the result, and applies it again to what the file holds under `settings.lock`, exactly as `changeBridgeSource` does. No new lock. Both lists of a source go in one call, one file write. "Off" leaves the hidden mark as it is, as the phone does. A phone that sends its whole list at the same instant can still win, as today. The window's `turn_on` stays as it is: it never touches the hidden mark.
+5. **Each switch saves only its own key.** Never through setup's computer-screen page, whose "Turn it on" also shares the screen. The choice is saved first, the order the phone has. For calls Life's own listener then asks macOS; for the screen and the phone's view the app asks (`computer-screen ask`). A refused microphone or accessibility is the owner's choice and is not asked for again: `fix` stays only for a missing Screen Recording.
 6. **Sleep.** With agents off or never set up, the choices are Never and System default, and only `host.neverSleep` is written. The choice shown is what holds: Never saved without macOS' one-time password shows "Not finished" and its `fix` opens setup's power page. Choosing Never without that password opens the page too.
-7. **Backup.** The switch pauses it and keeps its disk and key. Two gaps close with it: the voice server restarts when `backup` changes, so its own daily copy stops and comes back too; and the overview tells paused ("Paused", the switch) from never set up ("Choose a disk").
+7. **Backup.** The switch pauses it and keeps its disk and key. Two gaps close with it: the voice server restarts when `backup` changes (a repeated press too, so a restart that failed is made good), so its own daily copy stops and comes back too; and the overview tells paused ("Paused", the switch) from never set up ("Choose a disk").
 8. **AI.** Agent AI shows only while agents are on, and only accounts in the catalog; no catalog, no choice, and the verb refuses. Picking the account in use changes nothing, so a model or effort picked on the phone stays. When Ask Life has its own choice, the control says so. Memory AI offers only what is ready and always asks first, naming who will read the messages. "Change AI" stays for adding an account.
 9. **Disconnect** is one control per pairing, by its client id, with the day it was last used when two share a name. It asks first and uses `revokePairedApp`. Phones and agents are neither shown nor accepted.
 10. **What a computer can't do is left out, and refused:** Remember the screen on Windows (`readsScreenWords`), the Mac password step, permissions.
-11. **What is shown after a press is true.** Each control's present value is read from settings and the pairing store on every answer, never from the overview's kept facts.
+11. **What is shown after a press is true.** Each control's present value, and whether backup is paused, is read from settings and the pairing store on every answer, never from the overview's kept facts.
 12. **Facts for "This Mac":** Life's version, and why it may sleep now when that differs from the choice.
 
 Rejected: reusing the phone's screens (they need the paired connection and macOS 27; Life.app supports macOS 14); a general settings list in the window (the owner chose panels); passing keys and values from the app (a second place that knows the rules); a new HTTP write route (the helper already is the local write path); asking for a permission before saving (Screen Recording only counts after Life opens again, so the choice would be lost).
@@ -62,6 +62,7 @@ Nothing new is stored, nothing new leaves the computer, no new permission.
 | Asks first, without `--confirmed` | refused, nothing written | yes |
 | Under a registered agent, or in an agent's shell | refused | `cli` and `send-guard` tests |
 | A source switched off while a network finishes linking | both kept | against `changeBridgeSource` |
+| Photos switched on | its start day is set, as today | yes |
 | The second key of a pair is refused | neither is saved | yes |
 | Remember calls alone, and the screen alone, with the phone's view on and off | only that key moves | yes |
 | Sleep with agents off, on, never set up | saved; `agentService` untouched when off | yes |
@@ -79,7 +80,7 @@ Nothing new is stored, nothing new leaves the computer, no new permission.
 
 ## Milestones
 
-- [ ] Independent plan review passes · C0
+- [x] Independent plan review: eight corrections, then three, all taken · C0
 - [ ] Contract, host words, the verb and its refusals · C1
 - [ ] Mac panels, the centre opens, pictures · C2
 - [ ] Windows page, same controls · C3
