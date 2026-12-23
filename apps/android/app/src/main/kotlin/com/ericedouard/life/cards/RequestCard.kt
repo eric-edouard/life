@@ -33,9 +33,10 @@ import java.time.ZoneId
 /**
  * A card Life asks him: its title, why, the draft exactly as it would go (in its dashed outline), and its one-tap
  * answers, the recommended one full width. Answers that take more (a person, his words) stay on the iPhone and the Mac.
+ * `check` asks Life what became of an answer that may have gone.
  */
 @Composable
-fun RequestCard(ask: RequestThreadItem, answers: Answers) {
+fun RequestCard(ask: RequestThreadItem, answers: Answers, check: () -> Unit) {
     val brand = Brand.current
     val card = ask.card
     val states by answers.states.collectAsStateWithLifecycle()
@@ -66,7 +67,8 @@ fun RequestCard(ask: RequestThreadItem, answers: Answers) {
             Pill("Cancel", primary = false) { answers.cancelQueued(ask.ref) }
             return@Column
         }
-        liveLine(state, given, card, clock)?.let { Line(it) }
+        openLine(state, given, card, unsure, clock)?.let { Line(it) }
+        if (state?.isRunning != true && card.isUnsure(state, given, unsure)) Pill("Check", primary = false, onClick = check)
         val oneTap = card.oneTapOptions
         val options = card.offered(state, given, unsure, isOutOfReach)
         if (card.options.any { it.outgoing } && !card.canSend(DRAWN_DRAFT_FIELDS)) {
