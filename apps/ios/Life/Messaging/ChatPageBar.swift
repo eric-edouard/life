@@ -6,18 +6,28 @@ import SwiftUI
 struct ChatPageBar: ViewModifier {
     let head: ChatPageHead
     @Environment(\.isEveryAppInstalled) private var isEveryAppInstalled
-    @Environment(\.systemRailEdge) private var rail
+    /// The page's width, and where the head's words begin and must end, all as the bar laid them out: on the Duo the
+    /// clock and the island share its row, which no width says.
     @State private var width: CGFloat = 0
+    @State private var start: CGFloat?
+    @State private var end: CGFloat?
+    /// The room found, by the page's width and how many apps stand beside it: the next chat opens with it.
+    @MainActor private static var known: [[CGFloat]: CGFloat] = [:]
+    private var key: [CGFloat] { [width, CGFloat(opens.count)] }
 
-    /// The head with all the room the bar has left: past the back button (on the rail when there is one) and the apps.
     private var fitted: ChatPageHead {
         var head = head
-        let back = rail == nil ? Metrics.tapTarget + Metrics.Spacing.s : 0
-        let apps = opens.isEmpty ? 0 : CGFloat(opens.count) * ChatPageHead.openWidth + Metrics.Spacing.xl
-        let room = width - 2 * Metrics.Spacing.l - back - apps - Metrics.Spacing.s - ChatPageHead.besideWords
-        head.wordsRoom = max(room, ChatPageHead.leastWords / 2)
-        return width > 0 ? head : self.head
+        head.wordsRoom = Self.known[key] ?? room ?? ChatPageHead.leastWords
+        return head
     }
+
+    /// From the head's leading edge to the apps, past a small gap; nil before the bar is laid out.
+    private var room: CGFloat? {
+        guard let start, let end = opens.isEmpty ? width - Metrics.Spacing.l : end, end > start else { return nil }
+        return max(end - start - Self.gap - ChatPageHead.besideWords, ChatPageHead.leastWords / 2)
+    }
+    /// The least between the head's glass and the apps', the apps' own margin in it.
+    private static let gap = Metrics.Spacing.xl
 
     /// The networks whose app is on the phone; one whose link isn't read yet keeps its place.
     private var opens: [ChatNetworkOpen] {
@@ -31,11 +41,27 @@ struct ChatPageBar: ViewModifier {
             $0.size.width
         } action: {
             width = $0
-        }.toolbar {
-            ToolbarItem(placement: .topBarLeading) { fitted }.fillingItsGlass()
+        }
+        .onChange(of: room) { _, room in if let room { Self.known[key] = room } }
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                fitted.onGeometryChange(for: CGFloat.self) {
+                    $0.frame(in: .global).minX
+                } action: {
+                    start = $0
+                }
+            }
+            .fillingItsGlass()
             if !opens.isEmpty {
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    ForEach(opens) { ChatOpenButton(network: $0.network, open: $0.open) }
+                    ForEach(opens) { one in
+                        ChatOpenButton(network: one.network, open: one.open)
+                            .onGeometryChange(for: CGFloat.self) {
+                                $0.frame(in: .global).minX
+                            } action: {
+                                if one.id == opens.first?.id { end = $0 }
+                            }
+                    }
                 }
                 .staysOnTop()
             }
@@ -43,7 +69,7 @@ struct ChatPageBar: ViewModifier {
     }
 }
 
-/// One network's mark in the bar with the open mark beside it: its own chat, in its own app.
+/// One network's mark in the bar, alone (the owner, 23 Dec 2026: no arrow): its own chat, in its own app.
 private struct ChatOpenButton: View {
     let network: String
     /// Nil until the page is read: in its place, not pressable yet.
@@ -54,12 +80,8 @@ private struct ChatOpenButton: View {
         Button {
             if let open { ChatOpenLink.follow(open, toasts: toasts) }
         } label: {
-            HStack(spacing: Metrics.Spacing.optical) {
-                NetworkMark(network: network, size: kOpenMark)
-                Glyph(.open, size: kOpenArrow).foregroundStyle(Palette.muted)
-            }
-            .frame(minWidth: ChatPageHead.openWidth, minHeight: Metrics.Spacing.xl)
-            .contentShape(.rect)
+            NetworkMark(network: network, size: kOpenMark).frame(minHeight: Metrics.Spacing.xl)
+                .contentShape(.rect)
         }
         .disabled(open == nil)
         .accessibilityLabel(open?.label ?? "Open in \(NetworkName.name(network))")
@@ -67,8 +89,7 @@ private struct ChatOpenButton: View {
     }
 }
 
-private let kOpenMark: CGFloat = 20
-private let kOpenArrow: CGFloat = 12
+private let kOpenMark: CGFloat = 22
 
 extension ToolbarContent {
     /// In the top bar on every pose: on the Duo's rail, with Back, Pendant and Settings, they fell into its "…".

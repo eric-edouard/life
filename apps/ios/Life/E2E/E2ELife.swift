@@ -17,7 +17,6 @@ import LifeTransport
     /// - `-e2ePaired <origin>`: starts paired to that fake Life; `-e2eReset`: forgets the pairing and the kept reads first;
     ///   `-e2eShare now|away`: a picture, a text file and a link wait as if just shared from another app, from the
     ///   launch or each time the app goes to the background;
-    ///   `-e2eTranslates YES`: a made-up translator, as the simulator has none;
     ///   `-e2eOpenURL <link>`: opens a pairing link once the app is up; `-e2eClock <instant>`: the stores' `now` starts there.
     ///
     /// A `URLProtocol` answers every request to `life-<origin>.e2e.test`: the sign-in and `/mcp` (streamed progress,
@@ -83,12 +82,6 @@ import LifeTransport
                 return
             }
             E2EReplay.load(from: rawScenario)
-            if defaults.bool(forKey: "e2eTranslates") {
-                OnDeviceTranslation.standIn = { text in
-                    try? await Task.sleep(for: .milliseconds(150))
-                    return "In English: \(text)"
-                }
-            }
             if !defaults.bool(forKey: "e2eKeepAnimations") { UIView.setAnimationsEnabled(false) }
             let fixtures = URL(filePath: defaults.string(forKey: "e2eFixtures") ?? "")
             FakeLife.state.withLock { $0 = FakeLife.Held(scenario: scenario, fixtures: fixtures, dir: dir) }

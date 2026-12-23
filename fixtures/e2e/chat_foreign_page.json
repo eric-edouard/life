@@ -56,7 +56,11 @@
       "sentByCard": null,
       "sticker": null,
       "text": "On arrive vers midi, le temps de charger la voiture et de passer prendre le pain.",
-      "voice": null
+      "voice": null,
+      "translation": {
+        "into": "en",
+        "text": "In English: we arrive around noon, once the car is loaded and we have picked up the bread."
+      }
     },
     {
       "at": "2026-11-17T22:00:00.000Z",
@@ -273,7 +277,11 @@
       "sentByCard": null,
       "sticker": null,
       "text": "On arrive vers midi, le temps de charger la voiture et de passer prendre le pain.",
-      "voice": null
+      "voice": null,
+      "translation": {
+        "into": "en",
+        "text": "In English: we arrive around noon, once the car is loaded and we have picked up the bread."
+      }
     },
     {
       "at": "2026-11-17T19:00:00.000Z",
@@ -549,7 +557,11 @@
       "sentByCard": null,
       "sticker": null,
       "text": "On arrive vers midi, le temps de charger la voiture et de passer prendre le pain.",
-      "voice": null
+      "voice": null,
+      "translation": {
+        "into": "en",
+        "text": "In English: we arrive around noon, once the car is loaded and we have picked up the bread."
+      }
     },
     {
       "at": "2026-11-17T15:00:00.000Z",
@@ -825,7 +837,11 @@
       "sentByCard": null,
       "sticker": null,
       "text": "On arrive vers midi, le temps de charger la voiture et de passer prendre le pain.",
-      "voice": null
+      "voice": null,
+      "translation": {
+        "into": "en",
+        "text": "In English: we arrive around noon, once the car is loaded and we have picked up the bread."
+      }
     },
     {
       "at": "2026-11-17T11:00:00.000Z",

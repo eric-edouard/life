@@ -25,7 +25,7 @@ struct VoiceNoteBubble: View {
     /// Flashes a soft tint clipped strictly to this voice bubble's shape after a quote jump.
     internal var isHighlighted: Bool = false
     /// What it says in his language.
-    var translation: MessageTranslation?
+    var translation: ChatTranslation?
 
     @State private var words: [[Int64]]?
 

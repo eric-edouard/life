@@ -79,7 +79,7 @@ struct MessageRow: View {
         let day = chatDayOf(message.at, now: life.now(), calendar: .autoupdatingCurrent)
         let sent = "\(day) \(chatTimeOf(message.at, calendar: .autoupdatingCurrent))"
         guard let delivery = page.delivery(of: message), delivery != .sent else { return sent }
-        return "\(sent) · \(MessageCaption.status(delivery))"
+        return MessageCaption.status(delivery).map { "\(sent) · \($0)" } ?? sent
     }
     /// Its words changed since they were sent: by their sender, or by his edit on its way.
     private var isEdited: Bool { item.look.body == .bubble && (item.look.isEdited || hisEdit != nil) }
@@ -126,7 +126,7 @@ struct MessageRow: View {
                 shown
             }
             MessageCaption(
-                status: isNewest && isMine && !isLine ? page.delivery(of: message).map(MessageCaption.status) : nil,
+                status: isNewest && isMine && !isLine ? page.delivery(of: message).flatMap(MessageCaption.status) : nil,
                 openVersions: isEdited ? { door.open(.messageVersions(message.id)) } : nil, isMine: isMine
             )
             .padding(.leading, hasGutter ? Metrics.Chat.headFace + Metrics.Spacing.s : Metrics.Spacing.zero)
@@ -290,11 +290,11 @@ struct MessageRow: View {
     }
 
     /// What it says in his language, in its bubble; nil on his own and where he hid it.
-    private var translation: MessageTranslation? {
-        guard let words = message.translatable, translationVisibility.isShown(automatically: isTranslated) else {
-            return nil
-        }
-        return MessageTranslation(text: words, ink: look.ink(.theirs))
+    private var translation: ChatTranslation? {
+        guard let translation = message.translation, let words = message.translatable,
+            translationVisibility.isShown(automatically: isTranslated)
+        else { return nil }
+        return ChatTranslation(translation: translation, original: words, ink: look.ink(.theirs))
     }
 
     /// The one photo or video its words caption, drawn inside their bubble; nil where the network sends the words apart
@@ -478,13 +478,8 @@ struct MessageRow: View {
         return counts.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.map(\.key)
     }
 
-    /// Whether its words are in a language he reads translated.
-    private var isTranslated: Bool {
-        guard let words = message.translatable else { return false }
-        return ChatLanguage.isTranslated(
-            ChatLanguage.detect(words),
-            owner: messaging.list.read.value?.owner.languages)
-    }
+    /// Whether his computer translates it for him.
+    private var isTranslated: Bool { message.translation != nil }
 
     private var canReply: Bool {
         chat.takes(in: message.chat)?.reply == true && canAct && !isLine && message.deleted == nil

@@ -28,8 +28,8 @@ public struct TranslationInset<Content: View>: View {
     }
 }
 
-/// A received message's translation by the owner's language rule, in its bubble; nothing where it needs none. A chat has
-/// it ready before the message is drawn (`MessageTranslations.prepare`), so its bubble is drawn once, at its final height.
+/// What a card quotes, translated on the phone by the owner's language rule; nothing where it needs none. A chat's own
+/// messages come translated from his computer instead (`ChatTranslation`).
 public struct MessageTranslation: View {
     private let text: String
     private let ink: Color
@@ -127,13 +127,5 @@ extension EnvironmentValues {
         }
         running[pair] = task
         return await task.value
-    }
-
-    /// Translates every one of `texts` he reads translated, in order, ahead of their rows.
-    public static func prepare(_ texts: [String], owner: ChatList.Owner?) async {
-        for text in texts {
-            guard let pair = pair(text, owner: owner) else { continue }
-            _ = await translate(pair)
-        }
     }
 }

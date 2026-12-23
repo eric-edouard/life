@@ -22,7 +22,7 @@ struct TextBubble<Media: View>: View {
     internal var isHighlighted: Bool = false
     internal var mentions: [RequestForOwner.Draft.Mention] = []
     /// What it says in his language, on its own inset under the words.
-    var translation: MessageTranslation?
+    var translation: ChatTranslation?
     /// The photo or video it captions, drawn edge to edge in the bubble but for a thin rim of its fill.
     @ViewBuilder var media: Media
 

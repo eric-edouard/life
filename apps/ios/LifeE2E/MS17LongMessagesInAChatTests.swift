@@ -63,7 +63,7 @@ import XCTest
     /// The way his chats open: the newest messages were read ahead, then the page's own read lands over them, with
     /// messages in another language among them. Filmed: nothing on screen may move.
     internal func testNothingMovesWhenTheWholePageLandsOverTheReadAhead() {
-        launch("MS17Foreign", extraArguments: ["-e2eTranslates", "YES"])
+        launch("MS17Foreign")
         tap(AID.messagingTab)
         appears(element(AID.chatRow), "the chat list")
         poll("read ahead", within: 40) {

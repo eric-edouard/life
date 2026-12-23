@@ -13,7 +13,7 @@ struct DraftBubble<Content: View>: View {
     let isSolid: Bool
     /// What Life is doing while it writes; nil once there are words.
     var step: String?
-    /// Life changes these words: they stand, dimmed, until the new ones land.
+    /// Life changes these words: they stand, muted, a light running through them, until the new ones land.
     var isChanging = false
     /// He edits another message of the draft: this one steps back.
     var isAside = false
@@ -27,7 +27,7 @@ struct DraftBubble<Content: View>: View {
             if let step {
                 StepShimmer(words: step, colour: look.accent).appears(Motion.fade)
             } else {
-                content.opacity(isChanging ? Metrics.Opacity.dim : 1).appears(Motion.fade)
+                content.beingRewritten(isChanging).appears(Motion.fade)
             }
         }
         .foregroundStyle(look.ink(isSolid ? .sent : .washed))
@@ -92,6 +92,41 @@ private struct StepShimmer: View {
     private var line: some View {
         Text(words).lineLimit(2, reservesSpace: true).frame(maxWidth: .infinity, alignment: .topLeading)
     }
+}
+
+/// Words Life is rewriting: muted where they stand, the shimmer of a step running through them (muted alone under Reduce
+/// Motion), so a change shows he was heard without moving anything (the owner, 23 Dec 2026).
+private struct BeingRewritten: ViewModifier {
+    let isOn: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.mask {
+            ZStack {
+                Color.black.opacity(isOn ? Metrics.Opacity.dim : 1)
+                if isOn, !reduceMotion {
+                    TimelineView(.animation) { frame in
+                        let through =
+                            frame.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: Motion.shimmer)
+                            / Motion.shimmer
+                        let at = -0.3 + 1.6 * through
+                        LinearGradient(
+                            stops: [
+                                .init(color: .clear, location: at - 0.25), .init(color: .black, location: at),
+                                .init(color: .clear, location: at + 0.25),
+                            ], startPoint: .leading, endPoint: .trailing)
+                    }
+                    .transition(.opacity)
+                }
+            }
+            // A mask cuts at its own edge: room for what overhangs the words.
+            .padding(-Metrics.Spacing.s)
+        }
+    }
+}
+
+extension View {
+    func beingRewritten(_ isOn: Bool) -> some View { modifier(BeingRewritten(isOn: isOn)) }
 }
 
 /// A drafted message's words, sweeping in as they land.

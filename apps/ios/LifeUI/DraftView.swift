@@ -575,7 +575,7 @@ public struct DraftView: View {
                 }
             }
         }
-        .opacity(isRedrafting ? Metrics.Opacity.dim : 1)
+        .beingRewritten(isRedrafting)
         .foregroundStyle(Palette.fg).padding(Metrics.Spacing.content).frame(maxWidth: .infinity, alignment: .leading)
         .background(Palette.glass, in: .rect(cornerRadius: Metrics.Radius.control))
         .overlay {
@@ -851,18 +851,10 @@ extension RequestForOwner.Draft.File {
 /// his words into a chat's and back (the composer). The words never leave the phone. It translates only between
 /// languages the phone already holds; else it throws.
 public enum OnDeviceTranslation {
-    #if DEBUG
-        /// Stands in for Apple's in a run on a simulator, which has none.
-        @MainActor public static var standIn: (@Sendable (String) async -> String)?
-    #endif
-
     public static func translate(_ text: String, from source: Locale.Language, to target: Locale.Language) async throws
         -> String
     {
-        #if DEBUG
-            if let made = await MainActor.run(body: { standIn }) { return await made(text) }
-        #endif
-        return try await TranslationSession(installedSource: source, target: target).translate(text).targetText
+        try await TranslationSession(installedSource: source, target: target).translate(text).targetText
     }
 }
 

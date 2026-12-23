@@ -15,6 +15,7 @@ import type { Descriptor, SentMail } from "../../sources/shared/contract";
 import { isMailAddress, messageIdOfMail } from "../../sources/shared/normalize";
 import type { Cursor, RecentMessage, StoredDraft } from "../asks/draft";
 import {
+  bubblesOf,
   cursorAt,
   draftProblemOf,
   forwardDigestOf,
@@ -24,6 +25,11 @@ import {
   secondOf,
   shownRecentFileNameOf,
 } from "../asks/draft";
+import { readOwnerLanguages } from "../identity/languages";
+import {
+  isForeignChat,
+  loadReadability,
+} from "../identity/message-readability";
 import { directOf } from "../people/closeness";
 import type { People } from "../people/read-people";
 import { readPeople } from "../people/read-people";
@@ -363,7 +369,10 @@ async function readStoredDraftCopy(
     archiveOnlyOf(send),
     now
   );
-  const { files: _none, ...fields } = draft;
+  const { files: _none, ...fields } = await withoutNeedlessTranslation(
+    draft,
+    recent
+  );
   return {
     ...fields,
     channel: s.name,
@@ -372,6 +381,36 @@ async function readStoredDraftCopy(
     sendBlocked: block,
     to: name,
   };
+}
+
+/**
+ * A draft without the translation its agent gave one written in a language he reads (`readOwnerLanguages`): only what he
+ * can't read is translated for him, whatever the agent judged. One too short to tell is read as its chat's last messages are.
+ */
+export async function withoutNeedlessTranslation(
+  draft: MessageDraft,
+  recent: StoredDraft["recent"],
+  languages = readOwnerLanguages()
+): Promise<MessageDraft> {
+  if (!(draft.translation || draft.translations) || !languages) {
+    return draft;
+  }
+  const readabilityOf = await loadReadability();
+  const text = bubblesOf(draft).join("\n");
+  const told = readabilityOf(text, languages);
+  const isForeign =
+    told === "foreign" ||
+    (told === "unsure" &&
+      isForeignChat(
+        (recent ?? []).map((m) => ({ text: m.text ?? "" })),
+        languages,
+        readabilityOf
+      ));
+  if (isForeign) {
+    return draft;
+  }
+  const { translation: _one, translations: _each, ...rest } = draft;
+  return rest;
 }
 
 /**
@@ -466,7 +505,10 @@ export async function resolveDraft(
     now
   );
   onSeen?.(since);
-  const { files: paths, ...fields } = draft;
+  const { files: paths, ...fields } = await withoutNeedlessTranslation(
+    draft,
+    recent
+  );
   const files: Awaited<ReturnType<typeof stampFile>>[] = [];
   for (const path of paths ?? []) {
     files.push(await stampFile(path));

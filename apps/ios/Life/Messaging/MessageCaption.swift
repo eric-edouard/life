@@ -13,11 +13,12 @@ struct MessageCaption: View {
 
     static let sending = "Sending…"
 
-    static func status(_ delivery: ChatMessage.Delivery) -> String {
+    static func status(_ delivery: ChatMessage.Delivery) -> String? {
         switch delivery {
         case .sent: GlanceCopy.sent
         case .delivered: PhoneCopy.delivered
         case .read: GlanceCopy.read
+        case .unknown: nil
         }
     }
 

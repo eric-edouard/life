@@ -161,7 +161,7 @@ struct ChatPage: View {
         let pauses = page.pauses
         let side = Metrics.Spacing.l
         // What he is sending stands under it and says its own.
-        let newest = messaging.sends(presentation.target).outgoing.isEmpty ? page.shown.last?.id : nil
+        let newest = messaging.sends(presentation.target).outgoing.isEmpty ? page.shown.last?.message.id : nil
         return ScrollView {
             // The side room is each row's own: around them all, a scroll to the foot lines the rows up with the screen's
             // edge.

@@ -38,8 +38,8 @@ settled in place (`ThreadRequests.keepAnswered`). A matter's holder goes through
 `LifeThread.scroll` owns explicit scroll jumps (`.bottom` or `.entry(UUID)`); `ThreadView` anchors to `.bottom` for initial offset/alignment and uses `keepsBottomOnSizeChange` for `.sizeChanges` so scroll-up pagination and streaming never fight each other.
 
 A chat row draws at its final height from its data: anything it loads later (a thumb, a GIF, a link's picture, a
-translation) draws into room already reserved, never growing or shrinking the row (a lazy stack moves the page when a
-row above changes). A picture's tile is `ChatTile`'s alone; loading, loaded and failed draw in it.
+translation) draws into room already reserved, never growing or shrinking the row. A chat's messages are a plain `VStack` at their real
+heights, never a `LazyVStack`. A translation still being made keeps the room of the words it translates. A picture's tile is `ChatTile`'s alone; loading, loaded and failed draw in it.
 
 `LinkAction` (Kit's `Navigation/`) decides what a link does: one pairing at a time. A file a page shows that needs a URL (a card's file, a GIF, a `video` sticker) is that page's temp file (`PageTempFiles`): the door's close paths delete it, a tab switch keeps it, launch sweeps what is left; a photo stays in memory. Sheets are centred, the system's default: no `presentationPlacement` (`.leading` is missing on iOS 27.0 and crashes). Actions go through `LifeStore`'s `ActionState`.
 

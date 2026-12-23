@@ -15,6 +15,8 @@ struct DraftAnswerBar: View {
     let destination: DraftDestination
     var look: ChatLook = .of(nil)
     let state: DraftBarState
+    /// What Life is doing to the draft while it rewrites it, beside Stop.
+    var step = Self.rewriting
     /// Send names who it goes to: Life only guesses it, or nothing else on the page says it.
     var namesRecipient = false
     /// Life did not take his last change or discard: why, the draft standing as it was.
@@ -39,6 +41,10 @@ struct DraftAnswerBar: View {
     /// words as stored, not his edit).
     var isEditing = false
 
+    static let rewriting = "Rewriting your draft…"
+    /// The most of the row its step takes: Stop always stands beside it.
+    private static let stepRoom: CGFloat = 260
+
     var body: some View {
         VStack(alignment: .trailing, spacing: Metrics.Spacing.s) {
             if let line {
@@ -51,6 +57,7 @@ struct DraftAnswerBar: View {
                 // One container, no closer than they stand: neighbours never melt into each other.
                 GlassEffectContainer(spacing: Metrics.Spacing.zero) {
                     RightFlow(spacing: Metrics.Spacing.zero, lineSpacing: Metrics.Spacing.zero) {
+                        if state == .redrafting { rewritingStep.appears(Motion.fade) }
                         ForEach(state.controls, id: \.self) { control(for: $0).appears(Motion.fade) }
                     }
                 }
@@ -65,6 +72,18 @@ struct DraftAnswerBar: View {
         .frame(maxWidth: .infinity, alignment: .trailing)
         .motion(Motion.standard, value: state)
         .motion(Motion.standard, value: line?.words)
+    }
+
+    /// Life's step, one cross-fading into the next, in the row that is already there: nothing moves.
+    private var rewritingStep: some View {
+        ZStack(alignment: .trailing) {
+            ShimmerText(text: Text(step)).id(step).transition(.opacity)
+        }
+        .font(.line).lineLimit(1)
+        .frame(maxWidth: Self.stepRoom, minHeight: Metrics.tapTarget, alignment: .trailing)
+        .motion(Motion.standard, value: step)
+        .accessibilityElement(children: .ignore).accessibilityLabel(step)
+        .accessibilityAddTraits(.updatesFrequently)
     }
 
     // MARK: The one line

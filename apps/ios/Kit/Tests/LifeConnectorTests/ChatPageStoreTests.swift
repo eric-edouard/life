@@ -1010,37 +1010,29 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     #expect(page.isAtNewest && page.footAsks == asks + 1)
 }
 
-/// Regression case `chat-jumps-on-open`: a translation landed after its message and pushed the chat, so a read is drawn
-/// only once its messages are ready, and no later than `readiesWithin`.
-@Test @MainActor func aReadIsDrawnOnceItsMessagesAreReady() async throws {
+/// Regression case `older-translation-never-lands`: a read of the newest never reaches an older message whose translation
+/// was still coming, so the edit that says it is made reads around it; one still coming after that is asked once.
+@Test @MainActor func anOlderMessagesTranslationLandsWhereItStands() async throws {
     let life = FakeLife()
-    let clock = FakeClock()
-    let page = quietMessaging(life, clock: clock).page(.chat(ben))
-    let translated = Held<Void>()
-    page.prepare = { _ in try? await translated.wait() }
-    let text = try pageText([1, 2])
-    life.paged = { _ in text }
-    let opening = Task { await page.open() }
-    try await until { clock.slept.withLock { $0.contains(ChatPageStore.readiesWithin) } }
-    #expect(page.messages.isEmpty)
-    translated.give(.success(()))
-    await opening.value
-    #expect(page.messages.count == 2)
-}
-
-@Test @MainActor func aSlowTranslationNeverHoldsTheMessages() async throws {
-    let life = FakeLife()
-    let clock = FakeClock()
-    let page = quietMessaging(life, clock: clock).page(.chat(ben))
-    let never = Held<Void>()
-    page.prepare = { _ in try? await never.wait() }
-    let text = try pageText([1, 2])
-    life.paged = { _ in text }
-    let opening = Task { await page.open() }
-    try await until { clock.slept.withLock { $0.contains(ChatPageStore.readiesWithin) } }
-    clock.advance()
-    await opening.value
-    #expect(page.messages.count == 2)
+    let made = Mutex(false)
+    life.paged = { ask in
+        let change = { (n: Int, m: inout [String: Any]) in
+            guard n < 3 else { return }
+            m["translation"] =
+                n == 2 && made.withLock { $0 } ? ["into": "en", "text": "Hello"] : ["into": "en", "pending": true]
+        }
+        if ask.around != nil { return try pageText([1, 2, 9], change: change) }
+        return ask.before == nil
+            ? try pageText([3, 4], earlier: "c1", change: change) : try pageText([1, 2], change: change)
+    }
+    let page = quietMessaging(life).page(.chat(ben))
+    await page.open()
+    await page.readEarlier()
+    #expect(page.messages.map { $0.translation?.pending == true } == [true, true, false, false])
+    made.withLock { $0 = true }
+    await page.apply(try fact(#""edit""#))
+    #expect(page.messages.map(\.id) == [1, 2, 3, 4].map { msg($0) })
+    #expect(page.messages.map { $0.translation?.text ?? "" } == ["", "Hello", "", ""])
 }
 
 /// Others' messages landing while he is at the newest come in one by one; what a page brings, his own, and a batch from

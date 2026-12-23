@@ -52,9 +52,6 @@ public final class MessagingStore {
     @ObservationIgnored public var commitDraftEdit:
         @MainActor (DraftEditSubmission, PairedLife) async -> AnswerResult.EditedCard? = { _, _ in nil }
 
-    /// Makes messages ready to draw at their final height (`LifeStore`: their translations).
-    @ObservationIgnored public var prepareMessages: (([ChatMessage]) async -> Void)?
-
     @ObservationIgnored private let event: @Sendable (String, [String: String]) -> Void
     @ObservationIgnored private let api: any LifeAPI
     @ObservationIgnored private let now: @Sendable () -> Date
@@ -145,8 +142,6 @@ public final class MessagingStore {
                         }), !Task.isCancelled, reads.generation.current == pairing,
                     case .success(let value) = answer
                 else { continue }
-                await page.ready(value)
-                guard !Task.isCancelled, reads.generation.current == pairing else { return }
                 page.seed(value)
             }
         }
@@ -163,7 +158,6 @@ public final class MessagingStore {
         let page = ChatPageStore(
             target: target, list: list, archived: archived, api: api, reads: reads, calendar: calendar, sleep: sleep
         ) { [weak self] in self?.front.isActive == true && self?.front.tab == .messaging }
-        page.prepare = prepareMessages
         page.reconcileSends = { [weak self] in self?.chatSends[target]?.shown(messages: $0) }
         pages[target] = page
         return page

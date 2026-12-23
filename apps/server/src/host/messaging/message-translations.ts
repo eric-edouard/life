@@ -25,12 +25,18 @@ import {
   readOwnerLanguages,
   readTranslateInto,
 } from "../../memory/identity/languages";
+import type {
+  Readability,
+  ReadabilityOf,
+} from "../../memory/identity/message-readability";
+import {
+  isForeignChat,
+  loadReadability,
+} from "../../memory/identity/message-readability";
 import { openProjection } from "../../memory/store/projection";
 import type { ChatMessage, MessageTranslation } from "../../wire/chat-message";
 import { voiceNoteOf } from "../../wire/chat-message";
 import type { ChatFoldNow } from "./chat-fold";
-import type { Readability, ReadabilityOf } from "./message-readability";
-import { isForeignChat, loadReadability } from "./message-readability";
 
 // Message translations (glossary): others' messages in his language, kept in one rebuildable store. A chat page shows
 // what is kept and asks for what it lacks (`pageTranslator`), never waiting; the one maker is the watcher's worker

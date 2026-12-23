@@ -19,8 +19,6 @@ struct ChatPageHead: View {
     /// The widest its name runs: what the bar has left (`ChatPageBar`).
     var wordsRoom = leastWords
 
-    /// A trailing button's width, which a long name leaves room for.
-    static let openWidth: CGFloat = 36
     private static let height = Metrics.tapTarget
     private static let inset = Metrics.Spacing.xs
     private static let face = height - 2 * inset

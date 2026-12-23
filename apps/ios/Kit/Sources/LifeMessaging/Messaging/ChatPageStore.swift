@@ -120,13 +120,6 @@ public final class ChatPageStore {
     /// The app is active with Messaging selected: read on open marks nothing he hasn't seen.
     @ObservationIgnored private let isInFront: () -> Bool
 
-    /// Makes messages ready to draw at their final height (their translations) before they show; nil: nothing to make.
-    @ObservationIgnored var prepare: (([ChatMessage]) async -> Void)?
-    /// Each read of the newest page being made ready: an older one gives way to the next.
-    @ObservationIgnored private var readying = 0
-
-    /// The longest a read waits for its translations: past it the words show, and their translation joins them.
-    static let readiesWithin: Duration = .milliseconds(1200)
     static let advanceEvery: Duration = .seconds(2)
     /// Longer than a pop, swiped or tapped.
     static let popLasts: Duration = .seconds(1)
@@ -365,8 +358,6 @@ public final class ChatPageStore {
             }
             return
         }
-        await ready(page)
-        guard mine == opening else { return }
         read.apply(.succeeded(page, asked))
         resume = page.resume
         replace(with: page, isTouching: isTouching(page))
@@ -390,23 +381,6 @@ public final class ChatPageStore {
             points[chat] = page.readThrough.mine
         }
         return points
-    }
-
-    /// Waits until `page`'s messages can be drawn once, at their final height, or `readiesWithin`.
-    func ready(_ page: ChatPage) async {
-        guard let prepare else { return }
-        let (ended, end) = AsyncStream<Void>.makeStream()
-        // Never cancelled: what it translates serves the next draw too.
-        Task {
-            await prepare(page.messages)
-            end.finish()
-        }
-        let limit = Task { [sleep] in
-            try? await sleep(Self.readiesWithin)
-            end.finish()
-        }
-        for await _ in ended { /* it only ends */  }
-        limit.cancel()
     }
 
     /// A prefetched newest page stays in memory only, and never marks a chat read.
@@ -477,8 +451,6 @@ public final class ChatPageStore {
                     try await api.readMessagingChatPage(target, before: cursor, after: nil, around: nil, limit: nil)
                 }), mine == opening, pages.first?.earlier == cursor, let page = parsed(answer)
         else { return }
-        await ready(page)
-        guard mine == opening, pages.first?.earlier == cursor else { return }
         let held = Set(messages.map(\.id))
         pages.insert(HeldPage(page.messages.reversed().filter { !held.contains($0.id) }, page.earlier), at: 0)
         isStart = page.isStart
@@ -497,8 +469,6 @@ public final class ChatPageStore {
                     try await api.readMessagingChatPage(target, before: nil, after: cursor, around: nil, limit: nil)
                 }), mine == opening, later == cursor, let page = parsed(answer)
         else { return }
-        await ready(page)
-        guard mine == opening, later == cursor else { return }
         let held = Set(messages.map(\.id))
         let added = page.messages.reversed().filter { !held.contains($0.id) }
         if !added.isEmpty { isAtNewest = false }  // it lands under him
@@ -622,6 +592,31 @@ public final class ChatPageStore {
         guard reads else { return }
         prefetched = nil
         if isOpen { await readNewest() }
+        if isOpen, facts.contains(where: { $0.changes.contains(.edit) }) { await readPendingTranslations() }
+    }
+
+    /// Reads again the older messages whose translation was still coming: a read of the newest never reaches them.
+    private func readPendingTranslations() async {
+        let mine = opening
+        var asked = Set(pages.last?.messages.map(\.id) ?? [])
+        while let next = messages.last(where: { $0.translation?.pending == true && !asked.contains($0.id) }) {
+            asked.insert(next.id)
+            guard
+                let (answer, _) = await reads.answer(
+                    "\(slot) translations",
+                    { [api, target] in
+                        try await api.readMessagingChatPage(
+                            target, before: nil, after: nil, around: next.id, limit: nil)
+                    }), mine == opening, let page = parsed(answer)
+            else { return }
+            let fresh = Dictionary(page.messages.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            asked.formUnion(fresh.keys)
+            pages = pages.map { held in
+                var held = held
+                held.messages = held.messages.map { fresh[$0.id] ?? $0 }
+                return held
+            }
+        }
     }
 
     /// The newest page again, folded into what is held: each message it holds replaced, the new ones placed by time
@@ -645,10 +640,6 @@ public final class ChatPageStore {
         }
         guard let page = parsed(answer)
         else { return }
-        readying += 1
-        let turn = readying
-        await ready(page)
-        guard mine == opening, turn == readying, isOpening || later == nil else { return }
         self.resume = page.resume ?? self.resume
         read.apply(.succeeded(page, asked))
         // His settled tap gives way to the marks just read.

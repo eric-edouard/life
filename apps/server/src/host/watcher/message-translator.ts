@@ -13,6 +13,8 @@ import { redact } from "../../core/redact";
 import { isChatMessageTouched } from "../../memory/corrections/chat-deletions";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import type { Deletions } from "../../memory/corrections/deletions";
+import type { ReadabilityOf } from "../../memory/identity/message-readability";
+import { loadReadability } from "../../memory/identity/message-readability";
 import { begin, checkedEntries, readsOf } from "../../memory/runs/run";
 import { mainSessionLlm } from "../../models/llm";
 import type { ChatMessage } from "../../wire/chat-message";
@@ -21,8 +23,6 @@ import type { ChatFoldNow } from "../messaging/chat-fold";
 import { chatFoldReader } from "../messaging/chat-fold";
 import { marksInLifeOf } from "../messaging/chat-list";
 import { chatOf } from "../messaging/chat-marks";
-import type { ReadabilityOf } from "../messaging/message-readability";
-import { loadReadability } from "../messaging/message-readability";
 import type {
   ReadChat,
   TranslationPlan,

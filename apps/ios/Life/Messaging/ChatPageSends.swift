@@ -30,8 +30,6 @@ struct ChatPageSends: View {
                     .padding(.top, joins ? Metrics.Spacing.optical : Metrics.Spacing.row)
                     .transition(.identity)
             }
-            MessageCaption(
-                status: pending.contains(true) ? MessageCaption.sending : MessageCaption.status(.sent), isMine: true)
             ForEach(slots) { slot in
                 let joins: Bool =
                     slot.active != nil && slot.id == slots.first?.id && sends.outgoing.isEmpty

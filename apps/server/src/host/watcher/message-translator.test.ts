@@ -10,6 +10,7 @@ import {
   messageRefOf,
   NO_DELETIONS,
 } from "../../memory/corrections/deletions";
+import { loadReadability } from "../../memory/identity/message-readability";
 import { chatRefOf } from "../../memory/refs/refs";
 import { fakeMessaging, fakePeople } from "../../test-data/messaging-fake";
 import type { ChatMessage } from "../../wire/chat-message";
@@ -25,7 +26,6 @@ import {
 import type { ChatPageRequest } from "../messaging/chat-page";
 import { chatPageReader } from "../messaging/chat-page";
 import { openChatChanges, recordChatChanges } from "../messaging/chat-sync";
-import { loadReadability } from "../messaging/message-readability";
 import type { TranslationRule } from "../messaging/message-translations";
 import {
   pageTranslator,
