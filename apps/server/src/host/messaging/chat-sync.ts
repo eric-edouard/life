@@ -563,7 +563,9 @@ export function inPlacePass(
 
 /** The files Life read by code, voice notes' words among them, by ref (a photo's description shows on no chat page). */
 const refsHeard = (files: ReturnType<ChatSyncDeps["files"]>): Set<string> =>
-  new Set([...files].flatMap(([ref, e]) => (e.madeBy ? [] : [ref])));
+  new Set(
+    [...files].flatMap(([ref, e]) => (e.madeBy !== undefined ? [] : [ref]))
+  );
 
 /**
  * A `reread` when a file was read since `seen` (a voice note heard): its page shows the words. Its line names no chat

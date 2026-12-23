@@ -47,7 +47,7 @@ export interface DetailsContent {
  * (Instagram's voice notes come as `video/mp4`), so every reader hears it as a voice note. Any other as it is.
  */
 export const bridgedMimeOf = (type: string, mime: string | undefined) =>
-  type === "m.audio" && !mime?.startsWith("audio/")
+  type === "m.audio" && mime?.startsWith("audio/") !== true
     ? `audio/${mime?.split("/")[1] ?? "octet-stream"}`
     : mime;
 

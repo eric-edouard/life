@@ -694,7 +694,7 @@ test("voice-note-state-says-why: still to come, heard with nothing said, never h
   }
 });
 
-test.skipIf(!Bun.which("ffmpeg"))(
+test.skipIf(Bun.which("ffmpeg") === null)(
   "media-size-and-length-on-the-page: a note's length before it is heard, a video's and photo's size, no media file name; a document keeps its name",
   async (): Promise<void> => {
     const dir = mkdtempSync(join(tmpdir(), "media-page-"));
