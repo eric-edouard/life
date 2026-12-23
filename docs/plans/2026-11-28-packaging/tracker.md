@@ -24,7 +24,7 @@ Progress: 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 100% (12 of 12 built)
 
 ## Log
 
-- 29 Nov: the owner approved the onboarding designs; M and I builders started. His yeses: deploy the push relay on Fly (builder started), set the release signing secrets (four set from 1Password; notarizing moves to the ASC API key, builder started). Google: eamilhat, Lynx and madworks accounts connected through Life's client; Make a Dent skipped. Pilots' emails to come.
+- 29 Nov: the owner approved the onboarding designs; M and I builders started. His yeses: deploy the push relay on Fly (builder started), set the release signing secrets (four set from 1Password; notarizing moves to the ASC API key, builder started). Google: three accounts (Personal, Shop and Studio) connected through Life's client; a fourth (Agency) skipped. Pilots' emails to come.
 - 30 Nov: Windows voice goes to ElevenLabs Scribe (owner's pick; #1714 merged, closes #1708). Mac swap held while the voice session fixes a recording outage. Backfill cost cap: #1715.
 - 30 Nov: W merged (#1705, #1709 at 201c58859); Mac swapped. Ran live on an AWS Windows Server machine (stopped, not terminated). Voice transcription on Windows waits on #1708; leftovers #1710, #1711.
 - 30 Nov: I2 merged (#1697, f18256550); Mac app swapped, iPhone app installed. The owner's phone gets the setup interview once (#1698 item 1).

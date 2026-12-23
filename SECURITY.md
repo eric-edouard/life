@@ -74,7 +74,8 @@ only, so also to the provider of a model app on his token (see "What leaves the 
 (translation, chat styles) take the same path as every other model call: `adapt_message_to_chat_language` reads his words, the chat's last 10 messages and its style,
 on his tap of Better wording only; each chat style (groups, and 1:1s and mail recipients with no page), a sample of
 that chat's messages, his and others', made on demand when a draft needs one, on events and at night (off: Life's model
-calls, Settings → AI usage, as person styles). Translation is otherwise on his phone; nothing leaves.
+calls, Settings → AI usage, as person styles). Translation is otherwise on his phone: no message text leaves. When a
+language is missing, iOS asks him first, then downloads it from Apple, which sees the phone's IP address and the languages; decline to send nothing.
 His chat filters (what he doesn't want in his chat list, in his words; one for ads is on from a fresh install, his yes of 17 Dec 2026)
 are judged by the same provider's fast model (`host/watcher/chat-filter-reader.ts`): for each chat active in the last 30 days that he neither
 archived, unarchived nor pinned, the filters' words, the chat's name, app, whether it is a group and its number of people, whether Life knows
@@ -535,7 +536,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
 - When `phone.dictation` is set to `host` in Settings → Pendant → Speech to text → Dictation:
   - Life and Messaging composers stream accumulated Ogg Opus audio to the paired Mac during recording for live previews (`X-Preview: 1`), then send the complete recording after stop (`POST /dictation/composer`). Live previews always go only to the loopback Parakeet Ultra service (`POST /dictate`) with full priority over background voice-pipeline work and no provider fallback. Finals follow `hybrid` routing when both `voice.transcriber` and `LIFE_CLOUD_SPEECH_SCOPE` are `hybrid` (Parakeet locally; identified nonlocal turns of at least one second sent to Microsoft MAI on Azure via OpenRouter with zero data retention), otherwise finals stay on loopback Parakeet Ultra with clip-level language checks so unsupported speech returns no words while preserving the recovery audio for retry.
 - When `phone.dictation` is set to `remote` in Settings → Pendant → Speech to text → Dictation:
-  - Life and Messaging composers stream bounded non-overlapping Ogg Opus chunks (`X-Preview: 1`) and the complete recording after stop (`POST /dictation/composer/remote`) through the paired voice server to Microsoft MAI (`microsoft/mai-transcribe-2.5`) on Azure via OpenRouter (`zdr: true`, `data_collection: "deny"`, no redirects). Authorized solely by `LIFE_REMOTE_DICTATION_GRANTED=1` + `OPENROUTER_API_KEY` (never widening Pendant cloud transcription scope). Other phone fields remain on `POST /dictation/transcript`.
+  - Life and Messaging composers send the complete recording after stop, with no live preview (`POST /dictation/composer/remote`), and vocabulary hints that can name people, through the paired voice server to Microsoft MAI (`microsoft/mai-transcribe-2.5`) on Azure via OpenRouter (`zdr: true`, `data_collection: "deny"`, no redirects). Authorized solely by `LIFE_REMOTE_DICTATION_GRANTED=1` + `OPENROUTER_API_KEY` (never widening Pendant cloud transcription scope). Other phone fields remain on `POST /dictation/transcript`.
   - Other phone field dictation goes to the voice server once recording stops (`POST /dictation/transcript`). No live audio is streamed.
     It follows the same audio scope and vocabulary rules as pendant recordings. Turning transcription off stops processing.
     See [Voice security](docs/voice/SECURITY.md).
@@ -936,9 +937,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
 - A one-off project's backup carries its working files, not its git history (life#1607), and leaves out any file starting `.env`. A secret kept in another file is in the backup; no scan runs. A vault for project secrets is life#1601.
 - The Mac link's relay forwards the iPhone app's traffic when a direct path fails. It is encrypted end to end between
   the Mac's and the phone's keys, so the relay can't read it. It sees metadata: the devices' IP addresses, when they
-  connect and how much data moves. n0's public relay during development, Life's own before launch. Only a phone that
-  proved a live pairing code reaches the connector's port; nothing removes a phone yet, so a lost phone's ids stay
-  paired (its tokens still gate every route).
+  connect and how much data moves. It is n0's public relay. Only a phone that
+  proved a live pairing code reaches the connector's port; revoking a phone (`revokePairedApp`) ends its
+  tokens at once and removes the ids only its pairing bound, so its next connection is refused.
 - Full Disk Access makes Life a high-value target on the Mac.
 - A grant he gives through an access card (Photos, Contacts, Calendars, Accessibility, Full Disk Access) is Life.app's, so
   every agent's: macOS can't tell Life's scripts apart (his decision of 28 Nov 2026, mini projects ticket 04). Accessibility
