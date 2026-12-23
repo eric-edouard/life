@@ -63,11 +63,13 @@ struct ScreenFrameTests {
     @Test func aPictureIsItsLengthKindNumberAndBytes() {
         #expect(
             ScreenFrame.picture(258, isKey: true, Data([9, 8])) == Data([0, 0, 0, 7, 3, 0, 0, 1, 2, 9, 8]))
+        #expect(ScreenFrame.still(Data([255, 216])) == Data([0, 0, 0, 3, 7, 255, 216]))
         #expect(ScreenFrame.end(.noDisplay) == Data([0, 0, 0, 21, 5]) + Data(#"{"why":"no-display"}"#.utf8))
     }
 
     @Test func aDisplayFitsWithEvenSides() {
         #expect(ScreenFrame.fitted(width: 3024, height: 1964) == (1920, 1246))
+        #expect(ScreenFrame.fitted(width: 1512, height: 982, longest: 640) == (640, 414))
         #expect(ScreenFrame.fitted(width: 1279, height: 801) == (1278, 800))
         #expect(ScreenFrame.fitted(width: 1080, height: 3840) == (540, 1920))
     }
