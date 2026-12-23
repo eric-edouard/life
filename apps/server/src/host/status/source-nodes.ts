@@ -4,11 +4,11 @@ import type { OverviewAction, OverviewNode } from "../../wire/overview";
 import {
   archiveWhyOf,
   PHONE_SILENT_WHY,
-  SPEECH_NEEDS_SETUP_WHY,
 } from "../integrations/integration-health";
 import type { Integration } from "../integrations/integrations";
 import type { assistantImportNow } from "../integrations/unfinished-imports";
 import type { HostPlatform } from "../platform/host-platform-contract";
+import { SPEECH_NEEDS_SETUP_WHY } from "../processes/voice";
 import {
   countWordsOf,
   durationWordsOf,

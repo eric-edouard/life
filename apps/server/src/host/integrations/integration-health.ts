@@ -335,13 +335,6 @@ function aiHealthOf(f: AiFacts): IntegrationHealth {
       };
 }
 
-/** Why speech to text can't run before he sets it up: starting it again would fail the same way. */
-export const SPEECH_NEEDS_SETUP_WHY = {
-  cloudChosen: "Connect OpenRouter in Life's setup to start transcribing.",
-  nothingChosen:
-    "Choose cloud transcription with OpenRouter in Life's setup to start transcribing.",
-} as const;
-
 /** The voice engine's health: running while it answers, else broken with its own line. */
 function voiceHealthOf(f: VoiceFacts): IntegrationHealth {
   return f.answering

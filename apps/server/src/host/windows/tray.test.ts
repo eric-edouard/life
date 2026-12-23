@@ -9,10 +9,10 @@ import {
   archiveWhyOf,
   GOOGLE_UNCHECKED_WHY,
   PHONE_SILENT_WHY,
-  SPEECH_NEEDS_SETUP_WHY,
 } from "../integrations/integration-health";
 import type { Integration } from "../integrations/integrations";
 import { WINDOWS_HOST } from "../platform/host-platform-windows";
+import { SPEECH_NEEDS_SETUP_WHY } from "../processes/voice";
 import { aiNodeOf } from "../status/life-nodes";
 import type { SourcesRead } from "../status/source-nodes";
 import { sourceNodesOf } from "../status/source-nodes";

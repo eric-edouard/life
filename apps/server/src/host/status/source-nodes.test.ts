@@ -5,10 +5,10 @@ import { OverviewNode } from "../../wire/overview";
 import {
   archiveWhyOf,
   PHONE_SILENT_WHY,
-  SPEECH_NEEDS_SETUP_WHY,
 } from "../integrations/integration-health";
 import type { Integration } from "../integrations/integrations";
 import { hostPlatformFor } from "../platform/host-platform";
+import { SPEECH_NEEDS_SETUP_WHY } from "../processes/voice";
 import { nodeOnThisComputer } from "./overview-words";
 import type { SourcesRead } from "./source-nodes";
 import { MAP_SOURCES, NOT_ON_MAP, sourceNodesOf } from "./source-nodes";

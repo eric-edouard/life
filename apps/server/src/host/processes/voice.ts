@@ -36,7 +36,6 @@ import {
 import type { MacLinkAddress } from "../connector/connector-http";
 import { connectorOrigin, LOCAL_PORT } from "../connector/connector-http";
 import { supervisedJob } from "../health/job-status";
-import { SPEECH_NEEDS_SETUP_WHY } from "../integrations/integration-health";
 import { readBackupTarget } from "../platform/backup-target";
 import {
   effectiveVoiceTranscriberOf,
@@ -324,6 +323,13 @@ export function voiceServerLaunchOf(
     env: { ...env, BUN_BE_BUN: "1" },
   };
 }
+
+/** Why speech to text can't run before he sets it up: starting it again would fail the same way. */
+export const SPEECH_NEEDS_SETUP_WHY = {
+  cloudChosen: "Connect OpenRouter in Life's setup to start transcribing.",
+  nothingChosen:
+    "Choose cloud transcription with OpenRouter in Life's setup to start transcribing.",
+} as const;
 
 /**
  * The one table: how each child runs now, a reason it can't (a string), or nothing when the host lacks that capability.
