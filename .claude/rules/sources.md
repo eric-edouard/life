@@ -32,6 +32,9 @@ Moved from the root `AGENTS.md`.
   anyone's words. The agent's done tasks enter only as the agent's source (named by `AGENT_WORD`), as evidence of what was done, never as his
   words or a request.
 
+- **Screen words are never a unit** (his yes to the table `screen_words` in `screen.sqlite`, 23 Dec 2026): one writer, `keepScreenWords`; one
+  read door, `memory/search/screen-words-read.ts`; told only to his own reads and the main session. Never call either from `Descriptor.read`,
+  `search.ts` or any background work: `scripts/gates/screen-words.test.ts` lists who may.
 - The voice server is read through its REST API; the zod shapes accept every null and absent field its contract allows
   (`voice-server/voice-server-contract.test.ts` checks them against `apps/voice-server/openapi.json`).
 
