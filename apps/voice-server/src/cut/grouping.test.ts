@@ -671,5 +671,5 @@ test("voice-server-silent-in-a-timeline: a save that held the server says for ho
     "spans",
   ]);
   expect(event?.fields).toMatchObject({ spans: 0 });
-  expect(event?.fields.groupMs).toBeGreaterThanOrEqual(400);
+  expect(Number(event?.fields.groupMs)).toBeGreaterThanOrEqual(400);
 });

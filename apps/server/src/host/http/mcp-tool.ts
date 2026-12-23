@@ -235,6 +235,8 @@ async function answer(
       false
     );
   } catch (e) {
+    // A read that failed took its time reading, not as text.
+    lap("read");
     return respond(
       withinBudgetOf((e as Error).message, budget),
       true,

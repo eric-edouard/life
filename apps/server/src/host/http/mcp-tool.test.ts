@@ -448,6 +448,10 @@ test("gateway-freeze-names-its-read: a call over a second says its processor tim
       await Promise.resolve();
       at += ms;
       lap("matters", 12);
+      if (ms === 2000) {
+        at += 300;
+        throw new Error("a made-up failure");
+      }
       at += 60;
       return {
         toJSON: () => {
@@ -459,7 +463,7 @@ test("gateway-freeze-names-its-read: a call over a second says its processor tim
     says: "A made-up read.",
   });
   try {
-    for (const ms of [700, 1500]) {
+    for (const ms of [700, 1500, 2000]) {
       const response = await createMcpHandler(() => server.mcp).fetch(
         new Request("https://life.example.test/mcp", {
           body: JSON.stringify({
@@ -480,7 +484,7 @@ test("gateway-freeze-names-its-read: a call over a second says its processor tim
   } finally {
     now.mockRestore();
   }
-  const [quick, slow] = logEvents(
+  const [quick, slow, failed] = logEvents(
     logFileOf(clock().toISOString()),
     "mcp.call"
   ).filter((e) => e.tool === "made_up_slow_read");
@@ -497,4 +501,7 @@ test("gateway-freeze-names-its-read: a call over a second says its processor tim
   });
   expect(slow?.cpuMs).toBeNumber();
   expect(slow).not.toHaveProperty(["ms.quick"]);
+  // A slow read that failed is no slow text.
+  expect(failed).toMatchObject({ "ms.matters": 2000, "ms.read": 300 });
+  expect(failed).not.toHaveProperty(["ms.text"]);
 });
