@@ -9,7 +9,7 @@ import XCTest
         launch("S1", paired: nil, open: Self.link("a", code: "ABC234"))
         appears(element(AID.pairConfirm), "the pairing turn")
         tap(AID.pairConfirm)
-        // Paired moves on by itself.
+        tap(AID.pairDone)
         appears(field, "the thread")
         let steps = calls().compactMap { ($0["authorize"] ?? $0["token"] ?? $0["tool"]) as? String }
         // Signed in, the thread is the first read (the catalog's and integrations' follow it).
