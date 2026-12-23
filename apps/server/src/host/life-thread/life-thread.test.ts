@@ -22,6 +22,7 @@ import { pushIdOf } from "../../core/push-id";
 import { setSettings } from "../../core/settings";
 import { StoredDraft } from "../../memory/asks/draft";
 import { HOW_ASKED } from "../../memory/asks/opening-part";
+import { copyMatchOf } from "../../memory/delete-from-memory";
 import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { agentQuestionCheckOf } from "../../memory/needs-owner/submitted-request-summary";
@@ -850,5 +851,17 @@ describe("said aloud", () => {
     // Typed first, then "Hey Life, remember that": the recording does not hold it.
     expect(isSaidAloud({ askKey, words: "Remember that" })).toBe(false);
     expect(isSaidAloud({ askKey, ref: "ins_000000000001", words })).toBe(false);
+  });
+
+  it("saved-line-ref-is-no-text: a day alone, or another ref on a receipt, takes no entry; the line's own ref names it", () => {
+    isSaidAloud({ words });
+    expect(
+      deletionThreadReads.holding(copyMatchOf(["2026-10-14"], ["msg:x|1"]))
+    ).toEqual([]);
+    expect(deletionThreadReads.holding(copyMatchOf([], [REF]))).toHaveLength(1);
+    isSaidAloud({ ref: "matter_000000000001", words });
+    expect(
+      deletionThreadReads.holding(copyMatchOf([], ["matter_000000000001"]))
+    ).toEqual([]);
   });
 });

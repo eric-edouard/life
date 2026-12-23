@@ -20,7 +20,7 @@ import { localDate } from "./time/zone-store";
 import { readMessageById } from "./units/message-by-id";
 import { readFiles } from "./units/read-files";
 import { readUnit } from "./units/read-units";
-import { readSavedLines } from "./units/told-life";
+import { isSavedLineRef, readSavedLines } from "./units/told-life";
 import { dayUnitId, unitId, voiceUnitId } from "./units/unit-ids";
 import { transcripts } from "./units/unit-words";
 import { clip, isFrozen, textOf } from "./units/units";
@@ -71,9 +71,6 @@ function resolvedMessage(
     unit: found.isSticker ? undefined : dayUnitId(found.event),
   };
 }
-
-/** Whether `ref` names a line he told Life: deleted alone and whole, by his phone's app (`planDeletion`). */
-export const isSavedLineRef = (ref: string) => ref.startsWith("msg:told-life|");
 
 /**
  * One line he told Life, from its own file, with the question it answers (`holds`). Its source has no `messageAt`: that

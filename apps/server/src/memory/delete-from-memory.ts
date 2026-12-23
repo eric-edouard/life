@@ -32,11 +32,7 @@ import {
 } from "./corrections/deletions";
 import { recordCorrection } from "./corrections/record-corrections";
 import type { ResolvedTarget } from "./deletion-targets";
-import {
-  extraUnitRefsOf,
-  isSavedLineRef,
-  readResolvedTarget,
-} from "./deletion-targets";
+import { extraUnitRefsOf, readResolvedTarget } from "./deletion-targets";
 import { loadTruth, OWNER } from "./identity/read-truth";
 import {
   readEpisodeLinesForUnits,
@@ -61,9 +57,10 @@ import { localDate } from "./time/zone-store";
 import { contiguousDayWindows } from "./time/zone-time";
 import { PERIOD_CURSORS, readChatPersonsEver } from "./units/changed-periods";
 import { gather, readVoiceHashes } from "./units/gather";
-import { locate } from "./units/quote-check";
+import { holdsFolded, locate } from "./units/quote-check";
 import { readUnitDays } from "./units/read-units";
 import { isDirect, isWithPeople, kindOf } from "./units/sources";
+import { isSavedLineRef } from "./units/told-life";
 import { readTwinsOfDeleted } from "./units/twin-deletions";
 import { unitNow } from "./units/unit-now";
 import { publishUnits } from "./units/unit-writer";
@@ -123,17 +120,16 @@ const isAloneOf = (kind: string) =>
   kind === "thread entry" ||
   kind === "screen words";
 
-/** `HoldsDeleted` for `words` (the deleted words) and `refs` (the deleted refs, a turn however it is spelled). Pure. */
+/** `HoldsDeleted` for `words` (the deleted words, found by `isIn`) and `refs` (the deleted refs, a turn however it is spelled). Pure. */
 export function copyMatchOf(
   words: readonly string[],
-  refs: readonly string[]
+  refs: readonly string[],
+  isIn = (text: string, w: string) => locate(w, [text]) !== null
 ): HoldsDeleted {
   const gone = { ...NO_DELETIONS, refs: new Set(refs.map(refKeyOf)) };
   return (texts, cited) =>
     cited.some((r) => isGone(r, gone)) ||
-    texts.some(
-      (t) => t !== null && t !== "" && words.some((w) => locate(w, [t]))
-    );
+    texts.some((t) => t !== null && t !== "" && words.some((w) => isIn(t, w)));
 }
 
 export const DeletionRequest = z
@@ -506,11 +502,14 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
       ...readSubmittedRequestsForRefs(cardRefs, clock(), {
         includeOwnerComposedMessages: true,
       }),
-    ].map((d) => ({
-      id: d.id,
-      refs: lifeRefsOf(d.context ?? ""),
-      ...(d.subject === undefined ? {} : { subject: d.subject }),
-    })),
+    ]
+      // The sheet counts the cards it withdraws, and only an open one is.
+      .filter((d) => !saved || d.state === "open")
+      .map((d) => ({
+        id: d.id,
+        refs: lifeRefsOf(d.context ?? ""),
+        ...(d.subject === undefined ? {} : { subject: d.subject }),
+      })),
     matters,
     observations: observations.map((o) => ({
       id: o.id,
@@ -607,8 +606,10 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
       kind: "instruction" as const,
     })),
   ];
-  const found = copiesOf(copyMatchOf(words, related));
-  // A saved line's copies stay and are named: it takes only what was made from it.
+  // A saved line's copies stay and are named, short words included: it takes only what was made from it.
+  const found = copiesOf(
+    copyMatchOf(words, related, saved ? holdsFolded : undefined)
+  );
   const copies = saved ? [] : found;
 
   // Word-only copies of facts reached by cuts need selection, even in a mixed request.

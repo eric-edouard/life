@@ -99,6 +99,8 @@ export function readToldLife(since: Date, before?: Date): SourceEvent[] {
 
 /** The ref of the line he told Life at `at`, and of the question it answers, as a deletion and an act name them. */
 export const savedLineRefOf = (at: string) => `msg:told-life|told-life:${at}`;
+/** Whether `ref` names a line he told Life: deleted alone and whole, by his phone's app (`planDeletion`). */
+export const isSavedLineRef = (ref: string) => ref.startsWith("msg:told-life|");
 const questionRefOf = (at: string) => `${savedLineRefOf(at)}#asked`;
 
 /** Every line he told Life, each with its refs, for the deletion of one (`deletion-targets.ts`): gone ones included. */

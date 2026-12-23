@@ -93,6 +93,10 @@ export function folded(s: string) {
   return { from, out };
 }
 
+/** Whether `text` holds `words`, folded, however short they are: for naming a copy, never for taking one (`MIN_QUOTE`). */
+export const holdsFolded = (text: string, words: string) =>
+  folded(text).out.includes(folded(words).out.trim());
+
 /** Where `quote` sits in `text`, folded (`folded`): the first occurrence ending past `endAfter`, scanned in one fold. */
 function find(text: string, quote: string, endAfter = 0) {
   const q = folded(quote).out.trim();

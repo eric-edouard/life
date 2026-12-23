@@ -1,9 +1,11 @@
+import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { z } from "zod";
 
+import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import { writeJson } from "../../core/files";
 import { appendJsonl } from "../../core/jsonl";
 import { releasePath, takeOwned } from "../../core/lock";
@@ -23,6 +25,7 @@ import { OWNER } from "../../memory/identity/read-truth";
 import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/matters/instructions";
 import { readMatterBook } from "../../memory/matters/matters";
+import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { observationsNow } from "../../memory/observations/observations-now";
 import { OWNER_REQUESTS_LOCK } from "../../memory/owner-requests/owner-requests-lock";
@@ -421,6 +424,54 @@ test("saved-line-copies-stay: an instruction holding the words is named, never t
   expect(p.copies).toEqual([]);
   await removeLine(B);
   expect(deletedLine().refs).not.toContain(line.id);
+});
+
+test("saved-line-settled-cards: one answered and one withdrawn are not counted; the open one is", async () => {
+  await day();
+  const context = `[It](life:${FACT.b})`;
+  const answered = await card({ context });
+  const withdrawn = await card({ context: `${context} again` });
+  await answerSubmittedRequest(answered, ["yes"]);
+  await submitOwnerRequest("planner", {
+    why: "No longer needed",
+    withdraw: withdrawn,
+  });
+  expect((await previewOf(B)).reaches.cards).toEqual([]);
+  const open = await card({ context: `${context} once more` });
+  expect((await previewOf(B)).reaches.cards).toEqual([open]);
+});
+
+test("saved-line-short: a few letters said aloud keep both sentences, and nothing more goes", async () => {
+  await day([{ at: B, said: "No ice", schemaVersion: 1 }], []);
+  mkdirSync(dirname(AGENT_SERVICE_STORE), { recursive: true });
+  const db = new Database(AGENT_SERVICE_STORE, { create: true, strict: true });
+  db.run(SCHEMA);
+  db.run(
+    "insert into thread_entry (asked_at, words, answer, refs, answered_at, ask_key, acts) values (?, 'Remember: no  ICE.', 'Saved.', '[]', ?, 'entry_0123456789ab', ?)",
+    [
+      B,
+      B,
+      JSON.stringify([
+        { kind: "done", ref: savedLineRefOf(B), savedWords: "No ice" },
+      ]),
+    ]
+  );
+  db.close();
+  const rule = appendOwnerInstruction({
+    said: "no ice in my drinks",
+    scope: "all",
+    text: "No ice in drinks.",
+  });
+  const p = await previewOf(B);
+  expect("saidAloud" in p && p.saidAloud).toBe(true);
+  expect(p.retained.map((c) => c.kind)).toEqual([
+    "thread entry",
+    "instruction",
+  ]);
+  expect(p.copies).toEqual([]);
+  await removeLine(B);
+  expect(deletedLine().refs).not.toContain(rule.id);
+  expect(deletedLine().refs.some((r) => r.startsWith("thread:"))).toBe(false);
 });
 
 test("saved-line-alone-and-whole: two lines, a cut or another ref beside it are refused; so is every caller but his phone", async () => {
