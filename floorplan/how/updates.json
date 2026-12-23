@@ -304,7 +304,11 @@
     },
     {
       "step": "convert",
-      "note": "The database is converted and checked. After 90 healthy seconds, the update is finished."
+      "note": "The database is converted and checked."
+    },
+    {
+      "step": "health",
+      "note": "The new version works for 90 seconds without a problem, and the update is finished."
     }
   ]
 }

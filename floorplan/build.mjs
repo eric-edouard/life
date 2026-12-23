@@ -131,7 +131,7 @@ for (const page of pages) {
 }
 
 const places = Object.assign({}, ...pages.map(placesOf));
-const order = Object.fromEntries(pages.flatMap((page) => [...new Set(page.walk.map(({ step }) => step))].map((step, index) => [`${page.id}.${step}`, index + 1])));
+const order = Object.fromEntries(pages.filter((page) => page.numbers !== false).flatMap((page) => [...new Set(page.walk.map(({ step }) => step))].map((step, index) => [`${page.id}.${step}`, index + 1])));
 const ui = read(path.join(here, "switch.js"));
 const commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
 for (const map of MAPS) {

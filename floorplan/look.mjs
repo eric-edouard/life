@@ -33,7 +33,7 @@ const FRONTS = {
       { label: "Control and setup", ids: ["autonomy", "privacy", "remote", "system"] },
     ],
   },
-  technical: { title: "How Life is built", hero: "host" },
+  technical: { title: "How Life is built" },
   how: { title: "How it works" },
 };
 
@@ -57,6 +57,12 @@ export const lookOf = (map, ids, groups, pages) => {
     if (!icon) missing.push(`look.json: ${map} box "${id}" has no icon`);
     boxes[id] = [icon ?? "box", first.has(id) ? "main" : weight, colours[id] ?? colours[id.split(".")[0]] ?? "silver"];
   }
+  // On a numbered page the large tiles and the main path are the same steps: no number, no tile; a number, no pill.
+  for (const page of map === "how" ? pages : [])
+    for (const step of page.numbers === false ? [] : page.steps) {
+      const box = boxes[`${page.id}.${step.id}`], onPath = page.walk.some((one) => one.step === step.id);
+      if (onPath ? box[1] === "minor" : box[1] === "main") box[1] = "normal";
+    }
   for (const id of Object.keys(LOOK[map])) if (!ids.includes(id)) missing.push(`look.json: no ${map} box "${id}"`);
   return { boxes, missing };
 };
@@ -88,6 +94,7 @@ export const css = () => `
   --shadow-card: none; --shadow-lift: none; --shadow-float: none; }
 #stage { background-image: none; }
 #filters-btn .badge { display: none; }
+header { grid-template-columns: minmax(0, 1fr) auto auto; } #crumbs button { max-width: 420px; }
 .xtag { display: none; }
 @media (min-width: 701px) { #search-btn { width: min(300px, 22vw); } }
 @media (min-width: 1000px) { #context { max-width: min(760px, calc(100% - var(--pw) - 64px)); } }
@@ -108,41 +115,41 @@ export const css = () => `
 .look .ico svg { width: 22px; height: 22px; }
 .look .title { font: 600 17px/1.22 var(--display); letter-spacing: -.012em; -webkit-line-clamp: 3; }
 .look .desc { font-size: 14px; line-height: 19.5px; -webkit-line-clamp: 6; max-height: none; }
-.order { font: 600 15px/1 var(--display); opacity: .7; margin-left: auto; align-self: flex-start; padding-top: 4px; } .look.main .order { position: absolute; right: 24px; top: 26px; font-size: 24px; padding: 0; opacity: .55; }
+.order { font: 600 22px/1 var(--display); opacity: .75; margin-left: auto; align-self: flex-start; padding-top: 0; } :is(.main, .hero).look .order { position: absolute; right: 24px; top: 26px; font-size: 32px; padding: 0; opacity: .55; }
 .look .foot { min-height: 0; padding-top: 2px; }
-.look .meta { background: none; padding: 0; font-size: 12.5px; font-weight: 500; color: var(--c); }
-.card.look.main { background: var(--c); color: var(--on-c); border-radius: 28px; padding: 22px 24px; gap: 10px; }
-.node:hover .card.look.main { background: color-mix(in srgb, var(--c) 88%, var(--text)); }
-.look.main .head { flex-direction: column; align-items: flex-start; gap: 12px; }
-.look.main .ico, .look.main .meta { color: inherit; }
-.look.main .ico { width: 36px; height: 36px; } .look.main .ico svg { width: 36px; height: 36px; stroke-width: 1.75; }
-.look.main .title { flex: none; font-size: 25px; line-height: 1.12; letter-spacing: -.025em; }
-.look.main .desc { color: inherit; opacity: .8; font-size: 15px; line-height: 21px; }
+.look .meta { background: none; padding: 0; font-size: 14px; font-weight: 500; color: var(--c); }
+.card:is(.main, .hero).look { background: var(--c); color: var(--on-c); border-radius: 28px; padding: 22px 24px; gap: 10px; }
+.node:hover .card:is(.main, .hero).look { background: color-mix(in srgb, var(--c) 88%, var(--text)); }
+:is(.main, .hero).look .head { flex-direction: column; align-items: flex-start; gap: 12px; }
+:is(.main, .hero).look .ico, :is(.main, .hero).look .meta { color: inherit; }
+:is(.main, .hero).look .ico { width: 36px; height: 36px; } :is(.main, .hero).look .ico svg { width: 36px; height: 36px; stroke-width: 1.75; }
+:is(.main, .hero).look .title { flex: none; font-size: 25px; line-height: 1.12; letter-spacing: -.025em; }
+:is(.main, .hero).look .desc { color: inherit; opacity: .8; font-size: 15px; line-height: 21px; }
 .card.look.minor { border-radius: 999px; padding: 11px 18px 11px 14px; justify-content: center; background: color-mix(in srgb, var(--c) 9%, var(--bg)); }
 .look.minor .head { gap: 9px; } .look.minor .ico { width: 18px; height: 18px; } .look.minor .ico svg { width: 17px; height: 17px; }
 .look.minor .title { font: 500 14px/1.25 var(--display); letter-spacing: 0; color: var(--text-2); }
-.look.hero .title { font-size: 40px; } .look.hero .ico, .look.hero .ico svg { width: 48px; height: 48px; } .look.hero .desc { font-size: 17px; } .look.hero .parts span { font-size: 15.5px; padding: 7px 8px; } .look.hero { padding: 30px 32px; border-radius: 36px; }
 .parts { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 10px; margin: 6px -8px -4px; }
 .parts span { display: flex; align-items: flex-start; gap: 7px; padding: 5px 8px; border-radius: 10px; font-size: 13px; line-height: 17px; color: var(--text-2); }
 .parts svg { width: 15px; height: 15px; margin-top: 1px; flex: none; fill: none; stroke: var(--c); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .parts span:hover { background: rgba(var(--ink), .1); color: var(--text); }
-.main .parts { margin-top: 10px; } .main .parts span { color: inherit; font-size: 14px; font-weight: 500; line-height: 18px; }
-.main .parts svg { stroke: currentColor; } .main .parts span:hover { background: color-mix(in srgb, var(--on-c) 12%, transparent); color: inherit; }
+:is(.main, .hero) .parts { margin-top: 10px; } :is(.main, .hero) .parts span { color: inherit; font-size: 14px; font-weight: 500; line-height: 18px; }
+:is(.main, .hero) .parts svg { stroke: currentColor; } :is(.main, .hero) .parts span:hover { background: color-mix(in srgb, var(--on-c) 12%, transparent); color: inherit; }
+.card.look.hero { padding: 28px 30px; border-radius: 34px; gap: 12px; } .card.look.hero .title { font-size: 34px; } .card.look.hero .ico, .card.look.hero .ico svg { width: 46px; height: 46px; } .card.look.hero .desc { font-size: 17px; line-height: 24px; opacity: .85; } .card.look.hero .parts span { font-size: 15.5px; padding: 7px 8px; } .card.look.hero .order { font-size: 40px; right: 30px; top: 30px; }
 .card.connector { background: none; padding: 0 12px 0 8px; } .node:hover .card.connector { background: color-mix(in srgb, var(--c) 12%, transparent); }
 .card.connector .ico { background: none; } .card.connector .ico svg { width: 17px; height: 17px; }
 .card.dir, .card.module { background: var(--surface); }
 .node.sel .card, .node.sel .card.external { box-shadow: 0 0 0 4px var(--bg), 0 0 0 7px var(--text); }
 svg.dim .node:not(.hl) .card { opacity: .3; } svg.dim .node:not(.hl) .card > * { opacity: 1; }
-svg.lod-low .look .title { font-size: 24px; } svg.lod-low .look.main .title { font-size: 34px; } svg.lod-low .look.minor .title { font-size: 17px; }
+svg.lod-low .look .title { font-size: 24px; } svg.lod-low :is(.main, .hero).look .title { font-size: 34px; } svg.lod-low .look.minor .title { font-size: 17px; }
 svg.lod-mid .look .desc { -webkit-line-clamp: 6 !important; max-height: none; }
 #ruler { position: absolute; left: 0; top: 0; visibility: hidden; pointer-events: none; } #ruler .card { height: auto; animation: none; }
 
 /* Lines: the main path is thick, side branches are thin. The colour is that of the box a line starts from. */
 .edge .trace { stroke-opacity: 1; } .edge .tip { fill: currentColor; }
-.edge.path { opacity: .95; } .edge.normal { opacity: .7; } .edge.side { opacity: .42; }
+.edge.path { opacity: 1; } .edge.normal { opacity: .75; } .edge.side { opacity: .5; } .edge.quiet { opacity: .3; } .edge.near { opacity: 1; }
 .edge.hl { opacity: 1; } svg.dim .edge:not(.hl) { opacity: .12; } svg.dim .line-label { opacity: .3; }
 .front-label { font: 600 19px var(--display); fill: var(--text); letter-spacing: -.01em; } .front-link { fill: none; stroke: var(--text-3); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-.line-label rect { fill: var(--bg); } .line-label text { fill: var(--text-2); font: 500 12.5px Inter, system-ui, sans-serif; text-anchor: middle; dominant-baseline: central; }
+.line-label text { fill: var(--text-2); font: 500 16px Inter, system-ui, sans-serif; dominant-baseline: central; } .line-label.path text { fill: var(--text); }
 #madewith { left: auto; right: 20px; bottom: 14px; transform: none; padding: 0; background: none; backdrop-filter: none; -webkit-backdrop-filter: none; font-size: 12px; opacity: .8; } #madewith .x { display: none; }
 body:not(.no-panel) #madewith { display: none; }
 @media (max-width: 700px) { #context h1 { font-size: 28px; } }

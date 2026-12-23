@@ -40,26 +40,24 @@ const card = `function cardHTML(item) {
     const i = info(item), [, weight] = LOOK[item.slice(2)], front = state.container === 'root';
     const parts = front && !FRONT.columns ? boxesIn(item) : [];
     const inside = parts.length && weight !== 'minor' ? '<div class="parts">' + parts.map((k) => '<span data-open="' + hk(k) + '">' + icon(iconKey(info(k))) + h(info(k).name) + '</span>').join('') + '</div>' : '';
-    const foot = !front && PLACES[i.kind] ? PLACES[i.kind] : boxesIn(item).length && !parts.length ? plural(boxesIn(item).length, FRONT.columns ? 'step' : 'part') : '';
+    const foot = !front && PLACES[i.kind] ? PLACES[i.kind] : boxesIn(item).length && !parts.length ? plural(boxesIn(item).filter((k) => !FRONT.columns || ORDER[k.slice(2)]).length || boxesIn(item).length, FRONT.columns && boxesIn(item).some((k) => ORDER[k.slice(2)]) ? 'step' : 'part') : '';
     const note = answerNote(item);
-    return '<div class="card look ' + weight + (front && item === 'n:' + FRONT.hero ? ' hero' : '') + '" style="--c:' + colorOf(i) + '"><div class="head"><span class="ico">' + icon(iconKey(i)) + '</span><div class="title">' + h(i.name) + '</div>' + (ORDER[i.n.id] ? '<b class="order">' + ORDER[i.n.id] + '</b>' : '') + '</div>'
+    return '<div class="card look ' + weight + '" style="--c:' + colorOf(i) + '"><div class="head"><span class="ico">' + icon(iconKey(i)) + '</span><div class="title">' + h(i.name) + '</div>' + (ORDER[i.n.id] ? '<b class="order">' + ORDER[i.n.id] + '</b>' : '') + '</div>'
       + (weight === 'minor' ? '' : '<div class="desc">' + h(i.desc) + '</div>' + inside)
       + (note ? '<div class="anote"><b>' + note.n + '</b><span>' + h(note.text) + '</span></div>' : '')
       + (foot && weight !== 'minor' ? '<div class="foot"><span class="meta">' + foot + '</span></div>' : '') + '</div>';
   }`;
 
 // The line ends in an arrow. A line between main boxes is the main path; one to a small box is a side branch.
-const line = `    const from = info(e.a.startsWith('x:') ? connEntity(e.a) : e.a), ends = [weightOf(e.a), weightOf(e.b)];
-    const role = ends.includes('minor') ? 'side' : ends.includes('main') ? 'path' : 'normal';
-    const last = pts[pts.length - 1], before = pts[pts.length - 2], size = { path: 11, normal: 9, side: 7 }[role];
+const line = `    const from = info(e.a.startsWith('x:') ? connEntity(e.a) : e.a), role = roleOf(e);
+    const last = pts[pts.length - 1], before = pts[pts.length - 2], size = { path: 13, normal: 9, side: 8, quiet: 8 }[role];
     const far = Math.hypot(last.x - before.x, last.y - before.y) || 1, ux = (last.x - before.x) / far, uy = (last.y - before.y) / far;
     const base = { x: last.x - ux * size * 1.2, y: last.y - uy * size * 1.2 };
     const d = roundedPath([...pts.slice(0, -1), base], 18);
     const arrow = 'M' + last.x + ' ' + last.y + 'L' + (base.x - uy * size * .7) + ' ' + (base.y + ux * size * .7) + 'L' + (base.x + uy * size * .7) + ' ' + (base.y - ux * size * .7) + 'Z';`;
 const lineLabels = `  for (const lab of res.labels || []) {
-    const g = el('g', { class: 'line-label' }, gFx);
-    el('rect', { x: lab.x, y: lab.y, width: lab.w, height: lab.h, rx: 9 }, g);
-    lab.rows.forEach((row, i) => { el('text', { x: lab.x + lab.w / 2, y: lab.y + 11.5 + i * 16 }, g).textContent = row; });
+    const g = el('g', { class: 'line-label ' + lab.role }, gFx);
+    lab.rows.forEach((row, i) => { el('text', { x: lab.flat ? lab.x + lab.w / 2 : lab.side < 0 ? lab.x + lab.w : lab.x, y: lab.y + 10 + i * 19, style: 'text-anchor:' + (lab.flat ? 'middle' : lab.side < 0 ? 'end' : 'start') }, g).textContent = row; });
   }
   // cards rise in left-to-right, a few ms apart`;
 
@@ -74,13 +72,17 @@ const lookChanges = (map, look) => [
   ["    const d = roundedPath(pts, 14);", line],
   ["  // cards rise in left-to-right, a few ms apart", lineLabels],
   ["    const g = el('g', { class: `edge k-${e.k}`, style: `color:var(--k-${e.k})` }, gEdges);\n    const width = 1.3 + Math.min(4, Math.log2(e.w + 1)) * 0.5;",
-    "    const g = el('g', { class: `edge ${role} k-${e.k}`, style: `color:${colorOf(from)}` }, gEdges);\n    const width = { path: 4.5, normal: 3, side: 2 }[role];"],
+    "    const g = el('g', { class: `edge ${role} k-${e.k}`, style: `color:${colorOf(from)}` }, gEdges);\n    const width = { path: 6, normal: 3, side: 2.25, quiet: 2.25 }[role];"],
   ["    el('path', { class: 'flow', d }, g);", "    el('path', { class: 'flow', d }, g);\n    el('path', { class: 'tip', d: arrow }, g);"],
   ["    el('circle', { class: 'port', cx: s.startPoint.x, cy: s.startPoint.y, r: 3.4 }, pg);\n    el('circle', { class: 'port', cx: s.endPoint.x, cy: s.endPoint.y, r: 3.4 }, pg);\n", ""],
   ["    const [w, hh] = SIZES[info(item).type] || SIZES.file;", "    if (isBox(item)) { const s = sizeOf(item); children.push({ id: item, width: s.width, height: Math.max(s.height, (deg.get(item) || 0) * 9 + 28) }); continue; }\n    const [w, hh] = SIZES[info(item).type] || SIZES.file;"],
 
   // The heading: the front page says what the map is about.
   ["`<div class=\"k\">${badge}${h(kind)}</div><h1>${h(i.name)}</h1>", "`${state.container === 'root' ? '' : `<div class=\"k\">${badge}</div>`}<h1>${h(state.container === 'root' ? FRONT.title : i.name)}</h1>"],
+
+  // Pointing at a box brings out its lines.
+  ["g.addEventListener('mouseenter', (ev) => tipSoon(ev, () => cardTip(c.id)));", "g.addEventListener('mouseenter', (ev) => { for (const x of state.edgeEls.values()) x.g.classList.toggle('near', x.e.a === c.id || x.e.b === c.id); tipSoon(ev, () => cardTip(c.id)); });\n    g.addEventListener('mouseleave', () => { for (const x of state.edgeEls.values()) x.g.classList.remove('near'); });"],
+  ["<span class=\"st\">Search files, routes, modules</span>", "<span class=\"st\">Search this map</span>"],
 
   // One click opens a box that has boxes inside; other boxes show their details. The details stay closed until then.
   ["g.addEventListener('click', (ev) => { ev.stopPropagation(); select(c.id); });",
@@ -98,6 +100,7 @@ const howChanges = () => {
     ["const kind = i.type === 'node' ? i.kind : i.type === 'symbol' ? i.symKind : i.type === 'route' ? 'Endpoint'", `const kind = i.type === 'node' ? ${place} : i.type === 'symbol' ? i.symKind : i.type === 'route' ? 'Endpoint'`],
     ["const kind = i.type === 'node' ? i.kind : i.type === 'route'", `const kind = i.type === 'node' ? ${place} : i.type === 'route'`],
     ["text-transform: capitalize; }", "}"],
+    ["plural(l.calls.length, 'call') : KIND_LABEL[l.k]", "plural(l.calls.length, 'call') : l.labels?.[0] || KIND_LABEL[l.k]"],
     ["call: 'Calls', rpc: 'Calls'", "call: 'Next step', rpc: 'Calls'"],
   ];
 };

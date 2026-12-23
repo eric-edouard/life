@@ -1,10 +1,10 @@
 // Runs inside the map: how big a box is, where the boxes of a front page and of a "How it works" page stand,
 // and how lines go around them. build.mjs puts LOOK, FRONT, PLACES and AT (see look.mjs and place.mjs) in front of it.
-const WIDTH = { main: 320, normal: 260, minor: 250 };
+const WIDTH = { hero: 390, main: 310, normal: 262, minor: 250 };
 const isBox = (id) => id.startsWith('n:') && !!LOOK[id.slice(2)];
 const weightOf = (id) => (isBox(id) ? LOOK[id.slice(2)][1] : id.startsWith('x:') ? 'minor' : 'normal');
 const boxesIn = (id) => (kids.get(id) || []).filter(isBox);
-const FRONT_WIDTH = { main: 500, normal: 310 };
+const FRONT_WIDTH = { hero: 500, main: 430, normal: 310 };
 
 /** The size of a box: its weight gives the width, its text gives the height, measured on the page. */
 function sizeOf(item, width) {
@@ -16,9 +16,19 @@ function sizeOf(item, width) {
   return { width: width || own, height: Math.ceil(ruler.firstChild.offsetHeight) };
 }
 
+/** How much a line matters: the main path, a normal line, a side branch, or one of many that shows when its box is pointed at. */
+function roleOf(e) {
+  const a = e.a.slice(2), b = e.b.slice(2), ends = [weightOf(e.a), weightOf(e.b)];
+  if (AT[a]) return ORDER[a] ? (ORDER[b] === ORDER[a] + 1 ? 'path' : ends.includes('minor') ? 'side' : 'normal') : 'side';
+  if (state.container === 'n:host') return HOST_PATH.has(`${a}>${b}`) ? 'path' : 'quiet';
+  if (ends.includes('minor')) return state.container !== 'root' && state.view?.edges.length > 14 ? 'quiet' : 'side';
+  return ends.includes('main') || ends.includes('hero') ? 'path' : 'normal';
+}
+const HOST_PATH = new Set(['sources>jobs', 'jobs>memory', 'memory>commitments', 'commitments>agents', 'agents>requests', 'connectivity>agents'].map((pair) => pair.split('>').map((id) => `host.${id}`).join('>')));
+
 /** Cards side by side from left to right, on as many rows as they need, the small ones last. */
 function stack(cards, left, right, top) {
-  const rank = { main: 0, normal: 1, minor: 2 };
+  const rank = { hero: 0, main: 0, normal: 1, minor: 2 };
   let x = left, y = top, high = 0, last;
   return cards.slice().sort((a, b) => rank[weightOf(a.id)] - rank[weightOf(b.id)]).map((c) => {
     if (x > left && (x + c.width > right || weightOf(c.id) !== last)) { x = left; y += high + 24; high = 0; }
@@ -80,7 +90,7 @@ function tiles(view) {
   const children = [], gap = 22, total = 1180;
   let y = 24;
   for (const weight of ['main', 'normal', 'minor']) {
-    const own = view.visible.filter((id) => weightOf(id) === weight);
+    const own = view.visible.filter((id) => weightOf(id) === weight || (weight === 'main' && weightOf(id) === 'hero'));
     const across = weight === 'main' ? 2 : 3;
     for (let row = 0; row < own.length; row += weight === 'minor' ? own.length : across) {
       const cards = weight === 'minor' ? own : own.slice(row, row + across);
@@ -99,16 +109,18 @@ const CELL = 12;
 function gridLayout(view) {
   const snap = (n) => Math.round(n / CELL) * CELL;
   const spots = view.visible.map((id) => ({ id, at: AT[id.slice(2)], ...sizeOf(id) }));
-  const columns = Math.max(...spots.map((s) => s.at[0])) + 1, rows = Math.max(...spots.map((s) => s.at[1])) + 1;
-  const wide = 324, gapX = 116, gapY = 84, edge = 36;
-  const high = Array.from({ length: rows }, (_, r) => Math.max(...spots.filter((s) => s.at[1] === r).map((s) => s.height)));
-  const topOf = (r) => high.slice(0, r).reduce((sum, h) => sum + h + gapY, edge);
+  // Boxes of the same weight in a row have the same height.
+  for (const s of spots) s.high = Math.max(...spots.filter((o) => o.at[1] === s.at[1] && weightOf(o.id) === weightOf(s.id)).map((o) => o.height));
+  const gapX = 138, gapY = 92, edge = 36;
+  const span = (axis, size) => { const out = []; for (const s of spots) out[s.at[axis]] = Math.max(out[s.at[axis]] || 0, s[size]); return Array.from(out, (n) => n || 0); };
+  const wide = span(0, 'width'), high = span(1, 'high');
+  const start = (list, gap, n) => list.slice(0, n).reduce((sum, one) => sum + one + gap, edge);
   const children = spots.map((s) => {
-    const cx = snap(edge + s.at[0] * (wide + gapX) + wide / 2), cy = snap(topOf(s.at[1]) + high[s.at[1]] / 2);
-    const width = snap(s.width / 2 + 5) * 2, height = Math.ceil(s.height / 2 / CELL) * CELL * 2;
+    const cx = snap(start(wide, gapX, s.at[0]) + wide[s.at[0]] / 2), cy = snap(start(high, gapY, s.at[1]) + high[s.at[1]] / 2);
+    const width = snap(s.width / 2 + 5) * 2, height = Math.ceil(s.high / 2 / CELL) * CELL * 2;
     return { id: s.id, width, height, x: cx - width / 2, y: cy - height / 2 };
   });
-  const width = edge * 2 + columns * (wide + gapX) - gapX, height = topOf(rows - 1) + high[rows - 1] + edge;
+  const width = start(wide, gapX, wide.length) - gapX + edge, height = start(high, gapY, high.length) - gapY + edge;
   const { edges, labels } = routeLines(view.edges, new Map(children.map((c) => [c.id, c])), width, height);
   return { id: 'g', children, edges, labels, width, height };
 }
@@ -139,7 +151,7 @@ function routeLines(lines, boxes, width, height) {
   const reach = (e) => { const a = centre(e.a), b = centre(e.b); return Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]); };
   const taken = [...boxes.values()].map((b) => [b.x - 4, b.y - 4, b.x + b.width + 4, b.y + b.height + 4]);
   const edges = [], labels = [];
-  for (const e of lines.slice().sort((a, b) => reach(a) - reach(b))) {
+  for (const e of lines.slice().sort((a, b) => (roleOf(b) === "path") - (roleOf(a) === "path") || reach(a) - reach(b))) {
     const twin = lines.some((o) => o.a === e.b && o.b === e.a) ? 90 : 0;
     const goal = new Map(doors(boxes.get(e.b), twin).map(([x, y, side, cost]) => [(y + STEP[side][1]) * W + x + STEP[side][0], [x, y, side, cost]]));
     const best = new Map(), from = new Map(), heap = [];
@@ -178,21 +190,24 @@ function routeLines(lines, boxes, width, height) {
     const points = way.filter((p, i) => !i || i === way.length - 1 || (p[0] - way[i - 1][0]) * (way[i + 1][1] - p[1]) !== (p[1] - way[i - 1][1]) * (way[i + 1][0] - p[0])).map(([x, y]) => ({ x: x * CELL, y: y * CELL }));
     edges.push({ id: e.id, points, sections: [{ startPoint: points[0], bendPoints: points.slice(1, -1), endPoint: points[points.length - 1] }] });
   }
-  // Words of a line: on its longest straight part that has room for them.
-  for (const one of edges) {
-    const text = lines.find((e) => e.id === one.id).links[0].labels?.[0];
+  // Words of a line stand beside it, where they cover no box, no other words and no line.
+  const strips = edges.flatMap((e) => e.points.slice(1).map((b, i) => { const a = e.points[i]; return { e, t: [Math.min(a.x, b.x) - 5, Math.min(a.y, b.y) - 5, Math.max(a.x, b.x) + 5, Math.max(a.y, b.y) + 5] }; }));
+  const overlap = (x, y, w, h, t) => Math.max(0, Math.min(x + w, t[2]) - Math.max(x, t[0])) * Math.max(0, Math.min(y + h, t[3]) - Math.max(y, t[1]));
+  for (const one of edges.slice().sort((a, b) => a.points.length - b.points.length)) {
+    const line = lines.find((e) => e.id === one.id), text = line.links[0].labels?.[0];
     if (!text) continue;
     const parts = one.points.slice(1).map((b, i) => ({ a: one.points[i], b, long: Math.abs(b.x - one.points[i].x) + Math.abs(b.y - one.points[i].y) })).sort((p, q) => q.long - p.long);
     let choice;
-    for (const part of parts) for (const share of [0.5, 0.35, 0.65, 0.2, 0.8]) {
-      const flat = part.a.y === part.b.y, room = flat ? Math.max(76, part.long - 44) : 150;
-      const rowsOf = [''];
-      for (const word of text.split(' ')) { const tried = `${rowsOf[rowsOf.length - 1]} ${word}`.trim(); if (rowsOf[rowsOf.length - 1] && textW(tried, 13) > room) rowsOf.push(word); else rowsOf[rowsOf.length - 1] = tried; }
-      const w = Math.max(...rowsOf.map((row) => textW(row, 13))) + 12, h = rowsOf.length * 16 + 6;
-      const x = part.a.x + (part.b.x - part.a.x) * share - w / 2, y = part.a.y + (part.b.y - part.a.y) * share - h / 2;
-      const over = taken.reduce((sum, t) => sum + Math.max(0, Math.min(x + w, t[2]) - Math.max(x, t[0])) * Math.max(0, Math.min(y + h, t[3]) - Math.max(y, t[1])), 0);
-      const score = over * 10 + (part === parts[0] ? 0 : 30) + Math.abs(share - 0.5) * 20 + (flat && w > part.long - 24 ? 60 : 0) + (!flat && h > part.long - 24 ? 60 : 0);
-      if (!choice || score < choice.score) choice = { score, x, y, w, h, rows: rowsOf };
+    for (const part of parts) for (const share of [0.5, 0.3, 0.7, 0.15, 0.85]) for (const side of [-1, 1]) {
+      const flat = part.a.y === part.b.y, room = flat ? Math.max(104, part.long - 24) : 136;
+      const rows = [''];
+      for (const word of text.split(' ')) { const tried = `${rows[rows.length - 1]} ${word}`.trim(); if (rows[rows.length - 1] && textW(tried, 16) > room) rows.push(word); else rows[rows.length - 1] = tried; }
+      const w = Math.max(...rows.map((row) => textW(row, 16))) + 4, h = rows.length * 19;
+      const px = part.a.x + (part.b.x - part.a.x) * share, py = part.a.y + (part.b.y - part.a.y) * share;
+      const x = flat ? px - w / 2 : side < 0 ? px - w - 10 : px + 10, y = flat ? (side < 0 ? py - h - 7 : py + 8) : py - h / 2;
+      const over = taken.reduce((sum, t) => sum + overlap(x, y, w, h, t), 0) * 10 + strips.reduce((sum, s) => sum + overlap(x, y, w, h, s.t), 0) * 6;
+      const score = over + (part === parts[0] ? 0 : 30) + Math.abs(share - 0.5) * 20 + (side > 0 === flat ? 8 : 0) + (flat ? 0 : Math.max(0, h - part.long + 10) * 4) + (x < 4 || y < 4 || x + w > width - 4 ? 400 : 0);
+      if (!choice || score < choice.score) choice = { score, x, y, w, h, rows, flat, side, role: roleOf(line) };
     }
     taken.push([choice.x, choice.y, choice.x + choice.w, choice.y + choice.h]);
     labels.push(choice);
